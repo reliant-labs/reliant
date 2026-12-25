@@ -2017,6 +2017,10 @@ func (g *Graph) newStreaming() (*streaminghandler.Service, error) {
 		UserUpdates:  g.UserUpdateHub(),
 		ChatUpdates:  g.ChatUpdateHub(),
 		Orgs:         g.OrgResolver(),
+		// A chat's reply members follow its activity only with
+		// chat_collaboration.enabled.
+		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
+		ChatActivity:  store.NewChatsWithActivityExtStore(g.ORM()),
 	})
 }
 

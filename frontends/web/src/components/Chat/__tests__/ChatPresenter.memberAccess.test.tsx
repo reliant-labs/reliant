@@ -60,7 +60,10 @@ vi.mock("../../../hooks/question-queries", async () => {
 });
 vi.mock("../ChatInputWrapper", () => ({ ChatInputWrapper: () => <div data-testid="owner-composer" /> }));
 vi.mock("../../Sharing/ViewerNotice", () => ({ ViewerNotice: () => <div data-testid="viewer-notice" /> }));
-vi.mock("../ChatThinkingIndicator", () => ({ ChatThinkingIndicator: () => null }));
+// Says whether it was given Stop: the run is the owner's to stop.
+vi.mock("../ChatThinkingIndicator", () => ({
+  ChatThinkingIndicator: ({ onStop }: { onStop?: () => void }) => <div data-testid="thinking" data-stop={onStop ? "yes" : "no"} />,
+}));
 vi.mock("../ChatMessagesContainer", () => ({
   ChatMessagesContainer: ({ children }: { children?: React.ReactNode }) => <div>{children}</div>,
 }));
@@ -77,22 +80,25 @@ vi.mock("../MachineHealthBanner", () => ({ MachineHealthBanner: () => null }));
 vi.mock("../WaitingNote", () => ({ WaitingNote: () => null }));
 vi.mock("../BackgroundWorkPill", () => ({ BackgroundWorkPill: () => null }));
 vi.mock("../QueuedMessages", () => ({ QueuedMessages: () => null }));
-vi.mock("../thread-views", () => ({ InterleavedTimeline: () => <div data-testid="timeline" /> }));
+vi.mock("../thread-views", () => ({
+  InterleavedTimeline: ({ footer }: { footer?: React.ReactNode }) => <div data-testid="timeline">{footer}</div>,
+}));
 vi.mock("../../workflow/WorkflowViewerPanel", () => ({ WorkflowViewerPanel: () => null }));
 
 const { ChatPresenter } = await import("../ChatPresenter");
 
-function presenter() {
+function presenter(busy = false) {
   return (
     <SurfaceProvider surface="desktop">
       <ChatPresenter
-        messages={[]}
+        // A run with a turn in it shows its timeline, whose footer says it works.
+        messages={busy ? ([{ id: "m1", role: 1, content: "hi", thread: "chat-1" }] as never) : []}
         approvals={[]}
         errorEvents={[]}
         infoEvents={[]}
         runOutputs={[]}
         chatId="chat-1"
-        isChatBusy={false}
+        isChatBusy={busy}
         pendingApprovals={[]}
         connectionStatus="connected"
         onSendMessage={vi.fn(async () => {})}
@@ -194,5 +200,21 @@ describe("ChatPresenter: the composer by the reader's access", () => {
     state.chat = member(ChatAccessLevel.REPLY);
     rerender(presenter());
     await expectMemberComposer();
+  });
+});
+
+describe("ChatPresenter: following someone else's run", () => {
+  it.each([ChatAccessLevel.REPLY, ChatAccessLevel.MANAGE])("shows a member (level %s) the run working, with no Stop", (level) => {
+    state.chat = member(level);
+    useActivityStore.getState().setActivity("chat-1", ChatActivity.RUNNING);
+    renderWithQuery(presenter(true));
+    expect(screen.getByTestId("thinking")).toHaveAttribute("data-stop", "no");
+  });
+
+  it("gives the owner Stop", () => {
+    state.chat = owner();
+    useActivityStore.getState().setActivity("chat-1", ChatActivity.RUNNING);
+    renderWithQuery(presenter(true));
+    expect(screen.getByTestId("thinking")).toHaveAttribute("data-stop", "yes");
   });
 });

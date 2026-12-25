@@ -40,7 +40,14 @@ func (s *Service) GetChat(
 	// A viewer reads the chat, never the owner's composer, workspace or run
 	// recovery: no selection read, no Temporal describe.
 	if access.Viewer() {
-		return connect.NewResponse(&reliantv1.GetChatResponse{Chat: chatproto.ForMember(chatToProto(chat), access.Role())}), nil
+		out := chatproto.ForMember(chatToProto(chat), access.Role())
+		// A member who may write here follows the run (chat-collaboration.md
+		// §11.1): a wait is named by its reason code, never by the owner's
+		// provider or its limits.
+		if s.collaborationOn() && access.AtLeast(authz.AccessReply) {
+			out = chatproto.ForReplyingMember(out)
+		}
+		return connect.NewResponse(&reliantv1.GetChatResponse{Chat: out}), nil
 	}
 
 	// Ghost detection (DB says running, but Temporal lost it) is advisory

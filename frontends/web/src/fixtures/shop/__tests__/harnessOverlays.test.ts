@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { BackgroundService } from "@/gen/reliant/v1/background_pb";
-import { AgentMessageKind, ChatAccessLevel, ChatService } from "@/gen/reliant/v1/chat_pb";
+import { AgentMessageKind, ChatAccessLevel, ChatActivity, ChatService, UsageLimitWaitReason } from "@/gen/reliant/v1/chat_pb";
 import { QuestionService } from "@/gen/reliant/v1/question_pb";
 import { DaemonRegistryService, DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
@@ -176,5 +176,15 @@ describe("the shop app pack's overlays", () => {
 
     const send = createClient(ChatService, served("chat-collab-funded")).sendMessage({ chatId });
     await expect(send).rejects.toMatchObject({ code: Code.FailedPrecondition });
+
+    // Waiting for the org's accounts: the member reads the reason code alone,
+    // the owner who and when as well.
+    const member = (await createClient(ChatService, served("chat-collab-waiting")).getChat({ chatId })).chat;
+    expect([member?.activity, member?.usageLimitWaitReason, member?.usageLimitProvider, member?.usageLimitResumesAt]).toEqual([
+      ChatActivity.WAITING_FOR_USAGE_LIMIT, UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS, undefined, undefined,
+    ]);
+    const owner = (await createClient(ChatService, served("chat-collab-owner-waiting")).getChat({ chatId })).chat;
+    expect(owner?.usageLimitWaitReason).toBe(UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS);
+    expect(owner?.usageLimitProvider).toContain("collaborators' messages never use a personal account");
   });
 });

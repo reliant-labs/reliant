@@ -858,6 +858,21 @@ message Chat {
   // and from a server that predates chat collaboration; a client then reads
   // viewer_access alone, as a read-only view.
   optional ChatAccessLevel access_level = 53;
+  // Why the run waits, set while activity is WAITING_FOR_USAGE_LIMIT and the
+  // server can name the reason with a code (chat-collaboration.md §5.3).
+  // Unset for any other wait and from a server that predates it. A member at
+  // reply or manage reads this, never usage_limit_provider or
+  // usage_limit_resumes_at (the owner's provider and its limits).
+  optional UsageLimitWaitReason usage_limit_wait_reason = 54;
+}
+
+// UsageLimitWaitReason is why a run waits in WAITING_FOR_USAGE_LIMIT, as a
+// closed code a client words itself (Chat.usage_limit_wait_reason).
+enum UsageLimitWaitReason {
+  USAGE_LIMIT_WAIT_REASON_UNSPECIFIED = 0;
+  // A chat member's turn waits for the organization's AI accounts: a
+  // collaborator's message never runs on the owner's personal account.
+  USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS = 1;
 }
 
 // ChatAccessLevel is how far a person who is not a chat's owner may act in

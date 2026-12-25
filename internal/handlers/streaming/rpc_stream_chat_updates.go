@@ -138,6 +138,17 @@ func (s *Service) StreamChatUpdates(
 		defer userUpdateSub.Unsubscribe()
 		userUpdateCh = userUpdateSub.Events()
 	}
+	// A member at reply or manage follows the chat's activity, which is the
+	// owner's user-level update about it (member_activity.go). Subscribed
+	// before the activity read that follows the initial sync, so no change
+	// falls between the two.
+	memberFollows := s.followsActivityAsMember(access)
+	var memberActivityCh <-chan streaming.UpdateEvent[db.UserUpdate]
+	if memberFollows && s.deps.UserUpdates != nil {
+		ownerSub := s.deps.UserUpdates.Subscribe(ctx, chat.UserID)
+		defer ownerSub.Unsubscribe()
+		memberActivityCh = ownerSub.Events()
+	}
 
 	opts := chatSyncOptions{
 		toolBodies: messageproto.ResolveToolBodyMode(req.Msg.GetToolBodies(), s.deps.Config.GetTranscript().GetToolBodyStubs()),
@@ -158,6 +169,11 @@ func (s *Service) StreamChatUpdates(
 		},
 	}); err != nil {
 		return err
+	}
+	if memberFollows {
+		if err := s.sendMemberActivityNow(ctx, chatID, stream); err != nil {
+			return err
+		}
 	}
 	rpcSpan.AddEvent("chat_stream.caught_up", trace.WithAttributes(
 		attribute.Int64("chat.latest_sequence", lastChatSeq),
@@ -255,6 +271,19 @@ func (s *Service) StreamChatUpdates(
 				},
 			}); err != nil {
 				return err
+			}
+
+		case event, ok := <-memberActivityCh:
+			if !ok {
+				memberActivityCh = nil
+				continue
+			}
+			// Sent around viewerChatSender, which drops every user update:
+			// this frame is built for the member from an allow-list.
+			if frame, ok := memberActivityFrame(chatID, &event.Payload); ok {
+				if err := stream.Send(frame); err != nil {
+					return err
+				}
 			}
 
 		case <-reauthorizeTicker.C:

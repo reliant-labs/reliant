@@ -13,6 +13,10 @@
  *   chat-collab-question  Alex at reply, the agent parked on a question
  *   chat-collab-funded    Alex at reply, Jon's chat on Jon's own AI account:
  *                         a send is refused (chat_personally_funded)
+ *   chat-collab-waiting   Alex at reply, Alex's message held for the org's
+ *                         AI accounts: the member's wait line
+ *   chat-collab-owner-waiting  Alex's own chat, Maya's message held for the
+ *                         org's AI accounts: the owner's wait note
  *
  * Every human message carries its author (Message.author_user_id /
  * author_name), so each is labelled. Times are relative to the pack clock.
@@ -21,9 +25,9 @@ import { create } from "@bufbuild/protobuf";
 import { Code } from "@connectrpc/connect";
 import type { MockHandlers } from "@reliantlabs/forge-web-runtime/mock-transport";
 
-import { ChatAccessLevel, ChatActivity, ChatService, ListMessagesResponseSchema, WorkflowState, WorkflowStopReason, type Chat, type Message } from "@/gen/reliant/v1/chat_pb";
+import { ChatAccessLevel, ChatActivity, ChatService, ListMessagesResponseSchema, UsageLimitWaitReason, WorkflowState, WorkflowStopReason, type Chat, type Message } from "@/gen/reliant/v1/chat_pb";
 import { QuestionService } from "@/gen/reliant/v1/question_pb";
-import { ChatStreamEventSchema, StreamingService, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
+import { ChatStreamEventSchema, EntityType, StreamingService, UserUpdateType, type StreamChatUpdatesRequest } from "@/gen/reliant/v1/streaming_pb";
 
 import { failing } from "../../overlay";
 import { defineFixturePack, type FixturePack } from "../../transport";
@@ -58,7 +62,7 @@ function message(seq: number, ago: number, role: "user" | "assistant", content: 
 }
 
 /** Alex's own chat, Maya replying; or Jon's chat, Alex replying. */
-function transcript(reader: Reader): Message[] {
+function transcript(reader: Reader, waiting = false): Message[] {
   const owner = reader === "owner" ? { name: APP_USER.name } : { name: "Jon" };
   const member = reader === "owner" ? { id: MAYA, name: "Maya" } : { id: APP_USER.id, name: APP_USER.name };
   const messages = [
@@ -66,17 +70,32 @@ function transcript(reader: Reader): Message[] {
     message(2, 38 * MINUTE, "assistant", "It rounds twice: once in `applyCoupon` and again in `taxFor`. I'll move the rounding to the end of `cartTotal` and add a test for the coupon-plus-tax case."),
     message(3, 20 * MINUTE, "user", "Can you also check the invoice PDF? It calls `taxFor` on its own.", member),
     message(4, 18 * MINUTE, "assistant", "Good catch: the invoice rounds per line. I changed it to use `cartTotal` as well, and the PDF snapshot test passes."),
+    // The member's message the run now waits to answer.
+    ...(waiting ? [message(5, 2 * MINUTE, "user", "Please also round the shipping line the same way.", member)] : []),
   ];
   return decodeFixtureJson(ListMessagesResponseSchema, { messages }).messages;
 }
 
-function collabChat(reader: Reader): Chat {
+/** The hold a member's turn waits in, as the server words it to the owner (handlers chatproto.CollaboratorHoldWhy). */
+const COLLABORATOR_HOLD = "your organization's AI accounts (waiting for the organization's accounts; collaborators' messages never use a personal account)";
+
+function collabChat(reader: Reader, waiting = false): Chat {
   const c = chat({
-    id: COLLAB_CHAT_ID, title: "Fix the cent rounding in cart totals", activity: ChatActivity.IDLE,
-    workflowState: WorkflowState.STOPPED, workflowStopReason: WorkflowStopReason.COMPLETED, ago: 18 * MINUTE,
+    id: COLLAB_CHAT_ID, title: "Fix the cent rounding in cart totals", activity: waiting ? ChatActivity.WAITING_FOR_USAGE_LIMIT : ChatActivity.IDLE,
+    workflowState: waiting ? WorkflowState.ACTIVE : WorkflowState.STOPPED, workflowStopReason: waiting ? WorkflowStopReason.UNSPECIFIED : WorkflowStopReason.COMPLETED,
+    ago: 18 * MINUTE,
   });
   // The org whose roster names Jon and Maya (handlers/account.ts).
   c.orgId = DEMO_ORG;
+  if (waiting) {
+    c.usageLimitWaitReason = UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS;
+    // The owner reads who and when; a member at reply, the reason alone.
+    if (reader === "owner") {
+      c.usageLimitProvider = COLLABORATOR_HOLD;
+      c.usageLimitProbing = true;
+      c.usageLimitResumesAt = new Date(demoNow() + 4 * MINUTE).toISOString();
+    }
+  }
   if (reader === "owner") return c;
   c.userId = JON;
   c.viewerAccess = true;
@@ -96,15 +115,15 @@ const QUESTION = JSON.stringify({
 
 const key = (name: string) => `${ChatService.typeName}/${name}`;
 
-function handlers(reader: Reader, question: boolean): MockHandlers {
+function handlers(reader: Reader, question: boolean, waiting: boolean): MockHandlers {
   const base = chatHandlers() as unknown as MockHandlers;
   const ours = (chatId: string | undefined) => chatId === COLLAB_CHAT_ID;
   return {
     ...serve(ChatService, {
-      getChat: (req) => (ours(req.chatId) ? { chat: collabChat(reader) } : (base[key("GetChat")]!(req) as never)),
+      getChat: (req) => (ours(req.chatId) ? { chat: collabChat(reader, waiting) } : (base[key("GetChat")]!(req) as never)),
       listMessages: (req) => {
         if (!ours(req.chatId)) return base[key("ListMessages")]!(req) as never;
-        const messages = req.threadId && req.threadId !== COLLAB_CHAT_ID ? [] : transcript(reader);
+        const messages = req.threadId && req.threadId !== COLLAB_CHAT_ID ? [] : transcript(reader, waiting);
         return { messages, total: messages.length, count: messages.length, hasMore: false, oldestSeq: 1n };
       },
       getWorkflowExecutions: (req) => (ours(req.chatId) ? { allRootWorkflows: [] } : (base[key("GetWorkflowExecutions")]!(req) as never)),
@@ -121,11 +140,11 @@ function handlers(reader: Reader, question: boolean): MockHandlers {
   };
 }
 
-async function* stream(reader: Reader, req: StreamChatUpdatesRequest, ctx: { signal?: AbortSignal } | undefined) {
+async function* stream(reader: Reader, waiting: boolean, req: StreamChatUpdatesRequest, ctx: { signal?: AbortSignal } | undefined) {
   if (req.chatId !== COLLAB_CHAT_ID) {
     yield* chatStreamEvents(req.chatId);
   } else {
-    const messages = transcript(reader);
+    const messages = transcript(reader, waiting);
     yield create(ChatStreamEventSchema, {
       event: {
         case: "snapshot",
@@ -136,12 +155,28 @@ async function* stream(reader: Reader, req: StreamChatUpdatesRequest, ctx: { sig
       },
     });
     yield create(ChatStreamEventSchema, { event: { case: "caughtUp", value: { latestSequence: LATEST_SEQUENCE } } });
+    if (waiting) {
+      // The chat's activity as the stream opens with it (handlers/streaming
+      // member_activity.go): the chat named, nothing of the owner's.
+      const activity = { chat_id: COLLAB_CHAT_ID, activity: ChatActivity.WAITING_FOR_USAGE_LIMIT, working_threads: 1 };
+      yield create(ChatStreamEventSchema, {
+        event: {
+          case: "userUpdates",
+          value: {
+            updates: [{
+              updateType: UserUpdateType.CHAT_ACTIVITY_CHANGED, entityType: EntityType.CHAT, entityId: COLLAB_CHAT_ID,
+              chatId: COLLAB_CHAT_ID, dataJson: JSON.stringify(activity),
+            }],
+          },
+        },
+      });
+    }
   }
   await untilAborted(ctx?.signal);
 }
 
-export function chatCollabOverlay(reader: Reader, { question = false, funded = false } = {}): FixturePack {
-  const name = `chat-collab-${funded ? "funded" : question ? "question" : reader}`;
+export function chatCollabOverlay(reader: Reader, { question = false, funded = false, waiting = false } = {}): FixturePack {
+  const name = `chat-collab-${funded ? "funded" : question ? "question" : waiting ? (reader === "owner" ? "owner-waiting" : "waiting") : reader}`;
   return defineFixturePack({
     name,
     extends: funded
@@ -155,7 +190,7 @@ export function chatCollabOverlay(reader: Reader, { question = false, funded = f
           ),
         ]
       : [],
-    scenario: handlers(reader, question),
-    routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(reader, req, ctx) }),
+    scenario: handlers(reader, question, waiting),
+    routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(reader, waiting, req, ctx) }),
   });
 }

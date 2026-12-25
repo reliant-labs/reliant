@@ -513,6 +513,7 @@ type (
 	UpdateWorkflowParamsResponse             = sdk.UpdateWorkflowParamsResponse
 	UpdateWorktreeRequest                    = sdk.UpdateWorktreeRequest
 	UpdateWorktreeResponse                   = sdk.UpdateWorktreeResponse
+	UsageLimitWaitReason                     = sdk.UsageLimitWaitReason
 	VoiceSpeaker                             = sdk.VoiceSpeaker
 	VoiceTranscriptTurn                      = sdk.VoiceTranscriptTurn
 	WatchProjectConfigsRequest               = sdk.WatchProjectConfigsRequest
@@ -809,6 +810,8 @@ const (
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED      = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED     = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED
+	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS     = sdk.UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS
+	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED                   = sdk.UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED
 	VoiceSpeaker_VOICE_SPEAKER_AGENT                                           = sdk.VoiceSpeaker_VOICE_SPEAKER_AGENT
 	VoiceSpeaker_VOICE_SPEAKER_PERSON                                          = sdk.VoiceSpeaker_VOICE_SPEAKER_PERSON
 	VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED                                     = sdk.VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED
@@ -948,6 +951,8 @@ var (
 	UnattendedFunding_value              = sdk.UnattendedFunding_value
 	UnlaunchedTriggerEventOutcome_name   = sdk.UnlaunchedTriggerEventOutcome_name
 	UnlaunchedTriggerEventOutcome_value  = sdk.UnlaunchedTriggerEventOutcome_value
+	UsageLimitWaitReason_name            = sdk.UsageLimitWaitReason_name
+	UsageLimitWaitReason_value           = sdk.UsageLimitWaitReason_value
 	VoiceSpeaker_name                    = sdk.VoiceSpeaker_name
 	VoiceSpeaker_value                   = sdk.VoiceSpeaker_value
 	WorkflowExecutionView_name           = sdk.WorkflowExecutionView_name

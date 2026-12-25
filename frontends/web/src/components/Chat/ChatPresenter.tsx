@@ -15,7 +15,7 @@ import { isReplyingMember } from "../../lib/chatAccess";
 import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
 import { QueuedForMachineNote } from "./QueuedForMachineNote";
-import { UsageLimitWaitNote } from "./UsageLimitWaitNote";
+import { MemberWaitNote, UsageLimitWaitNote } from "./UsageLimitWaitNote";
 import { WaitingNote } from "./WaitingNote";
 import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
@@ -527,8 +527,12 @@ export const ChatPresenter = memo(function ChatPresenter({
   // The run is parked until a provider's usage limit resets (server-side timer;
   // it retries by itself). The reset time rides on the chat, the activity says
   // whether it applies.
+  // Its note (Retry now, another model, Stop) is the owner's: a member at
+  // reply or manage reads why it waits and nothing to press (MemberWaitNote),
+  // the server sending them no retry time; a viewer at view, no note.
   const usageLimitWait =
-    chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT ? usageLimitWaitOf(currentChat) : undefined;
+    chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT && !isViewer ? usageLimitWaitOf(currentChat) : undefined;
+  const memberWait = chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT && isReplyingMemberHere;
   // For a chat ON a machine that is unavailable, "Continue without machine"
   // branches at its latest stored main-thread message.
   const continueFromMessageId = useMemo(
@@ -581,7 +585,10 @@ export const ChatPresenter = memo(function ChatPresenter({
     }
   }, [isFocused, currentChat]);
   const sendingThisChat = !!chatId && sendingChatId === chatId;
+  // Never for someone else's chat: the machine is the owner's, and the
+  // reader's own machines say nothing about it.
   const workWaitsOnMachine =
+    !isViewer &&
     !noMachine &&
     pendingApprovals.length === 0 &&
     !hasPendingQuestion &&
@@ -635,6 +642,9 @@ export const ChatPresenter = memo(function ChatPresenter({
   // on every render would re-render the whole transcript on each pass —
   // which, during streaming, is many times per second.
   const thinkingFooter = useMemo(() => {
+    if (memberWait) {
+      return <MemberWaitNote reason={currentChat?.usageLimitWaitReason} />;
+    }
     if (machineNotice && usageLimitWait && chatId) {
       // Held on a usage limit with the machine asleep: the limit is still
       // what the run waits on (with its countdown and Retry now), and the
@@ -661,12 +671,15 @@ export const ChatPresenter = memo(function ChatPresenter({
           messageQueuedForMachine={messageQueuedForMachine}
           progressKey={progressKey}
           onShowRunStatus={canShowRunStatus ? handleShowRunStatus : undefined}
-          onStop={handleStopRun}
+          onStop={isViewer ? undefined : handleStopRun}
         />
       );
     }
     return hasQueuedForMachineFooter ? <QueuedForMachineNote /> : undefined;
   }, [
+    memberWait,
+    currentChat?.usageLimitWaitReason,
+    isViewer,
     machineNotice,
     usageLimitWait,
     hasThinkingFooter,
@@ -723,7 +736,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   // On a call "Thinking" is the call's own word, and a sub-agent's row says
   // that it works. With no project there is no such row: the chat's agent does
   // the work itself, and its line stays. So does what the run waits for.
-  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait;
+  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait && !memberWait;
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick
