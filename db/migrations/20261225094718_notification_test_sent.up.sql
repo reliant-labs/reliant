@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one nullable column; the previous release never names it.
 
 -- Migration: notification_test_sent
--- Created: 2026-12-25T00:11:37Z
+-- Created: 2026-12-25T09:47:18Z
 --
 -- When the person last sent themselves a test message through the channel
 -- (NotificationService.SendTestNotification): it bounds how often they can.
