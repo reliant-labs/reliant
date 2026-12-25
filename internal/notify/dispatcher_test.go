@@ -1,0 +1,498 @@
+// Copyright (c) 2026 Reliant Labs
+
+package notify_test
+
+import (
+	"context"
+	"errors"
+	"slices"
+	"sync"
+	"testing"
+	"time"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/notify"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/store/storetest"
+)
+
+// fakeChannel records what it is given and answers with err.
+type fakeChannel struct {
+	mu   sync.Mutex
+	sent []notify.Message
+	to   []notify.Recipient
+	err  error
+	// during runs while a message is being sent.
+	during func()
+}
+
+func (c *fakeChannel) Name() notify.ChannelName { return notify.ChannelSlack }
+
+func (c *fakeChannel) Send(_ context.Context, to notify.Recipient, m notify.Message) error {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.sent, c.to = append(c.sent, m), append(c.to, to)
+	if c.during != nil {
+		c.during()
+	}
+	return c.err
+}
+
+// world is a person's Inbox, a clock and a real database that several servers
+// share.
+type world struct {
+	t       *testing.T
+	env     *storetest.Env
+	now     time.Time
+	open    []notify.OpenItem
+	readErr error
+	orgErr  error
+	reads   int
+	channel *fakeChannel
+}
+
+func newWorld(t *testing.T) *world {
+	t.Helper()
+	// Not a whole number of microseconds, as the real clock.
+	return &world{t: t, env: storetest.New(t), now: time.Date(2026, 6, 1, 12, 0, 0, 123456789, time.UTC), channel: &fakeChannel{}}
+}
+
+func (w *world) server(channels ...notify.Channel) notify.Service {
+	w.t.Helper()
+	d, err := notify.New(notify.Deps{
+		Inbox: &notify.MockInbox{OpenItemsFunc: func(_ context.Context, userID string) ([]notify.OpenItem, error) {
+			assert.Equal(w.t, "ada", userID)
+			w.reads++
+			return slices.Clone(w.open), w.readErr
+		}},
+		Orgs:     &notify.MockOrgs{DefaultOrgFunc: func(context.Context, string) (string, error) { return "home", w.orgErr }},
+		Settings: store.NewNotificationChannelExtStore(w.env.ORM),
+		Items:    store.NewNotificationItemExtStore(w.env.ORM),
+		Messages: store.NewNotificationMessageExtStore(w.env.ORM),
+		Config:   &configv1.NotificationsConfig{Enabled: true, AppUrl: "https://app.example.test/"},
+		Channels: channels,
+		Now:      func() time.Time { return w.now },
+	})
+	require.NoError(w.t, err)
+	return d
+}
+
+func (w *world) settings() *core.NotificationChannel {
+	return &core.NotificationChannel{
+		UserID: "ada", Channel: "slack", Enabled: true, ConnectionID: "conn-1", Address: "U1",
+		Blocked: core.NotificationNow, NeedsYou: core.NotificationDigest, Automations: core.NotificationDigest, Notices: core.NotificationOff,
+		TimeZone: "UTC", QuietStart: 22 * 60, QuietEnd: 8 * 60, DigestMinute: 9 * 60,
+	}
+}
+
+func (w *world) save(s *core.NotificationChannel) {
+	w.t.Helper()
+	require.NoError(w.t, store.SaveNotificationChannelSettings(w.t.Context(), w.env.ORM, s, w.now))
+}
+
+// pass moves the clock on and runs one pass on d.
+func (w *world) pass(d notify.Service, after time.Duration) int {
+	w.t.Helper()
+	w.now = w.now.Add(after)
+	n, err := d.Pass(w.t.Context())
+	require.NoError(w.t, err)
+	return n
+}
+
+// on turns the channel on with an empty Inbox and returns a server that has
+// looked at it once.
+func (w *world) on() notify.Service {
+	w.t.Helper()
+	w.save(w.settings())
+	d := w.server(w.channel)
+	require.Zero(w.t, w.pass(d, 0))
+	return d
+}
+
+func (w *world) approval(id, org string) notify.OpenItem {
+	return notify.OpenItem{OrgID: org, Blocks: true, Item: &reliantv1.InboxItem{
+		Kind: reliantv1.InboxItemKind_INBOX_ITEM_KIND_APPROVAL, Category: reliantv1.InboxCategory_INBOX_CATEGORY_NEEDS_YOU,
+		ItemId: "approval:" + id, ChatId: "chat-" + id, ProjectName: "Website", WaitingSince: w.now.Format(time.RFC3339Nano),
+	}}
+}
+
+func (w *world) itemState(id string) (state string, mentions int) {
+	w.t.Helper()
+	require.NoError(w.t, w.env.SQL.QueryRow(`SELECT state, mentions FROM notification_items WHERE item_id = $1`, "approval:"+id).Scan(&state, &mentions))
+	return state, mentions
+}
+
+func TestPass_SendsAnItemOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	assert.Zero(t, w.pass(d, time.Minute), "it has only just arrived")
+	assert.Equal(t, 1, w.pass(d, 2*time.Minute))
+	for range 10 {
+		assert.Zero(t, w.pass(d, 10*time.Minute))
+	}
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, "/o/acme/c/chat-1", w.channel.sent[0].Path)
+	assert.Equal(t, "https://app.example.test/o/acme/c/chat-1", w.channel.sent[0].URL)
+	assert.Equal(t, []notify.Recipient{{UserID: "ada", ConnectionID: "conn-1", Address: "U1"}}, w.channel.to)
+
+	// Gone and back is not news.
+	open := w.open
+	w.open = nil
+	w.pass(d, time.Hour)
+	w.open = open
+	assert.Zero(t, w.pass(d, time.Hour))
+}
+
+// Two servers that both decided to send the same items: one message.
+func TestClaim_OneServerGetsAnItem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.save(w.settings())
+	ctx := t.Context()
+	s, err := store.GetNotificationChannelSettings(ctx, w.env.ORM, "ada", "slack")
+	require.NoError(t, err)
+	_, err = store.RecordNotificationSightings(ctx, w.env.ORM, s, []core.NotificationSighting{{ItemID: "a"}, {ItemID: "b"}}, false, w.now)
+	require.NoError(t, err)
+
+	const servers = 8
+	var (
+		mu      sync.Mutex
+		claimed []string
+		wg      sync.WaitGroup
+	)
+	for i := range servers {
+		wg.Go(func() {
+			got, err := store.ClaimNotificationMessage(ctx, w.env.ORM, s, &core.NotificationMessage{
+				ID: string(rune('a' + i)), UserID: "ada", Channel: "slack", OrgID: "acme", Reason: "now", CreatedAt: w.now,
+			}, []string{"a", "b"})
+			assert.NoError(t, err)
+			mu.Lock()
+			defer mu.Unlock()
+			claimed = append(claimed, got...)
+		})
+	}
+	wg.Wait()
+	assert.ElementsMatch(t, []string{"a", "b"}, claimed)
+	var messages int
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT count(*) FROM notification_messages`).Scan(&messages))
+	assert.Equal(t, 1, messages, "a server that claimed nothing leaves no message")
+}
+
+// A person one server is taking is left to it, without waiting for it, and one
+// taken is not due again before the next interval.
+func TestClaimDue_ServersShareThePeople(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	for _, user := range []string{"ada", "bob"} {
+		s := w.settings()
+		s.UserID = user
+		w.save(s)
+	}
+	claim := func() []string {
+		t.Helper()
+		ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+		defer cancel()
+		rows, err := store.ClaimDueNotificationChannels(ctx, w.env.ORM, w.now, w.now.Add(time.Minute), 100)
+		require.NoError(t, err)
+		var users []string
+		for _, r := range rows {
+			users = append(users, r.UserID)
+		}
+		return users
+	}
+	other, err := w.env.SQL.BeginTx(t.Context(), nil)
+	require.NoError(t, err)
+	defer func() { _ = other.Rollback() }()
+	_, err = other.Exec(`SELECT 1 FROM notification_channels WHERE user_id = 'ada' FOR UPDATE`)
+	require.NoError(t, err)
+	assert.Equal(t, []string{"bob"}, claim())
+	require.NoError(t, other.Rollback())
+	assert.Equal(t, []string{"ada"}, claim())
+	assert.Empty(t, claim())
+	w.now = w.now.Add(time.Minute)
+	assert.ElementsMatch(t, []string{"ada", "bob"}, claim())
+}
+
+func TestPass_WhatIsDealtWithFirstIsNotSent(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.pass(d, time.Minute)
+	w.open = nil // answered, dismissed, or no longer theirs to read
+	assert.Zero(t, w.pass(d, 5*time.Minute))
+	assert.Empty(t, w.channel.sent)
+}
+
+func TestPass_WhatWasOpenBeforeIsNotNews(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	before, late := w.approval("before", "acme"), w.approval("late", "acme")
+	w.now = w.now.Add(time.Hour)
+	w.open = []notify.OpenItem{before}
+	d := w.on()
+	w.open = []notify.OpenItem{before, late} // from before too, in a section that could not be read at first
+	assert.Zero(t, w.pass(d, 5*time.Minute))
+	w.open = append(w.open, w.approval("new", "acme"))
+	assert.Zero(t, w.pass(d, time.Minute))
+	assert.Equal(t, 1, w.pass(d, 2*time.Minute))
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, "/o/acme/c/chat-new", w.channel.sent[0].Path)
+
+	// Off and on again starts afresh.
+	off := w.settings()
+	off.Enabled = false
+	w.save(off)
+	w.open = append(w.open, w.approval("while-off", "acme"))
+	assert.Zero(t, w.pass(d, time.Hour))
+	w.save(w.settings())
+	assert.Zero(t, w.pass(d, time.Hour))
+	assert.Zero(t, w.pass(d, time.Hour))
+}
+
+func TestPass_AFailedReadOnlyDelays(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "")}
+	w.pass(d, time.Minute)
+
+	w.readErr = errors.New("database away")
+	assert.Zero(t, w.pass(d, 5*time.Minute))
+	w.readErr, w.orgErr = nil, errors.New("membership away")
+	assert.Zero(t, w.pass(d, 5*time.Minute), "without the org it cannot be linked or matched to a connection")
+	w.orgErr = nil
+	assert.Equal(t, 1, w.pass(d, 5*time.Minute))
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, "home", w.channel.sent[0].OrgID, "an item of no org is of the person's default org")
+}
+
+// A message whose fate is unknown is followed by one reminder, and then
+// silence, whatever becomes of the reminder.
+func TestPass_AnUncertainMessageIsRemindedOnce(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.channel.err = context.DeadlineExceeded
+	w.pass(d, time.Minute)
+	assert.Equal(t, 1, w.pass(d, 3*time.Minute))
+	assert.Zero(t, w.pass(d, 6*time.Minute))
+	assert.Equal(t, 1, w.pass(d, 6*time.Minute))
+	for range 5 {
+		assert.Zero(t, w.pass(d, time.Hour))
+	}
+	require.Len(t, w.channel.sent, 2)
+	assert.Equal(t, notify.ReasonReminder, w.channel.sent[1].Reason)
+	assert.Equal(t, "Still waiting for you", w.channel.sent[1].Title)
+	state, mentions := w.itemState("1")
+	assert.Equal(t, "uncertain", state)
+	assert.Equal(t, 2, mentions)
+}
+
+func TestPass_AnUncertainMessageDealtWithIsNotReminded(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.channel.err = context.DeadlineExceeded
+	w.pass(d, time.Minute)
+	assert.Equal(t, 1, w.pass(d, 3*time.Minute))
+	w.open = nil
+	assert.Zero(t, w.pass(d, time.Hour))
+}
+
+// A server that stopped while sending: another takes the message for one that
+// may have arrived.
+func TestPass_SettlesWhatAStoppedServerLeft(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.pass(d, time.Minute)
+	s, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", "slack")
+	require.NoError(t, err)
+	claimed, err := store.ClaimNotificationMessage(t.Context(), w.env.ORM, s, &core.NotificationMessage{
+		ID: "left", UserID: "ada", Channel: "slack", OrgID: "acme", Reason: "now", CreatedAt: w.now,
+	}, []string{"approval:1"})
+	require.NoError(t, err)
+	require.Len(t, claimed, 1)
+
+	assert.Zero(t, w.pass(d, 4*time.Minute), "it may still be being sent")
+	assert.Zero(t, w.pass(d, 2*time.Minute))
+	state, _ := w.itemState("1")
+	assert.Equal(t, "uncertain", state)
+	assert.Equal(t, 1, w.pass(d, 11*time.Minute))
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, notify.ReasonReminder, w.channel.sent[0].Reason)
+}
+
+func TestPass_ARateLimitIsWaitedOut(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.pass(d, time.Minute)
+	w.channel.err = &notify.NotSent{Problem: notify.ProblemRateLimited, RetryAfter: 20 * time.Minute}
+	assert.Zero(t, w.pass(d, 3*time.Minute))
+	require.Len(t, w.channel.sent, 1)
+	state, mentions := w.itemState("1")
+	assert.Equal(t, "waiting", state)
+	assert.Zero(t, mentions, "it was certainly not sent")
+
+	w.channel.err = nil
+	assert.Zero(t, w.pass(d, 19*time.Minute))
+	require.Len(t, w.channel.sent, 1, "not asked again before the service said")
+	assert.Equal(t, 1, w.pass(d, 2*time.Minute))
+	assert.Equal(t, notify.ReasonNow, w.channel.sent[1].Reason, "not a reminder: the first never arrived")
+}
+
+func TestPass_ABrokenChannelSaysSoAndRecovers(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	// Two orgs: the second is not tried on a channel that just failed.
+	w.open = []notify.OpenItem{w.approval("1", "acme"), w.approval("2", "globex")}
+	w.pass(d, time.Minute)
+	w.channel.err = &notify.NotSent{Problem: notify.ProblemNeedsReconnect}
+	assert.Zero(t, w.pass(d, 3*time.Minute))
+	assert.Len(t, w.channel.sent, 1)
+	problem := func() string {
+		s, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", "slack")
+		require.NoError(t, err)
+		return s.Problem
+	}
+	assert.Equal(t, "needs_reconnect", problem())
+	assert.Zero(t, w.pass(d, 30*time.Minute))
+	assert.Len(t, w.channel.sent, 1, "tried again hourly, not every minute")
+
+	w.channel.err = nil
+	assert.Equal(t, 2, w.pass(d, 31*time.Minute), "one message for each org")
+	assert.Empty(t, problem())
+	assert.NotEqual(t, w.channel.sent[1].OrgID, w.channel.sent[2].OrgID)
+}
+
+// Turning a channel off is final, also for a pass that already read it as on.
+func TestPass_ChangedSettingsWin(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme"), w.approval("2", "globex")}
+	w.pass(d, time.Minute)
+	w.channel.during = func() {
+		off := w.settings()
+		off.Enabled = false
+		assert.NoError(t, store.SaveNotificationChannelSettings(context.Background(), w.env.ORM, off, w.now.Add(time.Second)))
+	}
+	assert.Equal(t, 1, w.pass(d, 3*time.Minute))
+	assert.Len(t, w.channel.sent, 1, "the second org's message was not claimed")
+	assert.Zero(t, w.pass(d, time.Hour))
+}
+
+func TestPass_AnOrgsConnectionCarriesOnlyItsItems(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.settings()
+	s.ConnectionOrgID = "acme"
+	w.save(s)
+	d := w.server(w.channel)
+	w.pass(d, 0)
+	w.open = []notify.OpenItem{w.approval("1", "acme"), w.approval("2", "globex"), w.approval("3", "")}
+	w.pass(d, time.Minute)
+	assert.Equal(t, 1, w.pass(d, 3*time.Minute))
+	assert.Zero(t, w.pass(d, time.Hour))
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, "acme", w.channel.sent[0].OrgID)
+	assert.Len(t, w.channel.sent[0].Lines, 1)
+}
+
+func TestPass_OneDailySummary(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	question := w.approval("1", "acme")
+	question.Blocks = false
+	w.open = []notify.OpenItem{question}
+	sent := 0
+	for range 20 { // 12:00 to 08:00
+		sent += w.pass(d, time.Hour)
+	}
+	assert.Zero(t, sent)
+	assert.Equal(t, 1, w.pass(d, time.Hour))
+	for range 48 {
+		assert.Zero(t, w.pass(d, time.Hour), "named once, not every day")
+	}
+	require.Len(t, w.channel.sent, 1)
+	assert.Equal(t, notify.ReasonDigest, w.channel.sent[0].Reason)
+}
+
+// A chat read since the item arrived delays it; it does not silence it.
+func TestPass_AReadChatWaitsLonger(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	_, err := w.env.SQL.Exec(`INSERT INTO chats (id, title, project_id, user_id, unread, created_at, updated_at, last_active)
+		VALUES ('chat-1', 'x', $1, 'ada', 0, $2, $2, $2)`, storetest.SeedProjectID, w.now)
+	require.NoError(t, err)
+	d := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.pass(d, time.Minute)
+	assert.Zero(t, w.pass(d, 10*time.Minute))
+	assert.Equal(t, 1, w.pass(d, 6*time.Minute))
+}
+
+// Without a channel, or switched off, a server reads and sends nothing.
+func TestRun_NothingWithoutAChannel(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.save(w.settings())
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	d := w.server()
+	require.NoError(t, d.Run(t.Context()), "it returns at once")
+	assert.Zero(t, w.pass(d, time.Hour))
+	assert.Zero(t, w.reads)
+
+	off, err := notify.New(notify.Deps{
+		Inbox: &notify.MockInbox{}, Orgs: &notify.MockOrgs{}, Settings: &notify.MockSettings{}, Items: &notify.MockItems{}, Messages: &notify.MockMessages{},
+		Config: &configv1.NotificationsConfig{Enabled: false, AppUrl: "https://app.example.test"}, Channels: []notify.Channel{w.channel},
+	})
+	require.NoError(t, err)
+	require.NoError(t, off.Run(t.Context()))
+	assert.Empty(t, w.channel.sent)
+
+	var rows int
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT (SELECT count(*) FROM notification_items) + (SELECT count(*) FROM notification_messages)`).Scan(&rows))
+	assert.Zero(t, rows)
+}
+
+func TestPrune_KeepsWhatIsOpen(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	d := w.on()
+	stays, goes := w.approval("stays", "acme"), w.approval("goes", "acme")
+	w.open = []notify.OpenItem{stays, goes}
+	w.pass(d, time.Minute)
+	w.pass(d, 3*time.Minute)
+	w.open = w.open[:1]
+	for range 100 {
+		w.pass(d, 24*time.Hour)
+	}
+	var ids []string
+	rows, err := w.env.SQL.Query(`SELECT item_id FROM notification_items`)
+	require.NoError(t, err)
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		require.NoError(t, rows.Scan(&id))
+		ids = append(ids, id)
+	}
+	require.NoError(t, rows.Err())
+	assert.Equal(t, []string{"approval:stays"}, ids, "an item still open is remembered, or it would be sent again")
+	assert.Len(t, w.channel.sent, 1)
+}
