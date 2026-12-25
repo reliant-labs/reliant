@@ -134,3 +134,32 @@ func TestSettingsService_SyncReliantProvider_ControlPlaneErrorPropagates(t *test
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInternal, svcerr.Code(err))
 }
+
+type chatWakes struct{ users []string }
+
+func (w *chatWakes) WakeUserChats(_ context.Context, userID, _ string) int {
+	w.users = append(w.users, userID)
+	return 1
+}
+
+// The web app syncs after a top-up, which is how the chats that paused on spent
+// credit are woken: only the syncing user's, and only once a key was minted.
+func TestSettingsService_SyncReliantProvider_WakesTheUsersBlockedChats(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	auth.SetUserJWT("test-user", "test-jwt-token")
+
+	wakes := &chatWakes{}
+	fake := &fakeControlPlaneClient{issueErr: errors.New("control-plane down")}
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
+	ctx := newSettingsServiceTestContext()
+
+	_, err := svc.SyncReliantProvider(ctx, connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
+	require.Error(t, err)
+	assert.Empty(t, wakes.users)
+
+	fake.issueErr, fake.issueKey = nil, "rlat_abcdef0123456789abcdef0123456789"
+	_, err = svc.SyncReliantProvider(ctx, connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
+	require.NoError(t, err)
+	assert.Equal(t, []string{"test-user"}, wakes.users)
+}
