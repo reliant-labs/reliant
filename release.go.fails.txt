@@ -1,0 +1,4 @@
+--- FAIL: TestBackgroundHandOffTakenBackWhenTheExecFails
+--- FAIL: TestBackgroundHandOffTakenBackWhenTheExecFails/exit_during_handoff
+--- FAIL: TestBackgroundTakeOverWithoutAJournal
+FAIL github.com/reliant-labs/reliant/internal/llm/tools/shell

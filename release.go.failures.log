@@ -1,0 +1,11 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/868e45cfee34.20261225T082937Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-868e45cfee34.20261225T082938Z.go.he4vHE/test-go.log
+=== FAIL go TestBackgroundHandOffTakenBackWhenTheExecFails (test-go.log)
+--- FAIL: TestBackgroundHandOffTakenBackWhenTheExecFails (0.46s)
+    --- FAIL: TestBackgroundHandOffTakenBackWhenTheExecFails/exit_during_handoff=true (0.35s)
+    2026/12/25 08:33:14 INFO Background processes handed off to the next daemon image count=1
+        testing.go:1619: TempDir RemoveAll cleanup: unlinkat /tmp/TestBackgroundHandOffTakenBackWhenTheExecFailsexit_during_hando2603997200/001/journal: directory not empty
+	github.com/reliant-labs/reliant/internal/worktreereclaim/openat2test		coverage: 0.0% of statements
+=== FAIL go TestBackgroundTakeOverWithoutAJournal (test-go.log)
+--- FAIL: TestBackgroundTakeOverWithoutAJournal (0.17s)
+=== FAIL go package github.com/reliant-labs/reliant/internal/llm/tools/shell (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/llm/tools/shell	23.829s
