@@ -145,9 +145,10 @@ func (s *Service) DeliverWaitResult(ctx context.Context, waitID string) (WaitDel
 		if delivery, err = s.routeWaitResult(ctx, chat, wait, thread); err != nil {
 			return WaitNothingOwed, err
 		}
-		// The orphaned-mailbox sweep may have taken the row for a dead
-		// thread's before the routing revived it. Then no turn reads it: the
-		// wait stays resolved, and the retry queues the result again.
+		// The orphaned-mailbox sweep marks rows under the lock held here, so
+		// this row can be undelivered only when LockRunControl went on without
+		// it. Then no turn reads it: the wait stays resolved, and the retry
+		// queues the result again.
 		row, err := s.deps.AgentMessages.GetAgentMessage(ctx, messageID)
 		if err != nil {
 			return WaitNothingOwed, fmt.Errorf("read wait %s's routed result: %w", wait.ID, err)
