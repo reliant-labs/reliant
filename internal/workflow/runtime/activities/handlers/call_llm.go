@@ -43,6 +43,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
@@ -4050,7 +4051,7 @@ func formatStoredMemories(projectCfg *cfgpkg.Config) string {
 	}
 	// A reliant.md scaffolded before the routing guide moved into the system
 	// prompt still carries a copy of it; the live one is the only one sent.
-	if projectMemory := withoutScaffoldedCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
+	if projectMemory := rulefiles.WithoutCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
 		memories = append(memories, "## Project Context\n\n"+projectMemory)
 	}
 

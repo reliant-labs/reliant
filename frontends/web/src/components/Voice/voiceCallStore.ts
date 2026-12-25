@@ -460,10 +460,10 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
             return tools.prepare();
           },
         },
-        prompt: async (said, instructions) => {
+        prompt: async (said, instructions, context) => {
           const chat = ordinary && opts.continueChatId ? { id: opts.continueChatId, view: await view } : undefined;
           const earlier = [...((await before) ?? []), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
-          return frontAgentPrompt({ project: opts.projectName, ordinary, now: spokenNow(), instructions, earlier, chat, shared: audience !== null });
+          return frontAgentPrompt({ project: opts.projectName, ordinary, now: spokenNow(), instructions, context, earlier, chat, shared: audience !== null });
         },
         now: d.now,
         wallNow: d.wallNow,
