@@ -1021,6 +1021,11 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Temporal:     g.TemporalClient(),
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
+
+		ProviderAccounts: g.CredentialsProvideraccounts(),
+		OrgAccounts:      g.CredentialsOrgaccounts(),
+		Recorder:         g.AccountRecorder(),
+		Usage:            g.Llmusage(),
 	})
 }
 

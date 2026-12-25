@@ -105,6 +105,10 @@ type APIHTTPRoutesDeps struct {
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
 	OrgKeyUsage http.Handler
+	// VoiceReply makes a live voice call's reply on the caller's own provider
+	// accounts, for control-plane (VoiceReplyPath). Optional; no public auth
+	// fallback.
+	VoiceReply http.Handler
 	// GenAIJudgeChatCall is control-plane's internally authenticated read of
 	// one LLM call's text from an org-shared chat, for its LLM-as-judge
 	// worker (GenAIJudgeChatCallPath). Optional; no public auth fallback.
@@ -197,6 +201,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)
+	}
+	if deps.VoiceReply != nil {
+		handle(VoiceReplyPath, deps.VoiceReply)
 	}
 	if deps.GenAIJudgeChatCall != nil {
 		handle(GenAIJudgeChatCallPath, deps.GenAIJudgeChatCall)

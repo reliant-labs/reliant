@@ -965,9 +965,10 @@ func NewRemoteExecutor(d RemoteExecutorDeps) (*toolexec.RemoteExecutor, error) {
 	return executor, nil
 }
 
-// AccountRecorder is the worker's account recorder: it folds every
-// response's rate-limit headers into the account that served it, and benches
-// an account the provider refused. One per worker.
+// AccountRecorder is the account recorder of a process that calls providers
+// (the worker, and the API for voice replies): it folds every response's
+// rate-limit headers into the account that served it, and benches an account
+// the provider refused. One per process.
 type AccountRecorder struct{ Recorder *accountlimits.Recorder }
 
 // AccountRecorderDeps is where account state is kept.
@@ -977,7 +978,7 @@ type AccountRecorderDeps struct {
 
 // NewAccountRecorder builds the recorder.
 //
-//forge:root-only worker
+//forge:root-only api,worker
 func NewAccountRecorder(d AccountRecorderDeps) (*AccountRecorder, error) {
 	return &AccountRecorder{Recorder: accountlimits.NewRecorder(d.Accounts, nil)}, nil
 }

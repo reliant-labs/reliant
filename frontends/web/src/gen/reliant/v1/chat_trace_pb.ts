@@ -302,7 +302,7 @@ export type ChatModelCall = Message<"reliant.v1.ChatModelCall"> & {
   time?: Timestamp | undefined;
 
   /**
-   * chat, compaction, title or draft_automation.
+   * chat, compaction, title, draft_automation or voice.
    *
    * @generated from field: string purpose = 4;
    */
