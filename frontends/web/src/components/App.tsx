@@ -3,6 +3,7 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider, type AnyRouter } from "@tanstack/react-router";
 import { queryClient } from "../lib/query-client";
 import { applyDemoLayerToRouter } from "../lib/demoLayer";
+import { importWithRetry, isChunkFailure, staleChunkModule } from "../lib/lazyRoute";
 import { prefetchMonacoAfterFirstPage } from "../lib/monacoPrefetch";
 import ErrorBoundary from "./ErrorBoundary";
 import { AuthInitializer } from "./AuthInitializer";
@@ -16,11 +17,19 @@ import { EventBusProvider } from "../lib/event-context";
 // host is a brand of it, decided inside routes.tsx, and the public demo is
 // this build in fixture mode under the demo layer (lib/demoLayer.ts). Its own
 // chunk, imported when this module evaluates — during boot, beside the config
-// wait — so it is not a waterfall behind the first render.
-const routerModule: Promise<{ router: AnyRouter }> = import("../routes");
+// wait — so it is not a waterfall behind the first render. When it cannot load,
+// a screen that reloads the page once takes the app's place (lib/lazyRoute.tsx).
+const routerModule: Promise<{ router: AnyRouter } | { failed: Error }> = importWithRetry(() => import("../routes")).catch(
+  (error: unknown) => {
+    if (!isChunkFailure(error)) throw error;
+    return { failed: error };
+  },
+);
 
 const ShellRouter = lazy(async () => {
-  const { router } = await routerModule;
+  const loaded = await routerModule;
+  if ("failed" in loaded) return { default: staleChunkModule(loaded.failed, "default").default };
+  const { router } = loaded;
   // The public demo's layer (lib/demoLayer.ts) replaces the account routes'
   // pages; it is installed by now (main.tsx renders after the boot).
   applyDemoLayerToRouter(router);

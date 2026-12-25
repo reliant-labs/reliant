@@ -355,6 +355,33 @@ func TestResolveAsyncQuestion_TaskMarkedDoneIsDeliveredAsATaskUpdate(t *testing.
 	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-task").Status)
 }
 
+// A task with several items, answered in one submission covering every item,
+// reaches the asking thread with each item's outcome, in order.
+func TestResolveAsyncQuestion_TaskWithSeveralItemsDeliversEveryItem(t *testing.T) {
+	f := newAsyncAnswerFixture(t)
+	metadata := `{"type":"ask_user","async":true,"task":true,"tool_call_id":"call-q-tasks","questions":[{"question":"Sign in"},{"question":"Approve the PR"},{"question":"Rotate the key"}]}`
+	toolCall := "call-q-tasks"
+	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(context.Background(), &db.Question{
+		ID: "q-tasks", ChatID: f.chatID, WorkflowID: f.mainID, TemporalWorkflowID: f.chatID,
+		ThreadID: f.mainID, StepID: "agent_loop", Status: db.QuestionStatusPending,
+		Metadata: &metadata, ToolCallID: &toolCall, Async: true, CreatedAt: time.Now().UTC(),
+	}))
+
+	require.NoError(t, f.answer(t, "q-tasks", `{"answers":[`+
+		`{"question":"Sign in","selected":["Done"]},`+
+		`{"question":"Approve the PR","selected":["Not done"],"freetext":"CI is red"},`+
+		`{"question":"Rotate the key","selected":["Done"]}]}`))
+
+	require.Len(t, f.messages.mainSends, 1)
+	assert.Equal(t,
+		"Update on the task you gave the user without waiting (ask_user task, question_id: q-tasks):\n\n"+
+			"Task: Sign in\nThe user marked it done.\n\n"+
+			"Task: Approve the PR\nThe user marked it not done: CI is red\n\n"+
+			"Task: Rotate the key\nThe user marked it done.",
+		f.messages.mainSends[0].Messages[0].Content)
+	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q-tasks").Status)
+}
+
 func TestFormatAsyncAnswer_Task(t *testing.T) {
 	metadata := `{"type":"ask_user","task":true,"questions":[{"question":"Sign in"},{"question":"Approve the PR"}]}`
 	for _, tc := range []struct {

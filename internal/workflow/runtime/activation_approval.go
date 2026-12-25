@@ -278,8 +278,8 @@ func (a activationApprovalAsk) settle(gctx workflow.Context, card activationCard
 		a.rtx.ActivationRefusals[id] = "Approval could not be completed; nothing changed."
 		return
 	}
-	if output["status"] != "approved" {
-		a.rtx.ActivationRefusals[id] = fmt.Sprintf("The user did not approve %s; nothing changed. Do not attempt it another way.", card.call.GetName())
+	if status, _ := output["status"].(string); status != "approved" {
+		a.rtx.ActivationRefusals[id] = unapprovedRefusal(card.call.GetName(), status)
 		return
 	}
 	if isSecretUse(card.preview) {
@@ -304,6 +304,34 @@ func (a activationApprovalAsk) settle(gctx workflow.Context, card activationCard
 		}
 		a.rtx.ChangeApprovalGrants[id] = grant
 	}
+}
+
+// unapprovedRefusal answers a call whose card closed with status, anything but
+// approved. Only a person's denial says the user did not approve: a card
+// nobody answered was reported that way too, so an agent told its owner they
+// had declined two cards that had expired (2026-12-23). The text is activity
+// input, which a replay does not compare, so it needs no version marker.
+func unapprovedRefusal(tool, status string) string {
+	switch status {
+	case "denied":
+		return fmt.Sprintf("The user did not approve %s; nothing changed. Do not attempt it another way.", tool)
+	case "timeout":
+		return fmt.Sprintf("The approval card for %s expired: nobody answered it within %s, so nothing changed. The user did not decline it and may not have seen it. Tell them it expired; when they are ready to answer, call %s again, which raises a new card. Do not attempt it another way.", tool, approvalWaitText(defaultApprovalTimeout), tool)
+	default:
+		return fmt.Sprintf("The approval card for %s closed before anyone answered it, so nothing changed. The user did not decline it. Call %s again if it is still needed, which raises a new card. Do not attempt it another way.", tool, tool)
+	}
+}
+
+// approvalWaitText is d as a person says it: "1 hour", "30 minutes".
+func approvalWaitText(d time.Duration) string {
+	n, unit := int(d/time.Minute), "minute"
+	if d >= time.Hour && d%time.Hour == 0 {
+		n, unit = int(d/time.Hour), "hour"
+	}
+	if n != 1 {
+		unit += "s"
+	}
+	return fmt.Sprintf("%d %s", n, unit)
 }
 
 // settleConnection records the person's answer to a propose_connection

@@ -40,6 +40,12 @@ const GTM Feature = "gtm"
 // ships dark.
 const Engine Feature = "engine"
 
+// Wait is the agent's wait_for, list_waits and cancel_wait tools: a chat
+// parked on a condition outside it and resumed with the result (design:
+// wait_for). It ships dark: no Gate built here allows it yet, so the tools
+// exist for nobody until it is enabled.
+const Wait Feature = "wait"
+
 // Gate decides whether a person may use a feature.
 type Gate interface {
 	// Allowed reports whether userID is a live member of orgID

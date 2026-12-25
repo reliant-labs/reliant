@@ -6,6 +6,8 @@
  * the router to a bare /auth in the same tick. A page load cannot be
  * overtaken by it. A seam so tests do not have to stub `window.location`.
  */
+import { withAppNavigation } from "./appNavigation";
+
 export function hardNavigate(path: string): void {
-  window.location.assign(path);
+  withAppNavigation(() => window.location.assign(path));
 }

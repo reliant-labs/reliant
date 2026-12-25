@@ -290,12 +290,17 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 	//     ask (ask_user is offered) or has sub-agents that might have: the
 	//     read and retract sides of asking without waiting, scoped to its
 	//     own subtree.
+	//   - list_waits and cancel_wait when the agent can wait (wait_for is
+	//     offered): seeing what it waits on, and dropping a wait it no
+	//     longer needs, are part of waiting.
 	// A branch's inherited sub-agents grant spawn_status alone: the original
 	// conversation owns them.
 	asksOrOwnsAskers := offered[ToolAskUser] || in.OwnChildren
 	structural := map[string]bool{
 		ToolListPendingQuestions: asksOrOwnsAskers,
 		ToolWithdrawQuestion:     asksOrOwnsAskers,
+		ToolListWaits:            offered[ToolWaitFor],
+		ToolCancelWait:           offered[ToolWaitFor],
 		ToolLoadTool:             caps.LoadableAll || len(caps.Loadable) > 0,
 		ToolSpawnStatus:          in.OwnChildren || in.InheritedChildren,
 		ToolSpawnSend:            in.MailboxReachable || in.OwnChildren,

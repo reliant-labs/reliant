@@ -142,3 +142,42 @@ func TestWorkflowStatus_RecordsTheRunOutcome(t *testing.T) {
 	assert.Equal(t, core.RunOutcomeFailureHandled, eventOutcome)
 	assert.Contains(t, eventDetail, "post_failed")
 }
+
+// The owner's clients are told to read their Inbox only when the run's end can
+// move its automation there, and after everything the Inbox reads is written.
+func TestWorkflowStatus_TellsTheInboxWhenTheAutomationsHealthMoves(t *testing.T) {
+	t.Parallel()
+	for _, moves := range []bool{true, false} {
+		var recorded []string
+		runs := &MockRunRecords{
+			SetLaunchEventRunStatusFunc: func(context.Context, string, string) error {
+				recorded = append(recorded, "status")
+				return nil
+			},
+			SetLaunchEventRunOutcomeFunc: func(context.Context, string, string) error {
+				recorded = append(recorded, "outcome")
+				return nil
+			},
+			LaunchRunMovesInboxFunc: func(_ context.Context, chatID string) (string, bool, error) {
+				assert.Equal(t, "chat", chatID)
+				assert.Equal(t, []string{"status", "outcome"}, recorded, "read before the result was recorded")
+				return "owner", moves, nil
+			},
+		}
+		inbox := &MockUserRefetcher{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }}
+		a := &WorkflowStatusActivity{repo: &MockWorkflowStatusStore{}, runs: runs, inbox: inbox}
+		input := WorkflowStatusInput{WorkflowID: "wf", ChatID: "chat", Status: "completed", LaunchRun: true}
+		input.resolved.outcome = core.RunOutcomeSucceeded
+
+		a.recordLaunchRunStatus(context.Background(), input)
+
+		calls := inbox.Calls("EmitUserRefetch")
+		if !moves {
+			assert.Empty(t, calls)
+			continue
+		}
+		require.Len(t, calls, 1)
+		assert.Equal(t, "owner", calls[0].Args[1])
+		assert.Equal(t, core.RefetchInbox, calls[0].Args[2])
+	}
+}

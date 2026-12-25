@@ -150,9 +150,9 @@ func TestResolveEmailThread(t *testing.T) {
 		f := newThreadFixture(t)
 		fu := f.followUp(t, agent, f.sent.ID, 3, nil)
 		reads := 0
-		f.threads.MessageRFC822IDFunc = func(_ context.Context, userID, conn, messageID string) (string, error) {
+		f.threads.MessageRFC822IDFunc = func(_ context.Context, who Actor, conn, messageID string) (string, error) {
 			reads++
-			assert.Equal(t, "u-person", userID)
+			assert.Equal(t, "u-person", who.UserID)
 			assert.Equal(t, "", conn)
 			assert.Equal(t, "gmail-1", messageID)
 			return oursID, nil
@@ -226,11 +226,11 @@ func TestResolveEmailThread(t *testing.T) {
 	t.Run("refusals", func(t *testing.T) {
 		f := newThreadFixture(t)
 		fu := f.followUp(t, agent, f.sent.ID, 3, nil)
-		f.threads.MessageRFC822IDFunc = func(context.Context, string, string, string) (string, error) { return "", errors.New("gmail down") }
+		f.threads.MessageRFC822IDFunc = func(context.Context, Actor, string, string) (string, error) { return "", errors.New("gmail down") }
 		_, err := f.svc.ResolveEmailThread(ctx(), person, ResolveEmailThreadInput{ItemID: fu.ID})
 		require.ErrorIs(t, err, ErrThreadNotResolved)
 		other := Actor{UserID: "u-other", OrgID: orgA, Kind: ActorPerson}
-		f.threads.MessageRFC822IDFunc = func(context.Context, string, string, string) (string, error) {
+		f.threads.MessageRFC822IDFunc = func(context.Context, Actor, string, string) (string, error) {
 			t.Fatal("only the sender's Gmail is read")
 			return "", nil
 		}
@@ -396,7 +396,7 @@ func TestPauseFollowUpsOnReply(t *testing.T) {
 	f.store.items[held.ID].ApprovalHash = "hold"
 	other := f.emailItem(t, ItemDraft)
 	unrelated := f.followUp(t, agent, other.ID, 2, nil)
-	f.threads.GetThreadFunc = func(context.Context, string, string, string) (GmailThread, error) { return gmailThread(reply), nil }
+	f.threads.GetThreadFunc = func(context.Context, Actor, string, string) (GmailThread, error) { return gmailThread(reply), nil }
 
 	_, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
 	require.NoError(t, err)

@@ -414,7 +414,14 @@ type MCPServer struct {
 	// recommended and now knows to be broken or unsafe, matched on what it runs
 	// (transport, command and args), never on its name. Nothing changes until
 	// the user acts on it.
-	Attention     *MCPServerAttention `protobuf:"bytes,14,opt,name=attention,proto3,oneof" json:"attention,omitempty"`
+	Attention *MCPServerAttention `protobuf:"bytes,14,opt,name=attention,proto3,oneof" json:"attention,omitempty"`
+	// The machine this server runs on, when that is known: the machine holding
+	// the project's checkout, and only when that machine's own synced config
+	// declares this server in this scope. A server at global scope is that
+	// machine's (its ~/.reliant/mcp.json), not every machine's. Unset when no
+	// machine holds the project, or it has synced no config that declares the
+	// server (the listed configuration is then another machine's).
+	DaemonId      *string `protobuf:"bytes,15,opt,name=daemon_id,json=daemonId,proto3,oneof" json:"daemon_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -545,6 +552,13 @@ func (x *MCPServer) GetAttention() *MCPServerAttention {
 		return x.Attention
 	}
 	return nil
+}
+
+func (x *MCPServer) GetDaemonId() string {
+	if x != nil && x.DaemonId != nil {
+		return *x.DaemonId
+	}
+	return ""
 }
 
 // MCPServerAttention is a problem with an installed server and its fix, worded
@@ -2029,7 +2043,7 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	"\aversion\x18\x02 \x01(\tR\aversion\"?\n" +
 	"\aMCPTool\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12 \n" +
-	"\vdescription\x18\x02 \x01(\tR\vdescription\"\x99\x05\n" +
+	"\vdescription\x18\x02 \x01(\tR\vdescription\"\xc9\x05\n" +
 	"\tMCPServer\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x123\n" +
 	"\x06status\x18\x02 \x01(\x0e2\x1b.reliant.v1.MCPServerStatusR\x06status\x12\x1c\n" +
@@ -2048,12 +2062,15 @@ const file_reliant_v1_mcp_proto_rawDesc = "" +
 	"\aenabled\x18\v \x01(\bR\aenabled\x12-\n" +
 	"\x05scope\x18\f \x01(\x0e2\x17.reliant.v1.ConfigScopeR\x05scope\x12.\n" +
 	"\x10recommended_name\x18\r \x01(\tH\x02R\x0frecommendedName\x88\x01\x01\x12A\n" +
-	"\tattention\x18\x0e \x01(\v2\x1e.reliant.v1.MCPServerAttentionH\x03R\tattention\x88\x01\x01B\x0e\n" +
+	"\tattention\x18\x0e \x01(\v2\x1e.reliant.v1.MCPServerAttentionH\x03R\tattention\x88\x01\x01\x12 \n" +
+	"\tdaemon_id\x18\x0f \x01(\tH\x04R\bdaemonId\x88\x01\x01B\x0e\n" +
 	"\f_server_infoB\r\n" +
 	"\v_last_errorB\x13\n" +
 	"\x11_recommended_nameB\f\n" +
 	"\n" +
-	"_attention\"\xeb\x02\n" +
+	"_attentionB\f\n" +
+	"\n" +
+	"_daemon_id\"\xeb\x02\n" +
 	"\x12MCPServerAttention\x12<\n" +
 	"\bseverity\x18\x01 \x01(\x0e2 .reliant.v1.MCPAttentionSeverityR\bseverity\x12\x12\n" +
 	"\x04rank\x18\x02 \x01(\x05R\x04rank\x12\x16\n" +

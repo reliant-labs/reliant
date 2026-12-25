@@ -12,6 +12,7 @@ import { createPortal } from "react-dom";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { FORGE_DEMO_PATH } from "@/components/Forge/Demo/demoPath";
+import { useGuideClearance } from "@/components/Onboarding/guideClearance";
 import { isJourneyAvailable } from "@/components/Onboarding/journeys/registry";
 import { useTourNavigation } from "@/components/Onboarding/useTourNavigation";
 import { trackEvent } from "@/lib/analytics";
@@ -67,11 +68,13 @@ export function ForgeLandingJourney() {
 function WorkflowsOffer({ onClose }: { onClose: () => void }) {
   const navigate = useNavigate();
   const href = workflowLibraryPath();
+  const bottom = useGuideClearance(true, { edge: 24, width: 384 });
   return createPortal(
     <section
       aria-labelledby="forge-workflows-offer-title"
       data-testid="forge-workflows-offer"
-      className="fixed bottom-6 right-6 z-[90] w-full max-w-sm rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl"
+      style={{ bottom }}
+      className="fixed right-6 z-[90] w-full max-w-sm rounded-xl border border-border bg-popover p-4 text-popover-foreground shadow-2xl"
     >
       <h2 id="forge-workflows-offer-title" className="text-sm font-semibold text-foreground">
         AI workflows
