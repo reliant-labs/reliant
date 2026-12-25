@@ -835,7 +835,7 @@ func handleWorktreeCopyPaths(ctx context.Context, payload []byte) ([]byte, error
 	paths, refused := scopedCopyPaths(ctx, req.SourceRoot, paths)
 
 	start := time.Now()
-	result := copypath.Copy(req.SourceRoot, req.DestRoot, paths)
+	result := copyPathsWithScope(ctx, req.SourceRoot, req.DestRoot, paths)
 	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing, Failed: refused}
 	for _, failure := range result.Failed {
 		if resp.Failed == nil {

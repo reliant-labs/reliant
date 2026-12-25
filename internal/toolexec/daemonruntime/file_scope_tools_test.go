@@ -118,12 +118,11 @@ func TestFileScope_ProveTest(t *testing.T) {
 	assert.Empty(t, c.ran, "nothing runs for a refused file")
 
 	c, why = prove("a.go", scope)
-	require.NotEmpty(t, c.ran, why)
-	for _, req := range c.ran {
-		assert.Equal(t, daemonpolicy.CredentialsNone, req.Credentials)
-		assert.Equal(t, scope.WritableCheckouts, req.WritableCheckouts)
-		assert.Equal(t, daemon.WritableScopeBoundShell, req.WritableCheckoutsScope)
-	}
+	assert.Contains(t, why, "until proof and journal recovery are scope-safe")
+	assert.Empty(t, c.ran, "even allowed files cannot enter the unconfined proof engine")
+	data, err := os.ReadFile(filepath.Join(f.worktree, "a.go"))
+	require.NoError(t, err)
+	assert.Equal(t, "new\n", string(data), "refusal must not swap the implementation")
 
 	c, why = prove("a.go", nil)
 	require.NotEmpty(t, c.ran, why)

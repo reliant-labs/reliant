@@ -110,6 +110,16 @@ type Failure struct {
 // install may not match the destination's lockfile is listed in Stale. See
 // node_modules.go.
 func Copy(srcRoot, dstRoot string, entries []string) Result {
+	return copyPaths(srcRoot, dstRoot, entries, nil)
+}
+
+// CopyWithRead copies using authorized source handles, including directories
+// and recursive children. It never clones or hard-links unchecked pathnames.
+func CopyWithRead(srcRoot, dstRoot string, entries []string, openRead func(string) (*os.File, error)) Result {
+	return copyPaths(srcRoot, dstRoot, entries, openRead)
+}
+
+func copyPaths(srcRoot, dstRoot string, entries []string, openRead func(string) (*os.File, error)) Result {
 	var res Result
 	for _, entry := range entries {
 		src := filepath.Join(srcRoot, filepath.FromSlash(entry))
@@ -121,7 +131,17 @@ func Copy(srcRoot, dstRoot string, entries []string) Result {
 			continue
 		}
 		if err == nil {
-			err = copyEntry(src, dst, info, isNodeModules(entry))
+			if openRead != nil {
+				err = os.MkdirAll(filepath.Dir(dst), 0o755)
+				if err == nil {
+					err = os.RemoveAll(dst)
+				}
+				if err == nil {
+					err = (copier{openRead: openRead}).tree(src, dst, info)
+				}
+			} else {
+				err = copyEntry(src, dst, info, isNodeModules(entry))
+			}
 		}
 		nodeModules := err == nil && info.IsDir() && isNodeModules(entry)
 		if nodeModules {
@@ -132,7 +152,9 @@ func Copy(srcRoot, dstRoot string, entries []string) Result {
 			continue
 		}
 		res.Copied = append(res.Copied, entry)
-		if nodeModules {
+		if nodeModules && openRead != nil {
+			res.Stale = append(res.Stale, Stale{Path: entry, Reason: "The scoped copy cannot establish install freshness. Run this project's package manager install before building or testing."})
+		} else if nodeModules {
 			if why := StaleInstall(srcRoot, dstRoot, entry); why != "" {
 				res.Stale = append(res.Stale, Stale{Path: entry, Reason: why})
 			}
@@ -173,6 +195,9 @@ type copier struct {
 	// destination never shares a file only the source had. Where the link
 	// fails (another filesystem), the file is copied.
 	linkShared bool
+	// openRead authorizes the opened source before any bytes or directory
+	// entries are read. Scoped copies must not reopen its pathname.
+	openRead func(string) (*os.File, error)
 }
 
 // copyTree copies byte for byte (copier.tree with nothing linked).
@@ -186,6 +211,31 @@ func copyEntries(src, dst string, entries []fs.DirEntry) error {
 // tree is a recursive copy that recreates symlinks rather than following
 // them and keeps permission bits.
 func (c copier) tree(src, dst string, info fs.FileInfo) error {
+	if c.openRead != nil && (info.IsDir() || info.Mode().IsRegular()) {
+		in, err := c.openRead(src)
+		if err != nil {
+			return err
+		}
+		defer func() { _ = in.Close() }()
+		info, err = in.Stat()
+		if err != nil {
+			return err
+		}
+		if info.IsDir() {
+			if err := os.Mkdir(dst, info.Mode().Perm()|0o700); err != nil {
+				return err
+			}
+			entries, err := in.ReadDir(-1)
+			if err != nil {
+				return err
+			}
+			return c.entries(src, dst, entries)
+		}
+		if !info.Mode().IsRegular() {
+			return fmt.Errorf("source %s changed type during copy", src)
+		}
+		return copyOpenedFile(in, dst, info.Mode().Perm())
+	}
 	switch {
 	case info.Mode()&fs.ModeSymlink != 0:
 		target, err := os.Readlink(src)
@@ -255,7 +305,10 @@ func copyFile(src, dst string, perm fs.FileMode) (err error) {
 		return err
 	}
 	defer func() { _ = in.Close() }()
+	return copyOpenedFile(in, dst, perm)
+}
 
+func copyOpenedFile(in *os.File, dst string, perm fs.FileMode) (err error) {
 	out, err := os.OpenFile(dst, os.O_WRONLY|os.O_CREATE|os.O_EXCL, perm)
 	if err != nil {
 		return err

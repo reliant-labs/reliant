@@ -258,6 +258,45 @@ func TestFileScope_OldDaemonIsLoggedOncePerRun(t *testing.T) {
 	assert.Equal(t, 2, strings.Count(logs.String(), text), "a machine that applies it")
 }
 
+func TestFileScope_CopyPathsRechecksOpenedSources(t *testing.T) {
+	for _, parent := range []bool{false, true} {
+		t.Run(map[bool]string{false: "file", true: "ancestor"}[parent], func(t *testing.T) {
+			f := newScopeFixture(t)
+			scope := &daemonpolicy.FileScope{Dir: f.worktree}
+			ctx := daemonpolicy.WithFileScope(t.Context(), scope)
+			dir := filepath.Join(f.worktree, "tree")
+			require.NoError(t, os.Mkdir(dir, 0700))
+			path := filepath.Join(dir, "id_rsa")
+			require.NoError(t, os.WriteFile(path, []byte("allowed"), 0600))
+			entry := "tree"
+			if parent {
+				entry = "tree/id_rsa"
+			}
+			paths, refused := scopedCopyPaths(ctx, f.worktree, []string{entry})
+			require.Empty(t, refused)
+			require.Equal(t, []string{entry}, paths)
+			// Swap after the pathname authorization, before the copier opens.
+			if parent {
+				require.NoError(t, os.Rename(dir, dir+"-old"))
+				require.NoError(t, os.Symlink(filepath.Dir(f.key), dir))
+			} else {
+				require.NoError(t, os.Remove(path))
+				require.NoError(t, os.Symlink(f.key, path))
+			}
+			dest := t.TempDir()
+			result := copyPathsWithScope(ctx, f.worktree, dest, paths)
+			if parent {
+				require.Len(t, result.Failed, 1)
+			} else {
+				// A link may be copied as a link, but never flattened to bytes.
+				if info, err := os.Lstat(filepath.Join(dest, "tree", "id_rsa")); err == nil {
+					require.NotZero(t, info.Mode()&os.ModeSymlink)
+				}
+			}
+		})
+	}
+}
+
 func TestFileScope_CopyPathsBringsNoCredentials(t *testing.T) {
 	f := newScopeFixture(t)
 	dest := t.TempDir()

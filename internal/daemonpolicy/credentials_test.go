@@ -144,6 +144,10 @@ func TestCredentialsNone_InheritsOnlyTheAllowlist(t *testing.T) {
 		"GOTOOLCHAIN":  "local",
 		"NODE_OPTIONS": "--max-old-space-size=4096",
 		"NO_PROXY":     "localhost,127.0.0.1",
+		// The machine's heavy-slot settings: without them the command waits in
+		// a lane, and for slots, its operator kept for other work.
+		"FORGE_SLOT_LANE":           "bulk",
+		"FORGE_HEAVY_EXPRESS_SLOTS": "8",
 	}
 	for k, v := range toolchain {
 		t.Setenv(k, v)

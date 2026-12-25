@@ -126,6 +126,9 @@ func (t *proveTestTool) RequiresPermission(params ProveTestParams) (bool, error)
 }
 
 func (t *proveTestTool) Execute(tc *rctx.ToolContext, params ProveTestParams) (ToolResponse, error) {
+	if daemonpolicy.FileScopeFromContext(tc.Context) != nil {
+		return NewTextErrorResponse("prove_test is unavailable with credentials: none until proof and journal recovery are scope-safe"), nil
+	}
 	if tc.Daemon == nil {
 		return NewTextErrorResponse("prove_test requires a connected daemon"), nil
 	}

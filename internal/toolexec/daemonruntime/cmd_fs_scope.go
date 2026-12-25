@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 
+	"github.com/reliant-labs/reliant/internal/copypath"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
@@ -134,6 +135,13 @@ func scopedFS(ctx context.Context, scope *daemonpolicy.FileScope, commandType st
 		return struct{}{}, files.CreateDirectory(ctx, path)
 	}
 	return nil, daemon.ErrNotScoped(commandType)
+}
+
+func copyPathsWithScope(ctx context.Context, src, dst string, paths []string) copypath.Result {
+	if scope := daemonpolicy.FileScopeFromContext(ctx); scope != nil {
+		return copypath.CopyWithRead(src, dst, paths, credsandbox.FileRulesFor(ctx, scope).OpenRead)
+	}
+	return copypath.Copy(src, dst, paths)
 }
 
 // scopedCopyPaths is the copy_paths entries the scope on ctx lets a workspace
