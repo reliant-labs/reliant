@@ -24,12 +24,22 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // carryingDaemon is an auto-updating daemon that runs real shell calls, with
 // its outbox in dir. Two of them in one process stand in for two images of it.
 func carryingDaemon(t *testing.T, dir string) *daemonClient {
+	t.Helper()
+	d := startingDaemon(t, dir)
+	d.resumeCalls()
+	return d
+}
+
+// startingDaemon is a carryingDaemon whose start is paused after it took the
+// previous image's calls and before it goes on with them.
+func startingDaemon(t *testing.T, dir string) *daemonClient {
 	t.Helper()
 	d := newSelfUpdatingDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.27.0"}).d
 	exec := toolexec.NewLocalToolExecutor(newDaemonToolsFactory(Host{}))
@@ -38,7 +48,6 @@ func carryingDaemon(t *testing.T, dir string) *daemonClient {
 	d.bootCfg.DataDir = dir
 	d.takeCalls()
 	d.restoreResultOutbox()
-	d.resumeCalls()
 	return d
 }
 
@@ -62,6 +71,12 @@ func startCall(t *testing.T, d *daemonClient, req *reliantv1.ToolRequest, starte
 		_, err := os.Stat(started)
 		return err == nil && d.blockingWork() == 0
 	})
+	pid := commandPID(t, started)
+	t.Cleanup(func() {
+		if id, ok := osutil.IdentifyProcess(pid); ok && id.PPID == os.Getpid() {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
 }
 
 func heldResponse(t *testing.T, d *daemonClient, id string) *reliantv1.ToolResponse {
@@ -72,9 +87,11 @@ func heldResponse(t *testing.T, d *daemonClient, id string) *reliantv1.ToolRespo
 	return held[0].msg.GetToolResponse()
 }
 
+// gatedCommand is a command that waits for its gate file. It gives up when its
+// directory is gone, and after about two minutes: nothing else may end it.
 func gatedCommand(dir, name string) (command, started, gate string) {
 	started, gate = filepath.Join(dir, name+".started"), filepath.Join(dir, name+".gate")
-	return fmt.Sprintf(`echo run >> %[1]s.runs; echo $$ > %[1]s.pid; echo before; touch %[1]s; until [ -e %[2]s ]; do sleep 0.02; done; echo after; exit 7`, started, gate), started, gate
+	return fmt.Sprintf(`echo run >> %[1]s.runs; echo $$ > %[1]s.pid; echo before; touch %[1]s; i=0; until [ -e %[2]s ]; do i=$((i+1)); [ -e %[1]s ] && [ $i -lt 6000 ] || exit 9; sleep 0.02; done; echo after; exit 7`, started, gate), started, gate
 }
 
 func commandPID(t *testing.T, started string) int {
@@ -164,6 +181,42 @@ func TestARevertToABinaryThatTakesNoCallsStopsThem(t *testing.T) {
 	require.Empty(t, procs)
 	testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
 	assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, heldResponse(t, carryingDaemon(t, data), "req-1").GetErrorCode())
+}
+
+// A revert that comes while the new image starts, when it has taken the calls
+// but does not run them yet, misses none of their commands. The binary it goes
+// back to takes none here, so all of them are stopped, and none runs twice.
+func TestARevertWhileTheCallsAreTakenOverMissesNone(t *testing.T) {
+	dir, data := t.TempDir(), t.TempDir()
+	old := carryingDaemon(t, data)
+	started := map[string]string{}
+	var pids []int
+	for id, runStep := range map[string]bool{"req-1": false, "req-2": true} {
+		command, begun, _ := gatedCommand(dir, id)
+		startCall(t, old, shellCall(t, id, dir, command, runStep), begun)
+		started[id] = begun
+		pids = append(pids, commandPID(t, begun))
+	}
+	procs, _ := old.HandOff(true)
+	require.Len(t, procs, 2)
+	hotswap.Return(procs)
+
+	next := startingDaemon(t, data)
+	reverted := make(chan error, 1)
+	go func() { reverted <- hotswap.RevertExec("/nonexistent/reliant", []string{"reliant"}, nil) }()
+	for _, pid := range pids {
+		testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
+	}
+
+	// The exec failed, so the start goes on and answers for them.
+	next.resumeCalls()
+	require.ErrorIs(t, testkit.Receive(t, "the failed revert", reverted), os.ErrNotExist)
+	for id, begun := range started {
+		assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, heldResponse(t, next, id).GetErrorCode())
+		runs, err := os.ReadFile(begun + ".runs")
+		require.NoError(t, err)
+		assert.Equal(t, "run\n", string(runs))
+	}
 }
 
 // What cannot cross still holds the update back: a credentials-none command,

@@ -198,7 +198,7 @@ func (d *daemonClient) HandOff(canTake bool) (procs []hotswap.Process, takeBack 
 		d.upgrade.mu.Lock()
 		d.upgrade.draining = wasDraining
 		d.upgrade.mu.Unlock()
-		d.takeCalls()
+		d.registerTaken(hotswap.Take(hotswap.KindCall)) // owned already, and the swap holds the owners' lock
 		d.resumeCalls()
 		if !canTake {
 			for _, c := range handed {
@@ -220,10 +220,15 @@ func handOffCall(c *toolCall, command *hotswap.Process) hotswap.Process {
 	return p
 }
 
-// takeCalls registers the calls the previous image handed over as running,
-// before anyone can ask about them; resumeCalls goes on with them.
+// takeCalls makes d the owner of the calls in flight and registers those the
+// previous image handed over as running, before anyone can ask about them;
+// resumeCalls goes on with them.
 func (d *daemonClient) takeCalls() {
-	for _, p := range hotswap.Take(hotswap.KindCall) {
+	hotswap.TakeAs(hotswap.KindCall, d, d.registerTaken)
+}
+
+func (d *daemonClient) registerTaken(procs []hotswap.Process) {
+	for _, p := range procs {
 		var h callHandoff
 		req := &reliantv1.ToolRequest{}
 		err := json.Unmarshal(p.Meta, &h)

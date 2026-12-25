@@ -498,9 +498,8 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client.armUpgrade(stopRuntime, opts.BootstrapConfig.DataDir, os.Exit)
 	defer client.upgrade.teardownDone.Store(true)
 	client.selfUpdate = opts.SelfUpdate
-	// The tool calls the previous image of this process was running go on, and
-	// this one's cross the next update (carried_calls.go).
-	hotswap.SetOwner(hotswap.KindCall, client)
+	// The tool calls the previous image of this process was running go on
+	// (carried_calls.go).
 	client.resumeCalls()
 	if selfUpdateTestWaits != nil {
 		selfUpdateTestWaits(&client.upgrade)

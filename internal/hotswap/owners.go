@@ -41,6 +41,22 @@ var kinds = []string{KindCall, KindBackground}
 func SetOwner(kind string, o Owner) {
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
+	setOwnerLocked(kind, o)
+}
+
+// TakeAs makes o the owner of kind's processes and has it register those the
+// previous image handed over (Take). For a swap that is one step: a revert
+// while this image starts finds each of them still inherited or with o, never
+// with neither. register runs under the lock a swap holds: it must not call
+// SetOwner or TakeAs.
+func TakeAs(kind string, o Owner, register func([]Process)) {
+	owners.mu.Lock()
+	defer owners.mu.Unlock()
+	setOwnerLocked(kind, o)
+	register(Take(kind))
+}
+
+func setOwnerLocked(kind string, o Owner) {
 	if owners.byKind == nil {
 		owners.byKind = map[string]Owner{}
 	}
@@ -65,9 +81,9 @@ func RevertExec(path string, argv, env []string) error {
 }
 
 func swap(path string, argv, env []string, version int, takes []string) error {
-	h := &Handoff{Version: version, Kinds: kinds, Processes: Remaining()}
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
+	h := &Handoff{Version: version, Kinds: kinds, Processes: Remaining()} // under the lock (TakeAs)
 	for _, kind := range kinds {
 		o := owners.byKind[kind]
 		if o == nil {
