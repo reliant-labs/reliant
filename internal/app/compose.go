@@ -1290,6 +1290,7 @@ func (g *Graph) newNotifications() (*Notifications, error) {
 		Inbox:  g.Inbox(),
 		Orgs:   g.OrgResolver(),
 		Slack:  g.NotifySlackchannel(),
+		Push:   g.NotifyPushchannel(),
 		Config: g.ApiServerConfig.GetNotifications(),
 	})
 }
@@ -1325,6 +1326,7 @@ func (g *Graph) newNotification() (*notification.Service, error) {
 		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
 		Connections:   g.APIConnections().Service,
 		Slack:         g.NotifySlackchannel(),
+		Push:          g.NotifyPushchannel(),
 		Notifications: g.ApiServerConfig.GetNotifications(),
 		Now:           nil, // optional — no provider
 	})
@@ -3216,13 +3218,15 @@ func (g *Graph) newNotifyPushchannel() (pushchannel.Service, error) {
 // newPush constructs the push handler (internal/handlers/push).
 func (g *Graph) newPush() (*push.Service, error) {
 	deps := push.Deps{
-		Logger:   g.Log,
-		Config:   g.Cfg,
-		Devices:  store.NewPushSubscriptionExtStore(g.ORM()),
-		Sender:   g.Webpush(),
-		Channel:  g.NotifyPushchannel(),
-		Sessions: nil, // optional — no provider
-		Now:      nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Devices:       store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:        g.Webpush(),
+		Channel:       g.NotifyPushchannel(),
+		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
+		Notifications: g.ApiServerConfig.GetNotifications(),
+		Sessions:      nil, // optional — no provider
+		Now:           nil, // optional — no provider
 	}
 	if sessions := g.SignInSessions(); sessions != nil {
 		// Assigned only when there is one: a nil pointer in the interface

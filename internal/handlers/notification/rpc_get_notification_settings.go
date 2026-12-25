@@ -19,19 +19,28 @@ func (s *Service) GetNotificationSettings(
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	saved, err := s.deps.Settings.GetNotificationChannelSettings(ctx, userID, string(notify.ChannelSlack))
+	saved, err := s.saved(ctx, userID, notify.ChannelSlack)
 	if err != nil {
 		return nil, svcerr.Wrap(err)
-	}
-	if saved == nil {
-		saved = notify.DefaultSettings(userID, notify.ChannelSlack)
 	}
 	cs, err := s.slackConnections(ctx, userID, req.Msg.GetOrgId(), saved.ConnectionOrgID)
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	return connect.NewResponse(&pb.GetNotificationSettingsResponse{
+	out := &pb.GetNotificationSettingsResponse{
 		Sending:  s.deps.Notifications.GetEnabled(),
 		Channels: []*pb.NotificationChannelState{slackState(saved, cs)},
-	}), nil
+	}
+	if s.deps.Push.Available() {
+		push, err := s.saved(ctx, userID, notify.ChannelPush)
+		if err != nil {
+			return nil, svcerr.Wrap(err)
+		}
+		hasDevice, err := s.deps.Push.HasDevice(ctx, userID)
+		if err != nil {
+			return nil, svcerr.Wrap(err)
+		}
+		out.Channels = append(out.Channels, pushState(push, hasDevice))
+	}
+	return connect.NewResponse(out), nil
 }

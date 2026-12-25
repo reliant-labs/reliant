@@ -21,18 +21,28 @@ func (s *Service) SendTestNotification(
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	if req.Msg.GetChannel() != pb.NotificationChannel_NOTIFICATION_CHANNEL_SLACK {
-		return nil, svcerr.Wrap(svcerr.InvalidArgument("this server has no such notification channel"))
+	channel, err := channelOf(req.Msg.GetChannel())
+	if err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	var sender interface {
+		Send(ctx context.Context, to notify.Recipient, m notify.Message) error
+	} = s.deps.Slack
+	if channel == notify.ChannelPush {
+		if !s.deps.Push.Available() {
+			return nil, svcerr.Wrap(noPush())
+		}
+		sender = s.deps.Push
 	}
 	if !s.deps.Notifications.GetEnabled() {
 		return nil, svcerr.Wrap(svcerr.FailedPrecondition("this server is not sending notifications right now"))
 	}
-	saved, err := s.deps.Settings.GetNotificationChannelSettings(ctx, userID, string(notify.ChannelSlack))
+	saved, err := s.deps.Settings.GetNotificationChannelSettings(ctx, userID, string(channel))
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
 	if saved == nil || !saved.Enabled {
-		return nil, svcerr.Wrap(svcerr.FailedPrecondition("turn Slack notifications on first"))
+		return nil, svcerr.Wrap(svcerr.FailedPrecondition("turn these notifications on first"))
 	}
 	now := s.now().UTC()
 	claimed, err := s.deps.Settings.ClaimNotificationTest(ctx, saved, now.Add(-testInterval), now)
@@ -43,10 +53,10 @@ func (s *Service) SendTestNotification(
 		return nil, svcerr.Wrap(svcerr.ResourceExhausted("a test was just sent; wait a few seconds"))
 	}
 
-	sendCtx, cancel := context.WithTimeout(ctx, slackTimeout)
+	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	id := uuid.NewString()
-	sendErr := s.deps.Slack.Send(sendCtx,
+	sendErr := sender.Send(sendCtx,
 		notify.Recipient{UserID: userID, ConnectionID: saved.ConnectionID, Address: saved.Address},
 		notify.TestMessage(id, s.deps.Notifications.GetAppUrl(), saved.ConnectionOrgID))
 	if sendErr == nil {

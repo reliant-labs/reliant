@@ -62,7 +62,7 @@ func (s *Service) connectSlack(ctx context.Context, next, saved *core.Notificati
 		return nil
 	}
 	email, _ := auth.GetUserEmailFromContext(ctx)
-	ctx, cancel := context.WithTimeout(ctx, slackTimeout)
+	ctx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	address, err := s.deps.Slack.Address(ctx, next.UserID, email, c)
 	if err != nil {
