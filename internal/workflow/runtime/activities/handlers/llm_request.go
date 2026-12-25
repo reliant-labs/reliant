@@ -1051,6 +1051,9 @@ func loadProviderPreference(ctx context.Context, spec llmCallSpec) modelprefs.Pr
 type resolveFailure struct {
 	msg   string
 	cause error
+	// signedOut reports that a provider the user connected rejected its
+	// credential, so reconnecting it is what would help.
+	signedOut bool
 }
 
 func (e *resolveFailure) Error() string { return e.msg }
@@ -1078,7 +1081,7 @@ func resolutionError(err error, available models.AvailableDrivers) error {
 	} else {
 		msg += ". Connect a provider that serves this model in Settings → Providers"
 	}
-	return &resolveFailure{msg: msg, cause: err}
+	return &resolveFailure{msg: msg, cause: err, signedOut: len(available.Unavailable) > 0}
 }
 
 // noOrgAccountError is the resolution failure of an unattended run that may

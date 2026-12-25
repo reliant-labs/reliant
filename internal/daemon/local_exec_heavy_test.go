@@ -248,6 +248,64 @@ func TestStartBackground_HeavyCommandQueuesWithoutBlocking(t *testing.T) {
 	waitFor(t, "the background command to run", func() bool { return strings.Contains(output(), "RAN-2") })
 }
 
+// The lane rule turns on whether a command was started with run_in_background,
+// so it rests on StartBackground saying so to the gate: the same scoped line
+// asks for the express lane only in the foreground.
+func TestStartBackground_ScopedCommandDoesNotTakeTheExpressLane(t *testing.T) {
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := heavyjob.New(heavyjob.Config{
+		Env:  []string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=1"},
+		Self: []string{exe, heavyjob.WrapperArg},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := NewLocalClient().WithHeavyGate(g)
+	t.Setenv(hostslot.EnvHeld, "")
+	// The test itself may run in a lane; the commands under test must not
+	// inherit one. Setenv restores it afterwards.
+	t.Setenv("FORGE_SLOT_LANE", "")
+	if err := os.Unsetenv("FORGE_SLOT_LANE"); err != nil {
+		t.Fatal(err)
+	}
+
+	// Classified as a scoped go test, which the shell never runs.
+	const command = `echo "LANE=[$FORGE_SLOT_LANE]"; true || go test ./internal/a/`
+
+	res, err := c.RunCommand(context.Background(), &RunCommandRequest{Command: command, TimeoutMs: 30_000})
+	if err != nil || !strings.Contains(res.Stdout, "LANE=[express]") {
+		t.Fatalf("foreground: err %v, result %+v", err, res)
+	}
+
+	id, err := c.StartBackground(context.Background(), &RunCommandRequest{Command: command})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output string
+	waitFor(t, "the background command to print its lane", func() bool {
+		out, err := c.GetProcessOutput(context.Background(), id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output = out.Output
+		return strings.Contains(output, "LANE=[")
+	})
+	if !strings.Contains(output, "LANE=[]") {
+		t.Fatalf("background: output %q, want no lane (bulk)", output)
+	}
+
+	// A lane set for the daemon itself reaches the commands that inherit its
+	// environment, and wins over the rule.
+	t.Setenv("FORGE_SLOT_LANE", "bulk")
+	res, err = c.RunCommand(context.Background(), &RunCommandRequest{Command: command, TimeoutMs: 30_000})
+	if err != nil || !strings.Contains(res.Stdout, "LANE=[bulk]") {
+		t.Fatalf("foreground under a daemon-wide lane: err %v, result %+v", err, res)
+	}
+}
+
 // refuser is an Admission that refuses every heavy command, as the disk guard
 // does on a nearly full disk.
 type refuser struct{ why string }

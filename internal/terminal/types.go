@@ -2,7 +2,6 @@
 package terminal
 
 import (
-	"errors"
 	"os"
 	"os/exec"
 	"sync"
@@ -16,8 +15,10 @@ import (
 type Session struct {
 	ID     string
 	UserID string // Owner of this session for access control
-	PTY    pty.Pty
 	CMD    *pty.Cmd
+	// adopted is the shell of a session the previous daemon image handed
+	// over (handoff.go); CMD and sandboxed are nil then.
+	adopted *os.Process
 	// sandboxed is the shell of a credentials-none session on Unix, started
 	// on the PTY in the credential sandbox (startShell); CMD is nil then.
 	sandboxed *exec.Cmd
@@ -29,8 +30,40 @@ type Session struct {
 	WorkingDir string
 	CreatedAt  time.Time
 	LastActive time.Time
-	mu         sync.Mutex
-	done       chan struct{}
+
+	dev     device
+	writeMu sync.Mutex // one input at a time
+	// unsent is what was read and not delivered (output.go). The reader's
+	// alone, and between readers whoever stopped the last one.
+	unsent []byte
+
+	exited     chan struct{} // closed when the shell has exited; it may not be reaped yet
+	over       chan struct{} // closed when it is reaped and the session cleaned up
+	finishOnce sync.Once
+	exitCode   int  // valid once over is closed
+	collected  bool // exitCode was collected before exited was closed
+
+	// mu guards LastActive and what follows.
+	mu     sync.Mutex
+	done   chan struct{} // closed when the session is cleaned up
+	reader *reader
+	// frozen: the session is being handed to the next daemon image, which
+	// reaps its shell. reaping: this image does.
+	frozen, reaping bool
+	// unclaimed: it crossed a daemon image swap, or one that failed, and
+	// nobody has subscribed to it since.
+	unclaimed bool
+}
+
+// ExitCode is the shell's exit code, -1 when a signal ended it or it has not
+// been collected.
+func (s *Session) ExitCode() int {
+	select {
+	case <-s.over:
+		return s.exitCode
+	default:
+		return -1
+	}
 }
 
 // Process is the session's shell process (the sandbox's init for a
@@ -42,22 +75,29 @@ func (s *Session) Process() *os.Process {
 	case s.sandboxed != nil:
 		return s.sandboxed.Process
 	}
-	return nil
+	return s.adopted
 }
 
-// wait waits for the session's shell to exit.
-func (s *Session) wait() error {
+// reap waits for the session's shell and returns its exit code.
+func (s *Session) reap() int {
+	var state *os.ProcessState
 	switch {
 	case s.CMD != nil:
-		return s.CMD.Wait()
+		_ = s.CMD.Wait() // a non-zero exit is an error here; the state has it
+		state = s.CMD.ProcessState
 	case s.sandboxed != nil:
-		err := s.sandboxed.Wait()
+		_ = s.sandboxed.Wait()
+		state = s.sandboxed.ProcessState
 		if s.forgetInit != nil {
 			s.forgetInit()
 		}
-		return err
+	case s.adopted != nil:
+		state, _ = s.adopted.Wait()
 	}
-	return errors.New("terminal: session has no process")
+	if state == nil {
+		return -1
+	}
+	return state.ExitCode()
 }
 
 // ResizeMessage represents terminal resize event

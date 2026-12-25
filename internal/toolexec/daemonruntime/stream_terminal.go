@@ -2,53 +2,80 @@ package daemonruntime
 
 import (
 	"context"
-	"io"
 	"sync"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/terminal"
 )
 
-const terminalReadBufSize = 4096
-
-// terminalPumpTracker tracks active terminal output pumps so they can be
-// stopped when the daemon disconnects or a session is closed.
+// terminalPumpTracker is the terminal output pumps of the current gateway
+// stream. A pump belongs to the stream its subscribe came in on: nobody on the
+// next one has asked for that output yet, so what it would send there is lost.
 type terminalPumpTracker struct {
 	mu    sync.Mutex
-	pumps map[string]func() // sessionID -> stop function
+	pumps map[string]terminalPump // by session id
+}
+
+type terminalPump struct {
+	stream *gatewaySession
+	stop   func()
 }
 
 func newTerminalPumpTracker() *terminalPumpTracker {
-	return &terminalPumpTracker{
-		pumps: make(map[string]func()),
+	return &terminalPumpTracker{pumps: make(map[string]terminalPump)}
+}
+
+// start runs subscribe for a session's pump on stream. A session that already
+// has one there keeps it, so a repeated subscribe does nothing; one on another
+// stream is stopped first.
+func (t *terminalPumpTracker) start(id string, stream *gatewaySession, subscribe func() (stop func(), err error)) error {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if p, ok := t.pumps[id]; ok {
+		if p.stream == stream {
+			return nil
+		}
+		p.stop()
+		delete(t.pumps, id)
+	}
+	stop, err := subscribe()
+	if err != nil {
+		return err
+	}
+	t.pumps[id] = terminalPump{stream: stream, stop: stop}
+	return nil
+}
+
+// ended forgets a session's pump on stream, which is over.
+func (t *terminalPumpTracker) ended(id string, stream *gatewaySession) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	if p, ok := t.pumps[id]; ok && p.stream == stream {
+		delete(t.pumps, id)
 	}
 }
 
-// addIfAbsent registers stop for id and returns true. If a pump is already
-// registered for id it does nothing and returns false, so a duplicate
-// terminal-output-subscribe cannot start a second goroutine reading the same
-// PTY (and leak the first pump's stop func).
-func (t *terminalPumpTracker) addIfAbsent(id string, stop func()) bool {
-	t.mu.Lock()
-	defer t.mu.Unlock()
-	if _, exists := t.pumps[id]; exists {
-		return false
+// stopStream stops the pumps of a stream that ended. A nil tracker has none.
+func (t *terminalPumpTracker) stopStream(stream *gatewaySession) {
+	if t == nil {
+		return
 	}
-	t.pumps[id] = stop
-	return true
-}
-
-func (t *terminalPumpTracker) remove(id string) {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	delete(t.pumps, id)
+	for id, p := range t.pumps {
+		if p.stream == stream {
+			p.stop()
+			delete(t.pumps, id)
+		}
+	}
 }
 
 func (t *terminalPumpTracker) stopAll() {
 	t.mu.Lock()
 	defer t.mu.Unlock()
-	for id, stop := range t.pumps {
-		stop()
+	for id, p := range t.pumps {
+		p.stop()
 		delete(t.pumps, id)
 	}
 }
@@ -138,88 +165,50 @@ func (d *daemonClient) handleTerminalResize(
 	}
 }
 
-// startTerminalOutputPump starts a goroutine that continuously reads from
-// the PTY for the given session and sends TerminalOutputMessage chunks on
-// the stream. It sends a TerminalSessionEvent when the session closes or
-// encounters an error. ctx carries the trace of the subscribe that started
-// it (TerminalOutputSubscribeMessage.trace_context), for its log lines.
-func (d *daemonClient) startTerminalOutputPump(
-	ctx context.Context,
-	sessionID string,
-) {
+// startTerminalOutputPump sends the session's output, as it comes, on the
+// stream its subscribe came in on, until that stream ends; and how the session
+// ended: CLOSED when its shell exited or somebody closed it, ERROR otherwise.
+// A session this daemon does not have is answered with an ERROR, on which the
+// browser opens a new shell. ctx carries the trace of the subscribe
+// (TerminalOutputSubscribeMessage.trace_context), for its log lines.
+func (d *daemonClient) startTerminalOutputPump(ctx context.Context, stream *gatewaySession, sessionID string) {
+	event := func(kind reliantv1.TerminalSessionEvent_EventType, message string) {
+		_ = d.reply(stream, &reliantv1.DaemonMessage{Message: &reliantv1.DaemonMessage_TerminalSessionEvent{
+			TerminalSessionEvent: &reliantv1.TerminalSessionEvent{SessionId: sessionID, EventType: kind, Message: message},
+		}})
+	}
 	tm := terminalManager()
 	if tm == nil {
 		logging.WarnContext(ctx, logPrefix+" Cannot start terminal output pump: terminal manager not initialized")
 		return
 	}
-
-	// Create a done channel to signal stop.
-	done := make(chan struct{})
-	stop := func() {
-		select {
-		case <-done:
-		default:
-			close(done)
+	send := func(chunk []byte) error {
+		err := stream.sendOutput(&reliantv1.DaemonMessage{Message: &reliantv1.DaemonMessage_TerminalOutput{
+			TerminalOutput: &reliantv1.TerminalOutputMessage{SessionId: sessionID, Data: append([]byte(nil), chunk...)},
+		}})
+		if err != nil {
+			logSendFailureContext(ctx, logPrefix+" Terminal output kept for the next subscribe", err, "session_id", sessionID)
 		}
+		return err
 	}
-
-	// Idempotent: if a pump is already running for this session (e.g. a second
-	// subscriber attached, or a duplicate subscribe request), don't start
-	// another one — that would double-drain the PTY and leak the first pump.
-	if !d.terminalPumps.addIfAbsent(sessionID, stop) {
+	ended := func(session *terminal.Session, err error) {
+		d.terminalPumps.ended(sessionID, stream)
+		if err != nil {
+			terminalFailureLogContext(ctx, err, logPrefix+" Terminal output ended", "session_id", sessionID, "error", err)
+			event(reliantv1.TerminalSessionEvent_EVENT_TYPE_ERROR, err.Error())
+			return
+		}
+		logging.DebugContext(ctx, logPrefix+" Terminal session ended", "session_id", sessionID, "exit_code", session.ExitCode())
+		event(reliantv1.TerminalSessionEvent_EVENT_TYPE_CLOSED, "session closed")
+	}
+	if err := d.terminalPumps.start(sessionID, stream, func() (func(), error) {
+		return tm.Subscribe(sessionID, send, ended)
+	}); err != nil {
+		terminalFailureLogContext(ctx, err, logPrefix+" Terminal output not subscribed", "session_id", sessionID, "error", err)
+		// Not on this goroutine: it reads the stream, and a full send queue
+		// would stop it.
+		go event(reliantv1.TerminalSessionEvent_EVENT_TYPE_ERROR, err.Error())
 		return
 	}
 	logging.DebugContext(ctx, logPrefix+" Terminal output pump started", "session_id", sessionID)
-
-	go func() {
-		defer d.terminalPumps.remove(sessionID)
-
-		buf := make([]byte, terminalReadBufSize)
-		for {
-			// Check if we've been told to stop.
-			select {
-			case <-done:
-				return
-			default:
-			}
-
-			n, err := tm.Read(sessionID, buf)
-			if n > 0 {
-				chunk := make([]byte, n)
-				copy(chunk, buf[:n])
-				sendErr := d.send(&reliantv1.DaemonMessage{
-					Message: &reliantv1.DaemonMessage_TerminalOutput{
-						TerminalOutput: &reliantv1.TerminalOutputMessage{
-							SessionId: sessionID,
-							Data:      chunk,
-						},
-					},
-				})
-				if sendErr != nil {
-					logSendFailureContext(ctx, logPrefix+" Failed to send terminal output",
-						sendErr, "session_id", sessionID)
-					return
-				}
-			}
-
-			if err != nil {
-				eventType := reliantv1.TerminalSessionEvent_EVENT_TYPE_CLOSED
-				msg := "session closed"
-				if err != io.EOF {
-					eventType = reliantv1.TerminalSessionEvent_EVENT_TYPE_ERROR
-					msg = err.Error()
-				}
-				_ = d.send(&reliantv1.DaemonMessage{
-					Message: &reliantv1.DaemonMessage_TerminalSessionEvent{
-						TerminalSessionEvent: &reliantv1.TerminalSessionEvent{
-							SessionId: sessionID,
-							EventType: eventType,
-							Message:   msg,
-						},
-					},
-				})
-				return
-			}
-		}
-	}()
 }

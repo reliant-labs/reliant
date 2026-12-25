@@ -31,7 +31,9 @@ func newTestDaemonClient(daemonID, userID string) *daemonClient {
 		localExecutor:     toolexec.NewLocalToolExecutor(nil),
 		capabilities:      []string{"test_tool"},
 		cancelByReq:       make(map[string]context.CancelFunc),
+		backgroundByReq:   make(map[string]string),
 		watchersByPr:      make(map[string]context.CancelFunc),
+		fsWatchersByPr:    make(map[string]context.CancelFunc),
 		terminalPumps:     newTerminalPumpTracker(),
 		processOutputSubs: newProcessOutputSubTracker(),
 	}

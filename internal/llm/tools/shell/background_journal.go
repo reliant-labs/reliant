@@ -178,9 +178,13 @@ func (j *BackgroundJournal) recordHandOff(id string, offsets [2]int64) error {
 
 // Install restores the journal into m (Restore), with the processes the
 // previous image handed over, makes the journal m's persistence, and then
-// starts waiting for them: only once their status changes reach the journal.
-func (j *BackgroundJournal) Install(m *BackgroundManager, restartedAt time.Time) (int, error) {
-	return j.install(m, restartedAt, hotswap.Take(hotswap.KindBackground))
+// starts waiting for them: only once their status changes reach the journal. m
+// is their owner from then on (hotswap.TakeAs).
+func (j *BackgroundJournal) Install(m *BackgroundManager, restartedAt time.Time) (restored int, err error) {
+	hotswap.TakeAs(hotswap.KindBackground, m, func(handed []hotswap.Process) {
+		restored, err = j.install(m, restartedAt, handed)
+	})
+	return restored, err
 }
 
 func (j *BackgroundJournal) install(m *BackgroundManager, restartedAt time.Time, handed []hotswap.Process) (int, error) {

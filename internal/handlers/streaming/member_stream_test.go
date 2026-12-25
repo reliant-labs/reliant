@@ -2,6 +2,7 @@ package streaming
 
 import (
 	"context"
+	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"sync/atomic"
@@ -20,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -172,6 +174,56 @@ func TestMemberChatEvent(t *testing.T) {
 
 	viewed := viewerChatEvent(frame()).GetUpdates().GetUpdates()
 	assert.NotContains(t, viewed[0].GetDataJson(), "metadata", "a viewer gets a workflow question without its metadata")
+}
+
+// chanDeltas is a delta hub whose every subscription reads ch.
+type chanDeltas struct {
+	streaming.StreamingHub
+	ch chan streaming.StreamingDelta
+}
+
+func (h chanDeltas) Subscribe(context.Context, string) streaming.Subscription {
+	return chanSubscription(h.ch)
+}
+
+type chanSubscription chan streaming.StreamingDelta
+
+func (c chanSubscription) Events() <-chan streaming.StreamingDelta { return c }
+func (chanSubscription) Unsubscribe()                              {}
+
+// A reply or manage member reads a viewer's deltas (drainDeltas, by
+// access.Viewer): only those of a reply its workflow declared part of the
+// transcript, never another reply's live text.
+func TestStreamChatUpdates_AMemberGetsOnlyTheTranscriptsDeltas(t *testing.T) {
+	for _, role := range []core.ChatMemberRole{core.ChatMemberReply, core.ChatMemberManage} {
+		t.Run(string(role), func(t *testing.T) {
+			f, svc := newSharedChatService(t)
+			makePrivate(t, f)
+			deltas := make(chan streaming.StreamingDelta, 2)
+			svc.deps.Deltas = chanDeltas{ch: deltas}
+			client := memberStreams(t, svc, f.Membership, newSwitchableGrants(f.ViewerID, role))
+			_, events, _ := openChatStream(t, client, f.ViewerID, &reliantv1.StreamChatUpdatesRequest{ChatId: f.ChatID})
+
+			shown := textDelta("t1", "shown", 0, "declared")
+			shown.Transcript = true
+			deltas <- textDelta("t2", "undecided", 0, "not for a member")
+			deltas <- shown
+
+			want := shown
+			want.Transcript = false
+			wantJSON, err := json.Marshal(want)
+			require.NoError(t, err)
+			for ev := range events {
+				if ev.GetHeartbeat() != nil {
+					continue
+				}
+				sink := &frameSink{frames: []*reliantv1.ChatStreamEvent{ev}}
+				require.Equal(t, []string{string(wantJSON)}, sink.payloads(), "the member's first frame is the declared reply's text alone")
+				return
+			}
+			t.Fatal("the stream ended before any delta")
+		})
+	}
 }
 
 // recordingSender is a chatSender that hands each frame to fn.

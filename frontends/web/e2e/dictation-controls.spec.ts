@@ -58,6 +58,7 @@ for (const [name, use] of [
   test.describe(name, () => {
     test.use(use);
 
+    // Also catches dictation being dropped when the chat's project loads after the mic tap: a failure right after mic.click() is that, not a flake.
     test('dictating while the agent runs: Done and Queue, and no Stop until it is over', async ({ page }) => {
       test.setTimeout(90_000);
       const shot = async (state: string) => {
