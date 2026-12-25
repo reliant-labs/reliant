@@ -34,14 +34,17 @@ self.addEventListener("push", (event) => {
     // Shown anyway, below.
   }
   const text = (value) => (typeof value === "string" && value !== "" ? value : undefined);
-  // Every push shows something, whatever it held: Safari ends a subscription
-  // whose push shows nothing.
   event.waitUntil(
-    self.registration.showNotification(text(message?.title) ?? "Something needs you in Reliant", {
-      tag: text(message?.id),
-      icon: "/icons/reliant-192.png",
-      data: { path: appPath(message?.path) },
-    }),
+    silenced().then((silent) =>
+      silent
+        ? letGo()
+        : // Shown whatever it held: Safari ends a subscription whose push shows nothing.
+          self.registration.showNotification(text(message?.title) ?? "Something needs you in Reliant", {
+            tag: text(message?.id),
+            icon: "/icons/reliant-192.png",
+            data: { path: appPath(message?.path) },
+          }),
+    ),
   );
 });
 
@@ -49,6 +52,34 @@ self.addEventListener("notificationclick", (event) => {
   event.notification.close();
   event.waitUntil(open(appPath(event.notification.data?.path)));
 });
+
+/**
+ * Whether the person these messages are for has left this browser, and it could
+ * not be told so yet (src/lib/pushDevice.ts, `silenceWorker`, writes this).
+ */
+function silenced() {
+  return new Promise((resolve) => {
+    const open = self.indexedDB.open("reliant-push", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("state");
+    open.onerror = () => resolve(false);
+    open.onsuccess = () => {
+      const read = open.result.transaction("state").objectStore("state").get("silent");
+      read.onsuccess = () => resolve(read.result === true);
+      read.onerror = () => resolve(false);
+      open.result.close();
+    };
+  });
+}
+
+/** Shows nothing, and tries again what the page could not do: a subscription ends with its registration. */
+async function letGo() {
+  try {
+    await (await self.registration.pushManager.getSubscription())?.unsubscribe();
+  } catch {
+    // Unregistering, below, ends it too.
+  }
+  await self.registration.unregister().catch(() => {});
+}
 
 /** `path` if it is a path of this app, else the Inbox: a push never opens another site. */
 function appPath(path) {

@@ -3,6 +3,8 @@ package store_test
 
 import (
 	"context"
+	"fmt"
+	"sync"
 	"testing"
 	"time"
 
@@ -83,6 +85,41 @@ func TestPushDevices(t *testing.T) {
 	require.Equal(t, []string{"d5"}, pushIDs(t, env, "alice", "key-2"))
 }
 
+// Registrations at the same moment take turns: together they fill the last
+// place once, and no more.
+func TestSavePushDevice_AtOnceNeverPassTheLimit(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const limit, atOnce = 20, 8
+	for i := range limit - 1 {
+		d, err := store.SavePushDevice(ctx, env.ORM, pushDevice(fmt.Sprintf("d%d", i), "alice", fmt.Sprintf("b%d", i)), limit)
+		require.NoError(t, err)
+		require.NotNil(t, d)
+	}
+	saved := make([]*core.PushDevice, atOnce)
+	errs := make([]error, atOnce)
+	start := make(chan struct{})
+	var wg sync.WaitGroup
+	for i := range atOnce {
+		wg.Go(func() {
+			<-start
+			saved[i], errs[i] = store.SavePushDevice(ctx, env.ORM, pushDevice(fmt.Sprintf("new%d", i), "alice", fmt.Sprintf("new%d", i)), limit)
+		})
+	}
+	close(start)
+	wg.Wait()
+	accepted := 0
+	for i := range atOnce {
+		require.NoError(t, errs[i])
+		if saved[i] != nil {
+			accepted++
+		}
+	}
+	require.Equal(t, 1, accepted)
+	require.Len(t, pushIDs(t, env, "alice", "key-1"), limit)
+}
+
 func TestPushDevices_NeedAPerson(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -161,4 +198,42 @@ func TestPushDevice_GoesWithItsSession(t *testing.T) {
 	// A session that ended before the browser registered cannot be bound to.
 	_, err = store.SavePushDevice(ctx, env.ORM, bound, 5)
 	require.Error(t, err)
+}
+
+// An expired sign-in's row stays until the sweep. Its device is neither listed
+// nor tested meanwhile, and takes up no place; a live sign-in's, and one bound
+// to no session, still are.
+func TestPushDevices_ExpiredSignIn(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	for _, s := range []struct{ id, idle, absolute string }{
+		{"live", "1 hour", "1 day"},
+		{"idle", "-1 hour", "1 day"},
+		{"over", "1 hour", "-1 hour"},
+	} {
+		mustExec(t, env, `INSERT INTO auth_sessions (id_hash, subject, sealed, created_at, last_seen_at, idle_expires_at, expires_at)
+			VALUES (convert_to($1, 'UTF8'), 'alice', 'x', now(), now(), now() + $2::interval, now() + $3::interval)`, s.id, s.idle, s.absolute)
+		d := pushDevice(s.id, "alice", s.id)
+		d.SessionIDHash = []byte("live")
+		_, err := store.SavePushDevice(ctx, env.ORM, d, 5)
+		require.NoError(t, err)
+	}
+	_, err := store.SavePushDevice(ctx, env.ORM, pushDevice("unbound", "alice", "unbound"), 5)
+	require.NoError(t, err)
+	// Bound only now: registering drops the devices of sign-ins already over.
+	mustExec(t, env, `UPDATE push_subscriptions SET session_id_hash = convert_to(id, 'UTF8') WHERE id <> 'unbound'`)
+
+	require.Equal(t, []string{"live", "unbound"}, pushIDs(t, env, "alice", "key-1"))
+	now := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	for id, want := range map[string]bool{"live": true, "unbound": true, "idle": false, "over": false} {
+		d, ok, err := store.ClaimPushTest(ctx, env.ORM, "alice", id, now.Add(-5*time.Second), now)
+		require.NoError(t, err)
+		require.Equal(t, want, ok, id)
+		require.Equal(t, want, d != nil, id)
+	}
+
+	third, err := store.SavePushDevice(ctx, env.ORM, pushDevice("third", "alice", "third"), 3)
+	require.NoError(t, err)
+	require.NotNil(t, third, "a device nothing can reach does not count towards the limit")
 }

@@ -27,15 +27,28 @@ class FakeChannel {
   port2 = { reply: (data: unknown) => this.port1.onmessage?.({ data }) };
 }
 
-function worker(windows: ReturnType<typeof fakeWindow>[] = []) {
+/** The one value the worker reads, as IndexedDB answers: null is a browser that refuses it. */
+function fakeIndexedDB(silent: boolean | null) {
+  const answer = (request: { onsuccess?: () => void; onerror?: () => void }) => {
+    queueMicrotask(() => (silent === null ? request.onerror?.() : request.onsuccess?.()));
+    return request;
+  };
+  const store = { get: () => answer({ result: silent || undefined } as object) };
+  return { open: () => answer({ result: { transaction: () => ({ objectStore: () => store }), close: () => {} } } as object) };
+}
+
+function worker(windows: ReturnType<typeof fakeWindow>[] = [], silent: boolean | null = false) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async (_title: string, _options: { tag?: string; data: { path: string } }) => {});
   const openWindow = vi.fn(async () => {});
+  const unsubscribe = vi.fn(async () => true);
+  const unregister = vi.fn(async () => true);
   const self = {
     addEventListener: (type: string, handler: (event: unknown) => void) => void (handlers[type] = handler),
     skipWaiting: vi.fn(),
     location: { origin: "https://app.example" },
-    registration: { showNotification },
+    indexedDB: fakeIndexedDB(silent),
+    registration: { showNotification, unregister, pushManager: { getSubscription: async () => ({ unsubscribe }) } },
     clients: { matchAll: async () => windows, openWindow },
   };
   new Function("self", "MessageChannel", SOURCE)(self, FakeChannel);
@@ -48,6 +61,8 @@ function worker(windows: ReturnType<typeof fakeWindow>[] = []) {
     handlers,
     showNotification,
     openWindow,
+    unsubscribe,
+    unregister,
     push: (text?: string) => fire("push", { data: text === undefined ? null : { json: () => JSON.parse(text) as unknown } }),
     click: (path: unknown) => fire("notificationclick", { notification: { close: vi.fn(), data: { path } } }),
   };
@@ -72,6 +87,22 @@ describe("the push worker", () => {
     await w.push(text);
     expect(w.showNotification).toHaveBeenCalledTimes(1);
     expect(w.showNotification.mock.calls[0][1].data.path).toBe("/inbox");
+  });
+
+  it("shows nothing for a person who left, and ends their subscription", async () => {
+    const w = worker([], true);
+    w.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+    await w.push(`{"id":"m-1","title":"An agent is waiting","path":"/o/org-1/inbox"}`);
+    expect(w.showNotification).not.toHaveBeenCalled();
+    expect(w.unsubscribe).toHaveBeenCalled();
+    expect(w.unregister).toHaveBeenCalled();
+  });
+
+  it("shows the message when it cannot tell", async () => {
+    const w = worker([], null);
+    await w.push(`{"id":"m-1","title":"An agent is waiting"}`);
+    expect(w.showNotification).toHaveBeenCalledTimes(1);
+    expect(w.unregister).not.toHaveBeenCalled();
   });
 
   it.each(["/o/org-1/inbox?projects=all", "/o/org-1/c/1?thread=2#end"])(

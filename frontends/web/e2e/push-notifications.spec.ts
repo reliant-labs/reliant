@@ -173,6 +173,64 @@ test.describe('on a computer', () => {
     await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme');
   });
 
+  test('while the last person\'s sign-out is unfinished their pushes show nothing, and reconnecting finishes it', async ({ page }) => {
+    await signedIn(page);
+    // Offline, as this browser's own half sees it: neither way of ending the subscription works.
+    await page.addInitScript(() => {
+      const { getSubscription } = PushManager.prototype;
+      const { unregister } = ServiceWorkerRegistration.prototype;
+      const offline = () => localStorage.getItem('test-offline') !== null;
+      PushManager.prototype.getSubscription = function () {
+        return offline() ? Promise.reject(new Error('offline')) : getSubscription.call(this);
+      };
+      ServiceWorkerRegistration.prototype.unregister = function () {
+        return offline() ? Promise.reject(new Error('offline')) : unregister.call(this);
+      };
+    });
+    await page.goto('/o/acme/projects');
+    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme', LOADED);
+    const worker = await installWorker(page);
+    // It would end the registration itself, and be gone before it could be asked what it showed.
+    await worker.evaluate(() => {
+      const scope = self as unknown as Recorded & { released: number };
+      scope.released = 0;
+      ServiceWorkerRegistration.prototype.unregister = async () => (scope.released += 1) > 0;
+    });
+    await page.evaluate(() => {
+      localStorage.setItem('test-offline', '1');
+      localStorage.setItem('reliant-push-device', JSON.stringify({ userId: 'user_before', deviceId: 'dev_0' }));
+    });
+
+    // The next person's page: the one before them is let go of, which fails.
+    await page.reload();
+    const pending = () => page.evaluate(() => [localStorage.getItem('reliant-push-device'), localStorage.getItem('reliant-push-release')]);
+    await expect.poll(pending, LOADED).toEqual([null, '1']);
+    const silent = () =>
+      page.evaluate(
+        () =>
+          new Promise((resolve) => {
+            const open = indexedDB.open('reliant-push', 1);
+            open.onupgradeneeded = () => open.result.createObjectStore('state');
+            open.onsuccess = () => {
+              const read = open.result.transaction('state').objectStore('state').get('silent');
+              read.onsuccess = () => resolve(read.result);
+              open.result.close();
+            };
+          }),
+      );
+    await expect.poll(silent, LOADED).toBe(true);
+    await deliver(page.context(), page, JSON.stringify({ id: 'm-1', title: 'For the person before', path: '/inbox' }));
+    await expect.poll(() => worker.evaluate(() => (self as unknown as { released: number }).released), LOADED).toBe(1);
+    expect((await recorded(worker)).shown).toEqual([]);
+
+    await page.evaluate(() => {
+      localStorage.removeItem('test-offline');
+      window.dispatchEvent(new Event('online'));
+    });
+    await expect.poll(pending, LOADED).toEqual([null, null]);
+    expect(await page.evaluate(async () => (await navigator.serviceWorker.getRegistrations()).length)).toBe(0);
+  });
+
   test('turning it on in settings asks, subscribes and registers this browser', async ({ page }) => {
     await signedIn(page);
     const registered: Record<string, unknown>[] = [];

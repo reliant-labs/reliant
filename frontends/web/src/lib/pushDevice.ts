@@ -20,6 +20,7 @@ const WORKER_URL = "/push-notifications/sw.js";
 /** No page of the app is under it, so the worker controls none (see the worker's header). */
 const WORKER_SCOPE = "/push-notifications/";
 const RECORD_KEY = "reliant-push-device";
+const RELEASE_KEY = "reliant-push-release";
 /** A worker that has not started by now is not going to. */
 const ACTIVATE_MS = 15_000;
 /** The longest a sign-out waits for this device to be forgotten. */
@@ -178,38 +179,140 @@ export function registrationRequest(subscription: PushSubscription, vapidPublicK
 /**
  * Asks for permission and subscribes this browser. Call it from a click: the
  * permission request is its first step, before anything is awaited, because
- * browsers show it only in answer to one. Null when the person said no.
+ * browsers show it only in answer to one. Null when the person said no. Throws
+ * while an earlier person's notifications could still arrive here.
  */
 export async function subscribeThisBrowser(vapidPublicKey: string): Promise<PushSubscription | null> {
   if ((await Notification.requestPermission()) !== "granted") return null;
-  const { pushManager } = await startWorker();
-  const existing = await pushManager.getSubscription();
-  if (existing) {
-    const key = existing.options.applicationServerKey;
-    if (key && toBase64Url(key) === vapidPublicKey) return existing;
-    // Made with a key the server no longer has: a browser refuses a second key until it ends.
-    await existing.unsubscribe();
+  if (releasing || releasePending()) {
+    const tooLong = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ACTIVATE_MS));
+    if (!(await Promise.race([finishRelease(), tooLong]))) {
+      throw new Error("This browser is still set up for whoever got notifications here before. Check your connection and try again.");
+    }
   }
+  const { pushManager } = await startWorker();
+  // Never kept: messages for whoever made it may be waiting at the push service.
+  await (await pushManager.getSubscription())?.unsubscribe();
+  await silenceWorker(false);
   return pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: fromBase64Url(vapidPublicKey) });
+}
+
+// ── Letting go ──────────────────────────────────────────────────────────────
+//
+// Until this browser's subscription has ended, notifications can still arrive
+// for a person who left: even with the device off the server's list, a push
+// service holds a message for up to a day. So a release is noted before it is
+// tried and stays noted until the subscription is gone: it is tried again at
+// startup, on reconnecting and when someone signs in, and nobody can turn
+// notifications on here before it is done.
+
+function releasePending(): boolean {
+  try {
+    return localStorage.getItem(RELEASE_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+function setReleasePending(pending: boolean): void {
+  try {
+    if (pending) localStorage.setItem(RELEASE_KEY, "1");
+    else localStorage.removeItem(RELEASE_KEY);
+  } catch {
+    // Storage is unavailable: this page still tries, a later one will not know to.
+  }
+}
+
+/**
+ * Tells the worker to show nothing that arrives, or to show it again. The
+ * worker reads IndexedDB because it cannot read localStorage (sw.js, `silenced`).
+ */
+function silenceWorker(silent: boolean): Promise<void> {
+  if (typeof indexedDB === "undefined") return Promise.resolve();
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open("reliant-push", 1);
+    open.onupgradeneeded = () => open.result.createObjectStore("state");
+    open.onerror = () => reject(open.error ?? new Error("IndexedDB is unavailable"));
+    open.onsuccess = () => {
+      const change = open.result.transaction("state", "readwrite");
+      if (silent) change.objectStore("state").put(true, "silent");
+      else change.objectStore("state").delete("silent");
+      change.oncomplete = () => {
+        open.result.close();
+        resolve();
+      };
+      change.onabort = () => {
+        open.result.close();
+        reject(change.error ?? new Error("IndexedDB refused a write"));
+      };
+    };
+  });
+}
+
+/** Throws while the subscription may still stand. */
+async function endSubscription(): Promise<void> {
+  const registration = await currentRegistration();
+  if (!registration) return;
+  let failure: unknown;
+  try {
+    await (await registration.pushManager?.getSubscription())?.unsubscribe();
+  } catch (error) {
+    failure = error ?? new Error("unsubscribe failed");
+  }
+  // A subscription ends with its worker's registration too (Push API, 3.4.3).
+  const gone = await registration.unregister().catch(() => false);
+  if (failure !== undefined && !gone) throw failure;
+}
+
+let releasing: Promise<boolean> | null = null;
+
+/** One attempt at a time, shared by its callers; whether nothing of an earlier person is left here. */
+function finishRelease(): Promise<boolean> {
+  releasing ??= (async () => {
+    // Silent until someone turns notifications on again. Before the attempt: the page may not live to see it fail.
+    const silence = () => silenceWorker(true).catch(() => {});
+    const silenced = releasePending() ? silence() : undefined;
+    let done = true;
+    try {
+      await endSubscription();
+      setReleasePending(false);
+    } catch (error) {
+      done = false;
+      setReleasePending(true);
+      await (silenced ?? silence());
+      logger.warn("[Push] could not end this browser's subscription; it is tried again later", { error });
+    }
+    await silenced;
+    return done;
+  })().finally(() => {
+    releasing = null;
+  });
+  return releasing;
 }
 
 /**
  * Ends this browser's subscription and removes the worker. The push service
  * then refuses the old address, so nothing more can arrive here even if the
- * server was never told. Never throws.
+ * server was never told. Never throws; what fails is tried again later.
  */
 export async function releaseThisDevice(): Promise<void> {
-  const known = readPushRecord() !== null;
-  if (known) writePushRecord(null);
-  if (typeof navigator === "undefined" || !navigator.serviceWorker || isElectron()) return;
-  try {
-    const registration = await currentRegistration();
-    if (!registration) return;
-    await (await registration.pushManager?.getSubscription())?.unsubscribe();
-    await registration.unregister();
-  } catch (error) {
-    if (known) logger.warn("[Push] could not end this browser's subscription", { error });
+  const supported = typeof navigator !== "undefined" && !!navigator.serviceWorker && !isElectron();
+  if (readPushRecord() !== null) {
+    if (supported) setReleasePending(true);
+    writePushRecord(null);
   }
+  if (supported) await finishRelease();
+}
+
+/** Finishes a release that failed: now, as the app starts, and whenever the browser reconnects. Returns the undo. */
+export function resumePushRelease(): () => void {
+  if (typeof navigator === "undefined" || !navigator.serviceWorker || isElectron()) return () => {};
+  const retry = () => {
+    if (releasePending()) void finishRelease();
+  };
+  retry();
+  window.addEventListener("online", retry);
+  return () => window.removeEventListener("online", retry);
 }
 
 /**
@@ -234,8 +337,8 @@ export async function signOutThisDevice(remove: (deviceId: string, signal: Abort
   clearTimeout(timer);
 }
 
-/** `userId` is signed in here now: a browser that is still someone else's device stops being one. */
+/** `userId` is signed in here now: a browser that is still someone else's device, or was not let go of, stops being one. */
 export function releaseDeviceOfOthers(userId: string): void {
   const record = readPushRecord();
-  if (record && record.userId !== userId) void releaseThisDevice();
+  if ((record && record.userId !== userId) || releasePending()) void releaseThisDevice();
 }

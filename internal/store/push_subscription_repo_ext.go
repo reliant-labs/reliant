@@ -31,6 +31,13 @@ type PushSubscriptionExtra struct {
 
 var errNoPushUser = errors.New("user_id cannot be empty")
 
+// pushSignInLive is true of a device whose sign-in still stands, and of one
+// bound to none. A session's row outlives its expiry until the hourly sweep
+// deletes it, so the cascade alone would keep notifying a sign-in that ended.
+const pushSignInLive = `(session_id_hash IS NULL OR EXISTS (
+    SELECT 1 FROM auth_sessions a
+    WHERE a.id_hash = session_id_hash AND a.expires_at > now() AND a.idle_expires_at > now()))`
+
 func pushDeviceToCore(r *PushSubscription) *core.PushDevice {
 	return &core.PushDevice{
 		ID: r.ID, UserID: r.UserID, SessionIDHash: r.SessionIDHash,
@@ -42,18 +49,24 @@ func pushDeviceToCore(r *PushSubscription) *core.PushDevice {
 // SavePushDevice stores d and returns the stored row; nil when the person has
 // limit other devices already. A browser's endpoint is one row: registering it
 // again updates it, and moves it to d's person when it was someone else's, as
-// a new device of theirs. The person's devices of an earlier server key, which
-// no message can reach, are dropped.
+// a new device of theirs. The person's devices that no message can reach, of an
+// earlier server key or an expired sign-in, are dropped.
 func SavePushDevice(ctx context.Context, db orm.Context, d *core.PushDevice, limit int) (*core.PushDevice, error) {
 	if d.UserID == "" {
 		return nil, errNoPushUser
 	}
-	if _, err := db.Bun().NewRaw(`DELETE FROM push_subscriptions WHERE user_id = ?0 AND vapid_public_key <> ?1`,
-		d.UserID, d.VAPIDPublicKey).Exec(ctx); err != nil {
-		return nil, fmt.Errorf("drop push devices of an earlier key: %w", err)
-	}
 	var rows []*PushSubscription
-	err := db.Bun().NewRaw(`
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		// The person's registrations take turns: two at once would each count
+		// the devices without the other's.
+		if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, "push-devices:"+d.UserID).Exec(ctx); err != nil {
+			return fmt.Errorf("lock push devices: %w", err)
+		}
+		if _, err := db.Bun().NewRaw(`DELETE FROM push_subscriptions WHERE user_id = ?0 AND (vapid_public_key <> ?1 OR NOT `+pushSignInLive+`)`,
+			d.UserID, d.VAPIDPublicKey).Exec(ctx); err != nil {
+			return fmt.Errorf("drop push devices nothing can reach: %w", err)
+		}
+		return db.Bun().NewRaw(`
 INSERT INTO push_subscriptions AS s
     (id, user_id, session_id_hash, endpoint, p256dh, auth, vapid_public_key, label, created_at)
 SELECT ?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8
@@ -70,7 +83,8 @@ ON CONFLICT (endpoint) DO UPDATE SET
     vapid_public_key = EXCLUDED.vapid_public_key,
     label = EXCLUDED.label
 RETURNING id, user_id, session_id_hash, endpoint, p256dh, auth, vapid_public_key, label, created_at, last_sent_at, last_test_at`,
-		d.ID, d.UserID, d.SessionIDHash, d.Endpoint, d.P256dh, d.Auth, d.VAPIDPublicKey, d.Label, d.CreatedAt, limit).Scan(ctx, &rows)
+			d.ID, d.UserID, d.SessionIDHash, d.Endpoint, d.P256dh, d.Auth, d.VAPIDPublicKey, d.Label, d.CreatedAt, limit).Scan(ctx, &rows)
+	})
 	if err != nil {
 		return nil, fmt.Errorf("save push device: %w", err)
 	}
@@ -81,17 +95,18 @@ RETURNING id, user_id, session_id_hash, endpoint, p256dh, auth, vapid_public_key
 }
 
 // ListPushDevices is userID's devices that subscribed with vapidPublicKey (the
-// others can receive nothing), newest first.
+// others can receive nothing) and whose sign-in still stands, newest first.
 func ListPushDevices(ctx context.Context, db orm.Context, userID, vapidPublicKey string) ([]*core.PushDevice, error) {
 	if userID == "" {
 		return nil, errNoPushUser
 	}
-	rows, err := ListPushSubscription(ctx, db,
-		orm.WhereEq(PushSubscriptionFieldUserID, userID),
-		orm.WhereEq(PushSubscriptionFieldVapidPublicKey, vapidPublicKey),
-		orm.WithOrderBy(PushSubscriptionFieldCreatedAt, orm.Desc),
-		orm.WithOrderBy(PushSubscriptionFieldID, orm.Asc))
-	if err != nil {
+	var rows []*PushSubscription
+	if err := db.Bun().NewSelect().Model(&rows).
+		Where("? = ?", bun.Ident(PushSubscriptionFieldUserID), userID).
+		Where("? = ?", bun.Ident(PushSubscriptionFieldVapidPublicKey), vapidPublicKey).
+		Where(pushSignInLive).
+		OrderExpr("? DESC, ? ASC", bun.Ident(PushSubscriptionFieldCreatedAt), bun.Ident(PushSubscriptionFieldID)).
+		Scan(ctx); err != nil {
 		return nil, fmt.Errorf("list push devices: %w", err)
 	}
 	out := make([]*core.PushDevice, 0, len(rows))
@@ -117,13 +132,18 @@ func RemovePushDevice(ctx context.Context, db orm.Context, userID, id string) er
 }
 
 // ClaimPushTest is userID's device id, marked as tested at now, or nil when it
-// was already tested after since. A device that is not theirs is ok false.
+// was already tested after since. A device that is not theirs, or whose sign-in
+// has expired, is ok false.
 func ClaimPushTest(ctx context.Context, db orm.Context, userID, id string, since, now time.Time) (d *core.PushDevice, ok bool, err error) {
 	if userID == "" {
 		return nil, false, errNoPushUser
 	}
-	mine, err := ListPushSubscription(ctx, db, orm.WhereEq(PushSubscriptionFieldUserID, userID), orm.WhereEq(PushSubscriptionFieldID, id))
-	if err != nil {
+	var mine []*PushSubscription
+	if err := db.Bun().NewSelect().Model(&mine).
+		Where("? = ?", bun.Ident(PushSubscriptionFieldUserID), userID).
+		Where("? = ?", bun.Ident(PushSubscriptionFieldID), id).
+		Where(pushSignInLive).
+		Scan(ctx); err != nil {
 		return nil, false, fmt.Errorf("read push device: %w", err)
 	}
 	if len(mine) == 0 {
