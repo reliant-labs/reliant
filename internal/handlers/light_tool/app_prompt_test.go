@@ -20,6 +20,8 @@ const appPromptSource = "../../../frontends/web/src/components/Voice/frontAgentP
 // promptCall is the call a prompt is for.
 type promptCall struct {
 	instructions string
+	// context is what the server says of the person (callContext).
+	context string
 	// ordinary: in a chat the person already has with another agent.
 	ordinary bool
 	// general: in a general conversation, which has no project. Its own agent
@@ -94,12 +96,17 @@ func appPrompt(t *testing.T, call promptCall) string {
 	if call.general {
 		where = text(inNone)
 	}
+	about := ""
+	if call.context != "" {
+		about = "\n\n" + call.context
+	}
 	newGeneral := ""
 	if call.general && !call.ordinary {
 		newGeneral = "\n" + workHere
 	}
 	prompt := strings.NewReplacer(
 		"${tools}", call.instructions,
+		"${opts.context ? `\\n\\n${opts.context}` : \"\"}", about,
 		"${opts.project ? `"+inProject+"` : \""+inNone+"\"}", where,
 		"${opts.ordinary && !opts.chat ? `\\n${WORK_HERE}` : \"\"}", newGeneral,
 		"${opts.now ? `\\nIt is ${opts.now}.` : \"\"}", "\nIt is "+promptNow+".",
@@ -115,6 +122,9 @@ func TestAppPrompt(t *testing.T) {
 	assert.Contains(t, newChat, "\n\n<how to use the tools>\n\n")
 	assert.Contains(t, newChat, `Every sub-agent works in the project "`+promptProject+`".`)
 	assert.True(t, strings.HasSuffix(newChat, "\nIt is "+promptNow+"."), newChat)
+
+	told := appPrompt(t, promptCall{instructions: "<how to use the tools>", context: "<about the person>"})
+	assert.Contains(t, told, "<how to use the tools>\n\n<about the person>\n\nWhat you never do yourself:", "what it never does comes after the person's rules")
 
 	ordinary := appPrompt(t, promptCall{ordinary: true})
 	assert.Contains(t, ordinary, `This chat is in the project "`+promptProject+`".`)

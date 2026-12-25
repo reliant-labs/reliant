@@ -187,7 +187,8 @@ type SecretExecMachines interface {
 	// RunMachine resolves the machine this call runs on, as the run's other
 	// tools are routed.
 	RunMachine(ctx context.Context, userID string) (SecretExecMachine, error)
-	// Prepare sends secretexec.CommandPrepare to daemonID.
+	// Prepare sends secretexec.CommandPrepare to daemonID. Its error says why
+	// the machine did not answer (RefuseSecretUse) when that is known.
 	Prepare(ctx context.Context, userID, daemonID string, req secretexec.PrepareRequest) (secretexec.PrepareResponse, error)
 }
 
@@ -427,6 +428,11 @@ func (e *secretUseRefusal) Unwrap() error { return e.Err }
 
 func refuseSecretUse(line string, err error) error { return &secretUseRefusal{Line: line, Err: err} }
 
+// RefuseSecretUse is an error whose line the agent and the person read as is
+// (no trailing period); err is logged only. A SecretExecMachines returns it
+// when it knows why the machine did not answer.
+func RefuseSecretUse(line string, err error) error { return refuseSecretUse(line, err) }
+
 // secretUseLine is err's printable line.
 func secretUseLine(err error) string {
 	var r *secretUseRefusal
@@ -453,7 +459,11 @@ func (t *runWithSecretsTool) plan(ctx context.Context, userID string, r secretUs
 	}
 	prep, err := t.machines.Prepare(ctx, userID, machine.DaemonID, secretexec.PrepareRequest{Argv: r.argv, WorkingDir: r.workingDir, Keygen: keygen})
 	if err != nil {
-		return out, refuseSecretUse("the machine could not inspect the command (does working_dir exist on it?); nothing ran", err)
+		var refusal *secretUseRefusal
+		if errors.As(err, &refusal) {
+			return out, err
+		}
+		return out, refuseSecretUse("the machine could not inspect the command (the cause is logged server-side); nothing ran", err)
 	}
 	if prep.ArgvSHA256 != secretexec.ArgvDigest(r.argv) {
 		return out, refuseSecretUse("the machine digested a different command than was asked for; nothing ran", errors.New("argv digest mismatch"))

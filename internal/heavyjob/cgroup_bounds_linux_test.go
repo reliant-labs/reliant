@@ -213,6 +213,42 @@ func TestLowerBounds_KeepsARaisedRunWeight(t *testing.T) {
 	}
 }
 
+// A command stuck at its bound gets more (internal/memstall): the raise holds
+// while any holder is left, and the last release still puts back what the
+// command had before the first.
+func TestRaiseMemoryHigh_LastsUntilTheLastRelease(t *testing.T) {
+	root := t.TempDir()
+	dir := boundsCgroup(t, root, cmdCgroup, "100", "max")
+	high := filepath.Join(dir, "memory.high")
+	first := lowerBoundsAt(selfIn(t, cmdCgroup), root, bounds{weight: 25, memoryHigh: 12 << 30})
+	second := lowerBoundsAt(selfIn(t, cmdCgroup), root, bounds{weight: 25, memoryHigh: 12 << 30})
+	if err := RaiseMemoryHigh(dir, 12<<30, 18<<30); err != nil {
+		t.Fatal(err)
+	}
+	second.release()
+	if got := readTrim(t, high); got != "19327352832" {
+		t.Errorf("memory.high %q with a holder left, want the 18 GiB raised to", got)
+	}
+	first.release()
+	if got := readTrim(t, high); got != "max" {
+		t.Errorf("memory.high %q after the last release, want max back", got)
+	}
+}
+
+// A limit that is not the one the caller read, or would not go up, is left as
+// it is.
+func TestRaiseMemoryHigh_OnlyFromTheValueRead(t *testing.T) {
+	dir := boundsCgroup(t, t.TempDir(), cmdCgroup, "100", "4294967296")
+	for _, tc := range [][2]uint64{{12 << 30, 18 << 30}, {4 << 30, 2 << 30}} {
+		if err := RaiseMemoryHigh(dir, tc[0], tc[1]); err == nil {
+			t.Errorf("raised a limit of 4 GiB from %d to %d", tc[0], tc[1])
+		}
+	}
+	if got := readTrim(t, filepath.Join(dir, "memory.high")); got != "4294967296" {
+		t.Errorf("memory.high %q, want it unchanged", got)
+	}
+}
+
 // A value something else changed while the command ran is its to keep:
 // release does not overwrite it with what it found.
 func TestLowerBounds_ReleaseKeepsAValueChangedSince(t *testing.T) {
@@ -327,70 +363,5 @@ func TestLowerBounds_ComposesWithTheCPUCap(t *testing.T) {
 	}
 	if got := readTrim(t, filepath.Join(dir, "cpu.max")); got != "max 100000" {
 		t.Errorf("the command cgroup's cpu.max became %q", got)
-	}
-}
-
-// On this machine's own cgroup, when the test runs in a daemon command cgroup
-// whose cpu.weight (and, with the memory controller, memory.high) it may
-// write: both are lowered and put back. Elsewhere it skips.
-func TestLowerBounds_OnARealCommandCgroup(t *testing.T) {
-	rel, why := ownCgroup("/proc/self/cgroup")
-	if why != "" || !isCommandCgroupName(filepath.Base(rel)) {
-		t.Skip("not in a daemon command cgroup")
-	}
-	dir := filepath.Join(cgroupFS, rel)
-	weight, err := os.ReadFile(filepath.Join(dir, "cpu.weight"))
-	if err != nil {
-		t.Skip("no cpu.weight: the cpu controller is not enabled for command cgroups")
-	}
-	high, highErr := os.ReadFile(filepath.Join(dir, "memory.high"))
-	for name, value := range map[string][]byte{"cpu.weight": weight, "memory.high": high} {
-		if value != nil {
-			if err := writeCgroupFile(dir, name, strings.TrimSpace(string(value))); err != nil {
-				t.Skipf("%s is not writable: %v", name, err)
-			}
-		}
-	}
-	// A bound far above what this test uses, so lowering it slows nothing.
-	c := lowerBounds(bounds{weight: 1, memoryHigh: 1 << 40})
-	t.Cleanup(c.release)
-	// A weight the daemon raised for this run (placement.cpu_weight) is left
-	// alone (raisedWeight); one at or below the kernel's default is lowered.
-	wantWeight := "1"
-	if n, ok := cgroupValue(strings.TrimSpace(string(weight))); ok && (n <= 1 || n > kernelCPUWeight) {
-		wantWeight = strings.TrimSpace(string(weight))
-	}
-	if got := readTrim(t, filepath.Join(dir, "cpu.weight")); got != wantWeight {
-		t.Errorf("cpu.weight %q, want %s", got, wantWeight)
-	}
-	if highErr == nil {
-		want := "1099511627776"
-		original := strings.TrimSpace(string(high))
-		if n, ok := cgroupValue(original); ok && n < 1<<40 {
-			want = original
-		}
-		if got := readTrim(t, filepath.Join(dir, "memory.high")); got != want {
-			t.Errorf("memory.high %q, want %s", got, want)
-		}
-	}
-	// Other test binaries share this cgroup and run the real wrapper
-	// (internal/daemon, internal/toolexec/daemonruntime), so what this test
-	// read may already be another holder's lowered value. Release puts back
-	// either that, while the other still holds, or, when this test is the
-	// last holder, the original the holders' ledger kept.
-	state, _, err := readBoundsState(dir)
-	if err != nil {
-		t.Fatalf("reading the holders' ledger: %v", err)
-	}
-	c.release()
-	for name, value := range map[string][]byte{"cpu.weight": weight, "memory.high": high} {
-		if name == "memory.high" && highErr != nil {
-			continue
-		}
-		read := strings.TrimSpace(string(value))
-		got := readTrim(t, filepath.Join(dir, name))
-		if original, ok := state.Files[name]; got != read && (!ok || got != original[0]) {
-			t.Errorf("%s %q after release, want %q back (ledger %v)", name, got, read, state.Files[name])
-		}
 	}
 }

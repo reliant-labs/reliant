@@ -2,9 +2,11 @@
 package llm
 
 import (
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 
@@ -18,17 +20,19 @@ import (
 // and then streams NOTHING but pings until its signature arrives — the
 // thinking text is withheld, not streamed.
 const (
-	frameMessageStart      = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"usage\":{\"input_tokens\":248000}}}\n\n"
-	frameThinkingOpen      = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}\n\n"
-	frameThinkingDelta     = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"considering the init script\"}}\n\n"
-	frameSignature         = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"EqQBCkYIBxgCKkA\"}}\n\n"
-	frameBlockStop         = "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
-	frameTextOpen          = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
-	frameTextDelta         = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done.\"}}\n\n"
-	frameTextStop          = "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
-	frameMessageDelta      = "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":38500}}\n\n"
-	frameMessageStop       = "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
-	frameAnthropicPingWire = "event: ping\ndata: {\"type\": \"ping\"}\n\n"
+	frameMessageStart  = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"usage\":{\"input_tokens\":248000}}}\n\n"
+	frameThinkingOpen  = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":0,\"content_block\":{\"type\":\"thinking\",\"thinking\":\"\",\"signature\":\"\"}}\n\n"
+	frameThinkingDelta = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"considering the init script\"}}\n\n"
+	// Claude 5.6 under the "updates" thinking display.
+	frameEmptyThinkingDelta = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"thinking_delta\",\"thinking\":\"\",\"estimated_tokens\":50}}\n\n"
+	frameSignature          = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":0,\"delta\":{\"type\":\"signature_delta\",\"signature\":\"EqQBCkYIBxgCKkA\"}}\n\n"
+	frameBlockStop          = "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":0}\n\n"
+	frameTextOpen           = "event: content_block_start\ndata: {\"type\":\"content_block_start\",\"index\":1,\"content_block\":{\"type\":\"text\",\"text\":\"\"}}\n\n"
+	frameTextDelta          = "event: content_block_delta\ndata: {\"type\":\"content_block_delta\",\"index\":1,\"delta\":{\"type\":\"text_delta\",\"text\":\"Done.\"}}\n\n"
+	frameTextStop           = "event: content_block_stop\ndata: {\"type\":\"content_block_stop\",\"index\":1}\n\n"
+	frameMessageDelta       = "event: message_delta\ndata: {\"type\":\"message_delta\",\"delta\":{\"stop_reason\":\"end_turn\"},\"usage\":{\"output_tokens\":38500}}\n\n"
+	frameMessageStop        = "event: message_stop\ndata: {\"type\":\"message_stop\"}\n\n"
+	frameAnthropicPingWire  = "event: ping\ndata: {\"type\": \"ping\"}\n\n"
 )
 
 // stallScale maps the production minutes onto test time: one "minute" here is
@@ -307,11 +311,12 @@ type roundTripFunc func(*http.Request) (*http.Response, error)
 
 func (f roundTripFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
 
-// Liveness is reported for keepalives inside an open block — the progress the
-// driver cannot see — and for nothing else: not for pings with no block open
-// (the credit-exhaustion hang must not look alive) and not for content, which
-// reaches the driver as events anyway.
-func TestIdleTimeoutReader_TouchesLivenessOnlyForKeepalivesMidBlock(t *testing.T) {
+// Two signals, both only while a block is open: pings with none open are the
+// credit-exhaustion hang and must not look alive. A keepalive touches Since,
+// which the progress guard waits on; content does not, because nothing in the
+// transport would then bound the wait. Any frame, content included, is a block
+// frame: a thinking_delta with empty text reaches the driver as no event.
+func TestIdleTimeoutReader_ReportsLivenessOnlyMidBlock(t *testing.T) {
 	liveness := NewStreamLiveness()
 	body, provider := io.Pipe()
 	reader := newIdleTimeoutReaderWithPolicy(body, time.Minute, streamStallPolicy{
@@ -325,18 +330,52 @@ func TestIdleTimeoutReader_TouchesLivenessOnlyForKeepalivesMidBlock(t *testing.T
 		require.NoError(t, err)
 	}
 
-	feed(frameAnthropicPingWire)
+	feed(frameAnthropicPingWire + frameMessageStart + frameAnthropicPingWire)
 	_, touched := liveness.Since()
 	assert.False(t, touched, "a ping with no block open is not liveness")
+	_, inBlock := liveness.LastBlockFrame()
+	assert.False(t, inBlock, "no block is open yet")
 
-	feed(frameMessageStart + frameThinkingOpen)
+	feed(frameThinkingOpen)
+	opened, _ := liveness.LastBlockFrame()
+	feed(frameEmptyThinkingDelta)
 	_, touched = liveness.Since()
-	assert.False(t, touched, "content is not reported; the driver sees it")
+	assert.False(t, touched, "content must not hold off the progress guard")
+	delta, inBlock := liveness.LastBlockFrame()
+	assert.True(t, inBlock && delta.After(opened), "an empty thinking_delta is the model working")
 
 	feed(frameAnthropicPingWire)
 	since, touched := liveness.Since()
 	assert.True(t, touched, "a ping inside an open block is the model working")
 	assert.Less(t, since, time.Second)
+	ping, _ := liveness.LastBlockFrame()
+	assert.False(t, ping.Before(delta), "a ping inside the block is a block frame too")
+
+	feed(frameBlockStop)
+	closed, _ := liveness.LastBlockFrame()
+	feed(frameAnthropicPingWire)
+	after, _ := liveness.LastBlockFrame()
+	assert.Equal(t, closed, after, "a ping after the block closed is not a block frame")
+
+	counts, last := liveness.Frames()
+	assert.Equal(t, "content_block_delta=1 content_block_start=1 content_block_stop=1 message_start=1 ping=4", counts)
+	assert.Equal(t, "ping", last)
+}
+
+// The kinds are names a provider chose, so a log line bounds how many it lists.
+func TestStreamLiveness_FramesAreBounded(t *testing.T) {
+	liveness := NewStreamLiveness()
+	for i := range 3 * maxFrameKinds {
+		liveness.countFrame(fmt.Sprintf("kind_%02d", i))
+	}
+	liveness.countFrame(strings.Repeat("x", maxFrameKindLen+1))
+	counts, last := liveness.Frames()
+	assert.Len(t, strings.Fields(counts), maxFrameKinds+1, "the kinds, and %q for the rest", otherFrameKind)
+	assert.Contains(t, counts, fmt.Sprintf("%s=%d", otherFrameKind, 2*maxFrameKinds+1))
+	assert.Equal(t, otherFrameKind, last)
+
+	counts, last = (*StreamLiveness)(nil).Frames()
+	assert.Empty(t, counts+last)
 }
 
 func TestSSEProgressScanner_TracksOpenBlocks(t *testing.T) {

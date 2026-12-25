@@ -26,7 +26,7 @@ import { useComposerOnCall } from "./ComposerCallBar";
 import { useOnCallScreen } from "./callScreenContext";
 import { SharedCallNotice, type NoticeAudience } from "./SharedCallNotice";
 import { fetchMicrophone, prepareMicrophone } from "./microphone";
-import { callActive, chatAudience, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
+import { callActive, chatAudience, holdEndedNotice, useVoiceCallStore, voiceAvailable } from "./voiceCallStore";
 import "./voiceCallRuntime";
 
 export interface VoiceMicButtonProps {
@@ -60,6 +60,9 @@ export function VoiceMicButton({ chatId, projectId, projectName, labelled = fals
       composerOf.current = null;
     };
   }, [chatId]);
+  // The call screen's button is gone once "Call ended" is, and the press with it.
+  const answering = labelled && (asking || notice !== null);
+  useEffect(() => (answering ? holdEndedNotice() : undefined), [answering]);
   const { data: chat } = useChat(chatId ?? undefined);
   const canCall = !!chat?.phoneChat && voiceAvailable();
   useEffect(() => {

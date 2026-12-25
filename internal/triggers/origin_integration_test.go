@@ -57,6 +57,9 @@ type scenario struct {
 	// scenario launched for real): the next write is made as that run instead
 	// of as a fresh one.
 	nextWriterChat string
+	// nextExecutionKey is the step execution of the next write, "" for one
+	// that names none.
+	nextExecutionKey string
 }
 
 func newScenario(t *testing.T, workflow string) *scenario {

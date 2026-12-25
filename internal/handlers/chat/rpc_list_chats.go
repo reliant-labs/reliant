@@ -131,9 +131,6 @@ func (s *Service) ListChats(
 	}), nil
 }
 
-// maxListedOrgs bounds the orgs one list asks membership of.
-const maxListedOrgs = 100
-
 // readableChats lists the chats of filters that their owner may read, up to its
 // limit. Whether an owner may read a chat follows from its org alone (authz), so
 // when a read holds a denied chat, the list is read once more from the orgs that
@@ -155,43 +152,13 @@ func (s *Service) readableChats(ctx context.Context, filters db.ChatFilters) ([]
 }
 
 // readableOrgs is which orgs of the owner's chats, within scope, the owner may
-// read chats of.
-//
-// When an org's membership cannot be checked the list fails, as one that names
-// the org does (listScope). Leaving the org out would make the list look whole,
-// and the pages after it would never come back to the chats left out.
+// read chats of (orgs.ReadableOf).
 func (s *Service) readableOrgs(ctx context.Context, userID string, scope *core.OrgScope) (*core.ChatOrgs, error) {
-	orgIDs, err := s.chatLists().ListChatOrgs(ctx, userID, maxListedOrgs+1)
+	orgIDs, err := s.chatLists().ListChatOrgs(ctx, userID, orgs.MaxListed+1)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list chats"))
 	}
-	if len(orgIDs) > maxListedOrgs {
-		return nil, svcerr.FailedPrecondition(fmt.Sprintf("your chats are in more than %d organizations; list one at a time with org_id", maxListedOrgs))
-	}
-	readable := func(orgID *string) (bool, error) {
-		if !scope.Includes(orgID) {
-			return false, nil
-		}
-		_, err := authz.ReadChatAccess(ctx, userID, &db.Chat{UserID: userID, OrgID: orgID})
-		if errors.Is(err, authz.ErrMembershipUnavailable) {
-			return false, orgs.LookupFailed(ctx, "could not verify the organization; try again", err)
-		}
-		return err == nil, nil
-	}
-	out := &core.ChatOrgs{}
-	if out.Unassigned, err = readable(nil); err != nil {
-		return nil, err
-	}
-	for _, id := range orgIDs {
-		ok, err := readable(&id)
-		if err != nil {
-			return nil, err
-		}
-		if ok {
-			out.IDs = append(out.IDs, id)
-		}
-	}
-	return out, nil
+	return orgs.ReadableOf(ctx, userID, scope, orgIDs)
 }
 
 // chatPageOverlap is how far below the first page's newest chat the pages of

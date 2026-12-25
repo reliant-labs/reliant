@@ -193,14 +193,6 @@ func (r *fakeRunner) RunAuthenticated(_ context.Context, m *reliantv1.Integratio
 	return r.res, r.err
 }
 
-// userCreds is connauth's ForUser: it records whose credential was asked.
-type userCreds struct{ userID string }
-
-func (c *userCreds) ForUser(userID string) httpaction.CredentialSource {
-	c.userID = userID
-	return &fakeSource{}
-}
-
 func TestSendAsReader(t *testing.T) {
 	runner := &fakeRunner{res: &httpaction.Result{StatusCode: 200, Data: map[string]any{"send_as": []any{
 		map[string]any{"send_as_email": "Founder@Example.com", "is_primary": true, "is_default": true, "verification_status": "accepted"},
@@ -208,14 +200,18 @@ func TestSendAsReader(t *testing.T) {
 		map[string]any{"send_as_email": "press@example.com", "verification_status": "pending"},
 		map[string]any{"send_as_email": "not an address"},
 	}}}}
-	creds := &userCreds{}
-	r, err := email.NewSendAsReader(email.SendAsDeps{Runner: runner, Credentials: creds})
+	var asked [2]string
+	r, err := email.NewSendAsReader(email.SendAsDeps{Runner: runner, Credentials: func(userID, orgID string) httpaction.CredentialSource {
+		asked = [2]string{userID, orgID}
+		return &fakeSource{}
+	}})
 	require.NoError(t, err)
 
-	got, err := r.ListSendAs(context.Background(), "user-1", "conn-work")
+	who := gtm.Actor{UserID: "user-1", OrgID: "org-1", Kind: gtm.ActorPerson}
+	got, err := r.ListSendAs(context.Background(), who, "conn-work")
 	require.NoError(t, err)
 	assert.Equal(t, "gmail/sendas.list", runner.action)
-	assert.Equal(t, "user-1", creds.userID, "the person's own credential")
+	assert.Equal(t, [2]string{"user-1", "org-1"}, asked, "as the person, in their org")
 	assert.Equal(t, "conn-work", runner.params["connection"])
 	assert.Equal(t, []gtm.SendAsAddress{
 		{Email: "founder@example.com", IsPrimary: true, IsDefault: true, VerificationStatus: "accepted", Sendable: true},
@@ -223,14 +219,14 @@ func TestSendAsReader(t *testing.T) {
 		{Email: "press@example.com", VerificationStatus: "pending"},
 	}, got)
 
-	_, err = r.ListSendAs(context.Background(), "user-1", "")
+	_, err = r.ListSendAs(context.Background(), who, "")
 	require.NoError(t, err)
 	assert.NotContains(t, runner.params, "connection", "none named: the person's default")
 
 	runner.err = &httpaction.CredentialError{Code: httpaction.CodeNotFound, Message: "no such connection"}
-	_, err = r.ListSendAs(context.Background(), "user-1", "conn-someone-elses")
+	_, err = r.ListSendAs(context.Background(), who, "conn-someone-elses")
 	require.ErrorIs(t, err, email.ErrNoGmailAccount)
-	_, err = r.ListSendAs(context.Background(), "", "")
+	_, err = r.ListSendAs(context.Background(), gtm.Actor{}, "")
 	require.ErrorIs(t, err, email.ErrNoGmailAccount)
 }
 

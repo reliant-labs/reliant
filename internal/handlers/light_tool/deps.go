@@ -4,7 +4,9 @@ import (
 	"context"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -47,6 +49,18 @@ type ChatAudience interface {
 	GetMemoryChatContext(ctx context.Context, chatID string) (*store.MemoryChatContext, error)
 }
 
+// RuleFiles reads the reliant.md files the person's agents have in a project
+// (store.ProjectConfigExtStore).
+type RuleFiles interface {
+	GetProjectRuleFiles(ctx context.Context, projectID, userID, daemonID string) (*store.ProjectRuleFiles, error)
+}
+
+// Memory reads what Reliant remembers, as an agent's prompt has it
+// (memory.Service). It decides what may be shown in the chat.
+type Memory interface {
+	CoreFacts(ctx context.Context, req memory.ScopeRequest) (string, error)
+}
+
 // Executor is the executor agents' tools run through
 // (*toolexec.RemoteExecutor).
 type Executor interface {
@@ -54,13 +68,13 @@ type Executor interface {
 }
 
 // Connections says which integrations the chat's owner could authenticate
-// with now, asked of the source the executor's integration tools use
-// (*tools.ToolsFactory).
+// with now, or why not, asked of the source the executor's integration tools
+// use (*tools.ToolsFactory). One it could not judge may be missing.
 type Connections interface {
-	UsableIntegrations(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]bool, error)
-	// UsableIntegrationsBy is the same for a chat the user has yet to start
+	IntegrationAccess(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]httpaction.Access, error)
+	// IntegrationAccessBy is the same for a chat the user has yet to start
 	// in the org ("" for none).
-	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrationIDs []string) (map[string]bool, error)
+	IntegrationAccessBy(ctx context.Context, userID, orgID string, integrationIDs []string) (map[string]httpaction.Access, error)
 }
 
 // Forge runs one read tool of Reliant Cloud's hosted MCP connector

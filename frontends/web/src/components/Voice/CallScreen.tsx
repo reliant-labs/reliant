@@ -195,7 +195,7 @@ export function CallStage({ layout, projectId }: { layout: CallScreenLayout; pro
     >
       <Announcer chatId={s.chatId} />
       {slim ? (
-        <div className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-[var(--chat-gutter)] py-1.5">
+        <div data-guide-clear={layout.buttonsInRow || undefined} className="flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-border px-[var(--chat-gutter)] py-1.5">
           <CallRings state={ringState(s)} size={size} />
           <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-2">{state}</span>
           {facts}
@@ -237,7 +237,7 @@ export function CallStage({ layout, projectId }: { layout: CallScreenLayout; pro
 const PILL =
   "flex h-12 shrink-0 items-center justify-center gap-2 rounded-full border px-5 text-ui font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background [&_svg]:size-5";
 
-/** Mute and Hang up; on a phone, round ones under the thumb, with Keyboard. */
+/** Mute and Hang up; on a phone, round ones under the thumb, with Keyboard. What floats over the page stays above those (Onboarding/guideClearance.ts). */
 export function CallButtons({ layout }: { layout: CallScreenLayout }) {
   const muted = useVoiceCallStore((s) => s.voice.muted);
   const setMuted = useVoiceCallStore((s) => s.setMuted);
@@ -248,7 +248,7 @@ export function CallButtons({ layout }: { layout: CallScreenLayout }) {
   const end = { onClick: () => void hangUp(), "data-testid": "voice-hang-up" };
   if (layout.phone) {
     return (
-      <div className="flex shrink-0 justify-center gap-5 pb-5 pt-3">
+      <div data-guide-clear className="flex shrink-0 justify-center gap-5 pb-5 pt-3">
         <Round {...mute} label={muted ? "Unmute" : "Mute"} on={muted} icon={muted ? <MicOff /> : <Mic />} />
         <Round label="Keyboard" icon={<Keyboard />} onClick={layout.openBox} data-testid="call-keyboard" />
         <Round {...end} label="Hang up" danger icon={<PhoneOff />} />
@@ -304,8 +304,13 @@ export function CallEmpty({ layout }: { layout: CallScreenLayout }) {
  * call the voice says there is one, and it must be on screen.
  */
 export function CallQuestions({ layout, chatId }: { layout: CallScreenLayout; chatId: string }) {
-  if (layout.cardsAway) return null;
-  return layout.questions.map((q) => <CallQuestion key={q.questionId} question={q} chatId={chatId} />);
+  if (layout.cardsAway || layout.questions.length === 0) return null;
+  return (
+    // One budget for every question; approvals and the composer need room too.
+    <div data-testid="call-questions" role="region" aria-label="Pending questions" tabIndex={0} className={cn("min-h-0 overflow-y-auto", layout.needsApproval ? "max-h-[30dvh]" : "max-h-[45dvh]")}>
+      {layout.questions.map((q) => <CallQuestion key={q.questionId} question={q} chatId={chatId} />)}
+    </div>
+  );
 }
 
 function CallQuestion({ question: q, chatId }: { question: QuestionInfo; chatId: string }) {
@@ -320,7 +325,7 @@ function CallQuestion({ question: q, chatId }: { question: QuestionInfo; chatId:
       setAttempt((n) => n + 1);
     });
   return (
-    <section aria-label={task ? "To do for you" : "Question for you"} data-testid="call-question" className="mx-[var(--chat-gutter)] mb-2 max-h-[45dvh] shrink-0 overflow-y-auto rounded-xl border border-border bg-background p-4">
+    <section aria-label={task ? "To do for you" : "Question for you"} data-testid="call-question" className="mx-[var(--chat-gutter)] mb-2 rounded-xl border border-border bg-background p-4">
       <p className="mb-2 flex items-center gap-2 text-meta text-muted-foreground">
         <span className="size-2 rounded-full bg-warning" aria-hidden />
         {task ? "To do for you" : "An agent has a question"}

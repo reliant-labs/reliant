@@ -170,9 +170,14 @@ func planFor(integration, action string, params map[string]any) plan {
 
 // planLinear plans a native Linear write. Its scope is the issue UUID
 // (provenance.LinearScope): the recorder resolves workspace-local identifiers
-// before planning and sending the write.
+// before planning and sending the write, and chooses a new issue's UUID
+// (params["id"]).
 // ok is false for an action that makes no write an event can echo.
 //
+//   - issue.create echoes as issue.created, and issue.labeled once per label
+//     it was created with. The created issue is recorded as the object, so
+//     issue.created matches by id (exact); until the call returns, its scope
+//     names that same id (intent).
 //   - comment.create echoes as comment.created. Once the call returns, the
 //     comment's id is recorded and only that id matches (exact); until then
 //     the issue and the body's digest do (intent), so an echo that arrives
@@ -184,12 +189,24 @@ func planFor(integration, action string, params map[string]any) plan {
 //     object is the issue, which is not recorded: an id match on the issue
 //     would take every change to it for ours.
 func planLinear(action string, params map[string]any) (plan, bool) {
-	scope := provenance.LinearScope(provenance.IDString(params["issue_id"]))
+	ref := params["issue_id"]
+	if action == "issue.create" {
+		ref = params["id"]
+	}
+	scope := provenance.LinearScope(provenance.IDString(ref))
 	if scope == "" {
 		return plan{}, false
 	}
 	p := plan{scope: scope, target: scope}
 	switch action {
+	case "issue.create":
+		c := provenance.Correlation{ObjectKind: provenance.KindIssue, Events: []string{"issue.created"}}
+		if labels := stringList(params["label_ids"]); len(labels) > 0 {
+			c.Labels = labels
+			c.Events = append(c.Events, "issue.labeled")
+		}
+		p.correlation = c
+		p.objectFrom = "id"
 	case "comment.create":
 		p.correlation = provenance.Correlation{
 			ObjectKind: provenance.KindComment, Events: []string{"comment.created"},

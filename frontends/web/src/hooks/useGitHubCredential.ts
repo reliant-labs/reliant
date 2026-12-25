@@ -27,6 +27,7 @@ import { gitService } from "@/services/controlPlane/git";
 import { hasControlPlane } from "@/services/controlPlane/config";
 import type {
   GitAppInstallation,
+  GitCredentialHealth,
   GitCredentialKind,
   GitCredentialStatus,
 } from "@/services/controlPlane/git";
@@ -48,6 +49,8 @@ export function useGitHubCredential({ enabled = true }: { enabled?: boolean } = 
   /** How the credential was obtained. Only a `github_app` credential can
    *  enumerate installations, so only then is an empty list proof of none. */
   kind?: GitCredentialKind;
+  /** Whether the credential still works, as control-plane last saw it. */
+  health?: GitCredentialHealth;
   /** GitHub's installation flow — where a user adds an account or widens a
    *  "selected repositories" installation. Undefined when the control plane
    *  has no App slug configured; callers omit the affordance rather than
@@ -106,6 +109,7 @@ export function useGitHubCredential({ enabled = true }: { enabled?: boolean } = 
     accountId: data?.accountId,
     scopes: data?.scopes ?? "",
     kind: data?.kind,
+    health: data?.health,
     installUrl: data?.installUrl,
     installations: data?.installations ?? [],
     isLoading,

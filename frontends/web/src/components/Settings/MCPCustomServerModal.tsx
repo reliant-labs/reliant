@@ -678,7 +678,7 @@ export function MCPCustomServerModal({
           showRememberChoice={true}
           rememberChoice={rememberScope}
           onRememberChoiceChange={setRememberScope}
-          label="Save configuration to"
+          label="Where it works"
           helpText="Choose where to store this custom MCP server configuration"
         />
 

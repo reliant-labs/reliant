@@ -94,6 +94,12 @@ func handleExecPrepare(ctx context.Context, payload []byte) ([]byte, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Admitted where the command will run, as exec.run is.
+	releaseRecovery, err := beginRecoveryWorkIn(dir)
+	if err != nil {
+		return nil, err
+	}
+	defer releaseRecovery()
 	if err := osutil.ValidateWorkingDir(dir); err != nil {
 		return nil, err
 	}

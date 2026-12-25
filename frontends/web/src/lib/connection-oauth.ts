@@ -69,6 +69,8 @@ export const connectsThroughSystemBrowser = (): boolean => {
 export interface ConnectionOAuthInput {
   integrationId: string
   name?: string
+  /** Sign in again to this connection in place, rather than make one. */
+  reconnectId?: string
   /** Relative path to land on afterwards (web). */
   redirectAfter: string
   params?: Record<string, string>
@@ -86,6 +88,7 @@ async function startOAuth(input: ConnectionOAuthInput & { loopbackRedirect?: str
   const response = await client.startOAuth({
     integrationId: input.integrationId,
     name: input.name ?? '',
+    reconnectId: input.reconnectId ?? '',
     redirectAfter: input.redirectAfter,
     params: input.params ?? {},
     loopbackRedirect: input.loopbackRedirect ?? '',
