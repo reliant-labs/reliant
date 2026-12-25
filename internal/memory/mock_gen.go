@@ -14,7 +14,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=dd8e09198407ed03c3d5b7febf8d0efc889bb3bb9a3b3ea5607c775ebce840cd
+// forge:hash=4aac8d1f34854d8ee35a8b1481f102c156024a2e94182e1c3c6b05afc620cc3d
 
 // MockService is a test mock for the Service interface.
 //
@@ -28,6 +28,7 @@ type MockService struct {
 	PrepareConsolidationFunc func(context.Context, PrepareConsolidationRequest) (*ConsolidationBatch, error)
 	ApplyConsolidationFunc   func(context.Context, ApplyConsolidationRequest) (*ConsolidationReport, error)
 	CoreBlockFunc            func(context.Context, CoreRequest) (*CoreBlock, error)
+	CoreFactsFunc            func(context.Context, ScopeRequest) (string, error)
 	ImportFilesFunc          func(context.Context, ImportRequest) (*ImportResult, error)
 	GetMemoryFunc            func(context.Context, string, string) (*FactDetail, error)
 	DeleteMemoryFunc         func(context.Context, DeleteRequest) (int, error)
@@ -72,6 +73,15 @@ func (m *MockService) CoreBlock(ctx context.Context, req CoreRequest) (*CoreBloc
 		return m.CoreBlockFunc(ctx, req)
 	}
 	return nil, contractkit.MockNotSet("MockService", "CoreBlock")
+}
+
+// CoreFacts records the call and delegates to CoreFactsFunc when set.
+func (m *MockService) CoreFacts(ctx context.Context, req ScopeRequest) (string, error) {
+	m.Recorder.Record("CoreFacts", ctx, req)
+	if m.CoreFactsFunc != nil {
+		return m.CoreFactsFunc(ctx, req)
+	}
+	return "", contractkit.MockNotSet("MockService", "CoreFacts")
 }
 
 // ImportFiles records the call and delegates to ImportFilesFunc when set.
@@ -282,6 +292,26 @@ func (m *MockService) CoreBlockCalls() []MockServiceCoreBlockCall {
 		var r MockServiceCoreBlockCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Req, _ = c.Args[1].(CoreRequest)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCoreFactsCall is one recorded call of MockService.CoreFacts, one
+// field per parameter.
+type MockServiceCoreFactsCall struct {
+	Ctx context.Context
+	Req ScopeRequest
+}
+
+// CoreFactsCalls returns every recorded CoreFacts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CoreFacts").
+func (m *MockService) CoreFactsCalls() []MockServiceCoreFactsCall {
+	var out []MockServiceCoreFactsCall
+	for _, c := range m.Recorder.Calls("CoreFacts") {
+		var r MockServiceCoreFactsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Req, _ = c.Args[1].(ScopeRequest)
 		out = append(out, r)
 	}
 	return out
