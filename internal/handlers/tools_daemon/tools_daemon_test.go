@@ -432,11 +432,11 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 	svc.mu.Unlock()
 
 	discovery := &reliantv1.ProjectDiscovery{Projects: []*reliantv1.DiscoveredProject{
-		{Path: " /tmp/discovered-proj/ ", Name: "Discovered Project", IsGitRepo: true},
+		{Path: " /srv/discovered-proj/ ", Name: "Discovered Project", IsGitRepo: true},
 	}}
 	require.NoError(t, svc.handleProjectDiscovery(context.Background(), conn, discovery))
 
-	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/tmp/discovered-proj")
+	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/srv/discovered-proj")
 	require.NoError(t, err)
 	require.Equal(t, "test-user", project.UserID)
 	require.Equal(t, "Discovered Project", project.Name)
@@ -449,12 +449,12 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 		case msg := <-conn.sendCh:
 			if load := msg.GetLoadProjectConfigs(); load != nil {
 				sawLoad = true
-				require.Equal(t, "/tmp/discovered-proj", load.ProjectPath)
+				require.Equal(t, "/srv/discovered-proj", load.ProjectPath)
 				require.NotEmpty(t, load.RequestId)
 			}
 			if watch := msg.GetWatchProjectConfigs(); watch != nil {
 				sawWatch = true
-				require.Equal(t, "/tmp/discovered-proj", watch.ProjectPath)
+				require.Equal(t, "/srv/discovered-proj", watch.ProjectPath)
 				require.True(t, watch.IncludeInitial)
 			}
 		default:
@@ -470,7 +470,7 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 
 	var paths []string
 	require.NoError(t, json.Unmarshal([]byte(*reloadedDaemon.ProjectPaths), &paths))
-	require.Equal(t, []string{"/tmp/discovered-proj"}, paths)
+	require.Equal(t, []string{"/srv/discovered-proj"}, paths)
 }
 
 func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testing.T) {
@@ -490,7 +490,7 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 	resp := &reliantv1.LoadProjectConfigsResponse{
 		RequestId: "req-1",
 		Snapshot: &reliantv1.ProjectConfigSnapshot{
-			ProjectPath:           " /tmp/test ",
+			ProjectPath:           " /srv/test ",
 			ConfigVersion:         "v1",
 			DaemonTimestampUnixMs: 1700000000000,
 			UserConfigYaml:        []byte("user: yes"),
@@ -509,10 +509,10 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 
 	require.NoError(t, svc.handleLoadProjectConfigsResponse(context.Background(), conn, resp))
 
-	// The snapshot path (" /tmp/test ") normalizes to /tmp/test; the handler
+	// The snapshot path (" /srv/test ") normalizes to /srv/test; the handler
 	// creates/owns a project at that path, and the config record is keyed on
 	// that project's ID. Resolve it rather than assuming a fixed seed ID.
-	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/tmp/test")
+	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/srv/test")
 	require.NoError(t, err)
 	require.NotNil(t, project)
 

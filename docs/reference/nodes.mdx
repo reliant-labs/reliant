@@ -220,6 +220,7 @@ Pause workflow execution to ask the user a question
 | `answered_at` | string | - |
 | `selected` | array | - |
 | `response_data` | string | - |
+| `dismissed` | boolean | - |
 
 ---
 

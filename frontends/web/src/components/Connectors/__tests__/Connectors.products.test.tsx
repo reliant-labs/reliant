@@ -164,7 +164,7 @@ describe("Connectors: products of the Google account", () => {
     await screen.findByTestId("add-account:attio");
     expect(screen.queryByTestId("add-account:google")).not.toBeInTheDocument();
     await userEvent.type(screen.getByRole("searchbox"), "docs");
-    expect(screen.getByTestId("unavailable-account:google")).toHaveTextContent("Not available on this deployment yet.");
+    expect(screen.getByTestId("unavailable-account:google")).toHaveTextContent("Not available to connect yet.");
     expect(screen.queryByRole("button", { name: /Google/ })).not.toBeInTheDocument();
   });
 });

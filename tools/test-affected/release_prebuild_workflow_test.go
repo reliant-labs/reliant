@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -11,7 +12,7 @@ import (
 )
 
 // The release.yml decisions the prebuild script cannot see: which dispatches the
-// prepare job admits, and which jobs and steps run when prepare selected a prebuild
+// release-plan job admits, and which jobs and steps run when it selected a prebuild
 // (build-backend skipped) or did not. The job and step `if:` expressions are read
 // from the workflow and evaluated here, so breaking a platform job's condition, or
 // dropping the dispatch precondition, fails this test instead of a release.
@@ -80,15 +81,16 @@ var releasePlatformJobs = map[string]string{"release-macos": "mac", "release-lin
 // package-version-mismatched prebuild) on the dispatch's own inputs, first, and
 // only when prebuild_version is set, so an ordinary dispatch is unaffected.
 func TestReleasePrebuildDispatchIsAdmittedByScript(t *testing.T) {
-	prepare := loadReleaseWorkflow(t).job(t, "prepare")
+	wf := loadReleaseWorkflow(t)
+	plan := wf.job(t, "release-plan")
 	idx, admit := -1, releaseStep{}
-	for i, s := range prepare.Steps {
+	for i, s := range plan.Steps {
 		if s.Name == "Prebuild preconditions" {
 			idx, admit = i, s
 		}
 	}
 	if idx < 0 {
-		t.Fatal(`prepare has no "Prebuild preconditions" step`)
+		t.Fatal(`release-plan has no "Prebuild preconditions" step`)
 	}
 	if want := `bash scripts/release-prebuild.sh admit "$V" "$DRY" electron/package.json`; strings.TrimSpace(admit.Run) != want {
 		t.Errorf("Prebuild preconditions runs %q, want %q", admit.Run, want)
@@ -106,13 +108,101 @@ func TestReleasePrebuildDispatchIsAdmittedByScript(t *testing.T) {
 		}
 	}
 	// Before anything is built or uploaded: a refused dispatch produces nothing.
-	for _, s := range prepare.Steps[:idx] {
+	for _, s := range plan.Steps[:idx] {
 		if s.Uses != "" && !strings.HasPrefix(s.Uses, "actions/checkout@") {
 			t.Errorf("step %q (%s) runs before the prebuild preconditions", s.Name, s.Uses)
 		}
 	}
-	if got := prepare.Outputs["prebuilt_run"]; got != "${{ steps.prebuilt.outputs.run }}" {
-		t.Errorf("prepare.outputs.prebuilt_run = %q, want the prebuilt step's run", got)
+	if got := plan.Outputs["prebuilt_run"]; got != "${{ steps.prebuilt.outputs.run }}" {
+		t.Errorf("release-plan.outputs.prebuilt_run = %q, want the prebuilt step's run", got)
+	}
+	// Nothing else starts until the dispatch is admitted, and the later jobs, which
+	// read both answers from prepare, get release-plan's.
+	for id, j := range wf.Jobs {
+		if id != "release-plan" && len(j.needs()) == 0 {
+			t.Errorf("job %s needs no other job: it runs even when the prebuild preconditions refuse the dispatch", id)
+		}
+	}
+	for _, out := range []string{"version", "prebuilt_run"} {
+		if got, want := wf.job(t, "prepare").Outputs[out], "${{ needs.release-plan.outputs."+out+" }}"; got != want {
+			t.Errorf("prepare.outputs.%s = %q, want %q", out, got, want)
+		}
+	}
+}
+
+// TestReleaseBackendBuildsTheCommittedSources: the backend matrix starts beside the
+// web build, not after it. It takes no artifact of an earlier job: the generated Go
+// sources are committed, and prepare fails, which stops every platform job and the
+// CLI archives, if its own build changed them.
+func TestReleaseBackendBuildsTheCommittedSources(t *testing.T) {
+	wf := loadReleaseWorkflow(t)
+	backend, prepare := wf.job(t, "build-backend"), wf.job(t, "prepare")
+	if got := strings.Join(backend.needs(), ","); got != "release-plan" {
+		t.Errorf("build-backend needs %q, want release-plan alone: anything more makes six backends wait", got)
+	}
+	for _, s := range backend.Steps {
+		if strings.HasPrefix(s.Uses, "actions/download-artifact@") {
+			t.Errorf("build-backend step %q downloads an artifact; it builds from its checkout alone", s.Name)
+		}
+	}
+	webAt, checkAt := -1, -1
+	var check releaseStep
+	for i, s := range prepare.Steps {
+		if strings.Contains(s.Run, "npm run build") {
+			webAt = i
+		}
+		if strings.Contains(s.Run, "git status --porcelain") {
+			checkAt, check = i, s
+		}
+	}
+	if webAt < 0 || checkAt < webAt || check.If != "" {
+		t.Fatalf("prepare must compare the generated sources with the commit after its build (step %d), always; have step %d, if %q", webAt, checkAt, check.If)
+	}
+	for _, id := range []string{"release-macos", "release-linux", "release-windows", "cli-archives"} {
+		results := map[string]string{"prepare": "failure", "build-backend": "success"}
+		ctx := map[string]any{
+			"needs.prepare.result":               "failure",
+			"needs.prepare.outputs.prebuilt_run": "",
+			"needs.build-backend.result":         "success",
+		}
+		if evalJobIf(t, wf.job(t, id), results, ctx) {
+			t.Errorf("%s runs after a failed prepare", id)
+		}
+	}
+
+	// The check itself, in a repository: silent on the committed files, a failure on
+	// a changed, a new and an ignored one.
+	repo := t.TempDir()
+	run := func(script string) (string, error) {
+		cmd := exec.Command("bash", "-c", script)
+		cmd.Dir = repo
+		out, err := cmd.CombinedOutput()
+		return string(out), err
+	}
+	must := func(script string) {
+		t.Helper()
+		if out, err := run(script); err != nil {
+			t.Fatalf("%s: %v\n%s", script, err, out)
+		}
+	}
+	must(`git init -q . && mkdir -p gen internal/workflow/runtime/schema && echo a >gen/a.go && echo '/gen/ignored/' >.gitignore &&
+		echo d >internal/workflow/runtime/schema/field_descriptions.go && git add -A &&
+		git -c user.name=t -c user.email=t@example.com commit -qm x`)
+	for _, c := range []struct {
+		name, change string
+		ok           bool
+	}{
+		{"unchanged", ":", true},
+		{"a change elsewhere", "echo x >other.go", true},
+		{"a changed file", "echo b >gen/a.go", false},
+		{"a new file", "echo b >gen/b.go", false},
+		{"an ignored file", "mkdir -p gen/ignored && echo b >gen/ignored/c.go", false},
+		{"a deleted file", "rm internal/workflow/runtime/schema/field_descriptions.go", false},
+	} {
+		must("git reset -q --hard && git clean -qfdx && " + c.change)
+		if out, err := run(check.Run); (err == nil) != c.ok {
+			t.Errorf("%s: err %v, want ok=%v\n%s", c.name, err, c.ok, out)
+		}
 	}
 }
 
@@ -125,28 +215,31 @@ func TestReleaseJobsWithAndWithoutPrebuild(t *testing.T) {
 	backend := wf.job(t, "build-backend")
 	for _, c := range []struct {
 		name          string
-		prepare       string
+		plan, prepare string
 		prebuilt      string
 		backendResult string // when build-backend runs
 		wantBackend   bool
 		wantPlatforms map[string]bool
 	}{
-		{"a tag with no prebuild builds everything", "success", "", "success", true,
+		{"a tag with no prebuild builds everything", "success", "success", "", "success", true,
 			map[string]bool{"release-macos": true, "release-linux": true, "release-windows": true}},
-		{"a tag with a prebuild skips the backend and still runs every platform", "success", "4242", "", false,
+		{"a tag with a prebuild skips the backend and still runs every platform", "success", "success", "4242", "", false,
 			map[string]bool{"release-macos": true, "release-linux": true, "release-windows": true}},
-		{"a failed prepare runs nothing", "failure", "", "", false,
+		{"a failed prepare runs no platform; the backends beside it may finish", "success", "failure", "", "success", true,
 			map[string]bool{"release-macos": false, "release-linux": false, "release-windows": false}},
-		{"a failed prepare runs nothing, even with a prebuild output", "failure", "4242", "", false,
+		{"a failed prepare runs nothing, even with a prebuild output", "success", "failure", "4242", "", false,
 			map[string]bool{"release-macos": false, "release-linux": false, "release-windows": false}},
-		{"a failed backend build grounds Windows", "success", "", "failure", true,
+		{"a failed backend build grounds Windows", "success", "success", "", "failure", true,
 			map[string]bool{"release-windows": false}},
+		{"a failed plan runs nothing", "failure", "skipped", "", "", false,
+			map[string]bool{"release-macos": false, "release-linux": false, "release-windows": false}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			results := map[string]string{"prepare": c.prepare}
+			results := map[string]string{"release-plan": c.plan, "prepare": c.prepare}
 			ctx := map[string]any{
-				"needs.prepare.result":               c.prepare,
-				"needs.prepare.outputs.prebuilt_run": c.prebuilt,
+				"needs.prepare.result":                    c.prepare,
+				"needs.prepare.outputs.prebuilt_run":      c.prebuilt,
+				"needs.release-plan.outputs.prebuilt_run": c.prebuilt,
 				// Tag events have no workflow_dispatch dry_run input.
 				"github.event.inputs.dry_run": "",
 				// A first attempt: nothing saved to reuse.

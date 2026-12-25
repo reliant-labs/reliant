@@ -118,7 +118,9 @@ connection:
 # machine where Google takes the base64 content, and the executor reads the
 # bytes itself (params.from_attachment: the attachment from the database, the
 # file through the chat's daemon), so file contents never pass through the
-# model. Reading is attachment.get below:
+# model. A file on the machine (a report the agent wrote) can also become an
+# attachment id through the attach_file tool, which stores it server-side
+# the same way. Reading is attachment.get below:
 # Google's server has no tool that downloads an attachment.
 #
 # Scopes: Google's server needs gmail.readonly, gmail.compose and
