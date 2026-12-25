@@ -561,6 +561,7 @@ func (o *resultOutbox) restore(store *outboxStore) outboxLoadReport {
 	seen, expired := store.loadSeen(now)
 	o.seen = seen
 	report.Seen, report.Expired = len(seen), report.Expired+expired
+	o.retainRestoredLocked()
 	return report
 }
 
