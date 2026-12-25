@@ -195,10 +195,17 @@ each synced workflow's and preset's identity and content hash, sorted, so file
 order and push time don't affect it.
 
 - The **expected catalog** is the digest held by the most members that could
-  run work. A tie goes to the most recent push. It is decided by majority, not
+  run work. It is decided by majority, not
   by newest: a member that slept through merges pushes its stale catalog on
   reconnect and becomes the *newest*, so newest-wins would let one stale
   machine evict every current one.
+- **A tie** (always the case for two members that differ) goes to a catalog
+  synced from clean checkouts over one from uncommitted `.reliant` changes, then
+  to the files that appeared last (`project_machine_catalogs.catalog_changed_at`,
+  moved only when a workflow's or preset's content changes). Uploading the same
+  files again never wins a tie, so a member whose sync is stuck does not evict
+  the current one. A row with no such time reads its last push instead. A
+  machine moved back to older files does win a tie until it syncs again.
 - A member with a different digest, or one that has never synced the project,
   is **ineligible**. If no eligible member is free, the run waits. It never
   runs on a member with a different catalog.
