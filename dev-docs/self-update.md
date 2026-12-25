@@ -163,9 +163,9 @@ Windows), the runtime:
    still running then declines the install unless it was forced. Nothing is
    swapped, nothing is stopped, and the daemon goes back to `STAGED`.
 7. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
-   (`runSelfUpdating`) hands the background processes off
-   (`BackgroundManager.HandOffForExec`) and calls `ExecPending`: swap, then
-   exec with the same argv, environment and pid. If the swap fails, the old
+   (`runSelfUpdating`) calls `ExecPending`: swap, then exec with the same
+   argv, environment and pid, handing the background processes over inside
+   the exec (`hotswap.SwapExec`). If the swap fails, the old
    binary is still in place, so the handoff is undone and the runtime starts
    again on it with auto-update off for that process (`Disable`). An
    unsupervised daemon is never left down.
@@ -173,62 +173,70 @@ Windows), the runtime:
 ### Background processes across the exec (R5)
 
 Forge `docs/proposals/self-upgrade.md` §5. The exec keeps the pid, so the
-commands the daemon started are still its children; what used to kill them is
-that their output went through pipes whose read ends are close-on-exec.
+commands the daemon started are still its children. Go opens every descriptor
+close-on-exec, so what would kill them is their output pipes closing. The
+daemon hands those pipes to the next image inside the exec itself.
 
 | Piece | Where |
 | --- | --- |
-| File-backed output: the child writes `<journal>/<id>.stdout` / `.stderr` (O_APPEND), the daemon tails them | `internal/llm/tools/shell/background_fileoutput.go` |
-| Handoff, the non-reaping exit wait, adoption, orphan stop | `internal/llm/tools/shell/background_survive.go` |
-| Journal: pid, start time, pgid, cgroup, handoff offsets; `Install` | `internal/llm/tools/shell/background_journal.go` |
-| Process identity (start time, parent, zombie) | `internal/osutil/identity_*.go` |
+| The handoff: format, descriptors, exec, restore | `internal/hotswap/hotswap.go` |
+| `Child`: a command whose output and exit status can move to the next image | `internal/hotswap/child.go` |
+| Who hands over what, at an update and at a revert | `internal/hotswap/owners.go`, `inherited.go` |
+| Background processes: hand off, take over | `internal/llm/tools/shell/background_survive.go` |
+| Processes an older release started (file-backed) | `internal/llm/tools/shell/background_legacy.go` |
+| Journal: pid, start time, pgid, cgroup | `internal/llm/tools/shell/background_journal.go` |
 
-- **Only an auto-updating daemon** (`installBackgroundJournal`'s
-  `restartsInPlace`) starts processes with file-backed output, on Linux and
-  macOS. Every other daemon keeps pipes: nothing changes for the desktop app,
-  managed machines or a daemon without `--auto-update`.
-- **Start gate**: the handoff first closes the manager's start gate. A
-  `StartProcess` (or a foreground command detaching to the background) is
-  then refused with `ErrRestartingForUpdate`, and closing waits for every
-  start already admitted to register and journal its process, so the
-  handoff's snapshot misses none. A successful exec leaves the gate closed;
-  an undo reopens it.
-- **Handoff** (just before the exec): each file-backed process's output is
-  read to the last whole line and journaled, and the record gets
-  `handed_off` with the byte offsets to read on from. Everything else is
-  stopped as at any restart: piped processes, credentials-none commands (they
-  die with the daemon by owner decision, 2026-11-10), foreground commands
-  moved to the background. PTY terminals die at the exec as before (see
-  "Terminals across the exec").
-- **Exit without reaping, and one owner**: a file-backed process's exit is
-  watched with `waitid(WNOWAIT)` (Linux; macOS polls `kinfo_proc` for its own
-  zombie child). Whether this image may then reap it is decided under the
-  process's ownership lock (`handoffState`: owned, handing off, handed off,
-  reaping). Only an owned process is reaped, and only the image that reaped
-  it finishes its output and removes its files. One that exits while handing
-  off or handed off stays a zombie with its files: the old image's waiter
-  parks, and the new image reaps it for its real exit status. An undo (the
-  exec failed, or the journal refused the handoff) makes it owned again and
-  restarts a parked waiter. A process whose handoff the journal refused is
-  undone first and only then stopped: the stop only signals its group and
-  waits for the waiter, which stays its one reaper; one that exited in that
-  window is not stopped at all, and keeps its own exit status. No wrapper
-  process and no exit file: the exec keeps the parent.
-- **Adoption** (`BackgroundJournal.Install` in the new image): a handed-off
-  record whose pid is alive (a zombie counts), whose parent is this process
-  and whose start time matches the journaled one is the same process. It keeps
-  its id, output and sequence numbers, is tailed from the offsets, waited for
-  with `wait4`, can be killed, and its proctree cgroup is taken back
-  (`proctree.Limiter.Reattach`). Anything else is marked `stale`, as before.
-- **Normal stop and crash are unchanged**: `KillAllRunning` still runs on
-  every other exit. After a crash the next daemon is a new process and adopts
-  nothing; a file-backed process the crash left running (no pipe breaks under
-  it) is stopped at the next start while its start time proves it is the
-  journaled one (`stopOrphan`).
-- **Disk**: the output files are removed when the process ends (the journal's
-  `.out` holds its output). While it runs, what was read is released with a
-  punched hole every MiB on Linux; on macOS a file keeps its whole output until
-  the process ends.
+- **Pipes, not files** (2026-12-24). Until then an auto-updating daemon gave a
+  process files for its output. A command that opens its own output by name
+  (`echo x > /dev/stdout`, `tee /dev/stderr`) truncates such a file, and what
+  it had written before was lost, on every such command, update or not
+  (`TestOutputReopenedByNameKeepsWhatCameBefore`). On a pipe that open is a
+  second writer.
+- **Only an auto-updating daemon** starts processes this way
+  (`installBackgroundJournal`'s `restartsInPlace`), on Linux and macOS. Every
+  other daemon is unchanged.
+- **Start gate**: the handoff first closes the manager's start gate. A start is
+  then refused with `ErrRestartingForUpdate`, and closing waits for every start
+  already admitted, so the handoff misses none. A failed exec reopens it.
+- **Freeze** (`Child.Freeze`, inside the exec): this image stops reading and
+  waiting. What it read is in the handoff, with unterminated lines; the rest
+  stays in the pipe. A command that fills its pipe meanwhile blocks until the
+  next image reads. An exit is seen without reaping (`WaitExited`), and the
+  command is reaped only once its output has drained, so one that exits during
+  the handoff is still a zombie with its exit status for the next image.
+- **No leak**: close-on-exec comes off exactly the handed-over descriptors,
+  while this process cannot fork (`syscall.ForkLock`), and `main` puts it back
+  before anything can start a process. The handoff travels in a memfd, or on
+  macOS a 0600 file unlinked before it is written, named by an environment
+  variable `main` removes.
+- **Take over** (`BackgroundJournal.Install`): the pid must be alive (a zombie
+  counts), this process's child, and have the start time handed over. It keeps
+  its id, whole output and sequence numbers. It comes from the handoff alone: a
+  journal that lost its record, or cannot be used at all, loses no command. One
+  that cannot be taken over is stopped, and its record says so.
+- **Failed exec**: the owners take everything back (`Child.Thaw`).
+- **Still stopped by the swap**: credentials-none commands and foreground
+  commands moved to the background. PTY terminals die too (see "Terminals
+  across the exec").
+- **Normal stop and crash are unchanged**: `KillAllRunning` runs on every other
+  exit, and after a crash the pipes break under what was left.
+
+### Revert
+
+The watchdog's exec (forge `BootOptions.Exec`) is `hotswap.RevertExec`, so a
+revert hands the commands back too. The handoff is versioned: a revert writes
+the version the previous binary wrote, and offers only the kinds it said it
+takes. A previous binary that wrote no handoff reads none: it gets back the
+file-backed processes it started itself, through the journal, and commands the
+updated binary started are stopped.
+
+An updated binary whose start returns an error reverts at once
+(`swappedDaemon.revertOn`) instead of exiting and leaving the machine without a
+daemon. One that crashes outright cannot: the commands end with it, and
+forge's boot-loop guard reverts at a later start.
+
+**The first update from a release without this handoff** goes the old way: its
+file-backed processes are adopted, and everything after that uses pipes.
 
 ### Terminals across the exec
 
@@ -255,6 +263,13 @@ the exec.
 
 Every self-update wait reads `upgradeDrain.now`, so the tests
 (`upgrade_self_test.go`) drive the idle time and deadlines on a fake clock.
+
+`e2e/selfupdate` runs the whole path with real binaries: a daemon against a
+stub gateway swaps to a second build that works, hangs, crashes or cannot be
+exec'd (`go test ./e2e/selfupdate/ -v`; `SELFUPDATE_E2E_ALL=1` also runs the
+scenarios the daemon does not pass yet). Its daemon is built with the
+`selfupdate_e2e` tag, the only build whose channel, verifier and waits can be
+changed (`selfupdate_e2e.go` in `internal/cliupdate` and in `daemonruntime`).
 
 Without auto-update, a person's daemon behaves as it did before: on a
 RestartRequested it reports `AWAITING_OWNER` and keeps serving. When its
