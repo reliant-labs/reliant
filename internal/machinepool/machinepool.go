@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinepreflight"
 )
 
@@ -41,17 +42,19 @@ type Pool struct {
 	UserID   string
 	Name     string
 	Selector map[string]string
-	// MaxRunsPerMember uniformly bounds this pool's live placements on each
-	// member (Member.PoolRuns); 0 is no bound.
+	// MaxRunsPerMember bounds this pool's live placements on each member
+	// (Member.PoolRuns) that has no limit of its own; 0 is no bound.
 	MaxRunsPerMember int
 	MinMembers       int
 	MaxMembers       int
 	MemberSize       string
-	// ReservedSlots of MaxRunsPerMember on every member are held for runs
-	// whose placement priority is at least ReservedMinPriority (Cap); 0
-	// reserves nothing.
+	// ReservedSlots of a member's run limit are held for runs whose placement
+	// priority is at least ReservedMinPriority (MemberCap); 0 reserves nothing.
 	ReservedSlots       int
 	ReservedMinPriority int
+	// MemberLimits are the members, by daemon id, with a run limit and
+	// reserved slots of their own (limitsOn).
+	MemberLimits map[string]core.MachinePoolMemberLimit
 }
 
 // Member is one of the pool's machines, as placement sees it now.
@@ -71,8 +74,7 @@ type Member struct {
 	PoolRuns int
 	// CPUs is the CPU count the member's daemon last reported, and PoolCPUs
 	// the largest any member of the pool reported (WithPoolCPUs); 0 when
-	// unknown. A member with fewer CPUs than the pool's largest gets a
-	// proportionally smaller share of the run limit (Pool.MemberCap).
+	// unknown. They weigh a member's load (loadOf), never its run limit.
 	CPUs     float64
 	PoolCPUs float64
 	// Installed: the project is installed on this machine.
@@ -242,7 +244,7 @@ func Decide(pool Pool, members []Member) Decision {
 //     failed or been removed, and its catalog equals the pool's expected
 //     catalog (ExpectedCatalog: majority, not newest).
 //  2. A connected eligible member with a slot free for the run's priority
-//     (Pool.MemberCap: the run limit scaled by the member's CPUs; reserved
+//     (Pool.MemberCap: the member's own run limit, else the pool's; reserved
 //     slots are only for high priority) whose checkout was verified since it
 //     connected: Run, least loaded first (leastLoaded) — unless
 //     the runs queued ahead of it are owed every slot it could use (Admits):
@@ -344,10 +346,11 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 // (8/8 runs)", and when slots are held back from the run's priority, how
 // many and for which priority.
 func (p Pool) fullReason(m Member, priority int) string {
-	if p.reservesFrom(priority) {
-		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.PoolRuns, p.MemberCap(m, priority), p.ReservedSlots, p.ReservedMinPriority)
+	limit, reserved := p.limitsOn(m)
+	if reserved > 0 && !p.mayUseReserved(priority) {
+		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.PoolRuns, p.MemberCap(m, priority), reserved, p.ReservedMinPriority)
 	}
-	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.PoolRuns, p.MaxRunsPerMember)
+	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.PoolRuns, limit)
 }
 
 // sortedByName is a copy of members ordered by name, then id: the order
@@ -442,13 +445,8 @@ func (m Member) cpuShare() float64 {
 	return m.CPUs / m.PoolCPUs
 }
 
-// MemberCap preserves the uniform pool-placement limit regardless of CPU size.
-func (p Pool) MemberCap(_ Member, priority int) int {
-	return p.Cap(priority)
-}
-
 // WithPoolCPUs sets every member's PoolCPUs to the most CPUs any of them
-// reports: what MemberCap scales each member's share by.
+// reports: what loadOf weighs each member's load by.
 func WithPoolCPUs(members []Member) []Member {
 	most := 0.0
 	for _, m := range members {

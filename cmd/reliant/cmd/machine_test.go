@@ -493,3 +493,45 @@ func TestPrintPoolWaiters(t *testing.T) {
 	require.NoError(t, printPoolWaiters(&b, nil))
 	assert.Empty(t, b.String())
 }
+
+func TestMachinePoolMemberLimits(t *testing.T) {
+	isolateControlPlaneEnv(t)
+	fake := &fakeRegistry{
+		labels: map[string]map[string]string{"d-box": {"pool": "pipeline"}},
+		pools: map[string]*reliantv1.MachinePoolSpec{"pipeline": {
+			Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, MemberIdleTimeout: "10m",
+			MemberLimits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-gone": {MaxRuns: 3}}},
+		}},
+	}
+	mux := http.NewServeMux()
+	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(envToken, "rlat_login")
+	t.Setenv(daemonpolicy.AgentShellEnv, "")
+	put := func(args ...string) (string, map[string]*reliantv1.MachinePoolMemberLimit) {
+		t.Helper()
+		out, err := executeRoot(t, append([]string{"machine", "pool", "put", "pipeline"}, args...)...)
+		require.NoError(t, err)
+		return out, fake.puts[len(fake.puts)-1].GetMemberLimits().GetByMachine()
+	}
+
+	// The machine named changes; the other entry stays.
+	out, limits := put("--member-limit", "d-box=2:0")
+	require.Len(t, limits, 2)
+	assert.True(t, proto.Equal(&reliantv1.MachinePoolMemberLimit{MaxRuns: 2, ReservedSlots: proto.Uint32(0)}, limits["d-box"]))
+	assert.Contains(t, out, "own limit for d-gone (not a member now): 3 run(s), 0 reserved")
+	_, limits = put("--max-runs-per-member", "12")
+	assert.Len(t, limits, 2)
+	// An entry whose machine is gone is taken away by its id.
+	_, limits = put("--member-limit", "d-gone=none", "--member-limit", "d-box=none")
+	assert.Empty(t, limits)
+
+	for _, bad := range []string{"d-box", "=2", "d-box=0", "d-box=2:", "d-box=2:x", "d-box=many"} {
+		_, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", bad)
+		assert.ErrorContains(t, err, "use <machine>=<runs>", bad)
+	}
+	_, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", "nope=2")
+	assert.ErrorContains(t, err, `no machine "nope"`)
+}

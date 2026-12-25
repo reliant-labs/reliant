@@ -269,6 +269,7 @@ func PoolFromCore(row *core.MachinePool) Pool {
 		MaxRunsPerMember: row.MaxRunsPerMember, MinMembers: row.MinMembers,
 		MaxMembers: row.MaxMembers, MemberSize: row.MemberSize,
 		ReservedSlots: row.ReservedSlots, ReservedMinPriority: row.ReservedMinPriority,
+		MemberLimits: row.MemberLimits,
 	}
 }
 

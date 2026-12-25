@@ -3,7 +3,9 @@ package core
 import (
 	"errors"
 	"fmt"
+	"maps"
 	"math"
+	"slices"
 	"time"
 )
 
@@ -18,6 +20,15 @@ var ErrMachinePoolInUse = errors.New("machine pool is used by a trigger")
 // refuses: reserved_slots must be below a nonzero max_runs_per_member, with
 // reserved_min_priority >= 1.
 var ErrInvalidMachinePoolReservation = errors.New("reserved_slots must be below a nonzero max_runs_per_member, with reserved_min_priority at least 1")
+
+// MachinePoolMemberLimit is one machine's own limits in a pool.
+type MachinePoolMemberLimit struct {
+	// MaxRuns replaces MaxRunsPerMember on this machine (at least 1).
+	MaxRuns int `json:"max_runs"`
+	// ReservedSlots replaces the pool's ReservedSlots on this machine; nil is
+	// the pool's own.
+	ReservedSlots *int `json:"reserved_slots,omitempty"`
+}
 
 // DefaultMemberIdleTimeout is a pool member's idle timeout when the pool sets
 // none: shorter than a machine's own default (30m), because a pool member
@@ -47,16 +58,77 @@ type MachinePool struct {
 	// ReservedMinPriority >= 1, when it is set.
 	ReservedSlots       int
 	ReservedMinPriority int
-	// KeepReservedSlots and KeepReservedMinPriority are write-only presence
-	// flags: PutMachinePool preserves these fields atomically when true.
+	// MemberLimits are the machines, by id, whose limits differ from
+	// MaxRunsPerMember and ReservedSlots (LimitsOn). An entry may name a
+	// machine that is not a member (yet).
+	MemberLimits map[string]MachinePoolMemberLimit
+	// KeepReservedSlots, KeepReservedMinPriority and KeepMemberLimits are
+	// write-only presence flags: PutMachinePool preserves these fields
+	// atomically when true.
 	KeepReservedSlots       bool
 	KeepReservedMinPriority bool
+	KeepMemberLimits        bool
 	CreatedAt               time.Time
 	UpdatedAt               time.Time
 }
 
-// ValidateReservation checks the effective reservation after merging omitted fields.
+// LimitsOn is the run limit (0: none) and the reserved slots on one machine:
+// its entry in MemberLimits, else the pool's own. A pool with no run limit has
+// none on any machine.
+func (p *MachinePool) LimitsOn(daemonID string) (maxRuns, reserved int) {
+	maxRuns, reserved = p.MaxRunsPerMember, p.ReservedSlots
+	if maxRuns <= 0 {
+		return 0, 0
+	}
+	if own, ok := p.MemberLimits[daemonID]; ok {
+		maxRuns = own.MaxRuns
+		if own.ReservedSlots != nil {
+			reserved = *own.ReservedSlots
+		}
+	}
+	return maxRuns, reserved
+}
+
+// ValidateReservation checks the effective reservation, on every machine with
+// limits of its own too, after merging omitted fields.
 func (p *MachinePool) ValidateReservation() error {
+	if err := p.validatePoolReservation(); err != nil {
+		return err
+	}
+	return p.validateMemberLimits()
+}
+
+// validateMemberLimits refuses an entry placement could not use: slots are
+// counted only on a pool with a run limit, and each machine keeps at least one
+// slot for every run.
+func (p *MachinePool) validateMemberLimits() error {
+	if len(p.MemberLimits) == 0 {
+		return nil
+	}
+	if p.MaxRunsPerMember == 0 {
+		return errors.New("member_limits needs max_runs_per_member: the limit of every machine without an entry (set it, or clear member_limits)")
+	}
+	for _, id := range slices.Sorted(maps.Keys(p.MemberLimits)) {
+		if id == "" {
+			return errors.New("member_limits: a machine id is empty")
+		}
+		if own := p.MemberLimits[id]; own.MaxRuns < 1 {
+			return fmt.Errorf("member_limits of machine %s: max_runs must be at least 1 (to keep runs off a machine, take away the label the pool selects)", id)
+		} else if own.ReservedSlots != nil && *own.ReservedSlots < 0 {
+			return fmt.Errorf("member_limits of machine %s: reserved_slots cannot be negative", id)
+		}
+		maxRuns, reserved := p.LimitsOn(id)
+		if reserved >= maxRuns {
+			return fmt.Errorf("member_limits of machine %s: reserved_slots (%d) must be below its max_runs (%d), leaving at least one slot for every run (set reserved_slots for this machine)", id, reserved, maxRuns)
+		}
+		if reserved > 0 && p.ReservedMinPriority < 1 {
+			return fmt.Errorf("member_limits of machine %s: reserved_slots (%d) needs reserved_min_priority of at least 1 on the pool", id, reserved)
+		}
+	}
+	return nil
+}
+
+func (p *MachinePool) validatePoolReservation() error {
 	if p.ReservedSlots < 0 {
 		return errors.New("reserved_slots cannot be negative")
 	}

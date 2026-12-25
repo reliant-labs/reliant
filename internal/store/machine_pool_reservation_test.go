@@ -124,3 +124,49 @@ func TestMachinePoolReservationConcurrentPut(t *testing.T) {
 		}
 	}
 }
+
+// A put keeps, replaces or clears the member limits; a kept entry must still
+// fit the pool it is kept in.
+func TestMachinePoolMemberLimits(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
+	none := 0
+	put := func(change func(*core.MachinePool)) (map[string]core.MachinePoolMemberLimit, error) {
+		t.Helper()
+		p := &core.MachinePool{UserID: storetest.SeedUserID, Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 8}
+		change(p)
+		if _, err := store.PutMachinePool(ctx, env.ORM, p, uuid.NewString(), now); err != nil {
+			return nil, err
+		}
+		got, err := store.GetMachinePoolByName(ctx, env.ORM, storetest.SeedUserID, "pipeline")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got.MemberLimits, nil
+	}
+	if got, err := put(func(*core.MachinePool) {}); err != nil || len(got) != 0 {
+		t.Fatalf("a new pool = %v, %v; want no limits", got, err)
+	}
+	got, err := put(func(p *core.MachinePool) {
+		p.MemberLimits = map[string]core.MachinePoolMemberLimit{"a": {MaxRuns: 2, ReservedSlots: &none}, "b": {MaxRuns: 3}}
+	})
+	if err != nil || len(got) != 2 || got["a"].MaxRuns != 2 || got["a"].ReservedSlots == nil || *got["a"].ReservedSlots != 0 || got["b"].MaxRuns != 3 || got["b"].ReservedSlots != nil {
+		t.Fatalf("stored = %+v, %v", got, err)
+	}
+	if got, err = put(func(p *core.MachinePool) { p.MaxRunsPerMember, p.KeepMemberLimits = 9, true }); err != nil || len(got) != 2 {
+		t.Fatalf("kept = %+v, %v; want both entries", got, err)
+	}
+	if _, err = put(func(p *core.MachinePool) { p.MaxRunsPerMember, p.KeepMemberLimits = 0, true }); err == nil {
+		t.Fatal("a pool without a run limit kept its member limits")
+	}
+	if got, err = put(func(p *core.MachinePool) {
+		p.MemberLimits = map[string]core.MachinePoolMemberLimit{"b": {MaxRuns: 1}}
+	}); err != nil || len(got) != 1 || got["b"].MaxRuns != 1 {
+		t.Fatalf("replaced = %+v, %v; want b alone", got, err)
+	}
+	if got, err = put(func(*core.MachinePool) {}); err != nil || len(got) != 0 {
+		t.Fatalf("cleared = %+v, %v", got, err)
+	}
+}

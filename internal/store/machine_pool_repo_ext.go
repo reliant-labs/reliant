@@ -33,12 +33,19 @@ func machinePoolToCore(row *MachinePool) (*core.MachinePool, error) {
 			return nil, fmt.Errorf("read machine pool %s selector: %w", row.ID, err)
 		}
 	}
+	var limits map[string]core.MachinePoolMemberLimit
+	if len(row.MemberLimits) > 0 {
+		if err := json.Unmarshal(row.MemberLimits, &limits); err != nil {
+			return nil, fmt.Errorf("read machine pool %s member limits: %w", row.ID, err)
+		}
+	}
 	pool := &core.MachinePool{
 		ID: row.ID, UserID: row.UserID, Name: row.Name, Selector: selector,
 		MinMembers: int(row.MinMembers), MaxMembers: int(row.MaxMembers), MemberSize: row.MemberSize,
 		MaxRunsPerMember: int(row.MaxRunsPerMember), MemberIdleTimeout: core.DefaultMemberIdleTimeout,
 		ReservedSlots: int(row.ReservedSlots), ReservedMinPriority: int(row.ReservedMinPriority),
-		CreatedAt: row.CreatedAt, UpdatedAt: row.UpdatedAt,
+		MemberLimits: limits,
+		CreatedAt:    row.CreatedAt, UpdatedAt: row.UpdatedAt,
 	}
 	if row.MemberIdleTimeout != nil && *row.MemberIdleTimeout != "" {
 		pool.MemberIdleTimeout = *row.MemberIdleTimeout
@@ -110,7 +117,7 @@ func PutMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, ne
 			return fmt.Errorf("lock machine pool: %w", err)
 		}
 		merged := *p
-		if p.KeepReservedSlots || p.KeepReservedMinPriority {
+		if p.KeepReservedSlots || p.KeepReservedMinPriority || p.KeepMemberLimits {
 			current, err := GetMachinePoolByName(ctx, db, p.UserID, p.Name)
 			if err != nil && !errors.Is(err, core.ErrMachinePoolNotFound) {
 				return err
@@ -123,6 +130,9 @@ func PutMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, ne
 			}
 			if p.KeepReservedMinPriority {
 				merged.ReservedMinPriority = current.ReservedMinPriority
+			}
+			if p.KeepMemberLimits {
+				merged.MemberLimits = current.MemberLimits
 			}
 			if err := merged.ValidateReservation(); err != nil {
 				return svcerr.InvalidArgument(err.Error())
@@ -139,14 +149,20 @@ func putMachinePool(ctx context.Context, db orm.Context, p *core.MachinePool, ne
 	if err != nil {
 		return nil, fmt.Errorf("encode machine pool selector: %w", err)
 	}
+	limits := []byte("{}")
+	if len(p.MemberLimits) > 0 {
+		if limits, err = json.Marshal(p.MemberLimits); err != nil {
+			return nil, fmt.Errorf("encode machine pool member limits: %w", err)
+		}
+	}
 	idleTimeout := p.MemberIdleTimeout
 	if idleTimeout == "" {
 		idleTimeout = core.DefaultMemberIdleTimeout
 	}
 	var row MachinePool
 	err = db.Bun().NewRaw(`
-INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, member_size, max_runs_per_member, member_idle_timeout, reserved_slots, reserved_min_priority, created_at, updated_at)
-VALUES (?0, ?1, ?2, ?3::jsonb, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?8, ?8)
+INSERT INTO machine_pools (id, user_id, name, selector, min_members, max_members, member_size, max_runs_per_member, member_idle_timeout, reserved_slots, reserved_min_priority, member_limits, created_at, updated_at)
+VALUES (?0, ?1, ?2, ?3::jsonb, ?4, ?5, ?6, ?7, ?9, ?10, ?11, ?12::jsonb, ?8, ?8)
 ON CONFLICT (user_id, name) DO UPDATE SET
     selector = EXCLUDED.selector,
     min_members = EXCLUDED.min_members,
@@ -156,10 +172,11 @@ ON CONFLICT (user_id, name) DO UPDATE SET
     member_idle_timeout = EXCLUDED.member_idle_timeout,
     reserved_slots = EXCLUDED.reserved_slots,
     reserved_min_priority = EXCLUDED.reserved_min_priority,
+    member_limits = EXCLUDED.member_limits,
     updated_at = EXCLUDED.updated_at
 RETURNING `+columnsOf[MachinePool]("machine_pools"),
 		newID, p.UserID, p.Name, string(selector), p.MinMembers, p.MaxMembers, p.MemberSize, p.MaxRunsPerMember, now, idleTimeout,
-		p.ReservedSlots, p.ReservedMinPriority).Scan(ctx, &row)
+		p.ReservedSlots, p.ReservedMinPriority, string(limits)).Scan(ctx, &row)
 	if orm.ConstraintName(err) == MachinePoolConstraintReservedSlotsValid {
 		return nil, core.ErrInvalidMachinePoolReservation
 	}
