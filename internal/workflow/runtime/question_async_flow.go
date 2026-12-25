@@ -66,6 +66,7 @@ type askQuestionAsyncState struct {
 	ResponseData string `json:"response_data"`
 	AnsweredBy   string `json:"answered_by"`
 	AnsweredAt   string `json:"answered_at"`
+	Dismissed    bool   `json:"dismissed"`
 }
 
 func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (map[string]interface{}, error) {
@@ -109,6 +110,7 @@ func asyncQuestionOutput(state askQuestionAsyncState) map[string]interface{} {
 		"status":        state.Status,
 		"answered_by":   state.AnsweredBy,
 		"answered_at":   state.AnsweredAt,
+		"dismissed":     state.Dismissed,
 		"selected":      []interface{}{},
 		"response_data": "",
 	}

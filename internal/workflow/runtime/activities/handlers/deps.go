@@ -564,6 +564,12 @@ type AsyncQuestionReader interface {
 	GetQuestion(ctx context.Context, id string) (*db.Question, error)
 }
 
+// InboxDismissalReader reads which Inbox items a user dismissed.
+// store.InboxDismissalExtStore satisfies it.
+type InboxDismissalReader interface {
+	ListDismissedInboxItemIDs(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error)
+}
+
 // QuestionResolveStore is what QuestionResolveActivity reads and writes.
 type QuestionResolveStore interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
