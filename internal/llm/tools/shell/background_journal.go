@@ -108,6 +108,9 @@ type journalRecord struct {
 	StderrOffset int64 `json:"stderr_offset,omitempty"`
 }
 
+// missingOutputNote stands where output of a process is missing.
+const missingOutputNote = "[reliant] Earlier output of this command was not kept across the daemon restart."
+
 // BackgroundJournal persists background-process records to a directory.
 type BackgroundJournal struct {
 	dir string
@@ -536,7 +539,7 @@ func (j *BackgroundJournal) restore(m *BackgroundManager, restartedAt time.Time,
 			}
 			lines = append([]OutputLineWithSeq{{
 				Type:     "stderr",
-				Text:     "[reliant] Earlier output of this command was not kept across the daemon restart.",
+				Text:     missingOutputNote,
 				Sequence: first,
 			}}, lines...)
 		}

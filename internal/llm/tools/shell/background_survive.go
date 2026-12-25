@@ -180,6 +180,9 @@ type handoffMeta struct {
 	Partial [2][]byte `json:"partial"`
 	// FlushedSeq is the last line the journal has.
 	FlushedSeq int64 `json:"flushed_seq"`
+	// LastSeq is the last line the process has written; 0 from an image that
+	// did not say.
+	LastSeq int64 `json:"last_seq,omitempty"`
 }
 
 // fileLines is the handoff's descriptor of every line the process has written,
@@ -271,6 +274,9 @@ func (m *BackgroundManager) describe(process *BackgroundProcess, p *hotswap.Proc
 		FlushedSeq: process.flushedSeq,
 	}
 	process.flushMu.Unlock()
+	process.outputMu.RLock()
+	meta.LastSeq = process.outputSeq
+	process.outputMu.RUnlock()
 	var err error
 	p.Kind, p.ID = hotswap.KindBackground, process.ID
 	if p.Meta, err = json.Marshal(meta); err != nil {
@@ -300,12 +306,16 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 		hotswap.Abandon(p)
 		return nil, err
 	}
-	lines := journaled
+	var lines []OutputLineWithSeq
+	whole := false
 	if f := p.Files[fileLines]; f != nil {
 		if raw, err := hotswap.ReadStash(f); err == nil {
-			lines = decodeLines(bytes.NewReader(raw))
+			lines, whole = decodeLines(bytes.NewReader(raw)), true
 		}
 		delete(p.Files, fileLines)
+	}
+	if !whole {
+		lines = noteMissing(journaled, meta.LastSeq)
 	}
 	var seq int64
 	if n := len(lines); n > 0 {
@@ -330,6 +340,25 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	m.processes[process.ID] = process
 	m.adopted = append(m.adopted, process)
 	return process, nil
+}
+
+// noteMissing is lines, what the journal has of the lines 1 to last, with a
+// note in place of each run it lacks. The note takes the number of the run's
+// last line, so the numbers of the lines after it stay what readers know.
+func noteMissing(lines []OutputLineWithSeq, last int64) []OutputLineWithSeq {
+	var out []OutputLineWithSeq
+	next := int64(1)
+	upTo := func(seq int64) {
+		if next < seq {
+			out = append(out, OutputLineWithSeq{Type: "stderr", Text: missingOutputNote, Sequence: seq - 1})
+		}
+	}
+	for _, line := range lines {
+		upTo(line.Sequence)
+		out, next = append(out, line), line.Sequence+1
+	}
+	upTo(last + 1)
+	return out
 }
 
 // resumeAdopted starts waiting for and journaling the processes taken over

@@ -213,7 +213,10 @@ daemon hands those pipes to the next image inside the exec itself.
   counts), this process's child, and have the start time handed over. It keeps
   its id, whole output and sequence numbers. It comes from the handoff alone: a
   journal that lost its record, or cannot be used at all, loses no command. One
-  that cannot be taken over is stopped, and its record says so.
+  that cannot be taken over is stopped, and its record says so. When its output
+  so far could not be stored in the handoff, the journal has it, and a line says
+  where some is missing (`noteMissing`): the journal keeps only the end of a
+  long output.
 - **Failed exec**: the owners take everything back (`Child.Thaw`).
 - **Still stopped by the swap**: credentials-none commands and foreground
   commands moved to the background. PTY terminals die too (see "Terminals

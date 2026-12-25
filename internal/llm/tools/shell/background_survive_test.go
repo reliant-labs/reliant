@@ -4,6 +4,7 @@
 package shell
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -11,6 +12,7 @@ import (
 	"io"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"testing"
@@ -558,4 +560,54 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	require.NoError(t, m.KillProcess(proc.ID))
 	status, _ := waitDone(t, proc)
 	require.Equal(t, "killed", status)
+}
+
+// When the lines a process had written could not be handed over, the journal
+// has them, and what it lacks is said where it is missing: a reader never takes
+// the rest for all of it. New lines go on from the last number.
+func TestMissingOutputOfAHandedOverProcessIsNoted(t *testing.T) {
+	for name, tt := range map[string]struct {
+		journaled []string // of the lines 1 to 5
+		want      []string
+	}{
+		"all journaled":     {[]string{"1", "2", "3", "4", "5"}, []string{"1", "2", "3", "4", "5"}},
+		"the start missing": {[]string{"4", "5"}, []string{missingOutputNote, "4", "5"}},
+		"the end missing":   {[]string{"1", "2"}, []string{"1", "2", missingOutputNote}},
+		"nothing journaled": {nil, []string{missingOutputNote}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "journal")
+			first := survivingManager(t, dir)
+			gate := newFIFO(t, "gate")
+			proc, err := first.StartProcess(context.Background(), StartProcessOptions{
+				Command: fmt.Sprintf(`seq 1 5; read _ < %s; echo after; exit 7`, gate), WorkingDir: t.TempDir(),
+			})
+			require.NoError(t, err)
+			require.Eventually(t, func() bool { return len(texts(t, first, proc.ID, 0)) == 5 }, 30*time.Second, time.Millisecond)
+
+			procs, _ := first.HandOff(true)
+			require.Len(t, procs, 1)
+			require.NoError(t, procs[0].Files[fileLines].Close())
+			delete(procs[0].Files, fileLines)
+			var kept []OutputLineWithSeq
+			for _, text := range tt.journaled {
+				seq, err := strconv.ParseInt(text, 10, 64)
+				require.NoError(t, err)
+				kept = append(kept, OutputLineWithSeq{Type: "stdout", Text: text, Sequence: seq})
+			}
+			var journal bytes.Buffer
+			require.NoError(t, encodeLines(&journal, kept))
+			require.NoError(t, os.WriteFile(filepath.Join(dir, proc.ID+".out"), journal.Bytes(), 0o600))
+
+			second := imageWith(t, dir, procs)
+			require.Equal(t, tt.want, texts(t, second, proc.ID, 0))
+			gate.open(t)
+			adopted, err := second.GetProcess(proc.ID)
+			require.NoError(t, err)
+			_, exitCode := waitDone(t, adopted)
+			require.NotNil(t, exitCode)
+			require.Equal(t, 7, *exitCode)
+			require.Equal(t, []string{"after"}, texts(t, second, proc.ID, 5), "numbered on from the last line written")
+		})
+	}
 }
