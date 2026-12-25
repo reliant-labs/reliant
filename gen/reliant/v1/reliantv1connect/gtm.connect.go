@@ -445,13 +445,14 @@ type GtmServiceClient interface {
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
 	// email, hacker-news, reddit, linkedin, x, youtube), each with a small
-	// generic channel_types set. connection_state is computed per caller
-	// (whether that caller can reach the integration), so one caller's answer is not
+	// generic channel_types set. Declared NO_SIDE_EFFECTS though that first
+	// read seeds the defaults: the seed is idempotent (ON CONFLICT DO NOTHING)
+	// and no reliant client enables Connect's useHttpGet, so nothing caches or
+	// replays it. connection_state is computed per caller (whether that
+	// caller can reach the integration), so one caller's answer is not
 	// another's.
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	ListChannels(context.Context, *connect.Request[v1.ListChannelsRequest]) (*connect.Response[v1.ListChannelsResponse], error)
 	// GetChannel returns one channel (seeding the defaults as ListChannels does).
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	GetChannel(context.Context, *connect.Request[v1.GetChannelRequest]) (*connect.Response[v1.GetChannelResponse], error)
 	// CreateChannel adds a channel. A key the org already holds is
 	// AlreadyExists. An agent may create a channel, with its channel_types,
@@ -763,8 +764,8 @@ type GtmServiceClient interface {
 	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
-	// first template read or use.
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default campaign templates on first read
+	// first template read or use. Declared NO_SIDE_EFFECTS though that read
+	// seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
 	ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error)
 	// UpsertCampaignTemplate creates a template (expected_revision 0) or
 	// replaces the org's template with that key whole. A person's act: an
@@ -1177,12 +1178,14 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListChannelsProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListChannels")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		getChannel: connect.NewClient[v1.GetChannelRequest, v1.GetChannelResponse](
 			httpClient,
 			baseURL+GtmServiceGetChannelProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetChannel")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		createChannel: connect.NewClient[v1.CreateChannelRequest, v1.CreateChannelResponse](
@@ -1461,6 +1464,7 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceListCampaignTemplatesProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("ListCampaignTemplates")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
 		upsertCampaignTemplate: connect.NewClient[v1.UpsertCampaignTemplateRequest, v1.UpsertCampaignTemplateResponse](
@@ -2858,13 +2862,14 @@ type GtmServiceHandler interface {
 	// ListChannels lists the org's channels by key. An allowlisted org with no
 	// channel yet is given the default set on its first List or Get (blog,
 	// email, hacker-news, reddit, linkedin, x, youtube), each with a small
-	// generic channel_types set. connection_state is computed per caller
-	// (whether that caller can reach the integration), so one caller's answer is not
+	// generic channel_types set. Declared NO_SIDE_EFFECTS though that first
+	// read seeds the defaults: the seed is idempotent (ON CONFLICT DO NOTHING)
+	// and no reliant client enables Connect's useHttpGet, so nothing caches or
+	// replays it. connection_state is computed per caller (whether that
+	// caller can reach the integration), so one caller's answer is not
 	// another's.
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	ListChannels(context.Context, *connect.Request[v1.ListChannelsRequest]) (*connect.Response[v1.ListChannelsResponse], error)
 	// GetChannel returns one channel (seeding the defaults as ListChannels does).
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default channels on first read
 	GetChannel(context.Context, *connect.Request[v1.GetChannelRequest]) (*connect.Response[v1.GetChannelResponse], error)
 	// CreateChannel adds a channel. A key the org already holds is
 	// AlreadyExists. An agent may create a channel, with its channel_types,
@@ -3176,8 +3181,8 @@ type GtmServiceHandler interface {
 	ListCampaignWorkflows(context.Context, *connect.Request[v1.ListCampaignWorkflowsRequest]) (*connect.Response[v1.ListCampaignWorkflowsResponse], error)
 	// ListCampaignTemplates lists the org's campaign templates by key. An org
 	// with none of the seeded ones (outreach, blog-post) is given them on its
-	// first template read or use.
-	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default campaign templates on first read
+	// first template read or use. Declared NO_SIDE_EFFECTS though that read
+	// seeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'.
 	ListCampaignTemplates(context.Context, *connect.Request[v1.ListCampaignTemplatesRequest]) (*connect.Response[v1.ListCampaignTemplatesResponse], error)
 	// UpsertCampaignTemplate creates a template (expected_revision 0) or
 	// replaces the org's template with that key whole. A person's act: an
@@ -3586,12 +3591,14 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListChannelsProcedure,
 		svc.ListChannels,
 		connect.WithSchema(gtmServiceMethods.ByName("ListChannels")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceGetChannelHandler := connect.NewUnaryHandler(
 		GtmServiceGetChannelProcedure,
 		svc.GetChannel,
 		connect.WithSchema(gtmServiceMethods.ByName("GetChannel")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceCreateChannelHandler := connect.NewUnaryHandler(
@@ -3870,6 +3877,7 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceListCampaignTemplatesProcedure,
 		svc.ListCampaignTemplates,
 		connect.WithSchema(gtmServiceMethods.ByName("ListCampaignTemplates")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
 	gtmServiceUpsertCampaignTemplateHandler := connect.NewUnaryHandler(

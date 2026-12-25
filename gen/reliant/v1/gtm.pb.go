@@ -15720,7 +15720,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x1fGTM_AUTO_ACTION_OUTCOME_PENDING\x10\x02\x12 \n" +
 	"\x1cGTM_AUTO_ACTION_OUTCOME_SENT\x10\x03\x12$\n" +
 	" GTM_AUTO_ACTION_OUTCOME_NOT_SENT\x10\x04\x12$\n" +
-	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052؞\x01\n" +
+	" GTM_AUTO_ACTION_OUTCOME_IN_DOUBT\x10\x052\xe1\x9e\x01\n" +
 	"\n" +
 	"GtmService\x12\x8d\x01\n" +
 	"\fGetGtmAccess\x12\x1f.reliant.v1.GetGtmAccessRequest\x1a .reliant.v1.GetGtmAccessResponse\":\xa2\xbb\x183\b\x01:/:-read-only: whether GTM is enabled for the org\x90\x02\x01\x12\x94\x01\n" +
@@ -15735,10 +15735,10 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\fgtm_strategy\x12\x14response.strategy.id\x1a\x16response.strategy.name\"\x06org_id\x12\xb7\x01\n" +
 	"\x0eUpdateStrategy\x12!.reliant.v1.UpdateStrategyRequest\x1a\".reliant.v1.UpdateStrategyResponse\"^\xa2\xbb\x18Z\b\x01:V\n" +
 	"\x06update\x12*\n" +
-	"\fgtm_strategy\x12\x02id\x1a\x16response.strategy.name\"\x06org_id*\x18response.strategy.status\x12\xa0\x01\n" +
-	"\fListChannels\x12\x1f.reliant.v1.ListChannelsRequest\x1a .reliant.v1.ListChannelsResponse\"M\xa2\xbb\x18I\b\x01:E:Cread-only (the first read seeds the default channels, idempotently)\x12\x9a\x01\n" +
+	"\fgtm_strategy\x12\x02id\x1a\x16response.strategy.name\"\x06org_id*\x18response.strategy.status\x12\xa3\x01\n" +
+	"\fListChannels\x12\x1f.reliant.v1.ListChannelsRequest\x1a .reliant.v1.ListChannelsResponse\"P\xa2\xbb\x18I\b\x01:E:Cread-only (the first read seeds the default channels, idempotently)\x90\x02\x01\x12\x9d\x01\n" +
 	"\n" +
-	"GetChannel\x12\x1d.reliant.v1.GetChannelRequest\x1a\x1e.reliant.v1.GetChannelResponse\"M\xa2\xbb\x18I\b\x01:E:Cread-only (the first read seeds the default channels, idempotently)\x12\xa9\x01\n" +
+	"GetChannel\x12\x1d.reliant.v1.GetChannelRequest\x1a\x1e.reliant.v1.GetChannelResponse\"P\xa2\xbb\x18I\b\x01:E:Cread-only (the first read seeds the default channels, idempotently)\x90\x02\x01\x12\xa9\x01\n" +
 	"\rCreateChannel\x12 .reliant.v1.CreateChannelRequest\x1a!.reliant.v1.CreateChannelResponse\"S\xa2\xbb\x18O\b\x01:K\n" +
 	"\x06create\x129\n" +
 	"\vgtm_channel\x12\x13response.channel.id\x1a\x15response.channel.name\"\x06org_id\x12\xb1\x01\n" +
@@ -15830,8 +15830,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x13gtm_metric_snapshot\x12\x14response.snapshot.id\x1a\x1cresponse.snapshot.metric_key\"\x06org_id*\x06status\x12z\n" +
 	"\n" +
 	"RenderDeck\x12\x1d.reliant.v1.RenderDeckRequest\x1a\x1e.reliant.v1.RenderDeckResponse\"-\xa2\xbb\x18&\b\x01:\": read-only render: stores nothing\x90\x02\x01\x12\x84\x01\n" +
-	"\x15ListCampaignWorkflows\x12(.reliant.v1.ListCampaignWorkflowsRequest\x1a).reliant.v1.ListCampaignWorkflowsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xbc\x01\n" +
-	"\x15ListCampaignTemplates\x12(.reliant.v1.ListCampaignTemplatesRequest\x1a).reliant.v1.ListCampaignTemplatesResponse\"N\xa2\xbb\x18J\b\x01:F:Dread-only (the first read seeds the default templates, idempotently)\x12\xd0\x01\n" +
+	"\x15ListCampaignWorkflows\x12(.reliant.v1.ListCampaignWorkflowsRequest\x1a).reliant.v1.ListCampaignWorkflowsResponse\"\x16\xa2\xbb\x18\x0f\b\x01:\v:\tread-only\x90\x02\x01\x12\xbf\x01\n" +
+	"\x15ListCampaignTemplates\x12(.reliant.v1.ListCampaignTemplatesRequest\x1a).reliant.v1.ListCampaignTemplatesResponse\"Q\xa2\xbb\x18J\b\x01:F:Dread-only (the first read seeds the default templates, idempotently)\x90\x02\x01\x12\xd0\x01\n" +
 	"\x16UpsertCampaignTemplate\x12).reliant.v1.UpsertCampaignTemplateRequest\x1a*.reliant.v1.UpsertCampaignTemplateResponse\"_\xa2\xbb\x18[\b\x01:W\n" +
 	"\x06upsert\x12E\n" +
 	"\x15gtm_campaign_template\x12\x14response.template.id\x1a\x16response.template.name\"\x06org_id\x12\xb9\x01\n" +

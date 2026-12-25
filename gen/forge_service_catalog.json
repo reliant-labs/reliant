@@ -26762,7 +26762,7 @@
           "output": "reliant.v1.GetChannelResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -27012,7 +27012,7 @@
           "output": "reliant.v1.ListCampaignTemplatesResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -27042,7 +27042,7 @@
           "output": "reliant.v1.ListChannelsResponse",
           "client_streaming": false,
           "server_streaming": false,
-          "idempotency": "UNKNOWN",
+          "idempotency": "NO_SIDE_EFFECTS",
           "auth_required": true
         },
         {
@@ -27935,7 +27935,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListChannelsRequest",
             "OutputTypeFQ": "reliant.v1.ListChannelsResponse",
             "InputProtoFile": "reliant/v1/gtm.proto",
@@ -27947,7 +27948,7 @@
               "Declared": true,
               "None": "read-only (the first read seeds the default channels, idempotently)"
             },
-            "Description": "ListChannels lists the org's channels by key. An allowlisted org with no\nchannel yet is given the default set on its first List or Get (blog,\nemail, hacker-news, reddit, linkedin, x, youtube), each with a small\ngeneric channel_types set. connection_state is computed per caller\n(whether that caller can reach the integration), so one caller's answer is not\nanother's."
+            "Description": "ListChannels lists the org's channels by key. An allowlisted org with no\nchannel yet is given the default set on its first List or Get (blog,\nemail, hacker-news, reddit, linkedin, x, youtube), each with a small\ngeneric channel_types set. Declared NO_SIDE_EFFECTS though that first\nread seeds the defaults: the seed is idempotent (ON CONFLICT DO NOTHING)\nand no reliant client enables Connect's useHttpGet, so nothing caches or\nreplays it. connection_state is computed per caller (whether that\ncaller can reach the integration), so one caller's answer is not\nanother's."
           },
           {
             "Name": "GetChannel",
@@ -27957,7 +27958,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.GetChannelRequest",
             "OutputTypeFQ": "reliant.v1.GetChannelResponse",
             "InputProtoFile": "reliant/v1/gtm.proto",
@@ -28965,7 +28967,8 @@
             "ServerStreaming": false,
             "AuthRequired": true,
             "Errors": null,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
             "InputTypeFQ": "reliant.v1.ListCampaignTemplatesRequest",
             "OutputTypeFQ": "reliant.v1.ListCampaignTemplatesResponse",
             "InputProtoFile": "reliant/v1/gtm_steps.proto",
@@ -28977,7 +28980,7 @@
               "Declared": true,
               "None": "read-only (the first read seeds the default templates, idempotently)"
             },
-            "Description": "ListCampaignTemplates lists the org's campaign templates by key. An org\nwith none of the seeded ones (outreach, blog-post) is given them on its\nfirst template read or use."
+            "Description": "ListCampaignTemplates lists the org's campaign templates by key. An org\nwith none of the seeded ones (outreach, blog-post) is given them on its\nfirst template read or use. Declared NO_SIDE_EFFECTS though that read\nseeds: the seed is idempotent (ON CONFLICT DO NOTHING), as ListChannels'."
           },
           {
             "Name": "UpsertCampaignTemplate",
