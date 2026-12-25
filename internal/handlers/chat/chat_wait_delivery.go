@@ -145,6 +145,17 @@ func (s *Service) DeliverWaitResult(ctx context.Context, waitID string) (WaitDel
 		if delivery, err = s.routeWaitResult(ctx, chat, wait, thread); err != nil {
 			return WaitNothingOwed, err
 		}
+		// The orphaned-mailbox sweep marks rows under the lock held here, so
+		// this row can be undelivered only when LockRunControl went on without
+		// it. Then no turn reads it: the wait stays resolved, and the retry
+		// queues the result again.
+		row, err := s.deps.AgentMessages.GetAgentMessage(ctx, messageID)
+		if err != nil {
+			return WaitNothingOwed, fmt.Errorf("read wait %s's routed result: %w", wait.ID, err)
+		}
+		if row != nil && row.Status == core.AgentMessageStatusUndelivered {
+			return WaitNothingOwed, fmt.Errorf("wait %s's result was marked undelivered while it was being routed", wait.ID)
+		}
 	}
 
 	if _, err := s.deps.Waits.MarkWaitDelivered(ctx, wait.ID, messageID); err != nil {
@@ -174,9 +185,19 @@ func (s *Service) resolvedWait(ctx context.Context, waitID string) (*core.Wait, 
 
 // queueWaitResult puts the wait's result in the thread's mailbox, once, and
 // reports whether it is still there to be read: false when an earlier
-// delivery's row has already been drained.
+// delivery's row has already been drained. A row marked undelivered was read
+// by no turn (its thread had ended), so it is queued again. Called under the
+// run-control lock.
 func (s *Service) queueWaitResult(ctx context.Context, chat *db.Chat, wait *core.Wait, thread, messageID string) (bool, error) {
 	toolCallID := wait.ToolCallID
+	requeued, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, messageID, chat.ID)
+	if err != nil {
+		return false, fmt.Errorf("take back wait %s's undelivered result: %w", wait.ID, err)
+	}
+	if requeued {
+		logging.InfoContext(ctx, "[DeliverWaitResult] The wait's result was marked undelivered before a turn read it; queueing it again",
+			"chatID", chat.ID, "waitID", wait.ID, "messageID", messageID)
+	}
 	inserted, err := s.deps.Mailbox.EnqueueAgentMessageOnce(ctx, &db.AgentMessage{
 		ID: messageID,
 		// The server writes it on the waiting thread's behalf; Kind is what
@@ -203,16 +224,9 @@ func (s *Service) queueWaitResult(ctx context.Context, chat *db.Chat, wait *core
 	if err != nil {
 		return false, fmt.Errorf("read wait %s's queued result: %w", wait.ID, err)
 	}
-	if prior == nil || prior.Status == core.AgentMessageStatusQueued {
-		return true, nil
-	}
-	if prior.Status == core.AgentMessageStatusUndelivered {
-		// Its thread ended before a turn read it; the transcript says so, as
-		// for any message that missed its run.
-		logging.WarnContext(ctx, "[DeliverWaitResult] The wait's result was marked undelivered before a turn read it",
-			"chatID", chat.ID, "waitID", wait.ID, "messageID", messageID)
-	}
-	return false, nil
+	// Anything but delivered is still owed. One marked undelivered since the
+	// delete above is caught after the routing (DeliverWaitResult).
+	return prior == nil || prior.Status != core.AgentMessageStatusDelivered, nil
 }
 
 // routeWaitResult gives the thread holding a queued wait result the turn
@@ -221,6 +235,11 @@ func (s *Service) routeWaitResult(ctx context.Context, chat *db.Chat, wait *core
 	// The result answers no question: a thread parked on a blocking one keeps
 	// waiting on it (the async-answer rule).
 	ctx = threadwake.WithoutQuestionYield(ctx)
+	// A run woken in its end-of-run window continues as the run it was, as
+	// one started for the result does (restartForWait).
+	if s.waitResumeIdentity(ctx, wait).ActingIdentity != "" {
+		ctx = threadwake.WithRunIdentity(ctx)
+	}
 	byThread, err := s.deps.Questions.PendingQuestionsByThread(ctx, chat.ID)
 	if err != nil {
 		return WaitNothingOwed, fmt.Errorf("check chat %s's open questions: %w", chat.ID, err)

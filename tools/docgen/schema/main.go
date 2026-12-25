@@ -93,7 +93,9 @@ var toolHints = map[string]string{
 		"(requires `key` and `max_running_per_key: 1`). `never` (the default) leaves running runs alone; " +
 		"`on_new_key_event` cancels on every newer firing of the key; `on_new_head` cancels only when the firing carries " +
 		"a GitHub pull request head (`trigger.payload.data.pull_request.head.sha`) that differs from the running run's " +
-		"firing's, so a comment, or a firing on the same head, never cancels. The cancel is a user stop's: the run's " +
+		"firing's, so a comment, or a firing on the same head, never cancels; `on_author_push` narrows that to a push " +
+		"(`pull_request.synchronize`) by a verified sender other than Reliant's own App, for a workflow whose runs push to " +
+		"the pull request themselves. The cancel is a user stop's: the run's " +
 		"`finally:` runs, its firing records run status cancelled and \"superseded by event <id>\", and the new firing " +
 		"takes the slot under `waiting`.",
 	"placement": "How the workflow's runs queue for a slot on a machine pool, the disk a member needs to take one, and how they share its CPU once placed: " +
