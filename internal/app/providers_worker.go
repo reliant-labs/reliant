@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"log/slog"
 	"time"
@@ -101,6 +102,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/videojobs"
 	"github.com/reliant-labs/reliant/internal/waits"
+	"github.com/reliant-labs/reliant/internal/waits/conditions"
 	"github.com/reliant-labs/reliant/internal/waits/ghread"
 	waitscanner "github.com/reliant-labs/reliant/internal/waits/scanner"
 	webhookdelivery "github.com/reliant-labs/reliant/internal/webhookout/delivery"
@@ -725,6 +727,10 @@ type WorkerToolsFactoryDeps struct {
 	// ControlPlane is where request_credential files its request; nil
 	// when self-hosted, and the tool says secret requests are unavailable.
 	ControlPlane *configv1.ControlPlaneConfig
+	// WaitGitHub reads GitHub as a wait's owner when wait_for registers one;
+	// WaitLimits are the caps it registers under.
+	WaitGitHub *ghread.Reader
+	WaitLimits waits.Limits
 }
 
 // ChangeControllerDeps are what NewChangeController reads.
@@ -774,6 +780,21 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 	planner, err := newToolPlanning(d.Logger, d.Config, repo)
 	if err != nil {
 		return nil, err
+	}
+	// A nil *ghread.Reader would pass waits.New's own check inside its
+	// interface, and fail at the first wait.
+	if d.WaitGitHub == nil {
+		return nil, errors.New("worker tools: WaitGitHub is required")
+	}
+	waitService, err := waits.NewInstrumented(waits.Deps{
+		Store:   store.NewWaitExtStore(repo),
+		Chats:   store.NewChatsWithActivityExtStore(repo),
+		Threads: store.NewThreadExtStore(repo),
+		GitHub:  d.WaitGitHub,
+		Limits:  d.WaitLimits,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("worker tools: %w", err)
 	}
 	// Without the GTM domain the GTM tools report GTM unavailable (nil
 	// interfaces, never a nil pointer inside one).
@@ -861,6 +882,9 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// user's files: its git work goes to the run's machine instead.
 		RunMachine:      runMachine,
 		MachineObserver: runMachine,
+		// wait_for, list_waits and cancel_wait execute here; the waits
+		// scanner checks what they register.
+		Waits: waitService,
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
 		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(repo, d.Publisher), store.NewWorktreeExtStore(repo)), d.Router.NATSDaemonRouter).
@@ -940,9 +964,10 @@ func NewRemoteExecutor(d RemoteExecutorDeps) (*toolexec.RemoteExecutor, error) {
 	return executor, nil
 }
 
-// AccountRecorder is the worker's account recorder: it folds every
-// response's rate-limit headers into the account that served it, and benches
-// an account the provider refused. One per worker.
+// AccountRecorder is the account recorder of a process that calls providers
+// (the worker, and the API for voice replies): it folds every response's
+// rate-limit headers into the account that served it, and benches an account
+// the provider refused. One per process.
 type AccountRecorder struct{ Recorder *accountlimits.Recorder }
 
 // AccountRecorderDeps is where account state is kept.
@@ -952,7 +977,7 @@ type AccountRecorderDeps struct {
 
 // NewAccountRecorder builds the recorder.
 //
-//forge:root-only worker
+//forge:root-only api,worker
 func NewAccountRecorder(d AccountRecorderDeps) (*AccountRecorder, error) {
 	return &AccountRecorder{Recorder: accountlimits.NewRecorder(d.Accounts, nil)}, nil
 }
@@ -1045,29 +1070,28 @@ type TemporalWorkerDeps struct {
 	// built for a test).
 	// forge:optional-dep
 	Vault vault.Service
+	// WebhookSender POSTs the webhook delivery activities' attempts through
+	// the SSRF guard http/request@1 uses (internal/webhookout/sender).
+	WebhookSender webhooksender.Service
 }
 
 // webhookDeliveryActivities are the webhook delivery workflow's activities:
 // the delivery log, the run event log and the endpoints' secrets, sending
-// through the SSRF guard http/request@1 uses (netguard.New: no private,
-// loopback, link-local or metadata destination, whatever the deployment's
-// allow_private_egress says, as for http/request@1).
+// through d.WebhookSender, the SSRF guard http/request@1 uses (netguard.New:
+// no private, loopback, link-local or metadata destination, whatever the
+// deployment's allow_private_egress says, as for http/request@1).
 func webhookDeliveryActivities(d TemporalWorkerDeps) (*webhookdelivery.Activities, error) {
-	if d.Vault == nil || d.DB == nil {
+	if d.Vault == nil || d.DB == nil || d.WebhookSender == nil {
 		return nil, nil
 	}
 	orm := d.DB
-	sender, err := webhooksender.NewInstrumented(webhooksender.Deps{Guard: netguard.New()})
-	if err != nil {
-		return nil, err
-	}
 	return webhookdelivery.NewActivities(webhookdelivery.ActivityDeps{
 		Endpoints:  store.NewWebhookEndpointExtStore(orm),
 		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
 		Deliveries: store.NewWebhookDeliveryExtStore(orm),
 		Events:     store.NewRunEventLogExtStore(orm),
 		Vault:      d.Vault,
-		Sender:     sender,
+		Sender:     d.WebhookSender,
 	})
 }
 
@@ -1545,6 +1569,11 @@ type WaitScannerDeps struct {
 	Chats      *WorkerChat
 	Membership *orgs.Resolver
 	Policies   *orgpolicy.Resolver
+	// ControlPlane reads an environment's current release for
+	// release.contains, signed as the internal service; nil (self-hosted,
+	// or no internal-service secret) fails those conditions as unsupported.
+	// forge:optional-dep
+	ControlPlane *InternalControlPlane
 }
 
 // NewWaitScanner is the worker's due scan of waits (internal/waits/scanner):
@@ -1559,9 +1588,14 @@ func NewWaitScanner(d WaitScannerDeps) (waitscanner.Service, error) {
 		membership = d.Membership
 	}
 	policies := d.Policies
+	var releases conditions.ReleaseReader
+	if cp := d.ControlPlane.Client(); cp != nil {
+		releases = waitReleases{ControlPlane: cp}
+	}
 	return waitscanner.NewInstrumented(waitscanner.Deps{
 		Store:     store.NewWaitExtStore(d.DB),
 		GitHub:    d.GitHub,
+		Releases:  releases,
 		Deliverer: waitDeliverer{d.Chats.Service},
 		WithScan:  ghread.WithScan,
 		Scope: func(ctx context.Context) context.Context {
@@ -1578,6 +1612,55 @@ type waitDeliverer struct{ chats *chat.Service }
 func (d waitDeliverer) DeliverWaitResult(ctx context.Context, waitID string) (bool, error) {
 	got, err := d.chats.DeliverWaitResult(ctx, waitID)
 	return got != chat.WaitNothingOwed && got != chat.WaitCancelledArchived, err
+}
+
+// currentReleases is the control-plane read release.contains needs.
+// controlplane.Service satisfies it.
+type currentReleases interface {
+	GetCurrentRelease(ctx context.Context, orgID, project, environment string) (*controlplane.CurrentRelease, error)
+}
+
+// waitReleases is the internal-service control-plane client as the waits'
+// release read (conditions.ReleaseReader): control-plane's
+// DeployInternalService.GetCurrentRelease, confined there to the wait's
+// org.
+type waitReleases struct{ ControlPlane currentReleases }
+
+// CurrentRelease implements conditions.ReleaseReader.
+func (r waitReleases) CurrentRelease(ctx context.Context, orgID, app, env string) (*conditions.Release, error) {
+	cr, err := r.ControlPlane.GetCurrentRelease(ctx, orgID, app, env)
+	switch {
+	case errors.Is(err, controlplane.ErrCurrentReleaseUnsupported):
+		return nil, fmt.Errorf("%w: the control plane cannot read releases", conditions.ErrUnsupported)
+	case errors.Is(err, controlplane.ErrEnvironmentNotFound):
+		return nil, conditions.ErrEnvNotFound
+	case err != nil:
+		return nil, err
+	case cr == nil:
+		return nil, nil
+	}
+	component := func(name string, c controlplane.ReleaseCommit) conditions.ReleaseComponent {
+		state := conditions.ReleaseCommitUnknown
+		switch c.State {
+		case controlplane.ReleaseCommitClean:
+			state = conditions.ReleaseCommitClean
+		case controlplane.ReleaseCommitDirty:
+			state = conditions.ReleaseCommitDirty
+		}
+		return conditions.ReleaseComponent{Name: name, Repo: c.Repo, Commit: c.Commit, State: state}
+	}
+	rel := &conditions.Release{ID: cr.ReleaseID, Version: cr.Version, PromotedAt: cr.PromotedAt, Targets: cr.Targets}
+	for _, gate := range cr.RecordedGates {
+		rel.RecordedGates = append(rel.RecordedGates, conditions.ReleaseRecordedGate{
+			Name: gate.Name, Status: gate.Status, Summary: gate.Summary, FinishedAt: gate.FinishedAt,
+		})
+	}
+	rel.Components = append(rel.Components, component(conditions.ComponentHead, cr.Head))
+	for _, c := range cr.Components {
+		rel.Components = append(rel.Components, component(c.Name, c.ReleaseCommit))
+	}
+	rel.Components = append(rel.Components, component(conditions.ComponentForge, cr.Forge))
+	return rel, nil
 }
 
 // WaitLimits are the caps the wait_for tool admits waits under, from the

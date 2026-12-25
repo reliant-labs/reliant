@@ -505,7 +505,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	cmd.Env = daemonpolicy.ChildEnv(ctx, env, opts.Credentials)
 	// A chat's command finds the gh shim first on PATH (internal/ghshim).
 	cmd.Env = ghshim.Default().Env(cmd.Env)
-	if _, err := opts.HeavyGate.Prepare(cmd, heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}); err != nil {
+	job := heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}
+	var laneNote string
+	cmd.Env, laneNote = opts.HeavyGate.HoldLane(cmd.Env, job)
+	if _, err := opts.HeavyGate.Prepare(cmd, job); err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		cancel()
 		return nil, err
@@ -559,6 +562,9 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// ahead of the output it completes. Or, where the process is to survive
 	// a self-update, pipes hotswap.Child reads (background_survive.go).
 	pipes := m.attachOutput(process, cmd)
+	if laneNote != "" {
+		_, _ = process.outputs[1].Write([]byte(laneNote))
+	}
 
 	// Its own process group, so a kill reaches every child (e.g. npm run dev),
 	// and — where the machine allows — its own cgroup with a process limit,
@@ -775,6 +781,16 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	}()
 	process.recording.Wait()
 
+	// Before the lock, which a handoff needs: it looks at the disk, and a disk
+	// can hang.
+	noSpace := ""
+	if _, ok := err.(*exec.ExitError); ok {
+		process.outputMu.RLock()
+		tail := bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)
+		process.outputMu.RUnlock()
+		noSpace = diskwatch.Default().ExplainNoSpace(tail)
+	}
+
 	process.outputMu.Lock()
 
 	endTime := time.Now()
@@ -817,14 +833,14 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			}
 			// A process that failed for want of disk says which volume is full
 			// and what is using it, the same way exec.run results do.
-			if note := diskwatch.Default().ExplainNoSpace(bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)); note != "" {
+			if noSpace != "" {
 				process.outputSeq++
 				process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{
 					Type:     "stderr",
-					Text:     note,
+					Text:     noSpace,
 					Sequence: process.outputSeq,
 				})
-				process.stderr.WriteString(note + "\n")
+				process.stderr.WriteString(noSpace + "\n")
 			}
 		} else {
 			// No exit status means the process never ran to completion, so
@@ -1725,17 +1741,26 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	defer process.recording.Done()
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
-	// Store process in map
+	m.register(process)
+	m.recordAdopted(process)
+	return process, nil
+}
+
+// register makes an adopted process that already runs one of the manager's.
+func (m *BackgroundManager) register(process *BackgroundProcess) {
 	m.mu.Lock()
-	m.processes[processID] = process
+	m.processes[process.ID] = process
 	m.mu.Unlock()
 
 	logging.Debug("Adopted running process to background",
-		"id", processID,
-		"workingDir", opts.WorkingDir,
-		"pid", opts.Cmd.Process.Pid,
-		"chatID", opts.ChatID)
+		"id", process.ID,
+		"workingDir", process.WorkingDir,
+		"pid", process.cmd.Process.Pid,
+		"chatID", process.ChatID)
+}
 
+// recordAdopted tells the journal and the event stream of a registered process.
+func (m *BackgroundManager) recordAdopted(process *BackgroundProcess) {
 	// Persist to database
 	m.persistCreate(process)
 
@@ -1750,18 +1775,16 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Emit process started event (as "adopted")
 	m.emitEvent(ProcessEvent{
 		Type:       "started",
-		ProcessID:  processID,
-		ChatID:     opts.ChatID,
-		SessionID:  opts.SessionID,
-		WorktreeID: opts.WorktreeID,
-		Command:    opts.Command,
-		WorkingDir: opts.WorkingDir,
+		ProcessID:  process.ID,
+		ChatID:     process.ChatID,
+		SessionID:  process.SessionID,
+		WorktreeID: process.WorktreeID,
+		Command:    process.Command,
+		WorkingDir: process.WorkingDir,
 		Status:     "running",
 		StartTime:  process.StartTime,
 		Ports:      process.Ports,
 	})
-
-	return process, nil
 }
 
 // CleanupOldProcesses removes completed/failed processes older than the specified duration

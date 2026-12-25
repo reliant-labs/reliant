@@ -8,8 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"strconv"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -354,11 +353,22 @@ func (d *daemon) swap() {
 	d.t.Log("gap:", d.gapBefore(2))
 }
 
+// A foreground command goes on in the new image, which answers the call: once,
+// with every line and the exit code.
 func TestForegroundCommandCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a swap does not interrupt or carry over a running tool call, so it is declined while one runs")
 	d := startDaemon(t, daemonOpts{})
 	d.counter("foreground").requireForeground(nil, d.swap)
+}
+
+// And back in the previous image, when the new one is reverted.
+func TestForegroundCommandCrossesARevert(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	d.counter("foreground-revert").requireForeground(nil, func() {
+		d.publish(hang)
+		d.requireImage(2, oldVersion)
+	})
 }
 
 func requireSandbox(t *testing.T) {
@@ -380,7 +390,6 @@ func TestCredentialsNoneCommandCrossesASwap(t *testing.T) {
 // A shell_wait goes on in the new image, and learns the exit code.
 func TestShellWaitCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a swap does not carry over a running tool call, and a shell_wait is one")
 	d := startDaemon(t, daemonOpts{})
 	c := d.counter("wait")
 	process := c.background()
@@ -401,94 +410,139 @@ func TestShellWaitCrossesASwap(t *testing.T) {
 // The new image waits only what was left of a shell_wait's time.
 func TestShellWaitKeepsItsDeadlineAcrossASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a swap does not carry over a running tool call, and a shell_wait is one")
-	const budget = time.Minute
 	d := startDaemon(t, daemonOpts{})
 	process := d.counter("deadline").background()
+
+	// How long a swap takes is up to the machine, so several waits run, and the
+	// one judged is the first whose time is not up when the new image serves.
+	// The last outlasts swapWait: a swap that waited for the shell_waits to end
+	// would not come within it, and requireImage fails.
+	budgets := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, swapWait + time.Minute}
+	ids := make([]string, len(budgets))
 	sent := time.Now()
-	id := d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+	for i, budget := range budgets {
+		ids[i] = d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+	}
 
 	d.publish(good)
 	d.requireImage(2, newVersion)
-	if early := d.gateway.all(isResultOf(id)); len(early) > 0 && early[0].stream == 1 {
-		t.Fatal("the swap waited for the shell_wait to end")
-	}
 	registered := d.gateway.all(func(r received) bool { return r.stream == 2 })[0].at
-	if registered.Sub(sent) >= budget {
-		t.Skipf("the swap took %s, longer than the wait it should fall into", registered.Sub(sent))
+	judged := slices.IndexFunc(budgets, func(budget time.Duration) bool { return registered.Sub(sent) < budget })
+	if judged < 0 {
+		t.Fatalf("the new image registered %s after the waits began, longer than all of them", registered.Sub(sent))
 	}
-	r := d.wait("the shell_wait's result", 2*budget, isResultOf(id))
-	if meta := waitMetadata(t, r.msg.GetToolResponse()); !meta.TimedOut || meta.HasExited {
-		t.Fatalf("shell_wait answered %+v, want still running at its deadline", meta)
+	budget := budgets[judged]
+	r := d.wait(fmt.Sprintf("the result of the shell_wait of %s", budget), budget+time.Minute, isResultOf(ids[judged]))
+	if meta := waitMetadata(t, r.msg.GetToolResponse()); r.stream != 2 || !meta.TimedOut || meta.HasExited {
+		t.Fatalf("the shell_wait of %s answered %+v on stream %d, want still running at its deadline, on stream 2", budget, meta, r.stream)
 	}
-	// A wait started over in the new image would end budget after it.
-	if !r.at.Before(registered.Add(budget)) {
-		t.Fatalf("shell_wait answered %s after the new image registered: it started its %s over", r.at.Sub(registered), budget)
+	// A wait started over in the new image would end budget after the old one
+	// left the gateway, or later.
+	old := d.gateway.all(func(r received) bool { return r.stream == 1 })
+	if left := old[len(old)-1].at; !r.at.Before(left.Add(budget)) {
+		t.Fatalf("shell_wait answered %s after the old image left: it started its %s over", r.at.Sub(left), budget)
 	}
 }
 
-var countLine = regexp.MustCompile(`count (\d+)\r?\n`)
-
-// terminalCounts are the numbers a terminal's counter printed on stream n.
-func (d *daemon) terminalCounts(session string, n int) []int {
-	var out strings.Builder
-	for _, r := range d.gateway.all(func(r received) bool {
-		return r.stream == n && r.msg.GetTerminalOutput().GetSessionId() == session
-	}) {
-		out.Write(r.msg.GetTerminalOutput().GetData())
-	}
-	var counts []int
-	for _, m := range countLine.FindAllStringSubmatch(out.String(), -1) {
-		v, err := strconv.Atoi(m[1])
-		if err != nil {
-			d.t.Fatal(err)
+// terminalText is everything a terminal session printed, on every stream, and
+// what of it came on stream n.
+func (d *daemon) terminalText(session string, n int) (all, on string) {
+	var whole, part strings.Builder
+	for _, r := range d.gateway.all(func(r received) bool { return r.msg.GetTerminalOutput().GetSessionId() == session }) {
+		whole.Write(r.msg.GetTerminalOutput().GetData())
+		if r.stream == n {
+			part.Write(r.msg.GetTerminalOutput().GetData())
 		}
-		counts = append(counts, v)
 	}
-	return counts
+	return whole.String(), part.String()
 }
 
 // requireTerminal runs a counter in a terminal, calls during, subscribes to
-// the session again and checks the same counter's output still comes, on
-// stream n.
+// the session again and checks that the same shell goes on, on stream n: no
+// byte of the counter's output lost, repeated or reordered, its environment,
+// window size and exit intact.
 func (d *daemon) requireTerminal(during func(), n int) {
 	d.t.Helper()
 	var session struct {
-		ID string `json:"session_id"`
+		ID  string `json:"session_id"`
+		PID int    `json:"pid"`
 	}
 	if err := json.Unmarshal(d.command("terminal.create", map[string]any{"working_dir": d.work}), &session); err != nil {
 		d.t.Fatal(err)
 	}
 	d.terminalSubscribe(session.ID)
-	stop := filepath.Join(d.work, "terminal.stop")
-	d.terminalInput(session.ID, fmt.Sprintf("i=0; while [ ! -e '%s' ] && [ $i -lt 3000 ]; do i=$((i+1)); echo \"count $i\"; sleep 0.1; done\n", stop))
-	testkit.Eventually(d.t, "the terminal counts", func() bool { return len(d.terminalCounts(session.ID, 1)) >= 5 })
+	c := d.counter("terminal")
+	printed := func(n int, want string) {
+		d.t.Helper()
+		testkit.Eventually(d.t, fmt.Sprintf("the terminal prints %q on stream %d", want, n), func() bool {
+			_, on := d.terminalText(session.ID, n)
+			return strings.Contains(on, want)
+		})
+	}
+	// Without echo, and in a subshell: its exit is not the shell's.
+	d.terminalInput(session.ID, "stty -echo; PS1=; export KEPT=yes; echo start-$((1+1))\n")
+	printed(1, "start-2")
+	d.terminalInput(session.ID, "("+c.command()+"); echo exit-$?\n")
+	printed(1, "line 5\r\n")
 
 	during()
 	d.terminalSubscribe(session.ID)
-	seen := len(d.terminalCounts(session.ID, n))
-	testkit.Eventually(d.t, "the terminal counts on", func() bool { return len(d.terminalCounts(session.ID, n)) >= seen+5 })
-	all := d.terminalCounts(session.ID, 1)
-	if n != 1 {
-		next := d.terminalCounts(session.ID, n)
-		d.t.Logf("the terminal went from %d to %d across the swap", all[len(all)-1], next[0])
-		all = append(all, next...)
+	_, on := d.terminalText(session.ID, n)
+	seen := lineCount(on)
+	testkit.Eventually(d.t, "the terminal counts on", func() bool {
+		_, on := d.terminalText(session.ID, n)
+		return lineCount(on) >= seen+20
+	})
+	c.stop()
+	printed(n, fmt.Sprintf("exit-%d\r\n", counterExit))
+	all, _ := d.terminalText(session.ID, n)
+	from, to := strings.Index(all, "line 1\r\n"), strings.LastIndex(all, "exit-")
+	if from < 0 || to < from {
+		d.t.Fatalf("the terminal printed %q", all)
 	}
-	for i := 1; i < len(all); i++ {
-		if all[i] <= all[i-1] {
-			d.t.Fatalf("the terminal counted %d after %d: its shell started over", all[i], all[i-1])
-		}
-	}
-	if err := os.WriteFile(stop, nil, 0o600); err != nil {
-		d.t.Fatal(err)
+	requireCounterOutput(d.t, strings.ReplaceAll(all[from:to], "\r\n", "\n"))
+
+	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalResize{
+		TerminalResize: &reliantv1.TerminalResizeMessage{SessionId: session.ID, Cols: 101, Rows: 33},
+	}})
+	d.terminalInput(session.ID, "echo $KEPT $PWD pid-$$ $(stty size)\n")
+	printed(n, fmt.Sprintf("yes %s pid-%d 33 101\r\n", d.work, session.PID))
+	d.terminalInput(session.ID, "exit 3\n")
+	event := d.wait("the terminal's end", testkit.DefaultWaitTimeout, func(r received) bool {
+		return r.msg.GetTerminalSessionEvent().GetSessionId() == session.ID
+	})
+	if e := event.msg.GetTerminalSessionEvent(); event.stream != n || e.GetEventType() != reliantv1.TerminalSessionEvent_EVENT_TYPE_CLOSED {
+		d.t.Fatalf("the shell's exit was reported as %v on stream %d", e, event.stream)
 	}
 }
 
-// A terminal session keeps its id and its shell: what runs in it goes on, and
-// a new subscribe gets its output.
+// A terminal session keeps its id and its shell across a good swap, and a new
+// subscribe goes on where the last output ended.
 func TestTerminalCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a terminal session ends at the exec")
 	d := startDaemon(t, daemonOpts{})
 	d.requireTerminal(d.swap, 2)
+}
+
+// It comes back from a build that is reverted.
+func TestTerminalComesBackAtARevert(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	d.requireTerminal(func() {
+		d.publish(hang)
+		d.requireImage(2, oldVersion)
+		if !strings.Contains(d.logs(), newVersion+" did not confirm within its deadline") {
+			t.Fatal("the watchdog did not revert the new build")
+		}
+	}, 2)
+}
+
+// It goes on in the same process when the new build cannot be exec'd.
+func TestTerminalGoesOnAfterAFailedExec(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	d.requireTerminal(func() {
+		d.publish(noexec)
+		d.requireImage(2, oldVersion)
+	}, 2)
 }

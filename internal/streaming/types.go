@@ -21,6 +21,8 @@ const (
 	DeltaTypeMessageDelta      DeltaType = "message_delta"
 	DeltaTypeMessageStop       DeltaType = "message_stop"
 	DeltaTypeToolUse           DeltaType = "tool_use"
+	DeltaTypeToolUseStart      DeltaType = "tool_use_start"
+	DeltaTypeToolUseStop       DeltaType = "tool_use_stop"
 	DeltaTypeToolCancelled     DeltaType = "tool_cancelled"
 	DeltaTypeStreamCancelled   DeltaType = "stream_cancelled"
 	DeltaTypeTokenCount        DeltaType = "token_count"
@@ -61,6 +63,39 @@ type StreamingDelta struct {
 	StreamSeq int64  `json:"stream_seq,omitempty"`
 	Role      string `json:"role,omitempty"`
 	Model     string `json:"model,omitempty"`
+
+	// Transcript marks a delta of a reply its workflow declared part of the
+	// transcript before the reply was written. The producer sets it and the
+	// chat stream reads it (TranscriptDeltas); it is cleared before a delta
+	// is sent to a client.
+	Transcript bool `json:"transcript,omitempty"`
+}
+
+// inTranscript reports whether d is marked and of a kind the saved message
+// holds too: its text, its tool calls, and the start and stop of its stream. A
+// kind not listed, reasoning included, is not.
+func (d StreamingDelta) inTranscript() bool {
+	if !d.Transcript || d.ThinkingSignature != "" || (d.BlockType != "" && d.BlockType != "text") {
+		return false
+	}
+	switch d.DeltaType {
+	case DeltaTypeMessageStart, DeltaTypeStreamCancelled,
+		DeltaTypeContentBlockStart, DeltaTypeContentBlockDelta,
+		DeltaTypeToolUseStart, DeltaTypeToolUseStop, DeltaTypeToolCancelled:
+		return true
+	}
+	return false
+}
+
+// TranscriptDeltas returns the deltas of declared replies, in order.
+func TranscriptDeltas(deltas []StreamingDelta) []StreamingDelta {
+	out := make([]StreamingDelta, 0, len(deltas))
+	for _, d := range deltas {
+		if d.inTranscript() {
+			out = append(out, d)
+		}
+	}
+	return out
 }
 
 // coalescible reports whether this delta is a plain content-text delta that
@@ -77,14 +112,16 @@ func (d StreamingDelta) coalescible() bool {
 
 // canCoalesceWith reports whether next can be appended onto d without loss:
 // both must be coalescible text deltas targeting the same thread, block, and
-// message. Merging across message boundaries would splice a retry re-stream's
-// text onto the previous attempt's tail, so MessageID must match exactly
-// (including both being empty for legacy id-less streams).
+// message, both marked Transcript or neither. Merging across message
+// boundaries would splice a retry re-stream's text onto the previous attempt's
+// tail, so MessageID must match exactly (including both being empty for legacy
+// id-less streams).
 func (d StreamingDelta) canCoalesceWith(next StreamingDelta) bool {
 	return d.coalescible() && next.coalescible() &&
 		d.Thread == next.Thread &&
 		d.BlockIndex == next.BlockIndex &&
-		d.MessageID == next.MessageID
+		d.MessageID == next.MessageID &&
+		d.Transcript == next.Transcript
 }
 
 // coalesce returns a delta whose text content is d's followed by next's. The

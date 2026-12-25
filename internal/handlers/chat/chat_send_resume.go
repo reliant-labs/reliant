@@ -85,7 +85,12 @@ func (s *Service) resumeFailedQuestionWorkflow(
 	// Resolve the DB question (so it is no longer pending regardless of outcome)
 	// and persist the messages so the resumed run reads them at its next LLM
 	// boundary.
-	if err := s.questionResolver().ResolveQuestion(ctx, question.ID, &responseData); err != nil {
+	// With collaboration on, a chat member's message is their answer
+	// (questions.answered_by; chat-collaboration.md §6.1), the owner's leaves
+	// it NULL, and only a question still pending is answered: of two people
+	// answering, one is recorded. Off, the owner's answer resolves it as
+	// before.
+	if err := s.resolveQuestionAsSender(ctx, chat, question.ID, &responseData); err != nil {
 		logging.WarnContext(ctx, "Failed to resolve question during resume", "error", err, "questionID", question.ID)
 	}
 

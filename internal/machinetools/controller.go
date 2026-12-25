@@ -216,15 +216,25 @@ func (m *Controller) PutMachinePool(ctx context.Context, userID string, spec too
 	if m.pools == nil {
 		return tools.MachinePoolSummary{}, errNoPoolAdmin
 	}
+	limits := &pb.MachinePoolMemberLimits{ByMachine: make(map[string]*pb.MachinePoolMemberLimit, len(spec.MemberLimits))}
+	for id, own := range spec.MemberLimits {
+		l := &pb.MachinePoolMemberLimit{MaxRuns: uint32(max(own.MaxRuns, 0))}
+		if own.ReservedSlots != nil {
+			l.ReservedSlots = proto.Uint32(uint32(max(*own.ReservedSlots, 0)))
+		}
+		limits.ByMachine[id] = l
+	}
 	resp, err := m.pools.PutMachinePool(asUser(ctx, userID), connect.NewRequest(&pb.PutMachinePoolRequest{Pool: &pb.MachinePoolSpec{
 		Name: spec.Name, Selector: spec.Selector,
 		MinMembers: uint32(max(spec.MinMembers, 0)), MaxMembers: uint32(max(spec.MaxMembers, 0)),
 		MemberSize: spec.MemberSize, MaxRunsPerMember: uint32(max(spec.MaxRunsPerMember, 0)),
 		MemberIdleTimeout: spec.MemberIdleTimeout,
 		// The tool resolved the whole definition (current values for what the
-		// call omitted), so the reservation is always sent.
+		// call omitted), so the reservation and the member limits are always
+		// sent.
 		ReservedSlots:       proto.Uint32(uint32(max(spec.ReservedSlots, 0))),
 		ReservedMinPriority: proto.Int32(int32(min(max(spec.ReservedMinPriority, math.MinInt32), math.MaxInt32))),
+		MemberLimits:        limits,
 	}}))
 	if err != nil {
 		return tools.MachinePoolSummary{}, err
@@ -259,8 +269,20 @@ func poolSummary(p *pb.MachinePool) tools.MachinePoolSummary {
 		MemberIdleTimeout: spec.GetMemberIdleTimeout(),
 		ReservedSlots:     int(spec.GetReservedSlots()), ReservedMinPriority: int(spec.GetReservedMinPriority()),
 	}}
+	for id, l := range spec.GetMemberLimits().GetByMachine() {
+		own := core.MachinePoolMemberLimit{MaxRuns: int(l.GetMaxRuns())}
+		if l.ReservedSlots != nil {
+			reserved := int(l.GetReservedSlots())
+			own.ReservedSlots = &reserved
+		}
+		if out.Spec.MemberLimits == nil {
+			out.Spec.MemberLimits = map[string]core.MachinePoolMemberLimit{}
+		}
+		out.Spec.MemberLimits[id] = own
+	}
 	for _, mem := range p.GetMembers() {
-		out.Members = append(out.Members, tools.MachinePoolMember{ID: mem.GetDaemonId(), Name: mem.GetName(), State: mem.GetState(), LiveRuns: int(mem.GetLiveRuns())})
+		out.Members = append(out.Members, tools.MachinePoolMember{ID: mem.GetDaemonId(), Name: mem.GetName(), State: mem.GetState(), LiveRuns: int(mem.GetLiveRuns()),
+			MaxRuns: int(mem.GetMaxRuns()), ReservedSlots: int(mem.GetReservedSlots())})
 	}
 	return out
 }

@@ -7,6 +7,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/pkg/config"
+
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -33,6 +36,24 @@ type spawnSiblingsFixture struct {
 	mainMsgIDs    []string
 	nodeMsgIDs    []string
 	spawnMsgIDs   []string
+}
+
+func spawnSiblingsDeps(t *testing.T, repo *db.TestDB) Deps {
+	t.Helper()
+	return Deps{
+		Logger:       testkit.Logger(t),
+		Config:       &config.Config{},
+		Repo:         rowreads.WithRepo(repo),
+		TriggerReads: &MockTriggerReads{},
+		Senders:      store.NewThreadExtStore(repo.ORM()),
+		Projects:     store.NewProjectExtStore(repo.ORM()),
+		ChatRows:     store.NewChatExtStore(repo.ORM()),
+		Heads:        store.NewChatUpdateExtStore(repo.ORM()),
+		UserLog:      store.NewUserUpdateExtStore(repo.ORM()),
+		OrgFeed:      store.NewOrgUpdateExtStore(repo.ORM()),
+		Siblings:     store.NewMessageExtStore(repo.ORM()),
+		SpawnCalls:   store.NewToolCallExtStore(repo.ORM()),
+	}
 }
 
 // seedSpawnSiblingsChat writes, in seq order: mainBefore main-thread messages
@@ -170,7 +191,7 @@ func TestChatSnapshot_OmitsSpawnThreadTranscripts(t *testing.T) {
 
 	f := seedSpawnSiblingsChat(t, repo, ctx, 3, 250)
 
-	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, f.chatID)
+	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(spawnSiblingsDeps(t, repo))).buildChatSnapshotByID(ctx, f.chatID)
 	require.NoError(t, err)
 
 	got := make(map[string]bool, len(snapshot.Messages))
@@ -231,7 +252,7 @@ func TestChatSnapshot_HasMoreWhenMainThreadOutgrowsWindow(t *testing.T) {
 
 	f := seedSpawnSiblingsChat(t, repo, ctx, snapshotMessageLimit+5, 3)
 
-	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)}))).buildChatSnapshotByID(ctx, f.chatID)
+	snapshot, _, err := NewTestStreaming(t, WithStreamingDeps(spawnSiblingsDeps(t, repo))).buildChatSnapshotByID(ctx, f.chatID)
 	require.NoError(t, err)
 
 	mainCount := 0
@@ -253,7 +274,7 @@ func TestChatSnapshot_WindowAskedFor(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 
 	f := seedSpawnSiblingsChat(t, repo, ctx, snapshotMessageLimit+5, 3)
-	svc := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: &MockTriggerReads{}, Repo: rowreads.WithRepo(repo)})))
+	svc := NewTestStreaming(t, WithStreamingDeps(spawnSiblingsDeps(t, repo)))
 	chat, err := store.NewChatExtStore(repo.ORM()).GetChatRow(ctx, f.chatID)
 	require.NoError(t, err)
 	mainSeqs := func(asked int) ([]int64, *reliantv1.ChatSyncSnapshot) {

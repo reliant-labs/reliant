@@ -12,6 +12,7 @@ import "reliant/config/v1/integrations_config.proto";
 import "reliant/config/v1/llm_config.proto";
 import "reliant/config/v1/observability_config.proto";
 import "reliant/config/v1/preview_config.proto";
+import "reliant/config/v1/web_push_config.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
 
@@ -95,6 +96,10 @@ message ServerProcessConfig {
   // so only the server roles whose graph reads it (the API server and the
   // worker) are handed its credentials; the gateway never is.
   GtmAssetsConfig gtm_assets = 19;
+  // The key browser and phone push notifications are sent with
+  // (web_push_config.proto). The API server registers devices and sends the
+  // test notification with it.
+  WebPushConfig web_push = 20;
 }
 
 // ReconcilerConfig holds the workflow reconciler's opt-in checks.
