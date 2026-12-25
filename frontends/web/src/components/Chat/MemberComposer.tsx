@@ -92,6 +92,10 @@ export function MemberComposer({ chat, selectedThreadId, onSent, textareaRef }: 
   const [error, setError] = useState("");
   const [sending, setSending] = useState(false);
   const inFlight = useRef(false);
+  // The id of a send that failed, kept while its text is unchanged: sending
+  // the same text again is the same message, so one the server did take
+  // (its answer lost on the way back) is not queued twice (§6.3).
+  const lastFailed = useRef<{ text: string; id: string } | null>(null);
 
   const targetThread = selectedThreadId && selectedThreadId !== chatId ? selectedThreadId : undefined;
 
@@ -124,7 +128,7 @@ export function MemberComposer({ chat, selectedThreadId, onSent, textareaRef }: 
     inFlight.current = true;
     setSending(true);
     setError("");
-    const clientMessageId = newClientMessageId();
+    const clientMessageId = lastFailed.current?.text === text ? lastFailed.current.id : newClientMessageId();
     try {
       // A machine still waking is waited for, under one id, so the retries are one message.
       await sendWithDaemonWait({
@@ -142,8 +146,10 @@ export function MemberComposer({ chat, selectedThreadId, onSent, textareaRef }: 
         else drafts.delete(chatId);
         return next;
       });
+      lastFailed.current = null;
       onSent?.();
     } catch (err) {
+      lastFailed.current = { text, id: clientMessageId };
       const refusal = memberRefusal(err, "message");
       setError(refusal.text);
       followRefusal(refusal.accessLost, false);

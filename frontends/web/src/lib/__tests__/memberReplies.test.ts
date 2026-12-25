@@ -33,6 +33,18 @@ describe("memberRefusal", () => {
     }
   });
 
+  it("reads a chat that could not take the send just now (UNAVAILABLE, no reason) as one to send again", () => {
+    const busy = refused("this chat cannot take a member's message right now; try again", Code.Unavailable);
+    expect(memberRefusal(busy, "message")).toEqual({
+      text: "The chat couldn't take your message just now. Nothing was sent; try sending it again.",
+      accessLost: false,
+      questionTaken: false,
+    });
+    expect(memberRefusal(busy, "answer").text).toBe("The chat couldn't take your answer just now. Nothing was sent; try sending it again.");
+    // A machine still waking names itself: its own words, not "busy".
+    expect(memberRefusal(refused("the machine is starting", Code.Unavailable, "daemon_starting")).text).toBe("The machine is starting.");
+  });
+
   it("reads a losing concurrent answer plainly", () => {
     const r = memberRefusal(refused("question already resolved", Code.FailedPrecondition), "answer");
     expect(r).toEqual({ text: "Someone else answered this question first.", accessLost: false, questionTaken: true });

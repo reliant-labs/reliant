@@ -13,7 +13,7 @@
 
 import { Code, ConnectError } from "@connectrpc/connect";
 
-import { hasErrorReason } from "./errorReasons";
+import { errorReason, hasErrorReason } from "./errorReasons";
 
 export interface MemberRefusal {
   /** One sentence to show beside the composer or the question. */
@@ -26,6 +26,8 @@ export interface MemberRefusal {
 
 const ACCESS_LOST = "You can no longer send messages in this chat. Its owner may have changed your access.";
 const QUESTION_TAKEN = "Someone else answered this question first.";
+const BUSY_MESSAGE = "The chat couldn't take your message just now. Nothing was sent; try sending it again.";
+const BUSY_ANSWER = "The chat couldn't take your answer just now. Nothing was sent; try sending it again.";
 
 function sentence(text: string): string {
   const trimmed = text.trim();
@@ -56,6 +58,13 @@ export function memberRefusal(error: unknown, about: "message" | "answer" = "mes
     ])
   ) {
     return { text: sentence(serverWords(error)), accessLost: false, questionTaken: false };
+  }
+  // The chat could not take a member's send just now (its run-control lock
+  // was held, §5.2): nothing was saved, and sending again is the remedy. Said
+  // in our words, so the person reads that it is theirs to retry. A machine
+  // that is waking carries a reason and was already waited for (daemon-retry).
+  if (code === Code.Unavailable && !errorReason(error)) {
+    return { text: about === "answer" ? BUSY_ANSWER : BUSY_MESSAGE, accessLost: false, questionTaken: false };
   }
   // A concurrent answer won (FailedPrecondition "question already resolved",
   // with no reason code).

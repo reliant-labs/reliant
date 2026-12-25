@@ -95,6 +95,41 @@ describe("MemberComposer: sending", () => {
     expect(screen.getByRole("textbox")).toHaveValue("my reply");
   });
 
+  it("when the chat cannot take the send just now, keeps the text, says to send again, and sends it again as the same message", async () => {
+    store.sendAsMember
+      .mockRejectedValueOnce(refused("this chat cannot take a member's message right now; try again", Code.Unavailable))
+      .mockResolvedValueOnce({ messageId: "m-derived", queued: true });
+    const onSent = vi.fn();
+    renderWithQuery(<MemberComposer chat={CHAT} onSent={onSent} />);
+    type("one more thing");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+
+    expect(await screen.findByTestId("member-send-error")).toHaveTextContent(
+      "The chat couldn't take your message just now. Nothing was sent; try sending it again.",
+    );
+    expect(screen.getByRole("textbox")).toHaveValue("one more thing");
+
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(onSent).toHaveBeenCalled());
+    const [first, second] = store.sendAsMember.mock.calls.map((call) => call[2].clientMessageId);
+    expect(second).toBe(first);
+    expect(screen.queryByTestId("member-send-error")).not.toBeInTheDocument();
+    expect(screen.getByRole("textbox")).toHaveValue("");
+  });
+
+  it("sends changed text as a new message after a failure", async () => {
+    store.sendAsMember.mockRejectedValueOnce(refused("busy", Code.Unavailable)).mockResolvedValueOnce({ messageId: "m2", queued: false });
+    renderWithQuery(<MemberComposer chat={CHAT} />);
+    type("first try");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await screen.findByTestId("member-send-error");
+    type("first try, reworded");
+    fireEvent.click(screen.getByRole("button", { name: "Send message" }));
+    await waitFor(() => expect(store.sendAsMember).toHaveBeenCalledTimes(2));
+    const [first, second] = store.sendAsMember.mock.calls.map((call) => call[2].clientMessageId);
+    expect(second).not.toBe(first);
+  });
+
   it("reads NOT_FOUND as access lost: keeps the text and re-reads the chat", async () => {
     const invalidate = vi.spyOn(queryClient, "invalidateQueries");
     store.sendAsMember.mockRejectedValue(refused("chat not found", Code.NotFound));
