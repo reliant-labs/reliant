@@ -1,0 +1,494 @@
+// Copyright (c) 2026 Reliant Labs
+//go:build linux
+
+package selfupdate
+
+import (
+	"encoding/json"
+	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/toolexec"
+)
+
+func slow(t *testing.T) {
+	t.Helper()
+	testkit.Slow(t, "builds reliant twice and runs a daemon that replaces itself",
+		testkit.Inputs("cmd/reliant/**", "internal/**/*.go", "gen/**/*.go", "pkg/**/*.go", "go.mod"))
+	t.Parallel()
+}
+
+// notYet skips a scenario the daemon does not pass yet.
+// SELFUPDATE_E2E_ALL=1 runs it anyway.
+func notYet(t *testing.T, why string) {
+	t.Helper()
+	if os.Getenv("SELFUPDATE_E2E_ALL") != "1" {
+		t.Skip("not supported yet: " + why)
+	}
+}
+
+// counter is a command that prints "line 1", "line 2", ... until its stop file
+// exists, then "end <lines>", and exits 7. The test ends it when it has seen
+// what it needs, so nothing depends on how long a swap takes; it gives up by
+// itself after about five minutes.
+type counter struct {
+	d    *daemon
+	file string
+}
+
+const counterExit = 7
+
+func (d *daemon) counter(name string) counter {
+	return counter{d: d, file: filepath.Join(d.work, name+".stop")}
+}
+
+func (c counter) command() string {
+	return fmt.Sprintf(`i=0; while [ ! -e '%s' ] && [ $i -lt 3000 ]; do i=$((i+1)); echo "line $i"; sleep 0.1; done; echo "end $i"; exit %d`,
+		c.file, counterExit)
+}
+
+func (c counter) stop() {
+	c.d.t.Helper()
+	if err := os.WriteFile(c.file, nil, 0o600); err != nil {
+		c.d.t.Fatal(err)
+	}
+}
+
+// requireCounterOutput checks out is everything a finished counter printed:
+// every line once, in order.
+func requireCounterOutput(t *testing.T, out string) {
+	t.Helper()
+	lines := strings.Split(strings.TrimSuffix(out, "\n"), "\n")
+	last := len(lines) - 1
+	for i, line := range lines[:last] {
+		if want := fmt.Sprintf("line %d", i+1); line != want {
+			t.Fatalf("output line %d is %q, want %q; all of it:\n%s", i+1, line, want, out)
+		}
+	}
+	if want := fmt.Sprintf("end %d", last); lines[last] != want {
+		t.Fatalf("the output ends with %q, want %q; all of it:\n%s", lines[last], want, out)
+	}
+}
+
+// background starts c with run_in_background and returns its process id.
+func (c counter) background() string {
+	c.d.t.Helper()
+	r := c.d.result(c.d.tool(tools.ShellToolName, map[string]any{"command": c.command(), "run_in_background": true}, toolOpts{}), testkit.DefaultWaitTimeout)
+	var out tools.BashBackgroundOutput
+	if err := json.Unmarshal([]byte(r.GetContent()), &out); err != nil || out.ProcessID == "" {
+		c.d.t.Fatalf("no background process: %v", r)
+	}
+	return out.ProcessID
+}
+
+// output reads a background process's whole output with shell_output, and its
+// state after.
+func (d *daemon) output(process string) (string, tools.ShellOutputResponseMetadata) {
+	d.t.Helper()
+	var out strings.Builder
+	for {
+		r := d.result(d.tool(tools.ShellOutputToolName, map[string]any{"process_id": process, "offset": out.Len()}, toolOpts{}), testkit.DefaultWaitTimeout)
+		var meta tools.ShellOutputResponseMetadata
+		if err := json.Unmarshal([]byte(r.GetMetadata()), &meta); err != nil || meta.BytesRead > len(r.GetContent()) {
+			d.t.Fatalf("shell_output of %s: %v (%v)", process, r, err)
+		}
+		out.WriteString(r.GetContent()[:meta.BytesRead])
+		if !meta.HasMore {
+			return out.String(), meta
+		}
+	}
+}
+
+// waitOutput waits until a background process printed at least n lines.
+func (d *daemon) waitOutput(process string, n int) {
+	d.t.Helper()
+	testkit.Eventually(d.t, fmt.Sprintf("%d lines from %s", n, process), func() bool {
+		out, _ := d.output(process)
+		return lineCount(out) >= n
+	})
+}
+
+func lineCount(out string) int { return strings.Count(out, "\n") }
+
+// shellWait waits for a background process with shell_wait.
+func (d *daemon) shellWait(process string) tools.ShellWaitResponseMetadata {
+	d.t.Helper()
+	return waitMetadata(d.t, d.result(d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process}, toolOpts{}), time.Minute))
+}
+
+func waitMetadata(t *testing.T, r *reliantv1.ToolResponse) tools.ShellWaitResponseMetadata {
+	t.Helper()
+	var meta tools.ShellWaitResponseMetadata
+	if err := json.Unmarshal([]byte(r.GetMetadata()), &meta); err != nil {
+		t.Fatalf("shell_wait: %v (%v)", r, err)
+	}
+	return meta
+}
+
+// requireFinishes ends c, running as process, and checks its exit code and all
+// of its output.
+func (c counter) requireFinishes(process string) {
+	d := c.d
+	d.t.Helper()
+	c.stop()
+	if meta := d.shellWait(process); meta.ExitCode == nil || *meta.ExitCode != counterExit {
+		d.t.Fatalf("the process ended %+v, want exit code %d", meta, counterExit)
+	}
+	out, _ := d.output(process)
+	requireCounterOutput(d.t, out)
+}
+
+// journaled is a background process as the daemon's journal records it.
+type journaled struct {
+	PID        int    `json:"pid"`
+	StartTicks uint64 `json:"start_ticks"`
+}
+
+func (d *daemon) journaled(process string) journaled {
+	d.t.Helper()
+	b, err := os.ReadFile(filepath.Join(d.dataDir, "background-processes", process+".json"))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	var j journaled
+	if err := json.Unmarshal(b, &j); err != nil {
+		d.t.Fatal(err)
+	}
+	return j
+}
+
+func (j journaled) running() bool {
+	id, ok := osutil.IdentifyProcess(j.PID)
+	return ok && !id.Exited && id.Same(j.StartTicks)
+}
+
+// With no swap, the checks of the scenarios that are skipped below pass: what
+// fails when one is enabled is the swap, not the harness.
+func TestWithoutASwap(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	nothing := func() {}
+	d.counter("foreground").requireForeground(nil, nothing)
+	d.requireTerminal(nothing, 1)
+
+	// Cancelled only once it runs: a ToolCancel that overtakes the daemon's
+	// registering of the call (executeTool, after a disk write) is dropped,
+	// and the command runs on.
+	id := d.counter("cancelled").foreground(nil)
+	d.cancel(id)
+	if r := d.result(id, testkit.DefaultWaitTimeout); r.GetErrorCode() != "CANCELLED" {
+		t.Fatalf("a cancelled command answered %v", r)
+	}
+	d.requireOneResult(id)
+
+	t.Run("credentials none", func(t *testing.T) {
+		requireSandbox(t)
+		d.counter("credentials-none").requireForeground(map[string]any{"credentials": "none"}, nothing)
+	})
+}
+
+// A background process runs on across a good swap: the new image has its every
+// line once, in order, and its real exit code.
+func TestBackgroundProcessCrossesASwap(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	c := d.counter("background")
+	process := c.background()
+	d.waitOutput(process, 5)
+	before, _ := d.output(process)
+
+	d.swap()
+	d.waitOutput(process, lineCount(before)+20)
+	c.requireFinishes(process)
+}
+
+// A release that passes its probe and cannot be exec'd changes nothing: the
+// same process, on the build it had, still serves and still has its process.
+func TestAFailedExecKeepsServing(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	c := d.counter("noexec")
+	process := c.background()
+	d.waitOutput(process, 5)
+	before, _ := d.output(process)
+
+	d.publish(noexec)
+	d.requireImage(2, oldVersion)
+	if logs := d.logs(); !strings.Contains(logs, "The update could not be installed") || !strings.Contains(logs, "no such file or directory") {
+		t.Fatal("the daemon did not report a failed exec")
+	}
+	d.waitOutput(process, lineCount(before)+5)
+	c.requireFinishes(process)
+}
+
+// A build the gateway never accepts is put back by the watchdog, in the same
+// process, and the previous build serves. It takes the background process back
+// with every line and its real exit code.
+func TestAHungBuildIsReverted(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	c := d.counter("hang")
+	process := c.background()
+	d.waitOutput(process, 5)
+	before, _ := d.output(process)
+
+	d.publish(hang)
+	d.requireImage(2, oldVersion)
+	if !strings.Contains(d.logs(), newVersion+" did not confirm within its deadline") {
+		t.Fatal("the watchdog did not revert the new build")
+	}
+	r := d.result(d.tool(tools.ShellToolName, map[string]any{"command": "echo served"}, toolOpts{}), testkit.DefaultWaitTimeout)
+	if !strings.Contains(r.GetContent(), "served") {
+		t.Fatalf("the reverted daemon does not serve: %v", r)
+	}
+	d.waitOutput(process, lineCount(before)+20)
+	c.requireFinishes(process)
+}
+
+// What a build that crashes at its start does. Nothing restarts an
+// unsupervised daemon, so it stays down, and the process it was handed ends at
+// its next line of output: a crash closes the pipes it writes to. Two starts
+// later (a supervisor's, here the test's) the boot-loop guard puts the
+// previous build back, which has no exit code for the process.
+func TestACrashingBuildTakesTheDaemonDown(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	process := d.counter("crash").background()
+	d.waitOutput(process, 5)
+	child := d.journaled(process)
+
+	d.publish(crash)
+	if code := d.waitExit(); code != 3 {
+		t.Fatalf("the daemon exited %d, want the crashing build's 3", code)
+	}
+	testkit.Eventually(t, "the process ends with its reader", func() bool { return !child.running() })
+
+	d.start()
+	if code := d.waitExit(); code != 3 {
+		t.Fatalf("the second start exited %d, want 3", code)
+	}
+	d.start()
+	d.requireImage(2, oldVersion)
+	if _, meta := d.output(process); meta.Status != "stale" || meta.ExitCode != nil {
+		t.Fatalf("the process is %+v, want a stale record with no exit code", meta)
+	}
+}
+
+// The scenarios below are not supported yet.
+
+// A daemon given its credential with --token comes back too. The exec repeats
+// the arguments, and the token was read from stdin, which is at its end.
+func TestADaemonStartedWithATokenCrossesASwap(t *testing.T) {
+	slow(t)
+	notYet(t, "the new image reads --token from a stdin the old one already read, and exits")
+	d := startDaemon(t, daemonOpts{token: true})
+	d.publish(good)
+	d.requireImage(2, newVersion)
+}
+
+// shellOutput is a foreground command's result.
+func shellOutput(t *testing.T, r *reliantv1.ToolResponse) tools.ShellOutput {
+	t.Helper()
+	var out tools.ShellOutput
+	if err := json.Unmarshal([]byte(r.GetContent()), &out); err != nil {
+		t.Fatalf("shell: %v (%v)", r, err)
+	}
+	return out
+}
+
+// foreground starts c in the foreground with input added to the call, and
+// returns the request once the command runs.
+func (c counter) foreground(input map[string]any) string {
+	d := c.d
+	d.t.Helper()
+	started := filepath.Join(d.work, filepath.Base(c.file)+".started")
+	call := map[string]any{"command": "touch '" + started + "'; " + c.command(), "timeout": 300_000}
+	for k, v := range input {
+		call[k] = v
+	}
+	id := d.tool(tools.ShellToolName, call, toolOpts{})
+	testkit.Eventually(d.t, "the command runs", func() bool {
+		_, err := os.Stat(started)
+		return err == nil
+	})
+	return id
+}
+
+// requireForeground runs c in the foreground with input added to the call,
+// calls during while it runs, and checks the daemon still says it is running
+// and then sends its one result.
+func (c counter) requireForeground(input map[string]any, during func()) {
+	d := c.d
+	d.t.Helper()
+	id := c.foreground(input)
+	during()
+	if got := d.status(id); got != toolexec.ToolRequestRunning {
+		d.t.Fatalf("tool.status says %q, want %q", got, toolexec.ToolRequestRunning)
+	}
+	c.stop()
+	out := shellOutput(d.t, d.result(id, time.Minute))
+	if out.ExitCode != counterExit || out.Stderr != "" {
+		d.t.Fatalf("the command ended %+v, want exit code %d", out, counterExit)
+	}
+	requireCounterOutput(d.t, out.Stdout)
+	d.requireOneResult(id)
+}
+
+// swap publishes a good build and waits for it to serve.
+func (d *daemon) swap() {
+	d.t.Helper()
+	d.publish(good)
+	d.requireImage(2, newVersion)
+	d.t.Log("gap:", d.gapBefore(2))
+}
+
+func TestForegroundCommandCrossesASwap(t *testing.T) {
+	slow(t)
+	notYet(t, "a swap does not interrupt or carry over a running tool call, so it is declined while one runs")
+	d := startDaemon(t, daemonOpts{})
+	d.counter("foreground").requireForeground(nil, d.swap)
+}
+
+func requireSandbox(t *testing.T) {
+	t.Helper()
+	buildOnce(t)
+	if err := credsandbox.Available(built.old); err != nil {
+		t.Skipf("this machine refuses the credential sandbox: %v", err)
+	}
+}
+
+func TestCredentialsNoneCommandCrossesASwap(t *testing.T) {
+	slow(t)
+	notYet(t, "a credentials-none command dies with the daemon image that started it")
+	requireSandbox(t)
+	d := startDaemon(t, daemonOpts{})
+	d.counter("credentials-none").requireForeground(map[string]any{"credentials": "none"}, d.swap)
+}
+
+// A shell_wait goes on in the new image, and learns the exit code.
+func TestShellWaitCrossesASwap(t *testing.T) {
+	slow(t)
+	notYet(t, "a swap does not carry over a running tool call, and a shell_wait is one")
+	d := startDaemon(t, daemonOpts{})
+	c := d.counter("wait")
+	process := c.background()
+	id := d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": 280}, toolOpts{})
+
+	d.publish(good)
+	d.requireImage(2, newVersion)
+	if got := d.status(id); got != toolexec.ToolRequestRunning {
+		t.Fatalf("tool.status on the new stream says %q, want %q", got, toolexec.ToolRequestRunning)
+	}
+	c.stop()
+	if meta := waitMetadata(t, d.result(id, time.Minute)); meta.ExitCode == nil || *meta.ExitCode != counterExit || meta.TimedOut {
+		t.Fatalf("shell_wait answered %+v, want exit code %d", meta, counterExit)
+	}
+	d.requireOneResult(id)
+}
+
+// The new image waits only what was left of a shell_wait's time.
+func TestShellWaitKeepsItsDeadlineAcrossASwap(t *testing.T) {
+	slow(t)
+	notYet(t, "a swap does not carry over a running tool call, and a shell_wait is one")
+	const budget = time.Minute
+	d := startDaemon(t, daemonOpts{})
+	process := d.counter("deadline").background()
+	sent := time.Now()
+	id := d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+
+	d.publish(good)
+	d.requireImage(2, newVersion)
+	if early := d.gateway.all(isResultOf(id)); len(early) > 0 && early[0].stream == 1 {
+		t.Fatal("the swap waited for the shell_wait to end")
+	}
+	registered := d.gateway.all(func(r received) bool { return r.stream == 2 })[0].at
+	if registered.Sub(sent) >= budget {
+		t.Skipf("the swap took %s, longer than the wait it should fall into", registered.Sub(sent))
+	}
+	r := d.wait("the shell_wait's result", 2*budget, isResultOf(id))
+	if meta := waitMetadata(t, r.msg.GetToolResponse()); !meta.TimedOut || meta.HasExited {
+		t.Fatalf("shell_wait answered %+v, want still running at its deadline", meta)
+	}
+	// A wait started over in the new image would end budget after it.
+	if !r.at.Before(registered.Add(budget)) {
+		t.Fatalf("shell_wait answered %s after the new image registered: it started its %s over", r.at.Sub(registered), budget)
+	}
+}
+
+var countLine = regexp.MustCompile(`count (\d+)\r?\n`)
+
+// terminalCounts are the numbers a terminal's counter printed on stream n.
+func (d *daemon) terminalCounts(session string, n int) []int {
+	var out strings.Builder
+	for _, r := range d.gateway.all(func(r received) bool {
+		return r.stream == n && r.msg.GetTerminalOutput().GetSessionId() == session
+	}) {
+		out.Write(r.msg.GetTerminalOutput().GetData())
+	}
+	var counts []int
+	for _, m := range countLine.FindAllStringSubmatch(out.String(), -1) {
+		v, err := strconv.Atoi(m[1])
+		if err != nil {
+			d.t.Fatal(err)
+		}
+		counts = append(counts, v)
+	}
+	return counts
+}
+
+// requireTerminal runs a counter in a terminal, calls during, subscribes to
+// the session again and checks the same counter's output still comes, on
+// stream n.
+func (d *daemon) requireTerminal(during func(), n int) {
+	d.t.Helper()
+	var session struct {
+		ID string `json:"session_id"`
+	}
+	if err := json.Unmarshal(d.command("terminal.create", map[string]any{"working_dir": d.work}), &session); err != nil {
+		d.t.Fatal(err)
+	}
+	d.terminalSubscribe(session.ID)
+	stop := filepath.Join(d.work, "terminal.stop")
+	d.terminalInput(session.ID, fmt.Sprintf("i=0; while [ ! -e '%s' ] && [ $i -lt 3000 ]; do i=$((i+1)); echo \"count $i\"; sleep 0.1; done\n", stop))
+	testkit.Eventually(d.t, "the terminal counts", func() bool { return len(d.terminalCounts(session.ID, 1)) >= 5 })
+
+	during()
+	d.terminalSubscribe(session.ID)
+	seen := len(d.terminalCounts(session.ID, n))
+	testkit.Eventually(d.t, "the terminal counts on", func() bool { return len(d.terminalCounts(session.ID, n)) >= seen+5 })
+	all := d.terminalCounts(session.ID, 1)
+	if n != 1 {
+		next := d.terminalCounts(session.ID, n)
+		d.t.Logf("the terminal went from %d to %d across the swap", all[len(all)-1], next[0])
+		all = append(all, next...)
+	}
+	for i := 1; i < len(all); i++ {
+		if all[i] <= all[i-1] {
+			d.t.Fatalf("the terminal counted %d after %d: its shell started over", all[i], all[i-1])
+		}
+	}
+	if err := os.WriteFile(stop, nil, 0o600); err != nil {
+		d.t.Fatal(err)
+	}
+}
+
+// A terminal session keeps its id and its shell: what runs in it goes on, and
+// a new subscribe gets its output.
+func TestTerminalCrossesASwap(t *testing.T) {
+	slow(t)
+	notYet(t, "a terminal session ends at the exec")
+	d := startDaemon(t, daemonOpts{})
+	d.requireTerminal(d.swap, 2)
+}

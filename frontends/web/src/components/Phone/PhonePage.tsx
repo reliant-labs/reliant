@@ -156,6 +156,7 @@ function StartCall() {
               <button
                 type="button"
                 {...props}
+                disabled={isLoading}
                 data-testid="phone-project"
                 className="mt-4 flex min-h-[44px] max-w-full items-center gap-2 rounded-md border border-border px-3 text-ui text-foreground hover:bg-foreground/5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-60"
               >

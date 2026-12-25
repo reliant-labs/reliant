@@ -68,6 +68,9 @@ func (s *Service) SyncReliantProvider(ctx context.Context, req *connect.Request[
 	if err := s.deps.Refetch.EmitUserRefetch(ctx, userID, core.RefetchConfigHealth, core.RefetchOpts{}); err != nil {
 		logging.WarnContext(ctx, "Failed to emit config_health refetch after SyncReliantProvider", "error", err)
 	}
+	// The web app syncs after a top-up or a credit coupon, so this is also how
+	// the chats that paused on spent Reliant credit go on: the server is told
+	// of the new credit no other way.
 	s.wakeChats(ctx, userID, "the Reliant provider key was synced")
 
 	created := !key.Rotated
