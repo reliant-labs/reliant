@@ -43,9 +43,10 @@ func (d *daemonClient) soakUntil(version string) time.Time {
 		return time.Time{}
 	}
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	seen, ok := u.firstSeen[version]
+	u.mu.Unlock()
 	if !ok {
+		// Not under the lock: a handoff needs it, and a disk can hang.
 		seen = u.clock()
 		path := d.firstSeenPath(version)
 		if raw, err := os.ReadFile(path); err == nil { //nolint:gosec // the daemon's own data directory
@@ -60,10 +61,12 @@ func (d *daemonClient) soakUntil(version string) time.Time {
 				}
 			}
 		}
+		u.mu.Lock()
 		if u.firstSeen == nil {
 			u.firstSeen = map[string]time.Time{}
 		}
 		u.firstSeen[version] = seen
+		u.mu.Unlock()
 	}
 	id := d.currentDaemonID()
 	if id == "" {
