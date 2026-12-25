@@ -119,7 +119,7 @@ export function UsageBillingCard(props: UsageBillingCardProps) {
           </p>
           {errors.budget && <p role="alert">{errors.budget.message}</p>}
         </div>
-        <p id={`${fieldId}-policy`} className="text-meta text-muted-foreground">When usage reaches this budget, new deployments are paused. It isn’t a hard limit on your bill: usage already running can keep adding charges for a short while. Stored data is never deleted when the budget is reached.</p>
+        <p id={`${fieldId}-policy`} className="text-meta text-muted-foreground">When usage reaches this budget, new deployments are paused. It isn’t a hard limit on your bill: apps already running keep running and keep adding charges. Reaching the budget never deletes stored data.</p>
         <ConsentCheckbox {...register("accepted")}>I agree to pay for this organization’s Reliant Cloud usage at the rates above{props.minimumLine ? ", including the monthly minimum," : ","} billed monthly as it is used, with the monthly budget I set.</ConsentCheckbox>
         {errors.accepted && <p role="alert">{errors.accepted.message}</p>}
         <Button type="submit" loading={props.isSubmitting} disabled={props.isSubmitting}>{pending ? "Continue checkout" : "Continue to payment"}</Button>
