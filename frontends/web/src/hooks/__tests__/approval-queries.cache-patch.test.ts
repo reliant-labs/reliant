@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { beforeEach, afterEach, describe, expect, it } from "vitest";
-import { ApprovalStatus, type ListApprovalsByChatResponse } from "../../gen/reliant/v1/approval_pb";
+import { ApprovalStatus, ConnectionProposalScope, SecretRequestCardStatus, type ListApprovalsByChatResponse } from "../../gen/reliant/v1/approval_pb";
 import { queryClient } from "../../lib/query-client";
 import { applyApprovalUpdate, approvalStatusFromFeed, patchApprovalsCache, upsertApprovalInCache, type ApprovalFields } from "../approval-queries";
 import { approvalServiceKeys } from "../approval-service-hooks_gen";
@@ -64,6 +64,50 @@ describe("approval cache patching", () => {
     const [card] = list("c1") ?? [];
     expect(card.status).toBe(ApprovalStatus.APPROVED);
     expect(card.changeApproval).toMatchObject({ changeId: "chg-1", action: "roll_out", expectedRevision: 7n, variant: "treatment", everyone: true, environment: "prod" });
+  });
+
+  describe("a streamed connection proposal", () => {
+    const event = {
+      update_type: "approval" as const,
+      id: "a1",
+      chat_id: "c1",
+      approval_type: "tool_call" as const,
+      entity_id: "e1",
+      sequence_number: 1,
+      created_at: now,
+      status: "pending",
+      title: "The agent asks you to connect Slack.\nReason: Post the report\n\nTechnical details\nOperation: propose_connection\nIntegration: slack",
+    };
+    const stale = () => queryClient.getQueryState(approvalServiceKeys.listApprovalsByChat({ chatId: "c1" }))?.isInvalidated;
+
+    it("carries what to connect, so its card offers Connect", () => {
+      applyApprovalUpdate("c1", {
+        ...event,
+        connection_proposal: { integration_id: "slack", integration_name: "Slack", scope: "org", org_id: "org-1", reason: "Post the report" },
+      });
+      expect(list("c1")?.[0].connectionProposal).toMatchObject({
+        integrationId: "slack",
+        integrationName: "Slack",
+        scope: ConnectionProposalScope.ORG,
+        orgId: "org-1",
+        reason: "Post the report",
+      });
+      expect(stale()).toBe(false);
+    });
+
+    it("reads the list again when the event does not carry the proposal", () => {
+      applyApprovalUpdate("c1", event);
+      expect(stale()).toBe(true);
+    });
+  });
+
+  it("a streamed secret request carries its card, so an owner or admin decides it there", () => {
+    applyApprovalUpdate("c1", {
+      update_type: "approval", id: "a1", chat_id: "c1", approval_type: "tool_call", entity_id: "e1", sequence_number: 1, created_at: now,
+      title: "ATTIO_SECRET for crm-sync", status: "pending",
+      secret_request: { request_id: "req-1", status: "SECRET_REQUEST_CARD_STATUS_PENDING", a_newer_field: 1 },
+    });
+    expect(list("c1")?.[0].secretRequest).toMatchObject({ requestId: "req-1", status: SecretRequestCardStatus.PENDING });
   });
 
   it("a streamed approval names the run and thread that raised it, and its resolution keeps them", () => {

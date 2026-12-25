@@ -8,8 +8,9 @@
  * for machine) are a solid NUMBER; automation failures add a DOT, not a count.
  * A blocked run is urgent; a failed one is informational.
  *
- * Counts follow the Inbox's scope (the current project, or every project), so
- * the badge never counts what the Inbox will not show.
+ * The number covers every project, whatever the Inbox's scope: an agent held
+ * up elsewhere must not go unseen. The Inbox says how many of them its scope
+ * leaves out. The dot follows the scope (the current project, or every one).
  *
  * Counts come from `ListInbox({limit: 0})`, invalidated by the same user
  * updates as the Inbox and refetched on focus. If that read fails, the badge
@@ -42,7 +43,7 @@ interface InboxNavItemProps {
 
 /** What the Inbox badge shows: the blocking count, the failures dot, and whether the read failed. */
 export interface InboxBadgeState {
-  /** Items blocking a live run (a solid number), or what the client knows when degraded. */
+  /** Items blocking a live run in any project (a solid number), or what the client knows when degraded. */
   count: number;
   /** Automation failures, which add a dot rather than a count. */
   informational: boolean;
@@ -68,8 +69,8 @@ export function badgeAnnouncement(count: number, informational: boolean, mlRemed
  * sidebar row, the mobile drawer row and the mobile menu button.
  */
 export function useInboxBadge(): InboxBadgeState {
-  // The project the Inbox page shows (the shell's), so the badge never counts
-  // every project while the page shows one, a cold /inbox included.
+  // The project the Inbox page shows (the shell's), a cold /inbox included:
+  // the dot is that project's, and both read one ListInbox entry.
   const counts = useInboxCounts(useInboxProjectId(useShellCurrentProject()?.id ?? null));
   // Selects the count, not the map: the map is replaced on every activity
   // change of every chat, and this hook backs a badge on every mobile screen

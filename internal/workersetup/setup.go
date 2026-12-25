@@ -60,6 +60,7 @@ import (
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -407,6 +408,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	}
 	if cfg.ProviderAccounts != nil && cfg.Database != nil {
 		activityDeps.AccountRouting = accountRouting(cfg.ProviderAccounts, cfg.OrgAccounts, rowreads.Publishing(cfg.Database, cfg.Publisher), cfg.Database, cfg.AccountLimits, orgKeyNoticeQueueFor(cfg))
+		activityDeps.AccountRouting.Inbox = chatupdates.NewFromORM(cfg.Database, cfg.Database, cfg.Publisher)
 	}
 
 	// Register all activities
@@ -424,6 +426,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	})
 	w.RegisterWorkflowWithOptions(GenerateTitleWorkflow, workflow.RegisterOptions{
 		Name: "GenerateTitleWorkflow",
+	})
+	w.RegisterWorkflowWithOptions(TitlePhoneChatWorkflow, workflow.RegisterOptions{
+		Name: core.TitlePhoneChatWorkflowName,
 	})
 	w.RegisterWorkflowWithOptions(DraftAutomationWorkflow, workflow.RegisterOptions{
 		Name: DraftAutomationWorkflowName,
@@ -576,7 +581,7 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 		Name: workflowevent.DispatchWorkflowName,
 	})
 	if cfg.TriggerLauncher != nil {
-		dispatcher := workflowevent.NewDispatcher(rowreads.Publishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		dispatcher := workflowevent.NewDispatcher(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
 		w.RegisterActivityWithOptions(
 			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database), dispatcher).Dispatch,
 			activity.RegisterOptions{Name: workflowevent.DispatchActivityName},
@@ -697,6 +702,7 @@ func workerOptions(cfg *Config, onFatalError func(error), gomaxprocs int) worker
 			temporalobs.NewMetricsWorkerInterceptor(),
 			temporalobs.NewRunScopeWorkerInterceptor(chatOwners(cfg)),
 			newActivityRelease(),
+			&inboxBudgets{},
 		}, cfg.WorkflowInterceptors...),
 	}
 }
@@ -732,7 +738,7 @@ func triggerAutoPause(cfg *Config) *triggers.AutoPause {
 	if cfg.TemporalClient != nil {
 		schedules = cfg.TemporalClient.ScheduleClient()
 	}
-	pause := triggers.NewAutoPause(store.NewTriggerWritesExtStore(cfg.Database), schedules)
+	pause := triggers.NewAutoPause(triggers.NewPauser(cfg.Database, cfg.Publisher), schedules)
 	if q := orgKeyNoticeQueueFor(cfg); q.starter != nil {
 		// A pause for want of an org account emails the org's admins.
 		pause = pause.WithNoOrgAccountPause(noOrgAccountPauseNotifier(newPauseStores(store.NewTriggerExtStore(cfg.Database), cfg.Database), q))

@@ -47,11 +47,11 @@ func TestGetGtmThread_RendersTheStoredThreadAsUntrustedText(t *testing.T) {
 		},
 	}
 	threads := &gtm.MockThreads{
-		GetThreadFunc: func(context.Context, string, string, string) (gtm.GmailThread, error) {
+		GetThreadFunc: func(context.Context, gtm.Actor, string, string) (gtm.GmailThread, error) {
 			t.Error("an agent's read reached Gmail")
 			return gtm.GmailThread{}, nil
 		},
-		MessageThreadIDFunc: func(context.Context, string, string, string) (string, error) {
+		MessageThreadIDFunc: func(context.Context, gtm.Actor, string, string) (string, error) {
 			t.Error("an agent's read reached Gmail")
 			return "", nil
 		},
