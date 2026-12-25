@@ -13,8 +13,8 @@ import (
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 

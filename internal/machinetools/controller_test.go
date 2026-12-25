@@ -245,7 +245,9 @@ func TestMachineControllerApprovalMode(t *testing.T) {
 		"no settings in a runtime": {chat: chat, fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, err := New(Deps{Settings: tc.settings}).ApprovalMode(context.Background(), tc.chat)
+			repo := &fakeMachineRegistry{}
+			m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{}, Pools: &daemon_registry.Service{}, Settings: tc.settings})
+			got, err := m.ApprovalMode(context.Background(), tc.chat)
 			if tc.fails {
 				require.Error(t, err)
 				return

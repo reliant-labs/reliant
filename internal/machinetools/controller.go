@@ -91,7 +91,8 @@ type Deps struct {
 	// Pools labels machines and defines pools; nil leaves those tools
 	// unavailable.
 	Pools machinePoolAdmin
-	// Settings reads the owner's approvals setting.
+	// Settings reads the owner's approvals setting; nil asks for every card.
+	// forge:optional-dep
 	Settings settingsReader
 }
 
