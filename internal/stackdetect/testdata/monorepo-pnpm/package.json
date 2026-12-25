@@ -1,0 +1,1 @@
+{ "name": "mono-pnpm", "private": true, "scripts": { "build": "turbo run build" }, "devDependencies": { "turbo": "^2.0.0" } }
