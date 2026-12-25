@@ -36,6 +36,7 @@ import type { ClientToolClients } from "./clientTools";
 import type { LightToolClient } from "./lightTools";
 import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../../lib/auth/sessionOwner";
 import { onBeforeChatSend } from "../../lib/beforeChatSend";
+import { holdReloads } from "../../lib/lazyRoute";
 import { toast } from "../../lib/toast-manager";
 import { HAND_OFF_PREFIX } from "./handOff";
 import { clip } from "./untrusted";
@@ -65,6 +66,8 @@ export interface VoiceCallDeps {
   onConnectionDoubt?(cb: () => void): () => void;
   /** Keeps the screen on for the call (a phone that sleeps drops it). Returns the release. */
   keepAwake?(): () => void;
+  /** Has the browser ask before a reload or a closed tab ends the call. Returns the release. */
+  askBeforeLeaving?(): () => void;
   /** Overrides for tests. */
   now?: () => number;
   wallNow?: () => number;
@@ -216,6 +219,21 @@ const earlier = new Set<Call>();
 /** A failed preflight has no session yet, but Retry must start the same request. */
 let failedStart: StartCallOptions | null = null;
 
+/** Who keeps "Call ended" up past its time, and what clears it once nobody does. */
+let noticeHolds = 0;
+let heldClear: (() => void) | null = null;
+
+/** Keeps "Call ended" on screen while its Call again is being answered: the button goes with it. Returns the release. */
+export function holdEndedNotice(): () => void {
+  noticeHolds++;
+  return () => {
+    if (--noticeHolds > 0) return;
+    const clear = heldClear;
+    heldClear = null;
+    clear?.();
+  };
+}
+
 /** How loud the call is right now, 0..1 (the level meter reads it every frame). */
 export function callLevel(): number {
   return current?.session.level() ?? 0;
@@ -263,7 +281,11 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
     const s = get();
     if (s.phase === "ended" && !s.voice.ended && !s.voice.lost && !s.saveError && !s.chatError) {
       setTimeout(() => {
-        if (current === call) get().dismiss();
+        const clear = () => {
+          if (current === call) get().dismiss();
+        };
+        if (noticeHolds > 0) heldClear = clear;
+        else clear();
       }, ENDED_NOTICE_MS);
     }
   }
@@ -438,10 +460,10 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
             return tools.prepare();
           },
         },
-        prompt: async (said, instructions) => {
+        prompt: async (said, instructions, context) => {
           const chat = ordinary && opts.continueChatId ? { id: opts.continueChatId, view: await view } : undefined;
           const earlier = [...((await before) ?? []), ...said.map((l) => `${l.role === "user" ? "You" : "Reliant"}: ${l.content}`)];
-          return frontAgentPrompt({ project: opts.projectName, ordinary, now: spokenNow(), instructions, earlier, chat, shared: audience !== null });
+          return frontAgentPrompt({ project: opts.projectName, ordinary, now: spokenNow(), instructions, context, earlier, chat, shared: audience !== null });
         },
         now: d.now,
         wallNow: d.wallNow,
@@ -488,6 +510,7 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       current = call;
       if (d.onConnectionDoubt) call.release.push(d.onConnectionDoubt(() => session?.reconnect()));
       if (d.keepAwake) call.release.push(d.keepAwake());
+      if (d.askBeforeLeaving) call.release.push(d.askBeforeLeaving());
       publishLiveTranscript(initialVoiceState(), opts.continueChatId ?? null);
       set({
         phase: "starting",
@@ -558,9 +581,19 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
   };
 });
 
+/** A reload would end the call, or lose its words that are not saved yet. */
+holdReloads({
+  held: () => {
+    const s = useVoiceCallStore.getState();
+    return callActive(s.phase) || s.saving || s.earlierUnsaved > 0 || !!current?.writer.pending();
+  },
+  subscribe: useVoiceCallStore.subscribe,
+});
+
 /** Tests: forget the current call and reset the store. */
 export function resetVoiceCallForTests(): void {
   current = null;
+  heldClear = null;
   earlier.clear();
   failedStart = null;
   publishLiveTranscript(initialVoiceState(), null);

@@ -53,17 +53,20 @@ func (s *Service) readChat(ctx context.Context, userID, chatID, notFound string)
 	return access, nil
 }
 
-// cancelRefusal is nil when userID may cancel a wait of chat: its owner, or
-// a member holding reply or manage on it (authz.CanReplyChat), since
-// cancelling a wait is acting in the chat, as replying to its agent is. A
-// caller who reads the chat without that (a viewer, a view member) is
-// refused with PermissionDenied; anyone else is told there is no such wait.
-func cancelRefusal(ctx context.Context, userID string, chat *core.ChatRow) error {
-	if authz.CanReplyChat(ctx, userID, chat) {
-		return nil
+// cancelAccess is how userID reads chat when they may cancel its waits: its
+// owner, or a member holding reply or manage on it (authz.CanReplyChat),
+// since cancelling a wait is acting in the chat, as replying to its agent is.
+// The cancelled wait is answered in that access's shape, so a member who
+// cancels one is shown no more of it than GetWait shows them. A caller who
+// reads the chat without that (a viewer, a view member) is refused with
+// PermissionDenied; anyone else is told there is no such wait.
+func cancelAccess(ctx context.Context, userID string, chat *core.ChatRow) (authz.Access, error) {
+	access, denied := authz.ReadChatAccess(authz.WithViewerReads(ctx), userID, chat)
+	if denied != nil {
+		return authz.AccessNone, svcerr.NotFound("wait")
 	}
-	if _, denied := authz.ReadChatAccess(authz.WithViewerReads(ctx), userID, chat); denied == nil {
-		return svcerr.PermissionDenied("only the chat's owner or a member who can reply in it can cancel its waits")
+	if !authz.CanReplyChat(ctx, userID, chat) {
+		return authz.AccessNone, svcerr.PermissionDenied("only the chat's owner or a member who can reply in it can cancel its waits")
 	}
-	return svcerr.NotFound("wait")
+	return access, nil
 }

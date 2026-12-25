@@ -61,11 +61,11 @@ function machine(
   });
 }
 
-function mount(daemonId?: string) {
+function mount(daemonId?: string, onlyIfStopped?: boolean) {
   const qc = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   return render(
     <QueryClientProvider client={qc}>
-      <DiskPressureBanner daemonId={daemonId} />
+      <DiskPressureBanner daemonId={daemonId} onlyIfStopped={onlyIfStopped} />
     </QueryClientProvider>,
   );
 }
@@ -105,6 +105,21 @@ describe("DiskPressureBanner", () => {
     const banner = screen.getByRole("alert");
     expect(banner).toHaveAttribute("data-tone", "error");
     expect(within(banner).getByText("Commands are failing: your machine's disk is full")).toBeInTheDocument();
+  });
+
+  it("during a call keeps the warning for afterwards, and still says that work has stopped", () => {
+    state.daemons = [machine()];
+    mount("d-1", true);
+    expect(screen.queryByTestId("disk-pressure-banner")).not.toBeInTheDocument();
+    cleanup();
+
+    mount("d-1", false);
+    expect(screen.getByTestId("disk-pressure-banner")).toBeInTheDocument();
+    cleanup();
+
+    state.daemons = [machine({ guard: DiskGuardState.REFUSING_HEAVY })];
+    mount("d-1", true);
+    expect(screen.getByRole("alert")).toHaveTextContent("Builds are paused");
   });
 
   it("says nothing while no volume is under pressure", () => {

@@ -7,6 +7,7 @@ import (
 	"connectrpc.com/connect"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 )
 
@@ -23,6 +24,9 @@ import (
 // found by its chat. A unary request's ids also scope the logs written
 // inside it (telemetry.WithRunScope). A stream is stamped from its first
 // message.
+//
+// A unary RPC's announcements to its users' Inboxes share one budget
+// (chatupdates.WithInboxBudget), however many changes it makes.
 func RequestScope(trace connect.Interceptor) connect.Interceptor {
 	return requestScope{trace: trace}
 }
@@ -31,7 +35,7 @@ type requestScope struct{ trace connect.Interceptor }
 
 func (s requestScope) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return s.trace.WrapUnary(func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		ctx = telemetry.WithRequestScope(ctx)
+		ctx = chatupdates.WithInboxBudget(telemetry.WithRequestScope(ctx))
 		stamper := newRunStamper(trace.SpanFromContext(ctx))
 		if req != nil {
 			if ids := stamper.stamp(req.Any()); len(ids) > 0 {

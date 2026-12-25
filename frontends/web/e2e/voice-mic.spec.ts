@@ -22,7 +22,7 @@ const CONFIG = {
 };
 
 type VoiceWindow = {
-  __voice: { sent: number[][]; server(event: object): void } | null;
+  __voice: { sent: number[][]; settings: boolean; server(event: object): void } | null;
 };
 
 /** The microphone's samples count from 0 to this and start again. */
@@ -70,10 +70,11 @@ async function open(page: Page, { late = false, at = '/new', overlays = [] }: { 
           onmessage: null as ((ev: { data: string }) => void) | null,
           send: (data: unknown) => {
             if (data instanceof ArrayBuffer) w.__voice!.sent.push([...new Int16Array(data)]);
+            else if (JSON.parse(String(data)).type === 'settings') w.__voice!.settings = true;
           },
           close: () => undefined,
         };
-        w.__voice = { sent: [], server: (event) => socket.onmessage?.({ data: JSON.stringify(event) }) };
+        w.__voice = { sent: [], settings: false, server: (event) => socket.onmessage?.({ data: JSON.stringify(event) }) };
         setTimeout(() => socket.onopen?.());
         return socket;
       },
@@ -236,7 +237,7 @@ test('a call from the Phone row takes the microphone from a dictation', async ({
   await server(page, { type: 'final', text: 'Half a thought.' });
   await expect(page.getByTestId('voice-mic-button')).toHaveCount(0);
   await page.getByTestId('nav-phone-call').click();
-  await expect(page.getByTestId('voice-call-bar')).toBeVisible();
+  await expect(page.getByTestId('call-screen')).toBeVisible();
   await expect(page.getByTestId('dictation-bar')).toHaveCount(0);
   await expect(page.getByTestId('dictate-button')).toHaveCount(0);
   await page.getByTestId('voice-hang-up').click();
@@ -260,7 +261,7 @@ test('Phone lists the calls, calls only when asked, with every machine offline, 
   await page.getByTestId('phone-call').click();
   await page.waitForFunction(() => (window as unknown as VoiceWindow).__voice);
   await expect(page).toHaveURL(/shop-chat-voice/);
-  await expect(page.getByTestId('voice-call-bar')).toBeVisible();
+  await expect(page.getByTestId('call-screen')).toBeVisible();
   await expect(page.getByTestId('nav-phone-on-call')).toBeVisible();
   await page.getByTestId('voice-hang-up').click();
   await expect(page.getByTestId('nav-phone-call')).toBeVisible();
@@ -291,11 +292,18 @@ test.describe('on a phone', () => {
 });
 
 /** A call from the Phone page, on its own chat's page. */
-async function onCall(page: Page): Promise<void> {
-  await open(page, { at: '/phone' });
+async function onCall(page: Page, overlays: string[] = []): Promise<void> {
+  await open(page, { at: '/phone', overlays });
   await page.getByTestId('phone-call').click({ timeout: 30_000 });
   await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
   await expect(page.getByTestId('voice-hang-up')).toBeVisible();
+}
+
+/** The server takes the call. As the real one, it is ready only once it has the call's settings: the tools come with them. */
+async function connects(page: Page): Promise<void> {
+  await server(page, { type: 'session', session_id: 's1', input_sample_rate: 16_000, output_sample_rate: 24_000, max_session_seconds: 1_800, resumed: false });
+  await page.waitForFunction(() => (window as unknown as VoiceWindow).__voice!.settings, undefined, { timeout: 30_000 });
+  await server(page, { type: 'ready' });
 }
 
 /** Whether the person sees it: nothing lies over its middle. */
@@ -330,8 +338,7 @@ for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
     test('shows the call and, beside it, that an earlier one is not saved', async ({ page }) => {
       test.setTimeout(90_000);
       await onCall(page);
-      await server(page, { type: 'session', session_id: 's1', input_sample_rate: 16_000, output_sample_rate: 24_000, max_session_seconds: 1_800, resumed: false });
-      await server(page, { type: 'ready' });
+      await connects(page);
       await page.evaluate(() => Object.assign(window, { __saveDown: true }));
       await server(page, { type: 'user_turn', turn_id: 1, text: 'Remember this.', eager: false });
       await page.getByTestId('voice-hang-up').click();
@@ -352,12 +359,52 @@ for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
   });
 }
 
+test.describe('Get started, on another page than the call', () => {
+  test.use({ viewport: { width: 1280, height: 800 } });
+
+  test('stays above everything the call shows there, as a pill and open', async ({ page }) => {
+    test.setTimeout(120_000);
+    const guide = page.getByTestId('setup-guide');
+    const over = async (testId: string) => {
+      const [above, row] = [await guide.boundingBox(), await page.getByTestId(testId).boundingBox()];
+      return !!above && !!row && above.y + above.height <= row.y;
+    };
+    const bothWays = async (testId: string) => {
+      await expect(guide).toHaveAttribute('data-state', 'collapsed');
+      await expect.poll(() => over(testId)).toBe(true);
+      await page.getByTestId('setup-guide-toggle').click();
+      await expect(guide).toHaveAttribute('data-state', 'expanded');
+      await expect.poll(() => over(testId)).toBe(true);
+    };
+    await onCall(page, ['setup-guide-collapsed']);
+    await connects(page);
+    await page.evaluate(() => Object.assign(window, { __saveDown: true }));
+    await server(page, { type: 'user_turn', turn_id: 1, text: 'Remember this.', eager: false });
+    await goTo(page, '/phone');
+    await bothWays('voice-away-bar');
+    await page.getByTestId('voice-hang-up').click({ timeout: 5_000 }); // refused if anything lies over it
+
+    // The next call, with a second row above its own: the first one's words are not saved.
+    await page.getByTestId('phone-call').click();
+    await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+    await goTo(page, '/phone');
+    await expect(page.getByTestId('voice-away-bar')).toBeVisible({ timeout: 30_000 });
+    const unsaved = page.getByTestId('voice-earlier-unsaved');
+    await expect(unsaved.getByRole('button', { name: 'Retry' })).toBeVisible({ timeout: 30_000 });
+    await bothWays('voice-earlier-unsaved');
+    await page.evaluate(() => Object.assign(window, { __saveDown: false }));
+    await unsaved.getByRole('button', { name: 'Retry' }).click({ timeout: 5_000 });
+    await expect(unsaved).toHaveCount(0);
+    await page.getByTestId('voice-return').click({ timeout: 5_000 });
+    await expect(page).toHaveURL(/shop-chat-voice/);
+  });
+});
+
 test.describe('Escape during a call', () => {
   /** A call that is listening. */
   async function listening(page: Page): Promise<void> {
     await onCall(page);
-    await server(page, { type: 'session', session_id: 's1', input_sample_rate: 16_000, output_sample_rate: 24_000, max_session_seconds: 1_800, resumed: false });
-    await server(page, { type: 'ready' });
+    await connects(page);
     await expect(page.getByTestId('voice-call-status')).toHaveText('Listening');
   }
   const box = (page: Page) => page.getByTestId('chat-input').first();
@@ -441,5 +488,106 @@ test.describe('Escape during a call', () => {
     await box(page).fill('');
     await page.keyboard.press('Escape');
     await expect(hangUp(page)).toHaveCount(0);
+  });
+});
+
+test.describe('what floats over a page leaves the call\'s buttons free', () => {
+  /** A click is refused while anything lies over the button. */
+  const press = (page: Page, testId: string, position?: { x: number; y: number }) => page.getByTestId(testId).click({ timeout: 5_000, position });
+  const muted = (page: Page) => expect(page.getByTestId('voice-mute')).toHaveAttribute('aria-pressed', 'true');
+
+  test.describe('on a desktop', () => {
+    test.use({ viewport: { width: 1280, height: 800 } });
+
+    test('the workflow builder\'s Chat, as a button and open', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page);
+      await goTo(page, '/workflow/nightly-ci-triage');
+      const inputs = page.locator('[data-tour="workflow-inputs"]');
+      await expect(inputs).toBeVisible({ timeout: 30_000 });
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await inputs.click();
+      await expect(page.getByTitle('Chat', { exact: true })).toHaveText('Chat');
+      await press(page, 'voice-mute');
+      await muted(page);
+      await page.setViewportSize({ width: 1024, height: 800 });
+      await page.getByTitle('Chat', { exact: true }).click();
+      await expect(page.getByTestId('chat-input')).toBeVisible();
+      await press(page, 'voice-hang-up');
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+    });
+
+    test('a clone being queued', async ({ page }) => {
+      test.setTimeout(90_000);
+      await onCall(page, ['clone-queueing']);
+      await goTo(page, '/projects');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await page.getByRole('button', { name: /add project/i }).first().click({ timeout: 30_000 });
+      await page.getByTestId('add-project-clone').click();
+      await page.getByPlaceholder('https://github.com/org/repo').fill('https://github.com/acme/tools');
+      await page.keyboard.press('Enter');
+      await expect(page.getByText(/^Queueing tools for/)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('add-project-dialog')).toHaveCount(0);
+      await expect(page.getByText(/^Queueing tools for/)).toBeVisible();
+      await press(page, 'voice-return');
+      await expect(page).toHaveURL(/shop-chat-voice/);
+    });
+  });
+
+  test.describe('the workflows offer to someone who came for them', () => {
+    const offered = (page: Page) =>
+      page.addInitScript(() => {
+        localStorage.setItem('reliant.landing_journey', JSON.stringify({ journey: 'workflows', at: Date.now() }));
+        sessionStorage.setItem('reliant.forge_journey', '1');
+      });
+
+    test('on a desktop', async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.setViewportSize({ width: 1280, height: 800 });
+      await offered(page);
+      await onCall(page);
+      await goTo(page, '/phone');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await expect(page.getByTestId('forge-workflows-offer')).toBeVisible();
+      await press(page, 'voice-hang-up', { x: 8, y: 8 }); // the part it lay over
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+      test('in the call\'s own chat', async ({ page }) => {
+        test.setTimeout(90_000);
+        await offered(page);
+        await onCall(page);
+        await expect(page.getByTestId('forge-workflows-offer')).toBeVisible();
+        await press(page, 'voice-mute');
+        await muted(page);
+        await press(page, 'voice-hang-up');
+        await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+      });
+    });
+  });
+
+  test.describe('a message on a phone', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+
+    test('that stays until it is dismissed', async ({ page }) => {
+      test.setTimeout(90_000);
+      await page.route('**/version.json*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ version: '99.0.0', commit: 'feedface' }) }));
+      await onCall(page);
+      await expect(page.getByText('A new version of Reliant is available')).toBeVisible();
+      await page.getByTestId('call-keyboard').click();
+      await expect(page.getByTestId('call-screen')).toHaveAttribute('data-layout', 'slim'); // the buttons are at the top
+      await press(page, 'voice-mute');
+      await muted(page);
+      await goTo(page, '/m/phone');
+      await expect(page.getByTestId('voice-away-bar')).toBeVisible();
+      await press(page, 'voice-mute');
+      await expect(page.getByTestId('voice-mute')).toHaveAttribute('aria-pressed', 'false');
+      await press(page, 'voice-hang-up');
+      await expect(page.getByTestId('voice-hang-up')).toHaveCount(0);
+    });
   });
 });

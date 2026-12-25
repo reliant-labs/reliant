@@ -17,12 +17,7 @@ const (
 	RefetchAgentMailbox       = core.RefetchAgentMailbox
 	RefetchInbox              = core.RefetchInbox
 	RefetchProjectOrgMoved    = core.RefetchProjectOrgMoved
-	RefetchWaits              = core.RefetchWaits
 )
-
-// WaitCancelledByChatArchived is who cancelled a wait its chat's archiving
-// cancelled; core's.
-const WaitCancelledByChatArchived = core.WaitCancelledByChatArchived
 
 // RefetchData is the JSON payload for refetch events; core's.
 type RefetchData = core.RefetchData

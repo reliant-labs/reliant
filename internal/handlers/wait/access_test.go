@@ -8,6 +8,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/types/known/timestamppb"
@@ -16,9 +17,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 	"github.com/reliant-labs/reliant/internal/waits/conditions"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 type waitFixture struct {
@@ -34,7 +37,10 @@ func newWaitFixture(t *testing.T) *waitFixture {
 	f := viewertest.New(t, repo)
 	orm := repo.ORM()
 	refetch := &chatupdates.MockService{EmitChatRefetchFunc: func(context.Context, string, core.RefetchType) error { return nil }}
-	svc := NewTestWait(t, WithWaitDeps(Deps{Waits: store.NewWaitExtStore(orm), ChatRows: store.NewChatExtStore(orm), Refetch: refetch}))
+	svc := NewTestWait(t, WithWaitDeps(Deps{
+		Logger: testkit.Logger(t), Config: config.Defaults(),
+		Waits: store.NewWaitExtStore(orm), ChatRows: store.NewChatExtStore(orm), Refetch: refetch,
+	}))
 	return &waitFixture{Fixture: f, svc: svc, refetch: refetch}
 }
 
@@ -133,7 +139,9 @@ func TestGetAndListWaitsFollowTheChat(t *testing.T) {
 
 // Only the chat's owner and its reply or manage members cancel a wait. A
 // viewer, who can read it, is refused with PermissionDenied; anyone else is
-// told there is no such wait. A cancel announces the chat's waits changed.
+// told there is no such wait. A cancel announces the chat's waits changed, and
+// answers a member the wait as GetWait does: without the owner's evidence and
+// errors.
 func TestCancelWaitIsTheOwnersAndMembers(t *testing.T) {
 	f := newWaitFixture(t)
 	cancel := func(ctx context.Context, id string) (*reliantv1.Wait, error) {
@@ -157,6 +165,7 @@ func TestCancelWaitIsTheOwnersAndMembers(t *testing.T) {
 	assert.Equal(t, reliantv1.WaitOutcome_WAIT_OUTCOME_CANCELLED, got.GetOutcome())
 	assert.Equal(t, core.WaitCancelledByUser, got.GetCancelledBy())
 	assert.Equal(t, "not needed", got.GetOutcomeReason())
+	assert.Equal(t, "github said no", got.GetLastError(), "the owner reads their own wait whole")
 	calls := f.refetch.EmitChatRefetchCalls()
 	require.Len(t, calls, 1)
 	assert.Equal(t, f.ChatID, calls[0].ChatID)
@@ -180,6 +189,11 @@ func TestCancelWaitIsTheOwnersAndMembers(t *testing.T) {
 	got, err = cancel(f.Viewer, private.ID)
 	require.NoError(t, err, "a reply member cancels")
 	assert.Equal(t, reliantv1.WaitState_WAIT_STATE_CANCELLED, got.GetState())
+	assert.Empty(t, got.GetLastError(), "cancelling shows a member no more than reading does")
+	assert.Empty(t, got.GetDegraded())
+	require.Len(t, got.GetLeafStatus(), 1)
+	assert.Empty(t, got.GetLeafStatus()[0].GetEvidence())
+	assert.Empty(t, got.GetLeafStatus()[0].GetLastError())
 }
 
 // Archiving a chat cancels its open waits, by "chat_archived", so none
@@ -188,7 +202,7 @@ func TestArchivingAChatCancelsItsWaits(t *testing.T) {
 	f := newWaitFixture(t)
 	archived := f.seedWait(t, f.PrivateChatID)
 	other := f.seedWait(t, f.ChatID)
-	require.NoError(t, f.Repo.UpdateChatState(context.Background(), f.PrivateChatID, db.ChatStateArchived, "user_archived"))
+	require.NoError(t, rowreads.WithRepo(f.Repo).UpdateChatState(context.Background(), f.PrivateChatID, db.ChatStateArchived, "user_archived"))
 
 	ctx := context.Background()
 	got, err := store.GetWait(ctx, f.Repo.ORM(), archived.ID)

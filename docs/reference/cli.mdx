@@ -339,8 +339,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge fix operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`reliant forge fix otel-collector-0.167`](#reliant-forge-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
+| [`reliant forge fix pgo-prod-opt-in`](#reliant-forge-fix-pgo-prod-opt-in) | Opt the prod env in to profile-guided builds where the project commits a default.pgo |
 | [`reliant forge fix pre-push-pinned-forge`](#reliant-forge-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`reliant forge fix pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`reliant forge fix taskfile-build-pgo-off`](#reliant-forge-fix-taskfile-build-pgo-off) | Stop task build compiling nearly every dependency twice where a default.pgo is committed |
 | [`reliant forge fix taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`reliant forge fix taskfile-coverage-off-under-race`](#reliant-forge-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`reliant forge fix taskfile-forge-release-binary`](#reliant-forge-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
@@ -349,6 +351,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge fix toast-action-button`](#reliant-forge-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`reliant forge fix trimpath-default`](#reliant-forge-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`reliant forge fix tx-isolation`](#reliant-forge-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`reliant forge fix vite-eslint-filter-toolbar`](#reliant-forge-fix-vite-eslint-filter-toolbar) | Exempt filter_toolbar.tsx from react-refresh/only-export-components in a Vite frontend's eslint config |
 | [`reliant forge fix vite-runtime-shell`](#reliant-forge-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`reliant forge fix workspace-hooks-lazy-transport`](#reliant-forge-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`reliant forge fix zod4-forms`](#reliant-forge-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
@@ -400,8 +403,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`reliant forge lint fix operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`reliant forge lint fix otel-collector-0.167`](#reliant-forge-lint-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
+| [`reliant forge lint fix pgo-prod-opt-in`](#reliant-forge-lint-fix-pgo-prod-opt-in) | Opt the prod env in to profile-guided builds where the project commits a default.pgo |
 | [`reliant forge lint fix pre-push-pinned-forge`](#reliant-forge-lint-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`reliant forge lint fix pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`reliant forge lint fix taskfile-build-pgo-off`](#reliant-forge-lint-fix-taskfile-build-pgo-off) | Stop task build compiling nearly every dependency twice where a default.pgo is committed |
 | [`reliant forge lint fix taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`reliant forge lint fix taskfile-coverage-off-under-race`](#reliant-forge-lint-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`reliant forge lint fix taskfile-forge-release-binary`](#reliant-forge-lint-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
@@ -410,6 +415,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge lint fix toast-action-button`](#reliant-forge-lint-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`reliant forge lint fix trimpath-default`](#reliant-forge-lint-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`reliant forge lint fix tx-isolation`](#reliant-forge-lint-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`reliant forge lint fix vite-eslint-filter-toolbar`](#reliant-forge-lint-fix-vite-eslint-filter-toolbar) | Exempt filter_toolbar.tsx from react-refresh/only-export-components in a Vite frontend's eslint config |
 | [`reliant forge lint fix vite-runtime-shell`](#reliant-forge-lint-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`reliant forge lint fix workspace-hooks-lazy-transport`](#reliant-forge-lint-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`reliant forge lint fix zod4-forms`](#reliant-forge-lint-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
@@ -2799,7 +2805,8 @@ linking or running anything (a test binary would run TestMain). --vet adds `go v
 --race the same compile under -race.
 
 The go commands run with GOCACHE=`<trusted>`, GOFLAGS=-trimpath (the flags every untrusted build
-uses, so the keys match), GOENV=off (a GOCACHEPROG in go's env file must not route the seed
+uses, so the keys match) and -pgo=off (one compile per package, not a second one for each
+main package with a default.pgo), GOENV=off (a GOCACHEPROG in go's env file must not route the seed
 through the helper) and no GOCACHEPROG; module settings (GOMODCACHE, GOPROXY, GOPRIVATE, ...)
 are kept, whether set in the environment or in go's env file.
 
@@ -12653,8 +12660,10 @@ reliant forge fix [flags]
 | [`observe-chain-logger`](#reliant-forge-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`otel-collector-0.167`](#reliant-forge-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
+| [`pgo-prod-opt-in`](#reliant-forge-fix-pgo-prod-opt-in) | Opt the prod env in to profile-guided builds where the project commits a default.pgo |
 | [`pre-push-pinned-forge`](#reliant-forge-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`pre-push-pushed-refs`](#reliant-forge-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`taskfile-build-pgo-off`](#reliant-forge-fix-taskfile-build-pgo-off) | Stop task build compiling nearly every dependency twice where a default.pgo is committed |
 | [`taskfile-cacheable-test-lanes`](#reliant-forge-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`taskfile-coverage-off-under-race`](#reliant-forge-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`taskfile-forge-release-binary`](#reliant-forge-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
@@ -12663,6 +12672,7 @@ reliant forge fix [flags]
 | [`toast-action-button`](#reliant-forge-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`trimpath-default`](#reliant-forge-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`tx-isolation`](#reliant-forge-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`vite-eslint-filter-toolbar`](#reliant-forge-fix-vite-eslint-filter-toolbar) | Exempt filter_toolbar.tsx from react-refresh/only-export-components in a Vite frontend's eslint config |
 | [`vite-runtime-shell`](#reliant-forge-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`workspace-hooks-lazy-transport`](#reliant-forge-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`zod4-forms`](#reliant-forge-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
@@ -13781,6 +13791,38 @@ reliant forge fix otel-collector-0.167 [flags]
 
 ---
 
+#### reliant forge fix pgo-prod-opt-in
+
+Opt the prod env in to profile-guided builds where the project commits a default.pgo
+
+Declare 'pgo = forge.PGO `{enabled = True}`' on prod's forge.Bundle.
+
+Whether a build uses a committed cmd/`<bin>`/default.pgo is now the env's
+setting. Dev runs, tests, lint and preview builds no longer use one, because a
+profile makes Go compile nearly every dependency a second time. A build for a
+deployed env uses it when that env, or another deployed env its release may be
+promoted to, opts in. While no deployed env declares the setting, their builds
+keep the profile and print a line saying what to add.
+
+This adds the line to deploy/kcl/prod/main.k (or production) in a project with
+a cmd/`<bin>`/default.pgo. A project whose KCL already opts an env in is left
+alone, and a main.k that does not build its forge.Bundle in place is listed
+with the line to add.
+
+```
+reliant forge fix pgo-prod-opt-in [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge fix pre-push-pinned-forge
 
 Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH
@@ -13841,6 +13883,34 @@ itself is left alone.
 
 ```
 reliant forge fix pre-push-pushed-refs [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix taskfile-build-pgo-off
+
+Stop task build compiling nearly every dependency twice where a default.pgo is committed
+
+Pass -pgo=off to the 'go build ./...' of the scaffolded task build.
+
+That build covers every package and keeps no binary, so a committed
+cmd/`<bin>`/default.pgo gains it nothing and makes Go compile nearly every
+dependency a second time.
+
+This rewrites that one line of Taskfile.yml, exactly as forge scaffolded it, in
+a project with a cmd/`<bin>`/default.pgo. A line you changed is left alone, and so
+is every build that writes a binary.
+
+```
+reliant forge fix taskfile-build-pgo-off [flags]
 ```
 
 **Flags:**
@@ -14132,6 +14202,33 @@ The rest of the v1.0.0 story is the migration skill: `forge skill load migration
 
 ```
 reliant forge fix tx-isolation [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge fix vite-eslint-filter-toolbar
+
+Exempt filter_toolbar.tsx from react-refresh/only-export-components in a Vite frontend's eslint config
+
+Exempt src/components/ui/filter_toolbar.tsx from
+react-refresh/only-export-components in a Vite frontend's eslint.config.mjs.
+
+The component exports filterChipClass beside its components, so 'npm run lint'
+warned in every Vite frontend that ran 'forge component install filter_toolbar'
+(released in v1.41.0). The config already exempts data_table.tsx for the same
+reason; this adds filter_toolbar.tsx to that list. A frontend without the
+component is left alone.
+
+```
+reliant forge fix vite-eslint-filter-toolbar [flags]
 ```
 
 **Flags:**
@@ -15416,8 +15513,10 @@ reliant forge lint fix [flags]
 | [`observe-chain-logger`](#reliant-forge-lint-fix-observe-chain-logger) | Let each contract package's observe_chain.go log to the component's own Deps.Logger, not slog.Default (forge#2927) |
 | [`operatorkit`](#reliant-forge-lint-fix-operatorkit) | Rename lifecyclekit.Run / Controller / Options to operatorkit (moved in v0.1.46) |
 | [`otel-collector-0.167`](#reliant-forge-lint-fix-otel-collector-0.167) | Move docker-compose.yml's collectors to contrib 0.167.0 |
+| [`pgo-prod-opt-in`](#reliant-forge-lint-fix-pgo-prod-opt-in) | Opt the prod env in to profile-guided builds where the project commits a default.pgo |
 | [`pre-push-pinned-forge`](#reliant-forge-lint-fix-pre-push-pinned-forge) | Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH |
 | [`pre-push-pushed-refs`](#reliant-forge-lint-fix-pre-push-pushed-refs) | Let the scaffolded pre-push hook push a ref whose commits the remote already has (a release tag), and find `reliant forge` |
+| [`taskfile-build-pgo-off`](#reliant-forge-lint-fix-taskfile-build-pgo-off) | Stop task build compiling nearly every dependency twice where a default.pgo is committed |
 | [`taskfile-cacheable-test-lanes`](#reliant-forge-lint-fix-taskfile-cacheable-test-lanes) | Drop -count=1 from task test, so unchanged packages replay Go's cached results |
 | [`taskfile-coverage-off-under-race`](#reliant-forge-lint-fix-taskfile-coverage-off-under-race) | Stop task test measuring coverage under -race, which made CPU-bound tests over ten times slower |
 | [`taskfile-forge-release-binary`](#reliant-forge-lint-fix-taskfile-forge-release-binary) | Make the Taskfile's FORGE run the pinned forge's signed release binary through scripts/forge.sh instead of compiling forge with go run |
@@ -15426,6 +15525,7 @@ reliant forge lint fix [flags]
 | [`toast-action-button`](#reliant-forge-lint-fix-toast-action-button) | Render a toast's action (the update-available Reload button) in the scaffolded ToastNotification, and keep such a toast until it is used |
 | [`trimpath-default`](#reliant-forge-lint-fix-trimpath-default) | Declare -trimpath in an older project's GoBuild flags, .air.toml and Taskfile |
 | [`tx-isolation`](#reliant-forge-lint-fix-tx-isolation) | Spell out every pkg/orm transaction's isolation level and attempt budget (no default since v1.0.0) |
+| [`vite-eslint-filter-toolbar`](#reliant-forge-lint-fix-vite-eslint-filter-toolbar) | Exempt filter_toolbar.tsx from react-refresh/only-export-components in a Vite frontend's eslint config |
 | [`vite-runtime-shell`](#reliant-forge-lint-fix-vite-runtime-shell) | Mount RuntimeShell in a Vite SPA's src/providers.tsx, so the update-available prompt and toast:show events reach a toast host |
 | [`workspace-hooks-lazy-transport`](#reliant-forge-lint-fix-workspace-hooks-lazy-transport) | Resolve the shared hooks package's transport at call time, not at import (a service module's client no longer throws before registration) |
 | [`zod4-forms`](#reliant-forge-lint-fix-zod4-forms) | Move frontends from zod 3 to zod 4 (GHSA-mrhx-c7xc-m3w5): bump the packages and port the generated forms |
@@ -16544,6 +16644,38 @@ reliant forge lint fix otel-collector-0.167 [flags]
 
 ---
 
+#### reliant forge lint fix pgo-prod-opt-in
+
+Opt the prod env in to profile-guided builds where the project commits a default.pgo
+
+Declare 'pgo = forge.PGO `{enabled = True}`' on prod's forge.Bundle.
+
+Whether a build uses a committed cmd/`<bin>`/default.pgo is now the env's
+setting. Dev runs, tests, lint and preview builds no longer use one, because a
+profile makes Go compile nearly every dependency a second time. A build for a
+deployed env uses it when that env, or another deployed env its release may be
+promoted to, opts in. While no deployed env declares the setting, their builds
+keep the profile and print a line saying what to add.
+
+This adds the line to deploy/kcl/prod/main.k (or production) in a project with
+a cmd/`<bin>`/default.pgo. A project whose KCL already opts an env in is left
+alone, and a main.k that does not build its forge.Bundle in place is listed
+with the line to add.
+
+```
+reliant forge lint fix pgo-prod-opt-in [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
 #### reliant forge lint fix pre-push-pinned-forge
 
 Make the scaffolded pre-push hook lint with the forge the project pins (scripts/forge.sh), not whichever forge is on PATH
@@ -16604,6 +16736,34 @@ itself is left alone.
 
 ```
 reliant forge lint fix pre-push-pushed-refs [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix taskfile-build-pgo-off
+
+Stop task build compiling nearly every dependency twice where a default.pgo is committed
+
+Pass -pgo=off to the 'go build ./...' of the scaffolded task build.
+
+That build covers every package and keeps no binary, so a committed
+cmd/`<bin>`/default.pgo gains it nothing and makes Go compile nearly every
+dependency a second time.
+
+This rewrites that one line of Taskfile.yml, exactly as forge scaffolded it, in
+a project with a cmd/`<bin>`/default.pgo. A line you changed is left alone, and so
+is every build that writes a binary.
+
+```
+reliant forge lint fix taskfile-build-pgo-off [flags]
 ```
 
 **Flags:**
@@ -16895,6 +17055,33 @@ The rest of the v1.0.0 story is the migration skill: `forge skill load migration
 
 ```
 reliant forge lint fix tx-isolation [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dry-run` | `bool` | - | List what would be rewritten; change nothing |
+| `--scope` | `stringSlice` | `[]` | Rewrite only files under `PATH` (repeatable or comma-separated, project-relative), as forge lint --scope lints one slice of a shared checkout. What decides a rewrite is still read from the whole project; only the writes, and the report, are bounded |
+
+---
+
+#### reliant forge lint fix vite-eslint-filter-toolbar
+
+Exempt filter_toolbar.tsx from react-refresh/only-export-components in a Vite frontend's eslint config
+
+Exempt src/components/ui/filter_toolbar.tsx from
+react-refresh/only-export-components in a Vite frontend's eslint.config.mjs.
+
+The component exports filterChipClass beside its components, so 'npm run lint'
+warned in every Vite frontend that ran 'forge component install filter_toolbar'
+(released in v1.41.0). The config already exempts data_table.tsx for the same
+reason; this adds filter_toolbar.tsx to that list. A frontend without the
+component is left alone.
+
+```
+reliant forge lint fix vite-eslint-filter-toolbar [flags]
 ```
 
 **Flags:**
@@ -25453,8 +25640,8 @@ reliant forge obs users [env] [flags]
 
 Real-user Core Web Vitals: p75 LCP, INP, CLS, FCP and TTFB per route or release, graded
 
-Read how fast the env's web frontends are for the people using them: the p75
-of each Core Web Vital, measured on every real page view by the browser SDK
+Read how fast the env's web frontends load in the browsers that open them: the
+p75 of each Core Web Vital, measured on every page view by the browser SDK
 forge scaffolds (its webvitals spans), per frontend and per route or release.
 This is field data, the number the Core Web Vitals program grades, not a lab
 run: no Lighthouse or PageSpeed needed. [env] defaults to dev; --since
@@ -25463,6 +25650,22 @@ defaults to 7d (at most 30d).
   cli forge obs vitals prod
   cli forge obs vitals prod --by release --since 30d
   cli forge obs vitals prod --service shop-web --json
+  cli forge obs vitals prod --class human
+
+To judge how fast a site is for its visitors, pass --class human. By default
+every measurement counts, bots' included: a crawler that renders a page runs
+the browser SDK like a visitor, and a slow one can own a frontend's p75. The
+output says how many of each frontend's measurements are bots' ("bots counted
+in", and bot_samples on every reading in --json), and when most are.
+--class human leaves them out, as the FrontendLCPPoor alert does; a frontend
+only bots measured then keeps its row with no p75. --class bot reads only the
+bots.
+
+A measurement is a bot's when Reliant Cloud's ingest typed its User-Agent a
+bot (reliant.device.type) or the User-Agent names a bot, crawler, spider or
+headless browser. Nothing is inferred from the platform, and one with no
+device type and no User-Agent (the local ClickStack, another backend) counts
+as a person.
 
 Each p75 is graded as the web-vitals library rates a value: good at or below
 the first bound, poor above the second, needs-improvement between them.
@@ -25488,27 +25691,33 @@ credential bound to one environment may not run.
 
 JSON schema forge.obs.vitals/v1. --fields takes dotted paths of:
   by
+  class
   query_mode
   rows
   rows.cls
+  rows.cls.bot_samples
   rows.cls.grade
   rows.cls.p75
   rows.cls.samples
   rows.fcp
+  rows.fcp.bot_samples
   rows.fcp.grade
   rows.fcp.p75
   rows.fcp.samples
   rows.inp
+  rows.inp.bot_samples
   rows.inp.grade
   rows.inp.p75
   rows.inp.samples
   rows.key
   rows.lcp
+  rows.lcp.bot_samples
   rows.lcp.grade
   rows.lcp.p75
   rows.lcp.samples
   rows.service
   rows.ttfb
+  rows.ttfb.bot_samples
   rows.ttfb.grade
   rows.ttfb.p75
   rows.ttfb.samples
@@ -25535,23 +25744,28 @@ JSON schema forge.obs.vitals/v1. --fields takes dotted paths of:
   thresholds.unit
   totals
   totals.cls
+  totals.cls.bot_samples
   totals.cls.grade
   totals.cls.p75
   totals.cls.samples
   totals.fcp
+  totals.fcp.bot_samples
   totals.fcp.grade
   totals.fcp.p75
   totals.fcp.samples
   totals.inp
+  totals.inp.bot_samples
   totals.inp.grade
   totals.inp.p75
   totals.inp.samples
   totals.lcp
+  totals.lcp.bot_samples
   totals.lcp.grade
   totals.lcp.p75
   totals.lcp.samples
   totals.service
   totals.ttfb
+  totals.ttfb.bot_samples
   totals.ttfb.grade
   totals.ttfb.p75
   totals.ttfb.samples
@@ -25569,6 +25783,7 @@ reliant forge obs vitals [env] [flags]
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
 | `--backend` | `string` | - | local | cloud (default: from the env's declaration) |
 | `--by` | `string` | `route` | group the table by route or release |
+| `--class` | `string` | `all` | whose measurements count: all, human (bots left out) or bot |
 | `--explain` | `bool` | - | print the compiled SQL and its parameters instead of running it (a starting point for obs query --sql) |
 | `--fields` | `string` | - | with --json: keep only these comma-separated dotted fields (the head is always kept) |
 | `--filter` | `stringArray` | `[]` | attribute predicate key=value or key!=value (repeatable): an allowlisted key, or any attribute as span.attr.`<k>` (traces), log.attr.`<k>` (logs) or resource.attr.`<k>` |
@@ -25773,13 +25988,14 @@ reliant forge package new <name> [flags]
 Profile-guided builds: pull an env's CPU profiles into each Go binary's default.pgo
 
 Profile-guided optimization (PGO) from the CPU profiles your envs already
-collect. Go applies PGO per main package: `go build ./cmd/<bin>` reads
-cmd/`<bin>`/default.pgo when it exists (Go's default -pgo=auto), so the
-Dockerfile build, host builds and air all use it with no flag changes.
+collect. Go applies PGO per main package: `go build ./cmd/<bin>` reads the
+cmd/`<bin>`/default.pgo beside it.
 
-`forge pgo pull` writes that file from an env's profiles; you commit it, and every
-build after that is optimized for how the binary really runs. Builds never
-fetch profiles themselves, so they stay reproducible.
+`forge pgo pull` writes that file from an env's profiles, and you commit it. An env
+opts in to building with it on its Bundle, `pgo = forge.PGO {enabled = True}`; its
+releases are then optimized for how the binary really runs. Dev runs, tests
+and lint never use a profile. Builds never fetch profiles themselves, so they
+stay reproducible.
 
 Configure it per build in KCL (`pgo = forge.PGO {...}` on a GoBuild,
 DockerBuild.pgo keyed by binary, or ShellBuild.pgo keyed by binary relative to its
@@ -25810,9 +26026,9 @@ reliant forge pgo [flags]
 Write cmd/`<bin>`/default.pgo for each Go binary from an env's CPU profiles
 
 Merge an env's recent CPU profiles into cmd/`<bin>`/default.pgo, one file per Go
-binary the env builds. Commit the file: Go's default -pgo=auto reads it in every
-`go build ./cmd/<bin>` (the Dockerfile, host builds, air), so builds are optimized
-for how the binary really runs and never fetch anything themselves.
+binary the env builds. Commit the file: builds for an env that opts in
+(`pgo = forge.PGO {enabled = True}` on its Bundle) read it, so its releases are
+optimized for how the binary really runs and never fetch anything themselves.
 
 One binary, one profile: a binary that runs as several workloads (a modular
 monolith serving as server, worker and cron) gets the CPU of all of them,
@@ -25868,7 +26084,7 @@ reliant forge pgo pull [flags]
 Show each Go binary's default.pgo: provenance, age and effective PGO config
 
 Show, per Go binary the env builds, the cmd/`<bin>`/default.pgo its build reads
-(Go's -pgo=auto), where it came from — the env, services and window `forge pgo pull`
+when PGO is on for the env (`pgo = forge.PGO {enabled = True}` on its Bundle), where it came from — the env, services and window `forge pgo pull`
 recorded in it — how old its data is, and the effective PGO config read from
 --env's KCL (default prod). It reads only local files and the env's declaration.
 
@@ -31377,7 +31593,8 @@ every command sees FORGE_TEST_NONCE, a fresh value per capture, which
 testkit.Uncached reads so its package never replays a cached result. A
 command that is `go test` does not inherit GITHUB_STEP_SUMMARY or CI_LOG_DIR,
 the calling run's own paths, which would key a test that reads them on a
-value no later run repeats. The packages forge.yaml's ci.test.uncached names
+value no later run repeats. It also sees -pgo=off in GOFLAGS, unless GOFLAGS already
+sets -pgo: a committed default.pgo would make it compile most dependencies twice. The packages forge.yaml's ci.test.uncached names
 run with -count=1 in a second `go test` after the rest (same flags; a
 -coverprofile of theirs goes beside the first, cover.uncached.out); a command
 capture cannot split by package runs whole with -count=1, and one that sets

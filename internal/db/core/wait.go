@@ -202,12 +202,14 @@ const (
 )
 
 // WaitAdmission is AdmitWait's answer: the stored wait, the chat's existing
-// wait for the same tool call, or a refusal at a cap.
+// wait for the same tool call, or a refusal: an archived chat, or a cap.
 type WaitAdmission struct {
 	// Wait is the stored or the existing wait; nil when refused.
 	Wait *Wait
 	// Created is true when Wait was stored by this admission.
 	Created bool
+	// Archived is true when it was refused because the chat is archived.
+	Archived bool
 	// Exceeded is the cap that refused it; empty when admitted.
 	Exceeded WaitCap
 	// Limit is Exceeded's value.

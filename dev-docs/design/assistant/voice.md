@@ -60,10 +60,10 @@ live E2E survives as a dev script ([Running it in dev](#running-it-in-dev)).
 3. **Read along in the chat.** The call opens its chat. What you say appears
    as you say it, and a reply fills in as it is spoken. The part of a reply
    you cut off is struck through (until the page is reloaded: only what you
-   heard is saved). The composer becomes the call bar: the call's state
-   (Listening, Thinking, Speaking, Muted, Reconnecting), the time so far (in
-   the last two minutes before the server's limit, the time left), **Mute**
-   and **Hang up**. "Go ahead, connecting…" means it hears you
+   heard is saved). The chat becomes [the call screen](#the-call-screen), with
+   the call's state (Listening, Thinking, Speaking, Muted, Reconnecting), the
+   time so far (in the last two minutes before the server's limit, the time
+   left), **Mute** and **Hang up**. "Go ahead, connecting…" means it hears you
    already; "Listening", with a short sound, that it can answer too. Talk from
    the first of them on; the answer may take a moment more
    ([below](#the-first-words)).
@@ -106,7 +106,8 @@ The composer's mic on mobile reverses the mobile redesign's "no microphone
 button" rule, with the owner's approval
 ([mobile-chat-redesign.md](../mobile-chat-redesign.md)).
 
-When the call cannot start, the composer says why and offers one action:
+When the call cannot start, the call screen (or, with no chat yet, the page the
+call was made from) says why and offers one action:
 
 | Cause | What it says | Action |
 |---|---|---|
@@ -124,11 +125,44 @@ start and nothing said was heard.
 The server may also end a live call (`ended`): out of credit, spend cap
 reached, the time limit (`max_session_seconds`, 30 minutes by default), or
 metering lost. It speaks a short notice first; the notice is saved in the
-transcript and the composer shows the message with the same hints. A call
+transcript and the call screen shows the message with the same hints. A call
 whose connection could not be brought back says so and offers to call again.
 
 With no control plane (a self-hosted app without Reliant's cloud), the Phone
 row and the mic are not shown: there is no voice service to call.
+
+## The call screen
+
+The call's own page is its chat, laid out around the call
+(`components/Voice/CallScreen.tsx`). The timeline, approvals and composer are
+the chat's own, so nothing that needs the person has a second home.
+
+- **Layout.** From 840 px of chat width the rings, the state, the clock, Mute
+  and Hang up take the left half and the words the right. Below that, and on a
+  phone, the rings go on top and the buttons at the bottom. The rings shrink as
+  the words need room. When a card needs the person, or a phone's keyboard is
+  up, they become one slim row.
+- **The rings** follow the sound being heard: the person's while they talk, the
+  agent's while it does. Under reduced motion they stand still. The state is
+  always in words too.
+- **The words.** The newest line is large and the ones before it quieter. The
+  page follows the newest line until the person scrolls up; a button goes back.
+  A screen reader gets each line once, when it is finished.
+- **Sub-agents** show as one row each. The voice's own messages to them
+  (`spawn_send`, `spawn_status`, `spawn_stop`) are left out during the call.
+- **Approvals and questions** use the chat's own cards, and a sub-agent's
+  question is answered here. While a phone's keyboard is up, one row says what
+  waits, with **Show**.
+- **The text box** is always there on desktop. On a phone it is behind
+  **Keyboard**, and stays open while it holds text or an attachment.
+- **Escape** hangs up here as everywhere else a composer shows the call: not
+  while something is typed, and an open menu or dialog closes first
+  (`lib/keyboard/contexts.ts`, `voice-call`). On desktop Hang up shows the key.
+- **After the call** it says "Call ended" with **Call again** for six seconds,
+  then the page is an ordinary chat. A problem stays until it is dismissed.
+- **Elsewhere:** in a sub-agent's thread the composer shows the call bar, and on
+  any other page the away bar shows. It also shows while a loading screen lies
+  over the call's page, so the call can always be hung up.
 
 ## Dictation
 
@@ -193,6 +227,10 @@ shown during a call or when the server has no dictation.
   still being recognised change in place; words the person has edited are theirs.
 - **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
   same after a stop, until the text is changed by hand.
+- **The row under the text has two controls** while a dictation is on: Done, the
+  mic's own button with a check mark, which keeps the words, and Send (Queue
+  while the agent runs). The agent's Stop and a phone chat's Call again come
+  back when it is over.
 - **Send while recording** stops, waits for the last words (3 s at most, usually
   well under one) and sends. A second press sends at once.
 - **It stops** when the person leaves the chat or page, starts a call, or
@@ -447,6 +485,22 @@ text chats.
   for text and the Phone page for phone (`hooks/phone-queries.ts`); search finds
   both. A server from before `kind` answers the Phone page with every chat: the
   page then says it can't list calls, and still calls.
+- **A phone chat is named by what is said in it** (`titlePhoneChat`,
+  `TitlePhoneChatWorkflow`), on the server, so also when the app is closed. The
+  person's first line, spoken or typed, starts one job for the chat. Once there
+  are two lines with 40 characters between them the model is asked for a title,
+  and may answer that there is no topic yet: a call often begins with small talk.
+  It is asked again when as much again has been said, and three minutes on by
+  whatever there is, since no one tells the server that a call ended. The next
+  line after that starts another job. One chat asks the model six times at most
+  (`MaxPhoneChatTitleAsks`), over all its calls and counting failures; the count
+  is kept with the chat's start. If no topic comes, "Voice call" and the date stay.
+  Only the person's own lines are used, with the model and the billing of any
+  other chat's title. The model is not told that it was a call, or it titles the
+  chat by that. The title replaces the exact one the app started the chat with
+  (recorded with the start) and no other, so a rename always stays, also one made
+  meanwhile, and a chat that changes topic keeps its first title. Chats started
+  before this was recorded keep their titles.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
@@ -620,6 +674,21 @@ holds after a spoken update, which quotes sub-agents, questions and approvals,
 and from the start of a call until the person's first words, because the prompt
 may hold what was said or written before.
 
+**What the voice is told of the person** (`context`, `context.go`): their rule
+files and what Reliant remembers, so that a preference written or saved once
+holds on calls too. It is what their agents get, read the same way: the global
+`reliant.md` and the project's, then each repository's that fits whole (the
+others are named, for `read_file`), without forge's framework guide, then the
+core memory facts. The files are the ones their own machine synced, else the
+project's record without its global file, which may be another member's. The
+rule files are cut at `maxRuleChars` (0 leaves them out), since the model reads
+them again before each reply. The facts are given as information, not
+instructions. In a chat others can see, the global file and personal facts are
+left out; a chat whose agent excludes ambient memory gets nothing. A general
+conversation gets the facts and no files. What cannot be read in 2 seconds is
+left out, and the call starts. The prompt puts it before what the voice never
+does itself, which no rule file lifts.
+
 The voice server refuses such a call too, when it knows the classes the app
 sends with the tools. The app does not rely on that (`lightTools.ts`).
 
@@ -658,6 +727,10 @@ that say something was saved, sent or started when no tool call did it. Run it
 when a name, description or instruction changes, and measure with nothing else:
 unrelated text in a request, such as its date, can turn a borderline answer
 (`tool_choice_eval_test.go` has the case). It is part of no gate.
+The dev gateway draws on prod's Google quota, so a run keeps to the limits in
+`eval_limits_test.go`: few conversations at once, one run at a time on a
+machine, a daily budget over all runs, and an end at repeated 429s. A
+conversation that was not run is reported as that, never as a miss.
 
 ### Spoken updates, driven by the chat's stream
 
@@ -911,10 +984,10 @@ still open (#5436).
   at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Memory is only used on request.** The voice can `recall` and `remember`,
-  but nothing is learned from a call by itself: memory's `voice` source kind is
-  still unwritten ([memory](memory.md)), and the brief's
-  `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
+- **Nothing is learned from a call by itself.** The voice is told what Reliant
+  remembers and can `recall` and `remember`, but saves only what it is asked to:
+  memory's `voice` source kind is still unwritten ([memory](memory.md)), and the
+  brief's `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
 - **Not in scope, by ruling:** no subscription voice, no phone calls or
   Twilio, in-app only, no fallback vendors.
 

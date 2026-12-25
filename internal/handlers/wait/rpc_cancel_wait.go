@@ -36,7 +36,8 @@ func (s *Service) CancelWait(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
-	if err := cancelRefusal(ctx, userID, chat); err != nil {
+	access, err := cancelAccess(ctx, userID, chat)
+	if err != nil {
 		return nil, err
 	}
 	reason := truncateReason(strings.TrimSpace(req.Msg.GetReason()), waits.MaxCancelReason)
@@ -51,7 +52,7 @@ func (s *Service) CancelWait(
 		// The cancel stands; an open card re-reads on its next refetch.
 		s.deps.Logger.WarnContext(ctx, "failed to announce a cancelled wait", "waitID", cancelled.ID, "chatID", cancelled.ChatID, "error", err)
 	}
-	out, err := waitToProto(cancelled, false)
+	out, err := waitToProto(cancelled, access.Viewer())
 	if err != nil {
 		return nil, svcerr.WithCause(svcerr.Internal("failed to read the wait"), err)
 	}

@@ -104,6 +104,7 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
@@ -338,10 +339,14 @@ func (t *Tree) LimitNote() string {
 	if t == nil {
 		return ""
 	}
-	if t.noted {
-		return t.note
+	note := t.note
+	if !t.noted {
+		note = t.limitNote()
 	}
-	return t.limitNote()
+	if why := t.stopNote.Load(); why != nil {
+		return strings.TrimPrefix(note+"\n"+*why, "\n")
+	}
+	return note
 }
 
 // refused counts the threads or processes the kernel refused a command.
@@ -421,6 +426,9 @@ type Tree struct {
 	// note is LimitNote's answer, kept by Release before the cgroup goes.
 	note  string
 	noted bool
+	// stopNote is why the daemon ended the command (Info.Stop); nil when it
+	// did not.
+	stopNote atomic.Pointer[string]
 	// footprint is what the tree's leader holds, for a credsandbox init
 	// (accountedFootprint); nil for any other command, whose leader /proc can
 	// show.
@@ -717,7 +725,29 @@ type Info struct {
 	Pgid   int
 	Cgroup string
 	Owner  Owner
+	tree   *Tree
 }
+
+// stopGrace is how long a command Stop ends has to clean up after SIGTERM.
+const stopGrace = 10 * time.Second
+
+// Stop ends the command, SIGTERM first and SIGKILL to whatever is left after
+// stopGrace, and puts note in its output (LimitNote). It returns at once.
+func (i Info) Stop(note string) {
+	if i.tree == nil {
+		return
+	}
+	i.tree.stopNote.Store(&note)
+	i.tree.terminate()
+	time.AfterFunc(stopGrace, func() {
+		if i.tree.Populated() {
+			i.tree.Kill()
+		}
+	})
+}
+
+// Stopped reports whether this daemon ended the command (Info.Stop).
+func (t *Tree) Stopped() bool { return t != nil && t.stopNote.Load() != nil }
 
 // The trees started and not yet forgotten, by process group. A tree stays
 // here after its command exits for as long as anything it left is alive:
@@ -744,7 +774,7 @@ func Live() []Info {
 	defer liveMu.Unlock()
 	out := make([]Info, 0, len(live))
 	for pgid, t := range live {
-		out = append(out, Info{Pgid: pgid, Cgroup: t.dir, Owner: t.owner})
+		out = append(out, Info{Pgid: pgid, Cgroup: t.dir, Owner: t.owner, tree: t})
 	}
 	return out
 }

@@ -372,6 +372,11 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		if input.ChangeApproval != nil {
 			updateData[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
 		}
+		// The live card offers Connect, not an Approve the server refuses,
+		// without a refetch.
+		if input.ConnectionProposal != nil {
+			updateData[core.ApprovalMetadataConnectionProposal] = input.ConnectionProposal
+		}
 
 		updateDataJSON, err := json.Marshal(updateData)
 		if err != nil {

@@ -68,7 +68,7 @@ export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop,
   // Its host remounts this composer for another chat, so this one's draft is always the same.
   const keep = useRef(onDraftChange);
   keep.current = onDraftChange;
-  const { dictation, hasWords, submitAfter, waiting } = useDictation({
+  const { dictation, dictating, hasWords, submitAfter, waiting } = useDictation({
     textarea: editorRef,
     value: draft,
     setValue: onDraftChange,
@@ -166,9 +166,9 @@ export function GeneralConversationInput({ draft, onDraftChange, onSend, onStop,
         editor={<ChatTextArea ref={editorRef} dictation={dictation} isolated value={draft} onChange={onDraftChange} onSend={() => void send()} onStop={onStop} isStreaming={busy && !typingToCall} placeholder={onCall ? "Or type a message" : "Message Reliant"} />}
         tools={!onCall && modelButton}
         action={<div className="flex items-center gap-1">
-          <VoiceMicButton chatId={chatId} />
+          {!dictating && <VoiceMicButton chatId={chatId} />}
           <DictateButton dictation={dictation} disabled={sending} />
-          <ComposerActionSlot onSend={() => void send()} onStop={onStop} isStreaming={busy && !!onStop && !(typingToCall && hasText)} hasContent={hasContent} hasText={hasText} disabled={sending || (busy && !typingToCall) || uploads.uploads.length > 0} waiting={waiting} sendKeyHint="Enter" />
+          <ComposerActionSlot onSend={() => void send()} onStop={onStop} isStreaming={busy && !!onStop && !(typingToCall && hasText)} hasContent={hasContent} hasText={hasText} disabled={sending || (busy && !typingToCall) || uploads.uploads.length > 0} waiting={waiting} dictating={dictating} sendKeyHint="Enter" />
         </div>}
       />
     </ComposerFrame>

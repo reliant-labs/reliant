@@ -1,42 +1,108 @@
 ---
 title: "Connectors: integrations and MCP servers"
 sidebarTitle: "Connectors"
-description: "One place for the outside services your agents use: integrations such as GitHub and Slack that run on Reliant's servers, and MCP servers that run on your agent sandbox."
+description: "One page for the accounts and tools your agents use: accounts such as GitHub and Slack that work without a machine, and MCP servers that your machine connects to."
 ---
 
-{/* verified: 2026-11-20 · sources: docs/integrations/overview.mdx, docs/settings/mcp-servers.mdx, docs/automations/no-machine-runs.mdx, docs/machines/overview.mdx, frontends/web ConnectorsPage (the one shell, on main 2026-11-21) */}
+{/* sources: docs/integrations/overview.mdx, docs/settings/mcp-servers.mdx, docs/automations/no-machine-runs.mdx, docs/machines/overview.mdx, and the design of the one-list Connectors page (no tabs) */}
 
-A **connector** is anything that lets an agent reach beyond your repository. Reliant has two kinds, and the **Connectors** page under **Agents** puts them side by side as two tabs, **Integrations** and **MCP servers**. Each tab is the same list you get in **Settings → Integrations** and **Settings → MCP Servers**, so you can manage either from either place.
+A **connector** is anything that lets an agent reach beyond your repository. There are two kinds:
 
-## Integrations
+- **Accounts** are [integrations](/integrations/overview) you have connected, such as your GitHub login or a Slack workspace. Reliant's servers make the calls, so accounts work with no machine on.
+- **Tools** come from [MCP servers](/settings/mcp-servers), such as Playwright or a server you wrote. Your [machine](/machines/overview) connects to them, so they need a machine on.
 
-An [integration](/integrations/overview) connects Reliant to GitHub, Gmail, Slack, Twilio or any HTTP API. A workflow can **act** through it (open an issue, send an email, post a message) and **listen** to it (start a run when an issue is opened or a message arrives). Integrations run on Reliant's servers, not on a sandbox, which is why they also work in [no-machine runs](/automations/no-machine-runs) that fire while your laptop is shut.
+Both are on one page: open **Connectors** under **Agents**. **Settings → Integrations** and **Settings → Tools (MCP)** open the same page.
 
-To add one, choose **Connect** on the Integrations tab and pick the service. GitHub, Gmail, Google Calendar, Google Sheets and Slack send you through the service's own consent screen; Twilio takes its Account SID and Auth Token, and the HTTP integration takes an API key. Reliant checks the connection works before it saves it, and labels it with the account's name. You can keep several connections to one integration, such as two Slack workspaces. Each has its own page: [GitHub](/integrations/github), [Gmail](/integrations/gmail), [Google Calendar](/integrations/google-calendar), [Google Sheets](/integrations/google-sheets), [Slack](/integrations/slack), [Twilio](/integrations/twilio), [HTTP](/integrations/http).
+## Find your way around the page
 
-## MCP servers
+The search box at the top covers both what you have and what you can add. Below it, from top to bottom:
 
-[MCP servers](/settings/mcp-servers) implement the Model Context Protocol, an open standard for giving an assistant extra tools and context: a filesystem server, a database, a browser, an internal API. They are standalone programs, and the agent sandbox starts them. Reliant reads their configuration from `mcp.json` files at three scopes: global (`~/.reliant/mcp.json`), project (`<project>/.reliant/mcp.json`) and project-local and gitignored (`<project>/.reliant.local/mcp.json`). Later scopes override earlier ones. The MCP servers tab lists them with their status and last error, and **Add Custom** takes a name, a stdio or SSE transport, a command or URL, arguments and environment variables, and the scope to save to.
+- **Needs attention** appears only when something is wrong. An account whose sign-in stopped working has a **Sign in again** button, and an MCP server with a known problem has **Replace** or **Remove** ([what each one fixes](/settings/mcp-servers#servers-that-need-attention)). Nothing changes until you click a button.
+- **Your connectors** has one row per service. Click a row to open it.
+- **Add a connector** lists what you can add: **Accounts**, then **Tools**.
+
+Accounts are the same in every project, but tools can differ, so **Your connectors** has a **Project** picker above it. Pick another project to see its tools.
+
+Each row says where the connector works and whether it needs a machine:
+
+| Where it works | Meaning |
+|---|---|
+| You, in all projects | Your own account |
+| Everyone at your organization | An account an admin added for the organization |
+| Only in one project | A tool added to that project |
+| All projects on one machine | A tool added to that machine, not to your other machines |
+
+A tool whose machine is off or unreachable shows **Machine not answering**. It works again when the machine is back. Accounts keep working meanwhile.
+
+## Accounts
+
+A workflow can **act** through an account (open an issue, send an email, post a message), and with some services it can also **listen** (start a run when an issue is opened or a message arrives). Because no machine is involved, accounts also work in [no-machine runs](/automations/no-machine-runs) that fire while your laptop is shut.
+
+### Add an account
+
+1. Under **Add a connector → Accounts**, choose **Connect** beside the service.
+2. If you are an organization admin, you may be asked **Who can use it?** Choose **Just you**, for all your projects, or **Everyone at** your organization. The question appears only where the Reliant server allows organization accounts.
+3. Sign in on the service's own consent screen, or paste its credentials. GitHub, Google, Gmail, Google Calendar, Google Sheets and Slack use a consent screen; Twilio takes its Account SID and Auth Token, and HTTP takes an API key.
+
+On Reliant Cloud, **GitHub** is the account linked to your Reliant account: there is nothing to paste, and its row links to **Settings → GitHub**, where you reconnect or unlink it.
+
+Reliant checks that the account works before it saves it, and labels it with the account's name. Members of an organization can see its accounts but not manage them.
+
+Each service has its own page: [GitHub](/integrations/github), [Gmail](/integrations/gmail), [Google Calendar](/integrations/google-calendar), [Google Sheets](/integrations/google-sheets), [Google Workspace](/integrations/google-workspace), [Slack](/integrations/slack), [Twilio](/integrations/twilio), [Reliant Cloud](/integrations/reliant-cloud), [HTTP](/integrations/http).
+
+### Manage an account
+
+Open the service's row to see each account you have for it. **Test** checks that the account still works. The **...** menu has **Rename**, **Make default**, **Copy id** and **Remove…**, and for an HTTP key **Duplicate with new hosts**.
+
+**Add another account** connects a second one, such as another Slack workspace. A workflow step uses your default account unless it names one with `connection:`, which takes the id that **Copy id** gives you. An organization's account is never anyone's default, so [a step has to name it](/workflows/custom-workflows).
+
+The **Google** row also lists Google's products. Choose **Allow access** beside each one you want agents to use ([Google Workspace](/integrations/google-workspace#connecting)).
+
+## Tools (MCP servers)
+
+[MCP servers](/settings/mcp-servers) implement the Model Context Protocol, an open standard for giving an assistant extra tools: a browser, a database, an internal API. Some run as a process on your machine, such as Playwright. Others, such as Context7, Linear and Stripe, are hosted by their vendor, and your machine connects to them over HTTP. Either way the connection starts from your machine, so it has to be on.
+
+### Add a tool
+
+Under **Add a connector → Tools**, choose **Add** beside a recommended server, then choose where it works. For any other server, use **Add custom MCP server** at the top of the page ([the fields it asks for](/settings/mcp-servers#adding-custom-mcp-servers)).
+
+### Manage a tool
+
+Open its row. The **On** switch turns the server on or off. **Where it works** has three choices:
+
+| Choice | What it means | File |
+|---|---|---|
+| **All projects on** the machine | Not on your other machines | `~/.reliant/mcp.json` |
+| **Only in** the project, **for the team** | Saved in the repository, so teammates get it once it is committed | `<project>/.reliant/mcp.json` |
+| **Only in** the project, **just for you** | Saved on the machine and not shared | `<project>/.reliant.local/mcp.json` |
+
+The buttons below show the server's tools, open its **Settings**, **Restart** it, or **Remove** it.
+
+## When a service offers both
+
+A service has one row, even when you can connect it in both ways. For GitHub, signing in is the main way. The GitHub MCP server is in the GitHub row under **Other ways to connect**: your machine connects to GitHub with a token you paste, so it needs a machine on and can't start workflows.
+
+Linear can be added only as a tool on hosted Reliant today. Its [integration](/integrations/linear) is not available to connect yet.
 
 ## Which one to use
 
 | You want an agent to… | Use |
 |---|---|
-| Open pull requests, comment on issues, post to Slack, send email or SMS | An integration |
-| Start a workflow when something happens in one of those services | An integration trigger |
-| Do either of the above with no computer of yours online | An integration, in a [no-machine run](/automations/no-machine-runs) |
-| Query a database, read local files or drive a tool that lives on your sandbox | An MCP server |
-| Use a third-party tool that ships as an MCP server | An MCP server |
-
-Because MCP servers run on the sandbox, a chat or run with no sandbox doesn't have them. Integrations are available either way.
+| Open pull requests, comment on issues, post to Slack, send email or SMS | An account |
+| Start a workflow when something happens in one of those services | An account, with an integration trigger |
+| Do either of the above with no computer of yours online | An account, in a [no-machine run](/automations/no-machine-runs) |
+| Drive a browser, or query a database only your machine can reach | An MCP server |
+| Use a service or tool that has an MCP server but no integration | An MCP server |
 
 ## Limits
 
-An integration is an account you authorised, so it can only do what that account's permissions allow, and a revoked token needs a reconnect. An MCP server runs with the access of the sandbox it starts on, and credentials in its environment belong to that sandbox. A project-scope `mcp.json` is committed with the repository, so never put a secret in it: reference an environment variable (`"GITHUB_TOKEN": "${GITHUB_TOKEN}"`) or use the gitignored project-local scope.
+- **An account** can do only what the permissions you approved allow. If the service revokes its sign-in, it needs signing in again.
+- **An MCP server's tools don't go through the same approval checks as an account's actions.** Add only servers you trust. One that runs as a process has the access of the machine it runs on. A hosted one can do whatever the key you gave it allows.
+- **A project's `mcp.json` is committed with the repository**, so never put a secret in it. Reference an environment variable (`"GITHUB_TOKEN": "${GITHUB_TOKEN}"`), or choose **just for you**.
 
 ## Related topics
 
 - [Integrations](/integrations/overview) and [Automations](/automations/overview)
 - [MCP servers](/settings/mcp-servers): configuration, scopes and troubleshooting
-- [Machines](/machines/overview): where MCP servers run
+- [Machines](/machines/overview): what MCP servers connect from
 - [AI providers](/settings/api-keys): where the models come from

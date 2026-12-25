@@ -92,11 +92,7 @@ var Matrix = map[string]Viewer{
 	// (GetToolResult), the run's live inputs
 	// (GetThreadWorkflowInputs), its updates feed (GetChatUpdates), its
 	// approvals, branches and machine, and every write.
-	"reliant.v1.SecretExecService/RequestSecretExec": AsOutsider,
-	// Refused to everyone until the WaitService handlers land; they answer
-	// a viewer the chat's waits read-only (Answered), cancel staying with
-	// the owner and reply-capable members.
-	"reliant.v1.WaitService/ListWaits":                      AsOutsider,
+	"reliant.v1.SecretExecService/RequestSecretExec":        AsOutsider,
 	"reliant.v1.LightToolService/ListLightTools":            AsOutsider,
 	"reliant.v1.LightToolService/RunLightTool":              AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
