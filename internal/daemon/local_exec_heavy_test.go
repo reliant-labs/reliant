@@ -321,13 +321,25 @@ func TestMachineLaneHoldsAgainstTheCommandsOwnExpress(t *testing.T) {
 	}
 	const note = "so its heavy work waits in the bulk lane"
 
-	res, err := c.RunCommand(context.Background(), req(300_000))
-	if err != nil || !strings.Contains(res.Stdout, "LANE=[express]") || res.Stderr != "" {
-		t.Fatalf("5 minutes: err %v, result %+v", err, res)
-	}
-	res, err = c.RunCommand(context.Background(), req(300_001))
-	if err != nil || !strings.Contains(res.Stdout, "LANE=[bulk]") || !strings.Contains(res.Stderr, note) {
-		t.Fatalf("over 5 minutes: err %v, result %+v", err, res)
+	for _, withCarry := range []bool{false, true} {
+		name := "without carry"
+		ctx := context.Background()
+		if withCarry {
+			name = "with carry"
+			carry := NewCarry()
+			t.Cleanup(func() { carry.Close() })
+			ctx = WithCarry(ctx, carry)
+		}
+		t.Run(name, func(t *testing.T) {
+			res, err := c.RunCommand(ctx, req(300_000))
+			if err != nil || !strings.Contains(res.Stdout, "LANE=[express]") || res.Stderr != "" {
+				t.Fatalf("5 minutes: err %v, result %+v", err, res)
+			}
+			res, err = c.RunCommand(ctx, req(300_001))
+			if err != nil || res.ExitCode != 0 || !strings.Contains(res.Stdout, "LANE=[bulk]") || !strings.Contains(res.Stderr, note) || !strings.Contains(res.Combined, note) {
+				t.Fatalf("over 5 minutes: err %v, result %+v", err, res)
+			}
+		})
 	}
 
 	id, err := c.StartBackground(context.Background(), req(0))

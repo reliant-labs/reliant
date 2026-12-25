@@ -885,6 +885,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 			logging.WarnContext(ctx, "This command's output pipes could not be made; an update waits for it", "error", err)
 		} else {
 			run = newCarriedRun(carry)
+			run.stderr.WriteString(laneNote)
 		}
 	}
 
