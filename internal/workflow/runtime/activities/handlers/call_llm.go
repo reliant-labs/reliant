@@ -754,6 +754,14 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 	}
 	activityID := rtx.MessageIdempotencyKey
 
+	// The transcript shows the partial only of a reply the node's save_message
+	// had declared part of it. Any other is kept for the model alone: the turn
+	// that resumes continues it from history (continuesCutOffTurn).
+	style := reliantv1.DisplayStyle_DISPLAY_STYLE_UNSPECIFIED
+	if !rtx.LiveTranscript.Text {
+		style = reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN
+	}
+
 	if _, err := a.threads.SaveMessage(writeCtx, threads.SaveMessageOpts{
 		ChatID:            rtx.ChatID,
 		Thread:            thread,
@@ -770,7 +778,7 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 		StepID:            rtx.StepID,
 		ActivityID:        &activityID,
 		MessageID:         output.GetMessageId(),
-		DisplayStyle:      int32(reliantv1.DisplayStyle_DISPLAY_STYLE_UNSPECIFIED),
+		DisplayStyle:      int32(style),
 	}); err != nil {
 		logging.WarnContext(ctx, "[CallLLM] Could not persist the partial turn of an interrupted call",
 			"chatID", rtx.ChatID, "thread", thread, "error", err)
