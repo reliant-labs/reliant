@@ -34,12 +34,24 @@ type ReleaseReader interface {
 type Release struct {
 	ID      string
 	Version string
+	// Targets is empty only when the promotion moved the whole release.
+	Targets []string
+	// RecordedGates are post-promotion evidence, oldest first.
+	RecordedGates []ReleaseRecordedGate
 	// PromotedAt is when the environment was promoted to it.
 	PromotedAt time.Time
 	// Components are the commits it was built from: ComponentHead (the
 	// app's own repository) first, then its source-pinned artifacts by
 	// name, then ComponentForge.
 	Components []ReleaseComponent
+}
+
+// ReleaseRecordedGate is one recorded post-promotion check.
+type ReleaseRecordedGate struct {
+	Name       string
+	Status     string
+	Summary    string
+	FinishedAt time.Time
 }
 
 // ReleaseComponent is one source commit of a release.
@@ -153,6 +165,23 @@ func evalReleaseContains(ctx context.Context, env Env, r *reads, c *reliantv1.Re
 		st.Met, st.Evidence = false, map[string]string{"commit": commit, "release": "none"}
 		return nil
 	}
+	// This read exposes only the newest promotion, not per-component
+	// history. A scoped promotion cannot prove the environment's source
+	// pins (including head and forge) were all deployed. Wait conservatively.
+	applyStatus := "unknown"
+	for _, gate := range rel.RecordedGates {
+		if gate.Name == "apply" {
+			applyStatus = gate.Status
+		}
+	}
+	if len(rel.Targets) != 0 || applyStatus != "passed" {
+		st.Met = false
+		st.Evidence = map[string]string{"commit": commit, "release": rel.Version, "apply": applyStatus}
+		if len(rel.Targets) != 0 {
+			st.Evidence["targets"] = strings.Join(rel.Targets, ",")
+		}
+		return nil
+	}
 	comp, err := releaseComponent(rel, c)
 	if err != nil {
 		return err
@@ -167,14 +196,18 @@ func evalReleaseContains(ctx context.Context, env Env, r *reads, c *reliantv1.Re
 			ErrReleaseUnknowable, where, shortCommit(commit))
 	}
 	pair := commit + "..." + comp.Commit
-	if st.Memo[memoCompared] != pair {
+	if st.Memo[memoCompared] != pair || st.Memo["compared_met"] == "" {
 		status, err := env.Reader.Compare(ctx, env.Owner, id, commit, comp.Commit)
 		if err != nil {
 			return err
 		}
-		st.Met = status == CompareIdentical || status == CompareAhead
+		st.Memo["compared_met"] = "false"
+		if status == CompareIdentical || status == CompareAhead {
+			st.Memo["compared_met"] = "true"
+		}
 		st.Memo[memoCompared] = pair
 	}
+	st.Met = st.Memo["compared_met"] == "true"
 	st.Evidence = map[string]string{
 		"commit":         commit,
 		"release":        rel.Version,

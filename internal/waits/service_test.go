@@ -644,7 +644,7 @@ func (r releasesOf) CurrentRelease(_ context.Context, orgID, app, env string) (*
 }
 
 func releaseOf(state conditions.ReleaseCommitState) *conditions.Release {
-	return &conditions.Release{Version: "v1.2.0", Components: []conditions.ReleaseComponent{
+	return &conditions.Release{Version: "v1.2.0", RecordedGates: []conditions.ReleaseRecordedGate{{Name: "apply", Status: "passed"}}, Components: []conditions.ReleaseComponent{
 		{Name: conditions.ComponentHead, Repo: "github.com/o/r", Commit: "rel1", State: state}}}
 }
 

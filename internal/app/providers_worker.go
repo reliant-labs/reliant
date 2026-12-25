@@ -727,6 +727,10 @@ type WorkerToolsFactoryDeps struct {
 	// ControlPlane is where request_credential files its request; nil
 	// when self-hosted, and the tool says secret requests are unavailable.
 	ControlPlane *configv1.ControlPlaneConfig
+	// WaitGitHub reads GitHub as a wait's owner when wait_for registers one;
+	// WaitLimits are the caps it registers under.
+	WaitGitHub *ghread.Reader
+	WaitLimits waits.Limits
 }
 
 // ChangeControllerDeps are what NewChangeController reads.
@@ -776,6 +780,21 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 	planner, err := newToolPlanning(d.Logger, d.Config, repo)
 	if err != nil {
 		return nil, err
+	}
+	// A nil *ghread.Reader would pass waits.New's own check inside its
+	// interface, and fail at the first wait.
+	if d.WaitGitHub == nil {
+		return nil, errors.New("worker tools: WaitGitHub is required")
+	}
+	waitService, err := waits.NewInstrumented(waits.Deps{
+		Store:   store.NewWaitExtStore(repo),
+		Chats:   store.NewChatsWithActivityExtStore(repo),
+		Threads: store.NewThreadExtStore(repo),
+		GitHub:  d.WaitGitHub,
+		Limits:  d.WaitLimits,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("worker tools: %w", err)
 	}
 	// Without the GTM domain the GTM tools report GTM unavailable (nil
 	// interfaces, never a nil pointer inside one).
@@ -863,6 +882,9 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// user's files: its git work goes to the run's machine instead.
 		RunMachine:      runMachine,
 		MachineObserver: runMachine,
+		// wait_for, list_waits and cancel_wait execute here; the waits
+		// scanner checks what they register.
+		Waits: waitService,
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
 		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(repo, d.Publisher), store.NewWorktreeExtStore(repo)), d.Router.NATSDaemonRouter).
@@ -942,9 +964,10 @@ func NewRemoteExecutor(d RemoteExecutorDeps) (*toolexec.RemoteExecutor, error) {
 	return executor, nil
 }
 
-// AccountRecorder is the worker's account recorder: it folds every
-// response's rate-limit headers into the account that served it, and benches
-// an account the provider refused. One per worker.
+// AccountRecorder is the account recorder of a process that calls providers
+// (the worker, and the API for voice replies): it folds every response's
+// rate-limit headers into the account that served it, and benches an account
+// the provider refused. One per process.
 type AccountRecorder struct{ Recorder *accountlimits.Recorder }
 
 // AccountRecorderDeps is where account state is kept.
@@ -954,7 +977,7 @@ type AccountRecorderDeps struct {
 
 // NewAccountRecorder builds the recorder.
 //
-//forge:root-only worker
+//forge:root-only api,worker
 func NewAccountRecorder(d AccountRecorderDeps) (*AccountRecorder, error) {
 	return &AccountRecorder{Recorder: accountlimits.NewRecorder(d.Accounts, nil)}, nil
 }
@@ -1550,6 +1573,7 @@ type WaitScannerDeps struct {
 	// ControlPlane reads an environment's current release for
 	// release.contains, signed as the internal service; nil (self-hosted,
 	// or no internal-service secret) fails those conditions as unsupported.
+	// forge:optional-dep
 	ControlPlane *InternalControlPlane
 }
 
@@ -1626,7 +1650,12 @@ func (r waitReleases) CurrentRelease(ctx context.Context, orgID, app, env string
 		}
 		return conditions.ReleaseComponent{Name: name, Repo: c.Repo, Commit: c.Commit, State: state}
 	}
-	rel := &conditions.Release{ID: cr.ReleaseID, Version: cr.Version, PromotedAt: cr.PromotedAt}
+	rel := &conditions.Release{ID: cr.ReleaseID, Version: cr.Version, PromotedAt: cr.PromotedAt, Targets: cr.Targets}
+	for _, gate := range cr.RecordedGates {
+		rel.RecordedGates = append(rel.RecordedGates, conditions.ReleaseRecordedGate{
+			Name: gate.Name, Status: gate.Status, Summary: gate.Summary, FinishedAt: gate.FinishedAt,
+		})
+	}
 	rel.Components = append(rel.Components, component(conditions.ComponentHead, cr.Head))
 	for _, c := range cr.Components {
 		rel.Components = append(rel.Components, component(c.Name, c.ReleaseCommit))

@@ -60,6 +60,14 @@ type ReleaseComponent struct {
 	ReleaseCommit
 }
 
+// ReleaseRecordedGate is recorded post-promotion deployment evidence.
+type ReleaseRecordedGate struct {
+	Name       string    `json:"name"`
+	Status     string    `json:"status"`
+	Summary    string    `json:"summary"`
+	FinishedAt time.Time `json:"finishedAt"`
+}
+
 // CurrentRelease is the release an environment's newest promotion binds it
 // to, and the source commits it was built from.
 type CurrentRelease struct {
@@ -67,6 +75,10 @@ type CurrentRelease struct {
 	ReleaseID     string
 	Version       string
 	PromotionID   string
+	// Targets is empty for a whole-release promotion; source pins alone
+	// do not establish which components a scoped promotion moved.
+	Targets       []string
+	RecordedGates []ReleaseRecordedGate
 	// PromotedAt is promote time, not rollout time.
 	PromotedAt time.Time
 	// Head is the project's own repository.
@@ -90,12 +102,14 @@ func (c *client) GetCurrentRelease(ctx context.Context, orgID, project, environm
 	var out struct {
 		EnvironmentID string `json:"environmentId"`
 		Release       *struct {
-			ReleaseID   string     `json:"releaseId"`
-			Version     string     `json:"version"`
-			PromotionID string     `json:"promotionId"`
-			PromotedAt  *time.Time `json:"promotedAt"`
-			Head        commitJSON `json:"head"`
-			Components  []struct {
+			ReleaseID     string                `json:"releaseId"`
+			Version       string                `json:"version"`
+			PromotionID   string                `json:"promotionId"`
+			Targets       []string              `json:"targets"`
+			RecordedGates []ReleaseRecordedGate `json:"recordedGates"`
+			PromotedAt    *time.Time            `json:"promotedAt"`
+			Head          commitJSON            `json:"head"`
+			Components    []struct {
 				Name   string    `json:"name"`
 				Repo   string    `json:"repo"`
 				Commit string    `json:"commit"`
@@ -126,6 +140,8 @@ func (c *client) GetCurrentRelease(ctx context.Context, orgID, project, environm
 		ReleaseID:     r.ReleaseID,
 		Version:       r.Version,
 		PromotionID:   r.PromotionID,
+		Targets:       r.Targets,
+		RecordedGates: r.RecordedGates,
 		Head:          ReleaseCommit{Repo: r.Head.Repo, Commit: r.Head.Commit, Tag: r.Head.Tag, State: r.Head.State.state()},
 		ForgeVersion:  r.ForgeVersion,
 		Forge:         ReleaseCommit{Repo: r.Forge.Repo, Commit: r.Forge.Commit, Tag: r.Forge.Tag, State: r.Forge.State.state()},

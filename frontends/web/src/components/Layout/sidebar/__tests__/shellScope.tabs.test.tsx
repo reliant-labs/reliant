@@ -27,6 +27,7 @@ import {
   useRouterState,
 } from "@tanstack/react-router";
 
+import { navigateToChatUrl } from "@/lib/chatRoute";
 import { createTabDefault } from "@/lib/urlState/tabDefault";
 import { projectsParam, type ShellScope } from "@/lib/urlState/shellScope";
 import type { ProjectCatalog, ProjectCatalogRow } from "@/services/projects/catalog";
@@ -56,7 +57,10 @@ vi.mock("@/hooks/project-group-queries", () => ({
 vi.mock("../../../Projects/ProjectSelector", () => ({ useSelectorCatalog: () => ({ catalog, loading: false }) }));
 vi.mock("@/hooks/chat-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/chat-queries")>()),
-  useChat: (id: string | undefined) => ({ data: id ? { id, projectId: "p1" } : undefined }),
+  useChat: (id: string | undefined) => {
+    if (id === "general") return { data: { id, projectId: "hidden-backing-project", generalChat: true } };
+    return { data: id ? { id, projectId: "p1" } : undefined };
+  },
 }));
 // The shared setting, as another tab last wrote it: the nav must never read it.
 vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
@@ -255,6 +259,18 @@ describe("All and the focus in the URL", () => {
     const focusKey = () => view.getByTestId("shell").getAttribute("data-key");
     return { router, history, mode, focusKey };
   }
+
+  it("opens a general chat without changing the selected project", async () => {
+    const { router, focusKey } = await mountAt("/c/chat-1");
+    expect(focusKey()).toBe("p1");
+
+    await act(async () => navigateToChatUrl("general"));
+
+    await waitFor(() => expect(router.state.location.pathname).toBe("/c/general"));
+    expect(focusKey()).toBe("p1");
+    expect(shellProjectNow()).toBe("p1");
+    expect(useShellLastPick.getState().key).toBe("p1");
+  });
 
   it("shows every project from ?projects=all, carries it to the next page, and Back undoes the pick", async () => {
     const { router, history, mode } = await mountAt("/c/chat-1");

@@ -39,7 +39,7 @@ func (f *fakeReleases) CurrentRelease(_ context.Context, orgID, app, env string)
 // another repository, reliant-web is built from o/r, forge records no
 // remote.
 func release(version, webCommit string, state conditions.ReleaseCommitState) *conditions.Release {
-	return &conditions.Release{ID: "rel-" + version, Version: version, PromotedAt: t0, Components: []conditions.ReleaseComponent{
+	return &conditions.Release{ID: "rel-" + version, Version: version, PromotedAt: t0, RecordedGates: []conditions.ReleaseRecordedGate{{Name: "apply", Status: "passed"}}, Components: []conditions.ReleaseComponent{
 		{Name: conditions.ComponentHead, Repo: "github.com/o/cp", Commit: "cphead", State: conditions.ReleaseCommitClean},
 		{Name: "reliant-web", Repo: "https://github.com/o/r.git", Commit: webCommit, State: state},
 		{Name: conditions.ComponentForge, Commit: "f0f0f0f0f0f0", State: conditions.ReleaseCommitClean},
@@ -247,6 +247,72 @@ func TestReleaseContainsCondition(t *testing.T) {
 			t.Fatalf("no org: %v", err)
 		}
 	})
+}
+
+func TestReleaseContainsRequiresWholeSuccessfulApply(t *testing.T) {
+	t.Parallel()
+	for _, component := range []string{"", "reliant-web", "head", "forge"} {
+		t.Run(component, func(t *testing.T) {
+			f := newFake()
+			r := release("v2", "w2", conditions.ReleaseCommitClean)
+			leaf := releaseLeaf("c1", 0, component)
+			switch component {
+			case "head":
+				leaf.GetReleaseContains().Repository = "o/cp"
+				f.compare["c1...cphead"] = conditions.CompareAhead
+			case "forge":
+				leaf.GetReleaseContains().Repository = "reliant-labs/forge"
+				f.compare["c1...f0f0f0f0f0f0"] = conditions.CompareAhead
+			default:
+				f.compare["c1...w2"] = conditions.CompareAhead
+			}
+			rel := &fakeReleases{rel: r}
+			st, err := evalRelease(t, f, rel, leaf, conditions.LeafState{})
+			if err != nil || !st.Met {
+				t.Fatalf("successful apply: %+v, %v", st, err)
+			}
+			// A new api-only promotion retains the same full source pins.
+			r.Targets = []string{"api"}
+			st, err = evalRelease(t, f, rel, leaf, st)
+			if err != nil || st.Met {
+				t.Fatalf("scoped apply: %+v, %v", st, err)
+			}
+			r.Targets = nil
+			for _, status := range []string{"", "pending", "failed", "unknown", "passed", "failed", "passed"} {
+				if status == "" {
+					r.RecordedGates = nil
+				} else {
+					r.RecordedGates = append(r.RecordedGates, conditions.ReleaseRecordedGate{Name: "apply", Status: status})
+				}
+				// Other checks must not override the latest apply verdict.
+				r.RecordedGates = append(r.RecordedGates, conditions.ReleaseRecordedGate{Name: "obs-check", Status: "passed"})
+				st, err = evalRelease(t, f, rel, leaf, st)
+				if err != nil || st.Met != (status == "passed") {
+					t.Fatalf("apply %q: %+v, %v", status, st, err)
+				}
+			}
+			if f.calls["Compare"] != 1 {
+				t.Fatalf("immutable comparison repeated: %v", f.calls)
+			}
+		})
+	}
+}
+
+func TestReleaseContainsAllRecoversAfterMissingRelease(t *testing.T) {
+	t.Parallel()
+	f := newFake()
+	f.compare["c1...w2"] = conditions.CompareAhead
+	clean := release("v2", "w2", conditions.ReleaseCommitClean)
+	rel := &fakeReleases{rel: clean}
+	leaves := []*reliantv1.WaitCondition{releaseLeaf("c1", 0, "")}
+	first := conditions.Evaluate(context.Background(), releaseEnv(f, rel), core.WaitModeAll, leaves, nil)
+	rel.rel = nil
+	second := conditions.Evaluate(context.Background(), releaseEnv(f, rel), core.WaitModeAll, leaves, first.States)
+	rel.rel = clean
+	third := conditions.Evaluate(context.Background(), releaseEnv(f, rel), core.WaitModeAll, leaves, second.States)
+	if !first.Met || second.Met || !third.Met || third.Err != nil || f.calls["Compare"] != 1 {
+		t.Fatalf("met: %v -> %v -> %v; error: %v; compares: %d", first.Met, second.Met, third.Met, third.Err, f.calls["Compare"])
+	}
 }
 
 var _ conditions.ReleaseReader = (*fakeReleases)(nil)

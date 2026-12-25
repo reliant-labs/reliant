@@ -54,6 +54,7 @@ type ServiceService interface {
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)
 	DeleteAsset(ctx context.Context, actor gtm.Actor, in gtm.DeleteAssetInput) error
 	GetAccess(ctx context.Context, actor gtm.Actor) (gtm.Access, error)
+	GetAttention(ctx context.Context, actor gtm.Actor) (gtm.Attention, error)
 	GetAsset(ctx context.Context, actor gtm.Actor, in gtm.GetAssetInput) (gtm.Asset, error)
 	GetAssetDownload(ctx context.Context, actor gtm.Actor, in gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
 	GetCampaign(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignInput) (gtm.CampaignDetail, error)

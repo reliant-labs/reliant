@@ -31,7 +31,9 @@ func TestWaitReleases(t *testing.T) {
 	r := waitReleases{ControlPlane: currentReleasesFunc(func(_ context.Context, orgID, project, env string) (*controlplane.CurrentRelease, error) {
 		asked = []string{orgID, project, env}
 		return &controlplane.CurrentRelease{ReleaseID: "rel-1", Version: "v1.58.1", PromotedAt: at,
-			Head: controlplane.ReleaseCommit{Repo: "github.com/reliant-labs/control-plane", Commit: "c0ffee", State: controlplane.ReleaseCommitClean},
+			Targets:       []string{"api"},
+			RecordedGates: []controlplane.ReleaseRecordedGate{{Name: "apply", Status: "passed", Summary: "applied", FinishedAt: at}},
+			Head:          controlplane.ReleaseCommit{Repo: "github.com/reliant-labs/control-plane", Commit: "c0ffee", State: controlplane.ReleaseCommitClean},
 			Components: []controlplane.ReleaseComponent{{Name: "reliant-web",
 				ReleaseCommit: controlplane.ReleaseCommit{Repo: "github.com/reliant-labs/reliant", Commit: "abc", State: controlplane.ReleaseCommitDirty}}},
 			Forge: controlplane.ReleaseCommit{State: controlplane.ReleaseCommitUnknown},
@@ -40,11 +42,14 @@ func TestWaitReleases(t *testing.T) {
 	got, err := r.CurrentRelease(context.Background(), "org-1", "control-plane", "prod")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"org-1", "control-plane", "prod"}, asked)
-	assert.Equal(t, &conditions.Release{ID: "rel-1", Version: "v1.58.1", PromotedAt: at, Components: []conditions.ReleaseComponent{
-		{Name: conditions.ComponentHead, Repo: "github.com/reliant-labs/control-plane", Commit: "c0ffee", State: conditions.ReleaseCommitClean},
-		{Name: "reliant-web", Repo: "github.com/reliant-labs/reliant", Commit: "abc", State: conditions.ReleaseCommitDirty},
-		{Name: conditions.ComponentForge, State: conditions.ReleaseCommitUnknown},
-	}}, got)
+	assert.Equal(t, &conditions.Release{ID: "rel-1", Version: "v1.58.1", PromotedAt: at,
+		Targets:       []string{"api"},
+		RecordedGates: []conditions.ReleaseRecordedGate{{Name: "apply", Status: "passed", Summary: "applied", FinishedAt: at}},
+		Components: []conditions.ReleaseComponent{
+			{Name: conditions.ComponentHead, Repo: "github.com/reliant-labs/control-plane", Commit: "c0ffee", State: conditions.ReleaseCommitClean},
+			{Name: "reliant-web", Repo: "github.com/reliant-labs/reliant", Commit: "abc", State: conditions.ReleaseCommitDirty},
+			{Name: conditions.ComponentForge, State: conditions.ReleaseCommitUnknown},
+		}}, got)
 
 	for cpErr, want := range map[error]error{
 		controlplane.ErrCurrentReleaseUnsupported: conditions.ErrUnsupported,

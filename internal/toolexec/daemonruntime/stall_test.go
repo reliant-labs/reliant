@@ -22,7 +22,9 @@ func stalledWatcher(t *testing.T, d *daemonClient, length time.Duration) *stallw
 	var mu sync.Mutex
 	readings := []time.Time{end.Add(-length), end}
 	w := stallwatch.New(stallwatch.Config{
-		Read:     func() stallwatch.Pressure { return stallwatch.Pressure{OK: true, MemoryFull: 86, MemorySome: 88} },
+		Read: func() stallwatch.Pressure {
+			return stallwatch.Pressure{OK: true, MemoryFull: 86, MemorySome: 88, Machine: stallwatch.Memory{Total: 126 << 30, Available: 4 << 30}}
+		},
 		OnStall:  d.recordStall,
 		Interval: time.Millisecond,
 		// The first reading starts the clock, the second is one tick late

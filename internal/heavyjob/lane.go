@@ -10,9 +10,9 @@ import (
 )
 
 // laneEnv is the variable forge/pkg/hostslot reads from Options.Env to put a
-// waiter in a lane, and laneExpress the lane scoped commands ask for. It is the
-// whole protocol between the two: a forge without lanes ignores the variable,
-// so a scoped command then simply queues as it always did.
+// waiter in a lane, and laneExpress the lane scoped foreground commands ask
+// for. It is the whole protocol between the two: a forge without lanes ignores
+// the variable, so a scoped command then simply queues as it always did.
 const (
 	laneEnv     = "FORGE_SLOT_LANE"
 	laneExpress = "express"

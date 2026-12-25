@@ -50,7 +50,8 @@ func TestGetCurrentRelease_SpeaksTheVendoredContract(t *testing.T) {
 				{"name":"other","repo":"github.com/o/x","state":3}],
 			"forgeVersion":"v1.33.1-0.20261215025819-516f76b8ce92",
 			"forge":{"commit":"516f76b8ce92","state":1},
-			"recordedGates":[{"name":"obs-check","status":"passed"}]}}`))
+			"targets":["api"],
+			"recordedGates":[{"name":"apply","status":"passed","summary":"applied","finishedAt":"2026-12-16T10:00:00Z"}]}}`))
 	}))
 	defer srv.Close()
 	c := New(Deps{ControlPlane: &configv1.ControlPlaneConfig{Url: srv.URL}, Sign: signWith("s")})
@@ -62,8 +63,10 @@ func TestGetCurrentRelease_SpeaksTheVendoredContract(t *testing.T) {
 	assert.Equal(t, map[string]any{"orgId": "org-1", "project": "control-plane", "environment": "prod"}, body)
 	assert.Equal(t, &CurrentRelease{
 		EnvironmentID: "env-1", ReleaseID: "rel-1", Version: "v1.58.1", PromotionID: "pro-1",
-		PromotedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
-		Head:       ReleaseCommit{Repo: "github.com/reliant-labs/control-plane", Commit: "c0ffee", Tag: "v1.58.1", State: ReleaseCommitClean},
+		PromotedAt:    time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC),
+		Targets:       []string{"api"},
+		RecordedGates: []ReleaseRecordedGate{{Name: "apply", Status: "passed", Summary: "applied", FinishedAt: time.Date(2026, 12, 16, 10, 0, 0, 0, time.UTC)}},
+		Head:          ReleaseCommit{Repo: "github.com/reliant-labs/control-plane", Commit: "c0ffee", Tag: "v1.58.1", State: ReleaseCommitClean},
 		Components: []ReleaseComponent{
 			{Name: "reliant-web", ReleaseCommit: ReleaseCommit{Repo: "github.com/reliant-labs/reliant", Commit: "abc123", State: ReleaseCommitDirty}},
 			{Name: "other", ReleaseCommit: ReleaseCommit{Repo: "github.com/o/x", State: ReleaseCommitUnknown}},

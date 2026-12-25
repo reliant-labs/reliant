@@ -466,7 +466,7 @@ type releaseOf struct {
 
 func (r releaseOf) CurrentRelease(_ context.Context, orgID, _, _ string) (*conditions.Release, error) {
 	*r.orgs = append(*r.orgs, orgID)
-	return &conditions.Release{Version: "v1.2.0", Components: []conditions.ReleaseComponent{
+	return &conditions.Release{Version: "v1.2.0", RecordedGates: []conditions.ReleaseRecordedGate{{Name: "apply", Status: "passed"}}, Components: []conditions.ReleaseComponent{
 		{Name: conditions.ComponentHead, Repo: "github.com/o/r", Commit: "c1", State: r.state}}}, nil
 }
 

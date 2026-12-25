@@ -333,6 +333,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       setInput,
       replaceInput,
       keepDraft,
+      followDraft,
       selectedWorkflow,
       setSelectedWorkflow,
       isPendingChat,
@@ -353,6 +354,12 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       keepDraft,
       submit: useCallback(() => submitRef.current(), []),
     });
+    // Declared after useDictation: a send that waited for the last words goes
+    // out first, with what the box showed, and the refs then say it is on.
+    const boxInUse = dictating || sendWaits || sending || queueing;
+    useEffect(() => {
+      followDraft(boxInUse || sendingRef.current || queueingRef.current);
+    }, [followDraft, boxInUse]);
     /** Replaces what the box shows, words that are still being recognised included. */
     const writeBox = (text: string) => {
       if (!dictation.edit(text)) replaceInput(text);

@@ -434,6 +434,13 @@ type ChildWorkflowTracker struct {
 	// every wake it got is unseen. See wakeSinceLastTurn.
 	turnStartWakes map[string]int
 
+	// identityWakes counts the wakes that keep the run's acting identity
+	// (ThreadWakeSignal.KeepsRunIdentity), a subset of threadWakes, and
+	// turnStartIdentityWakes is that count when the thread last began a turn.
+	// See unreadWakesKeepIdentity.
+	identityWakes          map[string]int
+	turnStartIdentityWakes map[string]int
+
 	// ── Continue-as-new handoff (continue_as_new.go) ──────────────────────
 
 	// handoffCapable is true while a top-level loop that can emit
@@ -691,6 +698,12 @@ func (t *ChildWorkflowTracker) threadWakeCount(thread string) int {
 // user input for it when a person sent it (ThreadWakeSignal.FromUser).
 func (t *ChildWorkflowTracker) recordThreadWake(sig ThreadWakeSignal) {
 	t.notifyThreadWake(sig.Thread)
+	if sig.KeepsRunIdentity && !sig.FromUser {
+		if t.identityWakes == nil {
+			t.identityWakes = make(map[string]int)
+		}
+		t.identityWakes[sig.Thread]++
+	}
 	if !sig.FromUser {
 		return
 	}
@@ -716,8 +729,10 @@ func (t *ChildWorkflowTracker) userInputCount(thread string) int {
 func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 	if t.turnStartWakes == nil {
 		t.turnStartWakes = make(map[string]int)
+		t.turnStartIdentityWakes = make(map[string]int)
 	}
 	t.turnStartWakes[thread] = t.threadWakes[thread]
+	t.turnStartIdentityWakes[thread] = t.identityWakes[thread]
 }
 
 // wakeSinceLastTurn reports whether thread has been woken since it last began
@@ -725,6 +740,14 @@ func (t *ChildWorkflowTracker) recordTurnStart(thread string) {
 // read.
 func (t *ChildWorkflowTracker) wakeSinceLastTurn(thread string) bool {
 	return t.threadWakes[thread] > t.turnStartWakes[thread]
+}
+
+// unreadWakesKeepIdentity reports whether thread has wakes no turn has read
+// and every one of them keeps the run's acting identity. One wake of any other
+// kind, which may be a person's input, makes it false.
+func (t *ChildWorkflowTracker) unreadWakesKeepIdentity(thread string) bool {
+	unread := t.threadWakes[thread] - t.turnStartWakes[thread]
+	return unread > 0 && unread == t.identityWakes[thread]-t.turnStartIdentityWakes[thread]
 }
 
 // listLiveDetachedSpawns returns every background spawn currently in flight,
@@ -5227,6 +5250,9 @@ func executeToolsWithSpawnSupport(
 		// person's input, each paused call replayed with its decision
 		// (mcp_input_flow.go).
 		regularToolsFuture = executeWithInputRequired(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
+		// A wait in the batch must not hold a continue-as-new handoff
+		// (wait_release.go).
+		releaseBatchWaits(ctx, rtx, split.regularToolCalls, regularToolsFuture)
 	}
 
 	// OPTIMIZATION: If only regular tools, return directly to avoid goroutine wrapper
@@ -6575,6 +6601,8 @@ func humanizeRetryError(stepID string, err error) string {
 
 	var hint string
 	switch {
+	case isFirstTokenTimeout(lower):
+		hint = firstTokenTimeoutSummary
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):
 		hint = "DNS resolution failed — check your internet connection and DNS settings"
 	case strings.Contains(lower, "429") || strings.Contains(lower, "rate limit") || strings.Contains(lower, "too many requests"):

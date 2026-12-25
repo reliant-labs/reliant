@@ -121,7 +121,12 @@ type BackgroundProcess struct {
 	// prove the group id is still the command's before signalling it
 	// (osutil.GroupMember). Guarded by outputMu.
 	survivors []osutil.GroupMember
-	done      chan struct{}
+	// done closes once the process has ended and its journal is complete:
+	// all its output, then its status.
+	done chan struct{}
+	// recording is held while a start still journals the process: its end
+	// waits for that, since the journal keeps no output without a record.
+	recording sync.WaitGroup
 	// oomSnap captures the workspace cgroup's oom_kill counter at spawn so a
 	// SIGKILLed process can be attributed to the kernel OOM killer on exit.
 	oomSnap cgroupmem.OOMSnapshot
@@ -166,7 +171,7 @@ type BackgroundProcess struct {
 	// flushMu serializes journaling the output; flushedSeq is the last line
 	// journaled.
 	flushMu    sync.Mutex
-	flushedSeq int64
+	flushedSeq atomic.Int64
 }
 
 // GetPID returns the process ID (PID) of the running command, or 0 if not available
@@ -347,8 +352,8 @@ func (m *BackgroundManager) persistStatusChange(processID string, status string,
 	}
 }
 
-// flushOutput periodically persists new output lines to the database.
-// It runs in a goroutine for the lifetime of the process.
+// flushOutput periodically persists new output lines while the process runs.
+// What is left when it ends, handleProcessCompletion persists.
 func (m *BackgroundManager) flushOutput(process *BackgroundProcess) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
@@ -358,8 +363,6 @@ func (m *BackgroundManager) flushOutput(process *BackgroundProcess) {
 		case <-ticker.C:
 			m.flushProcessOutput(process)
 		case <-process.done:
-			// Final flush after process completes
-			m.flushProcessOutput(process)
 			return
 		}
 	}
@@ -578,6 +581,8 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		cancel()
 		return nil, fmt.Errorf("failed to start command: %w", err)
 	}
+	process.recording.Add(1)
+	defer process.recording.Done()
 	// Journaled with the pid, so a later daemon can tell this process from a
 	// later holder of its pid (background_survive.go).
 	process.identity, _ = osutil.IdentifyProcess(cmd.Process.Pid)
@@ -768,6 +773,17 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			logging.Warn("Recovered from panic in handleProcessCompletion", "id", process.ID, "panic", r)
 		}
 	}()
+	process.recording.Wait()
+
+	// Before the lock, which a handoff needs: it looks at the disk, and a disk
+	// can hang.
+	noSpace := ""
+	if _, ok := err.(*exec.ExitError); ok {
+		process.outputMu.RLock()
+		tail := bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)
+		process.outputMu.RUnlock()
+		noSpace = diskwatch.Default().ExplainNoSpace(tail)
+	}
 
 	process.outputMu.Lock()
 
@@ -811,14 +827,14 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			}
 			// A process that failed for want of disk says which volume is full
 			// and what is using it, the same way exec.run results do.
-			if note := diskwatch.Default().ExplainNoSpace(bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)); note != "" {
+			if noSpace != "" {
 				process.outputSeq++
 				process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{
 					Type:     "stderr",
-					Text:     note,
+					Text:     noSpace,
 					Sequence: process.outputSeq,
 				})
-				process.stderr.WriteString(note + "\n")
+				process.stderr.WriteString(noSpace + "\n")
 			}
 		} else {
 			// No exit status means the process never ran to completion, so
@@ -898,6 +914,10 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	}
 
 	process.outputMu.Unlock()
+
+	// The output before the status, and both before done: whoever sees the end
+	// (a handoff, a restarted daemon) finds the output whole.
+	m.flushProcessOutput(process)
 
 	// Persist from the event captured above, not by re-reading the process.
 	// Re-reading after the unlock races a concurrent kill, and would persist a
@@ -1711,19 +1731,30 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Start goroutine to wait for process completion using the caller's wait channel.
 	// CRITICAL: We do NOT call cmd.Wait() here - the caller already has a goroutine waiting.
 	// Using the passed WaitErrCh avoids calling cmd.Wait() twice which causes panics.
+	process.recording.Add(1)
+	defer process.recording.Done()
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
-	// Store process in map
+	m.register(process)
+	m.recordAdopted(process)
+	return process, nil
+}
+
+// register makes an adopted process that already runs one of the manager's.
+func (m *BackgroundManager) register(process *BackgroundProcess) {
 	m.mu.Lock()
-	m.processes[processID] = process
+	m.processes[process.ID] = process
 	m.mu.Unlock()
 
 	logging.Debug("Adopted running process to background",
-		"id", processID,
-		"workingDir", opts.WorkingDir,
-		"pid", opts.Cmd.Process.Pid,
-		"chatID", opts.ChatID)
+		"id", process.ID,
+		"workingDir", process.WorkingDir,
+		"pid", process.cmd.Process.Pid,
+		"chatID", process.ChatID)
+}
 
+// recordAdopted tells the journal and the event stream of a registered process.
+func (m *BackgroundManager) recordAdopted(process *BackgroundProcess) {
 	// Persist to database
 	m.persistCreate(process)
 
@@ -1738,18 +1769,16 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Emit process started event (as "adopted")
 	m.emitEvent(ProcessEvent{
 		Type:       "started",
-		ProcessID:  processID,
-		ChatID:     opts.ChatID,
-		SessionID:  opts.SessionID,
-		WorktreeID: opts.WorktreeID,
-		Command:    opts.Command,
-		WorkingDir: opts.WorkingDir,
+		ProcessID:  process.ID,
+		ChatID:     process.ChatID,
+		SessionID:  process.SessionID,
+		WorktreeID: process.WorktreeID,
+		Command:    process.Command,
+		WorkingDir: process.WorkingDir,
 		Status:     "running",
 		StartTime:  process.StartTime,
 		Ports:      process.Ports,
 	})
-
-	return process, nil
 }
 
 // CleanupOldProcesses removes completed/failed processes older than the specified duration

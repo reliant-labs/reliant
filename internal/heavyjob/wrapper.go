@@ -40,6 +40,18 @@ func Dispatch() {
 	os.Exit(RunWrapper(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 }
 
+// DispatchForTest is Dispatch for a test binary's TestMain. The wrapper it runs
+// lowers neither cpu.weight nor memory.high (cgroup_bounds_linux.go): the
+// command cgroup a test runs in holds the whole gate or check around it, and a
+// wrapper killed by a test's timeout would leave its limit on all of that.
+func DispatchForTest() {
+	if len(os.Args) > 1 && os.Args[1] == WrapperArg {
+		_ = os.Setenv(cpuWeightEnv, strconv.Itoa(kernelCPUWeight))
+		_ = os.Setenv(memoryHighEnv, "off")
+	}
+	Dispatch()
+}
+
 // RunWrapper is `<self> __heavy-slot --dir D [--slots N] [--share N]
 // [--child-gomaxprocs V] [--label L] -- argv...`: take a heavy slot, waiting
 // while every slot is held, run argv as a child holding it, and return the
