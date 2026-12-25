@@ -183,7 +183,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			// Never rewritten: an update leaves it (itemUpdateCols).
 			IdempotencyKey:   in.IdempotencyKey,
 			ReviewerUserID:   strPtrOrNil(reviewer),
-			ReviewerEnforced: in.ReviewerUserID != nil,
+			ReviewerEnforced: in.ReviewerEnforced || in.ReviewerUserID != nil,
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
 			return err

@@ -39,6 +39,22 @@ func TestOnlyTheReviewer_OnTheWire(t *testing.T) {
 	}
 }
 
+func TestCreateItem_ReviewerContract(t *testing.T) {
+	for _, enforced := range []bool{false, true} {
+		svc, m := mocked(t)
+		m.CreateItemFunc = func(_ context.Context, _ gtmsvc.Actor, in gtmsvc.CreateItemInput) (gtmsvc.Item, error) {
+			assert.Equal(t, enforced, in.ReviewerEnforced)
+			assert.Nil(t, in.ReviewerUserID, "default reviewer is resolved by the domain")
+			return gtmsvc.Item{}, nil
+		}
+		_, err := svc.CreateItem(gtm.AuthedContext(t), connect.NewRequest(&pb.CreateItemRequest{
+			OrgId: testOrg, Format: pb.GtmItemFormat_GTM_ITEM_FORMAT_EMAIL, Title: "mail", ReviewerEnforced: enforced,
+		}))
+		require.NoError(t, err)
+		require.Equal(t, 1, m.CallCount("CreateItem"))
+	}
+}
+
 // GetItem says how an unsent email stands to the caller, whichever
 // credential they use; anything else carries no caller.
 func TestGetItem_Caller(t *testing.T) {

@@ -63,6 +63,33 @@ func TestLegacyEmailRelease(t *testing.T) {
 	}
 }
 
+func TestCreateEmailReviewerContract(t *testing.T) {
+	for _, aware := range []bool{false, true} {
+		for _, followUp := range []bool{false, true} {
+			f, _, parent := releaseFixture(t)
+			in := emailInput("new email")
+			in.ReviewerEnforced = aware
+			creator := alice
+			if followUp {
+				creator = bobsAgent
+				in.FollowUpOfItemID = parent.ID
+				in.FollowUpAfterDays = 3
+			}
+			it := mustCreate(t, f.svc, creator, in)
+			require.Equal(t, alice.UserID, it.ReviewerUserID)
+			require.Equal(t, aware, it.ReviewerEnforced)
+			err := f.svc.CheckReviewer(ctx(), bob, it.ID)
+			if aware {
+				require.ErrorIs(t, err, ErrNotReviewer)
+				_, err = f.svc.UpdateItem(ctx(), bob, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: ptr(ItemApproved)})
+				require.ErrorIs(t, err, ErrNotReviewer)
+			} else {
+				require.NoError(t, err, "legacy create requests retain authorization")
+			}
+		}
+	}
+}
+
 func TestReviewerOptInIsSticky(t *testing.T) {
 	f, _, it := releaseFixture(t)
 	row := f.store.items[it.ID]

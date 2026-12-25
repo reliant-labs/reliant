@@ -46,7 +46,7 @@ func TestGtmReviewerRuleIsTheSameInEveryRoot(t *testing.T) {
 
 	alice := gtmsvc.Actor{Kind: gtmsvc.ActorPerson, UserID: gtmTestUser, OrgID: gtmTestOrg}
 	bob := gtmsvc.Actor{Kind: gtmsvc.ActorPerson, UserID: gtmOtherUser, OrgID: gtmTestOrg}
-	it, err := api.CreateItem(ctx, alice, gtmsvc.CreateItemInput{Format: gtmsvc.FormatEmail, Title: "mail", BodyMD: "Hello", EmailTo: []string{"a@example.com"}, EmailSubject: "News"})
+	it, err := api.CreateItem(ctx, alice, gtmsvc.CreateItemInput{ReviewerEnforced: true, Format: gtmsvc.FormatEmail, Title: "mail", BodyMD: "Hello", EmailTo: []string{"a@example.com"}, EmailSubject: "News"})
 	require.NoError(t, err)
 	approved := gtmsvc.ItemApproved
 	it, err = api.UpdateItem(ctx, alice, gtmsvc.UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Status: &approved})

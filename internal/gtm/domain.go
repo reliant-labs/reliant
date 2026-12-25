@@ -657,6 +657,10 @@ type CreateItemInput struct {
 	// email's reviewer; for any email, else the actor's person; none for
 	// anything else.
 	ReviewerUserID *string
+	// ReviewerEnforced opts into reviewer-only email approval and sending,
+	// including when the reviewer is defaulted or inherited. False without an
+	// explicit ReviewerUserID preserves legacy callers' authorization.
+	ReviewerEnforced bool
 	// IdempotencyKey, when set, names the save: a key the org already
 	// holds creates nothing and returns that item (Existing), so a workflow
 	// retried between a save and its next step finds what it saved. At
