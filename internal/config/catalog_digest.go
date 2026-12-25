@@ -1,5 +1,5 @@
 // Copyright (c) 2025 Reliant Labs
-package machinepool
+package config
 
 import (
 	"crypto/sha256"
@@ -7,8 +7,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"sort"
-
-	"github.com/reliant-labs/reliant/internal/config"
 )
 
 // CatalogDigest names a machine's synced project catalog (its
@@ -26,21 +24,21 @@ func CatalogDigest(workflowsJSON, presetsJSON *string) (string, error) {
 	}
 	var lines []string
 	if workflowsJSON != nil && *workflowsJSON != "" {
-		var wfs []config.StoredWorkflow
+		var wfs []StoredWorkflow
 		if err := json.Unmarshal([]byte(*workflowsJSON), &wfs); err != nil {
 			return "", fmt.Errorf("read synced workflows: %w", err)
 		}
 		for _, w := range wfs {
-			lines = append(lines, entry("workflow", w.Slug, w.RelativePath, w.ContentHash, w.YAMLContent))
+			lines = append(lines, digestEntry("workflow", w.Slug, w.RelativePath, w.ContentHash, w.YAMLContent))
 		}
 	}
 	if presetsJSON != nil && *presetsJSON != "" {
-		var ps []config.StoredPreset
+		var ps []StoredPreset
 		if err := json.Unmarshal([]byte(*presetsJSON), &ps); err != nil {
 			return "", fmt.Errorf("read synced presets: %w", err)
 		}
 		for _, p := range ps {
-			lines = append(lines, entry("preset", p.Name, p.RelativePath, p.ContentHash, p.YAMLContent))
+			lines = append(lines, digestEntry("preset", p.Name, p.RelativePath, p.ContentHash, p.YAMLContent))
 		}
 	}
 	sort.Strings(lines)
@@ -52,7 +50,7 @@ func CatalogDigest(workflowsJSON, presetsJSON *string) (string, error) {
 	return hex.EncodeToString(h.Sum(nil)), nil
 }
 
-func entry(kind, name, rel, contentHash, yaml string) string {
+func digestEntry(kind, name, rel, contentHash, yaml string) string {
 	if contentHash == "" {
 		sum := sha256.Sum256([]byte(yaml))
 		contentHash = "yaml:" + hex.EncodeToString(sum[:])
