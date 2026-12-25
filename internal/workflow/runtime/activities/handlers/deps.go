@@ -815,6 +815,26 @@ type ExecuteToolsDeps struct {
 	// Preemption ends a batch's waiting calls when mail arrives for the
 	// thread. Nil never preempts.
 	Preemption MailboxPreempter
+	// Releases ends a batch's waiting calls when the run needs the thread at
+	// an iteration boundary (runtime/wait_release.go). Nil never releases.
+	Releases WaitReleaseReader
+}
+
+// WaitReleaseReader reads the key of the thread's execute_tools dispatch whose
+// waits must end, "" when none was released. store.ThreadExtStore satisfies it.
+type WaitReleaseReader interface {
+	GetThreadWaitReleaseKey(ctx context.Context, chatID, threadID string) (string, error)
+}
+
+// WaitReleaseWriter records that key. store.ThreadExtStore satisfies it.
+type WaitReleaseWriter interface {
+	SetThreadWaitReleaseKey(ctx context.Context, chatID, threadID, key string) error
+}
+
+// ReleaseThreadWaitsDeps is what a ReleaseThreadWaitsActivity is built from.
+type ReleaseThreadWaitsDeps struct {
+	// Waits records the release. Nil (no database) records nothing.
+	Waits WaitReleaseWriter
 }
 
 // MailboxQueue is the drain's read and claim of a thread's queued mail.

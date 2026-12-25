@@ -306,7 +306,16 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	if deps.Repo != nil {
 		chatBranches = handlers.NewChatBranchStore(repoRows, store.NewChatProjectExtStore(deps.Repo))
 	}
-	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithChatBranches(chatBranches))
+	// Waits a continue-as-new handoff needs ended (runtime/wait_release.go):
+	// the workflow records them, execute_tools reads them.
+	var waitReleaseReader handlers.WaitReleaseReader
+	var waitReleaseWriter handlers.WaitReleaseWriter
+	if deps.Repo != nil {
+		releases := store.NewThreadExtStore(deps.Repo)
+		waitReleaseReader, waitReleaseWriter = releases, releases
+	}
+	v2.RegisterLifecycleActivity(registry, handlers.NewReleaseThreadWaitsActivity(handlers.ReleaseThreadWaitsDeps{Waits: waitReleaseWriter}))
+	v2.RegisterActivity(registry, handlers.NewExecuteToolsActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt, Releases: waitReleaseReader}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithChatBranches(chatBranches))
 	v2.RegisterActivity(registry, handlers.NewInvokeToolActivityWithDeps(handlers.ExecuteToolsDeps{Store: repoRows, Triggers: attendanceTriggers, Rows: workspaceRows, ToolExecutor: deps.ToolExecutor, ToolCalls: toolCalls, Preemption: mailboxStore.preempt}).WithUpdates(userRefetcher(updates)).WithRunFunding(runFunding).WithToolUsage(deps.ToolUsage).WithWorktreeReviver(reviver).WithConfigProvider(deps.ConfigProvider).WithDaemonRouter(deps.DaemonRouter).WithChatProjects(chatProjects).WithFeatureGate(deps.FeatureGate).WithChatBranches(chatBranches))
 	// A nil Repo leaves actions without chat attachments rather than handing
 	// them a store that would dereference it.

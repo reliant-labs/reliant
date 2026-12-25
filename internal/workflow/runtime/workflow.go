@@ -5227,6 +5227,9 @@ func executeToolsWithSpawnSupport(
 		// person's input, each paused call replayed with its decision
 		// (mcp_input_flow.go).
 		regularToolsFuture = executeWithInputRequired(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
+		// A wait in the batch must not hold a continue-as-new handoff
+		// (wait_release.go).
+		releaseBatchWaits(ctx, rtx, split.regularToolCalls, regularToolsFuture)
 	}
 
 	// OPTIMIZATION: If only regular tools, return directly to avoid goroutine wrapper
