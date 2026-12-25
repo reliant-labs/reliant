@@ -1,0 +1,43 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/e14544c168a6.20261225T210153Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/voice-mic.spec.ts:133:1 › with the microphone module late it starts without it and goes on without it, repeating and reordering nothing  (playwright.log)
+  1) [chromium] › e2e/voice-mic.spec.ts:133:1 › with the microphone module late it starts without it and goes on without it, repeating and reordering nothing 
+
+    Error: samples sent again or out of order
+
+    expect(received).toEqual(expected) // deep equality
+
+    - Expected  - 1
+    + Received  + 3
+
+    - Array []
+    + Array [
+    +   -15616,
+    + ]
+
+      139 |   await expect.poll(() => sentFrames(page)).toBeGreaterThan(whenLetIn + 20);
+      140 |   await keepBusy(page);
+    > 141 |   expect((await jumps(page, 0)).filter((missing) => missing < 0), 'samples sent again or out of order').toEqual([]);
+          |                                                                                                         ^
+      142 | });
+      143 |
+      144 | test('words go in at the cursor while the person types, and undo takes them out again', async ({ page }) => {
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/voice-mic.spec.ts:141:105
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/voice-mic-with-the-microph-03646-ting-and-reordering-nothing-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/voice-mic-with-the-microph-03646-ting-and-reordering-nothing-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/voice-mic-with-the-microph-03646-ting-and-reordering-nothing-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/voice-mic-with-the-microph-03646-ting-and-reordering-nothing-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/voice-mic-with-the-microph-03646-ting-and-reordering-nothing-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+

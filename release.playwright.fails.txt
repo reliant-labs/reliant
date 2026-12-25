@@ -1,0 +1,2 @@
+[chromium] › e2e/voice-mic.spec.ts:133:1 › with the microphone module late it starts without it and goes on without it, repeating and reordering nothing
+::error file=e2e/voice-mic.spec.ts,title=[chromium] › e2e/voice-mic.spec.ts:133:1 › with the microphone module late it starts without it and goes on without it, repeating and reordering nothing,line=141,col=105
