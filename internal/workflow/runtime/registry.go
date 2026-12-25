@@ -1082,7 +1082,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 		}
 		execErr = cause // Let the existing shutdown and heartbeat-RPC retry handling run.
 	} else {
-		result, execErr = w.activity(ctx, input)
+		result, execErr = w.activity(ctx, withLiveTranscript(input))
 		execErr = markTextOnlyUserError(execErr)
 	}
 

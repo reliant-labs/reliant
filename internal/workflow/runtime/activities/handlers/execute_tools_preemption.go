@@ -9,7 +9,9 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // PREEMPTION (ToolDefinition.Preemptable)
@@ -34,6 +36,11 @@ import (
 // The rest is the tool's half of the contract: a preemptable tool answers its
 // context ending with a real result. The executor delivers the preemption by
 // placement (toolexec.cancelOnPreemption / relayPreemptionToDaemon).
+//
+// The second reason to end the waits is a continue-as-new handoff held by this
+// batch (runtime/wait_release.go). The workflow records the batch's key on the
+// thread, the same poll reads it, and the calls end the same way; only what
+// they say differs.
 
 // preemptionPollInterval is how often a preemptable call checks for mail.
 const preemptionPollInterval = time.Second
@@ -50,6 +57,14 @@ type batchPreemption struct {
 	interval time.Duration
 	preempt  chan struct{}
 	once     sync.Once
+	// releases, chatID and releaseKey watch for the workflow releasing this
+	// batch's waits (releasable); releases nil: never.
+	releases   WaitReleaseReader
+	chatID     string
+	releaseKey string
+	// released says what preempted the batch: a release rather than mail. Set
+	// before preempt closes, and read only after.
+	released bool
 }
 
 // newBatchPreemption watches thread's mailbox every interval, or every
@@ -64,11 +79,48 @@ func newBatchPreemption(store MailboxPreempter, thread string, interval time.Dur
 	return &batchPreemption{store: store, thread: thread, interval: interval, preempt: make(chan struct{})}
 }
 
-func (b *batchPreemption) fire() {
-	b.once.Do(func() { close(b.preempt) })
+// releasable makes b also end its calls once the thread's release key is key.
+// b is nil when there is no mailbox or thread, and then nothing ends early.
+func (b *batchPreemption) releasable(releases WaitReleaseReader, chatID, key string) *batchPreemption {
+	if b != nil {
+		b.releases, b.chatID, b.releaseKey = releases, chatID, key
+	}
+	return b
 }
 
-// fired reports whether mail has preempted the batch.
+// firstWaitCall is the id of the batch's first waiting call, "" for none: part
+// of the batch's release key (types.WaitReleaseKey).
+func firstWaitCall(calls []message.ToolCall) string {
+	for _, call := range calls {
+		if types.IsWaitTool(call.Name) {
+			return call.ID
+		}
+	}
+	return ""
+}
+
+func (b *batchPreemption) fire(released bool) {
+	b.once.Do(func() {
+		b.released = released
+		close(b.preempt)
+	})
+}
+
+// releaseRequested reports whether the workflow has released this batch.
+func (b *batchPreemption) releaseRequested(ctx context.Context) bool {
+	if b.releases == nil {
+		return false
+	}
+	key, err := b.releases.GetThreadWaitReleaseKey(ctx, b.chatID, b.thread)
+	if err != nil {
+		logging.DebugContext(ctx, "[ExecuteTools] Wait release check failed; will retry",
+			"thread", b.thread, "error", err)
+		return false
+	}
+	return key == b.releaseKey
+}
+
+// fired reports whether the batch has been preempted.
 func (b *batchPreemption) fired() bool {
 	select {
 	case <-b.preempt:
@@ -78,8 +130,9 @@ func (b *batchPreemption) fired() bool {
 	}
 }
 
-// arm starts watching for mail on behalf of one preemptable call, and returns
-// the context to execute it under and a release to call when it returns.
+// arm starts watching for mail, or a release of the batch, on behalf of one
+// preemptable call, and returns the context to execute it under and a func to
+// call when it returns.
 // release reports whether the batch was preempted while the call ran; once it
 // returns, the watcher has stopped, so the answer cannot change under the
 // caller.
@@ -112,12 +165,16 @@ func (b *batchPreemption) arm(ctx context.Context) (context.Context, func() bool
 				// may run for many minutes yet.
 				logging.DebugContext(ctx, "[ExecuteTools] Preemption check failed; will retry",
 					"thread", b.thread, "error", err)
-				continue
-			}
-			if marked > 0 {
+			} else if marked > 0 {
 				logging.InfoContext(ctx, "[ExecuteTools] A message arrived for the thread; preempting its waiting calls",
 					"thread", b.thread, "messages", marked)
-				b.fire()
+				b.fire(false)
+				return
+			}
+			if b.releaseRequested(ctx) {
+				logging.InfoContext(ctx, "[ExecuteTools] A continue-as-new handoff waits on this batch; ending its waiting calls",
+					"thread", b.thread)
+				b.fire(true)
 				return
 			}
 		}
@@ -156,16 +213,36 @@ const preemptedNote = "\n\n[A message arrived for you while this call was runnin
 const preemptedResultContent = "Stopped early: a message arrived for you while this call was running, and it follows this result. " +
 	"Nothing was stopped or changed — whatever this call was waiting on is untouched. Repeat the call if you still need to wait."
 
-// preemptedOutcome is what a preempted call reports. A clean answer from the
-// tool is kept, with the note saying why it came early. Anything else — a
-// cancellation, an abandoned wait, a transport error — is the preemption's
-// doing, not the tool's, and is replaced with a SUCCESSFUL result: the call
-// did exactly what it promised, and an error would tell the agent its wait
-// failed when it was only interrupted by news.
+// releasedNote and releasedResultContent are preemptedNote and
+// preemptedResultContent for a call ended for a handoff: no message arrived.
+const releasedNote = "\n\n[The run was saving its place so it can continue, so this call returned early. Nothing was stopped. Repeat the call if you still need to wait.]"
+
+const releasedResultContent = "Stopped early: the run was saving its place so it can continue. " +
+	"Nothing was stopped or changed — whatever this call was waiting on is untouched. Repeat the call if you still need to wait."
+
+// outcome is what a call of the preempted batch reports.
+func (b *batchPreemption) outcome(res *toolexec.ToolResult, execErr error) *toolexec.ToolResult {
+	if b.released {
+		return stoppedEarlyOutcome(res, execErr, releasedNote, releasedResultContent)
+	}
+	return preemptedOutcome(res, execErr)
+}
+
+// preemptedOutcome is what a call preempted by mail reports.
 func preemptedOutcome(res *toolexec.ToolResult, execErr error) *toolexec.ToolResult {
+	return stoppedEarlyOutcome(res, execErr, preemptedNote, preemptedResultContent)
+}
+
+// stoppedEarlyOutcome is what a call ended early reports. A clean answer from
+// the tool is kept, with note saying why it came early. Anything else — a
+// cancellation, an abandoned wait, a transport error — is the early end's
+// doing, not the tool's, and is replaced with a SUCCESSFUL result saying lost:
+// the call did exactly what it promised, and an error would tell the agent its
+// wait failed when it was only cut short.
+func stoppedEarlyOutcome(res *toolexec.ToolResult, execErr error, note, lost string) *toolexec.ToolResult {
 	if execErr == nil && res != nil && res.Success && !res.IsError {
 		answered := *res
-		answered.Content += preemptedNote
+		answered.Content += note
 		answered.Metadata = withPreemptedMetadata(res.Metadata)
 		return &answered
 	}
@@ -173,7 +250,7 @@ func preemptedOutcome(res *toolexec.ToolResult, execErr error) *toolexec.ToolRes
 	now := time.Now()
 	stood := &toolexec.ToolResult{
 		Success:   true,
-		Content:   preemptedResultContent,
+		Content:   lost,
 		Metadata:  withPreemptedMetadata(""),
 		StartTime: now,
 		EndTime:   now,

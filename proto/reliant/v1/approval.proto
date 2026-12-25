@@ -40,6 +40,7 @@ enum ApprovalStatus {
 // ApprovalService handles workflow approval operations.
 service ApprovalService {
   // ListApprovalsByChat lists all pending approvals for a chat
+  // forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: secret_use.credentials is the command's credential mode ("none" or "inherit"), and SecretUse names secrets, never their values: no secret and no per-call value
   rpc ListApprovalsByChat(ListApprovalsByChatRequest) returns (ListApprovalsByChatResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }

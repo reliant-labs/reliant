@@ -34,6 +34,7 @@
       "ProjectGroupService",
       "ProjectService",
       "ProviderAccountService",
+      "PushService",
       "QuestionService",
       "RepoService",
       "RunService",

@@ -35,8 +35,9 @@ type WaitForMachineResponseMetadata struct {
 	// StoppedEarly: cut short — preempted by a message, or interrupted.
 	StoppedEarly bool `json:"stopped_early,omitempty"`
 	// Degraded: connected, but the machine's daemon reports it cannot do
-	// work (its process table is full). State stays "connected", so a
-	// reader that predates this field sees what it saw before.
+	// work (its process table is full) or only slowly (short of memory).
+	// State stays "connected", so a reader that predates this field sees
+	// what it saw before.
 	Degraded bool `json:"degraded,omitempty"`
 	// HealthReason is the daemon's reason while Degraded.
 	HealthReason string `json:"health_reason,omitempty"`
@@ -93,10 +94,10 @@ If it reports that the machine was removed, or that it failed to start and staye
 RETURNS EARLY WHEN A MESSAGE ARRIVES:
 If a message arrives for you while you wait — from the user, your parent, or a sub-agent — the wait ends early so you can read it. Nothing is lost; call wait_for_machine again if you still need the machine.
 
-If it reports that the machine is connected but degraded (it cannot start processes), retrying will fail the same way and waiting will not help: free the machine (shell_list, shell_kill) or tell the user.
+If it reports that the machine is connected but cannot start processes, retrying will fail the same way and waiting will not help: free the machine (shell_list, shell_kill) or tell the user. If it reports that commands on it run slowly, stop what you no longer need and retry.
 
 RETURNS:
-- connected: true once the machine is attached — retry the call that failed, unless it also says degraded
+- connected: true once the machine is attached — retry the call that failed, unless it says the machine cannot start processes
 - otherwise its last known state (disconnected, starting, suspended, failed, removed) with what to do about it`
 )
 
@@ -205,6 +206,14 @@ func (t *waitForMachineTool) Execute(rc *rctx.ToolContext, params WaitForMachine
 // recovers from by itself.
 func (t *waitForMachineTool) terminalResponse(status MachineStatus, waited time.Duration, failedSince time.Time) (ToolResponse, bool) {
 	switch {
+	case status.Connected && status.Degraded && !status.NoNewProcesses:
+		// Short of memory: commands still run, slowly.
+		return waitResponse(withReason(
+			"The machine is connected, but commands on it run many times slower than usual, so expect a retried command to take long. "+
+				"If your own background processes may be the cause, stop the ones you no longer need (shell_list, shell_kill). "+
+				"Then retry the call that failed, and start no builds or test runs in parallel.",
+			status.HealthReason),
+			WaitForMachineResponseMetadata{Connected: true, State: "connected", WaitedMs: waited.Milliseconds(), Degraded: true, HealthReason: status.HealthReason}), true
 	case status.Connected && status.Degraded:
 		// Connected is not the same as able to work: on 2026-10-30 a machine
 		// whose process table was full stayed attached, and agents looped

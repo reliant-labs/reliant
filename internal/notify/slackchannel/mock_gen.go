@@ -183,6 +183,55 @@ func (m *MockRunner) RunAuthenticatedCalls() []MockRunnerRunAuthenticatedCall {
 // Compile-time check.
 var _ Runner = (*MockRunner)(nil)
 
+// forge:section MockConnections
+// forge:hash=0d137a8ea46070e65976047b734088985f61a0fb9fd557e1b3df5ed382080e5d
+
+// MockConnections is a test mock for the Connections interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockConnections.<Method>Func not set" error.
+type MockConnections struct {
+	contractkit.Recorder
+	ListFunc func(context.Context, string, string) ([]*core.Connection, error)
+}
+
+// List records the call and delegates to ListFunc when set.
+func (m *MockConnections) List(ctx context.Context, userID string, integrationID string) ([]*core.Connection, error) {
+	m.Recorder.Record("List", ctx, userID, integrationID)
+	if m.ListFunc != nil {
+		return m.ListFunc(ctx, userID, integrationID)
+	}
+	return nil, contractkit.MockNotSet("MockConnections", "List")
+}
+
+// MockConnectionsListCall is one recorded call of MockConnections.List, one
+// field per parameter.
+type MockConnectionsListCall struct {
+	Ctx           context.Context
+	UserID        string
+	IntegrationID string
+}
+
+// ListCalls returns every recorded List call, oldest first, with
+// its arguments typed. It reads the same log as Calls("List").
+func (m *MockConnections) ListCalls() []MockConnectionsListCall {
+	var out []MockConnectionsListCall
+	for _, c := range m.Recorder.Calls("List") {
+		var r MockConnectionsListCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.IntegrationID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Connections = (*MockConnections)(nil)
+
 // forge:section MockActions
 // forge:hash=dac9b41b4e7925dc91933f17e0963e811dbd27b301568d68ede8991502ebd7dd
 

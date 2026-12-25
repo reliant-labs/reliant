@@ -17,6 +17,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
@@ -33,6 +34,12 @@ import (
 
 const email = "ada@example.test"
 
+func TestDefaultHarnessConstructsChannel(t *testing.T) {
+	c := slackchannel.NewTestNotifySlackchannel(t)
+	require.NotNil(t, c)
+	assert.Equal(t, notify.ChannelSlack, c.Name())
+}
+
 type request struct {
 	path  string
 	query url.Values
@@ -42,17 +49,19 @@ type request struct {
 // slack is a fake Slack that answers every call with answer, and the channel
 // that talks to it.
 type slack struct {
-	srv     *httptest.Server
-	answer  http.HandlerFunc
-	got     []request
-	credErr error
+	srv           *httptest.Server
+	answer        http.HandlerFunc
+	got           []request
+	credErr       error
+	connection    *core.Connection
+	connectionErr error
 	// asked is who each credential was asked for: user, org, connection.
 	asked [][3]string
 }
 
 func newSlack(t *testing.T) *slack {
 	t.Helper()
-	f := &slack{answer: says(`{"ok":true,"channel":"D1","ts":"1.2"}`)}
+	f := &slack{answer: says(`{"ok":true,"channel":"D1","ts":"1.2"}`), connection: personal("U0ADA")}
 	f.srv = netguardtest.NewTLSServer(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		req := request{path: r.URL.Path, query: r.URL.Query()}
 		if raw, _ := io.ReadAll(r.Body); len(raw) > 0 {
@@ -113,14 +122,19 @@ func (s source) Credential(_ context.Context, req httpaction.CredentialRequest) 
 	return credential{}, nil
 }
 
+func (f *slack) List(_ context.Context, _, _ string) ([]*core.Connection, error) {
+	return []*core.Connection{f.connection}, f.connectionErr
+}
+
 func (f *slack) channel(t *testing.T) slackchannel.Service {
 	t.Helper()
 	pool := x509.NewCertPool()
 	pool.AddCert(f.srv.Certificate())
 	c, err := slackchannel.New(slackchannel.Deps{
-		Runner:  httpaction.NewRunner(netguardtest.Guard()).WithRootCAs(pool),
-		Members: func(userID, orgID string) httpaction.CredentialSource { return source{f, userID, orgID} },
-		Actions: f,
+		Connections: f,
+		Runner:      httpaction.NewRunner(netguardtest.Guard()).WithRootCAs(pool),
+		Members:     func(userID, orgID string) httpaction.CredentialSource { return source{f, userID, orgID} },
+		Actions:     f,
 	})
 	require.NoError(t, err)
 	return c
@@ -149,6 +163,41 @@ func TestSend_OneDirectMessage(t *testing.T) {
 			"<https://app.example.test/o/org-1/inbox|and 3 more>",
 	}, f.got[0].body)
 	assert.Equal(t, [][3]string{{"ada", "org-1", "conn-1"}}, f.asked, "the person's own right to the connection, in the message's org")
+}
+
+func TestSend_ReconnectRequiresRecipientConfirmation(t *testing.T) {
+	f := newSlack(t)
+	c := f.channel(t)
+	// The saved connection survives reauthorization in the same workspace,
+	// but its current member is no longer the confirmed notification target.
+	f.connection = personal("U0BOB")
+	problem(t, c.Send(t.Context(), ada, notify.Message{Title: "Private chat title"}), notify.ProblemNoAddress)
+	assert.Empty(t, f.got)
+	assert.Empty(t, f.asked, "do not even resolve delivery credentials")
+
+	// Saving settings confirms the current Address; dispatch may then resume.
+	address, err := c.Address(t.Context(), "ada", email, f.connection)
+	require.NoError(t, err)
+	confirmed := ada
+	confirmed.Address = address
+	require.NoError(t, c.Send(t.Context(), confirmed, notify.Message{Title: "x"}))
+	require.Len(t, f.got, 1)
+	assert.Equal(t, "U0BOB", f.got[0].body["channel"])
+}
+
+func TestSend_IdentityReadFailureDoesNotSend(t *testing.T) {
+	f := newSlack(t)
+	f.connectionErr = errors.New("identity unavailable")
+	problem(t, f.channel(t).Send(t.Context(), ada, notify.Message{Title: "x"}), notify.ProblemUnavailable)
+	assert.Empty(t, f.got)
+}
+
+func TestSend_OrgSenderIsNotTheRecipient(t *testing.T) {
+	f := newSlack(t)
+	f.connection = orgs("U0BOB")
+	require.NoError(t, f.channel(t).Send(t.Context(), ada, notify.Message{Title: "x"}))
+	require.Len(t, f.got, 1)
+	assert.Equal(t, "U0ADA", f.got[0].body["channel"])
 }
 
 func TestSend_ATestHasNoItems(t *testing.T) {
@@ -233,10 +282,19 @@ func TestSend_Uncertain(t *testing.T) {
 	}
 	t.Run("a timeout", func(t *testing.T) {
 		f := newSlack(t)
-		f.answer = func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
-		ctx, cancel := context.WithTimeout(t.Context(), 200*time.Millisecond)
+		entered := make(chan struct{}, 1)
+		f.answer = func(_ http.ResponseWriter, r *http.Request) {
+			entered <- struct{}{}
+			<-r.Context().Done()
+		}
+		ctx, cancel := context.WithCancel(t.Context())
 		defer cancel()
-		err := f.channel(t).Send(ctx, ada, notify.Message{Title: "x"})
+		c := f.channel(t)
+		done := make(chan error, 1)
+		go func() { done <- c.Send(ctx, ada, notify.Message{Title: "x"}) }()
+		testkit.Receive(t, "Slack receiving the message", entered)
+		cancel()
+		err := testkit.Receive(t, "the canceled send", done)
 		require.Error(t, err)
 		_, notSent := notify.AsNotSent(err)
 		assert.False(t, notSent, "%v", err)
@@ -335,20 +393,35 @@ func TestAddress(t *testing.T) {
 // A lookup's address holds the person's email, and a channel's errors are
 // logged.
 func TestAddress_ErrorsDoNotNameTheEmail(t *testing.T) {
-	timeout := func(_ http.ResponseWriter, r *http.Request) { <-r.Context().Done() }
 	for name, answer := range map[string]http.HandlerFunc{
-		"timeout": timeout, "500": status(500), "refused": says(`{"ok":false,"error":"users_not_found"}`), "unreachable": nil,
+		"timeout": nil, "500": status(500), "refused": says(`{"ok":false,"error":"users_not_found"}`), "unreachable": nil,
 	} {
 		t.Run(name, func(t *testing.T) {
 			f := newSlack(t)
 			f.answer = answer
 			c := f.channel(t)
-			if answer == nil {
+			if name == "unreachable" {
 				f.srv.Close()
 			}
-			ctx, cancel := context.WithTimeout(t.Context(), 500*time.Millisecond)
+			ctx, cancel := context.WithCancel(t.Context())
 			defer cancel()
-			_, err := c.Address(ctx, "ada", email, orgs("U0BOB"))
+			entered := make(chan struct{}, 1)
+			if name == "timeout" {
+				f.answer = func(_ http.ResponseWriter, r *http.Request) {
+					entered <- struct{}{}
+					<-r.Context().Done()
+				}
+			}
+			done := make(chan error, 1)
+			go func() {
+				_, err := c.Address(ctx, "ada", email, orgs("U0BOB"))
+				done <- err
+			}()
+			if name == "timeout" {
+				testkit.Receive(t, "Slack receiving the lookup", entered)
+				cancel()
+			}
+			err := testkit.Receive(t, "the lookup result", done)
 			require.Error(t, err)
 			for e := err; e != nil; e = errors.Unwrap(e) {
 				assert.NotContains(t, e.Error(), "ada@")

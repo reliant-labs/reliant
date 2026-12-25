@@ -53,6 +53,7 @@ const (
 // ApprovalServiceClient is a client for the reliant.v1.ApprovalService service.
 type ApprovalServiceClient interface {
 	// ListApprovalsByChat lists all pending approvals for a chat
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: secret_use.credentials is the command's credential mode ("none" or "inherit"), and SecretUse names secrets, never their values: no secret and no per-call value
 	ListApprovalsByChat(context.Context, *connect.Request[v1.ListApprovalsByChatRequest]) (*connect.Response[v1.ListApprovalsByChatResponse], error)
 	// Approve approves a pending approval request (signals workflow to continue).
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)
@@ -150,6 +151,7 @@ func (c *approvalServiceClient) BatchDeny(ctx context.Context, req *connect.Requ
 // ApprovalServiceHandler is an implementation of the reliant.v1.ApprovalService service.
 type ApprovalServiceHandler interface {
 	// ListApprovalsByChat lists all pending approvals for a chat
+	// forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: secret_use.credentials is the command's credential mode ("none" or "inherit"), and SecretUse names secrets, never their values: no secret and no per-call value
 	ListApprovalsByChat(context.Context, *connect.Request[v1.ListApprovalsByChatRequest]) (*connect.Response[v1.ListApprovalsByChatResponse], error)
 	// Approve approves a pending approval request (signals workflow to continue).
 	Approve(context.Context, *connect.Request[v1.ApproveRequest]) (*connect.Response[v1.ApproveResponse], error)

@@ -66,6 +66,10 @@ type rpcCall func(ctx context.Context, s *gtm.Service, org, id string) error
 // TestGtmViewerMatrixCoversEveryRPC holds it to the proto.
 func everyRPC() map[string]rpcCall {
 	return map[string]rpcCall{
+		"GetGtmAttention": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetGtmAttention(ctx, connect.NewRequest(&pb.GetGtmAttentionRequest{OrgId: org}))
+			return err
+		},
 		"ListStrategies": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListStrategies(ctx, connect.NewRequest(&pb.ListStrategiesRequest{OrgId: org}))
 			return err

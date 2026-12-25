@@ -4,6 +4,7 @@ package messageproto
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -79,6 +80,59 @@ func TestViewerMessageUpdate(t *testing.T) {
 	}
 	if got := string(ViewerMessageUpdate([]byte(`{"title":"x"}`))); got != `{"title":"x"}` {
 		t.Fatalf("a payload without blocks is untouched: %q", got)
+	}
+}
+
+// A message update follows the transcript's display style, bare or wrapped in
+// "message", in either field spelling and however JSON writes the value: a
+// HIDDEN message, or one whose style cannot be read, is sent as its place in
+// the order alone; any other is sent whole.
+func TestViewerMessageUpdateFollowsDisplayStyle(t *testing.T) {
+	const fields = `"update_type":"message","id":"m","role":1,"thread":"t","seq":12,"ordinal":3,"created_at":"x",` +
+		`"content_blocks":[{"id":"b","type":1,"content":"BODY"}],"attachments":[{"filename":"BODY.png"}],` +
+		`"sender":{"thread_id":"s","kind":7,"subject":"BODY"},"token_count":5`
+	shapes := map[string]string{
+		"bare":               `{` + fields + `%s}`,
+		"wrapped":            `{"message":{` + fields + `%s}}`,
+		"beside the message": `{"message":{` + fields + `}%s}`,
+	}
+	left := []string{
+		`4`, ` 4`, `4.0`, `4e0`, `0.4e1`, `"4"`, `"DISPLAY_STYLE_HIDDEN"`,
+		`"display_style_hidden"`, `"HIDDEN"`, `"\u0044ISPLAY_STYLE_HIDDEN"`,
+		`99`, `-1`, `1.5`, `"SOMETHING_NEW"`, `""`, `true`, `[4]`, `{"value":4}`,
+	}
+	shown := []string{`0`, `1`, `2.0`, `3e0`, `5`, `"1"`, `"DISPLAY_STYLE_INFO"`, `"DISPLAY_STYLE_TRANSCRIPT"`, `null`}
+	for shape, format := range shapes {
+		if got := string(ViewerMessageUpdate([]byte(fmt.Sprintf(format, "")))); got != fmt.Sprintf(format, "") {
+			t.Errorf("%s, no style: %s, want it whole", shape, got)
+		}
+		for _, key := range []string{`"display_style"`, `"displayStyle"`, `"display\u005fstyle"`} {
+			for _, v := range shown {
+				raw := fmt.Sprintf(format, `,`+key+`:`+v)
+				if got := string(ViewerMessageUpdate([]byte(raw))); got != raw {
+					t.Errorf("%s, %s %s: %s, want it whole", shape, key, v, got)
+				}
+			}
+			for _, v := range left {
+				got := ViewerMessageUpdate([]byte(fmt.Sprintf(format, `,`+key+`:`+v)))
+				want := `{"created_at":"x","display_style":4,"id":"m","ordinal":3,"role":1,"seq":12,"thread":"t","update_type":"message"}`
+				if shape != "bare" {
+					want = `{"message":` + want + `}`
+				}
+				if string(got) != want {
+					t.Errorf("%s, %s %s: %s, want %s", shape, key, v, got, want)
+				}
+			}
+		}
+	}
+
+	// The style decides alone: it needs no block list in the payload.
+	if got := string(ViewerMessageUpdate([]byte(`{"id":"m","text":"BODY","display_style":4}`))); got != `{"display_style":4,"id":"m","update_type":"message"}` {
+		t.Errorf("no block list: %s", got)
+	}
+	// A place in the order is a string or a number, nothing that holds more.
+	if got := string(ViewerMessageUpdate([]byte(`{"id":["BODY"],"thread":{"x":"BODY"},"display_style":4}`))); strings.Contains(got, "BODY") {
+		t.Errorf("a field that is not a scalar: %s", got)
 	}
 }
 

@@ -361,6 +361,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.GtmServiceGetEventProcedure:                   fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetFirstPartySourcesProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetGtmAccessProcedure:               fat.ScopeReliantAPI,
+	reliantv1connect.GtmServiceGetGtmAttentionProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetGtmBlogProcedure:                 fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetGtmOrgEnablementProcedure:        fat.ScopeReliantAPI,
 	reliantv1connect.GtmServiceGetGtmSettingsProcedure:             fat.ScopeReliantAPI,
@@ -486,6 +487,14 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.NotificationServiceGetNotificationSettingsProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.NotificationServiceUpdateNotificationSettingsProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.NotificationServiceSendTestNotificationProcedure:       fat.ScopeReliantAPI,
+
+	// reliant.v1.PushService: where the caller's own notifications are sent. A
+	// person's only (auth.RequirePerson in the handler), whatever the token's
+	// scopes.
+	reliantv1connect.PushServiceListPushDevicesProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.PushServiceRegisterPushDeviceProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.PushServiceRemovePushDeviceProcedure:   fat.ScopeReliantAPI,
+	reliantv1connect.PushServiceSendTestPushProcedure:       fat.ScopeReliantAPI,
 
 	// reliant.v1.MemoryService: the caller's own memory, as the Memory page
 	// reads it. Approving and review decisions are a person's

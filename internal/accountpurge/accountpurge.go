@@ -86,7 +86,7 @@ type Credentials interface {
 // Deps are what a Purger runs on.
 type Deps struct {
 	// DB is the forge ORM handle the purge's transaction opens on.
-	DB orm.Context
+	DB DB
 	// Automation, Accounts and Connections own the person's credential rows: automation tokens,
 	// provider accounts and their grants, and connections with their OAuth flows and events.
 	// Every table that holds a credential belongs to exactly one of them; a new one is added here
@@ -436,6 +436,8 @@ var purgeSteps = []step{
 	// their runs sent to someone else: the text is theirs either way.
 	{"inbox_notices", `DELETE FROM inbox_notices WHERE user_id = $1 OR sender_user_id = $1`},
 	{"inbox_notice_nudges", `DELETE FROM inbox_notice_nudges WHERE user_id = $1`},
+	// The browsers and phones the person gets push notifications on.
+	{"push_subscriptions", `DELETE FROM push_subscriptions WHERE user_id = $1`},
 	// What the person was told outside the app. Their settings go first: the
 	// sender writes no message or item without them.
 	{"notification_channels", `DELETE FROM notification_channels WHERE user_id = $1`},
