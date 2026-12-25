@@ -10193,6 +10193,9 @@ type ListItemsResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Items         []*GtmItem             `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
 	NextPageToken string                 `protobuf:"bytes,2,opt,name=next_page_token,json=nextPageToken,proto3" json:"next_page_token,omitempty"`
+	// The request's for_me, applied. False for a request that set it: a server
+	// older than the filter answered, and the items are everyone's.
+	ForMe         bool `protobuf:"varint,3,opt,name=for_me,json=forMe,proto3" json:"for_me,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10239,6 +10242,13 @@ func (x *ListItemsResponse) GetNextPageToken() string {
 		return x.NextPageToken
 	}
 	return ""
+}
+
+func (x *ListItemsResponse) GetForMe() bool {
+	if x != nil {
+		return x.ForMe
+	}
+	return false
 }
 
 type GetItemRequest struct {
@@ -15278,10 +15288,11 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\r_follow_up_ofB\x11\n" +
 	"\x0f_needs_responseB\r\n" +
 	"\v_contact_idB\v\n" +
-	"\t_event_id\"f\n" +
+	"\t_event_id\"}\n" +
 	"\x11ListItemsResponse\x12)\n" +
 	"\x05items\x18\x01 \x03(\v2\x13.reliant.v1.GtmItemR\x05items\x12&\n" +
-	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\"G\n" +
+	"\x0fnext_page_token\x18\x02 \x01(\tR\rnextPageToken\x12\x15\n" +
+	"\x06for_me\x18\x03 \x01(\bR\x05forMe\"G\n" +
 	"\x0eGetItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\"m\n" +

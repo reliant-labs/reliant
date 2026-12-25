@@ -612,7 +612,8 @@ function SubjectLink({ item }: { item: InboxItemData }) {
     );
   }
   if (item.triggerId) return <AutomationSubjectLink triggerId={item.triggerId} name={name} />;
-  return <span className={subjectClass}>{name}</span>;
+  // With no detail after it, the name has the whole line.
+  return <span className={cn(subjectClass, !rowDetail(item) && "max-w-full")}>{name}</span>;
 }
 
 /**

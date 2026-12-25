@@ -8,9 +8,23 @@
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Button from "@/components/forge-ui/button";
+import EmptyState from "@/components/forge-ui/empty_state";
 
 export function useForMe(): boolean {
   return (useSearch({ strict: false }) as Record<string, unknown>).show !== "everyone";
+}
+
+/**
+ * In place of a "For me" list the server did not confirm it filtered
+ * (ListItemsResponse.for_me): one older than the filter, during a rollout,
+ * lists everyone's items.
+ */
+export function ForMeUnavailable({ onRetry }: { onRetry: () => void }) {
+  return (
+    <div data-testid="gtm-for-me-unavailable">
+      <EmptyState title="Can't show only your items right now" description="Reliant may be updating. Try again in a few minutes, or choose Everyone." actionLabel="Try again" onAction={onRetry} />
+    </div>
+  );
 }
 
 export function ShowFilter() {

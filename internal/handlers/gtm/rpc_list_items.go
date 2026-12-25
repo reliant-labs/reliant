@@ -54,5 +54,6 @@ func (s *Service) ListItems(
 	return connect.NewResponse(&pb.ListItemsResponse{
 		Items:         itemsOut(res.Items),
 		NextPageToken: res.NextPageToken,
+		ForMe:         m.GetForMe(),
 	}), nil
 }
