@@ -541,7 +541,7 @@ func buildPlan(base Plan, in planEnv) Plan {
 	// The same for a link on the way to a directory kept private: its overlay
 	// is at the target. One in the command's own checkout is its own.
 	for _, link := range toolLinks {
-		if d := filepath.Dir(link); !under(d, own...) && !(cwdOwn && under(d, cwd)) {
+		if d := filepath.Dir(link); !under(d, own...) && (!cwdOwn || !under(d, cwd)) {
 			keepLink(link)
 		}
 	}

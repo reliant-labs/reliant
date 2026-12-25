@@ -18,6 +18,7 @@
         "APISettings",
         "APIToolsFactory",
         "Account",
+        "AccountRecorder",
         "Approval",
         "Approvalwrite",
         "Attachment",
@@ -731,6 +732,7 @@
         "WaitReader",
         "WaitScanner",
         "WebhookRelay",
+        "WebhookoutSender",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -20992,6 +20994,34 @@
             {
               "name": "size",
               "kind": "string"
+            },
+            {
+              "name": "max_runs",
+              "kind": "uint32"
+            },
+            {
+              "name": "reserved_slots",
+              "kind": "uint32"
+            }
+          ],
+          "reliant.v1.MachinePoolMemberLimit": [
+            {
+              "name": "max_runs",
+              "kind": "uint32"
+            },
+            {
+              "name": "reserved_slots",
+              "kind": "uint32",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MachinePoolMemberLimits": [
+            {
+              "name": "by_machine",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "reliant.v1.MachinePoolMemberLimit"
             }
           ],
           "reliant.v1.MachinePoolSpec": [
@@ -21034,6 +21064,11 @@
               "name": "reserved_min_priority",
               "kind": "int32",
               "optional": true
+            },
+            {
+              "name": "member_limits",
+              "kind": "message",
+              "type_name": "reliant.v1.MachinePoolMemberLimits"
             }
           ],
           "reliant.v1.MachinePoolWaiter": [
@@ -21450,6 +21485,8 @@
           "reliant.v1.MachineHealth": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachinePool": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolMember": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachinePoolMemberLimit": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachinePoolMemberLimits": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolSpec": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolWaiter": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachineStats": "reliant/v1/tools_daemon.proto",
@@ -29189,7 +29226,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding the defaults first."
+            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding defaults and refreshing still-seeded definitions first."
           },
           {
             "Name": "GetWorkflowTemplate",
@@ -29211,7 +29248,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "GetWorkflowTemplate returns one template by key, seeding as\nListWorkflowTemplates does."
+            "Description": "GetWorkflowTemplate returns one template by key, seeding and refreshing\nas ListWorkflowTemplates does."
           },
           {
             "Name": "UpsertWorkflowTemplate",
@@ -86449,7 +86486,8 @@
             "LLM_PURPOSE_CHAT",
             "LLM_PURPOSE_COMPACTION",
             "LLM_PURPOSE_TITLE",
-            "LLM_PURPOSE_DRAFT_AUTOMATION"
+            "LLM_PURPOSE_DRAFT_AUTOMATION",
+            "LLM_PURPOSE_VOICE"
           ],
           "reliant.v1.LLMUsageCompleteness": [
             "LLM_USAGE_COMPLETENESS_UNSPECIFIED",
@@ -86480,7 +86518,8 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.LLMUsageCompleteness": [
             0,
@@ -86881,6 +86920,10 @@
             },
             {
               "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "component",
               "kind": "string"
             }
           ],
@@ -91752,7 +91795,8 @@
             "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED",
             "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER",
             "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT",
-            "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD"
+            "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD",
+            "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH"
           ],
           "reliant.v1.WorkflowConcurrencyWaiting": [
             "WORKFLOW_CONCURRENCY_WAITING_UNSPECIFIED",
@@ -91786,7 +91830,8 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.WorkflowConcurrencyWaiting": [
             0,
@@ -98992,7 +99037,7 @@
     {
       "consumer": "Catalog",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100116,7 +100161,7 @@
     {
       "consumer": "EngineEndUser",
       "field": "EndUsers",
-      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EndUsers",
       "methods": [],
       "candidates": [
         "Endusers"
@@ -100251,7 +100296,7 @@
     {
       "consumer": "EngineRun",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100316,7 +100361,7 @@
     {
       "consumer": "EngineWebhookEndpoint",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100356,7 +100401,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Catalog",
-      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Catalog",
       "methods": [],
       "candidates": [
         "Workflowcatalog"
@@ -100369,7 +100414,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100728,6 +100773,32 @@
     },
     {
       "consumer": "HTTPRoutes",
+      "field": "OrgAccounts",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/orgaccounts.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsOrgaccounts"
+      ],
+      "providers": [
+        "CredentialsOrgaccounts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "ProviderAccounts",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/provideraccounts.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsProvideraccounts"
+      ],
+      "providers": [
+        "CredentialsProvideraccounts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
       "methods": [],
@@ -100749,6 +100820,19 @@
       ],
       "providers": [
         "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "Usage",
+      "interface": "github.com/reliant-labs/reliant/internal/llmusage.Service",
+      "methods": [],
+      "candidates": [
+        "Llmusage"
+      ],
+      "providers": [
+        "Llmusage"
       ],
       "resolution": "composition_expression"
     },
@@ -101954,7 +102038,7 @@
     {
       "consumer": "OrgProviderAccount",
       "field": "Seats",
-      "interface": "github.com/reliant-labs/reliant/internal/seatmatch.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/org_provider_account.Seats",
       "methods": [],
       "candidates": [
         "Seatmatch"
@@ -102797,7 +102881,7 @@
     {
       "consumer": "ProviderAccount",
       "field": "Chats",
-      "interface": "github.com/reliant-labs/reliant/internal/chataccess.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Chats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -104488,6 +104572,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "WebhookSender",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "methods": [],
+      "candidates": [
+        "WebhookoutSender"
+      ],
+      "providers": [
+        "WebhookoutSender"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "WriteLedger",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
       "methods": [],
@@ -104989,7 +105086,7 @@
     {
       "consumer": "Trigger",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -106485,6 +106582,19 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
       ],
       "resolution": "composition_expression"
     },

@@ -19,6 +19,7 @@ var concurrencyCancelRunning = map[string]reliantv1.WorkflowConcurrencyCancelRun
 	"never":            reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER,
 	"on_new_key_event": reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT,
 	"on_new_head":      reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD,
+	"on_author_push":   reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH,
 }
 
 func unmarshalWorkflowConcurrency(node *yaml.Node) (*reliantv1.WorkflowConcurrency, error) {
@@ -73,7 +74,7 @@ func unmarshalWorkflowConcurrency(node *yaml.Node) (*reliantv1.WorkflowConcurren
 		case "cancel_running":
 			cancel, ok := concurrencyCancelRunning[value.Value]
 			if value.Kind != yaml.ScalarNode || !ok {
-				return nil, fmt.Errorf("concurrency.cancel_running must be never, on_new_key_event or on_new_head, not %q", value.Value)
+				return nil, fmt.Errorf("concurrency.cancel_running must be never, on_new_key_event, on_new_head or on_author_push, not %q", value.Value)
 			}
 			policy.CancelRunning = cancel
 		default:
@@ -101,7 +102,8 @@ func unmarshalWorkflowConcurrency(node *yaml.Node) (*reliantv1.WorkflowConcurren
 func cancelsRunning(policy *reliantv1.WorkflowConcurrency) bool {
 	switch policy.GetCancelRunning() {
 	case reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT,
-		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD:
+		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD,
+		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH:
 		return true
 	}
 	return false

@@ -508,7 +508,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	cmd.Env = daemonpolicy.ChildEnv(ctx, env, opts.Credentials)
 	// A chat's command finds the gh shim first on PATH (internal/ghshim).
 	cmd.Env = ghshim.Default().Env(cmd.Env)
-	if _, err := opts.HeavyGate.Prepare(cmd, heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}); err != nil {
+	job := heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}
+	var laneNote string
+	cmd.Env, laneNote = opts.HeavyGate.HoldLane(cmd.Env, job)
+	if _, err := opts.HeavyGate.Prepare(cmd, job); err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		cancel()
 		return nil, err
@@ -566,6 +569,9 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// ahead of the output it completes. Or, where the process is to survive
 	// a self-update, pipes hotswap.Child reads (background_survive.go).
 	pipes := m.attachOutput(process, cmd)
+	if laneNote != "" {
+		_, _ = process.outputs[1].Write([]byte(laneNote))
+	}
 
 	// Its own process group, so a kill reaches every child (e.g. npm run dev),
 	// and — where the machine allows — its own cgroup with a process limit,

@@ -376,15 +376,6 @@ func TestTimeAtCondition(t *testing.T) {
 	}
 }
 
-func TestReleaseContainsIsUnsupported(t *testing.T) {
-	t.Parallel()
-	leaf := &reliantv1.WaitCondition{Kind: &reliantv1.WaitCondition_ReleaseContains{ReleaseContains: &reliantv1.ReleaseContainsCondition{App: "a", Env: "prod"}}}
-	_, err := conditions.EvaluateLeaf(context.Background(), env(newFake(), t0), leaf, conditions.LeafState{})
-	if !errors.Is(err, conditions.ErrUnsupported) || !conditions.IsHard(err) {
-		t.Fatalf("err = %v", err)
-	}
-}
-
 func TestNotModifiedKeepsTheLastResult(t *testing.T) {
 	t.Parallel()
 	f := newFake()

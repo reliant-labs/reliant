@@ -703,6 +703,8 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		SecretExecResolver: g.SecretExecResolver(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
 		Publisher:          g.UpdatePublisher(),
+		WaitGitHub:         g.WaitReader(),
+		WaitLimits:         WaitLimits(g.WorkerConfig),
 	})
 }
 
@@ -798,7 +800,9 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the token authority whose grants say which orgs' runs
 		// are metered as Engine runs.
 		Authority: g.TokenAuthority(),
-		Publisher: g.UpdatePublisher(),
+		// ... and the webhook delivery activities' one outbound boundary.
+		WebhookSender: g.WebhookoutSender(),
+		Publisher:     g.UpdatePublisher(),
 	})
 }
 
@@ -851,6 +855,7 @@ func (g *Graph) newWaitScanner() (waitscanner.Service, error) {
 	return NewWaitScanner(WaitScannerDeps{
 		DB: g.ORM(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
 		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
+		ControlPlane: g.InternalControlPlane(),
 	})
 }
 
@@ -1010,6 +1015,11 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Temporal:     g.TemporalClient(),
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
+
+		ProviderAccounts: g.CredentialsProvideraccounts(),
+		OrgAccounts:      g.CredentialsOrgaccounts(),
+		Recorder:         g.AccountRecorder(),
+		Usage:            g.Llmusage(),
 	})
 }
 
@@ -1237,6 +1247,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Activity:    g.DaemonStatePublisher(),
 		Reconciler:  g.ServerProcessConfig.GetReconciler(),
 		Runs:        g.RunLifecycle(),
+		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 	})
 }

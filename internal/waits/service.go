@@ -10,8 +10,9 @@
 // Schedule.
 //
 // Every read of the outside world is a read-only GitHub call as the chat's
-// owner (conditions.GitHubReader): a wait sees what its owner could see,
-// and can change nothing.
+// owner (conditions.GitHubReader), or a read of the chat's org's current
+// releases from the control plane (conditions.ReleaseReader): a wait sees
+// what its owner could see, and can change nothing.
 //
 // forge:provided because its GitHub reader is not a graph node: the worker
 // builds the ghread.Reader over the TokenSource internal/app selects, and
@@ -96,6 +97,11 @@ type Deps struct {
 	Threads Threads
 	// GitHub is every condition's read, as the chat's owner.
 	GitHub conditions.GitHubReader
+	// Releases reads an environment's current release in the chat's org
+	// (release.contains); nil refuses those conditions.
+	//
+	// forge:optional-dep
+	Releases conditions.ReleaseReader
 	// Limits are the caps; zero fields are DefaultLimits()'.
 	//
 	// forge:optional-dep
@@ -239,7 +245,9 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 	if p.title == "" {
 		p.title = generateTitle(p.leaves)
 	}
-	res := conditions.Evaluate(evalCtx, conditions.Env{Reader: s.deps.GitHub, Owner: owner, Now: now}, p.mode, p.leaves, nil)
+	orgID := deref(chat.OrgID)
+	res := conditions.Evaluate(evalCtx, conditions.Env{Reader: s.deps.GitHub, Owner: owner, Now: now,
+		OrgID: orgID, Releases: s.deps.Releases}, p.mode, p.leaves, nil)
 	if res.Met {
 		return &CreateResult{Met: true, Mode: p.mode, Conditions: p.leaves, States: res.States, Deadline: p.deadline}, nil
 	}
@@ -264,7 +272,7 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 	}
 	w := &core.Wait{
 		ID:             s.newID(),
-		OrgID:          deref(chat.OrgID),
+		OrgID:          orgID,
 		UserID:         owner,
 		ChatID:         chat.ID,
 		ThreadID:       in.ThreadID,
@@ -282,7 +290,7 @@ func (s *service) create(ctx context.Context, in CreateInput) (*CreateResult, er
 		Unattended:     in.Unattended,
 	}
 	if res.Err != nil {
-		w.LastError = res.Err.Error()
+		w.LastError, w.Degraded = res.Err.Error(), conditions.DegradedReason(res.Err)
 	}
 	adm, err := s.deps.Store.AdmitWait(ctx, w, watches(p.leaves), core.WaitCaps{PerChat: s.limits.PerChat, PerOrg: s.limits.PerOrg})
 	if err != nil {

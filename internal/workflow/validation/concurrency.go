@@ -46,7 +46,8 @@ func validateConcurrency(wf *reliantv1.Workflow, result *Result) {
 // max_running_per_key: 1: without a key there is no group to supersede within,
 // and with a cap above one "the run holding the slot" is not one run.
 //
-// on_new_head reads the GitHub pull request head off the firing. A workflow
+// on_new_head and on_author_push read the GitHub pull request head off the
+// firing. A workflow
 // that declares no GitHub integration trigger gets a warning, not an error: an
 // activation the owner wrote by hand can still deliver GitHub events to it,
 // but the likelier reading is a policy that will never cancel anything.
@@ -55,7 +56,8 @@ func validateCancelRunning(wf *reliantv1.Workflow, result *Result) {
 	mode := policy.GetCancelRunning()
 	switch mode {
 	case reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT,
-		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD:
+		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD,
+		reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH:
 	default:
 		return
 	}
@@ -64,9 +66,9 @@ func validateCancelRunning(wf *reliantv1.Workflow, result *Result) {
 			"cancel_running needs key and max_running_per_key: 1: it cancels the one run holding a key's slot",
 			"add key (the group, e.g. {{ trigger.payload.data.pull_request.number }}) and max_running_per_key: 1, or remove cancel_running")
 	}
-	if mode == reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD && !declaresGitHubTrigger(wf) {
+	if mode != reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT && !declaresGitHubTrigger(wf) {
 		result.AddWarning(CategoryStructure, nil, "concurrency.cancel_running",
-			"cancel_running: on_new_head compares the pull request head of GitHub firings (trigger.payload.data.pull_request.head.sha), "+
+			"cancel_running: on_new_head and on_author_push compare the pull request head of GitHub firings (trigger.payload.data.pull_request.head.sha), "+
 				"and this workflow declares no GitHub integration trigger, so it may never cancel anything; use on_new_key_event for other sources")
 	}
 }

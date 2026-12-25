@@ -145,7 +145,16 @@ func (e *ConstrainedParamError) Error() string {
 	}
 	list := strings.Join(allowed, ", ")
 	if len(e.Allowed) == 0 {
-		list = "(no value: this agent may not call it)"
+		// Nothing the model sends can pass, so it is not told to try again.
+		// Either the list was written empty, or the tool cannot take the
+		// parameter at all (toolbindings.Recorded).
+		_, unbindable := toolcatalog.UnbindableReason(e.Tool, e.Param)
+		if !unbindable && !toolcatalog.IsBindable(e.Tool, e.Param) {
+			return fmt.Sprintf("This agent's workflow sets '%s' on '%s', which this server cannot apply, so '%s' cannot be used here and the call was not run. Calling it again gives the same answer.",
+				e.Param, e.Tool, e.Tool)
+		}
+		return fmt.Sprintf("Parameter '%s' of '%s' allows no value for this agent, so '%s' cannot be used here and the call was not run. Calling it again gives the same answer.",
+			e.Param, e.Tool, e.Tool)
 	}
 	if e.Missing {
 		return fmt.Sprintf("Parameter '%s' of '%s' is required here and must be one of: %s. The call was not run; call '%s' again with one of them.",

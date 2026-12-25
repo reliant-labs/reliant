@@ -47,6 +47,7 @@ import {
 } from "../gen/reliant/v1/project_pb";
 import { ResourceVisibility, type FileChangeStatus } from "../gen/reliant/v1/common_pb";
 import { trackEvent } from "../lib/analytics";
+import { chatListFailed } from "../lib/chatListRecovery";
 import { connectClient } from "../lib/connect";
 import { logger } from "../lib/logger";
 import { nestedRepoInstalls, type NestedRepoInstall } from "../lib/projectPlacement";
@@ -299,6 +300,10 @@ export interface ProjectListView {
   /** True until the first answer (or while signed out, never). */
   isLoading: boolean;
   error: Error | null;
+  /** There is no list to show because it could not be read; still true while it is read again. */
+  failed: boolean;
+  /** The list is being read, or read again. */
+  isFetching: boolean;
   /** Refetch the list now (a Retry button). */
   refetch: () => void;
 }
@@ -331,6 +336,8 @@ export function useProjects(): ProjectListView {
     // Waiting on the org is loading, not an empty list.
     isLoading: wanted && query.isPending,
     error: query.error,
+    failed: wanted && chatListFailed(query),
+    isFetching: query.isFetching,
     refetch: refetchList,
   };
 }
