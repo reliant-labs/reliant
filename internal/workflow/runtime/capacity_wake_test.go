@@ -397,13 +397,18 @@ func (s *CapacityWakeSuite) TestSpentReliantCredit_WakeWithNoCreditPausesAgain()
 		}
 		return map[string]interface{}{"response_text": "done", "tool_calls": nil}, nil
 	}
+	// The root's refused turns each land after the agent's. Its pause holds
+	// every thread at its next step, so a root that is refused first at the
+	// empty wake keeps the resumed agent from making its call until the next
+	// wake.
 	e.hold = func(toolCallID string, turn int) string {
-		if toolCallID == "" && turn == 2 {
-			return "stopped"
+		if toolCallID != "" {
+			return ""
 		}
-		return ""
+		return map[int]string{2: "stopped", 3: "stopped-again"}[turn]
 	}
 	go awaitReports(e, "stopped", "tc-a")
+	go awaitReports(e, "stopped-again", "tc-a#resume-1")
 
 	var rootCalls, agentCalls, pauses int
 	env.RegisterDelayedCallback(func() { env.SignalWorkflow(CapacityWakeSignalName, nil) }, 10*time.Minute)
