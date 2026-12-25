@@ -225,6 +225,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 		if err := s.store.CreateItem(ctx, row); err != nil {
 			return err
 		}
+		if err := s.requeue(ctx, actor.UserID, nil, row); err != nil {
+			return err
+		}
 		if err := s.recordAutoApprove(ctx, auto, row.ID); err != nil {
 			return err
 		}
@@ -396,7 +399,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 				return err
 			}
 		}
-		if out, err = s.writeItem(ctx, actor.OrgID, row, in.ExpectedRevision); err != nil {
+		if out, err = s.writeItemAs(ctx, actor.UserID, actor.OrgID, row, in.ExpectedRevision); err != nil {
 			return err
 		}
 		if domains == nil {
@@ -682,9 +685,24 @@ func (s *service) checkEventLink(ctx context.Context, orgID, id string) error {
 	return nil
 }
 
-// writeItem writes row at expected and reads back what was stored.
+// writeItem writes row at expected and reads back what was stored. Every
+// change of an item goes through it, bar a send's hold and its release, so
+// the reviewer's queue follows (requeue).
 func (s *service) writeItem(ctx context.Context, orgID string, row *store.GtmItem, expected int32) (Item, error) {
+	return s.writeItemAs(ctx, "", orgID, row, expected)
+}
+
+// writeItemAs is writeItem for a write that may change the reviewer, by the
+// person actor.
+func (s *service) writeItemAs(ctx context.Context, actor, orgID string, row *store.GtmItem, expected int32) (Item, error) {
+	was, err := s.store.GetItem(ctx, orgID, row.ID)
+	if err != nil {
+		return Item{}, s.notFound(ctx, err, "item", row.ID)
+	}
 	row.UpdatedAt = s.now()
+	if err := s.requeue(ctx, actor, was, row); err != nil {
+		return Item{}, err
+	}
 	if err := s.store.UpdateItem(ctx, row, expected); err != nil {
 		return Item{}, s.writeErr(err, row.ID, expected, func() (int32, error) {
 			cur, err := s.store.GetItem(ctx, orgID, row.ID)

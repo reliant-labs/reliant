@@ -48,3 +48,39 @@ func (p pgStore) ListReviewers(ctx context.Context, orgID string) ([]string, err
 	}
 	return ids, nil
 }
+
+func (p pgStore) ReviewQueues(ctx context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error) {
+	rows, err := p.db.Query(ctx, `SELECT reviewer, sum(waits), max(at) FROM (
+			SELECT coalesce(reviewer_user_id, '') AS reviewer, 1 AS waits, created_at AS at
+				FROM gtm_items WHERE org_id = $1 AND status = $2
+			UNION ALL SELECT coalesce(reviewer_user_id, ''), 1, updated_at + ($5::timestamptz - $4::timestamptz)
+				FROM gtm_items WHERE org_id = $1 AND status = $3 AND approval_hash <> '' AND updated_at <= $4
+			UNION ALL SELECT reviewer_user_id, 0, max(arrived_at)
+				FROM gtm_review_arrivals WHERE org_id = $1 GROUP BY reviewer_user_id
+		) q GROUP BY reviewer`, orgID, string(ItemReview), string(ItemApproved), now.Add(-doubtAfter), now)
+	if err != nil {
+		return nil, fmt.Errorf("read gtm review queues: %w", err)
+	}
+	defer rows.Close()
+	out := map[string]ReviewQueue{}
+	for rows.Next() {
+		var id string
+		var q ReviewQueue
+		if err := rows.Scan(&id, &q.Count, &q.Newest); err != nil {
+			return nil, fmt.Errorf("read gtm review queues: %w", err)
+		}
+		q.Newest = q.Newest.UTC()
+		out[id] = q
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("read gtm review queues: %w", err)
+	}
+	return out, nil
+}
+
+func (p pgStore) RecordArrival(ctx context.Context, orgID, itemID, reviewer string, at time.Time) error {
+	_, err := p.db.Exec(ctx, `INSERT INTO gtm_review_arrivals (org_id, item_id, reviewer_user_id, arrived_at) VALUES ($1, $2, $3, $4)
+		ON CONFLICT (org_id, item_id, reviewer_user_id) DO UPDATE SET arrived_at = EXCLUDED.arrived_at
+		WHERE gtm_review_arrivals.arrived_at < EXCLUDED.arrived_at`, orgID, itemID, reviewer, at)
+	return classify(err, "record gtm review arrival")
+}

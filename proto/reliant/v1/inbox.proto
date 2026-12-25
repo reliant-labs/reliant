@@ -259,6 +259,15 @@ enum InboxItemKind {
   // list once decided, withdrawn or expired. Category NEEDS_YOU; it blocks
   // no run of the person's, so the badge shows a dot, not a count.
   INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL = 22;
+  // GTM work of one organization waits on the person: items in review, and
+  // emails whose send has an unknown outcome. ONE item per organization,
+  // however many wait: its reviewer is told of theirs, and the
+  // organization's owners and admins also of those with no reviewer (or one
+  // who has left). Its item_id moves only when something new arrives, so a
+  // dismissal holds while the count goes down. waiting_since is when the
+  // newest one arrived. It leaves the list when nothing waits. Category
+  // NEEDS_YOU; it blocks no run, so the badge shows a dot, not a count.
+  INBOX_ITEM_KIND_GTM_REVIEW = 23;
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -434,6 +443,7 @@ message InboxItem {
     InboxNotice notice = 38;
     InboxSecretRequest secret_request = 39;
     InboxAdminActionApproval admin_action_approval = 40;
+    InboxGtmReview gtm_review = 41;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
@@ -626,6 +636,15 @@ message InboxAdminActionApproval {
   // The org's URL slug, for a link into that org whatever org the Inbox is
   // showing. Empty when the control plane gave none.
   string org_slug = 23;
+}
+
+// InboxGtmReview is the GTM work of one organization waiting on the person
+// (INBOX_ITEM_KIND_GTM_REVIEW). The item names no chat or project; the
+// organization's GTM review page lists the work.
+message InboxGtmReview {
+  string org_id = 1;
+  // How many items wait, at least 1.
+  int32 count = 2;
 }
 
 // InboxAutomationRunPaused is a paused run of an automation. The item's

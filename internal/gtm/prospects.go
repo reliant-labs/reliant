@@ -845,8 +845,7 @@ func (s *service) scrubContactAddress(ctx context.Context, orgID string, c *stor
 		if st == ItemApproved {
 			it.Status = string(ItemReview)
 		}
-		it.UpdatedAt = s.now()
-		if err := s.store.UpdateItem(ctx, it, expected); err != nil {
+		if _, err := s.writeItem(ctx, orgID, it, expected); err != nil {
 			return nil, err
 		}
 	}

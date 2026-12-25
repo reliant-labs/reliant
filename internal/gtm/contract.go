@@ -58,6 +58,9 @@ type Service interface {
 	// GetAttention counts the org's GTM work that waits on a person: the
 	// nav's badges. Counts only, in one read.
 	GetAttention(ctx context.Context, actor Actor) (Attention, error)
+	// GetReviewQueue is what waits on the actor to review, for their Inbox:
+	// the items they review and, with unowned, those nobody does.
+	GetReviewQueue(ctx context.Context, actor Actor, unowned bool) (ReviewQueue, error)
 
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
@@ -947,6 +950,13 @@ type Store interface {
 	// in doubt when its hold was taken by heldBefore. Items notReviewers
 	// review are not counted.
 	CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error)
+	// ReviewQueues returns, by reviewer ("" for none), what waits in
+	// orgID, with the newest arrival of each whether or not it still waits.
+	// A send is in doubt, and so arrives, doubtAfter its hold.
+	ReviewQueues(ctx context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error)
+	// RecordArrival notes that itemID started waiting on reviewer ("" for
+	// none) at at, unless a later time is noted.
+	RecordArrival(ctx context.Context, orgID, itemID, reviewer string, at time.Time) error
 	// ListReviewers returns the ids that review any of orgID's items.
 	ListReviewers(ctx context.Context, orgID string) ([]string, error)
 	// GetItem returns orgID's item id.
@@ -1726,6 +1736,10 @@ type Deps struct {
 	// say it cannot tell.
 	// forge:optional-dep
 	Mailboxes Mailboxes
+	// Inbox tells a reviewer's open apps that what waits on them changed;
+	// nil tells nobody (they see it at their next read).
+	// forge:optional-dep
+	Inbox InboxUpdates
 	// Members says who is still in the org, for an item's reviewer; nil
 	// answers ErrMembersUnavailable for anyone but the actor.
 	// forge:optional-dep

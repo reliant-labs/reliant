@@ -84,6 +84,7 @@ const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.NOTICE]: "Notices",
   [InboxItemKind.ML_REMEDIATION]: "ML remediation proposals",
   [InboxItemKind.ADMIN_ACTION_APPROVAL]: "Admin actions waiting for your approval",
+  [InboxItemKind.GTM_REVIEW]: "GTM",
 };
 
 /** Section the items by kind, preserving category priority and each kind's server order. */

@@ -62,7 +62,7 @@ var inboxItemPrefixes = []string{
 	inboxNeedsSetupPrefix, inboxRecoveryPrefix, inboxRunPausedPrefix, inboxDefinitionBrokenPrefix,
 	inboxWorktreeReclaimPrefix, inboxWorktreeMarkedPrefix, inboxPersonalFundingPrefix, inboxOrgKeyRejectedPrefix,
 	inboxNoOrgAccountPrefix, inboxOnPersonalAccountsPrefix, inboxNoticePrefix, inboxMlRemediationPrefix, inboxConnectionGrantPrefix,
-	inboxAdminApprovalPrefix,
+	inboxAdminApprovalPrefix, inboxGtmReviewPrefix,
 }
 
 // maxInboxDismissBatch bounds one Dismiss/Restore call ("Dismiss all" on a
@@ -122,6 +122,9 @@ type inboxReads struct {
 	// adminApprovals are the admin action approvals the caller may decide
 	// in their orgs (inbox_admin_action_approval.go).
 	adminApprovals []*reliantv1.InboxItem
+	// gtmReviews are the GTM work waiting on the caller, one item per org
+	// (inbox_gtm_review.go).
+	gtmReviews []*reliantv1.InboxItem
 	// orgs is the org of each chat, project ("chat:<id>", "project:<id>")
 	// and trigger ("trigger:<id>") the items are about, nil for one with no
 	// org yet: what ListInbox's org scope decides an item by (itemOrg).
