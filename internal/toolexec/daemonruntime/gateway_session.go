@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -490,7 +491,12 @@ type heldResult struct {
 // until a gateway acknowledges its result, and remembers acknowledged ones for
 // as long as anyone might ask. The zero value is ready to use.
 type resultOutbox struct {
+	// mu is never held during disk work: a drain and a handoff need it, and a
+	// disk can hang. What changes files under it leaves that in files (later),
+	// and filesMu keeps those changes in order.
 	mu        sync.Mutex
+	filesMu   sync.Mutex
+	files     []func()
 	running   map[string]struct{}
 	held      map[string]*heldResult
 	delivered map[string]time.Time
@@ -516,6 +522,33 @@ type resultOutbox struct {
 	budget int
 	// clock is the outbox's time; nil is time.Now. Tests fix it.
 	clock func() time.Time
+}
+
+// later has f, which changes the store's files, run once o.mu is released
+// (unlock). Must hold o.mu.
+func (o *resultOutbox) later(f func()) { o.files = append(o.files, f) }
+
+// unlock releases o.mu and then does the disk work left under it.
+func (o *resultOutbox) unlock() {
+	left := len(o.files) > 0
+	o.mu.Unlock()
+	if left {
+		o.changeFiles()
+	}
+}
+
+// changeFiles does the disk work that was left, and returns once all of it that
+// was left before the call is done.
+func (o *resultOutbox) changeFiles() {
+	o.filesMu.Lock()
+	defer o.filesMu.Unlock()
+	o.mu.Lock()
+	files := o.files
+	o.files = nil
+	o.mu.Unlock()
+	for _, f := range files {
+		f()
+	}
 }
 
 // now is the outbox's current time.
@@ -547,9 +580,15 @@ func (o *resultOutbox) holdBudget() int {
 func (o *resultOutbox) restore(store *outboxStore) outboxLoadReport {
 	o.store = store
 	now := o.now()
-	held, retained, report := store.load(now, o.holdTTL(), o.holdBudget())
+	// A call handed over by the previous image is running (takeCalls), not
+	// interrupted.
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	live := maps.Clone(o.running)
+	o.mu.Unlock()
+	held, retained, report := store.load(now, o.holdTTL(), o.holdBudget(), live)
+	seen, expired := store.loadSeen(now)
+	o.mu.Lock()
+	defer o.unlock()
 	if o.held == nil {
 		o.held = make(map[string]*heldResult)
 	}
@@ -558,7 +597,6 @@ func (o *resultOutbox) restore(store *outboxStore) outboxLoadReport {
 		o.heldBytes += h.size
 	}
 	o.restoreRetainedLocked(retained, now)
-	seen, expired := store.loadSeen(now)
 	o.seen = seen
 	report.Seen, report.Expired = len(seen), report.Expired+expired
 	return report
@@ -610,7 +648,7 @@ func (o *resultOutbox) hold(requestID string, msg *reliantv1.DaemonMessage, orig
 	o.heldBytes += h.size
 	o.expireLocked(now)
 	kept := o.held[requestID] == h
-	o.mu.Unlock()
+	o.unlock()
 
 	if !kept {
 		o.store.removeResult(requestID) // over budget on its own
@@ -635,7 +673,7 @@ func (o *resultOutbox) markSent(requestID string, s *gatewaySession) {
 func (o *resultOutbox) ack(requestID string) *heldResult {
 	now := o.now()
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	h, ok := o.held[requestID]
 	if !ok {
 		return nil
@@ -648,9 +686,9 @@ func (o *resultOutbox) ack(requestID string) *heldResult {
 	o.delivered[requestID] = now
 	if h.retain {
 		o.retainLocked(h, now)
-		o.store.retainResult(requestID, now)
+		o.later(func() { o.store.retainResult(requestID, now) })
 	} else {
-		o.store.removeResult(requestID)
+		o.later(func() { o.store.removeResult(requestID) })
 	}
 	o.expireLocked(now)
 	return h
@@ -659,7 +697,7 @@ func (o *resultOutbox) ack(requestID string) *heldResult {
 // state is what the daemon knows about requestID.
 func (o *resultOutbox) state(requestID string) toolexec.ToolRequestState {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	o.expireLocked(o.now())
 	return o.stateLocked(requestID)
 }
@@ -685,7 +723,7 @@ func (o *resultOutbox) stateLocked(requestID string) toolexec.ToolRequestState {
 // matching returns the held results pick selects, oldest first.
 func (o *resultOutbox) matching(pick func(*heldResult) bool) []*heldResult {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	o.expireLocked(o.now())
 	var out []*heldResult
 	for _, h := range o.held {
@@ -714,7 +752,7 @@ func (o *resultOutbox) expireLocked(now time.Time) {
 				"held_for", now.Sub(h.heldAt).Round(time.Second))
 			delete(o.held, id)
 			o.heldBytes -= h.size
-			o.store.removeResult(id)
+			o.later(func() { o.store.removeResult(id) })
 		}
 	}
 	for o.heldBytes > o.holdBudget() && len(o.held) > 0 {
@@ -728,7 +766,7 @@ func (o *resultOutbox) expireLocked(now time.Time) {
 			"request_id", oldest.requestID, "held_bytes", o.heldBytes, "budget", o.holdBudget())
 		delete(o.held, oldest.requestID)
 		o.heldBytes -= oldest.size
-		o.store.removeResult(oldest.requestID)
+		o.later(func() { o.store.removeResult(oldest.requestID) })
 	}
 	for id, at := range o.delivered {
 		if now.Sub(at) > o.holdTTL() {

@@ -107,6 +107,9 @@ type streamProcessingState struct {
 	messageID string
 	streamSeq int64
 
+	// live is which of the reply's deltas are marked Transcript.
+	live activitytypes.LiveTranscript
+
 	// inProviderBackoff records that this thread has an OPEN provider-backoff
 	// marker, so the marker is cleared exactly once — on the first event that
 	// proves the provider answered — rather than on every streamed delta.
@@ -1951,6 +1954,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		tokenCount:        0,
 		workingDir:        workingDir,
 		messageID:         rtx.AssistantMessageID,
+		live:              rtx.LiveTranscript,
 	}
 
 	// Setup cancellation context
@@ -4353,6 +4357,13 @@ func (a *CallLLMActivity) writeStreamingDelta(ctx context.Context, chatID string
 		state.streamSeq++
 		delta.MessageID = state.messageID
 		delta.StreamSeq = state.streamSeq
+	}
+	if state != nil {
+		delta.Transcript = state.live.Text
+		switch delta.DeltaType {
+		case streaming.DeltaTypeToolUseStart, streaming.DeltaTypeToolUseStop, streaming.DeltaTypeToolCancelled:
+			delta.Transcript = state.live.ToolCalls
+		}
 	}
 
 	// Extract known fields from deltaData
