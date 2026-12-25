@@ -314,6 +314,7 @@ func buildPlan(base Plan, in planEnv) Plan {
 		hidden = append(hidden, canonicalDir(h))
 	}
 	var tools, roots []Overlay
+	var policies []string
 	for i, env := range envs {
 		found := cacheOverlays(home, env)
 		found = append(found, pathOverlays(env, home)...)
@@ -324,7 +325,7 @@ func buildPlan(base Plan, in planEnv) Plan {
 			// is out of its reach already.
 			seen := found[:0]
 			for _, o := range found {
-				if !under(canonicalDir(o.Path), hidden...) {
+				if _, path := resolveLinks(o.Path); !under(path, hidden...) {
 					o.Env = ""
 					seen = append(seen, o)
 				}
@@ -336,14 +337,19 @@ func buildPlan(base Plan, in planEnv) Plan {
 		if policy := envValue(env, "FORGE_STORAGE_POLICY"); filepath.IsAbs(policy) {
 			ro = append(ro, policy)
 			seal = append(seal, policy)
+			policies = append(policies, policy)
 		}
 	}
-	// Every root and cache by its real path, as an opt-in is classified.
-	for i := range tools {
-		tools[i].Path = canonicalDir(tools[i].Path)
-	}
-	for i := range roots {
-		roots[i].Path = canonicalDir(roots[i].Path)
+	// Every root and cache by its real path, as an opt-in is classified; one
+	// reached through a link to nothing by the path the link names, which is
+	// where a command would make it. The links are kept as they are, below.
+	var toolLinks []string
+	for _, set := range [][]Overlay{tools, roots} {
+		for i := range set {
+			links, path := resolveLinks(set[i].Path)
+			toolLinks = append(toolLinks, links...)
+			set[i].Path = path
+		}
 	}
 	// The working directory is the command's own unless it is the home or
 	// above it: a command started in ~ does not own ~/.cache.
@@ -498,22 +504,45 @@ func buildPlan(base Plan, in planEnv) Plan {
 	// already read-only needs nothing; one in a declared output conflicts.
 	trusted := append([]string(nil), helpersPresent...)
 	trusted = append(trusted, configPaths...)
+	trusted = append(trusted, policies...)
 	if home != "" {
 		for _, rel := range append(append([]string(nil), readOnlyReliantRel...), sealedHomeRel...) {
 			trusted = append(trusted, filepath.Join(home, rel))
 		}
 	}
 	var linkParents []string
+	keepLink := func(link string) {
+		d := filepath.Dir(link)
+		switch {
+		case protected(d):
+		case under(d, declared...):
+			conflicts = append(conflicts, link)
+		default:
+			linkParents = append(linkParents, d)
+		}
+	}
 	for _, c := range trusted {
-		for _, link := range symlinksOn(c) {
-			d := filepath.Dir(link)
-			switch {
+		links, missing := followLinks(c)
+		for _, link := range links {
+			keepLink(link)
+		}
+		// Past a link to nothing: where it leads must not come to exist either.
+		// (A missing file in a linked directory is sealed as itself.)
+		if missing != "" && missing != canonicalDir(c) {
+			switch d := filepath.Dir(missing); {
 			case protected(d):
 			case under(d, declared...):
-				conflicts = append(conflicts, link)
+				conflicts = append(conflicts, missing)
 			default:
-				linkParents = append(linkParents, d)
+				seal = append(seal, missing)
 			}
+		}
+	}
+	// The same for a link on the way to a directory kept private: its overlay
+	// is at the target. One in the command's own checkout is its own.
+	for _, link := range toolLinks {
+		if d := filepath.Dir(link); !under(d, own...) && !(cwdOwn && under(d, cwd)) {
+			keepLink(link)
 		}
 	}
 
@@ -883,12 +912,11 @@ func credentialHelpers(home string, env []string) (present, absent, absentPath [
 	return present, absent, absentPath
 }
 
-// symlinksOn returns every symlink resolving path passes through, each named
+// followLinks returns every symlink resolving path passes through, each named
 // by the path of the link itself: a linked directory on the way, the final
-// component, and every link those point at in turn. Nothing when path does not
-// exist past a link, or resolves through none.
-func symlinksOn(path string) []string {
-	var links []string
+// component, and every link those point at in turn. missing is the path it
+// comes to when something on it does not exist, "" when all of it does.
+func followLinks(path string) (links []string, missing string) {
 	rest := strings.Split(strings.TrimPrefix(filepath.Clean(path), "/"), "/")
 	cur := "/"
 	for hops := 0; len(rest) > 0 && hops < 40; {
@@ -900,7 +928,7 @@ func symlinksOn(path string) []string {
 		next := filepath.Join(cur, comp)
 		fi, err := os.Lstat(next)
 		if err != nil {
-			return links
+			return links, filepath.Join(append([]string{next}, rest...)...)
 		}
 		if fi.Mode()&os.ModeSymlink == 0 {
 			cur = next
@@ -908,7 +936,7 @@ func symlinksOn(path string) []string {
 		}
 		target, err := os.Readlink(next)
 		if err != nil {
-			return links
+			return links, ""
 		}
 		hops++
 		links = append(links, next)
@@ -918,7 +946,17 @@ func symlinksOn(path string) []string {
 		rest = append(strings.Split(strings.TrimPrefix(filepath.Clean(target), "/"), "/"), rest...)
 		cur = "/"
 	}
-	return links
+	return links, ""
+}
+
+// resolveLinks is followLinks with the path itself in the end: its real path,
+// or the one its links name when nothing is there.
+func resolveLinks(path string) (links []string, real string) {
+	links, missing := followLinks(path)
+	if missing != "" {
+		return links, missing
+	}
+	return links, canonicalDir(path)
 }
 
 // gitBuiltinHelpers are the credential helpers git has built in (`helper =
@@ -1094,24 +1132,26 @@ var defaultTrustedGoCache = "/var/cache/workspace/go-build-trusted"
 // command, which reads them as they are.
 func laterReadOverlays(home string, env []string) []Overlay {
 	var out []Overlay
-	// made is created when missing, so that the command is not the one to
-	// make it; found only when it is there already.
+	// Each is created when missing, so that the command is not the one to
+	// make it. made is a cache the command itself uses, and one that cannot be
+	// created refuses the command; found is a directory later commands use,
+	// which is sealed then (Overlay.Optional).
 	made := func(path, name string) {
 		if filepath.IsAbs(path) {
 			out = append(out, Overlay{Path: filepath.Clean(path), Env: name, Cache: true})
 		}
 	}
 	found := func(path string) {
-		if fi, err := os.Stat(path); err == nil && fi.IsDir() && filepath.IsAbs(path) {
-			made(path, "")
+		if filepath.IsAbs(path) {
+			out = append(out, Overlay{Path: filepath.Clean(path), Cache: true, Optional: true})
 		}
 	}
 	// installs is found for a directory programs are installed in: the command
 	// is told what it wrote there was discarded. A download cache is written by
 	// every ordinary command, so it is not reported.
 	installs := func(path string) {
-		if fi, err := os.Stat(path); err == nil && fi.IsDir() && filepath.IsAbs(path) {
-			out = append(out, Overlay{Path: filepath.Clean(path), Cache: true, Tool: true})
+		if filepath.IsAbs(path) {
+			out = append(out, Overlay{Path: filepath.Clean(path), Cache: true, Optional: true, Tool: true})
 		}
 	}
 	npm := envValue(env, "npm_config_cache")
@@ -1328,14 +1368,20 @@ func onlyUnderReadOnly(writable, readOnly []string) []string {
 	return out
 }
 
+// dedupeOverlays is in by path, the first of each: a Tool one stays one
+// whichever entry said so (~/.local/bin, on PATH too).
 func dedupeOverlays(in []Overlay) []Overlay {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out []Overlay
 	for _, o := range in {
-		if o.Path == "" || !filepath.IsAbs(o.Path) || seen[o.Path] {
+		if o.Path == "" || !filepath.IsAbs(o.Path) {
 			continue
 		}
-		seen[o.Path] = true
+		if i, ok := seen[o.Path]; ok {
+			out[i].Tool = out[i].Tool || o.Tool
+			continue
+		}
+		seen[o.Path] = len(out)
 		out = append(out, o)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })

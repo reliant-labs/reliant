@@ -219,6 +219,9 @@ type Overlay struct {
 	// Cache is a cache the daemon creates when it is missing, so that a
 	// command cannot be the one to create it.
 	Cache bool `json:",omitempty"`
+	// Optional is a Cache that is sealed when the daemon cannot create it,
+	// rather than the command refused: a directory only later commands use.
+	Optional bool `json:",omitempty"`
 	// Sealed is sealed when it is missing (a PATH directory under home that
 	// does not exist yet).
 	Sealed bool `json:",omitempty"`
