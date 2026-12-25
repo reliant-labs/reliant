@@ -31,6 +31,11 @@ func newOwnRepo(t *testing.T) ownRepo {
 	t.Setenv("XDG_CONFIG_HOME", filepath.Join(r.home, ".config"))
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
 	t.Setenv("GIT_CONFIG_GLOBAL", filepath.Join(r.home, ".gitconfig"))
+	// These fixtures own every config scope. Inherited command-scope values
+	// can override the helpers under test or add entries absent from the
+	// per-file scope reader. Environment-specific tests set their own below.
+	t.Setenv("GIT_CONFIG_COUNT", "0")
+	t.Setenv("GIT_CONFIG_PARAMETERS", "")
 	r.git(t, "init", "-q", "-b", "main")
 	r.git(t, "config", "user.name", "a")
 	r.git(t, "config", "user.email", "a@example.com")

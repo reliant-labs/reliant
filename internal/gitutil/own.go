@@ -626,14 +626,22 @@ func allowedCredentialHelper(v string) bool {
 }
 
 // PushLFS uploads the LFS objects a push of branch needs, which the
-// repository's pre-push hook does when a person pushes. It does nothing for a
-// repository that does not use LFS or a machine without git-lfs.
+// repository's pre-push hook does when a person pushes. History with LFS
+// attributes or pointers must not be published if uploading is unavailable.
 func PushLFS(ctx context.Context, dir, remote, branch string) (string, error) {
-	if _, err := exec.LookPath("git-lfs"); err != nil {
+	// Look through the pushed history, not just HEAD: attributes (and even the
+	// files themselves) may have been removed since an LFS object was added.
+	out, err := Command(ctx, dir, "log", "--format=%H", "-1", "--no-ext-diff", "--no-textconv",
+		"-G", `filter[[:space:]]*=[[:space:]]*lfs|^oid sha256:[0-9a-f]{64}$`, branch, "--").Output()
+	if err != nil {
+		return "", fmt.Errorf("checking LFS history: %w", err)
+	}
+	if len(out) == 0 {
 		return "", nil
 	}
-	if Command(ctx, dir, "grep", "--no-textconv", "-q", "filter=lfs", "HEAD", "--", ".gitattributes", "**/.gitattributes").Run() != nil {
-		return "", nil
+	lfs, err := exec.LookPath("git-lfs")
+	if err != nil {
+		return "", fmt.Errorf("LFS objects were not uploaded: %w. Install git-lfs or run git push yourself", err)
 	}
 	entries, err := readConfig(ctx, dir, nil, nil)
 	if err != nil {
@@ -643,9 +651,17 @@ func PushLFS(ctx context.Context, dir, remote, branch string) (string, error) {
 		return e.fromRepo() && (strings.HasPrefix(e.key, "lfs.extension.") ||
 			strings.HasPrefix(e.key, "lfs.customtransfer.") || e.key == "lfs.standalonetransferagent")
 	}) {
-		return "reliant: LFS objects were not uploaded, because the repository configures its own LFS transfer or extension programs. Run git push yourself.\n", nil
+		return "", fmt.Errorf("LFS objects were not uploaded, because the repository configures its own LFS transfer or extension programs. Run git push yourself")
 	}
-	out, err := Command(ctx, dir, "lfs", "push", remote, branch).CombinedOutput()
+	// Invoke the resolved executable, not `git lfs`, which can resolve to a
+	// repository alias. Its child git calls must use the same sanitized config.
+	env, err := Env(ctx, dir)
+	if err != nil {
+		return "", err
+	}
+	cmd := exec.CommandContext(ctx, lfs, "push", remote, branch)
+	cmd.Dir, cmd.Env = dir, env
+	out, err = cmd.CombinedOutput()
 	return string(out), err
 }
 

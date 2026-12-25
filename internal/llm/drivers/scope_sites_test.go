@@ -60,6 +60,7 @@ var scopeOrigins = []scopeOrigin{
 	{"internal/launch/selected_model.go: SelectionCheck.scope: Scope{}", "a pick in a chat: its org, read from the chat row by the handler (selectionCheck), attended"},
 	{"internal/workflow/runtime/activities/handlers/draft_automation.go: (*DraftAutomationActivity).Execute: llmCallSpec{OrgID: not from the chat row}", "a builder draft belongs to no chat or run; a person is drafting in a project, whose org the api-server reads from the project row (DraftAutomationInput.OrgID)"},
 	{"internal/workflow/runtime/activities/handlers/llm_probe.go: ProbeLLMCall: llmCallSpec{no OrgID}", "the dev probe belongs to no run"},
+	{"internal/workflow/runtime/activities/handlers/voice_reply.go: (*VoiceReplier).spec: llmCallSpec{OrgID: not from the chat row}", "a live voice call's reply belongs to no chat or run: the org the call bills, named by control-plane as the internal service, whose member the route verified the person is (grpc.NewVoiceReplyHandler)"},
 
 	// One-shot and send-time callers with no run scope in hand yet.
 	{"internal/llm/drivers/run_scope.go: runScopeFor: PersonalScope", "an image or video generation (and load_tool's check of one) that belongs to no run, or is made as anyone but the actor the run scope is bound to and the person it spends: their own accounts; a tool call's run scope is set by ExecuteTools from the chat row (WithRunScope)"},

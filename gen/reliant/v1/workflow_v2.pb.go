@@ -80,7 +80,8 @@ func (WorkflowConcurrencyWaiting) EnumDescriptor() ([]byte, []int) {
 }
 
 // WorkflowConcurrencyCancelRunning is when a newer firing of a key cancels the
-// run holding the key's slot. In YAML: never, on_new_key_event or on_new_head.
+// run holding the key's slot. In YAML: never, on_new_key_event, on_new_head or
+// on_author_push.
 type WorkflowConcurrencyCancelRunning int32
 
 const (
@@ -93,6 +94,9 @@ const (
 	// ON_NEW_HEAD: a newer firing whose pull request head differs from the
 	// running run's firing cancels it.
 	WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD WorkflowConcurrencyCancelRunning = 3
+	// ON_AUTHOR_PUSH: a newer push to the pull request, by anyone but Reliant's
+	// own App, whose head differs from the running run's firing's cancels it.
+	WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH WorkflowConcurrencyCancelRunning = 4
 )
 
 // Enum value maps for WorkflowConcurrencyCancelRunning.
@@ -102,12 +106,14 @@ var (
 		1: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER",
 		2: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT",
 		3: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD",
+		4: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH",
 	}
 	WorkflowConcurrencyCancelRunning_value = map[string]int32{
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED":      0,
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER":            1,
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT": 2,
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD":      3,
+		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH":   4,
 	}
 )
 
@@ -10809,6 +10815,12 @@ type WorkflowConcurrency struct {
 	// firing carries a different one. A firing with no head (an issue comment, a
 	// schedule) never cancels, and neither does one against a run whose firing
 	// had no head: a head that did not move is no reason to stop.
+	// on_author_push: as on_new_head, but only when the firing is a push to the
+	// pull request (pull_request.synchronize) by a verified sender other than
+	// Reliant's own App. For a workflow whose runs push to the pull request
+	// themselves: a run's own push, or a label on the head it pushed, never
+	// cancels it. A push by an agent that uses a person's account is that
+	// person's.
 	//
 	// The cancel is the run lifecycle's own (the one a user's stop takes): the
 	// run is cancelled cooperatively, so its finally: runs, and its firing
@@ -12017,12 +12029,13 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x1aWorkflowConcurrencyWaiting\x12,\n" +
 	"(WORKFLOW_CONCURRENCY_WAITING_UNSPECIFIED\x10\x00\x12%\n" +
 	"!WORKFLOW_CONCURRENCY_WAITING_FIFO\x10\x01\x12'\n" +
-	"#WORKFLOW_CONCURRENCY_WAITING_LATEST\x10\x02*\xf5\x01\n" +
+	"#WORKFLOW_CONCURRENCY_WAITING_LATEST\x10\x02*\xad\x02\n" +
 	" WorkflowConcurrencyCancelRunning\x123\n" +
 	"/WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED\x10\x00\x12-\n" +
 	")WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER\x10\x01\x128\n" +
 	"4WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT\x10\x02\x123\n" +
-	"/WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD\x10\x03B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"/WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD\x10\x03\x126\n" +
+	"2WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH\x10\x04B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_workflow_v2_proto_rawDescOnce sync.Once
