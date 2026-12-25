@@ -171,7 +171,7 @@ type BackgroundProcess struct {
 	// flushMu serializes journaling the output; flushedSeq is the last line
 	// journaled.
 	flushMu    sync.Mutex
-	flushedSeq int64
+	flushedSeq atomic.Int64
 }
 
 // GetPID returns the process ID (PID) of the running command, or 0 if not available

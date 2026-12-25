@@ -39,6 +39,7 @@ type toolCall struct {
 	cancel  context.CancelFunc
 	carry   *daemon.Carry // nil: it does not cross a self-update
 	done    chan struct{} // closed when its result is held, or it was handed over
+	closing sync.Once     // closeCall
 }
 
 // openCalls are the tool calls being executed. The zero value is ready.
@@ -100,14 +101,18 @@ func (d *daemonClient) registerCall(s *gatewaySession, req *reliantv1.ToolReques
 	return c
 }
 
+// closeCall ends c's registration, once: a call given up on (HandOff) may have
+// a successor under its ids by the time its goroutine ends.
 func (d *daemonClient) closeCall(c *toolCall) {
-	c.cancel()
-	d.unregisterCancel(c.req.RequestId)
-	if c.req.ToolCallId != c.req.RequestId {
-		d.unregisterCancel(c.req.ToolCallId)
-	}
-	d.calls.remove(c)
-	close(c.done)
+	c.closing.Do(func() {
+		c.cancel()
+		d.unregisterCancel(c.req.RequestId)
+		if c.req.ToolCallId != c.req.RequestId {
+			d.unregisterCancel(c.req.ToolCallId)
+		}
+		d.calls.remove(c)
+		close(c.done)
+	})
 }
 
 // blockingWork is the work a self-update has to wait for: daemon commands, and
@@ -132,8 +137,9 @@ type callHandoff struct {
 
 // callEndWait bounds how long a handoff waits for a call that is just ending,
 // so that its result is on disk for the next image: a command being stopped
-// gets its grace (daemon.ExecGraceDelay) and its output drain.
-const callEndWait = 20 * time.Second
+// gets its grace (daemon.ExecGraceDelay) and its output drain. A variable for
+// the tests.
+var callEndWait = 20 * time.Second
 
 // HandOff is hotswap.Owner for the calls in flight. With canTake false their
 // commands are stopped and the previous binary answers for them, from their
@@ -188,8 +194,17 @@ func (d *daemonClient) HandOff(canTake bool) (procs []hotswap.Process, takeBack 
 		logging.Info(logPrefix+" Tool calls handed to the next daemon image", "count", len(procs))
 	}
 	return procs, func() {
+		// Their goroutines have nothing left to do, but may be in a disk write
+		// that hangs. One given up on starts nothing and answers nothing.
+		letGo, stopWaiting := context.WithTimeout(context.Background(), callEndWait)
+		defer stopWaiting()
 		for _, c := range handed {
-			<-c.done
+			select {
+			case <-c.done:
+			case <-letGo.Done():
+				logging.Warn(logPrefix+" A tool call handed over has not let go; it goes on without waiting for it", "request_id", c.req.GetRequestId())
+				d.closeCall(c)
+			}
 		}
 		hotswap.Return(procs)
 		if d.upgrade.exitRequested() {
@@ -201,9 +216,12 @@ func (d *daemonClient) HandOff(canTake bool) (procs []hotswap.Process, takeBack 
 		d.registerTaken(hotswap.Take(hotswap.KindCall)) // owned already, and the swap holds the owners' lock
 		d.resumeCalls()
 		if !canTake {
-			for _, c := range handed {
-				d.sendToolResultFor(c.session, c.req, interruptedResult(c.req.GetRequestId()))
-			}
+			// Not under the lock a swap holds: a result goes to disk first.
+			go func() {
+				for _, c := range handed {
+					d.sendToolResultFor(c.session, c.req, interruptedResult(c.req.GetRequestId()))
+				}
+			}()
 		}
 	}
 }
