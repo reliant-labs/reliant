@@ -1,0 +1,44 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/02de9d829393.20261225T040212Z/playwright.log
+=== FAIL playwright 1) [chromium] › e2e/voice-mic.spec.ts:437:3 › Escape during a call › one press, held down, hangs up and leaves the agent running; the next one stops the agent  (playwright.log)
+  1) [chromium] › e2e/voice-mic.spec.ts:437:3 › Escape during a call › one press, held down, hangs up and leaves the agent running; the next one stops the agent 
+
+    Error: expect(locator).toBeVisible() failed
+
+    Locator: getByRole('button', { name: /Open thread/ })
+    Expected: visible
+    Timeout: 15000ms
+    Error: element(s) not found
+
+    Call log:
+      - Expect "toBeVisible" with timeout 15000ms
+      - waiting for getByRole('button', { name: /Open thread/ })
+
+
+      408 |     await server(page, { type: 'user_turn', turn_id: 1, text: 'Write that test.', eager: false });
+      409 |     await server(page, { type: 'tool_call', turn_id: 1, id: 'c1', name: 'spawn', arguments: '{"preset":"general","prompt":"Write a test."}' });
+    > 410 |     await expect(page.getByRole('button', { name: /Open thread/ })).toBeVisible({ timeout: 15_000 });
+          |                                                                     ^
+      411 |   }
+      412 |   const paused = (page: Page) => page.evaluate(() => (window as unknown as { __paused?: string[] }).__paused ?? []);
+      413 |   /** One press, with the repeats a held key sends. */
+        at agentAtWork (/home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/voice-mic.spec.ts:410:69)
+        at /home/workspace/.cache/main-gate/reliant/rl-gate/playwright/snap/frontends/web/e2e/voice-mic.spec.ts:440:5
+
+    attachment #1: screenshot (image/png) ──────────────────────────────────────────────────────────
+    test-results/voice-mic-Escape-during-a--f8816-he-next-one-stops-the-agent-chromium/test-failed-1.png
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    attachment #2: video (video/webm) ──────────────────────────────────────────────────────────────
+    test-results/voice-mic-Escape-during-a--f8816-he-next-one-stops-the-agent-chromium/video.webm
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+
+    Error Context: test-results/voice-mic-Escape-during-a--f8816-he-next-one-stops-the-agent-chromium/error-context.md
+
+    attachment #4: trace (application/zip) ─────────────────────────────────────────────────────────
+    test-results/voice-mic-Escape-during-a--f8816-he-next-one-stops-the-agent-chromium/trace.zip
+    Usage:
+
+        npx playwright show-trace test-results/voice-mic-Escape-during-a--f8816-he-next-one-stops-the-agent-chromium/trace.zip
+
+    ────────────────────────────────────────────────────────────────────────────────────────────────
+

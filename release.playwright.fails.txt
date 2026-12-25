@@ -1,0 +1,2 @@
+[chromium] › e2e/voice-mic.spec.ts:437:3 › Escape during a call › one press, held down, hangs up and leaves the agent running; the next one stops the agent
+::error file=e2e/voice-mic.spec.ts,title=[chromium] › e2e/voice-mic.spec.ts:437:3 › Escape during a call › one press, held down, hangs up and leaves the agent running; the next one stops the agent,line=410,col=69
