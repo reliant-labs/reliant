@@ -154,14 +154,15 @@ type guardClock struct{ t time.Time }
 func (c *guardClock) Now() time.Time          { return c.t }
 func (c *guardClock) advance(d time.Duration) { c.t = c.t.Add(d) }
 
-// fakeKeepalives is the transport's keepalive report, set by the test.
+// fakeKeepalives is the transport's report of an open block's frames, set by
+// the test.
 type fakeKeepalives struct {
 	last time.Time
 	ok   bool
 }
 
-func (k *fakeKeepalives) Last() (time.Time, bool) { return k.last, k.ok }
-func (k *fakeKeepalives) touch(at time.Time)      { k.last, k.ok = at, true }
+func (k *fakeKeepalives) LastBlockFrame() (time.Time, bool) { return k.last, k.ok }
+func (k *fakeKeepalives) touch(at time.Time)                { k.last, k.ok = at, true }
 
 var (
 	framing = llm.DriverEvent{Type: llm.EventThinkingStart}

@@ -1257,6 +1257,15 @@ func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error)
 	})
 }
 
+func (g *Graph) newNotifications() (*Notifications, error) {
+	return NewNotifications(NotificationsDeps{
+		DB:     g.ORM(),
+		Inbox:  g.Inbox(),
+		Orgs:   g.OrgResolver(),
+		Config: g.ApiServerConfig.GetNotifications(),
+	})
+}
+
 func (g *Graph) newPayloadGC() (*PayloadGC, error) {
 	return NewPayloadGC(PayloadGCDeps{
 		Store:    g.PayloadStore(),
@@ -3081,6 +3090,8 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Projects:     g.Projectaccess(),
 		Orgs:         g.OrgResolver(),
 		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
+		Memory:       g.Memory(),
 		Executor:     lt.Executor,
 		Connections:  lt.Factory,
 		Forge:        nil, // optional — no provider

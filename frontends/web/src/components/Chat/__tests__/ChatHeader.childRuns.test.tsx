@@ -50,6 +50,8 @@ vi.mock("../thread-views", () => ({ useThreads: () => [], ThreadTabs: () => null
 vi.mock("../../../hooks/run-queries", () => ({
   useChildRuns: () => ({ data: state.runs.length ? { runs: state.runs, hasMore: state.hasMore } : undefined }),
 }));
+// Who has access is its own test (ChatHeader.sharing); no server answers here.
+vi.mock("../../../hooks/chat-member-queries", () => ({ useChatMembers: () => ({ data: undefined }) }));
 vi.mock("../NoMachine", () => ({ NoMachinePill: () => null }));
 vi.mock("../WorkspaceRecoveryMenuItems", () => ({ WorkspaceRecoveryMenuItems: () => null }));
 vi.mock("../MoveChatToProjectDialog", () => ({ MoveChatToProjectDialog: () => null }));

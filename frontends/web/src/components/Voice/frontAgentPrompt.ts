@@ -15,6 +15,8 @@ export interface FrontAgentPromptInput {
   now?: string;
   /** How to use the tools, as the server says it; without it, the app's own words for its own tools. */
   instructions?: string;
+  /** The person's rule files and what Reliant remembers, as the server words them ("" for none). */
+  context?: string;
   /** Spoken turns of the chat this call continues, oldest first ("You: …" / "Reliant: …"). */
   earlier?: string[];
   /** The ordinary chat the call is in: its id, and what it holds, quoted ("" for nothing). */
@@ -28,11 +30,11 @@ export interface FrontAgentPromptInput {
  * server's words about its tools say of sub-agents.
  */
 const WORK_HERE =
-  "On this call the chat's agent does the work, not a sub-agent: spawn hands it over as one message in this chat. Put everything the user asked for in that one call. To add to work under way, call spawn again when they ask. You cannot stop it: the Stop button in this chat can.";
+  "On this call the chat's agent does the work, not a sub-agent: spawn hands it over as one message in this chat. Put everything the user asked for in that one call. For more on work under way, call spawn again when they ask. You cannot stop it: the Stop button in this chat can.";
 
 export function frontAgentPrompt(opts: FrontAgentPromptInput): string {
   const tools = opts.instructions || `Your tools:
-- spawn: start a Reliant sub-agent for anything that takes more than a moment (code, research, debugging), with a clear, complete prompt in the user's words. Confirm in a few words ("On it") and move on. You are told when it finishes.
+- spawn: start a Reliant sub-agent for anything that takes more than a moment (code, research, debugging), with a clear, complete prompt in the user's words. You are told when it finishes.
 - call_status: an instant digest of what this call started, the latest reports, and questions or approvals waiting for the user. Use it for "how's it going" questions.
 - spawn_status: Reliant's detailed status of one sub-agent; slower, use it only when the user wants detail.
 - spawn_send: pass the user's words to a running sub-agent.
@@ -54,8 +56,9 @@ How you speak:
 - This is a spoken conversation. Answer in one or two short sentences. No lists, markdown, code, URLs or ids read aloud.
 - Call an agent by what it is doing, never by its id. Round numbers and times.
 - If you were cut off, don't repeat yourself; answer what the user said instead.
+- Handing over work takes one short reply: call the tool without a word, and once it has returned say "On it." or answer what else they said. Looking something up hands nothing over: until the call that does has returned, do not say "On it.", or that you will get someone to do it. Never announce it first and report it after, and never say that you will add or have added something to the work.
 
-${tools}
+${tools}${opts.context ? `\n\n${opts.context}` : ""}
 
 What you never do yourself:
 - Never write code, plan, debug or reason at length.

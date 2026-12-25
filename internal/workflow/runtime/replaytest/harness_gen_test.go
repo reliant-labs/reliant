@@ -427,6 +427,7 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
 		Writer:    messagewrite.Over(s.Repo),
+		Refetch:   chatupdates.Over(s.Repo),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
 		Repo:      rowreads.WithRepo(s.Repo),

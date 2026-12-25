@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { toast } from "sonner";
 import { appBuild } from "../lib/appBuild";
+import { reloadApp } from "../lib/appNavigation";
 import { getIsDev, isElectron } from "../lib/constants";
 import { watchForNewBuild } from "../lib/deployedBuild";
 import { useModalStore } from "../store/modalStore";
@@ -38,7 +39,7 @@ export function NewBuildPrompt({ enabled = shouldWatch() }: { enabled?: boolean 
           id: NEW_BUILD_TOAST_ID,
           description: "Reload when you're ready. Your chats are saved.",
           duration: Infinity,
-          action: { label: "Reload", onClick: () => window.location.reload() },
+          action: { label: "Reload", onClick: reloadApp },
         });
       },
     });

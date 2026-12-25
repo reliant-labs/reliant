@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 740" width="440" height="740" role="img" aria-label="Delivery, part two: an optional promotion gate admits the request, the promotion is appended to the ledger, Reliant points Flux at the recorded bundle by digest, Flux checks the signature and applies it to the destination cluster; the release health verdict feeds the gate">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 440 740" width="440" height="740" role="img" aria-label="Delivery, part two: an optional promotion gate admits the request, the promotion is appended to the ledger, Reliant points Flux at the recorded bundle by digest, Flux applies it to the destination cluster; the release health verdict feeds the gate">
   <defs>
     <marker id="ag" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#555"/></marker>
     <marker id="ab" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" fill="#2563eb"/></marker>
@@ -18,7 +18,7 @@
     </style>
   </defs>
   <rect width="440" height="740" fill="#fff"/>
-  <text class="head" x="16" y="26">2 · GATE, RECORD, SIGN-CHECK, APPLY</text>
+  <text class="head" x="16" y="26">2 · GATE, RECORD, APPLY</text>
   <line class="ln" x1="200" y1="40" x2="200" y2="74" marker-end="url(#ag)"/>
   <text class="lbl" x="212" y="61">promote request</text>
   <rect class="opt" x="16" y="76" width="368" height="82" rx="4"/>
@@ -40,8 +40,8 @@
   <line class="ln" x1="200" y1="398" x2="200" y2="434" marker-end="url(#ag)"/>
   <text class="lbl" x="212" y="420">pulled by digest</text>
   <rect class="acc" x="16" y="436" width="368" height="82" rx="4"/>
-  <text class="t" x="30" y="464">Flux verifies, then applies</text>
-  <text class="sa" x="30" y="486">checks the signature, then applies trees</text>
+  <text class="t" x="30" y="464">Flux applies the bundle</text>
+  <text class="sa" x="30" y="486">one tree per cluster and delivery unit,</text>
   <text class="sa" x="30" y="506">in order: pre, rollout, post</text>
   <line class="ln" x1="200" y1="518" x2="200" y2="554" marker-end="url(#ag)"/>
   <text class="lbl" x="212" y="540">applies</text>
