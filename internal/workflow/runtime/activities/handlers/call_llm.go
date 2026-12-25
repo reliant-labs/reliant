@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -1777,6 +1778,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			// Latched above, before anything was assembled: the memory
 			// tools are the ambient memory's back door (D7).
 			ExcludeAmbientMemory: rtx.ExcludeAmbientMemory,
+			Withheld:             resolved.WithheldTools,
 		})
 		availableTools = toolsResult.Tools
 		caps = toolsResult.Capabilities
@@ -2856,6 +2858,10 @@ type toolRequest struct {
 	// connection id. A named integration is offered only while that
 	// connection is usable (usableIntegrations).
 	NamedConnections map[string]string
+	// Withheld are tools this turn is not offered, preloaded or granted
+	// earlier: the provider accounts cannot run them
+	// (resolvedLLMCall.WithheldTools).
+	Withheld []string
 }
 
 // availableToolsResult is a turn's resolved capability set and the tools
@@ -3024,6 +3030,12 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	if chat != nil && chat.GeneralChat {
 		access = generalChatAccess(access)
 	}
+	grants := req.Grants
+	if len(req.Withheld) > 0 {
+		withheld := func(name string) bool { return slices.Contains(req.Withheld, name) }
+		access.Preloaded = slices.DeleteFunc(slices.Clone(access.Preloaded), withheld)
+		grants = slices.DeleteFunc(slices.Clone(grants), withheld)
+	}
 
 	// Integration tools that need a connection reach only an owner who has
 	// one: ask which of the integrations this declaration can reach the
@@ -3046,7 +3058,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		Access:              access,
 		Permission:          req.Permission,
 		NoMachine:           noMachine,
-		Grants:              req.Grants,
+		Grants:              grants,
 		MCPTools:            mcpToolNames,
 		MailboxReachable:    req.MailboxReachable,
 		CanSpawnChildren:    req.CanSpawnChildren,

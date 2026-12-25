@@ -105,6 +105,11 @@ type Policy struct {
 	// Stale marks the last good answer served while control-plane cannot be
 	// reached (within Grace).
 	Stale bool
+	// TrialAICredit is the free sandbox trial's limit on the managed
+	// Reliant key, nil when there is none. It travels with the answer but is
+	// no rule of the org's: None ignores it, and no enforcement switch or
+	// audit mode applies to it.
+	TrialAICredit *accesstokenclient.TrialAICredit
 }
 
 // None reports whether p has no rule at all: today's behaviour exactly.
@@ -240,7 +245,7 @@ func (r *Resolver) fetch(ctx context.Context, orgID string, e *entry) (Policy, e
 		// With the document evicted there is nothing to serve: Unavailable.
 		err = fmt.Errorf("control-plane answered version %d of a policy already known at version %d", got.Version, high)
 	case err == nil:
-		p := Policy{OrgID: orgID, Version: got.Version, Doc: got.Policy}
+		p := Policy{OrgID: orgID, Version: got.Version, Doc: got.Policy, TrialAICredit: got.TrialAICredit}
 		if p.Doc == nil {
 			p.Doc = &controlplanev1.OrgPolicy{}
 		}

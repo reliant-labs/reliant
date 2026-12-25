@@ -8820,6 +8820,17 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.TierResolution"
+            },
+            {
+              "Name": "unavailable_models",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ModelInfo"
+            },
+            {
+              "Name": "voice_unavailable_reason",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "ListNodesRequest": [
@@ -9513,6 +9524,16 @@
               "kind": "message",
               "type_name": "reliant.v1.TierResolution",
               "repeated": true
+            },
+            {
+              "name": "unavailable_models",
+              "kind": "message",
+              "type_name": "reliant.v1.ModelInfo",
+              "repeated": true
+            },
+            {
+              "name": "voice_unavailable_reason",
+              "kind": "string"
             }
           ],
           "reliant.v1.ListNodesRequest": [
@@ -9648,6 +9669,10 @@
             {
               "name": "max_compaction_threshold",
               "kind": "int64"
+            },
+            {
+              "name": "unavailable_reason",
+              "kind": "string"
             }
           ],
           "reliant.v1.NodeCategory": [
