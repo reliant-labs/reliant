@@ -33901,9 +33901,9 @@ the flags you pass change; the rest keep their current values.
 
 --selector is the labels a member's labels must contain (repeatable, or
 comma-separated key=value); without one a new pool selects pool=<name>.
---max-runs-per-member uniformly bounds the live runs this pool places on
-one member, regardless of CPU size or unrelated runs (0:
-no bound). --min-members is advisory (warned about when unmet);
+--max-runs-per-member bounds the live runs this pool places on one member,
+regardless of CPU size or unrelated runs (0: no bound).
+--min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
 before it sleeps (1m-4h; default 10m). --reserved holds that many of each
@@ -33911,8 +33911,15 @@ member's --max-runs-per-member slots back for runs of placement priority at
 least --reserved-min-priority (a workflow's placement.priority, or an
 activation's --placement-priority); 0 reserves none.
 
+--member-limit <machine>=<runs>[:<reserved>] gives one machine, by name or id,
+a limit of its own in place of --max-runs-per-member (and, after the colon, its
+own reserved slots in place of --reserved): for a member smaller or larger than
+the rest. Repeatable; machines you do not name keep theirs, and <machine>=none
+takes one away.
+
   reliant machine pool put pipeline --max-runs-per-member 2
   reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
+  reliant machine pool put pipeline --member-limit small-box=2:0
   reliant machine pool put gate --selector pool=pipeline,gate=yes
 
 ```
@@ -33926,6 +33933,7 @@ reliant machine pool put <name> [flags]
 | `--max-members` | `uint32` | `0` | Most members a scale-up may grow the pool to (0: it never grows) |
 | `--max-runs-per-member` | `uint32` | `0` | Most live runs the pool places on one member (0: no bound) |
 | `--member-idle-timeout` | `string` | - | How long a member may sit idle before it sleeps, 1m-4h (default 10m) |
+| `--member-limit` | `stringArray` | `[]` | One machine's own limit, <machine>=<runs>[:<reserved>]; <machine>=none takes it away (repeatable) |
 | `--member-size` | `string` | - | Machine size a scale-up creates (s1, s2, m, l, xl, 2xl, 3xl) |
 | `--min-members` | `uint32` | `0` | Fewest members the pool should have (advisory: warned about when unmet) |
 | `--reserved` | `uint32` | `0` | Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member) |

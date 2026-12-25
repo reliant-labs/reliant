@@ -108,6 +108,10 @@ placement):
   max_runs_per_member` and `reserved_min_priority >= 1` when anything is
   reserved. `PutMachinePool` keeps the stored values when a request leaves
   them unset (a client that predates them).
+- `machine_pools.member_limits` (migration
+  `20261225162123_machine_pool_member_limits`, default `{}`): the machines
+  whose limits differ from the pool's, by daemon id: `{"<id>": {"max_runs": 2,
+  "reserved_slots": 0}}`. See "Limits of one machine".
 - `triggers.placement_priority` (NULL: the workflow's `placement.priority`)
   and `trigger_events.placement_priority` (the priority a firing was
   resolved to, once; a `FireTrigger` request's own is written at creation).
@@ -144,8 +148,9 @@ key, so it costs the runs live now, not the chats the machine ever ran. The
 pool's own count (`MachinePoolMember.live_runs`, `pool_live_runs`) is still
 shown, and breaks ties.
 
-A member's **cap** is the uniform `max_runs_per_member` bound on this
-pool's own placements, with the existing priority reservations. Pinned runs,
+A member's **cap** bounds this pool's own placements on it: the machine's
+entry in `member_limits`, else `max_runs_per_member`, less the slots reserved
+from the run's priority. It is never derived from CPU size. Pinned runs,
 other pools and labels-only placements do not consume it. Its **load** for
 ranking is machine-wide live runs divided by CPU share relative to the
 largest member. Unknown CPU size uses a share of one. Ranking does not
@@ -157,7 +162,7 @@ Rules, in order:
    been removed, and its catalog digest equals the pool's **expected catalog**.
    Each member passed over is reported with its reason.
 2. Among eligible **connected** members with a slot free for the run's
-   priority (`pool_live_runs < cap(p)`, uniform per member; or no limit; see
+   priority (`pool_live_runs < cap(p)` on that member; or no limit; see
    "Priority and reserved slots"), pick the least loaded, unless the runs
    ahead of it in the pool's queue are owed every slot it could use: then it
    waits its turn. Equal loads go to the member with fewer pool-placed runs,
@@ -314,8 +319,35 @@ recorded:
 ### Reserved slots
 
 A pool's `reserved_slots` R and `reserved_min_priority` P (see "Data model"):
-`Pool.Cap(p)` is `max_runs_per_member - R` for a declared priority below P,
-and `max_runs_per_member` otherwise. R = 0 is the rule before the queue.
+`Pool.MemberCap(m, p)` is `max_runs_per_member - R` for a declared priority
+below P, and `max_runs_per_member` otherwise. R = 0 is the rule before the
+queue.
+
+### Limits of one machine
+
+A pool can hold machines of different sizes. `member_limits` gives a machine
+its own `max_runs`, and optionally its own `reserved_slots`, in place of the
+pool's; P stays the pool's. `core.MachinePool.LimitsOn(id)` resolves both, and
+every reader goes through it: placement and the queue's gate (`limitsOn`), and
+the merge queue's gate and build jobs.
+
+- **Explicit, not derived.** #4637 first scaled the cap by a member's reported
+  CPUs, and its review restored the uniform cap before it merged. This does not
+  bring the scaling back: the owner writes an entry for one machine, a machine
+  without one keeps the pool's values, and CPU size still only weighs load.
+- **By machine id**, not by label or name: a renamed machine keeps its limit. An
+  entry may name a machine that is not a member yet, so its limit holds from
+  its first run. A machine that leaves the pool keeps its entry.
+- **The pool needs a `max_runs_per_member`**: it is what makes a pool count
+  slots and keep a queue.
+- **Every machine keeps a slot for every run**: `max_runs >= 1`, and the
+  reserved slots that apply on the machine are below it. A pool that reserves 2
+  slots therefore needs `reserved_slots` set on an entry with `max_runs: 2`.
+  `max_runs: 0` is refused; to keep runs off a machine, take its label away.
+- **Presence**: `PutMachinePool` without `member_limits` keeps the stored
+  entries, with it replaces them all, and with an empty message clears them.
+- `concurrency.per_member` is unchanged: K for each member that can take work,
+  whatever its own limit.
 
 ### The queue
 
@@ -426,7 +458,7 @@ Two limits apply, and they do different jobs:
 | Limit | Scope | Role |
 |---|---|---|
 | `concurrency.per_member` (workflow) | one workflow, across the pool | how many reviews the pipeline runs at once |
-| `max_runs_per_member` (pool) | every live run on one member, however placed, scaled by its CPUs | protects one machine from all workflows together |
+| `max_runs_per_member`, or the machine's entry in `member_limits` (pool) | the runs this pool placed on one member | protects one machine from all of the pool's workflows together |
 
 ### Recommended values for a 2xl member (30 vCPU / 64 GiB)
 
