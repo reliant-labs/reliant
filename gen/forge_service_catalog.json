@@ -104233,6 +104233,17 @@
     },
     {
       "consumer": "Streaming",
+      "field": "ChatActivity",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.ChatActivityReader",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Streaming",
       "field": "ChatRows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.ChatRows",
       "methods": [],
