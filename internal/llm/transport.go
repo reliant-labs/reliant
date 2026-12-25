@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"go.opentelemetry.io/contrib/instrumentation/net/http/otelhttp"
 )
@@ -409,7 +410,10 @@ func StreamProgressTimeout() time.Duration {
 // its FIRST token, which no trickle can reset.
 //
 // Phrased to read as transient so the turn is retried, like its siblings.
-var ErrStreamFirstTokenTimeout = errors.New("llm stream first-token timeout: no output token before the first-token deadline")
+//
+// The chat shows its own sentence for it (runtime.firstTokenTimeoutSummary):
+// the limit is ours, so the text must not blame the provider.
+var ErrStreamFirstTokenTimeout = errors.New(drivererrors.StreamFirstTokenTimeoutText + ": no output token before the first-token deadline")
 
 // DefaultStreamFirstTokenTimeout bounds how long a request may run before its
 // first output token.

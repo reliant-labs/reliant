@@ -41,6 +41,12 @@ var ErrNoServableProvider = svcerr.WithClass(errors.New("no servable provider"),
 // without bound.
 var ErrMalformedModelOutput = errors.New("the model produced a malformed response")
 
+// StreamFirstTokenTimeoutText opens the text of llm.ErrStreamFirstTokenTimeout,
+// the turn Reliant itself cut because no output came in time. The workflow
+// runtime recognises that failure by this text: it sees the error only after
+// Temporal turned it into a string, and it cannot import internal/llm.
+const StreamFirstTokenTimeoutText = "llm stream first-token timeout"
+
 // ErrStreamEndedEarly matches a stream that closed cleanly — no transport
 // error — before the provider sent the event that terminates a response
 // (`response.completed` / `response.incomplete` / `response.failed` on the

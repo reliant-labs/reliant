@@ -6575,6 +6575,8 @@ func humanizeRetryError(stepID string, err error) string {
 
 	var hint string
 	switch {
+	case isFirstTokenTimeout(lower):
+		hint = firstTokenTimeoutSummary
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):
 		hint = "DNS resolution failed — check your internet connection and DNS settings"
 	case strings.Contains(lower, "429") || strings.Contains(lower, "rate limit") || strings.Contains(lower, "too many requests"):
