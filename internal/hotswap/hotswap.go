@@ -13,9 +13,9 @@
 // each request (tool.status) and keep waiting while it says "running"
 // (toolexec/tool_result_redelivery.go). So a daemon that comes back still
 // running those commands, under the same request ids, finishes every call as
-// if nothing had happened. No run has to be drained.
+// if nothing had happened.
 //
-// What makes a command survive the exec, on Linux:
+// What makes a command survive the exec, on Linux and macOS:
 //
 //   - Same pid. execve keeps the process, so a command stays this process's
 //     child and the new image collects its exit status with wait4. A restart
@@ -24,31 +24,30 @@
 //   - Its output pipes stay open. Go opens every descriptor close-on-exec, so
 //     the read ends would close at the exec and the command would die of
 //     SIGPIPE on its next write. [Exec] clears close-on-exec on exactly the
-//     descriptors the handoff names, and [Restore] re-wraps them. The pipe
-//     buffers what the command writes during the exec.
-//   - Its parent-death signal does not fire. The credentials:none sandbox's
-//     init sets PR_SET_PDEATHSIG (credsandbox_linux.go), which the kernel sends
-//     when the THREAD that forked the init exits, and execve ends every thread
-//     but the one calling it. [Spawner] starts every command on one locked OS
-//     thread, and [Exec] runs execve on that same thread, so the parent of
-//     every sandbox init survives the exec. A command started on any other
-//     thread with a parent-death signal is killed by the exec (the test proves
-//     both halves).
+//     descriptors the handoff names, while no other goroutine can fork, and
+//     [Restore] re-wraps them. The pipe buffers what the command writes
+//     during the exec; a command that fills it blocks until the new image
+//     reads, as it does behind any slow reader.
+//   - Nothing is read and then dropped, and nothing is reaped too early:
+//     [Child] owns both, and [Child.Freeze] stops both at once.
 //
-// Nothing else crosses: there is no in-memory state handoff. The new image
-// starts from durable state (the result outbox, the background journal) plus
-// the handoff's list of running processes.
+// Nothing else crosses by itself: the new image starts from durable state
+// (the result outbox, the background journal) plus the handoff.
 //
-//forge:exclude-contract: one concrete mechanism over this process's own threads and descriptors (execve, fcntl, memfd); there is no second implementation to substitute
+// The handoff is versioned. An image swapped in reads the format of the image
+// that swapped it in, and a revert hands over in that same format
+// ([Handoff.Version]), so a previous binary never meets one it does not know.
+//
+//forge:exclude-contract: one concrete mechanism over this process's own descriptors and children (execve, fcntl, memfd); there is no second implementation to substitute
 package hotswap
 
 import (
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"os"
-	"os/exec"
-	"runtime"
 	"sort"
 	"strconv"
 )
@@ -57,31 +56,54 @@ import (
 // removes it from the environment, so nothing the new image runs inherits it.
 const StateEnv = "RELIANT_HOTSWAP_STATE_FD"
 
-// handoffVersion is the handoff's format. An image that reads a newer one
-// than it knows takes over nothing and says so: the old image's commands then
-// run on, orphaned, and their calls end as "interrupted by daemon restart".
-const handoffVersion = 1
+// Version is the handoff format this image writes and reads. Raise it only
+// for a change an older reader would get wrong; a field it may ignore is
+// additive. An image must keep reading every version a released one writes.
+const Version = 1
 
 // ErrUnsupported is returned where a running image cannot hand over its
-// commands (anywhere but Linux).
-var ErrUnsupported = errors.New("hotswap: replacing the running image is supported on Linux only")
+// commands (Windows).
+var ErrUnsupported = errors.New("hotswap: replacing the running image is not supported on this platform")
+
+// ErrUnknownVersion is Restore's refusal of a handoff this image cannot read.
+var ErrUnknownVersion = errors.New("hotswap: unknown handoff version")
 
 // Process is one running command handed from the old image to the new.
 type Process struct {
-	// Kind says which part of the daemon owns it ("run" for a synchronous
-	// command, "background" for a background process); the owner reads Meta.
+	// Kind says which part of the daemon owns it, and ID is that owner's
+	// key: a tool request id, a background process id.
 	Kind string `json:"kind"`
-	// ID is the owner's key: a tool request id, a background process id.
-	ID string `json:"id"`
+	ID   string `json:"id"`
 	// PID is the command's process. It is a child of this process, before
-	// and after the exec.
-	PID int `json:"pid"`
-	// Meta is whatever the owner needs to finish the call in the new image.
+	// and after the exec. Start is its start time (osutil.ProcessIdentity),
+	// which a later holder of the pid cannot have.
+	PID   int    `json:"pid"`
+	Start uint64 `json:"start"`
+	// Meta is whatever the owner needs to go on in the new image.
 	Meta json.RawMessage `json:"meta,omitempty"`
-	// Files are the descriptors that must stay open across the exec, by name
-	// ("stdout", "stderr"). In the new image they are fresh *os.File values
-	// over the same descriptors.
+	// Files are the descriptors that must stay open across the exec, by
+	// name. In the new image they are fresh *os.File values over the same
+	// descriptors.
 	Files map[string]*os.File `json:"-"`
+}
+
+// Handoff is everything one image hands the next.
+type Handoff struct {
+	// Version is the format of the image that wrote it, and the one Exec
+	// writes; 0 is this image's own. A revert sets it to the version this
+	// image was handed, which the previous binary wrote and so reads.
+	Version   int
+	Processes []Process
+	// Kinds are the kinds of process the image that wrote it takes over, so
+	// a revert to it hands it no other.
+	Kinds []string
+}
+
+// Close closes every descriptor of h: nobody took it over.
+func (h *Handoff) Close() {
+	for _, p := range h.Processes {
+		closeAll(p.Files)
+	}
 }
 
 // wireProcess is a Process as the handoff stores it.
@@ -90,159 +112,153 @@ type wireProcess struct {
 	FDs map[string]int `json:"fds,omitempty"`
 }
 
-type handoff struct {
-	Version   int           `json:"version"`
-	Processes []wireProcess `json:"processes"`
-	// Extra carries named descriptors that belong to no one process, such as
-	// the sandbox liveness pipe every sandbox init holds the other end of.
-	Extra map[string]int `json:"extra,omitempty"`
+type wireHandoff struct {
+	// Version and FDs, every descriptor handed over, keep their meaning in
+	// every version: an image that cannot read the rest closes them.
+	Version int   `json:"version"`
+	FDs     []int `json:"fds,omitempty"`
+
+	Processes []wireProcess `json:"processes,omitempty"`
+	Kinds     []string      `json:"kinds,omitempty"`
 }
 
-// Spawner runs command starts on one locked OS thread: the thread [Exec]
-// later runs execve on. The zero value is not usable; call [NewSpawner].
-type Spawner struct {
-	work chan func()
-}
-
-// NewSpawner starts the spawner's thread. It runs for the life of the process.
-func NewSpawner() *Spawner {
-	s := &Spawner{work: make(chan func())}
-	go func() {
-		// Never unlocked: a locked goroutine that returns ends its thread,
-		// and that would fire the parent-death signal of every command
-		// started here.
-		runtime.LockOSThread()
-		for f := range s.work {
-			f()
-		}
-	}()
-	return s
-}
-
-// Do runs f on the spawner's thread and waits for it. f must not block for
-// long: every command start on the machine queues behind it.
-func (s *Spawner) Do(f func()) {
-	done := make(chan struct{})
-	s.work <- func() {
-		defer close(done)
-		f()
-	}
-	<-done
-}
-
-// Start starts cmd on the spawner's thread.
-func (s *Spawner) Start(cmd *exec.Cmd) error {
-	var err error
-	s.Do(func() { err = cmd.Start() })
-	return err
-}
-
-// Exec replaces this process's image with path, keeping every process in
-// procs (and extra's descriptors) open across the exec, and returns only if
-// the exec failed — in which case every descriptor is close-on-exec again and
-// the caller still owns everything, unchanged.
+// Exec replaces this process's image with path, keeping the descriptors h
+// names open across the exec. It returns only if the exec failed, and then
+// nothing has changed: every descriptor is close-on-exec again and h is still
+// the caller's.
 //
-// The caller must have stopped everything that reads from procs' Files
-// before calling Exec: what the old image has not read stays in the pipe for
-// the new one. argv and env are the new image's; Exec appends [StateEnv].
-func (s *Spawner) Exec(path string, argv, env []string, procs []Process, extra map[string]*os.File) error {
-	h := handoff{Version: handoffVersion, Extra: map[string]int{}}
-	var keep []*os.File
-	for _, p := range procs {
-		w := wireProcess{Process: p, FDs: map[string]int{}}
+// Nothing may be reading from h's Files (Child.Freeze): what the old image
+// has not read stays in the pipe for the new one. argv and env are the new
+// image's; Exec appends [StateEnv].
+func Exec(path string, argv, env []string, h *Handoff) error {
+	w := wireHandoff{Version: cmp.Or(h.Version, Version), Kinds: h.Kinds}
+	var keep []int
+	for _, p := range h.Processes {
+		wp := wireProcess{Process: p, FDs: map[string]int{}}
 		for _, name := range sortedNames(p.Files) {
-			f := p.Files[name]
-			w.FDs[name] = int(f.Fd())
-			keep = append(keep, f)
+			fd, err := rawFD(p.Files[name])
+			if err != nil {
+				return fmt.Errorf("hotswap: %s of %s %s: %w", name, p.Kind, p.ID, err)
+			}
+			wp.FDs[name] = fd
+			keep = append(keep, fd)
 		}
-		h.Processes = append(h.Processes, w)
+		w.Processes = append(w.Processes, wp)
 	}
-	for _, name := range sortedNames(extra) {
-		h.Extra[name] = int(extra[name].Fd())
-		keep = append(keep, extra[name])
-	}
-	state, err := json.Marshal(h)
+	w.FDs = keep
+	state, err := json.Marshal(w)
 	if err != nil {
 		return fmt.Errorf("hotswap: encode the handoff: %w", err)
 	}
-	stateFile, err := stateCarrier(state)
+	stateFile, err := Stash(state)
+	if err != nil {
+		return fmt.Errorf("hotswap: store the handoff: %w", err)
+	}
+	defer stateFile.Close()
+	stateFD, err := rawFD(stateFile)
 	if err != nil {
 		return err
 	}
-	defer stateFile.Close()
-	keep = append(keep, stateFile)
-	env = append(withoutEnv(env, StateEnv), StateEnv+"="+strconv.Itoa(int(stateFile.Fd())))
-
-	var execErr error
-	s.Do(func() {
-		if err := setInheritable(keep, true); err != nil {
-			execErr = err
-		} else {
-			execErr = execve(path, argv, env)
-		}
-		// Only reached when the exec failed: the caller keeps serving.
-		_ = setInheritable(keep, false)
-	})
-	return fmt.Errorf("hotswap: exec %s: %w", path, execErr)
+	env = append(withoutEnv(env, StateEnv), StateEnv+"="+strconv.Itoa(stateFD))
+	if err := execKeeping(append(keep, stateFD), path, argv, env); err != nil {
+		return fmt.Errorf("hotswap: exec %s: %w", path, err)
+	}
+	return nil
 }
 
-// Restore reads the handoff the previous image left, if any. It returns the
-// processes to take over and the extra descriptors, each descriptor re-opened
-// close-on-exec. ok is false when this image was not started by a hot swap.
-// It removes [StateEnv] from the environment either way.
-func Restore() (procs []Process, extra map[string]*os.File, ok bool, err error) {
+// Restore reads the handoff the previous image left, or returns nil when this
+// image was not started by one that writes them. Every descriptor is
+// close-on-exec again. Call it first in main, before anything can start a
+// process, which would inherit them until then.
+//
+// On an error nothing can be taken over: the descriptors are closed, and the
+// commands behind them are the caller's to stop (this process's children).
+func Restore() (*Handoff, error) {
 	raw, set := os.LookupEnv(StateEnv) //nolint:forbidigo // not configuration: the descriptor number one image of this process hands the next across execve
-
 	if !set {
-		return nil, nil, false, nil
+		return nil, nil
 	}
 	_ = os.Unsetenv(StateEnv)
 	fd, err := strconv.Atoi(raw)
-	if err != nil || fd < 0 {
-		return nil, nil, true, fmt.Errorf("hotswap: %s=%q is not a descriptor", StateEnv, raw)
+	if err != nil || fd < 3 {
+		return nil, fmt.Errorf("hotswap: %s=%q is not a descriptor", StateEnv, raw)
 	}
-	stateFile := os.NewFile(uintptr(fd), "hotswap-state")
-	defer stateFile.Close()
-	state, err := readState(stateFile)
+	stateFile := adopt(fd, "hotswap-state")
+	state, err := ReadStash(stateFile)
 	if err != nil {
-		return nil, nil, true, fmt.Errorf("hotswap: read the handoff: %w", err)
+		return nil, fmt.Errorf("hotswap: read the handoff: %w", err)
 	}
-	var h handoff
-	if err := json.Unmarshal(state, &h); err != nil {
-		return nil, nil, true, fmt.Errorf("hotswap: decode the handoff: %w", err)
+	// The part every version has, first: whatever else fails, no descriptor
+	// may leak into the commands this image starts.
+	var stable struct {
+		Version int   `json:"version"`
+		FDs     []int `json:"fds"`
 	}
-	// Wrap every descriptor first, so none leaks to a child even when the
-	// handoff turns out to be one this image cannot take.
-	extra = map[string]*os.File{}
-	for name, fd := range h.Extra {
-		extra[name] = adopt(fd, name)
+	if err := json.Unmarshal(state, &stable); err != nil {
+		return nil, fmt.Errorf("hotswap: decode the handoff: %w", err)
 	}
-	for _, w := range h.Processes {
-		p := w.Process
-		p.Files = map[string]*os.File{}
-		for name, fd := range w.FDs {
-			p.Files[name] = adopt(fd, p.Kind+"-"+p.ID+"-"+name)
+	files := make(map[int]*os.File, len(stable.FDs))
+	for _, fd := range stable.FDs {
+		files[fd] = adopt(fd, "hotswap-"+strconv.Itoa(fd))
+	}
+	abandon := func(err error) (*Handoff, error) {
+		for _, f := range files {
+			_ = f.Close()
 		}
-		procs = append(procs, p)
-	}
-	if h.Version != handoffVersion {
-		for _, p := range procs {
-			closeAll(p.Files)
-		}
-		closeAll(extra)
-		return nil, nil, true, fmt.Errorf("hotswap: handoff version %d, this image reads %d; taking over nothing", h.Version, handoffVersion)
-	}
-	return procs, extra, true, nil
-}
-
-// Wait collects pid's exit status. pid must be a child of this process —
-// every handed-over process is.
-func Wait(pid int) (*os.ProcessState, error) {
-	p, err := os.FindProcess(pid)
-	if err != nil {
 		return nil, err
 	}
-	return p.Wait()
+	if stable.Version != Version {
+		return abandon(fmt.Errorf("%w %d; this image reads %d", ErrUnknownVersion, stable.Version, Version))
+	}
+	var w wireHandoff
+	if err := json.Unmarshal(state, &w); err != nil {
+		return abandon(fmt.Errorf("hotswap: decode the handoff: %w", err))
+	}
+	h := &Handoff{Version: w.Version, Kinds: w.Kinds}
+	for _, wp := range w.Processes {
+		p := wp.Process
+		p.Files = map[string]*os.File{}
+		for name, fd := range wp.FDs {
+			if files[fd] == nil {
+				return abandon(fmt.Errorf("hotswap: %s of %s %s is descriptor %d, which was not handed over", name, p.Kind, p.ID, fd))
+			}
+			p.Files[name] = files[fd]
+		}
+		h.Processes = append(h.Processes, p)
+	}
+	return h, nil
+}
+
+// ReadStash reads all of a Stash and closes it.
+func ReadStash(f *os.File) ([]byte, error) {
+	defer f.Close()
+	if _, err := f.Seek(0, io.SeekStart); err != nil {
+		return nil, err
+	}
+	return io.ReadAll(f)
+}
+
+// fill writes data to f, which it closes on failure.
+func fill(f *os.File, data []byte) (*os.File, error) {
+	if _, err := f.Write(data); err != nil {
+		_ = f.Close()
+		return nil, err
+	}
+	return f, nil
+}
+
+// rawFD is f's descriptor. Not f.Fd(), which makes the descriptor blocking
+// for good, and a blocking pipe cannot be frozen (stream.pause).
+func rawFD(f *os.File) (int, error) {
+	conn, err := f.SyscallConn()
+	if err != nil {
+		return -1, err
+	}
+	fd := -1
+	if err := conn.Control(func(raw uintptr) { fd = int(raw) }); err != nil {
+		return -1, err
+	}
+	return fd, nil
 }
 
 func sortedNames(m map[string]*os.File) []string {

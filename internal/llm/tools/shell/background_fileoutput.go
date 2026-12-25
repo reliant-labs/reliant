@@ -12,23 +12,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
-// File-backed output: what lets a background process outlive the daemon image
-// that started it (forge docs/proposals/self-upgrade.md §5, phase R5).
-//
-// A process started with pipes dies with the image. Every descriptor Go opens
-// is close-on-exec, so a self-update's exec closes the read ends of its output
-// pipes, and the child takes EPIPE on its next write. A file-backed process
-// instead writes its stdout and stderr straight into <journal>/<id>.stdout and
-// <id>.stderr, opened O_APPEND and handed to it as its descriptors 1 and 2, so
-// os/exec copies nothing and no descriptor of the daemon's sits between the
-// child and its output. The daemon tails the two files into the same lines,
-// subscribers and journal a piped process feeds. An exec loses nothing: the
-// next image reopens the files at the offsets this one handed off
-// (BackgroundManager.HandOffForExec) and goes on reading from there.
-//
-// Only where the daemon restarts in place (BackgroundManager.EnableFileOutput:
-// an auto-updating daemon on Linux or macOS). Everywhere else processes keep
-// their pipes, and with them output that arrives as it is written.
+// File-backed output: how a process an older release started writes its output,
+// straight into <journal>/<id>.stdout and <id>.stderr, opened O_APPEND and
+// handed to it as its descriptors 1 and 2. This image starts none, and tails
+// the files of the ones it adopts into the same lines, subscribers and journal
+// any process feeds (background_legacy.go).
 
 // tailInterval is how often a file-backed process's output files are read.
 // A variable so tests can shorten it.
@@ -75,32 +63,6 @@ type fileOutput struct {
 	loopMu  sync.Mutex
 	stop    chan struct{}
 	stopped chan struct{}
-}
-
-// createFileOutput creates id's output files in dir and returns the
-// descriptors the child writes them through (close them once it started)
-// and the daemon's side, which reads them.
-func createFileOutput(dir, id string) (child [2]*os.File, out *fileOutput, err error) {
-	out = &fileOutput{paths: outputFilePaths(dir, id)}
-	defer func() {
-		if err != nil {
-			closeFiles(child[:])
-			out.discard()
-		}
-	}()
-	for i, path := range out.paths {
-		w, err := os.OpenFile(path, os.O_CREATE|os.O_EXCL|os.O_WRONLY|os.O_APPEND, 0o600)
-		if err != nil {
-			return child, nil, err
-		}
-		child[i] = w
-		r, err := os.OpenFile(path, os.O_RDWR, 0)
-		if err != nil {
-			return child, nil, err
-		}
-		out.streams[i] = &fileStream{f: r}
-	}
-	return child, out, nil
 }
 
 // openFileOutput reopens id's output files in dir, to read on from offsets
