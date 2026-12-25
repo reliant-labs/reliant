@@ -4,6 +4,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 
 	"github.com/reliant-labs/reliant/internal/connections"
@@ -52,4 +53,15 @@ type gtmOrgAdmins struct{}
 
 func (gtmOrgAdmins) RequireAdmin(ctx context.Context, userID, orgID, action string) error {
 	return orgs.RequireAdmin(ctx, userID, orgID, action)
+}
+
+// gtmLiveMembers is gtm.Members over the org resolver.
+type gtmLiveMembers struct{ orgs *orgs.Resolver }
+
+func (m gtmLiveMembers) IsLive(ctx context.Context, userID, orgID string) (bool, error) {
+	live, ok, err := m.orgs.IsMember(ctx, userID, orgID)
+	if err == nil && !ok {
+		err = errors.New("this deployment has no organizations")
+	}
+	return live, err
 }

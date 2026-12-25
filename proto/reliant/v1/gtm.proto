@@ -3137,6 +3137,11 @@ message GtmItem {
   // publishing it to the blog and creating its ad are refused
   // (FailedPrecondition, naming each).
   repeated GtmUnfinishedMarker unfinished_markers = 45;
+  // The member of the org who reviews it (a user id); empty for none. An
+  // email is approved and sent by its reviewer only: anyone else, and
+  // everyone while it has none, is refused until it is assigned to them. A
+  // reviewer who has left the org counts as none.
+  string reviewer_user_id = 46;
 }
 
 // GtmUnfinishedMarker is one piece of template text left in an item
@@ -4309,6 +4314,9 @@ message ListItemsRequest {
   // True: only emails held by a send whose outcome is unknown, once that
   // send can no longer be running (GetGtmAttentionResponse.sends_in_doubt).
   bool send_in_doubt = 40;
+  // True: only items the caller is to review: theirs, and those with no
+  // reviewer (none stored, or one who has left the org). False: everyone's.
+  bool for_me = 41;
 }
 
 message ListItemsResponse {
@@ -4384,6 +4392,10 @@ message CreateItemRequest {
     defined_only: true
     not_in: [0]
   }];
+  // Who reviews it, a live member of the org. Unset: an email's reviewer is
+  // the caller, or the person the calling agent acts for; any other item has
+  // none.
+  optional string reviewer_user_id = 19 [(buf.validate.field).string.max_len = 200];
 }
 
 message CreateItemResponse {
@@ -4468,6 +4480,11 @@ message UpdateItemRequest {
     defined_only: true
     not_in: [0]
   }];
+  // Set: assigns its reviewer, a live member of the org; empty takes the
+  // reviewer off. An agent may while it is DRAFT or REVIEW, only a person
+  // after that. Not a content edit, but a new reviewer has approved nothing:
+  // an APPROVED email goes back to REVIEW.
+  optional string reviewer_user_id = 37 [(buf.validate.field).string.max_len = 200];
 }
 
 message UpdateItemResponse {

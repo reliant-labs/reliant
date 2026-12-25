@@ -40,6 +40,7 @@ func (s *Service) CreateItem(
 		InThread:          m.InThread,
 		PublishPRURL:      m.GetPublishPrUrl(),
 		UTMTagging:        enumIn[gtmsvc.UTMTagging](m.GetUtmTagging()),
+		ReviewerUserID:    m.ReviewerUserId,
 	})
 	if err != nil {
 		return nil, wireErr(err)

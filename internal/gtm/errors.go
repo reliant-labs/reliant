@@ -179,6 +179,10 @@ var (
 	// ErrNoGmailAccount means the sender's Gmail account cannot be named safely.
 	ErrNoGmailAccount = svcerr.FailedPrecondition("could not tell which Gmail account would send this email; connect or reconnect Gmail, then ask again. Nothing was sent")
 
+	// ErrMembersUnavailable is an item's reviewer whose membership of the org
+	// could not be checked (Unavailable).
+	ErrMembersUnavailable = svcerr.Unavailable("could not check who is in this organization; try again in a moment")
+
 	// ErrChannelExists is a channel key the org already holds
 	// (AlreadyExists).
 	ErrChannelExists = svcerr.AlreadyExists("a channel with this key already exists")

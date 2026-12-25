@@ -52,10 +52,16 @@ func (s *service) ListItems(ctx context.Context, actor Actor, in ListItemsInput)
 	if in.SendInDoubt {
 		heldBefore = ptr(s.inDoubtBefore())
 	}
+	var notReviewers []string
+	if in.ForMe {
+		if notReviewers, err = s.othersReviewing(ctx, actor); err != nil {
+			return ListItemsResult{}, err
+		}
+	}
 	rows, err := s.store.ListItems(ctx, ItemFilter{
 		OrgID: actor.OrgID, CampaignID: in.CampaignID, ChannelID: in.ChannelID, Format: in.Format, Status: in.Status,
 		ScheduledFrom: from, ScheduledTo: to, DueBefore: utcPtr(in.DueBefore), FollowUpOf: in.FollowUpOf,
-		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, EventID: in.EventID, HeldBefore: heldBefore,
+		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, EventID: in.EventID, HeldBefore: heldBefore, NotReviewers: notReviewers,
 		Limit: limit, Offset: offset,
 	})
 	if err != nil {
@@ -129,9 +135,13 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 	if err := checkUTMTagging("utm_tagging", in.UTMTagging); err != nil {
 		return Item{}, err
 	}
+	reviewer, err := s.newReviewer(ctx, actor, in)
+	if err != nil {
+		return Item{}, err
+	}
 	now := s.now()
 	var out Item
-	err := s.store.InTx(ctx, func(ctx context.Context) error {
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		if in.IdempotencyKey != "" {
 			held, err := s.store.FindItemByIdempotencyKey(ctx, actor.OrgID, in.IdempotencyKey)
 			switch {
@@ -172,6 +182,7 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			EventID:      strPtrOrNil(in.EventID),
 			// Never rewritten: an update leaves it (itemUpdateCols).
 			IdempotencyKey: in.IdempotencyKey,
+			ReviewerUserID: strPtrOrNil(reviewer),
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
 			return err
@@ -233,13 +244,18 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 // lifecycle (checkTransition). An agent touches DRAFT and REVIEW items only.
 // A content change to an APPROVED or SCHEDULED item drops it to REVIEW; a
 // date alone does not, so a person may date an APPROVED email and it stays
-// APPROVED. A SENT item is final.
+// APPROVED; a new reviewer on an APPROVED email does. A SENT item is final.
 func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInput) (Item, error) {
 	if err := s.admit(ctx, actor); err != nil {
 		return Item{}, err
 	}
 	if err := firstErr(checkID("id", in.ID), checkRevision(in.ExpectedRevision), checkItemUpdate(in)); err != nil {
 		return Item{}, err
+	}
+	if in.ReviewerUserID != nil {
+		if err := s.checkReviewer(ctx, actor, *in.ReviewerUserID); err != nil {
+			return Item{}, err
+		}
 	}
 	var out Item
 	err := s.store.InTx(ctx, func(ctx context.Context) error {
@@ -293,6 +309,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		// item drops back to REVIEW, and any status asked for moves from there.
 		from := cur
 		if itemContent(row) != before && (cur == ItemApproved || cur == ItemScheduled) {
+			from = ItemReview
+			row.Status = string(ItemReview)
+		}
+		// Whoever approved an email approved it as its reviewer; a new one
+		// has not.
+		if cur == ItemApproved && ItemFormat(row.Format).EmailType() && deref(row.ReviewerUserID) != deref(prev.ReviewerUserID) {
 			from = ItemReview
 			row.Status = string(ItemReview)
 		}
@@ -536,6 +558,9 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	if in.PublishPRURL != nil {
 		row.PublishPrURL = strPtrOrNil(*in.PublishPRURL)
 	}
+	if in.ReviewerUserID != nil {
+		row.ReviewerUserID = strPtrOrNil(*in.ReviewerUserID)
+	}
 	if in.UTMTagging != nil {
 		row.UtmTagging = string(*in.UTMTagging)
 	}
@@ -585,7 +610,8 @@ func publishPRURLOnly(in UpdateItemInput) bool {
 	return in.PublishPRURL != nil && in.Format == nil && in.Title == nil && in.BodyMD == nil && in.ChannelID == nil &&
 		in.CampaignID == nil && in.ScheduledAt == nil && !in.ClearScheduledAt && in.EmailTo == nil && in.EmailSubject == nil &&
 		in.Status == nil && in.PublishedURL == nil && in.ContactID == nil && in.FeedbackReason == nil &&
-		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil && in.UTMTagging == nil && in.EventID == nil
+		in.FollowUpOfItemID == nil && in.FollowUpAfterDays == nil && in.InThread == nil && in.UTMTagging == nil && in.EventID == nil &&
+		in.ReviewerUserID == nil
 }
 
 // checkPublishPRURL keeps a pull request off emails: it is a blog

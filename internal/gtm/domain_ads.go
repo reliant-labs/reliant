@@ -259,6 +259,13 @@ type OrgAdmins interface {
 	RequireAdmin(ctx context.Context, userID, orgID, action string) error
 }
 
+// Members says who is in an org now.
+type Members interface {
+	// IsLive reports whether userID is a live member of orgID. An error is
+	// an answer that could not be had, never a no.
+	IsLive(ctx context.Context, userID, orgID string) (bool, error)
+}
+
 // Ad errors.
 var (
 	// ErrAdsUnavailable is an ad call on a server that cannot make one

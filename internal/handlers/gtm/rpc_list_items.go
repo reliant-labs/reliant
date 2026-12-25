@@ -44,6 +44,7 @@ func (s *Service) ListItems(
 		ContactID:     m.ContactId,
 		EventID:       m.EventId,
 		SendInDoubt:   m.GetSendInDoubt(),
+		ForMe:         m.GetForMe(),
 		PageSize:      int(m.GetPageSize()),
 		PageToken:     m.GetPageToken(),
 	})

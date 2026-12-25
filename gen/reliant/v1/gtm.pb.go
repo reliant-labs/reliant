@@ -3747,8 +3747,13 @@ type GtmItem struct {
 	// publishing it to the blog and creating its ad are refused
 	// (FailedPrecondition, naming each).
 	UnfinishedMarkers []*GtmUnfinishedMarker `protobuf:"bytes,45,rep,name=unfinished_markers,json=unfinishedMarkers,proto3" json:"unfinished_markers,omitempty"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// The member of the org who reviews it (a user id); empty for none. An
+	// email is approved and sent by its reviewer only: anyone else, and
+	// everyone while it has none, is refused until it is assigned to them. A
+	// reviewer who has left the org counts as none.
+	ReviewerUserId string `protobuf:"bytes,46,opt,name=reviewer_user_id,json=reviewerUserId,proto3" json:"reviewer_user_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *GtmItem) Reset() {
@@ -4053,6 +4058,13 @@ func (x *GtmItem) GetUnfinishedMarkers() []*GtmUnfinishedMarker {
 		return x.UnfinishedMarkers
 	}
 	return nil
+}
+
+func (x *GtmItem) GetReviewerUserId() string {
+	if x != nil {
+		return x.ReviewerUserId
+	}
+	return ""
 }
 
 // GtmUnfinishedMarker is one piece of template text left in an item
@@ -10027,7 +10039,10 @@ type ListItemsRequest struct {
 	EventId *string `protobuf:"bytes,39,opt,name=event_id,json=eventId,proto3,oneof" json:"event_id,omitempty"`
 	// True: only emails held by a send whose outcome is unknown, once that
 	// send can no longer be running (GetGtmAttentionResponse.sends_in_doubt).
-	SendInDoubt   bool `protobuf:"varint,40,opt,name=send_in_doubt,json=sendInDoubt,proto3" json:"send_in_doubt,omitempty"`
+	SendInDoubt bool `protobuf:"varint,40,opt,name=send_in_doubt,json=sendInDoubt,proto3" json:"send_in_doubt,omitempty"`
+	// True: only items the caller is to review: theirs, and those with no
+	// reviewer (none stored, or one who has left the org). False: everyone's.
+	ForMe         bool `protobuf:"varint,41,opt,name=for_me,json=forMe,proto3" json:"for_me,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -10163,6 +10178,13 @@ func (x *ListItemsRequest) GetEventId() string {
 func (x *ListItemsRequest) GetSendInDoubt() bool {
 	if x != nil {
 		return x.SendInDoubt
+	}
+	return false
+}
+
+func (x *ListItemsRequest) GetForMe() bool {
+	if x != nil {
+		return x.ForMe
 	}
 	return false
 }
@@ -10356,9 +10378,13 @@ type CreateItemRequest struct {
 	// item to an event never sends it back to review.
 	EventId string `protobuf:"bytes,17,opt,name=event_id,json=eventId,proto3" json:"event_id,omitempty"`
 	// Whether its links are tagged when the org tags links; unset is AUTO.
-	UtmTagging    *GtmUtmTagging `protobuf:"varint,18,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging,oneof" json:"utm_tagging,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UtmTagging *GtmUtmTagging `protobuf:"varint,18,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging,oneof" json:"utm_tagging,omitempty"`
+	// Who reviews it, a live member of the org. Unset: an email's reviewer is
+	// the caller, or the person the calling agent acts for; any other item has
+	// none.
+	ReviewerUserId *string `protobuf:"bytes,19,opt,name=reviewer_user_id,json=reviewerUserId,proto3,oneof" json:"reviewer_user_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *CreateItemRequest) Reset() {
@@ -10518,6 +10544,13 @@ func (x *CreateItemRequest) GetUtmTagging() GtmUtmTagging {
 	return GtmUtmTagging_GTM_UTM_TAGGING_UNSPECIFIED
 }
 
+func (x *CreateItemRequest) GetReviewerUserId() string {
+	if x != nil && x.ReviewerUserId != nil {
+		return *x.ReviewerUserId
+	}
+	return ""
+}
+
 type CreateItemResponse struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	Item          *GtmItem               `protobuf:"bytes,1,opt,name=item,proto3" json:"item,omitempty"`
@@ -10661,9 +10694,14 @@ type UpdateItemRequest struct {
 	EventId *string `protobuf:"bytes,35,opt,name=event_id,json=eventId,proto3,oneof" json:"event_id,omitempty"`
 	// Set: tags its links on its saves (AUTO) or not (OFF). Not a content
 	// edit: OFF strips no tag; the person edits them out.
-	UtmTagging    *GtmUtmTagging `protobuf:"varint,36,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging,oneof" json:"utm_tagging,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	UtmTagging *GtmUtmTagging `protobuf:"varint,36,opt,name=utm_tagging,json=utmTagging,proto3,enum=reliant.v1.GtmUtmTagging,oneof" json:"utm_tagging,omitempty"`
+	// Set: assigns its reviewer, a live member of the org; empty takes the
+	// reviewer off. An agent may while it is DRAFT or REVIEW, only a person
+	// after that. Not a content edit, but a new reviewer has approved nothing:
+	// an APPROVED email goes back to REVIEW.
+	ReviewerUserId *string `protobuf:"bytes,37,opt,name=reviewer_user_id,json=reviewerUserId,proto3,oneof" json:"reviewer_user_id,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *UpdateItemRequest) Reset() {
@@ -10856,6 +10894,13 @@ func (x *UpdateItemRequest) GetUtmTagging() GtmUtmTagging {
 		return *x.UtmTagging
 	}
 	return GtmUtmTagging_GTM_UTM_TAGGING_UNSPECIFIED
+}
+
+func (x *UpdateItemRequest) GetReviewerUserId() string {
+	if x != nil && x.ReviewerUserId != nil {
+		return *x.ReviewerUserId
+	}
+	return ""
 }
 
 type UpdateItemResponse struct {
@@ -14439,7 +14484,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatR\x06format\x12\x18\n" +
 	"\aplanned\x18\x03 \x01(\bR\aplanned\x126\n" +
 	"\x06counts\x18\x04 \x03(\v2\x1e.reliant.v1.GtmItemStatusCountR\x06counts\x12\x14\n" +
-	"\x05total\x18\x05 \x01(\x05R\x05total\"\xf1\f\n" +
+	"\x05total\x18\x05 \x01(\x05R\x05total\"\x9b\r\n" +
 	"\aGtmItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1f\n" +
@@ -14486,7 +14531,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"utmTagging\x12!\n" +
 	"\ftagged_links\x18+ \x01(\x05R\vtaggedLinks\x12\x1b\n" +
 	"\tlink_note\x18, \x01(\tR\blinkNote\x12N\n" +
-	"\x12unfinished_markers\x18- \x03(\v2\x1f.reliant.v1.GtmUnfinishedMarkerR\x11unfinishedMarkers\"\x8c\x01\n" +
+	"\x12unfinished_markers\x18- \x03(\v2\x1f.reliant.v1.GtmUnfinishedMarkerR\x11unfinishedMarkers\x12(\n" +
+	"\x10reviewer_user_id\x18. \x01(\tR\x0ereviewerUserId\"\x8c\x01\n" +
 	"\x13GtmUnfinishedMarker\x127\n" +
 	"\x04kind\x18\x01 \x01(\x0e2#.reliant.v1.GtmUnfinishedMarkerKindR\x04kind\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12\x12\n" +
@@ -15124,7 +15170,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x15cost_per_signup_minor\x18\f \x01(\x03R\x12costPerSignupMinor\x12<\n" +
 	"\bad_spend\x18\r \x03(\v2!.reliant.v1.GtmAttributionAdSpendR\aadSpend\"M\n" +
 	"\x16UpdateCampaignResponse\x123\n" +
-	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xcd\a\n" +
+	"\bcampaign\x18\x01 \x01(\v2\x17.reliant.v1.GtmCampaignR\bcampaign\"\xe4\a\n" +
 	"\x10ListItemsRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12$\n" +
 	"\vcampaign_id\x18\x02 \x01(\tH\x00R\n" +
@@ -15147,7 +15193,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\n" +
 	"contact_id\x18& \x01(\tH\x06R\tcontactId\x88\x01\x01\x12\x1e\n" +
 	"\bevent_id\x18' \x01(\tH\aR\aeventId\x88\x01\x01\x12\"\n" +
-	"\rsend_in_doubt\x18( \x01(\bR\vsendInDoubt:\xaa\x01\xbaH\xa6\x01\x1a\xa3\x01\n" +
+	"\rsend_in_doubt\x18( \x01(\bR\vsendInDoubt\x12\x15\n" +
+	"\x06for_me\x18) \x01(\bR\x05forMe:\xaa\x01\xbaH\xa6\x01\x1a\xa3\x01\n" +
 	"\x15scheduled_range_order\x12)scheduled_to must be after scheduled_from\x1a_!has(this.scheduled_from) || !has(this.scheduled_to) || this.scheduled_to > this.scheduled_fromB\x0e\n" +
 	"\f_campaign_idB\t\n" +
 	"\a_formatB\t\n" +
@@ -15164,7 +15211,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\":\n" +
 	"\x0fGetItemResponse\x12'\n" +
-	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\xcc\x06\n" +
+	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\x9a\a\n" +
 	"\x11CreateItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12=\n" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatB\n" +
@@ -15192,15 +15239,17 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\bevent_id\x18\x11 \x01(\tR\aeventId\x12K\n" +
 	"\vutm_tagging\x18\x12 \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x02R\n" +
-	"utmTagging\x88\x01\x01B\t\n" +
+	"utmTagging\x88\x01\x01\x127\n" +
+	"\x10reviewer_user_id\x18\x13 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01H\x03R\x0ereviewerUserId\x88\x01\x01B\t\n" +
 	"\a_statusB\f\n" +
 	"\n" +
 	"_in_threadB\x0e\n" +
-	"\f_utm_tagging\"=\n" +
+	"\f_utm_taggingB\x13\n" +
+	"\x11_reviewer_user_id\"=\n" +
 	"\x12CreateItemResponse\x12'\n" +
 	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"2\n" +
 	"\x12GtmEmailRecipients\x12\x1c\n" +
-	"\taddresses\x18\x01 \x03(\tR\taddresses\"\x87\v\n" +
+	"\taddresses\x18\x01 \x03(\tR\taddresses\"\xd5\v\n" +
 	"\x11UpdateItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12\x16\n" +
 	"\x02id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x02id\x124\n" +
@@ -15234,7 +15283,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\bevent_id\x18# \x01(\tH\x0fR\aeventId\x88\x01\x01\x12K\n" +
 	"\vutm_tagging\x18$ \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x10R\n" +
-	"utmTagging\x88\x01\x01B\t\n" +
+	"utmTagging\x88\x01\x01\x127\n" +
+	"\x10reviewer_user_id\x18% \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01H\x11R\x0ereviewerUserId\x88\x01\x01B\t\n" +
 	"\a_formatB\b\n" +
 	"\x06_titleB\n" +
 	"\n" +
@@ -15254,7 +15304,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"_in_threadB\x11\n" +
 	"\x0f_publish_pr_urlB\v\n" +
 	"\t_event_idB\x0e\n" +
-	"\f_utm_tagging\"=\n" +
+	"\f_utm_taggingB\x13\n" +
+	"\x11_reviewer_user_id\"=\n" +
 	"\x12UpdateItemResponse\x12'\n" +
 	"\x04item\x18\x01 \x01(\v2\x13.reliant.v1.GtmItemR\x04item\"\xc9\x01\n" +
 	"\x16ResolveItemSendRequest\x12\x1d\n" +

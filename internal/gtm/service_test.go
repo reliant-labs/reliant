@@ -263,7 +263,7 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 				err := call(svc, r.actor)
 				require.ErrorIs(t, err, ErrNotFound)
 				assert.Equal(t, "not found", err.Error(), "a refusal says nothing about GTM")
-				for _, m := range []string{"InTx", "CountAttention", "ListStrategies", "GetStrategy", "ListCampaigns", "GetCampaign", "ListItems", "GetItem", "GetPositioning", "ListClaims", "GetClaim"} {
+				for _, m := range []string{"InTx", "CountAttention", "ListReviewers", "ListStrategies", "GetStrategy", "ListCampaigns", "GetCampaign", "ListItems", "GetItem", "GetPositioning", "ListClaims", "GetClaim"} {
 					assert.Zero(t, st.CallCount(m), m)
 				}
 				assert.Zero(t, em.CallCount("Send"))

@@ -5853,7 +5853,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=712009b23f6bf002dc1bc6da7c410dfc21e23c4042c5e791813823202339e4d6
+// forge:hash=43aaa8b83ca41ac6783cf067822f3355b1308a09120034f72d3cf3f62a5adeba
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5876,7 +5876,8 @@ type MockStore struct {
 	RecordCampaignUTMKeyFunc          func(context.Context, *store.GtmCampaignUtmKey) error
 	ListCampaignUTMKeysFunc           func(context.Context, string, string) ([]string, error)
 	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
-	CountAttentionFunc                func(context.Context, string, time.Time) (Attention, error)
+	CountAttentionFunc                func(context.Context, string, time.Time, []string) (Attention, error)
+	ListReviewersFunc                 func(context.Context, string) ([]string, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
 	ReleaseItemSendFunc               func(context.Context, string, string, int32, string, time.Time, bool, ItemStatus) error
@@ -6225,12 +6226,21 @@ func (m *MockStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmIt
 }
 
 // CountAttention records the call and delegates to CountAttentionFunc when set.
-func (m *MockStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error) {
-	m.Recorder.Record("CountAttention", ctx, orgID, heldBefore)
+func (m *MockStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error) {
+	m.Recorder.Record("CountAttention", ctx, orgID, heldBefore, notReviewers)
 	if m.CountAttentionFunc != nil {
-		return m.CountAttentionFunc(ctx, orgID, heldBefore)
+		return m.CountAttentionFunc(ctx, orgID, heldBefore, notReviewers)
 	}
 	return Attention{}, contractkit.MockNotSet("MockStore", "CountAttention")
+}
+
+// ListReviewers records the call and delegates to ListReviewersFunc when set.
+func (m *MockStore) ListReviewers(ctx context.Context, orgID string) ([]string, error) {
+	m.Recorder.Record("ListReviewers", ctx, orgID)
+	if m.ListReviewersFunc != nil {
+		return m.ListReviewersFunc(ctx, orgID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ListReviewers")
 }
 
 // GetItem records the call and delegates to GetItemFunc when set.
@@ -8629,9 +8639,10 @@ func (m *MockStore) ListItemsCalls() []MockStoreListItemsCall {
 // MockStoreCountAttentionCall is one recorded call of MockStore.CountAttention, one
 // field per parameter.
 type MockStoreCountAttentionCall struct {
-	Ctx        context.Context
-	OrgID      string
-	HeldBefore time.Time
+	Ctx          context.Context
+	OrgID        string
+	HeldBefore   time.Time
+	NotReviewers []string
 }
 
 // CountAttentionCalls returns every recorded CountAttention call, oldest first, with
@@ -8643,6 +8654,27 @@ func (m *MockStore) CountAttentionCalls() []MockStoreCountAttentionCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.HeldBefore, _ = c.Args[2].(time.Time)
+		r.NotReviewers, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreListReviewersCall is one recorded call of MockStore.ListReviewers, one
+// field per parameter.
+type MockStoreListReviewersCall struct {
+	Ctx   context.Context
+	OrgID string
+}
+
+// ListReviewersCalls returns every recorded ListReviewers call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListReviewers").
+func (m *MockStore) ListReviewersCalls() []MockStoreListReviewersCall {
+	var out []MockStoreListReviewersCall
+	for _, c := range m.Recorder.Calls("ListReviewers") {
+		var r MockStoreListReviewersCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

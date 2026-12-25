@@ -936,8 +936,11 @@ type Store interface {
 	// then the rest newest first.
 	ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem, error)
 	// CountAttention counts orgID's work that waits on a person; a send is
-	// in doubt when its hold was taken by heldBefore.
-	CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error)
+	// in doubt when its hold was taken by heldBefore. Items notReviewers
+	// review are not counted.
+	CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error)
+	// ListReviewers returns the ids that review any of orgID's items.
+	ListReviewers(ctx context.Context, orgID string) ([]string, error)
 	// GetItem returns orgID's item id.
 	GetItem(ctx context.Context, orgID, id string) (*store.GtmItem, error)
 	// HoldItemSend puts a send hold on an APPROVED, unheld item at revision:
@@ -1711,4 +1714,8 @@ type Deps struct {
 	// nil refuses both.
 	// forge:optional-dep
 	Admins OrgAdmins
+	// Members says who is still in the org, for an item's reviewer; nil
+	// answers ErrMembersUnavailable for anyone but the actor.
+	// forge:optional-dep
+	Members Members
 }

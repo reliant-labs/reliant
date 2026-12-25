@@ -31722,6 +31722,11 @@
               "Name": "utm_tagging",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "CreateItemResponse": [
@@ -33484,6 +33489,11 @@
             },
             {
               "Name": "send_in_doubt",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "for_me",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -35277,6 +35287,11 @@
             {
               "Name": "utm_tagging",
               "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
               "IsOptional": true
             }
           ],
@@ -37223,6 +37238,14 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -41193,6 +41216,10 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmUnfinishedMarker",
               "repeated": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -43319,6 +43346,10 @@
             {
               "name": "send_in_doubt",
               "kind": "bool"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -45429,6 +45460,14 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
             }
           ],
           "reliant.v1.UpdateItemResponse": [

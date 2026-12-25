@@ -572,6 +572,8 @@ type gtmItemView struct {
 	TaggedLinks int    `json:"tagged_links,omitempty"`
 	LinkNote    string `json:"link_note,omitempty"`
 	EventID     string `json:"event_id,omitempty"`
+	// ReviewerUserID is the member who reviews it, as stored.
+	ReviewerUserID string `json:"reviewer_user_id,omitempty"`
 }
 
 func gtmItem(i gtm.Item, full bool) gtmItemView {
@@ -582,7 +584,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
 		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
 		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL, EventID: i.EventID,
-		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote, Existing: i.Existing,
+		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote, Existing: i.Existing, ReviewerUserID: i.ReviewerUserID,
 	}
 	if i.FollowUpOfItemID != "" {
 		v.InThread = &i.InThread
@@ -1164,6 +1166,7 @@ type SaveGtmItemParams struct {
 	InThread          *bool     `json:"in_thread,omitempty" jsonschema:"description=Whether a follow-up replies in its first email's Gmail thread (the default: true). In thread its subject is the first email's as Re: <subject>\\, set for you: give no email_subject. false sends it as a new email."`
 	PublishPRURL      *string   `json:"publish_pr_url,omitempty" jsonschema:"description=The pull request you opened for this post on the site repo (http or https). You may record it alone on an approved post. Not for emails. On an edit an empty string clears it."`
 	EventID           *string   `json:"event_id,omitempty" jsonschema:"description=The event it is drafted for (list_gtm_events id): a CFP proposal\\, a see-you-there post\\, a follow-up to someone met there. Not content: it never sends an item back to review. On an edit an empty string unlinks it."`
+	ReviewerUserID    *string   `json:"reviewer_user_id,omitempty" jsonschema:"description=The member who reviews it (a user id\\, as another item's reviewer_user_id gives it). Leave it out unless a person asked for someone: a new email's reviewer is the person you act for\\, and a follow-up's is whoever sent or reviews its first email. On an edit an empty string takes the reviewer off."`
 	IdempotencyKey    string    `json:"idempotency_key,omitempty" jsonschema:"description=On a create only: a key naming this save (at most 200 characters\\, such as event-follow-up:<event id>:<contact id>). When the organization already holds an item saved with it\\, nothing is saved and that item comes back (existing: true)\\, so a retried workflow finds what it saved."`
 }
 
@@ -1204,6 +1207,7 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			InThread: p.InThread, PublishPRURL: strings.TrimSpace(ptr.From(p.PublishPRURL)),
 			EventID:        strings.TrimSpace(ptr.From(p.EventID)),
 			IdempotencyKey: strings.TrimSpace(p.IdempotencyKey),
+			ReviewerUserID: trimPtr(p.ReviewerUserID),
 		}
 		if status != nil {
 			in.Status = *status
@@ -1225,7 +1229,7 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 		CampaignID: trimPtr(p.CampaignID), ScheduledAt: at, ClearScheduledAt: p.ClearScheduledAt,
 		EmailTo: emailTo, EmailSubject: p.EmailSubject, Status: status, ContactID: trimPtr(p.ContactID),
 		FollowUpOfItemID: trimPtr(p.FollowUpOfItemID), FollowUpAfterDays: p.FollowUpAfterDays, InThread: p.InThread,
-		PublishPRURL: trimPtr(p.PublishPRURL), EventID: trimPtr(p.EventID),
+		PublishPRURL: trimPtr(p.PublishPRURL), EventID: trimPtr(p.EventID), ReviewerUserID: trimPtr(p.ReviewerUserID),
 	}
 	if p.Format != "" {
 		f := gtm.ItemFormat(gtmLong(gtmItemFormat, p.Format))

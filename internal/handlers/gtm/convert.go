@@ -386,6 +386,7 @@ func itemOut(i gtmsvc.Item) *pb.GtmItem {
 		TaggedLinks:         count32(i.TaggedLinks),
 		LinkNote:            i.LinkNote,
 		UnfinishedMarkers:   unfinishedMarkersOut(i.UnfinishedMarkers),
+		ReviewerUserId:      i.ReviewerUserID,
 	}
 }
 

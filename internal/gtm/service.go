@@ -58,6 +58,8 @@ type service struct {
 	// owners and admins (nil: refuses).
 	ads    AdCalls
 	admins OrgAdmins
+	// members says who is still in the org (nil: ErrMembersUnavailable).
+	members Members
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -101,6 +103,7 @@ func New(deps Deps) Service {
 		evidence:     deps.Evidence,
 		ads:          deps.Ads,
 		admins:       deps.Admins,
+		members:      deps.Members,
 		log:          slog.Default(),
 		sendTimeout:  EmailSendTimeout,
 	}
