@@ -157,13 +157,14 @@ func New(deps Deps) (Service, error) {
 		}
 		s.vapid = v
 	}
-	var guard Dialer = netguard.New()
+	dial := netguard.New().DialContext
 	if deps.Guard != nil {
-		guard = deps.Guard
+		dial = deps.Guard.DialContext
 	}
+	// forge:lint-disable-next-line forge-tracing-raw-http-client: the traced client records the endpoint, a secret, and sends our trace ids to the push service; Send opens its own span
 	s.client = &http.Client{
 		Transport: &http.Transport{
-			DialContext:           guard.DialContext,
+			DialContext:           dial,
 			Proxy:                 nil, // a proxy would dial on our behalf, unguarded
 			TLSClientConfig:       deps.TLS,
 			ForceAttemptHTTP2:     true,
