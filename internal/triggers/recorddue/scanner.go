@@ -110,7 +110,11 @@ func (s *scanner) Run(ctx context.Context) error {
 func (s *scanner) Scan(ctx context.Context) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	ctx = chatupdates.WithInboxBudget(ctx)
+	// An event refused as it is recorded is announced at once, while the page's
+	// pr_pipeline rows are still locked: the PR's actions and the merge queue
+	// wait for those, so this pass gets the short budget.
+	ctx, done := chatupdates.WithInboxLockedPassBudget(ctx)
+	defer done()
 	now := s.now().UTC()
 	fired := 0
 	next, err := s.store.WithDuePRPipelinesAfter(ctx, now, BatchSize, s.after, func(due []core.DuePRPipeline) error {

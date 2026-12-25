@@ -25,7 +25,7 @@ import { getReachableSettingsSectionIds, SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME }
 
 import { registerConsoleNavEntry } from "../../../Forge/Console/consoleNavRegistry";
 import { consolePageOf, consolePath, obsOverviewPath, orgPageOf, orgPath } from "../../../Forge/Console/paths";
-import { activeArea, backHref, childrenOf, drillInIds, flattenIds, hrefOf, hybridNav, isCurrent, visibleItems, type NavCtx } from "../navConfig";
+import { activeArea, backHref, childrenOf, drillInIds, flattenIds, hrefOf, hybridNav, isCurrent, visibleItems, type NavArea, type NavCtx } from "../navConfig";
 import { NavRenderer } from "../NavRenderer";
 import { ShellNavBody } from "../ShellNavBody";
 import type { ShellProject } from "../shellProject";
@@ -638,7 +638,7 @@ describe("GTM ›, gated per org", () => {
     const order = hybridNav.items.map((item) => item.id);
     expect(order.indexOf("gtm")).toBe(order.indexOf("security") + 1);
     const gtm = hybridNav.items.find((item) => item.id === "gtm")!;
-    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-events", "gtm-channels", "gtm-positioning", "gtm-signals", "gtm-settings"]);
+    expect(childrenOf(gtm, ctx).map((item) => item.id)).toEqual(["gtm-overview", "gtm-review", "gtm-inbox", "gtm-strategy", "gtm-library", "gtm-campaigns", "gtm-calendar", "gtm-events", "gtm-channels", "gtm-positioning", "gtm-signals", "gtm-settings"]);
     const labelOf = (id: string) => {
       const row = childrenOf(gtm, ctx).find((item) => item.id === id);
       return row?.kind === "row" && row.label;
@@ -661,6 +661,29 @@ describe("GTM ›, gated per org", () => {
 
   it("is the area on its pages", () => {
     expect(activeArea(hybridNav, ctxAt(gtmPath("calendar"), on))?.id).toBe("gtm");
+  });
+
+  it("numbers what waits on a person, dots what is only suggested, and adds the rows up on the area", () => {
+    const gtm = hybridNav.items.find((item) => item.id === "gtm")! as NavArea;
+    const none = { inReview: 0, needsResponse: 0, sendsInDoubt: 0, proposedStrategies: 0, newSignals: 0 };
+    const badges = (gtmAttention?: NavCtx["gtmAttention"]) => {
+      const ctx = ctxAt(inboxPath(), { ...on, gtmAttention });
+      const rows = childrenOf(gtm, ctx).flatMap((item) => (item.kind === "row" && item.badge?.(ctx) ? [[item.id, item.badge(ctx)]] : []));
+      return { area: gtm.badge?.(ctx), rows: Object.fromEntries(rows) };
+    };
+    const waiting = (value: number) => ({ type: "count", value, label: "waiting for you" });
+    expect(badges({ inReview: 43, needsResponse: 2, sendsInDoubt: 1, proposedStrategies: 3, newSignals: 5 })).toEqual({
+      area: waiting(46),
+      rows: {
+        "gtm-review": waiting(44),
+        "gtm-inbox": waiting(2),
+        "gtm-strategy": { type: "dot", label: "Proposed strategies" },
+        "gtm-signals": { type: "dot", label: "New signals" },
+      },
+    });
+    expect(badges({ ...none, newSignals: 1 })).toEqual({ area: { type: "dot", label: "New suggestions" }, rows: { "gtm-signals": { type: "dot", label: "New signals" } } });
+    expect(badges(none)).toEqual({ area: undefined, rows: {} });
+    expect(badges()).toEqual({ area: undefined, rows: {} });
   });
 
   describe("as the shell's nav asks (ShellNavBody → GetGtmAccess)", () => {
@@ -711,6 +734,28 @@ describe("GTM ›, gated per org", () => {
       renderNav({ "GtmService.GetGtmAccess": (req: unknown) => (asked((req as { orgId: string }).orgId), { enabled: true }) });
       expect(await screen.findByText("GTM")).toBeInTheDocument();
       expect(asked).toHaveBeenCalledWith("org-1");
+    });
+
+    it("counts what waits once the server says yes, and never asks an org without GTM", async () => {
+      const counted = vi.fn();
+      const attention = { "GtmService.GetGtmAttention": (req: unknown) => (counted((req as { orgId: string }).orgId), { inReview: 2, needsResponse: 1 }) };
+      renderNav({ "GtmService.GetGtmAccess": { response: { enabled: true } }, ...attention });
+      await waitFor(() => expect(screen.getByTestId("nav-gtm")).toHaveTextContent("3 waiting for you"));
+      expect(counted).toHaveBeenCalledWith("org-1");
+      cleanup();
+      client.clear();
+      counted.mockClear();
+      const asked = vi.fn();
+      renderNav({ "GtmService.GetGtmAccess": (req: unknown) => (asked(req), { enabled: false }), ...attention });
+      await waitFor(() => expect(asked).toHaveBeenCalled());
+      await settle();
+      expect(counted).not.toHaveBeenCalled();
+    });
+
+    it("keeps GTM, without a badge, when the counts cannot be read", async () => {
+      renderNav({ "GtmService.GetGtmAccess": { response: { enabled: true } }, "GtmService.GetGtmAttention": { error: new ConnectError("boom", Code.Unavailable) } });
+      await waitFor(() => expect(client.getQueryCache().getAll().some((q) => q.state.status === "error")).toBe(true));
+      expect(screen.getByTestId("nav-gtm")).toHaveTextContent(/^GTM$/);
     });
   });
 });

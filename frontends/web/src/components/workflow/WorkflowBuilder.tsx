@@ -144,6 +144,7 @@ import {
   withActionParam,
 } from "../../lib/actionNodeArgs";
 import { actionParamDefaults } from "../../lib/jsonSchemaFields";
+import { holdUnsavedWork } from "@/lib/unsavedWork";
 
 // Every node type, able to show its validation problems and a test run's
 // state on the canvas.
@@ -658,7 +659,12 @@ function WorkflowBuilderInner({
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
+    // Nor may a clicked push notification navigate this window away.
+    const release = holdUnsavedWork();
+    return () => {
+      window.removeEventListener("beforeunload", handler);
+      release();
+    };
   }, [hasModifications, isBuiltinWorkflow]);
 
   // Back button handler - warn about unsaved changes

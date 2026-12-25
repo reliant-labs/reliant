@@ -107,6 +107,9 @@ type streamProcessingState struct {
 	messageID string
 	streamSeq int64
 
+	// live is which of the reply's deltas are marked Transcript.
+	live activitytypes.LiveTranscript
+
 	// inProviderBackoff records that this thread has an OPEN provider-backoff
 	// marker, so the marker is cleared exactly once — on the first event that
 	// proves the provider answered — rather than on every streamed delta.
@@ -1950,6 +1953,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		tokenCount:        0,
 		workingDir:        workingDir,
 		messageID:         rtx.AssistantMessageID,
+		live:              rtx.LiveTranscript,
 	}
 
 	// Setup cancellation context
@@ -3374,6 +3378,11 @@ func (a *CallLLMActivity) getSystemPrompts(
 	}
 	var bb strings.Builder
 	bb.WriteString("You are Reliant, a world class Software Engineer with advanced reasoning and capabilities. Note: it is very likely you are working in parallel with other agents, potentially in the same directory, or across multiple git worktrees. Please be careful of other's work. Be extremely careful with destructive commands that can discard another agent's uncommitted work, such as git checkout, git stash, and git reset.")
+	// Research agents read ~/src checkouts 500-900 commits behind origin and
+	// reported long-fixed code as current (2026-12-14). The research,
+	// code-review and debug skills carry a full preflight (forge#3522,
+	// #3574); this is the one line every agent gets, whatever it loaded.
+	bb.WriteString(" Before analysing a git checkout you did not just create, run `git fetch` and compare it with origin's default branch (`git rev-list --left-right --count HEAD...origin/HEAD`): a local main can be hundreds of commits behind, and conclusions drawn from it are then stale. Read the remote ref (`git show`, or a worktree of it) rather than pulling into a checkout you do not own.")
 	// Agents left to themselves run `git worktree add ../<repo>-<feature>`,
 	// which litters the user's project folder with checkouts the UI never
 	// sees. Saying where worktrees come from up front steers them; it is a
@@ -4347,6 +4356,13 @@ func (a *CallLLMActivity) writeStreamingDelta(ctx context.Context, chatID string
 		state.streamSeq++
 		delta.MessageID = state.messageID
 		delta.StreamSeq = state.streamSeq
+	}
+	if state != nil {
+		delta.Transcript = state.live.Text
+		switch delta.DeltaType {
+		case streaming.DeltaTypeToolUseStart, streaming.DeltaTypeToolUseStop, streaming.DeltaTypeToolCancelled:
+			delta.Transcript = state.live.ToolCalls
+		}
 	}
 
 	// Extract known fields from deltaData

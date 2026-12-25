@@ -34,6 +34,10 @@ var unbindableParams = map[string]map[string]string{
 		"attachment_id": "names the one attachment to save, which is chosen per call and cannot be known in advance",
 		"save_to":       "every save would target the same file, so each call destroys the last one's output",
 	},
+	"attach_file": {
+		"path":     "names the file to attach, which is chosen per call; bound, every call would attach the same file",
+		"filename": "names one attachment, which is chosen per call; bound, every file would carry the same name",
+	},
 	"present_image": {
 		"paths": "names the files to show, which are chosen per call; bound, every call would show the same files",
 	},

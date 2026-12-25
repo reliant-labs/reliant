@@ -804,7 +804,8 @@ answer (or withdraws the question) instead of asking again:
   ` + bt + `answered_by` + bt + ` (a user id) and ` + bt + `answered_at` + bt + ` (RFC 3339). An answered question also sets ` + bt + `has_feedback` + bt + ` and ` + bt + `response` + bt + ` as a
   waiting ask_question does (the typed text, else the picked labels joined by ", "), ` + bt + `selected` + bt + ` (the option labels picked,
   so an option is still readable when the person also typed text) and ` + bt + `response_data` + bt + ` (the stored answer verbatim:
-  ` + bt + `{"answers":[{"question","selected":[...],"freetext"}]}` + bt + `).
+  ` + bt + `{"answers":[{"question","selected":[...],"freetext"}]}` + bt + `). ` + bt + `dismissed` + bt + ` is true while the question
+  is ` + bt + `pending` + bt + ` and its owner dismissed it from their Inbox: they saw it and did not answer, so do not ask again at once.
 - **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
   status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
   ` + bt + `get` + bt + ` and ` + bt + `withdraw` + bt + ` need a key; ` + bt + `key` + bt + `, ` + bt + `mode` + bt + ` and ` + bt + `withdraw_reason` + bt + ` need ` + bt + `async: true` + bt + `.
