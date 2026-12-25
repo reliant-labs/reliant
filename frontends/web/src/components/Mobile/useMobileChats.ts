@@ -22,7 +22,7 @@ function unionById<T extends { id: string }>(first: readonly T[], also: readonly
 }
 
 export function useMobileChats() {
-  const { scope: shown, lens, ready } = useMobileView();
+  const { scope: shown, lens, ready, failure } = useMobileView();
   const groupId = lensGroupOf(shown, lens);
   const scope = chatScopeOf(shown);
   const listRead = useChatListWithWorkspaces(scope);
@@ -43,9 +43,11 @@ export function useMobileChats() {
     chats,
     mainWorktrees,
     pending: !ready || !list || (!!groupId && !groupList),
-    failed: chatListFailed(listRead) || (!!groupId && chatListFailed(groupRead)),
-    retrying: listRead.isFetching || (!!groupId && groupRead.isFetching),
+    // A tag whose projects could not be read has no list to ask for yet.
+    failed: !!failure || chatListFailed(listRead) || (!!groupId && chatListFailed(groupRead)),
+    retrying: failure ? failure.retrying : listRead.isFetching || (!!groupId && groupRead.isFetching),
     retry: () => {
+      if (failure) return failure.retry();
       void listRead.refetch();
       if (groupId) void groupRead.refetch();
     },

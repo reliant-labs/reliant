@@ -35,7 +35,7 @@ import { mobileChatPath, mobileNewChatPath } from "@/lib/paths";
 
 export function MobileChatSearchTab({ query }: { query: string }) {
   // The chat list's scope and its rule for a project group's chats, as desktop's ChatSearch has them.
-  const { scope, lens, ready } = useMobileView();
+  const { scope, lens, ready, failure } = useMobileView();
   const { groups } = useProjectGroups();
   const within = useMemo(() => {
     const sections = groupSectionScopeOf(scope, lens);
@@ -48,6 +48,9 @@ export function MobileChatSearchTab({ query }: { query: string }) {
       Showing title matches only; full search didn't respond.
     </p>
   );
+
+  // A tag whose projects could not be read: there is nothing to search yet.
+  if (failure) return <ChatListFailed className="m-4" onRetry={failure.retry} retrying={failure.retrying} />;
 
   if ((!ready || isLoading) && results.length === 0) {
     return (
