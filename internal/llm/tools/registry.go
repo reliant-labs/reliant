@@ -19,6 +19,7 @@ const (
 	ToolReadAttachment = "read_attachment"
 	ToolSaveAttachment = "save_attachment"
 	ToolPresentImage   = "present_image"
+	ToolAttachFile     = "attach_file"
 
 	// Execution tools
 	// Note: the shell tool's own name is ShellToolName, in shell_platform.go.
@@ -707,6 +708,12 @@ func GetToolRegistry() []ToolDefinition {
 		// user's disk through the daemon client, as view reads them. Read-only
 		// and in plan mode: it changes nothing on the machine.
 		{ToolPresentImage, (*ToolsFactory).PresentImage, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+		// Turns a file from the machine into an attachment id, the one way a
+		// file an agent wrote reaches a tool that takes attachment_id (Gmail's
+		// send and draft tools). Server-located and read-only for the reasons
+		// present_image is; in coding:default because an agent that cannot
+		// see it tells the user it "can't attach files".
+		{ToolAttachFile, (*ToolsFactory).AttachFile, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 		{ToolWrite, (*ToolsFactory).Write, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		{ToolEdit, (*ToolsFactory).Edit, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		// Not TagCodingDefault: ~4KB of schema for something edit plus a shell
