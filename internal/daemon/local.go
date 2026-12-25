@@ -807,8 +807,8 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 
 	// The daemon updated itself while this command ran: it runs on (carry.go).
 	carry := carryFrom(ctx)
-	if running := carry.takeResume(); running != nil {
-		return c.resumeCommand(ctx, req, carry, running, time.Duration(timeoutMs)*time.Millisecond)
+	if res, resumed, err := c.resumeCommand(ctx, req, carry, time.Duration(timeoutMs)*time.Millisecond); resumed {
+		return res, err
 	}
 
 	// Name a bad working directory before spawning, or the kernel's ENOENT

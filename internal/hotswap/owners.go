@@ -45,6 +45,22 @@ var kinds = []string{KindCall, KindBackground, KindTerminal}
 func SetOwner(kind string, o Owner) {
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
+	setOwnerLocked(kind, o)
+}
+
+// TakeAs makes o the owner of kind's processes and has it register those the
+// previous image handed over (Take). For a swap that is one step: a revert
+// while this image starts finds each of them still inherited or with o, never
+// with neither. register runs under the lock a swap holds: it must not call
+// SetOwner or TakeAs.
+func TakeAs(kind string, o Owner, register func([]Process)) {
+	owners.mu.Lock()
+	defer owners.mu.Unlock()
+	setOwnerLocked(kind, o)
+	register(Take(kind))
+}
+
+func setOwnerLocked(kind string, o Owner) {
 	if owners.byKind == nil {
 		owners.byKind = map[string]Owner{}
 	}
@@ -75,9 +91,9 @@ func swap(path string, argv, env []string, version int, next []string) error {
 	if StopAsked() {
 		return ErrStopping
 	}
-	remaining := Remaining()
 	owners.mu.Lock()
 	defer owners.mu.Unlock()
+	remaining := Remaining() // under the lock (TakeAs)
 	keepInits := version != 0 && slices.Contains(next, kindSandboxInit) && startThreadFree()
 	setInitsStay(!keepInits)
 	defer setInitsStay(false)
