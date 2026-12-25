@@ -63,7 +63,7 @@ type sseProgressScanner struct {
 // the request and started the block — and some blocks are generated without
 // being streamed. A thinking block under the redact-thinking beta emits no
 // thinking_delta at all, only pings until its signature; under the "updates"
-// thinking display (Claude 5.6 on a subscription) it emits thinking_delta
+// thinking display (asked for on Claude 5.6 subscriptions) it emits thinking_delta
 // frames whose text is empty, which are content here and yet no output to the
 // driver; and a tool_use block's input may be buffered whole. Chat 622675c2's
 // implementer thought for 30-38k tokens a turn on pings alone, four to five

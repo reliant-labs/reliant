@@ -35,7 +35,7 @@ type blockFrameReport interface {
 //     only repeat the same thinking on every retry. How it looks on the wire
 //     depends on the model: a redacted thinking block sends only pings until
 //     it closes (prod turns spent 230-301s there, see
-//     llm.DefaultStreamMidBlockStallTimeout); Claude 5.6 on a subscription
+//     llm.DefaultStreamMidBlockStallTimeout); the "updates" thinking display
 //     sends thinking_delta frames with empty text. So any frame counts, and
 //     only while a block is open: pings with none open are the
 //     credit-exhaustion hang, which is cut at the deadline.

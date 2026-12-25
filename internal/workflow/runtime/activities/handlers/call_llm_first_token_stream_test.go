@@ -23,10 +23,11 @@ import (
 // These tests join the three parts the first-token rule depends on: the
 // transport that reads the wire, the Anthropic driver that turns it into
 // events, and the guard. Each was right about the frames its own tests sent,
-// and together they cut 256 Claude 5.6 calls in three days (2026-12-25): that
-// model thinks in thinking_delta frames with empty text, which the transport
-// took for content and the driver dropped, so nothing told the guard the block
-// was alive. The clock is synctest's; no test waits.
+// and together they cut a block that streams thinking_delta frames with empty
+// text: the transport took those for content and the driver dropped them, so
+// nothing told the guard the block was alive. 256 Claude 5.6 calls were cut
+// with a block open in three days (2026-12-25). The clock is synctest's; no
+// test waits.
 
 const (
 	wireMessageStart = "event: message_start\ndata: {\"type\":\"message_start\",\"message\":{\"id\":\"msg_1\",\"type\":\"message\",\"role\":\"assistant\",\"model\":\"m\",\"content\":[],\"stop_reason\":null,\"usage\":{\"input_tokens\":1,\"output_tokens\":0}}}\n\n"
