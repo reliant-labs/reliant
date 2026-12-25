@@ -56,19 +56,27 @@ self.addEventListener("notificationclick", (event) => {
 /**
  * Whether the person these messages are for has left this browser, and it could
  * not be told so yet (src/lib/pushDevice.ts, `silenceWorker`, writes this).
+ * If that state cannot be read, protect the previous person's messages too.
  */
 function silenced() {
   return new Promise((resolve) => {
     const open = self.indexedDB.open("reliant-push", 1);
     open.onupgradeneeded = () => open.result.createObjectStore("state");
-    open.onerror = () => resolve(false);
+    open.onerror = () => resolve(true);
     open.onsuccess = () => {
-      const read = open.result.transaction("state").objectStore("state").get("silent");
-      read.onsuccess = () => resolve(read.result === true);
-      read.onerror = () => resolve(false);
-      open.result.close();
+      try {
+        const transaction = open.result.transaction("state");
+        transaction.onabort = () => resolve(true);
+        const read = transaction.objectStore("state").get("silent");
+        read.onsuccess = () => resolve(read.result === true);
+        read.onerror = () => resolve(true);
+      } catch {
+        resolve(true);
+      } finally {
+        open.result.close();
+      }
     };
-  });
+  }).catch(() => true);
 }
 
 /**

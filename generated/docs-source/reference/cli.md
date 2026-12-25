@@ -1430,7 +1430,7 @@ reliant daemon start [flags]
 | `--label` | `key=value` | - | Durable machine label key=value, merged into this machine's labels on every connect (repeatable, or comma-separated; replaces RELIANT_DAEMON_LABELS). pool=<name> joins that machine pool |
 | `--listen-port` | `int32` | `9190` | Port to listen on in server mode [env: DAEMON_LISTEN_PORT] |
 | `--name` | `string` | - | Human-friendly daemon name (default: <instance-id>@<hostname>) |
-| `--no-preview-tunnel` | `bool` | - | Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway) [env: RELIANT_DAEMON_NO_PREVIEW_TUNNEL] |
+| `--no-preview-tunnel` | `bool` | - | Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yet [env: RELIANT_DAEMON_NO_PREVIEW_TUNNEL] |
 | `--no-trace-relay` | `bool` | - | Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only) [env: RELIANT_DAEMON_NO_TRACE_RELAY] |
 | `--non-interactive` | `bool` | - | Never open a browser or run interactive login; idle and wait for credentials to appear on disk instead [env: RELIANT_DAEMON_NON_INTERACTIVE] |
 | `--port` | `int32` | `9190` | Port of the local daemon gateway, dialled when no gateway URL is known [env: TOOLS_DAEMON_PORT] |

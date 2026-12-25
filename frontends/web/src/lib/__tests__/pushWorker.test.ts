@@ -27,17 +27,38 @@ class FakeChannel {
   port2 = { reply: (data: unknown) => this.port1.onmessage?.({ data }) };
 }
 
-/** The one value the worker reads, as IndexedDB answers: null is a browser that refuses it. */
-function fakeIndexedDB(silent: boolean | null) {
-  const answer = (request: { onsuccess?: () => void; onerror?: () => void }) => {
-    queueMicrotask(() => (silent === null ? request.onerror?.() : request.onsuccess?.()));
+type WorkerState = boolean | "open-error" | "read-error" | "open-throw" | "transaction-throw" | "abort";
+
+/** The one value the worker reads, or a browser that cannot read its state. */
+function fakeIndexedDB(silent: WorkerState) {
+  const answer = (request: { onsuccess?: () => void; onerror?: () => void }, fail: boolean) => {
+    queueMicrotask(() => (fail ? request.onerror?.() : request.onsuccess?.()));
     return request;
   };
-  const store = { get: () => answer({ result: silent || undefined } as object) };
-  return { open: () => answer({ result: { transaction: () => ({ objectStore: () => store }), close: () => {} } } as object) };
+  const store = { get: () => answer({ result: silent === true || undefined } as object, silent === "read-error") };
+  const database = {
+    transaction: () => {
+      if (silent === "transaction-throw") throw new Error("unavailable");
+      const transaction = {
+        onabort: undefined as (() => void) | undefined,
+        objectStore: () => store,
+      };
+      if (silent === "abort") {
+        queueMicrotask(() => transaction.onabort?.());
+      }
+      return transaction;
+    },
+    close: () => {},
+  };
+  return {
+    open: () => {
+      if (silent === "open-throw") throw new Error("unavailable");
+      return answer({ result: database } as object, silent === "open-error");
+    },
+  };
 }
 
-function worker(windows: ReturnType<typeof fakeWindow>[] = [], silent: boolean | null = false) {
+function worker(windows: ReturnType<typeof fakeWindow>[] = [], silent: WorkerState = false) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async (_title: string, _options: { tag?: string; data: { path: string } }) => {});
   const openWindow = vi.fn(async () => {});
@@ -98,12 +119,23 @@ describe("the push worker", () => {
     expect(w.unregister).toHaveBeenCalled();
   });
 
-  it("shows the message when it cannot tell", async () => {
-    const w = worker([], null);
-    await w.push(`{"id":"m-1","title":"An agent is waiting"}`);
-    expect(w.showNotification).toHaveBeenCalledTimes(1);
-    expect(w.unregister).not.toHaveBeenCalled();
-  });
+  it.each(["open-error", "read-error", "open-throw", "transaction-throw", "abort"] as const)(
+    "shows nothing and retries cleanup when state fails with %s, even after a failed release",
+    async (failure) => {
+      const w = worker([], failure);
+      w.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+      w.unregister.mockRejectedValueOnce(new Error("offline"));
+      await w.push(`{"id":"m-1","title":"An agent is waiting"}`);
+      expect(w.showNotification).not.toHaveBeenCalled();
+      expect(w.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(w.unregister).toHaveBeenCalledTimes(1);
+
+      await w.push(`{"id":"m-2","title":"The previous person's message"}`);
+      expect(w.showNotification).not.toHaveBeenCalled();
+      expect(w.unsubscribe).toHaveBeenCalledTimes(2);
+      expect(w.unregister).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it.each(["/o/org-1/inbox?projects=all", "/o/org-1/c/1?thread=2#end"])(
     "opens %s unchanged, from the push to a new window when none is open",

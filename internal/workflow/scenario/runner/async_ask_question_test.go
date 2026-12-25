@@ -33,6 +33,7 @@ nodes:
       first: "{{ size(nodes.ask.selected) > 0 ? nodes.ask.selected[0] : '' }}"
       answered_by: "{{ nodes.ask.answered_by }}"
       response_data: "{{ nodes.ask.response_data }}"
+      dismissed: "{{ nodes.ask.dismissed }}"
 edges:
   - from: ask
     default: seen
@@ -53,7 +54,15 @@ func TestAsyncAskQuestion_ScenarioMocksTheAnswer(t *testing.T) {
 		},
 		"still pending": {
 			mock: map[string]interface{}{"status": "pending"},
-			want: map[string]interface{}{"status": "pending", "response": "", "has_feedback": false, "first": "", "answered_by": "", "response_data": ""},
+			want: map[string]interface{}{"status": "pending", "response": "", "has_feedback": false, "first": "", "answered_by": "", "response_data": "", "dismissed": false},
+		},
+		"dismissed, not answered": {
+			mock: map[string]interface{}{"status": "pending", "dismissed": true},
+			want: map[string]interface{}{"status": "pending", "dismissed": true},
+		},
+		"dismissed, then answered": {
+			mock: map[string]interface{}{"selected": []interface{}{"Fix"}, "dismissed": true},
+			want: map[string]interface{}{"status": "answered", "dismissed": false},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
