@@ -15,7 +15,6 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
@@ -72,11 +71,12 @@ var waitingForOrgAccounts = fixedActivity{Activity: int(reliantv1.ChatActivity_C
 
 func memberActivityService(t *testing.T, f *viewertest.Fixture, on bool, hubs *userHubs) *Service {
 	t.Helper()
-	repo := rowreads.WithRepo(f.Repo)
-	svc := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{
-		TriggerReads: fixtureTriggerReads(repo), Repo: repo, Deltas: noopHub{}, Orgs: f.Membership,
-		UserUpdates: hubs, Collaboration: &configv1.ChatCollaborationConfig{Enabled: on}, ChatActivity: waitingForOrgAccounts,
-	})))
+	// The shared chat's service (sharedChatService), following the owner's
+	// user updates through hubs, with the gate as given.
+	svc := sharedChatService(t, f, nil)
+	svc.deps.UserUpdates = hubs
+	svc.deps.Collaboration = &configv1.ChatCollaborationConfig{Enabled: on}
+	svc.deps.ChatActivity = waitingForOrgAccounts
 	svc.heartbeatInterval = time.Hour
 	svc.reauthorizeInterval = 10 * time.Millisecond
 	return svc
