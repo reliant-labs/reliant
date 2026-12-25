@@ -82,12 +82,12 @@ func PersonTurnAt(ctx context.Context, db orm.Context, chatID string) (*time.Tim
 	return store.NewChatExtStore(db).ChatPersonTurnAt(ctx, chatID)
 }
 
-// LatestHumanTurnAuthor is who wrote the chat's latest message the send path
-// stamped: a chat member's id, or "" for the owner's own and for a chat with
-// none (store.LatestHumanTurnAuthor), or an error when db is nil.
-func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (string, error) {
+// LatestHumanTurnAuthor is who took the chat's latest human turn: a chat
+// member's id, or "" for the owner's own message; stamped is false when the
+// chat has none (store.LatestHumanTurnAuthor). An error when db is nil.
+func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (author string, stamped bool, err error) {
 	if noHandle(db) {
-		return "", ErrNoChatReads
+		return "", false, ErrNoChatReads
 	}
 	return store.LatestHumanTurnAuthor(ctx, db, chatID)
 }

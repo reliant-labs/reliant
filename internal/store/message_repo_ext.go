@@ -828,26 +828,48 @@ func int64ToIntPtr(i *int64) *int {
 type MessageExtra struct {
 }
 
-// LatestHumanTurnAuthor is the author of chatID's latest message the send
-// path stamped with one (control-plane docs/design/chat-collaboration.md
-// §5.3): a chat member's id, or "" for the owner's own (author_user_id NULL,
-// author_name set) and for a chat with no stamped message. Model output, tool
-// results, agent and workflow messages carry no stamp, so they never end a
-// member's span. One probe of idx_messages_chat_author, whose predicate the
-// WHERE repeats.
-func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (string, error) {
+// LatestHumanTurnAuthor is who took chatID's latest human turn
+// (control-plane docs/design/chat-collaboration.md §5.3), and whether anyone
+// has. A human turn is either:
+//
+//   - a message the send path stamped with its author: a chat member's
+//     (author_user_id set) or the owner's own (author_user_id NULL,
+//     author_name set), at created_at;
+//   - a chat member's answer to one of the chat's questions
+//     (questions.answered_by set), at resolved_at. A member's answer resumes
+//     the owner's run whether or not it saves a message (a bare Continue
+//     saves none), so it opens a member's span as their message does, and it
+//     is committed before the run it resumes is signalled.
+//
+// author is the member's id, or "" for the owner's own message; stamped is
+// false when the chat has no human turn at all. An owner's answer that saves
+// no message (answered_by NULL) is not a turn here: NULL also means a
+// question nobody answered as a person, so only the owner's message ends a
+// member's span. Model output, tool results, agent and workflow messages
+// carry no stamp and are never a turn. On equal times a member's turn wins,
+// so a tie never ends a span. One probe of idx_messages_chat_author, whose
+// predicate the message branch repeats, and one of the chat's questions
+// (idx_questions_chat_id).
+func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (author string, stamped bool, err error) {
 	if chatID == "" {
-		return "", fmt.Errorf("chat ID cannot be empty")
+		return "", false, fmt.Errorf("chat ID cannot be empty")
 	}
-	var author sql.NullString
-	err := db.QueryRow(ctx, `SELECT author_user_id FROM messages
-WHERE chat_id = $1 AND (author_user_id IS NOT NULL OR author_name IS NOT NULL)
-ORDER BY created_at DESC LIMIT 1`, chatID).Scan(&author)
+	var by sql.NullString
+	err = db.QueryRow(ctx, `SELECT author_user_id FROM (
+	(SELECT author_user_id, created_at AS at FROM messages
+	 WHERE chat_id = $1 AND (author_user_id IS NOT NULL OR author_name IS NOT NULL)
+	 ORDER BY created_at DESC LIMIT 1)
+	UNION ALL
+	(SELECT answered_by, resolved_at FROM questions
+	 WHERE chat_id = $1 AND answered_by IS NOT NULL AND resolved_at IS NOT NULL
+	 ORDER BY resolved_at DESC LIMIT 1)
+) turns
+ORDER BY at DESC, (author_user_id IS NULL) ASC LIMIT 1`, chatID).Scan(&by)
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, orm.ErrNoRows) {
-		return "", nil
+		return "", false, nil
 	}
 	if err != nil {
-		return "", fmt.Errorf("read the chat's latest author: %w", err)
+		return "", false, fmt.Errorf("read the chat's latest human turn: %w", err)
 	}
-	return author.String, nil
+	return by.String, true, nil
 }

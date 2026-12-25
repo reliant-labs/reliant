@@ -13,6 +13,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
 )
@@ -73,6 +74,10 @@ type QuestionAsyncOutput struct {
 	ResponseData string `json:"response_data,omitempty"`
 	AnsweredBy   string `json:"answered_by,omitempty"`
 	AnsweredAt   string `json:"answered_at,omitempty"`
+	// Dismissed: the question is pending, and its owner dismissed it from their
+	// Inbox without answering. Never set with another status: a dismissed
+	// question can still be answered, and then reads answered.
+	Dismissed bool `json:"dismissed,omitempty"`
 }
 
 // QuestionAsyncDeps is what QuestionAsyncActivity uses. Store's chats are read
@@ -81,6 +86,8 @@ type QuestionAsyncDeps struct {
 	Store     QuestionCreateStore
 	Writer    AsyncQuestionWriter
 	Questions AsyncQuestionReader
+	// Dismissals says whether the owner dismissed a pending question.
+	Dismissals InboxDismissalReader
 	// Updates tells the owner's inbox to re-read; nil announces nothing.
 	Updates UserRefetcher
 }
@@ -141,7 +148,7 @@ func (a *QuestionAsyncActivity) Execute(ctx context.Context, input QuestionAsync
 
 	switch mode {
 	case AsyncQuestionModeGet:
-		return AsyncQuestionState(existing), nil
+		return a.state(ctx, owner, existing)
 	case AsyncQuestionModeWithdraw:
 		if existing == nil || existing.Status != db.QuestionStatusPending {
 			return AsyncQuestionState(existing), nil
@@ -165,7 +172,7 @@ func (a *QuestionAsyncActivity) Execute(ctx context.Context, input QuestionAsync
 
 	// mode ask
 	if existing != nil {
-		return AsyncQuestionState(existing), nil
+		return a.state(ctx, owner, existing)
 	}
 	created, err := a.create(ctx, owner, input)
 	if err != nil {
@@ -173,6 +180,22 @@ func (a *QuestionAsyncActivity) Execute(ctx context.Context, input QuestionAsync
 	}
 	logger.Info("[QuestionAsync] Posted an async question", "questionID", created.ID, "chatID", input.ChatID, "key", input.Key)
 	return AsyncQuestionState(created), nil
+}
+
+// state is AsyncQuestionState of the owner's question q, with whether they
+// dismissed it.
+func (a *QuestionAsyncActivity) state(ctx context.Context, owner string, q *db.Question) (QuestionAsyncOutput, error) {
+	out := AsyncQuestionState(q)
+	if out.Status != AsyncQuestionStatusPending {
+		return out, nil
+	}
+	itemID := core.InboxQuestionItemPrefix + q.ID
+	dismissed, err := a.deps.Dismissals.ListDismissedInboxItemIDs(ctx, owner, []string{itemID})
+	if err != nil {
+		return QuestionAsyncOutput{}, fmt.Errorf("failed to read whether the question was dismissed: %w", err)
+	}
+	out.Dismissed = dismissed[itemID]
+	return out, nil
 }
 
 // find is the question this node asked before: by key, or — unkeyed — by the

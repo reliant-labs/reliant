@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=8f28d48440b2b130f1331269018ea603b0f4390246e5f28cf3a18514a4fd134f
+// forge:hash=04695fe9137817cabfba43d39683750f11fd6f9cc64649f9b1199fc73da1c4af
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -140,6 +140,7 @@ type MockServiceService struct {
 	CreateStrategyFunc             func(context.Context, gtm.Actor, gtm.CreateStrategyInput) (gtm.Strategy, error)
 	DeleteAssetFunc                func(context.Context, gtm.Actor, gtm.DeleteAssetInput) error
 	GetAccessFunc                  func(context.Context, gtm.Actor) (gtm.Access, error)
+	GetAttentionFunc               func(context.Context, gtm.Actor) (gtm.Attention, error)
 	GetAssetFunc                   func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
 	GetAssetDownloadFunc           func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
 	GetCampaignFunc                func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
@@ -516,6 +517,15 @@ func (m *MockServiceService) GetAccess(ctx context.Context, actor gtm.Actor) (gt
 		return m.GetAccessFunc(ctx, actor)
 	}
 	return *new(gtm.Access), contractkit.MockNotSet("MockServiceService", "GetAccess")
+}
+
+// GetAttention records the call and delegates to GetAttentionFunc when set.
+func (m *MockServiceService) GetAttention(ctx context.Context, actor gtm.Actor) (gtm.Attention, error) {
+	m.Recorder.Record("GetAttention", ctx, actor)
+	if m.GetAttentionFunc != nil {
+		return m.GetAttentionFunc(ctx, actor)
+	}
+	return *new(gtm.Attention), contractkit.MockNotSet("MockServiceService", "GetAttention")
 }
 
 // GetAsset records the call and delegates to GetAssetFunc when set.
@@ -2062,6 +2072,26 @@ func (m *MockServiceService) GetAccessCalls() []MockServiceServiceGetAccessCall 
 	var out []MockServiceServiceGetAccessCall
 	for _, c := range m.Recorder.Calls("GetAccess") {
 		var r MockServiceServiceGetAccessCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceGetAttentionCall is one recorded call of MockServiceService.GetAttention, one
+// field per parameter.
+type MockServiceServiceGetAttentionCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// GetAttentionCalls returns every recorded GetAttention call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttention").
+func (m *MockServiceService) GetAttentionCalls() []MockServiceServiceGetAttentionCall {
+	var out []MockServiceServiceGetAttentionCall
+	for _, c := range m.Recorder.Calls("GetAttention") {
+		var r MockServiceServiceGetAttentionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		out = append(out, r)

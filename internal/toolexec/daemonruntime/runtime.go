@@ -47,6 +47,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/memstall"
 	"github.com/reliant-labs/reliant/internal/netports"
 	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
@@ -492,6 +493,9 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client.armUpgrade(stopRuntime, opts.BootstrapConfig.DataDir, os.Exit)
 	defer client.upgrade.teardownDone.Store(true)
 	client.selfUpdate = opts.SelfUpdate
+	if selfUpdateTestWaits != nil {
+		selfUpdateTestWaits(&client.upgrade)
+	}
 	initializeWorktreeActivity(ctx, opts.BootstrapConfig.DataDir)
 
 	// Publish the runtime record before the first dial. Until the gateway acks
@@ -584,6 +588,13 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
 	go client.stallWatch.Run(ctx)
+	// A heavy command stuck at its memory limit gets more, or is stopped. A
+	// limit the machine's operator set is never raised.
+	stuck := memstall.Config{}
+	if opts.Guards.HeavyMemoryHigh > 0 {
+		stuck.MaxRaise = 1
+	}
+	go memstall.New(stuck).Run(ctx)
 	// A managed machine logs a load/pressure/disk/heavy-slot sample a minute,
 	// which control-plane's machine-health dashboard and alerts read from
 	// tenant zero's logs (internal/machinehealth). A self-hosted machine
@@ -867,6 +878,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// filling the shared cache; the disk watcher removes each overlay with
 	// its tree (diskwatch, gotreecache.go; registered in registerOwnCaches).
 	limiter := proctree.New(proctree.Config{
+		CgroupRoot:     testCgroupRoot,
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
 		Memory:         guards.Memory,
@@ -958,7 +970,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
-		Read:     stallwatch.ReadProc("/proc"),
+		Read:     stallwatch.ReadProc("/proc", limiter.CommandsCgroup()),
 		OnStall:  client.recordStall,
 		OnHealth: client.stallHealthChanged,
 	})

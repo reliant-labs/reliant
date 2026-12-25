@@ -1232,7 +1232,7 @@ message ApprovalArgs {
 //
 // Output fields accessible via nodes.<id>.*:
 //   has_feedback, response; with async: true also question_id, status,
-//   answered_by, answered_at, selected
+//   answered_by, answered_at, selected, response_data, dismissed
 message AskQuestionArgs {
   option (node_meta) = {
     node_type: "ask_question"
@@ -2635,6 +2635,7 @@ message AskQuestionOutput {
   string answered_at = 6; // When it was answered or withdrawn, RFC 3339 ("" while pending)
   repeated string selected = 7; // The option labels the person picked, first question ("Continue" left out)
   string response_data = 8; // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
+  bool dismissed = 9; // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
 }
 
 // SkippedOutput is the output for nodes skipped due to conditions.

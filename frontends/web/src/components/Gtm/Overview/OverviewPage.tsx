@@ -145,7 +145,7 @@ export function OverviewView() {
               detail={`${countLabel(counts.proposed, strategiesMore)} proposed · ${countLabel(counts.done, strategiesMore)} done`}
             />
             <Stat icon={<SquareKanban />} label="Active campaigns" value={countLabel(counts.campaignsActive, more(campaignsQ))} href={gtmPath("campaigns")} />
-            <Stat icon={<Inbox />} label="In review" value={countLabel(counts.inReview, more(reviewQ))} href={gtmPath("campaigns")} detail="posts and emails" />
+            <Stat icon={<Inbox />} label="In review" value={countLabel(counts.inReview, more(reviewQ))} href={gtmPath("review")} detail="posts and emails" />
             <Stat icon={<CalendarDays />} label="Scheduled this week" value={countLabel(counts.scheduledThisWeek, more(datedQ))} href={gtmPath("calendar")} />
             <Stat
               icon={<MailWarning />}

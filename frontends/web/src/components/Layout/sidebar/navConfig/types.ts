@@ -39,6 +39,15 @@ import type { ConsolePage, OrgPage } from "../../../Forge/Console/paths";
 import type { GroupedNavInput } from "../../../Forge/Console/consoleNavModel";
 import type { ShellMode } from "../shellProject";
 
+/** GetGtmAttention's counts, as the nav reads them. */
+export interface GtmAttentionCounts {
+  inReview: number;
+  needsResponse: number;
+  sendsInDoubt: number;
+  proposedStrategies: number;
+  newSignals: number;
+}
+
 /** Everything an item's href, match or availability reads: the route and the shell's scope. */
 export interface NavCtx {
   /** The page on screen (either form, `/x` or `/o/<org>/x`). */
@@ -62,6 +71,8 @@ export interface NavCtx {
    * fail-closed: absent, or a feature not named, is hidden.
    */
   features?: { gtm?: boolean; engineApps?: boolean; gtmSwitch?: boolean };
+  /** GTM work waiting on a person (Gtm/shared/attention.ts); absent until the server answers, and for an org without GTM. */
+  gtmAttention?: GtmAttentionCounts;
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;

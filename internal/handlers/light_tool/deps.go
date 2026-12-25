@@ -6,6 +6,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -46,6 +47,18 @@ type ChatAudience interface {
 	// GetMemoryChatContext's SeenOnlyByOwner is true while no one but the
 	// chat's owner can read it: not shared with its org, no member added.
 	GetMemoryChatContext(ctx context.Context, chatID string) (*store.MemoryChatContext, error)
+}
+
+// RuleFiles reads the reliant.md files the person's agents have in a project
+// (store.ProjectConfigExtStore).
+type RuleFiles interface {
+	GetProjectRuleFiles(ctx context.Context, projectID, userID, daemonID string) (*store.ProjectRuleFiles, error)
+}
+
+// Memory reads what Reliant remembers, as an agent's prompt has it
+// (memory.Service). It decides what may be shown in the chat.
+type Memory interface {
+	CoreFacts(ctx context.Context, req memory.ScopeRequest) (string, error)
 }
 
 // Executor is the executor agents' tools run through

@@ -545,7 +545,20 @@ func (s *Service) SendMessage(
 	// paused with the message unread (chat 264b5697, stuck 4.5 minutes). So
 	// the read and everything it routes to run inside the run-control critical
 	// section. See runs.Service.LockRunControl.
-	releaseRunControl := s.runs.LockRunControl(ctx, req.Msg.ChatId)
+	//
+	// A member's send also counts their queued messages under it, and is
+	// refused rather than admitted unserialized when the lock cannot be had
+	// (lockMemberAdmission): the bound holds only under the lock.
+	var releaseRunControl func()
+	if member {
+		release, err := s.lockMemberAdmission(ctx, req.Msg.ChatId)
+		if err != nil {
+			return nil, err
+		}
+		releaseRunControl = release
+	} else {
+		releaseRunControl = s.runs.LockRunControl(ctx, req.Msg.ChatId)
+	}
 	defer releaseRunControl()
 
 	// Decided under the lock, so an attempt of this same send that is still
@@ -563,7 +576,8 @@ func (s *Service) SendMessage(
 			chat = fresh
 		}
 	} else if member {
-		// Under the lock, so two of one member's sends cannot both pass it.
+		// Under the lock, so no two of a member's sends, here or through
+		// SendAgentMessage (queueMemberMessage), both pass it.
 		if err := s.requireMemberQueueRoom(ctx, chat.ID, sender); err != nil {
 			return nil, err
 		}

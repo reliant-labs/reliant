@@ -3,7 +3,9 @@ package store_test
 
 import (
 	"context"
+	"fmt"
 	"testing"
+	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -99,42 +101,113 @@ func TestMessageAuthor_RoundTrips(t *testing.T) {
 	}
 }
 
-// The chat's latest stamped message decides a member's span: a member's
-// opens it, the owner's own closes it, and unstamped rows (the model's,
-// tools', agents', anything before collaboration) never touch it.
+// The chat's latest human turn decides a member's span: a member's message
+// or answer opens it, the owner's own message closes it, and unstamped rows
+// (the model's, tools', agents', anything before collaboration) never touch
+// it. "No turn" and "the owner's turn" are told apart.
 func TestLatestHumanTurnAuthor(t *testing.T) {
 	f := newMsgFixture(t, "chat-span")
 	ctx := context.Background()
 	user := int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
-	latest := func() string {
+	type turn struct {
+		author  string
+		stamped bool
+	}
+	latest := func() turn {
 		t.Helper()
-		got, err := store.LatestHumanTurnAuthor(ctx, f.env.ORM, f.chat)
+		author, stamped, err := store.LatestHumanTurnAuthor(ctx, f.env.ORM, f.chat)
 		if err != nil {
 			t.Fatalf("latest author: %v", err)
 		}
-		return got
+		return turn{author, stamped}
 	}
-	save := func(c context.Context, role int32) {
+	save := func(c context.Context, role int32) *db.Message {
 		t.Helper()
-		if _, err := messagewrite.Over(f.env.Repo).SaveMessageToThread(c, f.chat, f.main, role, "x", nil, nil, nil); err != nil {
+		m, err := messagewrite.Over(f.env.Repo).SaveMessageToThread(c, f.chat, f.main, role, "x", nil, nil, nil)
+		if err != nil {
 			t.Fatalf("save: %v", err)
 		}
+		return m
 	}
-	if got := latest(); got != "" {
-		t.Fatalf("an empty chat: %q", got)
+	asked := 0
+	// answer answers a fresh question of the chat as answeredBy ("" is the
+	// owner's or the system's NULL) at at.
+	answer := func(answeredBy string, at time.Time) {
+		t.Helper()
+		asked++
+		id := fmt.Sprintf("q-span-%d", asked)
+		if err := store.InsertQuestion(ctx, f.env.ORM, &core.Question{ID: id, ChatID: f.chat, WorkflowID: f.chat, ThreadID: f.main,
+			Status: int(core.QuestionStatusPending), CreatedAt: t0}); err != nil {
+			t.Fatalf("question: %v", err)
+		}
+		if ok, err := store.AnswerPendingQuestion(ctx, f.env.ORM, id, nil, answeredBy, at); err != nil || !ok {
+			t.Fatalf("answer: %v %v", ok, err)
+		}
+	}
+	owner := db.WithMessageAuthor(ctx, db.MessageAuthor{Name: "Alex"})
+
+	if got := latest(); got != (turn{}) {
+		t.Fatalf("an empty chat has no turn: %+v", got)
+	}
+	answer("", time.Now()) // a question the system or the owner closed: no turn
+	if got := latest(); got != (turn{}) {
+		t.Fatalf("a NULL answerer is no turn: %+v", got)
+	}
+	save(owner, user)
+	if got := latest(); got != (turn{"", true}) {
+		t.Fatalf("the owner's message is the owner's turn, not none: %+v", got)
 	}
 	save(db.WithMessageAuthor(ctx, db.MessageAuthor{UserID: "dana", Name: "Dana"}), user)
-	if got := latest(); got != "dana" {
-		t.Fatalf("after dana's message: %q", got)
+	if got := latest(); got != (turn{"dana", true}) {
+		t.Fatalf("after dana's message: %+v", got)
 	}
 	save(ctx, int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT))
 	save(ctx, user) // a workflow's own user-role prompt: unstamped
-	if got := latest(); got != "dana" {
-		t.Errorf("unstamped rows ended the span: %q", got)
+	if got := latest(); got != (turn{"dana", true}) {
+		t.Errorf("unstamped rows ended the span: %+v", got)
 	}
-	save(db.WithMessageAuthor(ctx, db.MessageAuthor{Name: "Alex"}), user)
-	if got := latest(); got != "" {
-		t.Errorf("the owner's message did not end the span: %q", got)
+	save(owner, user)
+	if got := latest(); got != (turn{"", true}) {
+		t.Errorf("the owner's message did not end the span: %+v", got)
+	}
+
+	// B5: a member's bare answer (no message) opens the span after the
+	// owner's message; the owner's own bare answer does not close it; the
+	// owner's next message does.
+	answer("sam", time.Now())
+	if got := latest(); got != (turn{"sam", true}) {
+		t.Errorf("a member's bare answer did not open the span: %+v", got)
+	}
+	answer("", time.Now())
+	if got := latest(); got != (turn{"sam", true}) {
+		t.Errorf("an answer with no answerer closed the span: %+v", got)
+	}
+	save(owner, user)
+	if got := latest(); got != (turn{"", true}) {
+		t.Errorf("the owner's message after a member's answer did not end the span: %+v", got)
+	}
+}
+
+// A member's answer at the very instant of the owner's message is the
+// member's turn: a tie never ends a span.
+func TestLatestHumanTurnAuthor_ATieIsTheMembers(t *testing.T) {
+	ctx := context.Background()
+	user := int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
+	owner := db.WithMessageAuthor(ctx, db.MessageAuthor{Name: "Alex"})
+	tie := newMsgFixture(t, "chat-span-tie")
+	saved, err := messagewrite.Over(tie.env.Repo).SaveMessageToThread(owner, tie.chat, tie.main, user, "x", nil, nil, nil)
+	if err != nil {
+		t.Fatalf("save: %v", err)
+	}
+	if err := store.InsertQuestion(ctx, tie.env.ORM, &core.Question{ID: "q-tie", ChatID: tie.chat, WorkflowID: tie.chat, ThreadID: tie.main,
+		Status: int(core.QuestionStatusPending), CreatedAt: t0}); err != nil {
+		t.Fatalf("question: %v", err)
+	}
+	if _, err := store.AnswerPendingQuestion(ctx, tie.env.ORM, "q-tie", nil, "dana", saved.CreatedAt); err != nil {
+		t.Fatalf("answer: %v", err)
+	}
+	if author, stamped, err := store.LatestHumanTurnAuthor(ctx, tie.env.ORM, tie.chat); err != nil || !stamped || author != "dana" {
+		t.Errorf("a tie: (%q, %v, %v), want dana's turn", author, stamped, err)
 	}
 }
 

@@ -43,6 +43,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
@@ -2255,8 +2256,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	shapeDiff := callLLMShapes.observe(chat.ID+"|"+thread, shape)
 
 	// Stream response with cancellation support. The transport reports on
-	// liveness the keepalives it reads inside an open content block, which
-	// the progress guard below needs and no driver event carries.
+	// liveness what it reads inside an open content block: the keepalives,
+	// which the progress guard below needs, and every frame, which the
+	// first-token guard needs. No driver event carries either.
 	llmCallStart := time.Now()
 	streamState.retries = newDriverRetries()
 	liveness := llm.NewStreamLiveness()
@@ -2290,10 +2292,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// First-token guard: the progress guard measures the gap between events,
 	// so a stream trickling non-output events never trips it. This one bounds
 	// the total time to the first output token (see ErrStreamFirstTokenTimeout
-	// and firstTokenGuard for the one keepalive exception).
+	// and firstTokenGuard for the one exception, a block being generated
+	// without output).
 	firstToken := newFirstTokenGuard(llm.StreamFirstTokenTimeout(), llm.StreamIdleTimeout(), llm.StreamFirstTokenHoldCap(), a.firstTokenNow)
 	defer firstToken.stop()
+	holdLogged := false
 	cutForFirstToken := func() {
+		// What the stream did send, by name and count and never its content:
+		// without it a cut cannot say why the stream was not held.
+		frames, lastFrame := liveness.Frames()
 		activity.GetLogger(ctx).Warn("[CallLLM] Stream produced no output token; cutting the turn for retry",
 			"chatID", chat.ID,
 			"thread", thread,
@@ -2301,6 +2308,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			"model", resolvedModelID,
 			"firstTokenTimeout", firstToken.timeout,
 			"heldOnKeepalives", firstToken.held,
+			"frames", frames,
+			"lastFrame", lastFrame,
 			"elapsed", time.Since(llmCallStart))
 		streamErr = llm.ErrStreamFirstTokenTimeout
 		cancelStream()
@@ -2391,20 +2400,34 @@ streamLoop:
 			}
 			// Not an interrupt: the turn failed and must be retried, so
 			// streamInterrupted stays false and the error surfaces below.
+			frames, lastFrame := liveness.Frames()
 			activity.GetLogger(ctx).Warn("[CallLLM] Stream produced no events; cutting the turn for retry",
 				"chatID", chat.ID,
 				"thread", thread,
 				"provider", resolved.ProviderDriver,
 				"model", resolvedModelID,
-				"progressTimeout", progressTimeout)
+				"progressTimeout", progressTimeout,
+				"frames", frames,
+				"lastFrame", lastFrame)
 			streamErr = llm.ErrStreamProgressTimeout
 			cancelStream()
 			break streamLoop
 
 		case <-firstToken.C():
-			// The deadline, or the end of a keepalive hold (see
-			// firstTokenGuard for the rule).
+			// The deadline, or the end of a hold (see firstTokenGuard for
+			// the rule).
 			if !firstToken.fire(liveness) {
+				if firstToken.held && !holdLogged {
+					holdLogged = true
+					frames, lastFrame := liveness.Frames()
+					activity.GetLogger(ctx).Info("[CallLLM] No output token yet, but a content block is open and streaming; holding the turn",
+						"chatID", chat.ID,
+						"thread", thread,
+						"provider", resolved.ProviderDriver,
+						"model", resolvedModelID,
+						"frames", frames,
+						"lastFrame", lastFrame)
+				}
 				continue
 			}
 			cutForFirstToken()
@@ -3352,6 +3375,11 @@ func (a *CallLLMActivity) getSystemPrompts(
 	}
 	var bb strings.Builder
 	bb.WriteString("You are Reliant, a world class Software Engineer with advanced reasoning and capabilities. Note: it is very likely you are working in parallel with other agents, potentially in the same directory, or across multiple git worktrees. Please be careful of other's work. Be extremely careful with destructive commands that can discard another agent's uncommitted work, such as git checkout, git stash, and git reset.")
+	// Research agents read ~/src checkouts 500-900 commits behind origin and
+	// reported long-fixed code as current (2026-12-14). The research,
+	// code-review and debug skills carry a full preflight (forge#3522,
+	// #3574); this is the one line every agent gets, whatever it loaded.
+	bb.WriteString(" Before analysing a git checkout you did not just create, run `git fetch` and compare it with origin's default branch (`git rev-list --left-right --count HEAD...origin/HEAD`): a local main can be hundreds of commits behind, and conclusions drawn from it are then stale. Read the remote ref (`git show`, or a worktree of it) rather than pulling into a checkout you do not own.")
 	// Agents left to themselves run `git worktree add ../<repo>-<feature>`,
 	// which litters the user's project folder with checkouts the UI never
 	// sees. Saying where worktrees come from up front steers them; it is a
@@ -4051,7 +4079,7 @@ func formatStoredMemories(projectCfg *cfgpkg.Config) string {
 	}
 	// A reliant.md scaffolded before the routing guide moved into the system
 	// prompt still carries a copy of it; the live one is the only one sent.
-	if projectMemory := withoutScaffoldedCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
+	if projectMemory := rulefiles.WithoutCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
 		memories = append(memories, "## Project Context\n\n"+projectMemory)
 	}
 

@@ -427,6 +427,7 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
 		Writer:    messagewrite.Over(s.Repo),
+		Refetch:   chatupdates.Over(s.Repo),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
 		Repo:      rowreads.WithRepo(s.Repo),
@@ -437,7 +438,6 @@ func buildHarness(t *testing.T, llmScript *ScriptedLLM, executor toolexec.ToolEx
 		Mailbox:   agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		Signals:   pause,
 		Messages:  chatSvc,
-		Refetch:   chatupdates.Over(s.Repo),
 	})
 	require.NoError(t, err, "question service")
 

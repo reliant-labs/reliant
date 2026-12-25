@@ -153,7 +153,7 @@ export function OutOfCreditModal({
         {stage === "done" ? (
           <div className="flex items-start gap-3 rounded-lg border border-emerald-500/30 bg-emerald-500/5 p-4" role="status">
             <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-500" aria-hidden="true" />
-            <p className="text-sm text-foreground">Credit added. Your next request will go through.</p>
+            <p className="text-sm text-foreground">Credit added. Your chats that ran out of credit will continue.</p>
           </div>
         ) : stage === "topup" ? (
           <InlineCreditTopup defaultAmountCents={suggestion.amountCents} onDone={() => setStage("done")} />

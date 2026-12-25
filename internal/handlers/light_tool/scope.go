@@ -37,7 +37,9 @@ type scope struct {
 	thread    string
 	projectID string
 	project   string
-	orgID     string // "" for a chat of no organization
+	// daemonID is the machine the chat is pinned to, "" for none.
+	daemonID string
+	orgID    string // "" for a chat of no organization
 	// shared is true while anyone but the owner can see the chat. A call's
 	// transcript is saved in its chat, so the personal tools are off there.
 	shared bool
@@ -68,6 +70,9 @@ func (s *Service) openScope(ctx context.Context, userID, chatID string) (scope, 
 	sc := scope{userID: userID, chatID: chat.ID, thread: chat.MainThreadID(), projectID: chat.ProjectID}
 	if chat.OrgID != nil {
 		sc.orgID = *chat.OrgID
+	}
+	if chat.ActiveDaemonID != nil {
+		sc.daemonID = *chat.ActiveDaemonID
 	}
 	if sc.thread == "" {
 		return scope{}, svcerr.FailedPrecondition("the chat has not started: start it before using its tools")

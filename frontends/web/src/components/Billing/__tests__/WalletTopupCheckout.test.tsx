@@ -100,6 +100,21 @@ vi.mock("@/components/RedeemCouponForm", () => ({
   ),
 }));
 
+const mockProvisionManagedKey = vi.fn(async () => ({ synced: true }));
+vi.mock("@/services/controlPlane/onboarding", () => ({
+  onboardingService: { provisionManagedKey: () => mockProvisionManagedKey() },
+}));
+
+const mockEmit = vi.fn();
+vi.mock("@/lib/events", () => ({
+  getEventBus: () => ({ emit: mockEmit }),
+}));
+
+const mockToastWarning = vi.fn();
+vi.mock("sonner", () => ({
+  toast: { warning: (message: string) => mockToastWarning(message) },
+}));
+
 import { WalletTopupCheckout } from "../WalletTopupCheckout";
 
 // ── Harness ──────────────────────────────────────────────────────────────
@@ -371,5 +386,45 @@ describe("WalletTopupCheckout — before the card form can mount", () => {
     expect(
       screen.getByText("Top-ups are unavailable right now."),
     ).toBeVisible();
+  });
+});
+
+describe("WalletTopupCheckout — credit landing wakes the chats that ran out", () => {
+  async function pay() {
+    mockConfirmPayment.mockResolvedValue({ paymentIntent: { status: "succeeded" } });
+    await userEvent.click(screen.getByRole("button", { name: /^Pay \$26\.25$/ }));
+  }
+
+  it("syncs the Reliant key once the server says a card payment landed", async () => {
+    const { onDone } = renderPage();
+    expect(mockProvisionManagedKey).not.toHaveBeenCalled();
+    await pay();
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockProvisionManagedKey).toHaveBeenCalledTimes(1);
+    expect(mockEmit).toHaveBeenCalledWith("api-key:saved", { provider: "reliant" });
+  });
+
+  it("does not sync while the server has not seen the money", async () => {
+    const confirmSettlement = vi.fn(async () => false);
+    renderPage({ confirmSettlement });
+    await pay();
+    await waitFor(() => expect(confirmSettlement).toHaveBeenCalled());
+    expect(mockProvisionManagedKey).not.toHaveBeenCalled();
+  });
+
+  it("leaves a coupon's sync to the coupon form", async () => {
+    const { onDone } = renderPage();
+    await userEvent.click(screen.getByTestId("redeem"));
+    await waitFor(() => expect(onDone).toHaveBeenCalled());
+    expect(mockProvisionManagedKey).not.toHaveBeenCalled();
+  });
+
+  it("says to send a message when the sync fails", async () => {
+    mockProvisionManagedKey.mockRejectedValueOnce(new Error("control-plane down"));
+    renderPage();
+    await pay();
+    await waitFor(() =>
+      expect(mockToastWarning).toHaveBeenCalledWith(expect.stringMatching(/send a message/i)),
+    );
   });
 });

@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"fmt"
 	"slices"
 	"sync"
 	"testing"
@@ -475,6 +476,146 @@ func TestSendMessage_AMembersQueueIsCapped(t *testing.T) {
 
 	_, err := f.service().SendMessage(f.as(collabOwner), f.reply("the owner is never capped", ""))
 	assert.NoError(t, err)
+}
+
+// pairedCounts is the chat's mailbox store with its member-queue count made
+// to interleave: a count reads, then waits up to hold for a second count to
+// have read too, and both then answer together. Reading before the wait is
+// what makes it deterministic: two sends whose count-then-insert is not
+// serialized have both read before either can insert, and both see room;
+// under the lock the second count cannot start while the first send holds
+// it, so the first waits out hold alone and inserts before the second reads.
+// hold is ten times what the slower send (SendMessage reaches its count after
+// SendAgentMessage does) took to arrive on a loaded machine, ~50ms.
+type pairedCounts struct {
+	AgentMessages
+	hold    time.Duration
+	mu      sync.Mutex
+	waiting int
+	pair    chan struct{}
+}
+
+func newPairedCounts(inner AgentMessages) *pairedCounts {
+	return &pairedCounts{AgentMessages: inner, hold: 500 * time.Millisecond, pair: make(chan struct{})}
+}
+
+func (p *pairedCounts) CountQueuedHumanMessagesByAuthor(ctx context.Context, chatID, author string) (int64, error) {
+	n, err := p.AgentMessages.CountQueuedHumanMessagesByAuthor(ctx, chatID, author)
+	p.mu.Lock()
+	p.waiting++
+	pair := p.pair
+	if p.waiting == 2 {
+		close(pair)
+		p.pair = make(chan struct{})
+	}
+	p.mu.Unlock()
+	select {
+	case <-pair:
+	case <-time.After(p.hold):
+	}
+	p.mu.Lock()
+	p.waiting--
+	p.mu.Unlock()
+	return n, err
+}
+
+// fillMemberQueue queues n undelivered messages of the reply member's.
+func (f *collabFixture) fillMemberQueue(t *testing.T, n int) {
+	t.Helper()
+	agents := store.NewAgentMessageExtStore(f.repo.ORM())
+	for i := range n {
+		author := collabReply
+		require.NoError(t, agents.EnqueueAgentMessage(context.Background(), &db.AgentMessage{
+			ID: uuid.NewString(), ChatID: f.chatID, FromThreadID: f.chatID, ToThreadID: f.chatID,
+			Kind: core.AgentMessageKindHumanMessage, Body: "queued", Status: core.AgentMessageStatusQueued,
+			CreatedAt: time.Date(2026, 11, 24, 12, 0, i, 0, time.UTC), AuthorUserID: &author,
+		}))
+	}
+}
+
+// B3/B6: a member's bound holds under concurrent sends, on one rpc and
+// across both: with one slot left, two sends at once queue exactly one, and
+// the other is refused reply_queue_full. SendAgentMessage once counted
+// outside any lock, so two of its sends, or one beside a SendMessage, both
+// counted 19 and both queued; two SendMessage were already serialized and
+// stay so.
+func TestSendMessage_AMembersQueueBoundHoldsUnderConcurrentSends(t *testing.T) {
+	for _, tc := range []struct {
+		name  string
+		sends [2]string // "message" (SendMessage) or "agent" (SendAgentMessage)
+	}{
+		{"two SendAgentMessage", [2]string{"agent", "agent"}},
+		{"SendMessage beside SendAgentMessage", [2]string{"message", "agent"}},
+		{"two SendMessage", [2]string{"message", "message"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newCollabFixture(t, core.TriggerEventKindChatStart, db.Active())
+			f.fillMemberQueue(t, maxQueuedPerMember-1)
+			f.deps.AgentMessages = newPairedCounts(f.deps.AgentMessages)
+
+			errs := make([]error, 2)
+			var wg sync.WaitGroup
+			for i, rpc := range tc.sends {
+				wg.Add(1)
+				go func() {
+					defer wg.Done()
+					text := fmt.Sprintf("send %d", i)
+					if rpc == "agent" {
+						resp, err := f.service().SendAgentMessage(f.as(collabReply), f.toRoot(text))
+						if err == nil && !resp.Msg.GetSuccess() {
+							err = fmt.Errorf("not queued: %s", resp.Msg.GetMessage())
+						}
+						errs[i] = err
+						return
+					}
+					_, errs[i] = f.service().SendMessage(f.as(collabReply), f.reply(text, ""))
+				}()
+			}
+			wg.Wait()
+
+			var refused int
+			for _, err := range errs {
+				if err == nil {
+					continue
+				}
+				reason, _ := svcerr.ReasonOf(err)
+				require.Equal(t, errreason.ReplyQueueFull, reason, "%v", err)
+				refused++
+			}
+			assert.Equal(t, 1, refused, "exactly one of the two is refused")
+			assert.Len(t, f.queued(t), maxQueuedPerMember, "and the member holds no more than the bound")
+		})
+	}
+}
+
+// A retry of a member's message already queued under its client id is the
+// message accepted before, not one more: at the bound it is answered, not
+// refused, and nothing more is queued.
+func TestSendMessage_AMembersRetryAtTheBoundIsAccepted(t *testing.T) {
+	for _, rpc := range []string{"agent", "message"} {
+		t.Run(rpc, func(t *testing.T) {
+			f := newCollabFixture(t, core.TriggerEventKindChatStart, db.Active())
+			f.fillMemberQueue(t, maxQueuedPerMember-1)
+			id := uuid.NewString()
+			send := func() error {
+				if rpc == "agent" {
+					req := f.toRoot("the last one")
+					req.Msg.ClientMessageId = &id
+					resp, err := f.service().SendAgentMessage(f.as(collabReply), req)
+					if err == nil && !resp.Msg.GetSuccess() {
+						err = fmt.Errorf("not queued: %s", resp.Msg.GetMessage())
+					}
+					return err
+				}
+				_, err := f.service().SendMessage(f.as(collabReply), f.reply("the last one", id))
+				return err
+			}
+			require.NoError(t, send(), "the twentieth is queued")
+			require.Len(t, f.queued(t), maxQueuedPerMember)
+			assert.NoError(t, send(), "its retry, at the bound, is the same message")
+			assert.Len(t, f.queued(t), maxQueuedPerMember, "and queues nothing more")
+		})
+	}
 }
 
 // A member attaches nothing (§6.4 against chatattach.UsableInChat, whose rule

@@ -8,6 +8,7 @@
  * (Layout/shell/AppShell `footer`). On a phone it is the top row of the
  * phone's shell, which is not there while the app checks who is signed in,
  * loads, or shows an error in its place: then the row lies over that screen.
+ * Toasts start under either (lib/toast.tsx, by their `data-guide-clear`).
  */
 
 import { useEffect, useLayoutEffect, useState } from "react";
@@ -25,7 +26,7 @@ export function PhoneCallRow() {
     return () => usePhoneRows.setState((s) => ({ count: s.count - 1 }));
   }, []);
   return (
-    <div className="relative z-10 shrink-0">
+    <div data-guide-clear className="relative z-10 shrink-0">
       <AwayCallBar />
     </div>
   );
@@ -42,7 +43,7 @@ export function RootCallRow() {
   if (!phone) return missing ? <AwayCallBar /> : null;
   if (!missing || !alone) return null;
   return (
-    <div className="fixed inset-x-0 top-0 z-50 bg-background pt-[env(safe-area-inset-top)]" data-testid="voice-row-over-page">
+    <div data-guide-clear className="fixed inset-x-0 top-0 z-50 bg-background pt-[env(safe-area-inset-top)]" data-testid="voice-row-over-page">
       <AwayCallBar />
     </div>
   );
