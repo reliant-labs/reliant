@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   deviceLabel,
@@ -197,6 +197,45 @@ describe("letting go", () => {
     expect(old.unsubscribe).toHaveBeenCalledTimes(5);
     expect(fresh.unsubscribe).not.toHaveBeenCalled();
     stop();
+  });
+
+  it("is tried once more when the browser reconnects during an attempt that then fails", async () => {
+    const old = subscription();
+    current = old;
+    let fail!: (error: Error) => void;
+    old.unsubscribe
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockImplementation(async () => {
+        current = null;
+        return true;
+      });
+    registration.unregister.mockRejectedValueOnce(new Error("offline"));
+    writePushRecord(record);
+    onTestFinished(resumePushRelease());
+    const released = releaseThisDevice();
+    await vi.waitFor(() => expect(old.unsubscribe).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event("online"));
+    fail(new Error("offline"));
+    await released;
+    expect(localStorage.length).toBe(0);
+    expect(old.unsubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("is tried only once more, however often the browser reconnected, and stays pending", async () => {
+    const down = new Error("offline");
+    current = subscription();
+    let fail!: (error: Error) => void;
+    current.unsubscribe.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject))).mockRejectedValue(down);
+    registration.unregister.mockRejectedValue(down);
+    writePushRecord(record);
+    onTestFinished(resumePushRelease());
+    const released = releaseThisDevice();
+    await vi.waitFor(() => expect(current!.unsubscribe).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 3; i++) window.dispatchEvent(new Event("online"));
+    fail(down);
+    await released;
+    expect(current.unsubscribe).toHaveBeenCalledTimes(2);
+    expect(localStorage.length).toBe(1);
   });
 
   it("is finished by turning notifications on, when that is the first chance", async () => {

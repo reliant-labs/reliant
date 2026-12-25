@@ -266,29 +266,51 @@ async function endSubscription(): Promise<void> {
   if (failure !== undefined && !gone) throw failure;
 }
 
-let releasing: Promise<boolean> | null = null;
+/** One attempt; whether nothing of an earlier person is left here. */
+async function attemptRelease(): Promise<boolean> {
+  // Silent until someone turns notifications on again. Before the attempt: the page may not live to see it fail.
+  const silence = () => silenceWorker(true).catch(() => {});
+  const silenced = releasePending() ? silence() : undefined;
+  let done = true;
+  try {
+    await endSubscription();
+    setReleasePending(false);
+  } catch (error) {
+    done = false;
+    setReleasePending(true);
+    await (silenced ?? silence());
+    logger.warn("[Push] could not end this browser's subscription; it is tried again later", { error });
+  }
+  await silenced;
+  return done;
+}
 
-/** One attempt at a time, shared by its callers; whether nothing of an earlier person is left here. */
+let releasing: Promise<boolean> | null = null;
+let askedAgain = false;
+
+/**
+ * Whether nothing of an earlier person is left here. One attempt at a time,
+ * shared by its callers. Whoever asks during an attempt may come from the very
+ * change it was too early for (the browser reconnected), so if it fails there
+ * is one more.
+ */
 function finishRelease(): Promise<boolean> {
-  releasing ??= (async () => {
-    // Silent until someone turns notifications on again. Before the attempt: the page may not live to see it fail.
-    const silence = () => silenceWorker(true).catch(() => {});
-    const silenced = releasePending() ? silence() : undefined;
-    let done = true;
+  if (releasing) {
+    askedAgain = true;
+    return releasing;
+  }
+  releasing = (async () => {
     try {
-      await endSubscription();
-      setReleasePending(false);
-    } catch (error) {
-      done = false;
-      setReleasePending(true);
-      await (silenced ?? silence());
-      logger.warn("[Push] could not end this browser's subscription; it is tried again later", { error });
+      let done: boolean;
+      do {
+        askedAgain = false;
+        done = await attemptRelease();
+      } while (!done && askedAgain);
+      return done;
+    } finally {
+      releasing = null;
     }
-    await silenced;
-    return done;
-  })().finally(() => {
-    releasing = null;
-  });
+  })();
   return releasing;
 }
 
