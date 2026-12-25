@@ -57,6 +57,15 @@ func startCarried(t *testing.T, ctx context.Context, script string, timeout time
 	return c, req, out
 }
 
+// untilGate waits in a script of startCarried's until openGate, or until the
+// test's directory is gone.
+const untilGate = `until [ -e gate ] || ! [ -e "$STARTED" ]; do sleep 0.02; done`
+
+func openGate(t *testing.T, req *RunCommandRequest) {
+	t.Helper()
+	require.NoError(t, os.WriteFile(filepath.Join(req.WorkingDir, "gate"), nil, 0o600))
+}
+
 // handOver hands the call over and returns its part in the next image.
 func handOver(t *testing.T, c *Carry, out <-chan carriedResult) *Carry {
 	t.Helper()
@@ -75,8 +84,9 @@ func handOver(t *testing.T, c *Carry, out <-chan carriedResult) *Carry {
 // code, and its real duration; and it is started once.
 func TestRunCommandGoesOnInTheNextImage(t *testing.T) {
 	c, req, out := startCarried(t, context.Background(),
-		`echo run >> runs; for i in $(seq 1 20000); do echo "line $i"; [ $i = 100 ] && touch "$STARTED"; done; echo oops >&2; exit 7`, time.Minute)
+		`echo run >> runs; for i in $(seq 1 20000); do echo "line $i"; [ $i = 100 ] && touch "$STARTED"; [ $i = 10000 ] && `+untilGate+`; done; echo oops >&2; exit 7`, time.Minute)
 	next := handOver(t, c, out)
+	openGate(t, req)
 	require.True(t, ResumesCommand(WithCarry(context.Background(), next)))
 
 	got := testkit.Receive(t, "the next image's RunCommand", carriedCall(context.Background(), next, req))
@@ -159,7 +169,8 @@ func TestACancelledWaitIsNotHandedOver(t *testing.T) {
 
 // One image answers: a call that settled is not handed over.
 func TestASettledCallIsNotHandedOver(t *testing.T) {
-	c, _, out := startCarried(t, context.Background(), `touch "$STARTED"; sleep 0.2; echo hi`, time.Minute)
+	c, req, out := startCarried(t, context.Background(), `touch "$STARTED"; `+untilGate+`; echo hi`, time.Minute)
+	openGate(t, req)
 	got := testkit.Receive(t, "the command", out)
 	require.NoError(t, got.err)
 	require.Equal(t, "hi\n", got.res.Stdout)
@@ -185,6 +196,21 @@ func TestACommandNotTakenOverYetIsPassedOn(t *testing.T) {
 	require.NoError(t, got.err)
 	assert.Equal(t, "hi\n", got.res.Stdout)
 	assert.Equal(t, 4, got.res.ExitCode)
+}
+
+// A call that was handed on before it took its command over does not start the
+// command again, even when it runs before its cancel reaches it.
+func TestACallHandedOnDoesNotStartItsCommandAgain(t *testing.T) {
+	c, req, out := startCarried(t, context.Background(), `echo run >> runs; touch "$STARTED"; `+untilGate, time.Minute)
+	next := handOver(t, c, out)
+	p, ok := next.HandOff()
+	require.True(t, ok)
+	t.Cleanup(func() { ResumeCarry(next.Started(), p).Close() })
+	got := testkit.Receive(t, "RunCommand", carriedCall(context.Background(), next, req))
+	require.ErrorIs(t, got.err, hotswap.ErrFrozen)
+	runs, err := os.ReadFile(filepath.Join(req.WorkingDir, "runs"))
+	require.NoError(t, err)
+	assert.Equal(t, "run\n", string(runs))
 }
 
 // A resumed call that ends without taking its command over stops the command

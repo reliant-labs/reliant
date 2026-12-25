@@ -135,8 +135,10 @@ type daemonClient struct {
 	// result finished while the daemon was between streams still arrives.
 	results resultOutbox
 	// calls are the tool calls being executed; takenCalls those the previous
-	// image of this process handed over, until resumeCalls runs them.
+	// image of this process handed over, until resumeCalls runs them. takenMu
+	// guards takenCalls: a failed exec's takeBack can resume beside Start.
 	calls      openCalls
+	takenMu    sync.Mutex
 	takenCalls []*toolCall
 	// chatCalls counts the running tool calls per chat, for the owner's
 	// restart guard (chat_calls.go, upgrade_owner.go).
@@ -498,9 +500,8 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client.armUpgrade(stopRuntime, opts.BootstrapConfig.DataDir, os.Exit)
 	defer client.upgrade.teardownDone.Store(true)
 	client.selfUpdate = opts.SelfUpdate
-	// The tool calls the previous image of this process was running go on, and
-	// this one's cross the next update (carried_calls.go).
-	hotswap.SetOwner(hotswap.KindCall, client)
+	// The tool calls the previous image of this process was running go on
+	// (carried_calls.go).
 	client.resumeCalls()
 	if selfUpdateTestWaits != nil {
 		selfUpdateTestWaits(&client.upgrade)

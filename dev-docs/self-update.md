@@ -315,7 +315,11 @@ first run started it.
   after a reconnect its answer has nowhere to go. Agents' `shell` calls do not
   use it; `run_with_secrets` and the MCP connector's `run_command` do.
 - **Revert**: the calls go back the same way. A previous binary that takes no
-  calls answers them as interrupted, and their commands are stopped.
+  calls answers them as interrupted, and their commands are stopped. One that
+  comes while the new image starts misses none: taking the calls and becoming
+  their owner is one step for it (`hotswap.TakeAs`). For background processes
+  that step includes reading their journal, so a revert waits for the disk
+  there, and for nothing else. It has put the old binary back in place by then.
 
 ### Revert
 
