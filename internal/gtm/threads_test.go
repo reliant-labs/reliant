@@ -30,11 +30,11 @@ func newThreadFixture(t *testing.T) *threadFixture {
 	t.Helper()
 	f := &threadFixture{fixture: newFixture(t)}
 	f.threads = &MockThreads{
-		GetThreadFunc: func(context.Context, string, string, string) (GmailThread, error) {
+		GetThreadFunc: func(context.Context, Actor, string, string) (GmailThread, error) {
 			f.gets++
 			return GmailThread{}, nil
 		},
-		MessageThreadIDFunc: func(context.Context, string, string, string) (string, error) {
+		MessageThreadIDFunc: func(context.Context, Actor, string, string) (string, error) {
 			f.ids++
 			return "", errors.New("unexpected")
 		},
@@ -112,9 +112,9 @@ func TestSendItemEmail_AThreadWriteFailureLeavesTheSendInDoubt(t *testing.T) {
 func TestGetItemThread_Refresh(t *testing.T) {
 	reply := t0.Add(time.Hour)
 	f := newThreadFixture(t)
-	f.threads.GetThreadFunc = func(_ context.Context, userID, conn, threadID string) (GmailThread, error) {
+	f.threads.GetThreadFunc = func(_ context.Context, who Actor, conn, threadID string) (GmailThread, error) {
 		f.gets++
-		assert.Equal(t, "u-person", userID, "the sender's own mailbox")
+		assert.Equal(t, "u-person", who.UserID, "the sender's own mailbox")
 		assert.Equal(t, "", conn, "no channel: the sender's default connection")
 		assert.Equal(t, "thread-1", threadID)
 		return gmailThread(reply), nil
@@ -183,7 +183,7 @@ func TestGetItemThread_Refresh(t *testing.T) {
 		later := gmailThread(reply)
 		later.Messages = append(later.Messages, GmailThreadMessage{ID: "gmail-4", ThreadID: "thread-1", LabelIDs: []string{"INBOX"},
 			From: "a@example.com", Subject: "Re: News", Body: "One more thing", ReceivedAt: f.now})
-		f.threads.GetThreadFunc = func(context.Context, string, string, string) (GmailThread, error) { return later, nil }
+		f.threads.GetThreadFunc = func(context.Context, Actor, string, string) (GmailThread, error) { return later, nil }
 		got, err = f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
 		require.NoError(t, err)
 		assert.True(t, got.State.NeedsResponse, "a reply newer than the dismissal")
@@ -191,7 +191,7 @@ func TestGetItemThread_Refresh(t *testing.T) {
 	})
 
 	t.Run("a Gmail failure is a note on the stored copy, never an error", func(t *testing.T) {
-		f.threads.GetThreadFunc = func(context.Context, string, string, string) (GmailThread, error) {
+		f.threads.GetThreadFunc = func(context.Context, Actor, string, string) (GmailThread, error) {
 			return GmailThread{}, errors.New("401 from 10.0.0.7")
 		}
 		got, err := f.svc.GetItemThread(ctx(), person, GetItemThreadInput{ItemID: f.sent.ID, Refresh: true})
@@ -208,14 +208,14 @@ func TestGetItemThread_BackfillsAnOlderSendsThread(t *testing.T) {
 	// An email sent before threads were recorded.
 	row := f.store.items[f.sent.ID]
 	row.GmailThreadID = ""
-	f.threads.MessageThreadIDFunc = func(_ context.Context, userID, _, messageID string) (string, error) {
+	f.threads.MessageThreadIDFunc = func(_ context.Context, who Actor, _, messageID string) (string, error) {
 		f.ids++
-		assert.Equal(t, "u-person", userID)
+		assert.Equal(t, "u-person", who.UserID)
 		assert.Equal(t, "gmail-1", messageID)
 		return "thread-1", nil
 	}
 
-	f.threads.GetThreadFunc = func(_ context.Context, _, _, threadID string) (GmailThread, error) {
+	f.threads.GetThreadFunc = func(_ context.Context, _ Actor, _, threadID string) (GmailThread, error) {
 		f.gets++
 		assert.Equal(t, "thread-1", threadID, "the backfilled thread")
 		return GmailThread{}, nil
@@ -367,8 +367,8 @@ func TestGetItemThread_RefreshReadsTheSendsConnection(t *testing.T) {
 	require.NoError(t, err)
 
 	var conns []string
-	f.threads.GetThreadFunc = func(_ context.Context, userID, conn, _ string) (GmailThread, error) {
-		assert.Equal(t, "u-person", userID, "always the sender's own credential (ForUser)")
+	f.threads.GetThreadFunc = func(_ context.Context, who Actor, conn, _ string) (GmailThread, error) {
+		assert.Equal(t, "u-person", who.UserID, "always read as the sender")
 		conns = append(conns, conn)
 		return GmailThread{}, nil
 	}
@@ -383,12 +383,13 @@ func TestGetItemThread_RefreshReadsTheSendsConnection(t *testing.T) {
 	assert.Equal(t, []string{"conn-1", "conn-2"}, conns, "the send's connection; only a legacy row reads the channel's current one")
 }
 
-// The recorded connection is read as the sender's own: one they no longer
-// own is refused (ForUser), and the refresh is a note on the stored copy.
+// The recorded connection is read as the sender: one that is no longer
+// theirs or their org's is refused, and the refresh is a note on the stored
+// copy.
 func TestGetItemThread_AConnectionNoLongerTheSendersIsRefused(t *testing.T) {
 	f := newThreadFixture(t)
 	f.store.items[f.sent.ID].GmailConnectionID = "conn-gone"
-	f.threads.GetThreadFunc = func(_ context.Context, _, conn, _ string) (GmailThread, error) {
+	f.threads.GetThreadFunc = func(_ context.Context, _ Actor, conn, _ string) (GmailThread, error) {
 		assert.Equal(t, "conn-gone", conn)
 		return GmailThread{}, ErrNoGmailAccount
 	}

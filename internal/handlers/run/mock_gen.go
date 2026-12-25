@@ -417,7 +417,7 @@ func (m *MockCarryRuns) GetCarryRunCalls() []MockCarryRunsGetCarryRunCall {
 var _ CarryRuns = (*MockCarryRuns)(nil)
 
 // forge:section MockRunLists
-// forge:hash=acbcf4603630b9d70d20ee24c81ae2e04235f2384f2fc6d1e2dc230c77fd0127
+// forge:hash=50b0bc7a8fe26d88af1be8d3cb13ec966332a61465d2caafd909b52515726b3d
 
 // MockRunLists is a test mock for the RunLists interface.
 //
@@ -430,6 +430,7 @@ type MockRunLists struct {
 	contractkit.Recorder
 	ListUnlaunchedTriggerEventsFunc func(context.Context, db.RunListFilters) ([]*db.UnlaunchedTriggerEvent, bool, error)
 	LastRunPerWorkflowAndOrgFunc    func(context.Context, db.RunListFilters) ([]*db.RunListItem, error)
+	ListRunLogOrgsFunc              func(context.Context, string, int) ([]string, error)
 }
 
 // ListUnlaunchedTriggerEvents records the call and delegates to ListUnlaunchedTriggerEventsFunc when set.
@@ -448,6 +449,15 @@ func (m *MockRunLists) LastRunPerWorkflowAndOrg(ctx context.Context, f db.RunLis
 		return m.LastRunPerWorkflowAndOrgFunc(ctx, f)
 	}
 	return nil, contractkit.MockNotSet("MockRunLists", "LastRunPerWorkflowAndOrg")
+}
+
+// ListRunLogOrgs records the call and delegates to ListRunLogOrgsFunc when set.
+func (m *MockRunLists) ListRunLogOrgs(ctx context.Context, userID string, limit int) ([]string, error) {
+	m.Recorder.Record("ListRunLogOrgs", ctx, userID, limit)
+	if m.ListRunLogOrgsFunc != nil {
+		return m.ListRunLogOrgsFunc(ctx, userID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockRunLists", "ListRunLogOrgs")
 }
 
 // MockRunListsListUnlaunchedTriggerEventsCall is one recorded call of MockRunLists.ListUnlaunchedTriggerEvents, one
@@ -485,6 +495,28 @@ func (m *MockRunLists) LastRunPerWorkflowAndOrgCalls() []MockRunListsLastRunPerW
 		var r MockRunListsLastRunPerWorkflowAndOrgCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.F, _ = c.Args[1].(db.RunListFilters)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRunListsListRunLogOrgsCall is one recorded call of MockRunLists.ListRunLogOrgs, one
+// field per parameter.
+type MockRunListsListRunLogOrgsCall struct {
+	Ctx    context.Context
+	UserID string
+	Limit  int
+}
+
+// ListRunLogOrgsCalls returns every recorded ListRunLogOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListRunLogOrgs").
+func (m *MockRunLists) ListRunLogOrgsCalls() []MockRunListsListRunLogOrgsCall {
+	var out []MockRunListsListRunLogOrgsCall
+	for _, c := range m.Recorder.Calls("ListRunLogOrgs") {
+		var r MockRunListsListRunLogOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
 		out = append(out, r)
 	}
 	return out

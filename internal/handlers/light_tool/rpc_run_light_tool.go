@@ -11,6 +11,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
@@ -64,16 +65,18 @@ func (s *Service) runTool(ctx context.Context, sc scope, t *tool, rawArgs string
 	ctx, cancel := context.WithTimeout(ctx, runTimeout)
 	defer cancel()
 	if t.personal() && sc.shared {
-		return ownError(sharedRefusal(t))
+		return ownError(sharedRefusal(t, sc.audienceUnknown))
 	}
 	if ctx, err = s.admit(ctx, sc, t); err != nil {
 		return ownError(err.Error())
 	}
 	c := &call{ctx: ctx, s: s, tool: t, scope: sc, args: args}
 	ans, err := t.run(c)
-	if t.personal() && s.seenByOthers(context.WithoutCancel(ctx), sc.chatID) {
-		// Shared while the tool ran.
-		return ownError(sharedRefusal(t))
+	if t.personal() {
+		// It may have been shared while the tool ran.
+		if shared, unknown := s.seenByOthers(context.WithoutCancel(ctx), sc.chatID); shared {
+			return ownError(sharedRefusal(t, unknown))
+		}
 	}
 	if err == nil {
 		return render(t, ans)
@@ -89,15 +92,21 @@ func (s *Service) runTool(ctx context.Context, sc scope, t *tool, rawArgs string
 	if said.own {
 		return ownError(said.text)
 	}
-	if s.disconnected(ctx, sc, t) {
-		return ownError(fmt.Sprintf("%s is not connected, or Reliant's access to it was revoked. The user can connect it in the app, under Settings, Connections.", t.source()))
+	switch s.accessTo(ctx, sc, t) {
+	case httpaction.AccessNotConnected:
+		return ownError(fmt.Sprintf("%s is not connected. The user can connect it in the app, under Settings, Connections.", t.source()))
+	case httpaction.AccessNeedsReconnect:
+		return ownError(fmt.Sprintf("%s is connected, but its access expired or was revoked. The user can reconnect it in the app, under Settings, Connections.", t.source()))
 	}
 	return renderError(t, said.text)
 }
 
 // sharedRefusal is why a personal tool does not run in a chat other people
-// can see, in words to relay.
-func sharedRefusal(t *tool) string {
+// can see, or may (unknown), in words to relay.
+func sharedRefusal(t *tool, unknown bool) string {
+	if unknown {
+		return fmt.Sprintf("Reliant could not check who else can see this chat, so %s was not read. The user can try again in a moment.", t.source())
+	}
 	return fmt.Sprintf("Other people can see this chat, so %s is not read here. A call in a private chat can do it.", t.source())
 }
 
@@ -124,14 +133,17 @@ func (s *Service) admit(ctx context.Context, sc scope, t *tool) (context.Context
 	return orgpolicy.WithJudged(ctx, d), nil
 }
 
-// disconnected reports whether t failed because its app is not connected.
-// Asked only after a failure, so a working call never waits for it.
-func (s *Service) disconnected(ctx context.Context, sc scope, t *tool) bool {
+// accessTo says whether t failed for want of its app's connection. Asked only
+// after a failure, so a working call never waits for it.
+func (s *Service) accessTo(ctx context.Context, sc scope, t *tool) httpaction.Access {
 	if t.app == "" || t.app == appForge {
-		return false
+		return httpaction.AccessUsable
 	}
-	usable, err := s.deps.Connections.UsableIntegrations(ctx, sc.chatID, sc.thread, []string{t.app})
-	return err == nil && !usable[t.app]
+	access, err := s.deps.Connections.IntegrationAccess(ctx, sc.chatID, sc.thread, []string{t.app})
+	if err != nil {
+		return httpaction.AccessUnknown
+	}
+	return access[t.app]
 }
 
 // toolError is a tool that could not answer. own is Reliant's own wording;

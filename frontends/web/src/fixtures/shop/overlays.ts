@@ -57,6 +57,7 @@ import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCle
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
 import { statusPageOverlays } from "./overlays/statusPage";
+import { connectorsOverlay } from "./overlays/connectors";
 import { mcpAttentionOverlay } from "./overlays/mcpAttention";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
@@ -449,7 +450,11 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "gtm-first-run",
       scenario: Object.fromEntries(Object.entries(gtmHandlers({ firstRun: true })).filter(([key]) => key !== `${GtmService.typeName}/GetGtmAccess`)),
     }),
-  /** Connectors' MCP tab with three installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
+  /** Connectors with accounts, automations and MCP servers, two of them needing attention (overlays/connectors.ts). */
+  "connectors": () => connectorsOverlay(),
+  /** Connectors on a first visit: the same catalog, nothing connected. */
+  "connectors-new": () => connectorsOverlay({ empty: true }),
+  /** Connectors with three MCP installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
   "mcp-attention": mcpAttentionOverlay,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,

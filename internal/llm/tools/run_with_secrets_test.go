@@ -8,6 +8,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
@@ -23,6 +24,7 @@ const testEnvID = "7b0c5a0e-3f0d-4b7a-9a43-1d1c2f3e4a5b"
 
 type fakeSecretCatalog struct {
 	found []SecretUseCandidate
+	err   error
 	calls int
 }
 
@@ -31,11 +33,12 @@ func (f *fakeSecretCatalog) FindSecrets(_ context.Context, userID string, q Secr
 	if userID != "owner" {
 		return nil, errors.New("wrong user")
 	}
-	return f.found, nil
+	return f.found, f.err
 }
 
 type fakeSecretMachines struct {
 	machine  SecretExecMachine
+	prepErr  error
 	prep     secretexec.PrepareResponse
 	prepares []secretexec.PrepareRequest
 	runs     []*daemon.RunCommandRequest
@@ -48,6 +51,9 @@ func (f *fakeSecretMachines) RunMachine(context.Context, string) (SecretExecMach
 
 func (f *fakeSecretMachines) Prepare(_ context.Context, _ string, daemonID string, req secretexec.PrepareRequest) (secretexec.PrepareResponse, error) {
 	f.prepares = append(f.prepares, req)
+	if f.prepErr != nil {
+		return secretexec.PrepareResponse{}, f.prepErr
+	}
 	out := f.prep
 	out.ArgvSHA256 = secretexec.ArgvDigest(req.Argv)
 	if req.Keygen {
@@ -374,6 +380,42 @@ func TestRunWithSecretsResolveFailures(t *testing.T) {
 	require.True(t, resp.IsError)
 	require.Contains(t, resp.Content, "changed since the card (v7 approved, v8 now)")
 	require.Empty(t, f.machines.runs)
+}
+
+// A card that could not be raised, or an approved call that could not be
+// prepared, says what failed: never that the person declined, and never a
+// guess about working_dir.
+func TestRunWithSecretsSaysWhyItCouldNotPrepare(t *testing.T) {
+	for _, tc := range []struct {
+		name       string
+		catalogErr error
+		prepErr    error
+		want       string
+	}{
+		{"no sign-in", svcerr.FailedPrecondition("no live sign-in to act as the user: they can send a message in this chat"), nil,
+			"the stored secrets could not be listed: no live sign-in to act as the user: they can send a message in this chat"},
+		{"inspect failed, reason known", nil, RefuseSecretUse("the machine is cleaning up a workspace; nothing ran", errors.New("refused")),
+			"the machine is cleaning up a workspace; nothing ran"},
+		{"inspect failed, reason unknown", nil, errors.New("nats: internal detail"),
+			"the machine could not inspect the command (the cause is logged server-side); nothing ran"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newSecretUseFixture()
+			approved, _, err := f.prepare(t, secretUseInput, false)
+			require.NoError(t, err)
+			f.catalog.err, f.machines.prepErr = tc.catalogErr, tc.prepErr
+
+			_, ask, err := f.prepare(t, secretUseInput, false)
+			require.False(t, ask)
+			require.Equal(t, tc.want+".", ActivationRefusalReason(err))
+
+			resp := f.run(t, secretUseInput, approvedExec(approved.Hash))
+			require.True(t, resp.IsError)
+			require.Equal(t, tc.want+".", resp.Content)
+			require.Empty(t, f.resolver.tickets)
+			require.Empty(t, f.machines.runs)
+		})
+	}
 }
 
 // Without the approval, or with an approval for another card, nothing is

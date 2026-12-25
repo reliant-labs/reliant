@@ -200,6 +200,13 @@ message MCPServer {
   // (transport, command and args), never on its name. Nothing changes until
   // the user acts on it.
   optional MCPServerAttention attention = 14;
+  // The machine this server runs on, when that is known: the machine holding
+  // the project's checkout, and only when that machine's own synced config
+  // declares this server in this scope. A server at global scope is that
+  // machine's (its ~/.reliant/mcp.json), not every machine's. Unset when no
+  // machine holds the project, or it has synced no config that declares the
+  // server (the listed configuration is then another machine's).
+  optional string daemon_id = 15;
 }
 
 // How much harm a server that needs attention can do (MCPServerAttention).

@@ -96,7 +96,10 @@
 // memory.high (to DefaultMemoryHigh, 1.5x one slot's part of the memory), so
 // one build linking a dozen multi-GiB test binaries reclaims and slows
 // instead of taking the machine's memory — memory.high, never memory.max:
-// nothing is OOM-killed half way through (cgroup_bounds_linux.go). The knobs
+// nothing is OOM-killed half way through (cgroup_bounds_linux.go). A command
+// that hangs at that bound instead of only slowing gets more memory from the
+// daemon while the machine has it, and is stopped with an explanation when it
+// has not (internal/memstall). The knobs
 // are the daemon's RELIANT_HEAVY_CPU_WEIGHT (100 switches the weight off) and
 // RELIANT_HEAVY_MEMORY_HIGH (off, or a size), passed to the wrapper in its
 // environment.

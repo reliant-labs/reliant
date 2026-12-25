@@ -79,7 +79,9 @@ refuse() {
   return 1
 }
 
-changed() { git diff --name-only --diff-filter="${2:-ACMRD}" "$base" HEAD -- "$1"; }
+# A rename is its old path removed and its new one added: a migration moved within the
+# directory is judged (R matches neither AM nor A).
+changed() { git diff --no-renames --name-only --diff-filter="${2:-ACMRD}" "$base" HEAD -- "$1"; }
 
 case "${1:-}" in
   proto)

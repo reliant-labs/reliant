@@ -304,8 +304,13 @@ export function CallEmpty({ layout }: { layout: CallScreenLayout }) {
  * call the voice says there is one, and it must be on screen.
  */
 export function CallQuestions({ layout, chatId }: { layout: CallScreenLayout; chatId: string }) {
-  if (layout.cardsAway) return null;
-  return layout.questions.map((q) => <CallQuestion key={q.questionId} question={q} chatId={chatId} />);
+  if (layout.cardsAway || layout.questions.length === 0) return null;
+  return (
+    // One budget for every question; approvals and the composer need room too.
+    <div data-testid="call-questions" role="region" aria-label="Pending questions" tabIndex={0} className={cn("min-h-0 overflow-y-auto", layout.needsApproval ? "max-h-[30dvh]" : "max-h-[45dvh]")}>
+      {layout.questions.map((q) => <CallQuestion key={q.questionId} question={q} chatId={chatId} />)}
+    </div>
+  );
 }
 
 function CallQuestion({ question: q, chatId }: { question: QuestionInfo; chatId: string }) {
@@ -320,7 +325,7 @@ function CallQuestion({ question: q, chatId }: { question: QuestionInfo; chatId:
       setAttempt((n) => n + 1);
     });
   return (
-    <section aria-label={task ? "To do for you" : "Question for you"} data-testid="call-question" className="mx-[var(--chat-gutter)] mb-2 max-h-[45dvh] shrink-0 overflow-y-auto rounded-xl border border-border bg-background p-4">
+    <section aria-label={task ? "To do for you" : "Question for you"} data-testid="call-question" className="mx-[var(--chat-gutter)] mb-2 rounded-xl border border-border bg-background p-4">
       <p className="mb-2 flex items-center gap-2 text-meta text-muted-foreground">
         <span className="size-2 rounded-full bg-warning" aria-hidden />
         {task ? "To do for you" : "An agent has a question"}
