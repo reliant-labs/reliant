@@ -250,6 +250,38 @@ func TestInboxPassBudgets_BoundThePass(t *testing.T) {
 	}
 }
 
+// A pass cancelled while a send is stuck has a call's budget from that moment
+// on, not from its next announcement.
+func TestInboxPassBudget_CancelledDuringAStuckSend(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		after time.Duration // when the pass is cancelled
+		tried int
+	}{
+		"first send": {100 * time.Millisecond, 2},
+		"third send": {5 * time.Second, 4},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				pass, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				sends := newInboxSends(0)
+				ctx, done := WithInboxPassBudget(pass)
+				defer done()
+				start := time.Now()
+				time.AfterFunc(tc.after, cancel)
+				for i := range 100 {
+					AnnounceInbox(ctx, sends, fmt.Sprintf("stuck-%d", i), "test", "item")
+				}
+				require.Equal(t, tc.after+inboxAnnounceBudget, time.Since(start))
+				synctest.Wait() // the sends left behind have returned
+				require.Len(t, sends.tried, tc.tried)
+			})
+		})
+	}
+}
+
 // A pass's workers announce side by side: one's stuck send does not hold up
 // another's, and time they spend together counts once.
 func TestInboxPassBudget_ConcurrentAnnouncementsDoNotWaitForEachOther(t *testing.T) {

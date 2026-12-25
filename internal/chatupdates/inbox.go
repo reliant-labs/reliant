@@ -85,7 +85,24 @@ func withInboxBudget(ctx context.Context, total, each time.Duration) (context.Co
 		return ctx, func() {}
 	}
 	b := &inboxBudget{left: total, each: each, cancelled: func() bool { return ctx.Err() != nil }}
-	return context.WithValue(ctx, inboxBudgetKey{}, b), func() { b.end(ctx) }
+	done := func() { b.end(ctx) }
+	if total > inboxAnnounceBudget {
+		// At the cancellation, not at the next start: a send that is running
+		// then spends what the pass has left from that moment on.
+		stop := context.AfterFunc(ctx, b.cutShort)
+		done = func() { stop(); b.end(ctx) }
+	}
+	return context.WithValue(ctx, inboxBudgetKey{}, b), done
+}
+
+// cutShort leaves a cancelled pass a call's budget. start does the same, for
+// an announcement that begins before this has run. Whichever comes second
+// changes nothing: left only ever falls.
+func (b *inboxBudget) cutShort() {
+	b.mu.Lock()
+	defer b.mu.Unlock()
+	b.count()
+	b.left = min(b.left, inboxAnnounceBudget)
 }
 
 func (b *inboxBudget) over() bool {
