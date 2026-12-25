@@ -108,6 +108,14 @@ describe("UpgradeRequiredModal", () => {
     expect(goToBilling).not.toHaveBeenCalled();
   });
 
+  it("says after a top-up that the chats that ran out will continue", async () => {
+    renderModal("reliant_credit_exhausted");
+    fireEvent.click(screen.getByRole("button", { name: /add credit/i }));
+    expect((await screen.findByTestId("upgrade-paid")).textContent).toContain(
+      "Credit added. Your chats that ran out of credit will continue.",
+    );
+  });
+
   it("takes payment in place for a compute reason, then repeats the action only on a click", async () => {
     const retry = vi.fn().mockResolvedValue(undefined);
     const onClose = vi.fn();

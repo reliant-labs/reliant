@@ -49,6 +49,9 @@ type sseProgressScanner struct {
 	// blockOpen records that the provider has opened a content block and not
 	// yet closed it — see midBlock.
 	blockOpen bool
+	// onFrame, when set, is given the kind of every frame: its event name, or
+	// commentFrameKind for a comment line.
+	onFrame func(kind string)
 }
 
 // midBlock reports whether the stream is inside an open content block: an
@@ -58,10 +61,13 @@ type sseProgressScanner struct {
 // nothing else is the credit-exhaustion hang this scanner exists to catch.
 // Inside a block the model is demonstrably generating — the provider admitted
 // the request and started the block — and some blocks are generated without
-// being streamed: a thinking block under the redact-thinking beta emits no
-// thinking_delta at all, only pings until its signature, and a tool_use
-// block's input may be buffered whole. Chat 622675c2's implementer thought for
-// 30-38k tokens a turn that way, four to five minutes of pings per turn.
+// being streamed. A thinking block under the redact-thinking beta emits no
+// thinking_delta at all, only pings until its signature; under the "updates"
+// thinking display (asked for on Claude 5.6 subscriptions) it emits thinking_delta
+// frames whose text is empty, which are content here and yet no output to the
+// driver; and a tool_use block's input may be buffered whole. Chat 622675c2's
+// implementer thought for 30-38k tokens a turn on pings alone, four to five
+// minutes per turn.
 //
 // Only Anthropic's event names are recognized. A dialect that never opens a
 // block simply never leaves the awaiting phase, which is today's behaviour.
@@ -122,10 +128,12 @@ func (s *sseProgressScanner) lineIsContent(line []byte) bool {
 
 	// SSE comment — the spec's keepalive.
 	if line[0] == ':' {
+		s.report(commentFrameKind)
 		return false
 	}
 
 	if rest, ok := cutSSEField(line, "event:"); ok {
+		s.report(string(rest))
 		// `event: ping` opens a keepalive frame; any other event names real
 		// stream progress (message_start, content_block_delta, ...).
 		if string(rest) == "ping" {
@@ -151,6 +159,12 @@ func (s *sseProgressScanner) lineIsContent(line []byte) bool {
 
 	// Anything unrecognized (including non-SSE payloads) counts as content.
 	return true
+}
+
+func (s *sseProgressScanner) report(kind string) {
+	if s.onFrame != nil {
+		s.onFrame(kind)
+	}
 }
 
 // cutSSEField matches an SSE field name and returns its value with the single

@@ -32,9 +32,16 @@ func (s *Service) ListLightTools(
 	if err != nil {
 		return nil, err
 	}
-	access := s.access(ctx, sc)
 	noMemory := s.excludesMemory(ctx, sc)
-	out := &pb.ListLightToolsResponse{Instructions: instructionsFor(access, sc), UntrustedNotice: untrustedNotice, SeenByOthers: sc.shared}
+	about := make(chan string, 1)
+	if noMemory {
+		about <- ""
+	} else {
+		// Read beside the apps, not after them: a call waits for this list.
+		go func() { about <- s.callContext(ctx, sc) }()
+	}
+	access := s.access(ctx, sc)
+	out := &pb.ListLightToolsResponse{Instructions: instructionsFor(access, sc), UntrustedNotice: untrustedNotice, SeenByOthers: sc.shared, Context: <-about}
 	for _, t := range catalog {
 		if access[t.app] == httpaction.AccessUsable && (!t.memory || !noMemory) && (!t.personal() || !sc.shared) && (!t.ofProject || !sc.general) {
 			out.Tools = append(out.Tools, t.proto(sc))

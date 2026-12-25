@@ -411,8 +411,8 @@ tasks:
     # -timeout 300s per package (the retired Makefile's budget); P8 moves it
     # toward forge's 120s once the overruns are measured and gated. A package
     # that really needs more declares its own budget in
-    # scripts/go-test-budgets.txt (the release gate runs it alone under that
-    # -timeout, which a later -timeout after `--` overrides). It stops
+    # scripts/go-test-budgets.txt (the release gate runs those under their
+    # largest -timeout, which a later -timeout after `--` overrides). It stops
     # nothing: other agents' environments are not this task's to touch.
     #
     # Recorded: the Go tests as lane `unit` of a forge test run (results and

@@ -87,10 +87,15 @@ type Member struct {
 	// update), so it refuses new work until it is back, or until its daemon
 	// gives the update up and serves again.
 	Restarting bool
-	// CatalogDigest is CatalogDigest of the project catalog this machine last
+	// CatalogDigest is config.CatalogDigest of the project catalog this machine last
 	// synced; "" when it has synced none.
-	CatalogDigest   string
-	CatalogPushedAt time.Time
+	CatalogDigest string
+	// CatalogChangedAt is when that catalog's files last changed on this
+	// machine. Uploading the same files again does not move it.
+	CatalogChangedAt time.Time
+	// CatalogDirty: a checkout it was synced from had uncommitted changes
+	// under .reliant.
+	CatalogDirty bool
 	// Disk is the member's disk, read only when a run being placed, or one
 	// ahead of it, asks for free disk (Placer.withDisk); unknown otherwise.
 	Disk MemberDisk
@@ -462,15 +467,25 @@ func WithPoolCPUs(members []Member) []Member {
 
 // ExpectedCatalog is the catalog digest a member must have to take work: the
 // one held by the most members that could run work (any phase but failed and
-// removed, installed and synced), a tie going to the most recently pushed.
+// removed, installed and synced). A tie goes to a catalog some member synced
+// from clean checkouts over one only uncommitted changes explain, then to the
+// one whose files appeared last. A catalog appeared when the FIRST of its
+// members got it: a member that syncs late to old files does not make them new.
 //
 // Majority, not newest: a machine that slept through merges pushes its stale
 // catalog the moment it reconnects, which makes it the newest; newest-wins
-// would let that one machine evict every current member.
+// would let that one machine evict every current member. For the same reason a
+// tie never reads when a catalog was pushed: with two members, the one whose
+// sync is stuck won every tie by uploading its old files again.
+//
+// What a tie cannot tell: a machine moved BACK to older files (or added with
+// them) got them last, so in an even split they win until it syncs. A revert on
+// main looks the same, and there the older files are the right ones.
 func ExpectedCatalog(members []Member) string {
 	type tally struct {
-		count  int
-		newest time.Time
+		count    int
+		clean    bool
+		appeared time.Time
 	}
 	tallies := map[string]*tally{}
 	for _, m := range members {
@@ -479,22 +494,33 @@ func ExpectedCatalog(members []Member) string {
 		}
 		t := tallies[m.CatalogDigest]
 		if t == nil {
-			t = &tally{}
+			t = &tally{appeared: m.CatalogChangedAt}
 			tallies[m.CatalogDigest] = t
 		}
 		t.count++
-		if m.CatalogPushedAt.After(t.newest) {
-			t.newest = m.CatalogPushedAt
+		t.clean = t.clean || !m.CatalogDirty
+		if m.CatalogChangedAt.Before(t.appeared) {
+			t.appeared = m.CatalogChangedAt
 		}
 	}
-	best, bestTally := "", (*tally)(nil)
+	best := ""
 	for digest, t := range tallies {
+		b := tallies[best]
+		var wins bool
 		switch {
-		case bestTally == nil,
-			t.count > bestTally.count,
-			t.count == bestTally.count && t.newest.After(bestTally.newest),
-			t.count == bestTally.count && t.newest.Equal(bestTally.newest) && digest < best:
-			best, bestTally = digest, t
+		case b == nil:
+			wins = true
+		case t.count != b.count:
+			wins = t.count > b.count
+		case t.clean != b.clean:
+			wins = t.clean
+		case !t.appeared.Equal(b.appeared):
+			wins = t.appeared.After(b.appeared)
+		default:
+			wins = digest < best
+		}
+		if wins {
+			best = digest
 		}
 	}
 	return best

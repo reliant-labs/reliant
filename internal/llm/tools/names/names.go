@@ -94,6 +94,12 @@ const (
 	// Inbox notices: a workflow tells the run's owner something in the Inbox
 	ToolNotify = "notify"
 
+	// Waits: park the chat until a condition outside it holds, then resume
+	// it with the result; list and cancel its waits (feature-gated).
+	ToolWaitFor    = "wait_for"
+	ToolListWaits  = "list_waits"
+	ToolCancelWait = "cancel_wait"
+
 	// Memory: an agent's reads and writes of Reliant's memory (internal/memory)
 	ToolRecall       = "recall"
 	ToolRemember     = "remember"
@@ -324,6 +330,8 @@ var AllToolNames = []string{
 	ToolMetadataWriter,
 	ToolReportBug,
 	ToolNotify,
+	// Waits (feature-gated)
+	ToolWaitFor, ToolListWaits, ToolCancelWait,
 	ToolRecall, ToolRemember, ToolReviseMemory,
 	ToolComponentLibrary,
 	// Workflow editing
