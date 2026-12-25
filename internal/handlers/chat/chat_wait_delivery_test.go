@@ -179,7 +179,7 @@ func TestDeliverWaitResult_LiveRunIsWokenNotRestarted(t *testing.T) {
 	assert.Equal(t, "Wait resolved: PR #1234 merged", rows[0].Subject)
 	assert.Contains(t, rows[0].Body, "Wait resolved: PR #1234 merged")
 	assert.Contains(t, rows[0].Body, "github.pr reliant-labs/reliant#1234 merged")
-	assert.Contains(t, rows[0].Body, "merge_commit 3f9c2ab")
+	assert.NotContains(t, rows[0].Body, "3f9c2ab", "the evidence is the envelope's")
 	assert.Contains(t, rows[0].Body, "Your note: Rebase #1240 onto main.")
 
 	delivered := f.wait(t, w.ID)
@@ -482,4 +482,31 @@ func TestWaitResultBody_TimedOutSaysSoAndOffersToWaitAgain(t *testing.T) {
 		"Last checked 2m0s ago.\n"+
 		"Condition (all): time.at 2026-12-19 09:00Z\n"+
 		"Decide whether to wait again (wait_for) or carry on without it.", body)
+}
+
+// The visible message states the outcome, the title, the conditions and the
+// note. What the checks returned is not in it, however the wait ended.
+func TestWaitResultBody_StatesTheOutcomeOnly(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	resolved := created.Add(3 * time.Hour)
+	const conditions = "Condition (any): github.pr acme/shop#7 merged\nYour note: Rebase."
+	const again = "\nDecide whether to wait again (wait_for) or carry on without it."
+	for outcome, want := range map[core.WaitOutcome]string{
+		core.WaitOutcomeMet:      "Wait resolved: PR #7 merged — waited 3h0m.\nMet: github.pr acme/shop#7 merged\n" + conditions,
+		core.WaitOutcomeTimedOut: "Wait timed out after 3h0m: PR #7 merged did not happen by the deadline.\n" + conditions + again,
+		core.WaitOutcomeFailed:   "Wait failed after 3h0m: PR #7 merged.\nThe owner can see the error in the wait's details.\n" + conditions + again,
+	} {
+		t.Run(string(outcome), func(t *testing.T) {
+			body := waitResultBody(&core.Wait{
+				Title: "PR #7 merged", Outcome: outcome, CreatedAt: created, ResolvedAt: &resolved, Mode: core.WaitModeAny,
+				Conditions:    json.RawMessage(`[{"githubPullRequest":{"repository":"acme/shop","number":7,"until":"UNTIL_MERGED"}}]`),
+				OutcomeDetail: json.RawMessage(`{"reason":"DETAIL_REASON","met":[{"index":0,"evidence":{"merge_commit":"DETAIL_EVIDENCE"}}]}`),
+				LastError:     "DETAIL_LAST_ERROR", Degraded: "DETAIL_DEGRADED", ResumeNote: "Rebase.",
+			}, resolved)
+			assert.Equal(t, want, body)
+			assert.NotContains(t, body, "DETAIL_")
+		})
+	}
 }
