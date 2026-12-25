@@ -204,6 +204,28 @@ func MarkThreadExtendedCache(ctx context.Context, db orm.Context, chatID, thread
 	return nil
 }
 
+// SetThreadWaitReleaseKey names the execute_tools dispatch of the thread whose
+// waiting calls must end now (runtime/wait_release.go). The latest key stands.
+func SetThreadWaitReleaseKey(ctx context.Context, db orm.Context, chatID, threadID, key string) error {
+	if _, err := db.Bun().NewRaw(`UPDATE threads SET wait_release_key = ?2 WHERE id = ?0 AND chat_id = ?1`,
+		threadID, chatID, key).Exec(ctx); err != nil {
+		return fmt.Errorf("set thread wait release key: %w", err)
+	}
+	return nil
+}
+
+// GetThreadWaitReleaseKey returns the thread's wait release key, "" when none
+// was ever set. A missing thread is a wrapped sql.ErrNoRows.
+func GetThreadWaitReleaseKey(ctx context.Context, db orm.Context, chatID, threadID string) (string, error) {
+	var key string
+	err := db.Bun().NewRaw(`SELECT COALESCE(wait_release_key, '') FROM threads WHERE id = ?0 AND chat_id = ?1`,
+		threadID, chatID).Scan(ctx, &key)
+	if err != nil {
+		return "", noRows("read thread wait release key", "thread", err)
+	}
+	return key, nil
+}
+
 // GetRootThread returns the chat's root thread (the first with no parent); a
 // miss is a wrapped sql.ErrNoRows.
 func GetRootThread(ctx context.Context, db orm.Context, chatID string) (*core.Thread, error) {

@@ -751,7 +751,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=3dc2fbd835da98692b53962748ae837b2276be0a8ec24e69fae56cbe9ae19bb5
+# forge:hash=101d39f5ee37ea7c4e2c9f9579a70e46f5c15dffc06dd2c8fe5ffdff0d325dae
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -835,7 +835,7 @@ schema DaemonConfig:
     auto_update_within: str = "30m"
     # Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)
     no_trace_relay: bool = False
-    # Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway)
+    # Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yet
     no_preview_tunnel: bool = False
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}

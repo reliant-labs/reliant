@@ -8,7 +8,7 @@ keywords: ["release promotion", "build once deploy many", "deploy approval", "pr
 **In short**
 
 - A deploy ships a **release**: an immutable record of one build, holding the digest of every image and static bundle, the commit and tree it came from, and the rendered objects the environment runs. It is built once, and every environment that takes it runs the same bytes.
-- Nothing is written until someone approves a **plan**. `--approve <digest>` approves the exact plan you read; if anything moved since, the deploy is refused with exit 3.
+- Nothing is written until a **plan** is approved. The person deploying can approve their own plan. `--approve <digest>` approves the exact plan you read; if anything moved since, the deploy is refused with exit 3.
 - Every promotion is a **compare-and-set** on an append-only ledger, so a hotfix that lands while your pipeline waits turns the pipeline red instead of being overwritten.
 - Gates run inside the promotion: **rollback floors** always, and, when you declare them, a **health gate** (prod waits until staging proves the release good), required checks and your own approval hook.
 - **Rolling back is deploying an earlier release.** The plan labels it `BEHIND`, and the environment's rollback floors decide how far back it may go. There is no separate rollback command and no automatic rollback, and going back does not undo the newer release's migrations. The other recovery is a deploy of a fix.
@@ -142,9 +142,9 @@ Recording a release does not ship it. For a hosted environment, or a cluster reg
 
 Reliant verifies a pushed bundle before signing it: it re-derives the digest, checks every object sits in your organization's registry path, and confirms the blob exists.
 
-![Part two of the delivery path. An optional gate admits the promotion, the ledger gains a row, Reliant points the environment's Flux source at the recorded digest, Flux checks the signature and applies the bundle in order, and the release health verdict feeds the next promotion's gate.](/images/forge/deploy/delivery-converge.svg)
+![Part two of the delivery path. An optional gate admits the promotion, the ledger gains a row, Reliant points the environment's Flux source at the recorded digest, Flux applies the bundle in order, and the release health verdict feeds the next promotion's gate.](/images/forge/deploy/delivery-converge.svg)
 
-The environment's Flux source is pinned to the promotion's digest, Flux checks the signature, and it applies the bundle per cluster, per delivery unit (`forge.DeliveryUnit`) and per phase (`pre`, `rollout`, `post`), so CRDs and migration Jobs are healthy before the Deployments that need them. Unlike the [Flux D2 reference architecture](https://control-plane.io/posts/d2-reference-architecture-guide/) it borrows from, forge pins a digest per ledger row instead of moving a signed tag.
+The environment's Flux source is pinned to the promotion's digest, and Flux applies the bundle per cluster, per delivery unit (`forge.DeliveryUnit`) and per phase (`pre`, `rollout`, `post`), so CRDs and migration Jobs are healthy before the Deployments that need them. Reliant verifies and records the bundle's signature; Flux also refuses a bundle whose signature fails when the environment's delivery policy enforces it. Unlike the [Flux D2 reference architecture](https://control-plane.io/posts/d2-reference-architecture-guide/) it borrows from, forge pins a digest per ledger row instead of moving a signed tag.
 
 ### Exit codes
 
