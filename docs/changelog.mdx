@@ -13,6 +13,32 @@ Regenerate with: task generate:docs:changelog
 
 Track what's new in each Reliant release.
 
+<Update label="v1.91.0" description="December 25, 2026">
+### 4 new features, 4 fixes and 2 other changes
+
+Every pull request merged since v1.90.0, grouped by its conventional-commit type.
+
+#### Added
+
+- **inbox: the server also announces changes to automations, marked workspaces, recoveries and dismissals** [#5131](https://github.com/reliant-labs/reliant/pull/5131)
+- **web: chat People with access panel and grant dialog with the reply disclosure (chat collaboration C6.2)** [#5136](https://github.com/reliant-labs/reliant/pull/5136)
+- **voice: the call screen again, and scrolling up in it keeps your place** [#5135](https://github.com/reliant-labs/reliant/pull/5135)
+- **voice: calls follow your reliant.md and what Reliant remembers, and stop announcing work they add** [#5150](https://github.com/reliant-labs/reliant/pull/5150)
+
+#### Changed
+
+- **heavyjob: delete the flaky real-cgroup bounds test** [#5165](https://github.com/reliant-labs/reliant/pull/5165)
+- **memstall: delete the real-build test that depends on the machine** [#5174](https://github.com/reliant-labs/reliant/pull/5174)
+
+#### Fixed
+
+- **gtm: read an organization's Gmail mailbox back, not only a person's own** [#5148](https://github.com/reliant-labs/reliant/pull/5148)
+- **voice: the voice evaluation keeps off prod's model quota** [#5151](https://github.com/reliant-labs/reliant/pull/5151)
+- **daemon: a command stuck at its memory limit gets more, or is stopped with the reason** [#5153](https://github.com/reliant-labs/reliant/pull/5153)
+- **llm: hold a turn while its open block streams thinking without output** [#5170](https://github.com/reliant-labs/reliant/pull/5170)
+
+</Update>
+
 <Update label="v1.87.0" description="December 24, 2026">
 ### 3 new features, 1 fix and 5 other changes
 
