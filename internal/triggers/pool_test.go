@@ -10,6 +10,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
@@ -56,7 +57,7 @@ func (s *fakePoolStore) ListMachineDisk(_ context.Context, _ string, daemonIDs [
 var catalogJSON = `[{"slug":"pr-review","yaml_content":"x","content_hash":"h1"}]`
 
 // agreed is catalogJSON's digest: the catalog every fake member holds.
-var agreed, _ = machinepool.CatalogDigest(&catalogJSON, nil)
+var agreed, _ = config.CatalogDigest(&catalogJSON, nil)
 
 func newFakePool(maxPer int, names ...string) *fakePoolStore {
 	s := &fakePoolStore{pool: &core.MachinePool{ID: "pool-cicd", UserID: "user-1", Name: "cicd", Selector: map[string]string{"pool": "cicd"}, MaxRunsPerMember: maxPer}}

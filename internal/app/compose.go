@@ -3072,6 +3072,8 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Projects:     g.Projectaccess(),
 		Orgs:         g.OrgResolver(),
 		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
+		Memory:       g.Memory(),
 		Executor:     lt.Executor,
 		Connections:  lt.Factory,
 		Forge:        nil, // optional — no provider

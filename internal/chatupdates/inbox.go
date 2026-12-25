@@ -36,8 +36,10 @@ const (
 // Concurrent announcements do not wait for each other: a sweep's worker must
 // not sit behind another's stuck send while its own authorization runs out.
 type inboxBudget struct {
-	each      time.Duration // one announcement's limit
-	cancelled func() bool   // whether the call or pass itself was cancelled
+	each       time.Duration // one announcement's limit
+	cancelled  func() bool   // whether the call or pass itself was cancelled
+	clamped    bool
+	stopCancel func() bool
 
 	mu      sync.Mutex
 	left    time.Duration // as of since
@@ -85,6 +87,12 @@ func withInboxBudget(ctx context.Context, total, each time.Duration) (context.Co
 		return ctx, func() {}
 	}
 	b := &inboxBudget{left: total, each: each, cancelled: func() bool { return ctx.Err() != nil }}
+	b.stopCancel = context.AfterFunc(ctx, func() {
+		b.mu.Lock()
+		defer b.mu.Unlock()
+		b.count()
+		b.clampCancelled()
+	})
 	return context.WithValue(ctx, inboxBudgetKey{}, b), func() { b.end(ctx) }
 }
 
@@ -100,6 +108,9 @@ func (b *inboxBudget) end(ctx context.Context) {
 	skipped, stuck := b.skipped, len(b.stuck)
 	b.skipped, b.ended = 0, true
 	b.mu.Unlock()
+	if b.stopCancel != nil {
+		b.stopCancel()
+	}
 	if skipped > 0 {
 		// The announcements that ran out of time are not among them: each
 		// logged its own error.
@@ -118,17 +129,33 @@ func (b *inboxBudget) count() {
 	b.since = now
 }
 
+// clampCancelled is applied once, at cancellation, so later announcements do
+// not regain time already spent after cancellation. Callers hold mu.
+func (b *inboxBudget) clampCancelled() {
+	if !b.ended && !b.clamped {
+		b.left = min(b.left, inboxAnnounceBudget)
+		b.clamped = true
+	}
+}
+
+// observeCancellation also covers an already-cancelled context and a callback
+// still waiting to run. Clamp before counting in that case: none of the active
+// interval may be granted back just because observing cancellation was delayed.
+func (b *inboxBudget) observeCancellation() {
+	if b.cancelled != nil && b.cancelled() {
+		b.clampCancelled()
+	}
+}
+
 // start begins one announcement and returns its limit, or counts it as skipped
 // and returns 0. Every start that returns a limit needs a stop.
 func (b *inboxBudget) start() time.Duration {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.observeCancellation()
 	b.count()
 	limit := inboxAnnounceBudget
 	if !b.ended {
-		if b.cancelled != nil && b.cancelled() {
-			b.left = min(b.left, inboxAnnounceBudget)
-		}
 		if b.left <= 0 {
 			b.skipped++
 			return 0
@@ -142,6 +169,7 @@ func (b *inboxBudget) start() time.Duration {
 func (b *inboxBudget) stop() {
 	b.mu.Lock()
 	defer b.mu.Unlock()
+	b.observeCancellation()
 	b.count()
 	b.sending--
 }

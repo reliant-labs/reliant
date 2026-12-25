@@ -13,6 +13,7 @@
 import { useEffect, useRef } from "react";
 import { useRouterState } from "@tanstack/react-router";
 import { ChevronRight } from "lucide-react";
+import { useLoadingOverPage } from "../Layout/loadingOverPage";
 import { useShellFrame } from "../Layout/shell/shellFrame";
 import Button from "../forge-ui/button";
 import { usePendingApprovals } from "../../hooks/approval-queries";
@@ -23,11 +24,12 @@ import { isPageOfChat, personMovedTo } from "./callPage";
 import { useCallHome } from "./ComposerCallBar";
 import { callActive, canAutoOpenCall, useVoiceCallStore } from "./voiceCallStore";
 
-/** Whether the call needs the bar: nothing on screen shows it, and there is something to show. */
+/** Whether the call needs the bar: nothing on screen shows it, or a loading screen lies over what does, and there is something to show. */
 function useAway(): boolean {
   const home = useCallHome((h) => h.count > 0);
+  const covered = useLoadingOverPage();
   const something = useVoiceCallStore((s) => callActive(s.phase) || (s.phase !== "idle" && (!!s.saveError || !!s.chatError || problemOf(s) !== null)));
-  return something && !home;
+  return something && (!home || covered);
 }
 
 /**
@@ -73,7 +75,7 @@ export function AwayCallBar() {
     </>
   );
   // A page with no shell around it (the workflow builder) has no row to give.
-  return mobile || inShell ? rows : <div className="fixed bottom-3 left-1/2 z-40 flex w-[min(420px,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2">{rows}</div>;
+  return mobile || inShell ? rows : <div data-guide-clear className="fixed bottom-3 left-1/2 z-40 flex w-[min(420px,calc(100vw-1.5rem))] -translate-x-1/2 flex-col gap-2">{rows}</div>;
 }
 
 /** Where a row of the page is, or a card of its own over a page that has none to give. */

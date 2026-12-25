@@ -250,6 +250,45 @@ func TestInboxPassBudgets_BoundThePass(t *testing.T) {
 	}
 }
 
+// Cancelling during a send must count the rest of that send against the
+// cancellation budget, not grant another full budget to the next send.
+func TestInboxPassBudget_CancelDuringActiveSend(t *testing.T) {
+	t.Parallel()
+	for _, delay := range []time.Duration{100 * time.Millisecond, 1900 * time.Millisecond} {
+		t.Run(delay.String(), func(t *testing.T) {
+			t.Parallel()
+			synctest.Test(t, func(t *testing.T) {
+				parent, cancel := context.WithCancel(context.Background())
+				defer cancel()
+				ctx, done := WithInboxPassBudget(parent)
+				defer done()
+				release := make(chan struct{})
+				defer close(release)
+				started := make(chan struct{}, 1)
+				var sends atomic.Int32
+				stuck := refetchFunc(func(context.Context, string) error {
+					if sends.Add(1) == 1 {
+						started <- struct{}{}
+					}
+					<-release // like a publish that ignores cancellation
+					return nil
+				})
+				go func() {
+					<-started
+					time.Sleep(delay) // on the bubble's clock, during the first send
+					cancel()
+				}()
+				start := time.Now()
+				for i := range 100 {
+					AnnounceInbox(ctx, stuck, fmt.Sprintf("user-%d", i), "test", "item")
+				}
+				require.Equal(t, delay+inboxAnnounceBudget, time.Since(start))
+				require.EqualValues(t, 2, sends.Load())
+			})
+		})
+	}
+}
+
 // A pass's workers announce side by side: one's stuck send does not hold up
 // another's, and time they spend together counts once.
 func TestInboxPassBudget_ConcurrentAnnouncementsDoNotWaitForEachOther(t *testing.T) {

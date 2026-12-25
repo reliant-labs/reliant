@@ -172,3 +172,42 @@ func TestSyncProjectConfigSnapshot_DropsASnapshotOutsideTheMachinesScopeOrChecko
 		})
 	}
 }
+
+// catalog_changed_at moves when the content of the machine's workflows or
+// presets does, never because the same files were uploaded again, and a row
+// from before the column takes its last push.
+func TestSyncProjectConfigSnapshot_KeepsWhenTheFilesLastChanged(t *testing.T) {
+	t.Parallel()
+	f := newSyncFixture(t)
+	ctx := context.Background()
+	push := func(minute int, change func(*core.ProjectConfigRecord)) time.Time {
+		t.Helper()
+		snap := f.snapshot(f.project)
+		snap.PushedAt = snap.PushedAt.Add(time.Duration(minute) * time.Minute)
+		if change != nil {
+			change(snap)
+		}
+		stored, err := f.svc.SyncProjectConfigSnapshot(ctx, snap, false, nil)
+		require.NoError(t, err)
+		require.True(t, stored)
+		row, err := store.GetProjectMachineCatalog(ctx, f.repo.ORM(), f.project, f.machine)
+		require.NoError(t, err)
+		require.True(t, row.PushedAt.Equal(snap.PushedAt))
+		require.NotNil(t, row.CatalogChangedAt)
+		return *row.CatalogChangedAt
+	}
+	first := push(0, nil)
+	require.WithinDuration(t, time.Now(), first, time.Minute)
+	require.True(t, push(1, nil).Equal(first), "the same files uploaded again")
+	skills := `[{"name":"s"}]`
+	require.True(t, push(2, func(r *core.ProjectConfigRecord) { r.ProjectSkillsJSON = &skills }).Equal(first), "a skill is not a workflow or preset")
+
+	presets := `[{"name":"p","relative_path":"p.yaml","yaml_content":"name: p\n"}]`
+	withPreset := func(r *core.ProjectConfigRecord) { r.ProjectPresetsJSON = &presets }
+	second := push(3, withPreset)
+	require.True(t, second.After(first), "a preset was added")
+
+	f.exec(t, `UPDATE project_machine_catalogs SET catalog_changed_at = NULL WHERE project_id = ?`, f.project)
+	pushed := f.snapshot(f.project).PushedAt.Add(3 * time.Minute)
+	require.True(t, push(4, withPreset).Equal(pushed), "a row from before the column: the push that last carried these files")
+}

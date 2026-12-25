@@ -92,6 +92,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolStartRun: {}, ToolListRuns: {}, ToolListInbox: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
 	ToolSkill: {}, ToolLoadTool: {}, ToolAskUser: {},
 	ToolListPendingQuestions: {}, ToolWithdrawQuestion: {},
+	// A wait's conditions are read on GitHub by the server, and its result
+	// is delivered by the server; a run with no machine waits the same.
+	ToolWaitFor: {}, ToolListWaits: {}, ToolCancelWait: {},
 	ToolCreateWorkflow: {}, ToolEditWorkflow: {}, ToolWriteWorkflow: {},
 	ToolGetSchema: {}, ToolGetCELReference: {}, ToolCELEval: {}, ToolListWorkflows: {}, ToolGetWorkflow: {},
 	ToolGetWorkflowSuggestions: {}, ToolListPresets: {}, ToolGetPreset: {},
