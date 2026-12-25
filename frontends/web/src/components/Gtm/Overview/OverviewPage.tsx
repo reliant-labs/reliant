@@ -100,7 +100,7 @@ export function OverviewView() {
   const weekStart = useMemo(() => timestampFromDate(startOfWeek(now)), [now]);
   const strategiesQ = useListStrategies({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const campaignsQ = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
-  const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, pageSize: 200 }, { enabled: !!orgId });
+  const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, forMe: true, pageSize: 200 }, { enabled: !!orgId });
   const datedQ = useListItems({ orgId, scheduledFrom: weekStart, pageSize: 200 }, { enabled: !!orgId });
   // Its own read, on one page of sent items (needsResponse.ts): the Overview stays up when it fails; only its card says so.
   const needsResponse = useNeedsResponseFirstPage();

@@ -206,6 +206,7 @@ import {
 } from "@/gen/reliant/v1/gtm_events_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
+import { DEMO_CAST } from "../../shopStory";
 import { APP_USER } from "../../user";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
@@ -459,6 +460,8 @@ const byCreated = <T extends { createdAt?: Timestamp }>(a: T, b: T) => ms(b.crea
 const isEmailType = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL || format === GtmItemFormat.COLD_OUTREACH;
 /** A send started and its outcome is unknown: the item is frozen until a person resolves it. */
 const isHeld = (item: GtmItem) => item.approvalHash !== "" && item.status !== GtmItemStatus.SENT;
+/** The shop user's to review: their own, and what no member of the roster (account.ts) reviews. */
+const forShopUser = (item: GtmItem) => !DEMO_CAST.some((p) => p.id === item.reviewerUserId);
 /** A sent email's reply state, from its item (GetItemThread, DismissItemResponse). */
 const threadState = (i: GtmItem): GtmItemThreadState => create(GtmItemThreadStateSchema, {
   itemId: i.id, gmailThreadId: i.gmailThreadId, needsResponse: i.needsResponse, lastInboundAt: i.lastInboundAt,
@@ -995,7 +998,8 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
     ...gtmAdHandlers({ org, nowTs }),
     getGtmAccess: gtmAccess(false),
     getGtmAttention: (req) => {
-      const { items, strategies } = org(req.orgId);
+      const { strategies } = org(req.orgId);
+      const items = org(req.orgId).items.filter(forShopUser);
       return {
         inReview: items.filter((i) => i.status === GtmItemStatus.REVIEW).length,
         needsResponse: items.filter((i) => i.status === GtmItemStatus.SENT && i.needsResponse).length,
@@ -1640,6 +1644,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         if (req.format !== undefined && i.format !== req.format) return false;
         if (req.status !== undefined && i.status !== req.status) return false;
         if (req.sendInDoubt && !isHeld(i)) return false;
+        if (req.forMe && !forShopUser(i)) return false;
         if (!ranged) return true;
         if (!i.scheduledAt) return false;
         const at = ms(i.scheduledAt);
@@ -1662,7 +1667,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const created = create(GtmItemSchema, {
         id: nextId("gtm-item"), orgId: req.orgId, campaignId: req.campaignId, format: req.format, channelId: req.channelId, title: req.title, bodyMd: req.bodyMd,
         status: req.status ?? GtmItemStatus.DRAFT, scheduledAt: req.scheduledAt, emailTo, emailSubject: req.emailSubject, revision: 1, createdAt: nowTs(), updatedAt: nowTs(),
-        contactId: req.contactId,
+        contactId: req.contactId, reviewerUserId: req.reviewerUserId ?? (isEmailType(req.format) ? APP_USER.id : ""),
       });
       if (req.contactId && req.campaignId && isEmailType(req.format) && goesToContact(req.orgId, req.contactId, emailTo)) advance(req.orgId, req.campaignId, req.contactId, created.id, PS.DRAFTED);
       return { item: put(state().items, created) };
@@ -1690,11 +1695,14 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         emailTo: req.emailTo ? req.emailTo.addresses : current.emailTo,
         emailSubject: req.emailSubject ?? current.emailSubject,
         contactId: req.contactId ?? current.contactId,
+        reviewerUserId: req.reviewerUserId ?? current.reviewerUserId,
       });
       if (req.status !== GtmItemStatus.PAUSED) draft.emailTo = itemContact(req.orgId, draft.contactId, draft.format, draft.emailTo);
       // A content edit of an APPROVED or SCHEDULED item returns it to REVIEW.
       let from = current.status;
       if (contentOf(draft) !== contentOf(current) && (from === GtmItemStatus.APPROVED || from === GtmItemStatus.SCHEDULED)) from = GtmItemStatus.REVIEW;
+      // A new reviewer has approved nothing.
+      if (from === GtmItemStatus.APPROVED && isEmailType(draft.format) && draft.reviewerUserId !== current.reviewerUserId) from = GtmItemStatus.REVIEW;
       let status = from;
       if (req.status !== undefined && req.status !== from) {
         checkTransition(draft.format, from, req.status);

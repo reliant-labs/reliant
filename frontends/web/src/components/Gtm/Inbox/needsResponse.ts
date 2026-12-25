@@ -33,18 +33,18 @@ export const NEEDS_RESPONSE_PAGE_SIZE = 200;
 
 export type NeedsResponse = AllItems;
 
-/** The Overview's read: the first page of matching items only. */
+/** The Overview's read: the first page of the person's own matching items only. */
 export function useNeedsResponseFirstPage(): NeedsResponse {
   const orgId = useGtmOrgId();
-  const q = useListItems({ orgId, status: GtmItemStatus.SENT, needsResponse: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
+  const q = useListItems({ orgId, status: GtmItemStatus.SENT, needsResponse: true, forMe: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE }, { enabled: !!orgId });
   const page = q.data?.items;
   const items = useMemo(() => needsResponseItems(page ?? []), [page]);
   return { items, loading: q.isPending, failed: q.isError, incomplete: !!q.data?.nextPageToken, refetch: () => void q.refetch() };
 }
 
-/** The Needs response page's read: every matching page, fetched one after another. */
-export function useNeedsResponse(): NeedsResponse {
-  const all = useAllItems({ status: GtmItemStatus.SENT, needsResponse: true, pageSize: NEEDS_RESPONSE_PAGE_SIZE });
+/** The Needs response page's read: every matching page, fetched one after another; `forMe` the person's own (ShowFilter). */
+export function useNeedsResponse(forMe: boolean): NeedsResponse {
+  const all = useAllItems({ status: GtmItemStatus.SENT, needsResponse: true, forMe, pageSize: NEEDS_RESPONSE_PAGE_SIZE });
   const items = useMemo(() => needsResponseItems(all.items), [all.items]);
   return { ...all, items };
 }

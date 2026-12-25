@@ -9,7 +9,7 @@ import { useListItemsInfinite } from "@/hooks/gtm-service-hooks_gen";
 
 import { useGtmOrgId } from "./GtmShell";
 
-type ItemsFilter = Partial<Pick<ListItemsRequest, "status" | "needsResponse" | "sendInDoubt" | "pageSize">>;
+type ItemsFilter = Partial<Pick<ListItemsRequest, "status" | "needsResponse" | "sendInDoubt" | "forMe" | "pageSize">>;
 
 export interface AllItems {
   items: GtmItem[];

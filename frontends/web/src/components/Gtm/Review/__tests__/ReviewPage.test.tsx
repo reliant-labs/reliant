@@ -48,6 +48,16 @@ describe("ReviewView", () => {
     expect(within(doubt).getByRole("button")).toHaveTextContent(/Email held.*Send in doubt/);
   });
 
+  it("lists the person's own, and everyone's when asked, in the URL", async () => {
+    const { router } = render((r) => ({ items: r.sendInDoubt ? [] : r.forMe ? [one] : [one, two] }));
+    await screen.findByRole("button", { name: /Email one/ });
+    expect(screen.queryByRole("button", { name: /Email two/ })).toBeNull();
+    expect(screen.getByRole("button", { name: "For me" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
+    expect(await screen.findByRole("button", { name: /Email two.*No reviewer/ })).toBeInTheDocument();
+    expect(router.state.location.search).toEqual({ show: "everyone" });
+  });
+
   it("opens a send in doubt where it is settled", async () => {
     render((r) => ({ items: r.sendInDoubt ? [held] : [] }));
     fireEvent.click(await screen.findByRole("button", { name: /Email held/ }));
@@ -56,7 +66,7 @@ describe("ReviewView", () => {
 
   it("says nothing is in review only when neither list has anything", async () => {
     render(() => ({ items: [] }));
-    expect(await screen.findByTestId("gtm-review-empty")).toHaveTextContent("Nothing to review");
+    expect(await screen.findByTestId("gtm-review-empty")).toHaveTextContent("Nothing for you to review");
   });
 
   it("says when either list could not be read, with Try again", async () => {

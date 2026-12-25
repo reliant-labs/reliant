@@ -88,6 +88,7 @@ import {
   useResolveItemSend,
   useUpdateItem,
 } from "@/hooks/gtm-service-hooks_gen";
+import { orgMembershipAvailable } from "@/services/controlPlane/members";
 
 import { AssetPanel } from "./Assets";
 import { DeckPreview } from "./DeckPreview";
@@ -115,6 +116,7 @@ import {
 import { type MailtoPart, mailtoTarget } from "./mailto";
 import { ItemOutcome } from "./Outcome";
 import { EmailSendNote, PersonActionButton, PersonActionDialog, PersonOnlyTag } from "./PersonAction";
+import { ItemReviewer } from "./Reviewer";
 import { SharePanel } from "./SharePanel";
 import { Fields, formatAndChannel, formatLabel, formatWhen, ITEM_FORMATS, ItemStatusBadge, OutboundLink } from "./ui";
 import { isRevisionConflict, useGtmWriteError } from "./writes";
@@ -272,6 +274,7 @@ function OpenItemDialog({
             { label: "Channel", value: channel ? <ChannelValue channel={channel} /> : item.channelId ? "…" : "None yet" },
             { label: "Goes out", value: formatWhen(item.scheduledAt) },
             { label: "Campaign", value: campaign?.name ?? (item.campaignId ? "…" : "None") },
+            ...(orgMembershipAvailable ? [{ label: "Reviewer", value: <ItemReviewer item={item} disabled={editing} /> }] : []),
             ...(isEmail ? [{ label: "To", value: item.emailTo.length ? item.emailTo.join(", ") : "No recipients yet" }] : []),
             ...(isEmail ? [{ label: "Subject", value: item.emailSubject || "No subject yet" }] : []),
             ...(item.sentBy ? [{ label: "Sent by", value: item.sentBy }] : []),

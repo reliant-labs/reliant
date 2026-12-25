@@ -5,7 +5,8 @@
  * person's review, across campaigns, newest first, and above them the emails
  * whose send has an unknown outcome, frozen until a person says whether they
  * went out. Together they are the nav row's number
- * (GetGtmAttention in_review + sends_in_doubt). A row opens the item's dialog,
+ * (GetGtmAttention in_review + sends_in_doubt): the person's own to review,
+ * or everyone's (ShowFilter). A row opens the item's dialog,
  * where each is settled.
  */
 
@@ -22,6 +23,8 @@ import { useListCampaigns } from "@/hooks/gtm-service-hooks_gen";
 import { useAllItems } from "../shared/allItems";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
+import { useReviewerName } from "../shared/Reviewer";
+import { ShowFilter, useForMe } from "../shared/ShowFilter";
 import { formatAndChannel, formatWhen, ItemStatusBadge } from "../shared/ui";
 
 const PAGE_SIZE = 200;
@@ -36,8 +39,10 @@ export function ReviewPage() {
 
 export function ReviewView() {
   const orgId = useGtmOrgId();
-  const review = useAllItems({ status: GtmItemStatus.REVIEW, pageSize: PAGE_SIZE });
-  const doubt = useAllItems({ sendInDoubt: true, pageSize: PAGE_SIZE });
+  const forMe = useForMe();
+  const reviewerName = useReviewerName();
+  const review = useAllItems({ status: GtmItemStatus.REVIEW, forMe, pageSize: PAGE_SIZE });
+  const doubt = useAllItems({ sendInDoubt: true, forMe, pageSize: PAGE_SIZE });
   const campaigns = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const channels = useGtmChannels();
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -47,6 +52,7 @@ export function ReviewView() {
       i.emailTo.length ? `To ${i.emailTo.join(", ")}` : null,
       campaigns.data?.campaigns.find((c) => c.id === i.campaignId)?.name ?? (i.campaignId ? null : "No campaign"),
       formatAndChannel(i.format, channels.find((c) => c.id === i.channelId)),
+      forMe ? null : i.reviewerUserId ? `Reviewer: ${reviewerName(i.reviewerUserId)}` : "No reviewer",
     ]
       .filter(Boolean)
       .join(" · ");
@@ -72,6 +78,7 @@ export function ReviewView() {
   return (
     <div className="space-y-6" data-testid="gtm-review-page">
       <PageHeader title="In review" meta={<span>Posts and emails waiting for someone to approve them or send them back, across campaigns.</span>} className="" />
+      <ShowFilter />
       {review.loading || doubt.loading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : review.failed || doubt.failed ? (
@@ -86,7 +93,7 @@ export function ReviewView() {
         />
       ) : review.items.length + doubt.items.length === 0 ? (
         <div className="rounded-lg border border-border bg-surface" data-testid="gtm-review-empty">
-          <EmptyState icon={<ClipboardCheck />} title="Nothing to review" description="When a post or an email is sent for review, it shows up here until someone approves it or sends it back to draft." />
+          <EmptyState icon={<ClipboardCheck />} title={forMe ? "Nothing for you to review" : "Nothing to review"} description="When a post or an email is sent for review, it shows up here until someone approves it or sends it back to draft." />
         </div>
       ) : (
         <>
