@@ -18,7 +18,9 @@ package runtime
 //   - It never crosses to a run a person starts. A reply in the chat (and a late
 //     wake, which is a run a person's reply started) deletes it, as it deletes
 //     the launch marker: the bot is the AUTOMATION's identity, and a person
-//     typing in the chat acts as themselves.
+//     typing in the chat acts as themselves. A run continued only for the
+//     result of a wait the automation registered is not a person's, and keeps it
+//     (continueAsNewForLateWake).
 //   - It is inherited by every sub-workflow, loop body and spawned sub-agent of
 //     the run, monotonically, like unattended: a child cannot opt out of the
 //     identity its parent was given, because the automation's author chose it

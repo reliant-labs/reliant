@@ -92,6 +92,67 @@ func TestCallLLM_InterruptedPartialFollowsSaveMessage(t *testing.T) {
 	}
 }
 
+// A completion event can populate tool calls before cancellation. Persist all
+// of them for model history, but expose the partial only if both parts were
+// declared visible by save_message.
+func TestCallLLM_InterruptedPartialWithToolCalls(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name   string
+		live   types.LiveTranscript
+		calls  bool
+		hidden bool
+	}{
+		{"text visible calls omitted or filtered", types.LiveTranscript{Text: true}, true, true},
+		{"text visible no calls", types.LiveTranscript{Text: true}, false, false},
+		{"both declared", types.LiveTranscript{Text: true, ToolCalls: true}, true, false},
+		{"text hidden", types.LiveTranscript{ToolCalls: true}, true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := newCutOffFixture(t, &scriptedDriver{})
+			id := uuid.NewString()
+			rtx := f.dispatch(id).Runtime
+			rtx.LiveTranscript = tc.live
+			output := &reliantv1.CallLLMOutput{MessageId: id, ResponseText: cutOffPartial}
+			if tc.calls {
+				output.ToolCalls = messageToolCallsToProto([]message.ToolCall{{ID: "call-1", Name: "shell", Input: `{}`}})
+			}
+			ctx, cancel := context.WithCancel(context.Background())
+			cancel()
+			f.activity.persistInterruptedTurn(ctx, rtx, f.chatID, output)
+			require.Equal(t, map[string]string{id: cutOffPartial}, f.assistantTexts(t), "text survives for model history")
+
+			msgs, err := rowreads.Of(f.h.Repo()).ListMessages(context.Background(), f.chatID, db.MessageListOptions{})
+			require.NoError(t, err)
+			found := false
+			for _, m := range msgs {
+				if m.ID != id {
+					continue
+				}
+				found = true
+				assert.Equal(t, tc.hidden, messageproto.IsHidden(m))
+				blocks, err := rowreads.Of(f.h.Repo()).ListContentBlocks(context.Background(), id)
+				require.NoError(t, err)
+				calls := 0
+				for _, b := range blocks {
+					if b.BlockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL {
+						calls++
+						require.NotNil(t, b.ToolCallID)
+						assert.Equal(t, "call-1", *b.ToolCallID)
+					}
+				}
+				if tc.calls {
+					assert.Equal(t, 1, calls, "excluded calls survive in model history")
+				} else {
+					assert.Zero(t, calls)
+				}
+			}
+			require.True(t, found, "the interrupted partial was persisted")
+		})
+	}
+}
+
 // interruptThroughRealWrapper runs input through the ActivityWrapper, which
 // decides what of the reply is declared, and cancels it once the driver has
 // streamed its partial.

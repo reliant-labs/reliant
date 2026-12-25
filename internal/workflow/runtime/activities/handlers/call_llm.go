@@ -755,10 +755,12 @@ func (a *CallLLMActivity) persistInterruptedTurn(
 	activityID := rtx.MessageIdempotencyKey
 
 	// The transcript shows the partial only of a reply the node's save_message
-	// had declared part of it. Any other is kept for the model alone: the turn
-	// that resumes continues it from history (continuesCutOffTurn).
+	// had declared part of it. Keep the whole partial hidden if it includes
+	// undeclared tool calls: all calls must survive for model history, but must
+	// not leak into the transcript. The turn that resumes continues it from
+	// history (continuesCutOffTurn).
 	style := reliantv1.DisplayStyle_DISPLAY_STYLE_UNSPECIFIED
-	if !rtx.LiveTranscript.Text {
+	if !rtx.LiveTranscript.Text || (len(output.GetToolCalls()) > 0 && !rtx.LiveTranscript.ToolCalls) {
 		style = reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN
 	}
 
