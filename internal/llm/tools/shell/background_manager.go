@@ -121,7 +121,12 @@ type BackgroundProcess struct {
 	// prove the group id is still the command's before signalling it
 	// (osutil.GroupMember). Guarded by outputMu.
 	survivors []osutil.GroupMember
-	done      chan struct{}
+	// done closes once the process has ended and its journal is complete:
+	// all its output, then its status.
+	done chan struct{}
+	// recording is held while a start still journals the process: its end
+	// waits for that, since the journal keeps no output without a record.
+	recording sync.WaitGroup
 	// oomSnap captures the workspace cgroup's oom_kill counter at spawn so a
 	// SIGKILLed process can be attributed to the kernel OOM killer on exit.
 	oomSnap cgroupmem.OOMSnapshot
@@ -347,8 +352,8 @@ func (m *BackgroundManager) persistStatusChange(processID string, status string,
 	}
 }
 
-// flushOutput periodically persists new output lines to the database.
-// It runs in a goroutine for the lifetime of the process.
+// flushOutput periodically persists new output lines while the process runs.
+// What is left when it ends, handleProcessCompletion persists.
 func (m *BackgroundManager) flushOutput(process *BackgroundProcess) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
@@ -358,8 +363,6 @@ func (m *BackgroundManager) flushOutput(process *BackgroundProcess) {
 		case <-ticker.C:
 			m.flushProcessOutput(process)
 		case <-process.done:
-			// Final flush after process completes
-			m.flushProcessOutput(process)
 			return
 		}
 	}
@@ -578,6 +581,8 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		cancel()
 		return nil, fmt.Errorf("failed to start command: %w", err)
 	}
+	process.recording.Add(1)
+	defer process.recording.Done()
 	// Journaled with the pid, so a later daemon can tell this process from a
 	// later holder of its pid (background_survive.go).
 	process.identity, _ = osutil.IdentifyProcess(cmd.Process.Pid)
@@ -768,6 +773,7 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			logging.Warn("Recovered from panic in handleProcessCompletion", "id", process.ID, "panic", r)
 		}
 	}()
+	process.recording.Wait()
 
 	process.outputMu.Lock()
 
@@ -898,6 +904,10 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	}
 
 	process.outputMu.Unlock()
+
+	// The output before the status, and both before done: whoever sees the end
+	// (a handoff, a restarted daemon) finds the output whole.
+	m.flushProcessOutput(process)
 
 	// Persist from the event captured above, not by re-reading the process.
 	// Re-reading after the unlock races a concurrent kill, and would persist a
@@ -1711,6 +1721,8 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Start goroutine to wait for process completion using the caller's wait channel.
 	// CRITICAL: We do NOT call cmd.Wait() here - the caller already has a goroutine waiting.
 	// Using the passed WaitErrCh avoids calling cmd.Wait() twice which causes panics.
+	process.recording.Add(1)
+	defer process.recording.Done()
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
 	m.register(process)

@@ -11,6 +11,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/cgroupmem"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -218,10 +219,31 @@ func (c *Carry) lose() {
 	c.lost = true
 }
 
-func (c *Carry) takeResume() *hotswap.Process {
+// takeOver has adopt take over the command a previous image left for the call.
+// found is false when there is none. It holds the lock throughout: a handoff
+// finds the command not taken over yet or running here. A call that was handed
+// on before gets hotswap.ErrFrozen, and must not start its command again. When
+// adopt fails, it has ended the command.
+func (c *Carry) takeOver(adopt func(*hotswap.Process) (*foreground, error)) (found bool, err error) {
 	if c == nil {
-		return nil
+		return false, nil
 	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.handed {
+		return true, hotswap.ErrFrozen
+	}
+	p := c.resume
+	if p == nil {
+		return false, nil
+	}
+	c.resume = nil
+	c.cmd, err = adopt(p)
+	c.lost = err != nil
+	return true, err
+}
+
+func (c *Carry) takeResume() *hotswap.Process {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	p := c.resume
@@ -340,12 +362,19 @@ func (r *carriedRun) adopt(ctx context.Context, p *hotswap.Process, owner proctr
 	return stopGrace, nil
 }
 
+// foreground is the running command as HandOff needs it.
+func (r *carriedRun) foreground(ctx context.Context, deadline *ExecDeadline) *foreground {
+	return &foreground{ctx: ctx, child: r.child, deadline: deadline, stdout: r.stdout, stderr: r.stderr, meta: r.meta}
+}
+
 // wait waits for the command, or until the user asks for it to go on in the
 // background: detached is then its result. hotswap.ErrFrozen means the next
 // image waits for it.
 func (r *carriedRun) wait(ctx context.Context, deadline *ExecDeadline, opts shell.AdoptChildOptions) (detached *CommandResult, err error) {
 	r.carry.mu.Lock()
-	r.carry.cmd = &foreground{ctx: ctx, child: r.child, deadline: deadline, stdout: r.stdout, stderr: r.stderr, meta: r.meta}
+	if r.carry.cmd == nil { // set already for a command that was taken over
+		r.carry.cmd = r.foreground(ctx, deadline)
+	}
 	r.carry.mu.Unlock()
 
 	over := make(chan error, 1)
@@ -415,28 +444,36 @@ func (r *carriedRun) detach(opts shell.AdoptChildOptions) (*shell.BackgroundProc
 }
 
 // resumeCommand is RunCommand for a command a previous image started: it goes
-// on for the rest of its timeout.
-func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest, carry *Carry, p *hotswap.Process, timeout time.Duration) (*CommandResult, error) {
+// on for the rest of its timeout. resumed is false when there is none.
+func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest, carry *Carry, timeout time.Duration) (res *CommandResult, resumed bool, err error) {
 	run := newCarriedRun(carry)
-	if err := json.Unmarshal(p.Meta, &run.meta); err != nil {
-		hotswap.Abandon(*p)
-		carry.lose()
-		return nil, fmt.Errorf("reading what the previous daemon left of the command: %w", err)
+	var oomSnap cgroupmem.OOMSnapshot
+	var deadline *ExecDeadline
+	var stopGrace func()
+	resumed, err = carry.takeOver(func(p *hotswap.Process) (*foreground, error) {
+		if err := json.Unmarshal(p.Meta, &run.meta); err != nil {
+			hotswap.Abandon(*p)
+			return nil, fmt.Errorf("reading what the previous daemon left of the command: %w", err)
+		}
+		// Never zero, which is no timeout at all.
+		left := max(run.meta.Start.Add(timeout).Sub(ExecWallClock()), time.Millisecond)
+		deadline = StartExecDeadline(ctx, left)
+		oomSnap = localMemReader.SnapshotOOMKills()
+		var err error
+		if stopGrace, err = run.adopt(deadline.Context(), p, treeOwner(req)); err != nil {
+			deadline.Release()
+			return nil, fmt.Errorf("taking over the running command after the daemon updated itself: %w", err)
+		}
+		logging.InfoContext(ctx, "Took over a running command from the previous daemon image", "pid", p.PID, "time_left", left.Round(time.Second))
+		return run.foreground(ctx, deadline), nil
+	})
+	if !resumed || err != nil {
+		return nil, resumed, err
 	}
-	// Never zero, which is no timeout at all.
-	left := max(run.meta.Start.Add(timeout).Sub(ExecWallClock()), time.Millisecond)
-	deadline := StartExecDeadline(ctx, left)
 	defer deadline.Release()
-	oomSnap := localMemReader.SnapshotOOMKills()
-	stopGrace, err := run.adopt(deadline.Context(), p, treeOwner(req))
-	if err != nil {
-		carry.lose()
-		return nil, fmt.Errorf("taking over the running command after the daemon updated itself: %w", err)
-	}
-	logging.InfoContext(ctx, "Took over a running command from the previous daemon image", "pid", p.PID, "time_left", left.Round(time.Second))
 	detached, err := run.wait(ctx, deadline, detachOptions(req))
 	if detached != nil || errors.Is(err, hotswap.ErrFrozen) {
-		return detached, err
+		return detached, true, err
 	}
 	run.tree.Release()
 	deadline.Release()
@@ -444,7 +481,7 @@ func (c *LocalClient) resumeCommand(ctx context.Context, req *RunCommandRequest,
 	return commandResult(commandEnd{
 		err: err, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
 		oomSnap: oomSnap, heavy: run.meta.Heavy, tree: run.tree, duration: ExecWallClock().Sub(run.meta.Start),
-	}), nil
+	}), true, nil
 }
 
 func treeOwner(req *RunCommandRequest) proctree.Owner {
