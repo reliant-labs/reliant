@@ -4327,6 +4327,9 @@ message ListItemsRequest {
 message ListItemsResponse {
   repeated GtmItem items = 1;
   string next_page_token = 2;
+  // The request's for_me, applied. False for a request that set it: a server
+  // older than the filter answered, and the items are everyone's.
+  bool for_me = 3;
 }
 
 message GetItemRequest {

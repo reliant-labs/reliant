@@ -1655,7 +1655,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       });
       const ordered = ranged ? rows.sort((a, b) => ms(a.scheduledAt) - ms(b.scheduledAt)) : rows.sort(byCreated);
       const { rows: items, next } = page(ordered, req.pageSize, 100, req.pageToken);
-      return { items, nextPageToken: next };
+      return { items, nextPageToken: next, forMe: req.forMe };
     },
     getItem: (req) => {
       const found = item(req.orgId, req.id);

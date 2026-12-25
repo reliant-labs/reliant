@@ -20,7 +20,7 @@ import { useListCampaigns } from "@/hooks/gtm-service-hooks_gen";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { formatAndChannel, formatWhen } from "../shared/ui";
-import { ShowFilter, useForMe } from "../shared/ShowFilter";
+import { ForMeUnavailable, ShowFilter, useForMe } from "../shared/ShowFilter";
 import { useNeedsResponse } from "./needsResponse";
 
 export function InboxPage() {
@@ -44,7 +44,9 @@ export function NeedsResponseView() {
     <div className="space-y-6" data-testid="gtm-inbox-page">
       <PageHeader title="Needs response" meta={<span>Sent emails with a reply waiting, across campaigns, newest reply first.</span>} className="" />
       <ShowFilter />
-      {list.loading ? (
+      {list.unfiltered ? (
+        <ForMeUnavailable onRetry={list.refetch} />
+      ) : list.loading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : list.failed ? (
         <EmptyState title="Couldn't load replies" description="Something went wrong reading this org's sent emails." actionLabel="Try again" onAction={list.refetch} />

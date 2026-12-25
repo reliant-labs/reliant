@@ -33516,6 +33516,11 @@
               "Name": "next_page_token",
               "ProtoType": "string",
               "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListMetricSnapshotsRequest": [
@@ -43388,6 +43393,10 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListMetricSnapshotsRequest": [

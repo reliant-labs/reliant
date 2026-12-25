@@ -17,7 +17,7 @@ export interface AllItems {
   failed: boolean;
   /** More matching items exist than were read. */
   incomplete: boolean;
-  /** An item came back that `matches` refuses: the server does not know the filter. `items` is then empty. */
+  /** The server does not know the filter: an item came back that `matches` refuses, or `forMe` was not confirmed. `items` is then empty. */
   unfiltered: boolean;
   refetch: () => void;
 }
@@ -34,7 +34,7 @@ export function useAllItems(filter: ItemsFilter, { enabled = true, matches }: Al
   const q = useListItemsInfinite({ orgId, ...filter }, { enabled: !!orgId && enabled });
   const pages = q.data?.pages;
   const all = useMemo(() => (pages ?? []).flatMap((p) => p.items), [pages]);
-  const unfiltered = !!matches && !all.every(matches);
+  const unfiltered = (!!matches && !all.every(matches)) || (!!filter.forMe && !!pages && !pages.every((p) => p.forMe));
   const { hasNextPage, isFetchingNextPage, isError, fetchNextPage } = q;
   useEffect(() => {
     if (hasNextPage && !isFetchingNextPage && !isError && !unfiltered) void fetchNextPage();

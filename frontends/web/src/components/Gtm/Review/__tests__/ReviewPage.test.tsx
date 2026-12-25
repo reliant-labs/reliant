@@ -87,6 +87,24 @@ describe("ReviewView", () => {
     await waitFor(() => expect(screen.getByRole("button", { name: /Email one/ })).toBeInTheDocument());
   });
 
+  it("shows no list when a server does not confirm For me: the items are everyone's", async () => {
+    let old = true;
+    render((r) => ({ items: r.sendInDoubt ? [held] : [one, two], ...(old ? { forMe: false } : {}) }));
+    expect(await screen.findByTestId("gtm-for-me-unavailable")).toHaveTextContent("Can't show only your items right now");
+    for (const i of [one, two, held]) expect(screen.queryByRole("button", { name: new RegExp(i.title) })).not.toBeInTheDocument();
+    expect(screen.queryByText("Nothing for you to review")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
+    expect(await screen.findByRole("button", { name: /Email two/ })).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-for-me-unavailable")).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole("button", { name: "For me" }));
+    expect(await screen.findByTestId("gtm-for-me-unavailable")).toBeInTheDocument();
+    old = false;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(await screen.findByRole("button", { name: /Email one/ })).toBeInTheDocument();
+  });
+
   it("never asks a server without GetGtmAttention for the sends in doubt, and says they could not be checked", async () => {
     let old = true;
     const asked = vi.fn();

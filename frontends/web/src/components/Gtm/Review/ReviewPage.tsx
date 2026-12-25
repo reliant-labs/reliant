@@ -32,7 +32,7 @@ import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
 import { isHeld } from "../shared/lifecycle";
 import { useReviewerName } from "../shared/Reviewer";
-import { ShowFilter, useForMe } from "../shared/ShowFilter";
+import { ForMeUnavailable, ShowFilter, useForMe } from "../shared/ShowFilter";
 import { formatAndChannel, formatWhen, ItemStatusBadge } from "../shared/ui";
 
 const PAGE_SIZE = 200;
@@ -92,7 +92,7 @@ export function ReviewView() {
     <div className="space-y-6" data-testid="gtm-review-page">
       <PageHeader title="In review" meta={<span>Posts and emails waiting for someone to approve them or send them back, across campaigns.</span>} className="" />
       <ShowFilter />
-      {doubtUnavailable && (
+      {doubtUnavailable && !review.unfiltered && (
         <AlertBanner
           variant="warning"
           role="status"
@@ -101,7 +101,14 @@ export function ReviewView() {
           action={{ label: "Try again", onClick: () => void (knowsDoubt ? doubt.refetch() : attention.refetch()) }}
         />
       )}
-      {review.loading || doubtLoading ? (
+      {review.unfiltered ? (
+        <ForMeUnavailable
+          onRetry={() => {
+            review.refetch();
+            void (knowsDoubt ? doubt.refetch() : attention.refetch());
+          }}
+        />
+      ) : review.loading || doubtLoading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : review.failed || doubt.failed ? (
         <EmptyState
