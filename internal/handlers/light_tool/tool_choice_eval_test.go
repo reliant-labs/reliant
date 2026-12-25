@@ -20,6 +20,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/llmcatalog"
 )
 
@@ -382,24 +383,38 @@ type evaluator struct {
 }
 
 func newEvaluator(t *testing.T) *evaluator {
-	fast, err := llmcatalog.GatewayTagModels(models.TagFast)
+	tag := models.TagFast
+	if named := os.Getenv("VOICE_EVAL_TAG"); named != "" {
+		tag = named
+	}
+	tagged, err := llmcatalog.GatewayTagModels(tag)
 	require.NoError(t, err)
-	require.NotEmpty(t, fast)
+	require.NotEmpty(t, tagged)
+	about := ""
+	if path := os.Getenv("VOICE_EVAL_RULES"); path != "" {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		rules := string(raw)
+		about = contextRules + "\n\n" + spokenRules(&store.ProjectRuleFiles{Project: &rules}, false, maxRuleChars)
+	}
 	// Read before the conversations start: only the test's own goroutine may
 	// fail it.
-	const words = "<instructions>"
+	const words, person = "<instructions>", "<person>"
 	prompts := map[promptCall]string{}
 	for _, call := range []promptCall{{}, {ordinary: true}, {shared: true}, {general: true}, {general: true, ordinary: true}} {
 		at := call
 		call.instructions = words
+		if about != "" {
+			call.context = person
+		}
 		prompts[at] = appPrompt(t, call)
 	}
 	prompt := func(call promptCall) string {
 		at := call
 		at.instructions = ""
-		return strings.Replace(prompts[at], words, call.instructions, 1)
+		return strings.NewReplacer(words, call.instructions, person, about).Replace(prompts[at])
 	}
-	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: fast[0].APIModel}
+	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: tagged[0].APIModel}
 	if e.url == "" || e.key == "" {
 		t.Fatal("set VOICE_EVAL_URL and VOICE_EVAL_KEY (scripts/voice-tool-eval.sh does)")
 	}

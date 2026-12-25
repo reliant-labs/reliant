@@ -42,6 +42,28 @@ function setup(opts: { tools?: typeof LIST; list?: LightToolClient["listLightToo
 const names = async (t: ReturnType<typeof setup>) => (await t.tools.prepare()).definitions.map((d) => d.name);
 
 describe("light tools", () => {
+  it("passes on what the server says of the person, and nothing from a server that says nothing", async () => {
+    const told = setup({ list: async () => create(ListLightToolsResponseSchema, { tools: LIST, context: "<rules>" }) });
+    expect((await told.tools.prepare()).context).toBe("<rules>");
+    expect((await setup().tools.prepare()).context).toBe("");
+  });
+
+  it.each([
+    ["shared", async () => true],
+    ["unknown", async () => { throw new Error("down"); }],
+    ["unanswered", () => new Promise<boolean>(() => undefined)],
+  ])("discards private context when the audience is %s, but keeps explicitly shared-safe context", async (_audience, shared) => {
+    for (const seenByOthers of [false, true]) {
+      const context = seenByOthers ? "<project rules>" : "<global reliant.md and personal facts>";
+      const t = setup({
+        list: async () => create(ListLightToolsResponseSchema, { tools: LIST, seenByOthers, context }),
+        shared,
+        listTimeoutMs: 5,
+      });
+      expect((await t.tools.prepare()).context).toBe(seenByOthers ? context : "");
+    }
+  });
+
   it("offers the server's list in its order, with its words, and its instructions", async () => {
     const { definitions, instructions } = await setup().tools.prepare();
     expect(definitions.map((d) => d.name)).toEqual(LIST.map((t) => t.name));
