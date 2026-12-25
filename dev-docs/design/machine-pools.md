@@ -468,7 +468,9 @@ Two limits apply, and they do different jobs:
   itself or strip others out of their pools). The handlers admit what
   `auth.RequirePersonOrApprovedCard` does: an app session, a self-host shared
   key, or the worker's write for an agent call a person approved on its card
-  (`auth.WithApprovedCard`, set by the tool after the approved hash matched).
+  (`auth.WithApprovedCard`, set by the tool after the approved hash matched),
+  or that the owner's approvals setting `never` lets run without one
+  (`auth.WithStandingApproval`; chats only, raised to the org's floor).
   **Deprecated, kept for v1:** the user's own access token that no machine
   holds (the CLI login, an API token) is still admitted, and each use is
   logged as deprecated, because `reliant machine label` and `machine pool

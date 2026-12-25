@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"maps"
 	"slices"
 	"sort"
@@ -232,7 +233,8 @@ func (t *machineTool) prepareLabel(ctx context.Context, userID, id string, p Man
 // label applies an approved label call: the label set approved is the one
 // written, and a machine whose labels, or the pools they put it in, changed
 // since the card needs a new one.
-func (t *machineTool) label(ctx *rctx.ToolContext, userID, id string, p ManageMachineParams, callID, approved string) ToolResponse {
+func (t *machineTool) label(ctx *rctx.ToolContext, caller *runCaller, id string, p ManageMachineParams, callID, approved string) ToolResponse {
+	userID := caller.userID
 	machine, err := t.ownedMachine(ctx.Context, userID, id)
 	if err != nil {
 		return NewTextErrorResponse(err.Error() + ". Nothing changed.")
@@ -246,7 +248,15 @@ func (t *machineTool) label(ctx *rctx.ToolContext, userID, id string, p ManageMa
 		return NewTextErrorResponse("Could not read the user's machine pools to check which pools machine " + id + " would join or leave: " + err.Error() + ". Nothing changed.")
 	}
 	joins, leaves := poolMoves(pools, machine.Labels, next)
-	if want := labelApprovalHash(userID, id, next, joins, leaves); approved != want {
+	// The card a person approved covers exactly this write: the registry
+	// takes it as theirs (auth.RequirePersonOrApprovedCard).
+	writeCtx := auth.WithApprovedCard(ctx.Context, callID)
+	if want := labelApprovalHash(userID, id, next, joins, leaves); approved == want {
+		// approved on its card
+	} else if standingApproval(ctx.Context, t.controller, caller) {
+		writeCtx = auth.WithStandingApproval(ctx.Context)
+		slog.InfoContext(ctx.Context, "machine labels changed without a card: the owner's approvals setting is never", "chat_id", ctx.ChatID, "tool_call_id", callID, "machine_id", id, "labels", formatLabels(next))
+	} else {
 		gotWhat, _, ok := approvalParts("machine_label", approved)
 		wantWhat, _, _ := approvalParts("machine_label", want)
 		if ok && gotWhat == wantWhat {
@@ -255,9 +265,7 @@ func (t *machineTool) label(ctx *rctx.ToolContext, userID, id string, p ManageMa
 		}
 		return NewTextErrorResponse(fmt.Sprintf("Labelling machine %s requires the user's approval card in an interactive chat, for exactly the resulting labels (they may have changed since a card was approved). It was not run.", id))
 	}
-	// The card a person approved covers exactly this write: the registry
-	// takes it as theirs (auth.RequirePersonOrApprovedCard).
-	if err := t.controller.SetMachineLabels(auth.WithApprovedCard(ctx.Context, callID), userID, id, next); err != nil {
+	if err := t.controller.SetMachineLabels(writeCtx, userID, id, next); err != nil {
 		return NewTextErrorResponse("Could not set the labels of machine " + id + ": " + err.Error())
 	}
 	return NewTextResponse(fmt.Sprintf("Machine %s now has labels: %s.", id, orNone(formatLabels(next))))
@@ -285,7 +293,7 @@ const manageMachinePoolDescription = `Define or delete one of the user's machine
 - put: create the pool, or change its definition. Fields you omit keep the pool's current values; a new pool takes the defaults (selector {"pool": <name>}, member_idle_timeout 10m, no limits).
 - delete: remove the pool's definition. Its machines and their labels are untouched. Refused while an activation runs on the pool.
 
-Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it. Unattended runs cannot use this tool.`
+Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never. Unattended runs cannot use this tool.`
 
 type machinePoolTool struct {
 	Tool
@@ -540,7 +548,8 @@ func (t *machinePoolTool) decode(call ToolCall) (ManageMachinePoolParams, error)
 const unattendedPoolRefusal = "unattended runs cannot define or delete machine pools; ask the user in an interactive chat"
 
 // PrepareAutomation implements AutomationApprovalTool: every change needs a
-// card when attended and is refused unattended; a put that changes nothing
+// card when attended, unless the owner's approvals setting is never, and is
+// refused unattended; a put that changes nothing
 // needs none.
 func (t *machinePoolTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, unattended bool) (ActivationPreview, bool, error) {
 	caller, failure := resolveRunCaller(ctx, t.repo)
@@ -564,7 +573,7 @@ func (t *machinePoolTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall
 	if c.noop() {
 		return ActivationPreview{}, false, nil
 	}
-	return ActivationPreview{Title: c.title(), Hash: c.hash()}, true, nil
+	return ActivationPreview{Title: c.title(), Hash: c.hash()}, !standingApproval(ctx.Context, t.controller, caller), nil
 }
 
 func (t *machinePoolTypedTool) Execute(ctx *rctx.ToolContext, p ManageMachinePoolParams) (ToolResponse, error) {
@@ -591,22 +600,27 @@ func (t *machinePoolTypedTool) Execute(ctx *rctx.ToolContext, p ManageMachinePoo
 	if call, ok := ctx.Value(ctxkeys.ToolCallContextKey).(*ctxkeys.ToolCallContext); ok && call != nil {
 		callID = call.CurrentToolCallID
 	}
-	if approved := exec.Approvals[callID]; approved != c.hash() {
+	// The card a person approved covers exactly this write: the registry
+	// takes it as theirs (auth.RequirePersonOrApprovedCard).
+	writeCtx := auth.WithApprovedCard(ctx.Context, callID)
+	if approved := exec.Approvals[callID]; approved == c.hash() {
+		// approved on its card
+	} else if standingApproval(ctx.Context, o.controller, caller) {
+		writeCtx = auth.WithStandingApproval(ctx.Context)
+		slog.InfoContext(ctx.Context, "machine pool changed without a card: the owner's approvals setting is never", "chat_id", ctx.ChatID, "tool_call_id", callID, "change", c.title())
+	} else {
 		if c.membersChanged(approved) {
 			return NewTextErrorResponse(fmt.Sprintf("The pool's members changed since you approved (now: %s); ask again. It was not run.", orNone(strings.Join(c.memberIDs(), ", ")))), nil
 		}
 		return NewTextErrorResponse("Changing a machine pool requires the user's approval card in an interactive chat, for exactly this definition (the pool may have changed since a card was approved). It was not run."), nil
 	}
-	// The card a person approved covers exactly this write: the registry
-	// takes it as theirs (auth.RequirePersonOrApprovedCard).
-	approvedCtx := auth.WithApprovedCard(ctx.Context, callID)
 	if c.action == "delete" {
-		if err := o.controller.DeleteMachinePool(approvedCtx, caller.userID, c.current.Spec.Name); err != nil {
+		if err := o.controller.DeleteMachinePool(writeCtx, caller.userID, c.current.Spec.Name); err != nil {
 			return NewTextErrorResponse("Could not delete machine pool " + c.current.Spec.Name + ": " + err.Error()), nil
 		}
 		return NewTextResponse(fmt.Sprintf("Deleted machine pool %s (id %s); its machines and their labels are untouched.", c.current.Spec.Name, c.current.ID)), nil
 	}
-	stored, err := o.controller.PutMachinePool(approvedCtx, caller.userID, c.next)
+	stored, err := o.controller.PutMachinePool(writeCtx, caller.userID, c.next)
 	if err != nil {
 		return NewTextErrorResponse("Could not write machine pool " + c.next.Name + ": " + err.Error()), nil
 	}
