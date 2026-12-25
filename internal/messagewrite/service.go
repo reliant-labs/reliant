@@ -234,8 +234,14 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		// A human message names its author when the send path put one on
 		// ctx (core.WithMessageAuthor): a chat member's id and name, or the
 		// owner's name alone (chat-collaboration.md §6.1).
+		// Saved by the send itself, so it was sent now (messages.sent_at),
+		// set with the stamp and only with it.
 		if reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER {
 			msg.AuthorUserID, msg.AuthorName = core.AuthorColumns(ctx)
+			if msg.AuthorUserID != nil || msg.AuthorName != nil {
+				sent := now
+				msg.SentAt = &sent
+			}
 		}
 
 		if once {

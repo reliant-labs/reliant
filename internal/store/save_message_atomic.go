@@ -59,6 +59,9 @@ type AtomicMessageWrite struct {
 	// name alone (chat-collaboration.md §6.1); nil otherwise.
 	AuthorUserID *string
 	AuthorName   *string
+	// SentAt (messages.sent_at) is when that author sent the message; nil
+	// for a message with no author stamp.
+	SentAt *time.Time
 
 	Blocks []core.MessageContentBlock
 
@@ -146,7 +149,7 @@ msg AS (
         token_count, cost, workflow_id, run_id, activity_id,
         created_at, updated_at, provider_account_id,
         sender_thread_id, sender_kind, sender_subject,
-        thinking_level, author_user_id, author_name
+        thinking_level, author_user_id, author_name, sent_at
     )
     SELECT
         $3, $2, ord.last_assigned, sq.last_assigned, $1, $4,
@@ -154,7 +157,7 @@ msg AS (
         $11, $12, $13, $14, $15,
         $16, $16, $31,
         $32, $33, $34,
-        $35, $36, $37
+        $35, $36, $37, $38
     FROM ord, sq
 ),
 blocks AS (
@@ -237,6 +240,7 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			emptyNilPtr(w.ThinkingLevel),
 			emptyNilPtr(w.AuthorUserID),
 			emptyNilPtr(validUTF8Ptr(w.AuthorName)),
+			w.SentAt,
 		).Scan(&result.Ordinal, &result.Seq, &result.UpdateSeq)
 		if err != nil {
 			return fmt.Errorf("failed to write message: %w", err)

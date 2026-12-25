@@ -881,6 +881,14 @@ func TestDrainAgentMessages_AMembersMessageKeepsItsAuthor(t *testing.T) {
 	assert.Equal(t, dana, *msgs[2].AuthorUserID)
 	require.NotNil(t, msgs[2].AuthorName)
 	assert.Equal(t, name, *msgs[2].AuthorName)
+	// A stamped body keeps when it was sent, the queue time, and its
+	// created_at is the delivery (store.LatestHumanTurnAuthor orders the
+	// owner's by send). A row with no stamp has no send time.
+	require.NotNil(t, msgs[2].SentAt)
+	assert.True(t, at.Add(time.Second).Equal(*msgs[2].SentAt), "sent at %v", *msgs[2].SentAt)
+	assert.True(t, msgs[2].CreatedAt.After(*msgs[2].SentAt), "written at its delivery")
+	assert.Nil(t, msgs[1].SentAt, "the owner's unstamped body")
+	assert.Nil(t, msgs[0].SentAt, "the envelope")
 }
 
 // A message another run sent (send_to_run) to a running thread queues as that

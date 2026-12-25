@@ -971,6 +971,9 @@ func TestPurge_KeepsAMembersWordsAndForgetsTheirName(t *testing.T) {
 	mustExec(t, rawDB, `INSERT INTO messages (id, chat_id, ordinal, thread_id, context_window_id, role, created_at, updated_at, seq, author_user_id, author_name)
 		VALUES ('member-msg', 'chat-user-retained', 2, 'thread-user-retained', 'cw-user-retained', 1, $2, $2, 2, $1, 'Dana'),
 		       ('owner-msg', 'chat-user-retained', 3, 'thread-user-retained', 'cw-user-retained', 1, $2, $2, 3, NULL, 'Alex')`, victim, now)
+	// The owner sent theirs before the member's was delivered: the chat's
+	// latest human turn is the member's.
+	mustExec(t, rawDB, `UPDATE messages SET sent_at = $2 WHERE id = $1`, "owner-msg", now.Add(-time.Minute))
 	mustExec(t, rawDB, `INSERT INTO agent_messages (id, chat_id, from_thread_id, to_thread_id, kind, body, status, created_at, author_user_id, author_name)
 		VALUES ('member-queued', 'chat-user-retained', 'thread-user-retained', 'thread-user-retained', 4, 'hi', 1, $2, $1, 'Dana')`, victim, now)
 	mustExec(t, rawDB, `INSERT INTO questions (id, chat_id, workflow_id, thread_id, step_id, status, answered_by, created_at)
@@ -999,5 +1002,11 @@ func TestPurge_KeepsAMembersWordsAndForgetsTheirName(t *testing.T) {
 	var answeredBy sql.NullString
 	if err := rawDB.QueryRowContext(ctx, `SELECT answered_by FROM questions WHERE id = 'member-answer'`).Scan(&answeredBy); err != nil || answeredBy.String != victim {
 		t.Errorf("an answer in another's chat must stay theirs, never the owner's (NULL): %v %v", answeredBy, err)
+	}
+	// So the purged member's turn stays the latest: purging them neither
+	// turns it into the owner's nor drops it, which would fall back to the
+	// owner's older message and end the span with nothing new from the owner.
+	if author, stamped, err := store.LatestHumanTurnAuthor(ctx, repo.ORM(), "chat-user-retained"); err != nil || !stamped || author != victim {
+		t.Errorf("latest turn after the purge: (%q, %v, %v), want the purged member's", author, stamped, err)
 	}
 }
