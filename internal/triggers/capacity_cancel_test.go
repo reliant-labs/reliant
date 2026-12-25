@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
@@ -437,6 +438,111 @@ func TestCancelRunningOnNewHeadCancelsOnlyForAMovedHead(t *testing.T) {
 	again := fire("comment-2", map[string]any{"number": 7, "comment": map[string]any{"body": "and now?"}})
 	require.Equal(t, string(core.TriggerEventPending), again.Outcome)
 	require.Len(t, runs.calls(), 1)
+}
+
+// on_author_push: someone's push that moved the head cancels the running run. The
+// same head, a comment, a label on a new head, the App's own push and a push by
+// an unverified sender never do.
+func TestCancelRunningOnAuthorPushCancelsOnlyForSomeoneElsesPush(t *testing.T) {
+	f := newFireFixture(t, func(tr *core.Trigger, _ *core.ScheduleConfig) { tr.Kind = core.TriggerKindWebhook })
+	f.trigger.Config = json.RawMessage(`{}`)
+	ctx := context.Background()
+	require.NoError(t, triggertest.Update(ctx, f.repo, f.trigger))
+	starter := &describedStarter{flakyStarter: f.starter, descriptions: map[string]*workflowservice.DescribeWorkflowExecutionResponse{}}
+	runs := &stoppingRuns{starter: starter}
+	policy := &reliantv1.WorkflowConcurrency{
+		MaxRunningPerKey: 1, Key: "{{ trigger.payload.data.number }}",
+		Waiting:       reliantv1.WorkflowConcurrencyWaiting_WORKFLOW_CONCURRENCY_WAITING_LATEST,
+		CancelRunning: reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH,
+	}
+	firer := NewEventFirer(NewStores(f.repo), cancelLauncher(f, starter)).WithWorkflows(capacityResolver{wf: &reliantv1.Workflow{Concurrency: policy}}).
+		WithCapacityDescriptions(starter).WithRunCanceller(runs)
+	intake := NewIntake(NewStores(f.repo), &recordingStarter{}, "test-queue")
+	author := &core.TriggerSender{Kind: core.TriggerSenderKindGitHub, ID: "41", DisplayName: "author", Verified: true}
+	fireAs := func(key, event string, sender *core.TriggerSender, data map[string]any) *FireOutput {
+		t.Helper()
+		ev := inbound(f.trigger, key, map[string]any{"event": event, "data": data})
+		ev.Sender = sender
+		accepted, err := intake.Accept(ctx, f.trigger, ev, AcceptOptions{})
+		require.NoError(t, err)
+		require.Equal(t, core.TriggerEventPending, accepted.Outcome, accepted.Detail)
+		out, err := firer.Fire(ctx, EventFireInput{TriggerID: f.trigger.ID, Kind: ev.Kind, DedupeKey: ev.DedupeKey})
+		require.NoError(t, err)
+		return out
+	}
+	fire := func(key, event string, data map[string]any) *FireOutput {
+		t.Helper()
+		return fireAs(key, event, author, data)
+	}
+	push := func(sha string) map[string]any {
+		return map[string]any{"number": 7, "pull_request": map[string]any{"number": 7, "head": map[string]any{"sha": sha}}}
+	}
+
+	first := fire("opened", "pull_request.opened", push("aaaa"))
+	require.Equal(t, string(core.TriggerEventLaunched), first.Outcome)
+
+	same := fire("ready", "pull_request.ready_for_review", push("aaaa"))
+	require.Equal(t, string(core.TriggerEventPending), same.Outcome, "the same head is no reason to stop")
+	comment := fire("comment", "issue_comment.created", map[string]any{"number": 7, "comment": map[string]any{"body": "lgtm?"}})
+	require.Equal(t, string(core.TriggerEventPending), comment.Outcome, "a firing with no head never cancels")
+	require.Empty(t, runs.calls())
+
+	// The run pushes its own fix as Reliant's App, and an agent labels the new
+	// head: neither stops the run that is about to land it.
+	bot := &core.TriggerSender{Kind: core.TriggerSenderKindGitHub, ID: "77", DisplayName: "acme[bot]", Verified: true}
+	t.Cleanup(github.SetBot(github.BotFrom(77, "")))
+	own := fireAs("own-push", "pull_request.synchronize", bot, push("bbbb"))
+	require.Equal(t, string(core.TriggerEventPending), own.Outcome, "the App's push waits")
+	label := fire("label", "pull_request.labeled", push("bbbb"))
+	require.Equal(t, string(core.TriggerEventPending), label.Outcome, "a label on a new head waits")
+	unattested := *author
+	unattested.Verified = false
+	unverified := fireAs("unverified", "pull_request.synchronize", &unattested, push("bbbb"))
+	require.Equal(t, string(core.TriggerEventPending), unverified.Outcome, "an unverified sender's push waits")
+	require.Empty(t, runs.calls())
+
+	moved := fire("synchronize", "pull_request.synchronize", push("bbbb"))
+	require.Equal(t, string(core.TriggerEventLaunched), moved.Outcome, "the author's push cancels the stale run and takes the slot")
+	require.Equal(t, []string{first.ChatID}, runs.calls())
+	stale := f.cancelRow(t, first.EventID)
+	require.Equal(t, store.TriggerCapacitySupersededPrefix+moved.EventID, stale.Detail)
+	require.Equal(t, core.TriggerRunCancelled, stale.RunStatus)
+	require.Equal(t, core.TriggerEventSkipped, f.cancelRow(t, same.EventID).Outcome, "waiting: latest still supersedes the waiting firings")
+	require.Equal(t, core.TriggerEventSkipped, f.cancelRow(t, comment.EventID).Outcome)
+
+	// A comment on the moved head waits behind its run; it never cancels.
+	again := fire("comment-2", "issue_comment.created", map[string]any{"number": 7, "comment": map[string]any{"body": "and now?"}})
+	require.Equal(t, string(core.TriggerEventPending), again.Outcome)
+	require.Len(t, runs.calls(), 1)
+}
+
+func TestAuthorPushHead(t *testing.T) {
+	t.Cleanup(github.SetBot(github.BotFrom(77, "")))
+	gh := func(id string, verified bool) *core.TriggerSender {
+		return &core.TriggerSender{Kind: core.TriggerSenderKindGitHub, ID: id, DisplayName: "x", Verified: verified}
+	}
+	for name, tc := range map[string]struct {
+		event  string
+		sender *core.TriggerSender
+		want   string
+	}{
+		"an author's push":           {"pull_request.synchronize", gh("41", true), "abc"},
+		"another bot's push":         {"pull_request.synchronize", gh("49699333", true), "abc"},
+		"the App's push":             {"pull_request.synchronize", gh("77", true), ""},
+		"an unverified push":         {"pull_request.synchronize", gh("41", false), ""},
+		"no sender":                  {"pull_request.synchronize", nil, ""},
+		"a sender not from GitHub":   {"pull_request.synchronize", &core.TriggerSender{Kind: core.TriggerSenderKindWebhook, ID: "41", Verified: true}, ""},
+		"a label":                    {"pull_request.labeled", gh("41", true), ""},
+		"a close":                    {"pull_request.closed", gh("41", true), ""},
+		"a payload without an event": {"", gh("41", true), ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			ev := &core.TriggerEvent{Sender: tc.sender, Payload: map[string]any{
+				"event": tc.event, "data": map[string]any{"pull_request": map[string]any{"head": map[string]any{"sha": "abc"}}},
+			}}
+			require.Equal(t, tc.want, authorPushHead(ev))
+		})
+	}
 }
 
 func TestPullRequestHead(t *testing.T) {

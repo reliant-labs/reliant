@@ -63,6 +63,7 @@ const (
 	LLMPurposeCompaction      = "compaction"
 	LLMPurposeTitle           = "title"
 	LLMPurposeDraftAutomation = "draft_automation"
+	LLMPurposeVoice           = "voice"
 )
 
 // Call outcomes.
