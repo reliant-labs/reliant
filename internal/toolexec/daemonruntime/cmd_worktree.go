@@ -849,7 +849,7 @@ func handleWorktreeCopyPaths(ctx context.Context, payload []byte) ([]byte, error
 		}
 		resp.Stale[stale.Path] = stale.Reason
 	}
-	logging.Info("worktree paths copied",
+	logging.InfoContext(ctx, "worktree paths copied",
 		"dest_root", req.DestRoot,
 		"elapsed", time.Since(start).Round(time.Millisecond).String(),
 		"copied", resp.Copied, "missing", resp.Missing, "failed", resp.Failed, "stale", resp.Stale)
