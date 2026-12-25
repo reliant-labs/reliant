@@ -837,7 +837,10 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := c.heavy.Prepare(cmd, heavyjob.Job{Command: req.Command, Declared: req.Heavy})
+	job := heavyjob.Job{Command: req.Command, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = c.heavy.HoldLane(cmd.Env, job)
+	heavy, err := c.heavy.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		return &CommandResult{ExitCode: heavyjob.RefusedExitCode, Stderr: err.Error(), Combined: err.Error()}, nil
@@ -851,6 +854,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
