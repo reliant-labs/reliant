@@ -397,6 +397,31 @@ func (t *retirementTree) installedPackage(rel string, children []os.DirEntry, re
 	return ok && pkg == name
 }
 
+// compilerOutput reports whether rel is a path in node_modules/.tmp/tsc, where
+// a TypeScript project writes its declarations (reliant's frontends/web:
+// tsconfig.app.json's outDir), that names nothing but such output: a
+// directory, which the inventory then judges by what it holds, or a regular
+// file named *.d.ts, *.d.ts.map or *.tsbuildinfo. The output mirrors the source
+// tree, so a source directory called data (src/fixtures/shop/data) has a
+// namesake there, and it held every install that had type-checked (2026-12-24:
+// 24 checkouts, 17.6 GiB on one machine). Any other never-listed file in it (a
+// .env, a database, a data/ with someone's CSV) still holds.
+func (t *retirementTree) compilerOutput(rel string, mode uint32) bool {
+	parts := t.segments(rel)
+	i := slices.Index(parts, "node_modules")
+	if i < 0 || len(parts) < i+4 || parts[i+1] != ".tmp" || parts[i+2] != "tsc" {
+		return false
+	}
+	switch mode & unix.S_IFMT {
+	case unix.S_IFDIR:
+		return true
+	case unix.S_IFREG:
+		name := parts[len(parts)-1]
+		return strings.HasSuffix(name, ".d.ts") || strings.HasSuffix(name, ".d.ts.map") || strings.HasSuffix(name, ".tsbuildinfo")
+	}
+	return false
+}
+
 func (t *retirementTree) inventory(ctx context.Context) (map[string]retirementEntry, int64, time.Time, error) {
 	entries := map[string]retirementEntry{}
 	var bytes int64
@@ -465,7 +490,7 @@ func (t *retirementTree) inventory(ctx context.Context) (map[string]retirementEn
 			// is open, below, and a directory by its contents, every one of
 			// which is never-listed too.
 			covered := false
-			if !t.scratch && !inPackage && neverListed(path) && !t.trackedPath(ctx, path, s.Mode) {
+			if !t.scratch && !inPackage && neverListed(path) && !t.compilerOutput(path, s.Mode) && !t.trackedPath(ctx, path, s.Mode) {
 				kind := s.Mode & unix.S_IFMT
 				if (kind != unix.S_IFREG && kind != unix.S_IFDIR) || t.sourceCheckout(ctx) == "" {
 					return fmt.Errorf("protected descendant: %s", path)

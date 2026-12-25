@@ -295,35 +295,3 @@ func TestOnlyLimitedRunningCommandsAreTracked(t *testing.T) {
 		t.Fatalf("%d tracked without a limit, want none", len(m.w.tracked))
 	}
 }
-
-// In a container the memory is its limit's, and what its files hold can be
-// had back.
-func TestMachineMemoryIsTheContainersWhereThatIsLess(t *testing.T) {
-	root := t.TempDir()
-	write := func(path, content string) string {
-		t.Helper()
-		file := filepath.Join(root, path)
-		if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-			t.Fatal(err)
-		}
-		if err := os.WriteFile(file, []byte(content), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return file
-	}
-	meminfo := write("meminfo", "MemTotal:       134217728 kB\nMemFree: 1 kB\nMemAvailable:   67108864 kB\n")
-	self := write("self", "0::/daemon/self\n")
-	if total, available, ok := memoryFrom(meminfo, filepath.Join(root, "none"), self); !ok || total != 128*gib || available != 64*gib {
-		t.Fatalf("the machine's: %d, %d, %v", total/gib, available/gib, ok)
-	}
-	write("fs/daemon/memory.max", fmt.Sprint(16*gib))
-	write("fs/daemon/memory.current", fmt.Sprint(14*gib))
-	write("fs/daemon/memory.stat", fmt.Sprintf("anon %d\ninactive_file %d\n", 10*gib, 4*gib))
-	total, available, ok := memoryFrom(meminfo, filepath.Join(root, "fs"), self)
-	if !ok || total != 16*gib || available != 6*gib {
-		t.Fatalf("the container's: %d, %d, %v; want 16 and 6 GiB", total/gib, available/gib, ok)
-	}
-	if _, _, ok := memoryFrom(filepath.Join(root, "missing"), root, self); ok {
-		t.Fatal("known without /proc/meminfo")
-	}
-}

@@ -86,6 +86,7 @@ withhold FileSystemService        # daemon-facing wiring
 withhold ForgeService             # not part of the first public surface
 withhold GtmService               # internal GTM, allowlisted orgs only; never public
 withhold LightToolService         # the voice call's quick lookups; an SDK client has the tools themselves
+withhold PushService              # the app's own browser push devices; person-only
 withhold MCPService               # not part of the first public surface
 withhold MessageService           # not part of the first public surface
 withhold ModelEndpointService     # not part of the first public surface

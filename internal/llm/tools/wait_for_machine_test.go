@@ -373,7 +373,7 @@ func TestWaitForMachine_RegisteredServerSidePreemptable(t *testing.T) {
 // while every retry failed (reliant#1919). It returns at once, and its
 // metadata keeps State "connected" for readers that predate Degraded.
 func TestWaitForMachine_ConnectedButDegradedSaysWhy(t *testing.T) {
-	obs := &scriptedObserver{steps: steps(MachineStatus{Connected: true, Degraded: true, HealthReason: "This machine cannot start new processes: its process table is full."})}
+	obs := &scriptedObserver{steps: steps(MachineStatus{Connected: true, Degraded: true, NoNewProcesses: true, HealthReason: "This machine cannot start new processes: its process table is full."})}
 	resp, err := fastWaitTool(obs).Execute(waitForMachineCtx(withUser(context.Background())), WaitForMachineParams{})
 	require.NoError(t, err)
 	assert.False(t, resp.IsError)
@@ -387,6 +387,19 @@ func TestWaitForMachine_ConnectedButDegradedSaysWhy(t *testing.T) {
 	assert.Equal(t, "connected", md.State)
 	assert.True(t, md.Degraded)
 	assert.Contains(t, md.HealthReason, "process table is full")
+}
+
+// A machine short of memory still runs commands, slowly: the answer says so
+// and asks for a retry, and does not claim that no process can start.
+func TestWaitForMachine_ShortOfMemoryAsksForARetry(t *testing.T) {
+	obs := &scriptedObserver{steps: steps(MachineStatus{Connected: true, Degraded: true, HealthReason: "This machine is out of memory: 4.0 GiB of 126.0 GiB is available."})}
+	resp, err := fastWaitTool(obs).Execute(waitForMachineCtx(withUser(context.Background())), WaitForMachineParams{})
+	require.NoError(t, err)
+	assert.Contains(t, resp.Content, "many times slower than usual")
+	assert.Contains(t, resp.Content, "retry the call that failed")
+	assert.Contains(t, resp.Content, "4.0 GiB of 126.0 GiB is available")
+	assert.NotContains(t, resp.Content, "cannot start")
+	assert.True(t, waitMetadata(t, resp).Degraded)
 }
 
 // A wait handed a workspace gate (its batch's machine calls were refused while

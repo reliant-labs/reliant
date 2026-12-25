@@ -231,6 +231,10 @@ func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem,
 		opts = append(opts, orm.WhereEq(store.GtmItemFieldGmailThreadID, f.GmailThreadID))
 	}
 	opts = append(opts, linkFilter(store.GtmItemFieldEventID, f.EventID)...)
+	if f.HeldBefore != nil {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldStatus, string(ItemApproved)),
+			orm.WhereNotEq(store.GtmItemFieldApprovalHash, ""), orm.WhereLte(store.GtmItemFieldUpdatedAt, *f.HeldBefore))
+	}
 	opts = append(opts, calendarOrder, pageOpts(f.Limit, f.Offset))
 	rows, err := store.ListGtmItem(ctx, p.db, opts...)
 	if err != nil {

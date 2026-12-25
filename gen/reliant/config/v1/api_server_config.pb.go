@@ -227,6 +227,8 @@ type ApiServerConfig struct {
 	Orgs *OrgsConfig `protobuf:"bytes,85,opt,name=orgs,proto3" json:"orgs,omitempty"`
 	// Chat collaboration (per-person grants on a chat) while it rolls out.
 	ChatCollaboration *ChatCollaborationConfig `protobuf:"bytes,98,opt,name=chat_collaboration,json=chatCollaboration,proto3" json:"chat_collaboration,omitempty"`
+	// Inbox notifications outside the app, which this server sends.
+	Notifications *NotificationsConfig `protobuf:"bytes,119,opt,name=notifications,proto3" json:"notifications,omitempty"`
 	// Run-start limits of service-account keys (internal/runlimit,
 	// dev-docs/design/reliant-engine.md §8.3): how many runs one key, and one
 	// org's keys together, may start per minute and have pending or active at
@@ -672,6 +674,13 @@ func (x *ApiServerConfig) GetChatCollaboration() *ChatCollaborationConfig {
 	return nil
 }
 
+func (x *ApiServerConfig) GetNotifications() *NotificationsConfig {
+	if x != nil {
+		return x.Notifications
+	}
+	return nil
+}
+
 func (x *ApiServerConfig) GetServiceAccountKeyStartsPerMinute() int32 {
 	if x != nil {
 		return x.ServiceAccountKeyStartsPerMinute
@@ -894,7 +903,7 @@ var File_reliant_config_v1_api_server_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\n" +
-	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xd4S\n" +
+	")reliant/config/v1/api_server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\x1a,reliant/config/v1/notifications_config.proto\"\xa2T\n" +
 	"\x0fApiServerConfig\x12s\n" +
 	"\x0ejwt_public_key\x18\x01 \x01(\tBM\x82\xce\x18I\n" +
 	"\x0eJWT_PUBLIC_KEY\x12\x0ejwt-public-key*'JWT public key PEM for token validationR\fjwtPublicKey\x12~\n" +
@@ -1017,7 +1026,8 @@ const file_reliant_config_v1_api_server_config_proto_rawDesc = "" +
 	"\x0freadiness_paths\x18\x19 \x01(\tBa\x82\xce\x18]\n" +
 	"\x0fREADINESS_PATHS\x1a\x0e/ready,/readyz*:Readiness probe paths on the health port (comma-separated)R\x0ereadinessPaths\x121\n" +
 	"\x04orgs\x18U \x01(\v2\x1d.reliant.config.v1.OrgsConfigR\x04orgs\x12Y\n" +
-	"\x12chat_collaboration\x18b \x01(\v2*.reliant.config.v1.ChatCollaborationConfigR\x11chatCollaboration\x12\xdc\x01\n" +
+	"\x12chat_collaboration\x18b \x01(\v2*.reliant.config.v1.ChatCollaborationConfigR\x11chatCollaboration\x12L\n" +
+	"\rnotifications\x18w \x01(\v2&.reliant.config.v1.NotificationsConfigR\rnotifications\x12\xdc\x01\n" +
 	"%service_account_key_starts_per_minute\x18p \x01(\x05B\x8a\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x7f\n" +
 	"-RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE\x1a\x0220*JRuns one service-account key may start per minute (an org's override wins)R serviceAccountKeyStartsPerMinute\x12\xe5\x01\n" +
 	"#service_account_key_max_active_runs\x18q \x01(\x05B\x97\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18\x8b\x01\n" +
@@ -1068,6 +1078,7 @@ var file_reliant_config_v1_api_server_config_proto_goTypes = []any{
 	(*ChatCollaborationConfig)(nil), // 1: reliant.config.v1.ChatCollaborationConfig
 	(*OrgsConfig)(nil),              // 2: reliant.config.v1.OrgsConfig
 	(*durationpb.Duration)(nil),     // 3: google.protobuf.Duration
+	(*NotificationsConfig)(nil),     // 4: reliant.config.v1.NotificationsConfig
 }
 var file_reliant_config_v1_api_server_config_proto_depIdxs = []int32{
 	3,  // 0: reliant.config.v1.ApiServerConfig.jwt_jwks_snapshot_max_age:type_name -> google.protobuf.Duration
@@ -1080,11 +1091,12 @@ var file_reliant_config_v1_api_server_config_proto_depIdxs = []int32{
 	3,  // 7: reliant.config.v1.ApiServerConfig.shutdown_timeout:type_name -> google.protobuf.Duration
 	2,  // 8: reliant.config.v1.ApiServerConfig.orgs:type_name -> reliant.config.v1.OrgsConfig
 	1,  // 9: reliant.config.v1.ApiServerConfig.chat_collaboration:type_name -> reliant.config.v1.ChatCollaborationConfig
-	10, // [10:10] is the sub-list for method output_type
-	10, // [10:10] is the sub-list for method input_type
-	10, // [10:10] is the sub-list for extension type_name
-	10, // [10:10] is the sub-list for extension extendee
-	0,  // [0:10] is the sub-list for field type_name
+	4,  // 10: reliant.config.v1.ApiServerConfig.notifications:type_name -> reliant.config.v1.NotificationsConfig
+	11, // [11:11] is the sub-list for method output_type
+	11, // [11:11] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_api_server_config_proto_init() }
@@ -1092,6 +1104,7 @@ func file_reliant_config_v1_api_server_config_proto_init() {
 	if File_reliant_config_v1_api_server_config_proto != nil {
 		return
 	}
+	file_reliant_config_v1_notifications_config_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
