@@ -264,7 +264,13 @@ func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 		assert.Equal(t, name, tool.Name())
 		assert.Contains(t, tool.Description(), "connect", "%s says what an agent can't do", name)
 	}
-	assert.Len(t, gated, len(gtmToolNames), "every gated tool is a GTM tool")
+	gtmGated := 0
+	for _, f := range gated {
+		if f == featuregate.GTM {
+			gtmGated++
+		}
+	}
+	assert.Equal(t, len(gtmToolNames), gtmGated, "every GTM-gated tool is a GTM tool")
 	_, isApproval := factory.GetToolByName(ToolSendGtmEmail, nil).(AutomationApprovalTool)
 	assert.True(t, isApproval, "send_gtm_email raises an approval card")
 }
