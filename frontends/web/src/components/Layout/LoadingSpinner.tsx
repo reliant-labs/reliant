@@ -5,6 +5,7 @@ import Tooltip from '../forge-ui/tooltip';
 import { isDev } from '../../lib/constants';
 import { openExternalLink } from '../../lib/open-link';
 import { BrandMark } from '../icons/BrandMark';
+import { useCoversPage } from './loadingOverPage';
 import { stuckLoadEscape } from './stuckLoadEscape';
 
 const STUCK_THRESHOLD_MS = 5000;
@@ -14,6 +15,7 @@ export function LoadingSpinner({ escapable = true }: { escapable?: boolean }) {
   const isMac = window.electronAPI?.platform === 'darwin';
   const [stuck, setStuck] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  useCoversPage();
 
   useEffect(() => {
     const t = setTimeout(() => setStuck(true), STUCK_THRESHOLD_MS);

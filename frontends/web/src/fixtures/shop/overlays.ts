@@ -404,6 +404,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "chat-attached-projects": () => defineFixturePack({ name: "chat-attached-projects", scenario: serve(ChatService, { listChatProjects: chatProjects }) }),
   /** Project groups (Platform, Web, Mobile) and four more projects for a new chat's scope picker; the fixture chat started on Platform (overlays/chatScope.ts). */
   "chat-scope": () => defineFixturePack({ name: "chat-scope", scenario: chatScopeHandlers() }),
+  /** A repository Add project clones stays queueing: CreateProjectFromRepo never answers. */
+  "clone-queueing": () => defineFixturePack({ name: "clone-queueing", scenario: serve(ProjectService, { createProjectFromRepo: () => pending() }) }),
   /** Where Alex's projects are checked out, for the phone's new chat: shop on the cloud machine, docs on a machine that is gone. */
   "new-chat-installs": () => defineFixturePack({ name: "new-chat-installs", scenario: serve(ProjectService, { listProjectDaemons: newChatInstalls }) }),
   /** A dashboard opened by URL, never listed: a figure and a two-series line, for the chart hover surfaces (overlays/dashboards.ts). */

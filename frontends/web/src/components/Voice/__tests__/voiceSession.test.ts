@@ -913,7 +913,7 @@ describe("VoiceSession", () => {
           { role: "assistant", content: "Blue it is." },
         ],
       });
-      expect(prompt).toHaveBeenLastCalledWith([], "");
+      expect(prompt).toHaveBeenLastCalledWith([], "", "");
       next.server({ type: "ready" });
       expect(t.session.getState()).toMatchObject({ status: "live", liveAt: 1_000_000, connectedAt: 1_001_000 });
       expect(t.session.getState().transcript).toHaveLength(3);

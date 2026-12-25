@@ -200,7 +200,7 @@ type SpawnHandoff struct {
 	// stopped; it numbers the fresh report slots.
 	Resumes int `json:"resumes,omitempty"`
 	// CapacityStop marks a stopped sub-agent whose failure was one capacity
-	// can fix (providerCapacityError): a chat-wide capacity wake resumes it
+	// can fix (capacityWakeRetries): a chat-wide capacity wake resumes it
 	// (capacity_wake.go). Carried across a continue-as-new with the record.
 	CapacityStop bool `json:"capacity_stop,omitempty"`
 	// LastFailure is the digest (core.FailureReportDigest) of the failure report
@@ -4625,7 +4625,7 @@ func runSpawnInlineChild(
 			Content:        spawnFailureReport(prep.threadTitle, config.childThread, execErr),
 			IsError:        true,
 			terminalStatus: deferredStatus(deferTerminalStatus, "failed"),
-			capacityStop:   providerCapacityError(execErr),
+			capacityStop:   capacityWakeRetries(ctx, execErr),
 		}
 	}
 

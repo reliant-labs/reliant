@@ -65,6 +65,7 @@ import { projectServiceKeys } from "../../../hooks/project-service-hooks_gen";
 import { HostedAppSchema, HostedAppsState, ListProjectsWithAppsResponseSchema } from "../../../gen/reliant/v1/project_pb";
 import { consolePath } from "../../Forge/Console/paths";
 import { activeChecklistItems, CHECKLIST_GROUPS } from "../checklistItems";
+import { toastTop } from "../guideClearance";
 import { guideBottom, OnboardingChecklist } from "../OnboardingChecklist";
 import { useWelcomeOnScreen } from "../welcomeOnScreen";
 
@@ -323,5 +324,18 @@ describe("where the guide sits (guideBottom)", () => {
   it("ignores a composer that stops short of its column, and a bar that is not on the bottom edge", () => {
     expect(guideBottom([box(286, 805, 900, 896)], viewport)).toBe(16);
     expect(guideBottom([box(286, 300, 1410, 400)], viewport)).toBe(16);
+  });
+
+  it("puts what is not in the corner above a bar anywhere along the bottom, from its own edge", () => {
+    const card = box(510, 827, 930, 888);
+    expect(guideBottom([card], viewport)).toBe(16);
+    expect(guideBottom([card], viewport, { edge: 24, width: Infinity })).toBe(900 - 827 + 12);
+    expect(guideBottom([], viewport, { edge: 24, width: Infinity })).toBe(24);
+  });
+
+  it("starts toasts under a row at the top, not for an empty one or a bar further down", () => {
+    expect(toastTop([box(0, 0, 390, 53)])).toBe(65);
+    expect(toastTop([box(0, 0, 390, 53), box(0, 106, 390, 164)])).toBe(176);
+    expect(toastTop([box(0, 0, 390, 0), box(0, 790, 390, 844)])).toBe(0);
   });
 });

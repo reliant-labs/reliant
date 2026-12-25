@@ -527,8 +527,9 @@ func (b *baseClient) streamResponseInternal(ctx context.Context, params anthropi
 		}()
 		// The transport sizes how long an open content block may stream only
 		// keepalives from this: a thinking block under the redact-thinking
-		// beta sends nothing else for as long as the model thinks, and the
-		// most it can think is max_tokens.
+		// beta sends nothing else for as long as the model thinks (other
+		// models send empty deltas instead), and the most it can think is
+		// max_tokens.
 		requestCtx := llm.WithStreamOutputBudget(ctx, params.MaxTokens)
 		emitCancelled := false
 		signatureRecovered := false
