@@ -49,6 +49,12 @@ type ExecuteRunStepInput struct {
 	// workflow was recorded under its bare id ("run") and with no run id.
 	NodePath  string                      `json:"node_path,omitempty" reliant:"-"`
 	Telemetry *activitytypes.RunTelemetry `json:"telemetry,omitempty" reliant:"-"`
+	// NodeType is always "run". The handler never reads it: the worker's
+	// run-scope interceptor names the node of an input only when it finds the
+	// node's type beside step_id (temporalobs.RunScopeOfActivityArgs). Without
+	// the field the decode dropped it, so no run step had a workflow.node span
+	// and its run.exec span did not say which node it was.
+	NodeType string `json:"node_type,omitempty" reliant:"-"`
 	// CPUWeight is the run's cpu.weight (placement.cpu_weight), for the
 	// command's cgroup on the daemon; 0 for none.
 	CPUWeight int `json:"cpu_weight,omitempty" reliant:"-"`
