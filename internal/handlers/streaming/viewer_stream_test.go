@@ -109,10 +109,18 @@ func newSharedChatService(t *testing.T) (*viewertest.Fixture, *Service) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, Orgs: f.Membership})))
+	svc := sharedChatService(t, f, nil)
 	svc.heartbeatInterval = time.Hour // only the re-authorization ticks
 	svc.reauthorizeInterval = 10 * time.Millisecond
 	return f, svc
+}
+
+// sharedChatService serves f's chats. updates pushes their chat updates; nil
+// leaves the stream to read them from the log.
+func sharedChatService(t *testing.T, f *viewertest.Fixture, updates ChatUpdateSubscriber) *Service {
+	t.Helper()
+	repo := rowreads.WithRepo(f.Repo)
+	return NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(repo), Repo: repo, Deltas: noopHub{}, Orgs: f.Membership, ChatUpdates: updates})))
 }
 
 // A viewer of a shared chat follows it read-only (control-plane
@@ -204,10 +212,7 @@ func TestStreamChatUpdates_FollowDisplayStyle(t *testing.T) {
 	ctx := context.Background()
 	open := func(userID string, sinceSeq int64) ([]*reliantv1.ChatStreamEvent, <-chan *reliantv1.ChatStreamEvent, *chanChatHub) {
 		hub := &chanChatHub{subscribed: make(chan struct{}), events: make(chan streaming.UpdateEvent[db.ChatUpdate], 4)}
-		svc := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{
-			TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, Orgs: f.Membership, ChatUpdates: hub,
-		})))
-		sync, events, _ := openChatStream(t, sharedStreams(t, svc, f.Membership), userID, &reliantv1.StreamChatUpdatesRequest{ChatId: f.ChatID, SinceSeq: sinceSeq})
+		sync, events, _ := openChatStream(t, sharedStreams(t, sharedChatService(t, f, hub), f.Membership), userID, &reliantv1.StreamChatUpdatesRequest{ChatId: f.ChatID, SinceSeq: sinceSeq})
 		return sync, events, hub
 	}
 
