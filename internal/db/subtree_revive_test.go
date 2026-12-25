@@ -14,11 +14,11 @@ import (
 // predicate is a time window around the reset point, so the timestamps ARE the
 // fixture.
 func insertTestWorkflowAt(
-	t *testing.T, repo *Repo, id, chatID string, parentID *string,
+	t *testing.T, repo *TestDB, id, chatID string, parentID *string,
 	status WorkflowStatus, createdAt time.Time, completedAt *time.Time,
 ) {
 	t.Helper()
-	if err := repo.CreateWorkflow(context.Background(), &Workflow{
+	if err := workflowWrites(repo).CreateWorkflow(context.Background(), &Workflow{
 		ID:           id,
 		ParentID:     parentID,
 		ChatID:       chatID,
@@ -34,10 +34,10 @@ func insertTestWorkflowAt(
 
 // insertTerminalThread creates a threads row owned by workflowID and stamps it
 // terminal, mirroring what the reaps leave behind.
-func insertTerminalThread(t *testing.T, repo *Repo, id, chatID, workflowID string, status ThreadStatus, completedAt time.Time) {
+func insertTerminalThread(t *testing.T, repo *TestDB, id, chatID, workflowID string, status ThreadStatus, completedAt time.Time) {
 	t.Helper()
 	insertTestThreadForWorkflow(t, repo, id, chatID, workflowID, ThreadStatusRunning)
-	if _, err := repo.UpdateThreadStatus(context.Background(), id, status, &completedAt); err != nil {
+	if _, err := statusWrites(repo).UpdateThreadStatus(context.Background(), id, status, &completedAt); err != nil {
 		t.Fatalf("insertTerminalThread(%s): %v", id, err)
 	}
 }
@@ -107,7 +107,7 @@ func TestReviveSubtreeLiveAt(t *testing.T) {
 	insertTestWorkflowAt(t, repo, otherChild, chatID, &otherRoot, Failed(), before, &killedAt)
 	insertTerminalThread(t, repo, "th-sr-other-child", chatID, otherChild, ThreadStatusFailed, killedAt)
 
-	workflowsRevived, threadsRevived, err := repo.ReviveSubtreeLiveAt(ctx, rootID, resetPoint)
+	workflowsRevived, threadsRevived, err := statusWrites(repo).ReviveSubtreeLiveAt(ctx, rootID, resetPoint)
 	if err != nil {
 		t.Fatalf("ReviveSubtreeLiveAt: %v", err)
 	}
@@ -207,7 +207,7 @@ func TestReviveSubtreeLiveAt_RootThreadOnly(t *testing.T) {
 	insertTestWorkflowAt(t, repo, rootID, chatID, nil, Failed(), resetPoint.Add(-time.Hour), &killedAt)
 	insertTerminalThread(t, repo, rootID, chatID, rootID, ThreadStatusFailed, killedAt)
 
-	workflowsRevived, threadsRevived, err := repo.ReviveSubtreeLiveAt(ctx, rootID, resetPoint)
+	workflowsRevived, threadsRevived, err := statusWrites(repo).ReviveSubtreeLiveAt(ctx, rootID, resetPoint)
 	if err != nil {
 		t.Fatalf("ReviveSubtreeLiveAt: %v", err)
 	}
@@ -254,7 +254,7 @@ func TestReviveSubtreeLiveAt_LeavesLiveRowsAlone(t *testing.T) {
 	insertTestWorkflowAt(t, repo, activeChild, chatID, &rootID, Active(), resetPoint.Add(-time.Minute), nil)
 	insertTestThreadForWorkflow(t, repo, "th-srl-active", chatID, activeChild, ThreadStatusRunning)
 
-	workflowsRevived, threadsRevived, err := repo.ReviveSubtreeLiveAt(ctx, rootID, resetPoint)
+	workflowsRevived, threadsRevived, err := statusWrites(repo).ReviveSubtreeLiveAt(ctx, rootID, resetPoint)
 	if err != nil {
 		t.Fatalf("ReviveSubtreeLiveAt: %v", err)
 	}
@@ -272,7 +272,7 @@ func TestReviveSubtreeLiveAt_UnknownRoot(t *testing.T) {
 	repo, cleanup := SetupTestDB(t)
 	defer cleanup()
 
-	workflowsRevived, threadsRevived, err := repo.ReviveSubtreeLiveAt(
+	workflowsRevived, threadsRevived, err := statusWrites(repo).ReviveSubtreeLiveAt(
 		context.Background(), "wf-does-not-exist", time.Now().UTC())
 	if err != nil {
 		t.Fatalf("ReviveSubtreeLiveAt on unknown root: %v", err)

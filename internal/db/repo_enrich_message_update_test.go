@@ -7,9 +7,12 @@ import (
 	"time"
 
 	"github.com/google/uuid"
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
-	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/stretchr/testify/require"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
@@ -26,7 +29,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 	messageID := uuid.New().String()
 	attachmentID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "Attachment chat",
 		ProjectID:  "test-project",
@@ -36,14 +39,14 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -51,7 +54,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -62,7 +65,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		UpdatedAt:       now,
 	}))
 
-	require.NoError(t, repo.CreateAttachment(ctx, &Attachment{
+	require.NoError(t, store.InsertAttachment(ctx, repo.ORM(), &Attachment{
 		ID:             attachmentID,
 		UserID:         "test-user",
 		Filename:       "payload.json",
@@ -74,7 +77,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		UpdatedAt:      now,
 	}))
 
-	require.NoError(t, repo.CreateContentBlock(ctx, &MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: messageID,
 		Position:  0,
@@ -85,7 +88,7 @@ func TestEnrichMessageUpdate_IncludesFileReferenceAttachments(t *testing.T) {
 		UpdatedAt: now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID:         uuid.New().String(),
 		ChatID:     chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,
@@ -123,7 +126,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 	messageID := uuid.New().String()
 	inputJSON := `{"file_path":"foo.txt","old_string":"a","new_string":"b"}`
 
-	require.NoError(t, repo.CreateChat(ctx, &Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 		ID:         chatID,
 		Title:      "Tool input chat",
 		ProjectID:  "test-project",
@@ -133,14 +136,14 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &Thread{
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID:        threadID,
 		ChatID:    chatID,
 		CreatedAt: now,
 	})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &ContextWindow{
 		ID:        cwID,
 		ThreadID:  threadID,
 		Sequence:  0,
@@ -148,7 +151,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -161,7 +164,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 
 	toolName := "edit"
 	toolCallID := "tc-enrich"
-	require.NoError(t, repo.CreateContentBlock(ctx, &MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  messageID,
 		Position:   0,
@@ -174,7 +177,7 @@ func TestEnrichMessageUpdate_UsesCanonicalToolCallInputField(t *testing.T) {
 		UpdatedAt:  now,
 	}))
 
-	enriched, err := repo.enrichMessageUpdate(ctx, ChatUpdate{
+	enriched, err := enrichMessageUpdate(ctx, repo, ChatUpdate{
 		ID:         uuid.New().String(),
 		ChatID:     chatID,
 		UpdateType: reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE,

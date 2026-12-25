@@ -22,9 +22,9 @@ import (
 const reusedToolCallID = "call_0"
 
 // childThread creates a spawn's child thread: mailbox rows reference threads.
-func childThread(t *testing.T, repo *Repo, id, chatID string) {
+func childThread(t *testing.T, repo *TestDB, id, chatID string) {
 	t.Helper()
-	_, err := repo.CreateThread(context.Background(), &Thread{ID: id, ChatID: chatID, ParentThreadID: &chatID, CreatedAt: time.Now()})
+	_, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{ID: id, ChatID: chatID, ParentThreadID: &chatID, CreatedAt: time.Now()})
 	require.NoError(t, err)
 }
 
@@ -53,20 +53,20 @@ func TestToolCallIDIsolation_UpsertDoesNotOverwriteAnotherChatsCall(t *testing.T
 
 	now := time.Now().UTC()
 	threadA, threadB := "chat-iso-a", "chat-iso-b"
-	require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: reusedToolCallID, ChatID: "chat-iso-a", ThreadID: &threadA, ToolName: "bash",
 		Input: []byte(`{"command":"cat /a/secret"}`), Status: core.ToolCallStatusCompleted,
 		RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	err := repo.UpsertToolCall(ctx, &ToolCall{
+	err := store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: reusedToolCallID, ChatID: "chat-iso-b", ThreadID: &threadB, ToolName: "bash",
 		Input: []byte(`{"command":"ls /b"}`), Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
 	})
 	require.ErrorIs(t, err, core.ErrToolCallIDInAnotherChat, "a write for chat B must not land on the row chat A's call holds")
 
-	got, err := repo.GetToolCall(ctx, reusedToolCallID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), reusedToolCallID)
 	require.NoError(t, err)
 	require.Equal(t, "chat-iso-a", got.ChatID)
 	require.Equal(t, threadA, *got.ThreadID, "chat A's call must keep its own thread")
@@ -89,19 +89,19 @@ func TestToolCallIDIsolation_StatusWriteDoesNotMergeIntoAnotherChatsCall(t *test
 
 	now := time.Now().UTC()
 	threadA := "chat-iso-a"
-	require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: reusedToolCallID, ChatID: "chat-iso-a", ThreadID: &threadA, ToolName: "bash",
 		Input: []byte(`{"command":"sleep 60"}`), Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	err := UpsertToolCallStatus(ctx, repo, &ToolCall{
+	err := UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &ToolCall{
 		ID: reusedToolCallID, ChatID: "chat-iso-b", ToolName: "bash",
 		Status: core.ToolCallStatusCompleted, RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	})
 	require.ErrorIs(t, err, core.ErrToolCallIDInAnotherChat, "chat B's status must not be written onto chat A's call")
 
-	got, err := repo.GetToolCall(ctx, reusedToolCallID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), reusedToolCallID)
 	require.NoError(t, err)
 	require.Equal(t, "chat-iso-a", got.ChatID)
 	require.Equal(t, core.ToolCallStatusExecuting, got.Status, "chat A's call is still running; chat B finishing must not end it")
@@ -122,15 +122,15 @@ func TestToolCallIDIsolation_ResultWriteDoesNotReplaceAnotherChatsResult(t *test
 
 	now := time.Now().UTC()
 	threadA := "chat-iso-a"
-	require.NoError(t, repo.UpsertToolCall(ctx, &ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: reusedToolCallID, ChatID: "chat-iso-a", ThreadID: &threadA, ToolName: "bash",
 		Status: core.ToolCallStatusCompleted, RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCallResult(ctx, "chat-iso-a", &ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), "chat-iso-a", &ToolCallResult{
 		ToolCallID: reusedToolCallID, Content: "chat A's output", CreatedAt: now, UpdatedAt: now,
 	}))
 
-	err := repo.UpsertToolCallResult(ctx, "chat-iso-b", &ToolCallResult{
+	err := store.UpsertToolCallResult(ctx, repo.ORM(), "chat-iso-b", &ToolCallResult{
 		ToolCallID: reusedToolCallID, Content: "chat B's output", CreatedAt: now, UpdatedAt: now,
 	})
 	require.ErrorIs(t, err, core.ErrToolCallIDInAnotherChat)

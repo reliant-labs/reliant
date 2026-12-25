@@ -4,20 +4,21 @@
  * RELEASES — the project's one list of releases, with what is
  * where across environments at a glance.
  *
- *   header      the delivery figures for the scoped environment (Delivery
- *               folds in here as a strip of DORA facts, each with the server's
- *               own definition on hover).
- *   pipeline    one cell per long-lived environment: the release live there,
- *               how far it is from prod, who put it there and when, and any
- *               scoped deploy on top; the previews share one cell.
- *   table       one row per release: commit subject, short version and tags,
- *               sha, checks, ONE COLUMN PER LONG-LIVED
- *               ENVIRONMENT (● live · ◐ partly live · ○ ran before · · never),
- *               previews, author, and a row menu whose actions name their
- *               environment.
+ *   header      the page title and the led console's one sentence.
+ *   delivery    the DORA figures for the scoped environment as one StatStrip
+ *               (each with the server's own definition on hover).
+ *   pipeline    what is live where (liveMatrix.tsx, one row): a cell per
+ *               long-lived environment, the release live there and its age,
+ *               the newer releases waiting for it and Promote; the previews
+ *               share one cell.
+ *   table       one line per release, the same columns as across several
+ *               apps (releaseListColumns): version, commit subject, Tests,
+ *               Checks, where it is live, author, age, and a row menu whose
+ *               actions name their environment.
  *
- * The top-bar scope (default prod) highlights its column and, by default,
- * narrows the list to the releases that ran there; one click shows the rest.
+ * The top-bar scope (default prod) tints its column and, by default,
+ * narrows the list to the releases that ran there; a segmented control
+ * (or the footer's one click) shows the rest.
  */
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -25,32 +26,33 @@ import { ArrowRight, Tag as TagIcon } from "lucide-react";
 
 import Card from "@/components/forge-ui/card";
 import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_table";
-import { FilterBar, FilterChip, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
+import { FilterBar, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
 import Link from "@/components/forge-ui/link";
+import type { StatusTone } from "@/components/forge-ui/status";
 import { DOCS, GettingStarted } from "@/components/Forge/GettingStarted";
-import Mono from "@/components/forge-ui/mono";
 import { ConsolePageHeader } from "../Console/severalSectionContext";
 import { useDoraMetrics, useObservabilityOrg } from "@/hooks/observability-queries";
 import { cn } from "@/lib/utils";
+import type { DeliveryScope } from "@/services/controlPlane/observability/deliveryTypes";
 
 import { formatPerDay, formatSpan } from "../Observability/deliveryScope";
 import { ENV_ALL } from "../Console/envScope";
 import { useConsoleNavExtras } from "../Console/consoleNavExtras";
+import StatStrip, { type StatCell } from "../Console/parts/StatStrip";
 import { SummaryLine } from "../Observability/Leads/leadParts";
 import { DeployWithAgentButton } from "../Observability/AskReliant/AskReliant";
+import { LiveCell, LiveMatrix, newerThan, type LiveMatrixColumn } from "./liveMatrix";
 import {
-  Ago,
-  ChecksMark,
-  EnvMark,
   Note,
-  PreviewsMark,
   PromoteTargetDialog,
-  ReleaseTags,
+  RanInToggle,
   INK_BUTTON,
-  INK_LINK,
   RowMenu,
+  livePlacesOf,
+  releaseListColumns,
   scopedLabel,
   type MenuItem,
+  type ReleaseListRow,
 } from "./releaseParts";
 import {
   STATUS_FILTER_LABELS,
@@ -58,6 +60,7 @@ import {
   filterRows,
   referenceEnv,
   shortVersion,
+  type ChecksSummary,
   type PipelineCell,
   type ReleaseEnv,
   type ReleaseModel,
@@ -131,7 +134,7 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
   );
   const bases = useMemo(() => new Map(model?.pipeline.map((cell) => [cell.env.name, cell.base]) ?? []), [model]);
   // The Tests column (Tests/surfaces): shown once the newest release's tests answer; never on a control plane without them.
-  const testsColumn = useReleaseTestsColumn<ReleaseTableRow>(project, model?.rows[0]?.release.version);
+  const testsColumn = useReleaseTestsColumn<ReleaseListRow>(project, model?.rows[0]?.release.version);
 
   const loading = envsLoading || data.releases.isLoading;
   // No "Cut release" action, though the mockup draws one: a release is cut by
@@ -146,14 +149,10 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
       <ConsolePageHeader
         density={led ? "compact" : undefined}
         title="Releases"
-        subtitle={subtitle?.("releases") ?? undefined}
-        meta={led ? undefined : <DeliveryFacts project={project} env={env} scopedEnv={scopedEnv} />}
-        className="mb-0"
-      />
-      {(summary || (led && releasesExplainer)) && (
-        <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-1">
-          {summary && <SummaryLine tone={summary.tone}>{summary.text}</SummaryLine>}
-          {releasesExplainer && (
+        // The one sentence under the title row: the led summary once it is known, the page's subtitle until then.
+        subtitle={summary ? undefined : (subtitle?.("releases") ?? undefined)}
+        controls={
+          led && releasesExplainer ? (
             <Link
               href={releasesExplainer.href}
               className="group inline-flex min-h-8 shrink-0 items-center gap-1 text-sm font-medium text-primary-ink hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -162,9 +161,11 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
               {releasesExplainer.label}
               <ArrowRight className="h-3.5 w-3.5 transition-transform group-hover:translate-x-0.5" aria-hidden="true" />
             </Link>
-          )}
-        </div>
-      )}
+          ) : undefined
+        }
+        below={summary ? <SummaryLine tone={summary.tone}>{summary.text}</SummaryLine> : undefined}
+        className="mb-0"
+      />
       {intro?.("releases")}
     </>
   );
@@ -231,19 +232,21 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
       : 0;
 
   return (
-    <div className={led ? "space-y-4" : "space-y-6"} data-testid="releases" data-state={loading ? "loading" : "ready"}>
+    <div className="space-y-4" data-testid="releases" data-state={loading ? "loading" : "ready"}>
       {header}
 
-      {loading || !model ? <PipelineSkeleton /> : <Pipeline model={model} env={env} releaseHref={releaseHref} />}
+      <DeliveryFacts project={project} env={env} scopedEnv={scopedEnv} />
+
+      {loading || !model ? <PipelineSkeleton /> : <Pipeline model={model} env={env} releaseHref={releaseHref} promote={promote} />}
 
       {data.ledgerFailed.length > 0 && (
         <Note tone="warning" testId="releases-ledger-failed">
-          The promotion history of {data.ledgerFailed.join(", ")} could not be read, so its column shows only what is live there now, not what
+          The promotion history of {data.ledgerFailed.join(", ")} could not be read, so the list shows only what is live there now, not what
           ran before.
         </Note>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-3">
         <FilterBar
           label="Filter releases"
           active={[search.q, search.author, search.status].filter(Boolean).length}
@@ -253,21 +256,12 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
           <FilterSearch
             value={search.q ?? ""}
             onChange={(q) => onSearch({ q: q || undefined })}
-            placeholder="Filter by version, sha or subject"
-            label="Filter releases"
-            className="min-w-72"
+            placeholder="Filter releases"
+            label="Filter releases by version, sha or subject"
+            className="sm:min-w-64"
             testId="releases-filter"
           />
-          {env !== ENV_ALL && !led && (
-            <FilterChip
-              on={!search.every}
-              onClick={() => onSearch({ every: search.every ? undefined : true })}
-              testId="releases-chip-env"
-              title={search.every ? `Show only the releases that ran in ${env}` : `Showing the releases that ran in ${env}. Click to show every release.`}
-            >
-              Ran in {env}
-            </FilterChip>
-          )}
+          {env !== ENV_ALL && <RanInToggle env={env} every={everyRelease} onChange={(every) => onSearch({ every: every || undefined })} testId="releases-chip-env" />}
           {!led && <FilterMenu
             label="Author"
             value={search.author}
@@ -290,7 +284,6 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
           loading={loading}
           env={env}
           releaseHref={releaseHref}
-          calm={!!led}
           testsColumn={testsColumn}
           menuFor={(row) => (model ? rowMenu(row, model, env, bases, promote, setPromoting, releaseHref) : [])}
           empty={
@@ -318,22 +311,14 @@ export function ReleasesList({ project, env, envs, envsLoading, search, onSearch
             )
           }
           footer={
-            <>
-              {!led && <><span aria-hidden="true">● live · ◐ live for some components (scoped) · ○ ran before · · never.</span>{" "}</>}
-              {!everyRelease && (
-                <>
-                  Showing the releases that ran in {env}.
-                  {hiddenByScope > 0 && (
-                    <>
-                      {" "}
-                      <button type="button" className={INK_BUTTON} onClick={() => onSearch({ every: true })} data-testid="releases-show-hidden">
-                        Show {hiddenByScope} more that never did
-                      </button>
-                    </>
-                  )}
-                </>
-              )}
-            </>
+            !everyRelease && hiddenByScope > 0 ? (
+              <>
+                Showing the releases that ran in {env}.{" "}
+                <button type="button" className={INK_BUTTON} onClick={() => onSearch({ every: true })} data-testid="releases-show-hidden">
+                  Show {hiddenByScope} more that never did
+                </button>
+              </>
+            ) : null
           }
         />
       </div>
@@ -406,155 +391,185 @@ function DeliveryFacts({ project, env, scopedEnv }: { project: string; env: stri
     () => (org.orgId ? { orgId: org.orgId, projectId: project, envIds: env === ENV_ALL || !scopedEnv ? [] : [scopedEnv.id] } : null),
     [org.orgId, project, env, scopedEnv]
   );
+  return <DeliveryStrip scope={scope} where={env === ENV_ALL ? "all environments" : env} loading={org.isLoading} />;
+}
+
+const percent = (rate: number) => `${rate < 0.1 && rate > 0 ? (rate * 100).toFixed(1) : Math.round(rate * 100)}%`;
+
+/**
+ * The DORA figures of a delivery scope as one StatStrip: one project's
+ * (above), or several apps' at once (DeliveryScope.projectIds: the blended
+ * Releases page). Each label carries the server's own definition on hover.
+ */
+export function DeliveryStrip({ scope, where, loading = false }: { scope: DeliveryScope | null; where: string; loading?: boolean }) {
   const dora = useDoraMetrics(scope, DORA_DAYS, 24);
-  const where = env === ENV_ALL ? "all environments" : env;
-  if (dora.isLoading || org.isLoading) {
+  const pending = loading || dora.isLoading;
+  if (!pending && !dora.data) {
     return (
-      <span className="inline-flex h-4 w-80 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-label="Loading delivery figures" data-testid="releases-dora-loading" />
+      <p className="text-meta text-ink-muted" data-testid="releases-dora-unavailable" title={(dora.error as Error | null)?.message}>
+        Delivery figures for {where} are unavailable right now.
+      </p>
     );
   }
-  if (!dora.data) {
-    return (
-      <span data-testid="releases-dora-unavailable" title={(dora.error as Error | null)?.message}>
-        Delivery figures for {where} are unavailable right now
-      </span>
-    );
+  const data = pending ? null : dora.data!;
+  const df = data?.deploymentFrequency;
+  const lt = data?.leadTime;
+  const cfr = data?.changeFailureRate;
+  const ttr = data?.timeToRestore;
+  const alerts = data?.alertTimeToRestore ?? null;
+  // What the deployment count leaves out, said where the count is.
+  const notCounted = df ? [df.rollbacks && `${df.rollbacks} rollback${df.rollbacks === 1 ? "" : "s"}`, df.reapplies && `${df.reapplies} re-apply`].filter(Boolean) : [];
+  const restored = !!ttr && (ttr.failures > 0 || (!!alerts && alerts.failures > 0));
+  const cells: StatCell[] = [
+    {
+      id: "deployments",
+      label: <span title={df ? `${df.definition} ${formatPerDay(df.perDay)}.` : undefined}>Deployments</span>,
+      hint: `to ${where}, ${DORA_DAYS} days`,
+      figure: df ? df.deployments : null,
+      detail: df ? `${formatPerDay(df.perDay)}${notCounted.length ? `; not counted: ${notCounted.join(", ")}` : ""}` : undefined,
+    },
+    {
+      id: "lead-time",
+      label: <span title={lt?.definition}>Lead time</span>,
+      hint: "median",
+      figure: lt ? (lt.medianMs == null ? "—" : formatSpan(lt.medianMs)) : null,
+      detail: lt?.unknownChanges ? `${lt.unknownChanges} deployments recorded no commit time` : undefined,
+    },
+    {
+      id: "change-failure",
+      label: <span title={cfr?.definition}>Change failure</span>,
+      figure: cfr ? (cfr.rate == null || !cfr.changes ? "—" : percent(cfr.rate)) : null,
+      detail: cfr?.changes ? `${cfr.failedChanges} of ${cfr.changes} deployments` : undefined,
+    },
+  ];
+  if (restored) {
+    cells.push({
+      id: "restore",
+      label: <span title={[ttr!.definition, alerts && `From alerts: ${alerts.failures ? formatSpan(alerts.medianMs) : "nothing resolved"}${alerts.ongoing ? `, ${alerts.ongoing} ongoing` : ""}.`].filter(Boolean).join(" ")}>Time to restore</span>,
+      hint: "median",
+      figure: formatSpan(ttr!.failures > 0 ? ttr!.medianMs : (alerts?.medianMs ?? null)),
+      detail: alerts?.ongoing ? `${alerts.ongoing} ongoing` : undefined,
+    });
   }
-  const { deploymentFrequency: df, leadTime: lt, changeFailureRate: cfr, timeToRestore: ttr, alertTimeToRestore: alerts } = dora.data;
-  // Each figure carries the server's own definition, plus what it leaves out.
-  const notCounted = [df.rollbacks && `${df.rollbacks} rollback${df.rollbacks === 1 ? "" : "s"}`, df.reapplies && `${df.reapplies} re-apply`].filter(Boolean);
-  return (
-    <span className="contents" data-testid="releases-dora">
-      <span title={`${df.definition} ${formatPerDay(df.perDay)}.${notCounted.length ? ` Not counted: ${notCounted.join(", ")}.` : ""}`}>
-        {df.deployments} {df.deployments === 1 ? "deployment" : "deployments"} to {where} in the last {DORA_DAYS} days
-      </span>
-      <span
-        title={`${lt.definition}${lt.unknownChanges ? ` ${lt.unknownChanges} deployments (${lt.unknownReleases} releases) recorded no commit time and are not in the figure.` : ""}`}
-      >
-        Lead time, median {lt.medianMs == null ? "unknown" : formatSpan(lt.medianMs)}
-      </span>
-      <span title={cfr.definition}>Change failure {cfr.changes ? `${cfr.failedChanges} of ${cfr.changes}` : "—"}</span>
-      {(ttr.failures > 0 || (alerts && alerts.failures > 0)) && (
-        <span
-          title={[ttr.definition, alerts && `From alerts: ${alerts.failures ? formatSpan(alerts.medianMs) : "nothing resolved"}${alerts.ongoing ? `, ${alerts.ongoing} ongoing` : ""}.`]
-            .filter(Boolean)
-            .join(" ")}
-        >
-          Restore, median {formatSpan(ttr.failures > 0 ? ttr.medianMs : (alerts?.medianMs ?? null))}
-        </span>
-      )}
-    </span>
-  );
+  return <StatStrip cells={cells} label={`Delivery to ${where}, last ${DORA_DAYS} days`} testId="releases-dora" />;
 }
 
 // ── Pipeline strip ──────────────────────────────────────────────────────────
 
-function relationText(cell: PipelineCell): { text: string; warn: boolean } {
+function relationText(cell: PipelineCell): string {
   const r = cell.relation;
   switch (r.kind) {
     case "current":
-      return { text: "current", warn: false };
+      return "the newest release";
     case "newer":
-      return { text: `${r.count} newer ${r.count === 1 ? "release" : "releases"} not here`, warn: false };
+      return `${r.count} newer ${r.count === 1 ? "release" : "releases"} not here`;
     case "behind":
-      return { text: `${r.count} behind ${r.of}`, warn: true };
+      return `${r.count} behind ${r.of}`;
     case "ahead":
-      return { text: `${r.count} ahead of ${r.of}`, warn: false };
+      return `${r.count} ahead of ${r.of}`;
     case "unknown":
-      return { text: cell.base ? "older than the releases listed" : "nothing deployed yet", warn: false };
+      return cell.base ? "older than the releases listed" : "nothing deployed yet";
   }
 }
 
-function Pipeline({
+/** What an environment's dot says: the checks of the release live there. */
+function checksTone(checks: ChecksSummary | null | undefined): { tone: StatusTone; label: string } {
+  if (!checks || !checks.total) return { tone: "neutral", label: "No checks recorded" };
+  if (checks.failed > 0) return { tone: "danger", label: `Checks: ${checks.failed} of ${checks.total} failed` };
+  return checks.passed === checks.total ? { tone: "success", label: `Checks: ${checks.total} passed` } : { tone: "neutral", label: `Checks: ${checks.passed} of ${checks.total} passed` };
+}
+
+const PREVIEWS = "previews";
+
+/**
+ * What is live where, for one app: a column per long-lived environment (the
+ * console's What's live where matrix, liveMatrix.tsx, one row), each cell the
+ * release live there and its age, the newer releases waiting for it and
+ * Promote; the previews share one column. Without `promote` (a page with no
+ * promote flow), Promote opens the release's page, which promotes.
+ */
+export function Pipeline({
   model,
   env,
   releaseHref,
+  promote = null,
 }: {
   model: ReleaseModel;
   env: string;
   releaseHref: ReleasesListProps["releaseHref"];
+  promote?: PromoteControl | null;
 }) {
   if (model.pipeline.length === 0 && model.previews.length === 0) return null;
-  const previewSelected = model.previews.some((candidate) => candidate.name === env);
+  const versions = model.rows.map((row) => row.release.version);
+  const newest = versions[0];
+  const byEnv = new Map(model.pipeline.map((cell) => [`env:${cell.env.name}`, cell]));
+  const columns: LiveMatrixColumn[] = [
+    ...model.pipeline.map((cell) => ({ key: `env:${cell.env.name}`, label: cell.env.name, selected: cell.env.name === env })),
+    ...(model.previews.length > 0 ? [{ key: PREVIEWS, label: "previews", selected: model.previews.some((candidate) => candidate.name === env) }] : []),
+  ];
   return (
-    <div
-      className="grid overflow-hidden rounded-lg border border-border bg-surface"
-      style={{ gridTemplateColumns: `repeat(${model.pipeline.length + (model.previews.length ? 1 : 0)}, minmax(0, 1fr))` }}
-      data-testid="releases-pipeline"
-    >
-      {model.pipeline.map((cell, index) => {
-        const relation = relationText(cell);
-        const selected = cell.env.name === env;
+    <LiveMatrix
+      fill
+      label="What is live where"
+      testId="releases-pipeline"
+      columns={columns}
+      rows={[{ key: "pipeline" }]}
+      cellTestId={(_, column) => `pipeline-${column.key === PREVIEWS ? "preview-aggregate" : byEnv.get(column.key)!.env.name}`}
+      cell={(_, column) => {
+        if (column.key === PREVIEWS) {
+          return (
+            <span className="truncate text-ink" title={model.previews.map((preview) => preview.name).join(", ")}>
+              {model.previews.length} running
+            </span>
+          );
+        }
+        const cell = byEnv.get(column.key)!;
+        const row = cell.base ? model.rows.find((candidate) => candidate.release.version === cell.base) : undefined;
+        const dot = checksTone(row?.checks);
+        const newer = newerThan(versions, cell.base);
+        const blocked = promote?.blockedReason ?? null;
+        const title = [
+          relationText(cell),
+          cell.base && (cell.by ? `promoted by ${cell.by}` : "promoted"),
+          cell.followUps[0] && `${scopedLabel(cell.followUps[0].targets)} on a scoped release (${cell.followUps.map((f) => `${shortVersion(f.version)}: ${f.targets.join(", ")}`).join("; ")})`,
+        ]
+          .filter(Boolean)
+          .join(" · ");
         return (
-          <PipelineCellFrame key={cell.env.name} first={index === 0} selected={selected} testId={`pipeline-${cell.env.name}`}>
-            <div className={cn("text-xs", selected ? "font-medium text-ink" : "text-ink-muted")}>{cell.env.name}</div>
-            <div className="mt-1 truncate text-sm font-medium text-ink">
-              {cell.base ? (
-                <Link href={releaseHref(cell.base)} className={INK_LINK} title={cell.base}>
-                  {cell.base}
-                </Link>
-              ) : (
-                <span className="font-normal text-ink-muted">No release</span>
-              )}
-            </div>
-            <div className={cn("text-xs", relation.warn ? "text-warning-ink" : "text-ink-muted")}>{relation.text}</div>
-            <div className="truncate text-xs text-ink-muted">
-              {cell.base && (
-                <>
-                  {cell.by ? `promoted by ${cell.by}` : "promoted"}
-                  {cell.at && " · "}
-                  <Ago at={cell.at} />
-                </>
-              )}
-              {cell.followUps[0] && (
-                <span title={cell.followUps.map((f) => `${shortVersion(f.version)}: ${f.targets.join(", ")}`).join("\n")}>
-                  {" "}
-                  · {scopedLabel(cell.followUps[0].targets)} on a scoped release
-                </span>
-              )}
-            </div>
-          </PipelineCellFrame>
+          <LiveCell
+            version={cell.base}
+            href={cell.base ? releaseHref(cell.base) : undefined}
+            at={cell.at}
+            tone={cell.relation.kind === "behind" ? "warning" : dot.tone}
+            statusLabel={cell.relation.kind === "behind" ? relationText(cell) : dot.label}
+            newer={newer}
+            title={title}
+            empty="No release"
+            promote={
+              newest && newer
+                ? {
+                    title: `Promote ${shortVersion(newest)} to ${cell.env.name}`,
+                    onClick: promote ? () => promote.onPromote({ version: newest, env: cell.env.name, intent: "promote" }) : undefined,
+                    href: promote ? undefined : releaseHref(newest),
+                    blockedReason: blocked,
+                    testId: `pipeline-promote-${cell.env.name}`,
+                  }
+                : null
+            }
+          />
         );
-      })}
-      {model.previews.length > 0 && (
-        <PipelineCellFrame first={model.pipeline.length === 0} selected={previewSelected} testId="pipeline-previews">
-          <div className="text-xs text-ink-muted">previews</div>
-          <div className="mt-1 text-sm font-medium text-ink">
-            {model.previews.length} running
-          </div>
-          <div className="flex flex-wrap gap-x-1.5 text-xs text-ink-muted">
-            {model.previews.map((preview, index) => (
-              <span key={preview.name}>
-                {index > 0 && <span aria-hidden="true">· </span>}
-                <span className={cn(preview.name === env && "font-medium text-ink")}>{preview.name}</span>
-              </span>
-            ))}
-          </div>
-          <div className="text-xs text-ink-muted">one column in the table</div>
-        </PipelineCellFrame>
-      )}
-    </div>
+      }}
+    />
   );
 }
 
-function PipelineCellFrame({ first, selected, testId, children }: { first: boolean; selected: boolean; testId: string; children: ReactNode }) {
+export function PipelineSkeleton() {
   return (
-    <div data-testid={testId} data-selected={selected ? "true" : undefined} className={cn("relative min-w-0 px-4 py-3", !first && "border-l border-border")}>
-      {children}
-      {/* The scoped environment: an ink rule along the cell's foot, as the table highlights its column. */}
-      {selected && <span aria-hidden="true" className="absolute inset-x-0 bottom-0 h-0.5 bg-ink" />}
-    </div>
-  );
-}
-
-function PipelineSkeleton() {
-  return (
-    <div className="grid grid-cols-4 overflow-hidden rounded-lg border border-border bg-surface" aria-hidden="true" data-testid="releases-pipeline-loading">
-      {[0, 1, 2, 3].map((i) => (
-        <div key={i} className={cn("space-y-2 px-4 py-3", i > 0 && "border-l border-border")}>
+    <div className="grid grid-cols-3 overflow-hidden rounded-xl border border-border bg-surface" aria-hidden="true" data-testid="releases-pipeline-loading">
+      {[0, 1, 2].map((i) => (
+        <div key={i} className={cn("space-y-2 px-4 py-2.5", i > 0 && "border-l border-border-subtle")}>
           <div className="h-3 w-10 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" />
           <div className="h-4 w-40 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" />
-          <div className="h-3 w-24 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" />
         </div>
       ))}
     </div>
@@ -562,10 +577,6 @@ function PipelineSkeleton() {
 }
 
 // ── Table ───────────────────────────────────────────────────────────────────
-
-const ENV_TD = "w-16 text-center";
-
-type ReleaseTableRow = { version: string; row: ReleaseRow };
 
 function ReleaseTable({
   model,
@@ -576,7 +587,6 @@ function ReleaseTable({
   menuFor,
   empty,
   footer,
-  calm = false,
   testsColumn = null,
 }: {
   model: ReleaseModel | null;
@@ -587,123 +597,39 @@ function ReleaseTable({
   menuFor: (row: ReleaseRow) => MenuItem[];
   empty: ReactNode;
   footer: ReactNode;
-  /** One "Live in" column instead of the commit and a column per environment. */
-  calm?: boolean;
-  /** The Tests column, after Checks; null while it does not show. */
-  testsColumn?: DataTableColumn<ReleaseTableRow> | null;
+  /** The Tests column, after the subject; null while it does not show. */
+  testsColumn?: DataTableColumn<ReleaseListRow> | null;
 }) {
   const longEnvs = model?.longEnvs ?? [];
-  const hasPreviews = (model?.previews.length ?? 0) > 0;
-  const previewSelected = !!model?.previews.some((candidate) => candidate.name === env);
-  // The scoped environment's column is a SELECTION, the one structural use
-  // the web-styling contract allows `bg-surface-sunken` (interaction state): it lifts
-  // the column in dark and tints it in light, as the mockup's muted-55% does.
-  // `bg-surface-muted` (= --background) would recess it into a black stripe.
-  const sel = (on: boolean) => (on ? "bg-surface-sunken" : "");
-  const all: DataTableColumn<ReleaseTableRow>[] = [
-    {
-      key: "release",
-      header: "Release",
-      // The calm table's rows breathe a little more (2px): fewer columns, so the title carries each row.
-      className: cn("w-full max-w-0", calm && "md:py-px"),
-      render: (_, { row, version }) => (
-        <>
-          <span className="block truncate font-medium" title={version}>
-            {row.release.subject || "No commit subject recorded"}
-          </span>
-          <span className="mt-1 flex items-center gap-2 text-xs font-normal text-ink-muted">
-            <span title={version}>{shortVersion(version)}</span>
-            {!calm && <ReleaseTags row={row} />}
-          </span>
-        </>
-      ),
-    },
-    {
-      key: "commit",
-      header: "Commit",
-      interactive: true,
-      render: (_, { row }) =>
-        row.release.gitCommit ? <Mono value={row.release.gitCommit} /> : <span className="text-ink-muted">No commit recorded</span>,
-    },
-    { key: "checks", header: "Checks", render: (_, { row }) => <ChecksMark checks={row.checks} /> },
-    ...(testsColumn ? [testsColumn] : []),
-    ...longEnvs.map(
-      (candidate): DataTableColumn<ReleaseTableRow> => ({
-        key: `env:${candidate.name}`,
-        header: candidate.name,
-        className: cn(ENV_TD, sel(candidate.name === env)),
-        headerClassName: cn(ENV_TD, sel(candidate.name === env)),
-        render: (_, { row }) => <EnvMark env={candidate.name} cell={row.cells[candidate.name]!} />,
-      }),
-    ),
-    ...(hasPreviews
-      ? [
-          {
-            key: "previews",
-            header: "previews",
-            className: cn(ENV_TD, sel(previewSelected)),
-            headerClassName: cn(ENV_TD, sel(previewSelected)),
-            render: (_: unknown, { row }: ReleaseTableRow) => <PreviewsMark names={row.previewsLive} />,
-          },
-        ]
-      : []),
-    {
-      key: "author",
-      header: "Author",
-      render: (_, { row }) => (
-        <>
-          {row.release.author ? <span>{row.release.author}</span> : <span className="text-ink-muted">unknown</span>}
-          <span className="text-ink-muted">
-            {" · "}
-            <Ago at={row.release.createdAt} />
-          </span>
-        </>
-      ),
-    },
-    {
-      key: "actions",
-      header: "Actions",
-      srHeader: true,
-      interactive: true,
-      width: "2.5rem",
-      className: "px-2",
-      render: (_, { row, version }) => <RowMenu label={`Actions for ${version}`} items={menuFor(row)} testId={`release-menu-${version}`} />,
-    },
-  ];
-  const liveIn: DataTableColumn<ReleaseTableRow> = {
-    key: "live",
-    header: "Live in",
-    render: (_, { row }) => {
-      const live = longEnvs.filter((candidate) => row.cells[candidate.name]?.state === "live" || row.cells[candidate.name]?.state === "partial").map((candidate) => candidate.name);
-      const names = [...live, ...row.previewsLive];
-      return names.length ? <span className="whitespace-nowrap text-ink">{names.join(", ")}</span> : <span className="text-ink-muted">not live</span>;
-    },
-  };
-  // The calm table: what it is, its checks, where it runs now, who shipped it.
-  const columns = calm
-    ? [...all.filter((column) => column.key === "release" || column.key === "checks" || column.key === "tests"), liveIn, ...all.filter((column) => column.key === "author" || column.key === "actions")]
-    : all;
+  const data = rows.map((row): ReleaseListRow => ({ key: row.release.version, version: row.release.version, release: row.release, row, live: livePlacesOf(row, longEnvs) }));
+  const columns = releaseListColumns<ReleaseListRow>({
+    env,
+    tests: testsColumn,
+    menu: (r) => <RowMenu label={`Actions for ${r.version}`} items={menuFor(r.row!)} testId={`release-menu-${r.version}`} />,
+  });
   return (
     <Card padding="none" className="overflow-hidden">
       <div data-testid="releases-table">
-        <DataTable<ReleaseTableRow>
+        <DataTable<ReleaseListRow>
           flush
           stacked
           ariaLabel="Releases"
           columns={columns}
-          data={rows.map((row) => ({ version: row.release.version, row }))}
+          data={data}
           loading={loading}
           pageSize={6}
           emptyMessage={<span data-testid="releases-empty-filtered">{empty}</span>}
           getRowKey={(r) => r.version}
           getRowHref={(r) => releaseHref(r.version)}
-          getRowLabel={({ row, version }) => `${row.release.subject || "No commit subject recorded"} · ${version}`}
+          getRowLabel={(r) => `${r.release.subject || "No commit subject recorded"} · ${r.version}`}
           getRowProps={(r) => ({ "data-testid": `release-row-${r.version}` })}
         />
       </div>
-      <div className="border-t border-border px-4 py-2.5 text-xs text-ink-muted" data-testid="releases-footer">
-        {footer}
-      </div>
+      {footer && (
+        <div className="border-t border-border-subtle px-4 py-2.5 text-meta text-ink-muted" data-testid="releases-footer">
+          {footer}
+        </div>
+      )}
     </Card>
   );
 }

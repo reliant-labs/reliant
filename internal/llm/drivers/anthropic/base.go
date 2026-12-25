@@ -62,6 +62,12 @@ type baseClient struct {
 	// baseClient's stream loop. Overriding meant forking the whole loop, and
 	// the fork silently missed the retry ladder in stream_retry.go.
 	wireToolPrefix string
+
+	// extendedCache sends the client's breakpoints with ttl "1h". Only
+	// ClaudeCodeClient sets it (from DriverOptions.ExtendedCache): the usage
+	// ledger does not tell a 1h write from a 5m one, so on a metered API key
+	// it would be priced at the 5m rate. A client that says nothing is bare.
+	extendedCache bool
 }
 
 // retryer returns the streaming request's retry ladder.
@@ -96,9 +102,16 @@ func newBase(opts llm.DriverOptions, clientOptions []option.RequestOption) *base
 }
 
 // cacheControl is the single place a breakpoint's cache_control is built: a
-// bare {type:"ephemeral"} (the API's 5m default, no ttl).
+// bare {type:"ephemeral"} (the API's 5m default, no ttl), or ttl "1h" once a
+// Claude subscription's thread has moved to the 1-hour cache (see
+// cache.UpgradesAfter for when, and why not always). One request never mixes
+// the two here: Anthropic refuses a 1h breakpoint after a 5m one.
 func (b *baseClient) cacheControl() anthropic.CacheControlEphemeralParam {
-	return anthropic.CacheControlEphemeralParam{Type: "ephemeral"}
+	cc := anthropic.CacheControlEphemeralParam{Type: "ephemeral"}
+	if b.extendedCache {
+		cc.TTL = anthropic.CacheControlEphemeralTTLTTL1h
+	}
+	return cc
 }
 
 func (b *baseClient) addCacheControl(block *anthropic.ContentBlockParamUnion) {
@@ -514,8 +527,9 @@ func (b *baseClient) streamResponseInternal(ctx context.Context, params anthropi
 		}()
 		// The transport sizes how long an open content block may stream only
 		// keepalives from this: a thinking block under the redact-thinking
-		// beta sends nothing else for as long as the model thinks, and the
-		// most it can think is max_tokens.
+		// beta sends nothing else for as long as the model thinks (other
+		// models send empty deltas instead), and the most it can think is
+		// max_tokens.
 		requestCtx := llm.WithStreamOutputBudget(ctx, params.MaxTokens)
 		emitCancelled := false
 		signatureRecovered := false
@@ -718,20 +732,49 @@ func (b *baseClient) isAdaptiveThinking() bool {
 	return b.options.Model.ThinkingMode == "adaptive"
 }
 
+// thinkingBindingBeta is the beta that admits thinking.block_binding.
+const thinkingBindingBeta = "thinking-binding-controls-2026-08-01"
+
+// thinkingBlockBinding is the thinking.block_binding.prefix_mismatch_behavior
+// an adaptive request carries, "" for none: the catalog's
+// thinking_block_binding (models whose replayed thinking blocks are bound to
+// the prefix they were produced under — Claude Opus/Sonnet 5.6, Fable 5.2, Haiku 5.5).
+//
+// Reliant does not keep a conversation append-only: load_tool changes the
+// tool list mid-chat, and compaction rewrites history. On those models a
+// replayed block from before such a change 400s "bound to a different
+// conversation" unless the API is told to drop it.
+func (b *baseClient) thinkingBlockBinding() string {
+	if !b.isAdaptiveThinking() {
+		return ""
+	}
+	return b.options.Model.ThinkingBlockBinding
+}
+
 // getThinkingConfig returns the thinking configuration for extended thinking.
 //
 // Two tiers:
 //   - adaptive (opus-4.8/sonnet-5/fable-5): thinking:{type:"adaptive"}. These
 //     models reject budget_tokens and temperature. Effort is carried separately in
 //     output_config (see getOutputConfig). Adaptive thinking is always on for these
-//     models, matching real Claude Code traffic.
+//     models, matching real Claude Code traffic. The catalog's thinking_display
+//     and thinking_block_binding ride along when set.
 //   - budget (haiku-4.5 and all older models, ThinkingMode "budget"/unset):
 //     thinking:{type:"enabled",budget_tokens:N}, gated by isThinkingEnabled.
 func (b *baseClient) getThinkingConfig() anthropic.ThinkingConfigParamUnion {
 	var thinkingParam anthropic.ThinkingConfigParamUnion
 
 	if b.isAdaptiveThinking() {
-		thinkingParam.OfAdaptive = &anthropic.ThinkingConfigAdaptiveParam{Type: "adaptive"}
+		adaptive := &anthropic.ThinkingConfigAdaptiveParam{
+			Type:    "adaptive",
+			Display: anthropic.ThinkingConfigAdaptiveDisplay(b.options.Model.ThinkingDisplay),
+		}
+		if binding := b.thinkingBlockBinding(); binding != "" {
+			adaptive.SetExtraFields(map[string]any{
+				"block_binding": map[string]any{"prefix_mismatch_behavior": binding},
+			})
+		}
+		thinkingParam.OfAdaptive = adaptive
 		return thinkingParam
 	}
 

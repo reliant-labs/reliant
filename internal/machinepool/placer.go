@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -19,8 +21,8 @@ type MemberReader interface {
 // Store is what the Placer reads. store.MachinePoolExtStore implements it.
 type Store interface {
 	MemberReader
-	// LockMachinePool and CountMachinePoolMemberLiveRuns run inside the
-	// launch transaction (SlotGuard).
+	DiskStore
+	// Capacity guards count only this pool's placements under its row lock.
 	LockMachinePool(ctx context.Context, id string) error
 	CountMachinePoolMemberLiveRuns(ctx context.Context, poolID, daemonID string) (int, error)
 	// CountTriggerCapacityHeldByMember is, per member of poolID, how many
@@ -169,7 +171,7 @@ func membersOf(ctx context.Context, r MemberReader, row *core.MachinePool, proje
 		}
 		members = append(members, m)
 	}
-	return members, nil
+	return WithPoolCPUs(members), nil
 }
 
 // Capacity is how many runs of one workflow (its trigger-capacity scope:
@@ -219,17 +221,29 @@ func (p *Placer) SlotGuard(pool Pool, member Member) func(ctx context.Context) (
 
 // SlotGuardFor is the launch-transaction check that member still has a slot
 // free for ask in pool: it row-locks the pool, so concurrent launches onto it
-// take slots one at a time, then counts the member's live runs against the
-// ask's cap (Pool.Cap). With a queue, it then checks the ask's turn (Admits,
-// over the queue and the members of projectID as they are inside the lock)
-// and takes the ask out of the queue: placed and dequeued in one
-// transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
-// one when the runs ahead are owed the slot — or "" to proceed. A pool with
-// no per-member bound only takes the lock.
+// take slots one at a time, then counts the member's live runs (every run on
+// the machine, however placed) against the ask's cap for that member
+// (Pool.MemberCap). The pool's lock orders only this pool's launches: a run
+// pinned to the machine, or placed by another pool, can land beside it, so
+// the bound holds against what each launch sees, not as a hard ceiling. With
+// a queue, it then checks the ask's turn (Admits, over the queue and the
+// members of projectID as they are inside the lock) and takes the ask out of
+// the queue: placed and dequeued in one transaction. It returns a decline reason — MemberBusy, or a WaitingPrefix
+// one when the runs ahead are owed the slot — or "" to proceed. A run that
+// asks for free disk is declined MemberBusy too when the runs any pool placed
+// on the member since it was chosen left it too little: one that checks or
+// keeps disk also takes the machine's own lock (lockDisk). A pool with no per-member
+// bound checks nothing else.
 func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask Ask) func(ctx context.Context) (string, error) {
 	return func(ctx context.Context) (string, error) {
 		if err := p.store.LockMachinePool(ctx, pool.ID); err != nil {
 			return "", fmt.Errorf("lock machine pool %s: %w", pool.Name, err)
+		}
+		if err := p.lockDisk(ctx, member, ask.Disk); err != nil {
+			return "", err
+		}
+		if room, err := p.roomUnderLock(ctx, pool, member, ask.Disk); err != nil || !room {
+			return MemberBusy, err
 		}
 		if pool.MaxRunsPerMember <= 0 {
 			return "", nil
@@ -238,16 +252,16 @@ func (p *Placer) SlotGuardFor(pool Pool, member Member, projectID string, ask As
 		if err != nil {
 			return "", err
 		}
-		if n >= pool.Cap(ask.Priority) {
+		if n >= pool.MemberCap(member, ask.Priority) {
 			return MemberBusy, nil
 		}
-		return p.takeTurn(ctx, pool, projectID, ask)
+		return p.takeTurn(ctx, pool, member, projectID, ask)
 	}
 }
 
 // MemberBusy is SlotGuard's decline: a concurrent launch took the chosen
-// member's last slot between the choice and the transaction. The caller
-// places again.
+// member's last slot, or the disk the run needs, between the choice and the
+// transaction. The caller places again.
 const MemberBusy = "pool member busy"
 
 // PoolFromCore converts a stored pool.
@@ -261,18 +275,28 @@ func PoolFromCore(row *core.MachinePool) Pool {
 }
 
 func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
-	digest, err := CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
+	digest, err := config.CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
 	if err != nil {
 		return Member{}, fmt.Errorf("machine %s: %w", r.DaemonID, err)
 	}
-	var pushed time.Time
-	if r.CatalogPushedAt != nil {
-		pushed = *r.CatalogPushedAt
+	// Unknown (a row last written before the column): its last push, the
+	// latest the files can have changed.
+	var changed time.Time
+	switch {
+	case r.CatalogChangedAt != nil:
+		changed = *r.CatalogChangedAt
+	case r.CatalogPushedAt != nil:
+		changed = *r.CatalogPushedAt
 	}
+	// Git state that does not parse only loses this tie-break, never the member.
+	states, _ := config.ParseSyncedRepoStates(r.RepoStatesJSON)
+	dirty := slices.ContainsFunc(states, func(s config.SyncedRepoState) bool { return s.Dirty })
 	return Member{
 		DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: Phase(r.Phase),
-		LiveRuns: r.LiveRuns, Installed: r.Installed, Verified: r.Verified,
-		CatalogDigest: digest, CatalogPushedAt: pushed,
+		// The machine's runs include the pool's: never read below them.
+		LiveRuns: max(r.MachineLiveRuns, r.LiveRuns), PoolRuns: r.LiveRuns, CPUs: r.CPUs,
+		Installed: r.Installed, Verified: r.Verified, Restarting: r.Restarting,
+		CatalogDigest: digest, CatalogChangedAt: changed, CatalogDirty: dirty,
 	}, nil
 }
 

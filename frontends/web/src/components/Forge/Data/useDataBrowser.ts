@@ -25,7 +25,7 @@ import { keepPreviousData, useQuery, type QueryFunctionContext } from "@tanstack
 import { AppDatabaseService } from "@/gen/controlplane/services/app_database/v1/app_database_pb";
 import { connectClient } from "@/lib/connect";
 import { scopedClient } from "@/lib/transportScope";
-import { createDataBrowserApi, type BrowseInput, type DataAccessConfirmation } from "@/services/controlPlane/observability/appDatabaseApi";
+import { createDataBrowserApi, type BrowseInput, type DataAccessConfirmation, type DbCell } from "@/services/controlPlane/observability/appDatabaseApi";
 import { dataBrowserRetry, dataBrowserRetryDelay } from "@/services/controlPlane/observability/errors";
 
 import { useReaderSession, requireCurrentReader, type ReaderSession } from "../AuditedAccess/readerSession";
@@ -110,6 +110,53 @@ export function useRelatedCount(input: BrowseInput | null, gate: <T>(task: () =>
     queryKey: input ? browseKey(input, reader) : [...BASE, reader.principalId, reader.epoch, "browse", null],
     queryFn: (context) => gate(() => forReader(reader, () => readsOf(context).browseTable(input!, { signal: context.signal }))),
     enabled: !!input && !!reader.principalId,
+    staleTime: 60_000,
+    ...READ_OPTIONS,
+    retry: readerRetry(reader),
+  });
+}
+
+/** The most rows BrowseTable answers per page (BrowseTableRequest.limit). */
+const BROWSE_MAX_LIMIT = 500;
+
+/** Rows a view holds, read in order up to a bound. `more`: rows past `max` exist, unread. */
+export interface BoundedRows {
+  columns: { name: string; pgType: string }[];
+  rows: DbCell[][];
+  truncatedCells: number[][];
+  more: boolean;
+}
+
+/**
+ * Up to `max` rows of a view (its filters and sort; every column), paging the
+ * server's cursor, and whether it holds more: what an admin action runs on
+ * when it runs over a saved view. Asks for `max + 1` so a view one row over
+ * the bound is told from one exactly at it. Each page is an audited read,
+ * like the grid's; nothing is read until `input` is set.
+ */
+export function useBrowseRows(input: BrowseInput | null, max: number) {
+  const reader = useReaderSession();
+  return useQuery({
+    queryKey: input ? [...browseKey(input, reader), "rows", max] : [...BASE, reader.principalId, reader.epoch, "browse-rows", null],
+    queryFn: (context) =>
+      forReader(reader, async (): Promise<BoundedRows> => {
+        const reads = readsOf(context);
+        const rows: DbCell[][] = [];
+        const truncatedCells: number[][] = [];
+        let columns: BoundedRows["columns"] = [];
+        let offset = input!.offset;
+        for (;;) {
+          const want = max + 1 - rows.length;
+          const page = await reads.browseTable({ ...input!, limit: Math.min(BROWSE_MAX_LIMIT, want), offset, count: "none" }, { signal: context.signal });
+          columns = page.columns;
+          rows.push(...page.rows);
+          truncatedCells.push(...page.rows.map((_, i) => page.truncatedCells[i] ?? []));
+          if (!page.hasMore || rows.length > max || page.rows.length === 0) break;
+          offset = page.nextOffset;
+        }
+        return { columns, rows: rows.slice(0, max), truncatedCells: truncatedCells.slice(0, max), more: rows.length > max };
+      }),
+    enabled: !!input && !!reader.principalId && max >= 0,
     staleTime: 60_000,
     ...READ_OPTIONS,
     retry: readerRetry(reader),

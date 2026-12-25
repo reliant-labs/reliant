@@ -23,6 +23,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/connections/mcpauth"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 	"github.com/reliant-labs/reliant/internal/mcp/serverclient"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -49,7 +50,7 @@ func registrationAAD(id, field string) []byte { return []byte(id + field) }
 // RegistrationDB is what Registrations needs from the database: the ORM
 // context the oauth_client_registrations queries run on, and a transaction
 // opener whose transaction those queries join through the context.
-// *orm.Client (db.Repo.ORM()) is one.
+// *orm.Client is one.
 type RegistrationDB interface {
 	orm.Context
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
@@ -279,14 +280,28 @@ func (r *Registry) WithMCPAuth(cfg MCPAuthConfig) *Registry {
 	return r
 }
 
-// mcpResource is the RFC 8707 resource indicator sent on authorize, token
-// and refresh requests: the MCP URL, unless the manifest says
-// `resource: omit` for an authorization server that refuses it.
-func (p *Provider) mcpResource() url.Values {
-	if p.mcpOAuth().GetResource() == "omit" {
-		return nil
+// mcpURL is the MCP endpoint of a connection with these params: mcp.url
+// with its {{ connection.params.<name> }} filled in.
+func (p *Provider) mcpURL(params map[string]string) (string, error) {
+	u, err := manifest.McpURL(p.mcpBackend, params)
+	if err != nil {
+		return "", newError(CodeFailedPrecondition, "%s: %s", p.DisplayName, err.Error())
 	}
-	return url.Values{"resource": {p.mcpBackend.GetUrl()}}
+	return u, nil
+}
+
+// mcpResource is the RFC 8707 resource indicator sent on authorize, token
+// and refresh requests: the connection's MCP URL, unless the manifest says
+// `resource: omit` for an authorization server that refuses it.
+func (p *Provider) mcpResource(params map[string]string) (url.Values, error) {
+	if p.mcpOAuth().GetResource() == "omit" {
+		return nil, nil
+	}
+	u, err := p.mcpURL(params)
+	if err != nil {
+		return nil, err
+	}
+	return url.Values{"resource": {u}}, nil
 }
 
 // mcpRevokeEnabled is the manifest's revoke, which defaults to true.
@@ -318,7 +333,7 @@ func (p *Provider) preregistered() mcpauth.PreregisteredClient {
 // deployment's preregistered client, whose endpoints come from discovery
 // because it has no row. invalidated is true when the client can no longer
 // be used: its registration was invalidated, or the client is unknown.
-func (p *Provider) mcpClientFor(ctx context.Context, clientID string) (*mcpauth.Registration, bool, error) {
+func (p *Provider) mcpClientFor(ctx context.Context, clientID string, params map[string]string) (*mcpauth.Registration, bool, error) {
 	reg, invalidated, err := p.mcp.regs.byClient(ctx, p.ID, clientID)
 	if err == nil {
 		return reg, invalidated, nil
@@ -329,7 +344,11 @@ func (p *Provider) mcpClientFor(ctx context.Context, clientID string) (*mcpauth.
 	if clientID == "" || clientID != p.ClientID {
 		return nil, true, nil
 	}
-	meta, err := p.mcp.discoverer.Discover(ctx, p.mcpBackend.GetUrl(), p.mcpOAuth().GetAuthorizationServer())
+	resource, err := p.mcpURL(params)
+	if err != nil {
+		return nil, false, err
+	}
+	meta, err := p.mcp.discoverer.Discover(ctx, resource, p.mcpOAuth().GetAuthorizationServer())
 	if err != nil {
 		return nil, false, err
 	}
@@ -408,7 +427,7 @@ func (p *Provider) revokeMCP(ctx context.Context, conn *core.Connection, token v
 	if p.mcp == nil || !p.mcpRevokeEnabled() || conn.OAuthClient == nil {
 		return
 	}
-	reg, invalidated, err := p.mcpClientFor(ctx, *conn.OAuthClient)
+	reg, invalidated, err := p.mcpClientFor(ctx, *conn.OAuthClient, conn.Params)
 	if err != nil || invalidated || reg.RevocationEndpoint == "" {
 		return
 	}

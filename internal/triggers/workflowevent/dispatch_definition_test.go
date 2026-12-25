@@ -14,8 +14,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
-	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 const reactorPath = ".reliant/workflows/reactor.yaml"
@@ -50,7 +51,7 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 			f.syncReactor(reactorYAML, time.UnixMilli(1000))
 			inner := f.dispatcher.launcher
 			f.dispatcher.launcher = &syncingLauncher{inner: inner, sync: func() { f.syncReactor(pushed, time.UnixMilli(2000)) }}
-			f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+			f.dispatcher.WithWorkflows(pinnedWorkflows(t, f.repo))
 			tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}})
 
 			results, err := f.dispatcher.Dispatch(ctx, f.finish(f.humanRun("code-review"), core.RunEventFailed))
@@ -65,7 +66,7 @@ func TestDispatch_RecordedDefinitionIsTheOneThatRunsWhenAPushRacesTheLaunch(t *t
 			root := f.starter.lastRoot()
 			require.NotNil(t, root.ExecContext)
 			assert.Equal(t, def.CatalogPin, root.ExecContext.CatalogPin, "the run starts on the firing's snapshot")
-			pinned, found, err := f.repo.GetPinnedProjectCatalog(ctx, def.CatalogPin)
+			pinned, found, err := catalogpintest.New(t, f.repo).GetPinnedProjectCatalog(ctx, def.CatalogPin)
 			require.NoError(t, err)
 			require.True(t, found)
 			workflows, err := config.ParseStoredWorkflows(pinned.Workflows)
@@ -82,7 +83,7 @@ func (f *fixture) syncReactor(content string, at time.Time) {
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "reactor", Name: "reactor", RelativePath: reactorPath, YAMLContent: content}})
 	require.NoError(f.t, err)
 	db.HoldProjectOnMachineForTest(f.t, f.repo, f.projectID, f.daemonID)
-	_, err = f.repo.SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(context.Background(), &db.ProjectConfigRecord{
 		ProjectID: f.projectID, DaemonID: f.daemonID, ProjectWorkflowsJSON: wj, PushedAt: at.UTC(),
 	}, false, nil)
 
@@ -95,7 +96,7 @@ func (f *fixture) syncReactor(content string, at time.Time) {
 func TestDispatch_FiringRecordsItsDefinitionAndABrokenOneIsRefused(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: f.repo})
+	f.dispatcher.WithWorkflows(pinnedWorkflows(t, f.repo))
 	f.syncReactor(reactorYAML, time.UnixMilli(1000))
 	tr := f.addActivation("reactor", "on-review-failure", Source{Workflows: []string{"code-review"}, Outcomes: []string{"failed"}})
 

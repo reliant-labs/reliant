@@ -54,6 +54,23 @@ service ActivityService {
     };
   }
 
+  // ListActivityFacets answers what a search over the scope can pick from:
+  // the distinct actors, verbs, target kinds and vias among the events
+  // ListActivity would return for the same request, each with how many events
+  // carry it, most frequent first, each list capped at 100 (truncated says
+  // one was cut). Same caller, scope and filters as ListActivity, and the
+  // same target-kind visibility, so a facet never names a kind, or an actor
+  // or verb seen only on a kind, the caller could not list. A search's
+  // pickers send only the scope (and its time range), so each offers every
+  // value in the window, not only those the current search left.
+  rpc ListActivityFacets(ListActivityFacetsRequest) returns (ListActivityFacetsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
   // ListMembershipActivity is the org-admin audit view of membership: who
   // created the org, invited, joined, left, was removed or changed role
   // (target kind "member"), newest first. Caller: a person whose role in
@@ -87,6 +104,10 @@ message ListMembershipActivityRequest {
   ];
   // next_page_token from the previous page.
   string page_token = 6 [(buf.validate.field).string.max_len = 512];
+  // Free text, as ListActivityRequest.query.
+  optional string query = 7 [(buf.validate.field).string.max_len = 200];
+  // The window. Unset = all time.
+  ActivityTimeRange time_range = 8;
 }
 
 // ActivityTimeRange is a half-open range [start, end). Either end may be unset
@@ -144,6 +165,73 @@ message ListActivityRequest {
   ];
   // next_page_token from the previous page.
   string page_token = 9 [(buf.validate.field).string.max_len = 512];
+  // Free text, matched case-insensitively as a literal substring (% and _
+  // match themselves) of the actor's id and name, the verb, the target's
+  // kind, id and label, the via, the procedure and the values in detail.
+  // Surrounding space is ignored; unset or blank does not filter. At most 200
+  // characters. The match runs in the database over the scope and its time
+  // range; set a time range to keep a search over a large org fast.
+  optional string query = 10 [(buf.validate.field).string.max_len = 200];
+  // Any of these verbs (AND-combined with verb). Empty does not filter.
+  repeated string verbs = 11 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.max_len = 64
+  ];
+  // Any of these target kinds (AND-combined with target_kind). Empty does
+  // not filter. A kind the caller may not read matches nothing.
+  repeated string target_kinds = 12 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.max_len = 64
+  ];
+}
+
+// ListActivityFacetsRequest takes ListActivityRequest's scope and filters,
+// under the same field numbers; it has no paging.
+message ListActivityFacetsRequest {
+  // ListActivityRequest's page_size and page_token.
+  reserved 8, 9;
+  reserved "page_size", "page_token";
+  ActivityScope scope = 1 [(buf.validate.field).required = true];
+  optional string actor_id = 2 [(buf.validate.field).string.max_len = 256];
+  optional ActivityActorKind actor_kind = 3;
+  optional string verb = 4 [(buf.validate.field).string.max_len = 64];
+  optional string target_kind = 5 [(buf.validate.field).string.max_len = 64];
+  optional string target_id = 6 [(buf.validate.field).string.max_len = 256];
+  optional string via = 7 [(buf.validate.field).string.max_len = 32];
+  optional string query = 10 [(buf.validate.field).string.max_len = 200];
+  repeated string verbs = 11 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.max_len = 64
+  ];
+  repeated string target_kinds = 12 [
+    (buf.validate.field).repeated.max_items = 20,
+    (buf.validate.field).repeated.items.string.max_len = 64
+  ];
+}
+
+// ListActivityFacetsResponse lists, most frequent first (ties by value), what
+// the selected events hold. Each list holds at most 100 entries.
+message ListActivityFacetsResponse {
+  // Each actor with its current name (as ListActivity names it).
+  repeated ActivityActorFacet actors = 1;
+  repeated ActivityValueFacet verbs = 2;
+  repeated ActivityValueFacet target_kinds = 3;
+  // Events with no via are not counted here.
+  repeated ActivityValueFacet vias = 4;
+  // At least one list was cut at 100 entries.
+  bool truncated = 5;
+}
+
+message ActivityActorFacet {
+  ActivityActor actor = 1;
+  // The number of selected events by this actor.
+  int64 count = 2;
+}
+
+message ActivityValueFacet {
+  string value = 1;
+  // The number of selected events carrying value.
+  int64 count = 2;
 }
 
 message ListActivityResponse {

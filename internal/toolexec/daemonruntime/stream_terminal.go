@@ -70,13 +70,17 @@ func (d *daemonClient) handleTerminalInput(
 	if sessionID == "" || len(data) == 0 {
 		return
 	}
-	// Input can reach any path: the shell may have cd'd since it started, and
-	// the input itself may cd. So it is admitted with an unknown scope, held
-	// until Write returns: no worktree can be leased while input is being
-	// written, and input is refused while any worktree is being retired.
-	// Only the instant of a write is held, not the session's lifetime
-	// (managedRecoveryUse scopes that to where the session was started).
-	releaseRecovery, admissionErr := beginRecoveryWorkAnywhere()
+	// Admitted where the session's processes run (beginTerminalInput), held
+	// until Write returns. Only the instant of a write is held, not the
+	// session's lifetime (managedRecoveryUse scopes that to where the
+	// session was started).
+	sid := 0
+	if session, ok := tm.GetSession(sessionID); ok {
+		if p := session.Process(); p != nil {
+			sid = p.Pid
+		}
+	}
+	releaseRecovery, admissionErr := beginTerminalInput(sid)
 	if admissionErr != nil {
 		_ = d.send(&reliantv1.DaemonMessage{Message: &reliantv1.DaemonMessage_TerminalSessionEvent{
 			TerminalSessionEvent: &reliantv1.TerminalSessionEvent{SessionId: sessionID,

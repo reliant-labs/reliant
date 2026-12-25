@@ -31,12 +31,14 @@ func TestArchiveWorktreeChat_WaitsForADeliveryHoldingTheRunControlLock(t *testin
 		defer mu.Unlock()
 		events = append(events, e)
 	}
-	repo := &MockRepository{
+	locks := &MockRunControlLocks{
 		LockChatRunControlFunc: func(context.Context, string) (func(), error) {
 			atLockOnce.Do(func() { close(atLock) })
 			runControl.Lock()
 			return runControl.Unlock, nil
 		},
+	}
+	repo := &MockRepository{
 		UpdateChatStateFunc: func(_ context.Context, _ string, state db.ChatState, _ string) error {
 			record("archive:" + state.String())
 			return nil
@@ -46,7 +48,7 @@ func TestArchiveWorktreeChat_WaitsForADeliveryHoldingTheRunControlLock(t *testin
 		record("cancel")
 		return nil
 	}}
-	svc := NewTestWorktree(t, WithWorktreeDeps(WithReadRoles(Deps{Repo: repo, Temporal: temporal})))
+	svc := NewTestWorktree(t, WithWorktreeDeps(WithReadRoles(Deps{Repo: repo, Locks: locks, Temporal: temporal})))
 
 	// The delivery has read the chat as live and holds the lock while it
 	// starts the chat's run.

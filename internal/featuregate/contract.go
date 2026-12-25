@@ -40,6 +40,12 @@ const GTM Feature = "gtm"
 // ships dark.
 const Engine Feature = "engine"
 
+// Wait is the agent's wait_for, list_waits and cancel_wait tools: a chat
+// parked on a condition outside it and resumed with the result (design:
+// wait_for). It ships dark: no Gate built here allows it yet, so the tools
+// exist for nobody until it is enabled.
+const Wait Feature = "wait"
+
 // Gate decides whether a person may use a feature.
 type Gate interface {
 	// Allowed reports whether userID is a live member of orgID
@@ -52,6 +58,16 @@ type Gate interface {
 	// org (CatalogService.ListTools). Callers should set a deadline on ctx; a
 	// check that runs out of time is "no".
 	AllowedForUser(ctx context.Context, f Feature, userID string) (bool, error)
+}
+
+// OrgEntitlements answers whether an org holds a feature, with no person in
+// the question: for a caller acting for the org itself (the worker deciding
+// whether an org's runs are metered as Engine runs). It is NOT an access
+// check: a surface a person uses asks the Gate, which checks membership too.
+type OrgEntitlements interface {
+	// OrgEntitled reports whether orgID is entitled to f now. It fails
+	// closed: an empty org, or a grant that cannot be read, is false.
+	OrgEntitled(ctx context.Context, f Feature, orgID string) (bool, error)
 }
 
 // EntitledOrgs lists the orgs granted a feature now: control-plane's

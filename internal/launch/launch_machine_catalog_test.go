@@ -6,6 +6,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
@@ -22,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -34,7 +38,7 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	push := func(daemonID string, at time.Time, mode string, workflows []config.StoredWorkflow) {
 		pj, err := config.EncodeCatalogJSON([]config.StoredPreset{
@@ -44,7 +48,7 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 		wj, err := config.EncodeCatalogJSON(workflows)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectPresetsJSON: pj, ProjectWorkflowsJSON: wj, PushedAt: at,
 		}, true, nil)
 
@@ -58,7 +62,7 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	}})
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	_, err := launcher.Launch(ctx, chatStartEvent(), Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent", DaemonID: cicd,
@@ -107,7 +111,7 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	now := time.Now().UTC()
 	for daemonID, presets := range map[string][]config.StoredPreset{
@@ -117,7 +121,7 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 		pj, err := config.EncodeCatalogJSON(presets)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectPresetsJSON: pj, PushedAt: now,
 		}, true, nil)
 
@@ -125,7 +129,7 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 	}
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	spec := func(daemonID string) Spec {
 		return Spec{
 			OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent", DaemonID: daemonID,
@@ -153,26 +157,26 @@ func TestLaunchRefusesAPresetOnlyAnotherMachineSynced(t *testing.T) {
 func TestResolveProviderPolicyKeepsTheRunsPolicyWhenAPresetIsGone(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	cicd := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: launchTestUserID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: launchTestUserID}))
 	pj, err := config.EncodeCatalogJSON([]config.StoredPreset{{
 		Name: "guarded", RelativePath: ".reliant/presets/guarded.yaml",
 		YAMLContent: "name: guarded\ntag: agent\nproviders:\n  prefer: [\"claude:work@acme.com\"]\n  on_limit: wait\n",
 	}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: cicd, ProjectPresetsJSON: pj, PushedAt: time.Now().UTC(),
 	}, true, nil)
 
 	require.NoError(t, err)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateSetting(ctx, &db.Setting{
+	require.NoError(t, rowreads.Of(repo).CreateSetting(ctx, &db.Setting{
 		ID: uuid.NewString(), UserID: launchTestUserID, Key: ProviderPolicyDefaultsKey, ValueType: "json",
 		Value:     `{"claude": {"on_limit": "fallback", "fallback_model": "gpt-5.6-sol@codex"}}`,
 		CreatedAt: now, UpdatedAt: now,
 	}))
 
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	chat := &db.Chat{ID: uuid.NewString(), UserID: launchTestUserID, ProjectID: projectID, ActiveDaemonID: &cicd}
 	held := types.RunProviderPolicy{OnLimit: "wait", PreferredAccount: map[string]string{"claude": "work@acme.com"}}
 	inputs := map[string]interface{}{
@@ -190,7 +194,7 @@ func TestResolveProviderPolicyKeepsTheRunsPolicyWhenAPresetIsGone(t *testing.T) 
 
 // fixedPinner places every unpinned chat on one machine.
 type fixedPinner struct {
-	repo *db.Repo
+	repo *db.TestDB
 	id   string
 }
 
@@ -200,7 +204,7 @@ func (p fixedPinner) Pin(ctx context.Context, chat *db.Chat) {
 	if chat.ActiveDaemonID != nil && *chat.ActiveDaemonID != "" {
 		return
 	}
-	if stored, err := p.repo.PinChatDaemonIfUnset(ctx, chat.ID, p.id); err == nil && stored != "" {
+	if stored, err := rowreads.WithRepo(p.repo).PinChatDaemonIfUnset(ctx, chat.ID, p.id); err == nil && stored != "" {
 		chat.ActiveDaemonID = &stored
 	}
 }
@@ -212,7 +216,7 @@ func TestLaunchUnpinnedPendingChatReadsTheMachineItWillBePinnedTo(t *testing.T) 
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	now := time.Now().UTC()
 	for daemonID, push := range map[string]struct {
@@ -226,7 +230,7 @@ func TestLaunchUnpinnedPendingChatReadsTheMachineItWillBePinnedTo(t *testing.T) 
 			YAMLContent: "name: deploy\napiVersion: v2\ninputs:\n" + push.inputs + "entry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: push.at,
 		}, true, nil)
 
@@ -235,7 +239,7 @@ func TestLaunchUnpinnedPendingChatReadsTheMachineItWillBePinnedTo(t *testing.T) 
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	starter := &fakeStarter{}
-	launcher := New(Deps{Store: repo, MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: repo, chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "test-task-queue", Pinner: fixedPinner{repo: repo, id: cicd}})
+	launcher := New(Deps{Store: catalogpintest.Repo(t, repo), Locks: locks.NewFromORM(repo.ORM()), Messages: messagewrite.Over(repo), MachineBinding: store.NewChatExtStore(repo.ORM()), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), Installs: daemonplacement.NewRecords(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Temporal: starter, Runs: &recordingRunRecorder{repo: rowreads.WithRepo(repo), chats: store.NewChatsWithActivityExtStore(repo.ORM())}, TaskQueue: "test-task-queue", Pinner: fixedPinner{repo: repo, id: cicd}})
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
 		OwnerUserID: launchTestUserID, ChatID: chatID, Workflow: "deploy", Messages: userSeed("go"),
 	})
@@ -257,7 +261,7 @@ func TestLaunchPendingNoMachineBranchStartedOnAMachineReadsThatMachine(t *testin
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
 	}
 	deploy := func(inputs string) *string {
 		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
@@ -274,7 +278,7 @@ func TestLaunchPendingNoMachineBranchStartedOnAMachineReadsThatMachine(t *testin
 		laptop: {now, "  env: {type: string, required: true}\n"},
 	} {
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err := repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err := machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: deploy(push.inputs), PushedAt: push.at,
 		}, true, nil)
 
@@ -285,7 +289,7 @@ func TestLaunchPendingNoMachineBranchStartedOnAMachineReadsThatMachine(t *testin
 	require.NoError(t, err)
 
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	_, err = launcher.Launch(ctx, Event{Kind: core.TriggerEventKindChatStart, DedupeKey: chatID}, Spec{
 		OwnerUserID: launchTestUserID, ChatID: chatID, Workflow: "deploy", DaemonID: cicd, Messages: userSeed("go"),
 	})

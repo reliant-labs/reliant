@@ -4,17 +4,13 @@ import Button from "@/components/forge-ui/button";
 import DropdownMenu, { type MenuItem } from "@/components/forge-ui/dropdown_menu";
 import { cn } from "../../../lib/utils";
 import type { AccountStatus, ProviderAccount } from "../../../types/providerAccount";
-import { UsageBars, UsageMeters } from "./UsageBars";
+import { UsageBars } from "./UsageBars";
 import { limitedSentence, planLabel } from "./accountFormat";
 
 /**
- * One account as the cells of its provider's accounts table (AccountList), so
- * every account lines up under the same columns: its place in the rotation,
- * the account itself, its usage, and its actions — with the full usage bars
- * and identity line in the row's expanded detail. Every row starts collapsed
- * to one line and opens only on request: a limited or signed-out account says
- * what is wrong (and when it ends) in its status sentence, its meters turn
- * amber or red, and Reconnect sits in its actions, all without opening it.
+ * AccountList's row parts. Identity and controls form the header, with usage
+ * on its own line below. Every account starts collapsed and shows its state,
+ * meters and Reconnect without opening the full detail.
  */
 
 const STATUS_INK: Record<Exclude<AccountStatus, "available">, string> = {
@@ -39,7 +35,7 @@ export function AccountStatusText({ account, now }: { account: ProviderAccount; 
     <span
       data-testid="account-status"
       data-status={account.status}
-      className={cn("shrink-0 text-xs font-medium", STATUS_INK[account.status])}
+      className={cn("block text-ui [overflow-wrap:anywhere]", STATUS_INK[account.status])}
     >
       {text}
     </span>
@@ -60,7 +56,7 @@ export interface AccountDrag {
  * The account's place in the rotation: its number and, on desktop, the drag
  * handle — which also reorders from the keyboard (arrow keys).
  */
-export function AccountOrderCell({
+export function AccountOrder({
   account,
   index,
   count,
@@ -85,7 +81,7 @@ export function AccountOrderCell({
     }
   };
   return (
-    <span className="flex items-center gap-1">
+    <span className="flex shrink-0 items-center gap-1 pt-0.5">
       {drag && (
         <>
           <button
@@ -117,7 +113,7 @@ export function AccountOrderCell({
 }
 
 /** The account's name (or its rename field), plan, and state. */
-export function AccountNameCell({
+export function AccountIdentity({
   account,
   now,
   renaming,
@@ -134,21 +130,23 @@ export function AccountNameCell({
 }) {
   const plan = planLabel(account);
   return (
-    <span className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5 whitespace-normal py-2">
-      {renaming ? (
-        <RenameField account={account} mobile={mobile} onRename={onRename} onDone={onRenameEnd} />
-      ) : (
-        <span className="min-w-0 truncate text-sm font-medium text-foreground">
-          {account.label}
-        </span>
-      )}
-      {plan && (
-        <span data-testid="account-plan" className="shrink-0 text-xs text-muted-foreground">
-          {plan}
-        </span>
-      )}
+    <div className="min-w-0 flex-1 space-y-1">
+      <div className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-1">
+        {renaming ? (
+          <RenameField account={account} mobile={mobile} onRename={onRename} onDone={onRenameEnd} />
+        ) : (
+          <span className="min-w-0 text-ui font-medium text-foreground [overflow-wrap:anywhere]">
+            {account.label}
+          </span>
+        )}
+        {plan && (
+          <span data-testid="account-plan" className="min-w-0 text-ui text-muted-foreground [overflow-wrap:anywhere]">
+            {plan}
+          </span>
+        )}
+      </div>
       <AccountStatusText account={account} now={now} />
-    </span>
+    </div>
   );
 }
 
@@ -182,16 +180,11 @@ function RenameField({
         if (e.key === "Escape") onDone();
       }}
       className={cn(
-        "min-w-0 rounded-md border border-border bg-background px-2 text-sm text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
-        mobile ? "min-h-[44px] w-full" : "py-1",
+        "min-w-0 w-full rounded-md border border-border bg-background px-2 text-ui text-foreground focus:outline-none focus:ring-2 focus:ring-ring",
+        mobile ? "min-h-[44px]" : "py-1",
       )}
     />
   );
-}
-
-/** Small meters while the row is collapsed; the expanded detail has the full bars. */
-export function AccountUsageCell({ account, now, open }: { account: ProviderAccount; now: Date; open: boolean }) {
-  return open ? null : <UsageMeters account={account} now={now} />;
 }
 
 export interface AccountActionsProps {
@@ -209,7 +202,7 @@ export interface AccountActionsProps {
 }
 
 /** Reconnect when signed out, the detail toggle, and the account's menu. */
-export function AccountActionsCell({
+export function AccountActions({
   account,
   index,
   count,
@@ -241,7 +234,7 @@ export function AccountActionsCell({
     mobile ? "min-h-[44px] min-w-[44px]" : "h-7 w-7",
   );
   return (
-    <span className="flex items-center justify-end gap-1">
+    <div className="ml-auto flex max-w-full flex-wrap items-center justify-end gap-1">
       {account.status === "needs_sign_in" && canReconnect && (
         // secondary, not outline: inside .forge-ui `accent` is the primary colour.
         <Button
@@ -274,7 +267,7 @@ export function AccountActionsCell({
         )}
         groups={[{ items }]}
       />
-    </span>
+    </div>
   );
 }
 
@@ -283,7 +276,6 @@ export function AccountDetail({
   account,
   now,
   mobile,
-  indent,
   onRefresh,
   refreshing,
   refreshNote,
@@ -291,8 +283,6 @@ export function AccountDetail({
   account: ProviderAccount;
   now: Date;
   mobile: boolean;
-  /** Line the detail up under the account column when an order column sits before it. */
-  indent: boolean;
   onRefresh: () => void;
   refreshing: boolean;
   refreshNote?: string;
@@ -303,14 +293,14 @@ export function AccountDetail({
     account.maskedKey && account.maskedKey !== account.label ? account.maskedKey : null,
   ].filter(Boolean) as string[];
   return (
-    <div id={accountDetailId(account)} className={cn("space-y-2", indent && (mobile ? "pl-10" : "pl-16"))}>
+    <div id={accountDetailId(account)} data-row-detail="true" className="mt-3 space-y-3 border-t border-border-subtle pt-3">
       {secondary.length > 0 && (
-        <p className="truncate font-mono text-xs text-muted-foreground">
+        <p className="text-ui text-muted-foreground [overflow-wrap:anywhere]">
           {secondary.join(" · ")}
         </p>
       )}
       {account.status === "needs_sign_in" && account.needsSignInReason && (
-        <p className="text-xs text-destructive-ink">{account.needsSignInReason}</p>
+        <p className="text-ui text-destructive-ink [overflow-wrap:anywhere]">{account.needsSignInReason}</p>
       )}
       <UsageBars
         account={account}

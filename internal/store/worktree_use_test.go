@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -75,7 +76,7 @@ func TestWorktreeRunActivities_UsageLimitWaitOfSpawnedThread(t *testing.T) {
 	ctx := context.Background()
 	parent := landedFixture(t, env, "parent")
 	spawned := &core.Worktree{ID: "spawned", ProjectID: storetest.SeedProjectID, Name: "spawned", Path: "/tmp/spawned", Branch: "spawned"}
-	require.NoError(t, env.Repo.CreateWorktree(ctx, spawned))
+	require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, spawned))
 	mustExecConv(t, env, `UPDATE worktrees SET last_active = NOW() - interval '1 hour', created_at = NOW() - interval '2 hours' WHERE id = 'spawned'`)
 	mustExecConv(t, env, `INSERT INTO threads (id, chat_id, created_at, origin, status, worktree_id) VALUES ('t-sub', $1, NOW(), 'spawn', 2, 'spawned')`, parent.ID)
 	providerWait(t, env, parent.ID, "t-sub", time.Now().Add(time.Hour))

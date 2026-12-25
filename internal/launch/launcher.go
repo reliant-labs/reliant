@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow"
@@ -60,6 +61,8 @@ type RunRecorder interface {
 // transaction and a Temporal start whether the machine is up, asleep or gone.
 type Launcher struct {
 	repo           Store
+	locks          OrgLocks
+	messages       MessageWriter
 	chats          ChatReader
 	machineBinding MachineBinding
 	events         TriggerEventStore
@@ -130,8 +133,16 @@ func New(deps Deps) *Launcher {
 	if deps.Store != nil && deps.Installs == nil {
 		panic("launch: New requires Deps.Installs beside Deps.Store")
 	}
+	if deps.Store != nil && deps.Messages == nil {
+		panic("launch: New requires Deps.Messages beside Deps.Store")
+	}
+	if deps.Store != nil && deps.Locks == nil {
+		panic("launch: New requires Deps.Locks beside Deps.Store")
+	}
 	return &Launcher{
 		repo:           deps.Store,
+		locks:          deps.Locks,
+		messages:       deps.Messages,
 		chats:          deps.Chats,
 		machineBinding: deps.MachineBinding,
 		events:         deps.TriggerEvents,
@@ -235,11 +246,21 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	userContent, systemMessages, hasUserContent := splitSeedMessages(spec.Messages)
 	seed := seedContent{userContent: userContent, systemMessages: systemMessages, hasUserContent: hasUserContent}
 
-	// Explicit workflow starts need no fabricated user turn. Interactive chat
-	// starts still require user content, even when they name a workflow.
+	// Require at least one user message or attachments. Explicit workflow
+	// starts need no fabricated user turn; interactive chat starts still
+	// require user content, even when they name a workflow. A run of a
+	// published workflow version (Reliant Engine) is seeded by its inputs
+	// alone: Engine's StartRun carries no message, and with none there is
+	// nothing to title.
 	workflowStart := ev.Kind == core.TriggerEventKindAgentStartRun && spec.Workflow != ""
-	if !hasUserContent && len(spec.Attachments) == 0 && !workflowStart {
-		return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+	if !hasUserContent && len(spec.Attachments) == 0 {
+		published := db.IsPublishedPin(spec.CatalogPin)
+		if !workflowStart && !published {
+			return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
+		}
+		if published {
+			spec.GenerateTitle = false
+		}
 	}
 
 	if spec.NoMachine && spec.DaemonID != "" {
@@ -362,6 +383,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// Create chat object (not yet persisted) - model/temperature/max_tokens are workflow input params, not stored on chat
 	chat := &db.Chat{
 		GeneralChat: spec.GeneralChat,
+		PhoneChat:   spec.PhoneChat,
 		ID:          chatID,
 		UserID:      userID,
 		Title:       title,
@@ -373,6 +395,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// The Engine end user the chat is started for; its runs inherit it
 		// on insert (workflows_inherit_chat_org).
 		EndUserID:    spec.EndUserID,
+		EngineAppID:  spec.EngineAppID,
 		WorkflowName: &workflowName,
 		State:        db.ChatStateIdle,
 		// Who started it decides whether it is a conversation (the chat
@@ -441,7 +464,9 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// Explicit attended runs (CLI and Run now) use the same immutable
 	// snapshot for admission, their recorded provenance, and execution.
 	// An ordinary chat's selection and continuation semantics are unchanged.
-	if ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun {
+	// A launch already pinned to a published workflow version
+	// (db.PublishedCatalogPin) keeps that version: it IS the definition.
+	if (ev.Kind == core.TriggerEventKindCLIRun || ev.Kind == core.TriggerEventKindManualRun) && !db.IsPublishedPin(spec.CatalogPin) {
 		pin, definition, err := l.pinAttendedDefinition(ctx, chat, workflowName)
 		if err != nil {
 			return nil, err
@@ -597,7 +622,12 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 	// closed the cycle — "failed to create workflow" when it was the root
 	// workflow's — until one ran out of attempts
 	// (TestConcurrentStartChatsTakeNoPredicateLocks).
-	launchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	// The thread and message writes it calls (CreateWorkflowWithThread,
+	// SaveMessageAtomic) join this transaction and retry a raced insert's
+	// 23505; joined, they retry only through this one, so it names
+	// store.RetryRacedInsert for them.
+	launchTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	// attemptAt precedes this attempt's durable stamp (PrepareExecution, in
 	// the transaction below), so the start's deadline is measured from no
 	// later than the stamp capacity recovery ages.
@@ -617,7 +647,7 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		// trigger fires held a StartChat here for hundreds of milliseconds).
 		// Nothing this transaction calls takes the lock again, exclusive or
 		// not (store.LockUserOrgsShared).
-		if err := l.repo.LockUserOrgsShared(txCtx, userID, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
+		if err := l.locks.LockUserOrgsShared(txCtx, userID, db.OrgRead{Table: "projects", ID: project.ID, Org: project.OrgID}); err != nil {
 			return err
 		}
 		if spec.Guard != nil {
@@ -892,7 +922,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	// userMessageID is the stored id of the seed's user message; it stays
 	// empty when a concurrent identical start already wrote it.
 	var userMessageID string
-	if err := l.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	if err := l.repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		userMessageID = ""
 		cur, err := l.chats.GetChat(txCtx, chat.ID)
 		if err != nil {
@@ -1317,6 +1347,7 @@ func newEventRow(ev Event, userID, chatID, workflowName string, worktreeID *stri
 		ChatID:     &chatID,
 		// A manual fire's; the engine records the resolved one otherwise.
 		PlacementPriority: ev.PlacementPriority,
+		PlacementDisk:     ev.PlacementDisk,
 	}
 	if ev.TriggerID != "" {
 		triggerID := ev.TriggerID
@@ -1389,13 +1420,13 @@ func (l *Launcher) saveSeedMessages(
 	userMessageID string,
 ) (string, error) {
 	for _, sysMsg := range systemMessages {
-		if _, err := l.repo.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &threadID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
+		if _, err := l.messages.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), sysMsg.Content, &threadID, nil, displayStyleProtoToInt32Ptr(sysMsg.DisplayStyle)); err != nil {
 			return "", fmt.Errorf("failed to save system message: %w", err)
 		}
 	}
 	if seed.hasUserContent || len(attachments) > 0 {
 		if userMessageID == "" {
-			saved, err := l.repo.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil)
+			saved, err := l.messages.SaveMessageToThread(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil)
 			if err != nil {
 				return "", fmt.Errorf("failed to save first message: %w", err)
 			}
@@ -1405,7 +1436,7 @@ func (l *Launcher) saveSeedMessages(
 		// chat is new (or pending, with no message under this id yet), so a
 		// row that already holds the id belongs to some other send, and the id
 		// cannot be the key of this one.
-		_, created, err := l.repo.SaveMessageToThreadOnce(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil, userMessageID)
+		_, created, err := l.messages.SaveMessageToThreadOnce(ctx, chatID, threadID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), seed.userContent, &threadID, attachments, nil, userMessageID)
 		if err != nil {
 			return "", fmt.Errorf("failed to save first message: %w", err)
 		}

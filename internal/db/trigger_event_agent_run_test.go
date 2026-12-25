@@ -27,7 +27,7 @@ func TestTriggerEvent_AgentStartRunKindIsAccepted(t *testing.T) {
 	chatID := uuid.NewString()
 	chatWithRootWorkflow(t, repo, chatID, chatID, Active())
 
-	created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: "test-user", Kind: core.TriggerEventKindAgentStartRun,
 		DedupeKey: "parent:toolu_1", OccurredAt: time.Now().UTC(),
 		Payload: map[string]any{"parent_chat_id": "parent"},
@@ -37,7 +37,7 @@ func TestTriggerEvent_AgentStartRunKindIsAccepted(t *testing.T) {
 	assert.True(t, created)
 
 	// Unique within the kind: the same dedupe key is the same launch.
-	created, err = repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err = store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: "test-user", Kind: core.TriggerEventKindAgentStartRun,
 		DedupeKey: "parent:toolu_1", OccurredAt: time.Now().UTC(),
 		Outcome: core.TriggerEventLaunched, ChatID: &chatID,
@@ -47,7 +47,7 @@ func TestTriggerEvent_AgentStartRunKindIsAccepted(t *testing.T) {
 
 	// An unknown kind is still refused: widening the CHECK added one value,
 	// it did not remove the guard.
-	_, err = repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	_, err = store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: "test-user", Kind: core.TriggerEventKind("agent.bogus"),
 		DedupeKey: "x", OccurredAt: time.Now().UTC(), Outcome: core.TriggerEventLaunched,
 	})
@@ -63,7 +63,7 @@ func TestGetTriggerEventByChat_FindsTheLaunchingEventOfThatKind(t *testing.T) {
 
 	chatID := uuid.NewString()
 	chatWithRootWorkflow(t, repo, chatID, chatID, Active())
-	_, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	_, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 		ID: uuid.NewString(), UserID: "test-user", Kind: core.TriggerEventKindAgentStartRun,
 		DedupeKey: "p:t", OccurredAt: time.Now().UTC(),
 		Payload: map[string]any{"parent_chat_id": "p"}, Outcome: core.TriggerEventLaunched, ChatID: &chatID,
@@ -97,9 +97,9 @@ func TestCountLiveLaunchedRuns_CountsOnlyLiveRunsOfThatKindAndUser(t *testing.T)
 			chat, err := store.GetChat(ctx, repo.ORM(), id)
 			require.NoError(t, err)
 			chat.UserID = user
-			require.NoError(t, repo.UpdateChat(ctx, chat))
+			require.NoError(t, store.SaveChat(ctx, repo.ORM(), chat))
 		}
-		_, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		_, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), &core.TriggerEvent{
 			ID: uuid.NewString(), UserID: user, Kind: kind, DedupeKey: id,
 			OccurredAt: time.Now().UTC(), Outcome: core.TriggerEventLaunched, ChatID: &id,
 		})
@@ -140,11 +140,11 @@ func TestListChats_NilProjectMeansEveryProject(t *testing.T) {
 	for _, project := range []string{"project-a", "project-b"} {
 		id := uuid.NewString()
 		now := time.Now()
-		require.NoError(t, repo.CreateProject(ctx, &Project{
+		require.NoError(t, store.InsertProject(ctx, repo.ORM(), &Project{
 			ID: project, Name: project, Path: "/tmp/" + project, UserID: "list-user",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
-		require.NoError(t, repo.CreateChat(ctx, &Chat{
+		require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{
 			ID: id, Title: project, ProjectID: project, UserID: "list-user",
 			CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))

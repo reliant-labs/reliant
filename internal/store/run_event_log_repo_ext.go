@@ -138,6 +138,33 @@ WHERE run_id = $1 AND seq IN (
 	return res.RowsAffected()
 }
 
+// LoadRunLogEvent reads one event of runID's log by its seq; a missing one
+// (its chat was purged) is core.ErrRunLogEventNotFound.
+func LoadRunLogEvent(ctx context.Context, db orm.Context, runID string, seq int64) (*core.RunLogEvent, error) {
+	rows, err := ListRunEventLog(ctx, db,
+		orm.WhereEq(RunEventLogFieldRunID, runID),
+		orm.WhereEq(RunEventLogFieldSeq, seq),
+		orm.WithLimit(1),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load run log event: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, core.ErrRunLogEventNotFound
+	}
+	r := rows[0]
+	version := core.RunLogEventVersion
+	if r.EventVersion != nil {
+		version = int(*r.EventVersion)
+	}
+	return &core.RunLogEvent{
+		RunID: r.RunID, Seq: r.Seq, ChatID: r.ChatID, WorkflowID: r.WorkflowID,
+		Type: core.RunLogEventType(r.EventType), Version: version,
+		SourceKind: r.SourceKind, SourceID: r.SourceID,
+		Payload: r.Payload, OccurredAt: r.OccurredAt,
+	}, nil
+}
+
 // RunEventLogExtra carries fields on RunEventLog that are NOT columns. Every
 // field MUST carry the `bun:"-"` tag.
 type RunEventLogExtra struct {

@@ -10,7 +10,7 @@
 // chat". Handlers that held *db.Repo got this from Repo.GetChatWithUserCheck
 // and Repo.GetChatRowWithUserCheck; a handler that calls the store directly
 // would skip it, so they take this package instead and the check-plus-read
-// stays one call (facade plan §1.1).
+// stays one call.
 //
 // Every refusal is core.ErrChatNotFound, so a caller cannot probe which ids
 // exist: another user's chat, a missing one and one authz refuses read alike.

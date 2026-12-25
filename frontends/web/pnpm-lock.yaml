@@ -201,8 +201,8 @@ importers:
         specifier: ^1.9.1
         version: 1.9.1
       '@reliantlabs/forge-web-runtime':
-        specifier: ^0.14.5
-        version: 0.14.5(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)
+        specifier: ^0.14.10
+        version: 0.14.10(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)
       '@reliantlabs/sdk':
         specifier: workspace:*
         version: link:../../sdk/ts
@@ -471,6 +471,28 @@ importers:
       react-dom:
         specifier: ^19.1.1
         version: 19.2.3(react@19.2.3)
+      typescript:
+        specifier: ~5.8.3
+        version: 5.8.3
+      vitest:
+        specifier: ^5.0.4
+        version: 5.1.1(@opentelemetry/api@1.9.1)(@types/node@24.10.9)(@vitest/coverage-v8@5.1.1)(jsdom@26.1.0(supports-color@10.2.2))(vite@8.3.8(@types/node@24.10.9)(esbuild@0.27.2)(jiti@2.6.1)(terser@5.46.0))
+
+  ../../sdk/ts/engine:
+    dependencies:
+      '@bufbuild/protobuf':
+        specifier: ^2.10.0
+        version: 2.10.2
+      '@connectrpc/connect':
+        specifier: ^2.1.1
+        version: 2.1.1(@bufbuild/protobuf@2.10.2)
+      '@connectrpc/connect-web':
+        specifier: ^2.1.1
+        version: 2.1.1(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))
+    devDependencies:
+      '@types/node':
+        specifier: ^24.3.0
+        version: 24.10.9
       typescript:
         specifier: ~5.8.3
         version: 5.8.3
@@ -1086,8 +1108,8 @@ packages:
       react:
         optional: true
 
-  '@reliantlabs/forge-web-runtime@0.14.5':
-    resolution: {integrity: sha512-KF9/Z7HLtVdo8FbU1kkdvGY/hkc7LuCDejJr5TkrrlGkgjwHJyHUTk2k1f+yYbKlr9MssTTT57yjKGV1ba5enw==}
+  '@reliantlabs/forge-web-runtime@0.14.10':
+    resolution: {integrity: sha512-XncYPbtA+Hv6XiI+Pm2N0tW5Vl7F//esaOeUFSRJXX/eudpwsB4z4zOBTLToWAaYksL+Ls7JDNtb86Ly02AM4A==}
     engines: {node: '>=22'}
     peerDependencies:
       '@bufbuild/protobuf': ^2.5.0
@@ -4177,7 +4199,7 @@ snapshots:
       - supports-color
       - zone.js
 
-  '@reliantlabs/forge-web-runtime@0.14.5(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)':
+  '@reliantlabs/forge-web-runtime@0.14.10(@bufbuild/protobuf@2.10.2)(@connectrpc/connect@2.1.1(@bufbuild/protobuf@2.10.2))(@hyperdx/otel-web@0.20.0(supports-color@10.2.2)(zone.js@0.16.3))(@opentelemetry/api@1.9.1)(@tanstack/react-query@5.100.9(react@19.2.3))(react@19.2.3)(rrweb@2.1.7)':
     dependencies:
       '@opentelemetry/api': 1.9.1
     optionalDependencies:

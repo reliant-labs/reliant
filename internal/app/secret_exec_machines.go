@@ -4,9 +4,12 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/daemonerr"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -28,6 +31,17 @@ type secretExecMachines struct {
 
 // secretExecPrepareTimeoutMs bounds exec.prepare (digests, a key).
 const secretExecPrepareTimeoutMs = 60_000
+
+// A daemon refuses exec.prepare, unrun, while it finalizes a workspace's
+// recovery (toolexec.ErrRecoveryFinalizing); one older than 2026-12-24 does so
+// for any workspace on the machine. At execution the person has already
+// approved the card, so the command is sent again for a while before the call
+// is refused. The budget and one send fit in the preview activity's two
+// minutes.
+const (
+	secretExecRefusedBudget = 45 * time.Second
+	secretExecRefusedWait   = 3 * time.Second
+)
 
 var _ tools.SecretExecMachines = secretExecMachines{}
 
@@ -52,9 +66,39 @@ func (m secretExecMachines) RunMachine(ctx context.Context, userID string) (tool
 }
 
 func (m secretExecMachines) Prepare(ctx context.Context, userID, daemonID string, req secretexec.PrepareRequest) (secretexec.PrepareResponse, error) {
-	var resp secretexec.PrepareResponse
-	err := m.send(ctx, userID, daemonID, secretexec.CommandPrepare, req, &resp, secretExecPrepareTimeoutMs)
-	return resp, err
+	deadline := time.Now().Add(secretExecRefusedBudget)
+	for {
+		var resp secretexec.PrepareResponse
+		err := m.send(ctx, userID, daemonID, secretexec.CommandPrepare, req, &resp, secretExecPrepareTimeoutMs)
+		if err == nil {
+			return resp, nil
+		}
+		if !toolexec.IsRecoveryFinalizing(err) || !time.Now().Add(secretExecRefusedWait).Before(deadline) {
+			return resp, prepareRefusal(err)
+		}
+		select {
+		case <-ctx.Done():
+			return resp, prepareRefusal(err)
+		case <-time.After(secretExecRefusedWait):
+		}
+	}
+}
+
+// prepareRefusal says why the machine did not inspect the command: its state,
+// or its own words. Any other failure is returned as it is, for the tool's
+// generic line.
+func prepareRefusal(err error) error {
+	if toolexec.IsRecoveryFinalizing(err) {
+		return tools.RefuseSecretUse("the machine is cleaning up a workspace and is refusing new work for now, so it did not inspect the command; nothing ran. The command and working_dir are not the problem: call run_with_secrets again in a few minutes, which raises a new card", err)
+	}
+	reason, ok := toolexec.DaemonReportedText(err)
+	if state, is := daemonerr.MachineState("", err); is {
+		reason, ok = svcerr.ToConnect(state).Message(), true
+	}
+	if !ok {
+		return err
+	}
+	return tools.RefuseSecretUse("the machine could not inspect the command: "+strings.Join(strings.Fields(reason), " ")+"; nothing ran", err)
 }
 
 // send marshals req to daemonID and reads its answer. An error carries the

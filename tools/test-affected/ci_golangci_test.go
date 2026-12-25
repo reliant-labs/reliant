@@ -10,7 +10,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
-	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -19,236 +19,14 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
-// golangci-lint before merge (owner, 2026-11-08): the merge queue's `golangci`
-// job lints the changed packages beside the gate, and `CI result` (the one
-// required check) fails unless that job passed. A job the ruleset does not
-// require stops nothing, so these tests pin the wiring, not only the job.
-//
-// Since reliant #3095 `CI result` is a native aggregate: it `needs:` the
-// workers and reads their results from `needs`, never from the Actions API
-// (an anonymous poll that answered 403 turned green groups red). The third
-// worker, `vitest` (the affected vitest files in four shards), is pinned by
-// TestMergeQueueVitestShards.
+// golangci-lint before merge (owner, 2026-11-08): ci.yml's `golangci` job lints
+// the changed packages beside the merge gate, and `CI result` fails unless that
+// job passed. These tests pin the wiring, not only the job.
 
-const golangciJobName = "golangci (changed)"
-
-type mqWorkflow struct {
-	On   map[string]any `yaml:"on"`
-	Jobs map[string]*struct {
-		Name           string `yaml:"name"`
-		Needs          any    `yaml:"needs"`
-		If             string `yaml:"if"`
-		TimeoutMinutes int    `yaml:"timeout-minutes"`
-		Permissions    any    `yaml:"permissions"`
-		Strategy       struct {
-			FailFast *bool          `yaml:"fail-fast"`
-			Matrix   map[string]any `yaml:"matrix"`
-		} `yaml:"strategy"`
-		Env   map[string]string `yaml:"env"`
-		Steps []mqStep          `yaml:"steps"`
-	} `yaml:"jobs"`
-}
-
-// mqStep is one step of a merge-queue.yml job.
+// mqStep is a workflow step with its env.
 type mqStep struct {
 	ciStep `yaml:",inline"`
 	Env    map[string]string `yaml:"env"`
-}
-
-func loadMergeQueue(t *testing.T) *mqWorkflow {
-	t.Helper()
-	var wf mqWorkflow
-	if err := yaml.Unmarshal(readRepo(t, ".github/workflows/merge-queue.yml"), &wf); err != nil {
-		t.Fatalf("parse merge-queue.yml: %v", err)
-	}
-	return &wf
-}
-
-// mqNeeds is a job's `needs:`, as a list whichever YAML form it takes.
-func mqNeeds(v any) []string {
-	switch n := v.(type) {
-	case string:
-		return []string{n}
-	case []any:
-		out := make([]string, 0, len(n))
-		for _, x := range n {
-			out = append(out, fmt.Sprint(x))
-		}
-		return out
-	}
-	return nil
-}
-
-// mqWorkers are the merge queue's workers: the jobs `CI result` needs, each
-// of which must succeed. Every one runs from the start of the group. Sorted.
-var mqWorkers = []string{"golangci", "merge-gate", "visual", "vitest"}
-
-// TestMergeQueueGolangciGates: the workers (the merge gate, the lint, the
-// vitest shards and the visual baseline) run in parallel, none needing another; the lint lints from
-// the group's base; and `CI result` needs exactly the workers, runs always,
-// and passes only when every one succeeded.
-func TestMergeQueueGolangciGates(t *testing.T) {
-	requireShellTools(t)
-	wf := loadMergeQueue(t)
-	if _, ok := wf.On["merge_group"]; !ok || len(wf.On) != 1 {
-		t.Fatalf("merge-queue.yml runs on %v, want merge_group alone", wf.On)
-	}
-	gl, gate, result := wf.Jobs["golangci"], wf.Jobs["merge-gate"], wf.Jobs["ci-result"]
-	if gl == nil || gate == nil || result == nil {
-		t.Fatalf("merge-queue.yml needs jobs golangci, merge-gate and ci-result, has %v", sortedKeys(wf.Jobs))
-	}
-	if gl.Name != golangciJobName || result.Name != "CI result" {
-		t.Errorf("job names %q / %q, want %q / \"CI result\" (the ruleset's required check)", gl.Name, result.Name, golangciJobName)
-	}
-	for id, j := range wf.Jobs {
-		if id != "ci-result" && j.Name == "CI result" {
-			t.Errorf("job %s is also named \"CI result\": the required check would have two producers", id)
-		}
-	}
-	for _, id := range mqWorkers {
-		j := wf.Jobs[id]
-		if j == nil {
-			t.Errorf("merge-queue.yml has no worker job %s", id)
-			continue
-		}
-		if j.Needs != nil {
-			t.Errorf("%s needs %v: a needs between workers would serialize them (one more runner queue in front of the gate)", id, j.Needs)
-		}
-	}
-	if gl.If != "" {
-		t.Errorf("golangci if=%q: a skipped lint job is not a success, so a no-change group must skip its steps, not the job", gl.If)
-	}
-	if gl.Env["BASE"] != "${{ github.event.merge_group.base_sha }}" {
-		t.Errorf("golangci BASE = %q, want the group's base sha", gl.Env["BASE"])
-	}
-	var lints bool
-	for _, s := range gl.Steps {
-		if strings.Contains(s.Run, `task ci:golangci -- --base "${BASE}"`) {
-			lints = true
-		}
-		if strings.HasSuffix(s.Uses, "/actions/setup") && s.With["golangci"] != "true" {
-			t.Errorf("golangci's setup step does not install golangci-lint: with %v", s.With)
-		}
-	}
-	if !lints {
-		t.Error("the golangci job never runs `task ci:golangci -- --base \"${BASE}\"`")
-	}
-
-	// The aggregate: exactly the workers, always run, and nothing but
-	// their results — no checkout, no action, no token, no API.
-	needs := mqNeeds(result.Needs)
-	slices.Sort(needs)
-	if !slices.Equal(needs, mqWorkers) {
-		t.Errorf("ci-result needs %v, want exactly %v", result.Needs, mqWorkers)
-	}
-	for id := range wf.Jobs {
-		if id != "ci-result" && !slices.Contains(mqWorkers, id) {
-			t.Errorf("job %s is neither a worker CI result needs nor CI result: a job the required check does not read stops nothing", id)
-		}
-	}
-	if result.If != "always()" {
-		t.Errorf("ci-result if=%q, want always(): a failed or cancelled worker must fail the required check, not skip it", result.If)
-	}
-	if p, ok := result.Permissions.(map[string]any); !ok || len(p) != 0 {
-		t.Errorf("ci-result permissions %v, want {}: it reads only `needs`", result.Permissions)
-	}
-	if len(result.Steps) != 1 {
-		t.Fatalf("ci-result has %d steps, want the one aggregation step", len(result.Steps))
-	}
-	agg := result.Steps[0]
-	if agg.Uses != "" || agg.If != "" || agg.ContinueOnError != nil {
-		t.Errorf("the aggregation step must be a plain, unconditional, fatal run step: uses=%q if=%q continue-on-error=%v", agg.Uses, agg.If, agg.ContinueOnError)
-	}
-	if len(agg.Env) != 1 || agg.Env["RESULTS"] != "${{ toJSON(needs) }}" {
-		t.Errorf("the aggregation step's env is %v, want RESULTS=${{ toJSON(needs) }} alone", agg.Env)
-	}
-	for _, banned := range []string{"curl", "gh ", "api.github.com", "github.token", "GITHUB_TOKEN", "GH_TOKEN", "secrets."} {
-		if strings.Contains(agg.Run, banned) {
-			t.Errorf("the aggregation step mentions %q: the verdict must come from `needs` alone", banned)
-		}
-	}
-
-	// The acceptance matrix, against the real script. "missing" omits the
-	// job from `needs` altogether.
-	run := func(t *testing.T, results map[string]string) (bool, string) {
-		t.Helper()
-		r := map[string]string{}
-		for job, res := range results {
-			if res != "missing" {
-				r[job] = res
-			}
-		}
-		return ciShell(t, agg.Run, map[string]string{"RESULTS": needsJSON(r), "GH_TOKEN": "", "GITHUB_TOKEN": ""})
-	}
-	green := func() map[string]string {
-		r := map[string]string{}
-		for _, w := range mqWorkers {
-			r[w] = "success"
-		}
-		return r
-	}
-	if ok, out := run(t, green()); !ok {
-		t.Fatalf("harness: CI result fails with every worker green, so the cases below prove nothing:\n%s", out)
-	}
-	bad := []string{"failure", "cancelled", "skipped", "missing"}
-	for _, b := range bad {
-		// Each worker alone not green, and all of them at once.
-		cases := []map[string]string{}
-		for _, w := range mqWorkers {
-			c := green()
-			c[w] = b
-			cases = append(cases, c)
-		}
-		all := green()
-		for w := range all {
-			all[w] = b
-		}
-		cases = append(cases, all)
-		for _, c := range cases {
-			name := ""
-			for _, w := range mqWorkers {
-				name += w + "=" + c[w] + "/"
-			}
-			t.Run(strings.TrimSuffix(name, "/"), func(t *testing.T) {
-				t.Parallel()
-				ok, out := run(t, c)
-				if ok {
-					t.Fatalf("CI result passes with %v:\n%s", c, out)
-				}
-				for job, res := range c {
-					if res != "success" && !strings.Contains(out, job+": "+res) {
-						t.Errorf("the failure does not name %s: %s:\n%s", job, res, out)
-					}
-				}
-			})
-		}
-	}
-	t.Run("unparseable needs", func(t *testing.T) {
-		t.Parallel()
-		if ok, out := ciShell(t, agg.Run, map[string]string{"RESULTS": "not json"}); ok {
-			t.Errorf("CI result passes on an unreadable needs document:\n%s", out)
-		}
-	})
-}
-
-// TestMergeQueueBudgetStaysOnTheGate: the five-minute budget measurement and
-// its merge-queue-slo-<attempt> artifact belong to the merge gate, whose
-// bindings the default-branch Merge queue SLO listener verifies.
-func TestMergeQueueBudgetStaysOnTheGate(t *testing.T) {
-	wf := loadMergeQueue(t)
-	var budget, upload bool
-	for _, s := range wf.Jobs["merge-gate"].Steps {
-		switch {
-		case s.Name == "Five-minute budget":
-			budget = s.If == "always()" && s.ContinueOnError == true &&
-				strings.Contains(s.Run, `schema:"merge-queue-slo/v1"`) && strings.Contains(s.Run, "${RUNNER_TEMP}/merge-queue-slo.json")
-		case strings.HasPrefix(s.Uses, "actions/upload-artifact@") && s.With["name"] == "merge-queue-slo-${{ github.run_attempt }}":
-			upload = s.If == "always()" && s.ContinueOnError == true && s.With["path"] == "${{ runner.temp }}/merge-queue-slo.json"
-		}
-	}
-	if !budget || !upload {
-		t.Errorf("merge-gate must measure the budget (%v) and upload merge-queue-slo-<attempt> (%v), both non-gating", budget, upload)
-	}
 }
 
 // TestCIRunGolangciGates: on a ci:run pull request ci.yml runs the same job
@@ -340,11 +118,13 @@ echo '{"Path":"github.com/reliant-labs/forge","Dir":"`+mod+`"}'
 // TestGolangciChangedPlan runs scripts/golangci-changed.sh --plan over a
 // throwaway module: a changed package is linted; a deleted directory, the
 // nested module, testdata, a directory the go tool ignores and a directory
-// whose files are all behind a build tag are not; and a diff with no Go
-// package is a quick no-op.
+// whose files are all behind a build tag are not, by the untagged run; a
+// changed directory holding build-tagged files is linted again under its tags
+// (scripts/golangci-tag-passes.sh), and an unchanged one is not; and a diff
+// with no Go package is a quick no-op.
 func TestGolangciChangedPlan(t *testing.T) {
 	testkit.Slow(t, "runs scripts/golangci-changed.sh (git and go list subprocesses over a throwaway module)",
-		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh"))
+		testkit.Inputs("scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh"))
 	for _, tool := range []string{"bash", "git", "go"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -375,6 +155,7 @@ func TestGolangciChangedPlan(t *testing.T) {
 	write("go.mod", "module example.com/m\n\ngo 1.22\n")
 	write("scripts/golangci-changed.sh", string(readRepo(t, "scripts/golangci-changed.sh")))
 	write("scripts/lint-scope.sh", string(readRepo(t, "scripts/lint-scope.sh")))
+	write("scripts/golangci-tag-passes.sh", string(readRepo(t, "scripts/golangci-tag-passes.sh")))
 	// The script reads the pin from scripts/install-tools.sh --pin, and installs
 	// through it when PATH holds no golangci-lint at the pin. The fixture has no
 	// scripts/tool-versions.env, so an install fails at the sha256 check, before
@@ -384,7 +165,8 @@ func TestGolangciChangedPlan(t *testing.T) {
 	write("kept/kept.go", "package kept\n")
 	write("sdk/go/go.mod", "module example.com/m/sdk\n\ngo 1.22\n")
 	write("sdk/go/sdk.go", "package sdk\n")
-	sh("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
+	write("old/o_test.go", "//go:build e2e\n\npackage old\n")
+	sh("chmod", "+x", "scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
 	sh("git", "init", "-q", "-b", "main")
 	sh("git", "add", "-A")
 	sh("git", "commit", "-qm", "base")
@@ -397,6 +179,8 @@ func TestGolangciChangedPlan(t *testing.T) {
 	write("kept/testdata/fix.go", "package fix\n")
 	write("_ignored/x.go", "package x\n")
 	write("tagged/t.go", "//go:build integration\n\npackage tagged\n")
+	write("kept/kept_e2e_test.go", "//go:build e2e && linux\n\npackage kept\n")
+	write("sdk/go/sdk_e2e_test.go", "//go:build e2e\n\npackage sdk\n")
 	write("README.md", "docs\n")
 	sh("git", "add", "-A")
 	sh("git", "commit", "-qm", "change")
@@ -408,7 +192,7 @@ func TestGolangciChangedPlan(t *testing.T) {
 			got = append(got, strings.TrimSpace(l))
 		}
 	}
-	if want := "./added/a ./kept"; strings.Join(got, " ") != want {
+	if want := "./added/a ./kept ./kept (--build-tags=e2e) ./tagged (--build-tags=integration)"; strings.Join(got, " ") != want {
 		t.Errorf("planned %q, want %q:\n%s", got, want, out)
 	}
 
@@ -423,21 +207,32 @@ func TestGolangciChangedPlan(t *testing.T) {
 	}
 
 	// Without --plan, over the same diff: golangci-lint is invoked on exactly
-	// the planned packages, findings limited to the diff's whole files from
-	// base, under -trimpath, waiting for golangci-lint's machine lock (or,
+	// the planned packages, then once per build-tagged pass over its changed
+	// directories, findings limited to the diff's whole files from base,
+	// under -trimpath, waiting for golangci-lint's machine lock (or,
 	// --in-slot, dropping it); and a finding (golangci-lint's exit 1) fails
-	// the script with that status.
+	// the script with that status, after every pass ran.
 	lint := t.TempDir()
 	argsFile := filepath.Join(lint, "args")
 	writeExec(t, filepath.Join(lint, "golangci-lint"), "#!/usr/bin/env bash\n"+
 		"[ \"$1\" = version ] && { echo 'golangci-lint has version 2.14.0 built with go1.27.0 from fake'; exit 0; }\n"+
-		"{ printf '%s\\n' \"$*\"; printf 'GOFLAGS=%s\\n' \"$GOFLAGS\"; } > \""+argsFile+"\"\n"+
+		"{ printf '%s\\n' \"$*\"; printf 'GOFLAGS=%s\\n' \"$GOFLAGS\"; } >> \""+argsFile+"\"\n"+
+		"case \"$*\" in *--build-tags=integration*) [ \"$FAKE_TAG_ERROR\" = 1 ] && exit 3 ;; esac\n"+
 		"[ \"$FAKE_FINDING\" = 1 ] && { echo 'kept/kept.go:3:1: finding (fake)'; exit 1; }\n"+
 		"exit 0\n")
+	// A slot a parent holds (FORGE_SLOT_HELD) drops the lock as --in-slot
+	// does; the deadline is run.timeout scaled by the host's load (1x..6x).
+	var env []string
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "FORGE_SLOT_HELD=") {
+			env = append(env, kv)
+		}
+	}
+	timeoutRe := regexp.MustCompile(` --timeout=([0-9]+)m `)
 	for _, tc := range []struct {
-		finding, inSlot bool
-		lock            string
-	}{{false, false, "--allow-serial-runners"}, {true, false, "--allow-serial-runners"}, {false, true, "--allow-parallel-runners"}} {
+		finding, inSlot, held bool
+		lock                  string
+	}{{false, false, false, "--allow-serial-runners"}, {true, false, false, "--allow-serial-runners"}, {false, true, false, "--allow-parallel-runners"}, {false, false, true, "--allow-parallel-runners"}} {
 		finding := tc.finding
 		_ = os.Remove(argsFile)
 		args := []string{"scripts/golangci-changed.sh", "--base", base}
@@ -446,7 +241,10 @@ func TestGolangciChangedPlan(t *testing.T) {
 		}
 		cmd = exec.Command("bash", args...)
 		cmd.Dir = dir
-		cmd.Env = append(os.Environ(), "PATH="+lint+":"+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=v2.14.0")
+		cmd.Env = append(append([]string{}, env...), "PATH="+lint+":"+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=v2.14.0")
+		if tc.held {
+			cmd.Env = append(cmd.Env, "FORGE_SLOT_HELD=heavy:0:test")
+		}
 		if finding {
 			cmd.Env = append(cmd.Env, "FAKE_FINDING=1")
 		}
@@ -462,10 +260,33 @@ func TestGolangciChangedPlan(t *testing.T) {
 		if rerr != nil {
 			t.Fatalf("finding=%v: golangci-lint run was never invoked: %v\n%s", finding, rerr, b)
 		}
-		want := "run " + tc.lock + " --new-from-rev=" + base + " --whole-files ./added/a ./kept\nGOFLAGS=-mod=mod -trimpath\n"
+		m := timeoutRe.FindStringSubmatch(string(got))
+		if m == nil {
+			t.Fatalf("finding=%v: golangci-lint invoked without a --timeout:\n%s", finding, got)
+		}
+		// The temporary repository has no .golangci.yml: 20m, times 1..6.
+		if n, _ := strconv.Atoi(m[1]); n < 20 || n > 120 || n%20 != 0 {
+			t.Errorf("finding=%v: --timeout=%sm, want 20m scaled 1x..6x", finding, m[1])
+		}
+		run := "run " + tc.lock + " --timeout=" + m[1] + "m "
+		want := run + "--new-from-rev=" + base + " --whole-files ./added/a ./kept\nGOFLAGS=-mod=mod -trimpath\n" +
+			run + "--build-tags=e2e --new-from-rev=" + base + " --whole-files ./kept\nGOFLAGS=-mod=mod -trimpath\n" +
+			run + "--build-tags=integration --new-from-rev=" + base + " --whole-files ./tagged\nGOFLAGS=-mod=mod -trimpath\n"
 		if string(got) != want {
 			t.Errorf("finding=%v: golangci-lint invoked as\n%s\nwant\n%s", finding, got, want)
 		}
+	}
+	// A tagged pass that could not run (golangci-lint's exit 3) outranks a
+	// finding elsewhere: the script exits 3, not 1, after every pass ran.
+	_ = os.Remove(argsFile)
+	cmd = exec.Command("bash", "scripts/golangci-changed.sh", "--base", base)
+	cmd.Dir = dir
+	cmd.Env = append(append([]string{}, env...), "PATH="+lint+":"+os.Getenv("PATH"), "GOFLAGS=-mod=mod", "GOLANGCI_LINT_VERSION=v2.14.0", "FAKE_FINDING=1", "FAKE_TAG_ERROR=1")
+	if b, err := cmd.CombinedOutput(); !errors.As(err, new(*exec.ExitError)) || cmd.ProcessState.ExitCode() != 3 {
+		t.Errorf("a tagged pass that could not run: err=%v, want exit 3:\n%s", err, b)
+	}
+	if got, _ := os.ReadFile(argsFile); strings.Count(string(got), "run ") != 3 {
+		t.Errorf("a failing pass stopped the passes after it:\n%s", got)
 	}
 
 	// A golangci-lint that is not the pinned release is never run: the script
@@ -516,6 +337,23 @@ func TestGolangciChangedPlan(t *testing.T) {
 	}
 	sh("rm", "-r", "loose")
 
+	// Neither file is staged: cover a new tagged-only package and a new
+	// tag beside an existing package. Ignored files must not add passes.
+	write(".gitignore", "ignored/\n")
+	write("loose/l.go", "//go:build e2e\n\npackage loose\n")
+	write("kept/loose.go", "//go:build localcheck\n\npackage kept\n")
+	write("ignored/i.go", "//go:build ignoredtag\n\npackage ignored\n")
+	out = sh("bash", "scripts/golangci-changed.sh", "--base", base, "--plan")
+	for _, want := range []string{"  ./loose (--build-tags=e2e)", "  ./kept (--build-tags=localcheck)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("untracked tagged file missing %q from plan:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "ignoredtag") {
+		t.Errorf("ignored tagged file was planned:\n%s", out)
+	}
+	sh("rm", "-r", "loose", "kept/loose.go", "ignored", ".gitignore")
+
 	write("README.md", "more docs\n")
 	sh("git", "add", "-A")
 	sh("git", "commit", "-qm", "docs")
@@ -528,6 +366,72 @@ func TestGolangciChangedPlan(t *testing.T) {
 	}
 }
 
+// TestGolangciTagPasses runs scripts/golangci-tag-passes.sh over a throwaway
+// repo: a project tag gets a pass, under every tag it shares a //go:build
+// line with (a && b, b && c: one pass under a,b,c); a toolchain tag, a
+// negated tag or group, and a //go:build line below the package clause (a raw
+// string) get none; testdata, ignored directories and the nested module are
+// skipped; and a repo with no tagged file prints nothing.
+func TestGolangciTagPasses(t *testing.T) {
+	testkit.Slow(t, "runs scripts/golangci-tag-passes.sh over a throwaway git repo",
+		testkit.Inputs("scripts/golangci-tag-passes.sh"))
+	for _, tool := range []string{"bash", "git"} {
+		if _, err := exec.LookPath(tool); err != nil {
+			t.Skipf("%s not on PATH", tool)
+		}
+	}
+	run := func(files map[string]string) string {
+		t.Helper()
+		dir := t.TempDir()
+		files["golangci-tag-passes.sh"] = string(readRepo(t, "scripts/golangci-tag-passes.sh"))
+		for rel, body := range files {
+			putFixture(t, dir, rel, body, 0o644)
+		}
+		for _, args := range [][]string{{"init", "-q"}, {"add", "-A"}} {
+			cmd := exec.Command("git", args...)
+			cmd.Dir = dir
+			if out, err := cmd.CombinedOutput(); err != nil {
+				t.Fatalf("git %v: %v\n%s", args, err, out)
+			}
+		}
+		cmd := exec.Command("bash", "golangci-tag-passes.sh")
+		cmd.Dir = dir
+		out, err := cmd.CombinedOutput()
+		if err != nil {
+			t.Fatalf("golangci-tag-passes.sh: %v\n%s", err, out)
+		}
+		return string(out)
+	}
+	out := run(map[string]string{
+		"go.mod":                       "module m\n",
+		"root.go":                      "//go:build e2e && linux && go1.22\n\npackage root\n",
+		"a/a_test.go":                  "// Copyright.\n\n//go:build a && b\n\npackage a\n",
+		"b/b.go":                       "//go:build b && c\npackage b\n",
+		"neg/n.go":                     "//go:build !(e2e || linux) && !integration\n\npackage neg\n",
+		"neg/raw.go":                   "package neg\n\nconst s = `\n//go:build zzz\n`\n",
+		"internal/x/x_integration.go":  "//go:build linux && integration\n\npackage x\n",
+		"internal/y/y_integration.go":  "//go:build integration\n\npackage y\n",
+		"plat/p.go":                    "//go:build linux || darwin\n\npackage plat\n",
+		"tools.go":                     "//go:build tools\n\npackage root\n",
+		"x/testdata/f/f.go":            "//go:build zzz\n\npackage f\n",
+		"_ignored/i.go":                "//go:build zzz\n\npackage i\n",
+		"sdk/go/go.mod":                "module n\n",
+		"sdk/go/n.go":                  "//go:build zzz\n\npackage n\n",
+		"internal/x/testdata/t/t.go":   "//go:build zzz\n\npackage t\n",
+		"internal/x/.hidden/h/h.go":    "//go:build zzz\n\npackage h\n",
+		"internal/x/untagged_other.go": "package x\n",
+	})
+	want := "a,b,c ./a ./b\n" +
+		"e2e .\n" +
+		"integration ./internal/x ./internal/y\n"
+	if out != want {
+		t.Errorf("passes:\n%s\nwant:\n%s", out, want)
+	}
+	if out := run(map[string]string{"go.mod": "module m\n", "x.go": "package x\n"}); out != "" {
+		t.Errorf("a repo with no tagged file: %q, want no output", out)
+	}
+}
+
 // TestGolangciChangedFailsOnAG101 runs scripts/golangci-changed.sh, the merge
 // gate's golangci phase and the merge queue's golangci (changed) job, with the
 // real pinned golangci-lint and this repository's .golangci.yml over a
@@ -536,7 +440,7 @@ func TestGolangciChangedPlan(t *testing.T) {
 // fails with the finding named; the same module without it passes.
 func TestGolangciChangedFailsOnAG101(t *testing.T) {
 	testkit.Slow(t, "runs the real golangci-lint (go list and type-checking) over a throwaway module",
-		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh", ".golangci.yml"))
+		testkit.Inputs("scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh", ".golangci.yml"))
 	for _, tool := range []string{"bash", "git", "go", "jq", "golangci-lint"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -568,9 +472,10 @@ func TestGolangciChangedFailsOnAG101(t *testing.T) {
 	write(".golangci.yml", string(readRepo(t, ".golangci.yml")))
 	write("scripts/golangci-changed.sh", string(readRepo(t, "scripts/golangci-changed.sh")))
 	write("scripts/lint-scope.sh", string(readRepo(t, "scripts/lint-scope.sh")))
+	write("scripts/golangci-tag-passes.sh", string(readRepo(t, "scripts/golangci-tag-passes.sh")))
 	write("scripts/install-tools.sh", string(readRepo(t, "scripts/install-tools.sh")))
 	write("kept/kept.go", "// Package kept is a fixture.\npackage kept\n")
-	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
+	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
 	must("git", "init", "-q", "-b", "main")
 	must("git", "add", "-A")
 	must("git", "commit", "-qm", "base")
@@ -595,6 +500,17 @@ func TestGolangciChangedFailsOnAG101(t *testing.T) {
 	var exit *exec.ExitError
 	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(out, "G101") {
 		t.Errorf("a G101 finding: err=%v, want golangci-lint's exit 1 naming G101:\n%s", err, out)
+	}
+
+	// The same credential behind a build tag: the untagged run never loads
+	// the file, so only the tagged pass (scripts/golangci-tag-passes.sh) sees it.
+	write("kept/kept.go", "// Package kept is a fixture.\npackage kept\n")
+	write("kept/kept_e2e.go", "//go:build e2e\n\npackage kept\n\n// Token is a hard-coded credential.\nconst Token = \""+planted+"\"\n")
+	must("git", "add", "-A")
+	must("git", "commit", "-qm", "tagged credential")
+	out, err = lint()
+	if !errors.As(err, &exit) || exit.ExitCode() != 1 || !strings.Contains(out, "kept_e2e.go") || !strings.Contains(out, "G101") {
+		t.Errorf("a G101 finding behind //go:build e2e: err=%v, want exit 1 naming kept_e2e.go's G101:\n%s", err, out)
 	}
 }
 
@@ -633,7 +549,7 @@ func pinnedGolangci(t *testing.T) string {
 // names it and fails, naming the line. Once the caller moves off it, it passes.
 func TestGolangciChangedFailsOnANewDeprecationsUse(t *testing.T) {
 	testkit.Slow(t, "runs the real golangci-lint (go list and type-checking) over a throwaway module",
-		testkit.Inputs("scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh", ".golangci.yml"))
+		testkit.Inputs("scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh", ".golangci.yml"))
 	for _, tool := range []string{"bash", "git", "go", "jq", "golangci-lint"} {
 		if _, err := exec.LookPath(tool); err != nil {
 			t.Skipf("%s not on PATH", tool)
@@ -665,10 +581,11 @@ func TestGolangciChangedFailsOnANewDeprecationsUse(t *testing.T) {
 	write(".golangci.yml", string(readRepo(t, ".golangci.yml")))
 	write("scripts/golangci-changed.sh", string(readRepo(t, "scripts/golangci-changed.sh")))
 	write("scripts/lint-scope.sh", string(readRepo(t, "scripts/lint-scope.sh")))
+	write("scripts/golangci-tag-passes.sh", string(readRepo(t, "scripts/golangci-tag-passes.sh")))
 	write("scripts/install-tools.sh", string(readRepo(t, "scripts/install-tools.sh")))
 	write("dep/dep.go", fmt.Sprintf(dep, ""))
 	write("user/user.go", "// Package user is a fixture.\npackage user\n\nimport \"example.com/m/dep\"\n\n// Answer answers.\nfunc Answer() int { return dep.Old() }\n")
-	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
+	must("chmod", "+x", "scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh", "scripts/install-tools.sh")
 	must("git", "init", "-q", "-b", "main")
 	must("git", "add", "-A")
 	must("git", "commit", "-qm", "base")
@@ -749,7 +666,7 @@ func TestEveryMergeGateCallerProvisionsGolangci(t *testing.T) {
 			}
 		}
 	}
-	if callers < 2 {
-		t.Fatalf("found %d merge-gate caller(s) in .github/workflows; want ci.yml's and merge-queue.yml's", callers)
+	if callers < 1 {
+		t.Fatalf("found %d merge-gate caller(s) in .github/workflows; want ci.yml's", callers)
 	}
 }

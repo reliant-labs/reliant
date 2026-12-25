@@ -16,7 +16,7 @@ import (
 // a shared cache it cannot write falls back to the checkout's own.
 func TestInstallToolsScript(t *testing.T) {
 	testkit.Slow(t, "runs scripts/test-install-tools.sh (bash, tar and flock subprocesses against a fake release)",
-		testkit.Inputs("scripts/install-tools.sh", "scripts/test-install-tools.sh"))
+		testkit.Inputs("scripts/install-tools.sh", "scripts/test-install-tools.sh", "scripts/golangci-changed.sh", "scripts/golangci-tag-passes.sh", "scripts/lint-scope.sh"))
 	cmd := exec.Command("bash", filepath.Join(repoRoot, "scripts", "test-install-tools.sh"))
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("scripts/test-install-tools.sh: %v\n%s", err, out)

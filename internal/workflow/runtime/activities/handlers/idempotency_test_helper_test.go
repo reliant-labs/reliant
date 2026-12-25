@@ -14,7 +14,9 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
@@ -23,7 +25,7 @@ import (
 type IdempotencyTestHelper struct {
 	t       *testing.T
 	env     *testsuite.TestActivityEnvironment
-	repo    *db.Repo
+	repo    *db.TestDB
 	sqlDB   *sql.DB
 	cleanup func()
 }
@@ -84,7 +86,7 @@ func (h *IdempotencyTestHelper) ExecuteActivityWithAttempt(activity interface{},
 }
 
 // Repo returns the repository for database verification
-func (h *IdempotencyTestHelper) Repo() *db.Repo {
+func (h *IdempotencyTestHelper) Repo() *db.TestDB {
 	return h.repo
 }
 
@@ -92,14 +94,14 @@ func (h *IdempotencyTestHelper) Repo() *db.Repo {
 // database. Fixtures set Ordinal by hand (often reusing the same ordinal
 // across threads of one chat), so seq cannot simply mirror it without
 // violating UNIQUE(chat_id, seq).
-func createMessageWithSeq(ctx context.Context, t *testing.T, repo *db.Repo, msg *db.Message) error {
+func createMessageWithSeq(ctx context.Context, t *testing.T, repo *db.TestDB, msg *db.Message) error {
 	t.Helper()
-	_, seq, err := repo.AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
+	_, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, msg.ThreadID, msg.ChatID)
 	if err != nil {
 		return err
 	}
 	msg.Seq = seq
-	return repo.CreateMessage(ctx, msg)
+	return messagewrite.Over(repo).CreateMessage(ctx, msg)
 }
 
 // DB returns the underlying SQL database for direct queries
@@ -116,14 +118,14 @@ func (h *IdempotencyTestHelper) Cleanup() {
 
 // CountMessages counts messages in the database
 func (h *IdempotencyTestHelper) CountMessages(ctx context.Context, chatID string) int {
-	messages, err := h.repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(h.t, err)
 	return len(messages)
 }
 
 // CountContentBlocks counts content blocks for a message
 func (h *IdempotencyTestHelper) CountContentBlocks(ctx context.Context, messageID string) int {
-	blocks, err := h.repo.ListContentBlocks(ctx, messageID)
+	blocks, err := rowreads.Of(h.repo).ListContentBlocks(ctx, messageID)
 	require.NoError(h.t, err)
 	return len(blocks)
 }
@@ -135,7 +137,7 @@ func (h *IdempotencyTestHelper) VerifyNoOrphanedRecords(ctx context.Context, cha
 	require.Equal(h.t, expectedMessages, actualMessages, "Expected %d messages but found %d", expectedMessages, actualMessages)
 
 	// Verify all messages have content blocks
-	messages, err := h.repo.ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(h.repo).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(h.t, err)
 
 	for _, msg := range messages {
@@ -155,18 +157,18 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 		ProjectID: projectID,
 		UserID:    userID,
 	}
-	err := h.repo.CreateChat(ctx, chat)
+	err := rowreads.Of(h.repo).CreateChat(ctx, chat)
 	require.NoError(h.t, err)
 
 	// Create default thread with ID = chatID (standard pattern)
-	_, err = h.repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.repo).CreateThread(ctx, &db.Thread{
 		ID:     chatID,
 		ChatID: chatID,
 	})
 	require.NoError(h.t, err)
 
 	// Create context window for the chatID thread
-	_, err = h.repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.repo.ORM(), &db.ContextWindow{
 		ID:       chatID + ":" + chatID + ":0",
 		ThreadID: chatID,
 		Sequence: 0,
@@ -174,14 +176,14 @@ func (h *IdempotencyTestHelper) CreateTestChat(ctx context.Context, chatID, proj
 	require.NoError(h.t, err)
 
 	// Create legacy "0" thread for backward compatibility with tests using Thread: "0"
-	_, err = h.repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(h.repo).CreateThread(ctx, &db.Thread{
 		ID:     "0",
 		ChatID: chatID,
 	})
 	require.NoError(h.t, err)
 
 	// Create context window for the "0" thread
-	_, err = h.repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, h.repo.ORM(), &db.ContextWindow{
 		ID:       chatID + ":0:0",
 		ThreadID: "0",
 		Sequence: 0,
@@ -204,7 +206,7 @@ func (h *IdempotencyTestHelper) CreateTestProjectWithPath(ctx context.Context, p
 		Name:   "Test Project",
 		Path:   projectPath,
 	}
-	err := h.repo.CreateProject(ctx, project)
+	err := rowreads.Of(h.repo).CreateProject(ctx, project)
 	require.NoError(h.t, err)
 	installTestCheckout(h.t, h.repo, projectID, userID, projectPath)
 	return project
@@ -229,13 +231,13 @@ func (h *IdempotencyTestHelper) CreateTestWorktree(ctx context.Context, projectI
 		UpdatedAt:  now,
 		LastActive: now,
 	}
-	err := h.repo.CreateWorktree(ctx, worktree)
+	err := rowreads.Of(h.repo).CreateWorktree(ctx, worktree)
 	require.NoError(h.t, err)
 
 	chat, err := store.GetChat(ctx, h.repo.ORM(), chatID)
 	require.NoError(h.t, err)
 	chat.WorktreeID = &worktreeID
-	err = h.repo.UpdateChat(ctx, chat)
+	err = rowreads.Of(h.repo).UpdateChat(ctx, chat)
 	require.NoError(h.t, err)
 
 	return worktree
@@ -250,7 +252,7 @@ func (h *IdempotencyTestHelper) CreateTestWorkflow(ctx context.Context, workflow
 		Thread:       "/test",
 		Status:       db.Active(),
 	}
-	err := h.repo.CreateWorkflow(ctx, workflow)
+	err := rowreads.WorkflowsOf(h.repo).CreateWorkflow(ctx, workflow)
 	require.NoError(h.t, err)
 	return workflow
 }
@@ -264,11 +266,11 @@ func (h *IdempotencyTestHelper) CreateTestThreadAndContextWindow(ctx context.Con
 		ID:     threadID,
 		ChatID: chatID,
 	}
-	_, _ = h.repo.CreateThread(ctx, thread) // Ignore error - thread may already exist
+	_, _ = rowreads.Of(h.repo).CreateThread(ctx, thread) // Ignore error - thread may already exist
 
 	// Create context window (may already exist)
 	contextWindowID := chatID + ":" + threadID + ":0"
-	_, err := h.repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err := store.InsertContextWindow(ctx, h.repo.ORM(), &db.ContextWindow{
 		ID:       contextWindowID,
 		ThreadID: threadID,
 		Sequence: 0,
@@ -301,10 +303,10 @@ func (h *IdempotencyTestHelper) CreateTestUserMessage(ctx context.Context, chatI
 func (h *IdempotencyTestHelper) CreateTestUserMessageWithText(ctx context.Context, chatID, threadID, text string) {
 	contextWindowID := chatID + ":" + threadID + ":0"
 	msgID := uuid.New().String()
-	ordinal, seq, err := h.repo.AllocateMessageOrder(ctx, threadID, chatID)
+	ordinal, seq, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, threadID, chatID)
 	require.NoError(h.t, err)
 
-	err = h.repo.CreateMessage(ctx, &db.Message{
+	err = messagewrite.Over(h.repo).CreateMessage(ctx, &db.Message{
 		ID:              msgID,
 		ChatID:          chatID,
 		Role:            reliantv1.MessageRole_MESSAGE_ROLE_USER,
@@ -317,7 +319,7 @@ func (h *IdempotencyTestHelper) CreateTestUserMessageWithText(ctx context.Contex
 	})
 	require.NoError(h.t, err)
 
-	err = h.repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(h.repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:        uuid.New().String(),
 		MessageID: msgID,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
@@ -336,6 +338,6 @@ func (h *IdempotencyTestHelper) CreateTestThread(ctx context.Context, chatID, th
 		ID:     threadID,
 		ChatID: chatID,
 	}
-	_, err := h.repo.CreateThread(ctx, thread)
+	_, err := rowreads.Of(h.repo).CreateThread(ctx, thread)
 	require.NoError(h.t, err)
 }

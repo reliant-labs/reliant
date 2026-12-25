@@ -289,8 +289,8 @@ type ModelDefinition struct {
 	// DefaultCompactionThreshold is an OPTIONAL per-model override for the token
 	// count at which context compaction triggers. When unset (the norm), the
 	// threshold is DERIVED from max_context_window via
-	// CompactionThresholdFraction (0.85 × window) — see
-	// CompactionThresholdForDefinition. Set this only as an escape hatch for a
+	// CompactionThresholdFraction (0.85 × window), at most
+	// DefaultCompactionThresholdCap — see CompactionThresholdForDefinition. Set this only as an escape hatch for a
 	// specific model; the built-in models leave it unset and rely on the
 	// derivation. Pointer type so we can distinguish "not set" from zero.
 	//
@@ -328,6 +328,9 @@ func (def ModelDefinition) ToModel() Model {
 			model.ReasoningSummaryMode = ReasoningSummaryMode(def.DriverSettings.ReasoningSummaryMode)
 		}
 		model.ThinkingMode = def.DriverSettings.ThinkingMode
+		model.ThinkingDisplay = def.DriverSettings.ThinkingDisplay
+		model.ThinkingBlockBinding = def.DriverSettings.ThinkingBlockBinding
+		model.VertexLocation = def.DriverSettings.VertexLocation
 	}
 
 	// Default ThinkingMode to "budget" when unset so existing models keep
@@ -642,6 +645,47 @@ type DriverSettings struct {
 	// YAML key: thinking_mode
 	// Default: "" (treated as "budget" by ToModel)
 	ThinkingMode string `yaml:"thinking_mode,omitempty" json:"thinking_mode,omitempty"`
+
+	// ThinkingDisplay is the thinking.display an adaptive-thinking request
+	// carries on the Anthropic Messages API (anthropic and vertexai drivers;
+	// the claude subscription driver follows its claude-cli profile instead).
+	//
+	// Valid values:
+	//   - "": send none; the model's API default applies
+	//   - "summarized": thinking blocks carry readable summaries
+	//   - "omitted": thinking blocks come back empty, signature only
+	//
+	// Models whose default is "omitted" (Claude Opus/Sonnet 5.6) also move any
+	// longer text between tool calls into thinking blocks, so without
+	// "summarized" the chat loses the model's narration.
+	//
+	// YAML key: thinking_display
+	// Default: ""
+	ThinkingDisplay string `yaml:"thinking_display,omitempty" json:"thinking_display,omitempty"`
+
+	// ThinkingBlockBinding is what the API should do with a replayed thinking
+	// block whose prefix (system prompt, tools, earlier turns) changed since
+	// the block was produced, on models that check (Claude Opus/Sonnet 5.6,
+	// Fable 5.2, Haiku 5.5).
+	// Sent as thinking.block_binding.prefix_mismatch_behavior with the
+	// thinking-binding-controls beta, on adaptive-thinking requests only.
+	//
+	// Valid values:
+	//   - "": send none; a mismatch 400s "bound to a different conversation"
+	//   - "drop_block": the API drops the mismatched blocks and answers
+	//
+	// YAML key: thinking_block_binding
+	// Default: ""
+	ThinkingBlockBinding string `yaml:"thinking_block_binding,omitempty" json:"thinking_block_binding,omitempty"`
+
+	// VertexLocation overrides the deployment's Vertex AI location for this
+	// model. "global" is for models no regional endpoint serves (Claude
+	// Opus/Sonnet 5.6, Fable 5.2, Haiku 5.5): requests go to the global
+	// endpoint whatever region is configured. Only the vertexai driver reads it.
+	//
+	// YAML key: vertex_location
+	// Default: "" (the configured location)
+	VertexLocation string `yaml:"vertex_location,omitempty" json:"vertex_location,omitempty"`
 }
 
 // ModelVisibility controls where a model appears.

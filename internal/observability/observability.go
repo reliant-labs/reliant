@@ -3,6 +3,7 @@ package observability
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"net/url"
@@ -17,6 +18,7 @@ import (
 	dto "github.com/prometheus/client_model/go"
 	forgeobserve "github.com/reliant-labs/forge/pkg/observe"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/telemetry"
 	"github.com/reliant-labs/reliant/internal/version"
 )
 
@@ -26,8 +28,11 @@ type Config struct {
 	// "reliant-api-server"), not a collector-specific name.
 	ServiceName string
 	Environment string
-	Version     string
-	InstanceID  string
+	// Version is the binary's release stamp (buildVersion; "dev" when it has
+	// none). It is the resource's service.version, which the environment may
+	// override, and its reliant.release.version, which nothing overrides.
+	Version    string
+	InstanceID string
 
 	// OTLPEndpoint is the vendor-neutral OTLP collector base URL. Reliant
 	// does not infer a wire protocol from its port or scheme; the Forge
@@ -117,6 +122,26 @@ func Init(cfg Config) (*Provider, error) {
 		}
 	}
 
+	// This identity belongs only to the binary, even when it has no stamp.
+	// Forge merges environment attributes before code-owned attributes; merely
+	// omitting the latter would preserve an environment claim on a dev build.
+	// Sanitize once at startup, also for resources the trace relay creates later.
+	if raw, ok := os.LookupEnv("OTEL_RESOURCE_ATTRIBUTES"); ok { //nolint:forbidigo // Sanitize the OTel SDK's ambient resource input, not application configuration.
+		parts := strings.Split(raw, ",")
+		kept := make([]string, 0, len(parts))
+		for _, part := range parts {
+			key, _, _ := strings.Cut(part, "=")
+			if strings.TrimSpace(key) != telemetry.AttrReleaseVersion {
+				kept = append(kept, part)
+			}
+		}
+		if len(kept) != len(parts) {
+			if err := os.Setenv("OTEL_RESOURCE_ATTRIBUTES", strings.Join(kept, ",")); err != nil {
+				return nil, fmt.Errorf("remove environment release identity: %w", err)
+			}
+		}
+	}
+
 	metricsOnce.Do(initMetrics)
 	prometheusEnabled.Store(cfg.PrometheusEnabled)
 	logging.SetDeadEndErrorCounter(DeadEndErrorsTotal)
@@ -125,15 +150,21 @@ func Init(cfg Config) (*Provider, error) {
 	if cfg.OTLPEnabled {
 		endpoint = cfg.OTLPEndpoint
 	}
-	shutdown, _, err := forgeobserve.Setup(context.Background(), forgeobserve.Config{
+	forgeCfg := forgeobserve.Config{
 		ServiceName:    cfg.ServiceName,
 		ServiceVersion: cfg.Version,
 		OTLPEndpoint:   endpoint,
 		InstanceID:     cfg.InstanceID,
-	})
+		// The binary's own release, beside service.version: the platform's
+		// OTEL_RESOURCE_ATTRIBUTES sets service.version (control-plane's
+		// train on Reliant Cloud) and cannot override this one.
+		ResourceAttributes: telemetry.ReleaseResourceAttributes(cfg.Version),
+	}
+	shutdown, _, err := forgeobserve.Setup(context.Background(), forgeCfg)
 	if err != nil {
 		return nil, fmt.Errorf("setup Forge observability: %w", err)
 	}
+	setTraceRelayConfig(forgeCfg)
 	return &Provider{config: cfg, shutdownFn: shutdown}, nil
 }
 
@@ -144,7 +175,7 @@ func (p *Provider) Shutdown() error {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	return p.shutdownFn(ctx)
+	return errors.Join(p.shutdownFn(ctx), shutdownTraceForwarder(ctx))
 }
 
 // MetricsHandler returns the application Prometheus endpoint when enabled. It

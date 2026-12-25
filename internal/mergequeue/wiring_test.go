@@ -150,7 +150,7 @@ func TestTheQueueRejectsABuildReportOutsideItsRefs(t *testing.T) {
 	f := newFixture(t, core.PipelineRepoModeShadow)
 	f.queue("a", 50, nil)
 	lie := lyingBuilder{f.wd}
-	locks, err := dblock.New(dblock.Deps{Logger: slog.Default(), Config: &pkgconfig.Config{}, Sessions: f.db.SessionPool()})
+	locks, err := dblock.New(dblock.Deps{Logger: slog.Default(), Config: &pkgconfig.Config{}, Sessions: f.raw})
 	if err != nil {
 		t.Fatal(err)
 	}

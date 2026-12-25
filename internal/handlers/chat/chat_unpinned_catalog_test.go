@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -32,13 +35,13 @@ func TestInputsAfterClosedRunPinsAnUnpinnedChatBeforeBuilding(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
 	deploy := func(inputs string) *string {
 		wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
@@ -55,7 +58,7 @@ func TestInputsAfterClosedRunPinsAnUnpinnedChatBeforeBuilding(t *testing.T) {
 		laptop: {now, "  env: {type: string, default: staging}\n  region: {type: string, default: eu}\n"},
 	} {
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err := repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err := machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: deploy(push.inputs), PushedAt: push.at,
 		}, true, nil)
 
@@ -64,7 +67,7 @@ func TestInputsAfterClosedRunPinsAnUnpinnedChatBeforeBuilding(t *testing.T) {
 
 	// The chat's branch is checked out on cicd; the chat itself has no pin.
 	worktreeID := uuid.NewString()
-	require.NoError(t, repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &db.Worktree{
 		ID: worktreeID, Name: "feature", Path: t.TempDir(), Branch: "feature", BaseBranch: "main", ProjectID: projectID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), DaemonID: &cicd, CreatedAt: now, UpdatedAt: now,
 	}))
@@ -73,9 +76,9 @@ func TestInputsAfterClosedRunPinsAnUnpinnedChatBeforeBuilding(t *testing.T) {
 		ID: uuid.NewString(), UserID: userID, ProjectID: projectID, Title: "run", State: db.ChatStateIdle,
 		WorktreeID: &worktreeID, WorkflowName: &workflowName, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 
-	svc := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 	inputs, err := svc.inputsAfterClosedRun(ctx, chat, workflowName)
 	require.NoError(t, err)
 	require.NotNil(t, chat.ActiveDaemonID, "the chat is pinned before its inputs are built")

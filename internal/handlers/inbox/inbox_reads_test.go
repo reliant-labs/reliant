@@ -19,24 +19,29 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
-	*db.Repo
+	catalogpin.Repo
 	catalogs, drafts, draftBatches atomic.Int64
 }
 
 func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error) {
 	r.draftBatches.Add(1)
-	return r.Repo.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
+	return r.Drafts.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
 }
 
 func (r *countingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.catalogs.Add(1)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return r.Catalog.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
@@ -46,7 +51,7 @@ func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug
 
 func (r *countingRepo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	r.drafts.Add(1)
-	return r.Repo.GetWorkflowDraftBySlug(ctx, userID, slug)
+	return r.Drafts.GetWorkflowDraftBySlug(ctx, userID, slug)
 }
 
 // Prod (2026-11-05): ListInbox for a user with 22 activations read machine
@@ -58,7 +63,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	f := newInboxFixture(t)
 	daemonID := uuid.NewString()
 	host := "default"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
 
 	// Each workflow runs a shared child, so resolution reads beyond the root.
 	child := "name: shared-step\nentry: [a]\nnodes:\n  - id: a\n    type: approval\n    args: {title: ok}\n"
@@ -73,7 +78,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
-	_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: f.project(), DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, false, nil)
 
@@ -94,7 +99,7 @@ func TestListInbox_ReadsEachCatalogOnce(t *testing.T) {
 	}
 	direct := f.list(t, nil)
 
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	got := f.list(t, nil)
 	t.Logf("reads: catalogs=%d drafts=%d draft batches=%d", counting.catalogs.Load(), counting.drafts.Load(), counting.draftBatches.Load())
@@ -117,7 +122,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 	f := newInboxFixture(t)
 	daemonID := uuid.NewString()
 	host := "default"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: &host}))
 
 	var stored []config.StoredWorkflow
 	for _, slug := range []string{"release", "deploy", "triage"} {
@@ -127,14 +132,14 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, f.repo, f.project(), daemonID)
-	_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 		ProjectID: f.project(), DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, false, nil)
 	require.NoError(t, err)
 
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	for slug, status := range map[string]db.WorkflowDraftStatus{"release": db.WorkflowDraftStatusComplete, "deploy": db.WorkflowDraftStatusDraft} {
-		require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: f.userID, Name: slug, Slug: slug, Status: status,
 			Definition: strings.Replace(releaseWorkflow, "name: release\n", "name: "+slug+"\n", 1), CreatedAt: now, UpdatedAt: now,
 		}))
@@ -150,9 +155,9 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 		}))
 	}
 
-	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{f.repo})))
+	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(noDraftBatchRepo{catalogpintest.Repo(t, f.repo)})))
 	alone := f.list(t, nil)
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
 	f.inbox = NewTestInbox(t, WithInboxDeps(mockDeps(counting)))
 	batched := f.list(t, nil)
 
@@ -164,7 +169,7 @@ func TestListInbox_BatchedDraftReadListsTheSame(t *testing.T) {
 
 // noDraftBatchRepo is the repository without its batched draft read: the
 // method of that name does not match, so resolution reads each draft alone.
-type noDraftBatchRepo struct{ *db.Repo }
+type noDraftBatchRepo struct{ catalogpin.Repo }
 
 func (noDraftBatchRepo) GetWorkflowDraftsBySlugs() {}
 
@@ -182,11 +187,11 @@ func TestPrefetchActivationDraftsIsolatesOwners(t *testing.T) {
 	for _, owner := range []string{f.userID, other} {
 		id := uuid.NewString()
 		want[owner] = id
-		require.NoError(t, f.repo.CreateWorkflowDraft(member, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(member, &db.WorkflowDraft{
 			ID: id, UserID: owner, Name: "release", Slug: "release", Status: db.WorkflowDraftStatusComplete,
 			Definition: releaseWorkflow, CreatedAt: at, UpdatedAt: at,
 		}))
-		require.NoError(t, f.repo.CreateWorkflowDraft(member, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(member, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: owner, Name: "private", Slug: "private", Status: db.WorkflowDraftStatusComplete,
 			OrgID: &acme, Definition: releaseWorkflow, CreatedAt: at, UpdatedAt: at,
 		}))
@@ -195,7 +200,7 @@ func TestPrefetchActivationDraftsIsolatesOwners(t *testing.T) {
 			&core.Trigger{UserID: owner, Workflow: "release"},
 			&core.Trigger{UserID: owner, Workflow: "private"})
 	}
-	counting := &countingRepo{Repo: f.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, f.repo)}
 	r := launch.NewRequestResolver(counting)
 	triggers.PrefetchActivationDrafts(member, r, activations, "test")
 	require.EqualValues(t, 2, counting.draftBatches.Load(), "one batch per owner, not per slug")
@@ -235,13 +240,13 @@ func TestPrefetchedDraftsAreAuthorizedPerLookup(t *testing.T) {
 	left := authz.WithMembership(f.ctx, memberOf{"home": true})
 	at := time.Date(2026, 11, 18, 12, 0, 0, 0, time.UTC)
 	acme := "acme"
-	require.NoError(t, f.repo.CreateWorkflowDraft(member, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(member, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: f.userID, Name: "release", Slug: "release", Status: db.WorkflowDraftStatusComplete,
 		OrgID: &acme, Definition: releaseWorkflow, CreatedAt: at, UpdatedAt: at,
 	}))
 
 	for _, prefetchCtx := range []context.Context{member, left} {
-		r := launch.NewRequestResolver(f.repo)
+		r := launch.NewRequestResolver(catalogpintest.Repo(t, f.repo))
 		require.NoError(t, launch.PrefetchWorkflowDrafts(prefetchCtx, r, f.userID, []string{"release"}))
 		for _, c := range []struct {
 			ctx     context.Context

@@ -104,6 +104,7 @@ var drainCommandClass = map[string]drainClass{
 	"fs.get_tree":           drainAdmits,
 	"fs.glob":               drainAdmits,
 	"fs.list_dir":           drainAdmits,
+	"fs.list_files":         drainAdmits,
 	"fs.mkdir":              drainAdmits,
 	"fs.patch_file":         drainAdmits,
 	"fs.pdf_page_count":     drainAdmits,
@@ -156,6 +157,11 @@ var drainCommandClass = map[string]drainClass{
 	"project.init_git_repo":     drainAdmits,
 
 	"repo.discover": drainAdmits,
+
+	// A group chat's folder of links: a few symlinks made or removed, nothing
+	// started; held, the chat's turn would run without its folder.
+	"group_workspace.ensure": drainAdmits,
+	"group_workspace.remove": drainAdmits,
 
 	"skills.delete_global":     drainAdmits,
 	"skills.get_home_dir":      drainAdmits,

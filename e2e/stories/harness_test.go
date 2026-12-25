@@ -20,8 +20,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/daemonplacement"
-
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -31,14 +29,17 @@ import (
 	"go.temporal.io/sdk/interceptor"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/configadapter"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/approval"
@@ -50,6 +51,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
@@ -66,6 +69,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	"github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	typedconfig "github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -78,7 +83,7 @@ import (
 // comes from unique user/project/chat IDs, which is what makes the stories
 // parallel-safe.
 type Stack struct {
-	Repo     *db.Repo
+	Repo     *db.TestDB
 	Temporal temporalclient.Client
 }
 
@@ -120,7 +125,7 @@ func TestStoryTemporalClientQueueIsolation(t *testing.T) {
 	wantRun := &struct{ temporalclient.WorkflowRun }{}
 	wantErr := errors.New("start failed")
 	baseClient := &workflowStartRecorder{}
-	shared := &Stack{Repo: &db.Repo{}, Temporal: baseClient}
+	shared := &Stack{Repo: &db.TestDB{}, Temporal: baseClient}
 	story := shared.forStory("story-queue")
 	otherStory := shared.forStory("other-story-queue")
 	require.Same(t, baseClient, shared.Temporal, "shared stack must not be mutated")
@@ -213,7 +218,7 @@ func requireStack(t *testing.T) *Stack {
 			stackErr = fmt.Errorf("init model registry: %w", err)
 			return
 		}
-		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+		drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 
 		stack = &Stack{Repo: repo, Temporal: tc}
 	})
@@ -313,7 +318,7 @@ var noMCPServers = toolexec.MCPContextBinderFunc(func(tc *rctx.ToolContext) *rct
 // is torn down via t.Cleanup.
 // triggerOwners is the real triggerowner service over the story database, the
 // one the trigger service re-owns an orphaned trigger through.
-func triggerOwners(t *testing.T, repo *db.Repo) triggerowner.Service {
+func triggerOwners(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})
@@ -341,7 +346,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	ctx := auth.WithCredential(context.WithValue(context.Background(), auth.UserIDContextKey, userID), auth.CredentialSession)
 
 	now := time.Now().UTC()
-	require.NoError(t, s.Repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(s.Repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "e2e-" + t.Name(),
 		Path:       projectPath,
@@ -356,9 +361,9 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// project no machine of the user's holds. The local executor stands in
 	// for this machine.
 	machineID := "e2e-machine-" + shortID()
-	require.NoError(t, s.Repo.UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
-	require.NoError(t, s.Repo.UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
-	require.NoError(t, s.Repo.CreateWorktree(ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(s.Repo).UpsertDaemon(ctx, &db.Daemon{ID: machineID, UserID: userID}), "register story machine")
+	require.NoError(t, rowreads.Of(s.Repo).UpsertProjectDaemon(ctx, projectID, machineID, projectPath, nil), "install story checkout")
+	require.NoError(t, rowreads.Of(s.Repo).CreateWorktree(ctx, &db.Worktree{
 		ID:         uuid.New().String(),
 		Name:       "main",
 		Path:       projectPath,
@@ -371,7 +376,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		LastActive: now,
 	}), "create story project's main worktree")
 
-	toolsOpts := &tools.ToolsOptions{Repo: s.Repo, Planning: planningtest.New(t, s.Repo)}
+	toolsOpts := &tools.ToolsOptions{Repo: s.Repo.ORM(), Planning: planningtest.New(t, s.Repo)}
 	for _, edit := range cfg.toolsOptions {
 		edit(toolsOpts)
 	}
@@ -401,8 +406,11 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// The launcher a trigger fire launches through, built the way the worker
 	// builds it (internal/app NewRunLauncher). nil prober: triggers never ask for a
 	// greenfield probe.
-	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: s.Repo, Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
-	triggerLauncher := launch.New(launch.Deps{Store: s.Repo, Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: s.Repo, Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
+	// One catalog-pins service, as in production: the launcher and the worker
+	// share its cache.
+	pins := catalogpintest.New(t, s.Repo)
+	pause := workflow.NewPauseService(workflow.PauseServiceDeps{Temporal: s.Temporal, Store: rowreads.WithRepo(s.Repo), Workflows: store.NewWorkflowExtStore(s.Repo.ORM())})
+	triggerLauncher := launch.New(launch.Deps{Store: catalogpin.WithRepo(s.Repo, pins), Locks: locks.NewFromORM(s.Repo.ORM()), Messages: messagewrite.Over(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Worktrees: store.NewWorktreeExtStore(s.Repo.ORM()), Installs: daemonplacement.NewRecords(s.Repo.ORM()), ProjectRows: store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()), Projects: projectaccess.NewFromORM(s.Repo.ORM()), Selections: store.NewChatSelectionExtStore(s.Repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(s.Repo), Chats: chataccess.NewFromORM(s.Repo.ORM()), Messages: store.NewMessageExtStore(s.Repo.ORM()), Senders: store.NewThreadExtStore(s.Repo.ORM())}), Temporal: s.Temporal, Runs: runs.New(runs.Deps{Repo: rowreads.WithRepo(s.Repo), Locks: locks.NewFromORM(s.Repo.ORM()), Resolver: questions.NewFromRepo(s.Repo), Chats: store.NewChatsWithActivityExtStore(s.Repo.ORM()), Workflows: store.NewWorkflowExtStore(s.Repo.ORM()), Questions: store.NewQuestionExtStore(s.Repo.ORM()), Temporal: s.Temporal, Pause: pause}), TaskQueue: launch.TaskQueue(taskQueue)})
 
 	progress := &atomic.Int64{}
 	temporalWorker, _, err := workersetup.NewWorker(&workersetup.Config{
@@ -410,7 +418,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		// Its own queue is isolated by TaskQueueSuffix below; handler starts
 		// and the injected trigger launcher use the story-routed client.
 		TemporalClient:  shared.Temporal,
-		Database:        s.Repo,
+		Database:        s.Repo.ORM(),
 		StreamingHub:    hub,
 		ToolsFactory:    toolsFactory,
 		ToolExecutor:    executor,
@@ -420,6 +428,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		DriverResolver:  resolver,
 		TaskQueueSuffix: taskQueueSuffix,
 		TriggerLauncher: triggerLauncher,
+		CatalogPins:     pins,
 		// Counts the story's progress for its waits (waitClock).
 		WorkflowInterceptors: []interceptor.WorkerInterceptor{&progressInterceptor{n: progress}},
 	})
@@ -446,12 +455,13 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 	// No Router: these stories run without a daemon, so there is no tool to
 	// cancel on interrupt and no machine to wake for an attended turn.
 	chatSvc, err := chat.New(chat.Deps{
+		Locks:            locks.NewFromORM(s.Repo.ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		StepExecutions:   store.NewStepExecutionExtStore(s.Repo.ORM()),
 		Logger:           slog.Default(),
 		Config:           &typedconfig.Config{},
-		Repo:             rowreads.WithRepo(s.Repo),
-		Writer:           s.Repo,
+		Repo:             catalogpin.WithRepo(s.Repo, pins),
+		Writer:           messagewrite.Over(s.Repo),
 		TriggerReads:     store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Chats:            chataccess.NewFromORM(s.Repo.ORM()),
 		Projects:         projectaccess.NewFromORM(s.Repo.ORM()),
@@ -462,7 +472,7 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		Worktrees:        store.NewWorktreeExtStore(s.Repo.ORM()),
 		ProjectRows:      store.NewProjectExtStore(s.Repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(s.Repo.ORM()),
 		Backoff:           providerbackofftest.New(t, s.Repo),
-		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		AgentMessages:     store.NewAgentMessageExtStore(s.Repo.ORM()),
 		Questions:         store.NewQuestionExtStore(s.Repo.ORM()),
 		Spawns:            store.NewToolCallExtStore(s.Repo.ORM()),
@@ -473,38 +483,40 @@ func newHarness(t *testing.T, llmScript *ScriptedLLM, opts ...HarnessOption) *Ha
 		MessageReads:      store.NewMessageExtStore(s.Repo.ORM()),
 		ContentBlockReads: store.NewMessageContentBlockExtStore(s.Repo.ORM()),
 		Senders:           store.NewThreadExtStore(s.Repo.ORM()),
+		Plans:             planningtest.New(t, s.Repo),
 		Temporal:          s.Temporal,
 		Pause:             pause,
 	})
 	require.NoError(t, err, "chat service")
 	questionSvc, err := question.New(question.Deps{
-		Writer:    s.Repo,
+		Writer:    messagewrite.Over(s.Repo),
 		Refetch:   chatupdates.NewFromORM(s.Repo.ORM(), s.Repo, nil),
 		Logger:    slog.Default(),
 		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
+		Repo:      rowreads.WithRepo(s.Repo),
 		ChatRows:  store.NewChatExtStore(s.Repo.ORM()),
 		ChatViews: store.NewChatsWithActivityExtStore(s.Repo.ORM()),
 		Resolver:  questions.NewFromRepo(s.Repo), Questions: store.NewQuestionExtStore(s.Repo.ORM()),
-		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: s.Repo.UpdateWriter()}),
+		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(s.Repo.ORM()), Announcer: chatupdates.Over(s.Repo)}),
 		Signals:  pause,
 		Messages: chatSvc,
 	})
 	require.NoError(t, err, "question service")
 	approvalSvc, err := approval.New(approval.Deps{
-		Logger:    slog.Default(),
-		Config:    &typedconfig.Config{},
-		Repo:      s.Repo,
-		Approvals: store.NewApprovalExtStore(s.Repo.ORM()),
-		Chats:     store.NewChatExtStore(s.Repo.ORM()),
-		Signals:   pause,
-	})
-	require.NoError(t, err, "approval service")
-	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil)
-	triggerSvc, err := trigger.New(trigger.Deps{
 		Logger:         slog.Default(),
 		Config:         &typedconfig.Config{},
 		Repo:           rowreads.WithRepo(s.Repo),
+		Approvals:      store.NewApprovalExtStore(s.Repo.ORM()),
+		ApprovalWrites: approvalwrite.NewFromRepo(s.Repo, db.ChatActivity(s.Repo)),
+		Chats:          store.NewChatExtStore(s.Repo.ORM()),
+		Signals:        pause,
+	})
+	require.NoError(t, err, "approval service")
+	triggerSyncer, triggerFires := trigger.TemporalBackend(s.Temporal, triggers.NewStores(s.Repo), taskQueue, nil, nil)
+	triggerSvc, err := trigger.New(trigger.Deps{
+		Logger:         slog.Default(),
+		Config:         &typedconfig.Config{},
+		Repo:           catalogpin.WithRepo(s.Repo, pins),
 		Chats:          store.NewChatExtStore(s.Repo.ORM()),
 		Owners:         triggerOwners(t, s.Repo),
 		Firings:        store.NewTriggerEventExtStore(s.Repo.ORM()),
@@ -568,9 +580,22 @@ func waitForWorkerPollers(t *testing.T, c temporalclient.Client, taskQueue strin
 func (h *Harness) StartChat(workflowRef, prompt string, params map[string]any) *reliantv1.StartChatResponse {
 	h.T.Helper()
 	resp, err := h.TryStartChat(workflowRef, prompt, params)
-	require.NoError(h.T, err, "StartChat")
+	require.NoError(h.T, err, "StartChat%s", serverCause(err))
 	require.NotNil(h.T, resp.Msg.Chat)
 	return resp.Msg
+}
+
+// serverCause is the server-side cause a handler withheld from its wire
+// error (svcerr.Cause), for a failed call's assertion message. The wire error
+// alone ("internal: failed to check for an earlier launch") hid that the
+// shared test Postgres was shutting down (SQLSTATE 57P03): the release gate
+// reruns a package whose every failure names the lost server, and at reliant
+// 1544fbc59 one story's failure named nothing, so the gate did not.
+func serverCause(err error) string {
+	if cause := svcerr.Cause(err); cause != nil {
+		return "; server-side cause: " + cause.Error()
+	}
+	return ""
 }
 
 // TryStartChat is StartChat without asserting success (for validation-error
@@ -585,7 +610,7 @@ func (h *Harness) TryStartChat(workflowRef, prompt string, params map[string]any
 func (h *Harness) StartNoMachineChat(workflowRef, prompt string, params map[string]any) *reliantv1.StartChatResponse {
 	h.T.Helper()
 	resp, err := h.tryStartChat(workflowRef, prompt, params, true)
-	require.NoError(h.T, err, "StartChat(no_machine)")
+	require.NoError(h.T, err, "StartChat(no_machine)%s", serverCause(err))
 	return resp.Msg
 }
 
@@ -630,7 +655,7 @@ func (h *Harness) SendMessage(chatID, prompt string) *reliantv1.SendMessageRespo
 			{Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Content: prompt},
 		},
 	}))
-	require.NoError(h.T, err, "SendMessage")
+	require.NoError(h.T, err, "SendMessage%s", serverCause(err))
 	return resp.Msg
 }
 
@@ -675,7 +700,7 @@ func (h *Harness) ResolveQuestion(questionID string, selected []string, freetext
 		Action:       "reply",
 		ResponseData: &dataStr,
 	}))
-	require.NoError(h.T, err, "ResolveQuestion")
+	require.NoError(h.T, err, "ResolveQuestion%s", serverCause(err))
 }
 
 // ---------------------------------------------------------------------------
@@ -831,7 +856,7 @@ func (h *Harness) WaitToolExecuting(scriptID string) {
 	h.T.Helper()
 	id := h.LLM.CallID(scriptID)
 	h.eventually(fmt.Sprintf("tool call %s to be executing", scriptID), func() (bool, string) {
-		call, err := h.Stack.Repo.GetToolCall(h.Ctx, id)
+		call, err := rowreads.Of(h.Stack.Repo).GetToolCall(h.Ctx, id)
 		if err != nil || call == nil {
 			return false, fmt.Sprintf("get tool call: %v", err)
 		}
@@ -925,11 +950,11 @@ type MessageWithBlocks struct {
 
 func (h *Harness) Messages(chatID, thread string) []MessageWithBlocks {
 	h.T.Helper()
-	msgs, err := h.Stack.Repo.ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
+	msgs, err := rowreads.Of(h.Stack.Repo).ListMessages(h.Ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(h.T, err, "list messages")
 	out := make([]MessageWithBlocks, 0, len(msgs))
 	for _, m := range msgs {
-		blocks, err := h.Stack.Repo.ListContentBlocks(h.Ctx, m.ID)
+		blocks, err := rowreads.Of(h.Stack.Repo).ListContentBlocks(h.Ctx, m.ID)
 		require.NoError(h.T, err, "list content blocks for %s", m.ID)
 		out = append(out, MessageWithBlocks{Message: m, Blocks: blocks})
 	}

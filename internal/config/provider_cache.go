@@ -14,8 +14,8 @@ import (
 )
 
 // StoredConfigVersions reports a cheap version token for a project's stored
-// config record, read without the record's payload (db.Repo
-// GetProjectConfigVersion). The token must change whenever the record is
+// config record, read without the record's payload
+// (store.ProjectConfigExtStore's GetProjectConfigVersion). The token must change whenever the record is
 // rewritten; it is compared for equality only. A project with no record
 // returns svcerr.NotFound.
 type StoredConfigVersions interface {

@@ -6,7 +6,7 @@ import { describe, expect, it } from "vitest";
 import { HostedAppsState, ProjectAppLink, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 
 import { catalogFromResponse, listCatalog, type WireHostedApp, type WireProjectWithApps } from "../catalog";
-import { appCount, appSourceRemote, cloneUrlOf, projectsPageSections } from "../projectsPage";
+import { appCount, appSourceRemote, appTally, appTallyLabel, cloneUrlOf, projectsPageSections, visibleRows } from "../projectsPage";
 
 function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp {
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
@@ -40,8 +40,25 @@ const CATALOG = catalogFromResponse({
     project("theirs", "2026-02-01T00:00:00Z", { viewerAccess: true }),
   ],
   unlinkedApps: [
-    hosted("ci-only", { sources: [{ remote: "", subpath: "", commit: "a", lastSeenAt: "" }, { remote: "github.com/acme/ci", subpath: "app", commit: "b", lastSeenAt: "" }] }),
-    hosted("shop"),
+    hosted("ci-only", { environments: ["prod"], sources: [{ remote: "", subpath: "", commit: "a", lastSeenAt: "" }, { remote: "github.com/acme/ci", subpath: "app", commit: "b", lastSeenAt: "" }] }),
+    hosted("shop", { environments: ["prod"] }),
+  ],
+});
+
+/** The org's mess: a live app, two with no live environment, one scheduled for deletion, and a project with no deployed app. */
+const MESSY = catalogFromResponse({
+  orgId: "org-1",
+  hostedAppsState: HostedAppsState.OK,
+  projects: [
+    project("mine", "2026-03-01T00:00:00Z", {
+      apps: [{ name: "draft", repoId: "r", subpath: "", link: ProjectAppLink.NOT_HOSTED }],
+    }),
+  ],
+  unlinkedApps: [
+    hosted("live", { environments: ["prod"], lastDeployedAt: "2026-02-01T00:00:00Z" }),
+    hosted("idle-a", { createdAt: "2026-01-03T00:00:00Z" }),
+    hosted("idle-b", { createdAt: "2026-01-02T00:00:00Z" }),
+    hosted("going", { purgeAfter: "2026-03-08T00:00:00Z" }),
   ],
 });
 
@@ -59,6 +76,26 @@ describe("projectsPageSections", () => {
     const sections = projectsPageSections(listCatalog(CATALOG, { pinned: new Set(["mine-old", "app:shop"]), hidden: new Set() }));
     expect(sections[0].rows.map((r) => r.row.key)).toEqual(["mine-old", "mine-new"]);
     expect(sections[2].rows.map((r) => r.row.key)).toEqual(["app:shop", "app:ci-only"]);
+  });
+
+  it("folds the app-only rows with no live environment under Not deployed, below the live ones; never a project", () => {
+    const sections = projectsPageSections(listCatalog(MESSY, { pinned: new Set(), hidden: new Set() }));
+    expect(sections.map((s) => [s.id, s.label, s.folded ?? false, s.rows.map((r) => r.row.key)])).toEqual([
+      ["yours", "Your projects", false, ["mine"]],
+      ["apps", "Apps without code here", false, ["app:live"]],
+      ["not_deployed", "Not deployed", true, ["app:idle-a", "app:idle-b"]],
+    ]);
+  });
+
+  it("lists no app scheduled for deletion in any section", () => {
+    const keys = projectsPageSections(listCatalog(MESSY, { pinned: new Set(), hidden: new Set() })).flatMap((s) => s.rows.map((r) => r.row.key));
+    expect(keys).not.toContain("app:going");
+  });
+
+  it("keeps a closed fold's rows out of sight, and in it once opened", () => {
+    const sections = projectsPageSections(listCatalog(MESSY, { pinned: new Set(), hidden: new Set() }));
+    expect(visibleRows(sections, () => false).map((r) => r.row.key)).toEqual(["mine", "app:live"]);
+    expect(visibleRows(sections, (id) => id === "not_deployed").map((r) => r.row.key)).toEqual(["mine", "app:live", "app:idle-a", "app:idle-b"]);
   });
 
   it("leaves empty sections out", () => {
@@ -104,6 +141,43 @@ describe("Get the code", () => {
     const shop = CATALOG.rows.find((r) => r.key === "app:shop");
     if (shop?.kind !== "app") throw new Error("fixture");
     expect(appSourceRemote(shop.app)).toBeNull();
+  });
+});
+
+describe("appTally", () => {
+  const NONE = { pinned: new Set<string>(), hidden: new Set<string>() };
+
+  it("counts deployed by a live environment, as the fold does, each name once, and says how many undeployed are a project's", () => {
+    const tally = appTally(listCatalog(MESSY, NONE), "ok");
+    expect(tally).toEqual({ known: true, total: 4, deployed: 1, notDeployed: 3, notDeployedInProjects: 1 });
+    expect(appTallyLabel(tally)).toBe("1 deployed app · 3 not deployed (1 in projects)");
+  });
+
+  it("leaves out an app scheduled for deletion, a project's chip of one included, and an app two projects hold counts once", () => {
+    const catalog = catalogFromResponse({
+      orgId: "org-1",
+      hostedAppsState: HostedAppsState.OK,
+      projects: [
+        project("a", "2026-03-01T00:00:00Z", {
+          apps: [
+            { name: "shop", repoId: "r", subpath: "", link: ProjectAppLink.SOURCE, hosted: hosted("shop", { environments: ["prod"] }) },
+            { name: "going", repoId: "r", subpath: "old", link: ProjectAppLink.SOURCE, hosted: hosted("going", { environments: ["prod"], purgeAfter: "2026-03-08T00:00:00Z" }) },
+          ],
+        }),
+        project("b", "2026-02-01T00:00:00Z", { apps: [{ name: "shop", repoId: "r2", subpath: "", link: ProjectAppLink.NAME, hosted: hosted("shop", { environments: ["prod"] }) }] }),
+      ],
+      // Deployed once, every environment since deleted: not deployed, whatever lastDeployedAt says.
+      unlinkedApps: [hosted("ledger", { environments: ["prod"] }), hosted("idle", { lastDeployedAt: "2026-01-01T00:00:00Z" })],
+    });
+    const tally = appTally(listCatalog(catalog, NONE), "ok");
+    expect(tally).toEqual({ known: true, total: 3, deployed: 2, notDeployed: 1, notDeployedInProjects: 0 });
+    expect(appTallyLabel(tally)).toBe("2 deployed apps · 1 not deployed");
+  });
+
+  it("leaves out the second part when nothing is undeployed, and says only how many when the org's apps were not read", () => {
+    expect(appTallyLabel({ known: true, total: 3, deployed: 3, notDeployed: 0, notDeployedInProjects: 0 })).toBe("3 deployed apps");
+    expect(appTallyLabel(appTally(listCatalog(MESSY, NONE), "unavailable"))).toBe("4 apps");
+    expect(appTallyLabel(appTally([], "ok"))).toBe("");
   });
 });
 

@@ -28,7 +28,7 @@ func TestConnectionsTableHasNoCiphertextColumn(t *testing.T) {
 		require.NotContains(t, strings.ToLower(c), "cipher")
 		require.NotContains(t, strings.ToLower(c), "token_enc")
 	}
-	require.True(t, rows.Next())
+	require.True(t, rows.Next(), "the connection's row: %v", rows.Err())
 	vals := make([]any, len(cols))
 	ptrs := make([]any, len(cols))
 	for i := range vals {

@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -33,8 +34,8 @@ func TestBoundThreadRevivesAHandMadeArchiveOnlyWhileItsDirectoryIsInPlace(t *tes
 			ctx := context.Background()
 			c := landedFixture(t, env, "by-hand")
 			id := *c.WorktreeID
-			require.NoError(t, env.Repo.ArchiveWorktree(ctx, id))
-			require.NoError(t, env.Repo.MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool {
+			require.NoError(t, rowreads.Of(env.Repo).ArchiveWorktree(ctx, id))
+			require.NoError(t, rowreads.Of(env.Repo).MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool {
 				m.HeldReason = "data"
 				if f := refused[kind]; f != nil {
 					f(m)
@@ -84,9 +85,9 @@ func TestRevivalAtomicallyRefusesSavedCatalogAndNonLandedArchives(t *testing.T) 
 			require.True(t, ok)
 			switch kind {
 			case "not-landed":
-				require.NoError(t, env.Repo.MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.ArchivedBecause = ""; return true }))
+				require.NoError(t, rowreads.Of(env.Repo).MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.ArchivedBecause = ""; return true }))
 			case "legacy-snapshot":
-				require.NoError(t, env.Repo.MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.SnapshotRefs = []string{"saved"}; return true }))
+				require.NoError(t, rowreads.Of(env.Repo).MergeWorktreeCleanupMetadata(ctx, id, func(m *core.CleanupMetadata, _ bool) bool { m.SnapshotRefs = []string{"saved"}; return true }))
 			default:
 				phase := "capturing"
 				if kind == "catalog-removed" {

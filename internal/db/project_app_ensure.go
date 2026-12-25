@@ -15,3 +15,10 @@ type LinkAppToProjectInput = store.LinkAppToProjectInput
 
 // LinkAppToProjectResult is the project that owns the app, and how.
 type LinkAppToProjectResult = store.LinkAppToProjectResult
+
+// DeleteProjectCreatedForAppInput is a hosted app whose deploy-made project
+// control-plane wants gone with it (store.DeleteProjectCreatedForApp).
+type DeleteProjectCreatedForAppInput = store.DeleteProjectCreatedForAppInput
+
+// DeleteProjectCreatedForAppResult is what was done with the app's project.
+type DeleteProjectCreatedForAppResult = store.DeleteProjectCreatedForAppResult

@@ -112,7 +112,7 @@ export function SbomsView({ scope, release, releaseHref }: SbomsViewProps) {
   );
 }
 
-function CoverageLine({ release }: { release: ReleaseVulnerabilities }) {
+export function CoverageLine({ release }: { release: ReleaseVulnerabilities }) {
   const { artifacts, withSbom, scanned } = release.coverage;
   return (
     <span className="text-xs font-normal text-ink-muted" data-testid="sboms-coverage">
@@ -121,7 +121,7 @@ function CoverageLine({ release }: { release: ReleaseVulnerabilities }) {
   );
 }
 
-const STATE_TONE: Record<ScanState, "success" | "warning" | "danger" | "neutral"> = {
+export const STATE_TONE: Record<ScanState, "success" | "warning" | "danger" | "neutral"> = {
   scanned: "success",
   pending: "neutral",
   failed: "danger",
@@ -130,9 +130,9 @@ const STATE_TONE: Record<ScanState, "success" | "warning" | "danger" | "neutral"
   none: "neutral",
 };
 
-function ArtifactTable({ artifacts }: { artifacts: ArtifactSbom[] }) {
-  const now = Date.now();
-  const columns: DataTableColumn<{ a: ArtifactSbom }>[] = [
+/** The artifact table's columns, for any row that carries an artifact (the blended page adds its app and release first). */
+export function artifactColumns<R extends { a: ArtifactSbom }>(now: number): DataTableColumn<R>[] {
+  return [
     { key: "artifact", header: "Artifact", render: (_, { a }) => <span className="font-medium text-ink">{a.artifactName}</span> },
     {
       key: "sbom",
@@ -183,6 +183,10 @@ function ArtifactTable({ artifacts }: { artifacts: ArtifactSbom[] }) {
       ),
     },
   ];
+}
+
+function ArtifactTable({ artifacts }: { artifacts: ArtifactSbom[] }) {
+  const columns = artifactColumns<{ a: ArtifactSbom }>(Date.now());
   return (
     <Card padding="none" className="overflow-hidden">
       <DataTable

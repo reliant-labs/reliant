@@ -9,6 +9,8 @@ import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { cn } from "@/lib/utils";
 import type { Project } from "@/store/projectStore";
 
+import { ProjectShareStateButton } from "../../Sharing/ProjectShareState";
+import { canShareProject } from "../../Sharing/shareTargets";
 import { describeProjectSource } from "./projectSource";
 import { isCloudProjectPath } from "../../Projects/picker/format";
 import { REMOVE_PROJECT_HINT } from "../../Projects/projectCopy";
@@ -42,6 +44,15 @@ export interface ProjectsTableProps {
   hiddenProjectIds?: ReadonlySet<string>;
   /** Hide a project from the sidebar, or bring it back. Omit to hide the action. */
   onSetHidden?: (projectId: string, hidden: boolean) => void;
+  /**
+   * Open a project's share dialog. Given, a Sharing column says each
+   * project's state in words ("Private", "Shared with Acme"), which opens
+   * the dialog for one the caller can share (canShareProject). Omit it where
+   * sharing has a section of its own.
+   */
+  onShare?: (project: Project) => void;
+  /** The name of a project's org, for the Sharing column. */
+  orgNameOf?: (project: Project) => string;
 }
 
 type ProjectRow = { id: string; project: Project };
@@ -58,6 +69,8 @@ export function ProjectsTable({
   openingProjectId,
   hiddenProjectIds,
   onSetHidden,
+  onShare,
+  orgNameOf = () => "your organization",
 }: ProjectsTableProps) {
   const [renamingId, setRenamingId] = useState<string | null>(null);
   const [draft, setDraft] = useState("");
@@ -105,13 +118,14 @@ export function ProjectsTable({
     {
       key: "location",
       header: "Location",
-      width: "32%",
+      // The Sharing column takes its room from the two widest.
+      width: onShare ? "18%" : "32%",
       render: (_, { project }) => <ProjectLocation path={project.path} />,
     },
     {
       key: "source",
       header: "Source",
-      width: "24%",
+      width: onShare ? "14%" : "24%",
       className: "max-md:hidden",
       headerClassName: "max-md:hidden",
       render: (_, { project }) => {
@@ -129,6 +143,34 @@ export function ProjectsTable({
         );
       },
     },
+    ...(onShare
+      ? [
+          {
+            key: "sharing",
+            header: "Sharing",
+            width: "10rem",
+            interactive: true,
+            className: "max-sm:hidden",
+            headerClassName: "max-sm:hidden",
+            render: (_: unknown, { project }: ProjectRow) =>
+              canShareProject(project) ? (
+                <ProjectShareStateButton
+                  project={project}
+                  orgName={orgNameOf(project)}
+                  onShare={onShare}
+                  className="-ml-2"
+                  testId={`settings-project-share-${project.id}`}
+                  compact
+                />
+              ) : (
+                // A project of no org (or no control plane): there is no one to share it with.
+                <span className="text-meta text-muted-foreground" data-testid={`settings-project-sharing-${project.id}`}>
+                  —
+                </span>
+              ),
+          } satisfies DataTableColumn<ProjectRow>,
+        ]
+      : []),
     {
       key: "lastActive",
       header: "Last active",

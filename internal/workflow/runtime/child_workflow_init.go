@@ -39,6 +39,9 @@ type ChildWorkflowInitOpts struct {
 	// Worktree names the workspace (a worktree's name or id) the child thread
 	// works in instead of its chat's. Empty keeps the chat's. Only a spawn sets it.
 	Worktree string
+	// WorktreeProject names which of the chat's projects Worktree is a
+	// worktree of (spawn's `project`); empty looks it up in every one.
+	WorktreeProject string
 	// WorktreePath, when non-nil, receives the checkout path of the thread's
 	// own worktree (empty if it has none) once the thread exists.
 	WorktreePath  *string
@@ -238,6 +241,9 @@ func initChildWorkflow(opts ChildWorkflowInitOpts) error {
 	}
 	if opts.Worktree != "" {
 		createInput["worktree"] = opts.Worktree
+		if opts.WorktreeProject != "" {
+			createInput["worktree_project"] = opts.WorktreeProject
+		}
 	}
 
 	var created struct {

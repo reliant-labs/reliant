@@ -9,8 +9,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/jackc/pgx/v5"
@@ -44,18 +46,18 @@ const (
 // main thread compacted twice (three context windows, each parented on the
 // last) and 30 spawn threads whose messages interleave with, and outlast, the
 // main thread's newest ones. It returns the chat id.
-func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx context.Context, chatID string) {
+func seedLongCompactedChat(t *testing.T, repo *db.TestDB, raw *sql.DB) (ctx context.Context, chatID string) {
 	t.Helper()
 	ctx = context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC().Truncate(time.Microsecond)
 
 	chatID = fmt.Sprintf("cost-chat-%d", now.UnixNano())
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "long", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	// The main thread's id is the chat's id when it has no workflow id.
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, Origin: db.ThreadOriginMain, CreatedAt: now})
 	require.NoError(t, err)
 
 	// Three windows of costMainMessages/3 main messages each, ids <chat>-m<i>,
@@ -69,16 +71,16 @@ func seedLongCompactedChat(t *testing.T, repo *db.Repo, raw *sql.DB) (ctx contex
 			summary := fmt.Sprintf("%s-m%d", chatID, n*per) // the last message of the window it summarizes
 			window.ParentContextWindowID, window.CompactionSummaryMessageID = &parent, &summary
 		}
-		_, err := repo.CreateContextWindow(ctx, window)
+		_, err := store.InsertContextWindow(ctx, repo.ORM(), window)
 		require.NoError(t, err)
 		seedMain(t, raw, chatID, window.ID, n*per+1, (n+1)*per, now)
 	}
 
 	for g := 0; g < costSpawnThreads; g++ {
 		tid := fmt.Sprintf("%s-spawn%d", chatID, g)
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: tid, ChatID: chatID, ParentThreadID: &chatID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: tid, ChatID: chatID, ParentThreadID: &chatID, Origin: db.ThreadOriginSpawn, CreatedAt: now})
 		require.NoError(t, err)
-		_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
+		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: tid + "-cw", ThreadID: tid, Sequence: 0, CreatedAt: now})
 		require.NoError(t, err)
 		// Seqs 2*(base+j)+1 sit between the main thread's even seqs, and with
 		// base 1500+g*60 they run to the end of the main thread's range.
@@ -129,11 +131,10 @@ func TestListMessages_StatementCount_LongCompactedSpawnHeavyChat(t *testing.T) {
 	require.NoError(t, err)
 	cfg.Tracer = counter
 	raw := db.OpenWaitingTestPool(t, cfg)
-	repo, err := db.NewRepoWithDriver(raw, db.DriverPostgres)
-	require.NoError(t, err)
+	repo := db.TestDBOver(t, raw)
 
 	ctx, chatID := seedLongCompactedChat(t, repo, raw)
-	svc := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 
 	list := func(before int64) (*reliantv1.ListMessagesResponse, int64, time.Duration) {
 		recent := int32(costPage)

@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -62,9 +63,9 @@ func TestChatSnapshot_ToolCallsAreBoundedToWindowAndLive(t *testing.T) {
 		if status.IsTerminal() {
 			call.CompletedAt = &now
 		}
-		require.NoError(t, repo.UpsertToolCall(ctx, call))
+		require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), call))
 		// Stale history for every call: the old read would have replayed this.
-		require.NoError(t, db.EmitToolCallUpdate(ctx, repo, fixture.ChatID, db.ToolCallUpdate{
+		require.NoError(t, db.EmitToolCallUpdate(ctx, chatupdates.Over(repo), fixture.ChatID, db.ToolCallUpdate{
 			ToolCallID: id, ToolName: "bash", Status: db.ToolCallStatusPending,
 		}))
 	}
@@ -100,15 +101,15 @@ func TestChatSnapshot_InWindowInheritedInFlightCallIsCancelledLikeItsBlock(t *te
 	chat, err := store.GetChat(ctx, repo.ORM(), fixture.ChatID)
 	require.NoError(t, err)
 	chat.WorkflowID = &fixture.ThreadID
-	require.NoError(t, repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).UpdateChat(ctx, chat))
 
 	// Executing in a thread other than the one being viewed: the block path
 	// reports CANCELLED to this viewer, and the synthesized update must agree.
 	now := time.Now().UTC()
 	otherThread := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: otherThread, ChatID: fixture.ChatID, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: otherThread, ChatID: fixture.ChatID, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: fixture.ToolCallID, ChatID: fixture.ChatID, ThreadID: &otherThread, MessageID: &fixture.MessageID,
 		ToolName: "bash", Status: core.ToolCallStatusExecuting, StartedAt: ptr.Of(now),
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,

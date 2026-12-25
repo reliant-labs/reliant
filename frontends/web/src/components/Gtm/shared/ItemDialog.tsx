@@ -29,6 +29,11 @@
  *   - A HELD email (a send started, its outcome unknown) is frozen until a
  *     person resolves it: it went out (its Gmail id), or it did not (the hold
  *     is released) — ResolveItemSend.
+ *   - An item a drafting template left review notes, a Sources section to
+ *     delete or a [FOUNDER] placeholder in (GtmItem.unfinished_markers) says
+ *     so at the top, naming each and where, and offers no approve, schedule,
+ *     send or publish until a person edits them out (UnfinishedWarning): the
+ *     service refuses each of those for it.
  * A SENT item is read-only. A sent email shows what came of it: its thread,
  * whether it needs a response, and "Check for replies" (Outcome.tsx).
  *
@@ -65,10 +70,12 @@ import {
   GtmItemStatus,
   GtmPublicationSource,
   GtmSendMethod,
+  GtmUnfinishedMarkerKind,
   GtmUtmTagging,
   type GtmChannel,
   type GtmClaimFinding,
   type GtmItem,
+  type GtmUnfinishedMarker,
 } from "@/gen/reliant/v1/gtm_pb";
 import {
   useCheckClaims,
@@ -86,6 +93,7 @@ import { AssetPanel } from "./Assets";
 import { DeckPreview } from "./DeckPreview";
 import { useGtmOrgId } from "./GtmShell";
 import { composeLabel, composeTarget, isComposeNetwork, isPostUrlFor, postHosts, type ComposeNetwork } from "./compose";
+import { ItemAd } from "./AdCard";
 import { HostedBlogStep } from "./HostedBlogStep";
 import { ItemSavedContext } from "./itemSaved";
 import {
@@ -101,6 +109,7 @@ import {
   editReturnsToReview,
   isEmailItem,
   isHeld,
+  isUnfinished,
   postsByHand,
 } from "./lifecycle";
 import { type MailtoPart, mailtoTarget } from "./mailto";
@@ -254,6 +263,7 @@ function OpenItemDialog({
             {item.sentNote}
           </p>
         )}
+        {isUnfinished(item) && <UnfinishedWarning item={item} />}
 
         <Fields
           columns={2}
@@ -283,6 +293,8 @@ function OpenItemDialog({
         />
 
         {blogStepApplies(item, channel) && <HostedBlogStep item={item} />}
+
+        {item.format === GtmItemFormat.AD && <ItemAd itemId={item.id} />}
 
         {postsByHand(item, channel) &&
           channel &&
@@ -485,7 +497,11 @@ function ManualPostStep({ item, channel }: { item: GtmItem; channel: GtmChannel 
         <PersonOnlyTag />
       </div>
       {channel.manualInstructionsMd && <p className="whitespace-pre-wrap text-ink-muted">{channel.manualInstructionsMd}</p>}
-      {canMarkPublished(item, channel) ? (
+      {isUnfinished(item) ? (
+        <p className="mt-2 text-ink-muted" data-testid="gtm-manual-unfinished">
+          Edit out the review notes and placeholders above first; then post it and record where it went out.
+        </p>
+      ) : canMarkPublished(item, channel) ? (
         <form
           className="mt-3 flex flex-col gap-2 sm:flex-row sm:items-center"
           onSubmit={(e) => {
@@ -549,7 +565,12 @@ function ComposePostStep({ item, channel, network }: { item: GtmItem; channel: G
         </h3>
         <PersonOnlyTag />
       </div>
-      {!canMarkPublished(item, channel) || !target ? (
+      {isUnfinished(item) ? (
+        // Never handed to the network with a template's notes or placeholders in it: nothing to open or copy.
+        <p className="text-ink-muted" data-testid="gtm-compose-unfinished">
+          Edit out the review notes and placeholders above first; then it opens on {label}.
+        </p>
+      ) : !canMarkPublished(item, channel) || !target ? (
         <p className="text-ink-muted">Once it is approved, open it on {label}, post it there, and paste the post&apos;s link here.</p>
       ) : (
         <>
@@ -837,6 +858,49 @@ function HeldSend({ item }: { item: GtmItem }) {
   );
 }
 
+/** A marker's kind in words, for the warning's list. */
+const MARKER_LABEL: Record<GtmUnfinishedMarkerKind, string> = {
+  [GtmUnfinishedMarkerKind.UNSPECIFIED]: "Text to delete",
+  [GtmUnfinishedMarkerKind.REVIEW_NOTES]: "Review notes",
+  [GtmUnfinishedMarkerKind.SOURCES]: "Sources section",
+  [GtmUnfinishedMarkerKind.FOUNDER_PLACEHOLDER]: "Placeholder",
+};
+
+const FIELD_LABEL: Record<string, string> = { title: "title", email_subject: "subject", body_md: "body" };
+
+/** Where a marker is, in words: "body, line 12". */
+const markerWhere = (m: GtmUnfinishedMarker) => `${FIELD_LABEL[m.field] ?? m.field}, line ${m.line}`;
+
+/**
+ * The blocking warning on an item a drafting template left text in for a
+ * person to delete or fill: each marker, what it is and where, before anyone
+ * presses approve or send. The service refuses those presses while any is
+ * left; editing them out (Edit, then Save) clears it.
+ */
+function UnfinishedWarning({ item }: { item: GtmItem }) {
+  return (
+    <section
+      aria-labelledby="gtm-item-unfinished"
+      className="rounded-lg border border-warning/40 bg-warning-surface px-3 py-2 text-warning-ink"
+      role="alert"
+      data-testid="gtm-item-unfinished"
+    >
+      <h3 id="gtm-item-unfinished" className="flex items-center gap-2 font-medium">
+        <AlertTriangle className="size-4 shrink-0" aria-hidden="true" />
+        Not ready to go out
+      </h3>
+      <p className="mt-1">Delete the notes and sections below and fill each placeholder, then save. Until then it cannot be approved, sent, shared or published.</p>
+      <ul className="mt-2 space-y-1">
+        {item.unfinishedMarkers.map((m, i) => (
+          <li key={`${m.field}-${m.line}-${i}`}>
+            <span className="font-medium">{MARKER_LABEL[m.kind]}</span> <span className="break-words font-mono text-code">{m.text}</span> ({markerWhere(m)})
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 /** `value`, once it has stopped changing for `ms`: the claim check runs on a pause in typing, not on every key. */
 function useDebounced<T>(value: T, ms: number): T {
   const [settled, setSettled] = useState(value);
@@ -914,7 +978,7 @@ function ItemActions({ item }: { item: GtmItem }) {
     <section aria-label="Actions" className="flex flex-wrap items-center gap-3 border-t border-border pt-4">
       {canApprove(item) && (
         <>
-          <PersonActionButton action="approve" subject={item.title} onClick={() => setApproving(true)} />
+          <PersonActionButton action="approve" subject={item.title} onClick={() => setApproving(true)} disabled={isUnfinished(item)} />
           <PersonActionDialog
             open={approving}
             onClose={() => setApproving(false)}
@@ -926,7 +990,14 @@ function ItemActions({ item }: { item: GtmItem }) {
         </>
       )}
       {canSchedule(item) && (
-        <Button variant="outline" size="sm" leftIcon={<CalendarCheck />} onClick={() => moveTo(GtmItemStatus.SCHEDULED)} loading={pending === GtmItemStatus.SCHEDULED}>
+        <Button
+          variant="outline"
+          size="sm"
+          leftIcon={<CalendarCheck />}
+          onClick={() => moveTo(GtmItemStatus.SCHEDULED)}
+          loading={pending === GtmItemStatus.SCHEDULED}
+          disabled={isUnfinished(item)}
+        >
           Mark scheduled
         </Button>
       )}

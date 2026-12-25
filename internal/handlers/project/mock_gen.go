@@ -1900,7 +1900,7 @@ func (m *MockProjectAppDeletions) PurgeNowCalls() []MockProjectAppDeletionsPurge
 var _ ProjectAppDeletions = (*MockProjectAppDeletions)(nil)
 
 // forge:section MockProjectPurges
-// forge:hash=418f288b12e65f12a558acc4249e9cd3a09eeae9bc39d24d8aeea89ae16edca2
+// forge:hash=80db3d132a18401816514ec3891e4ac9d73ae7cafdce803169fc22594d8b1fd1
 
 // MockProjectPurges is a test mock for the ProjectPurges interface.
 //
@@ -1913,8 +1913,8 @@ type MockProjectPurges struct {
 	contractkit.Recorder
 	ScheduleProjectDeletionFunc func(context.Context, string, string, time.Time, core.ProjectDecision) (core.ProjectDeletion, error)
 	RestoreProjectFunc          func(context.Context, string, core.ProjectDecision) ([]string, error)
-	ClaimProjectPurgeNowFunc    func(context.Context, string, core.ProjectDecision) error
-	PurgeClaimedProjectFunc     func(context.Context, string, string) ([]string, error)
+	ClaimProjectPurgeNowFunc    func(context.Context, string, core.ProjectDecision) (core.ProjectPurgeClaim, error)
+	PurgeClaimedProjectFunc     func(context.Context, core.ProjectPurgeClaim) ([]string, error)
 	ListDeletedProjectsFunc     func(context.Context, string, *core.OrgScope, bool) ([]*core.Project, error)
 }
 
@@ -1937,19 +1937,19 @@ func (m *MockProjectPurges) RestoreProject(ctx context.Context, id string, decid
 }
 
 // ClaimProjectPurgeNow records the call and delegates to ClaimProjectPurgeNowFunc when set.
-func (m *MockProjectPurges) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) error {
+func (m *MockProjectPurges) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error) {
 	m.Recorder.Record("ClaimProjectPurgeNow", ctx, id, decided)
 	if m.ClaimProjectPurgeNowFunc != nil {
 		return m.ClaimProjectPurgeNowFunc(ctx, id, decided)
 	}
-	return contractkit.MockNotSet("MockProjectPurges", "ClaimProjectPurgeNow")
+	return *new(core.ProjectPurgeClaim), contractkit.MockNotSet("MockProjectPurges", "ClaimProjectPurgeNow")
 }
 
 // PurgeClaimedProject records the call and delegates to PurgeClaimedProjectFunc when set.
-func (m *MockProjectPurges) PurgeClaimedProject(ctx context.Context, id string, owner string) ([]string, error) {
-	m.Recorder.Record("PurgeClaimedProject", ctx, id, owner)
+func (m *MockProjectPurges) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
+	m.Recorder.Record("PurgeClaimedProject", ctx, claim)
 	if m.PurgeClaimedProjectFunc != nil {
-		return m.PurgeClaimedProjectFunc(ctx, id, owner)
+		return m.PurgeClaimedProjectFunc(ctx, claim)
 	}
 	return nil, contractkit.MockNotSet("MockProjectPurges", "PurgeClaimedProject")
 }
@@ -2037,8 +2037,7 @@ func (m *MockProjectPurges) ClaimProjectPurgeNowCalls() []MockProjectPurgesClaim
 // field per parameter.
 type MockProjectPurgesPurgeClaimedProjectCall struct {
 	Ctx   context.Context
-	ID    string
-	Owner string
+	Claim core.ProjectPurgeClaim
 }
 
 // PurgeClaimedProjectCalls returns every recorded PurgeClaimedProject call, oldest first, with
@@ -2048,8 +2047,7 @@ func (m *MockProjectPurges) PurgeClaimedProjectCalls() []MockProjectPurgesPurgeC
 	for _, c := range m.Recorder.Calls("PurgeClaimedProject") {
 		var r MockProjectPurgesPurgeClaimedProjectCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Owner, _ = c.Args[2].(string)
+		r.Claim, _ = c.Args[1].(core.ProjectPurgeClaim)
 		out = append(out, r)
 	}
 	return out

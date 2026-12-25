@@ -9,7 +9,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -18,25 +19,41 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // countingRepo counts the reads a workflow resolution makes.
 type countingRepo struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 	catalogs, drafts, draftBatches atomic.Int64
+	// workflowFiles counts reads of every machine's workflow files of a
+	// project to say where a missed workflow is.
+	workflowFiles atomic.Int64
+}
+
+func (r *countingRepo) ProjectWorkflowFiles(ctx context.Context, projectID string) (*catalogreads.WorkflowFiles, error) {
+	r.workflowFiles.Add(1)
+	return r.Catalog.ProjectWorkflowFiles(ctx, projectID)
+}
+
+func (r *countingRepo) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
+	r.workflowFiles.Add(1)
+	return r.Catalog.WorkflowSourceDiagnostic(ctx, projectID, daemonID, ref)
 }
 
 func (r *countingRepo) GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error) {
 	r.draftBatches.Add(1)
-	return r.Repo.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
+	return r.Drafts.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
 }
 
 func (r *countingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.catalogs.Add(1)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return r.Catalog.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
@@ -46,7 +63,7 @@ func (r *countingRepo) GetUsableWorkflowBySlug(ctx context.Context, userID, slug
 
 func (r *countingRepo) GetWorkflowDraftBySlug(ctx context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	r.drafts.Add(1)
-	return r.Repo.GetWorkflowDraftBySlug(ctx, userID, slug)
+	return r.Drafts.GetWorkflowDraftBySlug(ctx, userID, slug)
 }
 
 // Prod (2026-11-01): ListTriggers for a user with 20 activations made 41
@@ -75,7 +92,7 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON(stored)
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, env.daemonID)
-	_, err = env.repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: env.projectID, DaemonID: env.daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, true, nil)
 
@@ -97,13 +114,13 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 	foreignID := uuid.NewString()
 	const foreignName = "foreign-account-workflow-must-not-leak"
 	now := time.Now().UTC()
-	require.NoError(t, env.repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, env.repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: foreignID, UserID: uuid.NewString(), Name: foreignName, Slug: "triage-0",
 		Status: db.WorkflowDraftStatusComplete, Definition: declaringWorkflowYAML,
 		CreatedAt: now, UpdatedAt: now,
 	}))
 
-	counting := &countingRepo{Repo: env.repo, Reads: rowreads.Of(env.repo)}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, env.repo)}
 	env.configure(t, func(d *Deps) { d.Repo = counting })
 
 	resp, err := env.svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{ProjectId: &env.projectID}))
@@ -140,5 +157,68 @@ func TestListTriggersReadsEachCatalogOnce(t *testing.T) {
 		require.NoError(t, err)
 		require.True(t, proto.Equal(one.Msg.GetTrigger().GetHealth(), got.GetHealth()), "health of %s", got.GetName())
 		require.True(t, proto.Equal(one.Msg.GetTrigger().GetDefinitionSource(), got.GetDefinitionSource()), "definition source of %s", got.GetName())
+	}
+}
+
+// Prod (2026-12-22, trace f7be4804…): one ListTriggers over 3 projects read
+// every machine's workflow files 11 times, because each workflow its machine
+// no longer has asked where it went with a read of its own. A list reads a
+// project's files once, and still says of each activation what GetTrigger
+// says of it alone.
+func TestListTriggersReadsAProjectsWorkflowFilesOnce(t *testing.T) {
+	t.Parallel()
+
+	env := setupTriggerTest(t)
+	ctx := context.Background()
+	other := uuid.NewString()
+	otherHost := "other"
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(ctx, &db.Daemon{ID: other, UserID: env.userID, Hostname: &otherHost}))
+	pushedAt := time.Now().UTC().Add(-time.Hour)
+	push := func(daemonID string, slugs ...string) {
+		t.Helper()
+		var stored []config.StoredWorkflow
+		for _, slug := range slugs {
+			stored = append(stored, config.StoredWorkflow{
+				Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml",
+				YAMLContent: strings.Replace(declaringWorkflowYAML, "name: triage\n", "name: "+slug+"\n", 1),
+			})
+		}
+		wj, err := config.EncodeCatalogJSON(stored)
+		require.NoError(t, err)
+		db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, daemonID)
+		pushedAt = pushedAt.Add(time.Minute)
+		_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+			ProjectID: env.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, PushedAt: pushedAt,
+		}, true, nil)
+		require.NoError(t, err)
+	}
+
+	push(env.daemonID, "kept", "moved", "deleted-1", "deleted-2")
+	for _, slug := range []string{"kept", "moved", "deleted-1", "deleted-2"} {
+		env.create(t, env.activation("nightly", func(d *reliantv1.TriggerDefinition) { d.Name, d.Workflow = slug, slug }))
+	}
+	push(other, "moved")
+	push(env.daemonID, "kept")
+
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, env.repo)}
+	env.configure(t, func(d *Deps) { d.Repo = counting })
+	resp, err := env.svc.ListTriggers(env.ctx, connect.NewRequest(&reliantv1.ListTriggersRequest{ProjectId: &env.projectID}))
+	require.NoError(t, err)
+	require.EqualValues(t, 1, counting.workflowFiles.Load(),
+		"three missing workflows are diagnosed from one read of the project's files")
+
+	details := map[string]string{}
+	for _, got := range resp.Msg.GetTriggers() {
+		details[got.GetName()] = got.GetHealth().GetLastFailureDetail()
+		one, err := env.svc.GetTrigger(env.ctx, connect.NewRequest(&reliantv1.GetTriggerRequest{Id: got.GetId()}))
+		require.NoError(t, err)
+		require.True(t, proto.Equal(one.Msg.GetTrigger().GetHealth(), got.GetHealth()), "health of %s", got.GetName())
+		require.True(t, proto.Equal(one.Msg.GetTrigger().GetDefinitionSource(), got.GetDefinitionSource()), "definition source of %s", got.GetName())
+	}
+	require.Len(t, details, 4)
+	require.Empty(t, details["kept"])
+	require.Contains(t, details["moved"], `it is defined on machine "other" at .reliant/workflows/moved.yaml`)
+	for _, slug := range []string{"deleted-1", "deleted-2"} {
+		require.Contains(t, details[slug], "it was last synced from .reliant/workflows/"+slug+".yaml", "each miss names its own file")
 	}
 }

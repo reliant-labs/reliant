@@ -364,7 +364,7 @@ func (s *service) sendThread(ctx context.Context, actor Actor, row *store.GtmIte
 	if last.Rfc822MessageID == "" && fetch && s.threads != nil &&
 		EmailDirection(last.Direction) == EmailOutbound && actor.Person() && refreshesAsSender(parent, actor) {
 		readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
-		id, err := s.threads.MessageRFC822ID(readCtx, actor.UserID, conn, last.GmailMessageID)
+		id, err := s.threads.MessageRFC822ID(readCtx, actor, conn, last.GmailMessageID)
 		cancel()
 		if err != nil {
 			s.log.WarnContext(ctx, "gtm: reading a sent email's Message-ID failed", "item_id", row.ID, "gmail_message_id", last.GmailMessageID, "error", err)

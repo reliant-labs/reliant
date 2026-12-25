@@ -263,7 +263,7 @@ export function usePromotionBundle(environmentId: string | null, bundleId: strin
 /** ListReleases names at most this many projects in one timeline. */
 export const RELEASES_MAX_PROJECTS = 50;
 
-/** One page of the merged timeline. No next cursor ends paging, but incomplete means completeness is unproven. */
+/** One page of the merged timeline. No next cursor ends paging; `incomplete`: a bounded answer from a server that does not page, so releases may be missing. */
 export interface ReleasesAcrossPage {
   releases: ReleaseRecord[];
   next: string;
@@ -271,17 +271,18 @@ export interface ReleasesAcrossPage {
 }
 
 /**
- * Several projects' releases as one newest-first timeline (the aggregate
+ * Several projects' releases as one newest-first timeline (the blended
  * Releases page), paged by the server's keyset cursor (before_release_id,
  * control-plane#4015): `projects` sorted, each once, or `"all"` for every
  * project of the org (neither project nor projects set). The pre-project
  * releases (project "") come once, whatever is named.
  *
  * A server from before #4015 ignores both fields it does not know: it answers
- * every project's newest releases with no cursor. Without a cursor we cannot
- * distinguish that bounded legacy response from a complete filtered timeline,
- * so a selected-project read stays explicitly incomplete until paging proves
- * continuation support. Each page is held to the projects named (and "").
+ * every project's newest releases, at most RELEASE_LIST_LIMIT, with no
+ * cursor. A full page with no cursor is that bounded answer, so a
+ * selected-project read marks it `incomplete` (a server that pages always
+ * sends a cursor after a full page). Each page is held to the projects named
+ * (and "").
  * Servers that page but ignore projects are scanned up to ten pages per
  * operation; an unmatched batch with a cursor remains explicitly continuable.
  * More than one read names is `tooMany`, and
@@ -308,10 +309,11 @@ export function useReleasesAcross(projects: readonly string[] | "all" | null) {
           for (let page = 0; page < 10; page++) {
             signal.throwIfAborted();
             const res = await client.listReleases(cursor ? { ...req, beforeReleaseId: cursor } : req, { signal });
-            const releases = (res.releases ?? []).map(toReleaseRecord).filter((release) => release.version !== "" && (keep === null || keep.has(release.project)));
+            const raw = res.releases ?? [];
+            const releases = raw.map(toReleaseRecord).filter((release) => release.version !== "" && (keep === null || keep.has(release.project)));
             const next = res.nextBeforeReleaseId ?? "";
             if (next && next === cursor) throw new Error("The release cursor did not advance. Try again later.");
-            if (releases.length > 0 || !next) return { releases, next, incomplete: keep !== null && !cursor && !next };
+            if (releases.length > 0 || !next) return { releases, next, incomplete: keep !== null && !next && raw.length >= RELEASE_LIST_LIMIT };
             cursor = next;
           }
           return { releases: [], next: cursor };
@@ -322,35 +324,6 @@ export function useReleasesAcross(projects: readonly string[] | "all" | null) {
         staleTime: 15_000,
         retry: forgeRetry,
       },
-      org,
-    ),
-  );
-  return { ...query, tooMany };
-}
-
-/**
- * The environments of several projects in ONE ListEnvironments read (the
- * aggregate Environments grid): `projects` named for a chosen several of at
- * most 50 (control-plane#4015), else the org's (`"all"` only). Oversized
- * selections are disabled, and answers are held to `apps` in `select`, so the grid never lists a
- * project the shell does not show. A server from before #4015 ignores
- * `projects` and answers the org's environments: the same filter keeps the
- * grid right there too.
- */
-export function useEnvironmentsAcross(apps: readonly string[], mode: "many" | "all") {
-  const org = useOrgScope();
-  const named = [...new Set(apps)].sort();
-  const tooMany = mode === "many" && named.length > RELEASES_MAX_PROJECTS;
-  const request = mode === "many" ? { projects: named } : {};
-  const keep = new Set(named);
-  const query = useQuery(
-    withOrgFailure(
-      deployServiceQueries.listEnvironments(orgRequest(request, org.orgId), {
-        enabled: !tooMany && named.length > 0 && orgQueryEnabled(org),
-        staleTime: 30_000,
-        retry: forgeRetry,
-        select: (res) => (res.environments ?? []).filter((env) => keep.has(env.project)),
-      }),
       org,
     ),
   );

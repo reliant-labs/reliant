@@ -18,10 +18,12 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/endusers"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	workflowpkg "github.com/reliant-labs/reliant/internal/workflow"
@@ -54,7 +56,7 @@ var orgs = members{
 }
 
 type engineFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *Service
 	temporal  *mockTemporalSignalClient
 	authority *tokenauthority.Memory
@@ -67,10 +69,10 @@ type engineFixture struct {
 func newEngineFixture(t *testing.T) *engineFixture {
 	t.Helper()
 	f := &engineFixture{repo: db.NewTestRepo(t), temporal: &mockTemporalSignalClient{}, authority: tokenauthority.NewMemory()}
-	pause := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: f.temporal, Store: f.repo, Workflows: store.NewWorkflowExtStore(f.repo.ORM())})
+	pause := workflowpkg.NewPauseService(workflowpkg.PauseServiceDeps{Temporal: f.temporal, Store: rowreads.WithRepo(f.repo), Workflows: store.NewWorkflowExtStore(f.repo.ORM())})
 	f.svc = NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{}, Connections: &MockProposalConnections{},
-		Repo: f.repo, Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
+		Repo: rowreads.WithRepo(f.repo), ApprovalWrites: approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)), Approvals: store.NewApprovalExtStore(f.repo.ORM()), Chats: store.NewChatExtStore(f.repo.ORM()),
 		Signals: pause, Deciders: store.NewWorkflowExtStore(f.repo.ORM()),
 	}))
 	var err error
@@ -96,21 +98,23 @@ func (f *engineFixture) run(t *testing.T, owner, org, endUser string, decider *s
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, chatID, runID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, f.repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(f.repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/" + projectID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chat := &db.Chat{ID: chatID, Title: "run", ProjectID: projectID, UserID: owner, OrgID: &org, CreatedAt: now, UpdatedAt: now}
 	if endUser != "" {
 		chat.EndUserID = &endUser
 	}
-	require.NoError(t, f.repo.CreateChat(ctx, chat))
-	require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "wf", Thread: "/", Status: db.Active()}))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(ctx, chat))
+	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: runID, ChatID: chatID, WorkflowName: "wf", Thread: "/", Status: db.Active()}))
 	if decider != nil {
-		_, err := f.repo.RecordRunWorkflowSource(ctx, runID, db.RunWorkflowSource{
+		src, err := db.RunWorkflowSource{
 			Kind: db.RunSourceNone, Root: db.RunRootDefinition{Ref: "wf", Source: "user"}, ApprovalDecider: *decider,
-		})
+		}.Encode()
+		require.NoError(t, err)
+		_, err = store.RecordWorkflowSource(ctx, f.repo.ORM(), runID, src)
 		require.NoError(t, err)
 	}
 	approvalID = uuid.NewString()
-	require.NoError(t, f.repo.CreateApproval(ctx, &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(ctx, &db.Approval{
 		ID: approvalID, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
 		EntityID: runID + ":gate:" + approvalID, Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Send the refund?", TemporalWorkflowID: runID, CreatedAt: now,
@@ -150,7 +154,7 @@ func person(userID string) context.Context {
 
 func (f *engineFixture) status(t *testing.T, approvalID string) reliantv1.ApprovalStatus {
 	t.Helper()
-	a, err := f.repo.GetApproval(context.Background(), approvalID)
+	a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(context.Background(), approvalID)
 	require.NoError(t, err)
 	return reliantv1.ApprovalStatus(a.Status)
 }
@@ -254,7 +258,7 @@ func TestEndUserDecisionIsIdempotentAndFinal(t *testing.T) {
 	require.Equal(t, "signal.approval."+approvalID, f.temporal.signalName)
 	require.Equal(t, "approved", f.temporal.signalArg.(map[string]interface{})["status"])
 
-	stored, err := f.repo.GetApproval(context.Background(), approvalID)
+	stored, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(context.Background(), approvalID)
 	require.NoError(t, err)
 	rec, ok := recordedEngineDecision(stored)
 	require.True(t, ok)

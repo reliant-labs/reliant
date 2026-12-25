@@ -32,6 +32,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/planningtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -43,7 +45,7 @@ const (
 
 // Fixture is a shared project and chat and the callers that read them.
 type Fixture struct {
-	Repo *db.Repo
+	Repo *db.TestDB
 	// Membership is what every caller's context asks (a real resolver over
 	// a fake control plane).
 	Membership *orgs.Resolver
@@ -88,7 +90,7 @@ func (m members) ResolveOrgMembership(_ context.Context, userID, orgID string) (
 // owner in OrgID and both shared with the org (visibility 'org', written
 // directly), plus a private chat in the same project; and returns the
 // callers.
-func New(t *testing.T, repo *db.Repo) *Fixture {
+func New(t *testing.T, repo *db.TestDB) *Fixture {
 	t.Helper()
 	suffix := uuid.NewString()[:8]
 	f := &Fixture{
@@ -111,17 +113,17 @@ func New(t *testing.T, repo *db.Repo) *Fixture {
 			t.Fatalf("viewertest: %s: %v", what, err)
 		}
 	}
-	must("project", repo.CreateProject(ctx, &db.Project{
+	must("project", rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: f.ProjectID, UserID: f.OwnerID, OrgID: &org, Name: "Shared", Path: "/home/owner/shared",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	f.Transcript = dbtest.SeedTranscriptBodies(t, context.WithValue(ctx, auth.UserIDContextKey, f.OwnerID), repo, f.OwnerID)
 	f.ChatID = f.Transcript.ChatID
-	must("private chat", repo.CreateChat(ctx, &db.Chat{
+	must("private chat", rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: f.PrivateChatID, UserID: f.OwnerID, OrgID: &org, ProjectID: f.ProjectID, Title: "Private chat",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	must("plan", repo.CreatePlan(ctx, &db.Plan{
+	must("plan", planningtest.New(t, repo).CreatePlan(ctx, &db.Plan{
 		ID: f.PlanID, ThreadID: f.Transcript.ThreadID, Title: "Shared plan", CreatedAt: now, UpdatedAt: now,
 	}))
 	for _, share := range []struct {
@@ -153,7 +155,7 @@ func (f *Fixture) Context(userID string) context.Context {
 func (f *Fixture) ContextAs(userID string, c auth.Credential) context.Context {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)
 	ctx = authz.WithMembership(ctx, f.Membership)
-	// The grants a process reads from its database (app.NewDBRepo).
-	ctx = authz.WithGrants(ctx, store.NewChatMemberExtStore(f.Repo.ORM()))
+	// The grants a process reads from its database (app.NewDBPools).
+	ctx = authz.WithGrants(ctx, store.NewChatMemberExtStore(f.Repo))
 	return auth.WithCredential(ctx, c)
 }

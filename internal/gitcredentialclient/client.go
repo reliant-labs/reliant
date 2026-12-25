@@ -34,6 +34,12 @@ const (
 	reasonNotOrgMember     = "not_org_member"
 	reasonRateLimited      = "github_rate_limited"
 
+	// A service account's refusals, pinned by control-plane's
+	// TestWireJSON_ServiceAccountReasonsMatchReliantClient.
+	reasonServiceAccountOrgInstallationRequired = "github_service_account_org_installation_required"
+	reasonServiceAccountPermissions             = "github_service_account_permissions"
+	reasonServiceAccountRepoNotAllowed          = "github_service_account_repo_not_allowed"
+
 	// The Queue App's reasons, pinned by control-plane's
 	// TestWireJSON_QueueAppMatchesReliantClient.
 	reasonQueueAppNotConfigured = "github_queue_app_not_configured"
@@ -347,6 +353,10 @@ var reasonErrors = map[string]error{
 	reasonOwnerCannotPush:  ErrOwnerCannotPush,
 	reasonAppNotLinked:     ErrAppNotLinked,
 	reasonNotOrgMember:     ErrNotOrgMember,
+
+	reasonServiceAccountOrgInstallationRequired: ErrServiceAccountOrgInstallationRequired,
+	reasonServiceAccountPermissions:             ErrServiceAccountPermissions,
+	reasonServiceAccountRepoNotAllowed:          ErrServiceAccountRepoNotAllowed,
 
 	reasonQueueAppNotConfigured: ErrQueueAppNotConfigured,
 	reasonQueueAppNotInstalled:  ErrQueueAppNotInstalled,

@@ -52,7 +52,8 @@ import { ForgeConsoleContext, rosterReadFailed, type ForgeConsole } from "./cons
 import { useConsoleNavModel } from "./useConsoleNavModel";
 import { rememberEnv } from "./envScope";
 import { consolePath, isTestsPage, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { severalModeOf, useSeveralApps } from "./severalProjects";
+import { severalModeOf, useSeveralScope } from "./severalProjects";
+import { blendEnvOf } from "./blend/blendScope";
 import { SeveralProjectSections } from "./severalProjectSections";
 import { AggregateHost } from "./aggregate/AggregateHost";
 import { AppScopeProvider } from "@/fixtures/scope";
@@ -102,21 +103,45 @@ function ConsoleLayoutInScope() {
   // ── 1–2. The Reliant project, the roster and the environment scope: the
   // same model the shell's nav draws this app's sections from. ──
   const model = useConsoleNavModel(forgeProject, pathname, search);
-  const { orgId, page, env, listed, projectId, candidates, roster, dashboardTitle, scope, platformWide, productAnalytics } = model;
+  const { orgId, page, listed, projectId, candidates, roster, dashboardTitle, platformWide, productAnalytics } = model;
   const pinnedEnv = pinnedEnvOf(page);
 
+  // Several projects in the shell (severalProjects.tsx): a list page shows every one of them, so
+  // the focused app's own state (nothing deployed, two checkouts) never stands in for the page.
+  // A scope that shows one app (a group of one deployed app, `?only=`) is that app's own page.
+  const severalScope = useSeveralScope();
+  const severalMode = severalScope ? severalModeOf(page, severalScope) : "one";
+  const several = severalScope && !severalScope.one ? severalScope : null;
+  const across = !!several && severalMode !== "one";
+  // A blended page's environment is the URL's as it is, for every app on it, and the top bar
+  // offers every app's environments (blend/blendScope.ts), never the focused app's fallback.
+  const blendedEnv = !!several && (severalMode === "blended" || severalMode === "self");
+  const env = blendedEnv ? blendEnvOf(search) : model.env;
+  const scope = model.scope;
+
+  // ...in that app's console: a list page about the scope opens there, the scope (and `?only=`)
+  // riding along, so the breadcrumb keeps the group. A page about one object stays where it is.
+  const oneApp = severalScope?.one?.app;
+  const toOneApp = oneApp && oneApp !== forgeProject && severalModeOf(page) !== "one" ? switchTarget(oneApp, page) : null;
   useEffect(() => {
-    if (search.env && search.env === env) rememberEnv(forgeProject, env);
-  }, [search.env, env, forgeProject]);
+    if (!toOneApp) return;
+    // The checkout `?project=` named is the other app's.
+    void navigate({ to: toOneApp, search: (prev: Record<string, unknown>) => ({ ...prev, project: undefined }), replace: true } as never);
+  }, [toOneApp, navigate]);
 
   useEffect(() => {
-    if (pinnedEnv || search.env === env) return;
+    if (toOneApp) return;
+    if (!blendedEnv && search.env && search.env === env) rememberEnv(forgeProject, env);
+  }, [toOneApp, blendedEnv, search.env, env, forgeProject]);
+
+  useEffect(() => {
+    if (toOneApp || pinnedEnv || search.env === env) return;
     void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, env }), replace: true });
-  }, [pinnedEnv, search.env, env, navigate]);
+  }, [toOneApp, pinnedEnv, search.env, env, navigate]);
 
   const setEnv = useCallback(
     (next: string) => {
-      rememberEnv(forgeProject, next);
+      if (!blendedEnv) rememberEnv(forgeProject, next);
       void navigate({
         to: ".",
         // A selected secret belongs to the environment it was selected in.
@@ -124,7 +149,7 @@ function ConsoleLayoutInScope() {
         replace: true,
       });
     },
-    [forgeProject, navigate]
+    [forgeProject, navigate, blendedEnv]
   );
 
   // ── 3. The chrome. ──
@@ -152,16 +177,11 @@ function ConsoleLayoutInScope() {
   const shellFocus = useShellLastPick((state) => state.focus);
   const undeployed = inShell && model.settled && roster.envs.length === 0 && !rosterReadFailed(roster);
   const deployProjectId = projectId ?? (shellFocus && !shellFocus.startsWith("app:") ? shellFocus : null);
-  // Several projects in the shell (severalProjects.tsx): a list page shows every one of them, so
-  // the focused app's own state (nothing deployed, two checkouts) never stands in for the page.
-  const several = useSeveralApps();
-  const severalMode = several ? severalModeOf(page) : "one";
-  const across = !!several && severalMode !== "one";
   const body = useMemo(
     () =>
-      candidates && !across ? (
+      !toOneApp && candidates && !across ? (
         <ConsoleCheckoutPicker app={forgeProject} candidates={candidates} />
-      ) : listed ? (
+      ) : listed && !toOneApp ? (
         <ForgeConsoleContext.Provider value={value}>
           <div className="empty:hidden [&:not(:empty)]:mb-4">
             <ObsQuotaBanner />
@@ -170,8 +190,8 @@ function ConsoleLayoutInScope() {
           {/* Tests need no deploy: a CI lane records runs before any release (TestsService RecordTestRun), so they keep their pages. */}
           {undeployed && !across && page.kind !== "overview" && !isTestsPage(page) ? (
             <AppSectionEmptyState page={page} projectId={deployProjectId} />
-          ) : several && severalMode === "aggregate" ? (
-            // A dedicated aggregate page (aggregate/registry.ts) stands in for the route's page: it is about every project in scope, not the focused one.
+          ) : several && severalMode === "blended" ? (
+            // A blended page (aggregate/registry.ts) stands in for the route's page: it is about every app in scope at once, not the focused one.
             <AggregateHost page={page} apps={several.apps} mode={several.mode} />
           ) : several && severalMode === "sections" ? (
             <SeveralProjectSections apps={several.apps}>
@@ -187,7 +207,7 @@ function ConsoleLayoutInScope() {
           <SkeletonLoader variant="table-row" count={4} />
         </div>
       ),
-    [candidates, forgeProject, listed, value, undeployed, page, deployProjectId, across, several, severalMode]
+    [toOneApp, candidates, forgeProject, listed, value, undeployed, page, deployProjectId, across, several, severalMode]
   );
 
   const primeMetrics = page.kind === "obs-view" && page.view === "metrics" && (
@@ -213,3 +233,4 @@ function ConsoleLayoutInScope() {
     </LedConsoleProvider>
   );
 }
+

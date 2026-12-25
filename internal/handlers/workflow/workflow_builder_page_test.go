@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -31,7 +32,7 @@ func TestCreateWorkflowDraft_BlankWithTheGivenTitle(t *testing.T) {
 	assert.Equal(t, "triage-new-issues", resp.Msg.Name)
 	assert.Equal(t, "Triage new issues", resp.Msg.Title)
 
-	stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "triage-new-issues")
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "triage-new-issues")
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	wf, err := wfyaml.ParseWorkflow([]byte(stored.Definition))
@@ -84,7 +85,7 @@ func TestCreateWorkflowDraft_FromABuiltinTemplate(t *testing.T) {
 	}))
 	require.NoError(t, err)
 
-	stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", resp.Msg.Slug)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", resp.Msg.Slug)
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	wf, err := wfyaml.ParseWorkflow([]byte(stored.Definition))

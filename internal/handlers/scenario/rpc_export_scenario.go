@@ -86,7 +86,7 @@ func (s *Service) ExportScenario(
 	}
 
 	// Get the DB scenario
-	dbScenario, err := s.deps.Repo.GetWorkflowScenario(ctx, req.Msg.ScenarioId)
+	dbScenario, err := s.deps.Scenarios.FindWorkflowScenario(ctx, req.Msg.ScenarioId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get scenario"))
 	}

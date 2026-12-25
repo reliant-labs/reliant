@@ -84,6 +84,9 @@ type StoredSkill struct {
 	// project-root scope; non-empty means a nested repo (e.g. "api"). LLMs
 	// disambiguate same-named skills across repos by source.
 	Source string `json:"source,omitempty"`
+	// Keywords are the skill's frontmatter `keywords:` search phrases; the
+	// skill tool's search scores them. Absent from a daemon older than them.
+	Keywords []string `json:"keywords,omitempty"`
 }
 
 // ParseStoredWorkflows deserializes the project_workflows_json column.

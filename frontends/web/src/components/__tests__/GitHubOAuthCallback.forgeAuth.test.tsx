@@ -63,7 +63,7 @@ function signedState(payload: Record<string, unknown>): string {
 /** The broker: /auth/session answers a signed-in identity from the cookie. */
 const brokerFetch = vi.fn(async (input: RequestInfo | URL) => {
   const url = String(input);
-  if (url.endsWith("/auth/session")) {
+  if (new URL(url, "http://x").pathname.endsWith("/auth/session")) {
     return new Response(JSON.stringify({ authenticated: true, subject: "u-1", email: "alice@example.test", name: "Alice" }), {
       status: 200,
       headers: { "Content-Type": "application/json" },
@@ -105,7 +105,7 @@ describe("an org install returning to a forge-auth browser", () => {
     render(<GitHubOAuthCallback />);
 
     await waitFor(() => expect(mocks.replace).toHaveBeenCalledTimes(1));
-    expect(brokerFetch).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/session$/), expect.objectContaining({ credentials: "include" }));
+    expect(brokerFetch).toHaveBeenCalledWith(expect.stringMatching(/\/auth\/session(\?tz=[^&]+)?$/), expect.objectContaining({ credentials: "include" }));
     expect(mocks.supabaseGetSession).not.toHaveBeenCalled();
     expect(screen.queryByText("GitHub App installed")).toBeNull();
     expect(mocks.exchangeGithubOAuthCode).not.toHaveBeenCalled();

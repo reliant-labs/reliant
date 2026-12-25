@@ -1,6 +1,6 @@
 ---
 title: "Google Calendar"
-description: "Google Calendar integration for Reliant workflows and agents: list calendars, find, create, change and delete events, as one connected Google account."
+description: "Google Calendar integration for Reliant workflows and agents: list calendars, find, create, change and delete events and find free times, as one connected Google account."
 ---
 
 The Google Calendar integration works as the Google account you connect.
@@ -8,6 +8,25 @@ The Google Calendar integration works as the Google account you connect.
 ## Connecting
 
 You sign in with Google and approve two permissions: seeing and editing events on your calendars, and seeing the list of calendars you are subscribed to. The connection is labelled with the account's email address. If Google stops accepting the stored sign-in, the connection needs to be reconnected; reconnecting asks for consent again so Google issues a fresh one.
+
+## Agent tools: Google's Calendar MCP server
+
+An agent's tools for reading Google Calendar come from Google's hosted Calendar MCP server (`https://calendarmcp.googleapis.com/mcp/v1`) and run as your Google Calendar connection, with the same two permissions it already has. Each is named `google_calendar__<tool>`:
+
+| Tools | What they do |
+|-------|--------------|
+| `google_calendar__list_calendars` | The calendars on your calendar list, with the ids the other tools take |
+| `google_calendar__list_events`, `google_calendar__get_event` | Events on a calendar in a time window, and one event by id |
+| `google_calendar__search_events` | Search your primary calendar's events by topic or keyword |
+| `google_calendar__suggest_time` | Find times when a set of people are free, for a meeting of a given length |
+
+An agent creates, changes and deletes events with `google_calendar__event_create`, `google_calendar__event_update` and `google_calendar__event_delete`, the same calls as the workflow actions below. Each asks for your approval first, and its `send_updates` argument, which the approval shows, decides who Google emails: nobody unless the agent sets it to `externalOnly` or `all`.
+
+The four existing MCP write names remain available only when a workflow names them exactly, as deprecated compatibility tools. They are not included in broad discovery. Reliant explicitly defaults `notificationLevel` to `NONE` before approval and execution, rather than Google's guest-email default of `ALL`; an explicit notification choice is preserved.
+
+### The earlier Google Calendar read tools
+
+Before the move, agents read calendars with `google_calendar__calendar_list`, `google_calendar__event_list` and `google_calendar__event_get`. They are deprecated and keep working: an agent is no longer handed them through `tag:integration`, a glob such as `google_calendar__*`, or `loadable_tools: ["*"]`, and `load_tool` does not list them, but a workflow whose `tools` or `loadable_tools` names one exactly still gets it. The workflow actions below are unchanged.
 
 ## Actions
 
@@ -26,7 +45,7 @@ When `add_google_meet` is set, Google occasionally fills in the Meet link a mome
 
 ## Not included yet
 
-There is no trigger for new or changed events, and no free/busy lookup. A trigger would poll the calendar, as the [Gmail](/integrations/gmail) one does. Free/busy needs an additional Google permission, so it will arrive with a new consent step. Until then, `event.list` over a time window answers what is on a calendar.
+There is no trigger for new or changed events; one would poll the calendar, as the [Gmail](/integrations/gmail) one does. There is no free/busy workflow action either: Google's free/busy API needs an additional permission. Agents find free times with `google_calendar__suggest_time`; in a workflow, `event.list` over a time window answers what is on a calendar.
 
 ## Example: put a follow-up on the calendar
 

@@ -58,6 +58,9 @@ const (
 	ChatServiceListArchivedChatsProcedure = "/reliant.v1.ChatService/ListArchivedChats"
 	// ChatServiceSendMessageProcedure is the fully-qualified name of the ChatService's SendMessage RPC.
 	ChatServiceSendMessageProcedure = "/reliant.v1.ChatService/SendMessage"
+	// ChatServiceAppendVoiceTranscriptProcedure is the fully-qualified name of the ChatService's
+	// AppendVoiceTranscript RPC.
+	ChatServiceAppendVoiceTranscriptProcedure = "/reliant.v1.ChatService/AppendVoiceTranscript"
 	// ChatServiceSendAgentMessageProcedure is the fully-qualified name of the ChatService's
 	// SendAgentMessage RPC.
 	ChatServiceSendAgentMessageProcedure = "/reliant.v1.ChatService/SendAgentMessage"
@@ -198,6 +201,13 @@ type ChatServiceClient interface {
 	ListArchivedChats(context.Context, *connect.Request[v1.ListArchivedChatsRequest]) (*connect.Response[v1.ListArchivedChatsResponse], error)
 	// SendMessage sends a user message to a chat and continues workflow
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
+	// AppendVoiceTranscript saves a voice call's spoken turns into the chat's
+	// root thread as messages the person reads, without starting, waking or
+	// queueing a run: no workflow is signalled and no mailbox row is written.
+	// The rows carry display_style TRANSCRIPT, which prompt assembly skips, so
+	// the chat's agent never reads them and they may land between a tool call
+	// and its result. Idempotent per turn (client_turn_id). Owner-only.
+	AppendVoiceTranscript(context.Context, *connect.Request[v1.AppendVoiceTranscriptRequest]) (*connect.Response[v1.AppendVoiceTranscriptResponse], error)
 	// SendAgentMessage lets a human queue a message into a SPECIFIC running
 	// thread's mailbox (the agent_messages table) without pausing or otherwise
 	// touching the chat's workflow/pause state. This is the human-facing
@@ -434,6 +444,12 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(chatServiceMethods.ByName("SendMessage")),
 			connect.WithClientOptions(opts...),
 		),
+		appendVoiceTranscript: connect.NewClient[v1.AppendVoiceTranscriptRequest, v1.AppendVoiceTranscriptResponse](
+			httpClient,
+			baseURL+ChatServiceAppendVoiceTranscriptProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("AppendVoiceTranscript")),
+			connect.WithClientOptions(opts...),
+		),
 		sendAgentMessage: connect.NewClient[v1.SendAgentMessageRequest, v1.SendAgentMessageResponse](
 			httpClient,
 			baseURL+ChatServiceSendAgentMessageProcedure,
@@ -648,6 +664,7 @@ type chatServiceClient struct {
 	searchChats               *connect.Client[v1.SearchChatsRequest, v1.SearchChatsResponse]
 	listArchivedChats         *connect.Client[v1.ListArchivedChatsRequest, v1.ListArchivedChatsResponse]
 	sendMessage               *connect.Client[v1.SendMessageRequest, v1.SendMessageResponse]
+	appendVoiceTranscript     *connect.Client[v1.AppendVoiceTranscriptRequest, v1.AppendVoiceTranscriptResponse]
 	sendAgentMessage          *connect.Client[v1.SendAgentMessageRequest, v1.SendAgentMessageResponse]
 	listQueuedAgentMessages   *connect.Client[v1.ListQueuedAgentMessagesRequest, v1.ListQueuedAgentMessagesResponse]
 	cancelQueuedAgentMessage  *connect.Client[v1.CancelQueuedAgentMessageRequest, v1.CancelQueuedAgentMessageResponse]
@@ -734,6 +751,11 @@ func (c *chatServiceClient) ListArchivedChats(ctx context.Context, req *connect.
 // SendMessage calls reliant.v1.ChatService.SendMessage.
 func (c *chatServiceClient) SendMessage(ctx context.Context, req *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error) {
 	return c.sendMessage.CallUnary(ctx, req)
+}
+
+// AppendVoiceTranscript calls reliant.v1.ChatService.AppendVoiceTranscript.
+func (c *chatServiceClient) AppendVoiceTranscript(ctx context.Context, req *connect.Request[v1.AppendVoiceTranscriptRequest]) (*connect.Response[v1.AppendVoiceTranscriptResponse], error) {
+	return c.appendVoiceTranscript.CallUnary(ctx, req)
 }
 
 // SendAgentMessage calls reliant.v1.ChatService.SendAgentMessage.
@@ -941,6 +963,13 @@ type ChatServiceHandler interface {
 	ListArchivedChats(context.Context, *connect.Request[v1.ListArchivedChatsRequest]) (*connect.Response[v1.ListArchivedChatsResponse], error)
 	// SendMessage sends a user message to a chat and continues workflow
 	SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error)
+	// AppendVoiceTranscript saves a voice call's spoken turns into the chat's
+	// root thread as messages the person reads, without starting, waking or
+	// queueing a run: no workflow is signalled and no mailbox row is written.
+	// The rows carry display_style TRANSCRIPT, which prompt assembly skips, so
+	// the chat's agent never reads them and they may land between a tool call
+	// and its result. Idempotent per turn (client_turn_id). Owner-only.
+	AppendVoiceTranscript(context.Context, *connect.Request[v1.AppendVoiceTranscriptRequest]) (*connect.Response[v1.AppendVoiceTranscriptResponse], error)
 	// SendAgentMessage lets a human queue a message into a SPECIFIC running
 	// thread's mailbox (the agent_messages table) without pausing or otherwise
 	// touching the chat's workflow/pause state. This is the human-facing
@@ -1173,6 +1202,12 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(chatServiceMethods.ByName("SendMessage")),
 		connect.WithHandlerOptions(opts...),
 	)
+	chatServiceAppendVoiceTranscriptHandler := connect.NewUnaryHandler(
+		ChatServiceAppendVoiceTranscriptProcedure,
+		svc.AppendVoiceTranscript,
+		connect.WithSchema(chatServiceMethods.ByName("AppendVoiceTranscript")),
+		connect.WithHandlerOptions(opts...),
+	)
 	chatServiceSendAgentMessageHandler := connect.NewUnaryHandler(
 		ChatServiceSendAgentMessageProcedure,
 		svc.SendAgentMessage,
@@ -1395,6 +1430,8 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 			chatServiceListArchivedChatsHandler.ServeHTTP(w, r)
 		case ChatServiceSendMessageProcedure:
 			chatServiceSendMessageHandler.ServeHTTP(w, r)
+		case ChatServiceAppendVoiceTranscriptProcedure:
+			chatServiceAppendVoiceTranscriptHandler.ServeHTTP(w, r)
 		case ChatServiceSendAgentMessageProcedure:
 			chatServiceSendAgentMessageHandler.ServeHTTP(w, r)
 		case ChatServiceListQueuedAgentMessagesProcedure:
@@ -1508,6 +1545,10 @@ func (UnimplementedChatServiceHandler) ListArchivedChats(context.Context, *conne
 
 func (UnimplementedChatServiceHandler) SendMessage(context.Context, *connect.Request[v1.SendMessageRequest]) (*connect.Response[v1.SendMessageResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.SendMessage is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) AppendVoiceTranscript(context.Context, *connect.Request[v1.AppendVoiceTranscriptRequest]) (*connect.Response[v1.AppendVoiceTranscriptResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.AppendVoiceTranscript is not implemented"))
 }
 
 func (UnimplementedChatServiceHandler) SendAgentMessage(context.Context, *connect.Request[v1.SendAgentMessageRequest]) (*connect.Response[v1.SendAgentMessageResponse], error) {

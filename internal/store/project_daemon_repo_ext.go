@@ -43,6 +43,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun"
 
@@ -297,7 +298,7 @@ func projectDaemonsToCore(rows []*ProjectDaemon) []*core.ProjectDaemon {
 // of the project (its project_machine_catalogs row, whole; NULL when it has
 // none) — so dev-docs/machine-org-rollout.md can put both back exactly. It
 // reports whether there was a checkout to record. ctx must carry the
-// cleanup's transaction (db.Repo.DetachProjectDaemonOfOtherOrg), which then
+// cleanup's transaction (DetachProjectDaemonOfOtherOrg), which then
 // removes what was recorded.
 //
 // The catalog row is recorded with to_jsonb of the whole row: it has no
@@ -632,4 +633,232 @@ WHERE daemon_id = ? AND state IN ('pending', 'cloning') ORDER BY project_id`, da
 		return nil, fmt.Errorf("list projects with nested repositories to clone: %w", err)
 	}
 	return ids, nil
+}
+
+// ── Checkout writes, each in its own transaction ───────────────────────
+//
+// Each runs in a READ COMMITTED transaction of its own, or joins the one ctx
+// carries, so a caller already in a transaction keeps the write in it.
+
+// AttachProjectDaemon records a checkout the USER chose (attach, create,
+// clone) as installed, and ends a detachment of the pair in the same
+// transaction: a pair never has both (project_daemon_detachment_repo_ext.go).
+// A checkout the platform merely found goes through
+// RecordObservedProjectDaemonInScope. The catalog lock orders it against a
+// concurrent detach.
+func AttachProjectDaemon(ctx context.Context, db orm.Context, projectID, daemonID, path string, defaultBranch *string) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := LockProjectCatalog(ctx, db, projectID); err != nil {
+			return err
+		}
+		if err := RecordProjectDaemonInstalled(ctx, db, projectID, daemonID, path, defaultBranch); err != nil {
+			return err
+		}
+		return ClearProjectDaemonDetachment(ctx, db, projectID, daemonID)
+	})
+}
+
+// RecordObservedProjectDaemonInScope records a checkout the platform found
+// on the machine (the connect reconcile, the plain-folder heal, a discovered
+// folder, a pool member's restore), never one the user chose, for a machine
+// that holds only scope's projects (its org's, or its owner's default org's
+// when its org is not known: authz.MachineScopeFor; nil, every org's, only in
+// a deployment with no orgs).
+//
+// Two things win over the write, each re-read in its transaction:
+//   - a detachment of the pair: it records nothing and reports false, and it
+//     never clears the detachment. The check runs under the catalog lock
+//     DetachProjectFromDaemon holds, so a detach that commits while the caller
+//     was probing the machine is seen here rather than undone;
+//   - the project's org: the project row is locked FOR SHARE — a project's
+//     org move takes it FOR NO KEY UPDATE, so the two serialize — and nothing
+//     is recorded unless the project's org NOW is in scope. A project moved
+//     out of the machine's org while the caller probed or cloned is never
+//     recorded on it.
+//
+// A project gone since is false, not an error. There is deliberately no
+// unscoped form: every caller records for one machine, whose scope it has.
+func RecordObservedProjectDaemonInScope(ctx context.Context, db orm.Context, projectID, daemonID, path string, defaultBranch *string, scope *core.OrgScope) (bool, error) {
+	recorded := false
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		recorded = false
+		inScope, err := lockProjectInScope(ctx, db, projectID, scope)
+		if err != nil || !inScope {
+			return err
+		}
+		detached, err := ProjectDaemonDetached(ctx, db, projectID, daemonID)
+		if err != nil || detached {
+			return err
+		}
+		if err := RecordProjectDaemonInstalled(ctx, db, projectID, daemonID, path, defaultBranch); err != nil {
+			return err
+		}
+		recorded = true
+		return nil
+	})
+	return recorded, err
+}
+
+// UpsertQueuedProjectDaemon records a clone that is queued but has not run,
+// and the nested repositories (nestedRepoIDs, the project's repos below its
+// root) to clone into it once it lands, in one transaction. Like
+// AttachProjectDaemon it is the user's choice, so it ends a detachment.
+func UpsertQueuedProjectDaemon(ctx context.Context, db orm.Context, projectID, daemonID, path string, defaultBranch *string, requestID string, nestedRepoIDs []string) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		if err := LockProjectCatalog(ctx, db, projectID); err != nil {
+			return err
+		}
+		if err := RecordProjectDaemonQueued(ctx, db, projectID, daemonID, path, defaultBranch, requestID); err != nil {
+			return err
+		}
+		if err := PlanProjectDaemonRepos(ctx, db, projectID, daemonID, nestedRepoIDs); err != nil {
+			return err
+		}
+		return ClearProjectDaemonDetachment(ctx, db, projectID, daemonID)
+	})
+}
+
+// MarkProjectDaemonInstalledInScope settles the machine's clone of the
+// project as installed, from evidence the machine gave (its filesystem
+// announcement, or a directory at the row's own path for a clone whose outcome
+// was lost), for a machine that holds only scope's projects (nil: every
+// org's). It reports whether the checkout is installed now: false when there
+// is no row, or when the project is gone or no longer in scope.
+//
+// Like RecordObservedProjectDaemonInScope, it re-reads the project's org
+// under the catalog lock and the project row FOR SHARE, so a move out of the
+// machine's org that committed while the caller probed the machine is seen
+// and nothing is settled on it. A detached pair has no row, so it settles
+// nothing. There is deliberately no unscoped form.
+func MarkProjectDaemonInstalledInScope(ctx context.Context, db orm.Context, projectID, daemonID string, scope *core.OrgScope) (bool, error) {
+	installed := false
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		installed = false
+		inScope, err := lockProjectInScope(ctx, db, projectID, scope)
+		if err != nil || !inScope {
+			return err
+		}
+		if err := MarkProjectDaemonInstalled(ctx, db, projectID, daemonID); err != nil {
+			return err
+		}
+		installed, err = ProjectDaemonInstalled(ctx, db, projectID, daemonID)
+		return err
+	})
+	return installed, err
+}
+
+// lockProjectInScope takes, inside the caller's transaction, the locks every
+// machine-observed checkout or config write holds — the project's catalog
+// lock, then its row FOR SHARE — and reports whether the write may land: the
+// project still exists, is not scheduled for deletion, and its org, read
+// under that lock, is in scope.
+//
+// The row lock conflicts with a project's org move (FOR NO KEY UPDATE) and a
+// deletion schedule (FOR UPDATE), so either is committed and seen here, or
+// waits for this write. Neither takes the catalog lock — their order is the
+// owner's org lock, then the project row (project_schedule.go) — and
+// nothing that holds a project row takes it after, so the order cannot
+// deadlock. A project scheduled for deletion gets nothing new from its
+// machines: no checkout recorded or settled, no config synced
+// (project_delete_admission covers chats, workspaces, runs and triggers in
+// the database; these writes are refused here). A restore clears
+// delete_after, and the next connect records and syncs again.
+func lockProjectInScope(ctx context.Context, db orm.Context, projectID string, scope *core.OrgScope) (bool, error) {
+	if err := LockProjectCatalog(ctx, db, projectID); err != nil {
+		return false, err
+	}
+	org, scheduled, found, err := LockProjectOrgForShare(ctx, db, projectID)
+	if err != nil || !found || scheduled {
+		return false, err
+	}
+	return scope.Includes(org), nil
+}
+
+// FailProjectDaemonInstallInScope settles the machine's clone of the project
+// that is still installing as failed — one whose outcome was lost and whose
+// path is empty on the machine — for a machine that holds only scope's
+// projects (nil: every org's). It reports whether it marked the row failed.
+// The org is re-read under the same locks as MarkProjectDaemonInstalledInScope:
+// a project moved out of the machine's org meanwhile is not the machine's to
+// settle (the machine-org cleanup detaches its row instead).
+func FailProjectDaemonInstallInScope(ctx context.Context, db orm.Context, projectID, daemonID, installErr string, scope *core.OrgScope) (bool, error) {
+	failed := false
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		failed = false
+		inScope, err := lockProjectInScope(ctx, db, projectID, scope)
+		if err != nil || !inScope {
+			return err
+		}
+		failed, err = FailProjectDaemonInstall(ctx, db, projectID, daemonID, installErr)
+		return err
+	})
+	return failed, err
+}
+
+// SettleProjectDaemonFromNestedReposInScope settles the machine's checkout
+// of the project from its nested repositories' outcomes, once none is left
+// to clone: failed with installErr when installErr is set (one did not
+// clone; from installing or installed, see FailProjectDaemonFromNestedRepos),
+// else installed (every one cloned). Both are fenced on the nested plan in
+// the same statement, so a set-up planned again meanwhile is never settled by
+// the old plan's outcome, and a checkout with a failed nested repository
+// never reads installed. The org is re-read under the same locks as
+// MarkProjectDaemonInstalledInScope. It reports whether the row is in the
+// settled state now: installed for a success, marked failed by this call for
+// a failure.
+func SettleProjectDaemonFromNestedReposInScope(ctx context.Context, db orm.Context, projectID, daemonID, installErr string, scope *core.OrgScope) (bool, error) {
+	settled := false
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		settled = false
+		inScope, err := lockProjectInScope(ctx, db, projectID, scope)
+		if err != nil || !inScope {
+			return err
+		}
+		if installErr != "" {
+			settled, err = FailProjectDaemonFromNestedRepos(ctx, db, projectID, daemonID, installErr)
+			return err
+		}
+		if err := MarkProjectDaemonInstalledFromNestedRepos(ctx, db, projectID, daemonID); err != nil {
+			return err
+		}
+		settled, err = ProjectDaemonInstalled(ctx, db, projectID, daemonID)
+		return err
+	})
+	return settled, err
+}
+
+// RecordFailedProjectDaemonRestoreInScope records that putting a pool
+// member's checkout of the project back failed, with installErr as the
+// reason, so its install state and placement say so instead of waiting on it
+// forever. The restore clones for minutes before it gets here, so, like
+// RecordObservedProjectDaemonInScope, it writes nothing when the project
+// moved out of scope (nil: every org's) or the user detached it from the
+// machine meanwhile — and it never clears a detachment: a restore is the
+// platform's doing, not the user's. It reports whether it recorded the
+// failure.
+func RecordFailedProjectDaemonRestoreInScope(ctx context.Context, db orm.Context, projectID, daemonID, path string, defaultBranch *string, installErr string, scope *core.OrgScope) (bool, error) {
+	recorded := false
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		recorded = false
+		inScope, err := lockProjectInScope(ctx, db, projectID, scope)
+		if err != nil || !inScope {
+			return err
+		}
+		detached, err := ProjectDaemonDetached(ctx, db, projectID, daemonID)
+		if err != nil || detached {
+			return err
+		}
+		// Queued and resolved at once, under a request id of its own: a
+		// late outcome of an earlier clone cannot overwrite the failure.
+		requestID := uuid.NewString()
+		if err := RecordProjectDaemonQueued(ctx, db, projectID, daemonID, path, defaultBranch, requestID); err != nil {
+			return err
+		}
+		if err := ResolveQueuedProjectDaemon(ctx, db, requestID, installErr); err != nil {
+			return err
+		}
+		recorded = true
+		return nil
+	})
+	return recorded, err
 }

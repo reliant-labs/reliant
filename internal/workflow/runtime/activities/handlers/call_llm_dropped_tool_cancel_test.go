@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/streaming"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A tool call the driver drops — a function call of a Responses response that
@@ -34,7 +35,7 @@ func TestCompletedStream_CancelsTheToolCallsTheDriverDropped(t *testing.T) {
 	ctx := context.Background()
 
 	hub := &captureHub{}
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo), hub: hub}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo), hub: hub}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	const keptCard, droppedCard, neverOpened = "fc_kept", "fc_dropped", "fc_never_opened"
@@ -56,7 +57,7 @@ func TestCompletedStream_CancelsTheToolCallsTheDriverDropped(t *testing.T) {
 	}
 
 	// The durable half: the dropped call is over, under its card's id.
-	got, err := repo.GetToolCall(ctx, droppedCard)
+	got, err := rowreads.Of(repo).GetToolCall(ctx, droppedCard)
 	require.NoError(t, err, "a dropped call must leave a durable cancelled row")
 	require.NotNil(t, got)
 	assert.Equal(t, core.ToolCallStatusCancelled, got.Status)
@@ -81,7 +82,7 @@ func TestCompletedStream_CancelsTheToolCallsTheDriverDropped(t *testing.T) {
 	// The kept call runs; it must not be cancelled. A call never opened has
 	// no card, so it gets no row.
 	for _, id := range []string{keptCard, "call_kept", neverOpened} {
-		row, err := repo.GetToolCall(ctx, id)
+		row, err := rowreads.Of(repo).GetToolCall(ctx, id)
 		if err == nil && row != nil {
 			assert.NotEqual(t, core.ToolCallStatusCancelled, row.Status, "%s must not be cancelled", id)
 		}

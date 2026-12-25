@@ -85,6 +85,11 @@ func (r *inboxReads) itemOrg(it *reliantv1.InboxItem) (*string, itemPlacement) {
 		org := it.GetMlRemediation().GetOrgId()
 		return &org, placedInOrg
 	}
+	if it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL {
+		// About an app environment of that org: listed in that org's scope.
+		org := it.GetAdminActionApproval().GetOrgId()
+		return &org, placedInOrg
+	}
 	if it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST {
 		// About the connection's organization; a personal connection's
 		// request is its owner's, in every scope.

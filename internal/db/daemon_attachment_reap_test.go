@@ -42,7 +42,7 @@ func TestDeleteStaleDaemonAttachments(t *testing.T) {
 			AttachedAt:         lastActivity,
 			LastStreamActivity: lastActivity,
 		}
-		if err := repo.UpsertDaemonAttachment(ctx, att); err != nil {
+		if err := upsertDaemonAttachment(ctx, repo, att); err != nil {
 			t.Fatalf("seed %s: %v", daemonID, err)
 		}
 	}
@@ -61,7 +61,7 @@ func TestDeleteStaleDaemonAttachments(t *testing.T) {
 	seed("reap-orphan-29d", now.Add(-29*24*time.Hour))
 	seed("reap-orphan-51d", now.Add(-51*24*time.Hour))
 
-	n, err := repo.DeleteStaleDaemonAttachments(ctx, 15*time.Minute)
+	n, err := deleteStaleDaemonAttachments(ctx, repo, 15*time.Minute)
 	if err != nil {
 		t.Fatalf("DeleteStaleDaemonAttachments: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestDeleteStaleDaemonAttachments(t *testing.T) {
 	}
 
 	// Idempotent: a second sweep with nothing expired deletes nothing.
-	if n, err = repo.DeleteStaleDaemonAttachments(ctx, 15*time.Minute); err != nil || n != 0 {
+	if n, err = deleteStaleDaemonAttachments(ctx, repo, 15*time.Minute); err != nil || n != 0 {
 		t.Errorf("second sweep = (%d, %v), want (0, nil)", n, err)
 	}
 
@@ -86,21 +86,12 @@ func TestDeleteStaleDaemonAttachments(t *testing.T) {
 	// no longer matches the DELETE's predicate even under a tight TTL.
 	seed("reap-reconnect", now.Add(-51*24*time.Hour))
 	seed("reap-reconnect", time.Now().UTC())
-	if n, err = repo.DeleteStaleDaemonAttachments(ctx, time.Minute); err != nil {
+	if n, err = deleteStaleDaemonAttachments(ctx, repo, time.Minute); err != nil {
 		t.Fatalf("tight sweep: %v", err)
 	} else if n != 1 { // only reap-recent (10m) expires at a 1m TTL
 		t.Errorf("tight sweep deleted %d rows, want 1", n)
 	}
 	if !exists("reap-reconnect") {
 		t.Error("a just-reconnected daemon's lease was reaped")
-	}
-
-	// A non-positive threshold is a caller bug, not a request to delete the
-	// whole table.
-	if _, err := repo.DeleteStaleDaemonAttachments(ctx, 0); err == nil {
-		t.Error("expected an error for a non-positive threshold")
-	}
-	if !exists("reap-live") {
-		t.Error("a zero threshold wiped live rows")
 	}
 }

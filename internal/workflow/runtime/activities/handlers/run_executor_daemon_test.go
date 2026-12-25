@@ -34,21 +34,21 @@ func TestResolveRunExecutorContext_PinsWorktreeDaemon(t *testing.T) {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	daemonID := "daemon-owning-worktree"
 	worktreeID := uuid.New().String()
-	require.NoError(t, repo.CreateWorktree(ctx, &core.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &core.Worktree{
 		ID: worktreeID, Name: "feature", Path: "/home/u/.reliant/worktrees/feature",
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID,
 		DaemonID: &daemonID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID, WorktreeID: &worktreeID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -91,13 +91,13 @@ func TestResolveRunExecutorContext_NoWorktreeNoDaemonSelector(t *testing.T) {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -130,20 +130,20 @@ func TestResolveRunExecutorContext_WorktreeWithoutDaemon(t *testing.T) {
 
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	worktreeID := uuid.New().String()
-	require.NoError(t, repo.CreateWorktree(ctx, &core.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &core.Worktree{
 		ID: worktreeID, Name: "legacy", Path: "/home/u/.reliant/worktrees/legacy",
 		Branch: "legacy", BaseBranch: "main", ProjectID: projectID,
 		DaemonID: nil, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID, WorktreeID: &worktreeID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -186,16 +186,16 @@ func TestExecuteRunStep_ASessionPinFollowsTheChatsMove(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	installTestCheckout(t, repo, projectID, userID, "/srv/checkouts/p")
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: "cicd", UserID: userID}))
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: "cicd", UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, "cicd", "/srv/checkouts/p", nil))
 	chatID := uuid.New().String()
 	moved := testMachine
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID,
 		ActiveDaemonID: &moved, // set-machine after the run launched on cicd
 		CreatedAt:      now, UpdatedAt: now, LastActive: now,
@@ -244,19 +244,19 @@ func TestExecuteRunStep_AStaleSessionPinRunsOnTheWorkspaceOwner(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "test-user"
 	projectID := uuid.New().String()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, Name: "P", Path: "/tmp/project-main", UserID: userID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	owner := "workspace-owner"
 	worktreeID := uuid.New().String()
-	require.NoError(t, repo.CreateWorktree(ctx, &core.Worktree{
+	require.NoError(t, rowreads.Of(repo).CreateWorktree(ctx, &core.Worktree{
 		ID: worktreeID, Name: "feature", Path: "/home/u/.reliant/worktrees/feature",
 		Branch: "feature", BaseBranch: "main", ProjectID: projectID,
 		DaemonID: &owner, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, ProjectID: projectID, UserID: userID, WorktreeID: &worktreeID,
 		ActiveDaemonID: &owner, // moved to the owner after the run started
 		CreatedAt:      now, UpdatedAt: now, LastActive: now,

@@ -3,9 +3,9 @@ package launch
 
 import (
 	"context"
-	"fmt"
 	"sync"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 )
@@ -41,6 +41,7 @@ type requestResolver struct {
 	diagnostics        memo[[3]string, string]
 	pinnedCatalogs     memo[string, pinnedResult]
 	provenance         memo[string, []config.WorkflowProvenance]
+	workflowFiles      memo[string, *catalogreads.WorkflowFiles]
 	machineNames       memo[string, string]
 
 	// prefetched is the batch each prefetched (user, slug) was read in
@@ -61,7 +62,7 @@ type pinnedResult struct {
 }
 
 // workflowDraftsReader reads many of a user's drafts in one query
-// (db.Repo.GetWorkflowDraftsBySlugs).
+// (rowreads.Repo.GetWorkflowDraftsBySlugs).
 type workflowDraftsReader interface {
 	GetWorkflowDraftsBySlugs(ctx context.Context, userID string, slugs []string) (*db.WorkflowDraftsBySlug, error)
 }
@@ -175,27 +176,48 @@ func (r *requestResolver) GetProjectMachinePresetsJSON(ctx context.Context, proj
 	return got.json, got.synced, err
 }
 
-func (r *requestResolver) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
-	return r.diagnostics.get([3]string{projectID, daemonID, ref}, func() (string, error) {
-		return r.inner.WorkflowSourceDiagnostic(ctx, projectID, daemonID, ref)
+// workflowFilesReader reads every machine's workflow files of a project once
+// for any number of misses (catalogreads.Catalog.ProjectWorkflowFiles).
+type workflowFilesReader interface {
+	ProjectWorkflowFiles(ctx context.Context, projectID string) (*catalogreads.WorkflowFiles, error)
+}
+
+// projectWorkflowFiles is the wrapped store's workflow files of a project,
+// read once per project, or nil from a store that has no such read.
+func (r *requestResolver) projectWorkflowFiles(ctx context.Context, projectID string) (*catalogreads.WorkflowFiles, error) {
+	store, ok := r.inner.(workflowFilesReader)
+	if !ok || projectID == "" {
+		return nil, nil
+	}
+	return r.workflowFiles.get(projectID, func() (*catalogreads.WorkflowFiles, error) {
+		return store.ProjectWorkflowFiles(ctx, projectID)
 	})
 }
 
-// pinnedStore is workflowsource.PinnedStore, which resolution asks its store
-// for by assertion when a scope carries a catalog pin.
-type pinnedStore interface {
-	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
+// WorkflowSourceDiagnostic answers every miss of a project from one read of
+// its machines' workflow files. The answer differs by ref, but the files do
+// not, and they are every machine's whole workflows: memoized by ref alone, a
+// list read them again for each workflow it could not find. One prod
+// ListTriggers over 3 projects made 11 such reads (trace f7be4804…,
+// 2026-12-22).
+func (r *requestResolver) WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error) {
+	return r.diagnostics.get([3]string{projectID, daemonID, ref}, func() (string, error) {
+		files, err := r.projectWorkflowFiles(ctx, projectID)
+		if err != nil {
+			return "", err
+		}
+		if files == nil {
+			return r.inner.WorkflowSourceDiagnostic(ctx, projectID, daemonID, ref)
+		}
+		return files.Diagnostic(ctx, daemonID, ref), nil
+	})
 }
 
-// GetPinnedProjectCatalog serves a pinned scope when the wrapped store can;
-// otherwise it fails as resolution fails a store that cannot read pins.
+// GetPinnedProjectCatalog serves the wrapped store's pinned scope, once per
+// pin.
 func (r *requestResolver) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
-	pinned, ok := r.inner.(pinnedStore)
-	if !ok {
-		return nil, false, fmt.Errorf("this store cannot read pinned workflow catalogs")
-	}
 	got, err := r.pinnedCatalogs.get(pin, func() (pinnedResult, error) {
-		c, found, err := pinned.GetPinnedProjectCatalog(ctx, pin)
+		c, found, err := r.inner.GetPinnedProjectCatalog(ctx, pin)
 		return pinnedResult{c, found}, err
 	})
 	return got.catalog, got.found, err

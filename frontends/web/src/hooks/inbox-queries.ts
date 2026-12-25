@@ -3,8 +3,10 @@
 /**
  * The Inbox's data layer (WORKFLOW_UI.md §8): one list of everything waiting
  * on the user, and the counts the nav badge shows. Both are scoped the same
- * way — the current project, or every project — so the badge never counts
- * what the list is not showing.
+ * way — the current project, or every project — with one exception: the badge
+ * counts the items that block an agent in EVERY project (owner, 2026-12-24;
+ * two approval cards expired unseen while their owner worked in another
+ * project), and the list says how many of those it is not showing.
  *
  * Both are one query per scope: the badge selects the counts from the list.
  * It does not poll. Approvals, questions and waiting-for-machine changes
@@ -18,6 +20,7 @@
  * reads it again (see INBOX_STALE_MS for why not on every focus).
  */
 
+import { adminActionsUIEnabled } from "@/lib/adminActionsFeature";
 import { create } from "@bufbuild/protobuf";
 import { skipToken, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { create as createStore } from "zustand";
@@ -110,7 +113,10 @@ function safeParse(text: string): unknown {
 }
 
 export interface InboxCounts {
-  /** Approvals + questions + waiting-for-machine: the items blocking a live run. */
+  /**
+   * Approvals + questions + waiting-for-machine: the items blocking a live
+   * run, in every project whatever the scope.
+   */
   blockingCount: number;
   /** Any automation failure is waiting (the badge's dot, not a count). */
   hasInformational: boolean;
@@ -182,6 +188,18 @@ export function forgetApprovedMl(itemId: string, client: QueryClient) {
   });
 }
 
+/**
+ * Without ADMIN_ACTIONS_UI the console offers no admin actions, so the Inbox
+ * shows none of their approvals either: they are taken out of what it read.
+ * An approval blocks no run, so the badge's dot is recomputed from what is
+ * left when the whole list was read; a truncated list keeps the server's.
+ */
+export function withoutHiddenKinds(response: ListInboxResponse): ListInboxResponse {
+  if (adminActionsUIEnabled() || !response.items.some((item) => item.kind === InboxItemKind.ADMIN_ACTION_APPROVAL)) return response;
+  const items = response.items.filter((item) => item.kind !== InboxItemKind.ADMIN_ACTION_APPROVAL);
+  return { ...response, items, hasInformational: response.truncated ? response.hasInformational : items.length > response.blockingCount };
+}
+
 /** The Inbox's items in the server's priority order (default limit, 100). */
 export function useInbox(projectId?: string) {
   const org = useOrgScope();
@@ -191,27 +209,32 @@ export function useInbox(projectId?: string) {
       inboxServiceQueries.listInbox(inboxRequest(projectId, org.orgId), {
         enabled: orgQueryEnabled(org),
         staleTime: INBOX_STALE_MS,
-        select: (response) => ({
-          ...response,
-          items: [
-            ...response.items,
-            ...Object.values(approved)
-              .filter(({ item }) =>
-                (!org.orgId || item.payload.case === "mlRemediation" && item.payload.value.orgId === org.orgId) &&
-                !response.items.some((existing) => existing.itemId === item.itemId),
-              )
-              .map(({ item }) => item),
-          ],
-        }),
+        select: (read) => {
+          const response = withoutHiddenKinds(read);
+          return {
+            ...response,
+            items: [
+              ...response.items,
+              ...Object.values(approved)
+                .filter(({ item }) =>
+                  (!org.orgId || item.payload.case === "mlRemediation" && item.payload.value.orgId === org.orgId) &&
+                  !response.items.some((existing) => existing.itemId === item.itemId),
+                )
+                .map(({ item }) => item),
+            ],
+          };
+        },
       }),
       org,
     ),
   );
 }
 
-function countsOf(response: ListInboxResponse): InboxCounts {
+function countsOf(read: ListInboxResponse): InboxCounts {
+  const response = withoutHiddenKinds(read);
   return {
-    blockingCount: response.blockingCount,
+    // A server from before otherProjectsBlockingCount sends 0: the scope's own.
+    blockingCount: response.blockingCount + response.otherProjectsBlockingCount,
     hasInformational: response.hasInformational,
     hasHousekeeping:
       response.housekeepingCount > 0 || response.items.some((item) => item.category === InboxCategory.HOUSEKEEPING),

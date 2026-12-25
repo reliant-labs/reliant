@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/workflow"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -20,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
+	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
 // A long run outlives the owner's sign-in it started with (a Supabase session
@@ -247,4 +249,126 @@ func TestRunSession_AnAnswerRefreshesTheNextExecuteTools(t *testing.T) {
 	require.True(t, r.env.IsWorkflowCompleted())
 	require.NoError(t, r.env.GetWorkflowError())
 	require.Equal(t, []string{fresh}, executed.all())
+}
+
+// pausedRunSession pauses a run that started with stale, resumes it with
+// resume as signal.resume's payload, and returns the session the
+// ExecuteTools built after the resume was handed. With oldHistory,
+// run-session-from-signal/1 replays as a history recorded before the gate.
+func pausedRunSession(t *testing.T, stale string, resume map[string]interface{}, oldHistory bool) string {
+	t.Helper()
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	if oldHistory {
+		env.OnGetVersion(runSessionChangeID+"/1", workflow.DefaultVersion, 1).Return(workflow.DefaultVersion)
+	}
+	var executed executedSessions
+	env.RegisterActivityWithOptions(func(_ context.Context, in types.ActivityInput) (map[string]interface{}, error) {
+		executed.add(in.Runtime.UserJWT)
+		return map[string]interface{}{}, nil
+	}, activity.RegisterOptions{Name: "ExecuteTools"})
+	env.RegisterDelayedCallback(func() { env.SignalWorkflow("signal.resume", resume) }, time.Minute)
+	env.ExecuteWorkflow(func(ctx workflow.Context) error {
+		root := &ExecutionContext{WorkflowID: "wf-paused", ChatID: "chat-paused", Thread: "thread-paused", UserJWT: stale}
+		ctx = withRunSession(ctx, root)
+		pauser := newPauseCoordinator(ctx, "wf-paused", pauseOptions{HoldResume: true})
+		pauser.Arm()
+		pauser.CheckPause(ctx) // parked until the resume
+		tracker := &ChildWorkflowTracker{children: make(map[string]bool)}
+		e := NewStepExecutor(ctx, root.WorkflowID, root.ChatID, "agent", map[string]interface{}{}, map[string]interface{}{}, tracker).WithExecContext(root.Clone())
+		node := &pb.Node{Id: "execute_tools", Type: model.NodeTypeExecuteTools, Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{}}}
+		ac := workflow.WithActivityOptions(pauser.ActivityCtx(), workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+		return workflow.ExecuteActivity(ac, "ExecuteTools", types.ActivityInput{Runtime: e.buildRuntimeContext(node), Node: node}).Get(ctx, nil)
+	})
+	require.True(t, env.IsWorkflowCompleted())
+	require.NoError(t, env.GetWorkflowError())
+	got := executed.all()
+	require.Len(t, got, 1)
+	return got[0]
+}
+
+// The owner pressing Resume on a paused run hands it their current sign-in on
+// signal.resume, and the steps the resume releases act with it.
+func TestRunSession_AResumeRefreshesTheNextExecuteTools(t *testing.T) {
+	stale, fresh := staleAndFresh()
+	require.Equal(t, fresh, pausedRunSession(t, stale, map[string]interface{}{auth.SessionSignalKey: fresh}, false))
+	require.Equal(t, stale, pausedRunSession(t, stale, nil, false),
+		"a resume with no payload (someone else's, a machine reconnecting, an older server's) changes nothing")
+	require.Equal(t, stale, pausedRunSession(t, stale, map[string]interface{}{auth.SessionSignalKey: fresh}, true),
+		"a history recorded before the gate replays without taking it")
+}
+
+// Resume on a run that is not paused, and "Retry now", are a capacity wake:
+// the owner's sign-in rides on it too.
+func TestRunSession_ACapacityWakeRefreshesTheSession(t *testing.T) {
+	stale, fresh := staleAndFresh()
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	env.RegisterDelayedCallback(func() {
+		env.SignalWorkflow(CapacityWakeSignalName, CapacityWakeSignal{AllStopped: true, UserJWT: fresh})
+	}, time.Minute)
+	env.ExecuteWorkflow(func(ctx workflow.Context) (string, error) {
+		root := &ExecutionContext{UserJWT: stale}
+		ctx = withRunSession(ctx, root)
+		pauser := newPauseCoordinator(ctx, "wf-wake", pauseOptions{HoldResume: true})
+		woke := false
+		newUsageLimitWaiter(pauser, &ChildWorkflowTracker{children: make(map[string]bool)}, "chat", "wf-wake", "agent").
+			listenFromStart(func(workflow.Context, CapacityWakeSignal) { woke = true })
+		if err := workflow.Await(ctx, func() bool { return woke }); err != nil {
+			return "", err
+		}
+		return root.UserJWT, nil
+	})
+	require.NoError(t, env.GetWorkflowError())
+	var got string
+	require.NoError(t, env.GetWorkflowResult(&got))
+	require.Equal(t, fresh, got)
+}
+
+// A run a chat member started holds the member's sign-in. Tools that act as
+// the user act as the chat's owner, so the run moves to the owner's sign-in
+// the first time the owner reaches it, whichever expires later, and never
+// takes a third user's. The owner is the one the run's root load names.
+func TestRunSession_AMemberStartedRunTakesTheOwnersSessionOnly(t *testing.T) {
+	now := time.Now()
+	member := sessionJWT("member", now.Add(2*time.Hour))
+	third := sessionJWT("third", now.Add(3*time.Hour))
+	owner := sessionJWT("owner", now.Add(time.Hour))
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestWorkflowEnvironment()
+	e := newSpawnE2EEnv(t, env, []scriptedToolCallsResponse{
+		{toolCalls: []map[string]interface{}{noopToolCall("first")}},
+		{toolCalls: []map[string]interface{}{noopToolCall("second")}},
+		{toolCalls: []map[string]interface{}{noopToolCall("third")}},
+	})
+	wf, err := wfyaml.ParseWorkflow([]byte(spawnBackgroundE2EYAML))
+	require.NoError(t, err)
+	wfJSON, err := protojson.Marshal(wf)
+	require.NoError(t, err)
+	env.RegisterActivityWithOptions(func(context.Context, types.LoadWorkflowInput) (LoadedWorkflow, error) {
+		return LoadedWorkflow{WorkflowJSON: wfJSON, OwnerUserID: "owner"}, nil
+	}, activity.RegisterOptions{Name: "ActivityLoadWorkflow", DisableAlreadyRegisteredCheck: true})
+
+	input := spawnE2EWorkflowInput("chat-run-session-member")
+	input.ExecContext.UserJWT = member
+	e.parentThread = input.ExecContext.Thread
+	var executed executedSessions
+	e.onExecuteTools = func(_ context.Context, in types.ActivityInput, _ map[string]interface{}) {
+		executed.add(in.Runtime.UserJWT)
+		wake := func(jwt string) {
+			env.SignalWorkflow(ThreadWakeSignalName, ThreadWakeSignal{Thread: e.parentThread, Reason: threadwake.ReasonMailbox, FromUser: true, UserJWT: jwt})
+		}
+		switch len(executed.all()) {
+		case 1:
+			wake(third)
+		case 2:
+			wake(owner)
+		}
+	}
+	env.ExecuteWorkflow(DynamicWorkflow, input)
+
+	require.True(t, env.IsWorkflowCompleted())
+	require.NoError(t, env.GetWorkflowError())
+	require.Equal(t, []string{member, member, owner}, executed.all(),
+		"a third user's sign-in is refused; the owner's replaces the member's, though the member's expires later")
 }

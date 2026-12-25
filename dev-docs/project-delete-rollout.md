@@ -107,7 +107,7 @@ Run them in order once the release is live in prod.
 | Check | Failure | Recovery |
 |-------|---------|----------|
 | 2 | No `project purge: running` line | The worker runs an older release, or the loop failed to start: `reliant forge obs logs prod --service reliant-temporal-worker --severity error --since 2h`. Scheduled projects are only retained longer, nothing is lost; fix forward. |
-| 2 | `could not purge a project` warnings | Each names a `project_id`; the pass resumes it every 15 minutes (its claim's 1h lease). Read the error; a lock or statement timeout clears on its own. A project that keeps failing stays hidden and unrestorable; its owner can retry with `reliant project delete --now <id>`. |
+| 2 | `could not purge a project` warnings | Each names a `project_id`; a later pass resumes it once its claim's 1h lease has run out (passes run every 15 minutes). Read the error; a lock or statement timeout clears on its own, since each pass deletes a batch of chats for good before the next. Three hours past its date a failure logs at ERROR (`a project is overdue for deletion and its purge keeps failing`), which opens an issue. A project that keeps failing stays hidden and unrestorable; its owner can retry with `reliant project delete --now <id>`. |
 | 3 | Fewer than six triggers, or `tgenabled` not `O` | The migration did not apply (the API server owns migrations): `reliant forge obs logs prod --service reliant-api-server "migration" --since 2h`. Until it applies, a write racing a delete can leave a trigger on in a deleted project. The handler checks still refuse writes to a hidden project. Redeploy to re-run the migration (its 5s lock timeout fails it rather than blocking). |
 | 3 | `indisvalid = false` | `DROP INDEX CONCURRENTLY idx_projects_delete_after` and re-run the migration's statement (`IF NOT EXISTS` otherwise keeps the invalid one). |
 | 4 | The delete is immediate (no restore date) | The API server is on the previous release; check the release in force (`reliant forge obs status prod`). |
@@ -134,7 +134,9 @@ The previous release ignores `delete_after` (the migration is
 
   A project with `purge_started_at` set is part-purged: tell its owner it
   will reappear missing some chats, or let the purge finish first (the loop
-  resumes it within the hour).
+  resumes one that stopped within the hour). The time in `purge_started_at` is
+  the claim's last renewal: a running purge moves it every 5 minutes, so an
+  older one has stopped, or is in one long transaction.
 - The admission triggers stay, and still refuse writes to a project with
   `delete_after` set. Under the previous release that is only the projects
   listed above, whose owners can no longer restore them from the app. Restore

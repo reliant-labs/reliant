@@ -176,7 +176,7 @@ func TestPGStoreR2(t *testing.T) {
 	t.Run("the library's columns round-trip: positioning profile, a strategy's idea fields, a used strategy", func(t *testing.T) {
 		pos, err := svc.UpdatePositioning(ctx, person, UpdatePositioningInput{PositioningMD: "p", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelFreemium, ModelUsageBased}})
 		require.NoError(t, err)
-		pos, err = svc.UpdatePositioning(ctx, person, UpdatePositioningInput{ExpectedRevision: pos.Revision, PositioningMD: "p2", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelSubscription}})
+		_, err = svc.UpdatePositioning(ctx, person, UpdatePositioningInput{ExpectedRevision: pos.Revision, PositioningMD: "p2", BusinessType: BusinessDeveloperTools, BusinessModels: []BusinessModel{ModelSubscription}})
 		require.NoError(t, err)
 		got, err := svc.GetPositioning(ctx, person)
 		require.NoError(t, err)

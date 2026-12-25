@@ -6,8 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+
+	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -39,7 +42,7 @@ func TestGetMessage_PopulatesDurableToolCallStatus(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	f := dbtest.SeedToolCall(t, ctx, repo, `{"command":"sleep 600"}`)
 
-	require.NoError(t, repo.UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &core.ToolCall{
 		ID:          f.ToolCallID,
 		ChatID:      f.ChatID,
 		MessageID:   &f.MessageID,
@@ -54,7 +57,7 @@ func TestGetMessage_PopulatesDurableToolCallStatus(t *testing.T) {
 	svc, err := message.New(message.Deps{
 		Logger:  slog.Default(),
 		Config:  &typedconfig.Config{},
-		Repo:    repo,
+		Repo:    rowreads.WithRepo(repo),
 		Chats:   store.NewChatExtStore(repo.ORM()),
 		Senders: store.NewThreadExtStore(repo.ORM()),
 	})
@@ -80,7 +83,7 @@ func TestListMessages_PopulatesDurableToolCallStatus(t *testing.T) {
 	f := dbtest.SeedToolCall(t, ctx, repo, `{"command":"npm run dev"}`)
 
 	completedAt := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &core.ToolCall{
 		ID:          f.ToolCallID,
 		ChatID:      f.ChatID,
 		MessageID:   &f.MessageID,
@@ -93,7 +96,7 @@ func TestListMessages_PopulatesDurableToolCallStatus(t *testing.T) {
 		UpdatedAt:   time.Now().UTC(),
 	}))
 
-	svc := &Service{deps: Deps{Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
+	svc := &Service{deps: Deps{Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}}
 	resp, err := svc.ListMessages(ctx, connect.NewRequest(&reliantv1.ListMessagesRequest{
 		ChatId: f.ChatID,
 	}))

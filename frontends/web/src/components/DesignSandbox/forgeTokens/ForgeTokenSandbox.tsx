@@ -50,7 +50,7 @@ import { ChevronRight, Database, Layers, Plus, Settings as SettingsIcon, X } fro
 import { ConfigScope } from "../../../hooks/mcp-queries";
 import { CheckTable } from "../../Forge/Status/CheckTable";
 import { DispositionLegend } from "../../Forge/Status/DispositionLegend";
-import { MCPServerListItem } from "../../Settings/MCPServerListItem";
+import { S1McpCard } from "./S1McpCard";
 import { ErrorSummary } from "../../Automations/ErrorSummary";
 import { COLOR_SCHEMES } from "../../../lib/forgeTokens";
 import { checksOf, type ForgeEnvStatusReport } from "../../../services/forge/status";
@@ -322,7 +322,7 @@ function S1Sites() {
       <div>
         <SectionTitle>Badge — MCPServerListItem, ConnectorConsent</SectionTitle>
         <div className="max-w-xl space-y-2">
-          <MCPServerListItem
+          <S1McpCard
             name="github"
             displayName="GitHub"
             connected
@@ -330,29 +330,20 @@ function S1Sites() {
             toolCount={12}
             resourcesEnabled
             promptsEnabled
-            onConfigure={noop}
-            onRestart={noop}
-            onRemove={noop}
           />
-          <MCPServerListItem
+          <S1McpCard
             name="linear"
             displayName="Linear"
             connected={false}
             scope={ConfigScope.PROJECT_LOCAL}
             toolCount={0}
             error="connection refused"
-            onConfigure={noop}
-            onRestart={noop}
-            onRemove={noop}
           />
-          <MCPServerListItem
+          <S1McpCard
             name="sentry"
             connected
             enabled={false}
             toolCount={4}
-            onConfigure={noop}
-            onRestart={noop}
-            onRemove={noop}
           />
         </div>
         <div className="mt-3 flex items-center gap-1.5 text-sm">

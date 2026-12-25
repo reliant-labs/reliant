@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -20,7 +21,7 @@ func (p *twoMachineProject) pushConfig(t *testing.T, daemonID string, at int64, 
 	sj, err := config.EncodeCatalogJSON(skills)
 	require.NoError(t, err)
 	HoldProjectOnMachineForTest(t, p.repo, p.projectID, daemonID)
-	_, err = p.repo.SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(p.repo.ORM(), p.repo).SyncProjectConfigSnapshot(context.Background(), &ProjectConfigRecord{
 		ProjectID: p.projectID, DaemonID: daemonID,
 		UserConfigYAML:    testStringPtr("from " + daemonID),
 		ProjectSkillsJSON: sj, RepoMemoriesJSON: testStringPtr(memories), MCPConfigs: testStringPtr(mcp),
@@ -70,6 +71,16 @@ func TestSyncProjectConfigSnapshot_AnotherMachineCannotEraseSkills(t *testing.T)
 	assert.Contains(t, *def.MCPConfigs, "default-only", "a run on default reads default's MCP, not the last pusher's")
 	assert.Equal(t, "from "+p.defaultID, *def.UserConfigYAML)
 
+	// The MCP listing names a server's machine from that machine's own copy.
+	own, err := store.GetProjectMachineMCPConfigsJSON(ctx, p.repo.ORM(), p.projectID, p.defaultID)
+	require.NoError(t, err)
+	require.NotNil(t, own)
+	assert.Contains(t, *own, "default-only")
+	assert.NotContains(t, *own, "cicd-only")
+	none, err := store.GetProjectMachineMCPConfigsJSON(ctx, p.repo.ORM(), p.projectID, uuid.NewString())
+	require.NoError(t, err)
+	assert.Nil(t, none, "a machine that never synced the project declares nothing")
+
 	_, synced, err = store.GetProjectMachineConfigRecord(ctx, p.repo.ORM(), p.projectID, uuid.NewString())
 	require.NoError(t, err)
 	assert.False(t, synced, "a machine that never synced the project")
@@ -108,7 +119,7 @@ func TestStoredConfigProvider_ReadsTheRunsMachine(t *testing.T) {
 
 // machineRecordStore adapts *Repo to config.MachineConfigStore the way
 // configadapter does, without importing it (it imports this package).
-type machineRecordStore struct{ repo *Repo }
+type machineRecordStore struct{ repo *TestDB }
 
 func (s machineRecordStore) GetProjectConfigRecord(ctx context.Context, projectID string) (*config.StoredProjectConfigRecord, error) {
 	r, err := store.GetProjectConfigRecord(ctx, s.repo.ORM(), projectID)

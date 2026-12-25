@@ -44,6 +44,22 @@ describe("AreaShell", () => {
     expect(screen.queryByTestId("shell-nav-toggle")).toBeNull();
   });
 
+  // The Projects page's Home is the blended Overview: as wide as the console's, not a 960px column with gutters.
+  it.each([true, false])("caps the content's width unless it is full (in the shell: %s)", async (inShell) => {
+    for (const full of [false, true]) {
+      const view = renderInboxAt(
+        <ShellFrameContext.Provider value={{ inShell, navDocked: true }}>
+          <AreaShell areaPath="/inbox" areaLabel="Inbox" areaNoun="inbox" full={full}>
+            <p>items</p>
+          </AreaShell>
+        </ShellFrameContext.Provider>,
+      );
+      const column = (await screen.findByText("items")).closest(".mx-auto");
+      expect(column?.className).toMatch(full ? /^(?!.*max-w-).*$/ : /max-w-5xl/);
+      view.unmount();
+    }
+  });
+
   it("offers the nav's toggle when the nav is not docked", async () => {
     renderInboxAt(
       <ShellFrameContext.Provider value={{ inShell: true, navDocked: false }}>

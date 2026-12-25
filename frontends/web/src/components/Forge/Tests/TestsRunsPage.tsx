@@ -6,10 +6,11 @@
  * TestsService.ListTestRuns; forge docs/proposals/tests-coverage-flakes.md
  * §3.2).
  *
- * One row per run (one lane on one tree): its verdict, lane, where it ran
- * (CI, a local checkout, against an environment, or a flake confirm), the
- * commit and branch, its counts, the tests that passed only on a retry, how
- * long it took, and the CI run behind it. A row opens the run.
+ * One single-line row per run (one lane on one tree): its verdict, lane,
+ * where it ran (CI, a local checkout, against an environment, or a flake
+ * confirm), the commit (and its branch, when not the default one), its
+ * counts, the tests that passed only on a retry, how long it took, when, and
+ * the CI run behind it. A row opens the run.
  *
  * The filters are the URL's (runsModel.ts RunsSearch: environment, branch,
  * commit, release, lane, source, status), each one ListTestRuns' optional
@@ -20,9 +21,13 @@
  *
  * Honest about its data: a run still being ingested is "Processing", never
  * passed; a count it did not record is a dash.
+ *
+ * Filtered to one commit (`?commit=`, or `?release=`: the commit it was cut
+ * from), the list is a gate's lanes, so a timeline of them sits above it
+ * (TestsTimeline.tsx): when each ran, side by side or one after another.
  */
 
-import { useCallback, useMemo } from "react";
+import { useCallback, useMemo, type ReactNode } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Button from "@/components/forge-ui/button";
@@ -31,7 +36,7 @@ import DataTable, { type DataTableColumn } from "@/components/forge-ui/data_tabl
 import { FilterBar, FilterMenu } from "@/components/forge-ui/filter_bar";
 import Status from "@/components/forge-ui/status";
 import Tag from "@/components/forge-ui/tag";
-import { useTestRuns } from "@/hooks/test-queries";
+import { useTestRuns, useTestSummary } from "@/hooks/test-queries";
 import type { TestRun } from "@/services/controlPlane/tests/types";
 
 import { useForgeConsole } from "../Console/consoleContext";
@@ -55,6 +60,7 @@ import { orderLanes, runVerdict, shortSha } from "./testsModel";
 import { OutLink, TextFilter } from "./TestsParts";
 import { TestsFrame, useTestsScope, type TestsScope } from "./testsScope";
 import { TestsError, TestsNoRunsYet } from "./TestsStates";
+import { CommitTimelineCard } from "./TestsTimeline";
 
 const SUBTITLE = "Every recorded run of the project's test lanes, newest first.";
 
@@ -115,6 +121,8 @@ export interface TestsRunsViewProps {
 export function TestsRunsView({ scope, search, onSearch, environments = [], projectId, runHref, now }: TestsRunsViewProps) {
   const list = useTestRuns(scope.project, runsFiltersOf(scope.environmentId, search));
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.runs) ?? [], [list.data]);
+  // The default branch (the summary's answer when none is named, the Overview's own read): its runs show the sha alone.
+  const defaultBranch = useTestSummary(scope.project).data?.branch || undefined;
   const filterCount = activeRunsFilterCount(search);
   // The chosen environment is the only filter: an empty list is about that environment, not about the filters.
   const onlyEnvironment = !!search.environment && filterCount === 1;
@@ -167,16 +175,29 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
           </StateFrame>
         )
       ) : (
-        <RunsTable
-          rows={rows}
-          envName={envName}
-          runHref={runHref}
-          now={now ?? Date.now()}
-          hasMore={!!list.hasNextPage}
-          loadingMore={list.isFetchingNextPage}
-          onLoadMore={() => void list.fetchNextPage()}
-          moreError={list.isFetchNextPageError ? list.error : null}
-        />
+        <>
+          {/* One commit's runs (a commit, or the commit a release was cut from): its gates lane by lane on a time axis. */}
+          {(search.commit || search.release) && (
+            <CommitTimelineCard
+              runs={rows}
+              runHref={(run) => runHref(run.runId)}
+              now={now ?? Date.now()}
+              partial={!!list.hasNextPage}
+              filtered={!!(search.lane || search.status || search.source || search.branch || search.environment)}
+            />
+          )}
+          <RunsTable
+            rows={rows}
+            envName={envName}
+            runHref={(run) => runHref(run.runId)}
+            defaultBranch={() => defaultBranch}
+            now={now ?? Date.now()}
+            hasMore={!!list.hasNextPage}
+            loadingMore={list.isFetchingNextPage}
+            onLoadMore={() => void list.fetchNextPage()}
+            moreError={list.isFetchNextPageError ? list.error : null}
+          />
+        </>
       )}
     </div>
   );
@@ -185,7 +206,24 @@ export function TestsRunsView({ scope, search, onSearch, environments = [], proj
 const SOURCE_OPTIONS = RUN_SOURCES.map((value) => ({ value, label: RUN_SOURCE_LABEL[value] }));
 const STATUS_OPTIONS = RUN_STATUSES.map((value) => ({ value, label: RUN_STATUS_LABEL[value] }));
 
-function RunsFilters({ search, onSearch, environments, lanes }: { search: RunsSearch; onSearch: (next: RunsSearch) => void; environments: TestsEnvironment[]; lanes: string[] }) {
+/**
+ * The Runs filters. `across`: a list across several apps (ListTestRuns.projects),
+ * which takes neither a release (one project's) nor an environment (one
+ * project's id), so it offers neither.
+ */
+export function RunsFilters({
+  search,
+  onSearch,
+  environments,
+  lanes,
+  across,
+}: {
+  search: RunsSearch;
+  onSearch: (next: RunsSearch) => void;
+  environments: TestsEnvironment[];
+  lanes: string[];
+  across?: boolean;
+}) {
   const set = (patch: Partial<RunsSearch>) => onSearch({ ...search, ...patch });
   // The project's environments, and the one the URL names.
   const envOptions = [...new Set([...environments.map((choice) => choice.name), ...(search.environment ? [search.environment] : [])])].map((name) => ({ value: name, label: name }));
@@ -195,9 +233,9 @@ function RunsFilters({ search, onSearch, environments, lanes }: { search: RunsSe
     <FilterBar label="Filter runs" active={activeRunsFilterCount(search)} onClear={() => onSearch({})} testId="tests-runs-filters">
       <TextFilter label="Branch" value={search.branch} placeholder="main" onChange={(branch) => set({ branch })} testId="tests-runs-filter-branch" mono />
       <TextFilter label="Commit" value={search.commit} placeholder="sha or prefix" onChange={(commit) => set({ commit })} testId="tests-runs-filter-commit" mono />
-      <TextFilter label="Release" value={search.release} placeholder="version" onChange={(release) => set({ release })} testId="tests-runs-filter-release" mono />
+      {!across && <TextFilter label="Release" value={search.release} placeholder="version" onChange={(release) => set({ release })} testId="tests-runs-filter-release" mono />}
       {/* Unset (the default) is every environment: the console's scope does not narrow this list. */}
-      <FilterMenu label="Environment" value={search.environment} options={envOptions} onChange={(environment) => set({ environment })} testId="tests-runs-filter-env" />
+      {!across && <FilterMenu label="Environment" value={search.environment} options={envOptions} onChange={(environment) => set({ environment })} testId="tests-runs-filter-env" />}
       <FilterMenu label="Lane" value={search.lane} options={laneOptions} onChange={(lane) => set({ lane })} testId="tests-runs-filter-lane" />
       <FilterMenu label="Source" value={search.source} options={SOURCE_OPTIONS} onChange={(source) => set({ source: source as RunsSearch["source"] })} testId="tests-runs-filter-source" />
       <FilterMenu label="Status" value={search.status} options={STATUS_OPTIONS} onChange={(status) => set({ status: status as RunsSearch["status"] })} testId="tests-runs-filter-status" />
@@ -207,7 +245,11 @@ function RunsFilters({ search, onSearch, environments, lanes }: { search: RunsSe
 
 type Row = { run: TestRun };
 
-function RunsTable({
+/**
+ * The runs, one row each, opening the run. `tag`: a list across several
+ * apps, its first column naming each run's app (Console/blend AppTag).
+ */
+export function RunsTable({
   rows,
   envName,
   runHref,
@@ -216,17 +258,25 @@ function RunsTable({
   loadingMore,
   onLoadMore,
   moreError,
+  tag,
+  defaultBranch,
+  ariaLabel = "Recorded test runs",
 }: {
-  rows: TestRun[];
+  rows: readonly TestRun[];
   envName: Map<string, string>;
-  runHref: (runId: string) => string;
+  runHref: (run: TestRun) => string;
   now: number;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
   moreError: unknown;
+  tag?: (run: TestRun) => ReactNode;
+  /** The default branch of the run's app, when known: a run on it shows its sha alone. */
+  defaultBranch?: (run: TestRun) => string | undefined;
+  ariaLabel?: string;
 }) {
   const columns: DataTableColumn<Row>[] = [
+    ...(tag ? [{ key: "app", header: "App", render: (_: unknown, { run }: Row) => tag(run) } satisfies DataTableColumn<Row>] : []),
     {
       key: "status",
       header: "Status",
@@ -239,35 +289,53 @@ function RunsTable({
         );
       },
     },
-    { key: "lane", header: "Lane", render: (_, { run }) => <span className="font-mono text-code text-ink">{run.lane || "—"}</span> },
+    { key: "lane", header: "Lane", render: (_, { run }) => <span className="whitespace-nowrap font-mono text-code text-ink">{run.lane || "—"}</span> },
     {
       key: "source",
       header: "Source",
-      render: (_, { run }) => (
-        <span className="block">
-          <span className="block text-ink">{runSourceLabel(run)}</span>
-          {run.source === "env" && run.environmentId && <span className="block text-meta text-ink-muted">{envName.get(run.environmentId) ?? run.environmentId}</span>}
-          {run.source === "local" && run.uploadedBy && <span className="block text-meta text-ink-muted">{run.uploadedBy}</span>}
-        </span>
-      ),
+      render: (_, { run }) => {
+        // A run against an environment names the environment; the uploader of a local run is a hover.
+        if (run.source === "env" && run.environmentId) {
+          const name = envName.get(run.environmentId) ?? run.environmentId;
+          return (
+            <span className="block max-w-[6rem] truncate whitespace-nowrap text-ink" title={`Run against the ${name} environment`} data-testid={`tests-run-env-${run.runId}`}>
+              <span className="sr-only">Environment </span>
+              {name}
+            </span>
+          );
+        }
+        return (
+          <span className="whitespace-nowrap text-ink" title={run.source === "local" && run.uploadedBy ? `Uploaded by ${run.uploadedBy}` : undefined}>
+            {runSourceLabel(run)}
+          </span>
+        );
+      },
     },
     {
       key: "commit",
       header: "Commit",
       className: "w-full max-w-0",
-      render: (_, { run }) => (
-        <span className="block min-w-0">
-          <span className="flex items-center gap-1.5">
-            <code className="font-mono text-code text-ink" title={run.gitCommit}>
+      render: (_, { run }) => {
+        // The default branch goes without saying: only another branch (or none) is named, beside the sha.
+        const branch = defaultBranch && run.branch === defaultBranch(run) ? null : run.branch || "no branch";
+        return (
+          <span className="flex min-w-0 items-center gap-1.5">
+            <code className="shrink-0 font-mono text-code text-ink" title={run.gitCommit}>
               {shortSha(run.gitCommit) || "—"}
             </code>
-            {run.dirty && <Tag title="Recorded from a checkout with uncommitted changes: it never counts toward its commit">uncommitted</Tag>}
+            {run.dirty && (
+              <span className="shrink-0">
+                <Tag title="Recorded from a checkout with uncommitted changes: it never counts toward its commit">uncommitted</Tag>
+              </span>
+            )}
+            {branch && (
+              <span className="min-w-0 truncate text-meta text-ink-muted" title={run.branch || undefined} data-testid={`tests-run-branch-${run.runId}`}>
+                {branch}
+              </span>
+            )}
           </span>
-          <span className="block truncate text-meta text-ink-muted" title={run.branch}>
-            {run.branch || "no branch"}
-          </span>
-        </span>
-      ),
+        );
+      },
     },
     {
       key: "tests",
@@ -277,7 +345,7 @@ function RunsTable({
     },
     {
       key: "retry",
-      header: "Retry passes",
+      header: "Retries",
       numeric: true,
       render: (_, { run }) =>
         run.ingestState !== "ingested" ? (
@@ -292,14 +360,16 @@ function RunsTable({
       key: "duration",
       header: "Duration",
       numeric: true,
+      // One line: how long it took, then when (a column of its own would push the CI link off a group's table).
       render: (_, { run }) => {
         const took = runDurationMs(run);
         const at = runAtMs(run);
         return (
-          <span className="block whitespace-nowrap">
-            <span className="block text-ink">{took === null ? "—" : formatDuration(took)}</span>
+          <span className="whitespace-nowrap">
+            <span className="text-ink">{took === null ? "—" : formatDuration(took)}</span>
             {at !== null && (
-              <span className="block text-meta text-ink-muted" title={formatWhen(at, now)}>
+              <span className="text-meta text-ink-muted" title={formatWhen(at, now)}>
+                {" · "}
                 {formatAgo(at, now)}
               </span>
             )}
@@ -326,13 +396,13 @@ function RunsTable({
       <DataTable<Row>
         flush
         stacked
-        ariaLabel="Recorded test runs"
+        ariaLabel={ariaLabel}
         columns={columns}
         data={rows.map((run) => ({ run }))}
-        getRowKey={({ run }) => run.runId}
-        getRowHref={({ run }) => runHref(run.runId)}
-        getRowLabel={({ run }) => `${run.lane} run of ${run.branch || "no branch"} ${shortSha(run.gitCommit)}: ${runVerdict(run).words}`}
-        getRowProps={({ run }) => ({ className: "align-top", "data-testid": `tests-run-row-${run.runId}`, "data-outcome": run.outcome })}
+        getRowKey={({ run }) => `${run.project}/${run.runId}`}
+        getRowHref={({ run }) => runHref(run)}
+        getRowLabel={({ run }) => `${tag ? `${run.project}: ` : ""}${run.lane} run of ${run.branch || "no branch"} ${shortSha(run.gitCommit)}: ${runVerdict(run).words}`}
+        getRowProps={({ run }) => ({ "data-testid": `tests-run-row-${run.runId}`, "data-outcome": run.outcome, "data-project": run.project })}
       />
       {(hasMore || !!moreError) && (
         <div className="flex flex-wrap items-center gap-3 border-t border-border-subtle px-4 py-2">

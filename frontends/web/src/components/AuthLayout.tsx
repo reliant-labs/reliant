@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { GradientBackground } from './GradientBackground'
 import { BrandMark } from './icons/BrandMark'
-import { ForgeBrand } from './ForgeShell/ForgeBrand'
+import { RELIANT_CLOUD, ReliantCloudBrand } from './ForgeShell/ReliantCloudBrand'
 import { isForgeShell } from '@/lib/shell'
 
 /**
@@ -39,10 +39,10 @@ export function AuthHeader({
   return (
     <div className="flex flex-col items-center gap-4">
       {isForgeShell() ? (
-        <h1 className="sr-only">Forge by Reliant</h1>
+        <h1 className="sr-only">{RELIANT_CLOUD}</h1>
       ) : null}
       {isForgeShell() ? (
-        <ForgeBrand size="lg" />
+        <ReliantCloudBrand size="lg" />
       ) : (
         <div className="flex items-center gap-3">
           <BrandMark className="h-8 w-8" />

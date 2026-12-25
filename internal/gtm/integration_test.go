@@ -121,7 +121,7 @@ func newGTMStack(t *testing.T) *gtmStack {
 	// The send tool's approver, as the worker builds it, over no saved
 	// connections: nothing here may send.
 	approver := email.NewApprover(svc, email.NewConnectionAccounts(nil))
-	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: env.Repo, GTM: svc, GTMEmail: approver})
+	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: env.Repo.ORM(), GTM: svc, GTMEmail: approver})
 
 	s := &gtmStack{env: env, gate: gate, handler: handler, factory: factory, executor: toolexec.NewLocalToolExecutor(factory), chats: map[string]string{}, cp: cp}
 	for user, org := range map[string]string{alice: allowedOrg, carol: otherOrg} {

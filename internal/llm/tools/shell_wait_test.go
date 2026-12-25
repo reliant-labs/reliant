@@ -349,3 +349,102 @@ func TestShellWait_CutShortReportsAnExitThatJustHappened(t *testing.T) {
 		t.Errorf("content should report the exit:\n%s", resp.Content)
 	}
 }
+
+// ranFor is a process record that exited endedAgo ago after running for ran,
+// stamped by the daemon's clock as a real record is.
+func ranFor(id string, code int, ran, endedAgo time.Duration) *daemon.ProcessInfo {
+	end := time.Now().Add(-endedAgo)
+	return &daemon.ProcessInfo{
+		ID: id, Command: "reliant forge generate", Status: "completed",
+		ExitCode: &code, StartTime: end.Add(-ran), EndTime: &end,
+	}
+}
+
+// A wait on a process that had already exited must report how long the process
+// ran, not how long this call waited (none of it): "completed after 0ms" for a
+// multi-minute forge generate sent an agent to second-guess a finished build
+// (agent report cc1d8b03).
+func TestShellWait_AlreadyExitedReportsRunTimeNotWait(t *testing.T) {
+	t.Parallel()
+	d := &scriptedDaemon{
+		steps:        []*daemon.ProcessInfo{ranFor("p1", 0, 6*time.Minute+22*time.Second, time.Minute)},
+		listErrAfter: -1,
+	}
+
+	resp, meta := runWait(t, d, ShellWaitParams{ProcessID: "p1"})
+
+	if !strings.Contains(resp.Content, "completed after running 6m22s (exit code: 0)") {
+		t.Errorf("must report the process's run time, got: %s", resp.Content)
+	}
+	if !strings.Contains(resp.Content, "already exited before this wait began") {
+		t.Errorf("must say the wait saw none of the run, got: %s", resp.Content)
+	}
+	if strings.Contains(resp.Content, "0ms") {
+		t.Errorf("must not present the zero wait as a duration, got: %s", resp.Content)
+	}
+	if !meta.ExitedBeforeWait {
+		t.Error("exited_before_wait must be true")
+	}
+	if want := (6*time.Minute + 22*time.Second).Milliseconds(); meta.RanMs != want {
+		t.Errorf("ran_ms = %d, want %d", meta.RanMs, want)
+	}
+	if meta.WaitedMs != 0 {
+		t.Errorf("waited_ms = %d, want 0 for a process already done", meta.WaitedMs)
+	}
+	if d.listCalls() != 1 {
+		t.Errorf("an exited process needs one look, got %d list calls", d.listCalls())
+	}
+}
+
+// A wait that began after the process started saw only the tail of the run:
+// the headline duration is still the whole run (heavy-slot queueing included),
+// with the wait reported beside it.
+func TestShellWait_ExitDuringWaitReportsRunTimeAndWait(t *testing.T) {
+	t.Parallel()
+	start := time.Now().Add(-2 * time.Minute)
+	code := 0
+	d := &scriptedDaemon{
+		steps:        []*daemon.ProcessInfo{{ID: "p1", Command: "task test", Status: "running", StartTime: start}},
+		listErrAfter: -1,
+	}
+	end := start.Add(2*time.Minute + 9*time.Second)
+	d.steps = append(d.steps, &daemon.ProcessInfo{
+		ID: "p1", Command: "task test", Status: "completed", ExitCode: &code, StartTime: start, EndTime: &end,
+	})
+
+	resp, meta := runWait(t, d, ShellWaitParams{ProcessID: "p1"})
+
+	if !strings.Contains(resp.Content, "completed after running 2m9s (exit code: 0); waited ") {
+		t.Errorf("must report the run time and the wait separately, got: %s", resp.Content)
+	}
+	if meta.ExitedBeforeWait {
+		t.Error("exited_before_wait must be false: the wait saw the exit")
+	}
+	if meta.RanMs != (2*time.Minute + 9*time.Second).Milliseconds() {
+		t.Errorf("ran_ms = %d, want 129000", meta.RanMs)
+	}
+	if meta.WaitedMs <= 0 || meta.WaitedMs >= meta.RanMs {
+		t.Errorf("waited_ms = %d, want the part of the run this call saw", meta.WaitedMs)
+	}
+}
+
+// A record with no end time (stale, restored after a daemon restart) has no
+// run time to report; the answer must not invent one.
+func TestShellWait_NoEndTimeReportsNoRunTime(t *testing.T) {
+	t.Parallel()
+	d := &scriptedDaemon{
+		steps: []*daemon.ProcessInfo{{
+			ID: "p1", Command: "task test", Status: "stale", StartTime: time.Now().Add(-time.Hour),
+		}},
+		listErrAfter: -1,
+	}
+
+	resp, meta := runWait(t, d, ShellWaitParams{ProcessID: "p1"})
+
+	if !strings.Contains(resp.Content, "Process p1 stale (exit code: unknown); it had already exited before this wait began") {
+		t.Errorf("unexpected answer for a stale record: %s", resp.Content)
+	}
+	if meta.RanMs != 0 {
+		t.Errorf("ran_ms = %d, want 0 with no end time", meta.RanMs)
+	}
+}

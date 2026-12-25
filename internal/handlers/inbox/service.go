@@ -79,6 +79,12 @@ type Deps struct {
 	// nil (self-hosted, no control plane) lists none.
 	// forge:optional-dep
 	MlRemediations MlRemediations
+	// AdminActionApprovals lists the admin action approvals the caller may
+	// decide in each of their orgs, from the control plane, as the caller
+	// (inbox_admin_action_approval.go). nil (self-hosted, no control plane)
+	// lists none.
+	// forge:optional-dep
+	AdminActionApprovals AdminActionApprovals
 	// GrantRequests lists the pending access requests of host-pinned
 	// connections: the caller's own, and those of the orgs they administer.
 	// nil lists none.
@@ -151,6 +157,9 @@ type Service struct {
 	// about (no "ml" entitlement, or no such service) for mlOffTTL.
 	memberOrgCache sync.Map
 	mlOff          sync.Map
+	// adminApprovalsOff holds the orgs whose control plane has no
+	// ListAdminActionApprovals (Unimplemented), until adminApprovalsOffTTL.
+	adminApprovalsOff sync.Map
 }
 
 // New creates a new inbox service instance with the supplied Deps.

@@ -55,14 +55,14 @@ import { ArrowRight, Boxes, CircleCheck, RotateCcw } from "lucide-react";
 import { FilterBar, FilterChip, FilterMenu, FilterSearch } from "@/components/forge-ui/filter_bar";
 import Link from "@/components/forge-ui/link";
 import { DOCS, GettingStarted } from "@/components/Forge/GettingStarted";
-import PageHeader from "@/components/forge-ui/page_header";
+import { ConsolePageHeader } from "../Console/severalSectionContext";
 import Status from "@/components/forge-ui/status";
-import Tag from "@/components/forge-ui/tag";
 import { useAlerts, useObservabilityOrg, useServiceOverview, useWorkloads } from "@/hooks/observability-queries";
 import { useProjectReleases } from "@/hooks/release-queries";
 import { obsErrorKind } from "@/services/controlPlane/observability/errors";
 import type { ObsScope, Workload } from "@/services/controlPlane/observability/types";
 import type { DomainsState } from "@/hooks/forge-domain-queries";
+import type { ReleaseRecord } from "@/services/forge/releases";
 import { frontendsInScope } from "@/services/forge/frontends";
 import type { ForgeHostedWorkload } from "@/services/forge/topology";
 import { RANGE_LABELS, RANGE_PRESETS, resolveWindow, type RangePreset } from "@/services/controlPlane/observability/window";
@@ -109,6 +109,7 @@ import { ServiceCards } from "./ServiceCards";
 import { UsersCard } from "./UsersCard";
 import { VulnerabilitiesCard } from "../Security/VulnerabilitiesCard";
 import { filterRows, overviewRows, rowKindsOf, ROW_KIND_LABEL } from "./overviewRows";
+import { compareAttention } from "./overviewCompose";
 import { PartialNote, StaleNote, keepsStaleResult } from "./tileState";
 import { OverviewTestsCard, TestsAttentionRows } from "../Tests/surfaces/OverviewTests";
 
@@ -277,6 +278,7 @@ export function OverviewHome({
     () => (alerts.data ?? []).filter((a) => a.state === "firing" && projectEnvIds.has(a.envId) && (all || a.envId === scopedEnv?.id)),
     [alerts.data, projectEnvIds, all, scopedEnv]
   );
+  // Worst first: what is broken, then what is firing, then what is degraded (overviewCompose).
   const attention = useMemo(
     () =>
       attentionItems(
@@ -285,7 +287,7 @@ export function OverviewHome({
         firing,
         (id) => envs.find((candidate) => candidate.id === id)?.name,
         Date.now()
-      ),
+      ).sort(compareAttention),
     [services, jobs, firing, envs]
   );
 
@@ -323,13 +325,14 @@ export function OverviewHome({
       <RangeCapNote range={range} read="overview" subject="Requests and errors are" testId="overview-range-cap" />
     </span>
   );
-  // One compact row: the title, its counts inline, the window on the right.
+  // The console page header: the title, its counts and status inline, the window on the right; under
+  // it one sentence, the led summary once it is known and the page's subtitle until then.
   const header = (
     <>
-    <PageHeader
+    <ConsolePageHeader
       density="compact"
       title="Overview"
-      subtitle={overviewSubtitle ?? undefined}
+      subtitle={ledSummary ? undefined : (overviewSubtitle ?? undefined)}
       meta={
         unread ? undefined : empty ? (
           <span data-testid="overview-counts">Not deployed</span>
@@ -340,15 +343,15 @@ export function OverviewHome({
             <span data-testid="overview-counts">
               {services.length} {services.length === 1 ? "service" : "services"} and {jobs.length} {jobs.length === 1 ? "job" : "jobs"} in {where}
             </span>
-            {unhealthy > 0 && <Status tone="warning" label={`${unhealthy} need${unhealthy === 1 ? "s" : ""} attention`} />}
             {listed.data && <ObsAsOf updatedAt={listed.dataUpdatedAt} />}
           </>
         )
       }
+      attention={unread || empty || loading ? undefined : unhealthy}
       controls={empty ? undefined : rangeControl}
+      below={ledSummary && <SummaryLine tone={ledSummary.tone}>{ledSummary.text}</SummaryLine>}
       className="mb-0"
     />
-    {ledSummary && <SummaryLine tone={ledSummary.tone}>{ledSummary.text}</SummaryLine>}
     {extras.intro?.("overview")}
     </>
   );
@@ -384,7 +387,7 @@ export function OverviewHome({
         )}
         {about && (
           <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-4 lg:grid-cols-2" data-testid="overview-about">
-            {about}
+            <LandingCard testId="overview-card-code">{about}</LandingCard>
           </div>
         )}
       </div>
@@ -413,9 +416,10 @@ export function OverviewHome({
         ) : (
           <HealthStrip scope={kpiScope} range={range} environments={environments} envId={scopedEnv?.id ?? null} alertsHref={hrefs.alerts} />
         )}
-        <div className="grid grid-cols-[minmax(0,1fr)] items-start gap-6 xl:grid-cols-[minmax(0,1fr)_340px]">
-          <div className="min-w-0 space-y-6">
-            {!unrecorded && (
+        <OverviewGrid
+          railLabel="Releases and analytics"
+          attention={
+            !unrecorded && (
               <LandingCard testId="overview-card-attention">
                 <NeedsAttention
                   items={attention}
@@ -431,25 +435,31 @@ export function OverviewHome({
                   tests={<TestsAttentionRows project={project} />}
                 />
               </LandingCard>
-            )}
-            <LandingCard testId="overview-card-services">
-              {notSetUp ? <ObsNotSetUp subject={project} topic="overview" env={all ? undefined : env} /> : <OverviewServicesStrip app={project} env={env} range={range} links={summary} />}
-            </LandingCard>
-            {chats && <LandingCard testId="overview-card-chats">{chats}</LandingCard>}
-          </div>
-          <aside className="min-w-0 space-y-6" aria-label="Releases and analytics" data-testid="overview-rail">
-            <LandingCard testId="overview-card-releases">
-              <RecentReleases project={project} envs={envs} hrefs={hrefs} />
-            </LandingCard>
-            <OverviewTestsCard project={project} frame={(card) => <LandingCard testId="overview-card-tests">{card}</LandingCard>} />
-            {about && <LandingCard testId="overview-card-code">{about}</LandingCard>}
-            {summary.analytics && (
-              <LandingCard testId="overview-card-analytics">
-                <OverviewAnalyticsBox scope={kpiScope} analyticsHref={summary.analytics} eventsHref={summary.events ?? summary.analytics} />
+            )
+          }
+          services={
+            <>
+              <LandingCard testId="overview-card-services">
+                {notSetUp ? <ObsNotSetUp subject={project} topic="overview" env={all ? undefined : env} /> : <OverviewServicesStrip app={project} env={env} range={range} links={summary} />}
               </LandingCard>
-            )}
-          </aside>
-        </div>
+              {chats && <LandingCard testId="overview-card-chats">{chats}</LandingCard>}
+            </>
+          }
+          rail={
+            <>
+              <LandingCard testId="overview-card-releases">
+                <RecentReleases project={project} envs={envs} hrefs={hrefs} />
+              </LandingCard>
+              <OverviewTestsCard project={project} frame={(card) => <LandingCard testId="overview-card-tests">{card}</LandingCard>} />
+              {about && <LandingCard testId="overview-card-code">{about}</LandingCard>}
+              {summary.analytics && (
+                <LandingCard testId="overview-card-analytics">
+                  <OverviewAnalyticsBox scope={kpiScope} analyticsHref={summary.analytics} eventsHref={summary.events ?? summary.analytics} />
+                </LandingCard>
+              )}
+            </>
+          }
+        />
       </div>
     );
   }
@@ -652,7 +662,7 @@ export function OverviewHome({
  * A section of the page: its heading, what it covers, a link one level down,
  * then its content on the page itself. No card: whitespace separates sections.
  */
-function Section({ title, meta, actions, testId, children }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode; testId?: string; children: ReactNode }) {
+export function Section({ title, meta, actions, testId, children }: { title: ReactNode; meta?: ReactNode; actions?: ReactNode; testId?: string; children: ReactNode }) {
   return (
     <section className="min-w-0 space-y-3" data-testid={testId}>
       <div className="flex min-h-7 items-center justify-between gap-3">
@@ -789,37 +799,51 @@ function EnvStrip({
   );
 }
 
-function EnvCell({
+/**
+ * One environment's cell: its health, the release live there, who put it
+ * there and when. `heading` stands in for the environment's name (a page
+ * across several apps heads each cell with its app, Workloads/blend).
+ */
+export function EnvCell({
   cell,
   selected,
   loading,
   failed,
   href,
+  heading,
+  busy,
+  title,
+  testId,
 }: {
   cell: StripCell;
   selected: boolean;
   loading: boolean;
   failed: boolean;
   href: string;
+  heading?: ReactNode;
+  /** The health is a change in flight: a spinner in place of the dot. */
+  busy?: boolean;
+  title?: string;
+  testId?: string;
 }) {
   const { env } = cell;
   return (
     <Link
       href={href}
       aria-current={selected ? "page" : undefined}
-      title={selected ? `Showing ${env.name}` : `Show ${env.name}`}
-      data-testid={`overview-env-${env.name}`}
+      title={title ?? (selected ? `Showing ${env.name}` : `Show ${env.name}`)}
+      data-testid={testId ?? `overview-env-${env.name}`}
       data-tone={loading || failed ? undefined : cell.tone}
       className="no-color group relative block min-w-0 rounded-t-md pb-4 pt-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
     >
       <div className="flex items-center justify-between gap-2">
-        <span className={cn("text-ui font-medium", selected ? "text-ink" : "text-ink-muted group-hover:text-ink")}>{env.name}</span>
+        {heading ?? <span className={cn("text-ui font-medium", selected ? "text-ink" : "text-ink-muted group-hover:text-ink")}>{env.name}</span>}
         {loading ? (
           <span className="h-3 w-14 animate-pulse rounded bg-ink/5 motion-reduce:animate-none" aria-hidden="true" />
         ) : failed ? (
           <span className="text-meta text-ink-muted">Health unavailable</span>
         ) : (
-          <Status tone={cell.tone} label={cell.label} size="sm" />
+          <Status tone={cell.tone} label={cell.label} size="sm" busy={busy} />
         )}
       </div>
       {/* The release live there, then who put it there and when: one line. */}
@@ -847,10 +871,48 @@ function EnvCell({
 }
 
 /** One block of the landing: a card, so each section reads as its own (U6e). */
-function LandingCard({ testId, children }: { testId: string; children: ReactNode }) {
+export function LandingCard({ testId, children }: { testId: string; children: ReactNode }) {
   return (
     <div className="min-w-0 rounded-xl border border-border bg-surface px-5 py-4" data-testid={testId}>
       {children}
+    </div>
+  );
+}
+
+const GRID_COLUMN = "flex min-w-0 flex-col gap-6 [&>*:last-child]:flex-1";
+
+/**
+ * The landing's body under its health band (console revamp U6): what needs
+ * attention, what runs, and the rail of what changed, on one 12-column grid.
+ *
+ *   under 1280px          one column: attention, services, then the rail.
+ *   from 1280px           attention over services in 8 columns, the rail in
+ *                         4 beside them.
+ *   1760px of content on  three columns: attention 5, services 4, the rail 3
+ *                         (owner, 2026-12-17). Measured on the content, not
+ *                         the window: the console's sidebar takes its share.
+ *
+ * The columns end on one line: the grid stretches its cells to the row and
+ * the last card of each grows to fill its cell, so no rail ends above (or
+ * below) the main column. The one exception is Needs attention in three
+ * columns: a short list ends where its rows do rather than stretch its card
+ * round a blank block (Services and the rail still meet the row's end).
+ */
+export function OverviewGrid({ attention, services, rail, railLabel }: { attention: ReactNode; services: ReactNode; rail: ReactNode; railLabel: string }) {
+  return (
+    <div className="@container" data-testid="overview-grid">
+      <div className="grid grid-cols-[minmax(0,1fr)] gap-6 xl:grid-cols-12">
+        <div className={cn(GRID_COLUMN, "xl:col-span-8 @min-[1760px]:col-span-9 @min-[1760px]:grid @min-[1760px]:grid-cols-9")} data-testid="overview-main">
+          {/* Three columns: Needs attention ends where its rows do, never a card stretched round a blank block. */}
+          {attention ? <div className={cn(GRID_COLUMN, "@min-[1760px]:col-span-5 @min-[1760px]:self-start")}>{attention}</div> : null}
+          <div className={cn(GRID_COLUMN, attention ? "@min-[1760px]:col-span-4" : "@min-[1760px]:col-span-9")} data-testid="overview-services-column">
+            {services}
+          </div>
+        </div>
+        <aside className={cn(GRID_COLUMN, "xl:col-span-4 @min-[1760px]:col-span-3")} aria-label={railLabel} data-testid="overview-rail">
+          {rail}
+        </aside>
+      </div>
     </div>
   );
 }
@@ -908,87 +970,148 @@ function NeedsAttention({
             Workload health could not be read, so only the firing alerts are listed.
           </p>
         )}
-        {/* On a phone a row is two lines (the subject, then the detail under it) rather than one wider than the screen. */}
-        <div className="border-t border-border" data-testid="overview-attention-scroll">
-        <table className="w-full text-ui" aria-label="Needs attention">
-          <tbody>
-            {items.map((item) => {
-              const href = hrefOf(item);
-              const suspect = suspectOf(item, envs);
-              const target = rollback?.targets.get(item.envName);
-              return (
-                <tr
-                  key={item.key}
-                  className="relative cursor-pointer border-b border-border-subtle hover:bg-ink/5 max-sm:grid max-sm:grid-cols-[1.5rem_minmax(0,1fr)_auto_auto] max-sm:items-center max-sm:py-1.5"
-                  onClick={(event) => {
-                    if ((event.target as HTMLElement).closest("a, button")) return;
-                    navigateTo(href);
-                  }}
-                  data-testid={`attention-${item.key}`}
-                  data-tone={item.tone}
-                >
-                  <td className="h-[52px] w-6 pl-3 pr-0 max-sm:h-7">
-                    <Status tone={item.tone} />
-                  </td>
-                  {/* min-w: when the row outgrows a phone, the subject keeps room to read rather than the detail. */}
-                  <td className="h-[52px] min-w-40 max-w-0 px-3 max-sm:h-7 max-sm:min-w-0 max-sm:max-w-none max-sm:pr-1">
-                    <Link href={href} className="no-color block truncate text-ink">
-                      <span className="font-medium">{item.subject}</span> {item.what}
-                    </Link>
-                  </td>
-                  {showEnv && (
-                    <td className="h-10 w-px whitespace-nowrap px-2 max-sm:w-auto max-sm:col-start-2 max-sm:row-start-2 max-sm:h-auto max-sm:px-3">
-                      <Tag>{item.envName}</Tag>
-                    </td>
-                  )}
-                  <td
-                    className="h-[52px] w-px max-w-64 truncate whitespace-nowrap px-4 text-right text-meta text-ink-muted max-sm:col-span-3 max-sm:col-start-2 max-sm:h-auto max-sm:w-auto max-sm:max-w-none max-sm:px-3 max-sm:pb-1 max-sm:text-left"
-                    title={item.detail}
-                  >
-                    {item.detail}
-                    {suspect && (
-                      <span className="block" data-testid={`attention-suspect-${item.key}`}>
-                        started {formatAge(suspect.afterMs)} after{" "}
-                        <Link href={releaseHref(suspect.release, { tab: "health", env: item.envName })} className={INK_LINK} title={`${suspect.release}: its health before and after`}>
-                          {shortVersion(suspect.release)}
-                        </Link>
-                      </span>
-                    )}
-                  </td>
-                  <td className="h-[52px] w-px whitespace-nowrap pr-2 text-right max-sm:w-auto max-sm:col-start-3 max-sm:row-start-1 max-sm:h-7" data-testid={`attention-ask-${item.key}`}>
-                    <AskReliantMenu subject={attentionSubject(item)} label={`Ask Reliant about ${item.subject}`} />
-                  </td>
-                  {rollback && (
-                    <td className="h-[52px] w-px whitespace-nowrap pr-3 text-right max-sm:w-auto max-sm:col-start-4 max-sm:row-start-1 max-sm:h-7">
-                      {target && (
-                        <button
-                          type="button"
-                          onClick={() => rollback.onRollback(target)}
-                          disabled={!!rollback.blockedReason}
-                          title={rollback.blockedReason ?? `Plan a rollback of ${target.env} to ${target.previous}`}
-                          aria-label={`Roll back ${target.env} to ${shortVersion(target.previous)}`}
-                          className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-border bg-surface px-2.5 text-meta font-medium text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-60"
-                          data-testid={`attention-rollback-${item.key}`}
-                        >
-                          <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                          {/* A phone keeps the icon; the button's name says the whole of it. */}
-                          <span className="max-sm:sr-only">
-                            Roll back {target.env} to {shortVersion(target.previous)}
-                          </span>
-                        </button>
-                      )}
-                    </td>
-                  )}
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-        </div>
+        <AttentionTable>
+          {items.map((item) => (
+            <AttentionRow
+              key={item.key}
+              item={item}
+              href={hrefOf(item)}
+              navigateTo={navigateTo}
+              showEnv={showEnv}
+              envs={envs}
+              releaseHref={releaseHref}
+              rollback={rollback}
+              rollbackColumn={!!rollback}
+            />
+          ))}
+        </AttentionTable>
         </>
       )}
       {tests}
     </Section>
+  );
+}
+
+/**
+ * The rows of "Needs attention": one list under a rule, one line a row. It is
+ * a size container: a row's actions shorten under 720px of row, whatever the
+ * window (the card may be one of three columns).
+ */
+export function AttentionTable({ children }: { children: ReactNode }) {
+  return (
+    <ul className="@container border-t border-border" aria-label="Needs attention" data-testid="overview-attention-scroll">
+      {children}
+    </ul>
+  );
+}
+
+/** One row of "Needs attention", one line: its mark, its title, its facts (whole on hover), then its actions. */
+export const ATTENTION_ROW =
+  "relative flex min-h-[var(--table-row-h)] min-w-0 items-center gap-x-3 gap-y-1 border-b border-border-subtle px-3 py-1.5 text-ui hover:bg-ink/5 max-sm:flex-wrap";
+/** The row's title: it keeps 12rem before anything beside it does, and only then truncates. */
+export const ATTENTION_TITLE = "no-color min-w-48 shrink truncate text-ink";
+/** The row's facts: what is left of the line, the whole of them in the tooltip. */
+export const ATTENTION_FACTS = "min-w-0 flex-1 truncate text-meta text-ink-muted";
+
+/**
+ * One row of "Needs attention": the item, where and why, the release it
+ * followed, Ask Reliant and the way back. `tag` names the app the row is
+ * from (a page across several apps, Workloads/blend); `rollback` is that
+ * app's.
+ */
+export function AttentionRow({
+  item,
+  href,
+  navigateTo,
+  showEnv,
+  envs,
+  releaseHref,
+  rollback,
+  rollbackColumn,
+  tag,
+  forgeProject,
+  envChoices,
+  testKey = item.key,
+}: {
+  item: AttentionItem;
+  href: string;
+  navigateTo: (href: string) => void;
+  showEnv: boolean;
+  /** The environments of the item's app: what its suspect release is judged against. */
+  envs: readonly StripEnv[];
+  releaseHref: OverviewHrefs["release"];
+  rollback?: OverviewRollback;
+  /** The list offers rollbacks (a row without a target leaves the space empty). */
+  rollbackColumn: boolean;
+  tag?: ReactNode;
+  /** The app Ask Reliant asks about, and its environments, where the console's is not the row's. */
+  forgeProject?: string;
+  envChoices?: string[];
+  /** The row's test id suffix: the item's key, made unique across apps where several share a list. */
+  testKey?: string;
+}) {
+  const suspect = suspectOf(item, envs);
+  const target = rollback?.targets.get(item.envName);
+  // Where (its environment) and why, after the title on the same line: the
+  // whole of it in the tooltip once the line runs out.
+  const facts = [
+    showEnv && item.envName,
+    item.detail,
+    suspect && `started ${formatAge(suspect.afterMs)} after ${shortVersion(suspect.release)}`,
+  ].filter(Boolean);
+  return (
+    <li
+      className={cn(ATTENTION_ROW, "cursor-pointer")}
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("a, button")) return;
+        navigateTo(href);
+      }}
+      data-testid={`attention-${testKey}`}
+      data-tone={item.tone}
+    >
+      <Status tone={item.tone} />
+      {tag && <span className="flex min-w-0 shrink-0 [&>*]:max-w-32">{tag}</span>}
+      <Link href={href} className={ATTENTION_TITLE} title={`${item.subject} ${item.what}`}>
+        <span className="font-medium">{item.subject}</span> {item.what}
+      </Link>
+      <span className={ATTENTION_FACTS} title={facts.join(" · ") || undefined} data-testid={`attention-facts-${testKey}`}>
+        {showEnv && item.envName && <span data-testid={`attention-env-${testKey}`}>{item.envName}</span>}
+        {showEnv && item.envName && (item.detail || suspect) && " · "}
+        {item.detail}
+        {item.detail && suspect && " · "}
+        {suspect && (
+          <span data-testid={`attention-suspect-${testKey}`}>
+            started {formatAge(suspect.afterMs)} after{" "}
+            <Link href={releaseHref(suspect.release, { tab: "health", env: item.envName })} className={INK_LINK} title={`${suspect.release}: its health before and after`}>
+              {shortVersion(suspect.release)}
+            </Link>
+          </span>
+        )}
+      </span>
+      <span className="ml-auto flex shrink-0 items-center gap-1">
+        <span data-testid={`attention-ask-${testKey}`}>
+          <AskReliantMenu subject={attentionSubject(item)} label={`Ask Reliant about ${item.subject}`} forgeProject={forgeProject} envChoices={envChoices} />
+        </span>
+        {rollbackColumn && rollback && target && (
+          <button
+            type="button"
+            onClick={() => rollback.onRollback(target)}
+            disabled={!!rollback.blockedReason}
+            title={rollback.blockedReason ?? `Plan a rollback of ${target.env} to ${target.previous}`}
+            aria-label={`Roll back ${target.env} to ${shortVersion(target.previous)}`}
+            className="inline-flex h-7 items-center gap-1.5 rounded-md border border-border bg-surface px-2 text-meta font-medium text-ink hover:bg-ink/5 disabled:cursor-not-allowed disabled:opacity-60"
+            data-testid={`attention-rollback-${testKey}`}
+          >
+            <RotateCcw className="h-3 w-3" aria-hidden="true" />
+            {/* A row under 720px keeps the verb; the plan dialog it opens names the environment and the release. */}
+            <span className="hidden @min-[720px]:inline">
+              Roll back {target.env} to {shortVersion(target.previous)}
+            </span>
+            <span className="@min-[720px]:hidden">Roll back…</span>
+          </button>
+        )}
+      </span>
+    </li>
   );
 }
 
@@ -1012,7 +1135,7 @@ export function attentionSubject(item: AttentionItem): AskSubject {
  * failed run; now when nothing timestamps it), and the release the workload is
  * on (or one it cannot name). Alerts name no release, so they get none.
  */
-function suspectOf(item: AttentionItem, envs: readonly StripEnv[]): { release: string; afterMs: number } | null {
+export function suspectOf(item: AttentionItem, envs: readonly StripEnv[]): { release: string; afterMs: number } | null {
   if (item.kind === "alert") return null;
   const env = envs.find((candidate) => candidate.name === item.envName);
   if (!env?.release || !env.promotedAt) return null;
@@ -1024,7 +1147,7 @@ function suspectOf(item: AttentionItem, envs: readonly StripEnv[]): { release: s
 
 // ── The rail ────────────────────────────────────────────────────────────────
 
-function RailLink({ href, children }: { href: string; children: ReactNode }) {
+export function RailLink({ href, children }: { href: string; children: ReactNode }) {
   return (
     <Link href={href} className="no-color -mr-2 inline-flex h-7 items-center gap-1 rounded-md px-2 text-meta text-ink-muted hover:bg-ink/5 hover:text-ink">
       {children}
@@ -1047,33 +1170,70 @@ function RecentReleases({ project, envs, hrefs }: { project: string; envs: Strip
       ) : (
         // One release, two lines: the version, where it is live and when; then what it changed and who cut it.
         <ol className="space-y-4">
-          {recent.map((release) => {
-            const live = envs.filter((candidate) => candidate.release === release.version).map((candidate) => candidate.name);
-            return (
-              <li key={release.version} className="min-w-0 text-meta" data-testid={`overview-release-${release.version}`}>
-                <div className="flex min-w-0 items-baseline gap-2">
-                  <Link href={hrefs.release(release.version)} className="no-color shrink-0 text-ui font-medium tabular-nums text-ink hover:underline" title={release.version}>
-                    {shortVersion(release.version)}
-                  </Link>
-                  <span className={cn("min-w-0 truncate", live.length ? "text-ink" : "text-ink-muted")}>
-                    {live.length ? `live in ${live.join(", ")}` : "not live"}
-                  </span>
-                  <span className="ml-auto shrink-0 text-ink-muted">
-                    <Ago at={release.createdAt} />
-                  </span>
-                </div>
-                {(release.subject || release.author) && (
-                  <span className="block truncate text-ink-muted" title={release.subject || undefined}>
-                    {release.author && <span className="text-ink">{release.author}</span>}
-                    {release.author && release.subject ? " · " : ""}
-                    {release.subject}
-                  </span>
-                )}
-              </li>
-            );
-          })}
+          {recent.map((release) => (
+            <ReleaseRow
+              key={release.version}
+              release={release}
+              live={envs.filter((candidate) => candidate.release === release.version).map((candidate) => candidate.name)}
+              href={hrefs.release(release.version)}
+            />
+          ))}
         </ol>
       )}
     </Section>
+  );
+}
+
+/**
+ * One release of "Recent releases", two lines: the version, where it is live
+ * (whole, never cut: it wraps first) and when; then what it changed and who
+ * cut it. `marks` names its apps (a page across several apps,
+ * Workloads/blend) at the head of the second line, so the first keeps its
+ * room for where the release is live.
+ */
+export function ReleaseRow({
+  release,
+  live,
+  href,
+  marks,
+  liveTitle,
+  testId = `overview-release-${release.version}`,
+}: {
+  release: Pick<ReleaseRecord, "version" | "createdAt" | "subject" | "author">;
+  /** The environments it is live in. */
+  live: readonly string[];
+  href: string;
+  marks?: ReactNode;
+  /** The status's tooltip, where the words alone do not say it all (live in which app). */
+  liveTitle?: string;
+  testId?: string;
+}) {
+  const liveText = live.length ? `live in ${live.join(", ")}` : "not live";
+  return (
+    <li className="min-w-0 text-meta" data-testid={testId}>
+      <div className="flex min-w-0 items-baseline gap-2">
+        <Link href={href} className="no-color shrink-0 text-ui font-medium tabular-nums text-ink hover:underline" title={release.version}>
+          {shortVersion(release.version)}
+        </Link>
+        <span className={cn("min-w-0 flex-1 break-words", live.length ? "text-ink" : "text-ink-muted")} title={liveTitle} data-testid={`${testId}-live`}>
+          {liveText}
+        </span>
+        <span className="shrink-0 text-ink-muted">
+          <Ago at={release.createdAt} />
+        </span>
+      </div>
+      {(marks || release.subject || release.author) && (
+        <div className="mt-0.5 flex min-w-0 items-center gap-2 text-ink-muted">
+          {marks}
+          {(release.subject || release.author) && (
+            <span className="min-w-0 truncate" title={release.subject || undefined}>
+              {release.author && <span className="text-ink">{release.author}</span>}
+              {release.author && release.subject ? " · " : ""}
+              {release.subject}
+            </span>
+          )}
+        </div>
+      )}
+    </li>
   );
 }

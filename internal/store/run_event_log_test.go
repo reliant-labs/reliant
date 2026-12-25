@@ -16,6 +16,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -108,13 +109,13 @@ func TestRunEventLog_ProjectsTheLedger(t *testing.T) {
 
 	msg := benchWrite(chat, cw, "msg-runlog-1", 1)
 	msg.WorkflowID = benchStr(child)
-	if _, err := env.Repo.SaveMessageAtomic(ctx, msg); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, msg); err != nil {
 		t.Fatalf("SaveMessageAtomic: %v", err)
 	}
 	user := benchWrite(chat, cw, "msg-runlog-user", 1)
 	user.Role = reliantv1.MessageRole_MESSAGE_ROLE_USER
 	user.WorkflowID = benchStr(root)
-	if _, err := env.Repo.SaveMessageAtomic(ctx, user); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, user); err != nil {
 		t.Fatalf("SaveMessageAtomic (user): %v", err)
 	}
 

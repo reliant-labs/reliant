@@ -7,8 +7,6 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"go.temporal.io/api/enums/v1"
 	historypb "go.temporal.io/api/history/v1"
 	"go.temporal.io/sdk/client"
@@ -19,10 +17,14 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
 )
 
@@ -73,10 +75,10 @@ func (i *closeEventIterator) Next() (*historypb.HistoryEvent, error) {
 func newTerminatedRunFixture(t *testing.T) (continueFixture, *reconciliation.Reconciler) {
 	t.Helper()
 	f := newContinueFixture(t, false)
-	require.NoError(t, f.repo.UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
+	require.NoError(t, rowreads.StatusesOf(f.repo).UpdateWorkflowStatus(f.ctx, f.chatID, db.Active()))
 	f.temporal.status = enums.WORKFLOW_EXECUTION_STATUS_TERMINATED
 
-	rec := reconciliation.New(reconciliation.Deps{Store: rowreads.WithRepo(f.repo), Messages: f.repo, PendingApprovals: store.NewApprovalExtStore(f.repo.ORM()), RunEvents: runevents.NewStore(f.repo.ORM()), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), ToolCalls: store.NewToolCallExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Daemons: store.NewDaemonExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: terminatedRunTemporal{f.temporal}, Config: reconciliation.DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: f.repo.UpdateWriter()}), Orphans: store.NewAgentMessageExtStore(f.repo.ORM())})
+	rec := reconciliation.New(reconciliation.Deps{Store: catalogpintest.Repo(t, f.repo), Messages: messagewrite.Over(f.repo), PendingApprovals: store.NewApprovalExtStore(f.repo.ORM()), RunEvents: runevents.NewStore(f.repo.ORM()), Chats: store.NewChatsWithActivityExtStore(f.repo.ORM()), ToolCalls: store.NewToolCallExtStore(f.repo.ORM()), Workflows: store.NewWorkflowExtStore(f.repo.ORM()), Daemons: store.NewDaemonExtStore(f.repo.ORM()), Questions: store.NewQuestionExtStore(f.repo.ORM()), Temporal: terminatedRunTemporal{f.temporal}, Config: reconciliation.DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: chatupdates.Over(f.repo)}), Orphans: store.NewAgentMessageExtStore(f.repo.ORM())})
 	rec.SetQueuedDelivery(queueddelivery.New(queueddelivery.Deps{Store: store.NewChatExtStore(f.repo.ORM()), Machines: onlineMachines{}, Deliverer: f.svc, Signaler: f.temporal}))
 	return f, rec
 }
@@ -84,14 +86,14 @@ func newTerminatedRunFixture(t *testing.T) (continueFixture, *reconciliation.Rec
 func (f continueFixture) systemNotes(t *testing.T) []string {
 	t.Helper()
 	thread := f.threadID
-	messages, err := f.repo.ListMessages(f.ctx, f.chatID, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, f.chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(t, err)
 	var notes []string
 	for _, m := range messages {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

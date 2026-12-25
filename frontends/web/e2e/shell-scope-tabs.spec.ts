@@ -21,8 +21,8 @@ const BACKEND = { person: true, projectsByOrg: { org_acme: PROJECTS } };
 const LOADED = { timeout: 15_000 };
 const CHAT = CHATS[0].id;
 
-/** The switcher's label: a project's name, "2 projects", or "All projects". */
-const label = (page: Page) => page.getByTestId('shell-project-name');
+/** The shell's scope switcher, including its current scope. */
+const label = (page: Page) => page.getByRole('button', { name: 'Scope: All projects. Switch scope', exact: true });
 
 const errors = new WeakMap<Page, string[]>();
 function watch(page: Page): Page {

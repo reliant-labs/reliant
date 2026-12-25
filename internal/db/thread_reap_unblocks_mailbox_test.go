@@ -63,7 +63,7 @@ func TestReapOrphanedThreads_UnblocksOrphanedMailboxSweep(t *testing.T) {
 	require.NotContains(t, before, strandedThread,
 		"precondition: a thread stranded at running hides its own orphaned mailbox from the sweep — this is the bug")
 
-	reaped, err := repo.ReapOrphanedThreads(ctx)
+	reaped, err := statusWrites(repo).ReapOrphanedThreads(ctx)
 	require.NoError(t, err)
 	require.Len(t, reaped, 1)
 

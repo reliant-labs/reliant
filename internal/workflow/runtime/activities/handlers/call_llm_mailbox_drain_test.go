@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -36,7 +37,7 @@ import (
 
 // queueHumanMessage puts a human message in a thread's mailbox, exactly as
 // SendAgentMessage does.
-func queueHumanMessage(t *testing.T, repo *db.Repo, chatID, thread, body string) string {
+func queueHumanMessage(t *testing.T, repo *db.TestDB, chatID, thread, body string) string {
 	t.Helper()
 	id := uuid.New().String()
 	require.NoError(t, store.EnqueueAgentMessage(context.Background(), repo.ORM(), &db.AgentMessage{
@@ -54,16 +55,16 @@ func queueHumanMessage(t *testing.T, repo *db.Repo, chatID, thread, body string)
 
 // threadBodies returns the message bodies on a thread, oldest first. Text lives
 // in content blocks, not on the message row.
-func threadBodies(t *testing.T, repo *db.Repo, chatID, thread string) []string {
+func threadBodies(t *testing.T, repo *db.TestDB, chatID, thread string) []string {
 	t.Helper()
-	msgs, err := repo.ListMessages(context.Background(), chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(repo).ListMessages(context.Background(), chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.ThreadID != thread {
 			continue
 		}
-		blocks, err := repo.ListContentBlocks(context.Background(), m.ID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(context.Background(), m.ID)
 		require.NoError(t, err)
 		for _, b := range blocks {
 			if b.Content != nil {
@@ -90,7 +91,7 @@ func TestCallLLMDrain_DeliversQueuedMessageBeforeHistoryRead(t *testing.T) {
 	require.Empty(t, threadBodies(t, f.h.Repo(), f.chatID, f.chatID),
 		"a queued message must not be in history before delivery")
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
 	runInActivity(t, f.h, func(actCtx context.Context) error {
 		activityInstance.drainAgentMailbox(actCtx, f.chatID, f.chatID)
 		return nil
@@ -125,7 +126,7 @@ func TestCallLLMDrain_DeliversForWorkflowsWithNoLoopNode(t *testing.T) {
 	// gsd.yaml and one-ring.yaml would run it.
 	queueHumanMessage(t, f.h.Repo(), f.chatID, f.chatID, "stranded no more")
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
 	runInActivity(t, f.h, func(actCtx context.Context) error {
 		activityInstance.drainAgentMailbox(actCtx, f.chatID, f.chatID)
 		return nil
@@ -154,7 +155,7 @@ func TestCallLLMDrain_PreservesQueueOrder(t *testing.T) {
 		time.Sleep(2 * time.Millisecond)
 	}
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
 	runInActivity(t, f.h, func(actCtx context.Context) error {
 		activityInstance.drainAgentMailbox(actCtx, f.chatID, f.chatID)
 		return nil
@@ -189,7 +190,7 @@ func TestCallLLMDrain_ReportsMessagesQueuedDuringTheTurn(t *testing.T) {
 	f := setupDurableStatusFixture(t)
 	defer f.h.Cleanup()
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
 
 	// Nothing queued: the loop is free to exit on its own terms.
 	var beforeAny bool
@@ -241,7 +242,7 @@ func TestCallLLMDrain_PendingInboxIsScopedToThread(t *testing.T) {
 	const otherThread = "0"
 	queueHumanMessage(t, f.h.Repo(), f.chatID, otherThread, "for the other thread")
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
 
 	var thisThread, thatThread bool
 	runInActivity(t, f.h, func(actCtx context.Context) error {
@@ -265,7 +266,7 @@ func TestCallLLMDrain_EmptyMailboxIsANoOp(t *testing.T) {
 
 	before := threadBodies(t, f.h.Repo(), f.chatID, f.chatID)
 
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, f.h.Repo()), Mailbox: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(f.h.Repo()), Messages: store.NewMessageExtStore(f.h.Repo().ORM()), Senders: store.NewThreadExtStore(f.h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(f.h.Repo().ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: nil, MCPBinder: nil})
 	runInActivity(t, f.h, func(actCtx context.Context) error {
 		activityInstance.drainAgentMailbox(actCtx, f.chatID, f.chatID)
 		return nil

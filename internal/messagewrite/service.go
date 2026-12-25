@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Deps contains the transaction and generated-store roles used by the writer.
@@ -25,6 +26,10 @@ type Deps struct {
 	Blocks      Blocks
 	Attachments Attachments
 	Updates     Updates
+	// Publisher announces the chat update SaveMessageAtomic commits; with
+	// none, that update is written and not announced.
+	// forge:optional-dep
+	Publisher Publisher
 }
 
 // ─── The contract ───────────────────────────────────────────────────
@@ -155,7 +160,7 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 
 	var savedMsg *core.Message
 	created := true
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		// The transaction is retried on a serialization conflict, and a retry
 		// starts over.
 		savedMsg, created = nil, true
@@ -242,6 +247,11 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 			}
 		} else if err := s.deps.Messages.InsertMessage(txCtx, msg); err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
+		}
+		if msg.TranscriptOnly() {
+			if err := s.deps.Threads.NoteUnreadTranscript(txCtx, thread, seq); err != nil {
+				return err
+			}
 		}
 
 		position := 0

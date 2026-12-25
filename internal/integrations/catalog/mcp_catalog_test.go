@@ -21,8 +21,10 @@ import (
 )
 
 const (
-	scopeDrive = "https://www.googleapis.com/auth/drive"
-	scopeDocs  = "https://www.googleapis.com/auth/documents"
+	scopeDrive  = "https://www.googleapis.com/auth/drive"
+	scopeDocs   = "https://www.googleapis.com/auth/documents"
+	scopeSlides = "https://www.googleapis.com/auth/presentations"
+	scopeTasks  = "https://www.googleapis.com/auth/tasks"
 
 	// declineGuidance is the sentence every curated description of a write
 	// tool ends with (design §4.2).
@@ -124,6 +126,155 @@ func TestGoogleDocsManifest(t *testing.T) {
 		assert.Contains(t, update.GetDescription(), req)
 	}
 	assert.NotEmpty(t, update.GetSummary())
+}
+
+// Slides exposes its four tools on the presentations scope. Like update_doc,
+// update_presentation's vendor description is far over the cap, so its
+// curated one is used, and ends with the guidance for a declined
+// confirmation. Google's titles all say "Google Slides: ", which the display
+// names drop.
+func TestGoogleSlidesManifest(t *testing.T) {
+	m := builtinManifest(t, "google_slides")
+	assert.Equal(t, "google", m.GetConnection().GetUse().GetIntegration())
+	assert.Equal(t, []string{scopeSlides}, m.GetConnection().GetUse().GetScopes())
+	assert.Empty(t, m.GetConnection().GetAuth())
+	b := m.GetMcp()
+	assert.Equal(t, "https://slidesmcp.googleapis.com/mcp/v1", b.GetUrl())
+	assert.Equal(t, manifest.McpElicitationForm, b.GetElicitation())
+	assert.Equal(t, []string{manifest.McpIncludeAll}, b.GetInclude())
+	assert.Empty(t, b.GetExclude())
+	require.Len(t, m.GetActions(), 4, "every Slides tool is exposed")
+	for _, a := range m.GetActions() {
+		assertDerived(t, m, a)
+		assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms Slides writes itself", a.GetId())
+		assert.NotContains(t, a.GetDisplayName(), "Google Slides", a.GetId())
+	}
+	assert.Equal(t, []string{"update_presentation"}, writes(m))
+	assert.Equal(t, "Read slide thumbnail", action(t, m, "read_slide_page_thumbnail").GetDisplayName())
+
+	update := action(t, m, "update_presentation")
+	assert.Equal(t, "Update presentation", update.GetDisplayName())
+	vendor, ok := manifest.McpSnapshotTool(m, "update_presentation")
+	require.True(t, ok)
+	require.Greater(t, utf8.RuneCountInString(vendor.GetDescription()), manifest.MaxMcpToolDescription, "the curated override exists because of this")
+	assert.LessOrEqual(t, utf8.RuneCountInString(update.GetDescription()), manifest.MaxMcpToolDescription)
+	assert.True(t, strings.HasSuffix(update.GetDescription(), declineGuidance), "update_presentation's description must end with the §4.2 guidance")
+	for _, req := range []string{"createSlide", "insertText", "replaceAllText", "updateTextStyle", "createTable", "createImage", "deleteObject", "read_presentation", "highest index to the lowest"} {
+		assert.Contains(t, update.GetDescription(), req)
+	}
+	assert.NotEmpty(t, update.GetSummary())
+}
+
+// Tasks exposes all twelve tools on the tasks scope; the writes are exactly
+// the tools Google does not mark read-only.
+func TestGoogleTasksManifest(t *testing.T) {
+	m := builtinManifest(t, "google_tasks")
+	assert.Equal(t, "google", m.GetConnection().GetUse().GetIntegration())
+	assert.Equal(t, []string{scopeTasks}, m.GetConnection().GetUse().GetScopes(), "full tasks: most of the tools write")
+	b := m.GetMcp()
+	assert.Equal(t, "https://tasksmcp.googleapis.com/mcp/v1", b.GetUrl())
+	assert.Equal(t, manifest.McpElicitationForm, b.GetElicitation())
+	assert.Equal(t, []string{manifest.McpIncludeAll}, b.GetInclude())
+	assert.Empty(t, b.GetExclude())
+	require.Len(t, m.GetActions(), 12, "every Tasks tool is exposed")
+	for _, a := range m.GetActions() {
+		assertDerived(t, m, a)
+		assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms Tasks writes itself", a.GetId())
+	}
+	assert.Equal(t, []string{
+		"complete_task", "create_task", "create_task_list", "delete_task", "move_task",
+		"uncomplete_task", "undelete_task", "update_task", "update_task_list",
+	}, writes(m))
+}
+
+// Chat exposes every tool on the least set of chat scopes that covers them:
+// never chat.spaces (edit and delete spaces) or chat.messages (edit and
+// delete any message). create_conversation's historyOn is the one input that
+// would need chat.spaces, so its curated description tells the model to leave
+// it unset. Every tool has a short display name; Google's are sentences, and
+// three tools have none.
+func TestGoogleChatManifest(t *testing.T) {
+	m := builtinManifest(t, "google_chat")
+	assert.Equal(t, "google", m.GetConnection().GetUse().GetIntegration())
+	const chat = "https://www.googleapis.com/auth/chat."
+	assert.ElementsMatch(t, []string{
+		chat + "spaces.readonly", chat + "spaces.create",
+		chat + "messages.readonly", chat + "messages.create", chat + "messages.reactions.create",
+		chat + "memberships", chat + "users.readstate", chat + "users.spacesettings",
+	}, m.GetConnection().GetUse().GetScopes())
+	assert.NotContains(t, m.GetConnection().GetUse().GetScopes(), chat+"spaces")
+	assert.NotContains(t, m.GetConnection().GetUse().GetScopes(), chat+"messages")
+	b := m.GetMcp()
+	assert.Equal(t, "https://chatmcp.googleapis.com/mcp/v1", b.GetUrl())
+	assert.Equal(t, manifest.McpElicitationForm, b.GetElicitation())
+	assert.Equal(t, []string{manifest.McpIncludeAll}, b.GetInclude())
+	assert.Empty(t, b.GetExclude())
+	require.Len(t, m.GetActions(), 14, "every Chat tool is exposed")
+	for _, a := range m.GetActions() {
+		assertDerived(t, m, a)
+		assert.Equal(t, manifest.ConfirmNever, a.GetConfirm(), "%s: Google confirms Chat writes itself", a.GetId())
+		assert.NotEqual(t, a.GetMcpTool(), a.GetDisplayName(), "%s needs a display name", a.GetId())
+		assert.NotContains(t, a.GetDisplayName(), "Google Chat", a.GetId())
+	}
+	assert.Equal(t, []string{
+		"add_membership", "add_reaction", "create_conversation", "mark_as_read", "mark_as_unread",
+		"remove_membership", "send_message", "update_membership", "update_notification_settings",
+	}, writes(m))
+
+	create := action(t, m, "create_conversation")
+	vendor, ok := manifest.McpSnapshotTool(m, "create_conversation")
+	require.True(t, ok)
+	require.Contains(t, vendor.GetDescription(), "historyOn", "the curated override exists because of this")
+	assert.Contains(t, create.GetDescription(), "Leave `historyOn` unset")
+	assert.NotContains(t, create.GetDescription(), "update_conversation", "the server offers no such tool")
+	assert.True(t, strings.HasSuffix(create.GetDescription(), declineGuidance))
+}
+
+// Every product that connects through the shared Google grant routes to it,
+// none asks the grant for a Gmail scope (Gmail keeps its own connection), and
+// the google manifest's description names each of them.
+func TestGoogleProductsConnectThroughTheSharedGrant(t *testing.T) {
+	ms := catalog.MustBuiltin().Manifests()
+	reg, err := connections.ProvidersFromCatalog(ms, func(id string) (string, string) {
+		if id == "google" {
+			return "google-client", "google-secret"
+		}
+		return "", ""
+	})
+	require.NoError(t, err)
+	var consumers []string
+	for _, m := range ms {
+		if m.GetConnection().GetUse().GetIntegration() != "google" {
+			continue
+		}
+		consumers = append(consumers, m.GetId())
+		owner, use, ok := reg.Owner(m.GetId())
+		require.True(t, ok, m.GetId())
+		assert.Equal(t, "google", owner.ID, "%s connects (and calls back) as google", m.GetId())
+		require.NotNil(t, use, m.GetId())
+		assert.ElementsMatch(t, m.GetConnection().GetUse().GetScopes(), use.Scopes, m.GetId())
+		for _, s := range use.Scopes {
+			assert.NotContains(t, s, "gmail", "%s: Gmail has its own connection", m.GetId())
+			assert.NotContains(t, s, "mail.google.com", "%s: Gmail has its own connection", m.GetId())
+		}
+		name := strings.TrimPrefix(m.GetDisplayName(), "Google ")
+		assert.Contains(t, builtinManifest(t, "google").GetDescription(), name, "the google manifest's description names %s", m.GetId())
+	}
+	assert.ElementsMatch(t, []string{
+		"google_drive", "google_docs", "google_slides", "google_tasks", "google_chat",
+	}, consumers)
+}
+
+// writes is the vendor names of m's mutating actions, sorted.
+func writes(m *reliantv1.IntegrationManifest) []string {
+	var out []string
+	for _, a := range m.GetActions() {
+		if a.GetMutates() {
+			out = append(out, a.GetMcpTool())
+		}
+	}
+	slices.Sort(out)
+	return out
 }
 
 // Every curated write description in the MCP-backed manifests carries the

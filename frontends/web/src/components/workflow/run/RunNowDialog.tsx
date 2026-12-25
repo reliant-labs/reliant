@@ -57,6 +57,13 @@ export interface RunNowDialogProps {
   workflowRef: string;
   /** Where the started run opens: the project's chat view (default), or its run page in the Workflows area. */
   opensIn?: "chat" | "run";
+  /**
+   * Inputs the form starts from, for a caller that knows what the run is
+   * about (Run investigation on an issue): filled by hand, never replayed.
+   */
+  initialParams?: Record<string, unknown>;
+  /** The message the form starts from. */
+  initialMessage?: string;
 }
 
 const HAND_WRITTEN = "";
@@ -78,7 +85,7 @@ interface Mapping {
   prompt: string;
 }
 
-function RunNowDialogBody({ onClose, projectId, workflowRef, opensIn = "chat" }: RunNowDialogProps) {
+function RunNowDialogBody({ onClose, projectId, workflowRef, opensIn = "chat", initialParams, initialMessage }: RunNowDialogProps) {
   const navigate = useNavigate();
   const ids = useId();
   const id = (name: string) => `${ids}-${name}`;
@@ -91,11 +98,11 @@ function RunNowDialogBody({ onClose, projectId, workflowRef, opensIn = "chat" }:
     !!listing?.automationOnly && (listing?.triggers ?? []).some((t) => (t.source as { case?: string } | undefined)?.case === "integration");
   const noMachineBlocker = noMachineBlockerFor(library.data?.workflows ?? [], workflowRef);
 
-  const [value, setValue] = useState<RunWorkflowValue>(EMPTY_RUN_VALUE);
+  const [value, setValue] = useState<RunWorkflowValue>(() => (initialParams ? { ...EMPTY_RUN_VALUE, params: { ...initialParams } } : EMPTY_RUN_VALUE));
   const valueRef = useRef(value);
   valueRef.current = value;
-  const [message, setMessage] = useState("");
-  const messageEdited = useRef(false);
+  const [message, setMessage] = useState(initialMessage ?? "");
+  const messageEdited = useRef(!!initialMessage);
   const [status, setStatus] = useState<RunWorkflowFormStatus>({ loading: true, missingRequired: [], definitionError: null });
   const [attempted, setAttempted] = useState(false);
   const [formError, setFormError] = useState<string | null>(null);
@@ -107,8 +114,9 @@ function RunNowDialogBody({ onClose, projectId, workflowRef, opensIn = "chat" }:
   useEffect(() => {
     if (replayDefaulted.current || !listing) return;
     replayDefaulted.current = true;
-    if (eventOnly) setReplaying(true);
-  }, [listing, eventOnly]);
+    // Inputs handed in say what the run is about: the hand-filled form is it.
+    if (eventOnly && !initialParams) setReplaying(true);
+  }, [listing, eventOnly, initialParams]);
   const [payloadOpen, setPayloadOpen] = useState(false);
   const [triggerName, setTriggerName] = useState("");
   const [eventKey, setEventKey] = useState(HAND_WRITTEN);

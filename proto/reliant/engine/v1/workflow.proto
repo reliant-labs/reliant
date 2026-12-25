@@ -1,0 +1,358 @@
+// Copyright (c) 2025 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.engine.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/api/annotations.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/engine/v1;enginev1";
+
+// EngineWorkflowService is the app's published workflow catalog
+// (dev-docs/design/reliant-engine.md §3.6, D6): workflows published by API,
+// each publish an immutable version, and each run pinned to one version.
+//
+// A publish uploads a bundle: the root workflow (the same YAML as a project's
+// .reliant/workflows), the child workflows it runs and the presets it
+// applies. It is checked on arrival by the same static gate as enabling an
+// automation, plus the limits and rules for untrusted definitions (§8.2), and
+// stored as the workflow's next version (v1, v2, ...). A version never
+// changes. StartRun(workflow: "triage") runs the newest version that is not
+// deprecated; "triage@v3" runs that version; "triage@prod" runs the version
+// the label "prod" points at. The run keeps that version to the end, whatever
+// is published after it starts.
+//
+// The caller is the app: a service account's `rlat_` key, acting in its org.
+// A workflow, version or label of another org is NOT_FOUND.
+service EngineWorkflowService {
+  // PublishWorkflow publishes a bundle as the next version of its root
+  // workflow, and returns it.
+  //
+  // It returns an existing version instead, with created false, when:
+  //   - idempotency_key was used within the last 24 hours with the same
+  //     bundle (a retry): nothing changes;
+  //   - version names an existing version with exactly this bundle;
+  //   - no version is named and the bundle is exactly the newest version's
+  //     (and that version is not deprecated): promote labels still move.
+  //
+  // It is refused with INVALID_ARGUMENT (reason workflow_invalid) for a
+  // bundle that fails the gate, ALREADY_EXISTS for a version that exists with
+  // other content (reason workflow_version_exists) or an idempotency key
+  // reused for another bundle (reason idempotency_key_reused),
+  // FAILED_PRECONDITION for a version that is not the next one (reason
+  // workflow_version_out_of_order), and RESOURCE_EXHAUSTED past a limit
+  // (reason workflow_catalog_limit).
+  rpc PublishWorkflow(PublishWorkflowRequest) returns (PublishWorkflowResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/workflows"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "publish"
+        target: {
+          kind: "workflow"
+          id: "response.version.name"
+        }
+      }
+    };
+  }
+
+  // ListWorkflows lists the org's published workflows by name, paged by
+  // page_token.
+  //
+  // forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
+  rpc ListWorkflows(ListWorkflowsRequest) returns (ListWorkflowsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/workflows"};
+  }
+
+  // GetWorkflow returns one version of a published workflow with its bundle:
+  // the version named, the one a label points at, or (neither) the one a bare
+  // name runs.
+  //
+  // forge:custom — a projection over the published catalog (published_workflows, their versions and labels), not one entity table
+  rpc GetWorkflow(GetWorkflowRequest) returns (GetWorkflowResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {get: "/engine/v1/workflows/{name}"};
+  }
+
+  // ValidateWorkflow runs the publish gate over a bundle without publishing
+  // it. A bundle the gate refuses is a response with valid false and its
+  // problems, not an error.
+  rpc ValidateWorkflow(ValidateWorkflowRequest) returns (ValidateWorkflowResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (google.api.http) = {
+      post: "/engine/v1/workflows:validate"
+      body: "*"
+    };
+  }
+
+  // DeprecateWorkflowVersion deprecates a version: a bare name no longer
+  // runs it, and no label can be moved to it. It still runs when named
+  // ("triage@v3") or through a label already pointing at it, and every run
+  // pinned to it keeps running. Deprecating a deprecated version changes
+  // nothing.
+  rpc DeprecateWorkflowVersion(DeprecateWorkflowVersionRequest) returns (DeprecateWorkflowVersionResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/workflows/{name}/versions/{version}:deprecate"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "deprecate"
+        target: {
+          kind: "workflow"
+          id: "name"
+        }
+      }
+    };
+  }
+
+  // PromoteWorkflowVersion points a label (such as "prod") at a version,
+  // moving it from the version it pointed at: "triage@prod" then runs it.
+  // Runs already started keep the version they started with.
+  rpc PromoteWorkflowVersion(PromoteWorkflowVersionRequest) returns (PromoteWorkflowVersionResponse) {
+    option (google.api.http) = {
+      post: "/engine/v1/workflows/{name}/versions/{version}:promote"
+      body: "*"
+    };
+    option (forge.v1.method) = {
+      activity: {
+        verb: "promote"
+        target: {
+          kind: "workflow"
+          id: "name"
+        }
+      }
+    };
+  }
+}
+
+// WorkflowFile is one file of a bundle.
+message WorkflowFile {
+  // Path is slash-separated and relative to the directory the file would sit
+  // in in a project: .reliant/workflows for a workflow, which sits directly
+  // in it ("triage.yaml"), and .reliant/presets for a preset.
+  string path = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 512
+  }];
+
+  // Content is the file's YAML.
+  string content = 2 [(buf.validate.field).string.max_len = 262144];
+}
+
+// WorkflowBundle is what a version holds: the root workflow, the child
+// workflows it runs, and the presets it applies. A child is referenced by its
+// name: as in a project, and resolves within the bundle (or to a builtin).
+message WorkflowBundle {
+  repeated WorkflowFile workflows = 1 [(buf.validate.field).repeated.max_items = 64];
+  repeated WorkflowFile presets = 2 [(buf.validate.field).repeated.max_items = 64];
+}
+
+// WorkflowVersion is one immutable version of a published workflow.
+message WorkflowVersion {
+  // Name is the workflow's name in the catalog: the slug of its root's name:.
+  string name = 1;
+
+  // Version is the version number: 1, 2, 3, ... per name.
+  int32 version = 2;
+
+  // VersionId identifies the version across names.
+  string version_id = 3;
+
+  // BundleHash is the sha256 (hex) of the bundle's files.
+  string bundle_hash = 4;
+
+  string description = 5;
+
+  // Labels are the labels pointing at this version.
+  repeated string labels = 6;
+
+  bool deprecated = 7;
+
+  string deprecation_reason = 8;
+
+  google.protobuf.Timestamp deprecate_time = 9;
+
+  // RequiresMachine is why a run of it needs a machine (a shell command, a
+  // git worktree, ...): such a run needs Compute.daemon_id. Empty when it can
+  // run with no machine.
+  repeated string requires_machine = 10;
+
+  int32 size_bytes = 11;
+
+  google.protobuf.Timestamp create_time = 12;
+}
+
+// PublishedWorkflow is one workflow of the catalog.
+message PublishedWorkflow {
+  string name = 1;
+
+  // LatestVersion is the newest version number, deprecated or not.
+  int32 latest_version = 2;
+
+  // Current is the version a bare name runs: the newest that is not
+  // deprecated. Unset when every version is deprecated.
+  WorkflowVersion current = 3;
+
+  // Labels maps each label to the version it points at.
+  map<string, int32> labels = 4;
+
+  google.protobuf.Timestamp create_time = 5;
+
+  google.protobuf.Timestamp update_time = 6;
+}
+
+message PublishWorkflowRequest {
+  // Name names the bundle's root workflow (its name:). It may be left empty
+  // when the bundle holds one workflow.
+  string name = 1 [(buf.validate.field).string.max_len = 64];
+
+  WorkflowBundle bundle = 2 [(buf.validate.field).required = true];
+
+  // IdempotencyKey makes the publish safe to retry: for 24 hours, the same
+  // key with the same bundle returns the version the first call published,
+  // and the same key with another bundle is refused with ALREADY_EXISTS
+  // (reason idempotency_key_reused). Unset makes no promise.
+  optional string idempotency_key = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
+
+  // Version, when set, is the version this publish must be: the next one
+  // (refused if another publish took it first), or an existing one with
+  // exactly this bundle (a no-op).
+  optional int32 version = 4 [(buf.validate.field).int32.gte = 1];
+
+  // Promote names labels to point at the published version.
+  repeated string promote = 5 [(buf.validate.field).repeated = {
+    max_items: 20
+    items: {
+      string: {
+        min_len: 1
+        max_len: 64
+      }
+    }
+  }];
+
+  string description = 6 [(buf.validate.field).string.max_len = 1024];
+}
+
+message PublishWorkflowResponse {
+  WorkflowVersion version = 1;
+
+  // Created is false when an existing version was returned (see
+  // PublishWorkflow).
+  bool created = 2;
+}
+
+message ListWorkflowsRequest {
+  // PageSize is the most workflows to return: 50 when unset, at most 200.
+  int32 page_size = 1 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 200
+  }];
+
+  // PageToken is a previous response's next_page_token.
+  string page_token = 2 [(buf.validate.field).string.max_len = 1024];
+}
+
+message ListWorkflowsResponse {
+  repeated PublishedWorkflow workflows = 1;
+
+  // NextPageToken fetches the next page. Empty on the last.
+  string next_page_token = 2;
+}
+
+message GetWorkflowRequest {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+
+  // Neither: the version a bare name runs (the newest when every version is
+  // deprecated).
+  oneof selector {
+    int32 version = 2 [(buf.validate.field).int32.gte = 1];
+    string label = 3 [(buf.validate.field).string = {
+      min_len: 1
+      max_len: 64
+    }];
+  }
+}
+
+message GetWorkflowResponse {
+  WorkflowVersion version = 1;
+
+  // Bundle is the version's files, as they were published.
+  WorkflowBundle bundle = 2;
+
+  // LatestVersion is the workflow's newest version number.
+  int32 latest_version = 3;
+}
+
+message ValidateWorkflowRequest {
+  string name = 1 [(buf.validate.field).string.max_len = 64];
+
+  WorkflowBundle bundle = 2 [(buf.validate.field).required = true];
+}
+
+message ValidateWorkflowResponse {
+  // Valid is true when PublishWorkflow would accept the bundle.
+  bool valid = 1;
+
+  // Problems are why it would be refused.
+  repeated string problems = 2;
+
+  // Name is the name it would publish as.
+  string name = 3;
+
+  string bundle_hash = 4;
+
+  repeated string requires_machine = 5;
+
+  int32 size_bytes = 6;
+}
+
+message DeprecateWorkflowVersionRequest {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+
+  int32 version = 2 [(buf.validate.field).int32.gte = 1];
+
+  string reason = 3 [(buf.validate.field).string.max_len = 1024];
+}
+
+message DeprecateWorkflowVersionResponse {
+  WorkflowVersion version = 1;
+}
+
+message PromoteWorkflowVersionRequest {
+  string name = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+
+  int32 version = 2 [(buf.validate.field).int32.gte = 1];
+
+  // Label is the label to point at the version: lowercase, starting with a
+  // letter, of letters, digits, '-', '_' and '.'. "latest" is reserved.
+  string label = 3 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 64
+  }];
+}
+
+message PromoteWorkflowVersionResponse {
+  WorkflowVersion version = 1;
+
+  // PreviousVersion is the version the label pointed at before; 0 when it
+  // is new.
+  int32 previous_version = 2;
+}

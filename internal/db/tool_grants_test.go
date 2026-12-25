@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ListToolGrants is the durable record a coarse fresh restart rebuilds each
@@ -26,7 +27,7 @@ func TestListToolGrants(t *testing.T) {
 	chatID := "chat-tool-grants"
 	createActivityTestChat(t, repo, chatID)
 	child := "thread-tool-grants-child"
-	if _, err := repo.CreateThread(ctx, &Thread{ID: child, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
+	if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: child, ChatID: chatID, CreatedAt: time.Now()}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 	other := "chat-tool-grants-other"
@@ -42,7 +43,7 @@ func TestListToolGrants(t *testing.T) {
 	recordTestResult(t, repo, chatID, chatID, "tc-f", "load_tool", []string{"web_search"})
 	recordTestResult(t, repo, chatID, chatID, "tc-f", "load_tool", nil)
 
-	got, err := repo.ListToolGrants(ctx, chatID)
+	got, err := store.ListToolGrants(ctx, repo.ORM(), chatID)
 	if err != nil {
 		t.Fatalf("ListToolGrants: %v", err)
 	}
@@ -56,17 +57,17 @@ func TestListToolGrants(t *testing.T) {
 	}
 }
 
-func recordTestResult(t *testing.T, repo *Repo, chatID, thread, id, toolName string, granted []string) {
+func recordTestResult(t *testing.T, repo *TestDB, chatID, thread, id, toolName string, granted []string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if err := repo.UpsertToolCall(ctx, &ToolCall{
+	if err := store.UpsertToolCall(ctx, repo.ORM(), &ToolCall{
 		ID: id, ChatID: chatID, ThreadID: &thread, ToolName: toolName, Status: core.ToolCallStatusCompleted,
 		RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("UpsertToolCall(%s): %v", id, err)
 	}
-	if err := repo.UpsertToolCallResult(ctx, chatID, &ToolCallResult{
+	if err := store.UpsertToolCallResult(ctx, repo.ORM(), chatID, &ToolCallResult{
 		ToolCallID: id, Content: "ok", GrantedTools: granted, CreatedAt: now, UpdatedAt: now,
 	}); err != nil {
 		t.Fatalf("UpsertToolCallResult(%s): %v", id, err)

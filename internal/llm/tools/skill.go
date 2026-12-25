@@ -8,6 +8,8 @@ import (
 	"strings"
 	"unicode/utf8"
 
+	forgeskills "github.com/reliant-labs/forge/pkg/skills"
+
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	skillscore "github.com/reliant-labs/reliant/internal/skills/core"
@@ -506,67 +508,56 @@ func (t *skillTool) searchSkills(query string) (ToolResponse, error) {
 		return NewTextResponse("No skills available to search."), nil
 	}
 
-	queryLower := strings.ToLower(query)
-	queryWords := strings.Fields(queryLower)
-
-	type scoredDef struct {
-		def   config.StoredSkill
-		score int
-	}
-	var results []scoredDef
-
-	for _, def := range t.skills {
-		score := 0
-		pathLower := strings.ToLower(def.SkillPath)
-		nameLower := strings.ToLower(def.Name)
-		descLower := strings.ToLower(def.Description)
-
-		for _, word := range queryWords {
-			if strings.Contains(pathLower, word) {
-				score += 3 // Path match (includes name) is worth more
-			} else if strings.Contains(nameLower, word) {
-				score += 3
-			}
-			if strings.Contains(descLower, word) {
-				score += 1
-			}
+	// forge's own scorer (forgeskills.Search, the one `reliant forge skill
+	// search` calls), so an agent here ranks skills exactly as forge does.
+	entries := make([]forgeskills.SearchEntry, len(t.skills))
+	for i, def := range t.skills {
+		entries[i] = forgeskills.SearchEntry{
+			Path:        def.SkillPath,
+			Name:        def.Name,
+			Description: def.Description,
+			Keywords:    def.Keywords,
+			Body:        def.Body,
 		}
-
-		if def.Body != "" {
-			bodyLower := strings.ToLower(def.Body)
-			for _, word := range queryWords {
-				if strings.Contains(bodyLower, word) {
-					score += 1
-				}
-			}
-		}
-
-		if score > 0 {
-			results = append(results, scoredDef{def: def, score: score})
+		if isForgeMigrationNote(def) {
+			entries[i].Relevance = forgeSkillRelevanceMigration
 		}
 	}
+	results := forgeskills.Search(entries, query)
 
 	if len(results) == 0 {
 		return NewTextResponse(fmt.Sprintf("No skills found matching query: %s\n\nUse action='list' to see all available skills.", query)), nil
 	}
 
-	sort.Slice(results, func(i, j int) bool {
-		if results[i].score != results[j].score {
-			return results[i].score > results[j].score
-		}
-		return results[i].def.SkillPath < results[j].def.SkillPath
-	})
-
 	var sb strings.Builder
 	fmt.Fprintf(&sb, "Skills matching \"%s\":\n\n", query)
 
 	for _, r := range results {
-		fmt.Fprintf(&sb, "- %s: %s\n", r.def.SkillPath, truncateDescription(r.def.Description, SkillDescriptionBudget))
+		def := t.skills[r.Index]
+		fmt.Fprintf(&sb, "- %s: %s\n", def.SkillPath, truncateDescription(def.Description, SkillDescriptionBudget))
 	}
 
 	sb.WriteString("\nUse skill tool with action='load' and path='<skill-path>' to load a skill's instructions.")
 
 	return NewTextResponse(sb.String()), nil
+}
+
+// forgeSkillRelevanceMigration is forge's relevance for a one-time migration
+// note (forgeskills.Skill.Relevance), which forgeskills.Search ranks last.
+const forgeSkillRelevanceMigration = "migration"
+
+// isForgeMigrationNote reports whether a skill is one of forge's one-time
+// migration notes, which search ranks after every live skill. forge marks
+// them relevance: migration, everything under its migrations/ directory; the
+// synced catalog carries no relevance, so the directory is the test. forge's
+// default listings leave the notes out, so today none reaches the catalog;
+// this keeps the ranking forge's if one does. Only a forge-scoped skill
+// qualifies: a project's own "migrations/..." skill (a database guide) is live.
+func isForgeMigrationNote(def config.StoredSkill) bool {
+	if def.Scope != string(skillscore.ScopeForge) {
+		return false
+	}
+	return strings.HasPrefix(strings.TrimPrefix(def.SkillPath, "forge/"), "migrations/")
 }
 
 // findSiblingSkills returns skills that share the same parent skill path (excluding the skill itself).

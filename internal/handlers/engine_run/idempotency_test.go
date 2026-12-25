@@ -8,12 +8,16 @@ import (
 	"time"
 
 	"connectrpc.com/connect"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowcatalog"
 	"github.com/stretchr/testify/require"
 	"google.golang.org/protobuf/proto"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/engineadmission"
 	"github.com/reliant-labs/reliant/internal/errreason"
 	engine_run "github.com/reliant-labs/reliant/internal/handlers/engine_run"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
@@ -52,7 +56,7 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	}}
 	runs, err := run.New(run.Deps{
 		Logger: testkit.Logger(t), Config: &config.Config{},
-		Repo:      env.Repo,
+		Repo:      rowreads.WithRepo(env.Repo),
 		RunLists:  store.NewRunListExtStore(env.ORM),
 		Workflows: store.NewWorkflowExtStore(env.ORM),
 		ChatRows:  store.NewChatExtStore(env.ORM),
@@ -71,7 +75,8 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 
 	req := func() *pb.StartRunRequest {
 		return &pb.StartRunRequest{
-			Workflow: "builtin://agent", EndUser: "cust-1",
+			Workflow: "triage", EndUser: "cust-1",
+			Compute:  &pb.Compute{Target: &pb.Compute_NoMachine{NoMachine: true}},
 			Metadata: map[string]string{"ticket": "T-9"}, IdempotencyKey: proto.String("start-T-9"),
 		}
 	}
@@ -85,10 +90,12 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	require.Equal(t, int32(1), started.Load(), "nothing starts twice")
 
 	for name, mutate := range map[string]func(*pb.StartRunRequest){
-		"another end user":  func(r *pb.StartRunRequest) { r.EndUser = "cust-2" },
-		"other metadata":    func(r *pb.StartRunRequest) { r.Metadata["ticket"] = "T-10" },
-		"another workflow":  func(r *pb.StartRunRequest) { r.Workflow = "builtin://other" },
-		"different compute": func(r *pb.StartRunRequest) { r.Compute = &pb.Compute{Target: &pb.Compute_NoMachine{NoMachine: true}} },
+		"another end user": func(r *pb.StartRunRequest) { r.EndUser = "cust-2" },
+		"other metadata":   func(r *pb.StartRunRequest) { r.Metadata["ticket"] = "T-10" },
+		"another workflow": func(r *pb.StartRunRequest) { r.Workflow = "builtin://other" },
+		"different compute": func(r *pb.StartRunRequest) {
+			r.Compute = &pb.Compute{Target: &pb.Compute_DaemonId{DaemonId: "other-daemon"}}
+		},
 	} {
 		r := req()
 		mutate(r)
@@ -110,4 +117,45 @@ func TestStartRunIsIdempotentThroughEngine(t *testing.T) {
 	next, err := c.StartRun(ctx, connect.NewRequest(r))
 	require.NoError(t, err)
 	require.Equal(t, "run-idem-2", next.Msg.GetRun().GetId())
+	require.Len(t, f.admission.AdmitCalls(), 2, "each new run is admitted")
+
+	// The org's wallet runs dry: a replay still answers with the run it
+	// started (it was admitted then), and admission is not asked again.
+	f.admission.AdmitFunc = func(context.Context, string) error {
+		return &engineadmission.Refusal{Reason: engineadmission.ReasonWalletInsufficient}
+	}
+	replay, err := c.StartRun(ctx, connect.NewRequest(req()))
+	require.NoError(t, err)
+	require.Equal(t, first.Msg.GetRun().GetId(), replay.Msg.GetRun().GetId())
+	require.Len(t, f.admission.AdmitCalls(), 2, "a replay is never re-admitted")
+
+	// ... while a new key is refused before it starts, and its key is freed:
+	// once the wallet is topped up, the same key starts the run.
+	fresh := req()
+	fresh.IdempotencyKey = proto.String("start-T-9-dry")
+	_, err = c.StartRun(ctx, connect.NewRequest(fresh))
+	require.Equal(t, connect.CodeFailedPrecondition, connect.CodeOf(err), "%v", err)
+	require.Equal(t, string(engineadmission.ReasonWalletInsufficient), reasonOf(err))
+	require.Equal(t, int32(2), started.Load(), "a refused run starts nothing")
+	f.admission.AdmitFunc = func(context.Context, string) error { return nil }
+	topped, err := c.StartRun(ctx, connect.NewRequest(fresh))
+	require.NoError(t, err, "the refused start's key was released")
+	require.Equal(t, "run-idem-3", topped.Msg.GetRun().GetId())
+
+	for _, resolve := range []func(context.Context, string, string, string) (*workflowcatalog.Resolved, error){
+		func(context.Context, string, string, string) (*workflowcatalog.Resolved, error) {
+			return nil, svcerr.NotFound("workflow deprecated")
+		},
+		func(context.Context, string, string, string) (*workflowcatalog.Resolved, error) {
+			return &workflowcatalog.Resolved{Name: "triage", RootRef: "triage", MachineRequirements: []string{"shell"}}, nil
+		},
+	} {
+		f.catalog.ResolveFunc = resolve
+		calls := len(f.catalog.ResolveCalls())
+		replayed, err := c.StartRun(ctx, connect.NewRequest(req()))
+		require.NoError(t, err, "catalog changes cannot invalidate an accepted start")
+		require.Equal(t, first.Msg.GetRun().GetId(), replayed.Msg.GetRun().GetId())
+		require.Len(t, f.catalog.ResolveCalls(), calls, "replay never prepares a new start")
+		require.Equal(t, int32(3), started.Load())
+	}
 }

@@ -169,15 +169,14 @@ describe("a console page across several projects", () => {
 });
 
 describe("severalModeOf", () => {
-  it("aggregates every list page, and leaves a page about one object alone", () => {
+  it("blends every list page, keeps sections for an extension page, and leaves a page about one object alone", () => {
     expect(severalModeOf({ kind: "services" })).toBe("self");
     expect(severalModeOf({ kind: "obs-view", view: "logs" })).toBe("self");
     expect(severalModeOf({ kind: "obs-overview" })).toBe("self");
-    // Releases and Environments have aggregate pages of their own (aggregate/registry.ts).
-    expect(severalModeOf({ kind: "releases" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "secrets" })).toBe("sections");
-    expect(severalModeOf({ kind: "environments" })).toBe("aggregate");
-    expect(severalModeOf({ kind: "domains" })).toBe("sections");
+    expect(severalModeOf({ kind: "releases" })).toBe("blended");
+    expect(severalModeOf({ kind: "secrets" })).toBe("blended");
+    expect(severalModeOf({ kind: "environments" })).toBe("blended");
+    expect(severalModeOf({ kind: "extension", id: "x", segment: "x" })).toBe("sections");
     expect(severalModeOf({ kind: "release", version: "v1" })).toBe("one");
     expect(severalModeOf({ kind: "workload", env: "prod", name: "api" })).toBe("one");
   });

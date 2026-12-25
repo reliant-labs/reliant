@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -20,10 +21,10 @@ import (
 func seedRun(t *testing.T, env *storetest.Env, chatID string, status core.WorkflowStatus) {
 	t.Helper()
 	ctx := context.Background()
-	if err := env.Repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "run " + chatID, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID, WorkflowID: &chatID}); err != nil {
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "run " + chatID, ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID, WorkflowID: &chatID}); err != nil {
 		t.Fatalf("CreateChat(%s): %v", chatID, err)
 	}
-	if err := env.Repo.CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: status}); err != nil {
+	if err := rowreads.WorkflowsOf(env.Repo).CreateWorkflow(ctx, &db.Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: status}); err != nil {
 		t.Fatalf("CreateWorkflow(%s): %v", chatID, err)
 	}
 }
@@ -58,7 +59,7 @@ func TestTriggerEventQueries(t *testing.T) {
 	}
 	dup := newStoreTriggerEvent("ev-dup", "trg-ev", core.TriggerEventLaunched, base)
 	dup.DedupeKey = first.DedupeKey
-	if created, err := env.Repo.CreateTriggerEvent(ctx, dup); err != nil || created {
+	if created, err := store.InsertTriggerEventIfAbsent(ctx, env.Repo.ORM(), dup); err != nil || created {
 		t.Fatalf("Repo.CreateTriggerEvent(duplicate) = %v, %v; want not created", created, err)
 	}
 	if created, err := store.InsertTriggerEventIfAbsent(ctx, env.ORM, dup); err != nil || created {
@@ -66,7 +67,7 @@ func TestTriggerEventQueries(t *testing.T) {
 	}
 	second := newStoreTriggerEvent("ev-2", "trg-ev", core.TriggerEventFailed, base.Add(time.Minute))
 	second.Payload = nil
-	if created, err := env.Repo.CreateTriggerEvent(ctx, second); err != nil || !created {
+	if created, err := store.InsertTriggerEventIfAbsent(ctx, env.Repo.ORM(), second); err != nil || !created {
 		t.Fatalf("Repo.CreateTriggerEvent = %v, %v", created, err)
 	}
 	for _, key := range []string{first.DedupeKey, second.DedupeKey} {
@@ -74,7 +75,7 @@ func TestTriggerEventQueries(t *testing.T) {
 		if err != nil {
 			t.Fatalf("GetTriggerEventByDedupe(%s): %v", key, err)
 		}
-		twin, err := env.Repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, key)
+		twin, err := store.GetTriggerEventByDedupe(ctx, env.Repo.ORM(), core.TriggerEventKindSchedule, key)
 		if err != nil {
 			t.Fatalf("Repo.GetTriggerEventByDedupe(%s): %v", key, err)
 		}
@@ -142,7 +143,7 @@ func TestTriggerEventQueries(t *testing.T) {
 	seedRun(t, env, "chat-done", core.Completed())
 	done := newStoreTriggerEvent("ev-done", "trg-ev", core.TriggerEventLaunched, base.Add(4*time.Minute))
 	done.Kind, done.ChatID = core.TriggerEventKindAgentStartRun, strp("chat-done")
-	if _, err := env.Repo.CreateTriggerEvent(ctx, done); err != nil {
+	if _, err := store.InsertTriggerEventIfAbsent(ctx, env.Repo.ORM(), done); err != nil {
 		t.Fatalf("Repo.CreateTriggerEvent(done): %v", err)
 	}
 	for _, user := range []string{storetest.SeedUserID, "nobody"} {
@@ -163,7 +164,7 @@ func TestTriggerEventQueries(t *testing.T) {
 	if err := store.UpdateTriggerEventOutcome(ctx, env.ORM, "ev-2", core.TriggerEventLaunched, "", strp("chat-done")); err != nil {
 		t.Fatalf("UpdateTriggerEventOutcome: %v", err)
 	}
-	twin, _ := env.Repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, second.DedupeKey)
+	twin, _ := store.GetTriggerEventByDedupe(ctx, env.Repo.ORM(), core.TriggerEventKindSchedule, second.DedupeKey)
 	if twin.Outcome != core.TriggerEventLaunched || twin.ChatID == nil || *twin.ChatID != "chat-done" || twin.Kind != core.TriggerEventKindSchedule {
 		t.Fatalf("after UpdateTriggerEventOutcome = %+v", twin)
 	}
@@ -176,7 +177,7 @@ func TestTriggerEventQueries(t *testing.T) {
 	if err := store.UpdateTriggerEventPayload(ctx, env.ORM, "ev-2", map[string]any{"replayed": true}); err != nil {
 		t.Fatalf("UpdateTriggerEventPayload: %v", err)
 	}
-	if twin, _ := env.Repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, second.DedupeKey); twin.Payload["replayed"] != true || twin.OutcomeDetail != "boom" {
+	if twin, _ := store.GetTriggerEventByDedupe(ctx, env.Repo.ORM(), core.TriggerEventKindSchedule, second.DedupeKey); twin.Payload["replayed"] != true || twin.OutcomeDetail != "boom" {
 		t.Fatalf("after UpdateTriggerEventPayload = %+v", twin)
 	}
 	for _, write := range []func() error{
@@ -252,7 +253,7 @@ func TestTriggerEventQueries(t *testing.T) {
 	if settled, err := store.SettlePendingTriggerEvent(ctx, env.ORM, "ev-pending-0", core.TriggerEventSkipped, "late", nil); err != nil || settled {
 		t.Fatalf("SettlePendingTriggerEvent(launched) = %v, %v; want no overwrite", settled, err)
 	}
-	if c, _ := env.Repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindWebhook, "dd-ev-pending-0"); c.Outcome != core.TriggerEventLaunched || c.OutcomeDetail != "" || c.Payload["start"] != "x" {
+	if c, _ := store.GetTriggerEventByDedupe(ctx, env.Repo.ORM(), core.TriggerEventKindWebhook, "dd-ev-pending-0"); c.Outcome != core.TriggerEventLaunched || c.OutcomeDetail != "" || c.Payload["start"] != "x" {
 		t.Fatalf("claimed event = %+v", c)
 	}
 	if settled, err := store.SettlePendingTriggerEvent(ctx, env.ORM, "ev-pending-1", core.TriggerEventSkipped, "filtered", nil); err != nil || !settled {

@@ -85,6 +85,10 @@ var RuntimeInjectedInputs = map[string]bool{
 	// The machine pool that placed the run (launch.InputKeyMachinePool).
 	"machine_pool": true,
 	"__trigger":    true, // Launch event, exposed to CEL as `trigger`
+	// The activation's previous run, exposed to CEL as `previous`, and the
+	// carry revision the run read (runtime/activation_carry.go).
+	"__previous":   true,
+	"__carry_read": true,
 	// No human is watching (runtime.InputKeyUnattended). Injected by the
 	// launcher for trigger runs; the runtime's own input validation runs
 	// inside the workflow and rejected it as unknown, so every trigger fire of
@@ -112,6 +116,9 @@ var RuntimeInjectedInputs = map[string]bool{
 	"__failure": true,
 	// Monotonic saved-memory exclusion passed to spawned workflows.
 	"_runtime_exclude_ambient_memory": true,
+	// The run's memory namespaces (mempolicy.InputKey): written by a preset's
+	// `memory:` or by the runtime from the workflow's own, never a param.
+	"__memory_policy": true,
 }
 
 // NewWorkflowID generates a new random UUID for a root workflow.

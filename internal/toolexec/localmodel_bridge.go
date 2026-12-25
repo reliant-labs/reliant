@@ -98,8 +98,8 @@ func (b *NATSToolBridge) localModelSubscriptions(userID, daemonID string) []*nat
 
 	add(b.nc.Subscribe(localModelRefreshSubjectFor(userID, daemonID), func(msg *nats.Msg) {
 		observability.NATSReceiveTotal.WithLabelValues("daemon.localmodel.refresh").Inc()
-		b.handleAsync("daemon.localmodel.refresh", msg, func() {
-			replyLocalModelRefresh(msg, nil, "gateway overloaded")
+		b.handleAsync(daemonKey(userID, daemonID), "daemon.localmodel.refresh", msg, func(reason string) {
+			replyLocalModelRefresh(msg, nil, "gateway overloaded: "+reason)
 		}, func() {
 			relayer, ok := b.mgr.(LocalModelRelayManager)
 			if !ok {

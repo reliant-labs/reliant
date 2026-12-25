@@ -111,12 +111,13 @@ beforeEach(() => {
 });
 
 describe("ReleasesPage", () => {
-  it("hands the list the recorded envs: prod first, previews apart, no local ones", () => {
+  it("hands the list the recorded envs in the console's order (Console/envOrder.ts), previews last, no local ones", () => {
     renderWithQuery(<ReleasesPage />);
     const { envs } = listProps.mock.calls.at(-1)![0] as ReleasesListProps;
+    // Nothing declares a pipeline here, so long-lived environments go by name: the top bar's order.
     expect(envs.map((env) => [env.name, env.kind, env.current])).toEqual([
-      ["prod", "long", "v1"],
       ["dev", "long", "v2"],
+      ["prod", "long", "v1"],
       ["pr-9", "preview", "v2"],
     ]);
   });

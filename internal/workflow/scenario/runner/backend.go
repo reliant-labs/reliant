@@ -45,6 +45,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	runtime "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
 
 	// Imported for its init(), which registers every activity's input/output
@@ -275,6 +276,11 @@ type recorder struct {
 	// it (see recordSaved).
 	saved []scenario.SavedMessage
 
+	// carry is what the run's carry evaluated to (nil: it saved none), and
+	// carryErr why it did not evaluate.
+	carry    map[string]interface{}
+	carryErr string
+
 	// routerEvents holds the `outputs` a preset router's scenario event
 	// supplied for its selected workflow, keyed by router path, so the
 	// black-boxed child can return them (see workflowRoutingDecisionOutput).
@@ -416,6 +422,8 @@ type recorderSnapshot struct {
 	saved                           []scenario.SavedMessage
 	stepErrorNode, stepErrorMessage string
 	verdict, verdictNode            string
+	carry                           map[string]interface{}
+	carryErr                        string
 }
 
 // snapshot copies what the run recorded. Activities can outlive the run (a
@@ -443,7 +451,48 @@ func (r *recorder) snapshot() recorderSnapshot {
 		stepErrorMessage: r.stepErrorMessage,
 		verdict:          r.verdict,
 		verdictNode:      r.verdictNode,
+		carry:            r.carry,
+		carryErr:         r.carryErr,
 	}
+}
+
+// recordCarry records what a run's carry evaluated to, as its save saw it.
+func (r *recorder) recordCarry(in workflowcarry.SaveInput) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.carry, r.carryErr = in.Carry, in.EvalError
+}
+
+// scenarioPrevious is a scenario's `previous:` as the snapshot activity
+// returns it: nothing to read when it is absent.
+func scenarioPrevious(p map[string]interface{}) workflowcarry.Snapshot {
+	if p == nil {
+		return workflowcarry.Snapshot{}
+	}
+	snap := workflowcarry.Snapshot{Present: true, Revision: 1, Status: "completed", RunID: "scenario-previous-run"}
+	if c, ok := p["carry"].(map[string]interface{}); ok {
+		snap.Carry = c
+	}
+	if s, ok := p["status"].(string); ok {
+		snap.Status = s
+	}
+	if s, ok := p["run_id"].(string); ok {
+		snap.RunID = s
+	}
+	switch n := p["revision"].(type) {
+	case int:
+		snap.Revision = int64(n)
+	case int64:
+		snap.Revision = n
+	case float64:
+		snap.Revision = int64(n)
+	}
+	if s, ok := p["finished_at"].(string); ok {
+		if t, err := time.Parse(time.RFC3339, s); err == nil {
+			snap.FinishedAt = &t
+		}
+	}
+	return snap
 }
 
 // recordUnfinishedLoopIterations gives each loop isLoop accepts that a
@@ -1186,6 +1235,8 @@ func (r *Runner) RunContext(ctx context.Context, sc *scenario.Scenario) (result 
 		SavedMessages: recorded.saved,
 		OnFailure:     onFailure,
 		Finally:       finally,
+		Carry:         recorded.carry,
+		CarryError:    recorded.carryErr,
 	}
 
 	if runErr := env.GetWorkflowError(); runErr != nil {
@@ -1452,8 +1503,18 @@ func budgetExhaustedMessage(elapsed time.Duration, loopIterations map[string]int
 	}
 	return msg + " — no loop was iterating, so this is not a non-terminating loop: the run was " +
 		"still working through its nodes when the budget ran out (an overloaded machine, or a " +
-		"node waiting on something the scenario never supplies)"
+		"node waiting on something the scenario never supplies) " + HostTimeBudgetMarker
 }
+
+// HostTimeBudgetMarker ends the message of a run its wall-clock budget cut off
+// while no loop was spinning: the host's time ran out, not (on its evidence) the
+// workflow. scripts/release-gate.sh treats a failed package whose output carries
+// it as it treats a timeout, rerunning the package once, alone: on 2026-12-15 one
+// load spike on the gate host (load 160-230) failed TestSecretsInAParallelLoop
+// this way and turned main red, while every package that timed out beside it
+// passed its rerun. A loop that never stops is not marked: it fails the same way
+// on any host.
+const HostTimeBudgetMarker = "[host-time-budget]"
 
 // stalledMessage is reported when the workflow went idle — no activity, timer
 // or signal pending that the environment could deliver — before finishing.
@@ -2086,6 +2147,20 @@ func (r *Runner) registerActivities(
 		},
 		activity.RegisterOptions{Name: "ActivityLoadWorkflow"},
 	)
+
+	// A run an activation launched reads and saves its workflow's carry
+	// (runtime/activation_carry.go): it reads the scenario's `previous:`,
+	// and what it saves is recorded for `expect.carry`.
+	env.RegisterActivityWithOptions(func(_ context.Context, _ workflowcarry.SnapshotInput) (workflowcarry.Snapshot, error) {
+		return scenarioPrevious(sc.Previous), nil
+	}, activity.RegisterOptions{Name: workflowcarry.SnapshotActivityName})
+	env.RegisterActivityWithOptions(func(_ context.Context, in workflowcarry.SaveInput) (workflowcarry.SaveResult, error) {
+		rec.recordCarry(in)
+		if res := workflowcarry.Check(in); res.Outcome != "" {
+			return res, nil
+		}
+		return workflowcarry.SaveResult{Outcome: workflowcarry.OutcomeSaved, Revision: in.ExpectedRevision + 1}, nil
+	}, activity.RegisterOptions{Name: workflowcarry.SaveActivityName})
 
 	// A run a trigger launched reports its start and end to its workflow's
 	// check (runtime/workflow_check.go). Recorded, never failed: a report

@@ -187,6 +187,7 @@ func TestRenameAndDeleteAndEvents(t *testing.T) {
 		require.NoError(t, rows.Scan(&k))
 		kinds = append(kinds, k)
 	}
+	require.NoError(t, rows.Err())
 	require.Equal(t, []string{"created", "renamed", "deleted"}, kinds)
 
 	// A deleted name can be reused.

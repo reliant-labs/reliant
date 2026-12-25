@@ -23,6 +23,13 @@ export interface DeliveryScope {
   orgId: string;
   projectId?: string;
   envIds: string[];
+  /**
+   * Several projects at once (DeliveryScope.project_ids, the telemetry
+   * scope's field 11): the union of their environments. Not with
+   * `projectId`, which wins when both are set. Read by the ledger and DORA
+   * (deliveryApi.ts); the activity stream's scope has no such field.
+   */
+  projectIds?: string[];
 }
 
 /** One promotion of a release into one environment. A release promoted to three environments is three. */

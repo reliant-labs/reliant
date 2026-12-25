@@ -71,6 +71,9 @@ type RunExecutorContext struct {
 	// CPUWeight is the run's cpu.weight (its root workflow's
 	// placement.cpu_weight), for the command's cgroup; 0 for none.
 	CPUWeight int
+	// CPUTier is the run's CPU tier, for the cgroup the command's goes
+	// under; "" for none.
+	CPUTier string
 
 	// project is the chat's project, for resolveRunCheckout.
 	project *db.Project
@@ -114,7 +117,9 @@ type RunReattacher interface {
 	// ReattachCommand returns the verdict of the command sent as requestID.
 	// attached is false when there is no such command to wait for — the
 	// machine does not know it, no longer holds its result, or cannot be
-	// asked — and then nothing ran and nothing was waited for.
+	// asked — and then nothing ran and nothing was waited for. Not attached
+	// with a non-nil err: the machine could not be asked at all
+	// (toolexec.ErrReattachUndetermined), and the command may still run.
 	ReattachCommand(ctx context.Context, requestID string, timeoutMs int) (result CommandResult, attached bool, err error)
 }
 
@@ -241,6 +246,7 @@ func (e *RemoteRunExecutor) toolRequest(command, workingDir string, timeoutMs in
 		RunStep: true,
 		// The run's CPU weight, for the command's cgroup.
 		CPUWeight: e.execCtx.CPUWeight,
+		CPUTier:   e.execCtx.CPUTier,
 	}
 	return req, nil
 }

@@ -97,31 +97,32 @@ func newScenarioRepo(f *fixture) *stubRepo {
 		GetDaemonFunc: func(_ context.Context, id string) (*db.Daemon, error) {
 			return &db.Daemon{ID: id, UserID: "test-user"}, nil
 		},
-
-		ListWorkflowScenariosByDraftFunc: func(_ context.Context, draftID string) ([]*db.WorkflowScenario, error) {
-			var out []*db.WorkflowScenario
-			for _, s := range scenarios {
-				if ptr.From(s.WorkflowDraftID) == draftID {
-					out = append(out, s)
-				}
-			}
-			return out, nil
-		},
-		GetWorkflowScenarioFunc: func(_ context.Context, id string) (*db.WorkflowScenario, error) {
-			if s, ok := scenarios[id]; ok {
-				return s, nil
-			}
-			return nil, nil
-		},
-		CreateWorkflowScenarioFunc: func(_ context.Context, s *db.WorkflowScenario) error {
-			f.created = append(f.created, s)
-			return nil
-		},
-		DeleteWorkflowScenarioFunc: func(_ context.Context, id string) error {
-			f.deleted = append(f.deleted, id)
-			return nil
-		},
 	},
+		MockScenarios: &scenario.MockScenarios{
+			ListDraftWorkflowScenariosFunc: func(_ context.Context, draftID string) ([]*db.WorkflowScenario, error) {
+				var out []*db.WorkflowScenario
+				for _, s := range scenarios {
+					if ptr.From(s.WorkflowDraftID) == draftID {
+						out = append(out, s)
+					}
+				}
+				return out, nil
+			},
+			FindWorkflowScenarioFunc: func(_ context.Context, id string) (*db.WorkflowScenario, error) {
+				if s, ok := scenarios[id]; ok {
+					return s, nil
+				}
+				return nil, nil
+			},
+			InsertWorkflowScenarioFunc: func(_ context.Context, s *db.WorkflowScenario) error {
+				f.created = append(f.created, s)
+				return nil
+			},
+			RemoveWorkflowScenarioFunc: func(_ context.Context, id string) error {
+				f.deleted = append(f.deleted, id)
+				return nil
+			},
+		},
 		GetProjectFunc: func(_ context.Context, id string) (*db.Project, error) {
 			if id == ownProjectID {
 				// projects.path is the creating machine's; the checkout this

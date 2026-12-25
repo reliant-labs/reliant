@@ -3,6 +3,7 @@
 package app
 
 import (
+	"github.com/reliant-labs/reliant/internal/db/core"
 	grpcserver "github.com/reliant-labs/reliant/internal/grpc"
 )
 
@@ -60,6 +61,8 @@ type API struct {
 	DaemonEvents      *DaemonEventsConsumer
 	// GitHubAccess is nil without RELIANT_GITHUB_WEBHOOK_SECRET.
 	GitHubAccess *GitHubAccessLoop
+	// LinearAccess is nil without a Linear OAuth client and webhook secret.
+	LinearAccess *LinearAccessLoop
 	Reconciler   *WorkflowReconciler
 	// KeySweep is nil without a control plane.
 	KeySweep  *ReliantKeySweep
@@ -77,12 +80,14 @@ type API struct {
 	// ChatUpdateHeadsBackfill brings chats' materialized snapshot heads up to
 	// their logs.
 	ChatUpdateHeadsBackfill *ChatUpdateHeadsBackfill
+	// PhoneChatMarking marks the phone chats that lack chats.phone_chat.
+	PhoneChatMarking *PhoneChatMarking
 	// GtmAssetSweep deletes GTM assets left PENDING; nil with assets off.
 	GtmAssetSweep *GtmAssetSweep
 	Router        *APIDaemonRouter
-	// Feed publishes the repository's user and chat updates; it has no
-	// lifecycle, and orders the hubs after the router.
-	Feed      *RepoUpdateFeed
+	// Updates publishes the user and chat updates the services commit; it
+	// has no lifecycle, and orders the hubs after the router.
+	Updates   core.UpdatePublisher
 	Streaming *StreamingHub
 	Temporal  *TemporalClient
 	// Debug is off with PPROF_PORT=0.

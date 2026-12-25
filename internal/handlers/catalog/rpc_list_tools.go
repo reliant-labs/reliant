@@ -88,6 +88,13 @@ func (s *Service) ListTools(
 	return connect.NewResponse(resp), nil
 }
 
+// entitledFeature is entitledFeatures for the integration catalog, whose
+// manifests name their feature as a string (IntegrationManifest.feature).
+func (s *Service) entitledFeature(ctx context.Context) func(feature string) bool {
+	entitled := s.entitledFeatures(ctx)
+	return func(feature string) bool { return entitled(featuregate.Feature(feature)) }
+}
+
 // entitledFeatures answers, per feature and at most once each, whether the
 // caller is a member of some org entitled to it. The request names no org, so
 // this is Gate.AllowedForUser. It fails closed: no gate, no caller, a refusal

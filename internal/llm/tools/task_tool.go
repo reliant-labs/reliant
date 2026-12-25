@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ListTasksTool allows agents to list tasks for the current plan
@@ -99,7 +100,7 @@ func (l *ListTasksTool) Execute(rctx *rctx.ToolContext, params ListTasksParams) 
 	plan := resolved.plan
 	planID := plan.ID
 
-	allTasks, err := l.repo.ListTasksByPlan(rctx.Context, planID)
+	allTasks, err := l.plans.ListTasksByPlan(rctx.Context, planID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to list tasks: %v", err)), nil
 	}
@@ -390,7 +391,7 @@ func (u *UpdateTaskTool) Execute(rctx *rctx.ToolContext, params UpdateTaskParams
 	threadID := rctx.Thread
 	var task *db.Task
 	var early *ToolResponse
-	if err := u.repo.RunTx(rctx.Context, orm.Serializable, func(ctx context.Context) error {
+	if err := u.repo.RunTx(rctx.Context, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(ctx context.Context) error {
 		var err error
 		task, early, err = u.apply(ctx, threadID, params)
 		return err
@@ -490,7 +491,7 @@ func (u *UpdateTaskTool) apply(ctx context.Context, threadID string, params Upda
 		}
 	} else {
 		// It's a UUID, get by ID
-		task, err = u.repo.GetTask(ctx, params.TaskID)
+		task, err = u.plans.GetTask(ctx, params.TaskID)
 		if err != nil {
 			return nil, respond(NewTextErrorResponse(fmt.Sprintf("Failed to find task: %v", err))), nil
 		}
@@ -499,7 +500,7 @@ func (u *UpdateTaskTool) apply(ctx context.Context, threadID string, params Upda
 	// Only a task on this thread's plan, or on the plan it was spawned from,
 	// is this thread's to change; and on an inherited plan only the task this
 	// thread holds (see inheritedTaskRefusal).
-	scope, ownerThreadID, err := scopeTaskForThread(ctx, u.repo, threadID, task)
+	scope, ownerThreadID, err := scopeTaskForThread(ctx, u.repo, u.plans, threadID, task)
 	if err != nil {
 		return nil, nil, fmt.Errorf("find the plan of task %s: %w", task.ID, err)
 	}
@@ -634,13 +635,14 @@ func inheritedTaskRefusal(task *db.Task, params UpdateTaskParams, threadID, owne
 // CreateSubtaskTool allows agents to create subtasks
 type CreateSubtaskTool struct {
 	repo    createSubtaskStore
+	plans   createSubtaskPlanning
 	refetch Refetcher
 }
 
 // NewCreateSubtaskTool creates a new subtask creation tool
-func NewCreateSubtaskTool(repo createSubtaskStore, refetch Refetcher) Tool {
+func NewCreateSubtaskTool(repo createSubtaskStore, plans createSubtaskPlanning, refetch Refetcher) Tool {
 	return NewToolWrapper(&CreateSubtaskTool{
-		repo: repo, refetch: refetch,
+		repo: repo, plans: plans, refetch: refetch,
 	})
 }
 
@@ -676,7 +678,7 @@ func (c *CreateSubtaskTool) RequiresPermission(params CreateSubtaskParams) (bool
 }
 
 func (c *CreateSubtaskTool) Execute(rctx *rctx.ToolContext, params CreateSubtaskParams) (ToolResponse, error) {
-	if c.repo == nil {
+	if c.repo == nil || c.plans == nil {
 		return NewTextErrorResponse("This tool requires a database connection and is not available in daemon-only mode"), nil
 	}
 
@@ -688,14 +690,14 @@ func (c *CreateSubtaskTool) Execute(rctx *rctx.ToolContext, params CreateSubtask
 	}
 
 	// Get parent task to get plan ID
-	parentTask, err := c.repo.GetTask(rctx.Context, params.ParentTaskID)
+	parentTask, err := c.plans.GetTask(rctx.Context, params.ParentTaskID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to find parent task: %v", err)), nil
 	}
 
 	// A subtask changes the plan's shape, which only its owner may do
 	// (add_task refuses on an inherited plan the same way).
-	scope, ownerThreadID, err := scopeTaskForThread(rctx.Context, c.repo, rctx.Thread, parentTask)
+	scope, ownerThreadID, err := scopeTaskForThread(rctx.Context, c.repo, c.plans, rctx.Thread, parentTask)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to find the plan of task %s: %v", parentTask.ID, err)), nil
 	}
@@ -737,7 +739,7 @@ func (c *CreateSubtaskTool) Execute(rctx *rctx.ToolContext, params CreateSubtask
 		UpdatedAt:    time.Now(),
 	}
 
-	if err := c.repo.CreateTask(rctx.Context, subtask); err != nil {
+	if err := c.plans.CreateTask(rctx.Context, subtask); err != nil {
 		logging.Error("Failed to create subtask", "error", err)
 		return NewTextErrorResponse(fmt.Sprintf("Failed to create subtask: %v", err)), nil
 	}

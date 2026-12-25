@@ -34,7 +34,7 @@ import { cn } from "@/lib/utils";
 import { flakyTestPath, testsPath, withSearch } from "../../Console/paths";
 import { UPlotChart } from "../../Observability/charts/UPlotChart";
 import { formatDelta, formatPassRate, formatPercent, headlineCoverage } from "../testsModel";
-import { testsAttentionItems, type TestsAttentionHrefs } from "./surfacesModel";
+import { testsAttentionItems, type TestsAttentionHrefs, type TestsAttentionItem } from "./surfacesModel";
 
 /** Whether a failed summary read hides the surfaces (no service, no grant) rather than showing a failure. */
 const hides = (error: unknown) => {
@@ -58,8 +58,10 @@ const RAIL_LINK = "no-color -mr-2 inline-flex h-7 items-center gap-1 rounded-md 
 /**
  * `frame` wraps the card in the Overview's own block (its LandingCard), so
  * the card can render nothing at all, frame included, when it hides.
+ * `heading` replaces the card's title: on a page across several apps, the
+ * app's tag (Console/blend AppTag).
  */
-export function OverviewTestsCard({ project, frame }: { project: string; frame: (children: ReactNode) => ReactNode }) {
+export function OverviewTestsCard({ project, frame, heading }: { project: string; frame: (children: ReactNode) => ReactNode; heading?: ReactNode }) {
   const summary = useTestSummary(project);
   const testsHref = testsPath(project);
 
@@ -67,7 +69,7 @@ export function OverviewTestsCard({ project, frame }: { project: string; frame: 
 
   const header = (
     <div className="flex min-h-7 items-center justify-between gap-3">
-      <h2 className="text-section text-ink">Tests</h2>
+      {heading ?? <h2 className="text-section text-ink">Tests</h2>}
       <Link href={testsHref} className={RAIL_LINK} data-testid="overview-tests-link">
         Tests
         <ArrowRight className="h-3 w-3" aria-hidden="true" />
@@ -159,9 +161,15 @@ export function OverviewTestsCard({ project, frame }: { project: string; frame: 
               <Link href={testsPath(project, "flaky")} className="no-color hover:underline">
                 {data.flaky}
               </Link>
-              {(data.suspected > 0 || data.quarantined > 0) && (
-                <span className="block truncate font-normal text-ink-muted">
-                  {[data.suspected > 0 ? `${data.suspected} suspected` : "", data.quarantined > 0 ? `${data.quarantined} quarantined` : ""].filter(Boolean).join(" · ")}
+              {/* Stacked under the figure, one count a line: a half-width cell never cuts "1 quarantined" in two. */}
+              {data.suspected > 0 && (
+                <span className="block whitespace-nowrap text-meta font-normal text-ink-muted" data-testid="overview-tests-suspected">
+                  {data.suspected} suspected
+                </span>
+              )}
+              {data.quarantined > 0 && (
+                <span className="block whitespace-nowrap text-meta font-normal text-ink-muted" data-testid="overview-tests-quarantined">
+                  {data.quarantined} quarantined
                 </span>
               )}
             </dd>
@@ -183,13 +191,8 @@ export function OverviewTestsCard({ project, frame }: { project: string; frame: 
 
 const EVERY_STATE: FlakyFilters = {};
 
-/**
- * The Tests rows of "Needs attention", under their own label: the default
- * branch's, whatever environment the Overview is scoped to. Nothing at all
- * while the summary is loading, fails or has nothing to say: the section's
- * own state already speaks for the page.
- */
-export function TestsAttentionRows({ project, now }: { project: string; now?: number }) {
+/** The Tests items of `project`'s "Needs attention" and the branch they are of: TestsAttentionRows' read, for a page that lays them out itself. */
+export function useTestsAttention(project: string, now?: number): { items: TestsAttentionItem[]; branch: string } {
   const summary = useTestSummary(project);
   const anyFlake = !!summary.data && summary.data.suspected + summary.data.flaky + summary.data.quarantined > 0;
   const flaky = useFlakyTests(project, anyFlake ? EVERY_STATE : null);
@@ -201,11 +204,23 @@ export function TestsAttentionRows({ project, now }: { project: string; now?: nu
         : [],
     [summary.data, first, now, project]
   );
+  const branch = summary.data?.branch ?? "";
+  return useMemo(() => ({ items, branch }), [items, branch]);
+}
+
+/**
+ * The Tests rows of "Needs attention", under their own label: the default
+ * branch's, whatever environment the Overview is scoped to. Nothing at all
+ * while the summary is loading, fails or has nothing to say: the section's
+ * own state already speaks for the page.
+ */
+export function TestsAttentionRows({ project, now }: { project: string; now?: number }) {
+  const { items, branch } = useTestsAttention(project, now);
   if (items.length === 0) return null;
   return (
     <div className="pt-4" data-testid="overview-attention-tests">
       <p className="pb-2 text-meta font-medium text-ink-muted">
-        Tests <span className="font-normal">· {summary.data!.branch}, every environment</span>
+        Tests <span className="font-normal">· {branch}, every environment</span>
       </p>
       <ul className="border-t border-border" aria-label="Tests that need attention">
         {items.map((item) => (

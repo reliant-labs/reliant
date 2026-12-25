@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -35,7 +38,7 @@ type spawnSiblingsFixture struct {
 // seedSpawnSiblingsChat writes, in seq order: mainBefore main-thread messages
 // (the last of which carries the spawn tool call), two node-thread messages,
 // spawnCount spawn-thread messages, and one closing main-thread message.
-func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mainBefore, spawnCount int) spawnSiblingsFixture {
+func seedSpawnSiblingsChat(t *testing.T, repo *db.TestDB, ctx context.Context, mainBefore, spawnCount int) spawnSiblingsFixture {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -50,7 +53,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 
 	// The chat's workflow id IS its main thread id; without it the snapshot
 	// has no main thread to measure its window against.
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "spawn siblings", ProjectID: "test-project", UserID: "test-user",
 		WorkflowID: &chatID,
 		CreatedAt:  now, UpdatedAt: now, LastActive: now,
@@ -72,10 +75,10 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 	}
 	cwByThread := make(map[string]string, len(threads))
 	for _, thread := range threads {
-		_, err := repo.CreateThread(ctx, thread)
+		_, err := rowreads.Of(repo).CreateThread(ctx, thread)
 		require.NoError(t, err)
 		cwID := uuid.New().String()
-		_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: thread.ID, Sequence: 0, CreatedAt: now})
+		_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: thread.ID, Sequence: 0, CreatedAt: now})
 		require.NoError(t, err)
 		cwByThread[thread.ID] = cwID
 	}
@@ -86,7 +89,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		seq++
 		ordinals[threadID]++
 		msgID := uuid.New().String()
-		require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+		require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 			ID: msgID, ChatID: chatID, Ordinal: ordinals[threadID], Seq: seq, ThreadID: threadID,
 			ContextWindowID: cwByThread[threadID], Role: role,
 			CreatedAt: now, UpdatedAt: now,
@@ -100,7 +103,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		block.ID = uuid.New().String()
 		block.MessageID = msgID
 		block.CreatedAt, block.UpdatedAt = now, now
-		require.NoError(t, repo.CreateContentBlock(ctx, block))
+		require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, block))
 		return msgID
 	}
 
@@ -114,7 +117,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		ToolInput:  ptr.Of(`{"title":"audit the snapshot"}`),
 	})
 	f.mainMsgIDs = append(f.mainMsgIDs, spawnMsgID)
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: f.spawnCallID, ChatID: chatID, ThreadID: &f.mainThreadID, MessageID: &spawnMsgID,
 		ToolName: "spawn", Status: core.ToolCallStatusCompleted,
 		ChildWorkflowID: &f.spawnThreadID,
@@ -139,7 +142,7 @@ func seedSpawnSiblingsChat(t *testing.T, repo *db.Repo, ctx context.Context, mai
 		"status":      "completed",
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, f.spawnThreadID, string(threadUpdate)))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeThread, f.spawnThreadID, string(threadUpdate)))
 
 	return f
 }

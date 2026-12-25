@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -17,14 +18,14 @@ import (
 // account's when project is nil, else that project's override.
 func (e *triggerTestEnv) setApprovalMode(t *testing.T, project *string, mode automationpolicy.ApprovalMode) {
 	t.Helper()
-	existing, err := e.repo.GetSetting(e.ctx, e.userID, project, automationpolicy.ApprovalSettingKey)
+	existing, err := rowreads.Of(e.repo).GetSetting(e.ctx, e.userID, project, automationpolicy.ApprovalSettingKey)
 	if err == nil && existing != nil {
 		existing.Value = string(mode)
-		require.NoError(t, e.repo.UpdateSetting(e.ctx, existing))
+		require.NoError(t, rowreads.Of(e.repo).UpdateSetting(e.ctx, existing))
 		return
 	}
 	now := time.Now().UTC()
-	require.NoError(t, e.repo.CreateSetting(e.ctx, &db.Setting{ID: uuid.NewString(), UserID: e.userID, ProjectID: project, Key: automationpolicy.ApprovalSettingKey, Value: string(mode), ValueType: "string", CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, rowreads.Of(e.repo).CreateSetting(e.ctx, &db.Setting{ID: uuid.NewString(), UserID: e.userID, ProjectID: project, Key: automationpolicy.ApprovalSettingKey, Value: string(mode), ValueType: "string", CreatedAt: now, UpdatedAt: now}))
 }
 
 // flipIdentity is identity and the other acting identity.
@@ -99,7 +100,7 @@ func TestAgentActivationApprovalOnCapabilityChange(t *testing.T) {
 	// A new machine widens too.
 	newMachine := uuid.NewString()
 	hostname := "cicd"
-	require.NoError(t, env.repo.UpsertDaemon(env.ctx, &db.Daemon{ID: newMachine, UserID: env.userID, Name: "cicd", Hostname: &hostname}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: newMachine, UserID: env.userID, Name: "cicd", Hostname: &hostname}))
 	move, err := env.svc.PrepareActivation(env.ctx, env.userID, tools.ToolUpdateTriggerActivation, tools.ActivationParams{TriggerID: created.ID, MachineID: &newMachine})
 	require.NoError(t, err)
 	require.True(t, move.CardRequired)

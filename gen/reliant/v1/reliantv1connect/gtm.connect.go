@@ -276,6 +276,9 @@ const (
 	// GtmServiceDeleteContactProcedure is the fully-qualified name of the GtmService's DeleteContact
 	// RPC.
 	GtmServiceDeleteContactProcedure = "/reliant.v1.GtmService/DeleteContact"
+	// GtmServiceResetWorkAttemptProcedure is the fully-qualified name of the GtmService's
+	// ResetWorkAttempt RPC.
+	GtmServiceResetWorkAttemptProcedure = "/reliant.v1.GtmService/ResetWorkAttempt"
 	// GtmServiceAddContactsToCampaignProcedure is the fully-qualified name of the GtmService's
 	// AddContactsToCampaign RPC.
 	GtmServiceAddContactsToCampaignProcedure = "/reliant.v1.GtmService/AddContactsToCampaign"
@@ -381,6 +384,19 @@ const (
 	// GtmServiceUnpublishItemFromBlogProcedure is the fully-qualified name of the GtmService's
 	// UnpublishItemFromBlog RPC.
 	GtmServiceUnpublishItemFromBlogProcedure = "/reliant.v1.GtmService/UnpublishItemFromBlog"
+	// GtmServiceListAdsProcedure is the fully-qualified name of the GtmService's ListAds RPC.
+	GtmServiceListAdsProcedure = "/reliant.v1.GtmService/ListAds"
+	// GtmServiceSaveAdDraftProcedure is the fully-qualified name of the GtmService's SaveAdDraft RPC.
+	GtmServiceSaveAdDraftProcedure = "/reliant.v1.GtmService/SaveAdDraft"
+	// GtmServiceCreateAdPausedProcedure is the fully-qualified name of the GtmService's CreateAdPaused
+	// RPC.
+	GtmServiceCreateAdPausedProcedure = "/reliant.v1.GtmService/CreateAdPaused"
+	// GtmServiceActivateAdProcedure is the fully-qualified name of the GtmService's ActivateAd RPC.
+	GtmServiceActivateAdProcedure = "/reliant.v1.GtmService/ActivateAd"
+	// GtmServicePauseAdProcedure is the fully-qualified name of the GtmService's PauseAd RPC.
+	GtmServicePauseAdProcedure = "/reliant.v1.GtmService/PauseAd"
+	// GtmServiceSetAdCapsProcedure is the fully-qualified name of the GtmService's SetAdCaps RPC.
+	GtmServiceSetAdCapsProcedure = "/reliant.v1.GtmService/SetAdCaps"
 )
 
 // GtmServiceClient is a client for the reliant.v1.GtmService service.
@@ -887,6 +903,11 @@ type GtmServiceClient interface {
 	// address (held_item_ids), puts it on the suppression list. A person's
 	// act: an agent is PermissionDenied.
 	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// ResetWorkAttempt clears a subject's row in a GTM workflow's work ledger
+	// (a contact the teardown outreach blocked after failing on it), so the
+	// workflow may pick it again from nothing. A person's act: an agent is
+	// PermissionDenied. A row that is not there is NotFound.
+	ResetWorkAttempt(context.Context, *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error)
 	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
 	// already in it is left as it is.
 	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
@@ -1062,6 +1083,33 @@ type GtmServiceClient interface {
 	// without it. FailedPrecondition when the post is not on the blog. A
 	// person's act only; an agent is PermissionDenied.
 	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
+	// ListAds lists the org's ads (newest first), each with the press it waits
+	// for, and the org's ad caps.
+	ListAds(context.Context, *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error)
+	// SaveAdDraft drafts an AD item's platform spec, or edits a DRAFT (or a
+	// FAILED one without a campaign). The item is an AD item, DRAFT or REVIEW;
+	// the create call's tool is the platform's create_campaign, its status
+	// field is set to paused, and its budget must be within the caps (and the
+	// caps within the org's) after each platform's unit is converted. An agent
+	// or a person; nothing is called.
+	SaveAdDraft(context.Context, *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error)
+	// CreateAdPaused is a person's press creating the ad's platform campaign,
+	// paused, exactly as its card shows (expected_hash). It approves the AD
+	// item's content too. The caps are checked again first; the campaign is
+	// then read back, and an ad whose campaign is not paused and within its
+	// caps is FAILED. A person's act only; an agent is PermissionDenied.
+	CreateAdPaused(context.Context, *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error)
+	// ActivateAd is an org owner or admin's press starting a PAUSED ad's
+	// campaign, after a read-back shows it paused, within its caps and within
+	// its dates. It pre-approves one pause of the campaign when its synced
+	// spend reaches the lifetime cap (the card says so). A person's act only.
+	ActivateAd(context.Context, *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error)
+	// PauseAd is a person's press pausing an ad's campaign. A person's act
+	// only.
+	PauseAd(context.Context, *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error)
+	// SetAdCaps sets the org's ad caps (no ad's budget may cap above them);
+	// both 0 turns ads off. An org owner or admin's act only.
+	SetAdCaps(context.Context, *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error)
 }
 
 // NewGtmServiceClient constructs a client for the reliant.v1.GtmService service. By default, it
@@ -1648,6 +1696,12 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
 			connect.WithClientOptions(opts...),
 		),
+		resetWorkAttempt: connect.NewClient[v1.ResetWorkAttemptRequest, v1.ResetWorkAttemptResponse](
+			httpClient,
+			baseURL+GtmServiceResetWorkAttemptProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ResetWorkAttempt")),
+			connect.WithClientOptions(opts...),
+		),
 		addContactsToCampaign: connect.NewClient[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse](
 			httpClient,
 			baseURL+GtmServiceAddContactsToCampaignProcedure,
@@ -1894,6 +1948,43 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
 			connect.WithClientOptions(opts...),
 		),
+		listAds: connect.NewClient[v1.ListAdsRequest, v1.ListAdsResponse](
+			httpClient,
+			baseURL+GtmServiceListAdsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ListAds")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		saveAdDraft: connect.NewClient[v1.SaveAdDraftRequest, v1.SaveAdDraftResponse](
+			httpClient,
+			baseURL+GtmServiceSaveAdDraftProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SaveAdDraft")),
+			connect.WithClientOptions(opts...),
+		),
+		createAdPaused: connect.NewClient[v1.CreateAdPausedRequest, v1.CreateAdPausedResponse](
+			httpClient,
+			baseURL+GtmServiceCreateAdPausedProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("CreateAdPaused")),
+			connect.WithClientOptions(opts...),
+		),
+		activateAd: connect.NewClient[v1.ActivateAdRequest, v1.ActivateAdResponse](
+			httpClient,
+			baseURL+GtmServiceActivateAdProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("ActivateAd")),
+			connect.WithClientOptions(opts...),
+		),
+		pauseAd: connect.NewClient[v1.PauseAdRequest, v1.PauseAdResponse](
+			httpClient,
+			baseURL+GtmServicePauseAdProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("PauseAd")),
+			connect.WithClientOptions(opts...),
+		),
+		setAdCaps: connect.NewClient[v1.SetAdCapsRequest, v1.SetAdCapsResponse](
+			httpClient,
+			baseURL+GtmServiceSetAdCapsProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("SetAdCaps")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -1988,6 +2079,7 @@ type gtmServiceClient struct {
 	listContacts               *connect.Client[v1.ListContactsRequest, v1.ListContactsResponse]
 	upsertContact              *connect.Client[v1.UpsertContactRequest, v1.UpsertContactResponse]
 	deleteContact              *connect.Client[v1.DeleteContactRequest, v1.DeleteContactResponse]
+	resetWorkAttempt           *connect.Client[v1.ResetWorkAttemptRequest, v1.ResetWorkAttemptResponse]
 	addContactsToCampaign      *connect.Client[v1.AddContactsToCampaignRequest, v1.AddContactsToCampaignResponse]
 	setCampaignContactStatus   *connect.Client[v1.SetCampaignContactStatusRequest, v1.SetCampaignContactStatusResponse]
 	importContactsCSV          *connect.Client[v1.ImportContactsCSVRequest, v1.ImportContactsCSVResponse]
@@ -2027,6 +2119,12 @@ type gtmServiceClient struct {
 	createSignal               *connect.Client[v1.CreateSignalRequest, v1.CreateSignalResponse]
 	publishItemToBlog          *connect.Client[v1.PublishItemToBlogRequest, v1.PublishItemToBlogResponse]
 	unpublishItemFromBlog      *connect.Client[v1.UnpublishItemFromBlogRequest, v1.UnpublishItemFromBlogResponse]
+	listAds                    *connect.Client[v1.ListAdsRequest, v1.ListAdsResponse]
+	saveAdDraft                *connect.Client[v1.SaveAdDraftRequest, v1.SaveAdDraftResponse]
+	createAdPaused             *connect.Client[v1.CreateAdPausedRequest, v1.CreateAdPausedResponse]
+	activateAd                 *connect.Client[v1.ActivateAdRequest, v1.ActivateAdResponse]
+	pauseAd                    *connect.Client[v1.PauseAdRequest, v1.PauseAdResponse]
+	setAdCaps                  *connect.Client[v1.SetAdCapsRequest, v1.SetAdCapsResponse]
 }
 
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
@@ -2484,6 +2582,11 @@ func (c *gtmServiceClient) DeleteContact(ctx context.Context, req *connect.Reque
 	return c.deleteContact.CallUnary(ctx, req)
 }
 
+// ResetWorkAttempt calls reliant.v1.GtmService.ResetWorkAttempt.
+func (c *gtmServiceClient) ResetWorkAttempt(ctx context.Context, req *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error) {
+	return c.resetWorkAttempt.CallUnary(ctx, req)
+}
+
 // AddContactsToCampaign calls reliant.v1.GtmService.AddContactsToCampaign.
 func (c *gtmServiceClient) AddContactsToCampaign(ctx context.Context, req *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
 	return c.addContactsToCampaign.CallUnary(ctx, req)
@@ -2677,6 +2780,36 @@ func (c *gtmServiceClient) PublishItemToBlog(ctx context.Context, req *connect.R
 // UnpublishItemFromBlog calls reliant.v1.GtmService.UnpublishItemFromBlog.
 func (c *gtmServiceClient) UnpublishItemFromBlog(ctx context.Context, req *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
 	return c.unpublishItemFromBlog.CallUnary(ctx, req)
+}
+
+// ListAds calls reliant.v1.GtmService.ListAds.
+func (c *gtmServiceClient) ListAds(ctx context.Context, req *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error) {
+	return c.listAds.CallUnary(ctx, req)
+}
+
+// SaveAdDraft calls reliant.v1.GtmService.SaveAdDraft.
+func (c *gtmServiceClient) SaveAdDraft(ctx context.Context, req *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error) {
+	return c.saveAdDraft.CallUnary(ctx, req)
+}
+
+// CreateAdPaused calls reliant.v1.GtmService.CreateAdPaused.
+func (c *gtmServiceClient) CreateAdPaused(ctx context.Context, req *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error) {
+	return c.createAdPaused.CallUnary(ctx, req)
+}
+
+// ActivateAd calls reliant.v1.GtmService.ActivateAd.
+func (c *gtmServiceClient) ActivateAd(ctx context.Context, req *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error) {
+	return c.activateAd.CallUnary(ctx, req)
+}
+
+// PauseAd calls reliant.v1.GtmService.PauseAd.
+func (c *gtmServiceClient) PauseAd(ctx context.Context, req *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error) {
+	return c.pauseAd.CallUnary(ctx, req)
+}
+
+// SetAdCaps calls reliant.v1.GtmService.SetAdCaps.
+func (c *gtmServiceClient) SetAdCaps(ctx context.Context, req *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error) {
+	return c.setAdCaps.CallUnary(ctx, req)
 }
 
 // GtmServiceHandler is an implementation of the reliant.v1.GtmService service.
@@ -3183,6 +3316,11 @@ type GtmServiceHandler interface {
 	// address (held_item_ids), puts it on the suppression list. A person's
 	// act: an agent is PermissionDenied.
 	DeleteContact(context.Context, *connect.Request[v1.DeleteContactRequest]) (*connect.Response[v1.DeleteContactResponse], error)
+	// ResetWorkAttempt clears a subject's row in a GTM workflow's work ledger
+	// (a contact the teardown outreach blocked after failing on it), so the
+	// workflow may pick it again from nothing. A person's act: an agent is
+	// PermissionDenied. A row that is not there is NotFound.
+	ResetWorkAttempt(context.Context, *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error)
 	// AddContactsToCampaign adds contacts of the org to a campaign, NEW; one
 	// already in it is left as it is.
 	AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error)
@@ -3358,6 +3496,33 @@ type GtmServiceHandler interface {
 	// without it. FailedPrecondition when the post is not on the blog. A
 	// person's act only; an agent is PermissionDenied.
 	UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error)
+	// ListAds lists the org's ads (newest first), each with the press it waits
+	// for, and the org's ad caps.
+	ListAds(context.Context, *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error)
+	// SaveAdDraft drafts an AD item's platform spec, or edits a DRAFT (or a
+	// FAILED one without a campaign). The item is an AD item, DRAFT or REVIEW;
+	// the create call's tool is the platform's create_campaign, its status
+	// field is set to paused, and its budget must be within the caps (and the
+	// caps within the org's) after each platform's unit is converted. An agent
+	// or a person; nothing is called.
+	SaveAdDraft(context.Context, *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error)
+	// CreateAdPaused is a person's press creating the ad's platform campaign,
+	// paused, exactly as its card shows (expected_hash). It approves the AD
+	// item's content too. The caps are checked again first; the campaign is
+	// then read back, and an ad whose campaign is not paused and within its
+	// caps is FAILED. A person's act only; an agent is PermissionDenied.
+	CreateAdPaused(context.Context, *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error)
+	// ActivateAd is an org owner or admin's press starting a PAUSED ad's
+	// campaign, after a read-back shows it paused, within its caps and within
+	// its dates. It pre-approves one pause of the campaign when its synced
+	// spend reaches the lifetime cap (the card says so). A person's act only.
+	ActivateAd(context.Context, *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error)
+	// PauseAd is a person's press pausing an ad's campaign. A person's act
+	// only.
+	PauseAd(context.Context, *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error)
+	// SetAdCaps sets the org's ad caps (no ad's budget may cap above them);
+	// both 0 turns ads off. An org owner or admin's act only.
+	SetAdCaps(context.Context, *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error)
 }
 
 // NewGtmServiceHandler builds an HTTP handler from the service implementation. It returns the path
@@ -3940,6 +4105,12 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("DeleteContact")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceResetWorkAttemptHandler := connect.NewUnaryHandler(
+		GtmServiceResetWorkAttemptProcedure,
+		svc.ResetWorkAttempt,
+		connect.WithSchema(gtmServiceMethods.ByName("ResetWorkAttempt")),
+		connect.WithHandlerOptions(opts...),
+	)
 	gtmServiceAddContactsToCampaignHandler := connect.NewUnaryHandler(
 		GtmServiceAddContactsToCampaignProcedure,
 		svc.AddContactsToCampaign,
@@ -4186,6 +4357,43 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		connect.WithSchema(gtmServiceMethods.ByName("UnpublishItemFromBlog")),
 		connect.WithHandlerOptions(opts...),
 	)
+	gtmServiceListAdsHandler := connect.NewUnaryHandler(
+		GtmServiceListAdsProcedure,
+		svc.ListAds,
+		connect.WithSchema(gtmServiceMethods.ByName("ListAds")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSaveAdDraftHandler := connect.NewUnaryHandler(
+		GtmServiceSaveAdDraftProcedure,
+		svc.SaveAdDraft,
+		connect.WithSchema(gtmServiceMethods.ByName("SaveAdDraft")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceCreateAdPausedHandler := connect.NewUnaryHandler(
+		GtmServiceCreateAdPausedProcedure,
+		svc.CreateAdPaused,
+		connect.WithSchema(gtmServiceMethods.ByName("CreateAdPaused")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceActivateAdHandler := connect.NewUnaryHandler(
+		GtmServiceActivateAdProcedure,
+		svc.ActivateAd,
+		connect.WithSchema(gtmServiceMethods.ByName("ActivateAd")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServicePauseAdHandler := connect.NewUnaryHandler(
+		GtmServicePauseAdProcedure,
+		svc.PauseAd,
+		connect.WithSchema(gtmServiceMethods.ByName("PauseAd")),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceSetAdCapsHandler := connect.NewUnaryHandler(
+		GtmServiceSetAdCapsProcedure,
+		svc.SetAdCaps,
+		connect.WithSchema(gtmServiceMethods.ByName("SetAdCaps")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.GtmService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
@@ -4366,6 +4574,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServiceUpsertContactHandler.ServeHTTP(w, r)
 		case GtmServiceDeleteContactProcedure:
 			gtmServiceDeleteContactHandler.ServeHTTP(w, r)
+		case GtmServiceResetWorkAttemptProcedure:
+			gtmServiceResetWorkAttemptHandler.ServeHTTP(w, r)
 		case GtmServiceAddContactsToCampaignProcedure:
 			gtmServiceAddContactsToCampaignHandler.ServeHTTP(w, r)
 		case GtmServiceSetCampaignContactStatusProcedure:
@@ -4444,6 +4654,18 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 			gtmServicePublishItemToBlogHandler.ServeHTTP(w, r)
 		case GtmServiceUnpublishItemFromBlogProcedure:
 			gtmServiceUnpublishItemFromBlogHandler.ServeHTTP(w, r)
+		case GtmServiceListAdsProcedure:
+			gtmServiceListAdsHandler.ServeHTTP(w, r)
+		case GtmServiceSaveAdDraftProcedure:
+			gtmServiceSaveAdDraftHandler.ServeHTTP(w, r)
+		case GtmServiceCreateAdPausedProcedure:
+			gtmServiceCreateAdPausedHandler.ServeHTTP(w, r)
+		case GtmServiceActivateAdProcedure:
+			gtmServiceActivateAdHandler.ServeHTTP(w, r)
+		case GtmServicePauseAdProcedure:
+			gtmServicePauseAdHandler.ServeHTTP(w, r)
+		case GtmServiceSetAdCapsProcedure:
+			gtmServiceSetAdCapsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -4809,6 +5031,10 @@ func (UnimplementedGtmServiceHandler) DeleteContact(context.Context, *connect.Re
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.DeleteContact is not implemented"))
 }
 
+func (UnimplementedGtmServiceHandler) ResetWorkAttempt(context.Context, *connect.Request[v1.ResetWorkAttemptRequest]) (*connect.Response[v1.ResetWorkAttemptResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ResetWorkAttempt is not implemented"))
+}
+
 func (UnimplementedGtmServiceHandler) AddContactsToCampaign(context.Context, *connect.Request[v1.AddContactsToCampaignRequest]) (*connect.Response[v1.AddContactsToCampaignResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.AddContactsToCampaign is not implemented"))
 }
@@ -4963,4 +5189,28 @@ func (UnimplementedGtmServiceHandler) PublishItemToBlog(context.Context, *connec
 
 func (UnimplementedGtmServiceHandler) UnpublishItemFromBlog(context.Context, *connect.Request[v1.UnpublishItemFromBlogRequest]) (*connect.Response[v1.UnpublishItemFromBlogResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.UnpublishItemFromBlog is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ListAds(context.Context, *connect.Request[v1.ListAdsRequest]) (*connect.Response[v1.ListAdsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ListAds is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SaveAdDraft(context.Context, *connect.Request[v1.SaveAdDraftRequest]) (*connect.Response[v1.SaveAdDraftResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SaveAdDraft is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) CreateAdPaused(context.Context, *connect.Request[v1.CreateAdPausedRequest]) (*connect.Response[v1.CreateAdPausedResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.CreateAdPaused is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) ActivateAd(context.Context, *connect.Request[v1.ActivateAdRequest]) (*connect.Response[v1.ActivateAdResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.ActivateAd is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) PauseAd(context.Context, *connect.Request[v1.PauseAdRequest]) (*connect.Response[v1.PauseAdResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.PauseAd is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) SetAdCaps(context.Context, *connect.Request[v1.SetAdCapsRequest]) (*connect.Response[v1.SetAdCapsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.SetAdCaps is not implemented"))
 }

@@ -50,6 +50,8 @@ type fakeStore struct {
 	// blogs are gtm_blogs, by org (fake_store_blog_test.go).
 	blogs         map[string]*store.GtmBlog
 	blogSnapshots map[string]BlogPost
+	// adsS holds the ads tables (fake_store_ads_test.go).
+	adsS *fakeAds
 	// signalsS holds the signal tables (fake_store_signals_test.go).
 	signalsS *fakeSignals
 	// metrics are gtm_metric_snapshots, by id (fake_store_metrics_test.go).
@@ -57,6 +59,8 @@ type fakeStore struct {
 	// utmKeyRows are gtm_campaign_utm_keys, by (org, key)
 	// (fake_store_links_test.go).
 	utmKeyRows map[[2]string]*store.GtmCampaignUtmKey
+	// work are gtm_work_attempts, by key (fake_store_work_test.go).
+	work map[[4]string]*store.GtmWorkAttempt
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
@@ -225,7 +229,12 @@ func (f *fakeStore) ReleaseItemSend(_ context.Context, orgID, id string, revisio
 	return nil
 }
 
-func (f *fakeStore) CreateItem(_ context.Context, row *store.GtmItem) error {
+func (f *fakeStore) CreateItem(ctx context.Context, row *store.GtmItem) error {
+	if row.IdempotencyKey != "" {
+		if _, err := f.FindItemByIdempotencyKey(ctx, row.OrgID, row.IdempotencyKey); err == nil {
+			return fmt.Errorf("create gtm item: idempotency key %q taken", row.IdempotencyKey)
+		}
+	}
 	if row.ID == "" {
 		row.ID = f.nextID()
 	}

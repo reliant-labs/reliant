@@ -14,6 +14,7 @@ const openBrowserViewer = vi.fn(async () => {});
 const openExternal = vi.fn(async (_url: string) => {});
 const readTemplate = vi.fn(async (): Promise<string | undefined> => undefined);
 const signedInPreviewUrl = vi.fn(async (url: string) => `${new URL(url).origin}/__proxy/callback?token=t`);
+const readBrowserPreferences = vi.fn(async () => ({ defaultPage: '', linkTarget: 'builtin' }));
 
 let mockBrowserState: Record<string, unknown>;
 let mockViewerState: Record<string, unknown>;
@@ -46,6 +47,10 @@ vi.mock('../proxy-session', () => ({
   signedInPreviewUrl: (url: string) => signedInPreviewUrl(url),
 }));
 
+vi.mock('../../hooks/settings-queries', () => ({
+  readBrowserPreferences: () => readBrowserPreferences(),
+}));
+
 vi.mock('../constants', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../constants')>()),
   isElectron: () => electron,
@@ -59,6 +64,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   electron = true;
   readTemplate.mockResolvedValue(undefined);
+  readBrowserPreferences.mockResolvedValue({ defaultPage: '', linkTarget: 'builtin' });
   mockBrowserState = { createTab };
   mockViewerState = { openBrowserViewer };
   mockProjectState = { currentProject: { id: 'project-1' } };
@@ -116,6 +122,27 @@ describe('openLink routing', () => {
 
     expect(createTab).not.toHaveBeenCalled();
     expect(openExternal).toHaveBeenCalledWith('https://5173-d1.workspaces.example.com/');
+  });
+
+  it('opens a dev link in the default browser when the user turned the built-in browser off for links', async () => {
+    readBrowserPreferences.mockResolvedValue({ defaultPage: '', linkTarget: 'system' });
+    readTemplate.mockResolvedValue(TEMPLATE);
+
+    await openLink('http://localhost:5173/app', 'worktree-1');
+
+    expect(createTab).not.toHaveBeenCalled();
+    expect(openBrowserViewer).not.toHaveBeenCalled();
+    expect(signedInPreviewUrl).not.toHaveBeenCalled();
+    expect(openExternal).toHaveBeenCalledWith('https://5173-d1.workspaces.example.com/app');
+  });
+
+  it('uses the built-in browser when where links open cannot be read', async () => {
+    readBrowserPreferences.mockRejectedValue(new Error('offline'));
+
+    await openLink('http://localhost:5173/', 'worktree-1');
+
+    expect(createTab).toHaveBeenCalled();
+    expect(openExternal).not.toHaveBeenCalled();
   });
 
   it('falls back to the system browser when there is no current project', async () => {

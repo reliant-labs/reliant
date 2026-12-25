@@ -20,8 +20,8 @@
  * domains and one issuing its certificate; staging: one verifying).
  */
 
-import { useEffect, useMemo, type ReactNode } from "react";
-import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, RouterProvider, useNavigate, useRouterState } from "@tanstack/react-router";
+import { useEffect, useMemo, type ComponentType, type ReactNode } from "react";
+import { createMemoryHistory, createRootRoute, createRoute, createRouter, Outlet, retainSearchParams, RouterProvider, useNavigate, useRouterState } from "@tanstack/react-router";
 
 import { createForgeConsoleRoutes } from "@/forgeConsoleRoutes";
 import { latency, logged } from "@/fixtures/overlay";
@@ -31,6 +31,7 @@ import { shopAppPack } from "@/fixtures/shop/app";
 import { shopProject } from "@/fixtures/shop/workspace";
 import type { FixturePack } from "@/fixtures/transport";
 import { projectFromProto } from "@/hooks/project-queries";
+import { PROJECTS_CARRIED } from "@/routeSchemas";
 import { useProjectStore } from "@/store/projectStore";
 
 import { ConsoleLayout } from "../Console/ConsoleLayout";
@@ -45,6 +46,7 @@ import { ObservabilityViewPage } from "../Console/ConsolePages";
 import { SecretsPage } from "../Console/SecretsPage";
 import { DataPage } from "../Data/DataPage";
 import { ObsOverviewPage } from "../Observability/ObsOverview/ObsOverviewPage";
+import { StatusPagePage } from "../Observability/StatusPage/StatusPagePage";
 import { AuthPage } from "../Users/AuthPage";
 import { ExperimentPage, ExperimentsPage } from "../Experiments/ExperimentsPage";
 import { ReleasePage, ReleasesPage } from "../Releases/ReleasesPages";
@@ -55,6 +57,7 @@ import { VulnerabilityPage } from "../Security/VulnerabilityPage";
 import { TestsOverviewPage } from "../Tests/TestsOverviewPage";
 import { TestsFlakyPage } from "../Tests/TestsFlakyPage";
 import { TestsFlakyTestPage } from "../Tests/TestsFlakyTestPage";
+import { TestsCostPage } from "../Tests/TestsCostPage";
 import { TestsCoveragePage } from "../Tests/TestsPlaceholderPages";
 import { TestsRunPage } from "../Tests/TestsRunPage";
 import { TestsRunsPage } from "../Tests/TestsRunsPage";
@@ -78,16 +81,17 @@ const PACK = shopAppPack();
  */
 export const CONSOLE_SERVE: FixtureServeOptions = { ...SHOP_SERVE, interceptors: [logged("console-preview"), latency(250)] };
 
-function buildRouter(path: string) {
-  const root = createRootRoute({ component: () => <Outlet /> });
+function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>) {
+  // The scope the app carries across every page (routes.tsx root: PROJECTS_CARRIED), so a group stays the scope on every link.
+  const root = createRootRoute({ component: () => <Outlet />, search: { middlewares: [retainSearchParams([...PROJECTS_CARRIED]) as never] } });
   // The app's own layout id, so the shell's frame is on here by the app's rule (Layout/shell/shellFrame.tsx).
   const authenticated = createRoute({
     getParentRoute: () => root,
     id: "_authenticated",
     component: () => (
-      <PreviewShellFrame>
+      <Frame>
         <Outlet />
-      </PreviewShellFrame>
+      </Frame>
     ),
   });
   const forge = createForgeConsoleRoutes(() => authenticated, {
@@ -99,6 +103,7 @@ function buildRouter(path: string) {
     release: ReleasePage,
     observabilityView: ObservabilityViewPage,
     obsOverview: ObsOverviewPage,
+    statusPage: StatusPagePage,
     dashboards: DashboardsPage,
     dashboard: DashboardPage,
     storage: StoragePage,
@@ -113,6 +118,7 @@ function buildRouter(path: string) {
     testsRun: TestsRunPage,
     testsFlaky: TestsFlakyPage,
     testsFlakyTest: TestsFlakyTestPage,
+    testsCost: TestsCostPage,
     environments: EnvironmentsPage,
     environment: ForgeEnvPage,
     secrets: SecretsPage,
@@ -148,23 +154,30 @@ export interface ConsoleFixturePreviewProps {
   overlay?: FixturePack | readonly FixturePack[] | null;
   /** How the pack is served; CONSOLE_SERVE by default. */
   serve?: FixtureServeOptions;
+  /** The frame around the console's routes; PreviewShellFrame (one project in the nav) by default. */
+  frame?: ComponentType<{ children: ReactNode }>;
   /** The harness's pickers (PreviewControls), over the console. */
   controls?: ReactNode;
+  /** The world to serve; the shop app pack by default. */
+  pack?: FixturePack;
+  /** The Reliant project the console opens on (the project store's current one). */
+  project?: ReturnType<typeof shopProject>;
   /** Context the console reads beside the transport (RepoMetaProvider: GitHub, not Connect). */
   wrap?: (console: ReactNode) => ReactNode;
 }
 
-export function ConsoleFixturePreview({ path, overlay, serve = CONSOLE_SERVE, controls, wrap = (console) => console }: ConsoleFixturePreviewProps) {
+export function ConsoleFixturePreview({ path, overlay, serve = CONSOLE_SERVE, controls, frame = PreviewShellFrame, pack = PACK, project = shopProject(), wrap = (console) => console }: ConsoleFixturePreviewProps) {
   useEffect(() => {
     // The project the console's pickers open on: the pack's shop project.
-    useProjectStore.setState({ currentProject: projectFromProto(shopProject()) });
-  }, []);
+    useProjectStore.setState({ currentProject: projectFromProto(project) });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [project.id]);
   // A new path is a new console: the router is built for one. (A new overlay
   // remounts it anyway: FixturePreview renders a new transport's subtree afresh.)
-  const router = useMemo(() => buildRouter(path), [path]);
+  const router = useMemo(() => buildRouter(path, frame), [path, frame]);
   return (
     <>
-      <FixturePreview pack={PACK} overlay={overlay} serve={serve} signedIn>
+      <FixturePreview pack={pack} overlay={overlay} serve={serve} signedIn>
         {wrap(<RouterProvider router={router} />)}
       </FixturePreview>
       {controls}

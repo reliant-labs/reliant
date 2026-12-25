@@ -246,6 +246,7 @@ func populateCELNamespaces() {
 			{Name: "worktree_path", Type: "string", Description: "The chat's worktree, when the current scope runs in it (empty in the project's main checkout)"},
 			{Name: "branch", Type: "string", Description: "That worktree's git branch (empty in the project's main checkout, whose branch is not tracked; test with has(workflow.branch))"},
 			{Name: "mode", Type: "string", Description: "Execution mode (auto, manual, plan), from inputs.mode"},
+			{Name: "continuation", Type: "bool", Description: "True for a run started by a reply in a chat whose previous run had already finished (completed or cancelled): it enters at the graph's entry with the chat's history, as the first run did. False for a launch (a trigger, a schedule, Run now, the chat's first message), a run resumed at its checkpoint, and a message to a run still going. Route on it to answer a follow-up without redoing the first run's work"},
 		},
 	})
 
@@ -272,6 +273,7 @@ func populateCELNamespaces() {
 		{"thread", "Current thread context (token_count, message_count)"},
 		{"failure", "What failed, inside a workflow's on_failure and finally handlers only (failure.node_id, failure.node_path, failure.error, failure.error_code, failure.attempt; in finally every key is empty unless run.status is 'failed'). Undeclared everywhere else"},
 		{"run", "How the run ended, inside a workflow's finally handler only (run.status: 'completed', 'failed' or 'cancelled'). Undeclared everywhere else"},
+		{"previous", "What the activation's previous run saved with the workflow's carry: (previous.carry.<key>, previous.run_id, previous.status, previous.finished_at, previous.revision). Declared only in a workflow that declares carry; every field may be absent (a first run, a reset, a chat run), so guard reads: previous.?carry.?key.orValue(...)"},
 	}
 
 	for _, dn := range dynamicNamespaces {

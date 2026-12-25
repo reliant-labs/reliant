@@ -10,6 +10,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -29,16 +31,16 @@ func seedBenchChat(tb testing.TB, env *storetest.Env, chatID string) string {
 	tb.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	if err := env.Repo.CreateChat(ctx, &db.Chat{
+	if err := rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "p1 bench", ProjectID: storetest.SeedProjectID, UserID: storetest.SeedUserID,
 		State: reliantv1.ChatState_CHAT_STATE_IDLE, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {
 		tb.Fatalf("seed chat %s: %v", chatID, err)
 	}
-	if _, err := env.Repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now}); err != nil {
+	if _, err := store.InsertThread(ctx, env.ORM, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now}); err != nil {
 		tb.Fatalf("seed thread %s: %v", chatID, err)
 	}
-	cw, err := env.Repo.CreateContextWindow(ctx, &db.ContextWindow{ID: "cw-" + chatID, ThreadID: chatID, CreatedAt: now})
+	cw, err := store.InsertContextWindow(ctx, env.Repo.ORM(), &db.ContextWindow{ID: "cw-" + chatID, ThreadID: chatID, CreatedAt: now})
 	if err != nil {
 		tb.Fatalf("seed context window %s: %v", chatID, err)
 	}
@@ -74,7 +76,7 @@ func BenchmarkP1SaveMessageAtomic(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if _, err := env.Repo.SaveMessageAtomic(ctx, benchWrite("chat-p1-save", cw, fmt.Sprintf("s%d", n.Add(1)), 3)); err != nil {
+		if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, benchWrite("chat-p1-save", cw, fmt.Sprintf("s%d", n.Add(1)), 3)); err != nil {
 			b.Fatal(err)
 		}
 	}
@@ -85,7 +87,7 @@ func BenchmarkP1AppendDelta(b *testing.B) {
 	env := storetest.New(b)
 	ctx := context.Background()
 	cw := seedBenchChat(b, env, "chat-p1-append")
-	if _, err := env.Repo.SaveMessageAtomic(ctx, benchWrite("chat-p1-append", cw, "bap", 1)); err != nil {
+	if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, benchWrite("chat-p1-append", cw, "bap", 1)); err != nil {
 		b.Fatal(err)
 	}
 	// Every append rewrites the whole (growing) text value, so each run
@@ -111,14 +113,14 @@ func BenchmarkP1ListBlocks(b *testing.B) {
 	ids := make([]string, 20)
 	for i := range ids {
 		ids[i] = fmt.Sprintf("ls%d", i)
-		if _, err := env.Repo.SaveMessageAtomic(ctx, benchWrite("chat-p1-list", cw, ids[i], 3)); err != nil {
+		if _, err := messagewrite.Over(env.Repo).SaveMessageAtomic(ctx, benchWrite("chat-p1-list", cw, ids[i], 3)); err != nil {
 			b.Fatal(err)
 		}
 	}
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		if rows, err := env.Repo.ListContentBlocksForMessages(ctx, ids); err != nil || len(rows) != 60 {
+		if rows, err := rowreads.Of(env.Repo).ListContentBlocksForMessages(ctx, ids); err != nil || len(rows) != 60 {
 			b.Fatal(err, len(rows))
 		}
 	}

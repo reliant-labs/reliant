@@ -1,0 +1,66 @@
+{
+  "service": {
+    "id": "ray:ml-ray-serving-e2e/serve/echo",
+    "name": "echo",
+    "project": "serve",
+    "clusterId": "ml-ray-serving-e2e",
+    "revisionId": "ray:ml-ray-serving-e2e/serve/echo/echo-00001",
+    "release": "v1",
+    "runtime": "Ray Serve",
+    "rps": 0.07333333333333333,
+    "ttftP95Ms": "NaN",
+    "itlP95Ms": "NaN",
+    "e2eP95Ms": 13.399999999999991,
+    "queueP95Ms": "NaN",
+    "errorRatio": 0.09090909090909091,
+    "sloAttainment": "NaN",
+    "sloTarget": "NaN",
+    "kvCacheRatio": "NaN",
+    "busyRatio": "NaN",
+    "tokensPerSecond": "NaN",
+    "usdPerMillionTokens": "NaN"
+  },
+  "revisions": [
+    {
+      "id": "ray:ml-ray-serving-e2e/serve/echo/echo-00001",
+      "release": "v1",
+      "runtime": "Ray Serve",
+      "config": [
+        {
+          "label": "Role",
+          "value": "active"
+        },
+        {
+          "label": "RayCluster",
+          "value": "echo-00001"
+        },
+        {
+          "label": "Ray version",
+          "value": "2.52.0"
+        },
+        {
+          "label": "Head",
+          "value": "ready"
+        },
+        {
+          "label": "Serve app echo",
+          "value": "RUNNING · Echo HEALTHY"
+        },
+        {
+          "label": "Service state",
+          "value": "running"
+        },
+        {
+          "label": "Service state reason",
+          "value": "NonZeroServeEndpoints"
+        },
+        {
+          "label": "Serve endpoints",
+          "value": "1"
+        }
+      ],
+      "startedAt": "2026-12-01T12:00:00Z",
+      "trafficShare": 1
+    }
+  ]
+}

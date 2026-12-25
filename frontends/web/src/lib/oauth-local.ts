@@ -15,6 +15,10 @@
 import { Code, ConnectError } from '@connectrpc/connect'
 
 import { DAEMON_CONNECTING_REASONS, hasErrorReason } from '@/lib/errorReasons'
+import {
+  startOAuthViaNavigation,
+  type OAuthHelperWindow,
+} from '@/lib/oauth-helper-navigation'
 import { recordOAuthHelperProbe } from '@/lib/oauthHelperProbeTelemetry'
 
 export const OAUTH_LOCAL_SERVER_PORT = 19284
@@ -211,6 +215,23 @@ export async function requestOAuthHelper(
     : { ready: false, reason: 'not_running' }
 }
 
+/**
+ * Ask the daemon to open its helper port WITHOUT the confirming probe, for a
+ * browser that cannot probe (lib/oauth-helper-navigation.ts). Whether the
+ * port is on this computer is then settled by the sign-in tab reaching it or
+ * not. Returns whether the daemon opened it (so the caller releases it).
+ */
+export async function openOAuthHelperUnprobed(signal?: AbortSignal): Promise<boolean> {
+  try {
+    await openOAuthHelper(window.location.origin, signal)
+    return true
+  } catch {
+    // No daemon, or a remote one that cannot help: a `reliant auth serve`
+    // on this computer still can.
+    return false
+  }
+}
+
 /** Release the helper port. Safe to call when nothing is open. */
 export async function releaseOAuthHelper(): Promise<void> {
   await closeOAuthHelper()
@@ -220,11 +241,27 @@ export async function releaseOAuthHelper(): Promise<void> {
  * Start an OAuth flow via the local helper HTTP server.
  * Returns the same shape as the desktop receiver (lib/oauth-desktop.ts) so
  * callers don't need to care which path was used.
+ *
+ * `helperWindow` is the tab openOAuthHelperWindow opened in the click, where
+ * this browser cannot fetch the helper (Safari): the flow then runs as
+ * navigations in that tab instead (lib/oauth-helper-navigation.ts). null or
+ * absent is the fetch path.
  */
 export async function startOAuthViaLocalServer(
   authorizeUrlTemplate: string,
   signal?: AbortSignal,
+  helperWindow?: OAuthHelperWindow | null,
 ): Promise<OAuthStartResult> {
+  if (helperWindow) {
+    // The panel may have outlived the daemon helper's idle timeout. Renew it
+    // for EVERY attempt, after the click opened the tab but before navigation.
+    // A refused open still permits a standalone `reliant auth serve`.
+    if (helperWindow.window && !signal?.aborted) {
+      await openOAuthHelperUnprobed(signal)
+    }
+    return startOAuthViaNavigation(OAUTH_LOCAL_SERVER_URL, authorizeUrlTemplate, helperWindow, signal)
+  }
+
   let resp: Response
   try {
     resp = await fetch(`${OAUTH_LOCAL_SERVER_URL}/oauth/start`, {

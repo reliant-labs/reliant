@@ -12,15 +12,16 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
-	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
 	forgeauth "github.com/reliant-labs/forge/pkg/auth"
 	"github.com/reliant-labs/forge/pkg/mountkit"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/serverkit"
 	"github.com/reliant-labs/forge/pkg/session"
 	enumspb "go.temporal.io/api/enums/v1"
@@ -33,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/briefdefault"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
@@ -52,8 +54,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
+	"github.com/reliant-labs/reliant/internal/integrations/accessrefresh"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
+	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/ghblobs"
@@ -61,6 +65,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghusers"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
+	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -72,8 +78,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/queueddelivery"
 	"github.com/reliant-labs/reliant/internal/readguard"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -87,6 +95,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/videojobs"
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
@@ -228,7 +237,7 @@ type SignInSessions struct{ *session.Manager }
 // broker reads.
 type SignInSessionsDeps struct {
 	API    *config.ApiServerConfig
-	DB     *db.Repo
+	DB     *orm.Client
 	Logger *slog.Logger
 }
 
@@ -241,7 +250,7 @@ func NewSignInSessions(d SignInSessionsDeps) (*SignInSessions, error) {
 		return nil, nil
 	}
 	m, err := session.NewManager(session.Config{
-		Store:     session.NewPostgresStore(d.DB.ORM().DB()),
+		Store:     session.NewPostgresStore(d.DB.DB()),
 		Refresher: SessionRefresher(d.API),
 		Logger:    d.Logger,
 	})
@@ -296,26 +305,67 @@ type UserChainDeps struct {
 	// ClientVersions is the client version policy the chain judges callers
 	// by (ServerProcessConfig.client_versions).
 	ClientVersions *configv1.ClientVersionPolicy
+	// BriefDefaults turns the daily brief on, once, for a person who never
+	// decided about it, on their authenticated calls (briefdefault); nil
+	// without a control plane.
+	//
+	// forge:optional-dep
+	BriefDefaults *BriefDefaults
 }
 
 // NewUserChain is the API listener's interceptor chain (grpcserver.NewUserChain).
 //
 //forge:root-only api
 func NewUserChain(d UserChainDeps) (*grpcserver.UserChain, error) {
+	var afterAuth []connect.Interceptor
+	if d.BriefDefaults != nil {
+		afterAuth = append(afterAuth, d.BriefDefaults.Interceptor())
+	}
 	return grpcserver.NewUserChain(grpcserver.UserChainDeps{
 		Auth:                d.Auth,
 		AllowedEmailDomains: d.AllowedEmailDomains,
 		Logger:              d.Logger,
 		ClientVersions:      d.ClientVersions,
+		AfterAuth:           afterAuth,
 	})
+}
+
+// BriefDefaults turns the daily brief on, once, for each person who
+// onboarded before it was on by default (briefdefault.Ensurer), from the
+// paths every signed-in person hits: the user chain and /auth/session.
+type BriefDefaults struct{ *briefdefault.Ensurer }
+
+// BriefDefaultsDeps is the brief it turns on and the accounts it reads.
+type BriefDefaultsDeps struct {
+	Trigger *trigger.Service
+	// Accounts reads the person's control-plane account: whether, and
+	// when, they onboarded. Nil (self-hosted, no onboarding) turns nothing on.
+	//
+	// forge:optional-dep
+	Accounts *ControlPlaneAccounts
+	Logger   *slog.Logger
+}
+
+// NewBriefDefaults is the ensurer, or nothing (nil) without a control plane,
+// whose account says whether the person onboarded.
+//
+//forge:optional-component: a self-hosted deployment has no onboarding to have completed
+//forge:root-only api
+func NewBriefDefaults(d BriefDefaultsDeps) (*BriefDefaults, error) {
+	if d.Accounts == nil || d.Trigger == nil {
+		return nil, nil
+	}
+	return &BriefDefaults{briefdefault.New(briefdefault.Deps{Brief: d.Trigger, Accounts: d.Accounts, Logger: d.Logger})}, nil
 }
 
 // HTTPRoutesDeps is what the API's plain-HTTP routes serve and
 // authenticate with.
 type HTTPRoutesDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher    core.UpdatePublisher
 	Settings     *APISettings
 	Auth         *grpcserver.UserAuth
-	DB           *db.Repo
+	DB           catalogreads.DB
 	Router       *APIDaemonRouter
 	Connections  *APIConnections
 	Inbound      *webhook.Inbound
@@ -335,6 +385,11 @@ type HTTPRoutesDeps struct {
 	GtmAssets *GtmAssets
 	// Gate is the GTM entitlement a relayed write's uploader must hold.
 	Gate featuregate.Gate
+	// Temporal is what /health/workflows checks; nil answers 503.
+	Temporal *TemporalClient
+	// Schedules asks a polled trigger for an early poll: control-plane's
+	// platform-event doorbell rings through it.
+	Schedules *triggers.Syncer
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -349,8 +404,8 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
 		Auth:                d.Auth,
-		Repo:                d.DB,
-		Placement:           daemonplacement.NewRecords(d.DB.ORM()),
+		Repo:                rowreads.Publishing(d.DB, d.Publisher),
+		Placement:           daemonplacement.NewRecords(d.DB),
 		Router:              d.Router.NATSDaemonRouter,
 		OAuth:               d.Connections.OAuth,
 		Inbound:             d.Inbound,
@@ -361,13 +416,44 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		OAuthScopes:         d.OAuthScopes,
 		AuthorizationServer: d.Settings.AuthorizationServer,
 		ControlPlaneURL:     cp.URL,
-		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB.ORM()), cp.InternalServiceSecret),
-		EnsureProjectForApp: grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		LinkAppToProject:    grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB.ORM()), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
-		GtmAssetRelay:       gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
+		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
+		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
+		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
+			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
+			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
+		}, cp.InternalServiceSecret),
+		EnsureProjectForApp:        grpcserver.NewEnsureProjectForAppHandler(store.NewProjectAppEnsureExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		LinkAppToProject:           grpcserver.NewLinkAppToProjectHandler(store.NewProjectHostedAppLinkExtStore(d.DB), httpRoutesMembership(d.Membership), cp.InternalServiceSecret),
+		GtmAssetRelay:              gtmAssetRelayHandler(d, cp.InternalServiceSecret),
+		DeleteProjectCreatedForApp: grpcserver.NewDeleteProjectCreatedForAppHandler(store.NewProjectHostedAppLinkExtStore(d.DB), cp.InternalServiceSecret),
+		WorkflowHealth:             workflowHealthHandler(d.Temporal),
+		PlatformEventsNotify:       platformEventsNotifyHandler(d, cp.InternalServiceSecret),
 	})
+}
+
+// platformEventsNotifyHandler is control-plane's platform-event doorbell
+// (grpcserver.PlatformEventsNotifyPath): a ring polls the org's reliant_cloud
+// platform-event triggers now (reliantcloud.Doorbell). Not mounted without
+// the internal-service secret or the schedules it rings.
+func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
+	if secret == "" || d.Schedules == nil || d.DB == nil {
+		return nil
+	}
+	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
+	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
+}
+
+// workflowHealthHandler is the status page's /health/workflows: healthy when
+// the Temporal frontend answers and a worker polls the shared task queue the
+// workers serve (v2workflow.SharedTaskQueue; no production worker sets a
+// suffix) for workflow and activity tasks. No Temporal client answers 503.
+func workflowHealthHandler(t *TemporalClient) http.Handler {
+	var c temporal.QueueHealthChecker
+	if t != nil && t.Client != nil {
+		c = t.Client
+	}
+	return publichealth.New(publichealth.WorkflowsConfig(c, v2workflow.SharedTaskQueue))
 }
 
 // gtmAssetRelayHandler is the API server's half of the worker's GTM asset
@@ -387,9 +473,9 @@ func gtmAssetRelayHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	}
 	return grpcserver.NewGtmAssetRelayHandler(grpcserver.GtmAssetRelayDeps{
 		Assets: objects,
-		Rows:   gtmsvc.NewStore(d.DB.ORM()),
+		Rows:   gtmsvc.NewStore(d.DB),
 		Mutate: func(ctx context.Context, orgID, id string, fn func(context.Context, *store.GtmAsset) error) error {
-			return gtmsvc.WithAssetMutation(ctx, d.DB.ORM(), orgID, id, fn)
+			return gtmsvc.WithAssetMutation(ctx, d.DB, orgID, id, fn)
 		},
 		Gate:   d.Gate,
 		Secret: secret,
@@ -431,6 +517,12 @@ type APIListenerDeps struct {
 	//
 	// forge:optional-dep
 	Accounts *ControlPlaneAccounts
+	// BriefDefaults is told of each /auth/session that read an account, so
+	// a cookie session's person gets the daily brief default too; nil
+	// without a control plane.
+	//
+	// forge:optional-dep
+	BriefDefaults *BriefDefaults
 	// Auth verifies the tokens the session resolver hands out (the managed
 	// identity's validator).
 	Auth *grpcserver.UserAuth
@@ -466,6 +558,9 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				opts := []BrokerOption{WithSessions(d.SignIn.Manager)}
 				if d.Accounts != nil {
 					opts = append(opts, WithAccounts(d.Accounts.GetCurrentAccount))
+				}
+				if d.BriefDefaults != nil {
+					opts = append(opts, WithSessionSeen(d.BriefDefaults.Seen))
 				}
 				RegisterLoginBroker(mux, d.API, d.Logger, opts...)
 				d.Logger.Info("native sign-in enabled", "routes", "/auth/* (internal/app/login_broker.go)")
@@ -537,7 +632,7 @@ type APIDaemonRouter struct{ *toolexec.NATSDaemonRouter }
 // daemon records come from, and the control plane that wakes machines.
 type APIDaemonRouterDeps struct {
 	NATS         *NATSConn
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 }
 
@@ -545,7 +640,7 @@ type APIDaemonRouterDeps struct {
 //
 //forge:root-only api
 func NewAPIDaemonRouter(d APIDaemonRouterDeps) (*APIDaemonRouter, error) {
-	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(d.DB, d.ControlPlane)...)
+	router := toolexec.NewNATSDaemonRouter(d.NATS.Conn, daemonRouterOptions(rowreads.Of(d.DB), d.ControlPlane)...)
 	logging.Info("Using NATS daemon router — daemon services run in separate daemon-gateway process")
 	return &APIDaemonRouter{router}, nil
 }
@@ -567,7 +662,7 @@ func (r *APIDaemonRouter) Close(context.Context) error { return r.NATSDaemonRout
 // authenticated as the signed-in user. cp names no url when no control plane
 // is configured, and then a suspended daemon is reported pending, never woken.
 func daemonRouterOptions(repo toolexec.DaemonRecords, cp *configv1.ControlPlaneConfig) []toolexec.NATSRouterOption {
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo)}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
 	if ControlPlaneEndpoint(cp).Hosted() {
 		opts = append(opts, toolexec.WithDaemonResumer(controlplane.NewInstrumented(controlplane.Deps{ControlPlane: cp})))
 	}
@@ -576,29 +671,33 @@ func daemonRouterOptions(repo toolexec.DaemonRecords, cp *configv1.ControlPlaneC
 
 // APIToolsFactoryDeps is what the catalog's tool metadata reads.
 type APIToolsFactoryDeps struct {
-	DB       *db.Repo
-	Network  *configv1.NetworkConfig
-	Temporal *TemporalClient
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        *orm.Client
+	Network   *configv1.NetworkConfig
+	Temporal  *TemporalClient
 }
 
 // NewAPIToolsFactory is the tools factory CatalogService lists tools from:
-// catalog metadata only — the api-server executes no tools.
+// catalog metadata only. The api-server executes no agent's tools; the few
+// reads LightToolService runs have a factory of their own (NewLightTools).
 //
 //forge:root-only api
 func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 	repo, temporalClient := d.DB, d.Temporal.Client
 	return tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
-		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
-		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
+		Publisher:          d.Publisher,
+		SpawnQuestions:     store.NewQuestionExtStore(repo),
+		SpawnTree:          store.NewToolCallExtStore(repo),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo), Announcer: updatesOver(repo, d.Publisher)}),
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// Lets spawn_send wake a parent parked on its sub-agents instead of
 		// leaving the message queued until one of them finishes.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher))),
 		// Lets spawn_stop reach the root workflow running a sub-agent. Shares
 		// the one implementation the UI's cancel path uses.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
 		// Binds generate_image to the driver layer's image-model selection.
 		// Injected rather than imported: internal/llm/drivers already imports
 		// internal/llm/tools, so the tool cannot reach drivers directly.
@@ -606,7 +705,7 @@ func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
 		// generate_video executes in the worker; the api-server only reads its
 		// catalog metadata. The job store is what makes a render resumable.
 		VideoGeneratorResolver: resolveVideoGenerator,
-		VideoJobs:              videojobs.NewSQLStore(repo.ORM()),
+		VideoJobs:              videojobs.NewSQLStore(repo),
 		// run_scenario / write_scenario execute on the real runtime via the
 		// scenario runner; injected because the runner imports this package's
 		// dependents.
@@ -632,7 +731,7 @@ type APIConnections struct {
 // relayed back to.
 type APIConnectionsDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	Integrations    *IntegrationSettings
 	AppOrigins      []string
@@ -678,7 +777,7 @@ func buildAPIConnections(d APIConnectionsDeps, ms []*reliantv1.IntegrationManife
 	broker := connections.NewBroker(store, d.Vault, providers, nil, d.Integrations.PublicURL).WithAppOrigins(d.AppOrigins)
 	hosted := ControlPlaneEndpoint(d.ControlPlane).Hosted()
 	svc := connections.NewService(store, d.Vault, providers, tokens, broker, nil).
-		WithDelegated(delegatedAvailable(hosted)).
+		WithDelegated(delegatedAvailable(d.ControlPlane)).
 		WithOrgConnections(d.OrgConnections)
 	if hosted && d.Tokens != nil {
 		// A self-hosted store's tokens are valid only on this deployment,
@@ -706,7 +805,7 @@ type APICatalogSearch struct{ *catalogindex.Service }
 // control plane hosts this deployment.
 type APICatalogSearchDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	ControlPlane    *configv1.ControlPlaneConfig
 }
 
@@ -720,21 +819,31 @@ func NewAPICatalogSearch(d APICatalogSearchDeps) (*APICatalogSearch, error) {
 	if err != nil {
 		return nil, fmt.Errorf("integration catalog index: %w", err)
 	}
-	delegated := delegatedAvailable(ControlPlaneEndpoint(d.ControlPlane).Hosted())
+	delegated := delegatedAvailable(d.ControlPlane)
 	return &APICatalogSearch{catalogindex.NewService(idx, d.ConnectionVault, catalogindex.DelegatedAvailable(delegated))}, nil
 }
 
 // delegatedAvailable reports which delegated brokers the worker registers.
 // The api-server holds no brokers (credentials resolve on the worker), so it
-// mirrors the worker's rule: the control-plane GitHub broker exists exactly
-// when a control plane is configured (NewWorkerIntegrationCredentials).
-func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
+// mirrors the worker's rules (credwire): the control-plane GitHub broker
+// exists exactly when a control plane is configured, and the Reliant Cloud
+// broker when, besides, its URL and secret let it mint and send tokens
+// (reliantcloud.BrokerAvailable).
+func delegatedAvailable(cp *configv1.ControlPlaneConfig) connections.DelegatedAvailable {
+	hosted := ControlPlaneEndpoint(cp).Hosted()
 	return func(brokerID string) (bool, string) {
-		if brokerID == ghdelegated.BrokerID {
+		switch brokerID {
+		case ghdelegated.BrokerID:
 			if hosted {
 				return true, ""
 			}
 			return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so GitHub cannot be delegated to it"
+		case reliantcloud.BrokerID:
+			if !hosted {
+				return false, "no control plane is configured (RELIANT_CONTROL_PLANE_URL), so Reliant Cloud reads cannot be delegated to it"
+			}
+			e := ControlPlaneEndpoint(cp)
+			return reliantcloud.BrokerAvailable(e.URL, e.InternalServiceSecret)
 		}
 		return false, "delegated broker " + brokerID + " is not registered on this deployment"
 	}
@@ -745,7 +854,7 @@ func delegatedAvailable(hosted bool) connections.DelegatedAvailable {
 // to.
 type InputOptionsDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Connections     *APIConnections
 	ControlPlane    *configv1.ControlPlaneConfig
 }
@@ -766,7 +875,7 @@ func NewInputOptions(d InputOptionsDeps) (inputoptions.Service, error) {
 		return nil, fmt.Errorf("input options: %w", err)
 	}
 	repo := d.DB
-	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
 	if err != nil {
 		return nil, err
 	}
@@ -787,6 +896,66 @@ func NewInputOptions(d InputOptionsDeps) (inputoptions.Service, error) {
 // service turns into a warning: a check that cannot be made is not evidence
 // about the value.
 type optionsChecker struct{ svc inputoptions.Service }
+
+// triggerMatches is the inbound receivers' intake as the trigger service's
+// match preview: the same *triggers.Intake (its enrichers, workflow and pool
+// catalogs) that records every delivered event judges the previewed ones.
+// nil when the intake is some other kind, which leaves the preview without
+// events rather than judged by a different code path.
+func triggerMatches(in *webhook.Inbound) trigger.MatchPreviews {
+	if m, ok := in.Intake.(trigger.MatchPreviews); ok {
+		return m
+	}
+	return nil
+}
+
+// triggerRecentEvents reads an integration's newest events as a person, for
+// the trigger service's match preview: the integration's poller, when it can
+// read its source's history (triggers.RecentEventsReader), authenticated by
+// the person's own connection through connauth's ForUser (their own
+// connection only, reads only, server-placed).
+type triggerRecentEvents struct {
+	pollers triggers.Pollers
+	creds   connauth.Service
+}
+
+// newTriggerRecentEvents builds it over the saved connections' resolver, as
+// the input-option service authenticates a person's picker reads.
+func newTriggerRecentEvents(pollers triggers.Pollers, repo orm.Context, vaultStore connectionvault.Service, tokens *connections.TokenSource, cp *configv1.ControlPlaneConfig) (trigger.RecentEventsSource, error) {
+	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: vaultStore, Tokens: tokens}), cp)
+	if err != nil {
+		return nil, fmt.Errorf("trigger recent events: %w", err)
+	}
+	return triggerRecentEvents{pollers: pollers, creds: creds}, nil
+}
+
+func (r triggerRecentEvents) RecentEvents(ctx context.Context, userID, connectionID string, cfg core.IntegrationConfig, limit int) (*triggers.RecentEventsResult, error) {
+	poller, ok := r.pollers.Poller(cfg.Integration)
+	if !ok {
+		return nil, fmt.Errorf("%w (%s is not polled on this server)", triggers.ErrRecentEventsUnsupported, cfg.Integration)
+	}
+	reader, ok := poller.(triggers.RecentEventsReader)
+	if !ok {
+		return nil, fmt.Errorf("%w (%s keeps none)", triggers.ErrRecentEventsUnsupported, cfg.Integration)
+	}
+	cred, err := r.creds.ForUser(userID).Credential(ctx, httpaction.CredentialRequest{
+		IntegrationID: cfg.Integration, ConnectionID: connectionID, ServerPlaced: true,
+	})
+	if err != nil {
+		return nil, err
+	}
+	res, err := reader.RecentEvents(ctx, triggers.RecentEventsRequest{Credential: cred, Config: cfg, Limit: limit})
+	var ce *httpaction.CredentialError
+	switch {
+	case err == nil:
+		return res, nil
+	case errors.As(err, &ce), errors.Is(err, triggers.ErrRecentEventsUnsupported):
+		return nil, err
+	default:
+		// A provider error body can echo the request, credential included.
+		return nil, errors.New(cred.Scrub(err.Error()))
+	}
+}
 
 func (c optionsChecker) CheckValues(ctx context.Context, check trigger.ValueCheck) (trigger.ValueCheckResult, error) {
 	res, err := c.svc.Resolve(ctx, inputoptions.ResolveRequest{
@@ -818,7 +987,7 @@ func (c optionsChecker) CheckValues(ctx context.Context, check trigger.ValueChec
 
 // ConnectorGrantsDeps is the database connector grants live in.
 type ConnectorGrantsDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewConnectorGrants stores connector grants, their audit log and the OAuth
@@ -827,14 +996,14 @@ type ConnectorGrantsDeps struct {
 //
 //forge:root-only api
 func NewConnectorGrants(d ConnectorGrantsDeps) (connectorgrant.Store, error) {
-	return connectorgrant.NewSQLStore(connectorgrant.Deps{DB: d.DB.ORM()}), nil
+	return connectorgrant.NewSQLStore(connectorgrant.Deps{DB: d.DB}), nil
 }
 
 // GitHubAccessDeps is where an owner's GitHub token comes from: the control
 // plane when hosted, the owner's saved connection otherwise.
 type GitHubAccessDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	ControlPlane    *configv1.ControlPlaneConfig
 	Integrations    *IntegrationSettings
@@ -862,6 +1031,9 @@ type gitHubAccess struct{ *ghaccess.Refresher }
 
 func (gitHubAccess) IsPermanent(err error) bool { return ghaccess.IsPermanent(err) }
 
+// AccessNoun implements trigger.AccessNoun: GitHub access is per repository.
+func (gitHubAccess) AccessNoun() string { return "repositories" }
+
 // TriggerSenders is the people lookup behind a trigger's "Only from", keyed by
 // integration id ("github"): who a user id or a login is, as the caller.
 type TriggerSenders map[string]trigger.SenderDirectory
@@ -870,7 +1042,7 @@ type TriggerSenders map[string]trigger.SenderDirectory
 // GitHubAccessDeps.
 type TriggerSendersDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	ControlPlane    *configv1.ControlPlaneConfig
 	Integrations    *IntegrationSettings
@@ -909,7 +1081,7 @@ func (gitHubSenders) IsPermanent(err error) bool {
 func (gitHubSenders) IsInvalid(err error) bool { return errors.Is(err, ghusers.ErrTooManyQueries) }
 
 // wireGitHubSenders is NewTriggerSenders over its parts.
-func wireGitHubSenders(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (TriggerSenders, error) {
+func wireGitHubSenders(repo orm.Context, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (TriggerSenders, error) {
 	if strings.TrimSpace(hooks.GitHubWebhookSecret) == "" {
 		return nil, nil
 	}
@@ -923,7 +1095,7 @@ func wireGitHubSenders(repo *db.Repo, conns connectionvault.Service, keys vault.
 }
 
 // wireGitHubAccess is NewGitHubAccess over its parts.
-func wireGitHubAccess(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (*ghaccess.Refresher, error) {
+func wireGitHubAccess(repo orm.Context, conns connectionvault.Service, keys vault.Service, cp *configv1.ControlPlaneConfig, hooks webhook.RegistryConfig) (*ghaccess.Refresher, error) {
 	if strings.TrimSpace(hooks.GitHubWebhookSecret) == "" {
 		return nil, nil
 	}
@@ -931,18 +1103,18 @@ func wireGitHubAccess(repo *db.Repo, conns connectionvault.Service, keys vault.S
 	if err != nil {
 		return nil, err
 	}
-	var grants ghaccess.Grants
-	var refreshes ghaccess.Refreshes
+	var grants accessrefresh.Grants
+	var refreshes accessrefresh.Refreshes
 	if repo != nil {
-		grants = store.NewIntegrationEventAccessExtStore(repo.ORM())
-		refreshes = store.NewIntegrationAccessRefreshExtStore(repo.ORM())
+		grants = store.NewIntegrationEventAccessExtStore(repo)
+		refreshes = store.NewIntegrationAccessRefreshExtStore(repo)
 	}
 	return ghaccess.New(grants, refreshes, tokens, ghaccess.Options{
 		Logger: slog.Default().With("component", "ghaccess"),
 	}), nil
 }
 
-func gitHubTokenSource(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, clients connections.OAuthClients) (ghaccess.TokenSource, error) {
+func gitHubTokenSource(repo orm.Context, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, clients connections.OAuthClients) (ghaccess.TokenSource, error) {
 	if cp := ControlPlaneEndpoint(cfg); cp.Hosted() {
 		secret := cp.InternalServiceSecret
 		if secret == "" {
@@ -993,12 +1165,97 @@ func (l *GitHubAccessLoop) Run(ctx context.Context) error {
 	return nil
 }
 
+// LinearAccessDeps is where an owner's Linear connections and their tokens
+// live.
+type LinearAccessDeps struct {
+	ConnectionVault connectionvault.Service
+	DB              orm.Context
+	Vault           vault.Service
+	Integrations    *IntegrationSettings
+}
+
+// NewLinearAccess builds the refresher that keeps Linear trigger owners' team
+// access fresh — Linear events are access-gated by team, and also need the
+// trigger's own connection to the event's workspace — or nothing (nil) when
+// this deployment receives no Linear events (RELIANT_LINEAR_WEBHOOK_SECRET
+// unset) or has no Linear OAuth client (RELIANT_OAUTH_LINEAR_CLIENT_ID and
+// _CLIENT_SECRET), since nobody can hold a Linear connection then.
+//
+//forge:root-only api
+func NewLinearAccess(d LinearAccessDeps) (*linearaccess.Refresher, error) {
+	return wireLinearAccess(d.DB, d.ConnectionVault, d.Vault, d.Integrations.Webhooks)
+}
+
+// linearAccess adapts *linearaccess.Refresher to trigger.IntegrationAccess.
+type linearAccess struct{ *linearaccess.Refresher }
+
+func (linearAccess) IsPermanent(err error) bool { return linearaccess.IsPermanent(err) }
+
+// AccessNoun implements trigger.AccessNoun: Linear access is per team.
+func (linearAccess) AccessNoun() string { return "teams" }
+
+// wireLinearAccess is NewLinearAccess over its parts.
+func wireLinearAccess(repo orm.Context, conns connectionvault.Service, keys vault.Service, hooks webhook.RegistryConfig) (*linearaccess.Refresher, error) {
+	// No webhook secret, no Linear events: nothing routes by this access.
+	if hooks.OAuthClients == nil || strings.TrimSpace(hooks.LinearWebhookSecret) == "" {
+		return nil, nil
+	}
+	if id, secret := hooks.OAuthClients(linearaccess.IntegrationID); strings.TrimSpace(id) == "" || strings.TrimSpace(secret) == "" {
+		return nil, nil
+	}
+	if repo == nil || conns == nil {
+		return nil, errors.New("linear triggers: no database for saved Linear connections")
+	}
+	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), hooks.OAuthClients)
+	if err != nil {
+		return nil, fmt.Errorf("linear triggers: %w", err)
+	}
+	return linearaccess.New(store.NewIntegrationEventAccessExtStore(repo), store.NewIntegrationAccessRefreshExtStore(repo),
+		conns, connections.NewTokenSource(conns, keys, providers, nil), linearaccess.Options{
+			Logger: slog.Default().With("component", "linearaccess"),
+		}), nil
+}
+
+// LinearAccessLoop refreshes each Linear trigger owner's team access while a
+// trigger exists. Every replica runs it; leases share the work.
+type LinearAccessLoop struct{ refresher *linearaccess.Refresher }
+
+// LinearAccessLoopDeps is the refresher the loop runs.
+type LinearAccessLoopDeps struct {
+	// nil without a Linear OAuth client and webhook secret.
+	// forge:optional-dep
+	Access *linearaccess.Refresher
+}
+
+// NewLinearAccessLoop is the refresh loop, or nothing (nil) when this
+// deployment has no Linear OAuth client or webhook secret.
+//
+//forge:root-only api
+func NewLinearAccessLoop(d LinearAccessLoopDeps) (*LinearAccessLoop, error) {
+	if d.Access == nil {
+		return nil, nil
+	}
+	return &LinearAccessLoop{refresher: d.Access}, nil
+}
+
+// Run refreshes until ctx ends.
+func (l *LinearAccessLoop) Run(ctx context.Context) error {
+	l.refresher.Run(ctx)
+	return nil
+}
+
 // TriggerAlertingDeps is the control plane that provisions alert receivers,
-// and the URL its Alertmanager delivers to.
+// the URL its Alertmanager delivers to, and the vault that seals a token
+// handed to it until it is promoted.
 type TriggerAlertingDeps struct {
-	DB           *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher    core.UpdatePublisher
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 	Integrations *IntegrationSettings
+	Vault        vault.Service
+	// Locks elects the replica that reconciles the receivers.
+	Locks dblock.Service
 }
 
 // NewTriggerAlerting builds the provisioner of `source: alerting` webhook
@@ -1011,11 +1268,11 @@ type TriggerAlertingDeps struct {
 //
 //forge:root-only api
 func NewTriggerAlerting(d TriggerAlertingDeps) (*triggers.Alerting, error) {
-	return wireTriggerAlerting(d.DB, d.ControlPlane, d.Integrations.PublicURL)
+	return wireTriggerAlerting(d.DB, d.Publisher, d.ControlPlane, d.Integrations.PublicURL, d.Vault, d.Locks)
 }
 
 // wireTriggerAlerting is NewTriggerAlerting over its parts.
-func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, publicURL string) (*triggers.Alerting, error) {
+func wireTriggerAlerting(repo orm.Context, pub core.UpdatePublisher, cfg *configv1.ControlPlaneConfig, publicURL string, sealer vault.Service, locker dblock.Service) (*triggers.Alerting, error) {
 	cp := ControlPlaneEndpoint(cfg)
 	if !cp.Hosted() {
 		return nil, nil
@@ -1031,21 +1288,26 @@ func wireTriggerAlerting(repo *db.Repo, cfg *configv1.ControlPlaneConfig, public
 		logging.Warn("on-call automations are plain webhooks here: PUBLIC_URL is not set, so Alertmanager has no URL to deliver to")
 		return nil, nil
 	}
+	if sealer == nil {
+		logging.Warn("on-call automations are plain webhooks here: there is no vault to seal their tokens with")
+		return nil, nil
+	}
 	receivers := controlplane.NewInstrumented(controlplane.Deps{
 		ControlPlane: cfg,
 		Sign:         func() (string, error) { return auth.SignInternalServiceToken(secret) },
 	})
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: repo.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
-	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStores(repo), Locker: locker, PublicURL: publicURL}), nil
+	return triggers.NewAlerting(triggers.AlertingDeps{Receivers: receivers, Store: triggers.NewStoresPublishing(repo, pub), Sealer: sealer,
+		Locker: locker, PublicURL: publicURL}), nil
 }
 
 // TriggerInboundDeps is what the inbound receivers record events in, start
 // fires through, and verify deliveries with.
 type TriggerInboundDeps struct {
-	DB           *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        catalogreads.DB
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins  catalogpin.Service
 	Temporal     *TemporalClient
 	Pollers      *webhook.Registry
 	Vault        vault.Service
@@ -1054,6 +1316,9 @@ type TriggerInboundDeps struct {
 	// nil without RELIANT_GITHUB_WEBHOOK_SECRET.
 	// forge:optional-dep
 	GitHubAccess *ghaccess.Refresher
+	// nil without a Linear OAuth client and webhook secret.
+	// forge:optional-dep
+	LinearAccess *linearaccess.Refresher
 }
 
 // NewTriggerInbound builds the inbound-trigger receivers: they record an
@@ -1068,20 +1333,18 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 	repo := d.DB
 	ws := webhook.NewStores(repo)
 	in := webhook.NewInbound(ws,
-		triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
-			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
+		triggers.NewIntake(triggers.NewStoresPublishing(repo, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).
+			WithWorkflows(launchWorkflows(repo, d.Publisher, d.CatalogPins)).
+			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo)}).
+			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo), d.Integrations.GitHubAppSlug)),
 		d.Pollers, d.Vault, d.Integrations.PublicURL).
 		WithDeliveryInbox(ws).
 		WithConnectionSecrets(d.Connections.Tokens).
 		// A trigger whose org's policy does not allow its integration is
 		// paused (org-policies §4.3). The API holds no schedule client, and an
 		// integration trigger's events have no schedule to pause.
-		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo.ORM()), nil))
-	if d.GitHubAccess != nil {
-		in.Access = map[string]webhook.AccessRefresher{ghaccess.IntegrationID: gitHubAccess{d.GitHubAccess}}
-	}
+		WithAutoPause(triggers.NewAutoPause(triggers.NewPauser(repo, d.Publisher), nil))
+	in.Access = integrationAccess(d.GitHubAccess, d.LinearAccess)
 	return in, nil
 }
 
@@ -1107,7 +1370,7 @@ func NewResetGuard(d ResetGuardDeps) (*v2workflow.ResetAttemptGuard, error) {
 // QueuedDelivererDeps is where queued messages are kept, the machines they
 // wait for, and what delivers and wakes them.
 type QueuedDelivererDeps struct {
-	DB       *db.Repo
+	DB       orm.Context
 	Router   *APIDaemonRouter
 	Chat     *chat.Service
 	Temporal *TemporalClient
@@ -1121,7 +1384,7 @@ type QueuedDelivererDeps struct {
 //forge:root-only api
 func NewQueuedDeliverer(d QueuedDelivererDeps) (queueddelivery.Service, error) {
 	return queueddelivery.NewInstrumented(queueddelivery.Deps{
-		Store:     store.NewChatExtStore(d.DB.ORM()),
+		Store:     store.NewChatExtStore(d.DB),
 		Machines:  d.Router.NATSDaemonRouter,
 		Deliverer: d.Chat,
 		Signaler:  d.Temporal.Client,
@@ -1190,12 +1453,16 @@ func (c *DaemonEventsConsumer) Run(ctx context.Context) error {
 // WorktreeSweepDeps is the database, the router the daemons are asked
 // through, and what the sweep does with finished worktrees.
 type WorktreeSweepDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher    core.UpdatePublisher
 	ControlPlane *configv1.ControlPlaneConfig
-	DB           *db.Repo
+	DB           catalogreads.DB
 	Router       *APIDaemonRouter
 	Settings     *APISettings
 	// Updates tells the user's clients a worktree changed.
 	Updates chatupdates.Service
+	// Locks elects the replica that sweeps.
+	Locks dblock.Service
 }
 
 // The sweep records the use a daemon reports through the optional UseStore;
@@ -1262,15 +1529,18 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 	if err != nil {
 		return nil, err
 	}
-	o := database.ORM()
-	worktrees := store.NewWorktreeExtStore(o)
+	o := database
+	// Every write that marks a worktree, or archives a marked one, tells its
+	// owner's Inbox.
+	worktrees := worktreesweep.NewInboxMarks(o, d.Publisher)
 	chats := store.NewChatExtStore(o)
-	return worktreesweep.New(worktreesweep.NewStores(database, worktrees), d.Router.NATSDaemonRouter).
+	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
-		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
-		WithKeepFiles(worktreesweep.KeepSetting{R: database}).
+		WithGitRecovery(worktreesweep.NewInboxRecoveries(o, d.Publisher), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
+		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.Publishing(database, d.Publisher)}).
 		WithUseStore(worktrees).
+		WithMachineSessions(rowreads.Publishing(database, d.Publisher)).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
 			func(ctx context.Context, userID, projectID, worktreeID string) {
@@ -1279,7 +1549,8 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 				}
 			}).
 		WithLandedIdle(d.Settings.WorktreeLandedIdle).
-		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace), nil
+		WithReclaimMarks(worktrees, d.Settings.WorktreeReclaimQuiet, d.Settings.WorktreeReclaimGrace).
+		WithLeaderLock(d.Locks), nil
 }
 
 // worktreeSweepInterval is how often the server asks each daemon to settle its
@@ -1314,17 +1585,20 @@ func (w *WorktreeSweeper) Run(ctx context.Context) error {
 // ScheduleSyncerDeps is the Temporal schedules, the triggers table, and the
 // integrations polled on a schedule.
 type ScheduleSyncerDeps struct {
-	Temporal *TemporalClient
-	DB       *db.Repo
-	Pollers  *webhook.Registry
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Temporal  *TemporalClient
+	DB        orm.Context
+	Pollers   *webhook.Registry
 }
 
 // NewScheduleSyncer converges a trigger's Temporal Schedule onto its row.
 //
 //forge:root-only api
 func NewScheduleSyncer(d ScheduleSyncerDeps) (*triggers.Syncer, error) {
-	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), triggers.NewStores(d.DB), v2workflow.SharedTaskQueue).
-		WithPolledIntegrations(d.Pollers.IsPolled), nil
+	stores := triggers.NewStoresPublishing(d.DB, d.Publisher)
+	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), stores, v2workflow.SharedTaskQueue).
+		WithPollers(d.Pollers, stores), nil
 }
 
 // TriggerScheduleSync converges every trigger's Temporal Schedule onto its
@@ -1363,11 +1637,21 @@ type TriggerReconciler struct{ reconciler *triggers.Reconciler }
 // TriggerReconcilerDeps is the triggers table, the syncer, and the alert
 // receivers it sweeps.
 type TriggerReconcilerDeps struct {
-	DB     *db.Repo
-	Syncer *triggers.Syncer
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        catalogreads.DB
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Syncer      *triggers.Syncer
 	// nil without a control plane.
 	// forge:optional-dep
 	Alerting *triggers.Alerting
+	// Tokens lists a person's access tokens, which is how a reliant_cloud
+	// connection is verified to read the events an activation of a
+	// deprecated trigger would move onto (triggers.Upgrader). Nil moves
+	// none onto reliant_cloud.
+	// forge:optional-dep
+	Tokens tokenauthority.Authority
 }
 
 // NewTriggerReconciler is the reconciler loop.
@@ -1375,7 +1659,39 @@ type TriggerReconcilerDeps struct {
 //forge:root-only api
 func NewTriggerReconciler(d TriggerReconcilerDeps) (*TriggerReconciler, error) {
 	repo := d.DB
-	return &TriggerReconciler{triggers.NewReconciler(triggers.NewStores(repo), triggers.LaunchWorkflows{Repo: repo}, d.Syncer).WithAlerting(d.Alerting)}, nil
+	stores := triggers.NewStoresPublishing(repo, d.Publisher)
+	workflows := launchWorkflows(repo, d.Publisher, d.CatalogPins)
+	reach := map[string]triggers.IntegrationReach{}
+	if d.Tokens != nil {
+		reach[reliantcloud.ID] = reliantCloudReach{tokens: d.Tokens}
+	}
+	return &TriggerReconciler{triggers.NewReconciler(stores, workflows, d.Syncer).
+		WithAlerting(d.Alerting).
+		WithUpgrader(triggers.NewUpgrader(stores, workflows, d.Syncer, reach))}, nil
+}
+
+// reliantCloudReach verifies a reliant_cloud connection for the Upgrader: a
+// connection whose token Reliant minted (Connection.MintedTokenID), still
+// live, bound to no single environment, and carrying a read scope of every
+// event family the trigger follows. The control plane leaves out, without an
+// error, a family the token cannot read, so a pasted token (whose scopes
+// Reliant never learns) is never moved onto.
+type reliantCloudReach struct{ tokens tokenauthority.Authority }
+
+func (r reliantCloudReach) Reaches(ctx context.Context, userID string, conn *core.Connection, cfg core.IntegrationConfig) (bool, error) {
+	if conn == nil || conn.MintedTokenID == nil || *conn.MintedTokenID == "" {
+		return false, nil
+	}
+	infos, err := r.tokens.ListForUser(ctx, userID, "")
+	if err != nil {
+		return false, err
+	}
+	for _, info := range infos {
+		if info.ID == *conn.MintedTokenID {
+			return info.Resource == nil && reliantcloud.ScopesReadEvents(info.Scopes, cfg.Events), nil
+		}
+	}
+	return false, nil // revoked or expired: the connection reads nothing
 }
 
 // Run reconciles until ctx ends.
@@ -1392,8 +1708,10 @@ type TriggerRedriver struct{ redriver *triggers.Redriver }
 // TriggerRedriverDeps is the events table and the Temporal client fires
 // start on.
 type TriggerRedriverDeps struct {
-	DB       *db.Repo
-	Temporal *TemporalClient
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        orm.Context
+	Temporal  *TemporalClient
 }
 
 // NewTriggerRedriver is the redrive loop.
@@ -1402,8 +1720,8 @@ type TriggerRedriverDeps struct {
 func NewTriggerRedriver(d TriggerRedriverDeps) (*TriggerRedriver, error) {
 	// The pool wake fires the firings a freed machine-pool slot is owed to,
 	// in the pool's queue order (internal/machinepool queue.go).
-	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB.ORM())).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB.ORM()))
-	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStores(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
+	pools := machinepool.NewPlacer(store.NewMachinePoolExtStore(d.DB)).WithQueue(store.NewMachinePoolWaiterExtStore(d.DB))
+	return &TriggerRedriver{triggers.NewRedriver(triggers.NewStoresPublishing(d.DB, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).WithPoolWake(pools)}, nil
 }
 
 // Run redrives until ctx ends.
@@ -1448,7 +1766,11 @@ type WorkflowReconciler struct{ reconciler *reconciliation.Reconciler }
 
 // WorkflowReconcilerDeps is everything a pass reads and repairs through.
 type WorkflowReconcilerDeps struct {
-	DB *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        catalogreads.DB
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
 	// Messages is the transactional writer for reconciler recovery notes.
 	Messages   messagewrite.Service
 	Temporal   *TemporalClient
@@ -1519,30 +1841,31 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		terminator = d.Runs
 	}
 	r := reconciliation.New(reconciliation.Deps{
-		Store:            rowreads.WithRepo(d.DB),
+		Store:            catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
 		Messages:         d.Messages,
-		Chats:            store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		PendingApprovals: store.NewApprovalExtStore(d.DB.ORM()),
-		ToolCalls:        store.NewToolCallExtStore(d.DB.ORM()),
-		RunEvents:        runevents.NewStore(d.DB.ORM()),
-		Questions:        store.NewQuestionExtStore(d.DB.ORM()),
-		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.DB.UpdateWriter()}),
-		Orphans:          store.NewAgentMessageExtStore(d.DB.ORM()),
+		Chats:            store.NewChatsWithActivityExtStore(d.DB),
+		PendingApprovals: store.NewApprovalExtStore(d.DB),
+		ToolCalls:        store.NewToolCallExtStore(d.DB),
+		RunEvents:        runevents.NewStore(d.DB),
+		Questions:        store.NewQuestionExtStore(d.DB),
+		Mailbox:          agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB), Announcer: updatesOver(d.DB, d.Publisher)}),
+		Orphans:          store.NewAgentMessageExtStore(d.DB),
 		Temporal:         d.Temporal.Client,
 		Config:           cfg,
-		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
-		Daemons:          store.NewDaemonExtStore(d.DB.ORM()),
+		Workflows:        store.NewWorkflowExtStore(d.DB),
+		Daemons:          store.NewDaemonExtStore(d.DB),
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
-		Observations:  d.DB,
+		Observations:  store.NewNodeObservationExtStore(d.DB),
+		UsageLimits:   store.NewProviderBackoffExtStore(d.DB),
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)
-	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB.ORM()), closer: approvalclose.NewFromRepo(d.DB)})
+	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
 	r.SetQueuedDelivery(d.Queued)
-	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB.ORM())})
+	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {
-		r.SetHeldRunActivity(d.Activity, store.NewProviderBackoffExtStore(d.DB.ORM()))
+		r.SetHeldRunActivity(d.Activity, store.NewProviderBackoffExtStore(d.DB))
 	}
 	return &WorkflowReconciler{r}, nil
 }
@@ -1625,29 +1948,28 @@ const (
 // ChatUpdateHeadsBackfill brings every chat's materialized snapshot heads up
 // to its log: the chats that predate chat_update_heads, and any the previous
 // release writes to during a rollout or after a rollback
-// (db.Repo.BackfillIncompleteChatUpdateHeads, dev-docs/design/
+// (chatupdates.Service.BackfillIncompleteChatUpdateHeads, dev-docs/design/
 // chat-update-heads.md). Until a chat is backfilled its snapshot reads the
 // log, as before, so this only makes opens faster; nothing waits on it. One
 // replica runs a pass at a time; the others skip theirs.
 type ChatUpdateHeadsBackfill struct {
-	repo   *db.Repo
-	locker dblock.Service
+	updates chatupdates.Service
+	locker  dblock.Service
 }
 
-// ChatUpdateHeadsBackfillDeps is the repository whose heads are backfilled.
+// ChatUpdateHeadsBackfillDeps is the update streams that backfill the heads,
+// and the lock a pass runs under.
 type ChatUpdateHeadsBackfillDeps struct {
-	DB *db.Repo
+	Updates chatupdates.Service
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
 }
 
 // NewChatUpdateHeadsBackfill is the backfill loop.
 //
 //forge:root-only api
 func NewChatUpdateHeadsBackfill(d ChatUpdateHeadsBackfillDeps) (*ChatUpdateHeadsBackfill, error) {
-	locker, err := dblock.NewInstrumented(dblock.Deps{Sessions: d.DB.SessionPool()})
-	if err != nil {
-		return nil, err
-	}
-	return &ChatUpdateHeadsBackfill{repo: d.DB, locker: locker}, nil
+	return &ChatUpdateHeadsBackfill{updates: d.Updates, locker: d.Locks}, nil
 }
 
 // Run backfills until ctx ends.
@@ -1674,7 +1996,7 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 		return
 	}
 	defer release()
-	report, err := b.repo.BackfillIncompleteChatUpdateHeads(ctx, chatUpdateHeadsBackfillBatch, chatUpdateHeadsBackfillPause)
+	report, err := b.updates.BackfillIncompleteChatUpdateHeads(ctx, chatUpdateHeadsBackfillBatch, chatUpdateHeadsBackfillPause)
 	if err != nil && ctx.Err() == nil {
 		logging.WarnContext(ctx, "chat snapshot heads backfill pass failed",
 			"backfilled", report.Backfilled, "failed", report.Failed, "error", err)
@@ -1683,6 +2005,87 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 	if report.Backfilled > 0 || report.Failed > 0 {
 		logging.InfoContext(ctx, "chat snapshot heads backfill pass",
 			"backfilled", report.Backfilled, "failed", report.Failed)
+	}
+}
+
+// Marking the phone chats that lack chats.phone_chat: how many chats one
+// statement looks at, how long it waits between them, and how long after the
+// first pass the second runs. By then a rolling deploy's last server of the
+// previous release, which creates phone chats without the mark, is gone.
+const (
+	phoneChatMarkingBatch = 500
+	phoneChatMarkingPause = 25 * time.Millisecond
+	phoneChatMarkingAgain = time.Hour
+)
+
+// PhoneChatMarking sets chats.phone_chat on the chats a voice call started
+// before the column existed, and on those the previous release creates during a
+// rollout or after a rollback (store.MarkPhoneChats). It goes through the chats
+// once when the server starts and once more an hour later, so every deploy
+// repeats it; with nothing to mark it only reads. One replica runs a pass at a
+// time; the others skip theirs. Until a chat is marked it lists as a text chat.
+type PhoneChatMarking struct {
+	db     orm.Context
+	locker dblock.Service
+}
+
+// PhoneChatMarkingDeps is the database the chats are in and the lock a pass
+// runs under.
+type PhoneChatMarkingDeps struct {
+	DB orm.Context
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
+}
+
+// NewPhoneChatMarking is the marking of older phone chats.
+//
+//forge:root-only api
+func NewPhoneChatMarking(d PhoneChatMarkingDeps) (*PhoneChatMarking, error) {
+	return &PhoneChatMarking{db: d.DB, locker: d.Locks}, nil
+}
+
+// Run makes the two passes, then waits for ctx to end.
+func (p *PhoneChatMarking) Run(ctx context.Context) error {
+	p.pass(ctx)
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-time.After(phoneChatMarkingAgain):
+	}
+	p.pass(ctx)
+	<-ctx.Done()
+	return nil
+}
+
+func (p *PhoneChatMarking) pass(ctx context.Context) {
+	release, ok, err := p.locker.TryLock(ctx, dblock.PhoneChatMarking)
+	if err != nil {
+		logging.WarnContext(ctx, "phone chat marking: taking the lock failed", "error", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	defer release()
+	after, marked := "", 0
+	for ctx.Err() == nil {
+		last, n, err := store.MarkPhoneChats(ctx, p.db, after, phoneChatMarkingBatch)
+		if err != nil {
+			if ctx.Err() == nil {
+				logging.WarnContext(ctx, "phone chat marking pass failed", "marked", marked, "after", after, "error", err)
+			}
+			return
+		}
+		marked += n
+		if last == "" {
+			logging.InfoContext(ctx, "phone chat marking pass", "marked", marked)
+			return
+		}
+		after = last
+		select {
+		case <-ctx.Done():
+		case <-time.After(phoneChatMarkingPause):
+		}
 	}
 }
 
@@ -1776,6 +2179,26 @@ func apiMountOptions(disableForgeAPI bool) MountOptions {
 		opts.Forge = []mountkit.Option{grpcserver.ForgeAPIDisabled()}
 	}
 	return opts
+}
+
+// integrationAccess is the access refreshers of the access-gated
+// integrations this deployment receives, keyed by integration id; nil when
+// there are none.
+func integrationAccess(gh *ghaccess.Refresher, lin *linearaccess.Refresher) map[string]webhook.AccessRefresher {
+	var access map[string]webhook.AccessRefresher
+	add := func(id string, a webhook.AccessRefresher) {
+		if access == nil {
+			access = map[string]webhook.AccessRefresher{}
+		}
+		access[id] = a
+	}
+	if gh != nil {
+		add(ghaccess.IntegrationID, gitHubAccess{gh})
+	}
+	if lin != nil {
+		add(linearaccess.IntegrationID, linearAccess{lin})
+	}
+	return access
 }
 
 // triggerAccess is the integration access TriggerService checks a trigger
@@ -1890,7 +2313,7 @@ func ChatTraceSpans(cfg *configv1.ControlPlaneConfig) chat_trace.Spans {
 // nil (and no error) on a hosted deployment without INTERNAL_SERVICE_SECRET,
 // which cannot fetch delegated tokens: every read is then NOT_YET_AVAILABLE,
 // as the org usage view shows no estimates (OrgUsageListPrices).
-func CoverageSourceBlobs(repo *db.Repo, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, integrations *IntegrationSettings) (coverage_source.Blobs, error) {
+func CoverageSourceBlobs(repo orm.Context, conns connectionvault.Service, keys vault.Service, cfg *configv1.ControlPlaneConfig, integrations *IntegrationSettings) (coverage_source.Blobs, error) {
 	if cp := ControlPlaneEndpoint(cfg); cp.Hosted() && cp.InternalServiceSecret == "" {
 		return nil, nil
 	}
@@ -1962,7 +2385,9 @@ func inboxMembers(r *orgs.Resolver) inbox.OrgMemberCounter {
 // OrgPolicyAttendanceDeps is the store the attendance rule reads: chats,
 // their launch events and whether a person has taken a turn.
 type OrgPolicyAttendanceDeps struct {
-	Store *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Store     *orm.Client
 }
 
 // NewOrgPolicyAttendance is the attendance rule GetPolicyImpact judges an
@@ -1970,5 +2395,5 @@ type OrgPolicyAttendanceDeps struct {
 // call made for a chat is scoped with, so the preview of the automations
 // policy counts exactly the chats it will govern.
 func NewOrgPolicyAttendance(d OrgPolicyAttendanceDeps) (org_policy_impact.ChatAttendance, error) {
-	return handlers.Attendance{Store: tools.WithChats(d.Store), Triggers: handlers.NewTriggerReads(d.Store.ORM())}, nil
+	return handlers.Attendance{Store: tools.ChatsPublishing(d.Store, d.Publisher), Triggers: handlers.NewTriggerReads(d.Store)}, nil
 }

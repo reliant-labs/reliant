@@ -10,7 +10,7 @@ import (
 // Returns a Repo and a cleanup function.
 //
 // Delegates to the exported SetupTestDB (testutil.go).
-func setupTestDB(t *testing.T) (*Repo, func()) {
+func setupTestDB(t *testing.T) (*TestDB, func()) {
 	t.Helper()
 	return SetupTestDB(t)
 }

@@ -27,17 +27,19 @@ import { useRef, useState } from "react";
 import { AppWindow, ChevronsUpDown } from "lucide-react";
 
 import Popover from "@/components/forge-ui/popover";
+import { useActiveOrg } from "@/hooks/useOrgs";
 import { cn } from "@/lib/utils";
 
 import { useObsReadOnly } from "../../Forge/Observability/obsReadOnly";
-import { ForgeBrand } from "../../ForgeShell/ForgeBrand";
+import { ReliantCloudBrand } from "../../ForgeShell/ReliantCloudBrand";
 import { OrgSwitcher } from "../../Orgs/OrgSwitcher";
 import { isForgeShell } from "../../../lib/shell";
 import { ProjectMark } from "../ProjectMark";
 import { GroupEditor } from "../scope/GroupEditor";
 import { AllMark, GroupMark, TagMark } from "../scope/ScopeMarks";
 import { ScopeSwitcherPanel } from "../scope/ScopeSwitcher";
-import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, ShellBrandMark, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
+import { SIDEBAR_ORG_TRIGGER, SIDEBAR_PROJECT_TRIGGER, SidebarOrgLabel, SidebarOrgRow, SidebarProjectRow } from "./primitives";
+import { ShellBrandLogo, useShellBrandSpot } from "./shellBrand";
 
 /**
  * The org row: the org switcher at full width (avatar, name, plan, ⇕), on the
@@ -52,7 +54,7 @@ export function OrgHeaderRow({ onSwitched }: { onSwitched?: (orgId: string) => v
         onSwitched={onSwitched}
         fallback={
           <div className={cn(SIDEBAR_ORG_TRIGGER, "h-9 px-1.5 hover:bg-transparent")} data-testid="org-header-brand">
-            {isForgeShell() ? <ForgeBrand /> : <SidebarOrgLabel name="Reliant" />}
+            {isForgeShell() ? <ReliantCloudBrand /> : <SidebarOrgLabel name="Reliant" />}
           </div>
         }
       />
@@ -89,7 +91,8 @@ const KIND_WORD: Partial<Record<ReturnType<typeof scopeLabelOf>["kind"], string>
 /**
  * The nav's top bar: the org (its menu) / the scope (the switcher). With no
  * org (no control plane, or a person in none) the brand's mark stands in for
- * the org half.
+ * the org half. With one, the mark stands before it wherever there is no
+ * macOS title strip to carry the brand (shellBrand.tsx).
  */
 export function ShellScopeHeaderRow({
   shell,
@@ -102,17 +105,16 @@ export function ShellScopeHeaderRow({
   onPicked?: () => void;
   onOrgSwitched?: (orgId: string) => void;
 }) {
+  const brandSpot = useShellBrandSpot();
+  const { active } = useActiveOrg();
   return (
     <SidebarOrgRow>
       <div className="flex min-w-0 flex-1 items-center gap-0.5" data-testid="shell-scope-header">
+        {active && brandSpot === "scope-row" && <ShellBrandLogo className="px-1.5" data-testid="shell-scope-brand" />}
         <OrgSwitcher
           variant="sidebar-scope"
           onSwitched={onOrgSwitched}
-          fallback={
-            <span className="flex shrink-0 items-center px-1.5" data-testid="org-header-brand">
-              <ShellBrandMark />
-            </span>
-          }
+          fallback={<ShellBrandLogo className="px-1.5" data-testid="org-header-brand" />}
         />
         <span aria-hidden="true" className="shrink-0 select-none text-muted-foreground/60">
           /
@@ -177,7 +179,7 @@ export function ProjectSwitcherRow({
             ) : kind === "app" ? (
               <AppWindow className="size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
             ) : (
-              <ProjectMark name={shell.name ?? "?"} className="size-5 text-meta" />
+              <ProjectMark name={shell.name ?? "?"} id={shell.key ?? undefined} className="size-5 text-meta" />
             )}
             <span className="min-w-0 truncate font-semibold" data-testid="shell-project-name">
               {label}

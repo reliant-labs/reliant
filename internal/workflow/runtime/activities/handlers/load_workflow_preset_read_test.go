@@ -14,6 +14,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // presetReadFailingStore is the real store, read unpinned (so presets come
@@ -63,8 +66,8 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 	ctx := context.Background()
 	now := time.Now().UTC()
 	userID, projectID, daemonID := "user-"+uuid.NewString(), "project-"+uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	root := func(name, preset string) string {
@@ -81,17 +84,17 @@ func TestLoadWorkflowActivity_PresetReadFailureRetriesInsteadOfNotFound(t *testi
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: now,
 	}, true, nil)
 	require.NoError(t, err)
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run", State: db.ChatStateIdle,
 		ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	load := func(readErr error, workflow string) error {
-		activity := NewLoadWorkflowActivity(presetReadFailingStore{LoadWorkflowStore: repo, chats: chatviews.Of(repo), err: readErr}, workspaceRowsOf(repo))
+		activity := NewLoadWorkflowActivity(presetReadFailingStore{LoadWorkflowStore: catalogpintest.Repo(t, repo), chats: chatviews.Of(repo), err: readErr}, workspaceRowsOf(repo))
 		_, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: workflow})
 		return err
 	}

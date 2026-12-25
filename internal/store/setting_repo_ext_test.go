@@ -11,6 +11,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -32,12 +33,12 @@ func TestSettingQueries(t *testing.T) {
 	if err := store.UpsertSetting(ctx, env.ORM, setting("s-user", "theme", "dark", nil, base)); err != nil {
 		t.Fatalf("UpsertSetting(user): %v", err)
 	}
-	if err := env.Repo.CreateSetting(ctx, setting("s-proj", "theme", "light", project, base)); err != nil {
+	if err := rowreads.Of(env.Repo).CreateSetting(ctx, setting("s-proj", "theme", "light", project, base)); err != nil {
 		t.Fatalf("Repo.CreateSetting(project): %v", err)
 	}
 	// Writing the key again replaces the value in place, in either scope and
 	// through either layer: the row keeps its id and created_at.
-	if err := env.Repo.CreateSetting(ctx, setting("s-user-2", "theme", "solarized", nil, base.Add(time.Minute))); err != nil {
+	if err := rowreads.Of(env.Repo).CreateSetting(ctx, setting("s-user-2", "theme", "solarized", nil, base.Add(time.Minute))); err != nil {
 		t.Fatalf("Repo.CreateSetting(user, again): %v", err)
 	}
 	if err := store.UpsertSetting(ctx, env.ORM, setting("s-proj-2", "theme", "contrast", project, base.Add(time.Minute))); err != nil {
@@ -51,7 +52,7 @@ func TestSettingQueries(t *testing.T) {
 	if userTheme.ID != "s-user" || userTheme.Value != "solarized" || !userTheme.CreatedAt.Equal(base) || !userTheme.UpdatedAt.Equal(base.Add(time.Minute)) || userTheme.ProjectID != nil {
 		t.Fatalf("GetSetting(user) = %+v, want s-user replaced in place by the Repository's write", userTheme)
 	}
-	twin, err := env.Repo.GetSetting(ctx, user, project, "theme")
+	twin, err := rowreads.Of(env.Repo).GetSetting(ctx, user, project, "theme")
 	if err != nil {
 		t.Fatalf("Repo.GetSetting(project): %v", err)
 	}
@@ -61,7 +62,7 @@ func TestSettingQueries(t *testing.T) {
 	if _, err := store.GetSetting(ctx, env.ORM, user, nil, "missing"); err == nil || !strings.Contains(err.Error(), "not found") {
 		t.Fatalf("GetSetting(missing) err = %v, want a \"not found\" error", err)
 	}
-	if _, err := env.Repo.GetSetting(ctx, user, strp("other-project"), "theme"); err == nil {
+	if _, err := rowreads.Of(env.Repo).GetSetting(ctx, user, strp("other-project"), "theme"); err == nil {
 		t.Fatalf("Repo.GetSetting(other project): want not found, the scopes are separate")
 	}
 
@@ -81,7 +82,7 @@ func TestSettingQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListSettings(user): %v", err)
 	}
-	twinList, err := env.Repo.ListSettings(ctx, user, nil)
+	twinList, err := rowreads.Of(env.Repo).ListSettings(ctx, user, nil)
 	if err != nil {
 		t.Fatalf("Repo.ListSettings(user): %v", err)
 	}
@@ -96,7 +97,7 @@ func TestSettingQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListSettingsByKey: %v", err)
 	}
-	twinByKey, err := env.Repo.ListSettingsByKey(ctx, user, "editor.%")
+	twinByKey, err := rowreads.Of(env.Repo).ListSettingsByKey(ctx, user, "editor.%")
 	if err != nil {
 		t.Fatalf("Repo.ListSettingsByKey: %v", err)
 	}
@@ -112,7 +113,7 @@ func TestSettingQueries(t *testing.T) {
 	if err := store.ReplaceSettingValue(ctx, env.ORM, &core.Setting{ID: "s-b", Value: "14", ValueType: "int"}); err != nil {
 		t.Fatalf("ReplaceSettingValue: %v", err)
 	}
-	size, err := env.Repo.GetSetting(ctx, user, nil, "editor.size")
+	size, err := rowreads.Of(env.Repo).GetSetting(ctx, user, nil, "editor.size")
 	if err != nil || size.Value != "14" || size.ValueType != "int" || !size.UpdatedAt.After(base) || size.Key != "editor.size" {
 		t.Fatalf("Repo.GetSetting after ReplaceSettingValue = %+v, %v", size, err)
 	}
@@ -126,7 +127,7 @@ func TestSettingQueries(t *testing.T) {
 	if err := store.RemoveSetting(ctx, env.ORM, "s-a"); err != nil {
 		t.Fatalf("RemoveSetting(again) = %v, want nil", err)
 	}
-	if _, err := env.Repo.GetSetting(ctx, user, nil, "editor.font"); err == nil {
+	if _, err := rowreads.Of(env.Repo).GetSetting(ctx, user, nil, "editor.font"); err == nil {
 		t.Fatalf("Repo.GetSetting after RemoveSetting: want not found")
 	}
 }
@@ -163,7 +164,7 @@ func TestItemDefaultAndPresetAssignmentQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListHiddenItemDefaults: %v", err)
 	}
-	twinHidden, err := env.Repo.ListHiddenItemDefaults(ctx, int32(workflow))
+	twinHidden, err := rowreads.Of(env.Repo).ListHiddenItemDefaults(ctx, int32(workflow))
 	if err != nil {
 		t.Fatalf("Repo.ListHiddenItemDefaults: %v", err)
 	}

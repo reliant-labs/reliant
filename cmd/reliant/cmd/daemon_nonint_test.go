@@ -4,9 +4,10 @@ package cmd
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
-	"path/filepath"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 
@@ -119,49 +120,44 @@ func TestResolveOrAwaitCredentials_IdlesAndPicksUpCredentials(t *testing.T) {
 	}
 }
 
-// TestWaitForCredentialsNonInteractive_RespectsCancellation ensures the idle
-// loop actually returns (rather than blocking forever) when ctx is cancelled
-// — the daemon must stay responsive to SIGINT/SIGTERM while idling.
-func TestWaitForCredentialsNonInteractive_RespectsCancellation(t *testing.T) {
+// A daemon waiting for sign-in says what it is waiting for: no credential,
+// or one too close to expiry to use. Both used to read "waiting for
+// credentials to appear on disk".
+func TestCredentialWaitSaysWhyItIsWaiting(t *testing.T) {
 	withTempReliantHome(t)
+	const server = "https://staging.reliantapi.com"
+	now := time.Now()
 
-	oldInterval := daemonCredentialPollInterval
-	daemonCredentialPollInterval = 20 * time.Millisecond
-	t.Cleanup(func() { daemonCredentialPollInterval = oldInterval })
-
-	dataDir := t.TempDir()
-	cmd := &cobra.Command{}
-	cmd.SetOut(os.Stderr)
-	conn := &connection{ServerURL: "https://staging.reliantapi.com"}
-
-	ctx, cancel := context.WithCancel(context.Background())
-	go func() {
-		time.Sleep(50 * time.Millisecond)
-		cancel()
-	}()
-
-	done := make(chan error, 1)
-	go func() {
-		_, err := waitForCredentialsNonInteractive(ctx, cmd, conn, "", dataDir)
-		done <- err
-	}()
-
-	select {
-	case err := <-done:
-		if !errors.Is(err, context.Canceled) {
-			t.Fatalf("waitForCredentialsNonInteractive returned %v, want context.Canceled", err)
-		}
-	case <-time.After(30 * time.Second):
-		t.Fatal("waitForCredentialsNonInteractive did not return after ctx cancellation")
+	creds, reason, err := checkDaemonCredentials(server, "", now)
+	if creds != nil || err != nil {
+		t.Fatalf("empty store: got creds=%v err=%v", creds, err)
+	}
+	if !strings.Contains(reason, "holds no daemon credential for the default account on "+server) {
+		t.Fatalf("empty store reason = %q", reason)
 	}
 
-	if p := filepath.Join(dataDir, daemonstate.FileName); true {
-		state, err := daemonstate.Read(dataDir)
-		if err != nil {
-			t.Fatalf("reading daemon state at %s: %v", p, err)
-		}
-		if state.Stream != daemonstate.StreamAwaitingCredentials {
-			t.Fatalf("daemon state stream = %q, want %q", state.Stream, daemonstate.StreamAwaitingCredentials)
-		}
+	expired := now.Add(-time.Hour)
+	if err := auth.WriteDaemonCredentials(&auth.DaemonCredentials{PAT: "rlnt_pat_old", ServerURL: server, ExpiresAt: &expired}); err != nil {
+		t.Fatal(err)
+	}
+	creds, reason, _ = checkDaemonCredentials(server, "", now)
+	if creds != nil || !strings.Contains(reason, "expires "+expired.UTC().Format(time.RFC3339)+", too soon to use") {
+		t.Fatalf("expired credential: creds=%v reason=%q", creds, reason)
+	}
+
+	// The record carries the reason, for `daemon status` and Electron.
+	dataDir := t.TempDir()
+	w := credentialWait{dataDir: dataDir, started: now}
+	cmd := &cobra.Command{}
+	cmd.SetOut(io.Discard)
+	if got := w.poll(context.Background(), cmd, &connection{ServerURL: server}, ""); got != nil {
+		t.Fatalf("poll returned %v for an expired credential", got)
+	}
+	state, err := daemonstate.Read(dataDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if state.Stream != daemonstate.StreamAwaitingCredentials || !strings.Contains(state.StreamDetail, "too soon to use") {
+		t.Fatalf("record = %q / %q", state.Stream, state.StreamDetail)
 	}
 }

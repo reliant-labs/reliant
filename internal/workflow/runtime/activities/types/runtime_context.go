@@ -25,6 +25,12 @@ type RuntimeContext struct {
 	SessionID  string `json:"session_id,omitempty"`
 	// Excludes automatic saved memory only; never grants or revokes tools.
 	ExcludeAmbientMemory bool `json:"exclude_ambient_memory,omitempty"`
+	// MemoryPolicy is the run's memory namespaces (runtime.MemoryPolicy), for
+	// the core memory block and the thread's recorded policy, and for a
+	// reliant/memory.* server action's namespaces. Nil (a router
+	// call, an older workflow) records nothing and reads the thread's
+	// recorded policy, else general.
+	MemoryPolicy *RunMemoryPolicy `json:"memory_policy,omitempty"`
 
 	// AssistantMessageID is the pre-allocated id for the assistant message a
 	// call_llm activity will stream (delta identity protocol). Minted by the
@@ -227,7 +233,7 @@ type RuntimeContext struct {
 	InterruptedTurn bool `json:"interrupted_turn,omitempty"`
 
 	// CatalogPin is the workflow catalog the run started with
-	// (db.Repo.PinProjectCatalog). call_llm reads the presets its spawn tool
+	// (catalogpin.Service.PinProjectCatalog). call_llm reads the presets its spawn tool
 	// describes from it, so the model is offered the presets a spawn then
 	// loads. Set on call_llm nodes; empty for a run with no pin.
 	CatalogPin string `json:"catalog_pin,omitempty"`
@@ -264,6 +270,38 @@ type RuntimeContext struct {
 	// tools run in a cgroup at it. Set by the runtime, never authored; 0 for
 	// none (the kernel's 100) and from a workflow that predates it.
 	CPUWeight int `json:"cpu_weight,omitempty"`
+	// CPUTier is the run's CPU tier (internal/cputier): the daemon starts
+	// every command this activity's tools run under the machine's cgroup
+	// for it. Set by the runtime, never authored; "" for none (the
+	// machine's default tier) and from a workflow that predates it.
+	CPUTier string `json:"cpu_tier,omitempty"`
+	// Attribution names who the run's charges belong to, for metering: the
+	// LLM gateway stamps it on every call's charge, and an Engine run reports
+	// its node executions under it. Set by the runtime, never authored; nil
+	// from a workflow that predates it (its calls are charged unattributed).
+	Attribution *RunAttribution `json:"attribution,omitempty"`
+}
+
+// RunAttribution is a run's billing identity (control-plane's run_id,
+// end_user_id and engine_app_id columns). Every node of a run, and of the
+// sub-agents it spawns, carries its ROOT's attribution: a sub-agent's spend
+// is its root run's spend.
+type RunAttribution struct {
+	// OrgID is the organization the run bills to.
+	OrgID string `json:"org_id,omitempty"`
+	// RunID is the root run's workflows row id, which is also its Temporal
+	// workflow id and the API's Run.id. Stable across continue-as-new.
+	RunID string `json:"run_id,omitempty"`
+	// EndUserID is the Engine customer's end user the run is for: an opaque
+	// id from the run's context, "" when the run is for none.
+	EndUserID string `json:"end_user_id,omitempty"`
+	// EngineAppID is the Engine app (service account user id) that started
+	// the run, "" for a run a person started.
+	EngineAppID string `json:"engine_app_id,omitempty"`
+	// EngineMetered reports that the run's org has Engine on, so its node
+	// executions are reported for billing. Decided once, when the run's root
+	// loads, so a replay never asks again.
+	EngineMetered bool `json:"engine_metered,omitempty"`
 }
 
 // RunTelemetry is a run's identity on its spans (internal/telemetry): which
@@ -340,4 +378,13 @@ type SpawnConfig struct {
 	// 0 for a root agent, 1 for a sub-agent. The tool's description tells
 	// the agent whether the sub-agents it starts may spawn their own.
 	SpawnerDepth int `json:"spawner_depth,omitempty"`
+}
+
+// RunMemoryPolicy is a run's resolved memory policy (MEMORY_DESIGN.md §3.6):
+// the namespaces its memory reads in priority order, the one it writes, and
+// where that came from (preset, workflow, inherited or default).
+type RunMemoryPolicy struct {
+	Read  []string `json:"read,omitempty"`
+	Write string   `json:"write,omitempty"`
+	From  string   `json:"from,omitempty"`
 }

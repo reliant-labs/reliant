@@ -41,10 +41,17 @@ type Signal struct {
 	// chat, which asks all of the chat to go on. Account and provider changes
 	// leave it unset: they fix capacity, not a bad request.
 	AllStopped bool `json:"all_stopped,omitempty"`
+	// UserJWT is the chat owner's current session when the owner sent the
+	// wake (Resume, "Retry now"): the run acts as the user with it from now
+	// on, instead of with a session it started with that may have expired
+	// (runtime's run_session.go). Empty for every other sender, which wakes
+	// many chats on the user's behalf rather than acting in one, and from
+	// a sender that predates it. Never log it.
+	UserJWT string `json:"user_jwt,omitempty"`
 }
 
 // TargetLister lists the root runs of a user's chats that a provider may have
-// blocked. *db.Repo satisfies it (ListCapacityWakeTargets).
+// blocked. providerbackoff.Service satisfies it (ListCapacityWakeTargets).
 type TargetLister interface {
 	ListCapacityWakeTargets(ctx context.Context, userID string) ([]string, error)
 }

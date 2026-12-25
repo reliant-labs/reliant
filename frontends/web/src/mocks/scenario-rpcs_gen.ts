@@ -48,6 +48,36 @@ export type ScenarioRpcHandlers =
     "reliant.engine.v1.EngineRunService/CancelRun"?: (req: import("@/gen/reliant/engine/v1/run_pb").CancelRunRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/run_pb").CancelRunResponseSchema>>;
   }
 
+  // forge:section reliant.engine.v1.EngineUsageService
+  // forge:hash=18e38959a3c22562cad2642a9006ada3e6f6738acd528090cda4fbc11ec89470
+  & {
+    "reliant.engine.v1.EngineUsageService/GetUsage"?: (req: import("@/gen/reliant/engine/v1/usage_pb").GetUsageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/usage_pb").GetUsageResponseSchema>>;
+  }
+
+  // forge:section reliant.engine.v1.EngineWebhookEndpointService
+  // forge:hash=62184b570dd38829faa2daa30db6bd81633da4422099ac1db5549918867a5e8d
+  & {
+    "reliant.engine.v1.EngineWebhookEndpointService/CreateWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").CreateWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").CreateWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/ListWebhookEndpoints"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookEndpointsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookEndpointsResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/GetWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").GetWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").GetWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/UpdateWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").UpdateWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").UpdateWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/DeleteWebhookEndpoint"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").DeleteWebhookEndpointRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").DeleteWebhookEndpointResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/RotateWebhookEndpointSecret"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").RotateWebhookEndpointSecretRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").RotateWebhookEndpointSecretResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/ListWebhookDeliveries"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookDeliveriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").ListWebhookDeliveriesResponseSchema>>;
+    "reliant.engine.v1.EngineWebhookEndpointService/RedeliverWebhookDelivery"?: (req: import("@/gen/reliant/engine/v1/webhook_pb").RedeliverWebhookDeliveryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/webhook_pb").RedeliverWebhookDeliveryResponseSchema>>;
+  }
+
+  // forge:section reliant.engine.v1.EngineWorkflowService
+  // forge:hash=57039f289c82ee288d0faed9a6fc3c0e9d1249421c20ac285c1b25b2612eda9a
+  & {
+    "reliant.engine.v1.EngineWorkflowService/PublishWorkflow"?: (req: import("@/gen/reliant/engine/v1/workflow_pb").PublishWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/workflow_pb").PublishWorkflowResponseSchema>>;
+    "reliant.engine.v1.EngineWorkflowService/ListWorkflows"?: (req: import("@/gen/reliant/engine/v1/workflow_pb").ListWorkflowsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/workflow_pb").ListWorkflowsResponseSchema>>;
+    "reliant.engine.v1.EngineWorkflowService/GetWorkflow"?: (req: import("@/gen/reliant/engine/v1/workflow_pb").GetWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/workflow_pb").GetWorkflowResponseSchema>>;
+    "reliant.engine.v1.EngineWorkflowService/ValidateWorkflow"?: (req: import("@/gen/reliant/engine/v1/workflow_pb").ValidateWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/workflow_pb").ValidateWorkflowResponseSchema>>;
+    "reliant.engine.v1.EngineWorkflowService/DeprecateWorkflowVersion"?: (req: import("@/gen/reliant/engine/v1/workflow_pb").DeprecateWorkflowVersionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/workflow_pb").DeprecateWorkflowVersionResponseSchema>>;
+    "reliant.engine.v1.EngineWorkflowService/PromoteWorkflowVersion"?: (req: import("@/gen/reliant/engine/v1/workflow_pb").PromoteWorkflowVersionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/engine/v1/workflow_pb").PromoteWorkflowVersionResponseSchema>>;
+  }
+
   // forge:section reliant.v1.AccountService
   // forge:hash=337e45613653bce2f6ac01710a0388dbfd25301b4508af108b4f86ef21a45c45
   & {
@@ -108,7 +138,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.ChatService
-  // forge:hash=eb8f95e4cb269efb0ddeef0f1290c2bc3fa2e5c9dd3dc6c2598eeedfb5fff788
+  // forge:hash=c302ab412107eadc92cb5eefa2f7fcb6352754b16e72b86bc956e907fd5c9a07
   & {
     "reliant.v1.ChatService/StartChat"?: (req: import("@/gen/reliant/v1/chat_pb").StartChatRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").StartChatResponseSchema>>;
     "reliant.v1.ChatService/RunNow"?: (req: import("@/gen/reliant/v1/chat_pb").RunNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").RunNowResponseSchema>>;
@@ -121,6 +151,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.ChatService/SearchChats"?: (req: import("@/gen/reliant/v1/chat_pb").SearchChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SearchChatsResponseSchema>>;
     "reliant.v1.ChatService/ListArchivedChats"?: (req: import("@/gen/reliant/v1/chat_pb").ListArchivedChatsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListArchivedChatsResponseSchema>>;
     "reliant.v1.ChatService/SendMessage"?: (req: import("@/gen/reliant/v1/chat_pb").SendMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SendMessageResponseSchema>>;
+    "reliant.v1.ChatService/AppendVoiceTranscript"?: (req: import("@/gen/reliant/v1/chat_pb").AppendVoiceTranscriptRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").AppendVoiceTranscriptResponseSchema>>;
     "reliant.v1.ChatService/SendAgentMessage"?: (req: import("@/gen/reliant/v1/chat_pb").SendAgentMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").SendAgentMessageResponseSchema>>;
     "reliant.v1.ChatService/ListQueuedAgentMessages"?: (req: import("@/gen/reliant/v1/chat_pb").ListQueuedAgentMessagesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").ListQueuedAgentMessagesResponseSchema>>;
     "reliant.v1.ChatService/CancelQueuedAgentMessage"?: (req: import("@/gen/reliant/v1/chat_pb").CancelQueuedAgentMessageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/chat_pb").CancelQueuedAgentMessageResponseSchema>>;
@@ -231,7 +262,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.FileSystemService
-  // forge:hash=44cca4a85f2c2c87884ba60cd76d69dce5b307d10989ec6f044563d050b9f429
+  // forge:hash=03edfad7652dfee51ed8617187669c31959e682397f587b38c4928f910956e82
   & {
     "reliant.v1.FileSystemService/GetFileTree"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileTreeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileTreeResponseSchema>>;
     "reliant.v1.FileSystemService/GetFileContent"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFileContentRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFileContentResponseSchema>>;
@@ -257,6 +288,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.FileSystemService/GetFolderArchiveStatus"?: (req: import("@/gen/reliant/v1/filesystem_pb").GetFolderArchiveStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").GetFolderArchiveStatusResponseSchema>>;
     "reliant.v1.FileSystemService/ReleaseFolderArchive"?: (req: import("@/gen/reliant/v1/filesystem_pb").ReleaseFolderArchiveRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ReleaseFolderArchiveResponseSchema>>;
     "reliant.v1.FileSystemService/ListMachineDirectory"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListMachineDirectoryResponseSchema>>;
+    "reliant.v1.FileSystemService/ListFilePaths"?: (req: import("@/gen/reliant/v1/filesystem_pb").ListFilePathsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/filesystem_pb").ListFilePathsResponseSchema>>;
   }
 
   // forge:section reliant.v1.ForgeService
@@ -276,7 +308,7 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=82be308d9ad4ef126ad49a813b9d417dc5822cec690be17fa266d4e079e508e8
+  // forge:hash=de87bcc3cafacd8eabe0243b49e1769473ac74f81ba3bfcce5fafb0c0423defd
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
@@ -367,6 +399,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/ListContacts"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ListContactsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ListContactsResponseSchema>>;
     "reliant.v1.GtmService/UpsertContact"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").UpsertContactRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").UpsertContactResponseSchema>>;
     "reliant.v1.GtmService/DeleteContact"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").DeleteContactRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").DeleteContactResponseSchema>>;
+    "reliant.v1.GtmService/ResetWorkAttempt"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ResetWorkAttemptRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ResetWorkAttemptResponseSchema>>;
     "reliant.v1.GtmService/AddContactsToCampaign"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").AddContactsToCampaignRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").AddContactsToCampaignResponseSchema>>;
     "reliant.v1.GtmService/SetCampaignContactStatus"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").SetCampaignContactStatusRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").SetCampaignContactStatusResponseSchema>>;
     "reliant.v1.GtmService/ImportContactsCSV"?: (req: import("@/gen/reliant/v1/gtm_prospects_pb").ImportContactsCSVRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_prospects_pb").ImportContactsCSVResponseSchema>>;
@@ -406,6 +439,12 @@ export type ScenarioRpcHandlers =
     "reliant.v1.GtmService/CreateSignal"?: (req: import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_signals_pb").CreateSignalResponseSchema>>;
     "reliant.v1.GtmService/PublishItemToBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").PublishItemToBlogResponseSchema>>;
     "reliant.v1.GtmService/UnpublishItemFromBlog"?: (req: import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").UnpublishItemFromBlogResponseSchema>>;
+    "reliant.v1.GtmService/ListAds"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").ListAdsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").ListAdsResponseSchema>>;
+    "reliant.v1.GtmService/SaveAdDraft"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").SaveAdDraftRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").SaveAdDraftResponseSchema>>;
+    "reliant.v1.GtmService/CreateAdPaused"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").CreateAdPausedRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").CreateAdPausedResponseSchema>>;
+    "reliant.v1.GtmService/ActivateAd"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").ActivateAdRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").ActivateAdResponseSchema>>;
+    "reliant.v1.GtmService/PauseAd"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").PauseAdRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").PauseAdResponseSchema>>;
+    "reliant.v1.GtmService/SetAdCaps"?: (req: import("@/gen/reliant/v1/gtm_ads_pb").SetAdCapsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_ads_pb").SetAdCapsResponseSchema>>;
   }
 
   // forge:section reliant.v1.InboxService
@@ -418,6 +457,13 @@ export type ScenarioRpcHandlers =
     "reliant.v1.InboxService/ReclaimMarkedWorktreeNow"?: (req: import("@/gen/reliant/v1/inbox_pb").ReclaimMarkedWorktreeNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").ReclaimMarkedWorktreeNowResponseSchema>>;
     "reliant.v1.InboxService/DismissInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").DismissInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").DismissInboxItemResponseSchema>>;
     "reliant.v1.InboxService/RestoreInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.LightToolService
+  // forge:hash=6eab69c7b12d77e2772803cfd6ee65a9da57a6e1a41868b691a40184cb4fa012
+  & {
+    "reliant.v1.LightToolService/ListLightTools"?: (req: import("@/gen/reliant/v1/light_tool_pb").ListLightToolsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").ListLightToolsResponseSchema>>;
+    "reliant.v1.LightToolService/RunLightTool"?: (req: import("@/gen/reliant/v1/light_tool_pb").RunLightToolRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").RunLightToolResponseSchema>>;
   }
 
   // forge:section reliant.v1.MCPService
@@ -433,6 +479,26 @@ export type ScenarioRpcHandlers =
     "reliant.v1.MCPService/UpdateServerConfig"?: (req: import("@/gen/reliant/v1/mcp_pb").UpdateServerConfigRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").UpdateServerConfigResponseSchema>>;
     "reliant.v1.MCPService/SetServerEnabled"?: (req: import("@/gen/reliant/v1/mcp_pb").SetServerEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").SetServerEnabledResponseSchema>>;
     "reliant.v1.MCPService/MoveServerScope"?: (req: import("@/gen/reliant/v1/mcp_pb").MoveServerScopeRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/mcp_pb").MoveServerScopeResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.MemoryService
+  // forge:hash=718f0c006cc0f9b8274905652c1546026ca4dec86adc43be6a5bd7a59343d49f
+  & {
+    "reliant.v1.MemoryService/Recall"?: (req: import("@/gen/reliant/v1/memory_pb").RecallMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").RecallMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/Remember"?: (req: import("@/gen/reliant/v1/memory_pb").RememberMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").RememberMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/Revise"?: (req: import("@/gen/reliant/v1/memory_pb").ReviseMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ReviseMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/ListMemories"?: (req: import("@/gen/reliant/v1/memory_pb").ListMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/ListReviewCandidates"?: (req: import("@/gen/reliant/v1/memory_pb").ListReviewCandidatesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListReviewCandidatesResponseSchema>>;
+    "reliant.v1.MemoryService/ResolveReview"?: (req: import("@/gen/reliant/v1/memory_pb").ResolveReviewRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ResolveReviewResponseSchema>>;
+    "reliant.v1.MemoryService/MarkReviewShown"?: (req: import("@/gen/reliant/v1/memory_pb").MarkReviewShownRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").MarkReviewShownResponseSchema>>;
+    "reliant.v1.MemoryService/GetMemory"?: (req: import("@/gen/reliant/v1/memory_pb").GetMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").GetMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/DeleteMemory"?: (req: import("@/gen/reliant/v1/memory_pb").DeleteMemoryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").DeleteMemoryResponseSchema>>;
+    "reliant.v1.MemoryService/ForgetChatMemories"?: (req: import("@/gen/reliant/v1/memory_pb").ForgetChatMemoriesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ForgetChatMemoriesResponseSchema>>;
+    "reliant.v1.MemoryService/ListMemoryNamespaces"?: (req: import("@/gen/reliant/v1/memory_pb").ListMemoryNamespacesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").ListMemoryNamespacesResponseSchema>>;
+    "reliant.v1.MemoryService/GetMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").GetMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").GetMemorySettingsResponseSchema>>;
+    "reliant.v1.MemoryService/UpdateMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").UpdateMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").UpdateMemorySettingsResponseSchema>>;
+    "reliant.v1.MemoryService/GetOrgMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").GetOrgMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").GetOrgMemorySettingsResponseSchema>>;
+    "reliant.v1.MemoryService/UpdateOrgMemorySettings"?: (req: import("@/gen/reliant/v1/memory_pb").UpdateOrgMemorySettingsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/memory_pb").UpdateOrgMemorySettingsResponseSchema>>;
   }
 
   // forge:section reliant.v1.MessageService
@@ -767,16 +833,19 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.TriggerService
-  // forge:hash=f24670d4aeb04fa688a3377fb14c5cbaf16d114e98d597d8bb3d2d845e8b61fa
+  // forge:hash=e21d960b593fcb0aee88249b0e9bf3fcdcb83d5b1509b4d7cd9d3a847f6cc9b5
   & {
     "reliant.v1.TriggerService/CreateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").CreateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").CreateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/GetTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").GetTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggers"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggersResponseSchema>>;
     "reliant.v1.TriggerService/UpdateTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").UpdateTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").UpdateTriggerResponseSchema>>;
     "reliant.v1.TriggerService/DeleteTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").DeleteTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").DeleteTriggerResponseSchema>>;
+    "reliant.v1.TriggerService/ChooseDailyBrief"?: (req: import("@/gen/reliant/v1/trigger_pb").ChooseDailyBriefRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ChooseDailyBriefResponseSchema>>;
     "reliant.v1.TriggerService/SetTriggerEnabled"?: (req: import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").SetTriggerEnabledResponseSchema>>;
     "reliant.v1.TriggerService/FireTrigger"?: (req: import("@/gen/reliant/v1/trigger_pb").FireTriggerRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").FireTriggerResponseSchema>>;
     "reliant.v1.TriggerService/ListTriggerEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListTriggerEventsResponseSchema>>;
+    "reliant.v1.TriggerService/GetActivationCarry"?: (req: import("@/gen/reliant/v1/trigger_pb").GetActivationCarryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetActivationCarryResponseSchema>>;
+    "reliant.v1.TriggerService/ResetActivationCarry"?: (req: import("@/gen/reliant/v1/trigger_pb").ResetActivationCarryRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ResetActivationCarryResponseSchema>>;
     "reliant.v1.TriggerService/GetLaunchEvent"?: (req: import("@/gen/reliant/v1/trigger_pb").GetLaunchEventRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").GetLaunchEventResponseSchema>>;
     "reliant.v1.TriggerService/RotateWebhookToken"?: (req: import("@/gen/reliant/v1/trigger_pb").RotateWebhookTokenRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").RotateWebhookTokenResponseSchema>>;
     "reliant.v1.TriggerService/EnableWorkflow"?: (req: import("@/gen/reliant/v1/trigger_pb").EnableWorkflowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").EnableWorkflowResponseSchema>>;
@@ -784,6 +853,7 @@ export type ScenarioRpcHandlers =
     "reliant.v1.TriggerService/ResolveTriggerSenders"?: (req: import("@/gen/reliant/v1/trigger_pb").ResolveTriggerSendersRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ResolveTriggerSendersResponseSchema>>;
     "reliant.v1.TriggerService/ListReplayEvents"?: (req: import("@/gen/reliant/v1/trigger_pb").ListReplayEventsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").ListReplayEventsResponseSchema>>;
     "reliant.v1.TriggerService/PreviewReplay"?: (req: import("@/gen/reliant/v1/trigger_pb").PreviewReplayRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").PreviewReplayResponseSchema>>;
+    "reliant.v1.TriggerService/PreviewTriggerMatches"?: (req: import("@/gen/reliant/v1/trigger_pb").PreviewTriggerMatchesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").PreviewTriggerMatchesResponseSchema>>;
     "reliant.v1.TriggerService/DraftAutomation"?: (req: import("@/gen/reliant/v1/trigger_pb").DraftAutomationRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/trigger_pb").DraftAutomationResponseSchema>>;
   }
 
@@ -791,6 +861,14 @@ export type ScenarioRpcHandlers =
   // forge:hash=19a401fdb6efa9714be9f362ce25ca5600920dda959eb5e581e3f376dfaecbc1
   & {
     "reliant.v1.UsageService/GetLLMUsage"?: (req: import("@/gen/reliant/v1/usage_pb").GetLLMUsageRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/usage_pb").GetLLMUsageResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.WaitService
+  // forge:hash=592b696a37701b4f9c251baafb196e971fc75110023f0addeb7a7500c810ba02
+  & {
+    "reliant.v1.WaitService/ListWaits"?: (req: import("@/gen/reliant/v1/wait_pb").ListWaitsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").ListWaitsResponseSchema>>;
+    "reliant.v1.WaitService/GetWait"?: (req: import("@/gen/reliant/v1/wait_pb").GetWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").GetWaitResponseSchema>>;
+    "reliant.v1.WaitService/CancelWait"?: (req: import("@/gen/reliant/v1/wait_pb").CancelWaitRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/wait_pb").CancelWaitResponseSchema>>;
   }
 
   // forge:section reliant.v1.WorkflowService

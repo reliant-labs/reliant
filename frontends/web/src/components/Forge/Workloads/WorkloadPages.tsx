@@ -126,7 +126,7 @@ export function actionsUnavailableReason(kind: LiveEnvKind, envName: string): st
  * the same targets the Overview's "Needs attention" and a workload's page
  * offer. Previews are left out: a preview is replaced, not rolled back.
  */
-function useRollback(envs: readonly { id: string; name: string; release: string; preview?: boolean }[]): {
+export function useRollback(envs: readonly { id: string; name: string; release: string; preview?: boolean }[]): {
   rollback: OverviewRollback;
   dialog: React.ReactNode;
 } {
@@ -177,8 +177,8 @@ export function useHostedByEnv(envs: StripEnv[]): { hosted: HostedByEnv; loading
 /**
  * The project's landing page (U6c: Home and Overview merged into ONE
  * "Overview"). Several projects in the shell: the console shows the
- * Overview's aggregate page instead (Console/aggregate/registry.ts:
- * ProjectsOverview). Nothing deployed: the project's chats and the way to
+ * blended Overview instead (Workloads/blend/BlendedOverview.tsx: every app
+ * at once, through this page's own hooks). Nothing deployed: the project's chats and the way to
  * deploy it (NoAppLanding). Otherwise the summary — health, what needs
  * attention, the live state, recent releases — with the project's chats.
  */

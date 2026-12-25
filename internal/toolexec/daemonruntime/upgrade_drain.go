@@ -145,7 +145,7 @@ type upgradeDrain struct {
 	self         *selfRequest
 	selfWake     chan struct{}
 	lastActivity atomic.Int64
-	// terminalActivity is the last terminal use alone: an overdue install
+	// terminalActivity is the last typing in a terminal: an overdue install
 	// still waits for the terminals to be idle, because an open terminal
 	// session does not survive the restart.
 	terminalActivity atomic.Int64
@@ -155,6 +155,9 @@ type upgradeDrain struct {
 	// when an overdue install whose drain was declined may drain again.
 	pendingSince   time.Time
 	overdueRetryAt time.Time
+	// overdueDeclines counts the declined overdue drains since something was
+	// first pending; each doubles the wait before the next.
+	overdueDeclines int
 	// Soak (upgrade_soak.go): when each release was first seen, the staged
 	// release's earliest install time, and the release whose time was logged.
 	firstSeen  map[string]time.Time

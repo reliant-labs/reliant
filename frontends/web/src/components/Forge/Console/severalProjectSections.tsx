@@ -4,9 +4,11 @@
  * A console page ONCE PER PROJECT (owner, 2026-11-25: "if multiple projects
  * are selected … some of the overview features don't work and instead show a
  * project picker to select 1 project"). While the shell shows several
- * projects, a list page that does not aggregate itself (severalProjects.tsx
- * severalModeOf: "sections") renders one section per project, under one
- * title and the shared project filter (`?only=`).
+ * projects, a list page with no blended version (severalProjects.tsx
+ * severalModeOf: "sections"; today only a registered extension page, whose
+ * shape the console does not know) renders one section per project, under
+ * one title and the shared project filter (`?only=`). Every console page of
+ * its own is blended (dev-docs/design/group-console.md).
  *
  * Every console page reads its project from the console context
  * (consoleContext.ts), so a section is the page itself, mounted inside a
@@ -34,7 +36,7 @@ import { rosterReadFailed, useForgeConsole } from "./consoleContext";
 import { ForgeConsoleContext, type ForgeConsole } from "./consoleContextValue";
 import { consoleCrumbs, PAGE_SUBTITLES } from "./consoleCrumbs";
 import { useConsoleReliantProject } from "./consoleHost";
-import { rememberedEnv, resolveEnvScope } from "./envScope";
+import { DEFAULT_ENV, rememberedEnv, resolveEnvScope } from "./envScope";
 import { consolePath, isTestsPage, withSearch, type ConsolePage } from "./paths";
 import { ProjectFilter, useOnlyFilter, type SeveralApp } from "./severalProjects";
 import { InProjectSection } from "./severalSectionContext";
@@ -47,23 +49,8 @@ import { InProjectSection } from "./severalSectionContext";
  */
 export function ProjectConsoleScope({ project, page, children }: { project: SeveralApp; page: ConsolePage; children: ReactNode }) {
   const app = project.app;
-  const navigate = useNavigate();
-  const search = useSearch({ strict: false }) as { env?: unknown };
-  const { listed, projectId } = useConsoleReliantProject(app, { select: false, pinned: project.key.startsWith("app:") ? null : project.key });
-  const roster = useForgeRoster(listed ? projectId : null, app);
-  const settled = listed && !roster.isLoading && !roster.topology.isLoading;
-  const known = useMemo(() => (settled ? roster.envs.map((env) => env.name) : null), [settled, roster.envs]);
-  const env = resolveEnvScope(typeof search.env === "string" ? search.env : undefined, rememberedEnv(app), known);
-  // One scope for the page: an environment picked in one section is the URL's, for all of them.
-  const setEnv = useCallback(
-    (next: string) => void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, env: next }), replace: true } as never),
-    [navigate],
-  );
-  const href = useCallback(
-    (target: ConsolePage, extra: Record<string, unknown> = {}) => withSearch(consolePath(app, target), { env, ...extra }),
-    [app, env],
-  );
-  const value = useMemo<ForgeConsole>(() => ({ forgeProject: app, projectId, page, env, setEnv, roster, href }), [app, projectId, page, env, setEnv, roster, href]);
+  const { value, listed, settled } = useProjectConsoleValue(project, page);
+  const roster = value.roster;
 
   if (!listed || (roster.isLoading && roster.envs.length === 0)) return <SectionLoading name={project.name} />;
   // Nothing deployed: a line, not the page's getting-started guide once per project. Tests need no deploy.
@@ -79,6 +66,39 @@ export function ProjectConsoleScope({ project, page, children }: { project: Seve
       <ForgeConsoleContext.Provider value={value}>{children}</ForgeConsoleContext.Provider>
     </AppScopeProvider>
   );
+}
+
+/**
+ * The console context of `project`'s app, as ConsoleLayout builds it for the
+ * app's own console (ProjectConsoleScope; the blended pages' per-app probes,
+ * blend/fanOut.tsx). `strictEnv`: the URL's environment as it is, never this
+ * app's fallback (a blended page shows an app only in the environment chosen).
+ */
+export function useProjectConsoleValue(
+  project: SeveralApp,
+  page: ConsolePage,
+  { strictEnv = false }: { strictEnv?: boolean } = {},
+): { value: ForgeConsole; listed: boolean; settled: boolean } {
+  const app = project.app;
+  const navigate = useNavigate();
+  const search = useSearch({ strict: false }) as { env?: unknown };
+  const { listed, projectId } = useConsoleReliantProject(app, { select: false, pinned: project.key.startsWith("app:") ? null : project.key });
+  const roster = useForgeRoster(listed ? projectId : null, app);
+  const settled = listed && !roster.isLoading && !roster.topology.isLoading;
+  const known = useMemo(() => (settled ? roster.envs.map((env) => env.name) : null), [settled, roster.envs]);
+  const param = typeof search.env === "string" ? search.env : undefined;
+  const env = strictEnv ? (param ?? DEFAULT_ENV) : resolveEnvScope(param, rememberedEnv(app), known);
+  // One scope for the page: an environment picked in one section is the URL's, for all of them.
+  const setEnv = useCallback(
+    (next: string) => void navigate({ to: ".", search: (prev: Record<string, unknown>) => ({ ...prev, env: next }), replace: true } as never),
+    [navigate],
+  );
+  const href = useCallback(
+    (target: ConsolePage, extra: Record<string, unknown> = {}) => withSearch(consolePath(app, target), { env, ...extra }),
+    [app, env],
+  );
+  const value = useMemo<ForgeConsole>(() => ({ forgeProject: app, projectId, page, env, setEnv, roster, href }), [app, projectId, page, env, setEnv, roster, href]);
+  return { value, listed, settled };
 }
 
 function SectionLoading({ name }: { name: string }) {
@@ -154,7 +174,7 @@ function ProjectSection({ project, page, children }: { project: SeveralApp; page
     <section className="space-y-3" aria-labelledby={`several-section-${project.key}`} data-testid={`several-section-${project.app}`}>
       <div className="flex items-center justify-between gap-3 border-b border-border-subtle pb-2">
         <h2 id={`several-section-${project.key}`} className="flex min-w-0 items-center gap-2 text-section text-ink">
-          <ProjectMark name={project.name} />
+          <ProjectMark name={project.name} id={project.key} />
           <span className="min-w-0 truncate">{project.name}</span>
           {project.app !== project.name && <span className="min-w-0 truncate text-meta font-normal text-ink-muted">{project.app}</span>}
         </h2>

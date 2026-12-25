@@ -30,10 +30,11 @@ import { useBrowserStore } from "../../store/browserStore";
 import { useViewerStore } from "../../store/viewerStore";
 import { useActiveChatId } from "../../store/chatStoreHooks";
 import { isElectron } from "../../lib/constants";
-import { embeddedBrowserUrl, openExternalLink } from "../../lib/open-link";
+import { devLinksOpenInBuiltInBrowser, embeddedBrowserUrl, openExternalLink } from "../../lib/open-link";
 import { devServerUrl, isSameDevPage } from "../../lib/dev-preview";
 import { useActiveDaemonPreviewTemplate } from "../../hooks/useActiveDaemonPreviewTemplate";
 import { ProcessLogsViewer } from "./ProcessLogsViewer";
+import { CommandsLoadError } from "./CommandsLoadError";
 import { TerminalOutput, type ProcessInfo } from "../shared/TerminalOutput";
 import { PortsDisplay } from "../shared/PortsDisplay";
 import { toast } from "sonner";
@@ -377,7 +378,6 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
   const backgroundQuery = useBackgroundProcesses();
   const backgroundProcesses = backgroundQuery.data;
   const isLoadingBackground = backgroundQuery.isLoading;
-  const backgroundError = backgroundQuery.error?.message ?? null;
   const killBackgroundProcess = useKillBackgroundProcess();
 
   // Get project path as fallback when no worktree is selected
@@ -407,7 +407,6 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
   const commands = commandsQuery.data?.commands ?? ({} as Record<PackageType, PackageCommand[]>);
   const detectedTypes = commandsQuery.data?.detected_types ?? [];
   const isLoadingCommands = commandsQuery.isLoading;
-  const packageError = commandsQuery.error?.message ?? null;
 
   // Package processes via React Query
   const processesQuery = usePackageProcesses();
@@ -507,7 +506,12 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
   }, [worktrees, currentWorktree]);
 
   const isLoading = isLoadingCommands || isLoadingPackageProcesses || isLoadingBackground;
-  const error = packageError || backgroundError || null;
+  const error = commandsQuery.error ?? backgroundQuery.error;
+  // Only what failed: a retry while the machine is away is one request, not four.
+  const retryFailed = useCallback(() => {
+    if (commandsQuery.isError) void commandsQuery.refetch({ cancelRefetch: false });
+    if (backgroundQuery.isError) void backgroundQuery.refetch({ cancelRefetch: false });
+  }, [commandsQuery, backgroundQuery]);
 
   // Merge and deduplicate processes
   const allProcesses = useMemo(() => {
@@ -779,7 +783,8 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
   const handleOpenPort = useCallback(async (port: number) => {
     const url = devServerUrl(port, previewTemplate);
     // Web build has no embedded <webview> — open the preview in a new browser tab.
-    if (!isElectron()) {
+    // So does a user who chose their default browser for links.
+    if (!isElectron() || !(await devLinksOpenInBuiltInBrowser())) {
       await openExternalLink(url);
       return;
     }
@@ -943,6 +948,9 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
 
     // Open tabs for all processes with ports
     const openTabsForProcesses = async () => {
+      // Opening the default browser on every search would be an ambush; with
+      // the built-in browser off for links, nothing opens on its own.
+      if (!(await devLinksOpenInBuiltInBrowser())) return;
       const openedUrls = new Set<string>(); // Track URLs we've already opened
       
       for (const process of processesWithPorts) {
@@ -1096,12 +1104,7 @@ export function CommandsViewerTab({ worktreeId, processId: initialProcessId }: C
       />
 
       <div className="flex-1 overflow-auto">
-        {/* Error message */}
-        {error && (
-          <div className="px-4 py-2 bg-destructive/10 text-destructive-ink text-sm">
-            {error}
-          </div>
-        )}
+        <CommandsLoadError error={error} onRetry={retryFailed} />
 
         {/* Running Processes - Collapsible */}
         {runningProcesses.length > 0 && (

@@ -23,10 +23,12 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/secretexec/secretprepare"
 	"github.com/reliant-labs/reliant/internal/stepsecrets"
@@ -106,7 +108,7 @@ func controlPlane(t *testing.T, tickets secretexec.Store) *httptest.Server {
 
 type fixture struct {
 	svc      *Service
-	repo     *db.Repo
+	repo     *db.TestDB
 	chatID   string
 	daemonID string
 	dir      string
@@ -123,9 +125,9 @@ func newFixture(t *testing.T) *fixture {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, chatID, daemonID := uuid.NewString(), uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, Title: "c", ProjectID: projectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: owner}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: owner, Name: "p", Path: "/tmp/p", CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, Title: "c", ProjectID: projectID, UserID: owner, CreatedAt: now, UpdatedAt: now}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: owner}))
 
 	tickets := store.NewSecretExecTicketExtStore(repo.ORM())
 	resolver, err := secretexec.New(secretexec.Deps{
@@ -137,7 +139,7 @@ func newFixture(t *testing.T) *fixture {
 	cat := &catalog{}
 	svc := NewTestSecretExec(t, WithSecretExecDeps(Deps{
 		Logger: slog.Default(), Config: &config.Config{},
-		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Daemons: store.NewDaemonExtStore(repo.ORM()), Closer: approvalclose.NewFromRepo(repo), Tickets: tickets,
 		Catalogs: cat, Resolver: resolver,
 	}))
@@ -205,7 +207,7 @@ func (f *fixture) request(t *testing.T, ctx context.Context, chatID string) (*re
 func (f *fixture) decide(t *testing.T, id string, status reliantv1.ApprovalStatus) {
 	t.Helper()
 	action := "run_once"
-	require.NoError(t, f.repo.UpdateApprovalStatus(context.Background(), id, int32(status), nil, &action, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).UpdateApprovalStatus(context.Background(), id, int32(status), nil, &action, nil))
 }
 
 func (f *fixture) status(t *testing.T, ctx context.Context, id string) reliantv1.SecretExecStatus {
@@ -240,7 +242,7 @@ func TestRequestRaisesTheToolsCard(t *testing.T) {
 
 	want, err := tools.PlanSecretUseCard(ctx, f.catalog, owner, f.params(), tools.SecretExecMachine{DaemonID: f.daemonID, SecretExec: true}, f.prepare(t))
 	require.NoError(t, err)
-	a, err := f.repo.GetApproval(ctx, resp.GetApprovalId())
+	a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, resp.GetApprovalId())
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), a.ApprovalType)
 	assert.Equal(t, want.Title, a.Title)
@@ -355,7 +357,7 @@ func TestDeniedExpiredAndCancelledCardsNeverResolve(t *testing.T) {
 
 	expired, err := f.request(t, ctx, f.chatID)
 	require.NoError(t, err)
-	a, err := f.repo.GetApproval(ctx, expired.GetApprovalId())
+	a, err := store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, expired.GetApprovalId())
 	require.NoError(t, err)
 	var meta map[string]any
 	require.NoError(t, json.Unmarshal([]byte(*a.Metadata), &meta))
@@ -364,7 +366,7 @@ func TestDeniedExpiredAndCancelledCardsNeverResolve(t *testing.T) {
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE approvals SET metadata=? WHERE id=?`, string(raw), a.ID).Exec(ctx)
 	require.NoError(t, err)
 	assert.Equal(t, reliantv1.SecretExecStatus_SECRET_EXEC_STATUS_EXPIRED, f.status(t, ctx, a.ID))
-	a, err = f.repo.GetApproval(ctx, a.ID)
+	a, err = store.NewApprovalExtStore(f.repo.ORM()).GetApproval(ctx, a.ID)
 	require.NoError(t, err)
 	assert.Equal(t, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), a.Status, "the card is closed in the app too")
 }
@@ -378,7 +380,7 @@ func TestOnlyCardsThisServiceRaised(t *testing.T) {
 	m := string(meta)
 	a := &db.Approval{ID: uuid.NewString(), ChatID: f.chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), Title: "t", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, f.repo.CreateApproval(ctx, a))
+	require.NoError(t, approvalwrite.NewFromRepo(f.repo, db.ChatActivity(f.repo)).CreateApproval(ctx, a))
 	_, err = f.svc.GetSecretExec(ctx, connect.NewRequest(&reliantv1.GetSecretExecRequest{ApprovalId: a.ID}))
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 }
@@ -392,7 +394,7 @@ func TestStaleSweepClosesACLICardOnlyPastItsDeadline(t *testing.T) {
 	require.NoError(t, err)
 	id := resp.GetApprovalId()
 	wfID := uuid.NewString()
-	require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{ID: wfID, ChatID: f.chatID, WorkflowName: "chat", Thread: "/main", Status: db.Active()}))
+	require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{ID: wfID, ChatID: f.chatID, WorkflowName: "chat", Thread: "/main", Status: db.Active()}))
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE workflows SET state=3, stop_reason=1 WHERE id=?`, wfID).Exec(ctx)
 	require.NoError(t, err)
 	_, err = f.repo.ORM().Bun().NewRaw(`UPDATE chats SET workflow_id=? WHERE id=?`, wfID, f.chatID).Exec(ctx)

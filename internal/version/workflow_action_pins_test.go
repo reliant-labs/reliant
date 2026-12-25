@@ -15,13 +15,12 @@ import (
 
 // privilegedWorkflows are the workflows whose credential-bearing jobs build,
 // sign, publish and record releases, and upload test runs with an OIDC
-// identity (test-upload-merge-queue.yml). Named literally so the affected-test
+// identity (ci.yml's test-upload). Named literally so the affected-test
 // planner (tools/test-affected) selects this test when any of them changes.
 var privilegedWorkflows = []string{
 	".github/workflows/release.yml",
 	".github/workflows/build-images.yml",
 	".github/workflows/ci.yml",
-	".github/workflows/test-upload-merge-queue.yml",
 }
 
 // TestPrivilegedWorkflowJobsPinActionsToCommitSHAs pins every third-party
@@ -71,20 +70,20 @@ func TestPrivilegedWorkflowJobsPinActionsToCommitSHAs(t *testing.T) {
 // immutable as the right one. Changing a pin means changing this table, which
 // puts the tag-to-commit resolution in front of a reviewer.
 var reviewedActionPins = map[string]string{
-	"actions/checkout@11d5960a326750d5838078e36cf38b85af677262":                   "v4.4.0",
+	"actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1":                   "v7.0.1",
 	"actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803":                   "v6.1.0",
 	"actions/setup-go@924ae3a1cded613372ab5595356fb5720e22ba16":                   "v6.5.0",
 	"actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38":                 "v6.5.0",
-	"actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830":                      "v4.3.0",
-	"actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02":            "v4.6.2",
-	"actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093":          "v4.3.0",
+	"actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9":                      "v6.1.0",
+	"actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9":            "v7.0.2",
+	"actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333":          "v8.0.2",
 	"actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6":                     "v4.2.2",
-	"pnpm/action-setup@b906affcce14559ad1aafd4ab0e942779e9f58b1":                  "v4.3.0",
-	"docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f":         "v3.12.0",
-	"docker/metadata-action@c299e40c65443455700f0fdfc63efafe5b349051":             "v5.10.0",
-	"docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8":           "v6.19.2",
-	"google-github-actions/auth@c200f3691d83b41bf9bbd8638997a462592937ed":         "v2.1.13",
-	"google-github-actions/setup-gcloud@e427ad8a34f8676edf47cf7d7925499adf3eb74f": "v2.2.1",
+	"pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115":                  "v6.1.1",
+	"docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069":         "v4.4.1",
+	"docker/metadata-action@dc802804100637a589fabce1cb79ff13a1411302":             "v6.2.0",
+	"docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc":           "v7.4.0",
+	"google-github-actions/auth@9f7340860df7cdfaba9f643d21e26ff0024a5e77":         "v3.1.0",
+	"google-github-actions/setup-gcloud@aa5489c8933f4cc7a4f7d45035b3b1440c9c10db": "v3.0.1",
 }
 
 // TestUnreviewedPrivilegedPinsRejectsUnmappedCommits proves the mapping check

@@ -1,0 +1,6 @@
+type: string
+minLength: 1
+maxLength: 128
+title: Environment
+description: One environment, by its Reliant Cloud environment id (List environments returns them).
+examples: [env-3f2a]

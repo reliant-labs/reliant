@@ -8,8 +8,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -31,7 +34,7 @@ const moveUser = "move-user"
 type moveFixture struct {
 	t       *testing.T
 	ctx     context.Context
-	repo    *db.Repo
+	repo    *db.TestDB
 	service *Service
 	now     time.Time
 }
@@ -44,7 +47,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 		t:       t,
 		ctx:     context.WithValue(context.Background(), auth.UserIDContextKey, moveUser),
 		repo:    repo,
-		service: &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})},
+		service: &Service{deps: Deps{Writer: testMessageWriter(repo), Repo: catalogpintest.Repo(t, repo), Projects: projectaccesstest.For(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Worktrees: store.NewWorktreeExtStore(repo.ORM()), ProjectRows: store.NewProjectExtStore(repo.ORM()), TriggerEvents: store.NewTriggerEventExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Spawns: store.NewToolCallExtStore(repo.ORM()), Selections: store.NewChatSelectionExtStore(repo.ORM()), Messages: store.NewMessageExtStore(repo.ORM()), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM()), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), AgentMessages: store.NewAgentMessageExtStore(repo.ORM())}, threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())})},
 		now:     time.Now().UTC(),
 	}
 }
@@ -54,7 +57,7 @@ func newMoveFixture(t *testing.T) *moveFixture {
 func (f *moveFixture) project(userID, name string) (projectID, mainWorktreeID string) {
 	f.t.Helper()
 	projectID = "move-" + uuid.NewString()
-	require.NoError(f.t, f.repo.CreateProject(f.ctx, &db.Project{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateProject(f.ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: name, Path: "/created/" + name,
 		IsGitRepo: true, CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
 	}))
@@ -65,7 +68,7 @@ func (f *moveFixture) project(userID, name string) (projectID, mainWorktreeID st
 func (f *moveFixture) worktree(projectID, name, path string, isMain bool) string {
 	f.t.Helper()
 	id := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: id, Name: name, Path: path, Branch: name, BaseBranch: "main", ProjectID: projectID,
 		Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: isMain,
 		CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now,
@@ -76,13 +79,13 @@ func (f *moveFixture) worktree(projectID, name, path string, isMain bool) string
 func (f *moveFixture) machine(userID, name string) string {
 	f.t.Helper()
 	id := uuid.NewString()
-	require.NoError(f.t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: userID, Name: name}))
+	require.NoError(f.t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: id, UserID: userID, Name: name}))
 	return id
 }
 
 func (f *moveFixture) install(projectID, daemonID, path string) {
 	f.t.Helper()
-	require.NoError(f.t, f.repo.UpsertProjectDaemon(f.ctx, projectID, daemonID, path, nil))
+	require.NoError(f.t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, projectID, daemonID, path, nil))
 }
 
 // chat creates an idle chat with a finished root run, so it has a root thread
@@ -95,7 +98,7 @@ func (f *moveFixture) chat(projectID, worktreeID string, daemonID *string) strin
 func (f *moveFixture) chatWithRun(projectID, worktreeID string, daemonID *string, status db.WorkflowStatus) string {
 	f.t.Helper()
 	chatID := uuid.NewString()
-	require.NoError(f.t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(f.t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: chatID, UserID: moveUser, Title: "Moving chat", ProjectID: projectID, WorktreeID: &worktreeID,
 		WorkflowID: &chatID, ActiveDaemonID: daemonID, State: db.ChatStateIdle, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -131,7 +134,7 @@ func (f *moveFixture) row(chatID string) *db.Chat {
 func (f *moveFixture) hiddenNotes(chatID string) []string {
 	f.t.Helper()
 	thread := chatID
-	messages, err := f.repo.ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
+	messages, err := rowreads.Of(f.repo).ListMessages(f.ctx, chatID, db.MessageListOptions{Thread: &thread})
 	require.NoError(f.t, err)
 	var notes []string
 	for _, m := range messages {
@@ -139,7 +142,7 @@ func (f *moveFixture) hiddenNotes(chatID string) []string {
 			*m.DisplayStyle != reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(f.t, err)
 		require.Len(f.t, blocks, 1)
 		require.NotNil(f.t, blocks[0].Content)
@@ -166,7 +169,7 @@ func TestMoveChatToProject_MovesChatPlansAndMachineAndLeavesANote(t *testing.T) 
 	chatID := f.chat(from, fromMain, &laptop)
 
 	planProject := from
-	require.NoError(t, f.repo.CreatePlan(f.ctx, &db.Plan{
+	require.NoError(t, planningtest.New(t, f.repo).CreatePlan(f.ctx, &db.Plan{
 		ID: uuid.NewString(), ThreadID: chatID, Title: "the plan", Status: 1, ProjectID: &planProject,
 		CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -182,7 +185,7 @@ func TestMoveChatToProject_MovesChatPlansAndMachineAndLeavesANote(t *testing.T) 
 	require.NotNil(t, row.ActiveDaemonID)
 	assert.Equal(t, laptop, *row.ActiveDaemonID, "the chat's machine has the new project, so it stays")
 
-	plans, err := f.repo.ListPlansByChatID(f.ctx, chatID)
+	plans, err := planningtest.New(t, f.repo).ListPlansByChatID(f.ctx, chatID)
 	require.NoError(t, err)
 	require.Len(t, plans, 1)
 	require.NotNil(t, plans[0].ProjectID)
@@ -224,9 +227,9 @@ func (w noteFailingWriter) SaveMessageToThreadOnce(ctx context.Context, chatID, 
 // would run its next turn on the old project's paths with no warning.
 func TestMoveChatToProject_NoteFailureLeavesTheChatWhereItWas(t *testing.T) {
 	t.Parallel()
-	for name, writer := range map[string]func(*db.Repo) MessageWriter{
-		"refused":           func(*db.Repo) MessageWriter { return noteFailingWriter{} },
-		"failed after save": func(repo *db.Repo) MessageWriter { return noteFailingWriter{saved: testMessageWriter(repo)} },
+	for name, writer := range map[string]func(*db.TestDB) MessageWriter{
+		"refused":           func(*db.TestDB) MessageWriter { return noteFailingWriter{} },
+		"failed after save": func(repo *db.TestDB) MessageWriter { return noteFailingWriter{saved: testMessageWriter(repo)} },
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -276,7 +279,7 @@ func TestMoveChatToProject_RefusesWhatTheCallerDoesNotOwn(t *testing.T) {
 
 	// Another user's chat reads as not found, even into a project of mine.
 	other := uuid.NewString()
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: other, UserID: "someone-else", Title: "theirs", ProjectID: theirs, WorktreeID: &theirsMain,
 		State: db.ChatStateIdle, CreatedAt: f.now, UpdatedAt: f.now,
 	}))
@@ -300,7 +303,7 @@ func TestMoveChatToProject_RefusesAChatWithARunInProgress(t *testing.T) {
 
 	// The write re-checks the activity itself, so a run that starts after
 	// the handler read the chat still wins.
-	moved, err := f.repo.MoveChatToProject(f.ctx, db.ChatMove{
+	moved, err := rowreads.WithRepo(f.repo).MoveChatToProject(f.ctx, db.ChatMove{
 		UserID: moveUser, ChatID: chatID, FromProjectID: from, ToProjectID: to, WorktreeID: toMain,
 	})
 	require.NoError(t, err)
@@ -397,7 +400,7 @@ func TestMoveChatToProject_PicksAMachineThatHasTheProject(t *testing.T) {
 		from, fromMain := f.project(moveUser, "billing")
 		to, _ := f.project(moveUser, "properties")
 		laptop := f.machine(moveUser, "laptop")
-		require.NoError(t, f.repo.UpsertQueuedProjectDaemon(f.ctx, to, laptop, "/srv/properties", nil, uuid.NewString(), nil))
+		require.NoError(t, rowreads.Of(f.repo).UpsertQueuedProjectDaemon(f.ctx, to, laptop, "/srv/properties", nil, uuid.NewString(), nil))
 		desktop := f.machine(moveUser, "desktop")
 		chatID := f.chat(from, fromMain, &desktop)
 

@@ -23,7 +23,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
-	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 type optedIn struct{}
@@ -273,8 +274,7 @@ type sendAnalyticsRead struct {
 }
 
 type sendAnalyticsRepo struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 	requestDone <-chan struct{}
 	read        chan sendAnalyticsRead
 }
@@ -301,8 +301,7 @@ func TestSendMessageAnalyticsSurvivesRequestCancellation(t *testing.T) {
 	requestCtx, cancel := context.WithCancel(trace.ContextWithSpanContext(ctx, span))
 	defer cancel()
 	analyticsRepo := &sendAnalyticsRepo{
-		Repo:        repo,
-		Reads:       rowreads.Of(repo),
+		Repo:        catalogpintest.Repo(t, repo),
 		requestDone: requestCtx.Done(),
 		read:        make(chan sendAnalyticsRead, 1),
 	}

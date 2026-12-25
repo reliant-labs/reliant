@@ -74,7 +74,7 @@ func useFakePinnedForge(t *testing.T, f *fakePinnedForge) {
 			return []byte(`[
   {"path": "forge", "name": "forge", "description": "v1.0.4 start here", "scope": "forge", "body": "# forge as forge v1.0.4 renders it\n"},
   {"path": "db", "name": "db", "description": "v1.0.4 db", "scope": "forge", "emit": "both", "body": "# db as forge v1.0.4 renders it\n"},
-  {"path": "only-in-v104", "name": "only-in-v104", "description": "a skill only the pin ships", "scope": "forge", "body": "# only-in-v104 as forge v1.0.4 renders it\n"},
+  {"path": "only-in-v104", "name": "only-in-v104", "description": "a skill only the pin ships", "scope": "forge", "keywords": ["pinned phrase", " "], "body": "# only-in-v104 as forge v1.0.4 renders it\n"},
   {"path": "general-agent", "name": "general-agent", "description": "methodology", "scope": "forge", "emit": "general", "body": "# general-agent as forge v1.0.4 renders it\n"},
   {"path": "mine", "name": "mine", "description": "a user skill, read where it is", "scope": "user"}
 ]`), nil

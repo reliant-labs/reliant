@@ -12,6 +12,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A list describes each workflow once, however many of its activations it
@@ -25,12 +27,12 @@ func TestWorkflowDescriberDescribesEachWorkflowOnce(t *testing.T) {
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, env.daemonID)
-	_, err = env.repo.SyncProjectConfigSnapshot(env.ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(env.ctx, &db.ProjectConfigRecord{
 		ProjectID: env.projectID, DaemonID: env.daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, true, nil)
 	require.NoError(t, err)
 
-	counting := &countingRepo{Repo: env.repo}
+	counting := &countingRepo{Repo: catalogpintest.Repo(t, env.repo)}
 	sources := newWorkflowDescriber(counting)
 	activation := func(id, workflow string) *core.Trigger {
 		return &core.Trigger{ID: id, UserID: env.userID, ProjectID: env.projectID, DaemonID: env.daemonID, Workflow: workflow}

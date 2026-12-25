@@ -1,0 +1,20 @@
+{
+  "//": "The PUBLISHED artifact: nodenext, so every relative import must carry its .js extension, as real Node ESM requires. No tests, no examples, no Node types: the shipped code reaches no Node API (webhooks.ts imports node:crypto by a computed name, on Node 18 only).",
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "composite": false,
+    "emitDeclarationOnly": false,
+    "tsBuildInfoFile": null,
+    "outDir": "dist",
+    "rootDir": "src",
+    "declaration": true,
+    "module": "nodenext",
+    "moduleResolution": "nodenext",
+    "sourceMap": true,
+    "inlineSources": true,
+    "types": [],
+    "paths": {}
+  },
+  "include": ["src/**/*.ts"],
+  "exclude": ["src/**/*.test.ts", "src/test/**"]
+}

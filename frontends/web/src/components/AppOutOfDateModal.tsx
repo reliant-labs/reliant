@@ -4,6 +4,7 @@ import Modal from "./forge-ui/modal";
 import type { AppOutOfDateData } from "../store/modalStore";
 import { logger } from "../lib/logger";
 import { flushPendingDrafts } from "../lib/draftFlush";
+import { reloadApp } from "../lib/appNavigation";
 import { useAppUpdateStore } from "../store/appUpdateStore";
 import { settingsPath } from "@/lib/paths";
 
@@ -41,7 +42,7 @@ export function AppOutOfDateModal({ isOpen, onClose, data }: AppOutOfDateModalPr
     if (!forced) onClose();
     if (!isDesktop) {
       flushPendingDrafts();
-      window.location.reload();
+      reloadApp();
       return;
     }
     if (forced) {

@@ -7,7 +7,7 @@
 // (research/forge-migration/05-p3a-handler-map.md). Only _test.go files
 // import it.
 //
-//forge:exclude-contract: a test double of the workflow-listing reads on *db.Repo, imported only by tests; nothing to fake behind it
+//forge:exclude-contract: a test double of the workflow-listing reads on rowreads.Repo, imported only by tests; nothing to fake behind it
 package workflowlisttest
 
 import (
@@ -31,15 +31,15 @@ import (
 
 // Repo is the repository ListWorkflows runs against, in memory and
 // counting every read workflow listing makes. Methods it does not implement
-// fall through to the nil embedded *db.Repo and panic, so a listing that
-// grows a new read fails here until the fake learns it. The nil *db.Repo,
+// fall through to the nil embedded *db.TestDB and panic, so a listing that
+// grows a new read fails here until the fake learns it. The nil *db.TestDB,
 // rather than any one consumer's role, is what lets it fill the Repo of every
 // handler that lists workflows (handlers/workflow, handlers/preset), whatever
 // each one declares.
 type Repo struct {
-	*db.Repo
-	// Reads are the by-id reads the facade no longer carries; the zero value
-	// fails every one, as the nil *db.Repo above panics.
+	*db.TestDB
+	// Reads are the by-id reads *db.TestDB does not carry; the zero value
+	// fails every one, as the nil *db.TestDB above panics.
 	rowreads.Reads
 
 	Project          *db.Project
@@ -169,7 +169,7 @@ func (d *Drafts) GetWorkflowDraftBySlug(_ context.Context, userID, slug string) 
 	return d.r.draftBySlug(userID, slug), nil
 }
 
-// GetUsableWorkflowBySlug mirrors db.Repo's: a complete, visible workflow, or
+// GetUsableWorkflowBySlug mirrors workflowdrafts.Service's: a complete, visible workflow, or
 // a not-runnable verdict for a visible draft.
 func (d *Drafts) GetUsableWorkflowBySlug(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	d.r.Count("GetUsableWorkflowBySlug")

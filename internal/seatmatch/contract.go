@@ -61,8 +61,9 @@ const (
 	Cleared Outcome = "cleared"
 )
 
-// Store is the slice of the repository the matcher reads and writes; *db.Repo
-// satisfies it.
+// Store is the slice of the repository the matcher reads and writes;
+// credentials/provideraccounts and credentials/orgaccounts together satisfy
+// it.
 type Store interface {
 	// ListProviderAccounts is the person's own accounts, metadata only.
 	ListProviderAccounts(ctx context.Context, userID string) ([]core.ProviderAccount, error)

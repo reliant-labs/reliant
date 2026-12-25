@@ -67,7 +67,13 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
+	ClaimWork(ctx context.Context, actor gtm.Actor, in gtm.ClaimWorkInput) (gtm.ClaimWorkResult, error)
+	FinishWork(ctx context.Context, actor gtm.Actor, in gtm.FinishWorkInput) (gtm.FinishWorkResult, error)
+	FilterNewProspects(ctx context.Context, actor gtm.Actor, in gtm.FilterNewProspectsInput) ([]string, error)
 	RunBlogPublisher(ctx context.Context, actor gtm.Actor) (gtm.BlogPublisherRun, error)
+	SaveAdDraft(ctx context.Context, actor gtm.Actor, in gtm.SaveAdDraftInput) (gtm.Ad, error)
+	ListAds(ctx context.Context, actor gtm.Actor, in gtm.ListAdsInput) (gtm.ListAdsResult, error)
+	SyncAdResults(ctx context.Context, actor gtm.Actor, in gtm.SyncAdResultsInput) (gtm.SyncAdResultsResult, error)
 	ListStrategies(ctx context.Context, actor gtm.Actor, in gtm.ListStrategiesInput) (gtm.ListStrategiesResult, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	CreateStrategy(ctx context.Context, actor gtm.Actor, in gtm.CreateStrategyInput) (gtm.Strategy, error)
@@ -344,6 +350,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired, gtm.ErrShareLinkNotSendable,
+	gtm.ErrUnfinishedDraft,
 }
 
 func gtmNotFound(entity, id, lister string) string {
@@ -533,7 +540,10 @@ func gtmCampaign(c gtm.Campaign) gtmCampaignView {
 }
 
 type gtmItemView struct {
-	ID            string   `json:"id"`
+	ID string `json:"id"`
+	// Existing: a create's idempotency_key named an item the org already
+	// held, which this is; nothing was saved.
+	Existing      bool     `json:"existing,omitempty"`
 	Title         string   `json:"title"`
 	Format        string   `json:"format"`
 	ChannelID     string   `json:"channel_id,omitempty"`
@@ -572,7 +582,7 @@ func gtmItem(i gtm.Item, full bool) gtmItemView {
 		PublishedURL: i.PublishedURL, SentAt: gtmTimeOut(i.SentAt), Revision: i.Revision, ContactID: i.ContactID,
 		ContactNote: i.ContactNote, FollowUpOfItemID: i.FollowUpOfItemID, FollowUpAfterDays: i.FollowUpAfterDays,
 		NeedsResponse: i.NeedsResponse, PublishPRURL: i.PublishPRURL, EventID: i.EventID,
-		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote,
+		TaggedLinks: i.TaggedLinks, LinkNote: i.LinkNote, Existing: i.Existing,
 	}
 	if i.FollowUpOfItemID != "" {
 		v.InThread = &i.InThread
@@ -1154,6 +1164,7 @@ type SaveGtmItemParams struct {
 	InThread          *bool     `json:"in_thread,omitempty" jsonschema:"description=Whether a follow-up replies in its first email's Gmail thread (the default: true). In thread its subject is the first email's as Re: <subject>\\, set for you: give no email_subject. false sends it as a new email."`
 	PublishPRURL      *string   `json:"publish_pr_url,omitempty" jsonschema:"description=The pull request you opened for this post on the site repo (http or https). You may record it alone on an approved post. Not for emails. On an edit an empty string clears it."`
 	EventID           *string   `json:"event_id,omitempty" jsonschema:"description=The event it is drafted for (list_gtm_events id): a CFP proposal\\, a see-you-there post\\, a follow-up to someone met there. Not content: it never sends an item back to review. On an edit an empty string unlinks it."`
+	IdempotencyKey    string    `json:"idempotency_key,omitempty" jsonschema:"description=On a create only: a key naming this save (at most 200 characters\\, such as event-follow-up:<event id>:<contact id>). When the organization already holds an item saved with it\\, nothing is saved and that item comes back (existing: true)\\, so a retried workflow finds what it saved."`
 }
 
 const saveGtmItemDescription = "Draft a GTM item (a post, email, video script, media pitch or ad) or edit one: format, channel_id, title, body_md, scheduled_at, its campaign link, and for an email (EMAIL or COLD_OUTREACH) email_to and email_subject, or contact_id for a prospect (its address becomes email_to when you give none). An item you save is DRAFT or REVIEW, and you edit only DRAFT and REVIEW items; set REVIEW when it is ready for a person. scheduled_at puts it on the calendar and never publishes it. This never publishes or sends anything: a person approves an item, posts it and records where it went out; an approved email goes out only through send_gtm_email with their approval card. An email may follow up another (follow_up_of_item_id and follow_up_after_days): it falls due that many days after the first one is sent, replies in its Gmail thread unless in_thread is false, and is paused when the recipient replies. A blog publisher records the pull request it opened with publish_pr_url. Link to the organization's own pages with plain https URLs and no utm_ parameters: when the organization tags links, the save adds them (tagged_links and link_note in the result say what it did). Check claims first with check_gtm_claims. Edit with id and expected_revision; fields you omit are left alone."
@@ -1191,7 +1202,8 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			ContactID:        strings.TrimSpace(ptr.From(p.ContactID)),
 			FollowUpOfItemID: strings.TrimSpace(ptr.From(p.FollowUpOfItemID)), FollowUpAfterDays: ptr.From(p.FollowUpAfterDays),
 			InThread: p.InThread, PublishPRURL: strings.TrimSpace(ptr.From(p.PublishPRURL)),
-			EventID: strings.TrimSpace(ptr.From(p.EventID)),
+			EventID:        strings.TrimSpace(ptr.From(p.EventID)),
+			IdempotencyKey: strings.TrimSpace(p.IdempotencyKey),
 		}
 		if status != nil {
 			in.Status = *status
@@ -1204,6 +1216,9 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			return gtmFailure(err, "Not found.", true)
 		}
 		return gtmJSON(gtmItem(it, true))
+	}
+	if strings.TrimSpace(p.IdempotencyKey) != "" {
+		return gtmInvalid("idempotency_key names a create; an edit has id and expected_revision")
 	}
 	in := gtm.UpdateItemInput{
 		ID: id, ExpectedRevision: p.ExpectedRevision, Title: p.Title, BodyMD: p.BodyMD, ChannelID: trimPtr(p.ChannelID),

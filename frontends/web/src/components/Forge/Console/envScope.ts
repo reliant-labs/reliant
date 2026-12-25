@@ -20,6 +20,7 @@
 import type { RosterEnv } from "@/services/forge/roster";
 
 import { isSampleApp } from "../Sample/sampleApp";
+import { orderEnvsBy } from "./envOrder";
 
 export const ENV_ALL = "all";
 /** What the scope control says on a dashboard whose signals belong to no environment. */
@@ -70,24 +71,39 @@ export interface ScopeOption {
   name: string;
   /** Recorded by Reliant (false: declared only in the checkout). */
   recorded: boolean;
+  /** Declared short-lived (forge's `ephemeral` lifecycle): it sorts after the long-lived ones (envOrder.ts). */
+  ephemeral?: boolean;
+  /**
+   * The environments its releases come through first, when a release
+   * pipeline is declared (envOrder.ts): the control plane's
+   * `pipeline_after` (LiveEnv.pipelineAfter). Unset for an environment that
+   * declares none, and for every one from an older control plane, whose
+   * order is then by name.
+   */
+  after?: readonly string[];
 }
 
 /**
- * The scope control's choices: the long-lived environments in the segment —
- * prod first, then what Reliant runs, then local, then declared-only — and
- * previews collapsed into one menu, because there can be dozens and each
- * lives for one pull request.
+ * The scope control's choices: the long-lived environments in the segment,
+ * in the console's environment order (envOrder.ts: a declared release
+ * pipeline first, then by name, a declared-ephemeral one last), and previews
+ * collapsed into one menu, because there can be dozens and each lives for one pull request.
  */
 export function scopeOptions(envs: readonly RosterEnv[]): { long: ScopeOption[]; previews: ScopeOption[] } {
-  const rank = (env: RosterEnv) =>
-    env.name === DEFAULT_ENV ? 0 : env.source === "checkout" ? 3 : env.lifecycle === "local" ? 2 : 1;
-  const long = envs
-    .filter((env) => env.live?.kind !== "preview")
-    .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
-    .map((env) => ({ name: env.name, recorded: env.source === "backend" }));
-  const previews = envs
-    .filter((env) => env.live?.kind === "preview")
-    .sort((a, b) => a.name.localeCompare(b.name))
-    .map((env) => ({ name: env.name, recorded: true }));
+  const long = orderEnvsBy(
+    envs
+      .filter((env) => env.live?.kind !== "preview")
+      .map((env): ScopeOption => {
+        const option: ScopeOption = { name: env.name, recorded: env.source === "backend" };
+        if (env.forge?.lifecycle?.trim().toLowerCase() === "ephemeral") option.ephemeral = true;
+        if (env.live?.pipelineAfter?.length) option.after = env.live.pipelineAfter;
+        return option;
+      }),
+    (option) => option
+  );
+  const previews = orderEnvsBy(
+    envs.filter((env) => env.live?.kind === "preview").map((env): ScopeOption => ({ name: env.name, recorded: true, ephemeral: true })),
+    (option) => option
+  );
   return { long, previews };
 }

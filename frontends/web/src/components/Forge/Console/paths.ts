@@ -20,6 +20,10 @@
  *   /forge/p/:project/observability/runbooks/:name
  *                                             one page; its name is a slash path
  *                                             (`alerts/error-rate`), so it takes as many segments
+ *   /forge/p/:project/observability/status-page
+ *                                             Uptime & Status page: the scoped environment's
+ *                                             declared page, its incidents and overrides
+ *                                             (`incident` opens one, `resolved` lists closed ones)
  *   /forge/p/:project/storage                 Storage: the scoped environment's buckets, read-only (buckets only, U6e)
  *                                             (`bucket`, `prefix`, `object`, `token`: Storage/storageUrl-model.ts)
  *   /forge/p/:project/data                    Data: the database's home (U6e): each managed Postgres in scope,
@@ -62,6 +66,11 @@
  *   /forge/p/:project/tests/runs[/:run]       Tests › Runs, and one run (a ULID: URL-safe as it is)
  *   /forge/p/:project/tests/flaky[/:test]     Tests › Flaky tests, and one test (its id as base64url:
  *                                             encodeTestIdSegment)
+ *   /forge/p/:project/tests/cost              Tests › Cost: where CI time goes (`window`, `event`)
+ *   /forge/p/:project/actions                 Admin actions: the scoped environment's actions (`view=runs`:
+ *                                             its runs, `status` narrows them)
+ *   /forge/p/:project/actions/:action         one action: its form and its runs; the procedure
+ *                                             `/pkg.Service/Method` as `pkg.Service.Method`
  *
  * Retired, and redirected by the route tree: `/observability` (its home was
  * the Overview twice over) → the Overview; `/monitoring` (a placeholder) →
@@ -125,7 +134,7 @@ export function orgUsagePath(): string {
  * redirect): Dashboards, the page that answers "how is it doing". The service
  * graph is the least-visited view, so it is last.
  */
-export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "ai", "metrics", "profiles", "alerts", "graph"] as const;
+export const OBS_NAV_VIEWS = ["dashboards", "rpc", "errors", "sessions", "logs", "traces", "ai", "review", "metrics", "profiles", "alerts", "graph"] as const;
 export type ObsNavView = (typeof OBS_NAV_VIEWS)[number];
 
 export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
@@ -136,6 +145,7 @@ export const OBS_NAV_LABELS: Record<ObsNavView, string> = {
   logs: "Logs",
   traces: "Traces",
   ai: "AI sessions",
+  review: "Review queues",
   metrics: "Metrics",
   profiles: "Profiles",
   dashboards: "Dashboards",
@@ -282,6 +292,8 @@ export type ConsolePage =
   | { kind: "tests-flaky" }
   /** One test's flake record (its TestKey id). */
   | { kind: "tests-flaky-test"; test: string }
+  /** Tests › Cost: where CI time goes, lanes and tests by their share of it (`window`, `event`). */
+  | { kind: "tests-cost" }
   /** A page another module registered in the nav (consoleNavRegistry.ts): `/<segment>` under the app. */
   | { kind: "extension"; id: string; segment: string }
   /** Forge Changes: remote config, gradual rollouts and A/B tests (Experiments/ExperimentsPage.tsx). */
@@ -297,10 +309,39 @@ export type ConsolePage =
   /** Observability › Runbooks: the project's runbook pages (Observability/Runbooks/RunbooksPages.tsx). */
   | { kind: "runbooks" }
   /** One runbook page, by its name: a slash path (`alerts/error-rate`), one segment per part. */
-  | { kind: "runbook"; name: string };
+  | { kind: "runbook"; name: string }
+  /** Observability › Uptime & Status page: one environment's status page and its incidents (Observability/StatusPage). */
+  | { kind: "status-page" }
+  /** Admin actions: the scoped environment's actions and runs (Actions/AdminActionsPages.tsx). */
+  | { kind: "admin-actions" }
+  /** One admin action, by its procedure (`/pkg.Service/Method`). */
+  | { kind: "admin-action"; procedure: string };
+
+/** The Admin actions pages' segment: `/forge/p/<app>/actions[/<pkg.Service.Method>]`. */
+export const ADMIN_ACTIONS_SEGMENT = "actions";
+
+/**
+ * An admin action's path segment: `/orders.v1.OrderService/RefundOrder` as
+ * `orders.v1.OrderService.RefundOrder`. A method name has no dot, so the last
+ * dot splits it back, and no slash (encoded or not) reaches the path.
+ */
+export function adminActionSegment(procedure: string): string {
+  const [service = "", method = ""] = procedure.replace(/^\//, "").split("/");
+  return method ? `${service}.${method}` : service;
+}
+
+/** The procedure an admin action segment names, or null when it names none. */
+export function adminActionProcedureOf(segment: string): string | null {
+  const at = segment.lastIndexOf(".");
+  if (at <= 0 || at === segment.length - 1) return null;
+  return `/${segment.slice(0, at)}/${segment.slice(at + 1)}`;
+}
 
 /** The Runbooks pages' segment under Observability: `/forge/p/<app>/observability/runbooks[/<name>]`. */
 export const RUNBOOKS_SEGMENT = "runbooks";
+
+/** The status page's segment under Observability: `/forge/p/<app>/observability/status-page`. */
+export const STATUS_PAGE_SEGMENT = "status-page";
 
 /**
  * The Security section's path segments: `/forge/p/<app>/security/<page>`. The
@@ -356,23 +397,25 @@ export function isSiteInsightsView(value: string | undefined): value is SiteInsi
  * would need segments consolePageOf does not split.
  */
 export const TESTS_SEGMENT = "tests";
-export const TESTS_PAGES = { coverage: "coverage", runs: "runs", flaky: "flaky" } as const;
+export const TESTS_PAGES = { coverage: "coverage", runs: "runs", flaky: "flaky", cost: "cost" } as const;
 /** The Tests pages, in nav order, and the page kinds each lights (a run is under Runs, a test under Flaky tests). */
-export const TESTS_VIEWS = ["overview", "coverage", "runs", "flaky"] as const;
+export const TESTS_VIEWS = ["overview", "coverage", "runs", "flaky", "cost"] as const;
 export type TestsView = (typeof TESTS_VIEWS)[number];
 export const TESTS_VIEW_KINDS: Record<TestsView, readonly ConsolePage["kind"][]> = {
   overview: ["tests"],
   coverage: ["tests-coverage"],
   runs: ["tests-runs", "tests-run"],
   flaky: ["tests-flaky", "tests-flaky-test"],
+  cost: ["tests-cost"],
 };
-export const TESTS_VIEW_LABELS: Record<TestsView, string> = { overview: "Overview", coverage: "Coverage", runs: "Runs", flaky: "Flaky tests" };
+export const TESTS_VIEW_LABELS: Record<TestsView, string> = { overview: "Overview", coverage: "Coverage", runs: "Runs", flaky: "Flaky tests", cost: "Cost" };
 /** The page each Tests view is. */
 export const TESTS_VIEW_PAGE: Record<TestsView, ConsolePage> = {
   overview: { kind: "tests" },
   coverage: { kind: "tests-coverage" },
   runs: { kind: "tests-runs" },
   flaky: { kind: "tests-flaky" },
+  cost: { kind: "tests-cost" },
 };
 
 /** Whether `page` is one of the Tests pages. */
@@ -489,10 +532,18 @@ export function consolePath(project: string, target: ConsoleTarget, ctx?: PathCo
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}`;
     case "tests-flaky-test":
       return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.flaky}/${encodeTestIdSegment(page.test)}`;
+    case "tests-cost":
+      return `${base}/${TESTS_SEGMENT}/${TESTS_PAGES.cost}`;
+    case "admin-actions":
+      return `${base}/${ADMIN_ACTIONS_SEGMENT}`;
+    case "admin-action":
+      return `${base}/${ADMIN_ACTIONS_SEGMENT}/${encodeURIComponent(adminActionSegment(page.procedure))}`;
     case "runbooks":
       return `${base}/observability/${RUNBOOKS_SEGMENT}`;
     case "runbook":
       return `${base}/observability/${RUNBOOKS_SEGMENT}/${runbookNameSegments(page.name)}`;
+    case "status-page":
+      return `${base}/observability/${STATUS_PAGE_SEGMENT}`;
   }
 }
 
@@ -544,6 +595,12 @@ export const flakyTestPath = (app: string, testId: string, ctx?: PathContext) =>
 export const runbooksPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "runbooks" }, ctx);
 /** One runbook page, by its name (`alerts/error-rate`). */
 export const runbookPath = (app: string, name: string, ctx?: PathContext) => consolePath(app, { kind: "runbook", name }, ctx);
+/** Observability › Uptime & Status page. */
+export const statusPagePath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "status-page" }, ctx);
+/** Admin actions: the scoped environment's actions. */
+export const adminActionsPath = (app: string, ctx?: PathContext) => consolePath(app, { kind: "admin-actions" }, ctx);
+/** One admin action, by its procedure (`/pkg.Service/Method`). */
+export const adminActionPath = (app: string, procedure: string, ctx?: PathContext) => consolePath(app, { kind: "admin-action", procedure }, ctx);
 
 // ── A test id in a path segment ─────────────────────────────────────────────
 //
@@ -623,6 +680,7 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
           const name = [dashKind, dashKey, ...rest].filter((part): part is string => !!part).map(safeDecode).join("/");
           return name ? { kind: "runbook", name } : { kind: "runbooks" };
         }
+        if (sub === STATUS_PAGE_SEGMENT) return dashKind ? null : { kind: "status-page" };
         return isObsNavView(sub) && !dashKind ? { kind: "obs-view", view: sub } : null;
       case "environments":
         return sub ? { kind: "environment", env: safeDecode(sub) } : { kind: "environments" };
@@ -635,6 +693,11 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
       case "analytics":
         if (!sub) return { kind: "analytics" };
         return isAnalyticsTab(sub) && !dashKind ? { kind: "analytics", tab: sub } : null;
+      case ADMIN_ACTIONS_SEGMENT: {
+        if (!sub) return { kind: "admin-actions" };
+        const procedure = dashKind ? null : adminActionProcedureOf(safeDecode(sub));
+        return procedure ? { kind: "admin-action", procedure } : null;
+      }
       case "experiments":
         if (dashKind) return null;
         return sub ? { kind: "experiment", changeId: safeDecode(sub) } : { kind: "experiments" };
@@ -665,6 +728,7 @@ export function consolePageOf(pathname: string): { project: string; page: Consol
         if (sub === TESTS_PAGES.coverage) return dashKind ? null : { kind: "tests-coverage" };
         if (sub === TESTS_PAGES.runs) return dashKind ? { kind: "tests-run", run: safeDecode(dashKind) } : { kind: "tests-runs" };
         if (sub === TESTS_PAGES.flaky) return dashKind ? { kind: "tests-flaky-test", test: decodeTestIdSegment(safeDecode(dashKind)) } : { kind: "tests-flaky" };
+        if (sub === TESTS_PAGES.cost) return dashKind ? null : { kind: "tests-cost" };
         return null;
       default: {
         // A page registered in the nav, while it is registered.

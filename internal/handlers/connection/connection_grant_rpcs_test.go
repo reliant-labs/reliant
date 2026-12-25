@@ -21,7 +21,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/connection"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -37,7 +40,7 @@ func (m roleMembership) RoleFresh(_ context.Context, userID, orgID string) (stri
 
 type grantRPCFixture struct {
 	svc  *connection.Service
-	repo *db.Repo
+	repo *db.TestDB
 	m    roleMembership
 }
 
@@ -49,7 +52,7 @@ func newGrantRPCFixture(t *testing.T) *grantRPCFixture {
 		Connections: store.NewConnectionExtStore(orm), Grants: store.NewConnectionGrantExtStore(orm),
 		Requests: store.NewConnectionGrantRequestExtStore(orm), Drafts: store.NewWorkflowDraftExtStore(orm),
 		Projects: store.NewProjectExtStore(orm), Runs: store.NewWorkflowExtStore(orm), Chats: store.NewChatsWithActivityExtStore(orm),
-		Source: repo, Pins: repo, Tx: repo, Cards: repo, Approvals: store.NewApprovalExtStore(orm), Logger: testkit.DiscardLogger(),
+		Source: catalogpintest.Repo(t, repo), Pins: catalogpintest.Repo(t, repo), Tx: repo, Cards: rowreads.WithRepo(repo), Approvals: store.NewApprovalExtStore(orm), Logger: testkit.DiscardLogger(),
 	})
 	require.NoError(t, err)
 	svc := connection.NewTestConnection(t, connection.WithConnectionDeps(connection.Deps{
@@ -77,7 +80,7 @@ func (f *grantRPCFixture) draft(t *testing.T, owner, org, yaml string) string {
 	t.Helper()
 	d := &core.WorkflowDraft{ID: uuid.NewString(), UserID: owner, OrgID: &org, Name: "crm-sync", Slug: "crm-sync", Definition: yaml,
 		Status: core.WorkflowDraftStatusComplete}
-	require.NoError(t, f.repo.CreateWorkflowDraft(context.Background(), d))
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(context.Background(), d))
 	_, err := f.repo.ORM().Bun().ExecContext(context.Background(), `UPDATE workflow_drafts SET visibility = 'org', shared_at = now() WHERE id = ?`, d.ID)
 	require.NoError(t, err)
 	return d.ID

@@ -58,7 +58,9 @@ export function changesHandlers(now: () => number = demoNow, scope: PackScope = 
   let model: ReturnType<typeof shopChangesAnswers> | null = null;
   const answers = () => (model ??= shopChangesAnswers(now(), scope.org ?? DEMO_ORG, scope.app));
   const handlers: MockHandlers = {
-    [CHANGES_RPCS.listChanges]: (req: ListChangesRequest) => create(ListChangesResponseSchema, { changes: answers().listChanges(req.environmentId || undefined) }),
+    // Every change is in the pack's app: each names it (Change.project), as control-plane#4015 does, so a list across several apps keeps them.
+    [CHANGES_RPCS.listChanges]: (req: ListChangesRequest) =>
+      create(ListChangesResponseSchema, { changes: answers().listChanges(req.environmentId || undefined).map((change) => ({ ...change, project: change.project || scope.app })) }),
     [CHANGES_RPCS.getChange]: (req: GetChangeRequest) => {
       const change = answers().getChange(req.changeId);
       if (!change) throw notFound();

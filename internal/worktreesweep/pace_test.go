@@ -30,6 +30,9 @@ type fakeStore struct {
 	archiveErr error
 	archived   []string
 	daemon     string
+	// connected, when set, is the user's connected daemons in place of
+	// daemon alone.
+	connected []string
 	// disk is each daemon's stored disk report (diskwatch.Encode).
 	disk map[string]string
 	// activity is each worktree's chat runs (WorktreeRunActivities); a row
@@ -66,7 +69,11 @@ func (f *fakeStore) ListWorktreesForReclaim(context.Context) ([]*core.ReclaimCan
 	defer f.mu.Unlock()
 	var out []*core.ReclaimCandidate
 	for _, id := range f.order {
-		out = append(out, f.rows[id])
+		// A read, as the database gives: a row asked of two machines is
+		// written by one's answer while the other's is still described.
+		c, wt := *f.rows[id], *f.rows[id].Worktree
+		c.Worktree = &wt
+		out = append(out, &c)
 	}
 	return out, nil
 }
@@ -102,15 +109,15 @@ func (f *fakeStore) AdoptWorktreeDaemon(_ context.Context, _ string, daemonID st
 	return daemonID, nil
 }
 func (f *fakeStore) ListAttachedDaemonIDsForUser(context.Context, string, time.Duration) ([]string, error) {
+	if f.connected != nil {
+		return f.connected, nil
+	}
 	return []string{f.daemon}, nil
 }
 func (f *fakeStore) ListDaemonStorageState(context.Context, string) (map[string]string, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	return f.disk, nil
-}
-func (f *fakeStore) TryAdvisoryLock(context.Context, int64) (func(), bool, error) {
-	return func() {}, true, nil
 }
 
 // AutoArchiveStore.

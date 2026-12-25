@@ -1,5 +1,16 @@
 // Copyright (c) 2025 Reliant Labs
 
+// Package daemonactivity is the gateway's notion of a daemon being in use:
+// the idle policy for cloud machines, which traffic forwarded to a daemon is
+// work a person or an agent asked for, and so keeps the machine from
+// idle-suspending.
+//
+// Leaf utility package: the exported surface is pure functions over the
+// daemon wire messages, with no collaborator to fake and no second
+// implementation. An interface here would have exactly one implementor and
+// one caller shape, which is indirection without a seam.
+//
+//forge:exclude-contract: pure classification of daemon traffic (the idle policy); no I/O and no collaborator
 package daemonactivity
 
 import (
@@ -266,6 +277,7 @@ var backgroundCommands = map[string]bool{
 	"fs.get_tree":         true,
 	"fs.glob":             true,
 	"fs.list_dir":         true,
+	"fs.list_files":       true,
 	"fs.list_machine_dir": true,
 	"fs.pdf_page_count":   true,
 	"fs.preview_info":     true,
@@ -284,6 +296,12 @@ var backgroundCommands = map[string]bool{
 	"mcp.server_status":    true,
 
 	"pkg.list_commands": true,
+
+	// A group chat's folder of links (internal/groupworkspace): made or
+	// checked before a turn and a batch, which keep the machine awake
+	// themselves, and removed when the chat is archived.
+	"group_workspace.ensure": true,
+	"group_workspace.remove": true,
 
 	"project.check_git":         true,
 	"project.check_init_status": true,

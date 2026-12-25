@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -37,7 +38,7 @@ func TestBranchSeqAllocationClearsInheritedHistory(t *testing.T) {
 		)
 	}
 
-	_, highestInherited, err := h.repo.AllocateMessageOrder(ctx, parentThread.ID, parentChat)
+	_, highestInherited, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, parentThread.ID, parentChat)
 	if err != nil {
 		t.Fatalf("parent next seq: %v", err)
 	}
@@ -69,7 +70,7 @@ func TestBranchSeqAllocationClearsInheritedHistory(t *testing.T) {
 	}
 
 	// The seq the branch's first own message would receive.
-	_, next, err := h.repo.AllocateMessageOrder(ctx, branchThread.ID, branchChat)
+	_, next, err := messagewrite.Over(h.repo).AllocateMessageOrder(ctx, branchThread.ID, branchChat)
 	if err != nil {
 		t.Fatalf("branch next seq: %v", err)
 	}

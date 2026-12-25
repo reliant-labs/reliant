@@ -28,6 +28,8 @@
 import { defaultParseSearch, defaultStringifySearch } from "@tanstack/react-router";
 
 import {
+  connectorsPath,
+  settingsPath,
   encodedSegment,
   mobileAutomationPath,
   mobileChatPath,
@@ -35,6 +37,7 @@ import {
   mobileInboxPath,
   mobileMachinesPath,
   mobileNewChatPath,
+  mobilePhonePath,
   mobileRunsPath,
   mobileSettingsPath,
   mobileWorkflowPath,
@@ -113,6 +116,9 @@ export function shouldRedirectToMobile(env: MobileRedirectEnv): boolean {
     // Usage & billing are pages of the shell, which fits a phone, so the nav's
     // drawer opens them rather than the chat list.
     "/connectors",
+    // The same page under its Settings URLs, which redirect to it.
+    settingsPath("integrations"),
+    settingsPath("mcp"),
     "/usage",
     // GTM (components/Gtm) has no phone twin: its pages are responsive pages
     // of the shell, a sheet for each dialog, so a phone stays on them.
@@ -218,6 +224,7 @@ function decodeSegment(segment: string): string {
 /** The mobile twin of an org-free desktop path, before the scope is carried. */
 function mobileTwinOf(path: string, query: URLSearchParams): string {
   if (path === "/inbox" || path.startsWith("/inbox/")) return mobileInboxPath();
+  if (path === "/phone") return mobilePhonePath();
 
   // A chat (a thread of it opens as the chat: the phone picks threads in its own sheet), and a draft.
   const chat = /^\/c\/([^/]+)/.exec(path);
@@ -255,6 +262,8 @@ function mobileTwinOf(path: string, query: URLSearchParams): string {
     }
     return `${mobileSettingsPath()}?${params}`;
   }
+  // Integrations and Tools (MCP) are the Connectors page, which fits a phone.
+  if (path === settingsPath("integrations") || path === settingsPath("mcp")) return connectorsPath();
   const section = /^\/settings\/([^/]+)$/.exec(path)?.[1];
   const mobileSection = section ? MOBILE_SETTINGS_SECTION_FOR[section] : undefined;
   if (mobileSection) return `${mobileSettingsPath()}?${new URLSearchParams({ section: mobileSection })}`;

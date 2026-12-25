@@ -57,6 +57,11 @@ export interface ClaimMockOptions {
   conflictAppearsAtClaim?: boolean;
   /** Start already signed in as this user (a real account, or a different anonymous one). */
   signedInAs?: { id: string; email?: string; anonymous: boolean };
+  /**
+   * Forge sign-in (config.js AUTH_PROVIDER "forge"): the login broker answers
+   * signed out, and GoTrue is still mocked so a call to it shows up in `gotrue`.
+   */
+  forgeAuth?: boolean;
 }
 
 export interface ClaimMock {
@@ -330,7 +335,22 @@ export async function mockClaimBackend(page: Page, options: ClaimMockOptions = {
 
   // Cloud mode: a control plane and a Supabase to talk to. Served here, not set
   // in an init script, so the built app's own config.js cannot replace it.
-  const config = { AUTH_MODE: 'cloud', API_URL: origin, CONTROL_PLANE_API_URL: origin, SUPABASE_URL: `${origin}/supabase`, SUPABASE_ANON_KEY: 'anon-test-key' };
+  const config = {
+    AUTH_MODE: 'cloud',
+    API_URL: origin,
+    CONTROL_PLANE_API_URL: origin,
+    SUPABASE_URL: `${origin}/supabase`,
+    SUPABASE_ANON_KEY: 'anon-test-key',
+    ...(options.forgeAuth ? { AUTH_PROVIDER: 'forge' } : {}),
+  };
+  if (options.forgeAuth) {
+    // reliant-api's login broker, same-origin (lib/auth/forge-api.ts): nobody is signed in.
+    await page.route('**/_api/@reliant/auth/**', (route) =>
+      new URL(route.request().url()).pathname.endsWith('/auth/session')
+        ? route.fulfill({ status: 401, contentType: 'application/json', body: '{}' })
+        : json(route, {}),
+    );
+  }
   await page.route('**/config.js', (route) =>
     route.fulfill({ status: 200, contentType: 'text/javascript', body: `window.__FORGE_CONFIG__ = ${JSON.stringify(config)};` }),
   );

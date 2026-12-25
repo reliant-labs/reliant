@@ -1,0 +1,870 @@
+syntax = "proto3";
+
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/admin_actions/v1;admin_actionsv1";
+
+// === AdminActionsService (controlplane.v1.AdminActionsService) ===
+//
+// Admin actions: the rpcs a forge app declares with (forge.v1.method).admin,
+// run by an operator against one deployed environment from the Forge console,
+// `forge admin`, a workflow step or an agent tool. The control plane decides
+// who may run what, asks for approvals, mints a short-lived operator token
+// bound to one procedure, one request body and one pod, calls the app's
+// internal admin listener (port forge-admin, never routed), and audits every
+// step. The app re-checks the token; neither side trusts the other alone.
+//
+// THE ACTIONS ARE THE RELEASE'S. What an environment offers is read from the
+// shape of the release it runs (Shape.AdminActions): the manifest forge
+// generates from the protos, joined with the environment's forge.AdminActions
+// KCL (enabled, roles, approvals, per-action overrides). Nothing is
+// registered here by hand, and an environment whose KCL leaves admin actions
+// off (the default) offers none.
+//
+// ADDRESSED BY ENVIRONMENT. A request names environment_id (or a run id) and
+// no org: the handler loads the environment and checks the caller against the
+// org that owns it, so a caller outside it learns nothing about whether the
+// environment exists (NotFound).
+//
+// WHO MAY RUN AN ACTION. Two layers, both required:
+//   1. the environment-bound grant admin:invoke (a person), or a token holding
+//      the admin:invoke scope for the environment (the CLI, a workflow);
+//   2. one of the action's roles in this environment: the KCL
+//      forge.AdminActions roles map each role to member emails and org roles,
+//      and an org owner holds every role.
+// A DANGEROUS ACTION NEEDS A PERSON. An action the app marks dangerous runs
+// only for a person: their browser session of the Forge console, or their
+// own CLI login (`forge admin`). The CREDENTIAL decides: any access token (a
+// saved Reliant Cloud connection's, which a workflow step and an agent tool
+// share; a personal, org automation or daemon token), a request carrying
+// Reliant-Acting-For-User (Reliant's server acting for the person: an
+// agent), and a Reliant identity token sent as a bearer (software holding
+// the person's token) are software, whatever via says. via only ever
+// lowers: "workflow" or "agent" is software from any credential.
+// Reading runs (GetAdminActionRun, ListAdminActionRuns) needs admin:read or
+// admin:invoke on the environment.
+//
+// ADDRESSED BY ORG: ListAdminActionApprovals alone names an org_id, not an
+// environment: the approvals waiting on the caller across the org's
+// environments (an inbox), each filtered by DecideAdminActionRun's checks.
+//
+// INVOCATION ORDER (InvokeAdminAction; the first failure refuses and the app
+// is never called):
+//   1. authentication: a person, or a token with admin:invoke.
+//   2. grant: admin:invoke on this environment: PermissionDenied.
+//   3. action: the procedure is in the running release's actions and enabled,
+//      and release_id matches: FailedPrecondition, reason "release_changed".
+//   4. role: the caller holds one of the action's roles: PermissionDenied.
+//      A dangerous action from software (above): PermissionDenied, reason
+//      "person_required", recorded in the activity stream and audit_log.
+//   5. policy: a reason when required, confirm_env when the action asks for a
+//      typed confirmation (FailedPrecondition, reason
+//      "confirmation_required"); act_as_user_id only when the action declares
+//      impersonate and the environment enables impersonation
+//      (PermissionDenied); request_json valid against the action's request
+//      schema (InvalidArgument).
+//   6. rate: per operator per environment (forge.AdminActions
+//      rate_per_minute): ResourceExhausted, reason "rate_limited".
+//   7. idempotency: a repeated (environment, procedure, actor,
+//      idempotency_key) answers the earlier run; the same key with another
+//      body is AlreadyExists.
+//   8. approval: when the action's effective approvals require anyone, the
+//      run is PENDING_APPROVAL and runs when DecideAdminActionRun reaches
+//      quorum, re-checking steps 3 to 6 then.
+//   9. audit, before the call: the run turns RUNNING with its audit_log row
+//      and its admin_action.invoked platform event in one transaction. If
+//      that fails, nothing is called.
+//  10. the call; its outcome is recorded with admin_action.completed or
+//      admin_action.failed.
+//
+// NOTHING SENSITIVE IS KEPT. The response body is returned to the caller and
+// never stored; it is redacted by the app and again here (the manifest's
+// x-forge-redact paths). The request body is kept only while a run waits for
+// approval and cleared when it finishes; a run always keeps the body's
+// sha256. Platform events never carry a body or the reason text.
+//
+// ENVIRONMENTS. A hosted environment is called by the control plane itself.
+// Any other environment (connected or self-managed clusters) is reached by
+// `forge admin call` over a port-forward: MintOperatorToken runs the same
+// checks and returns the token, and the CLI reports the outcome with
+// ReportAdminActionResult.
+//
+// ERRORS:
+//   - InvalidArgument: a malformed request, or request_json not valid against
+//     the action's request schema.
+//   - NotFound: no such environment or run, or one of another org.
+//   - PermissionDenied: no admin:invoke (or admin:read) for the environment
+//     (reason "no_grant"), none of the action's roles ("role_not_held"),
+//     impersonation not allowed ("impersonation_not_allowed"), a dangerous
+//     action from an agent, a workflow or an access token
+//     ("person_required"), a decision
+//     the caller may not make ("approval_not_allowed"), a report or cancel by
+//     someone other than the run's operator ("not_run_actor").
+//   - FailedPrecondition: reason "release_changed" (the form was built from
+//     another release, or the action is gone or disabled),
+//     "confirmation_required", "admin_actions_disabled" (the environment does
+//     not enable admin actions), "admin_keys_unavailable" (its signing keys
+//     are not delivered), "run_not_pending" (a decision or cancel on a run
+//     that no longer waits), "not_cli_delivered" (MintOperatorToken on an
+//     environment the control plane calls itself, or a report on a run it
+//     called), "cli_delivered" (InvokeAdminAction or a batch on an
+//     environment only `forge admin call` reaches).
+//   - InvalidArgument: also reason "request_invalid" (the body against the
+//     request schema), "dry_run_unsupported", "batch_too_large" (over the
+//     action's bulk cap, a dangerous action, or one not batch-runnable),
+//     "idempotency_key_required" (MintOperatorToken of an action that needs
+//     approval), "pod_required" (MintOperatorToken without the pod the token
+//     is bound to, or one that is not a DNS-1123 name).
+//   - AlreadyExists: an idempotency key reused with another body (reason
+//     "idempotency_key_reused"); the details carry the earlier run's id.
+//   - ResourceExhausted: reason "rate_limited", with Retry-After.
+//   - Unavailable: admin actions are not configured on this server, or no pod
+//     of the action's workload is ready (reason "no_ready_pod").
+//   - Unimplemented: the rpc is not served yet.
+service AdminActionsService {
+  option (forge.v1.service) = {
+    name: "AdminActionsService"
+    version: "0.1.0"
+    description: "Run an app's declared admin actions against a deployed environment: authorize, approve, call and audit"
+  };
+
+  // ListAdminActions lists the admin actions the environment's running
+  // release offers, each with whether the caller may invoke it now and, when
+  // not, why. An environment that does not enable admin actions answers an
+  // empty list with enabled false. Needs admin:read or admin:invoke on the
+  // environment.
+  //
+  // forge:custom — the actions are the running release's manifest, not the
+  // CRUD of a table.
+  rpc ListAdminActions(ListAdminActionsRequest) returns (ListAdminActionsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a read: lists the actions a release offers and changes nothing"}
+    };
+  }
+
+  // InvokeAdminAction runs one admin action against the environment, in the
+  // order the service comment lists, and answers the run and the app's
+  // redacted response. A run that needs approval answers PENDING_APPROVAL and
+  // no response.
+  rpc InvokeAdminAction(InvokeAdminActionRequest) returns (InvokeAdminActionResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "invoke_admin_action"
+        target: {
+          kind: "admin_action"
+          id: "procedure"
+        }
+        env: "environment_id"
+        detail: [
+          "via",
+          "dry_run",
+          "response.run.id",
+          "response.run.status"
+        ]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // InvokeAdminActionBatch runs one action once per request, at most
+  // min(the action's bulk_max_rows, the environment's bulk_max_rows, 1000)
+  // requests, under one reason and one approval request covering the batch.
+  // A dangerous action is never run in a batch. The runs execute one after
+  // another in the background, under the rate limit; the response answers
+  // them as accepted, grouped by batch_id, and ListAdminActionRuns follows
+  // them.
+  rpc InvokeAdminActionBatch(InvokeAdminActionBatchRequest) returns (InvokeAdminActionBatchResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "invoke_admin_action_batch"
+        target: {
+          kind: "admin_action"
+          id: "procedure"
+        }
+        env: "environment_id"
+        detail: [
+          "via",
+          "dry_run",
+          "response.batch_id"
+        ]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // MintOperatorToken runs InvokeAdminAction's steps 1 to 9 for an
+  // environment the control plane does not call itself (a connected or
+  // self-managed cluster), and answers the operator token and where to send
+  // it instead of calling the app. The token is bound to the procedure and
+  // the body's sha256 and lives at most 60 seconds. The run stays RUNNING
+  // until ReportAdminActionResult, and is shown UNREPORTED when no report
+  // comes.
+  rpc MintOperatorToken(MintOperatorTokenRequest) returns (MintOperatorTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "mint_operator_token"
+        target: {
+          kind: "admin_action"
+          id: "procedure"
+        }
+        env: "environment_id"
+        detail: [
+          "dry_run",
+          "response.run.id"
+        ]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // ReportAdminActionResult records the outcome of a run whose token
+  // MintOperatorToken minted, as the CLI that called the app saw it. Only
+  // the run's own actor reports it, once; the report is best effort, so the
+  // run's status says it was reported by the CLI.
+  rpc ReportAdminActionResult(ReportAdminActionResultRequest) returns (ReportAdminActionResultResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "the run's outcome is recorded with the admin_action.completed or admin_action.failed platform event in the run's transaction"}
+    };
+  }
+
+  // GetAdminActionRun reads one run. A run of an environment the caller may
+  // not read runs of is NotFound, the same as one that does not exist.
+  //
+  // forge:custom — a run is recorded by InvokeAdminAction, not the CRUD of a
+  // table.
+  rpc GetAdminActionRun(GetAdminActionRunRequest) returns (GetAdminActionRunResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a read: reads one run and changes nothing"}
+    };
+  }
+
+  // ListAdminActionRuns lists the environment's runs, newest first, narrowed
+  // by procedure, batch and status.
+  //
+  // forge:custom — see GetAdminActionRun.
+  rpc ListAdminActionRuns(ListAdminActionRunsRequest) returns (ListAdminActionRunsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a read: lists runs and changes nothing"}
+    };
+  }
+
+  // DecideAdminActionRun approves or declines a run (or a batch's runs)
+  // waiting for approval. A decision by the requester counts only when the
+  // environment's approvals say requester_counts. When an approval reaches
+  // quorum the run executes at once, re-checking the action, role, policy
+  // and rate steps first, and the response carries its outcome. Declining
+  // closes the run DECLINED. A run that no longer waits is
+  // FailedPrecondition, reason "run_not_pending".
+  rpc DecideAdminActionRun(DecideAdminActionRunRequest) returns (DecideAdminActionRunResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "decide_admin_action_run"
+        target: {
+          kind: "admin_action_run"
+          id: "run_id"
+        }
+        detail: [
+          "decision",
+          "response.run.status"
+        ]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+
+  // ListAdminActionApprovals lists the approval requests waiting on the
+  // caller across every environment of one org, newest first: the inbox of
+  // runs the caller may decide now with DecideAdminActionRun. An item is
+  // listed only when all of DecideAdminActionRun's checks would admit the
+  // caller: a person (never a token, which decides nothing: PermissionDenied,
+  // reason "approval_not_allowed"), a member of the org, holding
+  // admin:read or admin:invoke on the item's environment, admitted by the request's rule
+  // (their email or org role), not its requester unless requester_counts,
+  // not decided by them yet, and the request pending and not past expiry. A
+  // batch is one item covering its runs. Membership is the only org-wide
+  // check (PermissionDenied for a non-member); an environment the caller
+  // holds no grant on simply contributes nothing.
+  //
+  // forge:custom — the inbox is a projection of approval requests and runs,
+  // not the CRUD of a table.
+  rpc ListAdminActionApprovals(ListAdminActionApprovalsRequest) returns (ListAdminActionApprovalsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a read: lists the approvals waiting on the caller and changes nothing"}
+    };
+  }
+
+  // CancelAdminActionRun withdraws a run waiting for approval (its requester
+  // or an org admin), or the runs of a batch not yet executed. A run already
+  // executing or finished is FailedPrecondition, reason "run_not_pending".
+  rpc CancelAdminActionRun(CancelAdminActionRunRequest) returns (CancelAdminActionRunResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "cancel_admin_action_run"
+        target: {
+          kind: "admin_action_run"
+          id: "run_id"
+        }
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+}
+
+// === Actions ===
+
+message ListAdminActionsRequest {
+  // The control-plane environment id (deploy_environments.id).
+  string environment_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+}
+
+message ListAdminActionsResponse {
+  // True when the environment's KCL enables admin actions
+  // (forge.AdminActions enabled) in the running release.
+  bool enabled = 1;
+  // The running release the actions were read from. InvokeAdminAction's
+  // release_id is this value.
+  string release_id = 2;
+  // The actions, ordered by service and then label.
+  repeated AdminAction actions = 3;
+  // The roles the caller holds in this environment.
+  repeated string caller_roles = 4;
+  // Why no action is invocable at all, when that is the environment's doing
+  // rather than an action's (no capability, keys not delivered).
+  // UNSPECIFIED when the environment can run actions.
+  AdminActionUnavailableReason unavailable_reason = 5;
+}
+
+// AdminAction is one action a release offers: the manifest entry forge
+// generated from the rpc, with the environment's effective policy.
+message AdminAction {
+  // The Connect procedure, "/pkg.Service/Method".
+  string procedure = 1;
+  // The proto service, "pkg.Service".
+  string service = 2;
+  // The rpc's name, "Method".
+  string method = 3;
+  // The display name, e.g. "Refund order".
+  string label = 4;
+  // The rpc's leading comment: the action's help text. UNTRUSTED (the app's
+  // author wrote it).
+  string help = 5;
+  // The roles that may run it in this environment (the KCL override, else
+  // the proto's).
+  repeated string roles = 6;
+  // The table whose data-browser rows offer it, "" for none.
+  string subject = 7;
+  // Request field -> the subject row's column that prefills it.
+  map<string, string> from_row = 8;
+  // Request fields the form does not show.
+  repeated string hidden_fields = 9;
+  AdminActionConfirm confirm = 10;
+  AdminActionReason reason = 11;
+  // The console sends an idempotency key, and the app may dedupe on it.
+  bool idempotent = 12;
+  // It may run as an app user (act_as_user_id), when the environment also
+  // enables impersonation.
+  bool impersonate = 13;
+  // Shown in red, typed confirmation forced, never run in a batch, never an
+  // agent tool.
+  bool dangerous = 14;
+  // The handler honours a dry run (InvokeAdminActionRequest.dry_run).
+  bool supports_dry_run = 15;
+  // The most requests a batch may carry, 0 for not batch-runnable: the
+  // smallest of the action's, the environment's and 1000.
+  int32 bulk_max_rows = 16;
+  // False for a NO_SIDE_EFFECTS rpc.
+  bool mutating = 17;
+  // The JSON Schema of the request and of the response, as JSON text.
+  string request_schema_json = 18;
+  string response_schema_json = 19;
+  // The digest of both schemas, which changes when either does.
+  string schema_digest = 20;
+  // The workload that serves it.
+  string workload = 21;
+  // True when a run needs approval before it executes.
+  bool requires_approval = 22;
+  // The approvals it needs, when requires_approval.
+  int32 approvals_required = 23;
+  // Whether the caller may invoke it now.
+  bool invocable = 24;
+  // Why not, when invocable is false.
+  AdminActionUnavailableReason why_not = 25;
+}
+
+// AdminActionConfirm is how an operator confirms a run.
+enum AdminActionConfirm {
+  ADMIN_ACTION_CONFIRM_UNSPECIFIED = 0;
+  // A click.
+  ADMIN_ACTION_CONFIRM_CLICK = 1;
+  // Typing the environment's name (InvokeAdminActionRequest.confirm_env).
+  ADMIN_ACTION_CONFIRM_TYPED = 2;
+}
+
+// AdminActionReason is whether a run needs a reason.
+enum AdminActionReason {
+  ADMIN_ACTION_REASON_UNSPECIFIED = 0;
+  ADMIN_ACTION_REASON_REQUIRED = 1;
+  // Only a NO_SIDE_EFFECTS rpc may make it optional.
+  ADMIN_ACTION_REASON_OPTIONAL = 2;
+}
+
+// AdminActionUnavailableReason is why an action cannot be invoked by the
+// caller now. Values are only ever added.
+enum AdminActionUnavailableReason {
+  ADMIN_ACTION_UNAVAILABLE_REASON_UNSPECIFIED = 0;
+  // The caller holds no admin:invoke for the environment.
+  ADMIN_ACTION_UNAVAILABLE_REASON_NO_GRANT = 1;
+  // The caller holds none of the action's roles here.
+  ADMIN_ACTION_UNAVAILABLE_REASON_NO_ROLE = 2;
+  // The environment's KCL disables the action.
+  ADMIN_ACTION_UNAVAILABLE_REASON_ACTION_DISABLED = 3;
+  // The environment's KCL does not enable admin actions.
+  ADMIN_ACTION_UNAVAILABLE_REASON_ENVIRONMENT_DISABLED = 4;
+  // This control plane cannot run admin actions for the environment's
+  // runtime.
+  ADMIN_ACTION_UNAVAILABLE_REASON_NO_CAPABILITY = 5;
+  // The environment's signing keys are not delivered to the app yet.
+  ADMIN_ACTION_UNAVAILABLE_REASON_KEYS_NOT_DELIVERED = 6;
+  // No role of the action is held by anyone in the environment.
+  ADMIN_ACTION_UNAVAILABLE_REASON_ROLE_UNHELD = 7;
+  // The action is dangerous and the caller's credential is software's (an
+  // access token, an agent acting for a person): only a person signed in to
+  // the Forge console or `forge admin` runs it.
+  ADMIN_ACTION_UNAVAILABLE_REASON_PERSON_REQUIRED = 8;
+}
+
+// === Invoking ===
+
+message InvokeAdminActionRequest {
+  // The control-plane environment id (deploy_environments.id).
+  string environment_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The action's procedure, "/pkg.Service/Method" (AdminAction.procedure).
+  string procedure = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 512,
+    (buf.validate.field).string.pattern = "^/[A-Za-z_][A-Za-z0-9_.]*/[A-Za-z_][A-Za-z0-9_]*$"
+  ];
+  // The request message as Connect JSON. Sent to the app byte for byte: the
+  // operator token binds its sha256.
+  string request_json = 3 [(buf.validate.field).string.max_bytes = 65536];
+  // Why, when the action requires a reason. Kept on the run, never in a
+  // platform event.
+  string reason = 4 [(buf.validate.field).string.max_len = 512];
+  // Repeating a key answers the earlier run.
+  string idempotency_key = 5 [(buf.validate.field).string.max_len = 128];
+  // The environment's name, typed, when the action's confirm is TYPED.
+  string confirm_env = 6 [(buf.validate.field).string.max_len = 256];
+  // Run as this app user (RFC 8693 act), when allowed.
+  string act_as_user_id = 7 [(buf.validate.field).string.max_len = 256];
+  // Ask the handler for a dry run (AdminAction.supports_dry_run).
+  bool dry_run = 8;
+  // The release the form was built from (ListAdminActionsResponse
+  // release_id). Another release is FailedPrecondition, reason
+  // "release_changed".
+  string release_id = 9 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Where the call came from, recorded on the run: "console", "cli",
+  // "workflow" or "agent". Informational; "" is "console". It never
+  // widens what the credential may do: "workflow" or "agent" refuses a
+  // dangerous action, and "console" or "cli" from an access token does not
+  // make it a person's.
+  string via = 10 [(buf.validate.field).string = {
+    in: [
+      "",
+      "console",
+      "cli",
+      "workflow",
+      "agent"
+    ]
+  }];
+}
+
+message InvokeAdminActionResponse {
+  AdminActionRun run = 1;
+  // The app's response as Connect JSON, redacted. Empty unless the run
+  // SUCCEEDED in this call. Never stored.
+  string response_json = 2;
+}
+
+message InvokeAdminActionBatchRequest {
+  string environment_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string procedure = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 512,
+    (buf.validate.field).string.pattern = "^/[A-Za-z_][A-Za-z0-9_.]*/[A-Za-z_][A-Za-z0-9_]*$"
+  ];
+  // One run per item, in order.
+  repeated AdminActionBatchItem items = 3 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 1000
+  }];
+  // One reason for the whole batch.
+  string reason = 4 [(buf.validate.field).string.max_len = 512];
+  string confirm_env = 5 [(buf.validate.field).string.max_len = 256];
+  bool dry_run = 6;
+  string release_id = 7 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string via = 8 [(buf.validate.field).string = {
+    in: [
+      "",
+      "console",
+      "cli",
+      "workflow",
+      "agent"
+    ]
+  }];
+}
+
+// AdminActionBatchItem is one request of a batch.
+message AdminActionBatchItem {
+  string request_json = 1 [(buf.validate.field).string.max_bytes = 65536];
+  string idempotency_key = 2 [(buf.validate.field).string.max_len = 128];
+}
+
+message InvokeAdminActionBatchResponse {
+  // Groups the batch's runs (AdminActionRun.batch_id).
+  string batch_id = 1;
+  // The runs as accepted: PENDING_APPROVAL or QUEUED.
+  repeated AdminActionRun runs = 2;
+}
+
+// === CLI-delivered environments ===
+
+message MintOperatorTokenRequest {
+  string environment_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  string procedure = 2 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 512,
+    (buf.validate.field).string.pattern = "^/[A-Za-z_][A-Za-z0-9_.]*/[A-Za-z_][A-Za-z0-9_]*$"
+  ];
+  // The exact body the CLI will send: the token binds its sha256.
+  string request_json = 3 [(buf.validate.field).string.max_bytes = 65536];
+  string reason = 4 [(buf.validate.field).string.max_len = 512];
+  string idempotency_key = 5 [(buf.validate.field).string.max_len = 128];
+  string confirm_env = 6 [(buf.validate.field).string.max_len = 256];
+  string act_as_user_id = 7 [(buf.validate.field).string.max_len = 256];
+  bool dry_run = 8;
+  string release_id = 9 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // The pod the CLI will call (a ready pod of the action's workload it
+  // picked before minting): the token is bound to it (its inst claim, which
+  // the app checks against its HOSTNAME), so it is useless on any other pod.
+  // A DNS-1123 name. Required: an environment MintOperatorToken serves is
+  // reached only through a pod the CLI port-forwards to.
+  string pod = 10 [
+    (buf.validate.field).string.max_len = 253,
+    (buf.validate.field).string.pattern = "^$|^[a-z0-9]([-a-z0-9]*[a-z0-9])?(\\.[a-z0-9]([-a-z0-9]*[a-z0-9])?)*$"
+  ];
+}
+
+message MintOperatorTokenResponse {
+  // The run, RUNNING; PENDING_APPROVAL when it needs approval, with no
+  // token (mint again once it is approved).
+  AdminActionRun run = 1;
+  // The operator token (a compact JWS), sent as "Authorization: Bearer".
+  // Single use.
+  string token = 2 [debug_redact = true];
+  google.protobuf.Timestamp expires_at = 3;
+  // Where to send it: a ready pod of this namespace matching the selector,
+  // on this port.
+  string namespace = 4;
+  map<string, string> pod_selector = 5;
+  int32 port = 6;
+  // The workload that serves the action.
+  string workload = 7;
+}
+
+message ReportAdminActionResultRequest {
+  // The run MintOperatorToken answered.
+  string run_id = 1 [(buf.validate.field).string.uuid = true];
+  // The Connect code the app answered, lower snake ("not_found"); "" for
+  // success.
+  string connect_code = 2 [(buf.validate.field).string.max_len = 64];
+  // The app's error message, truncated. Never the response body.
+  string error_message = 3 [(buf.validate.field).string.max_len = 1024];
+  // The pod the CLI called.
+  string pod = 4 [(buf.validate.field).string.max_len = 256];
+}
+
+message ReportAdminActionResultResponse {
+  AdminActionRun run = 1;
+}
+
+// === Runs ===
+
+message GetAdminActionRunRequest {
+  string run_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetAdminActionRunResponse {
+  AdminActionRun run = 1;
+}
+
+message ListAdminActionRunsRequest {
+  string environment_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Only this action's runs.
+  optional string procedure = 2 [(buf.validate.field).string.max_len = 512];
+  // Only this batch's runs.
+  optional string batch_id = 3 [(buf.validate.field).string.max_len = 64];
+  // Only runs in one of these statuses. Empty: every status.
+  repeated AdminActionRunStatus statuses = 4 [(buf.validate.field).repeated.max_items = 16];
+  // next_cursor of an earlier page. Empty: the newest.
+  string cursor = 5 [(buf.validate.field).string.max_len = 128];
+  // Runs per page. Default 50, max 200.
+  int32 page_size = 6 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+}
+
+message ListAdminActionRunsResponse {
+  // Newest first.
+  repeated AdminActionRun runs = 1;
+  // Where the next page starts; "" when this is the last.
+  string next_cursor = 2;
+}
+
+// AdminActionRunStatus is where a run is.
+enum AdminActionRunStatus {
+  ADMIN_ACTION_RUN_STATUS_UNSPECIFIED = 0;
+  // Waiting for approvals (DecideAdminActionRun).
+  ADMIN_ACTION_RUN_STATUS_PENDING_APPROVAL = 1;
+  // Accepted in a batch, not yet executed.
+  ADMIN_ACTION_RUN_STATUS_QUEUED = 2;
+  // Audited and calling the app (or, CLI-delivered, the token is minted).
+  ADMIN_ACTION_RUN_STATUS_RUNNING = 3;
+  ADMIN_ACTION_RUN_STATUS_SUCCEEDED = 4;
+  // The app answered an error, or could not be reached.
+  ADMIN_ACTION_RUN_STATUS_FAILED = 5;
+  ADMIN_ACTION_RUN_STATUS_DECLINED = 6;
+  // Its approval request expired before quorum.
+  ADMIN_ACTION_RUN_STATUS_EXPIRED = 7;
+  ADMIN_ACTION_RUN_STATUS_CANCELLED = 8;
+  // CLI-delivered, and the CLI never reported the outcome.
+  ADMIN_ACTION_RUN_STATUS_UNREPORTED = 9;
+}
+
+// AdminActionRun is one run of an action: who ran what, where, why, and how
+// it ended. It never carries the response body.
+message AdminActionRun {
+  string id = 1;
+  string environment_id = 2;
+  // The release whose manifest offered the action.
+  string release_id = 3;
+  string workload = 4;
+  string procedure = 5;
+  // The action's label when the run was made.
+  string label = 6;
+  AdminActionActor actor = 7;
+  // "console", "cli", "workflow" or "agent".
+  string via = 8;
+  // The app user it ran as, "" for none.
+  string act_as_user_id = 9;
+  // Why. UNTRUSTED (the operator wrote it).
+  string reason = 10;
+  // The sha256 of the request body, hex.
+  string request_sha256 = 11;
+  string idempotency_key = 12;
+  // The batch it belongs to, "" for none.
+  string batch_id = 13;
+  bool dry_run = 14;
+  AdminActionRunStatus status = 15;
+  // The Connect code the app answered, lower snake; "" for success or not
+  // yet run.
+  string connect_code = 16;
+  // The error, truncated. UNTRUSTED (the app wrote it).
+  string error_message = 17;
+  // The pod that served it.
+  string pod = 18;
+  // True when the outcome came from the CLI (ReportAdminActionResult), not
+  // from the control plane's own call.
+  bool reported_by_cli = 19;
+  // The approval it waits for or waited for; unset when none was needed.
+  AdminActionApproval approval = 20;
+  google.protobuf.Timestamp created_at = 21;
+  google.protobuf.Timestamp started_at = 22;
+  google.protobuf.Timestamp finished_at = 23;
+}
+
+// AdminActionActor is who made a run.
+message AdminActionActor {
+  // "user" (a person) or "machine" (a token).
+  string kind = 1;
+  // The user or token id.
+  string id = 2;
+  // The person's email, or the token's name.
+  string name = 3;
+}
+
+// AdminActionApproval is a run's (or its batch's) approval request.
+message AdminActionApproval {
+  string id = 1;
+  // Approvals needed.
+  int32 required = 2;
+  // Whether the requester's own approval counts.
+  bool requester_counts = 3;
+  // "pending", "approved", "declined", "expired", "cancelled" or "executed".
+  string status = 4;
+  google.protobuf.Timestamp expires_at = 5;
+  repeated AdminActionDecision decisions = 6;
+}
+
+// AdminActionDecision is one person's decision on an approval request.
+message AdminActionDecision {
+  string user_id = 1;
+  string email = 2;
+  AdminActionDecisionKind decision = 3;
+  // UNTRUSTED (the approver wrote it).
+  string reason = 4;
+  google.protobuf.Timestamp decided_at = 5;
+}
+
+// AdminActionDecisionKind is an approver's answer.
+enum AdminActionDecisionKind {
+  ADMIN_ACTION_DECISION_KIND_UNSPECIFIED = 0;
+  ADMIN_ACTION_DECISION_KIND_APPROVE = 1;
+  ADMIN_ACTION_DECISION_KIND_DECLINE = 2;
+}
+
+// === Approvals ===
+
+message DecideAdminActionRunRequest {
+  // A run waiting for approval; for a batch, any of its runs (the decision
+  // covers the batch).
+  string run_id = 1 [(buf.validate.field).string.uuid = true];
+  AdminActionDecisionKind decision = 2 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  string reason = 3 [
+    (buf.validate.field).string.min_len = 1,
+    (buf.validate.field).string.max_len = 512
+  ];
+}
+
+message DecideAdminActionRunResponse {
+  // The run after the decision: still PENDING_APPROVAL, DECLINED, or, when
+  // this decision reached quorum, how its execution ended.
+  AdminActionRun run = 1;
+  // The app's redacted response, when this decision executed the run and it
+  // SUCCEEDED. Never stored.
+  string response_json = 2;
+}
+
+message ListAdminActionApprovalsRequest {
+  // The org whose environments' approvals are listed.
+  string org_id = 1 [
+    (buf.validate.field).required = true,
+    (buf.validate.field).string.max_len = 128
+  ];
+  // Items per page. Default 50, max 200.
+  int32 page_size = 2 [
+    (buf.validate.field).int32.gte = 0,
+    (buf.validate.field).int32.lte = 200
+  ];
+  // next_cursor of an earlier page. Empty: the newest.
+  string cursor = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+message ListAdminActionApprovalsResponse {
+  // Newest first. A page may hold fewer than page_size items while more
+  // follow: keep reading while next_cursor is set.
+  repeated PendingAdminActionApproval approvals = 1;
+  // Where the next page starts; "" when this is the last.
+  string next_cursor = 2;
+}
+
+// PendingAdminActionApproval is one approval request waiting on the caller:
+// a run, or a batch's runs, of one action in one environment. It never
+// carries a request body or the requester's reason (GetAdminActionRun reads
+// the run).
+message PendingAdminActionApproval {
+  // The approval request (AdminActionApproval.id).
+  string approval_id = 1;
+  // The run DecideAdminActionRun takes: for a batch, its first waiting run
+  // (the decision covers the batch).
+  string run_id = 2;
+  string environment_id = 3;
+  // The environment's name, e.g. "prod".
+  string environment_name = 4;
+  // The action's procedure, "/pkg.Service/Method", and its label when the
+  // run was made.
+  string procedure = 5;
+  string label = 6;
+  // Who asked.
+  AdminActionActor requester = 7;
+  // Whether the requester gave a reason.
+  bool reason_present = 8;
+  // Approvals so far, and the approvals needed.
+  int32 approvals_received = 9;
+  int32 approvals_required = 10;
+  // Whether the requester's own approval counts.
+  bool requester_counts = 11;
+  google.protobuf.Timestamp created_at = 12;
+  // After this the request expires and its runs with it.
+  google.protobuf.Timestamp expires_at = 13;
+  // The batch it belongs to, "" for a single run.
+  string batch_id = 14;
+  // The runs waiting on it: 1, or a batch's runs.
+  int32 run_count = 15;
+  bool dry_run = 16;
+  // "console", "cli", "workflow" or "agent".
+  string via = 17;
+  // The app user it would run as, "" for none.
+  string act_as_user_id = 18;
+  string workload = 19;
+  // The release whose manifest offered the action.
+  string release_id = 20;
+}
+
+message CancelAdminActionRunRequest {
+  string run_id = 1 [(buf.validate.field).string.uuid = true];
+  string reason = 2 [(buf.validate.field).string.max_len = 512];
+}
+
+message CancelAdminActionRunResponse {
+  AdminActionRun run = 1;
+}

@@ -14,7 +14,7 @@
 // A provider whose value has Run, Drain, Close or Ready (func(context.Context)
 // error) is supervised: started after everything it depends on, drained and
 // closed after everything that depends on it, and its Ready joins /readyz. So
-// the wrapper types below exist for their lifecycle methods: *db.Repo's
+// the wrapper types below exist for their lifecycle methods: *orm.Client's
 // Close() and *nats.Conn's Close() take no context and report readiness
 // through methods of other names.
 
@@ -22,6 +22,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -40,21 +41,27 @@ import (
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/analytics"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/certs"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/debugserver"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
+	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/privacy"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/temporal"
@@ -68,23 +75,31 @@ import (
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
-// DBRepo is the database's LIFECYCLE: it opens the Repository over the
-// serving pool (and the session pool, when DATABASE_DIRECT_URL names one),
-// gates /readyz on it, and closes it after every node that reads it. Nothing
-// but Database reads it: every consumer takes the Repository itself.
-type DBRepo struct{ Repo *db.Repo }
+// DBPools is the database's LIFECYCLE: it opens forge's client over the
+// serving pool, and the session pool (DatabaseConfig.DirectURL's, when one is
+// configured), gates /readyz on them, and closes them after every node that
+// reads them. Nothing but ORM and Sessions reads it, and system.Ready pings
+// through it.
+type DBPools struct {
+	// Client is forge's client over the serving pool.
+	Client *orm.Client
+	// Sessions is the pool work that needs a Postgres session to itself takes
+	// its connections from: the DirectURL pool, or Client's pool itself when
+	// none is configured (db.Open).
+	Sessions *sql.DB
+}
 
-// DBRepoDeps is the database config and the data directory.
-type DBRepoDeps struct {
+// DBPoolsDeps is the database config and the data directory.
+type DBPoolsDeps struct {
 	Database *config.DatabaseConfig
 	DataDir  string
 }
 
-// NewDBRepo opens the database, retrying the first connect for up to
+// NewDBPools opens the database, retrying the first connect for up to
 // DB_CONNECT_TIMEOUT, and waits for the schema the migrating process (the
 // api-server, or `reliant db migrate up`) applies: a server role never races
 // it (db.MigrationPolicy).
-func NewDBRepo(d DBRepoDeps) (*DBRepo, error) {
+func NewDBPools(d DBPoolsDeps) (*DBPools, error) {
 	driver, url, directURL := DatabaseURLs(d.Database)
 	if url == "" {
 		return nil, errors.New("config: DATABASE_URL is required")
@@ -93,7 +108,7 @@ func NewDBRepo(d DBRepoDeps) (*DBRepo, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid DATABASE_DRIVER %q: %w", driver, err)
 	}
-	repo, err := db.NewRepoFromConfig(db.DatabaseConfig{
+	client, sessions, err := db.Open(db.DatabaseConfig{
 		Driver:    dbDriver,
 		DataDir:   d.DataDir,
 		URL:       url,
@@ -108,38 +123,70 @@ func NewDBRepo(d DBRepoDeps) (*DBRepo, error) {
 	// Every decision this process makes reads a caller's grants on a chat
 	// (chat_members) from this database, uncached, whichever edge it came
 	// through: its requests, its activities and its background alike.
-	authz.SetProcessGrants(store.NewChatMemberExtStore(repo.ORM()))
-	return &DBRepo{Repo: repo}, nil
+	authz.SetProcessGrants(store.NewChatMemberExtStore(client))
+	return &DBPools{Client: client, Sessions: sessions}, nil
 }
+
+// Ping pings the serving pool: the readiness check system.Ready runs.
+func (p *DBPools) Ping(ctx context.Context) error { return p.Client.DB().PingContext(ctx) }
 
 // Ready pings the database: /readyz fails while it is unreachable.
-func (r *DBRepo) Ready(ctx context.Context) error { return r.Repo.Ping(ctx) }
+func (p *DBPools) Ready(ctx context.Context) error { return p.Ping(ctx) }
 
-// Close closes the pools, after every node that reads them has stopped.
-func (r *DBRepo) Close(context.Context) error {
+// Close closes the pools, after every node that reads them has stopped: the
+// session pool first when it is a pool of its own (DirectURL), then the
+// client's. Without DirectURL Sessions IS the client's pool, so it is closed
+// once, with the client.
+func (p *DBPools) Close(context.Context) error {
 	logging.Info("Closing database")
-	return r.Repo.Close()
+	var err error
+	if p.Sessions != nil && p.Sessions != p.Client.DB() {
+		err = p.Sessions.Close()
+	}
+	return errors.Join(err, p.Client.Close())
 }
 
-// DatabaseDeps is the lifecycle node that owns the pools.
-type DatabaseDeps struct{ Pool *DBRepo }
+// ORMDeps is the lifecycle node that owns the pools.
+type ORMDeps struct{ Pools *DBPools }
 
-// NewDatabase is the database's VALUE: the persistence API every consumer's
-// role interface is filled with. It is the only node producing *db.Repo, so
-// forge fills a persistence field it resolves by type with g.Database(), and
-// TestPersistenceRolesAreTheDatabase holds every hand-written one to that.
-// Reaching it reaches DBRepo, so whatever reads the database still stops
-// before the pools close.
-func NewDatabase(d DatabaseDeps) (*db.Repo, error) { return d.Pool.Repo, nil }
+// NewORM is the database's forge ORM handle, the only node producing it.
+// forge fills every orm.Context field it resolves by type with g.ORM(), and
+// compose.go fills every hand-written one the same way: a handler's generated
+// CRUD ops, the stores, the services' transactions, and the reads that need
+// the client itself (catalogreads.DB: the publishing reads key their column
+// cache by the pool) all run on it, so every path shares one pool and one
+// transaction context. Reaching it reaches DBPools, so whatever reads the
+// database still stops before the pools close.
+func NewORM(d ORMDeps) (*orm.Client, error) { return d.Pools.Client, nil }
 
-// ORMDeps is the database whose handle the generated CRUD ops run on.
-type ORMDeps struct{ Repo *db.Repo }
+// Sessions is the database's session pool: where work that needs a Postgres
+// session to itself (dblock's session-level advisory locks) takes its
+// connection. It is DatabaseConfig.DirectURL's pool when the main pool is
+// transaction-pooled, the main pool otherwise, so it is borrowed, never
+// closed here: DBPools owns both pools and closes them after every node that
+// reads them has stopped.
+type Sessions struct{ pool *sql.DB }
 
-// NewORM is the database's forge ORM handle: the orm.Context a handler's
-// generated CRUD ops (and its scoped transactions) run on. It is the same
-// client Repo.ORM() hands the stores, so every path shares one pool and one
-// transaction context.
-func NewORM(d ORMDeps) (orm.Context, error) { return d.Repo.ORM(), nil }
+// Conn hands out a connection that stays one backend until it is closed.
+func (s *Sessions) Conn(ctx context.Context) (*sql.Conn, error) { return s.pool.Conn(ctx) }
+
+// SessionsDeps is the lifecycle node that owns the pools.
+type SessionsDeps struct{ Pools *DBPools }
+
+// NewSessions is the database's session pool. Reaching it reaches DBPools, so
+// a lock holder still stops before the pools close.
+func NewSessions(d SessionsDeps) (*Sessions, error) {
+	return &Sessions{pool: d.Pools.Sessions}, nil
+}
+
+// DBLocksDeps is the session pool the locks take their connections from.
+type DBLocksDeps struct{ Sessions *Sessions }
+
+// NewDBLocks is the process's session-level advisory locks (dblock): every
+// job that elects one replica to run a pass takes its lock here.
+func NewDBLocks(d DBLocksDeps) (dblock.Service, error) {
+	return dblock.NewInstrumented(dblock.Deps{Sessions: d.Sessions})
+}
 
 // NATSConn is the process's NATS connection.
 type NATSConn struct{ Conn *nats.Conn }
@@ -228,7 +275,7 @@ func (h *UserUpdateHub) Close(context.Context) error { return h.NATSUpdateHub.Cl
 // control plane, when one is configured, else reliant's own store.
 type TokenAuthorityDeps struct {
 	ControlPlane *configv1.ControlPlaneConfig
-	DB           *db.Repo
+	DB           orm.Context
 }
 
 // NewTokenAuthority is the ONE machine-credential authority (`rlat_`):
@@ -236,7 +283,7 @@ type TokenAuthorityDeps struct {
 // self-hosted (tokenauthority). Uncached here: a revoked credential is
 // refused on its next check.
 func NewTokenAuthority(d TokenAuthorityDeps) (tokenauthority.Authority, error) {
-	authority, mode, err := tokenauthority.New(tokenauthority.Deps{ControlPlane: d.ControlPlane, DB: d.DB.ORM()})
+	authority, mode, err := tokenauthority.New(tokenauthority.Deps{ControlPlane: d.ControlPlane, DB: d.DB})
 	if err != nil {
 		return nil, fmt.Errorf("token authority: %w", err)
 	}
@@ -456,11 +503,13 @@ type ProcessRuntime struct {
 // config-only globals (drivers.Configure before the key provider).
 type ProcessRuntimeDeps struct {
 	Settings         *ProcessSettings
-	DB               *db.Repo
+	DB               orm.Context
 	ProviderAccounts provideraccounts.Service
-	ControlPlane     *configv1.ControlPlaneConfig
-	Network          *configv1.NetworkConfig
-	Analytics        *configv1.AnalyticsConfig
+	// Locks serializes the Reliant-key healer's key replacement per user.
+	Locks        locks.Service
+	ControlPlane *configv1.ControlPlaneConfig
+	Network      *configv1.NetworkConfig
+	Analytics    *configv1.AnalyticsConfig
 	// Privacy is where each user's analytics consent is read from.
 	Privacy privacy.Service
 }
@@ -470,16 +519,21 @@ func NewProcessRuntime(d ProcessRuntimeDeps) (*ProcessRuntime, error) {
 	warnPrivateEgress(d.Network, slog.Default())
 	cp := ControlPlaneEndpoint(d.ControlPlane)
 	repo := d.DB
-	// LLM drivers resolve per-user keys from the database.
-	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, repo)
-	healer := drivers.InstallReliantKeyHealer(d.ProviderAccounts, repo, cp.URL, cp.InternalServiceSecret, d.ControlPlane.GetManagedKeysPerOrg())
-	analytics.Start(AnalyticsSettings(d.Analytics), d.Privacy, store.NewUserAppSessionExtStore(repo.ORM()))
+	// LLM drivers resolve per-user keys from the database. The settings are
+	// only read, so the runtime needs no update publisher (and starts before
+	// the hubs and NATS).
+	drivers.InitializeAPIKeyProvider(d.ProviderAccounts, rowreads.Of(repo))
+	healer := drivers.InstallReliantKeyHealer(d.ProviderAccounts, d.Locks, cp.URL, cp.InternalServiceSecret, d.ControlPlane.GetManagedKeysPerOrg())
+	// A run's gateway calls carry its attribution, signed as the internal
+	// service; only the worker's activities attach one (llm.WithRunAttribution).
+	llm.ConfigureRunAttributionSecret(cp.InternalServiceSecret)
+	analytics.Start(AnalyticsSettings(d.Analytics), d.Privacy, store.NewUserAppSessionExtStore(repo))
 	return &ProcessRuntime{KeyHealer: healer}, nil
 }
 
 // PayloadStoreDeps is the database the claim-checked payloads live in.
 type PayloadStoreDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewPayloadStore is where large Temporal payloads are claim-checked: the
@@ -487,7 +541,7 @@ type PayloadStoreDeps struct {
 // process's Temporal client must use the same store, or histories become
 // unreadable across them.
 func NewPayloadStore(d PayloadStoreDeps) (*claimcheck.PostgresStore, error) {
-	return claimcheck.NewPostgresStore(d.DB.ORM()), nil
+	return claimcheck.NewPostgresStore(d.DB), nil
 }
 
 // TemporalClient is the process's client of the external Temporal server, and
@@ -636,61 +690,60 @@ func NewChatUpdateHub(d ChatUpdateHubDeps) (*ChatUpdateHub, error) {
 // Close closes the hub, before the connection it publishes on.
 func (h *ChatUpdateHub) Close(context.Context) error { return h.NATSUpdateHub.Close() }
 
-// RepoUpdateFeed records that the repository publishes what it writes: each
-// user and chat update goes out on its hub, to the web clients watching it.
-type RepoUpdateFeed struct{}
-
-// RepoUpdateFeedDeps is the repository and the hubs it publishes on.
-type RepoUpdateFeedDeps struct {
-	DB    *db.Repo
+// UpdatePublisherDeps are the hubs the committed updates go out on.
+type UpdatePublisherDeps struct {
 	Users *UserUpdateHub
 	Chats *ChatUpdateHub
 }
 
-// NewRepoUpdateFeed wires the repository's update notifiers to the hubs.
-func NewRepoUpdateFeed(d RepoUpdateFeedDeps) (*RepoUpdateFeed, error) {
-	d.DB.SetUpdateNotifiers(
-		func(update *db.UserUpdate) {
-			d.Users.Publish(context.Background(), streaming.UpdateEvent[db.UserUpdate]{
-				Key: update.UserID, SequenceNumber: update.SequenceNumber, Payload: *update,
-			})
-		},
-		func(chatID string, seqNum int64, update db.ChatUpdate) {
-			d.Chats.Publish(context.Background(), streaming.UpdateEvent[db.ChatUpdate]{
-				Key: chatID, SequenceNumber: seqNum, Payload: update,
-			})
-		},
-	)
+// NewUpdatePublisher is where every service the graph builds publishes the
+// user and chat updates it commits: their hubs (hubPublisher), to the web
+// clients watching them. Each service is handed it explicitly; none reads a
+// handle's own publisher (db.TestDB.Pub), which is the
+// tests' (internal/architecture's TestProductionPassesTheUpdatePublisher).
+func NewUpdatePublisher(d UpdatePublisherDeps) (core.UpdatePublisher, error) {
 	logging.Info("Update hubs initialized (NATS)")
-	return &RepoUpdateFeed{}, nil
+	return hubPublisher{users: d.Users, chats: d.Chats}, nil
 }
 
 // VaultDeps is what boots the credential vault.
 type VaultDeps struct {
 	Ctx          context.Context
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 	DataDir      string
 	Integrations *IntegrationSettings
 }
 
-// NewVault boots the credential vault: its key is required when hosted and
-// generated when self-hosted. A missing or malformed key fails startup.
+// NewVault boots the credential vault, which seals api_keys and
+// provider_accounts: its key is required when hosted and generated (and
+// persisted) when self-hosted. A missing or malformed key fails startup.
 func NewVault(d VaultDeps) (vault.Service, error) {
-	return db.BootVault(d.Ctx, d.DB, ControlPlaneEndpoint(d.ControlPlane).Hosted(), d.DataDir, d.Integrations.VaultKey)
+	v, err := vault.Boot(d.Ctx, vault.BootOptions{
+		Hosted:  ControlPlaneEndpoint(d.ControlPlane).Hosted(),
+		Key:     d.Integrations.VaultKey,
+		DataDir: d.DataDir,
+		DB:      d.DB,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("vault: %w", err)
+	}
+	return v, nil
 }
 
 // PauseServiceDeps is what pauses and resumes runs.
 type PauseServiceDeps struct {
-	Temporal *TemporalClient
-	DB       *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Temporal  *TemporalClient
+	DB        catalogreads.DB
 	// Updates tells a chat's clients a run's executions changed.
 	Updates chatupdates.Service
 }
 
 // NewPauseService pauses and resumes runs through their workflows.
 func NewPauseService(d PauseServiceDeps) (*v2workflow.PauseService, error) {
-	ps := v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: d.Temporal.Client, Store: d.DB, Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Updates: d.Updates, MachinePause: store.NewChatExtStore(d.DB.ORM())})
+	ps := v2workflow.NewPauseService(v2workflow.PauseServiceDeps{Temporal: d.Temporal.Client, Store: rowreads.Publishing(d.DB, d.Publisher), Workflows: store.NewWorkflowExtStore(d.DB), Updates: d.Updates, MachinePause: store.NewChatExtStore(d.DB)})
 	ps.SetNamespace(d.Temporal.Namespace)
 	return ps, nil
 }

@@ -1,0 +1,26 @@
+name: platform_event_issue_regressed_finds_the_filed_error
+description: >-
+  An issue.regressed platform event of a followed project fires the platform-events trigger. It becomes the one
+  IssueRegressed alert the plan reads, keyed by the issue, so it finds the GitHub issue filed for the error's
+  issue.new and comments on it, filing nothing.
+trigger:
+  name: platform-events
+  payload:
+    event: issue.regressed
+    attributes: {project: shop, environment: prod, environment_id: env-prod, environment_kind: persistent, workload: web, release_version: v1.5.0, platform: javascript, service: web}
+    data: {id: 5c1d0e2f-0000-4000-8000-000000000001, type: issue.regressed, occurred_at: "2026-12-18T10:00:00Z", agent_eligible: true, issue_id: 0b0c6d7e-1f2a-4b3c-8d9e-0f1a2b3c4d5e, fingerprint: fp-web-1, title: "TypeError: x is undefined", culprit: src/cart.tsx, platform: javascript, service: web, first_release: v1.4.0, regressed_in: v1.5.0, console_url: "https://app.example.test/i"}
+  activation_params: {forge_projects: [shop]}
+inputs: {"service_repos": {"web": "acme/shop"}, "default_repo": ""}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 1, "items": [{"number": 914, "html_url": "https://github.com/acme/shop/issues/914", "state": "open"}]}}
+  - node: classify.comment
+    output: {"is_error": false, "data": {"id": 6}}
+expect:
+  outcome: completed
+  completed: [classify, classify.comment]
+  not_reached: [file.created, file.agent, file.lease]
+  node_outputs:
+    routes: {repos: acme/shop}
+    verdicts: {summary: "0b0c6d7e1f2a4b3c8d9e0f1a2b3c4d5e=occurrence"}
+    fresh: {new: []}

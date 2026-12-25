@@ -7,10 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
-	"github.com/reliant-labs/reliant/internal/store"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -27,11 +23,16 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -88,9 +89,12 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 
 	// ── The coarse fresh restart ────────────────────────────────────────
 	resume := v2.ResumeInputFromDurableState(ctx, struct {
-		*db.Repo
+		*db.TestDB
 		store.ToolCallExtStore
-	}{repo, store.NewToolCallExtStore(repo.ORM())}, chatID, chatID)
+		store.ToolCallResultExtStore
+		catalogpin.Service
+		rowreads.Workflows
+	}{repo, store.NewToolCallExtStore(repo.ORM()), store.NewToolCallResultExtStore(repo.ORM()), catalogpintest.New(t, repo), rowreads.WorkflowsOf(repo)}, chatID, chatID)
 	require.Equal(t, "agent_loop", resume.NodeID, "the checkpoint run 1 wrote")
 	require.Equal(t, 1, resume.LoopIteration, "turn N+1's iteration")
 
@@ -113,7 +117,7 @@ func TestLoadedToolSurvivesACoarseRestartFromTheCheckpoint(t *testing.T) {
 	assert.Contains(t, offered[0], tools.ToolSourcegraph, "turn N+1 is offered the tool loaded on turn N")
 
 	assert.Equal(t, []string{searchCallID}, run2Executor.ranCalls(), "turn N+1's call to it is accepted and runs")
-	call, err := repo.GetToolCall(ctx, searchCallID)
+	call, err := rowreads.Of(repo).GetToolCall(ctx, searchCallID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusCompleted, call.Status, "not refused as 'not offered'")
 }
@@ -181,30 +185,30 @@ func grantsWorkflowInput(chatID string, resume *v2.ResumeInput) v2.WorkflowInput
 
 // seedGrantsChat creates a project, a chat whose root thread is the chat id
 // (as every chat's is), and the user's message the run answers.
-func seedGrantsChat(t *testing.T, repo *db.Repo) string {
+func seedGrantsChat(t *testing.T, repo *db.TestDB) string {
 	t.Helper()
 	ctx := context.Background()
 	chatID := "chat-" + uuid.NewString()
 	userID := "user-" + uuid.NewString()
 	project := &db.Project{ID: "project-" + uuid.NewString(), UserID: userID, Name: "Grants", Path: "/tmp/grants"}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: userID}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: userID}))
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID})
 	require.NoError(t, err)
 	contextWindowID := chatID + ":" + chatID + ":0"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: contextWindowID, ThreadID: chatID})
 	require.NoError(t, err)
 
-	ordinal, seq, err := repo.AllocateMessageOrder(ctx, chatID, chatID)
+	ordinal, seq, err := messagewrite.Over(repo).AllocateMessageOrder(ctx, chatID, chatID)
 	require.NoError(t, err)
 	msgID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, ThreadID: chatID, ContextWindowID: contextWindowID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, Ordinal: ordinal, Seq: seq,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.NewString(), MessageID: msgID, Position: 0,
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptrTo("search the repo"),
 		CreatedAt: now, UpdatedAt: now,
@@ -220,7 +224,7 @@ func ptrTo[T any](v T) *T { return &v }
 // test's, and the status write needs a workflows row this test does not
 // create. When callLLMTurns > 0, the execution dies after that many call_llm
 // turns, at the next one.
-func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo *db.Repo, model *scriptedModel, executor toolexec.ToolExecutor, callLLMTurns int) {
+func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo *db.TestDB, model *scriptedModel, executor toolexec.ToolExecutor, callLLMTurns int) {
 	t.Helper()
 	// This is a DB-backed integration, not an in-memory activity mock. The
 	// SDK's default 3s idle watchdog races real activities (notably SaveMessage)
@@ -237,16 +241,17 @@ func newGrantsWorker(t *testing.T, env *testsuite.TestWorkflowEnvironment, repo 
 	require.NoError(t, err)
 
 	deps := &Activities{
-		Repo:           repo,
+		Repo:           repo.ORM(),
+		CatalogPins:    catalogpintest.New(t, repo),
 		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}),
-		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo}),
+		ToolsFactory:   tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()}),
 		ToolExecutor:   executor,
 		ConfigProvider: emptyConfigProvider{},
 		DriverResolver: func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 			return model, nil
 		},
 	}
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: repo, Workflows: store.NewWorkflowExtStore(repo.ORM())})
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM())})
 	RegisterAll(registry, deps)
 
 	stubbed := map[string]bool{"ActivityLoadWorkflow": true, "WorkflowStatus": true, "CallLLM": callLLMTurns > 0}
@@ -355,9 +360,9 @@ type grantsExecutor struct {
 	ran    []string
 }
 
-func newGrantsExecutor(repo *db.Repo) *grantsExecutor {
+func newGrantsExecutor(repo *db.TestDB) *grantsExecutor {
 	server := toolexec.NewRemoteExecutor(nil)
-	server.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo})))
+	server.SetServerExecutor(toolexec.NewLocalToolExecutor(tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM()})))
 	return &grantsExecutor{server: server}
 }
 

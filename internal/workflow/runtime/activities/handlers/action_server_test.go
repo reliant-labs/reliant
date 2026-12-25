@@ -17,13 +17,16 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/serveraction"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-const testEcho = "reliant/test.echo@1"
+const testEcho = "reliant/pr.echo@1"
 
 func serverActionNode(uses string, with map[string]*structpb.Value) *reliantv1.Node {
 	return &reliantv1.Node{Id: "say", Type: "action", Args: &reliantv1.Node_Action{Action: &reliantv1.ActionArgs{
@@ -227,13 +230,13 @@ func TestServerActionResolverPrincipalAndBuiltinProvenance(t *testing.T) {
 	now := time.Now().UTC()
 	chatOwner, runOwner := "user-"+uuid.NewString(), "user-"+uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: chatOwner, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: chatOwner, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	org := "org-1"
 	rows := fakeRunRows{rows: map[string]*core.Workflow{"run-owned": {ID: "run-owned", OwnerUserID: &runOwner, OrgID: &org}}}
-	r := NewServerActionResolver(repo, rows)
+	r := NewServerActionResolver(catalogpintest.Repo(t, repo), rows)
 
 	principal, provenance, err := r.Resolve(ctx, serveraction.Invocation{RunID: "run-owned", ChatID: chatID},
 		serveraction.RunFacts{WorkflowRef: "builtin://pr", Trigger: "github", ActingIdentity: "app", Automation: "pr"})
@@ -248,7 +251,7 @@ func TestServerActionResolverPrincipalAndBuiltinProvenance(t *testing.T) {
 	assert.Equal(t, projectID, principal.ProjectID)
 	assert.Equal(t, serveraction.SourceUnknown, provenance.Source, "a project ref with no pin cannot be placed")
 
-	_, _, err = NewServerActionResolver(repo, fakeRunRows{err: errors.New("db down")}).Resolve(ctx, serveraction.Invocation{RunID: "x", ChatID: chatID}, serveraction.RunFacts{})
+	_, _, err = NewServerActionResolver(catalogpintest.Repo(t, repo), fakeRunRows{err: errors.New("db down")}).Resolve(ctx, serveraction.Invocation{RunID: "x", ChatID: chatID}, serveraction.RunFacts{})
 	assert.Error(t, err, "a failed read is an error, not an empty principal")
 }
 
@@ -261,8 +264,8 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	userID, projectID, daemonID := "user-"+uuid.NewString(), "project-"+uuid.NewString(), uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	const sha = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
 	pr := "name: pr\ndescription: d\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "pr", Name: "pr", RelativePath: "api/.reliant/workflows/pr.yaml", YAMLContent: pr}})
@@ -273,17 +276,17 @@ func TestServerActionResolverPlacesAPinnedProjectWorkflow(t *testing.T) {
 	})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-	_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemonID,
+	_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{ProjectID: projectID, DaemonID: daemonID,
 		ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: now}, true, nil)
 	require.NoError(t, err)
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, ProjectID: projectID, Title: "c",
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: userID, ProjectID: projectID, Title: "c",
 		State: db.ChatStateIdle, ActiveDaemonID: &daemonID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	loaded, err := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "pr"})
+	loaded, err := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "pr"})
 	require.NoError(t, err)
 	require.NotEmpty(t, loaded.CatalogPin)
 
-	r := NewServerActionResolver(repo, store.NewWorkflowExtStore(repo.ORM()))
+	r := NewServerActionResolver(catalogpintest.Repo(t, repo), store.NewWorkflowExtStore(repo.ORM()))
 	principal, provenance, err := r.Resolve(ctx, serveraction.Invocation{RunID: "run-" + uuid.NewString(), ChatID: chatID},
 		serveraction.RunFacts{WorkflowRef: "pr", CatalogPin: loaded.CatalogPin, Trigger: "manual"})
 	require.NoError(t, err)

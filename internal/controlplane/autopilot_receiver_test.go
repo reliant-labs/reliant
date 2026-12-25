@@ -33,7 +33,7 @@ func TestAutopilotReceiver_SpeaksControlPlanesWireContract(t *testing.T) {
 		switch r.URL.Path {
 		case autopilotListPath:
 			if body["pageToken"] == "" {
-				_, _ = w.Write([]byte(`{"receivers":[{"activationId":"a","orgId":"o"},{"activationId":"b"}],"nextPageToken":"b"}`))
+				_, _ = w.Write([]byte(`{"receivers":[{"activationId":"a","orgId":"o","filter":{"severities":["critical","warning"],"envKinds":["persistent"]}},{"activationId":"b"}],"nextPageToken":"b"}`))
 				return
 			}
 			_, _ = w.Write([]byte(`{"receivers":[{"activationId":"c"}]}`))
@@ -49,11 +49,16 @@ func TestAutopilotReceiver_SpeaksControlPlanesWireContract(t *testing.T) {
 		ActivationID: "t-1", UserID: "u-1", URL: "https://r.test/hooks/t-1", Token: "whk_x", Repos: []string{"github.com/acme/shop"},
 	}))
 	require.NoError(t, c.DeleteAutopilotReceiver(ctx, "t-1"))
-	ids, err := c.ListAutopilotReceivers(ctx)
+	listed, err := c.ListAutopilotReceivers(ctx)
 	require.NoError(t, err)
-	assert.Equal(t, []string{"a", "b", "c"}, ids, "every page")
+	assert.Equal(t, []ListedAutopilotReceiver{
+		{ActivationID: "a", Severities: []string{"critical", "warning"}}, {ActivationID: "b"}, {ActivationID: "c"},
+	}, listed, "every page, with each receiver's severities")
+	require.NoError(t, c.UpsertAutopilotReceiver(ctx, AutopilotReceiver{
+		ActivationID: "t-2", UserID: "u-1", URL: "https://r.test/hooks/t-2", Token: "whk_y", Severities: []string{"*"},
+	}))
 
-	require.Len(t, calls, 4)
+	require.Len(t, calls, 5)
 	up := calls[0]
 	assert.Equal(t, "/controlplane.v1.AutopilotReceiverInternalService/UpsertAutopilotReceiver", up.path)
 	assert.Equal(t, "Bearer signed-s", up.auth)
@@ -68,6 +73,8 @@ func TestAutopilotReceiver_SpeaksControlPlanesWireContract(t *testing.T) {
 	assert.Equal(t, map[string]any{"activationId": "t-1"}, calls[1].body)
 	assert.Equal(t, "/controlplane.v1.AutopilotReceiverInternalService/ListAutopilotReceivers", calls[2].path)
 	assert.Equal(t, "b", calls[3].body["pageToken"])
+	assert.NotContains(t, up.body, "filter", "no severities: the control plane's default filter")
+	assert.Equal(t, map[string]any{"severities": []any{"*"}}, calls[4].body["filter"])
 }
 
 func TestAutopilotReceiver_RefusalsAreTyped(t *testing.T) {

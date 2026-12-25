@@ -1,4 +1,5 @@
-import { MessageSquare, FolderOpen, FileText, History, Workflow, Bot, FolderGit2 } from "lucide-react";
+import { MessageSquare, FolderOpen, FileText, History, Bot, FolderGit2 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import { cn } from "../../lib/utils";
 import Tooltip from "../forge-ui/tooltip";
 import { isDev } from "../../lib/constants";
@@ -61,7 +62,7 @@ const navItems: NavItem[] = [
   // Workflows only visible in development mode
   ...(isDev ? [{
     id: "workflows" as const,
-    icon: Workflow,
+    icon: WorkflowsIcon,
     label: "Workflows",
     tooltip: "Workflows (Dev Only)",
   }] : []),

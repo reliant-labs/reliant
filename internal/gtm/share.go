@@ -219,6 +219,11 @@ func (s *service) activateShare(ctx context.Context, actor Actor, row *store.Gtm
 		if err != nil {
 			return s.notFound(ctx, err, "item", deref(row.ItemID))
 		}
+		// A live link shows the item to whoever has it: never with a
+		// template's review notes or placeholders still in it.
+		if err := refuseUnfinished(item.ID, item.Title, item.EmailSubject, item.BodyMd, "activate the link"); err != nil {
+			return err
+		}
 		if err := snapshotItem(row, item); err != nil {
 			return err
 		}

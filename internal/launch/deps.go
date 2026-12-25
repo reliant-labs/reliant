@@ -27,6 +27,11 @@ type TaskQueue string
 type Deps struct {
 	// Store is everything a launch reads and writes in the database.
 	Store Store
+	// Locks takes the owner's org lock in the launch transaction. Required
+	// beside Store.
+	Locks OrgLocks
+	// Messages saves a launch's seed messages inside its transaction.
+	Messages MessageWriter
 	// Chats reads the chat a launch starts, re-reads and reports on.
 	Chats ChatReader
 	// MachineBinding pins a pending chat to the selected machine in its launch transaction.
@@ -102,8 +107,9 @@ type MachineBinding interface {
 	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 }
 
-// ChatWriter creates and updates the chat a launch materializes.
-type ChatWriter interface {
+// OrgLocks takes the owner's org lock a launch holds. locks.Service satisfies
+// it.
+type OrgLocks interface {
 	// LockUserOrgsShared takes the owner's org lock, shared, for the
 	// launch's transaction, before any row lock, and re-checks the orgs a new
 	// chat's org was decided from (db.ErrOrgChanged when a backfill changed
@@ -111,12 +117,24 @@ type ChatWriter interface {
 	// the backfill, a move and every exclusive holder are still kept out
 	// (store.LockUserOrgsShared).
 	LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error
+}
+
+// ChatWriter creates and updates the chat a launch materializes.
+type ChatWriter interface {
 	CreateChat(ctx context.Context, chat *db.Chat) error
 	UpdateChat(ctx context.Context, chat *db.Chat) error
 	CountMessagesInChat(ctx context.Context, chatID string) (int, error)
-	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
-	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (msg *db.Message, created bool, err error)
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
+}
+
+// MessageWriter saves a launch's seed messages to the chat's main thread, in
+// the launch transaction ctx carries. messagewrite.Service satisfies it.
+type MessageWriter interface {
+	SaveMessageToThread(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error)
+	// SaveMessageToThreadOnce saves under a caller-chosen id at most once:
+	// when a row already holds messageID it writes nothing and returns
+	// created=false with a nil message.
+	SaveMessageToThreadOnce(ctx context.Context, chatID, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (msg *db.Message, created bool, err error)
 }
 
 // TriggerEventStore is the trigger_events ledger a launch dedupes against.
@@ -144,15 +162,6 @@ type WorkflowStore interface {
 	ClaimWorkflowStart(ctx context.Context, id string) (bool, error)
 }
 
-// PinnedWorkflowResolver is a WorkflowResolver that also serves a pinned
-// catalog scope (workflowsource.PinnedStore), which resolution asks for by
-// assertion when a scope carries a catalog pin. The per-request resolver
-// (requestResolver) is one, memoizing pins across one ListTriggers (#2008).
-type PinnedWorkflowResolver interface {
-	WorkflowResolver
-	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
-}
-
 // WorkflowProvenanceReader and MachineNamer are the reads a trigger's
 // definition is attributed with (triggers.describeDefinition asks its store
 // for them by assertion): which machine synced the file, and that machine's
@@ -174,7 +183,7 @@ type WorkflowResolver interface {
 	GetPresetBySlug(ctx context.Context, userID, slug string) (*db.Preset, error)
 	GetPresetBySlugAndProject(ctx context.Context, userID, slug, projectID string) (*db.Preset, error)
 	// One column each, never the whole project config record: see
-	// db.Repo.GetProjectWorkflowsJSON.
+	// catalogreads.Catalog.GetProjectWorkflowsJSON.
 	GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error)
 	GetProjectPresetsJSON(ctx context.Context, projectID string) (*string, error)
 	// One machine's own synced catalog (workflowsource.MachineStore), which a
@@ -185,6 +194,9 @@ type WorkflowResolver interface {
 	// WorkflowSourceDiagnostic (workflowsource.SourceDiagnostics) says, on a
 	// miss, which machine provides the workflow and at which path.
 	WorkflowSourceDiagnostic(ctx context.Context, projectID, daemonID, ref string) (string, error)
+	// GetPinnedProjectCatalog reads the catalog a pinned scope resolves
+	// against (workflowsource.PinnedStore; catalogpin.Service).
+	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
 }
 
 // ProjectLookup resolves the worktrees and settings a launch runs in.
@@ -199,13 +211,29 @@ type Transactor interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
 }
 
-// Store is everything a Launcher needs from the database. *db.Repo satisfies it.
+// Store is everything a Launcher needs from the database. catalogpin.Repo
+// satisfies it.
 type Store interface {
 	ChatWriter
 	WorkflowStore
 	WorkflowResolver
 	ProjectLookup
 	Transactor
+	CatalogPinner
+}
+
+// CatalogPinner snapshots the catalog an attended launch runs on
+// (pinAttendedDefinition). catalogpin.Service satisfies it.
+type CatalogPinner interface {
+	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
+}
+
+// CatalogPins pins catalogs and reads them back: the two halves of a run's
+// catalog pin the Store a launch runs on serves. catalogpin.Service
+// satisfies it.
+type CatalogPins interface {
+	CatalogPinner
+	GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error)
 }
 
 // ThreadCreator creates the root workflow and its thread inside the launch

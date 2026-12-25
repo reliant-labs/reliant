@@ -34,6 +34,12 @@ export const FORGE_TOKEN_ENV = "FORGE_CONTROL_PLANE_TOKEN";
 export interface ForgeTokenScope {
   scope: string;
   label: string;
+  /**
+   * The same permission in a few words, where a sentence does not fit: a chip
+   * or a column of Settings › Members › Permissions. Set on the org
+   * permissions; `label` stays the full statement.
+   */
+  short?: string;
 }
 
 export interface ForgeTokenScopeGroup {
@@ -52,7 +58,8 @@ export interface ForgeTokenScopeGroup {
  * (one daemon) and ml:ledger (one training environment). The server refuses those
  * unbound, so offering them would only offer an error. It also omits
  * mcp:oauth and mcp:forge (accesstoken.OAuthClientScopes), which an
- * authorization server issues to an MCP client and a person never mints.
+ * authorization server issues to an MCP client and a person never mints, and
+ * status:publish, which needs a person's session for every act.
  * ml:ledger and obs:content:read are not offered here until this page can ask
  * for the environment binding those scopes need.
  *
@@ -68,11 +75,12 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     id: "deploy",
     title: "Deploy",
     scopes: [
-      { scope: "deploy:read", label: "Read deployments, releases and status" },
-      { scope: "deploy:write", label: "Deploy and promote releases" },
+      { scope: "deploy:read", label: "Read deployments, releases and status", short: "Read deploys" },
+      { scope: "deploy:write", label: "Deploy and promote releases", short: "Deploy and promote" },
       {
         scope: "deploy:config:read",
         label: "Read the VALUES of a release's rendered configuration (env var values and manifests, redacted)",
+        short: "Read config values",
       },
     ],
   },
@@ -85,16 +93,17 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       {
         scope: "secret:read",
         label: "Read secret names and metadata, and pull the secret VALUES of local environments (forge env up)",
+        short: "Read secret names",
       },
-      { scope: "secret:write", label: "Set and delete secrets" },
+      { scope: "secret:write", label: "Set and delete secrets", short: "Set secrets" },
     ],
   },
   {
     id: "domains",
     title: "Domains",
     scopes: [
-      { scope: "domain:read", label: "Read custom domains" },
-      { scope: "domain:write", label: "Add, bind and remove custom domains" },
+      { scope: "domain:read", label: "Read custom domains", short: "Read domains" },
+      { scope: "domain:write", label: "Add, bind and remove custom domains", short: "Manage domains" },
     ],
   },
   {
@@ -109,9 +118,38 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       {
         scope: "obs:content:read",
         label: "Read captured LLM prompt, completion and tool input/output bodies using your grant: prompts, completions and tool inputs/outputs (not included in obs:read)",
+        short: "Read captured AI prompts",
       },
       { scope: "obs:triage", label: "Resolve, ignore and reopen issues" },
-      { scope: "obs:write", label: "Save, restore and archive the organization's dashboards" },
+      { scope: "obs:write", label: "Save, restore and archive the organization's dashboards", short: "Edit dashboards" },
+    ],
+  },
+  {
+    id: "events",
+    title: "Platform events",
+    scopes: [
+      {
+        scope: "events:read",
+        label: "Read platform event summaries (sensitive families also require their own scopes)",
+        short: "Read platform events",
+      },
+    ],
+  },
+  {
+    id: "admin-actions",
+    title: "App admin actions",
+    description: "Invoking an action also requires its roles and policy checks; this scope alone does not authorize it.",
+    scopes: [
+      {
+        scope: "admin:read",
+        label: "Read an environment's admin actions and their run history (not request or response bodies)",
+        short: "Read admin actions",
+      },
+      {
+        scope: "admin:invoke",
+        label: "Invoke an environment's admin actions, including batches and dry runs (includes admin:read)",
+        short: "Run admin actions",
+      },
     ],
   },
   {
@@ -121,7 +159,23 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     scopes: [
       { scope: "runbooks:read", label: "Read hosted runbook pages, revisions and their log" },
       { scope: "runbooks:write", label: "Write, revert and archive hosted runbook pages (includes runbooks:read, never review)" },
-      { scope: "runbooks:review", label: "Mark a hosted runbook revision reviewed" },
+      { scope: "runbooks:review", label: "Mark a hosted runbook revision reviewed", short: "Review runbooks" },
+    ],
+  },
+  {
+    id: "status",
+    title: "Status page",
+    // forge pkg/accesstoken/scope.go ScopeStatusWrite / ScopeStatusPublish:
+    // a draft is never public, so agents and CI may draft. Publishing speaks
+    // for the company and needs a person's session for every act, so no token
+    // can carry it and this page does not offer it.
+    description: "Drafts are never public. Publishing an update needs you, signed in, not a token.",
+    scopes: [
+      {
+        scope: "status:write",
+        label: "Create status page incidents and draft their updates (never publishes)",
+        short: "Draft status updates",
+      },
     ],
   },
   {
@@ -130,7 +184,9 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     // forge pkg/accesstoken/scope.go ScopeVulnRead: an attack map, so neither
     // deploy:read nor deploy:write implies it.
     description: "Not included in deploy:read: what is exploitable in a running release is granted on its own.",
-    scopes: [{ scope: "vuln:read", label: "Read vulnerability findings of releases and environments" }],
+    scopes: [
+      { scope: "vuln:read", label: "Read vulnerability findings of releases and environments", short: "Read vulnerabilities" },
+    ],
   },
   {
     id: "sbom",
@@ -138,7 +194,9 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     // forge pkg/accesstoken/scope.go ScopeSBOMWrite: a narrow upload scope,
     // write-once per artifact, implying and implied by nothing.
     description: "For the CI job that sends a release's SBOMs. A recorded SBOM is never replaced.",
-    scopes: [{ scope: "sbom:write", label: "Upload a release's SBOMs, and nothing else (it cannot read findings back)" }],
+    scopes: [
+      { scope: "sbom:write", label: "Upload a release's SBOMs, and nothing else (it cannot read findings back)", short: "Upload SBOMs" },
+    ],
   },
   {
     id: "tests",
@@ -146,7 +204,7 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     description:
       "tests:write is an organization token for CI, not yours: it acts as no one, carries no other scope, and needs the admin role. It can only upload test runs.",
     scopes: [
-      { scope: "tests:read", label: "Read test runs and their failures, coverage and flaky tests" },
+      { scope: "tests:read", label: "Read test runs and their failures, coverage and flaky tests", short: "Read test runs" },
       { scope: "tests:write", label: "Upload a test run, and nothing else (it cannot read runs back)" },
     ],
   },
@@ -158,11 +216,13 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
       {
         scope: "changes:read",
         label: "Read an environment's changes snapshot, for an app not on Reliant Cloud (changes:write and changes:launch include it)",
+        short: "Read changes",
       },
-      { scope: "changes:write", label: "Draft, edit and stop changes (stopping is the kill switch)" },
+      { scope: "changes:write", label: "Draft, edit and stop changes (stopping is the kill switch)", short: "Draft and stop changes" },
       {
         scope: "changes:launch",
         label: "Launch a change to real users: start an experiment, ramp a rollout, roll a variant out (includes changes:write)",
+        short: "Launch changes",
       },
     ],
   },
@@ -171,33 +231,38 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
     title: "Data access",
     description: "Your app's users' data. An environment's own policy may still restrict it to people.",
     scopes: [
-      { scope: "db:query", label: "Run read-only queries against an environment's database (forge db query)" },
-      { scope: "storage:read", label: "List, preview and download an environment's stored objects" },
+      { scope: "db:query", label: "Run read-only queries against an environment's database (forge db query)", short: "Query databases" },
+      { scope: "storage:read", label: "List, preview and download an environment's stored objects", short: "Read stored files" },
     ],
   },
   {
     id: "identity",
     title: "App identity",
     scopes: [
-      { scope: "identity:read", label: "Read an environment's sign-in status and its end users" },
+      { scope: "identity:read", label: "Read an environment's sign-in status and its end users", short: "Read app users" },
       {
         scope: "identity:manage",
         label: "Invite, lock and delete end users, change their roles and issue password-set codes",
+        short: "Manage app users",
       },
     ],
   },
   {
     id: "billing",
     title: "Billing",
-    scopes: [{ scope: "billing:read", label: "Read the organization's costs and usage" }],
+    scopes: [{ scope: "billing:read", label: "Read the organization's costs and usage", short: "Read costs" }],
   },
   {
     id: "admin",
     title: "Organization administration",
     scopes: [
-      { scope: "cluster:manage", label: "Register, rotate and remove your own clusters" },
-      { scope: "token:read", label: "List the organization's tokens" },
-      { scope: "token:write", label: "Create and revoke tokens, never with more than this token holds" },
+      { scope: "cluster:manage", label: "Register, rotate and remove your own clusters", short: "Manage clusters" },
+      { scope: "token:read", label: "List the organization's tokens", short: "List org tokens" },
+      {
+        scope: "token:write",
+        label: "Create and revoke tokens, never with more than this token holds",
+        short: "Manage tokens and permissions",
+      },
     ],
   },
   {
@@ -239,6 +304,28 @@ export const FORGE_TOKEN_SCOPE_GROUPS: readonly ForgeTokenScopeGroup[] = [
 
 /** Every scope offered, in display order. */
 export const FORGE_TOKEN_SCOPES: readonly ForgeTokenScope[] = FORGE_TOKEN_SCOPE_GROUPS.flatMap((g) => g.scopes);
+
+/**
+ * Org permissions a person is granted (Settings › Members › Permissions) that
+ * no token from this page carries, in the words of the group (`group`, a
+ * FORGE_TOKEN_SCOPE_GROUPS id) they belong to. secret:use is checked on the
+ * person approving each use, never on a token; status:publish needs a
+ * person's session for every act (see the status group above).
+ */
+export const ORG_PERMISSION_ONLY_SCOPES: readonly (ForgeTokenScope & { group: string })[] = [
+  {
+    group: "secrets",
+    scope: "secret:use",
+    label: "Approve a command that runs with a stored secret's value, one use at a time",
+    short: "Use secrets in commands",
+  },
+  {
+    group: "status",
+    scope: "status:publish",
+    label: "Publish status page updates, signed in as yourself (never with a token)",
+    short: "Publish status updates",
+  },
+];
 
 /**
  * Upload-only scopes minted as an ORG automation credential that acts as no

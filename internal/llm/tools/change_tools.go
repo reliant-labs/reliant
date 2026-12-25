@@ -139,7 +139,11 @@ type ChangeSummary struct {
 	Revision         int64                `json:"revision"`
 	Declaration      *ChangeDeclaration   `json:"declaration,omitempty"`
 	ApprovalRequired bool                 `json:"approval_required"`
-	UpdatedAt        time.Time            `json:"updated_at,omitempty"`
+	// AutopilotMayStop: the change's people let Reliant Autopilot stop it on
+	// its own when an AI alert attributes a regression to one of its arms
+	// (stop_change_arm). False from a control plane that predates it.
+	AutopilotMayStop bool      `json:"autopilot_may_stop"`
+	UpdatedAt        time.Time `json:"updated_at,omitempty"`
 }
 
 // ChangeEvent is one entry of a change's audit trail.
@@ -209,6 +213,10 @@ type ChangeOp struct {
 	// hash matched). Outside a protected environment that card is the
 	// approval; the controller reads the change again to know which it is.
 	CardApproved bool
+	// Reason is why a stop was made, recorded in its audit event (stop
+	// only; a control plane that predates StopChangeRequest.reason ignores
+	// it).
+	Reason string
 }
 
 // ChangeApprovalCode is where RequestChangeApproval sent the one-time code.
@@ -913,7 +921,7 @@ func (t *changeTool) draft(ctx *rctx.ToolContext, caller *runCaller, p ManageCha
 	}
 	c, err := t.controller.ApplyChange(ctx.Context, caller.userID, op)
 	if err != nil {
-		prefix := ""
+		var prefix string
 		if created != "" {
 			prefix = created + " But its draft could not be saved: "
 		} else {

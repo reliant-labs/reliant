@@ -11,11 +11,12 @@ import (
 	enums "go.temporal.io/api/enums/v1"
 	"go.temporal.io/sdk/client"
 
-	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
+	"github.com/reliant-labs/reliant/internal/terminaltx"
 )
 
 // Resume outcome classes for metrics/alerting. These are the label values of
@@ -187,6 +188,41 @@ func (ps *PauseService) SetResetGuard(g *ResetAttemptGuard) {
 	ps.resetGuard = g
 }
 
+// resumeSessionKey carries the chat owner's session to a resume
+// (WithResumeSession).
+type resumeSessionKey struct{}
+
+// WithResumeSession marks ctx so the resume signal a PauseService sends under
+// it hands the run session: the chat owner's current sign-in, when the owner
+// is the one resuming (auth.OwnerSession), so tools that act as the user keep
+// working in a run that outlived the session it started with (runtime's
+// run_session.go). A blank session marks nothing. The resumer, not this
+// service, knows whose chat it is, so it travels on the context rather than
+// through every resume method.
+func WithResumeSession(ctx context.Context, session string) context.Context {
+	if session == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, resumeSessionKey{}, session)
+}
+
+// ResumeSession is the session WithResumeSession marked ctx with, "" for
+// none.
+func ResumeSession(ctx context.Context) string {
+	session, _ := ctx.Value(resumeSessionKey{}).(string)
+	return session
+}
+
+// resumeSignal is signal.resume's payload under ctx: nil, as every resume
+// sent before the session existed, unless WithResumeSession marked ctx.
+func resumeSignal(ctx context.Context) interface{} {
+	session := ResumeSession(ctx)
+	if session == "" {
+		return nil
+	}
+	return map[string]interface{}{auth.SessionSignalKey: session}
+}
+
 // PauseWorkflow sends a pause signal to the Temporal workflow and updates the
 // DB status to paused. The workflow cooperatively pauses at the next step boundary.
 // If the workflow has already completed, it reconciles the DB status and returns nil
@@ -313,7 +349,7 @@ func (ps *PauseService) reconcileTerminalStatus(ctx context.Context, workflowID 
 	// reconciler's thread reap could run between them and close the threads
 	// itself, reporting a cascade that was one statement away as a missed one.
 	status := db.Stopped(reason)
-	err = ps.database.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err = terminaltx.Run(ctx, ps.database, workflowID, func(txCtx context.Context) error {
 		if err := ps.database.UpdateWorkflowStatus(txCtx, workflowID, status); err != nil {
 			return err
 		}
@@ -505,7 +541,7 @@ func (ps *PauseService) ResumeWorkflow(ctx context.Context, workflowID, chatID s
 	)
 
 	before, known := StatusBeforeWake(ctx, ps.workflows, workflowID)
-	err := ps.SignalWithRecovery(ctx, workflowID, SignalResume, nil, inputUpdate)
+	err := ps.SignalWithRecovery(ctx, workflowID, SignalResume, resumeSignal(ctx), inputUpdate)
 	if err != nil {
 		// Check if the error is because the workflow is truly not found (not just expired)
 		if strings.Contains(err.Error(), "failed to reset expired workflow") {
@@ -576,7 +612,7 @@ func (ps *PauseService) ResumeExpiredWorkflow(ctx context.Context, workflowID, c
 	ps.reviveResumedSubtree(ctx, workflowID, chatID, reset.ResetPointTime)
 
 	// Send resume signal to the new run so it unblocks from its Receive() loop
-	err = ps.temporalClient.SignalWorkflow(ctx, workflowID, newRunID, SignalResume, nil)
+	err = ps.temporalClient.SignalWorkflow(ctx, workflowID, newRunID, SignalResume, resumeSignal(ctx))
 	if err != nil {
 		return "", fmt.Errorf("failed to send resume signal after reset: %w", err)
 	}
@@ -633,7 +669,7 @@ func (ps *PauseService) ResumeInterruptedWorkflow(ctx context.Context, workflowI
 	// of being consumed as a no-op epoch bump and leaving the run parked
 	// forever. Harmless for a run that never pauses: the held resume is
 	// discarded by the next explicit signal.pause.
-	if err := ps.signalRun(ctx, workflowID, newRunID, SignalResume, nil, inputUpdate); err != nil {
+	if err := ps.signalRun(ctx, workflowID, newRunID, SignalResume, resumeSignal(ctx), inputUpdate); err != nil {
 		return "", fmt.Errorf("failed to send resume signal after reset: %w", err)
 	}
 

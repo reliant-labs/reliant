@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -29,9 +30,9 @@ func setPolicy(t *testing.T, ctx context.Context, service *Service, chatID strin
 	require.NoError(t, err)
 }
 
-func policyDefaults(t *testing.T, ctx context.Context, repo *db.Repo, value string) {
+func policyDefaults(t *testing.T, ctx context.Context, repo *db.TestDB, value string) {
 	t.Helper()
-	require.NoError(t, repo.SetString(ctx, "test-user", nil, launch.ProviderPolicyDefaultsKey, value))
+	require.NoError(t, rowreads.Of(repo).SetString(ctx, "test-user", nil, launch.ProviderPolicyDefaultsKey, value))
 }
 
 // A chat nobody configured runs with no policy at all: cross-provider fallback

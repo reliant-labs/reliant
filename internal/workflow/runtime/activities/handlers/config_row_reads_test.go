@@ -9,14 +9,14 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // fullConfigRowReads records every read of the WHOLE project config record,
@@ -25,15 +25,14 @@ import (
 // presets column. getSpawnTool alone (every orchestrating turn) was 3.3 GB of
 // worker allocation per 22 minutes.
 type fullConfigRowReads struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 
 	mu      sync.Mutex
 	callers []string
 }
 
 func (r *fullConfigRowReads) GetProjectMachineConfigRecord(ctx context.Context, projectID, daemonID string) (*db.ProjectConfigRecord, bool, error) {
-	return store.GetProjectMachineConfigRecord(ctx, r.ORM(), projectID, daemonID)
+	return store.GetProjectMachineConfigRecord(ctx, r, projectID, daemonID)
 }
 
 func (r *fullConfigRowReads) GetProjectConfigRecord(ctx context.Context, projectID string) (*db.ProjectConfigRecord, error) {
@@ -41,7 +40,7 @@ func (r *fullConfigRowReads) GetProjectConfigRecord(ctx context.Context, project
 	r.mu.Lock()
 	r.callers = append(r.callers, runtime.FuncForPC(pc).Name())
 	r.mu.Unlock()
-	return store.GetProjectConfigRecord(ctx, r.ORM(), projectID)
+	return store.GetProjectConfigRecord(ctx, r, projectID)
 }
 
 // The worker's preset paths read only the presets column — and a project
@@ -58,7 +57,7 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 		ProjectID: "test-project", DaemonID: "daemon-1",
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
-	spy := &fullConfigRowReads{Repo: repo, Reads: rowreads.Of(repo)}
+	spy := &fullConfigRowReads{Repo: catalogpintest.Repo(t, repo)}
 
 	// CallLLM: the spawn tool's description lists the project preset's own.
 	spawn := (&CallLLMActivity{repo: spy}).getSpawnTool(ctx, spawnPresetSource{projectID: "test-project"}, &SpawnConfig{Presets: []string{"project-reviewer"}})
@@ -86,11 +85,11 @@ func TestWorkerPresetPathsReadOnlyThePresetsColumn(t *testing.T) {
 }
 
 func (s *fullConfigRowReads) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
-	return store.ChatPersonTurnAt(ctx, s.ORM(), chatID)
+	return store.ChatPersonTurnAt(ctx, s, chatID)
 }
 
 func (s *fullConfigRowReads) ResolveThreadAmbientMemoryExclusion(ctx context.Context, chatID, threadID string, requested bool) (bool, error) {
-	return store.NewThreadExtStore(s.ORM()).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
+	return store.NewThreadExtStore(s).ResolveThreadAmbientMemoryExclusion(ctx, chatID, threadID, requested)
 }
 
 func (s *fullConfigRowReads) GetChat(ctx context.Context, id string) (*db.Chat, error) {

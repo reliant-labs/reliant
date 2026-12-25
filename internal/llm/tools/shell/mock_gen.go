@@ -17,7 +17,7 @@ import (
 )
 
 // forge:section MockProcessStore
-// forge:hash=29c87d209797721fab4c5a08aab6f3c9c72cc34f593e4a6fa08fe1528247a7b7
+// forge:hash=638b3406f426c67f8f41a07ce0262a687a1a6063f9431bb22714bee403822a4b
 
 // MockProcessStore is a test mock for the ProcessStore interface.
 //
@@ -28,8 +28,8 @@ import (
 // canonical "MockProcessStore.<Method>Func not set" error.
 type MockProcessStore struct {
 	contractkit.Recorder
-	GetBackgroundProcessFunc          func(context.Context, string) (*db.BackgroundProcess, error)
-	UpdateBackgroundProcessStatusFunc func(context.Context, string, db.BackgroundProcessStatus, *int, *time.Time) error
+	GetBackgroundProcessFunc       func(context.Context, string) (*db.BackgroundProcess, error)
+	SetBackgroundProcessStatusFunc func(context.Context, string, db.BackgroundProcessStatus, *int, *time.Time) error
 }
 
 // GetBackgroundProcess records the call and delegates to GetBackgroundProcessFunc when set.
@@ -41,13 +41,13 @@ func (m *MockProcessStore) GetBackgroundProcess(ctx context.Context, id string) 
 	return nil, contractkit.MockNotSet("MockProcessStore", "GetBackgroundProcess")
 }
 
-// UpdateBackgroundProcessStatus records the call and delegates to UpdateBackgroundProcessStatusFunc when set.
-func (m *MockProcessStore) UpdateBackgroundProcessStatus(ctx context.Context, id string, status db.BackgroundProcessStatus, exitCode *int, endedAt *time.Time) error {
-	m.Recorder.Record("UpdateBackgroundProcessStatus", ctx, id, status, exitCode, endedAt)
-	if m.UpdateBackgroundProcessStatusFunc != nil {
-		return m.UpdateBackgroundProcessStatusFunc(ctx, id, status, exitCode, endedAt)
+// SetBackgroundProcessStatus records the call and delegates to SetBackgroundProcessStatusFunc when set.
+func (m *MockProcessStore) SetBackgroundProcessStatus(ctx context.Context, id string, status db.BackgroundProcessStatus, exitCode *int, endedAt *time.Time) error {
+	m.Recorder.Record("SetBackgroundProcessStatus", ctx, id, status, exitCode, endedAt)
+	if m.SetBackgroundProcessStatusFunc != nil {
+		return m.SetBackgroundProcessStatusFunc(ctx, id, status, exitCode, endedAt)
 	}
-	return contractkit.MockNotSet("MockProcessStore", "UpdateBackgroundProcessStatus")
+	return contractkit.MockNotSet("MockProcessStore", "SetBackgroundProcessStatus")
 }
 
 // MockProcessStoreGetBackgroundProcessCall is one recorded call of MockProcessStore.GetBackgroundProcess, one
@@ -70,9 +70,9 @@ func (m *MockProcessStore) GetBackgroundProcessCalls() []MockProcessStoreGetBack
 	return out
 }
 
-// MockProcessStoreUpdateBackgroundProcessStatusCall is one recorded call of MockProcessStore.UpdateBackgroundProcessStatus, one
+// MockProcessStoreSetBackgroundProcessStatusCall is one recorded call of MockProcessStore.SetBackgroundProcessStatus, one
 // field per parameter.
-type MockProcessStoreUpdateBackgroundProcessStatusCall struct {
+type MockProcessStoreSetBackgroundProcessStatusCall struct {
 	Ctx      context.Context
 	ID       string
 	Status   db.BackgroundProcessStatus
@@ -80,12 +80,12 @@ type MockProcessStoreUpdateBackgroundProcessStatusCall struct {
 	EndedAt  *time.Time
 }
 
-// UpdateBackgroundProcessStatusCalls returns every recorded UpdateBackgroundProcessStatus call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UpdateBackgroundProcessStatus").
-func (m *MockProcessStore) UpdateBackgroundProcessStatusCalls() []MockProcessStoreUpdateBackgroundProcessStatusCall {
-	var out []MockProcessStoreUpdateBackgroundProcessStatusCall
-	for _, c := range m.Recorder.Calls("UpdateBackgroundProcessStatus") {
-		var r MockProcessStoreUpdateBackgroundProcessStatusCall
+// SetBackgroundProcessStatusCalls returns every recorded SetBackgroundProcessStatus call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetBackgroundProcessStatus").
+func (m *MockProcessStore) SetBackgroundProcessStatusCalls() []MockProcessStoreSetBackgroundProcessStatusCall {
+	var out []MockProcessStoreSetBackgroundProcessStatusCall
+	for _, c := range m.Recorder.Calls("SetBackgroundProcessStatus") {
+		var r MockProcessStoreSetBackgroundProcessStatusCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.Status, _ = c.Args[2].(db.BackgroundProcessStatus)

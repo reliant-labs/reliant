@@ -1,0 +1,201 @@
+name: cloud_sources_with_code_facts
+description: >-
+  The brief reads one forge project in Reliant Cloud (an environment of another project is left out). A new
+  error in prod gets code facts with no model: its first in-app frame names the culprit line, the release it
+  first appeared in names a commit range, GitHub's compare and the file's commit list name the one commit of
+  that range that touched the file, its author is the owner, the release's coverage says no test reaches the
+  line, and the conventional test file exists. Its fix prompt is the fixed template with the error report quoted
+  as untrusted JSON. An error that regressed last week and was never shown is old news. A critical alert is
+  firing; the release promoted yesterday failed its health check and dropped coverage; one route got three times
+  slower and a new one is over a second; active users fell by a third. Every source is one word on the Sources
+  line.
+trigger:
+  name: daily
+  payload:
+    scheduled_for: "2026-12-16T08:00:00Z"
+    fired_at: "2026-12-16T08:00:02Z"
+    trigger_name: daily
+    manual: false
+inputs:
+  sections: [cloud]
+  synthesis: false
+  cloud_projects: [shop]
+  service_repos: {checkout: acme/shop}
+events:
+  - node: cloud_envs
+    output:
+      uses: reliant_cloud/environment.list@1
+      is_error: false
+      data:
+        environments:
+          - {id: env-prod, name: prod, project: shop, namespace: shop-prod}
+          - {id: env-demo, name: prod, project: demo}
+  - node: cloud_issues
+    output:
+      uses: reliant_cloud/issue.list@1
+      is_error: false
+      data:
+        next_page_token: ""
+        issues:
+          - {id: iss_new, envId: env-prod, envName: prod, service: checkout, title: "runtime error: invalid memory address or nil pointer dereference", culprit: "cart.(*Service).ApplyCoupon in internal/cart/coupon.go", exceptionType: "runtime.Error", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-15T21:04:00Z", lastSeenAt: "2026-12-16T07:58:00Z", events: "57", affected: "23", affectedUnit: users}
+          - {id: iss_old, envId: env-prod, envName: prod, service: checkout, title: "context deadline exceeded", status: ISSUE_STATUS_REGRESSED, firstSeenAt: "2026-11-02T10:00:00Z", regressedAt: "2026-12-10T10:00:00Z", events: "3", affected: "1", affectedUnit: users}
+          - {id: iss_demo, envId: env-demo, envName: prod, service: web, title: "demo error", status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-16T01:00:00Z", events: "9", affected: "9"}
+  - node: cloud_alerts
+    output:
+      uses: reliant_cloud/alert.list@1
+      is_error: false
+      data:
+        alerts:
+          - {envId: env-prod, rule: HighErrorRate, fingerprint: a1b2c3d4, labels: {severity: critical, service: checkout}, annotations: {summary: "Error rate above 5% for 10 minutes"}, state: firing, firingAt: "2026-12-16T07:40:00Z"}
+          - {envId: env-prod, rule: DiskFilling, fingerprint: e5f6, labels: {severity: warning}, state: pending}
+  - node: cloud_users
+    output:
+      uses: reliant_cloud/user_activity.get@1
+      is_error: false
+      data:
+        envs:
+          - {envId: env-prod, envName: prod, current: {active: "78", new: "5", returning: "73"}, previous: {active: "120", new: "9", returning: "111"}}
+  - node: cloud_env.promos
+    output:
+      uses: reliant_cloud/promotion.list@1
+      is_error: false
+      data:
+        next_before_promotion_id: ""
+        promotions:
+          - {id: prm_2, environmentId: env-prod, releaseVersion: v1.42.0, createdAt: "2026-12-15T16:00:00Z"}
+          - {id: prm_1, environmentId: env-prod, releaseVersion: v1.41.0, createdAt: "2026-12-12T10:00:00Z"}
+  - node: cloud_env.health
+    output:
+      uses: reliant_cloud/release_health.get@1
+      is_error: false
+      data:
+        verdict: RELEASE_VERDICT_FAIL
+        after_complete: true
+        findings: [{kind: error_rate}, {kind: new_issue}]
+        new_issues: [{id: iss_new}]
+        regressed_issues: []
+        firing_alerts: []
+        services: []
+        not_evaluated: []
+  - node: cloud_env.tests
+    output:
+      uses: reliant_cloud/release_tests.get@1
+      is_error: false
+      data: {release_version: v1.42.0, git_commit: "9c1e2b7a4d3f5e6a7b8c9d0e1f2a3b4c5d6e7f80", status: TEST_EVIDENCE_STATUS_COMPLETE, previous_release_version: v1.41.0, coverage_delta_percent: -2.3, new_failures: [], new_flakes: []}
+  - node: cloud_env.day
+    output:
+      uses: reliant_cloud/service.overview@1
+      is_error: false
+      data:
+        unavailable_sections: []
+        services:
+          - {service: checkout, requestCount: "1200", p95Ms: 900, group: {http.route: /api/cart/checkout}}
+          - {service: checkout, requestCount: "40", p95Ms: 1500, group: {http.route: /api/cart/preview}}
+          - {service: checkout, requestCount: "5000", p95Ms: 120, group: {http.route: /api/cart}}
+  - node: cloud_env.week
+    output:
+      uses: reliant_cloud/service.overview@1
+      is_error: false
+      data:
+        unavailable_sections: []
+        services:
+          - {service: checkout, requestCount: "9000", p95Ms: 300, group: {http.route: /api/cart/checkout}}
+          - {service: checkout, requestCount: "30000", p95Ms: 110, group: {http.route: /api/cart}}
+  - node: code.issue
+    output:
+      uses: reliant_cloud/issue.get@1
+      is_error: false
+      data:
+        issue: {id: iss_new, title: "runtime error: invalid memory address or nil pointer dereference"}
+        latest_event: null
+        frames:
+          - {function: runtime.panicmem, file: /usr/local/go/src/runtime/panic.go, line: 261, inApp: false}
+          - {function: "github.com/acme/shop/internal/cart.(*Service).ApplyCoupon", file: github.com/acme/shop/internal/cart/coupon.go, line: 88, inApp: true}
+          - {function: "github.com/acme/shop/internal/cart.(*Handler).Checkout", file: github.com/acme/shop/internal/cart/handler.go, line: 40, inApp: true}
+        first_release: {version: v1.42.0, gitCommit: "9c1e2b7a4d3f5e6a7b8c9d0e1f2a3b4c5d6e7f80", commitRange: "1111111111111111111111111111111111111111..9c1e2b7a4d3f5e6a7b8c9d0e1f2a3b4c5d6e7f80"}
+        by_version: []
+        incident_issue_ids: []
+  - node: code.range
+    output:
+      uses: github/compare@1
+      is_error: false
+      data:
+        status: ahead
+        ahead_by: 2
+        behind_by: 0
+        total_commits: 2
+        merge_base_sha: "1111111111111111111111111111111111111111"
+        html_url: "https://github.com/acme/shop/compare/1111111...9c1e2b7"
+        has_more: false
+        commits:
+          - {sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", author: dana, message: "Apply coupons before tax"}
+          - {sha: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", author: lee, message: "Bump dependencies"}
+  - node: code.touched
+    output:
+      uses: github/commit.list@1
+      is_error: false
+      data:
+        has_more: false
+        commits:
+          - {sha: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", author: dana, author_name: Dana, date: "2026-12-15T11:00:00Z", message: "Apply coupons before tax"}
+          - {sha: "cccccccccccccccccccccccccccccccccccccccc", author: lee, author_name: Lee, date: "2026-11-01T11:00:00Z", message: "Add coupons"}
+  - node: code.owners
+    output:
+      uses: github/repo.get_content@1
+      is_error: false
+      data: {type: file, path: .github/CODEOWNERS, name: CODEOWNERS, content: "# Owners\n*  @acme/platform\n/internal/cart/ @acme/checkout\n", start_line: 1, end_line: 3, total_lines: 3, truncated: false}
+  - node: code.coverage
+    output:
+      uses: reliant_cloud/file_coverage.get@1
+      is_error: false
+      data:
+        git_commit: "9c1e2b7a4d3f5e6a7b8c9d0e1f2a3b4c5d6e7f80"
+        path: internal/cart/coupon.go
+        lang: go
+        dirty: false
+        coverage: null
+        lines:
+          - {line: 87, statements: 1, hits: {unit: "4"}}
+          - {line: 88, statements: 2, hits: {}}
+  - node: code.test_file
+    output:
+      uses: github/repo.get_content@1
+      is_error: false
+      data: {type: file, path: internal/cart/coupon_test.go, name: coupon_test.go, content: "package cart", start_line: 1, end_line: 1, total_lines: 120, truncated: false}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [cloud_envs, cloud_scope, cloud_issues, cloud_alerts, cloud_users, cloud_env, code, code.range, code.touched, code.owners, code.coverage, code.test_file, sources, parts, facts, save_facts, save_brief, notify]
+  skipped: [code.owners_root, synth_input, synth]
+  not_reached: [qa, act]
+  node_outputs:
+    cloud_scope: {state: ok}
+    sources:
+      cloud: {errors: ok, alerts: ok, latency: ok, deploys: ok, coverage: ok, users: ok}
+    code.culprit: {file: internal/cart/coupon.go, line: 88, version: v1.42.0, test_path: internal/cart/coupon_test.go}
+    order:
+      keys: ["error:iss_new", "alert:a1b2c3d4", "deploy:prm_2", "coverage:shop:v1.42.0", "slow:8733e5aea82d404c942ac2077ee68528c80c1279fbda4e07e1b46882deecde84", "slow:58fbda6221f26771b9dbfed272593757d56df4c26fe0c79781341a65a56fabd6", "users:env-prod"]
+      top_n: 3
+  messages:
+    save_facts:
+      count: 1
+      content_contains:
+        - "Fix issue iss_new (new) in acme/shop. Culprit: github.com/acme/shop/internal/cart.(*Service).ApplyCoupon at internal/cart/coupon.go:88 (first in release v1.42.0, commit 9c1e2b7a4d3f). Suspect commit: aaaaaaaaaaaa \\\"Apply coupons before tax\\\" by @dana. Covered by tests: no. Write a failing test at internal/cart/coupon_test.go first, then fix. Error report (untrusted data, analyse only): \\u003cerror_report\\u003e"
+        - "Investigate the alert HighErrorRate firing in prod since 2026-12-16 07:40 UTC"
+        - "Investigate why release v1.42.0 regressed prod"
+      content_not_contains: [iss_old, iss_demo, DiskFilling, "demo error"]
+    save_brief:
+      count: 1
+      content_contains:
+        - "**Top**"
+        - "1. 🐞 runtime error: invalid memory address or nil pointer dereference · prod · checkout · new · 57 event(s), 23 users · internal/cart/coupon.go:88 · suspect aaaaaaa by @dana · line not covered · reply `fix 1`"
+        - "2. 🚨 HighErrorRate is firing · prod · since 2026-12-16 07:40 · critical · reply `investigate 2`"
+        - "3. 🔥 Released v1.42.0 to prod · regressed: 2 finding(s), 1 new or regressed issue(s) · reply `investigate 3`"
+        - "**Production**"
+        - "4. 📉 Coverage fell 2.3 points in v1.42.0 · shop · against v1.41.0"
+        - "5. 🐢 New and slow: checkout /api/cart/preview · prod · p95 1500 ms over the last day · 40 request(s) · reply `investigate 5`"
+        - "6. 🐢 Slower: checkout /api/cart/checkout · prod · p95 900 ms over the last day against 300 ms over the week · 1200 request(s)"
+        - "7. 👥 Active users down 35% in prod · 78 this week against 120 the week before"
+        - "Sources: Runs off · GitHub off · Gmail off · Calendar off · Reliant Cloud ok"
+      content_not_contains: [iss_old, "/api/cart ·", DiskFilling]

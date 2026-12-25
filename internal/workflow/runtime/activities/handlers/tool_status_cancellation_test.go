@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // A tool call's terminal status is written on exactly the paths where the
@@ -33,7 +34,7 @@ func TestTerminalStatusSurvivesCancelledContext(t *testing.T) {
 	now := time.Now()
 
 	// The call is mid-flight, as it would be when a workflow is torn down.
-	require.NoError(t, db.UpsertToolCallStatus(base, repo, &core.ToolCall{
+	require.NoError(t, db.UpsertToolCallStatus(base, rowreads.WithRepo(repo), &core.ToolCall{
 		ID: callID, ChatID: f.chatID, ToolName: "bash",
 		Status: core.ToolCallStatusExecuting, StartedAt: &now,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
@@ -47,14 +48,14 @@ func TestTerminalStatusSurvivesCancelledContext(t *testing.T) {
 	defer release()
 
 	completed := time.Now()
-	err := db.UpsertToolCallStatus(detached, repo, &core.ToolCall{
+	err := db.UpsertToolCallStatus(detached, rowreads.WithRepo(repo), &core.ToolCall{
 		ID: callID, ChatID: f.chatID, ToolName: "bash",
 		Status: core.ToolCallStatusCancelled, StartedAt: &now, CompletedAt: &completed,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: completed,
 	})
 	require.NoError(t, err, "terminal write must survive a cancelled parent context")
 
-	got, err := repo.GetToolCall(base, callID)
+	got, err := rowreads.Of(repo).GetToolCall(base, callID)
 	require.NoError(t, err)
 	require.NotEqual(t, core.ToolCallStatusExecuting, got.Status,
 		"tool call is still EXECUTING -- the terminal write was lost and the UI would show it running forever")

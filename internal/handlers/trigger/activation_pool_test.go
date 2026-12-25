@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
@@ -192,7 +193,7 @@ func TestAgentActivationMachinePool(t *testing.T) {
 		{"a pool holding another user's machine: refused, not merely carded", func(t *testing.T, env *triggerTestEnv, _ *core.MachinePool) {
 			created := env.createOnMachine(t)
 			theirs := uuid.NewString()
-			require.NoError(t, env.repo.UpsertDaemon(env.ctx, &db.Daemon{ID: theirs, UserID: uuid.NewString()}))
+			require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: theirs, UserID: uuid.NewString()}))
 			env.configure(t, func(d *Deps) { d.Pools = foreignMemberRepo{Pools: d.Pools, foreign: theirs} })
 			p := tools.ActivationParams{TriggerID: created.ID, MachinePool: &pipeline}
 			_, err := env.svc.PrepareActivation(env.ctx, env.userID, tools.ToolUpdateTriggerActivation, p)
@@ -213,7 +214,7 @@ func TestAgentActivationMachinePool(t *testing.T) {
 			// user's machine: the write, deciding again inside its
 			// transaction, refuses.
 			theirs := uuid.NewString()
-			require.NoError(t, env.repo.UpsertDaemon(env.ctx, &db.Daemon{ID: theirs, UserID: uuid.NewString()}))
+			require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: theirs, UserID: uuid.NewString()}))
 			env.configure(t, func(d *Deps) { d.Pools = foreignMemberRepo{Pools: d.Pools, foreign: theirs} })
 			_, err = env.svc.ManageActivation(unattendedCtx(env.ctx), env.userID, tools.ToolUpdateTriggerActivation, p, "")
 			require.ErrorContains(t, err, "has a member that is not one of your machines")
@@ -231,7 +232,7 @@ func TestAgentActivationMachinePool(t *testing.T) {
 			require.True(t, card.CardRequired)
 			require.Contains(t, card.Title, "1 member(s)")
 			other := uuid.NewString()
-			require.NoError(t, env.repo.UpsertDaemon(env.ctx, &db.Daemon{ID: other, UserID: env.userID}))
+			require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(env.ctx, &db.Daemon{ID: other, UserID: env.userID}))
 			env.addPool(t, "pipeline", other)
 			_, err = env.svc.ManageActivation(env.ctx, env.userID, tools.ToolUpdateTriggerActivation, p, card.Hash)
 			require.ErrorContains(t, err, "changed after approval")

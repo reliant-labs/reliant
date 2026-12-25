@@ -17,6 +17,16 @@ import "strings"
 // AttrWorkflowRunChild.
 const MetricWorkflowRuns = "reliant.workflow.runs"
 
+// MetricWorkflowRunDuration is how long a root run took, in seconds, from
+// its start (across continue-as-new) to its terminal status, by
+// AttrWorkflowRunWorkflow and AttrWorkflowRunOutcome. Recorded beside
+// MetricWorkflowRuns, under its series cap; a run another run started is not
+// recorded, nor one whose status does not carry its start (a workflow that
+// predates it). Wall time: a run paused or waiting on a person or a machine
+// is still running. The wait before a triggered run started is
+// MetricTriggerQueueWait.
+const MetricWorkflowRunDuration = "reliant.workflow.run.duration"
+
 // The attributes of MetricWorkflowRuns. Never an org, user, chat or run id.
 const (
 	// AttrWorkflowRunWorkflow is the workflow's name (WorkflowDisplayName):

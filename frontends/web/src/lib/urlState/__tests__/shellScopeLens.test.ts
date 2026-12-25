@@ -29,7 +29,18 @@ import {
   withScope,
   type ScopeLens,
 } from "../shellScope";
-import { defaultScopeOfView, fillView, resetShellScopeForTests, useShellGroupId, useShellScopeStore, viewOfDefaultScope } from "../shellScopeStore";
+import {
+  defaultScopeOfView,
+  fillView,
+  groupSectionScopeOf,
+  lensGroupOf,
+  resetShellScopeForTests,
+  useShellGroupId,
+  useShellScope,
+  useShellScopeStore,
+  viewOfDefaultScope,
+} from "../shellScopeStore";
+import { useWorkspaceStateStore } from "@/store/workspaceStateStore";
 import { readParam, writeParam } from "../searchParams";
 
 describe("?group= and ?tag=", () => {
@@ -183,5 +194,36 @@ describe("the shell's group, for a new chat", () => {
     expect(result.current).toBeNull();
     act(() => useShellScopeStore.setState({ published: { scope: { mode: "many", projectIds: ["a", "b"] }, focus: null } }));
     expect(result.current).toBeNull();
+  });
+});
+
+describe("the shell's group sections, for chat search", () => {
+  afterEach(() => {
+    resetShellScopeForTests();
+    useWorkspaceStateStore.setState({ projectFilterId: null });
+  });
+
+  const group: ScopeLens = { kind: "group", groupId: "g1" };
+
+  it("a group's lens showing its projects lists the group's chats; a project zoomed into, or a tag, does not", () => {
+    const many = { mode: "many" as const, projectIds: ["a", "b"] };
+    expect(lensGroupOf(many, group)).toBe("g1");
+    expect(groupSectionScopeOf(many, group)).toEqual({ mode: "many", projectIds: ["a", "b"], lensGroupId: "g1" });
+    expect(lensGroupOf({ mode: "one", projectId: "a" }, group)).toBeNull();
+    expect(groupSectionScopeOf({ mode: "one", projectId: "a" }, group)).toEqual({ mode: "one" });
+    expect(lensGroupOf(many, { kind: "tag", tags: ["team:mobile"] })).toBeNull();
+    expect(groupSectionScopeOf(many, null)).toEqual({ mode: "many", projectIds: ["a", "b"], lensGroupId: null });
+    expect(groupSectionScopeOf({ mode: "all" }, null)).toEqual({ mode: "all" });
+  });
+
+  it("useShellScope is what the nav publishes, else the chat list's filter", () => {
+    useWorkspaceStateStore.setState({ projectFilterId: "p1" });
+    const { result } = renderHook(() => useShellScope());
+    expect(result.current).toEqual({ mode: "one", projectId: "p1" });
+    act(() => useShellScopeStore.setState({ published: { scope: { mode: "many", projectIds: ["a", "b"] }, focus: null, lens: group } }));
+    expect(result.current).toEqual({ mode: "many", projectIds: ["a", "b"] });
+    act(() => useShellScopeStore.setState({ published: null }));
+    act(() => useWorkspaceStateStore.setState({ projectFilterId: null }));
+    expect(result.current).toEqual({ mode: "all" });
   });
 });

@@ -170,7 +170,7 @@ func (w *writeTool) writeLocked(rctx *rctx.ToolContext, params WriteParams, file
 	}
 
 	// Generate diff for response metadata
-	rootDir, err := GetWorkingDirectory(rctx)
+	rootDir, err := GetCallDirectory(rctx)
 	if err != nil {
 		return ToolResponse{}, fmt.Errorf("couldn't determine working directory: %v", err)
 	}
@@ -186,7 +186,7 @@ func (w *writeTool) writeLocked(rctx *rctx.ToolContext, params WriteParams, file
 
 	// Return relative path in response to avoid LLM copying absolute paths
 	displayPath := filePath
-	if workDir, err := GetWorkingDirectory(rctx); err == nil && workDir != "" {
+	if workDir, err := GetCallDirectory(rctx); err == nil && workDir != "" {
 		if relPath, err := filepath.Rel(workDir, filePath); err == nil {
 			displayPath = relPath
 		}

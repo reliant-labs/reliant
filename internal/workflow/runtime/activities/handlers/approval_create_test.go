@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -11,7 +12,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -34,7 +38,7 @@ func TestApprovalCreateActivity_Basic(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -70,7 +74,7 @@ func TestApprovalCreateActivity_MarksChatUnread(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -111,7 +115,7 @@ func TestApprovalCreateActivity_EmitsApprovalUpdate(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -146,6 +150,53 @@ func TestApprovalCreateActivity_EmitsApprovalUpdate(t *testing.T) {
 	assert.Contains(t, data, `"workflow_id":"default-test-workflow-id"`)
 }
 
+// TestApprovalCreateActivity_UpdateCarriesConnectionProposal: the live card
+// is built from the chat update alone, so without the proposal it would show
+// an Approve the server refuses instead of Connect.
+func TestApprovalCreateActivity_UpdateCarriesConnectionProposal(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+
+	ctx := context.Background()
+
+	userID := uuid.New().String()
+	projectID := uuid.New().String()
+	chatID := uuid.New().String()
+	workflowID := uuid.New().String()
+
+	h.CreateTestProject(ctx, projectID, userID)
+	h.CreateTestChat(ctx, chatID, projectID, userID)
+	h.CreateTestWorkflow(ctx, workflowID, chatID)
+
+	proposal := core.ConnectionProposal{IntegrationID: "slack", IntegrationName: "Slack", Scope: core.ConnectionProposalPersonal, Reason: "Post the report"}
+	input := ApprovalCreateInput{
+		ChatID:             chatID,
+		WorkflowID:         workflowID,
+		TemporalWorkflowID: workflowID,
+		StepID:             "agent_loop",
+		Title:              "The agent asks you to connect Slack.",
+		ToolCallID:         "call-1",
+		ToolName:           "propose_connection",
+		ConnectionProposal: &proposal,
+	}
+	var output ApprovalCreateOutput
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, input, &output))
+
+	var data string
+	require.NoError(t, h.DB().QueryRowContext(ctx,
+		`SELECT data FROM chat_updates WHERE chat_id = $1 AND update_type = $2`,
+		chatID, int32(db.UpdateTypeApproval),
+	).Scan(&data))
+	var update struct {
+		Proposal *core.ConnectionProposal `json:"connection_proposal"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(data), &update))
+	require.NotNil(t, update.Proposal)
+	assert.Equal(t, proposal, *update.Proposal)
+}
+
 // TestApprovalCreateActivity_Idempotency verifies that calling ApprovalCreate with a
 // pre-existing pending approval for the same entity ID returns the existing approval
 // rather than creating a duplicate.
@@ -173,7 +224,7 @@ func TestApprovalCreateActivity_Idempotency(t *testing.T) {
 	// The first call to ExecuteActivity with a fresh env gets activityID "0".
 	entityID := "default-test-workflow-id:0"
 	existingApprovalID := uuid.New().String()
-	err := h.Repo().CreateApproval(ctx, &db.Approval{
+	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 existingApprovalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
@@ -185,7 +236,7 @@ func TestApprovalCreateActivity_Idempotency(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
 		WorkflowID:         workflowID,
@@ -233,7 +284,7 @@ func TestApprovalCreateActivity_ThreadIDAttribution(t *testing.T) {
 	subAgentThreadID := uuid.New().String()
 	h.CreateTestThread(ctx, chatID, subAgentThreadID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -279,7 +330,7 @@ func TestApprovalCreateActivity_ThreadIDOmittedIsNull(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
@@ -322,7 +373,7 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 	entityID := "default-test-workflow-id:0"
 	existingApprovalID := uuid.New().String()
 	actionTaken := "deploy"
-	err := h.Repo().CreateApproval(ctx, &db.Approval{
+	err := approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).CreateApproval(ctx, &db.Approval{
 		ID:                 existingApprovalID,
 		ChatID:             chatID,
 		ApprovalType:       int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
@@ -335,12 +386,12 @@ func TestApprovalCreateActivity_IdempotencyAlreadyResolved(t *testing.T) {
 	require.NoError(t, err)
 
 	// Resolve the approval
-	err = h.Repo().UpdateApprovalStatus(ctx, existingApprovalID,
+	err = approvalwrite.NewFromRepo(h.Repo(), db.ChatActivity(h.Repo())).UpdateApprovalStatus(ctx, existingApprovalID,
 		int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED),
 		nil, &actionTaken, nil)
 	require.NoError(t, err)
 
-	activity := NewApprovalCreateActivity(approvalCreateDeps(h.Repo()))
+	activity := NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo())))
 	input := ApprovalCreateInput{
 		ChatID:             chatID,
 		WorkflowID:         workflowID,
@@ -374,7 +425,7 @@ func TestApprovalCreateActivity_ToolCallBatch(t *testing.T) {
 	h.CreateTestWorkflow(ctx, workflowID, chatID)
 
 	var output ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID: chatID, WorkflowID: workflowID, TemporalWorkflowID: workflowID, StepID: "agent_loop",
 		Title: "Approval: enable_trigger", ToolCallID: "call-1", BatchID: "batch-1",
 	}, &output))
@@ -387,7 +438,7 @@ func TestApprovalCreateActivity_ToolCallBatch(t *testing.T) {
 	assert.Contains(t, *stored.Metadata, `"tool_call_id":"call-1"`)
 
 	var step ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, ApprovalCreateInput{
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, ApprovalCreateInput{
 		ChatID: chatID, WorkflowID: workflowID, TemporalWorkflowID: workflowID, StepID: "approve", Title: "Deploy?",
 	}, &step))
 	stored, err = store.GetApproval(ctx, h.Repo().ORM(), step.ApprovalID)

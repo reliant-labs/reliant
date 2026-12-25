@@ -15,6 +15,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
@@ -27,7 +29,7 @@ func TestListInbox_OneItemPerBrokenDefinitionVersion(t *testing.T) {
 	f := newInboxFixture(t)
 	cicdID := uuid.NewString()
 	host := "cicd"
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: cicdID, UserID: f.userID, Hostname: &host}))
 	const (
 		path   = "control-plane/.reliant/workflows/release.yaml"
 		commit = "1a2b3c4d5e6f7a8b9c0d1e2f3a4b5c6d7e8f9a0b"
@@ -39,7 +41,7 @@ func TestListInbox_OneItemPerBrokenDefinitionVersion(t *testing.T) {
 		sj, err := config.EncodeCatalogJSON([]config.SyncedRepoState{{Repo: "control-plane", Branch: branch, Commit: commit, DefaultBranch: "main"}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, f.repo, f.project(), cicdID)
-		_, err = f.repo.SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(f.repo.ORM(), f.repo).SyncProjectConfigSnapshot(f.ctx, &db.ProjectConfigRecord{
 			ProjectID: f.project(), DaemonID: cicdID, ProjectWorkflowsJSON: wj, RepoStatesJSON: sj, PushedAt: time.UnixMilli(at).UTC(),
 		}, false, nil)
 

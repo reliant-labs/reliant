@@ -1,0 +1,8 @@
+type: array
+maxItems: 50
+items: { type: string, minLength: 1, maxLength: 128 }
+title: Environments
+description: >-
+  Only these environments, by Reliant Cloud environment id (List
+  environments returns them). Omit for every environment you can read.
+examples: [["env-3f2a"]]

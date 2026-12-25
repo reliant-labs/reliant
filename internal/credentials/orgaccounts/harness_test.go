@@ -16,6 +16,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
@@ -24,7 +26,7 @@ import (
 type env struct {
 	orgaccounts.Service
 	accounts provideraccounts.Service
-	repo     *db.Repo
+	repo     *db.TestDB
 	vault    vault.Service
 }
 
@@ -35,7 +37,7 @@ func newEnv(t *testing.T) (*env, *sql.DB) {
 	return newEnvOver(t, repo, db.NewTestVault(t, repo)), raw
 }
 
-func newEnvOver(t *testing.T, repo *db.Repo, v vault.Service) *env {
+func newEnvOver(t *testing.T, repo *db.TestDB, v vault.Service) *env {
 	t.Helper()
 	org, err := orgaccounts.New(orgaccounts.Deps{DB: repo.ORM(), Sealer: v})
 	require.NoError(t, err)
@@ -84,7 +86,7 @@ func createTestChat(t *testing.T, e *env) string {
 	t.Helper()
 	chatID := uuid.New().String()
 	now := time.Now()
-	require.NoError(t, e.repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(e.repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, Title: "Test Chat", ProjectID: "test-project", UserID: "test-user",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -94,7 +96,7 @@ func createTestChat(t *testing.T, e *env) string {
 func insertTestThread(t *testing.T, e *env, id, chatID, workflowID string) {
 	t.Helper()
 	wf := workflowID
-	_, err := e.repo.CreateThread(context.Background(), &db.Thread{
+	_, err := store.InsertThread(context.Background(), e.repo.ORM(), &db.Thread{
 		ID: id, ChatID: chatID, WorkflowID: &wf, CreatedAt: time.Now(), Status: db.ThreadStatusRunning,
 	})
 	require.NoError(t, err)

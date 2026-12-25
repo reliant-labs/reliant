@@ -424,10 +424,10 @@ func applyPresets(
 // given group. The default group is flattened onto the top-level; named groups
 // are nested under subInputs[groupName].
 func mergePresetParams(subInputs map[string]interface{}, groupName string, params map[string]interface{}) {
-	// A preset's `providers:` policy is a fact about the run, so it lands at the
-	// top level whichever group the preset targets.
+	// A preset's `providers:` and `memory:` policies are facts about the run,
+	// so they land at the top level whichever group the preset targets.
 	for paramName, paramValue := range params {
-		if preset.IsProviderInput(paramName) {
+		if preset.IsRunInput(paramName) {
 			subInputs[paramName] = paramValue
 		}
 	}
@@ -443,7 +443,7 @@ func mergePresetParams(subInputs map[string]interface{}, groupName string, param
 		subInputs[groupName] = groupMap
 	}
 	for paramName, paramValue := range params {
-		if preset.IsProviderInput(paramName) {
+		if preset.IsRunInput(paramName) {
 			continue
 		}
 		groupMap[paramName] = paramValue
@@ -607,6 +607,7 @@ func (e *InlineWorkflowExecutor) buildSubWorkflowInputsWithOwnership() (map[stri
 	propagateTrigger(e.workflowInputs, subInputs)
 	propagateFailure(e.workflowInputs, subInputs)
 	propagateProviderPreference(e.workflowInputs, subInputs)
+	propagateMemoryPolicy(e.workflowInputs, subInputs, e.subWorkflow.GetMemory())
 
 	return subInputs, ownedKeys, nil
 }
@@ -1075,6 +1076,9 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 				nid := node.GetId()
 				if !tolerated {
 					inlineOutput = publishWorkflowNodeOutputs(e.ctx, node, inlineOutput)
+					if node.GetType() == model.NodeTypeWorkflow {
+						reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePath(), nid), model.NodeTypeWorkflow)
+					}
 				}
 				subNodeOutputs[nid] = inlineOutput
 
@@ -1126,6 +1130,8 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 					return nil, fmt.Errorf("approval %s failed: %w", node.GetId(), err)
 				}
 				nid := node.GetId()
+				// Reported once resolved: the wait is never charged.
+				reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePath(), nid), model.NodeTypeApproval)
 				subNodeOutputs[nid] = approvalOutput
 				approvalEvent := &core.WorkflowEvent{
 					ID:           fmt.Sprintf("%s-approval-%s", uniqueActivityIDBase, nid),
@@ -1146,6 +1152,9 @@ func (e *InlineWorkflowExecutor) executeSubWorkflow() (map[string]interface{}, e
 					return nil, fmt.Errorf("ask_question %s failed: %w", node.GetId(), err)
 				}
 				nid := node.GetId()
+				// An activity node where StepExecutor runs it (reported in
+				// HandleCompletion); answered inline here, and reported the same.
+				reportNodeExecution(e.ctx, e.execContext, joinNodePath(e.nodePath(), nid), model.NodeTypeAskQuestion)
 				subNodeOutputs[nid] = questionOutput
 				questionEvent := &core.WorkflowEvent{
 					ID:           fmt.Sprintf("ask-question-%s-%s", nid, uniqueActivityIDBase),

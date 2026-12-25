@@ -53,6 +53,15 @@ const (
 	// Type: map[string]any
 	CELRun CELNamespace = "run"
 
+	// CELPrevious provides what the activation's previous run carried
+	// forward (a workflow's `carry:`), to every expression of a workflow
+	// that declares carry: the namespace exists only where the runtime
+	// injected PreviousInputKey. Every field may be absent (the
+	// activation's first run, a reset, a chat run), so reads are guarded.
+	// Usage: previous.?carry.?cursor.orValue(''), previous.?status, previous.?run_id
+	// Type: map[string]any
+	CELPrevious CELNamespace = "previous"
+
 	// CELWorkflow provides workflow metadata and environment context.
 	// Usage: workflow.id, workflow.name, workflow.path, workflow.branch
 	// Type: model.WorkflowContext (statically typed - known fields)
@@ -86,6 +95,7 @@ func AllNamespaces() []CELNamespace {
 		CELTrigger,
 		CELFailure,
 		CELRun,
+		CELPrevious,
 		CELWorkflow,
 		CELNodes,
 		CELIter,
@@ -295,6 +305,9 @@ func (c *NodeResolutionContext) Activation() map[string]interface{} {
 		if r := runFromInputs(c.Inputs); r != nil {
 			m[string(CELRun)] = r
 		}
+		if p := previousFromInputs(c.Inputs); p != nil {
+			m[string(CELPrevious)] = p
+		}
 	}
 	if c.Nodes != nil {
 		m[string(CELNodes)] = c.Nodes
@@ -434,8 +447,22 @@ func runFromInputs(inputs map[string]interface{}) map[string]interface{} {
 	return run
 }
 
-// withFailure appends the terminal-handler namespaces to a context's: `failure`
-// when its inputs carry a failure, `run` when they carry a run ending.
+// PreviousInputKey is the reserved workflow-input key under which the
+// runtime carries what the activation's previous run saved (a workflow's
+// `carry:`): {carry, run_id, status, finished_at, revision}, or an empty map
+// when there is none. Every typed context with Inputs exposes it as the
+// `previous` namespace, declared only when the key is present: in every run
+// of a workflow that declares carry, and nowhere else.
+const PreviousInputKey = "__previous"
+
+func previousFromInputs(inputs map[string]interface{}) map[string]interface{} {
+	previous, _ := inputs[PreviousInputKey].(map[string]interface{})
+	return previous
+}
+
+// withFailure appends the injected namespaces to a context's: `failure`
+// when its inputs carry a failure, `run` when they carry a run ending,
+// `previous` when they carry an activation's previous run.
 func withFailure(fixed []CELNamespace, inputs map[string]interface{}) []CELNamespace {
 	out := fixed
 	if failureFromInputs(inputs) != nil {
@@ -443,6 +470,9 @@ func withFailure(fixed []CELNamespace, inputs map[string]interface{}) []CELNames
 	}
 	if runFromInputs(inputs) != nil {
 		out = append(out[:len(out):len(out)], CELRun)
+	}
+	if previousFromInputs(inputs) != nil {
+		out = append(out[:len(out):len(out)], CELPrevious)
 	}
 	return out
 }

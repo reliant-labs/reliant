@@ -1,9 +1,16 @@
 import { useEffect, useMemo, useState } from "react";
 import { cn } from "../../lib/utils";
-// Simple Icons v11 (CC0-1.0), served from this build: v11 is the last release
-// with these two brands, and the app loads nothing from jsDelivr.
+// Simple Icons v11 (CC0-1.0), served from this build: the last release with
+// AWS's brand, and the app loads nothing from jsDelivr.
 import amazonawsIcon from "../../assets/mcp-icons/amazonaws.svg";
-import slackIcon from "../../assets/mcp-icons/slack.svg";
+// The vendors' own marks, bundled rather than hotlinked: Simple Icons (CC0-1.0)
+// for PostgreSQL and Stripe; Chrome DevTools', Context7's and Playwright's logos,
+// used only to name the server each belongs to.
+import chromeDevtoolsIcon from "../../assets/mcp-icons/chrome-devtools.svg";
+import context7Icon from "../../assets/mcp-icons/context7.svg";
+import playwrightIcon from "../../assets/mcp-icons/playwright.svg";
+import postgresIcon from "../../assets/mcp-icons/postgres.svg";
+import stripeIcon from "../../assets/mcp-icons/stripe.svg";
 
 export const MCP_TILE_COLORS = [
   "from-sky-500/30 to-blue-500/20",
@@ -14,21 +21,15 @@ export const MCP_TILE_COLORS = [
   "from-cyan-500/30 to-indigo-500/20",
 ];
 
+// GitHub and Linear use their integration's mark (IntegrationLogo); a server
+// with none here shows its initials.
 const DISCOVER_MCP_ICON_URLS: Record<string, string> = {
-  "chrome-devtools":
-    "https://raw.githubusercontent.com/ChromeDevTools/devtools-logo/master/logos/svg/chrome-devtools-square-64.svg",
-  context7: "https://context7.com/brand/context7-icon-dark.svg",
-  supabase:
-    "https://raw.githubusercontent.com/supabase/supabase/master/packages/common/assets/images/supabase-logo-icon.svg",
-  linear: "https://raw.githubusercontent.com/linear/linear/master/docs/logo.svg",
-  serena: "https://raw.githubusercontent.com/oraios/serena/main/resources/serena-logo.svg",
-  github: "https://cdn.simpleicons.org/github/181717",
-  sqlite: "https://cdn.simpleicons.org/sqlite/003B57",
-  postgres: "https://cdn.simpleicons.org/postgresql/4169E1",
-  slack: slackIcon,
-  sentry: "https://cdn.simpleicons.org/sentry/362D59",
   aws: amazonawsIcon,
-  docker: "https://cdn.simpleicons.org/docker/2496ED",
+  "chrome-devtools": chromeDevtoolsIcon,
+  context7: context7Icon,
+  playwright: playwrightIcon,
+  postgres: postgresIcon,
+  stripe: stripeIcon,
 };
 
 function normalizeName(value: string): string {

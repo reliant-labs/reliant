@@ -1374,6 +1374,7 @@ func (e *InlineLoopExecutor) buildIterationInputs() (map[string]interface{}, err
 	propagateTrigger(e.workflowInputs, iterInputs)
 	propagateFailure(e.workflowInputs, iterInputs)
 	propagateProviderPreference(e.workflowInputs, iterInputs)
+	propagateMemoryPolicy(e.workflowInputs, iterInputs, e.subWorkflow.GetMemory())
 	iterInputs["loop"] = map[string]interface{}{"iteration": e.iteration}
 	iterInputs["iter"] = e.buildIterCtx()
 	return iterInputs, nil
@@ -1851,6 +1852,7 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 				// Store output for edge routing
 				if !tolerated {
 					inlineOutput = publishWorkflowNodeOutputs(e.ctx, step.Node, inlineOutput)
+					reportNodeExecution(e.ctx, iterExecContext, joinNodePath(e.nodePath(), step.Node.GetId()), model.NodeTypeWorkflow)
 				}
 				iterNodeOutputs[step.Node.GetId()] = inlineOutput
 
@@ -1923,6 +1925,8 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 				if err != nil {
 					return nil, fmt.Errorf("approval %s failed: %w", step.Node.GetId(), err)
 				}
+				// Reported once resolved: the wait is never charged.
+				reportNodeExecution(e.ctx, iterExecContext, exec.NodePath, model.NodeTypeApproval)
 				iterNodeOutputs[step.Node.GetId()] = approvalOutput
 				events = append(events, &core.WorkflowEvent{
 					ID:           fmt.Sprintf("loop-%s-iter%d-approval-%s", e.loopID, e.iteration, step.Node.GetId()),

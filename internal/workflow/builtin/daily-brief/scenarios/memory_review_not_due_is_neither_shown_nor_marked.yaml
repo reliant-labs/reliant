@@ -1,0 +1,52 @@
+name: memory_review_not_due_is_neither_shown_nor_marked
+description: >-
+  A Tuesday with no review due (memory says not_due) and no chats to learn from: the brief has no memory review
+  section and the review is not marked shown, so the week is not used up. The dated note is still written, and
+  the batch is still applied for memory's upkeep (expiry, the duplicate sweep), with no model call.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-15T08:00:00Z", fired_at: "2026-12-15T08:00:01Z", trigger_name: daily, manual: false}
+inputs:
+  investigate: false
+events:
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+  - node: memory_prepare
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data:
+        batch_id: "memcons:u1:2026-12-15:1765785600000000"
+        skip: no_new_activity
+        threads: []
+        review: {due: false, skip_reason: not_due, items: [], totals: {}}
+        routine: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {daily_note_id: m-note}}
+  - node: memory_apply
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {threads: 0, expired: 2}}
+expect:
+  outcome: completed
+  completed: [memory, save_brief, memory_note, memory_results, memory_apply]
+  skipped: [notify, memory_review_shown, memory_extract]
+  node_outputs:
+    memory: {status: ok, review: {due: false, total: 0, counts: "", keys: [], lines: []}}
+  messages:
+    save_brief:
+      count: 1
+      content_contains: ["Nothing needs you today"]
+      content_not_contains: ["Memory review", "Since the last brief"]

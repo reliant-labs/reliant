@@ -5,7 +5,6 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
-	"slices"
 	"strconv"
 	"strings"
 	"testing"
@@ -15,178 +14,10 @@ import (
 	"gopkg.in/yaml.v3"
 )
 
-// The visual baseline as a gate (owner, 2026-11-24; reliant#3446). The merge
-// queue's `visual` job runs scripts/visual-gate.sh, compare only, on the merge
-// group's commit when scripts/ci-lanes.sh's `visual` lane says the group
-// reaches it, and `CI result` needs the job (TestMergeQueueGolangciGates, via
-// mqWorkers). visual-nightly.yml runs the same script on main and keeps the
-// `visual:stale` issue. These tests pin each link: a job that stops gating,
-// a lane rule that misses a renderer source, a gate that could re-capture or
-// pass without comparing anything, and an issue that never closes.
-
-const visualGated = "steps.lane.outputs.run == 'true'"
-
-// TestMergeQueueVisualLane: the job always runs (a skip is its steps', with a
-// notice), decides with scripts/ci-lanes.sh from the group's base, and runs
-// scripts/visual-gate.sh fatally under that decision, with no Playwright args.
-func TestMergeQueueVisualLane(t *testing.T) {
-	wf := loadMergeQueue(t)
-	v := wf.Jobs["visual"]
-	if v == nil {
-		t.Fatalf("merge-queue.yml has no visual job: %v", sortedKeys(wf.Jobs))
-	}
-	if v.If != "" {
-		t.Errorf("visual if=%q: a group that reaches no visual input skips the job's steps, not the job", v.If)
-	}
-	if v.TimeoutMinutes <= 0 || v.TimeoutMinutes > 30 {
-		t.Errorf("visual timeout-minutes = %d, want 1..30 (CI result runs after it, inside the ruleset's %d-minute check timeout)", v.TimeoutMinutes, rulesetCheckTimeoutMinutes)
-	}
-	if v.Env["BASE"] != "${{ github.event.merge_group.base_sha }}" {
-		t.Errorf("visual BASE = %q, want the group's base sha", v.Env["BASE"])
-	}
-	if strings.Contains(v.Name, "CI result") {
-		t.Errorf("visual is named %q: the required check would have more producers", v.Name)
-	}
-	decide, setup, gate := -1, -1, -1
-	for i, s := range v.Steps {
-		switch {
-		case s.ID == "lane":
-			decide = i
-		case strings.HasSuffix(s.Uses, "/actions/setup"):
-			setup = i
-		case strings.Contains(s.Run, "scripts/visual-gate.sh"):
-			gate = i
-		}
-	}
-	if decide < 0 || setup < 0 || gate < 0 || decide > setup || setup > gate {
-		t.Fatalf("visual needs the lane decision (%d), then setup (%d), then scripts/visual-gate.sh (%d)", decide, setup, gate)
-	}
-	if co := v.Steps[0]; !strings.HasPrefix(co.Uses, "actions/checkout@") || co.With["fetch-depth"] != 0 {
-		t.Errorf("visual's first step must check out the whole history (fetch-depth 0), for the diff from the group's base: %+v", co)
-	}
-	d := v.Steps[decide]
-	if d.If != "" || d.ContinueOnError != nil {
-		t.Errorf("the decision step must run on every group and be fatal: if=%q continue-on-error=%v", d.If, d.ContinueOnError)
-	}
-	if !strings.Contains(d.Run, `scripts/ci-lanes.sh --base "${BASE}"`) || !strings.Contains(d.Run, "visual=") {
-		t.Errorf("the decision step does not read scripts/ci-lanes.sh's visual lane from the group's base:\n%s", d.Run)
-	}
-	if s := v.Steps[setup]; s.If != visualGated || s.With["node"] != "true" {
-		t.Errorf("visual's setup: if=%q node=%v, want if=%q and node", s.If, s.With["node"], visualGated)
-	}
-	g := v.Steps[gate]
-	if g.If != visualGated || g.ContinueOnError != nil {
-		t.Errorf("the gate step: if=%q continue-on-error=%v, want if=%q and fatal", g.If, g.ContinueOnError, visualGated)
-	}
-	if strings.TrimSpace(g.Run) != "scripts/visual-gate.sh" {
-		t.Errorf("the gate step runs %q, want scripts/visual-gate.sh with no arguments (compare every surface, never re-capture)", g.Run)
-	}
-}
-
-// TestMergeQueueVisualLaneDecision runs the decision step over the real
-// scripts/ci-lanes.sh in a scratch repository: what the renderer's build and
-// the visual suite read turns it on, tests, other suites, lint configs, docs
-// and unrelated code leave it off with a notice, and a diff that cannot be
-// computed turns it on.
-func TestMergeQueueVisualLaneDecision(t *testing.T) {
-	testkit.Slow(t, "runs the decision step in bash over scripts/ci-lanes.sh and git subprocesses",
-		testkit.Inputs("scripts/ci-lanes.sh", ".github/workflows/merge-queue.yml"))
-	requireShellTools(t)
-	if _, err := exec.LookPath("git"); err != nil {
-		t.Skip("git not on PATH")
-	}
-	wf := loadMergeQueue(t)
-	var script string
-	for _, s := range wf.Jobs["visual"].Steps {
-		if s.ID == "lane" {
-			script = s.Run
-		}
-	}
-	if script == "" {
-		t.Fatal("merge-queue.yml's visual job has no decision step (id: lane)")
-	}
-	lanes := readRepo(t, "scripts/ci-lanes.sh")
-
-	run := func(t *testing.T, path, base string) (bool, string, string) {
-		t.Helper()
-		dir := t.TempDir()
-		git := scratchGit(t, dir)
-		scratchWrite(t, dir, "scripts/ci-lanes.sh", string(lanes))
-		scratchWrite(t, dir, "README.md", "x\n")
-		git("add", "-A")
-		git("commit", "-qm", "base")
-		if base == "" {
-			base = git("rev-parse", "HEAD")
-		}
-		scratchWrite(t, dir, path, "changed\n")
-		git("add", "-A")
-		git("commit", "-qm", "change")
-		outFile := filepath.Join(dir, "github_output")
-		ok, out := ciShellIn(t, dir, script, map[string]string{"BASE": base, "GITHUB_OUTPUT": outFile})
-		b, _ := os.ReadFile(outFile)
-		return ok, strings.TrimSpace(string(b)), out
-	}
-
-	cases := []struct {
-		path string
-		want bool
-	}{
-		{"frontends/web/src/components/Button.tsx", true},
-		{"frontends/web/src/index.css", true},
-		{"frontends/web/src/gen/reliant/v1/chat_pb.ts", true},
-		{"frontends/web/public/favicon.svg", true},
-		{"frontends/web/index.html", true},
-		{"frontends/web/vite.config.ts", true},
-		{"frontends/web/tailwind.config.js", true},
-		{"frontends/web/package.json", true},
-		{"frontends/web/pnpm-lock.yaml", true},
-		{"frontends/web/patches/@monaco-editor__loader@1.7.0.patch", true},
-		{"frontends/web/playwright.visual.config.ts", true},
-		{"frontends/web/scripts/visual-docker.sh", true},
-		{"frontends/web/e2e/visual/__screenshots__/desktop-dark/chat.png", true},
-		{"frontends/web/e2e/visual/fixtures/chat.ts", true},
-		{"sdk/ts/src/client/index.ts", true},
-		{"scripts/visual-gate.sh", true},
-		{".github/workflows/merge-queue.yml", true},
-		{".github/workflows/visual-nightly.yml", true},
-		{"Taskfile.yml", true}, // test:web:visual lives there (and it is CI itself)
-		{"frontends/web/src/components/__tests__/Button.test.tsx", false},
-		{"frontends/web/src/lib/paths.test.ts", false},
-		{"frontends/web/e2e/journeys/chat.spec.ts", false},
-		{"frontends/web/playwright.config.ts", false},
-		{"frontends/web/eslint.config.js", false},
-		{"frontends/web/eslint-rules/no-raw-colors.js", false},
-		{"frontends/web/README.md", false},
-		{"sdk/ts/src/client/index.test.ts", false},
-		{"sdk/ts/vitest.config.ts", false},
-		{"internal/llm/client.go", false},
-		{"docs/guide.md", false},
-		{"electron/main.ts", false},
-	}
-	for _, c := range cases {
-		t.Run(c.path, func(t *testing.T) {
-			t.Parallel()
-			ok, got, out := run(t, c.path, "")
-			want := "run=false"
-			if c.want {
-				want = "run=true"
-			}
-			if !ok || got != want {
-				t.Fatalf("ok=%v outputs=%q, want %q:\n%s", ok, got, want, out)
-			}
-			if !c.want && !strings.Contains(out, "::notice title=Visual baseline: skipped, a pass::") {
-				t.Errorf("a skip must say why, as a notice:\n%s", out)
-			}
-		})
-	}
-	t.Run("a diff that cannot be computed runs the lane", func(t *testing.T) {
-		t.Parallel()
-		ok, got, out := run(t, "docs/guide.md", "0000000000000000000000000000000000000000")
-		if !ok || got != "run=true" {
-			t.Fatalf("ok=%v outputs=%q, want run=true:\n%s", ok, got, out)
-		}
-	})
-}
+// The visual baseline (owner, 2026-11-24; reliant#3446): visual-nightly.yml
+// runs scripts/visual-gate.sh, compare only, on main and keeps the
+// `visual:stale` issue. These tests pin each link: a gate that could re-capture
+// or pass without comparing anything, and an issue that never closes.
 
 // TestVisualGateScript runs scripts/visual-gate.sh in a scratch repository
 // against a stub `task` (which records its arguments and writes the scenario's
@@ -460,83 +291,30 @@ func TestVisualNightlyWorkflow(t *testing.T) {
 	if fail.If != "${{ !cancelled() && steps.gate.outputs.verdict != 'pass' }}" {
 		t.Errorf("the failing step if=%q: a mismatch and an error must both fail the run", fail.If)
 	}
-}
 
-// TestVisualStaleIssueScript runs .github/scripts/visual-stale-issue.sh
-// against a stub gh: a mismatch opens the one issue, reopens and comments on
-// a closed one, and says a run once; a pass closes an open issue and touches
-// nothing else; any other verdict is refused before gh is called.
-func TestVisualStaleIssueScript(t *testing.T) {
-	testkit.Slow(t, "runs .github/scripts/visual-stale-issue.sh in bash with a stub gh",
-		testkit.Inputs(".github/scripts/visual-stale-issue.sh"))
+	// Execute the surviving workflow's verdict mapping, not just its text.
+	// The child reads only fixture files; workflow inputs were read above.
 	requireShellTools(t)
-	script := filepath.Join(repoRoot, ".github", "scripts", "visual-stale-issue.sh")
-	const runURL = "https://github.com/reliant-labs/reliant/actions/runs/42"
-
-	run := func(t *testing.T, verdict, latest, seen string) (int, []string) {
-		t.Helper()
-		dir := t.TempDir()
-		logFile := filepath.Join(dir, "gh.log")
-		scratchWrite(t, dir, "bin/gh", "#!/usr/bin/env bash\necho \"$*\" >>\"$GH_LOG\"\n"+
-			"case \"$1 $2\" in\n  \"issue list\") [ -z \"$LATEST\" ] || echo \"$LATEST\" ;;\n  \"issue view\") echo \"$SEEN\" ;;\nesac\n")
-		// Duplicate detection must not mistake a failed external grep for an
-		// unreported run (for example when the runner cannot start it).
-		scratchWrite(t, dir, "bin/grep", "#!/usr/bin/env bash\nexit 2\n")
-		scratchWrite(t, dir, "report.md", "### visual: 1 of 166 captures differ\n")
-		cmd := exec.Command("bash", script)
-		cmd.Env = append(os.Environ(), "PATH="+filepath.Join(dir, "bin")+string(os.PathListSeparator)+os.Getenv("PATH"),
-			"GH_LOG="+logFile, "LATEST="+latest, "SEEN="+seen, "VERDICT="+verdict, "RUN_URL="+runURL, "SHA=abc123", "REPORT="+filepath.Join(dir, "report.md"))
-		out, err := cmd.CombinedOutput()
-		rc := 0
-		if err != nil {
-			ee, ok := err.(*exec.ExitError)
-			if !ok {
-				t.Fatalf("run: %v", err)
+	for _, tc := range []struct {
+		rc, verdict string
+	}{{"0", "pass"}, {"1", "mismatch"}, {"2", "error"}, {"127", "error"}} {
+		t.Run(tc.verdict+tc.rc, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.MkdirAll(filepath.Join(dir, "scripts"), 0o755); err != nil {
+				t.Fatal(err)
 			}
-			rc = ee.ExitCode()
-		}
-		b, _ := os.ReadFile(logFile)
-		var calls []string
-		for _, l := range strings.Split(strings.TrimSpace(string(b)), "\n") {
-			if l != "" && !strings.HasPrefix(l, "label create") && !strings.HasPrefix(l, "issue list") && !strings.HasPrefix(l, "issue view") {
-				calls = append(calls, strings.Fields(l)[0]+" "+strings.Fields(l)[1])
-			}
-		}
-		if rc != 0 && verdict != "bogus" {
-			t.Fatalf("rc=%d:\n%s", rc, out)
-		}
-		return rc, calls
-	}
-	cases := []struct {
-		name, verdict, latest, seen string
-		want                        []string
-	}{
-		{"a first mismatch opens the issue", "mismatch", "", "", []string{"issue create"}},
-		{"a mismatch reopens a closed issue and reports there", "mismatch", "7 CLOSED", "old", []string{"issue reopen", "issue comment"}},
-		{"a new mismatch comments on the open issue", "mismatch", "7 OPEN", "old run", []string{"issue comment"}},
-		{"a reported run is said once", "mismatch", "7 OPEN", "Run: " + runURL, nil},
-		{"a reported run in a long thread is said once", "mismatch", "7 OPEN", strings.Repeat("old report\n", 10000) + "Run: " + runURL + "\nmore comments", nil},
-		{"the run URL is matched literally", "mismatch", "7 OPEN", strings.ReplaceAll(runURL, ".", "x"), []string{"issue comment"}},
-		{"a pass closes the open issue", "pass", "7 OPEN", "", []string{"issue close"}},
-		{"a pass with the issue closed does nothing", "pass", "7 CLOSED", "", nil},
-		{"a pass with no issue does nothing", "pass", "", "", nil},
-	}
-	for _, c := range cases {
-		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
-			_, calls := run(t, c.verdict, c.latest, c.seen)
-			if !slices.Equal(calls, c.want) {
-				t.Errorf("gh writes %v, want %v", calls, c.want)
+			writeExec(t, filepath.Join(dir, "scripts", "visual-gate.sh"), "#!/usr/bin/env bash\nexit "+tc.rc+"\n")
+			writeExec(t, filepath.Join(dir, "git"), "#!/usr/bin/env bash\necho fixture-sha\n")
+			output := filepath.Join(dir, "output")
+			ok, log := ciShellIn(t, dir, gate.Run, map[string]string{
+				"RUNNER_TEMP": dir, "GITHUB_OUTPUT": output, "PATH": dir + ":" + os.Getenv("PATH"),
+			})
+			got, err := os.ReadFile(output)
+			if !ok || err != nil || !strings.Contains(string(got), "verdict="+tc.verdict+"\n") {
+				t.Fatalf("gate exit %s: ok=%v err=%v output=%s log=%s", tc.rc, ok, err, got, log)
 			}
 		})
 	}
-	t.Run("an unknown verdict is refused", func(t *testing.T) {
-		t.Parallel()
-		rc, calls := run(t, "bogus", "7 OPEN", "")
-		if rc != 2 || len(calls) != 0 {
-			t.Errorf("rc=%d writes=%v, want 2 and no gh call", rc, calls)
-		}
-	})
 }
 
 // scratchGit initialises a repository in dir and returns a git runner for it.

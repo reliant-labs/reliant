@@ -65,6 +65,12 @@ type Model struct {
 	// "adaptive" (thinking:{type:"adaptive"} + output_config:{effort:<level>}).
 	// Defaults to "budget" when unset so existing models keep current behavior.
 	ThinkingMode string `json:"thinking_mode"`
+
+	// ThinkingDisplay, ThinkingBlockBinding and VertexLocation are the
+	// catalog's driver_settings of the same names (see DriverSettings).
+	ThinkingDisplay      string `json:"thinking_display,omitempty"`
+	ThinkingBlockBinding string `json:"thinking_block_binding,omitempty"`
+	VertexLocation       string `json:"vertex_location,omitempty"`
 }
 
 // Preference represents a single model preference with its configuration

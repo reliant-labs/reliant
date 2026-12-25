@@ -58,11 +58,11 @@ func TestChatProjectsAttachListDetach(t *testing.T) {
 		t.Fatalf("attached = %v, want %v (oldest first)", got, want)
 	}
 
-	if err := env.Repo.DetachChatProject(ctx, "chat-a", "p-forge"); err != nil {
+	if err := store.DeleteChatProject(ctx, env.ORM, "chat-a", "p-forge"); err != nil {
 		t.Fatalf("detach: %v", err)
 	}
 	// Detaching what is not attached is not an error.
-	if err := env.Repo.DetachChatProject(ctx, "chat-a", "p-forge"); err != nil {
+	if err := store.DeleteChatProject(ctx, env.ORM, "chat-a", "p-forge"); err != nil {
 		t.Fatalf("detach again: %v", err)
 	}
 	if got, want := attachedIDs(t, env, "chat-a"), []string{"p-cp"}; !reflect.DeepEqual(got, want) {
@@ -118,7 +118,7 @@ func TestCopyChatProjectsKeepsMachines(t *testing.T) {
 			t.Fatalf("attach %s: %v", p, err)
 		}
 	}
-	if err := env.Repo.CopyChatProjects(ctx, "chat-src", "chat-branch"); err != nil {
+	if err := store.CopyChatProjects(ctx, env.ORM, "chat-src", "chat-branch"); err != nil {
 		t.Fatalf("CopyChatProjects: %v", err)
 	}
 	rows, err := store.ListChatProjectsForChat(ctx, env.ORM, "chat-branch")
@@ -144,5 +144,110 @@ func TestCopyChatProjectsKeepsMachines(t *testing.T) {
 	}
 	if len(rows) != 2 || rows[0].DaemonID != nil {
 		t.Fatalf("after the machine was deleted = %+v, want both attachments with no machine", rows)
+	}
+}
+
+func seedBranchWorktree(t *testing.T, env *storetest.Env, id, projectID string) {
+	t.Helper()
+	mustExec(t, env, `INSERT INTO worktrees (id, name, path, branch, base_branch, project_id, created_at, updated_at, last_active)
+VALUES ($1, $1, '/wt/' || $1, 'feat/' || $1, 'main', $2, NOW(), NOW(), NOW())`, id, projectID)
+}
+
+// A chat's branch workspace of a project is bound once: the first bind wins
+// and a later one learns it, unless it replaces the stale (archived) one it
+// found. The primary's binding is the chat's own worktree.
+func TestListChatsForWorktreeScopesBothBindingsToUser(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedAttachableProject(t, env, "p-api")
+	seedBranchWorktree(t, env, "wt-attached", "p-api")
+	seedBranchWorktree(t, env, "wt-primary", storetest.SeedProjectID)
+	for _, owner := range []string{storetest.SeedUserID, "other-user"} {
+		for _, binding := range []string{"primary", "attached"} {
+			id := owner + "-" + binding
+			seedChat(t, env, id)
+			mustExec(t, env, `UPDATE chats SET user_id = $1 WHERE id = $2`, owner, id)
+			if binding == "primary" {
+				mustExec(t, env, `UPDATE chats SET worktree_id = 'wt-primary' WHERE id = $1`, id)
+			} else {
+				mustExec(t, env, `INSERT INTO chat_projects (chat_id, project_id, worktree_id) VALUES ($1, 'p-api', 'wt-attached')`, id)
+			}
+		}
+	}
+	for _, owner := range []string{storetest.SeedUserID, "other-user", "foreign-user"} {
+		for _, binding := range []string{"primary", "attached"} {
+			chats, err := store.ListChatsForWorktree(ctx, env.ORM, owner, "wt-"+binding, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if owner == "foreign-user" {
+				if len(chats) != 0 {
+					t.Fatalf("foreign lookup returned %+v", chats)
+				}
+			} else if len(chats) != 1 || chats[0].ChatID != owner+"-"+binding {
+				t.Fatalf("%s/%s returned %+v", owner, binding, chats)
+			}
+		}
+	}
+}
+
+func TestBindChatBranch(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	seedChat(t, env, "chat-b")
+	seedAttachableProject(t, env, "p-api")
+	if err := store.AttachChatProject(ctx, env.ORM, &core.ChatProject{ChatID: "chat-b", ProjectID: "p-api"}); err != nil {
+		t.Fatalf("attach: %v", err)
+	}
+	for _, id := range []string{"wt-a", "wt-b", "wt-c"} {
+		seedBranchWorktree(t, env, id, "p-api")
+	}
+	seedBranchWorktree(t, env, "wt-primary", storetest.SeedProjectID)
+
+	bind := func(projectID, worktreeID, stale string) string {
+		t.Helper()
+		got, err := store.BindChatBranch(ctx, env.ORM, "chat-b", projectID, worktreeID, stale)
+		if err != nil {
+			t.Fatalf("BindChatBranch(%s, %s): %v", projectID, worktreeID, err)
+		}
+		return got
+	}
+	if got := bind("p-api", "wt-a", ""); got != "wt-a" {
+		t.Fatalf("first bind = %q, want wt-a", got)
+	}
+	if got := bind("p-api", "wt-b", ""); got != "wt-a" {
+		t.Fatalf("second bind = %q, want the first one kept", got)
+	}
+	rows, err := store.ListChatProjectsForChat(ctx, env.ORM, "chat-b")
+	if err != nil || len(rows) != 1 || rows[0].WorktreeID == nil || *rows[0].WorktreeID != "wt-a" {
+		t.Fatalf("attached = %+v (%v), want wt-a bound", rows, err)
+	}
+	live, err := store.GetLiveChatIDForWorktree(ctx, env.ORM, "wt-a")
+	if err != nil || live != "chat-b" {
+		t.Fatalf("GetLiveChatIDForWorktree(wt-a) = %q, %v; want the chat bound to it", live, err)
+	}
+	chats, err := store.ListChatsForWorktree(ctx, env.ORM, storetest.SeedUserID, "wt-a", 10)
+	if err != nil || len(chats) != 1 || chats[0].ChatID != "chat-b" {
+		t.Fatalf("ListChatsForWorktree(wt-a) = %+v, %v", chats, err)
+	}
+
+	mustExec(t, env, `UPDATE worktrees SET deleted_at = NOW() WHERE id = 'wt-a'`)
+	if got := bind("p-api", "wt-c", "wt-a"); got != "wt-c" {
+		t.Fatalf("bind over the archived one = %q, want wt-c", got)
+	}
+
+	if got := bind(storetest.SeedProjectID, "wt-primary", ""); got != "wt-primary" {
+		t.Fatalf("primary bind = %q", got)
+	}
+	var worktreeID string
+	if err := env.SQL.QueryRowContext(ctx, `SELECT worktree_id FROM chats WHERE id = 'chat-b'`).Scan(&worktreeID); err != nil || worktreeID != "wt-primary" {
+		t.Fatalf("chats.worktree_id = %q, %v; want wt-primary", worktreeID, err)
+	}
+
+	seedAttachableProject(t, env, "p-other")
+	if _, err := store.BindChatBranch(ctx, env.ORM, "chat-b", "p-other", "wt-b", ""); !errors.Is(err, core.ErrChatProjectNotFound) {
+		t.Fatalf("bind for a project not in the chat = %v, want ErrChatProjectNotFound", err)
 	}
 }

@@ -237,8 +237,18 @@ message StartRunRequest {
   }];
 
   // Compute says where the run's tools execute. Unset leaves it to the
-  // workflow and the app's defaults.
+  // workflow and the app's defaults: a published version that needs no
+  // machine runs with none.
   Compute compute = 6;
+
+  // ProjectId hosts the run in a project the app may write: for a run on
+  // the app's own machine (Compute.daemon_id) that works in a repository.
+  // Unset hosts it in the app's own project, which has no repository and is
+  // created on the app's first run.
+  optional string project_id = 7 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 255
+  }];
 }
 
 message StartRunResponse {

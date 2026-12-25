@@ -23,7 +23,7 @@
  * match it against the route tree and fail.
  */
 
-import React, { startTransition } from "react";
+import React, { createContext, startTransition, useContext, type ReactNode } from "react";
 import { useNavigate } from "@tanstack/react-router";
 
 const EXTERNAL_HREF = /^(?:[a-z][a-z0-9+.-]*:)?\/\//i;
@@ -39,10 +39,35 @@ export function isExternalHref(href: string): boolean {
 
 export type LinkProps = React.AnchorHTMLAttributes<HTMLAnchorElement> & {
   href: string;
+  /**
+   * Search keys this link's navigation drops. The root route retains some
+   * keys on every navigation that does not name them (the shell's scope,
+   * `?tour=`); a link names these as undefined so they leave the URL.
+   * Default: the nearest LinkDropsSearch's keys, else none.
+   */
+  dropSearch?: readonly string[];
 };
 
-export default function Link({ href, children, onClick, className, ...rest }: LinkProps) {
+const NO_KEYS: readonly string[] = [];
+const DropsSearchContext = createContext<readonly string[]>(NO_KEYS);
+
+/** Every Link inside drops `keys` from the search it navigates to (a link's own `dropSearch` wins). */
+export function LinkDropsSearch({ keys, children }: { keys: readonly string[]; children: ReactNode }) {
+  return <DropsSearchContext.Provider value={keys}>{children}</DropsSearchContext.Provider>;
+}
+
+/** The search a Link to `href` navigates with: the href's own query, and `drop` named as undefined. */
+export function linkTarget(href: string, drop: readonly string[] = NO_KEYS): { to: string; search: Record<string, string | undefined> } {
+  const [pathname, queryString] = href.split("?");
+  const search: Record<string, string | undefined> = Object.fromEntries(drop.map((key) => [key, undefined]));
+  if (queryString) Object.assign(search, Object.fromEntries(new URLSearchParams(queryString)));
+  return { to: pathname ?? href, search };
+}
+
+export default function Link({ href, children, onClick, className, dropSearch, ...rest }: LinkProps) {
   const navigate = useNavigate();
+  const inherited = useContext(DropsSearchContext);
+  const drop = dropSearch ?? inherited;
   // `no-color` opts every forge-ui link out of index.css's global
   // `a:not(.no-color)` accent rule. That rule sits in the utilities layer
   // with a higher specificity than a utility class, so without this a
@@ -77,14 +102,11 @@ export default function Link({ href, children, onClick, className, ...rest }: Li
     }
 
     event.preventDefault();
-    const [pathname, queryString] = href.split("?");
-    const search = queryString
-      ? Object.fromEntries(new URLSearchParams(queryString))
-      : {};
+    const target = linkTarget(href, drop);
     // A transition: the page the link opens renders as non-urgent work, so
     // the tap itself (a pressed state, a closing drawer) is not held behind it.
     startTransition(() => {
-      void navigate({ to: pathname, search });
+      void navigate(target);
     });
   };
 

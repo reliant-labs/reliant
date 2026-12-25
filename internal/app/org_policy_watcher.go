@@ -5,7 +5,7 @@ package app
 import (
 	"context"
 
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/providerbackoff"
@@ -21,7 +21,7 @@ type OrgPolicyWatcher struct{ w *orgpolicy.Watcher }
 // client a capacity wake needs.
 type OrgPolicyWatcherDeps struct {
 	Policies *orgpolicy.Resolver
-	DB       *db.Repo
+	DB       orm.Context
 	Backoff  providerbackoff.Service
 	Temporal *TemporalClient
 }

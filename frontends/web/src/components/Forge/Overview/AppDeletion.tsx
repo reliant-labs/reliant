@@ -23,7 +23,7 @@
  * back to delete needs no second code for the app.
  */
 
-import { useEffect, useId, useState } from "react";
+import { useId, useState } from "react";
 import { AlertTriangle, Loader2, Lock, Mail, Trash2 } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
@@ -294,6 +294,9 @@ export function CancelAppDeletionDialog({
                 Cancelling does not restart the environments the deletion stopped. They stay stopped until someone starts
                 each one from its page.
               </p>
+              <p data-testid="cancel-app-deletion-status-page">
+                A status page the deletion made private stays private until someone makes it public again.
+              </p>
             </div>
             <GrantNote flow={flow} />
             <div className="flex justify-end gap-2 border-t border-border pt-4">
@@ -328,6 +331,7 @@ function DeleteOutcome({ project }: { project: string }) {
             Every environment of <span className="font-mono text-ink">{project}</span> stops, and its compute charges end
           </li>
           <li>Deploys, promotions and new environments for it are refused</li>
+          <li>Any public status page of its environments becomes private</li>
         </ul>
       </div>
       <div className="space-y-1.5" data-testid="delete-app-purged">
@@ -400,9 +404,15 @@ export function CodeStep({
   const busy = isBusy(state);
   const verb = action === "schedule" ? "Delete app" : "Cancel deletion";
 
-  // A new code clears the field: the old one no longer works.
+  // A new code clears the field: the old one no longer works. Cleared in the
+  // render that sees it, not in an effect after the field is on screen, which
+  // could wipe a code typed in between (StepUpDialog's StepUpPanel).
   const sentAt = current?.sentAt ?? null;
-  useEffect(() => setCode(""), [sentAt]);
+  const [codeFor, setCodeFor] = useState(sentAt);
+  if (codeFor !== sentAt) {
+    setCodeFor(sentAt);
+    setCode("");
+  }
 
   if (state.phase === "closed" && flow.refusal) {
     return <Refusal flow={flow} refusal={flow.refusal} action={action} project={project} secretsHref={secretsHref} onClose={onClose} />;

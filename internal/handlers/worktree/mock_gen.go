@@ -476,7 +476,7 @@ func (m *MockDaemonReader) GetDaemonCalls() []MockDaemonReaderGetDaemonCall {
 var _ DaemonReader = (*MockDaemonReader)(nil)
 
 // forge:section MockRepository
-// forge:hash=8b95ae774b6c2f15c49e551c38bc7826d7352f1caace3c6b4c0f4a77efdd4eb5
+// forge:hash=bafbae49ccb6b2c6d4e17ecdc392a391e7ea9f9f8fe197ba06e77de4484090cc
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -494,7 +494,6 @@ type MockRepository struct {
 	ListProjectDaemonsForProjectFunc     func(context.Context, string) ([]*db.ProjectDaemon, error)
 	GetLiveBoundThreadRunForWorktreeFunc func(context.Context, string) (*core.BoundThreadRun, error)
 	UpdateChatStateFunc                  func(context.Context, string, db.ChatState, string) error
-	LockChatRunControlFunc               func(context.Context, string) (func(), error)
 	CreateWorktreeFunc                   func(context.Context, *db.Worktree) error
 	UpdateWorktreeFunc                   func(context.Context, *db.Worktree) error
 	ArchiveWorktreeFunc                  func(context.Context, string) error
@@ -570,15 +569,6 @@ func (m *MockRepository) UpdateChatState(ctx context.Context, chatID string, sta
 		return m.UpdateChatStateFunc(ctx, chatID, state, reason)
 	}
 	return contractkit.MockNotSet("MockRepository", "UpdateChatState")
-}
-
-// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
-func (m *MockRepository) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
-	m.Recorder.Record("LockChatRunControl", ctx, chatID)
-	if m.LockChatRunControlFunc != nil {
-		return m.LockChatRunControlFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "LockChatRunControl")
 }
 
 // CreateWorktree records the call and delegates to CreateWorktreeFunc when set.
@@ -832,26 +822,6 @@ func (m *MockRepository) UpdateChatStateCalls() []MockRepositoryUpdateChatStateC
 		r.ChatID, _ = c.Args[1].(string)
 		r.State, _ = c.Args[2].(db.ChatState)
 		r.Reason, _ = c.Args[3].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryLockChatRunControlCall is one recorded call of MockRepository.LockChatRunControl, one
-// field per parameter.
-type MockRepositoryLockChatRunControlCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockChatRunControl").
-func (m *MockRepository) LockChatRunControlCalls() []MockRepositoryLockChatRunControlCall {
-	var out []MockRepositoryLockChatRunControlCall
-	for _, c := range m.Recorder.Calls("LockChatRunControl") {
-		var r MockRepositoryLockChatRunControlCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -1239,6 +1209,53 @@ func (m *MockChats) ListChatsCalls() []MockChatsListChatsCall {
 
 // Compile-time check.
 var _ Chats = (*MockChats)(nil)
+
+// forge:section MockRunControlLocks
+// forge:hash=e188ebff97e294dee5e9da0f0b8fd36cf687cf9ff6f300f18a32b72d0a3173fe
+
+// MockRunControlLocks is a test mock for the RunControlLocks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockRunControlLocks.<Method>Func not set" error.
+type MockRunControlLocks struct {
+	contractkit.Recorder
+	LockChatRunControlFunc func(context.Context, string) (func(), error)
+}
+
+// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
+func (m *MockRunControlLocks) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
+	m.Recorder.Record("LockChatRunControl", ctx, chatID)
+	if m.LockChatRunControlFunc != nil {
+		return m.LockChatRunControlFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockRunControlLocks", "LockChatRunControl")
+}
+
+// MockRunControlLocksLockChatRunControlCall is one recorded call of MockRunControlLocks.LockChatRunControl, one
+// field per parameter.
+type MockRunControlLocksLockChatRunControlCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockChatRunControl").
+func (m *MockRunControlLocks) LockChatRunControlCalls() []MockRunControlLocksLockChatRunControlCall {
+	var out []MockRunControlLocksLockChatRunControlCall
+	for _, c := range m.Recorder.Calls("LockChatRunControl") {
+		var r MockRunControlLocksLockChatRunControlCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ RunControlLocks = (*MockRunControlLocks)(nil)
 
 // forge:section MockService
 // forge:hash=b40e4dd959c404dbb65944b171b5d12d2ab2d693708e288c32c1568b8f0d86ec

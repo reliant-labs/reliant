@@ -27,7 +27,8 @@ func TestDeriveCompactionThreshold(t *testing.T) {
 
 // TestCompactionThresholdForDefinition verifies the resolution order at the
 // definition layer: an explicit per-model override wins; otherwise the value is
-// derived from the real window; a nil definition falls back to the global default.
+// derived from the real window, at most DefaultCompactionThresholdCap; a nil
+// definition falls back to the global default.
 func TestCompactionThresholdForDefinition(t *testing.T) {
 	override := 12345
 	tests := []struct {
@@ -37,9 +38,14 @@ func TestCompactionThresholdForDefinition(t *testing.T) {
 	}{
 		{name: "nil definition falls back", def: nil, want: UnknownModelCompactionFloor},
 		{
-			name: "derives from 1M window",
+			name: "1M window is capped at 500k",
 			def:  &ModelDefinition{Capabilities: ModelCapabilities{MaxContextWindow: 1_000_000}},
-			want: 850_000,
+			want: 500_000,
+		},
+		{
+			name: "400k window is under the cap and derives 340k",
+			def:  &ModelDefinition{Capabilities: ModelCapabilities{MaxContextWindow: 400_000}},
+			want: 340_000,
 		},
 		{
 			name: "derives from 200k window",
@@ -103,8 +109,8 @@ func TestEffectiveContextWindow(t *testing.T) {
 
 // TestCompactionThresholdForProvider verifies the provider-aware trigger: the
 // same model compacts sooner when reached via a small-window provider. This is
-// the gpt-5.5@codex regression: the platform window derives 892.5k but the codex
-// backend must compact at 0.85 × 272k so it never overflows.
+// the gpt-5.5@codex regression: the platform window compacts at the 500k cap but
+// the codex backend must compact at 0.85 × 272k so it never overflows.
 func TestCompactionThresholdForProvider(t *testing.T) {
 	def := &ModelDefinition{
 		Capabilities: ModelCapabilities{MaxContextWindow: 1_050_000},
@@ -113,8 +119,8 @@ func TestCompactionThresholdForProvider(t *testing.T) {
 			{Driver: "openai", APIModel: "gpt-5.5"},
 		},
 	}
-	if got := CompactionThresholdForProvider(def, "openai"); got != int(1_050_000*CompactionThresholdFraction) {
-		t.Errorf("openai provider: got %d, want %d", got, int(1_050_000*CompactionThresholdFraction))
+	if got := CompactionThresholdForProvider(def, "openai"); got != DefaultCompactionThresholdCap {
+		t.Errorf("openai provider: got %d, want %d", got, DefaultCompactionThresholdCap)
 	}
 	if got := CompactionThresholdForProvider(def, "codex"); got != int(272_000*CompactionThresholdFraction) {
 		t.Errorf("codex provider: got %d, want %d", got, int(272_000*CompactionThresholdFraction))
@@ -181,8 +187,9 @@ func TestPromptCeiling(t *testing.T) {
 // TestCompactionThresholdForProvider_CodexGPTWindows: the GPT-5.6 family and
 // GPT-6 Astra publish a 1,050,000-token context window with 128,000 max output
 // (developers.openai.com/api/docs/models/<id>.md), so the catalog prompt ceiling
-// is 922,000 and an unpinned codex chat compacts at 85% of it. When the
-// account's /codex/models advertises a lower limit (872,000), that applies.
+// is 922,000 and a pin may go to 85% of it. When the account's /codex/models
+// advertises a lower limit (872,000), that applies. An unpinned chat compacts at
+// the 500k cap either way.
 func TestCompactionThresholdForProvider_CodexGPTWindows(t *testing.T) {
 	reg := MustGetRegistry()
 	live := reg.WithAvailability(func(driver, _ string) ModelAvailability {
@@ -196,23 +203,29 @@ func TestCompactionThresholdForProvider_CodexGPTWindows(t *testing.T) {
 		if !ok {
 			t.Fatalf("model %q not in registry", id)
 		}
-		if got := CompactionThresholdForProvider(def, "codex"); got != 783_700 {
-			t.Errorf("%s@codex from the catalog: threshold = %d, want 783700 (0.85 × 922k)", id, got)
+		if got := CompactionThresholdCeiling(def, ProviderPromptCeiling(def, "codex")); got != 783_700 {
+			t.Errorf("%s@codex from the catalog: largest pin = %d, want 783700 (0.85 × 922k)", id, got)
+		}
+		if got := CompactionThresholdForProvider(def, "codex"); got != 500_000 {
+			t.Errorf("%s@codex from the catalog: threshold = %d, want 500000 (the cap)", id, got)
 		}
 		resolved, err := live.Resolve(ModelSelector{ID: id + "@codex"}, []string{"codex"})
 		if err != nil {
 			t.Fatalf("resolve %s@codex: %v", id, err)
 		}
-		if got := CompactionThresholdForProvider(&resolved.Definition, "codex"); got != 741_200 {
-			t.Errorf("%s@codex with /models 872k: threshold = %d, want 741200 (0.85 × 872k)", id, got)
+		if got := CompactionThresholdCeiling(&resolved.Definition, ProviderPromptCeiling(&resolved.Definition, "codex")); got != 741_200 {
+			t.Errorf("%s@codex with /models 872k: largest pin = %d, want 741200 (0.85 × 872k)", id, got)
+		}
+		if got := CompactionThresholdForProvider(&resolved.Definition, "codex"); got != 500_000 {
+			t.Errorf("%s@codex with /models 872k: threshold = %d, want 500000 (the cap)", id, got)
 		}
 	}
 }
 
 // TestCompactionThresholdForModel verifies the registry-backed read path used by
 // the UI context-usage denominator: unknown/empty IDs fall back, and every
-// registered model resolves to 0.85 × its real context window (no per-model YAML
-// magic numbers remain).
+// registered model resolves to 0.85 × its real context window, at most the cap
+// (no per-model YAML magic numbers remain).
 func TestCompactionThresholdForModel(t *testing.T) {
 	// Empty and unknown models fall back to the global default.
 	if got := CompactionThresholdForModel(""); got != UnknownModelCompactionFloor {
@@ -242,13 +255,13 @@ func TestCompactionThresholdForModel(t *testing.T) {
 	}
 
 	// Spot-check a known 1M-window flagship model: 0.85 × (1,000,000 window −
-	// 128,000 max output).
+	// 128,000 max output) is 741,200, past the cap.
 	if def, ok := registry.GetDefinition("claude-4.8-opus"); ok {
 		if def.DefaultCompactionThreshold != nil {
 			t.Errorf("claude-4.8-opus should not declare a per-model default_compaction_threshold; got %d", *def.DefaultCompactionThreshold)
 		}
-		if got := CompactionThresholdForModel("claude-4.8-opus"); got != 741_200 {
-			t.Errorf("claude-4.8-opus (1M window, 128k output): got %d, want 741200", got)
+		if got := CompactionThresholdForModel("claude-4.8-opus"); got != 500_000 {
+			t.Errorf("claude-4.8-opus (1M window, 128k output): got %d, want 500000", got)
 		}
 	}
 }

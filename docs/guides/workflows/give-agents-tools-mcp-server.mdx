@@ -75,7 +75,7 @@ Your agents can call anything an MCP (Model Context Protocol) server exposes: a 
     ```
   </Step>
   <Step title="Add it to the project">
-    Add the server to the project's `.reliant/mcp.json`, or use **Settings → MCP Servers → Add Custom** and choose the **Project** scope, which writes the same file:
+    Add the server to the project's `.reliant/mcp.json`, or choose **Add custom MCP server** on the **Connectors** page and make it work only in this project, for the team, which writes the same file:
 
     ```json .reliant/mcp.json
     {
@@ -91,7 +91,7 @@ Your agents can call anything an MCP (Model Context Protocol) server exposes: a 
     The daemon on the chat's machine starts the server, so the command and path must exist on that machine. Use an absolute path or an environment reference such as `${HOME}`. Use **Project Local** (`.reliant.local/mcp.json`, gitignored) for a server only you use, and **Global** (`~/.reliant/mcp.json`) for every project on the machine.
   </Step>
   <Step title="Check that it connected">
-    **Settings → MCP Servers** shows the server with its status and last error. On the machine, the daemon log records the handshake. Run this from the folder the machine's daemon serves, since `reliant daemon logs` picks the daemon by the current directory:
+    Open **Connectors** and pick the project: the server is under **Your connectors** with its status. On the machine, the daemon log records the handshake. Run this from the folder the machine's daemon serves, since `reliant daemon logs` picks the daemon by the current directory:
 
     ```bash terminal
     reliant daemon logs -n 2000 --follow=false | grep 'name=tickets'
@@ -174,13 +174,13 @@ Your agents can call anything an MCP (Model Context Protocol) server exposes: a 
     ```
   </Step>
   <Step title="Remove the server">
-    Remove it in **Settings → MCP Servers**, or delete its entry from `.reliant/mcp.json` and commit. Agents stop being offered its tools once the machine has synced the change.
+    Open its row in **Connectors** and choose **Remove**, or delete its entry from `.reliant/mcp.json` and commit. Agents stop being offered its tools once the machine has synced the change.
   </Step>
 </Steps>
 
 ## What this does not do
 
-- **It needs a machine.** A chat or automation with no machine cannot reach a server that runs on one ([Which machine a chat runs on](/machines/overview#which-machine-a-chat-runs-on)).
+- **It needs a machine.** Reliant connects to MCP servers from a machine, so a chat or automation with no machine cannot use one, even a hosted one ([Which machine a chat runs on](/machines/overview#which-machine-a-chat-runs-on)).
 - **It does not vet the server.** The server runs as your user on that machine, with access to whatever it can read. Use servers you trust, and keep secrets in environment variables, not in `mcp.json` ([Security considerations](/settings/mcp-servers#security-considerations)).
 - **Calls follow the agent's mode.** In `manual` mode each MCP tool call asks for your approval, like a shell command; in `auto` mode it runs.
 
@@ -191,7 +191,7 @@ Your agents can call anything an MCP (Model Context Protocol) server exposes: a 
     The command started and exited before it answered. Run it by hand on the machine, as in the first step. A relative path is not resolved from your project, so use an absolute path or `${HOME}`, and check that `python3`, `npx` or `uvx` is installed there.
   </Accordion>
   <Accordion title="MCP tool 'mcp__tickets__ticket_status' is not available in this environment">
-    The agent's tools name the server but it is not connected for this project. Check **Settings → MCP Servers**, and make sure the run's machine has synced your latest `mcp.json`: commit it, then choose **Restart** on the server in **Settings → MCP Servers**.
+    The agent's tools name the server but it is not connected for this project. Check its row in **Connectors**, and make sure the run's machine has synced your latest `mcp.json`: commit it, then open the row and choose **Restart**.
   </Accordion>
 </AccordionGroup>
 

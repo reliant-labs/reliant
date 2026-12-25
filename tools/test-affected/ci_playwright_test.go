@@ -332,7 +332,14 @@ func TestPlaywrightPipelineSplitContract(t *testing.T) {
 // scripts need it, and the runner images have it.
 func ciShell(t *testing.T, script string, env map[string]string) (bool, string) {
 	t.Helper()
+	return ciShellIn(t, "", script, env)
+}
+
+// ciShellIn is ciShell run from dir.
+func ciShellIn(t *testing.T, dir, script string, env map[string]string) (bool, string) {
+	t.Helper()
 	cmd := exec.Command("bash", "-c", script)
+	cmd.Dir = dir
 	cmd.Env = os.Environ()
 	for k, v := range env {
 		cmd.Env = append(cmd.Env, k+"="+v)

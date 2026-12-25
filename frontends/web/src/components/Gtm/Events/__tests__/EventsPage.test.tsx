@@ -86,6 +86,12 @@ describe("EventsView", () => {
     expect(screen.queryByText("KCD Florida")).not.toBeInTheDocument();
   });
 
+  it("opens the event named by ?event=, with its add-to-calendar links", async () => {
+    renderGtm(<EventsView />, reads(), { path: "/gtm/events?event=s1" });
+    const dialog = await screen.findByTestId("gtm-event-dialog");
+    expect(await within(dialog).findByText("Download .ics")).toBeInTheDocument();
+  });
+
   it("points an org with no events at Settings › Events and the event-finder template", async () => {
     renderGtm(<EventsView />, { "GtmService.ListEvents": { response: { events: [] } } }, { path: "/gtm/events" });
     expect(await screen.findByText(/Settings › Events, then enable the event-finder workflow template/)).toBeInTheDocument();

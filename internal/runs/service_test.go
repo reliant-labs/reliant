@@ -195,6 +195,9 @@ type fakePause struct {
 	signalCalls         []string
 	signalTargetWfIDs   []string
 	resumeWorkflowIDArg string
+	// resumeSessions is the owner session each resume was marked with
+	// (workflow.ResumeSession), in call order.
+	resumeSessions []string
 }
 
 func (f *fakePause) PauseWorkflow(_ context.Context, workflowID, _, _ string) error {
@@ -202,13 +205,15 @@ func (f *fakePause) PauseWorkflow(_ context.Context, workflowID, _, _ string) er
 	return f.pauseErr
 }
 
-func (f *fakePause) ResumeWorkflow(_ context.Context, workflowID, _ string, _ map[string]interface{}) error {
+func (f *fakePause) ResumeWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) error {
+	f.resumeSessions = append(f.resumeSessions, workflow.ResumeSession(ctx))
 	f.resumeCalls = append(f.resumeCalls, workflowID)
 	f.resumeWorkflowIDArg = workflowID
 	return f.resumeErr
 }
 
-func (f *fakePause) ResumeInterruptedWorkflow(_ context.Context, workflowID, _ string, _ map[string]interface{}) (string, error) {
+func (f *fakePause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, _ string, _ map[string]interface{}) (string, error) {
+	f.resumeSessions = append(f.resumeSessions, workflow.ResumeSession(ctx))
 	f.interruptedCalls = append(f.interruptedCalls, workflowID)
 	return f.interruptedRunID, f.interruptedErr
 }
@@ -229,7 +234,7 @@ func fixture(t *testing.T) (*fakeRepo, *fakeTemporal, *fakePause, *Service) {
 	repo.workflow = &db.Workflow{ID: "wf-1", Status: db.Paused()}
 	temporal := &fakeTemporal{status: enumspb.WORKFLOW_EXECUTION_STATUS_RUNNING, runID: "run-old"}
 	pause := &fakePause{}
-	return repo, temporal, pause, New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	return repo, temporal, pause, New(Deps{Repo: repo, Locks: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 }
 
 // =========================================================================
@@ -677,7 +682,7 @@ func TestResumeViaSignal_UndeliverableFallsBackToRestart(t *testing.T) {
 func TestLifecycleCalls_RejectChatWithoutWorkflow(t *testing.T) {
 	repo, temporal, pause, _ := fixture(t)
 	repo.chat = &db.Chat{ID: "chat-1"} // never started a root workflow
-	svc := New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	svc := New(Deps{Repo: repo, Locks: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 
 	_, resumeErr := svc.Resume(context.Background(), "chat-1", nil)
 	assert.ErrorIs(t, resumeErr, ErrNoWorkflow)
@@ -688,7 +693,7 @@ func TestLifecycleCalls_RejectChatWithoutWorkflow(t *testing.T) {
 func TestLifecycleCalls_RejectMissingChat(t *testing.T) {
 	repo, temporal, pause, _ := fixture(t)
 	repo.chatErr = core.ErrChatNotFound
-	svc := New(Deps{Repo: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
+	svc := New(Deps{Repo: repo, Locks: repo, Chats: repo, Resolver: repo, Workflows: repo, Questions: repo, Temporal: temporal, Pause: pause, Waits: repo})
 
 	_, err := svc.Resume(context.Background(), "chat-1", nil)
 	assert.ErrorIs(t, err, core.ErrChatNotFound)

@@ -37,11 +37,18 @@ package daemonruntime
 //     every write immediately. Bodies are streamed, never fully buffered.
 //   - Target not listening → 502 with an actionable plain-text body telling
 //     the user nothing is listening on that port inside the workspace.
+//
+// A self-hosted machine runs the same handler on its preview tunnel instead
+// of a port (preview_tunnel.go, NewMachinePreviewForwarder + Serve): nothing
+// can dial a laptop, so the gateway sends the same /<port>/... requests down
+// a tunnel the daemon opened. It binds no port of its own there, and refuses
+// every port the daemon or its helpers listen on.
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"net"
 	"net/http"
 	"net/http/httputil"
@@ -74,7 +81,8 @@ const (
 )
 
 // PreviewForwarder serves the in-pod preview listener. Construct with
-// NewPreviewForwarder, then Start; Shutdown to stop.
+// NewPreviewForwarder, then Start; Shutdown to stop. A self-hosted machine's
+// is NewMachinePreviewForwarder, served on each tunnel session with Serve.
 type PreviewForwarder struct {
 	ln  net.Listener
 	srv *http.Server
@@ -83,6 +91,14 @@ type PreviewForwarder struct {
 	// Refused as proxy targets: proxying to the forwarder itself would loop,
 	// and the daemon RPC surface must never be exposed through a preview URL.
 	reservedPorts map[int]bool
+	// reserved, when set, also refuses a port: on a self-hosted machine,
+	// whatever the daemon and its helpers listen on (machineReservedPort).
+	reserved func(port int) bool
+	// place is where the forwarder's targets are, as its messages name it:
+	// "inside this workspace", or "on this machine".
+	place string
+	// owner is what reserves a refused port, as its messages name it.
+	owner string
 
 	// transport is shared across requests so upstream keep-alive pooling works.
 	transport *http.Transport
@@ -99,6 +115,21 @@ func NewPreviewForwarder(reservedPorts ...int) *PreviewForwarder {
 	}
 	return &PreviewForwarder{
 		reservedPorts: reserved,
+		place:         "inside this workspace",
+		owner:         "the workspace runtime",
+		transport:     newLoopbackTransport(),
+	}
+}
+
+// NewMachinePreviewForwarder is a self-hosted machine's forwarder, served on
+// its preview tunnel (Serve) rather than on a port. reserved refuses a port
+// the daemon or one of its helpers listens on.
+func NewMachinePreviewForwarder(reserved func(port int) bool) *PreviewForwarder {
+	return &PreviewForwarder{
+		reservedPorts: map[int]bool{},
+		reserved:      reserved,
+		place:         "on this machine",
+		owner:         "the Reliant daemon on this machine",
 		transport:     newLoopbackTransport(),
 	}
 }
@@ -118,13 +149,7 @@ func (f *PreviewForwarder) Start(addr string) error {
 		f.reservedPorts[tcpAddr.Port] = true
 	}
 
-	f.srv = &http.Server{
-		Handler: http.HandlerFunc(f.handle),
-		// Slowloris guard on headers only. No WriteTimeout/global ReadTimeout:
-		// previews hold long-lived streams (SSE, HMR websockets) open
-		// indefinitely.
-		ReadHeaderTimeout: 10 * time.Second,
-	}
+	f.srv = f.newServer()
 	go func() {
 		if serveErr := f.srv.Serve(ln); serveErr != nil && !errors.Is(serveErr, http.ErrServerClosed) {
 			logging.Error(previewLogPrefix+" Serve exited", "error", serveErr)
@@ -132,6 +157,35 @@ func (f *PreviewForwarder) Start(addr string) error {
 	}()
 	logging.Info(previewLogPrefix+" Listening", "addr", ln.Addr().String())
 	return nil
+}
+
+// Serve serves the forwarder on ln until ln stops accepting (a tunnel
+// session ending) or ctx ends, then closes every connection still open. It
+// binds nothing and is independent of Start: a self-hosted machine serves
+// each tunnel session it opens this way.
+func (f *PreviewForwarder) Serve(ctx context.Context, ln net.Listener) error {
+	srv := f.newServer()
+	// Its own log (a failed accept, a broken connection) goes to reliant's
+	// logger at debug, not stderr: a person's terminal is where it runs.
+	srv.ErrorLog = slog.NewLogLogger(slog.Default().Handler(), slog.LevelDebug)
+	stop := context.AfterFunc(ctx, func() { _ = srv.Close() })
+	defer stop()
+	err := srv.Serve(ln)
+	_ = srv.Close()
+	if errors.Is(err, http.ErrServerClosed) {
+		return nil
+	}
+	return err
+}
+
+func (f *PreviewForwarder) newServer() *http.Server {
+	return &http.Server{
+		Handler: http.HandlerFunc(f.handle),
+		// Slowloris guard on headers only. No WriteTimeout/global ReadTimeout:
+		// previews hold long-lived streams (SSE, HMR websockets) open
+		// indefinitely.
+		ReadHeaderTimeout: 10 * time.Second,
+	}
 }
 
 // Addr returns the bound listener address (nil before Start).
@@ -156,8 +210,8 @@ func (f *PreviewForwarder) handle(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
-	if f.reservedPorts[port] {
-		http.Error(w, fmt.Sprintf("port %d is reserved by the workspace runtime", port), http.StatusForbidden)
+	if f.reservedPorts[port] || (f.reserved != nil && f.reserved(port)) {
+		http.Error(w, fmt.Sprintf("port %d is reserved by %s", port, f.owner), http.StatusForbidden)
 		return
 	}
 
@@ -241,7 +295,7 @@ func (f *PreviewForwarder) upstreamError(w http.ResponseWriter, r *http.Request,
 	// them as markup and the reflected values cannot script.
 	if errors.Is(err, syscall.ECONNREFUSED) || isTimeout(err) {
 		//nolint:gosec // G705: text/plain response, not an HTML sink
-		fmt.Fprintf(w, "nothing is listening on port %d inside this workspace — start your dev server (binding localhost/127.0.0.1/::1 is fine) and reload.\n", port)
+		fmt.Fprintf(w, "nothing is listening on port %d %s — start your dev server (binding localhost/127.0.0.1/::1 is fine) and reload.\n", port, f.place)
 		return
 	}
 	//nolint:gosec // G705: text/plain response, not an HTML sink

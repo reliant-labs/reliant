@@ -81,9 +81,30 @@ export function chatListScope(ids: readonly string[] | string | null | undefined
   return `${PROJECTS_SCOPE_PREFIX}${[...normal].sort().join(",")}`;
 }
 
-/** The project ids a list scope names: [] for every project. */
+/**
+ * A cache scope naming one project group's chats (ListChats'
+ * project_group_id, hooks/chat-queries useGroupChatList) starts with this;
+ * no project id does. It names no projects: a group's list holds the chats
+ * started on the group, whichever project is their primary.
+ */
+export const GROUP_SCOPE_PREFIX = "group:";
+
+/** The list scope of one project group's chats. */
+export function groupChatListScope(groupId: string): string {
+  return `${GROUP_SCOPE_PREFIX}${groupId}`;
+}
+
+/**
+ * The list of every phone chat (ListChats' kind PHONE, hooks/phone-queries).
+ * Like a group's list it names no projects: the other lists leave phone chats
+ * out, so nothing is put into it for a project's sake.
+ */
+export const PHONE_CHAT_SCOPE = "phone";
+
+/** The project ids a list scope names: [] for every project, and for a group's list or the phone chats'. */
 export function projectIdsOfScope(scope: string | null): string[] {
   if (!scope) return [];
+  if (scope === PHONE_CHAT_SCOPE || scope.startsWith(GROUP_SCOPE_PREFIX)) return [];
   if (scope.startsWith(PROJECTS_SCOPE_PREFIX)) return scope.slice(PROJECTS_SCOPE_PREFIX.length).split(",").filter(Boolean);
   return [scope];
 }
@@ -91,7 +112,7 @@ export function projectIdsOfScope(scope: string | null): string[] {
 /** Whether a list of `scope` (null: every project) lists `projectId`'s chats. */
 export function scopeListsProject(scope: string | null, projectId: string | undefined): boolean {
   if (scope === null) return true;
-  if (!projectId) return false;
+  if (!projectId || scope.startsWith(GROUP_SCOPE_PREFIX)) return false;
   return projectIdsOfScope(scope).includes(projectId);
 }
 

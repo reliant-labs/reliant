@@ -65,6 +65,12 @@ type ToolRequest struct {
 	ProjectPath  string // Absolute path to project root
 	ProjectName  string // Project display name
 	WorktreePath string // Absolute path to worktree (empty if using project path)
+	// GroupFolder is a group chat's folder of links to its projects'
+	// checkouts on the machine running the call (internal/groupworkspace),
+	// where a call that names no repo starts. Set by execute_tools only once
+	// that machine's daemon made the folder; it travels in the server-built
+	// context map (GroupFolderContextKey). Empty for every other call.
+	GroupFolder string
 
 	// Execution options
 	WorkingDir  string            // Override working directory (optional)
@@ -100,6 +106,12 @@ type ToolRequest struct {
 	// runtime context; it travels in the server-built context map
 	// (RunCPUWeightContextKey), never in ToolInput. 0 for none.
 	CPUWeight int
+
+	// CPUTier is the CPU tier of the run the call belongs to
+	// (internal/cputier): the daemon starts the commands the call runs
+	// under the machine's cgroup for it. Server-built like CPUWeight
+	// (RunCPUTierContextKey). "" for none.
+	CPUTier string
 
 	// BoundParams names the parameters the run's configuration bound for
 	// this call (tools.ApplyBindings already merged their values into

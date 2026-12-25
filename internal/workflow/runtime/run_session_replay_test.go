@@ -113,3 +113,74 @@ func TestRunSessionGateCarriesTheDecisionsSession(t *testing.T) {
 	require.Equal(t, fresh, session)
 	require.NoError(t, replayRunSessionProbe(h))
 }
+
+// The same for a resume: a paused run resumed by its owner, whose resume
+// carries their session.
+
+const resumeSessionProbeWorkflowName = "resume-session-probe"
+
+// resumeSessionProbe parks a run that started with stale on a pause, and
+// once resumed runs one ExecuteTools, returning the session it was handed.
+// legacy is the code before the change: no session holder on the run.
+func resumeSessionProbe(legacy bool) func(workflow.Context, string) (string, error) {
+	return func(ctx workflow.Context, stale string) (string, error) {
+		root := &ExecutionContext{WorkflowID: "wf", ChatID: "chat", Thread: "thread", UserJWT: stale}
+		if !legacy {
+			ctx = withRunSession(ctx, root)
+		}
+		pauser := newPauseCoordinator(ctx, "wf", pauseOptions{HoldResume: true})
+		pauser.Arm()
+		pauser.CheckPause(ctx)
+		tracker := &ChildWorkflowTracker{children: make(map[string]bool)}
+		e := NewStepExecutor(ctx, root.WorkflowID, root.ChatID, "agent", map[string]interface{}{}, map[string]interface{}{}, tracker).WithExecContext(root.Clone())
+		node := &pb.Node{Id: "execute_tools", Type: "execute_tools", Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{}}}
+		ac := workflow.WithActivityOptions(pauser.ActivityCtx(), workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
+		var result map[string]interface{}
+		err := workflow.ExecuteActivity(ac, "ExecuteTools", types.ActivityInput{Runtime: e.buildRuntimeContext(node), Node: node}).Get(ctx, &result)
+		session, _ := result["session"].(string)
+		return session, err
+	}
+}
+
+func recordResumeSessionProbe(t *testing.T, s *canProbeServer, legacy bool, queue, stale string, resume map[string]interface{}) (string, *historypb.History) {
+	t.Helper()
+	w := worker.New(s.client, queue, temporaltest.WorkerOptions(worker.Options{}))
+	w.RegisterWorkflowWithOptions(resumeSessionProbe(legacy), workflow.RegisterOptions{Name: resumeSessionProbeWorkflowName})
+	runSessionProbeActivities(w)
+	require.NoError(t, w.Start())
+	defer w.Stop()
+	run, err := s.client.ExecuteWorkflow(context.Background(), client.StartWorkflowOptions{
+		ID: queue, TaskQueue: queue, WorkflowExecutionTimeout: 2 * time.Minute,
+	}, resumeSessionProbeWorkflowName, stale)
+	require.NoError(t, err)
+	require.NoError(t, s.client.SignalWorkflow(context.Background(), run.GetID(), run.GetRunID(), "signal.resume", resume))
+	var session string
+	require.NoError(t, run.Get(context.Background(), &session))
+	return session, s.history(run.GetID(), run.GetRunID())
+}
+
+func replayResumeSessionProbe(h *historypb.History) error {
+	r := worker.NewWorkflowReplayer()
+	r.RegisterWorkflowWithOptions(resumeSessionProbe(false), workflow.RegisterOptions{Name: resumeSessionProbeWorkflowName})
+	return r.ReplayWorkflowHistory(tlog.NewStructuredLogger(slog.New(slog.NewTextHandler(io.Discard, nil))), h)
+}
+
+func TestRunSessionGateReplaysAnOldResume(t *testing.T) {
+	s := startCANProbeServer(t)
+	stale, fresh := staleAndFresh()
+	session, h := recordResumeSessionProbe(t, s, true, "resume-session-legacy", stale, map[string]interface{}{auth.SessionSignalKey: fresh})
+	require.Equal(t, stale, session, "the code before the change ignores the session a resume carries")
+	require.NoError(t, replayResumeSessionProbe(h), "an old history replays through the gated code")
+
+	session, h = recordResumeSessionProbe(t, s, true, "resume-session-legacy-nil", stale, nil)
+	require.Equal(t, stale, session)
+	require.NoError(t, replayResumeSessionProbe(h), "an old resume with no payload replays too")
+}
+
+func TestRunSessionGateCarriesTheResumesSession(t *testing.T) {
+	s := startCANProbeServer(t)
+	stale, fresh := staleAndFresh()
+	session, h := recordResumeSessionProbe(t, s, false, "resume-session-current", stale, map[string]interface{}{auth.SessionSignalKey: fresh})
+	require.Equal(t, fresh, session)
+	require.NoError(t, replayResumeSessionProbe(h))
+}

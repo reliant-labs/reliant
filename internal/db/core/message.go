@@ -64,6 +64,15 @@ type Message struct {
 	UpdatedAt time.Time
 }
 
+// TranscriptOnly reports whether the message is shown to people and never
+// sent to a model: a DISPLAY_STYLE_TRANSCRIPT row (a voice call's spoken
+// turns, ChatService.AppendVoiceTranscript), the inverse of HIDDEN. Every
+// read that turns a thread into model input, or picks the reply an agent
+// gave, leaves these out.
+func (m *Message) TranscriptOnly() bool {
+	return m != nil && m.DisplayStyle != nil && *m.DisplayStyle == reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT
+}
+
 // MessageContentBlock represents granular message content.
 type MessageContentBlock struct {
 	ID               string

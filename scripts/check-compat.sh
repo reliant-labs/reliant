@@ -20,13 +20,6 @@
 #                  the owner and the Reliant bot; comma- or space-separated)
 #   COMPAT_GH      the gh binary (default: gh)
 #   COMPAT_REPO    owner/repo (default: from origin's URL)
-#   CI_QUEUE_ENTRY 1 in the merge queue: judge only this entry's own squash, HEAD
-#                  against its sole parent (the entry ahead of it, or main), and
-#                  require CI_BASE (the group's base) to be an ancestor of that parent.
-#                  A group's diff from its base holds every entry ahead of this one,
-#                  while CI_PR names only this one: each entry has its own run, so
-#                  each break is judged in the run of the pull request that made it,
-#                  against that pull request's labels.
 #
 # A pull request passes a finding only when the OWNER accepted it: the last `labeled`
 # event of its label names one of COMPAT_OWNERS. That is the owner's account, or the
@@ -45,14 +38,6 @@ base="${CI_BASE:-}"
 [ -n "$base" ] || base="$(git merge-base HEAD origin/main 2>/dev/null || true)"
 [ -n "$base" ] || die "no base: set CI_BASE, or fetch origin/main"
 base="$(git rev-parse --verify --quiet "$base^{commit}")" || die "cannot resolve the base $CI_BASE"
-if [ "${CI_QUEUE_ENTRY:-0}" = 1 ]; then
-  # main squash-merges, so a queue entry is one commit on top of its predecessor.
-  read -r -a parents <<<"$(git rev-list --parents -n 1 HEAD)"
-  [ "${#parents[@]}" -eq 2 ] || die "the queue entry's HEAD has $((${#parents[@]} - 1)) parents, not 1: cannot isolate this entry's change"
-  git merge-base --is-ancestor "$base" "${parents[1]}" \
-    || die "the group base ${base:0:12} is not an ancestor of HEAD's parent ${parents[1]:0:12}"
-  base="${parents[1]}"
-fi
 
 repo="${COMPAT_REPO:-}"
 if [ -z "$repo" ]; then
@@ -94,7 +79,9 @@ refuse() {
   return 1
 }
 
-changed() { git diff --name-only --diff-filter="${2:-ACMRD}" "$base" HEAD -- "$1"; }
+# A rename is its old path removed and its new one added: a migration moved within the
+# directory is judged (R matches neither AM nor A).
+changed() { git diff --no-renames --name-only --diff-filter="${2:-ACMRD}" "$base" HEAD -- "$1"; }
 
 case "${1:-}" in
   proto)

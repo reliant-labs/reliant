@@ -36,6 +36,29 @@ func isRecoveryRefusal(err error) bool {
 	return errors.As(err, &r) && r.RetryableRefusal()
 }
 
+// daemonRestarting is how the router's error for a machine that is draining for
+// a restart describes itself (toolexec's daemonUpdatingError).
+type daemonRestarting interface{ DaemonRestarting() bool }
+
+// isRestarting reports whether err is a machine refusing the command, unrun,
+// because it is about to restart.
+func isRestarting(err error) bool {
+	var r daemonRestarting
+	return errors.As(err, &r) && r.DaemonRestarting()
+}
+
+// rollbackTime is what a wait for a restart leaves of the caller's deadline:
+// enough to remove the checkouts already made and settle the row.
+const rollbackTime = time.Minute
+
+func withRollbackTime(ctx context.Context) (context.Context, context.CancelFunc) {
+	deadline, ok := ctx.Deadline()
+	if !ok {
+		return context.WithCancel(ctx)
+	}
+	return context.WithDeadline(ctx, deadline.Add(-rollbackTime))
+}
+
 // Tests replace the clock and sleep so they wait no real time.
 var (
 	recoveryWaitNow = time.Now
@@ -88,6 +111,18 @@ func (m recoveryPatientMachine) Send(ctx context.Context, commandType string, pa
 	for {
 		err := m.Machine.Send(budgetCtx, commandType, payload, resp, timeoutMs)
 		elapsed := recoveryWaitNow().Sub(started)
+		if isRestarting(err) {
+			// Not a finalization: the machine is draining for a restart,
+			// for minutes. A caller that waits for its machine does so
+			// inside Send, and this budget is too short for that; one that
+			// does not is told at once and tries again later.
+			if ctx.Err() != nil || budgetCtx.Err() == nil {
+				return err
+			}
+			restartCtx, stop := withRollbackTime(ctx)
+			defer stop()
+			return m.Machine.Send(restartCtx, commandType, payload, resp, timeoutMs)
+		}
 		if isRecoveryRefusal(err) {
 			if refusal == nil {
 				logging.InfoContext(ctx, "Machine is finalizing a workspace's recovery; waiting to send the command again",

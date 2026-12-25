@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -124,24 +125,29 @@ func TestAttachProjectToChatAttachesAndDetaches(t *testing.T) {
 
 // recordingChatProjects is a ChatProjects that records the writes it passes on.
 type recordingChatProjects struct {
-	ChatProjects
+	store.ChatProjectExtStore
 	writes []string
 	lists  int
 }
 
 func (r *recordingChatProjects) ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error) {
 	r.lists++
-	return r.ChatProjects.ListChatProjectsForChat(ctx, chatID)
+	return r.ChatProjectExtStore.ListChatProjectsForChat(ctx, chatID)
 }
 
 func (r *recordingChatProjects) AttachChatProject(ctx context.Context, cp *core.ChatProject) error {
 	r.writes = append(r.writes, "attach "+cp.ProjectID)
-	return r.ChatProjects.AttachChatProject(ctx, cp)
+	return r.ChatProjectExtStore.AttachChatProject(ctx, cp)
 }
 
 func (r *recordingChatProjects) DeleteChatProject(ctx context.Context, chatID, projectID string) error {
 	r.writes = append(r.writes, "delete "+projectID)
-	return r.ChatProjects.DeleteChatProject(ctx, chatID, projectID)
+	return r.ChatProjectExtStore.DeleteChatProject(ctx, chatID, projectID)
+}
+
+func (r *recordingChatProjects) CopyChatProjects(ctx context.Context, fromChatID, toChatID string) error {
+	r.writes = append(r.writes, "copy "+fromChatID)
+	return r.ChatProjectExtStore.CopyChatProjects(ctx, fromChatID, toChatID)
 }
 
 // A chat's attachments are read and written through Deps.ChatProjects, not
@@ -149,7 +155,7 @@ func (r *recordingChatProjects) DeleteChatProject(ctx context.Context, chatID, p
 func TestChatProjectsGoThroughDepsChatProjects(t *testing.T) {
 	f := newChatProjectsFixture(t)
 	forge := f.installed("forge")
-	rec := &recordingChatProjects{ChatProjects: store.NewChatProjectExtStore(f.repo.ORM())}
+	rec := &recordingChatProjects{ChatProjectExtStore: store.NewChatProjectExtStore(f.repo.ORM())}
 	f.service.deps.ChatProjects = rec
 
 	_, err := f.attach(forge)
@@ -240,7 +246,7 @@ func TestAttachProjectToChatRefusals(t *testing.T) {
 	t.Run("an archived chat", func(t *testing.T) {
 		forge := f.installed("forge-archived")
 		chatID := f.chat(f.primary, f.mainWT, &f.daemon)
-		require.NoError(t, f.repo.UpdateChatState(f.ctx, chatID, db.ChatStateArchived, "test"))
+		require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, chatID, db.ChatStateArchived, "test"))
 		_, err := f.service.AttachProjectToChat(f.ctx, connect.NewRequest(&reliantv1.AttachProjectToChatRequest{ChatId: chatID, ProjectId: forge}))
 		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 	})
@@ -259,11 +265,14 @@ func TestAttachProjectToChatCap(t *testing.T) {
 func TestMoveChatToAnAttachedProjectDropsTheAttachment(t *testing.T) {
 	f := newChatProjectsFixture(t)
 	forge := f.installed("forge")
+	rec := &recordingChatProjects{ChatProjectExtStore: store.NewChatProjectExtStore(f.repo.ORM())}
+	f.service.deps.ChatProjects = rec
 	_, err := f.attach(forge)
 	require.NoError(t, err)
 
 	_, err = f.move(&reliantv1.MoveChatToProjectRequest{ChatId: f.chatID, ProjectId: forge})
 	require.NoError(t, err)
+	assert.Equal(t, []string{"attach " + forge, "delete " + forge}, rec.writes, "the move detaches through Deps.ChatProjects")
 	got := f.list()
 	require.Len(t, got, 1, "the new primary is not also an attachment")
 	assert.Equal(t, forge, got[0].GetProjectId())
@@ -325,11 +334,11 @@ func TestChatProjectsMachineAndPathFollowChatPin(t *testing.T) {
 func TestStartChatAttachesProjects(t *testing.T) {
 	e := newStartDaemonEnv(t)
 	machine := e.daemon(t, "test-user")
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, e.projectID, machine, "/work/primary", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.projectID, machine, "/work/primary", nil))
 	attachable, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, attachable, machine, "/work/forge", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, attachable, machine, "/work/forge", nil))
 	notHere, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, notHere, e.daemon(t, "test-user"), "/work/elsewhere", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, notHere, e.daemon(t, "test-user"), "/work/elsewhere", nil))
 
 	t.Run("one not on the chat's machine refuses the whole start", func(t *testing.T) {
 		_, err := e.start(t, func(r *reliantv1.StartChatRequest) {
@@ -356,5 +365,18 @@ func TestStartChatAttachesProjects(t *testing.T) {
 		assert.Equal(t, attachable, rows[0].ProjectID)
 		require.NotNil(t, rows[0].DaemonID)
 		assert.Equal(t, machine, *rows[0].DaemonID)
+
+		// A branch works in the same projects, copied through
+		// Deps.ChatProjects in the branch's transaction.
+		chatID := resp.Msg.GetChat().GetId()
+		rec := &recordingChatProjects{ChatProjectExtStore: store.NewChatProjectExtStore(e.repo.ORM())}
+		e.svc.deps.ChatProjects = rec
+		branched, err := e.branch(t, chatID, nil)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"copy " + chatID}, rec.writes)
+		rows, err = store.ListChatProjectsForChat(e.ctx, e.repo.ORM(), branched.Msg.GetChat().GetId())
+		require.NoError(t, err)
+		require.Len(t, rows, 1)
+		assert.Equal(t, attachable, rows[0].ProjectID)
 	})
 }

@@ -12,10 +12,10 @@ import (
 // insertTestThreadForWorkflow creates a threads row owned by workflowID, at
 // the given status, matching the real shape (a thread's workflow_id names
 // the workflow whose ThreadStatusActivity calls own it).
-func insertTestThreadForWorkflow(t *testing.T, repo *Repo, id, chatID, workflowID string, status ThreadStatus) {
+func insertTestThreadForWorkflow(t *testing.T, repo *TestDB, id, chatID, workflowID string, status ThreadStatus) {
 	t.Helper()
 	wfID := workflowID
-	if _, err := repo.CreateThread(context.Background(), &Thread{
+	if _, err := store.InsertThread(context.Background(), repo.ORM(), &Thread{
 		ID:         id,
 		ChatID:     chatID,
 		WorkflowID: &wfID,
@@ -60,7 +60,7 @@ func TestCascadeTerminalStatusToThreadSubtree_CascadesRecursively(t *testing.T) 
 	insertTestThreadForWorkflow(t, repo, "th-tc-grandchild", chatID, grandchildID, ThreadStatusRunning)
 	insertTestThreadForWorkflow(t, repo, "th-tc-unrelated", chatID, unrelatedID, ThreadStatusRunning)
 
-	if err := repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
+	if err := statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
 		t.Fatalf("CascadeTerminalStatusToThreadSubtree: %v", err)
 	}
 
@@ -117,7 +117,7 @@ func TestCascadeTerminalStatusToThreadSubtree_TerminationIsNotCompletion(t *test
 			insertTestWorkflowWithParent(t, repo, rootID, chatID, nil, Active())
 			insertTestThreadForWorkflow(t, repo, threadID, chatID, rootID, ThreadStatusRunning)
 
-			if err := repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, tc.reason); err != nil {
+			if err := statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, tc.reason); err != nil {
 				t.Fatalf("CascadeTerminalStatusToThreadSubtree: %v", err)
 			}
 
@@ -155,14 +155,14 @@ func TestCascadeTerminalStatusToThreadSubtree_FailClosed(t *testing.T) {
 
 	alreadyDoneID := "th-fc-already-done"
 	completedAt := time.Now()
-	if _, err := repo.CreateThread(ctx, &Thread{
+	if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 		ID: alreadyDoneID, ChatID: chatID, WorkflowID: &rootID,
 		CreatedAt: time.Now(), Status: ThreadStatusFailed, CompletedAt: &completedAt,
 	}); err != nil {
 		t.Fatalf("CreateThread: %v", err)
 	}
 
-	if err := repo.CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
+	if err := statusWrites(repo).CascadeTerminalStatusToThreadSubtree(ctx, rootID, StopReasonCompleted); err != nil {
 		t.Fatalf("CascadeTerminalStatusToThreadSubtree: %v", err)
 	}
 

@@ -1,8 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * MCPService: shop's one installed MCP server, for the Connectors page's MCP
- * tab. A real ListServers carries each server's config headers and env as
+ * MCPService: shop's one installed MCP server, for the Connectors page. A real ListServers carries each server's config headers and env as
  * the user stored them (API keys, bearer tokens), which is why it declares no
  * NO_SIDE_EFFECTS (reliant#3466). This fixture's config is obviously fake:
  * an `.invalid` URL and a header value that says it is not a secret

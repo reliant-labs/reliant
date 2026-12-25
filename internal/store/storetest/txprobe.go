@@ -31,7 +31,7 @@ import (
 // retried call eventually succeeds.
 type TxProbe struct {
 	ORM  *orm.Client
-	Repo *db.Repo
+	Repo *db.TestDB
 
 	mu         sync.Mutex
 	levels     []string
@@ -49,11 +49,7 @@ func (e *Env) Probe(tb testing.TB) *TxProbe {
 	p := &TxProbe{}
 	cfg.Tracer = probeTracer{p}
 	pool := db.OpenWaitingTestPool(tb, cfg)
-	repo, err := db.NewRepoWithDriver(pool, db.DriverPostgres)
-	if err != nil {
-		tb.Fatalf("storetest: probe repo: %v", err)
-	}
-	db.EnableTestCredentialSealing(tb, repo)
+	repo := db.TestDBOver(tb, pool)
 	p.ORM, p.Repo = repo.ORM(), repo
 	p.Reset()
 	return p

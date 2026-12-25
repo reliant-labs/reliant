@@ -2,7 +2,7 @@ import { act, renderHook } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 import { toolGroupAutoExpanded, useToolGroupExpansion, type ToolGroupActivity } from "../useToolGroupExpansion";
 
-const idle: ToolGroupActivity = { live: false, failed: false, pendingApproval: false };
+const idle: ToolGroupActivity = { live: false, pendingApproval: false };
 
 describe("tool group expansion", () => {
   it("opens live work and closes finished work", () => {
@@ -10,8 +10,7 @@ describe("tool group expansion", () => {
     expect(toolGroupAutoExpanded(idle)).toBe(false);
   });
 
-  it("keeps a failure and an approval in view", () => {
-    expect(toolGroupAutoExpanded({ ...idle, failed: true })).toBe(true);
+  it("keeps an approval in view", () => {
     expect(toolGroupAutoExpanded({ ...idle, pendingApproval: true })).toBe(true);
   });
 

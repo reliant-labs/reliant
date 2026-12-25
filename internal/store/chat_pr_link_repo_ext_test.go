@@ -45,7 +45,7 @@ func newLinkFixture(t *testing.T) *linkFixture {
 // project creates userID's project on remote (any spelling git accepts).
 func (f *linkFixture) project(id, userID, remote string) {
 	f.t.Helper()
-	if err := f.env.Repo.CreateProject(f.ctx, &db.Project{
+	if err := store.InsertProject(f.ctx, f.env.Repo.ORM(), &db.Project{
 		ID: id, UserID: userID, Name: id, Path: "/home/" + userID + "/" + id, IsGitRepo: true,
 		RemoteURL: &remote, CreatedAt: linkAt, UpdatedAt: linkAt, LastActive: linkAt,
 	}); err != nil {

@@ -35,7 +35,7 @@ type ChatStore interface {
 }
 
 // ChatRefetcher tells a chat's clients to re-read its plan and tasks.
-// *db.Repo satisfies it.
+// chatupdates.Service satisfies it.
 type ChatRefetcher interface {
 	EmitChatRefetch(ctx context.Context, chatID string, refetchType core.RefetchType) error
 }

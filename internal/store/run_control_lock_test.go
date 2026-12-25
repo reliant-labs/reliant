@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -45,10 +46,10 @@ func TestRunControlLockExcludesAcrossLayers(t *testing.T) {
 		lock func(chatID string) (func(), error)
 	}
 	port := taker{"port", func(id string) (func(), error) { return store.LockChatRunControl(ctx, env.ORM, id) }}
-	repo := taker{"repo", func(id string) (func(), error) { return env.Repo.LockChatRunControl(ctx, id) }}
+	svc := taker{"locks", func(id string) (func(), error) { return locks.NewFromORM(env.Repo.ORM()).LockChatRunControl(ctx, id) }}
 	hand := taker{"previous release", func(id string) (func(), error) { return previousReleaseLock(ctx, env, id) }}
 
-	for _, pair := range [][2]taker{{port, hand}, {hand, port}, {port, repo}} {
+	for _, pair := range [][2]taker{{port, hand}, {hand, port}, {port, svc}} {
 		holder, waiter := pair[0], pair[1]
 		chatID := "chat-rc-" + holder.name + "-" + waiter.name
 		release, err := holder.lock(chatID)
@@ -122,7 +123,7 @@ func TestRunControlLockRefusedInsideTx(t *testing.T) {
 		t.Fatalf("inside orm RunTx: got %v, want ErrRunControlInTx", err)
 	}
 	err = env.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		_, err := env.Repo.LockChatRunControl(txCtx, "chat-rc-tx")
+		_, err := locks.NewFromORM(env.Repo.ORM()).LockChatRunControl(txCtx, "chat-rc-tx")
 		return err
 	})
 	if !errors.Is(err, store.ErrRunControlInTx) {

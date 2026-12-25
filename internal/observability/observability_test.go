@@ -2,7 +2,10 @@
 package observability
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
+	"io"
 	"net/http"
 	"net/http/httptest"
 	"strings"
@@ -11,6 +14,10 @@ import (
 	"github.com/stretchr/testify/require"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/propagation"
+	coltracepb "go.opentelemetry.io/proto/otlp/collector/trace/v1"
+	"google.golang.org/protobuf/proto"
+
+	"github.com/reliant-labs/reliant/internal/telemetry"
 )
 
 func TestInitDisabledModePreservesPrometheusEndpoint(t *testing.T) {
@@ -128,4 +135,72 @@ func TestNewConfigEnvironmentDefault(t *testing.T) {
 	require.Equal(t, "development", cfg.Environment)
 	require.NotEmpty(t, strings.TrimSpace(cfg.InstanceID))
 	require.Equal(t, "staging", NewConfig("reliant-api-server", Settings{Environment: " staging "}).Environment)
+}
+
+// The resource Init exports under names the binary's own release
+// (reliant.release.version) beside service.version, and the platform's
+// OTEL_RESOURCE_ATTRIBUTES cannot override it: on Reliant Cloud the render sets
+// service.version to control-plane's train, which is right there and wrong as
+// the reliant release. The test sets the environment and swaps the global
+// tracer provider, so it does not run in parallel.
+func TestInitStampsTheBinarysReleaseOverTheEnvironment(t *testing.T) {
+	for _, stamp := range []string{"v1.42.3", "dev", "unknown", "", " dev "} {
+		t.Run(stamp, func(t *testing.T) {
+			testInitReleaseResource(t, stamp)
+		})
+	}
+}
+
+func testInitReleaseResource(t *testing.T, stamp string) {
+	t.Helper()
+	resources := make(chan map[string]string, 16)
+	collector := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path == "/v1/traces" {
+			body, err := io.ReadAll(r.Body)
+			if err == nil && r.Header.Get("Content-Encoding") == "gzip" {
+				var zr *gzip.Reader
+				if zr, err = gzip.NewReader(bytes.NewReader(body)); err == nil {
+					body, err = io.ReadAll(zr)
+				}
+			}
+			var req coltracepb.ExportTraceServiceRequest
+			if err == nil && proto.Unmarshal(body, &req) == nil {
+				for _, rs := range req.GetResourceSpans() {
+					attrs := map[string]string{}
+					for _, kv := range rs.GetResource().GetAttributes() {
+						attrs[kv.GetKey()] = kv.GetValue().GetStringValue()
+					}
+					resources <- attrs
+				}
+			}
+		}
+		w.WriteHeader(http.StatusOK)
+	}))
+	t.Cleanup(collector.Close)
+	t.Setenv("OTEL_RESOURCE_ATTRIBUTES", "reliant.release.version=first-claim,service.version=v1.60.0-rc.7, reliant.release.version =claimed-by-env,custom.attribute=retained")
+	t.Setenv("OTEL_PROFILES_EXPORTER", "none")
+	t.Setenv("FORGE_OBSERVE_RESOURCE_METRICS", "off")
+	prev := otel.GetTracerProvider()
+	t.Cleanup(func() { otel.SetTracerProvider(prev) })
+
+	provider, err := Init(Config{
+		ServiceName:  "reliant-api-server",
+		Version:      stamp,
+		OTLPEnabled:  true,
+		OTLPEndpoint: collector.URL,
+	})
+	require.NoError(t, err)
+	_, span := otel.Tracer("test").Start(context.Background(), "probe")
+	span.End()
+	require.NoError(t, provider.Shutdown(), "Shutdown flushes the span to the collector")
+
+	require.NotEmpty(t, resources, "the span reached the collector")
+	attrs := <-resources
+	if stamp == "v1.42.3" {
+		require.Equal(t, stamp, attrs[telemetry.AttrReleaseVersion], "the binary's release, not the environment's claim")
+	} else {
+		require.NotContains(t, attrs, telemetry.AttrReleaseVersion, "an unstamped binary claims no release")
+	}
+	require.Equal(t, "v1.60.0-rc.7", attrs["service.version"], "service.version stays the platform's")
+	require.Equal(t, "retained", attrs["custom.attribute"], "unowned environment attributes survive")
 }

@@ -37,6 +37,9 @@ type fakeRunMachine struct {
 	failRepo string
 	// copyStale is the daemon's `stale` answer to worktree.copy_paths.
 	copyStale map[string]string
+	// discovered is the daemon's repo.discover answer: the repositories in
+	// the project's checkout.
+	discovered []map[string]any
 
 	mu   sync.Mutex
 	sent []sentWorktreeCommand
@@ -84,6 +87,8 @@ func (m *fakeRunMachine) Send(_ context.Context, _, daemonID, commandType string
 		return json.Marshal(map[string]any{"success": true, "worktree_path": path, "base_branch": base})
 	case "worktree.copy_paths":
 		return json.Marshal(map[string]any{"copied": req["paths"], "stale": m.copyStale})
+	case "repo.discover":
+		return json.Marshal(map[string]any{"discovered": m.discovered})
 	}
 	return json.Marshal(map[string]any{})
 }
@@ -102,7 +107,7 @@ func (m *fakeRunMachine) to(commandType string) []sentWorktreeCommand {
 }
 
 type worktreeToolFixture struct {
-	repo    *db.Repo
+	repo    *db.TestDB
 	machine *fakeRunMachine
 	settler *fakeSettler
 	project *db.Project
@@ -160,7 +165,7 @@ func (f *worktreeToolFixture) call(t *testing.T, params WorktreeParams) ToolResp
 
 func (f *worktreeToolFixture) row(t *testing.T, name string) *db.Worktree {
 	t.Helper()
-	rows, err := f.repo.ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.project.ID, IncludeArchived: true})
+	rows, err := rowreads.Of(f.repo).ListWorktrees(context.Background(), db.WorktreeFilters{ProjectID: &f.project.ID, IncludeArchived: true})
 	require.NoError(t, err)
 	for _, row := range rows {
 		if row.Name == name {
@@ -190,7 +195,7 @@ func (f *worktreeToolFixture) insert(t *testing.T, name string, status int32, is
 		ID: uuid.NewString(), Name: name, Path: worktreeToolHome + "/.reliant/worktrees/proj/" + name + "-abc12345", Branch: "b-" + name,
 		ProjectID: f.project.ID, DaemonID: &owner, Status: status, IsMain: isMain, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateWorktree(context.Background(), wt))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(context.Background(), wt))
 	return wt
 }
 
@@ -266,6 +271,41 @@ func TestWorktreeTool_Create_MakesAWorkspaceOnTheRunsMachine(t *testing.T) {
 	assert.Contains(t, resp.Content, `spawn(worktree="feature-auth")`)
 }
 
+// A repository cloned into a multi-repo project after it was created (the
+// prod report: landing-page beside reliant and forge) gets a checkout in the
+// workspace, and is registered, so every later workspace and every tool's
+// `repo` parameter know it.
+func TestWorktreeTool_Create_ChecksOutANestedRepoClonedLater(t *testing.T) {
+	f := newWorktreeToolFixture(t,
+		&core.Repo{ID: uuid.NewString(), Name: "api", RelativePath: "api"},
+		&core.Repo{ID: uuid.NewString(), Name: "web", RelativePath: "web"},
+	)
+	f.machine.discovered = []map[string]any{
+		{"relative_path": "api", "name": "api"},
+		{"relative_path": "landing-page", "name": "landing-page"},
+		{"relative_path": "web", "name": "web"},
+	}
+
+	resp := f.call(t, WorktreeParams{Action: "create", Name: "site"})
+	require.False(t, resp.IsError, resp.Content)
+
+	discovers := f.machine.to("repo.discover")
+	require.Len(t, discovers, 1)
+	assert.Equal(t, "daemon-b", discovers[0].daemonID, "asked the machine the workspace goes on")
+	assert.Equal(t, f.project.Path, discovers[0].payload["path"])
+	var subPaths []string
+	for _, c := range f.machine.to("worktree.create") {
+		subPaths = append(subPaths, c.payload["sub_path"].(string))
+	}
+	assert.ElementsMatch(t, []string{"api", "web", "landing-page"}, subPaths)
+	assert.Contains(t, resp.Content, "landing-page")
+
+	registered, err := store.ListReposByProject(context.Background(), f.repo.ORM(), f.project.ID)
+	require.NoError(t, err)
+	require.Len(t, registered, 1, "the chat's repos were registered before; only the new one is written")
+	assert.Equal(t, "landing-page", registered[0].RelativePath)
+}
+
 // A single repo at the project root puts its checkout at the workspace root.
 func TestWorktreeTool_Create_SingleRepoCheckoutIsTheRoot(t *testing.T) {
 	f := newWorktreeToolFixture(t)
@@ -321,12 +361,12 @@ func TestWorktreeTool_Create_RefusesAHeldName(t *testing.T) {
 func TestWorktreeTool_Create_ReusesAnArchivedName(t *testing.T) {
 	f := newWorktreeToolFixture(t)
 	old := f.register(t, "feat", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), old.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), old.ID))
 
 	resp := f.call(t, WorktreeParams{Action: "create", Name: "feat"})
 	require.False(t, resp.IsError, resp.Content)
 
-	live, err := f.repo.GetLiveWorktreeByName(context.Background(), f.project.ID, "feat")
+	live, err := rowreads.Of(f.repo).GetLiveWorktreeByName(context.Background(), f.project.ID, "feat")
 	require.NoError(t, err)
 	require.NotNil(t, live)
 	assert.NotEqual(t, old.ID, live.ID)
@@ -359,7 +399,7 @@ func TestWorktreeTool_Create_RetriesAFailedName(t *testing.T) {
 	old, err := store.GetWorktree(context.Background(), f.repo.ORM(), failed.ID)
 	require.NoError(t, err)
 	assert.NotNil(t, old.DeletedAt, "the failed row is archived")
-	live, err := f.repo.GetLiveWorktreeByName(context.Background(), f.project.ID, "retry")
+	live, err := rowreads.Of(f.repo).GetLiveWorktreeByName(context.Background(), f.project.ID, "retry")
 	require.NoError(t, err)
 	require.NotNil(t, live)
 	assert.NotEqual(t, failed.ID, live.ID)
@@ -370,7 +410,7 @@ func TestWorktreeTool_Create_RetriesAFailedName(t *testing.T) {
 func TestWorktreeTool_Create_NeverTakesAnArchivedWorktreesBranch(t *testing.T) {
 	f := newWorktreeToolFixture(t)
 	old := f.register(t, "feat", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), old.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), old.ID))
 
 	for _, force := range []bool{false, true} {
 		resp := f.call(t, WorktreeParams{Action: "create", Name: "feat", Branch: old.Branch, Force: force})
@@ -435,7 +475,9 @@ func TestWorktreeTool_Create_BaseBranchRepoScopesTheBase(t *testing.T) {
 }
 
 // A base_branch_repo that names no repository, or comes without base_branch,
-// is refused before anything is recorded or reaches the machine.
+// is refused before anything is recorded or changed on the machine. Only the
+// read-only look for repositories cloned since reaches it, for a name the
+// registry does not know.
 func TestWorktreeTool_Create_BaseBranchRepoIsValidated(t *testing.T) {
 	f := newWorktreeToolFixture(t,
 		&core.Repo{ID: uuid.NewString(), Name: "api", RelativePath: "api"},
@@ -453,7 +495,25 @@ func TestWorktreeTool_Create_BaseBranchRepoIsValidated(t *testing.T) {
 		assert.Contains(t, resp.Content, tc.want, name)
 		assert.Nil(t, f.row(t, tc.params.Name), "%s: no row is recorded", name)
 	}
-	assert.Empty(t, f.machine.sent, "nothing may reach the machine")
+	for _, c := range f.machine.sent {
+		assert.Equal(t, "repo.discover", c.commandType, "nothing but the look for repositories may reach the machine")
+	}
+	assert.Len(t, f.machine.to("repo.discover"), 1, "the base_branch_repo without base_branch is refused before it")
+}
+
+// base_branch_repo may name a repository cloned into the project since it was
+// registered: it is found before the name is checked.
+func TestWorktreeTool_Create_BaseBranchRepoNamesARepoClonedLater(t *testing.T) {
+	f := newWorktreeToolFixture(t, &core.Repo{ID: uuid.NewString(), Name: "api", RelativePath: "api"})
+	f.machine.discovered = []map[string]any{{"relative_path": "api"}, {"relative_path": "landing-page", "name": "landing-page"}}
+
+	resp := f.call(t, WorktreeParams{Action: "create", Name: "lp", BaseBranch: "pr-212", BaseBranchRepo: "landing-page"})
+	require.False(t, resp.IsError, resp.Content)
+	bases := map[string]any{}
+	for _, c := range f.machine.to("worktree.create") {
+		bases[c.payload["sub_path"].(string)] = c.payload["base_branch"]
+	}
+	assert.Equal(t, map[string]any{"api": "", "landing-page": "pr-212"}, bases)
 }
 
 // The tool forwards force into each create, not a separate cleanup that could
@@ -508,9 +568,9 @@ func TestWorktreeTool_ListAndGet_ShowEveryStatus(t *testing.T) {
 	f.register(t, "pending", 5)
 	failed := f.register(t, "broken", 6)
 	failed.Path = ""
-	require.NoError(t, f.repo.UpdateWorktree(context.Background(), failed))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktree(context.Background(), failed))
 	archived := f.register(t, "gone", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), archived.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), archived.ID))
 
 	list := f.call(t, WorktreeParams{Action: "list"})
 	require.False(t, list.IsError, list.Content)
@@ -624,14 +684,14 @@ func (f *worktreeToolFixture) bindSubAgent(t *testing.T, wt *db.Worktree, runs .
 	threadID = uuid.NewString()
 	parent := f.chatID
 	at := time.Now().Add(-time.Hour)
-	_, err := f.repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(f.repo).CreateThread(ctx, &db.Thread{
 		ID: threadID, ChatID: f.chatID, ParentThreadID: &parent, WorktreeID: &wt.ID,
 		Origin: db.ThreadOriginSpawn, Status: db.ThreadStatusRunning, CreatedAt: at,
 	})
 	require.NoError(t, err)
 	for i, status := range runs {
 		id := uuid.NewString()
-		require.NoError(t, f.repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(f.repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: id, ChatID: f.chatID, WorkflowName: "builtin://agent",
 			Thread: threadID, Status: status, CreatedAt: at.Add(time.Duration(i) * time.Minute),
 		}))
@@ -750,7 +810,7 @@ func TestWorktreeTool_List_FiltersAndPages(t *testing.T) {
 	}
 	f.register(t, "fix-login", 1)
 	gone := f.register(t, "feat-old", 1)
-	require.NoError(t, f.repo.ArchiveWorktree(context.Background(), gone.ID))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(context.Background(), gone.ID))
 
 	names := func(resp ToolResponse) ([]string, WorktreeResponseMetadata) {
 		t.Helper()
@@ -853,7 +913,7 @@ func TestWorktreeTool_Get_ShowsBoundChats(t *testing.T) {
 	chat, err := store.GetChat(ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.repo.UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.repo).UpdateChat(ctx, chat))
 
 	resp := f.call(t, WorktreeParams{Action: "get", Name: "branchy"})
 	require.False(t, resp.IsError, resp.Content)

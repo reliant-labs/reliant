@@ -3,7 +3,7 @@
 //
 // forge:provided because its plan, task and dependency stores are not graph
 // nodes: internal/app's NewWorkerToolsFactory builds it through newToolPlanning
-// over the worker repo's stores, and db.Repo builds it for its facade.
+// over the worker repo's stores.
 //
 //forge:provided
 package planning
@@ -59,6 +59,51 @@ func New(deps Deps) (Service, error) {
 	return &service{deps: deps}, nil
 }
 
+// CreatePlan inserts a plan. It needs a thread and a title.
+func (s *service) CreatePlan(ctx context.Context, plan *core.Plan) error {
+	if plan == nil {
+		return fmt.Errorf("plan cannot be nil")
+	}
+	if plan.ThreadID == "" {
+		return fmt.Errorf("thread ID is required")
+	}
+	if plan.Title == "" {
+		return fmt.Errorf("title is required")
+	}
+	return s.deps.Plans.InsertPlan(ctx, plan)
+}
+
+// GetPlan reads a plan by id; svcerr.NotFound when there is none. It checks
+// no owner: the caller scopes the plan to what its user may see.
+func (s *service) GetPlan(ctx context.Context, id string) (*core.Plan, error) {
+	if id == "" {
+		return nil, fmt.Errorf("plan ID cannot be empty")
+	}
+	return s.deps.Plans.GetPlan(ctx, id)
+}
+
+// ListPlansByChatID lists the plans of every thread of a chat.
+func (s *service) ListPlansByChatID(ctx context.Context, chatID string) ([]*core.Plan, error) {
+	if chatID == "" {
+		return nil, fmt.Errorf("chat ID cannot be empty")
+	}
+	return s.deps.Plans.ListPlansByChatID(ctx, chatID)
+}
+
+// CopyChatPlansToThread copies every plan of sourceChatID, with its tasks,
+// onto targetThreadID as pending, in one statement, and returns how many
+// plans and tasks it wrote. A branch starts with its source chat's plans
+// this way.
+func (s *service) CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error) {
+	if sourceChatID == "" {
+		return 0, 0, fmt.Errorf("source chat ID cannot be empty")
+	}
+	if targetThreadID == "" {
+		return 0, 0, fmt.Errorf("target thread ID cannot be empty")
+	}
+	return s.deps.Plans.CopyChatPlansToThread(ctx, sourceChatID, targetThreadID, int32(reliantv1.PlanStatus_PLAN_STATUS_PENDING), int32(reliantv1.TaskStatus_TASK_STATUS_PENDING))
+}
+
 // GetPlanByThreadID returns the plan a thread works on; svcerr.NotFound when
 // it has none.
 func (s *service) GetPlanByThreadID(ctx context.Context, threadID string) (*core.Plan, error) {
@@ -77,6 +122,37 @@ func (s *service) UpdatePlan(ctx context.Context, plan *core.Plan) error {
 		return fmt.Errorf("plan ID cannot be empty")
 	}
 	return s.deps.Plans.ReplacePlan(ctx, plan)
+}
+
+// CreateTask inserts a task. It needs a plan and a title.
+func (s *service) CreateTask(ctx context.Context, task *core.Task) error {
+	if task == nil {
+		return fmt.Errorf("task cannot be nil")
+	}
+	if task.PlanID == "" {
+		return fmt.Errorf("plan ID is required")
+	}
+	if task.Title == "" {
+		return fmt.Errorf("title is required")
+	}
+	return s.deps.Tasks.InsertTask(ctx, task)
+}
+
+// GetTask reads a task by id; svcerr.NotFound when there is none. It checks
+// no owner: the caller scopes the task's plan to what its user may see.
+func (s *service) GetTask(ctx context.Context, id string) (*core.Task, error) {
+	if id == "" {
+		return nil, fmt.Errorf("task ID cannot be empty")
+	}
+	return s.deps.Tasks.GetTask(ctx, id)
+}
+
+// ListTasksByPlan lists a plan's tasks in board order.
+func (s *service) ListTasksByPlan(ctx context.Context, planID string) ([]*core.Task, error) {
+	if planID == "" {
+		return nil, fmt.Errorf("plan ID cannot be empty")
+	}
+	return s.deps.Tasks.ListTasksByPlan(ctx, planID)
 }
 
 // UpdateTask rewrites a task row.

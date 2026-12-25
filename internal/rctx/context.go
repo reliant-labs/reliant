@@ -70,6 +70,15 @@ type ToolContext struct {
 	// legacy single-repo projects.
 	Repos []*core.Repo
 
+	// GroupFolder is a group chat's folder on this machine: a link per
+	// project of the chat to its checkout, side by side
+	// (internal/groupworkspace). It is where a call that names no repo
+	// starts (CallDir), and nothing else: the project's root, its repos, its
+	// git and its config stay WorkingDir's. Empty for every other chat, and
+	// for a call the server routed to one project. Set only from the
+	// request's server-built context (toolexec.GroupFolderContextKey).
+	GroupFolder string
+
 	// Daemon provides filesystem and execution primitives on the user's machine.
 	// Nil when no daemon is available (tools that need it should check and return an error).
 	Daemon daemon.Client
@@ -114,6 +123,13 @@ type ToolContext struct {
 	// request's server-built context (toolexec.RunCPUWeightContextKey); 0
 	// for none.
 	CPUWeight int
+
+	// CPUTier is the CPU tier of the run this call belongs to
+	// (internal/cputier), which the shell tool hands the daemon with each
+	// command for the cgroup its own goes under. Set only from the
+	// request's server-built context (toolexec.RunCPUTierContextKey); ""
+	// for none.
+	CPUTier string
 }
 
 // RunMachine names the machine a run's selector routes it to.
@@ -178,6 +194,16 @@ func (tc *ToolContext) WorkingDir() string {
 		return tc.Project.Checkout
 	}
 	return ""
+}
+
+// CallDir is where a call that names no repo starts, and what its relative
+// paths resolve against: the group chat's folder when it has one, else
+// WorkingDir.
+func (tc *ToolContext) CallDir() string {
+	if tc.GroupFolder != "" {
+		return tc.GroupFolder
+	}
+	return tc.WorkingDir()
 }
 
 // GitDir returns the absolute path of the underlying git repo for this

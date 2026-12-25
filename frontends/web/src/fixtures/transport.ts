@@ -31,6 +31,13 @@
  *      transport may honour it: a path that can reach live traffic calls
  *      {@link assertPureFixturePack}.
  *
+ *   3. Hand-wired services: an rpc reliant calls before control-plane's proto
+ *      for it is vendored is described by hand as a SUPERSET of its vendored
+ *      service (services/controlPlane/tests/costService.ts). forge mounts one
+ *      router per service name, built from the first descriptor it is called
+ *      with, so every call of such a service is routed by the superset: a
+ *      call of the hand-wired method then never meets a router without it.
+ *
  * A pack that lists no `answers` goes to forge's transport unchanged, and
  * forge's own guard refuses every write under `readOnly: true`. forge's guard
  * cannot let a listed write through, so only for a pack that lists some does
@@ -58,6 +65,8 @@ import {
   type FixtureProblem,
 } from "@reliantlabs/forge-web-runtime/fixture-transport";
 import type { AnyServiceDefaults } from "@reliantlabs/forge-web-runtime/mock-transport";
+
+import { TestsCostService } from "@/services/controlPlane/tests/costService";
 
 export {
   fixtureJson,
@@ -288,6 +297,20 @@ function readOnlyGuard(answered: ReadonlySet<string>, message: string | undefine
   };
 }
 
+/** RELIANT EXTENSION (3): the hand-wired supersets of vendored services. Empty once each is vendored. */
+const HAND_WIRED: readonly DescService[] = [TestsCostService];
+
+/** RELIANT EXTENSION (3): `transport`, with every method of a hand-wired service routed by its superset's descriptor. */
+function routedBySupersets(transport: Transport): Transport {
+  const superset = new Map(HAND_WIRED.flatMap((service) => service.methods.map((method) => [keyOf(method), method] as const)));
+  if (superset.size === 0) return transport;
+  const of = <M extends DescMethod>(method: M): M => (superset.get(keyOf(method)) as M | undefined) ?? method;
+  return {
+    unary: (method, ...rest) => transport.unary(of(method), ...rest),
+    stream: (method, ...rest) => transport.stream(of(method), ...rest),
+  };
+}
+
 /**
  * Create the fixture transport: forge's, plus the extensions above. See
  * forge's module notes for the dispatch.
@@ -306,7 +329,7 @@ export function createFixtureTransport(options: CreateFixtureTransportOptions = 
         });
   const [first] = problems;
   if (first) throw new Error(`fixture pack "${first.pack}": ${first.message}`);
-  return transport;
+  return routedBySupersets(transport);
 }
 
 // ── validation ───────────────────────────────────────────────────────────

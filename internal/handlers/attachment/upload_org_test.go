@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // memberOf is an OrgResolver for a caller who is a live member of one org:
@@ -67,7 +68,7 @@ func TestUploadsRecordTheirOrg(t *testing.T) {
 	}
 	storedOrg := func(t *testing.T, id string) *string {
 		t.Helper()
-		a, err := repo.GetAttachment(context.Background(), id)
+		a, err := rowreads.Of(repo).GetAttachment(context.Background(), id)
 		require.NoError(t, err)
 		require.NotNil(t, a)
 		return a.OrgID

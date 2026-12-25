@@ -3,8 +3,6 @@ package handlers
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -53,7 +51,10 @@ type ExecuteRunStepInput struct {
 	Telemetry *activitytypes.RunTelemetry `json:"telemetry,omitempty" reliant:"-"`
 	// CPUWeight is the run's cpu.weight (placement.cpu_weight), for the
 	// command's cgroup on the daemon; 0 for none.
-	CPUWeight      int                           `json:"cpu_weight,omitempty" reliant:"-"`
+	CPUWeight int `json:"cpu_weight,omitempty" reliant:"-"`
+	// CPUTier is the run's CPU tier, for the cgroup the command's goes
+	// under on the daemon; "" for none.
+	CPUTier        string                        `json:"cpu_tier,omitempty" reliant:"-"`
 	DaemonSelector *activitytypes.DaemonSelector `json:"daemon_selector,omitempty"` // Target daemon for execution
 	LogFile        string                        `json:"log_file,omitempty"`        // Redirect stdout+stderr to this file (daemon-side)
 	// Credentials is the node's `credentials` setting: "none" runs the command
@@ -73,6 +74,26 @@ type ExecuteRunStepInput struct {
 	// command was to run only with a gateway step key, which is no longer
 	// minted, so it is refused rather than run without one.
 	LegacyLLMGateway json.RawMessage `json:"llm_gateway,omitempty"`
+	// UnsettledRequestIDs are the request ids of this step's earlier
+	// dispatches in this run that ended with no verdict and may have left
+	// their command running, or finished with a result nobody collected
+	// (newest first). The workflow passes them when it dispatches the step
+	// again after such a failure: a resume, the unattended self-resume
+	// ladder, a fresh retry ladder. The step then waits for the command its
+	// machine still has instead of starting it a second time
+	// (reattachUnsettled). A worker from before the field ignores it and runs
+	// the command, as every such dispatch did.
+	UnsettledRequestIDs []string `json:"unsettled_request_ids,omitempty" reliant:"-"`
+	// StoppedRequestIDs are the request ids of this step's earlier
+	// dispatches a cancel or pause ended (newest first). Each was told to
+	// stop its commands, unconfirmed: the step stops them again and waits for
+	// each to end before it runs the command afresh (settleStopped).
+	StoppedRequestIDs []string `json:"stopped_request_ids,omitempty" reliant:"-"`
+	// RunRequestID is the id the workflow minted for this dispatch's command
+	// (activitytypes.RunStepDispatchRequestID), so it can name the command
+	// however the dispatch ends. Empty from a workflow that predates it: the
+	// command goes under the activity's own id (runStepRequestID).
+	RunRequestID string `json:"run_request_id,omitempty" reliant:"-"`
 	// SaveMessage delegates the run node's save_message to the ActivityWrapper
 	// (see types.SaveMessageRequest). The handler never reads it.
 	SaveMessage *activitytypes.SaveMessageRequest `json:"save_message,omitempty" reliant:"-"`
@@ -119,12 +140,21 @@ type ExecuteRunStepActivity struct {
 	// router resolves a run node's machine named by name, type or labels to
 	// the machine whose checkout the command runs in (WithDaemonRouter).
 	router toolexec.DaemonRouter
+	// stopper tells a machine to stop a command (WithDaemonRouter sets the
+	// router; tests replace it).
+	stopper commandStopper
+}
+
+// commandStopper is the part of toolexec.DaemonRouter that stops a command.
+type commandStopper interface {
+	SendToolExecutionCancel(ctx context.Context, userID, requestID, reason string) error
 }
 
 // WithDaemonRouter lets a run node that names its machine by name, type or
 // labels run in THAT machine's checkout (resolveRunCheckout).
 func (a *ExecuteRunStepActivity) WithDaemonRouter(router toolexec.DaemonRouter) *ExecuteRunStepActivity {
 	a.router = router
+	a.stopper = router
 	return a
 }
 
@@ -182,17 +212,19 @@ func (a *ExecuteRunStepActivity) Category() schema.ActivityCategory {
 // - ✅ Step execution tracking (UI-only)
 func (a *ExecuteRunStepActivity) Execute(ctx context.Context, input ExecuteRunStepInput) (ExecuteRunStepOutput, error) {
 	info := activity.GetInfo(ctx)
-	return a.execute(ctx, input, info.Attempt, runStepRequestID(info))
+	requestID := runStepRequestID(info)
+	if activitytypes.IsRunStepRequestID(input.RunRequestID) {
+		requestID = input.RunRequestID
+	}
+	return a.execute(ctx, input, info.Attempt, requestID)
 }
 
-// runStepRequestID is the transport id of a run step's command: the same on
-// every attempt of one scheduled activity, and on no other. Temporal keeps
-// the activity id across retries and never reuses it within a run, and the
-// run id tells runs apart, so a resume (a new activity) gets a new id. A
-// hash, so it fits the request-id alphabet whatever the ids contain.
+// runStepRequestID is the transport id of a run step's command
+// (activitytypes.RunStepRequestID): the same on every attempt of one
+// scheduled activity, and on no other, so a resume (a new activity) gets a
+// new id — and names the old one in UnsettledRequestIDs.
 func runStepRequestID(info activity.Info) string {
-	sum := sha256.Sum256([]byte(info.WorkflowExecution.ID + "\x00" + info.WorkflowExecution.RunID + "\x00" + info.ActivityID))
-	return "runstep-" + hex.EncodeToString(sum[:16])
+	return activitytypes.RunStepRequestID(info.WorkflowExecution.ID, info.WorkflowExecution.RunID, info.ActivityID)
 }
 
 // execute is Execute for attempt number attempt, whose command travels as
@@ -218,6 +250,18 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	// old to be asked, or this attempt cannot even resolve where it ran) the
 	// retry is refused, once, and not retried again: the workflow pauses the
 	// step (RetryExhausted) and a resume dispatches it afresh.
+	//
+	// Afresh, but never alongside the command it may have left running. The
+	// resume (or the unattended self-resume ladder, or a fresh retry ladder)
+	// is a new activity with a new request id, so the machine could not tell
+	// its command from the first one: a daemon stream that dropped for longer
+	// than the reattach waited under load sent 15 PR checks a second and
+	// third time, all running at once (ovh, 2026-12-15). The workflow now
+	// names the earlier dispatches' request ids (UnsettledRequestIDs), and the
+	// new dispatch reattaches to the one its machine still runs or holds the
+	// result of; it sends the command only once the machine has said it has
+	// none of them (reattachUnsettled). A dispatch after a pause first makes
+	// sure the commands the pause told to stop have ended (settleStopped).
 	retry := attempt > 1
 	refuse := func() (ExecuteRunStepOutput, error) {
 		msg := "Error: the previous attempt at this command ended without a result and may have started it; it was not run again"
@@ -306,6 +350,7 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	}
 	execCtx.Credentials = credentials
 	execCtx.CPUWeight = input.CPUWeight
+	execCtx.CPUTier = input.CPUTier
 	execCtx.WritableCheckouts = input.WritableCheckouts
 
 	// The command's machine is final: its checkout is the working directory.
@@ -352,34 +397,65 @@ func (a *ExecuteRunStepActivity) execute(ctx context.Context, input ExecuteRunSt
 	}
 	var result CommandResult
 	// reattached: the verdict is that of a command reattached to — by a
-	// retry, or by this attempt after its transport dropped.
+	// retry, by a dispatch of a step an earlier dispatch left running, or by
+	// this attempt after its transport dropped.
 	reattached := retry
+	// A cancel stops every command this dispatch may own or wait on: its own,
+	// and every earlier dispatch's it was handed — whichever path the attempt
+	// ends by, a refused retry included.
+	defer a.stopCommandsIfCancelled(ctx, execCtx, input,
+		append(append([]string{requestID}, input.UnsettledRequestIDs...), input.StoppedRequestIDs...))
+	observe := a.observeMachine(execCtx)
+	reattacher, canReattach := executor.(RunReattacher)
 	execSpanCtx, execSpan := telemetry.StartRunExec(ctx, telemetry.RunExecStart{Command: input.Command, Attempt: attempt,
 		Credentials: credentials, InWorktree: worktreePath != ""})
 	if retry {
-		reattacher, ok := executor.(RunReattacher)
-		if !ok {
+		if !canReattach {
 			execSpan.End(telemetry.RunExecEnd{Outcome: telemetry.RunOutcomeRetryRefused})
 			return refuse()
 		}
-		var attached bool
-		result, attached, err = reattacher.ReattachCommand(execSpanCtx, requestID, timeout)
-		if !attached {
+		var attachedID string
+		result, attachedID, err = reattachUnsettled(execSpanCtx, reattacher, wait, observe,
+			append([]string{requestID}, input.UnsettledRequestIDs...), timeout, false)
+		if attachedID == "" && stoppedByRequest(ctx) {
+			execSpan.End(runExecEnd(ctx, result, err, reattached))
+			return ExecuteRunStepOutput{}, context.Cause(ctx)
+		}
+		if attachedID == "" {
 			activity.GetLogger(ctx).Info("[RunStep] retry found no command to reattach to; refusing to run it again",
-				"chat_id", input.ChatID, "step_id", input.StepID, "attempt", attempt, "request_id", requestID)
+				"chat_id", input.ChatID, "step_id", input.StepID, "attempt", attempt, "request_id", requestID, "error", err)
 			execSpan.End(telemetry.RunExecEnd{Outcome: telemetry.RunOutcomeRetryRefused})
 			return refuse()
 		}
 		activity.GetLogger(ctx).Info("[RunStep] retry reattached to the command the previous attempt started",
-			"chat_id", input.ChatID, "step_id", input.StepID, "attempt", attempt, "request_id", requestID,
+			"chat_id", input.ChatID, "step_id", input.StepID, "attempt", attempt, "request_id", attachedID,
 			"exit_code", result.ExitCode, "error", err)
 	} else {
-		observe := a.observeMachine(execCtx)
-		result, err = executeUntilDelivered(withRunRequestID(execSpanCtx, requestID), executor, wait, observe, input.Command, commandDir, timeout)
-		result, reattached, err = reattachAfterTransportDrop(execSpanCtx, executor, input, requestID, timeout, result, err)
+		var attachedID string
+		if canReattach && len(input.UnsettledRequestIDs) > 0 {
+			result, attachedID, err = reattachUnsettled(execSpanCtx, reattacher, wait, observe, input.UnsettledRequestIDs, timeout, true)
+		}
+		if attachedID == "" && err == nil && canReattach && len(input.StoppedRequestIDs) > 0 {
+			err = a.settleStopped(execSpanCtx, execCtx, reattacher, wait, observe, input.StoppedRequestIDs, timeout)
+		}
+		switch {
+		case attachedID != "":
+			reattached = true
+			activity.GetLogger(ctx).Info("[RunStep] dispatched again; reattached to the command an earlier dispatch started instead of running it twice",
+				"chat_id", input.ChatID, "step_id", input.StepID, "request_id", attachedID,
+				"exit_code", result.ExitCode, "error", err)
+		case err != nil:
+			// The machine could not say whether an earlier dispatch's
+			// command still runs, or a stopped one has ended: never start a
+			// second one beside it. The step fails outcome unknown and the
+			// next dispatch asks again.
+			reattached = true
+		default:
+			result, err = executeUntilDelivered(withRunRequestID(execSpanCtx, requestID), executor, wait, observe, input.Command, commandDir, timeout)
+			result, reattached, err = reattachAfterTransportDrop(execSpanCtx, executor, input, requestID, timeout, result, err)
+		}
 	}
 	execSpan.End(runExecEnd(ctx, result, err, reattached))
-	a.stopCommandIfCancelled(ctx, execCtx, input, requestID)
 	stdout, stderr, exitCode, interrupted := result.Stdout, result.Stderr, result.ExitCode, result.Interrupted
 	if err == nil && foreign && exitCode != 0 && !interrupted {
 		stderr = foreignWorkspaceRunNote(ctx, a.repo, worktreePath, execCtx.WorktreeDaemonID, foreignMachine) + stderr
@@ -551,18 +627,46 @@ const runStepCancelPushTimeout = 10 * time.Second
 // cause: a server cancel is a temporal CanceledError; a timed-out attempt is a
 // NotFound, a pause ErrActivityPaused and a worker stop a plain cancel.
 func (a *ExecuteRunStepActivity) stopCommandIfCancelled(ctx context.Context, execCtx RunExecutorContext, input ExecuteRunStepInput, requestID string) {
-	if a.router == nil || requestID == "" || !cancelledByServer(ctx) {
+	a.stopCommandsIfCancelled(ctx, execCtx, input, []string{requestID})
+}
+
+// stopCommandsIfCancelled is stopCommandIfCancelled for every command a
+// dispatch may own or wait on: its own and its predecessors'
+// (UnsettledRequestIDs, StoppedRequestIDs). An attempt that was still asking
+// whether an earlier dispatch's command runs has no idea which one does, so
+// it stops them all. The push is fire-and-forget and confirms nothing; the
+// workflow keeps every one of them for the node's next dispatch, which makes
+// sure each has ended before it runs the step again (settleStopped).
+func (a *ExecuteRunStepActivity) stopCommandsIfCancelled(ctx context.Context, execCtx RunExecutorContext, input ExecuteRunStepInput, requestIDs []string) {
+	if a.stopper == nil || !cancelledByServer(ctx) {
 		return
 	}
-	pushCtx, cancel := context.WithTimeout(toolexec.WithDaemonSelector(context.WithoutCancel(ctx), execCtx.DaemonSelector), runStepCancelPushTimeout)
-	defer cancel()
-	if err := a.router.SendToolExecutionCancel(pushCtx, execCtx.UserID, requestID, runStepCancelReason); err != nil {
-		logging.WarnContext(pushCtx, "[RunStep] could not tell the machine to stop a cancelled step's command; it may run to completion",
-			"chat_id", input.ChatID, "step_id", input.StepID, "request_id", requestID, "error", err)
-		return
+	seen := map[string]bool{"": true}
+	for _, requestID := range requestIDs {
+		if seen[requestID] {
+			continue
+		}
+		seen[requestID] = true
+		pushCtx, cancel := context.WithTimeout(toolexec.WithDaemonSelector(context.WithoutCancel(ctx), execCtx.DaemonSelector), runStepCancelPushTimeout)
+		err := a.pushStop(pushCtx, execCtx, requestID)
+		cancel()
+		if err != nil {
+			logging.WarnContext(ctx, "[RunStep] could not tell the machine to stop a cancelled step's command; it may run to completion",
+				"chat_id", input.ChatID, "step_id", input.StepID, "request_id", requestID, "error", err)
+			continue
+		}
+		logging.InfoContext(ctx, "[RunStep] step cancelled; told the machine to stop its command",
+			"chat_id", input.ChatID, "step_id", input.StepID, "request_id", requestID)
 	}
-	logging.InfoContext(pushCtx, "[RunStep] step cancelled; told the machine to stop its command",
-		"chat_id", input.ChatID, "step_id", input.StepID, "request_id", requestID)
+}
+
+// pushStop tells the machine to stop the command sent as requestID: a
+// fire-and-forget push, a no-op for a command it does not run.
+func (a *ExecuteRunStepActivity) pushStop(ctx context.Context, execCtx RunExecutorContext, requestID string) error {
+	if a.stopper == nil {
+		return nil
+	}
+	return a.stopper.SendToolExecutionCancel(toolexec.WithDaemonSelector(ctx, execCtx.DaemonSelector), execCtx.UserID, requestID, runStepCancelReason)
 }
 
 // cancelledByServer reports whether ctx ended because Temporal asked for the
@@ -695,6 +799,133 @@ func reattachAfterTransportDrop(ctx context.Context, executor RunExecutor, input
 		"chat_id", input.ChatID, "step_id", input.StepID, "request_id", requestID,
 		"exit_code", reattachedResult.ExitCode, "error", reattachErr)
 	return reattachedResult, true, reattachErr
+}
+
+// reattachUnsettled finds the command an earlier dispatch of this step sent
+// under one of ids (newest first) that its machine still runs or holds the
+// result of, and waits for that command's verdict: the IDEMPOTENCY rule of
+// execute, across dispatches.
+//
+// It returns the id it attached to, with that command's verdict (result, err).
+// With none, err == nil means the machine vouches for none of them — it does
+// not know them (it restarted), kept no result, is too old to be asked, or is
+// gone — so none of them runs; err != nil (a *toolexec.TransportError) means
+// the machine could not be asked within the wait (types.
+// RunStepMachineWaitBudget, the same wait a command that never reached its
+// machine gets), and any of them may still run.
+//
+// restartLoses: a command its machine reports interrupted by its own restart
+// is read as lost, and the next id is tried, rather than as the verdict. A new
+// dispatch reads it so — the machine confirms nothing of the command runs, and
+// the step is run again, as a resume always has; a retry of one dispatch keeps
+// it as outcome unknown.
+func reattachUnsettled(ctx context.Context, reattacher RunReattacher, wait *machineWait, look machineLook, ids []string, timeoutMs int, restartLoses bool) (CommandResult, string, error) {
+	for _, id := range ids {
+		result, attached, err := awaitCommand(ctx, reattacher, wait, look, id, timeoutMs)
+		switch {
+		case attached && restartLoses && lostToDaemonRestart(err):
+			activity.GetLogger(ctx).Info("[RunStep] an earlier dispatch's command was interrupted by its machine's restart; nothing of it runs",
+				"request_id", id, "error", err)
+		case attached:
+			return result, id, err
+		case err != nil:
+			return result, "", err
+		}
+	}
+	return CommandResult{}, "", nil
+}
+
+// settleStopped makes sure the commands of the step's dispatches a cancel or
+// pause ended (StoppedRequestIDs) have ended before the step runs afresh. Each
+// was told to stop once, by a push nothing confirms, so each is told again and
+// waited for: one that ended, or that its machine does not have, is settled;
+// its verdict is not the step's — the run was stopped, and a resume runs the
+// step again, as it always has. It fails (a *toolexec.TransportError, outcome
+// unknown) when the machine cannot say one has ended, and nothing is sent
+// beside it.
+func (a *ExecuteRunStepActivity) settleStopped(ctx context.Context, execCtx RunExecutorContext, reattacher RunReattacher, wait *machineWait, look machineLook, ids []string, timeoutMs int) error {
+	for _, id := range ids {
+		if err := a.pushStop(ctx, execCtx, id); err != nil {
+			activity.GetLogger(ctx).Warn("[RunStep] could not tell the machine again to stop a stopped dispatch's command; waiting for it to end",
+				"request_id", id, "error", err)
+		}
+		_, attached, err := awaitCommand(ctx, reattacher, wait, look, id, timeoutMs)
+		if err != nil && (!attached || !lostToDaemonRestart(err)) {
+			var transportErr *toolexec.TransportError
+			if errors.As(err, &transportErr) {
+				return err
+			}
+			return &toolexec.TransportError{Code: toolexec.ErrorCodeDaemonUnreached,
+				Detail: fmt.Sprintf("could not see the stopped command of an earlier dispatch of this step (request %s) end: %v", id, err)}
+		}
+		if attached {
+			activity.GetLogger(ctx).Info("[RunStep] an earlier dispatch's stopped command has ended", "request_id", id)
+		}
+	}
+	return nil
+}
+
+// awaitCommand asks the step's machine about the command sent as id and, when
+// it runs it or holds its result, waits for that result. A machine that
+// cannot be asked is waited for (types.RunStepMachineWaitBudget, the same wait
+// a command that never reached its machine gets, observing it as that wait
+// does).
+//
+// attached: result and err are that command's verdict. Not attached, err ==
+// nil: the machine has none of it — it does not know it (it restarted), kept
+// no result, is too old to be asked, or is gone. Not attached, err != nil (a
+// *toolexec.TransportError): it could not be asked, and the command may still
+// run.
+func awaitCommand(ctx context.Context, reattacher RunReattacher, wait *machineWait, look machineLook, id string, timeoutMs int) (CommandResult, bool, error) {
+	logger := activity.GetLogger(ctx)
+	var first time.Time
+	resend := wait.firstResend
+	for {
+		result, attached, err := reattacher.ReattachCommand(ctx, id, timeoutMs)
+		if attached || err == nil {
+			return result, attached, err
+		}
+		undetermined := func() (CommandResult, bool, error) {
+			return CommandResult{ExitCode: -1}, false, &toolexec.TransportError{
+				Code: toolexec.ErrorCodeDaemonUnreached,
+				Detail: fmt.Sprintf("could not ask the machine about the command an earlier dispatch of this step sent (request %s), "+
+					"so it was not run again beside a copy that may still be running: %v", id, err),
+			}
+		}
+		if ctx.Err() != nil {
+			return undetermined()
+		}
+		if first.IsZero() {
+			first = wait.now()
+			logger.Warn("[RunStep] could not ask the machine about the command an earlier dispatch sent; waiting for it to answer",
+				"request_id", id, "budget", wait.budget, "error", err)
+		}
+		remaining := wait.budget - wait.now().Sub(first)
+		if remaining <= 0 {
+			return undetermined()
+		}
+		status, ok := look(ctx)
+		if ok && (status.Removed || status.Failed) {
+			logger.Info("[RunStep] the machine of an earlier dispatch's command is gone, and the command with it",
+				"request_id", id, "removed", status.Removed, "failed", status.Failed)
+			return CommandResult{}, false, nil
+		}
+		pause := wait.poll
+		if !ok || status.Connected {
+			// Attached (or unobservable) and still not answering: back off.
+			pause, resend = resend, min(resend*2, wait.maxResend)
+		}
+		if wait.sleep(ctx, min(pause, remaining)) != nil {
+			return undetermined()
+		}
+	}
+}
+
+// lostToDaemonRestart reports whether a reattached command's failure is its
+// machine's own report that a restart interrupted it.
+func lostToDaemonRestart(err error) bool {
+	var transportErr *toolexec.TransportError
+	return errors.As(err, &transportErr) && transportErr.Code == toolexec.ErrorCodeDaemonRestarted
 }
 
 // attemptReleased reports whether ctx ended because this attempt was let go —
@@ -951,7 +1182,8 @@ func goneReason(what, message string) string {
 // wait was cut short), and one that may have run must not be.
 // The workflow handles it as it handled the old refused retries, only without
 // four of them first: it pauses the step (RetryExhausted), and a resume
-// dispatches it afresh.
+// dispatches it again — which looks for this command first
+// (UnsettledRequestIDs) and runs it only if its machine no longer has it.
 func runStepTransportFailure(transportErr *toolexec.TransportError) error {
 	errType := runStepOutcomeUnknownErrType
 	if transportErr.NotDispatched {

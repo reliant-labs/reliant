@@ -7,6 +7,7 @@ import {
   useUpdateBrowserPreferences,
 } from "../../hooks/settings-queries";
 import { SettingsPageHeader } from "./SettingsPageHeader";
+import { SettingToggle } from "./settingsControls";
 
 /** The homepage as stored: a bare domain gets https://. */
 function normalizeHomepage(value: string): string {
@@ -29,6 +30,16 @@ export function BrowserSettings() {
   const [isSaving, setIsSaving] = useState(false);
   const storedPage = browserPrefs.defaultPage || FALLBACK_BROWSER_PAGE;
   const defaultPage = pageDraft ?? storedPage;
+
+  const setOpenLinksInBuiltIn = async (builtIn: boolean) => {
+    try {
+      await updateBrowserPrefs({ linkTarget: builtIn ? "builtin" : "system" });
+      toast.success(builtIn ? "Links open in the built-in browser" : "Links open in your default browser");
+    } catch (error) {
+      console.error("Failed to save where links open:", error);
+      toast.error("Couldn't save where links open");
+    }
+  };
 
   const saveHomepage = async () => {
     if (pageDraft === null || isSaving) return;
@@ -64,10 +75,17 @@ export function BrowserSettings() {
     <div className="space-y-6">
       <SettingsPageHeader
         title="Built-in browser"
-        description="Controls Reliant's built-in browser, which you and agents use to preview and test pages. Links to your dev servers (localhost, and your sandbox's previews) open here; other links open in your default browser."
+        description="Controls Reliant's built-in browser, which you and agents use to preview and test pages. Links to your dev servers (localhost, and your sandbox's previews) open here unless you turn that off below; other links always open in your default browser."
       />
 
       <div className="rounded-lg border border-border bg-card p-4 space-y-6">
+      <SettingToggle
+        label="Open dev links in the built-in browser"
+        description="Turn off to open every link, dev servers included, in your default browser. You can still open the built-in browser yourself, and agents still use it."
+        checked={browserPrefs.linkTarget !== "system"}
+        onChange={(checked) => void setOpenLinksInBuiltIn(checked)}
+      />
+
       {/* Default Page Setting */}
       <div className="space-y-4">
         <div>

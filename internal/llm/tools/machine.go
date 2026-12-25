@@ -89,9 +89,12 @@ var serverSafeTools = map[string]struct{}{
 	ToolListTasks: {}, ToolAddTask: {}, ToolUpdateTask: {}, ToolCreateSubtask: {},
 	ToolAddDependency: {}, ToolRemoveDependency: {}, ToolListReadyTasks: {},
 	ToolSpawnStatus: {}, ToolSpawnSend: {}, ToolSpawnStop: {},
-	ToolStartRun: {}, ToolListRuns: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
+	ToolStartRun: {}, ToolListRuns: {}, ToolListInbox: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
 	ToolSkill: {}, ToolLoadTool: {}, ToolAskUser: {},
 	ToolListPendingQuestions: {}, ToolWithdrawQuestion: {},
+	// A wait's conditions are read on GitHub by the server, and its result
+	// is delivered by the server; a run with no machine waits the same.
+	ToolWaitFor: {}, ToolListWaits: {}, ToolCancelWait: {},
 	ToolCreateWorkflow: {}, ToolEditWorkflow: {}, ToolWriteWorkflow: {},
 	ToolGetSchema: {}, ToolGetCELReference: {}, ToolCELEval: {}, ToolListWorkflows: {}, ToolGetWorkflow: {},
 	ToolGetWorkflowSuggestions: {}, ToolListPresets: {}, ToolGetPreset: {},
@@ -110,6 +113,9 @@ var serverSafeTools = map[string]struct{}{
 	ToolRequestMachine: {},
 	// Database reads and a Sentry event.
 	ToolReportBug: {},
+	// Memory (internal/memory): database reads and writes for the chat's
+	// owner.
+	ToolRecall: {}, ToolRemember: {}, ToolReviseMemory: {},
 	// One row in the run owner's Inbox.
 	ToolNotify: {},
 	// The user's machines are acted on through the control plane, not by
@@ -120,7 +126,7 @@ var serverSafeTools = map[string]struct{}{
 	// Files a request at the control plane and raises a card.
 	ToolRequestCredential: {},
 	// Forge Changes live in the control plane, reached as the user.
-	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {},
+	ToolListChanges: {}, ToolGetChange: {}, ToolManageChange: {}, ToolChangeResults: {}, ToolStopChangeArm: {},
 	// Hosted secret names come from the control plane, as the user; the
 	// default project is the forge.yaml name the machine already reported.
 	ToolListSecrets: {},
@@ -141,8 +147,10 @@ var serverSafeTools = map[string]struct{}{
 	ToolListGtmSignalMonitors: {}, ToolFilterNewGtmSignals: {}, ToolSaveGtmSignals: {}, ToolListGtmSignals: {}, ToolSaveGtmSignalMonitor: {}, ToolMarkGtmSignalsDigested: {},
 	ToolListGtmEvents: {}, ToolSaveGtmEvent: {}, ToolLinkGtmEventContact: {}, ToolGetGtmEventFinderConfig: {}, ToolSaveGtmEvents: {},
 	ToolRunGtmBlogPublisher: {},
-	ToolParseGtmEventFeed:   {},
-	ToolRecordGtmPublishPR:  {},
+	ToolSaveGtmAdDraft:      {}, ToolListGtmAds: {}, ToolSyncGtmAdResults: {},
+	ToolParseGtmEventFeed:  {},
+	ToolRecordGtmPublishPR: {},
+	ToolClaimGtmWork:       {}, ToolFinishGtmWork: {}, ToolFilterNewGtmProspects: {},
 }
 
 // noMachineOnlyTools are tools that exist only for a run with no machine, and

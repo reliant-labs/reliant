@@ -20,30 +20,41 @@ import { useParams } from "@tanstack/react-router";
 
 import { ChatState } from "../../gen/reliant/v1/chat_pb";
 import { useChatListWithWorkspaces } from "../../hooks/chat-queries";
+import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useProjects } from "../../hooks/project-queries";
+import { chatListFailed } from "../../lib/chatListRecovery";
 import { sortChats } from "../../lib/chatListOrder";
 import { workspaceOfChat } from "../../lib/chatWorkspace";
 import { chatListRows } from "../../lib/sidebarChatList";
+import { scopeListsGroupChat } from "../../lib/sidebarGroups";
 import { cn } from "../../lib/utils";
 import { activityToDotState, ChatActivity, useActivityStore } from "../../store/activityStore";
 import { useSortOrder } from "../../store/chatListPreferencesStore";
 import { mobileChatPath } from "@/lib/paths";
+import { ChatListFailed } from "../Layout/ChatListFailed";
 import { ChatItem, chatNeedsAttention, type ChatWithActivity } from "../Layout/sidebar/ChatItem";
 import type { SlotLayout } from "../Layout/sidebar/NavRenderer";
-import { useMobileChatScope } from "./mobileScope";
+import { groupSectionsOfScope, useMobileChatScope } from "./mobileScope";
 
 export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpen: (href: string) => void }) {
   const scope = useMobileChatScope();
-  const { data: chatList, isPending, isError } = useChatListWithWorkspaces(scope);
+  const listRead = useChatListWithWorkspaces(scope);
+  const { data: chatList, isPending } = listRead;
+  const failed = chatListFailed(listRead);
   const { chatId: openChatId } = useParams({ strict: false }) as { chatId?: string };
   const sortOrder = useSortOrder();
   const activities = useActivityStore((state) => state.activities);
   const workingThreads = useActivityStore((state) => state.workingThreads);
+  const { groups: projectGroups } = useProjectGroups();
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
 
   const chats = useMemo((): ChatWithActivity[] => {
-    const rows = chatListRows(chatList?.chats ?? []).filter((chat) => chat.state !== ChatState.ARCHIVED);
+    // A project group's chat is not its primary project's: one project's list leaves it out, as MobileChatList does.
+    const sections = groupSectionsOfScope(scope);
+    const rows = chatListRows(chatList?.chats ?? []).filter(
+      (chat) => chat.state !== ChatState.ARCHIVED && scopeListsGroupChat(chat, projectGroups, sections),
+    );
     const withActivity = rows.map((chat) => {
       const liveActivity = activities.get(chat.id) ?? ChatActivity.IDLE;
       return {
@@ -56,7 +67,7 @@ export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpe
       };
     });
     return sortChats(withActivity, sortOrder, chatNeedsAttention);
-  }, [chatList?.chats, activities, workingThreads, sortOrder]);
+  }, [chatList?.chats, activities, workingThreads, sortOrder, scope, projectGroups]);
 
   // One project's list names no project on its rows; across several, each row names its own (as the app's nav does).
   const oneProject = new Set(chats.map((chat) => chat.projectId)).size <= 1;
@@ -86,15 +97,15 @@ export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpe
             })}
           </div>
         )}
-        {isPending && (
+        {isPending && !failed && (
           <div role="status" aria-label="Loading chats" className="space-y-1.5 py-2 pl-8 pr-1">
             {Array.from({ length: 4 }, (_, i) => (
               <div key={i} className="h-7 animate-pulse rounded-md bg-foreground/5 motion-reduce:animate-none" />
             ))}
           </div>
         )}
-        {isError && <p className="py-1 pl-8 pr-2 text-meta text-muted-foreground">Couldn't load your chats</p>}
-        {!isPending && !isError && chats.length === 0 && <p className="py-1 pl-8 pr-2 text-meta text-muted-foreground">No chats yet</p>}
+        {failed && <ChatListFailed className="my-2 ml-8 mr-1" onRetry={() => void listRead.refetch()} retrying={listRead.isFetching} />}
+        {!isPending && !failed && chats.length === 0 && <p className="py-1 pl-8 pr-2 text-meta text-muted-foreground">No chats yet</p>}
       </div>
     </div>
   );

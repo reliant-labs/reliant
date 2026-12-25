@@ -235,7 +235,13 @@ func newPauseCoordinator(ctx workflow.Context, workflowID string, opts pauseOpti
 	// the shared activity context.
 	workflow.Go(ctx, func(gCtx workflow.Context) {
 		for {
-			pc.resumeCh.Receive(gCtx, nil)
+			// The owner's current sign-in, when the owner pressed Resume
+			// (run_session.go): taken before the resume is broadcast, so the
+			// steps it releases act with it. An older sender's resume
+			// carries no payload.
+			var resume map[string]interface{}
+			pc.resumeCh.Receive(gCtx, &resume)
+			runSessionFrom(gCtx).offerFromSignal(gCtx, resume)
 			if pc.holdResume && !pc.requested {
 				// No pause armed: hold the resume until one arms, or discard
 				// it if a newer explicit pause supersedes it (see type doc).

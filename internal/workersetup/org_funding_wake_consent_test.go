@@ -7,8 +7,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 
@@ -28,6 +28,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -64,7 +65,7 @@ func (orgMembership) DefaultOrg(context.Context, string) (string, error) { retur
 type orgFundingWorld struct {
 	t        *testing.T
 	ctx      context.Context
-	repo     *db.Repo
+	repo     *db.TestDB
 	org      string
 	member   string
 	chatID   string
@@ -79,7 +80,7 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.Background()
-	drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	drivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	prevClient := drivers.AccountAvailabilityClient
 	drivers.AccountAvailabilityClient = func(_ context.Context, id models.DriverID, _ models.DriverConfig) (registry.Client, error) {
 		return noCatalog{name: string(id)}, nil
@@ -109,24 +110,24 @@ func newOrgFundingWorld(t *testing.T) *orgFundingWorld {
 
 	recorder := accountlimits.NewRecorder(db.TestAccounts(t, repo), nil)
 	t.Cleanup(recorder.Close)
-	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), repo, recorder)
+	routing := accountRouting(db.TestAccounts(t, repo), db.TestOrgAccounts(t, repo), rowreads.WithRepo(repo), repo, recorder)
 	require.NotNil(t, routing.DriverFor)
 
 	// A chat of the org with the member's first message: its first turn.
 	projectID := "project-" + uuid.NewString()
 	w.chatID = "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: w.member, Name: "p", Path: t.TempDir(), OrgID: &w.org}))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: w.chatID, ProjectID: projectID, UserID: w.member, OrgID: &w.org}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: w.chatID, ChatID: w.chatID})
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: w.member, Name: "p", Path: t.TempDir(), OrgID: &w.org}))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: w.chatID, ProjectID: projectID, UserID: w.member, OrgID: &w.org}))
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: w.chatID, ChatID: w.chatID})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: w.chatID + ":" + w.chatID + ":0", ThreadID: w.chatID})
 	require.NoError(t, err)
-	_, err = repo.SaveMessageToThread(ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
+	_, err = messagewrite.Over(repo).SaveMessageToThread(ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "hello", nil, nil, nil)
 	require.NoError(t, err)
 
 	var suite temporaltest.WorkflowTestSuite
 	w.env = suite.NewTestActivityEnvironment()
-	w.activity = handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: rowreads.WithRepo(repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(routing)
+	w.activity = handlers.NewCallLLMActivity(handlers.CallLLMDeps{Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(repo), Messages: store.NewMessageExtStore(repo.ORM()), Senders: store.NewThreadExtStore(repo.ORM())}), Spawns: store.NewToolCallExtStore(repo.ORM()), Hub: nil, ToolsFactory: nil, ConfigProvider: emptyConfig{}, DriverResolver: nil, MCPBinder: nil}).WithAccountRouting(routing)
 	w.env.RegisterActivity(w.activity.Execute)
 	w.input = types.ActivityInput{
 		Runtime: types.RuntimeContext{ChatID: w.chatID, Thread: w.chatID},
@@ -182,14 +183,14 @@ func (w *orgFundingWorld) step() (*reliantv1.CallLLMOutput, error) {
 // say posts the member's next message: the next step is a turn start.
 func (w *orgFundingWorld) say(text string) {
 	w.t.Helper()
-	_, err := w.repo.SaveMessageToThread(w.ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), text, nil, nil, nil)
+	_, err := messagewrite.Over(w.repo).SaveMessageToThread(w.ctx, w.chatID, w.chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), text, nil, nil, nil)
 	require.NoError(w.t, err)
 }
 
 // onOrgLimit sets the member's "When the org's accounts can't serve a chat".
 func (w *orgFundingWorld) onOrgLimit(v orgfunding.OnOrgLimit) {
 	w.t.Helper()
-	require.NoError(w.t, w.repo.CreateSetting(w.ctx, &db.Setting{ID: uuid.NewString(), UserID: w.member, Key: orgfunding.SettingKey,
+	require.NoError(w.t, rowreads.Of(w.repo).CreateSetting(w.ctx, &db.Setting{ID: uuid.NewString(), UserID: w.member, Key: orgfunding.SettingKey,
 		Value: orgfunding.Settings{}.With(w.org, orgfunding.Preference{OnOrgLimit: v}, nil).Value(), ValueType: "string"}))
 }
 
@@ -436,14 +437,14 @@ func TestOrgFunding_LiveLeaseEndsWhenAnOrgKeyIsResumed(t *testing.T) {
 // notices are the chat's system notices, in order.
 func (w *orgFundingWorld) notices() []string {
 	w.t.Helper()
-	msgs, err := w.repo.ListMessages(w.ctx, w.chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(w.repo).ListMessages(w.ctx, w.chatID, db.MessageListOptions{})
 	require.NoError(w.t, err)
 	var out []string
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM {
 			continue
 		}
-		blocks, err := w.repo.ListContentBlocks(w.ctx, m.ID)
+		blocks, err := rowreads.Of(w.repo).ListContentBlocks(w.ctx, m.ID)
 		require.NoError(w.t, err)
 		for _, b := range blocks {
 			if b.Content != nil {

@@ -11,7 +11,11 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -33,9 +37,9 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	projectID := "project-" + uuid.NewString()
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -54,7 +58,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 		})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID,
 			ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: at,
 		}, true, nil)
@@ -66,12 +70,12 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	push(laptop, now.Add(-time.Minute), "laptop")
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	root, err := activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "release"})
 	require.NoError(t, err)
@@ -94,7 +98,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	assert.Contains(t, string(child.YAML), "description: cicd-v1", "the child the run started with, not cicd's new push")
 	assert.Equal(t, root.CatalogPin, child.CatalogPin, "a later load carries the run's pin on")
 
-	presets := NewLoadPresetParamsActivity(repo)
+	presets := NewLoadPresetParamsActivity(catalogpintest.Repo(t, repo))
 	env := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
 	env.RegisterActivity(presets.Execute)
 	presetVersion := func(pin string) any {
@@ -126,7 +130,7 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	// replace the definition the run started with, and one the run started
 	// with still resolves after the owner edits it.
 	now = time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: userID, Name: "step", Slug: "step", Version: 1,
 		Definition: "name: step\ndescription: account-added-mid-run\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n",
 		Status:     db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
@@ -139,10 +143,10 @@ func TestLoadWorkflowActivity_PinnedRunLoadsTheCatalogItStartedWith(t *testing.T
 	assert.Contains(t, string(unpinned.YAML), "account-added-mid-run", "a new run resolves the account workflow first, as before")
 
 	stepPin := unpinned.CatalogPin
-	draft, err := repo.GetWorkflowDraftBySlug(ctx, userID, "step")
+	draft, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, userID, "step")
 	require.NoError(t, err)
 	draft.Definition = strings.Replace(draft.Definition, "account-added-mid-run", "account-edited", 1)
-	require.NoError(t, repo.UpdateWorkflowDraft(ctx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).UpdateWorkflowDraft(ctx, draft))
 	child, err = activity.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "step", CatalogPin: stepPin})
 	require.NoError(t, err)
 	assert.Contains(t, string(child.YAML), "account-added-mid-run", "an edit to the account workflow does not reach a run pinned before it")

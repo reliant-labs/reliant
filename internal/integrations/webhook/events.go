@@ -9,13 +9,14 @@ import (
 	"net/url"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
-// EventsStore is what the app-level receiver reads. *db.Repo satisfies it.
+// EventsStore is what the app-level receiver reads. Stores satisfies it.
 type EventsStore interface {
 	// ListIntegrationTriggers lists every enabled integration trigger for
 	// one integration whose connection is its own owner's.
@@ -30,7 +31,7 @@ type EventsStore interface {
 
 // AccessFreshness is how recently an access grant must have been confirmed
 // for an access-gated event to route through it. Grants are refreshed every
-// accessRefreshInterval while their owner has a trigger, so a healthy grant
+// accessrefresh.RefreshInterval while their owner has a trigger, so a healthy grant
 // is never near this; one older than it means refreshing has been failing,
 // and access nobody has re-confirmed in that long is not trusted.
 const AccessFreshness = core.IntegrationAccessFreshness
@@ -149,6 +150,7 @@ func (e *EventsReceiver) serve(w http.ResponseWriter, r *http.Request) {
 		writeResponse(w, delivery.Respond)
 		return
 	}
+	delivery.Events = scopeAccessEvents(ctx, provider, delivery.Events)
 
 	e.recordAndAck(ctx, w, providerID, delivery, nil, req.ReceivedAt)
 }
@@ -326,7 +328,9 @@ type routeAttempt struct {
 //
 // An event with a ResourceKey is access-gated instead: it reaches only the
 // triggers whose owner holds a fresh access grant for its (account,
-// resource), and the connection-account routes are not consulted for it.
+// resource), and the connection-account routes are not consulted for it —
+// unless it is ConnectionScoped, when the trigger's own active connection
+// must ALSO record the event's account (see AccessAndConnection).
 //
 // verified, when non-nil, REPLACES the integration's route list: the
 // delivery was verified per connection, and only those connections' routes
@@ -338,12 +342,31 @@ func (e *EventsReceiver) route(ctx context.Context, providerID string, events []
 	if len(events) == 0 {
 		return nil
 	}
+	ctx = chatupdates.WithInboxBudget(ctx)
 	var (
 		routes       = verified
 		routesLoaded = verified != nil
 		batch        = triggers.NewBatch()
 		errs         []error
 	)
+	// loadRoutes is the integration's full route list, read once per
+	// routing attempt.
+	var all []*core.IntegrationTriggerRoute
+	var allLoaded bool
+	loadRoutes := func() ([]*core.IntegrationTriggerRoute, error) {
+		if allLoaded {
+			return all, nil
+		}
+		stepCtx, cancelStep := e.step(ctx)
+		defer cancelStep()
+		var err error
+		all, err = e.opts.Store.ListIntegrationTriggers(stepCtx, providerID)
+		if err != nil {
+			return nil, fmt.Errorf("list %s triggers: %w", providerID, err)
+		}
+		allLoaded = true
+		return all, nil
+	}
 	for _, ev := range events {
 		if ev.AccountKey == "" || ev.DeliveryID == "" || ev.Type == "" || ev.Sender == nil {
 			logging.WarnContext(ctx, "integration event is missing its account, delivery id, type or sender; dropped",
@@ -358,7 +381,7 @@ func (e *EventsReceiver) route(ctx context.Context, providerID string, events []
 					"provider", providerID, "type", ev.Type)
 				continue
 			}
-			err := e.routeByAccess(ctx, batch, providerID, ev, attempt)
+			err := e.routeByAccess(ctx, batch, providerID, ev, loadRoutes, attempt)
 			if errors.Is(err, errInboxLeaseLost) {
 				return err
 			}
@@ -366,12 +389,9 @@ func (e *EventsReceiver) route(ctx context.Context, providerID string, events []
 			continue
 		}
 		if !routesLoaded {
-			stepCtx, cancelStep := e.step(ctx)
 			var err error
-			routes, err = e.opts.Store.ListIntegrationTriggers(stepCtx, providerID)
-			cancelStep()
-			if err != nil {
-				return fmt.Errorf("list %s triggers: %w", providerID, err)
+			if routes, err = loadRoutes(); err != nil {
+				return err
 			}
 			routesLoaded = true
 		}
@@ -412,15 +432,50 @@ func (e *EventsReceiver) recordFor(ctx context.Context, batch *triggers.Batch, p
 	return nil
 }
 
+// scopeAccessEvents applies provider's AccessRouting to the events it
+// parsed, before they are stored or routed: unless it declares AccessOnly,
+// its access-gated events are marked ConnectionScoped, and an AccessRequired
+// provider's events without a ResourceKey are dropped. An AccessOnly
+// provider's events are returned untouched, so its stored deliveries keep
+// their bytes.
+func scopeAccessEvents(ctx context.Context, provider Provider, events []Event) []Event {
+	routing := accessRoutingOf(provider)
+	if routing == AccessOnly {
+		return events
+	}
+	kept := events[:0]
+	for _, ev := range events {
+		switch {
+		case ev.ResourceKey != "":
+			ev.ConnectionScoped = true
+		case routing == AccessRequired:
+			logging.WarnContext(ctx, "an access-required provider reported an event with no resource; dropped",
+				"provider", provider.ID(), "type", ev.Type)
+			continue
+		}
+		kept = append(kept, ev)
+	}
+	return kept
+}
+
 // routeByAccess hands an access-gated event to every trigger whose owner can
-// see its resource. The decision is made before any row is written, so the
-// event never appears in the history of a user who cannot see it.
-func (e *EventsReceiver) routeByAccess(ctx context.Context, batch *triggers.Batch, providerID string, ev Event, attempt *routeAttempt) error {
+// see its resource and, for a ConnectionScoped event, whose own active
+// connection records the event's account. The decision is made before any
+// row is written, so the event never appears in the history of a user who
+// cannot see it, nor on a trigger bound to another account.
+func (e *EventsReceiver) routeByAccess(ctx context.Context, batch *triggers.Batch, providerID string, ev Event, routes func() ([]*core.IntegrationTriggerRoute, error), attempt *routeAttempt) error {
 	stepCtx, cancelStep := e.step(ctx)
 	matched, err := e.opts.Store.ListAccessRoutedTriggers(stepCtx, providerID, ev.AccountKey, ev.ResourceKey, e.now().Add(-AccessFreshness))
 	cancelStep()
 	if err != nil {
 		return fmt.Errorf("list %s triggers for %s/%s: %w", providerID, ev.AccountKey, ev.ResourceKey, err)
+	}
+	if ev.ConnectionScoped && len(matched) != 0 {
+		all, err := routes()
+		if err != nil {
+			return err
+		}
+		matched = onOwnConnectionTo(matched, all, ev.AccountKey)
 	}
 	var errs []error
 	for _, t := range matched {
@@ -435,6 +490,34 @@ func (e *EventsReceiver) routeByAccess(ctx context.Context, batch *triggers.Batc
 		errs = append(errs, err)
 	}
 	return errors.Join(errs...)
+}
+
+// onOwnConnectionTo keeps the triggers of matched that hold an active
+// connection recording account, per routes (ListIntegrationTriggers, which
+// already drops a connection that is not the trigger's own owner's or its
+// org's). A trigger with no connection, or one to another account, is
+// dropped: a person who can see a team in two workspaces still hears each
+// workspace only on the trigger connected to it.
+func onOwnConnectionTo(matched []*core.Trigger, routes []*core.IntegrationTriggerRoute, account string) []*core.Trigger {
+	if account == "" {
+		return nil
+	}
+	bound := make(map[string]bool, len(routes))
+	for _, r := range routes {
+		if r.Trigger == nil || r.Trigger.ConnectionID == nil || *r.Trigger.ConnectionID == "" {
+			continue
+		}
+		if r.ConnectionStatus == core.ConnectionStatusActive && r.ConnectionAccount == account {
+			bound[r.Trigger.ID] = true
+		}
+	}
+	kept := matched[:0:0]
+	for _, t := range matched {
+		if bound[t.ID] {
+			kept = append(kept, t)
+		}
+	}
+	return kept
 }
 
 // policyAdmits applies t's org's integrations policy before an event reaches
