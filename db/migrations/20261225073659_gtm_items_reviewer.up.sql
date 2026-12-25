@@ -1,7 +1,7 @@
--- forge:backward-compatible — one new nullable column on gtm_items with no default (a catalog change) and a NOT VALID CHECK on it (validated in 20261225003010_gtm_items_reviewer_validate); the previous release never names it, its inserts leave it NULL, and its reads select named columns.
+-- forge:backward-compatible — one new nullable column on gtm_items with no default (a catalog change) and a NOT VALID CHECK on it (validated in 20261225073700_gtm_items_reviewer_validate); the previous release never names it, its inserts leave it NULL, and its reads select named columns.
 
 -- Migration: gtm_items_reviewer
--- Created: 2026-12-25T00:30:00Z
+-- Created: 2026-12-25T07:36:59Z
 --
 -- Who reviews an item: the user id of a member of its org. An email with a
 -- reviewer is approved and sent by that person only (internal/gtm,
