@@ -30,7 +30,7 @@ import (
 // longer exists.
 var retainedElsewhere = []string{
 	"Your invoices and billing history are kept as financial records, with your personal details removed.",
-	"Copies in our logs, telemetry and backups expire on the schedule in our Privacy Policy.",
+	"Copies in our logs, telemetry and backups are not removed right away: they expire on their own schedule.",
 	"Apps you host with us are not deleted by this: delete them first, or ask support.",
 	"If you have a paid subscription, deletion will stop and ask you to cancel it first.",
 	"Your sign-in identity is removed, so you will be signed out everywhere and this email can be used to sign up again.",
