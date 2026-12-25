@@ -68,12 +68,12 @@ func TestAgentFolders_NeverBecomeProjectsImplicitly(t *testing.T) {
 	t.Cleanup(cleanup)
 	ctx := context.Background()
 	userID, machine := "implicit-user-"+uuid.NewString(), "machine-"+uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: machine, UserID: userID}))
 	svc := newTestService(rowreads.WithRepo(repo))
 	conn := &daemonConnection{userID: userID, daemonID: machine, sendCh: make(chan *reliantv1.ServerMessage, 16), done: make(chan struct{})}
 	projects := func() []*db.Project {
 		t.Helper()
-		rows, err := repo.ListProjects(ctx, db.ProjectFilters{UserID: userID})
+		rows, err := rowreads.Of(repo).ListProjects(ctx, db.ProjectFilters{UserID: userID})
 		require.NoError(t, err)
 		return rows
 	}
@@ -93,7 +93,7 @@ func TestAgentFolders_NeverBecomeProjectsImplicitly(t *testing.T) {
 	remoteURL := remote
 	existing := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "app", Path: "/Users/me/src/app",
 		RemoteURL: &remoteURL, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, existing))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, existing))
 
 	scratch := "/home/workspace/.reliant/scratch/chat-1/agent-1"
 	worktree := "/home/workspace/.reliant/worktrees/app/fix-1"
@@ -122,7 +122,7 @@ func TestAgentFolders_NeverBecomeProjectsImplicitly(t *testing.T) {
 	got := projects()
 	require.Len(t, got, 1, "an agent's folder became a project")
 	assert.Equal(t, existing.ID, got[0].ID)
-	checkouts, err := repo.ListProjectDaemonsForProject(ctx, existing.ID)
+	checkouts, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, existing.ID)
 	require.NoError(t, err)
 	assert.Empty(t, checkouts, "an agent's clone was recorded as the machine's checkout of the project")
 
@@ -137,7 +137,7 @@ func TestAgentFolders_NeverBecomeProjectsImplicitly(t *testing.T) {
 	// A project made explicitly at a scratch folder (CreateProject) is the
 	// user's: the machine's reports of it resolve to it.
 	explicit := &db.Project{ID: uuid.NewString(), UserID: userID, Name: "qw", Path: scratch + "/qw", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, explicit))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, explicit))
 	resolved, err := svc.ensureOwnedProjectForPath(ctx, conn, explicit.Path, nil)
 	require.NoError(t, err)
 	assert.Equal(t, explicit.ID, resolved.ID)
