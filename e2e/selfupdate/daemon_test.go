@@ -5,6 +5,7 @@ package selfupdate
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -47,6 +48,9 @@ type daemonOpts struct {
 	// token gives the credential with --token, on stdin, instead of the
 	// stored one.
 	token bool
+	// installed is the build the daemon starts as; empty is this code's
+	// oldVersion.
+	installed string
 }
 
 // daemon is one daemon under test, across its swaps and restarts.
@@ -110,7 +114,7 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 			t.Fatal(err)
 		}
 	}
-	if err := copyExecutable(built.old, d.exe); err != nil {
+	if err := copyExecutable(cmp.Or(opts.installed, built.old), d.exe); err != nil {
 		t.Fatal(err)
 	}
 	ca := filepath.Join(root, "ca.pem")

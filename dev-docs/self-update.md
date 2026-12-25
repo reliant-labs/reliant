@@ -336,8 +336,9 @@ first run started it.
   it loads the outbox, whose leftover markers otherwise read "interrupted by a
   restart", and before it dials the gateway.
 - **Not started twice**: a request that arrives again under the same id is
-  recognised as running. A command that could not be taken over is stopped and
-  answered as interrupted, outcome unknown, never run again.
+  recognised as running. A command that could not be taken over, or whose output
+  so far could not be stored, is stopped and answered as interrupted, outcome
+  unknown, never run again and never with a gap in its output.
 - **What the drain still waits for** (`blockingWork`): every other tool call,
   and daemon commands, `exec.run` among them. An
   `exec.run` is not a tool call: its caller waits on one gateway connection, so

@@ -220,6 +220,33 @@ func TestARevertWhileTheCallsAreTakenOverMissesNone(t *testing.T) {
 	}
 }
 
+// A command whose output so far was not kept is stopped, and its call answered
+// as interrupted: a result with a gap in it would be read as data.
+func TestACallWithoutItsOutputSoFarIsInterrupted(t *testing.T) {
+	for _, name := range []string{"read_stdout", "read_stderr"} {
+		t.Run(name, func(t *testing.T) {
+			dir, data := t.TempDir(), t.TempDir()
+			old := carryingDaemon(t, data)
+			command, started, _ := gatedCommand(dir, "call")
+			startCall(t, old, shellCall(t, "req-1", dir, command, true), started)
+			pid := commandPID(t, started)
+			procs, _ := old.HandOff(true)
+			require.Len(t, procs, 1)
+			require.NotNil(t, procs[0].Files[name])
+			require.NoError(t, procs[0].Files[name].Close())
+			delete(procs[0].Files, name)
+			hotswap.Return(procs)
+
+			// The gate stays shut: only a stopped command is answered.
+			resp := heldResponse(t, carryingDaemon(t, data), "req-1")
+			assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, resp.GetErrorCode())
+			assert.False(t, resp.GetSuccess())
+			assert.NotContains(t, resp.GetContent(), "could not be kept")
+			testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
+		})
+	}
+}
+
 // A credentials-none command whose sandbox cannot cross (this test binary does
 // not keep its main thread for them, as a daemon does) holds an update back. A
 // forced one stops it, and if the exec then fails its call is answered.
