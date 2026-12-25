@@ -7,7 +7,8 @@ import { OrgArrivalNotice } from './components/Orgs/OrgArrivalNotice'
 import { followActiveOrg } from './components/Orgs/followActiveOrg'
 import { createRootRoute, createRoute, createRouter, notFound, Outlet, Navigate, redirect, retainSearchParams, useRouterState, useNavigate, type AnyRoute } from '@tanstack/react-router'
 import { DEMO_BUILT_PATH, demoLayer } from './lib/demoLayer'
-import { VoiceCallHost } from './components/Voice/VoiceCallHost'
+import { RootCallRow } from './components/Voice/CallRow'
+import { appMovesTo } from './components/Voice/callPage'
 import { SurfaceProvider } from './lib/surfaceContext'
 import { surfaceForPath } from './lib/surface'
 import { mobilePathFor, shouldRedirectToMobileNow } from './lib/mobileRedirect'
@@ -45,10 +46,12 @@ import {
   upgradeSearchSchema,
   workflowSearchSchema,
 } from './routeSchemas'
-import { reportCaughtError, RouteErrorFallback } from './components/ErrorBoundary'
+import ErrorBoundary, { reportCaughtError, RouteErrorFallback } from './components/ErrorBoundary'
 import { lazyRoute } from './lib/lazyRoute'
 import { watchRoutedChatOpens } from './lib/routedChatOpen'
 import { listenForOpenRouteLinks } from './lib/openRouteLink'
+import { resumePushRelease } from './lib/pushDevice'
+import { listenForPushLinks } from './lib/pushLinks'
 import { AuthGuard } from './components/AuthGuard'
 import { OnboardingGate } from './components/OnboardingFlow/OnboardingGate'
 import { ModalLayer } from './components/Modals/ModalLayer'
@@ -240,6 +243,8 @@ const WorkflowDetailPage = lazyRoute(
   () => import('./components/workflows/detail/WorkflowDetailPage'), 'WorkflowDetailPage')
 const InboxPage = lazyRoute(
   () => import('./components/inbox/InboxPage'), 'InboxPage')
+const PhonePage = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
@@ -259,6 +264,8 @@ const GtmSignalsPage = lazyRoute(
   () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
   () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmReviewPage = lazyRoute(
+  () => import('./components/Gtm/Review/ReviewPage'), 'ReviewPage')
 const GtmInboxPage = lazyRoute(
   () => import('./components/Gtm/Inbox/InboxPage'), 'InboxPage')
 const GtmSettingsPage = lazyRoute(
@@ -303,6 +310,8 @@ const MobileWorkflowCatalog = lazyRoute(
   () => import('./components/Mobile/MobileWorkflowCatalog'), 'MobileWorkflowCatalog')
 const MobileInboxScreen = lazyRoute(
   () => import('./components/Mobile/MobileInboxScreen'), 'MobileInboxScreen')
+const MobilePhoneScreen = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'MobilePhoneScreen')
 const MobileRunsScreen = lazyRoute(
   () => import('./components/Mobile/MobileRunsScreen'), 'MobileRunsScreen')
 const MobileAutomationRedirect = lazyRoute(
@@ -388,7 +397,9 @@ function RootShell() {
     if (shouldRedirectToMobileNow({ pathname, search: searchString })) {
       // To the mobile twin of what was asked for (the Inbox, a run's chat,
       // settings), not always the chat list — see mobilePathFor.
-      navigate({ href: mobilePathFor(pathname, searchString), replace: true });
+      const href = mobilePathFor(pathname, searchString);
+      appMovesTo(href);
+      navigate({ href, replace: true });
     }
   }, [pathname, search, navigate, committedPathname, routeOrgScope, demo]);
 
@@ -404,13 +415,11 @@ function RootShell() {
       <ShortcutHost overlays={APP_OVERLAYS}>
         {/* The one shell: one nav around every app page, above the outlet so
             moving between pages never remounts it (Layout/shell/AppShell.tsx). */}
-        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide}>
+        <AppShellFrame nav={AppNav} guide={demo?.guide ?? AppSetupGuide} footer={<RootCallRow />}>
           <Outlet />
         </AppShellFrame>
       </ShortcutHost>
       <ModalLayer />
-      {/* The voice call's bar (or mobile pill and sheet), over every page while a call is on. */}
-      <VoiceCallHost />
       {demo && <demo.Overlay />}
       {/* Add project opens over any route (the sidebar, Settings, the
           new-chat project chip, the shortcut, the tray). */}
@@ -496,7 +505,16 @@ const rootRoute = createRootRoute({
   // console showed, and Back brings back the scope each entry had.
   search: { middlewares: [retainTourParam as never, retainSearchParams([...PROJECTS_CARRIED]) as never] },
   notFoundComponent: () => <Navigate to={homePath()} search={{}} />,
-  errorComponent: RouteErrorFallback,
+  // It takes the place of everything the root draws, a call's row included.
+  errorComponent: (props) => (
+    <>
+      <RouteErrorFallback {...props} />
+      {/* If the row is what failed, the error page must still stand. */}
+      <ErrorBoundary fallback={<></>}>
+        <RootCallRow />
+      </ErrorBoundary>
+    </>
+  ),
 })
 
 const authRoute = createRoute({
@@ -1117,7 +1135,11 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: the Overview (`/gtm`), sent emails that need a response
+  // Voice calls: start one, and every chat a call began.
+  const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
+
+  // GTM: the Overview (`/gtm`), what waits for a review (`/gtm/review`),
+  // sent emails that need a response
   // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
   // facts, and settings (with approvals,
@@ -1129,6 +1151,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     path: '/gtm',
     component: GtmOverviewPage,
   })
+  const gtmReviewRoute = createRoute({ getParentRoute: authParent, path: '/gtm/review', component: GtmReviewPage })
   const gtmInboxRoute = createRoute({ getParentRoute: authParent, path: '/gtm/inbox', component: GtmInboxPage })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
@@ -1142,7 +1165,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmReviewRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1153,8 +1176,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: UsageBillingPage,
   })
 
-  // Connectors: integrations and MCP servers, a tab each (`?tab=`, read
-  // without a route id; components/Connectors/ConnectorsPage.tsx, U6d).
+  // Connectors: accounts and MCP servers as one list
+  // (components/Connectors/ConnectorsPage.tsx).
   const connectorsRoute = createRoute({
     getParentRoute: authParent,
     path: '/connectors',
@@ -1208,7 +1231,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 
@@ -1387,6 +1410,8 @@ const mobileInboxRoute = createRoute({
   component: MobileInboxScreen,
 })
 
+const mobilePhoneRoute = createRoute({ getParentRoute: () => mobileLayoutRoute, path: '/m/phone', component: MobilePhoneScreen })
+
 // The run log, and an automation link resolved to its workflow: so a desktop
 // /workflows/runs or automation link opened on a phone lands on its target
 // (lib/mobileRedirect.ts, mobilePathFor) instead of the chat list.
@@ -1514,6 +1539,7 @@ export const routeTree = rootRoute.addChildren([
       mobileSettingsRoute,
       mobileGitHubRoute,
       mobileInboxRoute,
+      mobilePhoneRoute,
       mobileRunsRoute,
       mobileAutomationRoute,
       mobileDiagnosticsRoute,
@@ -1554,6 +1580,10 @@ watchRoutedChatOpens(router, (pathname) => {
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open
 // in desktop") navigate this router (lib/openRouteLink).
 listenForOpenRouteLinks(router)
+// So does a clicked push notification, in a window that may be used for it.
+listenForPushLinks(router)
+// Whoever left this browser may still be getting theirs here: finish letting go.
+resumePushRelease()
 
 // Register the router on globalThis so non-React modules (e.g. projectStore)
 // can drive URL changes without importing this file. Static-importing the

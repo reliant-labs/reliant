@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -127,7 +128,14 @@ func (s *Service) handleFileSystemChanged(ctx context.Context, conn *daemonConne
 			"error", err, "daemonID", conn.daemonID, "path", projectPath)
 		return nil
 	}
-	project := s.projectForAnnouncedPath(ctx, conn, projectPath, scope)
+	// What the machine had on record before this change is settled below. A
+	// failed read leaves none, and the lookups fall back.
+	checkouts, err := s.deps.Installs.ListProjectDaemonsForDaemon(ctx, conn.daemonID)
+	if err != nil {
+		logging.WarnContext(ctx, "could not read the machine's checkouts; finding a changed project by its creation path",
+			"error", err, "daemon_id", conn.daemonID)
+	}
+	project := s.projectForAnnouncedPath(ctx, conn, projectPath, scope, checkouts)
 	if project == nil {
 		return nil // project might not exist yet, that's fine
 	}
@@ -172,11 +180,16 @@ func (s *Service) handleFileSystemChanged(ctx context.Context, conn *daemonConne
 	if err != nil {
 		logging.WarnContext(ctx, "could not settle queued clone after filesystem change",
 			"error", err, "project_id", project.ID, "daemon_id", conn.daemonID)
-	} else if installed {
+	} else if installed && !wasInstalled(checkouts, project.ID) {
 		// The clone just SUCCEEDED on this daemon, which means forge.yaml is
 		// on its disk right now. Read the project's forge name here rather
 		// than waiting for someone to open the Forge tab with a daemon
 		// online — see forge_name_learn.go for why that wait was the bug.
+		//
+		// Only then: this message also arrives for every burst of file
+		// changes in an installed checkout, and a name changed there comes
+		// with the config sync the daemon runs beside the file watcher
+		// (recordSnapshotForgeFacts).
 		s.learnForgeNameForProject(ctx, conn, project, projectPath)
 	}
 
@@ -193,17 +206,15 @@ func (s *Service) handleFileSystemChanged(ctx context.Context, conn *daemonConne
 // on a Mac), which is not the project's creation path, so a lookup by
 // projects.path alone never found it and its clone sat installing until a
 // connect's stale-clone pass. The creation path is the fallback, for a
-// checkout this machine has no row for yet.
-func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConnection, path string, scope *core.OrgScope) *db.Project {
-	if rows, err := s.deps.Installs.ListProjectDaemonsForDaemon(ctx, conn.daemonID); err == nil {
-		for _, row := range rows {
-			if row == nil || normalizeProjectPath(row.Path) != path {
-				continue
-			}
-			project, err := s.deps.Access.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
-			if err == nil && project != nil && scope.Includes(project.OrgID) {
-				return project
-			}
+// checkout this machine has no row for yet. checkouts is the machine's rows.
+func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConnection, path string, scope *core.OrgScope, checkouts []*core.ProjectDaemon) *db.Project {
+	for _, row := range checkouts {
+		if row == nil || normalizeProjectPath(row.Path) != path {
+			continue
+		}
+		project, err := s.deps.Access.GetProjectWithUserCheck(ctx, row.ProjectID, conn.userID)
+		if err == nil && project != nil && scope.Includes(project.OrgID) {
+			return project
 		}
 	}
 	project, err := s.deps.Projects.GetProjectByPathAndUserInScope(ctx, path, conn.userID, scope)
@@ -211,6 +222,14 @@ func (s *Service) projectForAnnouncedPath(ctx context.Context, conn *daemonConne
 		return nil
 	}
 	return project
+}
+
+// wasInstalled reports whether checkouts, a machine's rows, has the project's
+// checkout installed.
+func wasInstalled(checkouts []*core.ProjectDaemon, projectID string) bool {
+	return slices.ContainsFunc(checkouts, func(row *core.ProjectDaemon) bool {
+		return row != nil && row.ProjectID == projectID && row.InstallState == core.ProjectInstallInstalled
+	})
 }
 
 // learnForgeNameForProject reads forge.yaml's `name` off the daemon that just
@@ -367,7 +386,7 @@ func (s *Service) handleProjectConfigDelta(ctx context.Context, conn *daemonConn
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
-	if errors.Is(err, errProjectPathDismissed) {
+	if errors.Is(err, errProjectPathDismissed) || errors.Is(err, errNotAnImplicitProject) {
 		s.unwatchDismissedPath(conn, projectPath)
 		return nil
 	}
@@ -418,7 +437,7 @@ func (s *Service) persistProjectConfigSnapshot(ctx context.Context, conn *daemon
 	}
 
 	project, err := s.ensureOwnedProjectForPath(ctx, conn, projectPath, nil)
-	if errors.Is(err, errProjectPathDismissed) {
+	if errors.Is(err, errProjectPathDismissed) || errors.Is(err, errNotAnImplicitProject) {
 		s.unwatchDismissedPath(conn, projectPath)
 	}
 	if errors.Is(err, errProjectDetached) {
@@ -689,6 +708,18 @@ func (s *Service) resolveProjectForPath(ctx context.Context, conn *daemonConnect
 		return nil, false, err
 	}
 
+	// Past here the folder is no project of the user's yet, and what follows
+	// makes it one: joined to a project of its repository as this machine's
+	// checkout, or created. Neither happens for a folder Reliant, an agent
+	// or a tool made for itself (scratch, worktrees, caches, temp, the home
+	// directory): an agent's clone in its scratch directory is not the
+	// machine's checkout of the project, and not a project of its own.
+	if reason := implicitProjectRefusal(path); reason != "" {
+		logging.InfoContext(ctx, LOG_PREFIX_TOOLS_DAEMON+" Not making a reported folder a project: it is "+reason,
+			"projectPath", path, "daemonID", conn.daemonID, "userID", conn.userID)
+		return nil, false, errNotAnImplicitProject
+	}
+
 	// A checkout of a repository the user already has as a project — on
 	// another machine, at another path — is that project, here: the
 	// machine's checkout of it is recorded at this path (unrecorded), and no
@@ -785,7 +816,8 @@ func (s *Service) pathDismissed(ctx context.Context, conn *daemonConnection, pat
 }
 
 // unwatchDismissedPath tells the machine to stop watching the config of a
-// folder whose project the user deleted, so it stops reporting it. Best
+// folder whose project the user deleted, or one that never becomes a project
+// implicitly (errNotAnImplicitProject), so it stops reporting it. Best
 // effort: the gateway ignores its reports either way.
 func (s *Service) unwatchDismissedPath(conn *daemonConnection, path string) {
 	msg := &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_UnwatchProjectConfigs{

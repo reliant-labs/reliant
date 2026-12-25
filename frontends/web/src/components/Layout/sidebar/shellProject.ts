@@ -8,10 +8,9 @@
  *            1. the route — an app's console (`/forge/p/<app>`,
  *               `/o/<org>/apps/<app>`) is the project whose app it is, else
  *               the app alone (an app-only row); `/project/<id>` and
- *               `/projects/<id>` name it; a chat (`/c/<chatId>`) is in its
- *               own project, so a chat always shows its own project (a
- *               chat started on a project group shows its group's lens
- *               instead, below); `/new` carries it in `?project=`;
+ *               `/projects/<id>` name it; a project chat (`/c/<chatId>`)
+ *               names its own project (or its group's lens, below). A general
+ *               chat names neither; `/new` carries it in `?project=`;
  *            2. the person's last pick in this tab;
  *            3. the project the app is working in (projectStore), else the
  *               most recently active one.
@@ -51,7 +50,7 @@ import { useChat } from "@/hooks/chat-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { useProjectGroups } from "@/hooks/project-group-queries";
-import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
+import { groupNotSharedWithViewer, resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
 import { focusOfSearch, lensKey, lensOfKey, lensOfSearch, scopeOfSearch, type ScopeLens } from "@/lib/urlState/shellScope";
 import { publishShellScope, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
@@ -294,8 +293,10 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const route = useMemo(() => routeProjectOf(pathname, search), [pathname, search]);
   const chatId = route && "chatId" in route ? route.chatId : undefined;
   const { data: chat } = useChat(chatId);
-  const chatProjectId = chatId && chat?.id === chatId ? chat.projectId : undefined;
-  const chatGroupId = chatId && chat?.id === chatId ? chat.projectGroupId || undefined : undefined;
+  // A general chat's backing project is hidden, not a picker selection.
+  const scopedChat = chatId && chat?.id === chatId && !chat.generalChat ? chat : undefined;
+  const chatProjectId = scopedChat?.projectId;
+  const chatGroupId = scopedChat?.projectGroupId || undefined;
   const lastPick = useShellLastPick((state) => state.key);
   const pickedFocus = useShellLastPick((state) => state.focus);
   const setLastPick = useShellLastPick((state) => state.set);
@@ -509,6 +510,22 @@ export function useShellLensName(): string | null {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [lensId, groups, catalog],
   );
+}
+
+/**
+ * The group the nav on screen shows (its published lens) when it is an org
+ * group none of whose projects is shared with the viewer
+ * (lib/projectGroups.ts groupNotSharedWithViewer): the page says so instead
+ * of showing an empty scope. Null for any other scope.
+ */
+export function useShellLensNotShared(): ScopeGroup | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const groupId = lens?.kind === "group" ? lens.groupId : null;
+  return useMemo(() => {
+    const group = groupId ? groups?.find((candidate) => candidate.id === groupId) : undefined;
+    return group && groupNotSharedWithViewer(group) ? group : null;
+  }, [groupId, groups]);
 }
 
 /**

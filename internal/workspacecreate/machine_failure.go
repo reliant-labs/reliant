@@ -21,7 +21,8 @@ import (
 // not finish". A machine that is not connected at all is already a user error
 // (toolexec), which the process log policy writes at INFO. So is a machine
 // that kept refusing the command while it finalized another workspace's
-// recovery, past the wait recovery_wait.go gives it.
+// recovery, past the wait recovery_wait.go gives it. A machine draining for a
+// restart refuses the command too, and is a user error like one not connected.
 
 // connectionInterrupted is how the router's "daemon connection interrupted"
 // error describes itself (toolexec.ErrDaemonConnectionInterrupted). Declared
@@ -42,6 +43,11 @@ func machineFailure(doing string, err error) (error, bool) {
 	var dropped connectionInterrupted
 	var outlasted *recoveryOutlastedError
 	switch {
+	case isRestarting(err):
+		// Draining for a restart: nothing ran. The machine's state, so a user
+		// error (INFO), as for a machine that is not connected.
+		kind := svcerr.Unavailable(doing + ": your machine is restarting for an update and starts no new work until it is back; try again in a few minutes")
+		return machineFailureError{svcerr.WithCause(svcerr.WithClass(kind, svcerr.ClassUser), err)}, true
 	case errors.As(err, &outlasted):
 		// The machine refused the command the whole time it was finalizing
 		// another workspace's recovery (recovery_wait.go): nothing ran.

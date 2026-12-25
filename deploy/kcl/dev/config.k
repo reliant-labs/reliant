@@ -75,6 +75,7 @@ database_config: config_gen.DatabaseConfig = {
 gateway_config: config_gen.GatewayConfig = {
     daemon_port = ports.gateway
     health_port = ports.gateway_health
+    preview_tunnel_port = ports.gateway_preview_tunnel
     bind_address = "127.0.0.1"
 }
 

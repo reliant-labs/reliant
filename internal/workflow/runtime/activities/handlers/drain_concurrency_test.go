@@ -113,7 +113,14 @@ func TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict(t *testing.T)
 		arrived:                 make(chan struct{}, threadsInChat),
 		release:                 make(chan struct{}),
 	}
-	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: store, Mailbox: store, Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
+	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{
+		Store: store, Mailbox: store,
+		Threads: threads.New(threads.Deps{
+			Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM()),
+			// This drain only saves messages; it never interrupts or cancels tools.
+			Chats: nil, Signaler: &threads.MockTemporalSignaler{}, ToolCanceler: &threads.MockToolCanceler{},
+		}),
+	})
 	start := make(chan struct{})
 	outputs := make([]DrainAgentMessagesOutput, threadsInChat)
 	errs := make([]error, threadsInChat)

@@ -45,6 +45,7 @@ type (
 	Chat                                     = sdk.Chat
 	ChatActivity                             = sdk.ChatActivity
 	ChatErrorUpdate                          = sdk.ChatErrorUpdate
+	ChatKindFilter                           = sdk.ChatKindFilter
 	ChatOrigin                               = sdk.ChatOrigin
 	ChatPlan                                 = sdk.ChatPlan
 	ChatProject                              = sdk.ChatProject
@@ -316,6 +317,12 @@ type (
 	PreviewReplayResponse                    = sdk.PreviewReplayResponse
 	PreviewTriggerMatchesRequest             = sdk.PreviewTriggerMatchesRequest
 	PreviewTriggerMatchesResponse            = sdk.PreviewTriggerMatchesResponse
+	PreviewTunnelAck                         = sdk.PreviewTunnelAck
+	PreviewTunnelFrame                       = sdk.PreviewTunnelFrame
+	PreviewTunnelFrame_Ack                   = sdk.PreviewTunnelFrame_Ack
+	PreviewTunnelFrame_Data                  = sdk.PreviewTunnelFrame_Data
+	PreviewTunnelFrame_Open                  = sdk.PreviewTunnelFrame_Open
+	PreviewTunnelOpen                        = sdk.PreviewTunnelOpen
 	ProcessOutputChunkMessage                = sdk.ProcessOutputChunkMessage
 	ProcessOutputSubscribeMessage            = sdk.ProcessOutputSubscribeMessage
 	ProcessOutputUnsubscribeMessage          = sdk.ProcessOutputUnsubscribeMessage
@@ -576,6 +583,9 @@ const (
 	ChatActivity_CHAT_ACTIVITY_RUNNING                                         = sdk.ChatActivity_CHAT_ACTIVITY_RUNNING
 	ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON                              = sdk.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON
 	ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT                         = sdk.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT
+	ChatKindFilter_CHAT_KIND_FILTER_PHONE                                      = sdk.ChatKindFilter_CHAT_KIND_FILTER_PHONE
+	ChatKindFilter_CHAT_KIND_FILTER_TEXT                                       = sdk.ChatKindFilter_CHAT_KIND_FILTER_TEXT
+	ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED                                = sdk.ChatKindFilter_CHAT_KIND_FILTER_UNSPECIFIED
 	ChatOrigin_CHAT_ORIGIN_AGENT                                               = sdk.ChatOrigin_CHAT_ORIGIN_AGENT
 	ChatOrigin_CHAT_ORIGIN_AUTOMATION                                          = sdk.ChatOrigin_CHAT_ORIGIN_AUTOMATION
 	ChatOrigin_CHAT_ORIGIN_BUILDER_TEST                                        = sdk.ChatOrigin_CHAT_ORIGIN_BUILDER_TEST
@@ -838,6 +848,8 @@ var (
 	BackgroundProcessStatus_value        = sdk.BackgroundProcessStatus_value
 	ChatActivity_name                    = sdk.ChatActivity_name
 	ChatActivity_value                   = sdk.ChatActivity_value
+	ChatKindFilter_name                  = sdk.ChatKindFilter_name
+	ChatKindFilter_value                 = sdk.ChatKindFilter_value
 	ChatOrigin_name                      = sdk.ChatOrigin_name
 	ChatOrigin_value                     = sdk.ChatOrigin_value
 	ChatState_name                       = sdk.ChatState_name

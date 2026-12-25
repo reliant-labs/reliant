@@ -13,19 +13,21 @@ import (
 	"strings"
 )
 
-// retirementGitState binds the exact index/private administration and resolved
-// refs to the classification that authorized removal. Git is invoked with
+// retirementGitState binds a checkout's own git state, the exact index and
+// private administration and the commit HEAD resolves to, to the
+// classification that authorized removal. Git is invoked with
 // --no-optional-locks, so a status refresh must not redefine this baseline.
 // Only the owned lock file is excluded; every other private admin byte/name
 // participates, including reflogs, pseudo-refs, refs/worktree and refs/bisect.
+//
+// The repository's shared refs are not part of it: every other checkout's
+// commit or fetch moves them, so in a busy repository no deletion that
+// compared them could finish. A caller whose authorization rests on them
+// watches sharedRefs and proves it again when they move.
 type retirementGitState [32]byte
 
-// inspectRetirementGitState hashes checkout's git state. A non-empty key
-// leaves out the capture refs of every other key: a sweep reclaims a
-// repository's checkouts concurrently, and a sibling's capture is not a
-// change to this one (an edit beside a moved checkout was stopped mid-deletion
-// by its sibling's capture ref).
-func inspectRetirementGitState(ctx context.Context, checkout, key string) (retirementGitState, error) {
+// inspectRetirementGitState hashes checkout's git state.
+func inspectRetirementGitState(ctx context.Context, checkout string) (retirementGitState, error) {
 	admin := adminDir(checkout)
 	if admin == "" {
 		return retirementGitState{}, errors.New("missing private worktree administration")
@@ -109,28 +111,33 @@ func inspectRetirementGitState(ctx context.Context, checkout, key string) (retir
 	if err != nil {
 		return retirementGitState{}, err
 	}
-	// Resolved symbolic HEAD plus all visible refs bind shared branch/packed-ref
-	// changes that do not rewrite the literal private HEAD file. Sorted records
-	// avoid depending on backend iteration order.
+	// The resolved HEAD binds a move of its branch, which does not rewrite the
+	// literal private HEAD file.
 	head, err := git(ctx, checkout, nil, "rev-parse", "--verify", "HEAD")
 	if err != nil {
 		return retirementGitState{}, err
 	}
 	add(head)
-	refs, err := git(ctx, checkout, nil, "for-each-ref", "--format=%(refname) %(objectname) %(symref)")
-	if err != nil {
-		return retirementGitState{}, err
-	}
-	lines := strings.Split(refs, "\n")
-	sort.Strings(lines)
-	own := captureRefDir(key)
-	for _, line := range lines {
-		if key != "" && strings.HasPrefix(line, CaptureRefRoot) && !strings.HasPrefix(line, own) {
-			continue
-		}
-		add(line)
-	}
 	var out retirementGitState
 	copy(out[:], hash.Sum(nil))
 	return out, nil
+}
+
+// sharedRefs hashes every ref checkout sees except the reclaimer's own
+// captures (a sweep reclaims a repository's checkouts concurrently). Sorted
+// records avoid depending on backend iteration order.
+func sharedRefs(ctx context.Context, checkout string) ([32]byte, error) {
+	refs, err := git(ctx, checkout, nil, "for-each-ref", "--format=%(refname) %(objectname) %(symref)")
+	if err != nil {
+		return [32]byte{}, err
+	}
+	lines := strings.Split(refs, "\n")
+	sort.Strings(lines)
+	hash := sha256.New()
+	for _, line := range lines {
+		if !strings.HasPrefix(line, CaptureRefRoot) {
+			_, _ = io.WriteString(hash, line+"\n")
+		}
+	}
+	return [32]byte(hash.Sum(nil)), nil
 }

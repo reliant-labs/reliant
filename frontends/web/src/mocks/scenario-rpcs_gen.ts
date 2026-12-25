@@ -308,9 +308,10 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=de87bcc3cafacd8eabe0243b49e1769473ac74f81ba3bfcce5fafb0c0423defd
+  // forge:hash=a395106d25c8c7fcc50489ee461b1a0bfcfd0595bb0c75878334d8e98f6bd578
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
+    "reliant.v1.GtmService/GetGtmAttention"?: (req: import("@/gen/reliant/v1/gtm_attention_pb").GetGtmAttentionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_attention_pb").GetGtmAttentionResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
     "reliant.v1.GtmService/SetGtmOrgEnabled"?: (req: import("@/gen/reliant/v1/gtm_pb").SetGtmOrgEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").SetGtmOrgEnabledResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;
@@ -457,6 +458,13 @@ export type ScenarioRpcHandlers =
     "reliant.v1.InboxService/ReclaimMarkedWorktreeNow"?: (req: import("@/gen/reliant/v1/inbox_pb").ReclaimMarkedWorktreeNowRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").ReclaimMarkedWorktreeNowResponseSchema>>;
     "reliant.v1.InboxService/DismissInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").DismissInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").DismissInboxItemResponseSchema>>;
     "reliant.v1.InboxService/RestoreInboxItem"?: (req: import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/inbox_pb").RestoreInboxItemResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.LightToolService
+  // forge:hash=6eab69c7b12d77e2772803cfd6ee65a9da57a6e1a41868b691a40184cb4fa012
+  & {
+    "reliant.v1.LightToolService/ListLightTools"?: (req: import("@/gen/reliant/v1/light_tool_pb").ListLightToolsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").ListLightToolsResponseSchema>>;
+    "reliant.v1.LightToolService/RunLightTool"?: (req: import("@/gen/reliant/v1/light_tool_pb").RunLightToolRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/light_tool_pb").RunLightToolResponseSchema>>;
   }
 
   // forge:section reliant.v1.MCPService
@@ -661,6 +669,15 @@ export type ScenarioRpcHandlers =
   & {
     "reliant.v1.PullRequestRecordService/GetPullRequestRecord"?: (req: import("@/gen/reliant/v1/pull_request_record_pb").GetPullRequestRecordRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pull_request_record_pb").GetPullRequestRecordResponseSchema>>;
     "reliant.v1.PullRequestRecordService/ListPullRequestRecords"?: (req: import("@/gen/reliant/v1/pull_request_record_pb").ListPullRequestRecordsRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/pull_request_record_pb").ListPullRequestRecordsResponseSchema>>;
+  }
+
+  // forge:section reliant.v1.PushService
+  // forge:hash=3b387cc5c21973b70d49a6988ec78accd49d5c35c2db2d38fc9cb30f6d572a95
+  & {
+    "reliant.v1.PushService/ListPushDevices"?: (req: import("@/gen/reliant/v1/push_pb").ListPushDevicesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/push_pb").ListPushDevicesResponseSchema>>;
+    "reliant.v1.PushService/RegisterPushDevice"?: (req: import("@/gen/reliant/v1/push_pb").RegisterPushDeviceRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/push_pb").RegisterPushDeviceResponseSchema>>;
+    "reliant.v1.PushService/RemovePushDevice"?: (req: import("@/gen/reliant/v1/push_pb").RemovePushDeviceRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/push_pb").RemovePushDeviceResponseSchema>>;
+    "reliant.v1.PushService/SendTestPush"?: (req: import("@/gen/reliant/v1/push_pb").SendTestPushRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/push_pb").SendTestPushResponseSchema>>;
   }
 
   // forge:section reliant.v1.QuestionService

@@ -29,12 +29,18 @@ const voiceTranscriptCutMark = " —"
 // AppendVoiceTranscript saves a voice call's spoken turns into the chat's
 // root thread as DISPLAY_STYLE_TRANSCRIPT messages.
 //
-// It is a write and nothing else: no run is started, resumed or woken, and
-// nothing is queued in a mailbox, so the chat's agent never answers these
-// turns. Prompt assembly skips TRANSCRIPT rows (core.Message.TranscriptOnly),
+// It is a write and nothing else for the chat's agent: no run is started,
+// resumed or woken, and nothing is queued in a mailbox, so the agent never
+// answers these turns. (A phone chat still to be named is named by them:
+// titlePhoneChat.) Prompt assembly skips TRANSCRIPT rows (core.Message.TranscriptOnly),
 // which is also why one may land between a tool call and its result while
 // the chat's run is mid-turn. Each saved row publishes the usual chat update
 // (messagewrite), so an open chat view shows the turns as they are said.
+//
+// The chat's agent is not kept in the dark: the next message that starts or
+// continues its run carries what was said since its last turn, once
+// (internal/spokencontext). Until then the turns wait; hanging up is not a
+// message.
 //
 // A turn is saved once: its client_turn_id is the row's id, so a repeat (a
 // flush retried after a lost response) answers with the row already there.
@@ -62,12 +68,17 @@ func (s *Service) AppendVoiceTranscript(
 	}
 
 	ids := make([]string, 0, len(turns))
+	personSpoke := false
 	for _, turn := range turns {
 		id, err := s.saveVoiceTranscriptTurn(ctx, chat.ID, thread, turn)
 		if err != nil {
 			return nil, err
 		}
 		ids = append(ids, id)
+		personSpoke = personSpoke || turn.role == pb.MessageRole_MESSAGE_ROLE_USER
+	}
+	if personSpoke {
+		s.titlePhoneChat(ctx, chat)
 	}
 	return connect.NewResponse(&pb.AppendVoiceTranscriptResponse{MessageIds: ids}), nil
 }

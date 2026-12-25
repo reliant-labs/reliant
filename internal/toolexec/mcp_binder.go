@@ -156,11 +156,19 @@ func (r *daemonMCPRuntime) ensureLoaded(ctx context.Context, projectPath string)
 }
 
 func (r *daemonMCPRuntime) ListProjectTools(projectPath string) (map[string][]mcp.Tool, error) {
+	listed, _, err := r.listTools(projectPath)
+	return listed, err
+}
+
+// ListProjectToolsReport is ListProjectTools with how each server answered
+// (tools.MCPListReporter).
+func (r *daemonMCPRuntime) ListProjectToolsReport(projectPath string) (map[string][]mcp.Tool, mcp.ListReport, error) {
 	return r.listTools(projectPath)
 }
 
 func (r *daemonMCPRuntime) ListAllTools() (map[string][]mcp.Tool, error) {
-	return r.listTools("")
+	listed, _, err := r.listTools("")
+	return listed, err
 }
 
 func (r *daemonMCPRuntime) ProjectCallTool(session, projectPath, serverName, toolName string, arguments map[string]interface{}) (*mcp.ToolResult, error) {
@@ -202,22 +210,31 @@ func (r *daemonMCPRuntime) callTool(session, projectPath, serverName, toolName s
 	return resp.Result, nil
 }
 
-func (r *daemonMCPRuntime) listTools(projectPath string) (map[string][]mcp.Tool, error) {
+// noteBusy records a listing the machine refused as busy, so the turns behind
+// this one do not each ask to be refused.
+func (r *daemonMCPRuntime) noteBusy(err error) {
+	if r.loads != nil && IsRecoveryFinalizing(err) {
+		r.loads.recordBusy(r.MCPListIdentity())
+	}
+}
+
+func (r *daemonMCPRuntime) listTools(projectPath string) (listed map[string][]mcp.Tool, report mcp.ListReport, err error) {
 	// A machine that is not answering MCP commands would hold this listing
 	// for its full timeout. The error makes the caller keep the last good
 	// listing instead.
 	if r.loads != nil {
 		if err := r.loads.unresponsive(r.MCPListIdentity()); err != nil {
-			return nil, err
+			return nil, report, err
 		}
 	}
 	payload, err := json.Marshal(map[string]string{"project_path": projectPath})
 	if err != nil {
-		return nil, fmt.Errorf("marshal mcp server status payload: %w", err)
+		return nil, report, fmt.Errorf("marshal mcp server status payload: %w", err)
 	}
 	respData, err := r.send(context.Background(), "mcp.server_status", payload, int32((10 * time.Second).Milliseconds()))
 	if err != nil {
-		return nil, err
+		r.noteBusy(err)
+		return nil, report, err
 	}
 	var status struct {
 		Servers []struct {
@@ -225,7 +242,7 @@ func (r *daemonMCPRuntime) listTools(projectPath string) (map[string][]mcp.Tool,
 		} `json:"servers"`
 	}
 	if err := json.Unmarshal(respData, &status); err != nil {
-		return nil, fmt.Errorf("unmarshal mcp.server_status response: %w", err)
+		return nil, report, fmt.Errorf("unmarshal mcp.server_status response: %w", err)
 	}
 
 	// One server that cannot list its tools (it failed to start, or its
@@ -240,29 +257,32 @@ func (r *daemonMCPRuntime) listTools(projectPath string) (map[string][]mcp.Tool,
 			"server_name":  server.Name,
 		})
 		if err != nil {
-			return nil, fmt.Errorf("marshal mcp.list_tools payload: %w", err)
+			return nil, report, fmt.Errorf("marshal mcp.list_tools payload: %w", err)
 		}
 		listRespData, err := r.send(context.Background(), "mcp.list_tools", listPayload, int32((10 * time.Second).Milliseconds()))
 		if err != nil {
-			return nil, err
+			r.noteBusy(err)
+			return nil, report, err
 		}
 		var listResp struct {
 			Tools []mcp.Tool `json:"tools"`
 			Error string     `json:"error,omitempty"`
 		}
 		if err := json.Unmarshal(listRespData, &listResp); err != nil {
-			return nil, fmt.Errorf("unmarshal mcp.list_tools response: %w", err)
+			return nil, report, fmt.Errorf("unmarshal mcp.list_tools response: %w", err)
 		}
 		if listResp.Error != "" {
 			failures = append(failures, server.Name+": "+listResp.Error)
+			report.Failed = append(report.Failed, server.Name)
 			continue
 		}
+		report.Answered = append(report.Answered, server.Name)
 		if len(listResp.Tools) > 0 {
 			result[server.Name] = listResp.Tools
 		}
 	}
 	if len(failures) > 0 && len(result) == 0 {
-		return nil, fmt.Errorf("failed to list tools from any MCP server: %s", strings.Join(failures, "; "))
+		return nil, report, fmt.Errorf("failed to list tools from any MCP server: %s", strings.Join(failures, "; "))
 	}
-	return result, nil
+	return result, report, nil
 }

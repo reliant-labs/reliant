@@ -68,6 +68,10 @@ type Event struct {
 	// recorded on the event row (core.TriggerEvent.PlacementPriority). nil
 	// for every other start.
 	PlacementPriority *int32
+	// PlacementDisk is the disk the firing's workflow asks of a pool member,
+	// recorded on the event row (core.TriggerEvent.PlacementDisk): the
+	// launched run holds its share from the launch transaction on.
+	PlacementDisk *core.PlacementDisk
 }
 
 // SeedMessage is one message written to the root thread before the run starts.
@@ -80,6 +84,9 @@ type SeedMessage struct {
 // Spec is what to launch.
 type Spec struct {
 	GeneralChat bool
+	// PhoneChat marks a new chat as one a voice call started
+	// (core.Chat.PhoneChat). Ignored for an existing chat.
+	PhoneChat   bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree

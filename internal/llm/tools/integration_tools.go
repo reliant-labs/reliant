@@ -132,14 +132,45 @@ type connectionAvailability interface {
 // connection (it is never gated). An error is returned for the caller to log,
 // alongside whatever the source did establish.
 func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]bool, error) {
-	usable := map[string]bool{}
-	checker, ok := f.integrationCredentials().(connectionAvailability)
+	return askAccess(f, integrationIDs, func(c connectionAvailability, specs map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+		return c.UsableIntegrations(ctx, integrationRunID(chatID, thread), specs)
+	})
+}
+
+// accessReporter is connectionAvailability with the reason an integration is
+// not usable, also asked before a run exists. connauth.Service implements it.
+type accessReporter interface {
+	IntegrationAccess(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error)
+	IntegrationAccessBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error)
+}
+
+// IntegrationAccess is UsableIntegrations with the reason an integration is not
+// usable. One that is missing from the answer could not be judged.
+func (f *ToolsFactory) IntegrationAccess(ctx context.Context, chatID, thread string, integrationIDs []string) (map[string]httpaction.Access, error) {
+	return askAccess(f, integrationIDs, func(c accessReporter, specs map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error) {
+		return c.IntegrationAccess(ctx, integrationRunID(chatID, thread), specs)
+	})
+}
+
+// IntegrationAccessBy is IntegrationAccess for a chat userID has yet to start
+// in orgID ("" for none), which the caller has verified they may.
+func (f *ToolsFactory) IntegrationAccessBy(ctx context.Context, userID, orgID string, integrationIDs []string) (map[string]httpaction.Access, error) {
+	return askAccess(f, integrationIDs, func(c accessReporter, specs map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error) {
+		return c.IntegrationAccessBy(ctx, userID, orgID, specs)
+	})
+}
+
+// askAccess asks f's credential source, when it is a C, about the integrations
+// that need a connection. The answer holds none but those.
+func askAccess[C any, V bool | httpaction.Access](f *ToolsFactory, integrationIDs []string, ask func(C, map[string]*reliantv1.ConnectionSpec) (map[string]V, error)) (map[string]V, error) {
+	out := map[string]V{}
+	source, ok := f.integrationCredentials().(C)
 	if !ok || len(integrationIDs) == 0 {
-		return usable, nil
+		return out, nil
 	}
 	cat, err := catalog.Builtin()
 	if err != nil {
-		return usable, err
+		return out, err
 	}
 	specs := make(map[string]*reliantv1.ConnectionSpec, len(integrationIDs))
 	for _, m := range cat.Manifests() {
@@ -150,15 +181,16 @@ func (f *ToolsFactory) UsableIntegrations(ctx context.Context, chatID, thread st
 		}
 	}
 	if len(specs) == 0 {
-		return usable, nil
+		return out, nil
 	}
-	answer, err := checker.UsableIntegrations(ctx, integrationRunID(chatID, thread), specs)
+	answer, err := ask(source, specs)
+	var none V
 	for id := range specs {
-		if answer[id] {
-			usable[id] = true
+		if v := answer[id]; v != none {
+			out[id] = v
 		}
 	}
-	return usable, err
+	return out, err
 }
 
 // namedConnectionAvailability is the half of a credential source that can

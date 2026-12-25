@@ -3,7 +3,7 @@ title: "Machines"
 description: "Where your code lives and your commands run: your own computer or a Reliant cloud machine"
 ---
 
-A **machine** is the place your code actually lives and your commands run. Reliant's servers run the conversation and call the model, but anything that touches your code happens on a machine: reading and editing files, running shell commands, running tests, using git, and starting your [MCP servers](/settings/mcp-servers). The program that does this work is called the **tools daemon**, and you will see "daemon" in the CLI and in some settings. In the app it is simply a machine.
+A **machine** is the place your code actually lives and your commands run. Reliant's servers run the conversation and call the model, but anything that touches your code happens on a machine: reading and editing files, running shell commands, running tests, using git, and connecting to your [MCP servers](/settings/mcp-servers). The program that does this work is called the **tools daemon**, and you will see "daemon" in the CLI and in some settings. In the app it is simply a machine.
 
 There are two kinds, and you can use both at once.
 
@@ -25,7 +25,7 @@ Because the daemon is the thing that reads your files, several pieces of configu
 
 - Your project files and git history, including any [workspaces](/features/worktrees).
 - [Memory files](/settings/memories): `~/.reliant/reliant.md` is the one on *that* machine, so a cloud machine has its own, separate from your laptop's.
-- [MCP servers](/settings/mcp-servers). They are started by the daemon, so a server that needs `npx` or `uvx` needs it installed on the machine that runs it.
+- [MCP server](/settings/mcp-servers) configuration. The daemon starts the servers that run as a process, so one that needs `npx` or `uvx` needs it installed on that machine, and it connects to hosted servers over HTTP.
 - [Model configuration](/settings/model-config) and any [local models](/settings/api-keys).
 
 What a machine sends back to Reliant is covered in [Privacy & security](/help/privacy): whatever an agent reads or a command prints is stored with the chat and sent to your model provider.
@@ -34,7 +34,7 @@ What a machine sends back to Reliant is covered in [Privacy & security](/help/pr
 
 A project is not tied to one machine. You can install the same project on several machines, for example your laptop and a cloud machine, and each has its own checkout, git history and workspaces. What decides where work happens is the chat.
 
-Each chat runs on one machine. On the new-chat screen the machine picker shows where it will run, starting from your default machine, and you can choose another machine you own, or **No machine**. A chat with no machine can use the web and your integrations but cannot read or change files, run a shell or reach a local MCP server. If you leave the machine unchosen, the chat runs on your default machine. You can change a chat's machine later with **Connect a machine**, which is also how a no-machine chat gets one.
+Each chat runs on one machine. On the new-chat screen the machine picker shows where it will run, starting from your default machine, and you can choose another machine you own, or **No machine**. A chat with no machine can use the web and your integrations but cannot read or change files, run a shell or use an MCP server. If you leave the machine unchosen, the chat runs on your default machine. You can change a chat's machine later with **Connect a machine**, which is also how a no-machine chat gets one.
 
 A branched chat is the exception to choosing freely. Its [workspace](/features/worktrees) lives on the disk of the machine that created it, so the branch runs on that machine. A new workspace is created on the machine of the chat it is created for, and the Files tab and the file, workspace and git operations for a chat all go to that chat's machine. A workspace you create from the new-chat screen, before the chat exists, is created on your default machine.
 
@@ -55,4 +55,5 @@ If you have not chosen a default, or you delete the machine that was your defaul
 - [Your own computer](/machines/your-computer): install, register and run a daemon.
 - [Cloud machines & plans](/machines/cloud): sizes, hours, waking and suspending.
 - [Choosing a machine in workflows](/machines/choosing): the `daemon:` field and selection order.
+- [Share a dev server](/guides/machines/share-dev-server-preview-url): open something a machine is serving in your browser.
 - [Billing, wallet & Reliant AI](/account/billing)

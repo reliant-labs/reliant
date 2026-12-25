@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -51,10 +52,19 @@ type gatewaySession struct {
 	// push messages here; the session's single runSender goroutine drains it
 	// and calls stream.Send(), so no work goroutine blocks on the stream's
 	// write mutex or I/O.
-	sendCh   chan *reliantv1.DaemonMessage
-	done     chan struct{} // closed when the session is ending; send() stops queueing
-	endOnce  sync.Once
-	sendDone chan struct{} // closed when runSender exits
+	sendCh chan *reliantv1.DaemonMessage
+	// snapshotCh carries project config snapshots, which the writer takes only
+	// when sendCh is empty (next). They are megabytes each and nobody waits for
+	// one, while a command's reply is small and has a caller with a deadline. In
+	// one queue, every reply after a reconnect waited behind the snapshots of
+	// every project: a laptop with 15 projects sent about 33 MB of them twice,
+	// and most commands to it timed out for 80s, daemon.ping included (prod,
+	// 2026-12-22 16:22:53-16:24:14). Unbuffered: the goroutine that built a
+	// snapshot holds it until the writer is free, so they do not pile up.
+	snapshotCh chan *reliantv1.DaemonMessage
+	done       chan struct{} // closed when the session is ending; send() stops queueing
+	endOnce    sync.Once
+	sendDone   chan struct{} // closed when runSender exits
 
 	// draining is set when the gateway sent GatewayDrain on this stream.
 	draining atomic.Bool
@@ -78,9 +88,10 @@ const sessionSendBuffer = 256
 
 func newGatewaySession() *gatewaySession {
 	return &gatewaySession{
-		sendCh:   make(chan *reliantv1.DaemonMessage, sessionSendBuffer),
-		done:     make(chan struct{}),
-		sendDone: make(chan struct{}),
+		sendCh:     make(chan *reliantv1.DaemonMessage, sessionSendBuffer),
+		snapshotCh: make(chan *reliantv1.DaemonMessage),
+		done:       make(chan struct{}),
+		sendDone:   make(chan struct{}),
 	}
 }
 
@@ -98,11 +109,40 @@ func (s *gatewaySession) send(msg *reliantv1.DaemonMessage) error {
 		return errSessionEnded
 	default:
 	}
+	queue := s.sendCh
+	if isConfigSnapshot(msg) {
+		queue = s.snapshotCh
+	}
 	select {
-	case s.sendCh <- msg:
+	case queue <- msg:
 		return nil
 	case <-s.done:
 		return errSessionEnded
+	}
+}
+
+// isConfigSnapshot reports whether msg carries a project's config snapshot.
+func isConfigSnapshot(msg *reliantv1.DaemonMessage) bool {
+	return msg.GetLoadProjectConfigsResponse() != nil || msg.GetProjectConfigDelta() != nil
+}
+
+// next is the message the writer sends next: anything in sendCh before a
+// snapshot. It returns nil once the session is ending.
+func (s *gatewaySession) next() *reliantv1.DaemonMessage {
+	select {
+	case msg := <-s.sendCh:
+		return msg
+	case <-s.done:
+		return nil
+	default:
+	}
+	select {
+	case msg := <-s.sendCh:
+		return msg
+	case msg := <-s.snapshotCh:
+		return msg
+	case <-s.done:
+		return nil
 	}
 }
 
@@ -141,7 +181,8 @@ func (s *gatewaySession) open() bool {
 // end stops the session taking messages. Idempotent.
 func (s *gatewaySession) end() { s.endOnce.Do(func() { close(s.done) }) }
 
-// backlog reports how many messages are waiting for the writer.
+// backlog reports how many messages are waiting for the writer, snapshots
+// aside: nothing in sendCh waits for one that is still queued.
 func (s *gatewaySession) backlog() int {
 	if s == nil {
 		return 0
@@ -149,7 +190,7 @@ func (s *gatewaySession) backlog() int {
 	return len(s.sendCh)
 }
 
-// runSender is the single goroutine that drains sendCh and writes to the
+// runSender is the single goroutine that drains the queues and writes to the
 // bidi stream. This serialises writes (required — stream.Send is not
 // thread-safe) without blocking producers on I/O.
 //
@@ -169,24 +210,20 @@ func (s *gatewaySession) backlog() int {
 func (s *gatewaySession) runSender(stream messageSender) {
 	defer close(s.sendDone)
 	for {
-		select {
-		case msg := <-s.sendCh:
-			if msg == nil {
-				return
-			}
-			err := stream.Send(msg)
-			if err != nil && repairUTF8(msg.ProtoReflect()) {
-				logging.Error(logPrefix+" runSender: a message carried invalid UTF-8; sending it repaired",
-					"message", fmt.Sprintf("%T", msg.GetMessage()), "error", err)
-				err = stream.Send(msg)
-			}
-			if err != nil {
-				logging.Warn(logPrefix+" runSender: stream.Send failed; ending the session to reconnect", "error", err)
-				s.end() // producers stop queueing into a queue nobody drains
-				s.retireNow()
-				return
-			}
-		case <-s.done:
+		msg := s.next()
+		if msg == nil {
+			return
+		}
+		err := stream.Send(msg)
+		if err != nil && repairUTF8(msg.ProtoReflect()) {
+			logging.Error(logPrefix+" runSender: a message carried invalid UTF-8; sending it repaired",
+				"message", fmt.Sprintf("%T", msg.GetMessage()), "error", err)
+			err = stream.Send(msg)
+		}
+		if err != nil {
+			logging.Warn(logPrefix+" runSender: stream.Send failed; ending the session to reconnect", "error", err)
+			s.end() // producers stop queueing into a queue nobody drains
+			s.retireNow()
 			return
 		}
 	}
@@ -454,7 +491,12 @@ type heldResult struct {
 // until a gateway acknowledges its result, and remembers acknowledged ones for
 // as long as anyone might ask. The zero value is ready to use.
 type resultOutbox struct {
+	// mu is never held during disk work: a drain and a handoff need it, and a
+	// disk can hang. What changes files under it leaves that in files (later),
+	// and filesMu keeps those changes in order.
 	mu        sync.Mutex
+	filesMu   sync.Mutex
+	files     []func()
 	running   map[string]struct{}
 	held      map[string]*heldResult
 	delivered map[string]time.Time
@@ -480,6 +522,33 @@ type resultOutbox struct {
 	budget int
 	// clock is the outbox's time; nil is time.Now. Tests fix it.
 	clock func() time.Time
+}
+
+// later has f, which changes the store's files, run once o.mu is released
+// (unlock). Must hold o.mu.
+func (o *resultOutbox) later(f func()) { o.files = append(o.files, f) }
+
+// unlock releases o.mu and then does the disk work left under it.
+func (o *resultOutbox) unlock() {
+	left := len(o.files) > 0
+	o.mu.Unlock()
+	if left {
+		o.changeFiles()
+	}
+}
+
+// changeFiles does the disk work that was left, and returns once all of it that
+// was left before the call is done.
+func (o *resultOutbox) changeFiles() {
+	o.filesMu.Lock()
+	defer o.filesMu.Unlock()
+	o.mu.Lock()
+	files := o.files
+	o.files = nil
+	o.mu.Unlock()
+	for _, f := range files {
+		f()
+	}
 }
 
 // now is the outbox's current time.
@@ -511,9 +580,15 @@ func (o *resultOutbox) holdBudget() int {
 func (o *resultOutbox) restore(store *outboxStore) outboxLoadReport {
 	o.store = store
 	now := o.now()
-	held, retained, report := store.load(now, o.holdTTL(), o.holdBudget())
+	// A call handed over by the previous image is running (takeCalls), not
+	// interrupted.
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	live := maps.Clone(o.running)
+	o.mu.Unlock()
+	held, retained, report := store.load(now, o.holdTTL(), o.holdBudget(), live)
+	seen, expired := store.loadSeen(now)
+	o.mu.Lock()
+	defer o.unlock()
 	if o.held == nil {
 		o.held = make(map[string]*heldResult)
 	}
@@ -522,7 +597,6 @@ func (o *resultOutbox) restore(store *outboxStore) outboxLoadReport {
 		o.heldBytes += h.size
 	}
 	o.restoreRetainedLocked(retained, now)
-	seen, expired := store.loadSeen(now)
 	o.seen = seen
 	report.Seen, report.Expired = len(seen), report.Expired+expired
 	return report
@@ -574,7 +648,7 @@ func (o *resultOutbox) hold(requestID string, msg *reliantv1.DaemonMessage, orig
 	o.heldBytes += h.size
 	o.expireLocked(now)
 	kept := o.held[requestID] == h
-	o.mu.Unlock()
+	o.unlock()
 
 	if !kept {
 		o.store.removeResult(requestID) // over budget on its own
@@ -599,7 +673,7 @@ func (o *resultOutbox) markSent(requestID string, s *gatewaySession) {
 func (o *resultOutbox) ack(requestID string) *heldResult {
 	now := o.now()
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	h, ok := o.held[requestID]
 	if !ok {
 		return nil
@@ -612,9 +686,9 @@ func (o *resultOutbox) ack(requestID string) *heldResult {
 	o.delivered[requestID] = now
 	if h.retain {
 		o.retainLocked(h, now)
-		o.store.retainResult(requestID, now)
+		o.later(func() { o.store.retainResult(requestID, now) })
 	} else {
-		o.store.removeResult(requestID)
+		o.later(func() { o.store.removeResult(requestID) })
 	}
 	o.expireLocked(now)
 	return h
@@ -623,7 +697,7 @@ func (o *resultOutbox) ack(requestID string) *heldResult {
 // state is what the daemon knows about requestID.
 func (o *resultOutbox) state(requestID string) toolexec.ToolRequestState {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	o.expireLocked(o.now())
 	return o.stateLocked(requestID)
 }
@@ -649,7 +723,7 @@ func (o *resultOutbox) stateLocked(requestID string) toolexec.ToolRequestState {
 // matching returns the held results pick selects, oldest first.
 func (o *resultOutbox) matching(pick func(*heldResult) bool) []*heldResult {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	o.expireLocked(o.now())
 	var out []*heldResult
 	for _, h := range o.held {
@@ -678,7 +752,7 @@ func (o *resultOutbox) expireLocked(now time.Time) {
 				"held_for", now.Sub(h.heldAt).Round(time.Second))
 			delete(o.held, id)
 			o.heldBytes -= h.size
-			o.store.removeResult(id)
+			o.later(func() { o.store.removeResult(id) })
 		}
 	}
 	for o.heldBytes > o.holdBudget() && len(o.held) > 0 {
@@ -692,7 +766,7 @@ func (o *resultOutbox) expireLocked(now time.Time) {
 			"request_id", oldest.requestID, "held_bytes", o.heldBytes, "budget", o.holdBudget())
 		delete(o.held, oldest.requestID)
 		o.heldBytes -= oldest.size
-		o.store.removeResult(oldest.requestID)
+		o.later(func() { o.store.removeResult(oldest.requestID) })
 	}
 	for id, at := range o.delivered {
 		if now.Sub(at) > o.holdTTL() {

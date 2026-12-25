@@ -47,6 +47,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/memstall"
 	"github.com/reliant-labs/reliant/internal/netports"
 	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
@@ -119,6 +120,10 @@ type daemonClient struct {
 	// the no-op one: the relay is off.
 	spans trace.TracerProvider
 
+	// registered fires at the first registration ack: the daemon has its
+	// id, and the preview tunnel may open (preview_tunnel.go).
+	registered registeredSignal
+
 	// session is the gateway stream new work goes on: the newest one the
 	// gateway has registered. Nil until the first registers. While the daemon
 	// moves off a draining replica the old stream stays open beside it
@@ -129,6 +134,12 @@ type daemonClient struct {
 	// results holds each tool result until a gateway acknowledges it, so a
 	// result finished while the daemon was between streams still arrives.
 	results resultOutbox
+	// calls are the tool calls being executed; takenCalls those the previous
+	// image of this process handed over, until resumeCalls runs them. takenMu
+	// guards takenCalls: a failed exec's takeBack can resume beside Start.
+	calls      openCalls
+	takenMu    sync.Mutex
+	takenCalls []*toolCall
 	// chatCalls counts the running tool calls per chat, for the owner's
 	// restart guard (chat_calls.go, upgrade_owner.go).
 	chatCalls chatCalls
@@ -333,6 +344,10 @@ type StartOptions struct {
 	// no_trace_relay; trace_relay.go). OTEL_SDK_DISABLED=true and
 	// OTEL_TRACES_EXPORTER=none turn it off too.
 	NoTraceRelay bool
+	// NoPreviewTunnel is the owner's opt-out of the preview tunnel a
+	// self-hosted daemon otherwise opens (DaemonConfig no_preview_tunnel;
+	// preview_tunnel.go). The server cannot override it.
+	NoPreviewTunnel bool
 }
 
 // Guards is the daemon's policy for heavy commands (internal/heavyjob), a
@@ -484,6 +499,12 @@ func Start(ctx context.Context, opts StartOptions) error {
 	client.armUpgrade(stopRuntime, opts.BootstrapConfig.DataDir, os.Exit)
 	defer client.upgrade.teardownDone.Store(true)
 	client.selfUpdate = opts.SelfUpdate
+	// The tool calls the previous image of this process was running go on
+	// (carried_calls.go).
+	client.resumeCalls()
+	if selfUpdateTestWaits != nil {
+		selfUpdateTestWaits(&client.upgrade)
+	}
 	initializeWorktreeActivity(ctx, opts.BootstrapConfig.DataDir)
 
 	// Publish the runtime record before the first dial. Until the gateway acks
@@ -576,6 +597,13 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
 	go client.stallWatch.Run(ctx)
+	// A heavy command stuck at its memory limit gets more, or is stopped. A
+	// limit the machine's operator set is never raised.
+	stuck := memstall.Config{}
+	if opts.Guards.HeavyMemoryHigh > 0 {
+		stuck.MaxRaise = 1
+	}
+	go memstall.New(stuck).Run(ctx)
 	// A managed machine logs a load/pressure/disk/heavy-slot sample a minute,
 	// which control-plane's machine-health dashboard and alerts read from
 	// tenant zero's logs (internal/machinehealth). A self-hosted machine
@@ -638,6 +666,31 @@ func Start(ctx context.Context, opts StartOptions) error {
 		// is proxy-reachable anyway). Inert without /proc/net/tcp.
 		client.portWatcher = netports.NewWatcher(netports.DefaultPollInterval, rpcPort, previewPort)
 		go client.portWatcher.Run(ctx)
+	}
+
+	// Preview tunnel: a self-hosted machine's preview links, through a
+	// stream the daemon opens to the gateway once registered, because
+	// nothing can dial the machine (preview_tunnel.go). Never on a cloud
+	// machine (the forwarder above is its path), never in server mode, and
+	// never when the owner turned it off. It binds no port, and nothing it
+	// does can end or slow the tool session: its own connection, its own
+	// stream, and its failures only delay its own retries.
+	switch {
+	case !previewTunnelHost(opts):
+	case opts.NoPreviewTunnel:
+		logging.InfoContext(ctx, logPrefix+" Preview tunnel off (--no-preview-tunnel): preview links do not reach this machine")
+	default:
+		tunnelHTTP, tunnelURL, tunnelErr := transport.NewDaemonHTTPClient(opts.BootstrapConfig)
+		if tunnelErr != nil {
+			logging.WarnContext(ctx, logPrefix+" Preview tunnel unavailable: preview links do not reach this machine", "error", tunnelErr)
+			break
+		}
+		tunnel := NewPreviewTunnel(PreviewTunnelOptions{
+			Client:     NewPreviewTunnelClient(tunnelHTTP, tunnelURL),
+			DaemonID:   client.currentDaemonID,
+			Registered: client.registered.wait(),
+		})
+		go tunnel.Run(ctx)
 	}
 
 	if opts.BootstrapConfig.ServerMode {
@@ -834,6 +887,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	// filling the shared cache; the disk watcher removes each overlay with
 	// its tree (diskwatch, gotreecache.go; registered in registerOwnCaches).
 	limiter := proctree.New(proctree.Config{
+		CgroupRoot:     testCgroupRoot,
 		CommandThreads: guards.CommandThreads,
 		GoTreeCache:    guards.GoTreeCache,
 		Memory:         guards.Memory,
@@ -902,7 +956,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		cwd:               cwd,
 		serverURL:         bootCfg.ServerURL,
 		bootCfg:           bootCfg,
-		gatewayClient:     reliantv1connect.NewToolsDaemonServiceClient(httpClient, gatewayURL, connect.WithGRPC()),
+		gatewayClient:     newGatewayClient(httpClient, gatewayURL),
 		gatewayURL:        gatewayURL,
 		mcpManager:        mcpManager,
 		localExecutor:     localExec,
@@ -925,10 +979,11 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
-		Read:     stallwatch.ReadProc("/proc"),
+		Read:     stallwatch.ReadProc("/proc", limiter.CommandsCgroup()),
 		OnStall:  client.recordStall,
 		OnHealth: client.stallHealthChanged,
 	})
+	client.takeCalls() // first: the outbox reports every other running call interrupted
 	client.restoreResultOutbox()
 	return client, nil
 }
@@ -1719,6 +1774,9 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 				// hostname changes; next reconnect re-asserts it in Register.
 				d.persistDaemonID(m.RegistrationAck.DaemonId)
 			}
+			// The preview tunnel opens once the daemon has an id the
+			// gateway gave it (preview_tunnel.go).
+			d.registered.fire()
 			// Watchers start here, in stream order, so a later
 			// Watch/UnwatchProjectConfigs for the same path cannot be
 			// overtaken. Starting one is cheap: its first snapshot is built
@@ -1972,10 +2030,10 @@ func (d *daemonClient) handleDaemonCommand(s *gatewaySession, req *reliantv1.Dae
 	// Admission and the drain transition share a mutex: a command either
 	// contributes to the drain or is refused before it touches the machine.
 	if !d.upgrade.beginCommand(req.CommandType) {
-		fail(fmt.Errorf("this machine is restarting and does not start %s until it is back; retry after the restart", req.CommandType))
+		fail(toolexec.RestartRefusal(req.CommandType))
 		return
 	}
-	defer d.upgrade.endCommand()
+	defer d.upgrade.endCommand(req.CommandType)
 
 	// Refuse everything while $HOME is not the directory the daemon started
 	// with: whatever the command touches would be the wrong disk.
@@ -2181,6 +2239,7 @@ func (d *daemonClient) sendCommandFailure(s *gatewaySession, req *reliantv1.Daem
 				CommandType:  req.CommandType,
 				Success:      false,
 				ErrorMessage: cause.Error(),
+				ErrorCode:    toolexec.CommandRefusalCode(cause),
 				TraceContext: echoTraceContext(req.GetTraceContext()),
 			},
 		},
@@ -2348,10 +2407,7 @@ func commandDispatchContext(req *reliantv1.DaemonCommandRequest) context.Context
 // and drain transition use the same lock, so neither can miss an accepted chat.
 // The returned execution owns the registration, including all early returns.
 func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.ToolRequest) func() {
-	var chatContext struct {
-		ChatID string `json:"chat_id"`
-	}
-	_ = json.Unmarshal([]byte(req.GetContextJson()), &chatContext)
+	chatID := requestChatID(req)
 	d.upgrade.mu.Lock()
 	if d.upgrade.draining {
 		d.upgrade.mu.Unlock()
@@ -2364,15 +2420,26 @@ func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.Tool
 		d.answerRepeatedRequest(s, req.RequestId, known)
 		return nil
 	}
-	end := d.chatCalls.begin(chatContext.ChatID)
+	end := d.chatCalls.begin(chatID)
+	call := d.openCall(s, req)
 	d.upgrade.mu.Unlock()
 	if s != nil && req.RequestId != "" {
 		s.inFlight.Add(1) // until a gateway acknowledges the result
 	}
 	return func() {
 		defer end()
-		d.executeTool(s, req)
+		d.results.mu.Lock()
+		d.results.unlock() // for begin, now that the upgrade's lock is released
+		d.runCall(call)
 	}
+}
+
+func requestChatID(req *reliantv1.ToolRequest) string {
+	var chatContext struct {
+		ChatID string `json:"chat_id"`
+	}
+	_ = json.Unmarshal([]byte(req.GetContextJson()), &chatContext)
+	return chatContext.ChatID
 }
 
 // streamContext is dispatchContext for a streamed message — terminal input,
@@ -2403,6 +2470,14 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	if req == nil {
 		return
 	}
+	d.runCall(d.openCall(s, req))
+}
+
+// runCall executes a registered call and sends its result, unless the call was
+// handed to the next daemon image meanwhile (carried_calls.go).
+func (d *daemonClient) runCall(call *toolCall) {
+	defer d.closeCall(call)
+	s, req := call.session, call.req
 
 	// Before the tool can do anything a restart would cut short.
 	d.results.persistRunning(req.RequestId)
@@ -2412,28 +2487,26 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 	// The daemon's span for the execution, under the gateway's that
 	// dispatched it; it ends with whatever result the call gets, including
 	// a refusal below.
-	spanCtx, span := d.startToolSpan(dispatchContext(req), req)
+	execCtx, span := d.startToolSpan(call.ctx, req)
 	var finished *toolexec.ExecutionResult
-	defer func() { endToolSpan(span, finished) }()
+	defer func() {
+		if !call.carry.HandedOver() { // the next image's span is the call's
+			endToolSpan(span, finished)
+		}
+	}()
 	finish := func(result *toolexec.ExecutionResult) {
+		if call.carry.Close() {
+			// The command it was running when the daemon updated itself was
+			// not taken over: whatever failed here, it did run.
+			result = interruptedResult(req.RequestId)
+		}
+		if !call.carry.Settle() {
+			return // the next image answers
+		}
 		finished = result
 		d.sendToolResultFor(s, req, result)
 	}
-
-	execCtx, cancel := context.WithCancel(spanCtx)
-	// Registered under both ids. request_id is the transport's correlation key
-	// (a fresh timestamp per dispatch, known only to the server that sent it);
-	// tool_call_id is the LLM's identifier, and the only one a user cancelling
-	// a specific tool from the UI can name. Cancelling one tool must reach
-	// exactly that execution -- the alternative was cancelling the whole chat
-	// workflow, which took every sibling tool down with it.
-	d.registerCancel(req.RequestId, cancel)
-	defer d.unregisterCancel(req.RequestId)
-	if req.ToolCallId != req.RequestId {
-		d.registerCancel(req.ToolCallId, cancel)
-		defer d.unregisterCancel(req.ToolCallId)
-	}
-	defer cancel()
+	execCtx = daemon.WithCarry(execCtx, call.carry)
 
 	// Backgrounding is addressed the same way, and for the same reason: the
 	// only id a user can name from the UI is the tool call's. Probe both so a
@@ -2508,9 +2581,12 @@ func (d *daemonClient) executeTool(s *gatewaySession, req *reliantv1.ToolRequest
 		req.ToolName,
 		req.ToolInput,
 		req.ToolCallId,
-		int(req.TimeoutMs),
+		callTimeoutMs(call, daemon.ExecWallClock()),
 		contextMap,
 	)
+	if call.carry.HandedOver() {
+		return
+	}
 
 	if isMCPToolName(req.ToolName) {
 		serverName := parseMCPServerName(req.ToolName)
@@ -2626,6 +2702,21 @@ func sendRegistration(stream registrationStream, register *reliantv1.DaemonMessa
 		return fmt.Errorf("%w (send: %v)", recvErr, sendErr)
 	}
 	return sendErr
+}
+
+// gatewayCompressMinBytes is the size from which a message to the gateway is
+// gzipped: config snapshots and long outputs, not replies and heartbeats.
+const gatewayCompressMinBytes = 64 << 10
+
+// newGatewayClient is the client the daemon dials its gateway with. Large
+// messages are compressed because the stream sends one at a time: a reply that
+// becomes ready while a snapshot is being written waits for all of it, and in
+// the 2026-12-22 stall the large ones arrived 5-8s apart, past the 5s that
+// exec.bg_list's caller waits.
+// Every gateway accepts gzip (connect's handler default).
+func newGatewayClient(httpClient connect.HTTPClient, gatewayURL string) reliantv1connect.ToolsDaemonServiceClient {
+	return reliantv1connect.NewToolsDaemonServiceClient(httpClient, gatewayURL,
+		connect.WithGRPC(), connect.WithSendGzip(), connect.WithCompressMinBytes(gatewayCompressMinBytes))
 }
 
 // messageSender is the write half of the gateway stream. It is an interface so

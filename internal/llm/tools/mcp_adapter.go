@@ -401,10 +401,15 @@ type MCPToolRegistry struct {
 	runtime     MCPRuntime
 	projectPath string
 	cache       *MCPToolCache // optional: last-known-good listings across registries
+	turn        *MCPReuseKey  // what the turn runs under; nil where no machine is told apart
 	tools       map[string]Tool
 	source      MCPToolsSource
 	staleAge    time.Duration
-	mu          sync.RWMutex
+	// listed and report are the last successful listing as the machine gave
+	// it; report is nil when the runtime cannot say how each server answered.
+	listed map[string][]mcp.Tool
+	report *mcp.ListReport
+	mu     sync.RWMutex
 }
 
 // NewMCPToolRegistry creates a new MCP tool registry.
@@ -424,8 +429,9 @@ func (r *MCPToolRegistry) WithCache(cache *MCPToolCache) *MCPToolRegistry {
 	return r
 }
 
-// cacheKey is what determines the listing: the project scope and whoever the
-// runtime says it is asking as. A runtime that cannot say is not cached.
+// cacheKey is what determines the listing: the project scope, whoever the
+// runtime says it is asking as, and the turn's machine and org. A runtime that
+// cannot say who it is is not cached, nor a turn whose machine is not known.
 func (r *MCPToolRegistry) cacheKey() (mcpToolCacheKey, bool) {
 	if r.cache == nil {
 		return mcpToolCacheKey{}, false
@@ -438,7 +444,14 @@ func (r *MCPToolRegistry) cacheKey() (mcpToolCacheKey, bool) {
 	if id == "" {
 		return mcpToolCacheKey{}, false
 	}
-	return mcpToolCacheKey{scope: strings.TrimSpace(r.projectPath), identity: id}, true
+	key := mcpToolCacheKey{scope: strings.TrimSpace(r.projectPath), identity: id}
+	if r.turn != nil {
+		if r.turn.MachineID == "" {
+			return mcpToolCacheKey{}, false
+		}
+		key.machine, key.org = r.turn.MachineID, r.turn.OrgID
+	}
+	return key, true
 }
 
 // RefreshTools updates the registry with current MCP tools.
@@ -452,12 +465,19 @@ func (r *MCPToolRegistry) RefreshTools() error {
 
 	var (
 		serverTools map[string][]mcp.Tool
+		report      *mcp.ListReport
 		err         error
 	)
-	if strings.TrimSpace(r.projectPath) != "" {
-		serverTools, err = r.runtime.ListProjectTools(r.projectPath)
-	} else {
+	reporter, reports := r.runtime.(MCPListReporter)
+	switch {
+	case strings.TrimSpace(r.projectPath) == "":
 		serverTools, err = r.runtime.ListAllTools()
+	case reports:
+		var rep mcp.ListReport
+		serverTools, rep, err = reporter.ListProjectToolsReport(r.projectPath)
+		report = &rep
+	default:
+		serverTools, err = r.runtime.ListProjectTools(r.projectPath)
 	}
 	if err != nil {
 		err = fmt.Errorf("failed to list MCP tools: %w", err)
@@ -471,13 +491,16 @@ func (r *MCPToolRegistry) RefreshTools() error {
 		return err
 	}
 
-	if key, ok := r.cacheKey(); ok {
+	// A turn's listing is recorded by ListMCPToolSet, once it is known that
+	// the turn's machine is still the one that answered.
+	if key, ok := r.cacheKey(); ok && r.turn == nil {
 		r.cache.put(key, serverTools)
 	}
 	r.mu.Lock()
 	r.tools = newTools
 	r.source = MCPToolsLive
 	r.staleAge = 0
+	r.listed, r.report = serverTools, report
 	r.mu.Unlock()
 
 	if len(newTools) > 0 {
@@ -576,15 +599,20 @@ func (r *MCPToolRegistry) GetTools() []Tool {
 // with where they came from.
 func (r *MCPToolRegistry) GetToolSet() MCPToolSet {
 	err := r.RefreshTools()
-
-	r.mu.RLock()
-	defer r.mu.RUnlock()
-
 	if err != nil {
+		r.mu.RLock()
 		logging.Warn("Failed to refresh MCP tools", "error", err,
 			"mcpToolsSource", string(r.source), "toolCount", len(r.tools),
 			"staleAgeSec", int(r.staleAge.Seconds()))
+		r.mu.RUnlock()
 	}
+	return r.toolSet()
+}
+
+// toolSet is what the registry holds, sorted by name.
+func (r *MCPToolRegistry) toolSet() MCPToolSet {
+	r.mu.RLock()
+	defer r.mu.RUnlock()
 
 	tools := make([]Tool, 0, len(r.tools))
 	for _, tool := range r.tools {

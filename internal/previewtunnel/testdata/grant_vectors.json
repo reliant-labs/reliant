@@ -1,0 +1,45 @@
+{
+  "_comment": "Preview grant vectors signed with a throwaway key whose private half is not kept here. now is the unix time to verify them at.",
+  "audience": "reliant-preview-tunnel:test",
+  "issuer": "reliant-control-plane:test",
+  "jwks": {
+    "keys": [
+      {
+        "alg": "ES256",
+        "crv": "P-256",
+        "kid": "contract-test-1",
+        "kty": "EC",
+        "use": "sig",
+        "x": "j2Fkw9-gGyvBdmMxOcpB7W5WaEm2xhVJUyjqhxHvWZU",
+        "y": "_Eyz0g60glz54w8mizJ7VfugpegPyrpd3KEMvSsbu_E"
+      }
+    ]
+  },
+  "now": 1767225630,
+  "vectors": [
+    {
+      "grant": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNvbnRyYWN0LXRlc3QtMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZWxpYW50LXByZXZpZXctdHVubmVsOnRlc3QiLCJleHAiOjE3NjcyMjU2NjAsImlhdCI6MTc2NzIyNTYwMCwiaXNzIjoicmVsaWFudC1jb250cm9sLXBsYW5lOnRlc3QiLCJtYWNoaW5lX2lkIjoibS10ZXN0LTEiLCJwb3J0Ijo1MTczfQ.9aV_voWSa0TQkhj2lsrd3VnOzs-FYPM8qBee-1gASsaus9UG5069rFZg6v6JMQT7GtL7Z7IQk55MrvQmAqXtTg",
+      "machine": "m-test-1",
+      "name": "valid",
+      "path": "/5173/",
+      "reason": "",
+      "status": 200
+    },
+    {
+      "grant": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNvbnRyYWN0LXRlc3QtMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZWxpYW50LXByZXZpZXctdHVubmVsOnRlc3QiLCJleHAiOjE3NjcyMjU2NjAsImlhdCI6MTc2NzIyNTYwMCwiaXNzIjoicmVsaWFudC1jb250cm9sLXBsYW5lOnRlc3QiLCJtYWNoaW5lX2lkIjoibS10ZXN0LTEiLCJwb3J0Ijo1MTc0fQ.zzKnHLoF_jxzHbRhsUaZM6eWfgmbRyk5ReQz4CWjE5wBNgsUL0mGxpPLDlETYXzDmOsJNgnDn2sGx3olLTk_QQ",
+      "machine": "m-test-1",
+      "name": "other port",
+      "path": "/5173/",
+      "reason": "grant_port",
+      "status": 403
+    },
+    {
+      "grant": "eyJhbGciOiJFUzI1NiIsImtpZCI6ImNvbnRyYWN0LXRlc3QtMSIsInR5cCI6IkpXVCJ9.eyJhdWQiOiJyZWxpYW50LXByZXZpZXctdHVubmVsOnRlc3QiLCJleHAiOjE3NjcyMjU3ODAsImlhdCI6MTc2NzIyNTYwMCwiaXNzIjoicmVsaWFudC1jb250cm9sLXBsYW5lOnRlc3QiLCJtYWNoaW5lX2lkIjoibS10ZXN0LTEiLCJwb3J0Ijo1MTczfQ.gKpu9UEdeF0ph78Rmh2ZIOWFnbe68yBhL9sMxD0WcwnReyz-ZoB-I3pQI_r22E3WcWf91ExngiDhls3FiJmm4g",
+      "machine": "m-test-1",
+      "name": "too long-lived",
+      "path": "/5173/",
+      "reason": "grant_lifetime",
+      "status": 401
+    }
+  ]
+}

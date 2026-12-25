@@ -15,7 +15,7 @@ import (
 // purge in internal/store/project_delete.go filters by the same columns. With
 // no index on the referencing column each lookup is a table scan, once per
 // deleted row: that is what took prod's project delete to 17 minutes
-// (2026-11-13). These eight indexes exist to make each lookup an index probe.
+// (2026-11-13). These indexes exist to make each lookup an index probe.
 //
 // Asserted as the plan of the lookup Postgres runs (`col = $1`), under the
 // generic plan a prepared statement settles on, with seq and bitmap scans
@@ -49,6 +49,7 @@ func TestProjectDeleteForeignKeyLookupsUseTheirIndexes(t *testing.T) {
 		{"threads", "worktree_id", "idx_threads_worktree"},
 		{"user_updates", "worktree_id", "idx_user_updates_worktree"},
 		{"chats", "project_id", "idx_chats_project"},
+		{"chats", "source_general_chat_id", "idx_chats_source_general_chat"},
 	} {
 		var valid, ready bool
 		require.NoError(t, conn.QueryRowContext(ctx,

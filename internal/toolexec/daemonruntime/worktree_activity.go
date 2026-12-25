@@ -13,9 +13,12 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
+	"github.com/reliant-labs/reliant/internal/groupworkspace"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -565,9 +568,14 @@ func recoveryLifecycleCommand(name string) bool {
 // and held until the process or session it starts is in its registry.
 // Admitting them here as well would add an unknown-scope admission that vetoes
 // every finalization on the machine for as long as the command runs.
+//
+// exec.prepare only reads: the files the command names, and git in the first
+// one's checkout. With unknown scope it was refused while ANY worktree on the
+// machine finalized a recovery, so a run_with_secrets the person had just
+// approved failed (prod 2026-12-24).
 func selfAdmittedCommand(name string) bool {
 	switch name {
-	case "exec.run", "exec.bg_start", "terminal.create":
+	case "exec.run", "exec.bg_start", "terminal.create", secretexec.CommandPrepare:
 		return true
 	default:
 		return false
@@ -645,7 +653,8 @@ func insideOnlyCommand(name string) bool {
 		daemon.ReadRangeCommand, daemon.ArchivePrepareCommand, daemon.ArchiveStatusCommand, daemon.ArchiveReadCommand,
 		daemon.ArchiveReleaseCommand,
 		"fs.write_file", "fs.write_binary_file", "fs.create_binary_file", "fs.patch_file", "fs.mkdir",
-		"skills.read_file", "skills.read_skill_assets":
+		"skills.read_file", "skills.read_skill_assets",
+		groupworkspace.EnsureCommand, groupworkspace.RemoveCommand:
 		return true
 	default:
 		return false
@@ -667,7 +676,11 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 	if recoveryLifecycleCommand(name) || selfAdmittedCommand(name) || processRegistryReadCommand(name) || homeDirCommand(name) {
 		return ctx, func() {}, nil
 	}
-	id, release, err := recoveryAdmissions.beginID(recoveryCommandPaths(name, payload), insideOnlyCommand(name))
+	paths := recoveryCommandPaths(name, payload)
+	if len(paths) == 0 {
+		paths = homeListingPaths(ctx, name, payload)
+	}
+	id, release, err := recoveryAdmissions.beginID(paths, insideOnlyCommand(name))
 	if err != nil {
 		return ctx, nil, err
 	}
@@ -675,6 +688,30 @@ func beginRecoveryCommand(ctx context.Context, name string, payload []byte) (con
 		ctx = context.WithValue(ctx, ownAdmissionKey{}, id)
 	}
 	return ctx, release, nil
+}
+
+// homeListingPaths is the scope of a directory listing that names no path: the
+// home directory, which is what its handler then lists. The project picker
+// opens that way, and admitted with unknown scope it was refused while ANY
+// worktree on the machine finalized a recovery, and called the machine offline
+// (prod 2026-12-23). nil (unknown) for any other command, a payload that does
+// not parse, and a confined caller, whose absent path means its grant instead
+// (handleFSListDir).
+func homeListingPaths(ctx context.Context, name string, payload []byte) []string {
+	if name != "fs.list_dir" && name != fsListMachineDirCommand {
+		return nil
+	}
+	var req struct {
+		Path string `json:"path"`
+	}
+	if json.Unmarshal(payload, &req) != nil || req.Path != "" || daemonpolicy.FromContext(ctx) != nil {
+		return nil
+	}
+	home, err := os.UserHomeDir()
+	if err != nil {
+		return nil
+	}
+	return []string{home}
 }
 
 // recoveryCommandPaths is the complete path scope of a command, inferred from
@@ -725,6 +762,9 @@ func recoveryCommandPaths(name string, payload []byte) []string {
 	}
 	if name == toolexec.WorkspaceEnsureCommand || name == "worktree.recreate" {
 		return workspaceRebuildScope(name, payload)
+	}
+	if name == groupworkspace.EnsureCommand || name == groupworkspace.RemoveCommand {
+		return groupWorkspaceScope(name, payload)
 	}
 	if field, ok := singleCheckoutCommandField[name]; ok {
 		// It runs git (or gh) in the one checkout it names and writes there
@@ -895,6 +935,50 @@ func workspaceRebuildScope(name string, payload []byte) []string {
 			return nil
 		}
 		paths = append(paths, scope...)
+	}
+	return paths
+}
+
+// groupWorkspaceScope is the complete path scope of group_workspace.ensure and
+// group_workspace.remove. Both write link entries in the chat's folder alone;
+// a removed link is never followed. ensure's sweep of other chats' idle
+// folders removes links the same way, and no finalization leases a group
+// folder.
+//
+// ensure also stats each link's target, so the targets are in its scope,
+// inside only (insideOnlyCommand): one finalized at or above refuses it. A
+// link made then would lead into a checkout that is being moved away, and
+// report it ready to a chat whose calls would start in it. A worktree
+// finalized below a target is not touched by a stat of the target.
+//
+// Admitted with unknown scope, the ensure every group chat's turn makes was
+// refused while ANY worktree on the machine was finalized, and each refusal
+// moved the chat's prompt to its primary's checkout and back, rewriting the
+// whole prompt cache twice (prod 2026-12-24). A target that is not absolute,
+// or cannot be resolved, is left out: ensure makes no link to it. nil
+// (unknown) when the payload names no valid chat.
+func groupWorkspaceScope(name string, payload []byte) []string {
+	var req groupworkspace.EnsureRequest // a RemoveRequest is its chat alone
+	if json.Unmarshal(payload, &req) != nil || !groupworkspace.ValidChatID(req.ChatID) {
+		return nil
+	}
+	root, err := sharedGroupWorkspaces.root()
+	if err != nil {
+		return nil
+	}
+	paths := []string{filepath.Join(root, req.ChatID)}
+	if name == groupworkspace.RemoveCommand {
+		return paths
+	}
+	for _, l := range req.Links {
+		target := strings.TrimSpace(l.Target)
+		if !filepath.IsAbs(target) {
+			continue
+		}
+		if _, err := canonicalAdmissionPath(target); err != nil {
+			continue
+		}
+		paths = append(paths, target)
 	}
 	return paths
 }

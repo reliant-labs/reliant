@@ -8,6 +8,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
@@ -65,4 +66,46 @@ func TestRequestResolverRefusesPinsItsStoreCannotRead(t *testing.T) {
 	_, found, err := r.GetPinnedProjectCatalog(context.Background(), "pin-1")
 	require.Error(t, err)
 	require.False(t, found)
+}
+
+// brokenFilesStore is a store whose read of a project's workflow files fails.
+type brokenFilesStore struct {
+	*MockWorkflowResolver
+	err   error
+	reads int
+}
+
+func (s *brokenFilesStore) ProjectWorkflowFiles(context.Context, string) (*catalogreads.WorkflowFiles, error) {
+	s.reads++
+	return nil, s.err
+}
+
+// Every miss of a project is answered from one read of its workflow files,
+// that read's failure included. A store without the read is asked about each
+// missing workflow itself, once.
+func TestRequestResolverDiagnosesMissesFromOneRead(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+
+	broken := &brokenFilesStore{MockWorkflowResolver: &MockWorkflowResolver{}, err: errors.New("store down")}
+	r := NewRequestResolver(broken)
+	for _, ref := range []string{"a", "b", "a"} {
+		_, err := r.WorkflowSourceDiagnostic(ctx, "p", "d", ref)
+		require.ErrorIs(t, err, broken.err)
+	}
+	require.Equal(t, 1, broken.reads, "one read per project, not per workflow")
+
+	var asked []string
+	r = NewRequestResolver(&MockWorkflowResolver{
+		WorkflowSourceDiagnosticFunc: func(_ context.Context, _, _, ref string) (string, error) {
+			asked = append(asked, ref)
+			return "no " + ref, nil
+		},
+	})
+	for _, ref := range []string{"a", "b", "a"} {
+		hint, err := r.WorkflowSourceDiagnostic(ctx, "p", "d", ref)
+		require.NoError(t, err)
+		require.Equal(t, "no "+ref, hint)
+	}
+	require.Equal(t, []string{"a", "b"}, asked)
 }

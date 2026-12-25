@@ -15,6 +15,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/machinefailure"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/workflow/requirements"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -31,12 +33,38 @@ type PreflightRequirementsInput struct {
 	Repos          []string                 `json:"repos,omitempty"`
 	ActingIdentity string                   `json:"acting_identity,omitempty"`
 	Automation     string                   `json:"automation,omitempty"`
+	// MachineWait says the workflow waits for a machine that is not taking
+	// new work, on its own timer, when told Waiting. A workflow worker older
+	// than the field reads any success as "requirements met", so without it
+	// the check waits inside the attempt and fails, as it always did.
+	MachineWait bool `json:"machine_wait,omitempty"`
+	// Rechecking marks a check after one that reported Waiting.
+	Rechecking bool `json:"rechecking,omitempty"`
+	// Final marks the last check of the workflow's wait budget: a machine
+	// still away fails the check instead of reporting Waiting.
+	Final bool `json:"final,omitempty"`
+	// WaitBudgetSeconds is that budget, for the final failure's message.
+	WaitBudgetSeconds int `json:"wait_budget_seconds,omitempty"`
+	// FailedSince is PreflightDaemonCheckInput.FailedSince's: the machine's
+	// unbroken run of Failed reports, from the previous check's output.
+	FailedSince *time.Time `json:"failed_since,omitempty"`
 }
 
 // PreflightRequirementsOutput lists what is missing; empty when everything
 // is there.
 type PreflightRequirementsOutput struct {
 	Problems []requirements.Problem `json:"problems,omitempty"`
+	// Waiting is true when the probe never reached the machine, which may
+	// still take it: nothing was checked, and the workflow checks again.
+	Waiting bool `json:"waiting,omitempty"`
+	// FailedSince is what the next check is passed (see the input's).
+	FailedSince *time.Time `json:"failed_since,omitempty"`
+}
+
+// chatMachineMarker records that a chat's run is waiting for its machine
+// (ChatActivity.WAITING_FOR_DAEMON).
+type chatMachineMarker interface {
+	SetChatDaemonBlocked(ctx context.Context, chatID string, blocked bool) error
 }
 
 // PreflightRequirementsErrType is the non-retryable error a run whose
@@ -53,6 +81,12 @@ const preflightProbeTimeout = 3 * time.Minute
 // resolves for the run's owner. Unmet requirements fail the run, with every
 // problem named; a check that could not run (the machine did not answer) is
 // an ordinary error the activity's retry policy owns.
+//
+// A probe that never reached the machine is neither. The machine preflight
+// just found it connected, so it is restarting or draining for an update,
+// which can take over ten minutes: the check reports Waiting and the workflow
+// asks again on a timer, holding no activity slot, while the chat says it is
+// waiting for its machine.
 type PreflightRequirementsActivity struct {
 	repo        RunExecutorContextStore
 	rows        ProjectWorktreeReader
@@ -62,6 +96,14 @@ type PreflightRequirementsActivity struct {
 	machine func(RunExecutorContext) requirements.Machine
 	// router resolves the run's machine as the run's commands do.
 	router toolexec.DaemonRouter
+	// marker shows the wait in the chat; nil shows nothing.
+	marker chatMachineMarker
+}
+
+// WithMachineMarker shows a run waiting for its machine as such in its chat.
+func (a *PreflightRequirementsActivity) WithMachineMarker(marker chatMachineMarker) *PreflightRequirementsActivity {
+	a.marker = marker
+	return a
 }
 
 // WithDaemonRouter resolves a machine named by name, type or labels the way
@@ -93,8 +135,10 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 	}
 
 	var machine requirements.Machine
+	var execCtx RunExecutorContext
 	if requirements.NeedsMachine(req) {
-		execCtx, err := resolveRunExecutorContext(ctx, a.repo, a.rows, input.ChatID)
+		var err error
+		execCtx, err = resolveRunExecutorContext(ctx, a.repo, a.rows, input.ChatID)
 		if err != nil {
 			return PreflightRequirementsOutput{}, fmt.Errorf("resolve the run's machine: %w", err)
 		}
@@ -122,7 +166,7 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 			} else {
 				remote := NewRemoteRunExecutor(a.executor)
 				remote.SetContext(execCtx)
-				machine = runExecutorMachine{exec: remote, dir: execCtx.ProjectPath}
+				machine = runExecutorMachine{exec: remote, dir: execCtx.ProjectPath, noWait: input.MachineWait}
 			}
 		}
 	}
@@ -139,6 +183,13 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 	}
 
 	report, err := requirements.Check(ctx, req, machine, creds)
+	var transportErr *toolexec.TransportError
+	if input.MachineWait && errors.As(err, &transportErr) && transportErr.NotDispatched {
+		return a.machineAway(ctx, input, execCtx, transportErr)
+	}
+	if input.Rechecking {
+		a.setBlocked(ctx, input.ChatID, false)
+	}
 	if err != nil {
 		return PreflightRequirementsOutput{}, err
 	}
@@ -149,14 +200,52 @@ func (a *PreflightRequirementsActivity) Execute(ctx context.Context, input Prefl
 	return PreflightRequirementsOutput{}, nil
 }
 
+// machineAway answers a check whose probe never reached the machine: Waiting
+// while the machine may still take it, else the failure that ends the wait. A
+// machine that was removed, or whose failure to start has held, ends it at
+// once (machineNotComing).
+func (a *PreflightRequirementsActivity) machineAway(ctx context.Context, input PreflightRequirementsInput, execCtx RunExecutorContext, cause *toolexec.TransportError) (PreflightRequirementsOutput, error) {
+	failedSince, notComing := machineNotComing(ctx, a.router, execCtx.UserID, execCtx.DaemonSelector, timeOrZero(input.FailedSince), machinefailure.Settle)
+	if notComing == nil && input.Final {
+		notComing = svcerr.WithClass(fmt.Errorf("the run's machine did not take new work %s: %s",
+			waitBudgetPhrase(input.WaitBudgetSeconds), cause.Detail), svcerr.ClassUser)
+	}
+	if notComing != nil {
+		a.setBlocked(ctx, input.ChatID, false)
+		return PreflightRequirementsOutput{}, preflightVerdict(notComing)
+	}
+	logging.InfoContext(ctx, "[PreflightRequirements] The machine is not taking new work; the run waits for it",
+		"chatID", input.ChatID, "daemonID", cause.DaemonID, "detail", cause.Detail)
+	a.setBlocked(ctx, input.ChatID, true)
+	return PreflightRequirementsOutput{Waiting: true, FailedSince: timeOrNil(failedSince)}, nil
+}
+
+// setBlocked records whether the chat's run is waiting for its machine.
+// Best-effort, and it outlives a cancelled check.
+func (a *PreflightRequirementsActivity) setBlocked(ctx context.Context, chatID string, blocked bool) {
+	if a.marker == nil {
+		return
+	}
+	if err := a.marker.SetChatDaemonBlocked(context.WithoutCancel(ctx), chatID, blocked); err != nil {
+		logging.WarnContext(ctx, "[PreflightRequirements] Failed to update the waiting-for-machine marker",
+			"chatID", chatID, "blocked", blocked, "error", err)
+	}
+}
+
 // runExecutorMachine runs the probe through the same path a run node's
 // command takes.
 type runExecutorMachine struct {
 	exec RunExecutor
 	dir  string
+	// noWait fails a probe to a machine that is away at once, for a caller
+	// that waits for the machine itself.
+	noWait bool
 }
 
 func (m runExecutorMachine) Run(ctx context.Context, command string) (string, int, error) {
+	if m.noWait {
+		ctx = toolexec.WithoutDaemonReconnectWait(ctx)
+	}
 	result, err := m.exec.ExecuteCommand(ctx, command, m.dir, int(preflightProbeTimeout/time.Millisecond), nil)
 	return result.Stdout, result.ExitCode, err
 }

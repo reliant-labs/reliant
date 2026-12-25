@@ -101,7 +101,13 @@ func (c *checker) checkGraph(g graph, slotBound bool) {
 		}
 	}
 
+	awaited := map[string]bool{}
 	for _, e := range g.wf.GetEdges() {
+		if from := e.GetFrom(); model.IsKeepAlive(byID[from]) && !awaited[from] {
+			awaited[from] = true
+			c.add(RuleKeepAliveAwaited, g.prefix+from, "stall_watchdog: ignore says nothing waits on this node, but an edge leaves it; with only this node in flight the stall watchdog finds the run stalled while it works",
+				"remove stall_watchdog, or remove the edge and let the node run beside the work")
+		}
 		if len(e.GetCases()) == 0 || len(e.GetDefault()) > 0 || exhaustiveCases(e.GetCases()) {
 			continue
 		}

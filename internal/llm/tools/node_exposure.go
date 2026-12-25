@@ -61,6 +61,12 @@ var nodeExposedTools = []NodeExposure{
 	// graph can find the owner's runs: get_run needs an id. Read-only, the
 	// owner's own runs, exactly as in a chat.
 	{Tool: ToolListRuns, OutputType: reflect.TypeOf(ListRunsResponseMetadata{})},
+	// list_inbox: "what is waiting on me" is the other half of that digest:
+	// the questions, approvals and stuck automations across every chat,
+	// which list_runs cannot show (a run waits on several questions, and an
+	// automation that could not start has no run). Read-only, the owner's
+	// own Inbox items in the run's org, exactly as in a chat.
+	{Tool: ToolListInbox, OutputType: reflect.TypeOf(ListInboxResponseMetadata{})},
 	// start_run: "on approval, start a chat that fixes it" is the step
 	// after an approval node. The node is how an approved action starts a
 	// run WITHOUT the agent that read untrusted text (mail, error titles)

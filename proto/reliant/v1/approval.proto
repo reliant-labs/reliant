@@ -199,6 +199,12 @@ message Approval {
   // decided.
   optional string decided_by = 31;
 
+  // ThreadId is the thread whose run raised it, when known. An agent's
+  // approval step (APPROVAL_TYPE_WORKFLOW_STEP) names no calls of its own: the
+  // ones it asks about are at the end of this thread. workflow_id does not
+  // stand in for it, since a nested workflow runs under its parent's.
+  optional string thread_id = 33;
+
   // Tool approvals (the removed APPROVAL_TYPE_TOOL) asked about one call to an
   // integration action, and described it with these.
   reserved 13, 14, 20, 21, 22;

@@ -74,9 +74,6 @@ const STRIPE_FRAMES = ["https://js.stripe.com", "https://hooks.stripe.com"];
  * that brings jsDelivr back.
  */
 
-/** Icon CDNs used by the MCP server avatars (`Settings/mcpAvatar.tsx`). */
-const ICON_HOSTS = ["https://cdn.simpleicons.org"];
-
 /**
  * Loopback, with any port, for BOTH schemes and websockets.
  *
@@ -136,7 +133,6 @@ const LOOPBACK_HTTP = ["http://localhost:*", "http://127.0.0.1:*"];
 /** connect-src hosts that are not per environment. */
 const FIXED_CONNECT = [
   ...LOOPBACK,
-  ...ICON_HOSTS,
 ];
 
 /**
@@ -228,6 +224,9 @@ export function buildCSP(scriptHashes: string[]): string {
 
     "worker-src": ["'self'", "blob:"],
     "child-src": ["'self'", "blob:"],
+    // Named origins only, never a wildcard or a bare scheme: frame-src is also
+    // what keeps an outside site from loading when a link is followed inside
+    // the status page preview's sandboxed frame (StatusPage/PublicationDialogs.tsx).
     "frame-src": ["'self'", ...STRIPE_FRAMES],
 
     // Hard denials. object-src kills the plugin vector outright; base-uri

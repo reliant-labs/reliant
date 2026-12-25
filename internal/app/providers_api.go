@@ -54,6 +54,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/project"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
+	"github.com/reliant-labs/reliant/internal/integrations/accessrefresh"
 	"github.com/reliant-labs/reliant/internal/integrations/catalog"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
@@ -64,6 +65,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/ghusers"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
@@ -677,7 +679,8 @@ type APIToolsFactoryDeps struct {
 }
 
 // NewAPIToolsFactory is the tools factory CatalogService lists tools from:
-// catalog metadata only — the api-server executes no tools.
+// catalog metadata only. The api-server executes no agent's tools; the few
+// reads LightToolService runs have a factory of their own (NewLightTools).
 //
 //forge:root-only api
 func NewAPIToolsFactory(d APIToolsFactoryDeps) (*tools.ToolsFactory, error) {
@@ -1028,6 +1031,9 @@ type gitHubAccess struct{ *ghaccess.Refresher }
 
 func (gitHubAccess) IsPermanent(err error) bool { return ghaccess.IsPermanent(err) }
 
+// AccessNoun implements trigger.AccessNoun: GitHub access is per repository.
+func (gitHubAccess) AccessNoun() string { return "repositories" }
+
 // TriggerSenders is the people lookup behind a trigger's "Only from", keyed by
 // integration id ("github"): who a user id or a login is, as the caller.
 type TriggerSenders map[string]trigger.SenderDirectory
@@ -1097,8 +1103,8 @@ func wireGitHubAccess(repo orm.Context, conns connectionvault.Service, keys vaul
 	if err != nil {
 		return nil, err
 	}
-	var grants ghaccess.Grants
-	var refreshes ghaccess.Refreshes
+	var grants accessrefresh.Grants
+	var refreshes accessrefresh.Refreshes
 	if repo != nil {
 		grants = store.NewIntegrationEventAccessExtStore(repo)
 		refreshes = store.NewIntegrationAccessRefreshExtStore(repo)
@@ -1155,6 +1161,85 @@ func NewGitHubAccessLoop(d GitHubAccessLoopDeps) (*GitHubAccessLoop, error) {
 
 // Run refreshes until ctx ends.
 func (l *GitHubAccessLoop) Run(ctx context.Context) error {
+	l.refresher.Run(ctx)
+	return nil
+}
+
+// LinearAccessDeps is where an owner's Linear connections and their tokens
+// live.
+type LinearAccessDeps struct {
+	ConnectionVault connectionvault.Service
+	DB              orm.Context
+	Vault           vault.Service
+	Integrations    *IntegrationSettings
+}
+
+// NewLinearAccess builds the refresher that keeps Linear trigger owners' team
+// access fresh — Linear events are access-gated by team, and also need the
+// trigger's own connection to the event's workspace — or nothing (nil) when
+// this deployment receives no Linear events (RELIANT_LINEAR_WEBHOOK_SECRET
+// unset) or has no Linear OAuth client (RELIANT_OAUTH_LINEAR_CLIENT_ID and
+// _CLIENT_SECRET), since nobody can hold a Linear connection then.
+//
+//forge:root-only api
+func NewLinearAccess(d LinearAccessDeps) (*linearaccess.Refresher, error) {
+	return wireLinearAccess(d.DB, d.ConnectionVault, d.Vault, d.Integrations.Webhooks)
+}
+
+// linearAccess adapts *linearaccess.Refresher to trigger.IntegrationAccess.
+type linearAccess struct{ *linearaccess.Refresher }
+
+func (linearAccess) IsPermanent(err error) bool { return linearaccess.IsPermanent(err) }
+
+// AccessNoun implements trigger.AccessNoun: Linear access is per team.
+func (linearAccess) AccessNoun() string { return "teams" }
+
+// wireLinearAccess is NewLinearAccess over its parts.
+func wireLinearAccess(repo orm.Context, conns connectionvault.Service, keys vault.Service, hooks webhook.RegistryConfig) (*linearaccess.Refresher, error) {
+	// No webhook secret, no Linear events: nothing routes by this access.
+	if hooks.OAuthClients == nil || strings.TrimSpace(hooks.LinearWebhookSecret) == "" {
+		return nil, nil
+	}
+	if id, secret := hooks.OAuthClients(linearaccess.IntegrationID); strings.TrimSpace(id) == "" || strings.TrimSpace(secret) == "" {
+		return nil, nil
+	}
+	if repo == nil || conns == nil {
+		return nil, errors.New("linear triggers: no database for saved Linear connections")
+	}
+	providers, err := connections.ProvidersFromCatalog(catalog.MustBuiltin().Manifests(), hooks.OAuthClients)
+	if err != nil {
+		return nil, fmt.Errorf("linear triggers: %w", err)
+	}
+	return linearaccess.New(store.NewIntegrationEventAccessExtStore(repo), store.NewIntegrationAccessRefreshExtStore(repo),
+		conns, connections.NewTokenSource(conns, keys, providers, nil), linearaccess.Options{
+			Logger: slog.Default().With("component", "linearaccess"),
+		}), nil
+}
+
+// LinearAccessLoop refreshes each Linear trigger owner's team access while a
+// trigger exists. Every replica runs it; leases share the work.
+type LinearAccessLoop struct{ refresher *linearaccess.Refresher }
+
+// LinearAccessLoopDeps is the refresher the loop runs.
+type LinearAccessLoopDeps struct {
+	// nil without a Linear OAuth client and webhook secret.
+	// forge:optional-dep
+	Access *linearaccess.Refresher
+}
+
+// NewLinearAccessLoop is the refresh loop, or nothing (nil) when this
+// deployment has no Linear OAuth client or webhook secret.
+//
+//forge:root-only api
+func NewLinearAccessLoop(d LinearAccessLoopDeps) (*LinearAccessLoop, error) {
+	if d.Access == nil {
+		return nil, nil
+	}
+	return &LinearAccessLoop{refresher: d.Access}, nil
+}
+
+// Run refreshes until ctx ends.
+func (l *LinearAccessLoop) Run(ctx context.Context) error {
 	l.refresher.Run(ctx)
 	return nil
 }
@@ -1231,6 +1316,9 @@ type TriggerInboundDeps struct {
 	// nil without RELIANT_GITHUB_WEBHOOK_SECRET.
 	// forge:optional-dep
 	GitHubAccess *ghaccess.Refresher
+	// nil without a Linear OAuth client and webhook secret.
+	// forge:optional-dep
+	LinearAccess *linearaccess.Refresher
 }
 
 // NewTriggerInbound builds the inbound-trigger receivers: they record an
@@ -1255,10 +1343,8 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 		// A trigger whose org's policy does not allow its integration is
 		// paused (org-policies §4.3). The API holds no schedule client, and an
 		// integration trigger's events have no schedule to pause.
-		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo), nil))
-	if d.GitHubAccess != nil {
-		in.Access = map[string]webhook.AccessRefresher{ghaccess.IntegrationID: gitHubAccess{d.GitHubAccess}}
-	}
+		WithAutoPause(triggers.NewAutoPause(triggers.NewPauser(repo, d.Publisher), nil))
+	in.Access = integrationAccess(d.GitHubAccess, d.LinearAccess)
 	return in, nil
 }
 
@@ -1444,14 +1530,17 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		return nil, err
 	}
 	o := database
-	worktrees := store.NewWorktreeExtStore(o)
+	// Every write that marks a worktree, or archives a marked one, tells its
+	// owner's Inbox.
+	worktrees := worktreesweep.NewInboxMarks(o, d.Publisher)
 	chats := store.NewChatExtStore(o)
 	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
-		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
+		WithGitRecovery(worktreesweep.NewInboxRecoveries(o, d.Publisher), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
 		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.Publishing(database, d.Publisher)}).
 		WithUseStore(worktrees).
+		WithMachineSessions(rowreads.Publishing(database, d.Publisher)).
 		WithIdleRetirement(d.Settings.WorktreeLiveShedIdle, idleRetirementStore{ChatExtStore: chats, WorktreeExtStore: worktrees}).
 		WithAutoArchive(d.Settings.WorktreeAutoArchive, worktreeSweepStore{WorktreeExtStore: worktrees, chats: chats},
 			func(ctx context.Context, userID, projectID, worktreeID string) {
@@ -1507,8 +1596,9 @@ type ScheduleSyncerDeps struct {
 //
 //forge:root-only api
 func NewScheduleSyncer(d ScheduleSyncerDeps) (*triggers.Syncer, error) {
-	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), triggers.NewStoresPublishing(d.DB, d.Publisher), v2workflow.SharedTaskQueue).
-		WithPolledIntegrations(d.Pollers.IsPolled), nil
+	stores := triggers.NewStoresPublishing(d.DB, d.Publisher)
+	return triggers.NewSyncer(d.Temporal.Client.ScheduleClient(), stores, v2workflow.SharedTaskQueue).
+		WithPollers(d.Pollers, stores), nil
 }
 
 // TriggerScheduleSync converges every trigger's Temporal Schedule onto its
@@ -1767,6 +1857,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 		// The stall watchdog's (stall_watchdog.go); inert while it is off.
 		Runs:          terminator,
 		Observations:  store.NewNodeObservationExtStore(d.DB),
+		UsageLimits:   store.NewProviderBackoffExtStore(d.DB),
 		DataConverter: d.Temporal.DataConverter,
 	})
 	r.SetResetGuard(d.ResetGuard)
@@ -1917,6 +2008,87 @@ func (b *ChatUpdateHeadsBackfill) pass(ctx context.Context) {
 	}
 }
 
+// Marking the phone chats that lack chats.phone_chat: how many chats one
+// statement looks at, how long it waits between them, and how long after the
+// first pass the second runs. By then a rolling deploy's last server of the
+// previous release, which creates phone chats without the mark, is gone.
+const (
+	phoneChatMarkingBatch = 500
+	phoneChatMarkingPause = 25 * time.Millisecond
+	phoneChatMarkingAgain = time.Hour
+)
+
+// PhoneChatMarking sets chats.phone_chat on the chats a voice call started
+// before the column existed, and on those the previous release creates during a
+// rollout or after a rollback (store.MarkPhoneChats). It goes through the chats
+// once when the server starts and once more an hour later, so every deploy
+// repeats it; with nothing to mark it only reads. One replica runs a pass at a
+// time; the others skip theirs. Until a chat is marked it lists as a text chat.
+type PhoneChatMarking struct {
+	db     orm.Context
+	locker dblock.Service
+}
+
+// PhoneChatMarkingDeps is the database the chats are in and the lock a pass
+// runs under.
+type PhoneChatMarkingDeps struct {
+	DB orm.Context
+	// Locks takes the lock a pass runs under.
+	Locks dblock.Service
+}
+
+// NewPhoneChatMarking is the marking of older phone chats.
+//
+//forge:root-only api
+func NewPhoneChatMarking(d PhoneChatMarkingDeps) (*PhoneChatMarking, error) {
+	return &PhoneChatMarking{db: d.DB, locker: d.Locks}, nil
+}
+
+// Run makes the two passes, then waits for ctx to end.
+func (p *PhoneChatMarking) Run(ctx context.Context) error {
+	p.pass(ctx)
+	select {
+	case <-ctx.Done():
+		return nil
+	case <-time.After(phoneChatMarkingAgain):
+	}
+	p.pass(ctx)
+	<-ctx.Done()
+	return nil
+}
+
+func (p *PhoneChatMarking) pass(ctx context.Context) {
+	release, ok, err := p.locker.TryLock(ctx, dblock.PhoneChatMarking)
+	if err != nil {
+		logging.WarnContext(ctx, "phone chat marking: taking the lock failed", "error", err)
+		return
+	}
+	if !ok {
+		return
+	}
+	defer release()
+	after, marked := "", 0
+	for ctx.Err() == nil {
+		last, n, err := store.MarkPhoneChats(ctx, p.db, after, phoneChatMarkingBatch)
+		if err != nil {
+			if ctx.Err() == nil {
+				logging.WarnContext(ctx, "phone chat marking pass failed", "marked", marked, "after", after, "error", err)
+			}
+			return
+		}
+		marked += n
+		if last == "" {
+			logging.InfoContext(ctx, "phone chat marking pass", "marked", marked)
+			return
+		}
+		after = last
+		select {
+		case <-ctx.Done():
+		case <-time.After(phoneChatMarkingPause):
+		}
+	}
+}
+
 // llmUsageRetentionInterval is how often the retention job runs. Each pass
 // deletes only what has aged out, so an hour keeps the backlog small.
 const llmUsageRetentionInterval = time.Hour
@@ -2007,6 +2179,26 @@ func apiMountOptions(disableForgeAPI bool) MountOptions {
 		opts.Forge = []mountkit.Option{grpcserver.ForgeAPIDisabled()}
 	}
 	return opts
+}
+
+// integrationAccess is the access refreshers of the access-gated
+// integrations this deployment receives, keyed by integration id; nil when
+// there are none.
+func integrationAccess(gh *ghaccess.Refresher, lin *linearaccess.Refresher) map[string]webhook.AccessRefresher {
+	var access map[string]webhook.AccessRefresher
+	add := func(id string, a webhook.AccessRefresher) {
+		if access == nil {
+			access = map[string]webhook.AccessRefresher{}
+		}
+		access[id] = a
+	}
+	if gh != nil {
+		add(ghaccess.IntegrationID, gitHubAccess{gh})
+	}
+	if lin != nil {
+		add(linearaccess.IntegrationID, linearAccess{lin})
+	}
+	return access
 }
 
 // triggerAccess is the integration access TriggerService checks a trigger

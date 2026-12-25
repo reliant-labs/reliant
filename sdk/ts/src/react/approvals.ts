@@ -7,7 +7,7 @@
 // the status at once, rolls back on failure and reads the list again once the
 // server has recorded it.
 
-import { create } from "@bufbuild/protobuf";
+import { create, fromJson, type JsonValue } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 import type { QueryClient } from "@tanstack/react-query";
 import {
@@ -16,8 +16,11 @@ import {
   ApprovalService,
   ApprovalStatus,
   ChangeApprovalCardSchema,
+  ConnectionProposalSchema,
+  ConnectionProposalScope,
   ApprovalType,
   ListApprovalsByChatResponseSchema,
+  SecretRequestCardSchema,
   type Approval,
   type ListApprovalsByChatResponse,
 } from "#gen/reliant/v1/approval_pb.js";
@@ -114,6 +117,8 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
   if (kind === "workflow_step" || kind === ApprovalType.WORKFLOW_STEP) fields.approvalType = ApprovalType.WORKFLOW_STEP;
   if (kind === "tool_call" || kind === ApprovalType.TOOL_CALL) fields.approvalType = ApprovalType.TOOL_CALL;
   if (update.batch_id) fields.batchId = update.batch_id;
+  if (update.workflow_id) fields.workflowId = update.workflow_id;
+  if (update.thread_id) fields.threadId = update.thread_id;
   const by = update.decided_by;
   if (by?.kind === "user" && by.user_id) fields.decidedBy = by.user_id;
   if (update.body_markdown !== undefined) fields.bodyMarkdown = update.body_markdown;
@@ -132,7 +137,31 @@ function approvalFieldsOf(update: ToolApprovalUpdate): ApprovalFields {
       environment: card.environment ?? "",
     });
   }
+  const proposal = update.connection_proposal;
+  if (proposal?.integration_id) {
+    fields.connectionProposal = create(ConnectionProposalSchema, {
+      integrationId: proposal.integration_id,
+      integrationName: proposal.integration_name ?? "",
+      scope: proposalScopeFromFeed(proposal.scope),
+      orgId: proposal.org_id || undefined,
+      reason: proposal.reason ?? "",
+    });
+  }
+  if (update.secret_request) {
+    fields.secretRequest = fromJson(SecretRequestCardSchema, update.secret_request as JsonValue, { ignoreUnknownFields: true });
+  }
   return fields;
+}
+
+function proposalScopeFromFeed(scope: string | undefined): ConnectionProposalScope {
+  switch (scope) {
+    case "personal":
+      return ConnectionProposalScope.PERSONAL;
+    case "org":
+      return ConnectionProposalScope.ORG;
+    default:
+      return ConnectionProposalScope.UNSPECIFIED;
+  }
 }
 
 /** Fold one approval event of a chat's stream into the chat's cached list. */

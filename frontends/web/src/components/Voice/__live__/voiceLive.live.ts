@@ -18,8 +18,14 @@
  *   4. a barge-in: speaking over a long answer cuts it (barge_in, turn_cut);
  *   5. one `spawn` call that starts a real sub-agent through the call's
  *      voice chat, then the spoken completion update (a narration);
- *   6. the call's spoken turns saved into the voice chat as TRANSCRIPT rows
- *      (AppendVoiceTranscript), read back with ListMessages.
+ *   6. a typed line: answered aloud, as a turn like a spoken one;
+ *   7. "tell that chat to …": the voice looks the chat up, asks ONE question
+ *      that holds none of the words a person answers with, and sends the
+ *      message only once the person says yes;
+ *   8. the call's spoken turns saved into the voice chat as TRANSCRIPT rows
+ *      (AppendVoiceTranscript), read back with ListMessages;
+ *   9. a second call, in an ordinary chat: work asked for aloud is exactly one
+ *      message to that chat's own agent, whose end is spoken.
  *
  * The app reads the voice chat's update stream to know when to look for
  * news; this harness polls instead (no browser stream transport in node).
@@ -28,11 +34,13 @@
 import { writeFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import type { AudioIO, MicFrame } from "../audio";
-import { DisplayStyle } from "../../../gen/reliant/v1/chat_pb";
+import { ChatActivity, DisplayStyle, MessageRole } from "../../../gen/reliant/v1/chat_pb";
 import { createVoiceChat } from "../voiceChat";
 import { TranscriptWriter, chatTranscriptSink } from "../transcriptWriter";
+import { readChatAudience } from "../chatAudience";
+import { HAND_OFF_PREFIX } from "../handOff";
 import { liveClients } from "./liveClients";
-import { FRONT_AGENT_GREETING, frontAgentPrompt } from "../frontAgentPrompt";
+import { frontAgentPrompt } from "../frontAgentPrompt";
 import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE, bearerProtocols, type ServerEvent } from "../voiceProtocol";
 import { createVoiceTools } from "../voiceTools";
 import { VoiceSession, type SocketLike } from "../voiceSession";
@@ -162,7 +170,7 @@ class LiveAudio implements AudioIO {
 type Timed = { at: number; ev: ServerEvent } | { at: number; audio: number };
 
 describe.skipIf(!live)("voice calls, live against the dev stack", () => {
-  it("transcribes, streams, speaks early, barges in and spawns a real sub-agent", { timeout: 15 * 60_000 }, async () => {
+  it("transcribes, streams, speaks early, barges in and spawns a real sub-agent", { timeout: 28 * 60_000 }, async () => {
     const clients = liveClients();
 
     const log: Timed[] = [];
@@ -186,6 +194,13 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       }
     };
 
+    let settingsSent = "";
+    /** What the agent said in a turn. */
+    const textOf = (turnId: number) =>
+      events()
+        .filter((l) => l.ev.type === "agent_text" && (l.ev as { turn_id: number }).turn_id === turnId)
+        .map((l) => (l.ev as { text: string }).text)
+        .join("");
     const news: { at: number; text: string }[] = [];
     let session: VoiceSession | null = null;
     const voiceChat = createVoiceChat(clients, {
@@ -216,7 +231,10 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
         get readyState() {
           return ws.readyState;
         },
-        send: (d: string | ArrayBuffer) => ws.send(d),
+        send: (d: string | ArrayBuffer) => {
+          if (typeof d === "string" && d.startsWith('{"type":"settings"')) settingsSent = d;
+          ws.send(d);
+        },
         close: (code?: number, reason?: string) => ws.close(code, reason),
         onopen: null as SocketLike["onopen"],
         onmessage: null as SocketLike["onmessage"],
@@ -244,9 +262,8 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       protocols: async () => bearerProtocols(env.VOICE_E2E_TOKEN ?? null),
       createSocket,
       audio,
-      tools: createVoiceTools(voiceChat),
-      prompt: frontAgentPrompt({ project: project.name, today: new Date().toDateString() }),
-      greeting: FRONT_AGENT_GREETING,
+      tools: createVoiceTools(voiceChat, { projectId: project.id, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, await voiceChat.ready())) !== null, beforeSend: () => writer.flush() }),
+      prompt: async (_said, instructions) => frontAgentPrompt({ project: project.name, now: new Date().toString(), instructions }),
       onMicReady: () => {
         void voiceChat.start(project.id).then((id) => writer.setChat(id));
       },
@@ -260,6 +277,9 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       // refuses long stories and would delegate them): what it can do for me.
       long: "Hi there. Tell me, in a couple of sentences, what kinds of things you can do for me?",
       stop: "Stop, stop. Wait a second.",
+      tell: "Tell the zebra migration chat to add a rollback step.",
+      yes: "Yes, please do.",
+      work: "Please get the test suite of this project run, and tell me when that is done.",
       spawn: "Please start a general sub-agent to write a two line poem about the ocean, and tell me when it is done.",
     };
     const pcm = Object.fromEntries(await Promise.all(Object.entries(utterances).map(async ([k, t]) => [k, await synthesize(t)] as const))) as Record<keyof typeof utterances, Buffer>;
@@ -268,9 +288,6 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
     try {
       await session.start();
       await waitFor("ready", (e): e is ServerEvent => e.type === "ready", 20_000);
-      const greeting = await waitFor("the greeting's audio", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.kind === "greeting", 15_000);
-      await firstAudioAfter(greeting.at, 10_000);
-      await sleep(2500); // let the greeting finish "playing"
 
       // ── 1–3: short questions; transcript, streamed think, per-turn latency ──
       // A one-sentence answer is generated before its first clause is
@@ -355,7 +372,52 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       await firstAudioAfter(narration.at, 10_000);
       report.spawn = { arguments: call.ev.arguments, result: tool.result, ms: tool.ms, voice_chat: voiceChat.chatId(), completion_update: done.text, update_spoken_after_ms: Math.round(narration.at - done.at) };
 
-      // ── 6: the spoken turns are in the voice chat, as transcript rows ──
+      // ── 6: a typed line ──
+      const offered = new Set((JSON.parse(settingsSent) as { tools: Array<{ name: string }> }).tools.map((t) => t.name));
+      report.tools_offered = [...offered];
+      const tStart = now();
+      if (session.typeText("What is the capital of Italy? Answer in one word.")) {
+        const typed = await waitFor("the typed line's user_turn", (e): e is Extract<ServerEvent, { type: "user_turn" }> => e.type === "user_turn" && e.typed === true, 20_000, tStart);
+        const spoken = await waitFor("its spoken answer", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.turn_id === typed.ev.turn_id, 20_000, tStart);
+        await firstAudioAfter(spoken.at, 10_000);
+        await sleep(4000);
+        expect(textOf(typed.ev.turn_id).toLowerCase()).toContain("rome");
+        report.typed = { answer: textOf(typed.ev.turn_id), ms_to_first_audio: Math.round(spoken.at - tStart) };
+      } else report.typed = "this voice server takes no typed lines";
+
+      // ── 7: look up, one question, "yes", act ──
+      if (offered.has("send_to_chat")) {
+        const target = await clients.chat.startChat({ projectId: project.id, title: "Zebra migration", messages: [{ role: MessageRole.USER, content: "Reply with the single word: ready." }] });
+        const targetId = target.chat!.id;
+        const isSend = (e: ServerEvent): e is Extract<ServerEvent, { type: "tool_call" }> => e.type === "tool_call" && e.name === "send_to_chat";
+        const aStart = now();
+        await audio.say(pcm.tell);
+        await waitFor("a find_chats call", (e): e is Extract<ServerEvent, { type: "tool_call" }> => e.type === "tool_call" && e.name === "find_chats", 30_000, aStart);
+        await sleep(12_000); // the follow-up, spoken to its end
+        expect(events().some((l) => l.at >= aStart && isSend(l.ev)), "nothing is sent before the person agrees").toBe(false);
+        const question = events().filter((l) => l.at >= aStart && l.ev.type === "agent_text").map((l) => (l.ev as { text: string }).text).join("");
+        report.confirming_question = question;
+        expect(question).toContain("?");
+        // The voice server takes a short answer made of words just spoken for an echo.
+        expect(question).not.toMatch(/\b(yes|no|right|okay|ok|correct)\b/i);
+        const yStart = now();
+        await audio.say(pcm.yes);
+        const sent = await waitFor("send_to_chat once the person agreed", isSend, 30_000, yStart);
+        expect((JSON.parse(sent.ev.arguments) as { chat_id: string }).chat_id).toBe(targetId);
+        const arrived = async () => (await clients.chat.listMessages({ chatId: targetId, threadId: targetId, recent: 50 })).messages.some((m) => m.role === MessageRole.USER && /rollback/i.test(m.contentBlocks.map((b) => b.content ?? "").join(" ")));
+        const until = now() + 30_000;
+        while (!(await arrived()) && now() < until) await sleep(1000);
+        const sending = () => session!.getState().tools.find((t) => t.name === "send_to_chat");
+        while (sending()?.status === "running" && now() < until) await sleep(100);
+        report.sent_to_chat = { arguments: sent.ev.arguments, result: sending()?.result, arrived: await arrived() };
+        // A chat whose agent is busy gets it at its next step: the tool's own answer says which.
+        expect(sending()?.status, sending()?.result).toBe("ok");
+        // "Not confirmed" is no error either: then only the message itself shows it got there.
+        if ((JSON.parse(sending()!.result!) as { pending?: boolean }).pending) expect(await arrived(), "the message arrived").toBe(true);
+        await sleep(4000);
+      } else report.confirming_question = "this server lists no light tools";
+
+      // ── 8: the spoken turns are in the voice chat, as transcript rows ──
       session.stop();
       await writer.flush();
       const chatId = voiceChat.chatId()!;
@@ -364,6 +426,63 @@ describe.skipIf(!live)("voice calls, live against the dev stack", () => {
       expect(savedText).toContain("capital of france");
       expect(savedText).toContain("paris");
       report.transcript_rows = saved.length;
+
+      // ── 9: a call in an ordinary chat hands the work to the chat's own agent ──
+      const ordinary = await clients.chat.startChat({ projectId: project.id, title: "Ordinary chat for a call", messages: [{ role: MessageRole.USER, content: "Reply with the single word: ready." }] });
+      const ordinaryId = ordinary.chat!.id;
+      const ordinaryNews: { at: number; text: string }[] = [];
+      const writer2 = new TranscriptWriter(chatTranscriptSink(clients.chat));
+      let session2: VoiceSession | null = null;
+      const joined = createVoiceChat(clients, {
+        thinkTag: "fast",
+        beforeSend: () => writer2.flush(),
+        onNews: (text) => {
+          ordinaryNews.push({ at: now(), text });
+          session2?.narrate(text);
+        },
+      });
+      const readyBy = now() + 120_000;
+      while ((await clients.chat.getChat({ chatId: ordinaryId })).chat?.activity !== ChatActivity.IDLE && now() < readyBy) await sleep(1000);
+      const audio2 = new LiveAudio();
+      session2 = new VoiceSession({
+        url: env.VOICE_E2E_WS_URL!,
+        protocols: async () => bearerProtocols(env.VOICE_E2E_TOKEN ?? null),
+        createSocket,
+        audio: audio2,
+        tools: createVoiceTools(joined, { projectId: project.id, ordinary: true, light: clients.light, clients: clients.tools, shared: async () => (await readChatAudience(clients, ordinaryId)) !== null, beforeSend: () => writer2.flush() }),
+        prompt: async (_said, instructions) => frontAgentPrompt({ project: project.name, now: new Date().toString(), instructions, chat: { id: ordinaryId, view: await joined.view() } }),
+        onMicReady: () => {
+          void joined.join(ordinaryId).then((id) => writer2.setChat(id));
+        },
+        onTurn: (turn) => writer2.add(turn),
+      });
+      const poller2 = setInterval(() => void joined.poll().catch(() => undefined), 3000);
+      try {
+        const oStart = now();
+        await session2.start();
+        await waitFor("the second call's ready", (e): e is ServerEvent => e.type === "ready", 20_000, oStart);
+        const wStart = now();
+        await audio2.say(pcm.work);
+        const handed = await waitFor("a spawn call for the work", (e): e is Extract<ServerEvent, { type: "tool_call" }> => e.type === "tool_call" && e.name === "spawn", 30_000, wStart);
+        const endBy = now() + 10 * 60_000;
+        while (!ordinaryNews.some((n) => n.at >= handed.at && /^The chat's agent (finished|failed)/.test(n.text))) {
+          if (now() > endBy) throw new Error(`the run's end was never told; news: ${JSON.stringify(ordinaryNews)}`);
+          await sleep(500);
+        }
+        const ended = ordinaryNews.find((n) => n.at >= handed.at && /^The chat's agent/.test(n.text))!;
+        expect(ended.text).toMatch(/^The chat's agent finished/);
+        const told = await waitFor("the run's end, spoken", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.kind === "narration", 60_000, ended.at);
+        const rows = (await clients.chat.listMessages({ chatId: ordinaryId, threadId: ordinaryId, recent: 200 })).messages;
+        const asked = rows.filter((m) => m.role === MessageRole.USER && m.contentBlocks.some((b) => b.content?.startsWith(HAND_OFF_PREFIX)));
+        expect(asked).toHaveLength(1);
+        expect(rows.filter((m) => m.role === MessageRole.USER && m.displayStyle === undefined && !m.sender)).toHaveLength(2); // the chat's first message, and this
+        report.ordinary_chat = { chat: ordinaryId, message: asked[0].contentBlocks[0].content, update: ended.text, handed_to_end_ms: Math.round(ended.at - handed.at), update_spoken_after_ms: Math.round(told.at - ended.at) };
+      } finally {
+        clearInterval(poller2);
+        joined.close();
+        session2.stop();
+        await writer2.flush().catch(() => undefined);
+      }
     } finally {
       clearInterval(poller);
       voiceChat.close();

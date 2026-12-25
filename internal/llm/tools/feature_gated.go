@@ -101,6 +101,10 @@ var featureGatedTools = map[string]featuregate.Feature{
 	ToolFilterNewGtmProspects: featuregate.GTM,
 	// The blog publisher's step (gtm_publish_pr_tools.go).
 	ToolRecordGtmPublishPR: featuregate.GTM,
+	// Waits (wait_tools.go), dark until featuregate.Wait is granted.
+	ToolWaitFor:    featuregate.Wait,
+	ToolListWaits:  featuregate.Wait,
+	ToolCancelWait: featuregate.Wait,
 }
 
 // featureGatedOverride replaces featureGatedTools for the length of a test

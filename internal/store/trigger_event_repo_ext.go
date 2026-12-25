@@ -389,6 +389,68 @@ WHERE id = (SELECT id FROM trigger_events WHERE chat_id = ?1::text ORDER BY crea
 	return nil
 }
 
+// launchRunMovesInboxSQL reads chatID's launch event (the same earliest-event
+// rule) and the newest firing of its trigger before it that ended in a success
+// or a failure, by triggers.resolveFiring's rules: a skip is neither.
+const launchRunMovesInboxSQL = `
+WITH me AS (
+	SELECT l.id, l.user_id, l.trigger_id, l.occurred_at, l.run_status,
+		(l.run_status = 'failed' OR COALESCE(l.run_outcome = 'failure_handled', false)) AS failed,
+		COALESCE(l.run_outcome = 'skipped', false) AS skipped
+	FROM trigger_events l
+	WHERE l.chat_id = $1
+	ORDER BY l.created_at ASC, l.id ASC
+	LIMIT 1
+)
+SELECT me.user_id, COALESCE(me.failed OR (me.run_status = 'completed' AND NOT me.skipped AND (
+	SELECT x.outcome = 'failed' OR x.run_status = 'failed' OR COALESCE(x.run_outcome = 'failure_handled', false)
+	FROM trigger_events x
+	WHERE x.trigger_id = me.trigger_id
+	  AND (x.occurred_at, x.id) < (me.occurred_at, me.id)
+	  AND x.outcome <> 'skipped'
+	  AND (x.outcome = 'failed' OR (x.outcome = 'launched' AND x.run_status IN ('completed', 'failed')
+	       AND x.run_outcome IS DISTINCT FROM 'skipped'))
+	ORDER BY x.occurred_at DESC, x.id DESC
+	LIMIT 1)), false)
+FROM me WHERE me.trigger_id IS NOT NULL`
+
+// LaunchRunMovesInbox reports whether the recorded end of the run that launched
+// chatID can move its automation in its owner's Inbox, and who that owner is: a
+// failure adds or extends the "failing" item, and a success removes it when the
+// firing before it had failed. "" for a chat no trigger launched.
+func LaunchRunMovesInbox(ctx context.Context, db orm.Context, chatID string) (userID string, moves bool, err error) {
+	err = db.QueryRow(ctx, launchRunMovesInboxSQL, chatID).Scan(&userID, &moves)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("failed to read whether the launch run moves the inbox: %w", err)
+	}
+	return userID, moves, nil
+}
+
+// LaunchEndsFailures returns the owner of the launched event id when the
+// firing of its trigger before it, skips aside, had failed to launch: the
+// launch then takes the trigger's "launch failed" item out of the Inbox. ""
+// when it takes none.
+func LaunchEndsFailures(ctx context.Context, db orm.Context, id string) (userID string, err error) {
+	err = db.QueryRow(ctx, `
+SELECT me.user_id FROM trigger_events me
+WHERE me.id = $1 AND (
+	SELECT x.outcome FROM trigger_events x
+	WHERE x.trigger_id = me.trigger_id AND (x.occurred_at, x.id) < (me.occurred_at, me.id)
+	  AND x.outcome <> 'skipped' AND x.outcome IN ('failed', 'launched')
+	ORDER BY x.occurred_at DESC, x.id DESC
+	LIMIT 1) = 'failed'`, id).Scan(&userID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("failed to read whether a launch ends its trigger's failures: %w", err)
+	}
+	return userID, nil
+}
+
 // The pending-event statements below spell `outcome = 'pending'` into the SQL
 // rather than binding it: it is idx_trigger_events_pending's partial-index
 // predicate, which the planner must see at plan time, and for the claim and
@@ -913,6 +975,10 @@ var firingsSinceLastSuccessSQL = triggerEpisodeSQL("", "")
 // ?2 unmanaged firings the episode itself can reach.
 var firingsSinceLastUnmanagedSuccessSQL = triggerEpisodeSQL(unmanagedAttentionFiringSQL("s"), unmanagedAttentionFiringSQL("x"))
 
+// everyFiringSQL is unmanagedAttentionFiringSQL's counterpart for a read that
+// excludes nothing.
+func everyFiringSQL(string) string { return "" }
+
 func unmanagedAttentionFiringSQL(alias string) string {
 	return ` AND NOT (` + alias + `.outcome = 'launched' AND EXISTS (
 		SELECT 1 FROM attention_actors a
@@ -960,8 +1026,8 @@ ORDER BY e.trigger_id, e.occurred_at DESC, e.id DESC`
 }
 
 // inboxEpisodeSQL is triggerEpisodeSQL for the Inbox, returning only the
-// firings the Inbox's derivation can read. The same ?2-capped walk, the same
-// success boundary and the same order: only the rows returned shrink.
+// firings the Inbox's derivation can read. The same ?2-capped episode, the
+// same success boundary and the same order: only the rows returned shrink.
 //
 // The Inbox reads an episode in three ways (handlers/inbox failingAutomations),
 // and a skipped firing past the first ?3 (triggers.HealthWindow) skipped ones
@@ -982,15 +1048,27 @@ ORDER BY e.trigger_id, e.occurred_at DESC, e.id DESC`
 // window plus its failures and launches. Neither read shows a firing's
 // definition, so that is not read either.
 //
-// The success search (ls) and the episode walk (x) are triggerEpisodeSQL's,
-// with the same filters: the boundary, which managed successes the filter
-// passes over, and the ?2 cap are unchanged, so every firing kept is one
-// FiringsSinceLastUnmanagedSuccess (or FiringsSinceLastSuccess) returns.
+// What it returns is triggerEpisodeSQL's episode, trimmed; how it finds it is
+// not. A trigger's walk used to visit every skipped firing of the episode,
+// twice: in prod (2026-12-22) 3,221 firings for one user's 56 triggers, to use
+// the 311 that were not skipped. So the parts that cannot need a skipped
+// firing read idx_trigger_events_unskipped, which holds none (episodeFiringSQL
+// is its predicate, word for word, or the planner may not use it):
 //
-// The rank is computed over the capped walk (p), never beside it: a window
-// function at the walk's own level would rank the whole history after the
-// boundary before LIMIT applied.
-func inboxEpisodeSQL(successFilter, firingFilter string) string {
+//   - ls, the newest success. Its ?2 cap now counts only those firings. A
+//     success deeper than ?2 firings of every kind leaves the newest ?2 after
+//     it exactly the newest ?2, which is what finding none gives.
+//   - kept, the firings after it that are returned whatever their number.
+//
+// The ?2 cap on the episode still counts every firing, skipped ones too:
+// which failures it holds names the Inbox item (FailureStreak's First), so
+// counting differently would bring back items that had aged out. capped is the
+// ?2-th newest firing, searched for no further back than the oldest kept one,
+// and not at all for a trigger with none.
+//
+// The last arm is the newest ?3 skipped firings, read only until it has them.
+func inboxEpisodeSQL(successFilter, firingFilter func(alias string) string) string {
+	const after = `(COALESCE(ls.occurred_at, '-infinity'::timestamptz), COALESCE(ls.id, ''))`
 	return `SELECT ` + triggerEventColumnRefs("e") + `,
 	` + triggerFiringRunColumns + `
 FROM (SELECT DISTINCT unnest(?1::text[]) AS id) t
@@ -999,12 +1077,13 @@ LEFT JOIN LATERAL (
 	FROM (
 		SELECT s.occurred_at, s.id, s.outcome, s.run_status, s.run_outcome, s.chat_id, s.user_id
 		FROM trigger_events s
-		WHERE s.trigger_id = t.id AND s.user_id = ?0::text` + successFilter + `
+		WHERE s.trigger_id = t.id AND s.user_id = ?0::text
+			AND ` + episodeFiringSQL("s") + successFilter("s") + `
 		ORDER BY s.occurred_at DESC, s.id DESC
 		LIMIT ?2::integer
 	) w
 	WHERE w.outcome = 'launched'
-		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome <> 'failure_handled'))
+		AND ((w.run_status = 'completed' AND (w.run_outcome IS NULL OR w.run_outcome NOT IN ('failure_handled', 'skipped')))
 			OR (w.run_status IS NULL AND (
 				SELECT sc.display_state FROM chats_with_activity sc
 				WHERE sc.id = w.chat_id AND sc.user_id = w.user_id) = 5))
@@ -1012,28 +1091,54 @@ LEFT JOIN LATERAL (
 	LIMIT 1
 ) ls ON true
 CROSS JOIN LATERAL (
-	SELECT ` + triggerEventColumnRefs("k") + ` FROM (
-		SELECT ` + triggerEventColumnRefs("p") + `,
-			count(*) FILTER (WHERE p.outcome = 'skipped')
-				OVER (ORDER BY p.occurred_at DESC, p.id DESC) AS skipped_rank
-		FROM (
+	WITH kept AS MATERIALIZED (
+		SELECT ` + inboxEpisodeColumns("x") + ` FROM trigger_events x
+		WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+			AND ` + episodeFiringSQL("x") + `
+			AND (x.occurred_at, x.id) > ` + after + firingFilter("x") + `
+		ORDER BY x.occurred_at DESC, x.id DESC
+		LIMIT ?2::integer
+	), capped AS (
+		SELECT c.occurred_at, c.id
+		FROM (SELECT k.occurred_at, k.id FROM kept k ORDER BY k.occurred_at, k.id LIMIT 1) oldest
+		CROSS JOIN LATERAL (
+			SELECT x.occurred_at, x.id FROM trigger_events x
+			WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+				AND (x.occurred_at, x.id) >= (oldest.occurred_at, oldest.id)` + firingFilter("x") + `
+			ORDER BY x.occurred_at DESC, x.id DESC
+			OFFSET ?2::integer - 1 LIMIT 1
+		) c
+	)
+	SELECT ` + triggerEventColumnRefs("k") + ` FROM kept k
+	WHERE NOT EXISTS (SELECT 1 FROM capped c WHERE (k.occurred_at, k.id) < (c.occurred_at, c.id))
+	UNION ALL
+	SELECT ` + triggerEventColumnRefs("q") + ` FROM (
+		SELECT ` + triggerEventColumnRefs("p") + ` FROM (
 			SELECT ` + inboxEpisodeColumns("x") + ` FROM trigger_events x
-			WHERE x.trigger_id = t.id
-				AND x.user_id = ?0::text
-				AND (x.occurred_at, x.id) > (COALESCE(ls.occurred_at, '-infinity'::timestamptz), COALESCE(ls.id, ''))` + firingFilter + `
+			WHERE x.trigger_id = t.id AND x.user_id = ?0::text
+				AND (x.occurred_at, x.id) > ` + after + firingFilter("x") + `
 			ORDER BY x.occurred_at DESC, x.id DESC
 			LIMIT ?2::integer
 		) p
-	) k
-	WHERE k.outcome IS DISTINCT FROM 'skipped' OR k.chat_id IS NOT NULL OR k.skipped_rank <= ?3::integer
+		WHERE p.outcome = 'skipped'
+		ORDER BY p.occurred_at DESC, p.id DESC
+		LIMIT ?3::integer
+	) q
+	WHERE q.chat_id IS NULL
 ) e
 ` + triggerFiringRunJoin + `
 ORDER BY e.trigger_id, e.occurred_at DESC, e.id DESC`
 }
 
+// episodeFiringSQL is the predicate of idx_trigger_events_unskipped: the
+// firings an episode is made of, all but the skipped ones that carry no chat.
+func episodeFiringSQL(alias string) string {
+	return `(` + alias + `.outcome <> 'skipped' OR ` + alias + `.chat_id IS NOT NULL)`
+}
+
 var (
-	inboxEpisodesSQL         = inboxEpisodeSQL(unmanagedAttentionFiringSQL("s"), unmanagedAttentionFiringSQL("x"))
-	inboxEpisodeFailuresSQL  = inboxEpisodeSQL("", "")
+	inboxEpisodesSQL         = inboxEpisodeSQL(unmanagedAttentionFiringSQL, unmanagedAttentionFiringSQL)
+	inboxEpisodeFailuresSQL  = inboxEpisodeSQL(everyFiringSQL, everyFiringSQL)
 	inboxEpisodeOmittedNames = map[string]bool{"definition": true}
 )
 
@@ -1066,6 +1171,13 @@ func inboxEpisodeColumns(alias string) string {
 		b.WriteString(alias + "." + string(f.SQLName))
 	}
 	return b.String()
+}
+
+// InboxEpisodeSQL returns the statements of InboxEpisodes and
+// InboxEpisodeFailures, with bun's ?0 (user), ?1 (trigger ids), ?2 (per
+// trigger) and ?3 (window) placeholders, so a plan test runs what the Inbox does.
+func InboxEpisodeSQL() (episodes, failures string) {
+	return inboxEpisodesSQL, inboxEpisodeFailuresSQL
 }
 
 // InboxEpisodes is FiringsSinceLastUnmanagedSuccess as the Inbox reads it
@@ -1206,6 +1318,9 @@ func triggerEventFromCore(ev *core.TriggerEvent) (*TriggerEvent, error) {
 		Origin:            origin,
 		Definition:        definition,
 		PlacementPriority: ev.PlacementPriority,
+
+		PlacementMinFreeDisk: placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.MinFreeBytes }),
+		PlacementDiskPerRun:  placementBytes(ev.PlacementDisk, func(d core.PlacementDisk) uint64 { return d.PerRunBytes }),
 	}, nil
 }
 
@@ -1269,6 +1384,7 @@ func triggerEventToCore(row *TriggerEvent) (*core.TriggerEvent, error) {
 		CapacityRunningKey:  row.CapacityRunningKey,
 		CapacityPriority:    row.CapacityPriority,
 		PlacementPriority:   row.PlacementPriority,
+		PlacementDisk:       placementDiskOf(row.PlacementMinFreeDisk, row.PlacementDiskPerRun),
 	}
 	if row.RunStatus != nil {
 		ev.RunStatus = *row.RunStatus

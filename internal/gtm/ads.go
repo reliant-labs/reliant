@@ -708,6 +708,9 @@ func (s *service) CreateAdPaused(ctx context.Context, actor Actor, in AdPressInp
 	row, press, actionID, err := s.beginPress(ctx, actor, in, AdPressCreatePaused, AdCreating,
 		func(ctx context.Context, row *store.GtmAdSpec, item *store.GtmItem, _ *AdPress) error {
 			prev = AdStatus(row.Status)
+			if err := refuseUnfinished(item.ID, item.Title, item.EmailSubject, item.BodyMd, "create its ad"); err != nil {
+				return err
+			}
 			if ItemStatus(item.Status) != ItemReview {
 				return nil
 			}

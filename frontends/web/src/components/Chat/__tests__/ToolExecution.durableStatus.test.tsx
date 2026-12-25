@@ -103,7 +103,8 @@ describe("ToolExecution durable status", () => {
       />,
     );
 
-    expect(screen.getByText("Failed")).toBeInTheDocument();
+    expect(screen.getByText("Failed")).toHaveClass("text-muted-foreground");
+    expect(screen.getByText("Failed")).not.toHaveClass("text-destructive-ink");
     expect(screen.queryByText("Warning")).not.toBeInTheDocument();
     expect(screen.getByText("Ran")).toBeInTheDocument();
   });

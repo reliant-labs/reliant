@@ -18,6 +18,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/machinepreflight"
 )
 
 // Phase is a member's state as placement sees it: the same vocabulary a
@@ -81,10 +83,22 @@ type Member struct {
 	// while Installed still holds, so a connected member takes runs only once
 	// this is true.
 	Verified bool
-	// CatalogDigest is CatalogDigest of the project catalog this machine last
+	// Restarting: the member is connected but draining for a restart (an
+	// update), so it refuses new work until it is back, or until its daemon
+	// gives the update up and serves again.
+	Restarting bool
+	// CatalogDigest is config.CatalogDigest of the project catalog this machine last
 	// synced; "" when it has synced none.
-	CatalogDigest   string
-	CatalogPushedAt time.Time
+	CatalogDigest string
+	// CatalogChangedAt is when that catalog's files last changed on this
+	// machine. Uploading the same files again does not move it.
+	CatalogChangedAt time.Time
+	// CatalogDirty: a checkout it was synced from had uncommitted changes
+	// under .reliant.
+	CatalogDirty bool
+	// Disk is the member's disk, read only when a run being placed, or one
+	// ahead of it, asks for free disk (Placer.withDisk); unknown otherwise.
+	Disk MemberDisk
 }
 
 func (m Member) label() string {
@@ -106,6 +120,9 @@ const (
 	// later placement puts it on the member once the member is connected and
 	// its checkout verified (wake, then place).
 	Wake
+	// Never: every member's whole disk is smaller than the free disk the run
+	// asks for, so waiting cannot help. The caller fails the run with Reason.
+	Never
 )
 
 func (k Kind) String() string {
@@ -114,6 +131,8 @@ func (k Kind) String() string {
 		return "run"
 	case Wake:
 		return "wake"
+	case Never:
+		return "never"
 	default:
 		return "queue"
 	}
@@ -145,6 +164,8 @@ type Decision struct {
 	Gated bool
 	// Free is the free slots this run could use when it was Gated.
 	Free int
+	// Disk is the disk the run asked for.
+	Disk DiskNeed
 }
 
 // Reason explains a Queue decision in one line, naming why each member was
@@ -155,6 +176,8 @@ func (d Decision) Reason(poolName string) string {
 		return fmt.Sprintf("placed on %s of pool %s", d.Member.label(), poolName)
 	case Wake:
 		return fmt.Sprintf("%s%s (waking %s; the run is placed once it is up and its checkout is verified)", WaitingPrefix, poolName, d.Member.label())
+	case Never:
+		return d.neverReason(poolName)
 	}
 	if len(d.Skipped) == 0 && !d.Gated {
 		return fmt.Sprintf("%s%s: it has no members (label machines to match its selector)", WaitingPrefix, poolName)
@@ -201,6 +224,9 @@ const (
 	ReasonDisconnected   = "disconnected"
 	ReasonStarting       = "starting"
 	ReasonVerifying      = "connected; checking its checkout"
+	ReasonRestarting     = "restarting for an update; takes no new runs until it is back"
+	ReasonDisk           = "not enough disk"
+	ReasonDiskTooSmall   = "its whole disk is"
 )
 
 // WaitingPrefix starts every reason a run waits for a pool with.
@@ -225,7 +251,9 @@ func Decide(pool Pool, members []Member) Decision {
 //     slots are only for high priority) whose checkout was verified since it
 //     connected: Run, least loaded first (leastLoaded) — unless
 //     the runs queued ahead of it are owed every slot it could use (Admits):
-//     then it waits its turn (Queue, Gated).
+//     then it waits its turn (Queue, Gated). A member draining for a restart
+//     is passed over: it refuses the run's first command. It is not waited
+//     for like a starting one, since a drain can outlast waking another.
 //  3. Else, if a member is on its way (starting, or connected and still
 //     verifying its checkout): Queue. The run waits for that member rather
 //     than waking another machine.
@@ -234,13 +262,25 @@ func Decide(pool Pool, members []Member) Decision {
 //     comes up empty (wake, then place).
 //  5. Else Queue.
 //
+// A run that asks for free disk (Turn.Disk) is never given, and never wakes, a
+// member without the room; when it or a run ahead asks for some, it is given
+// only a member the runs ahead leave it (leftFor); and one no member's whole disk could satisfy is
+// Never. A run that asks for none is placed by the rules above alone.
+//
 // With no run ahead and no reserved slots this is placement as it was before
 // the queue. Members are listed (Skipped) in name order; who wins a tie is
 // leastLoaded's, never the name.
 func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 	ordered := sortedByName(members)
 	expected := ExpectedCatalog(ordered)
-	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective}
+	d := Decision{Kind: Queue, ExpectedCatalog: expected, Ahead: len(turn.Ahead), Priority: turn.Effective, Disk: turn.Disk}
+	if neverFits(ordered, turn.Disk) {
+		d.Kind = Never
+		for _, m := range ordered {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDiskTooSmall + " " + machinepreflight.FormatBytes(m.Disk.TotalBytes)})
+		}
+		return d
+	}
 
 	var connected, suspended []Member
 	coming := false
@@ -255,8 +295,16 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonDisconnected})
 			continue
 		}
+		if m.Restarting {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: ReasonRestarting})
+			continue
+		}
 		if limit := pool.MemberCap(m, turn.Priority); limit > 0 && m.PoolRuns >= limit {
 			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: pool.fullReason(m, turn.Priority)})
+			continue
+		}
+		if !m.hasRoom(turn.Disk) {
+			d.Skipped = append(d.Skipped, Skip{DaemonID: m.DaemonID, Name: m.Name, Reason: m.diskReason(turn.Disk)})
 			continue
 		}
 		switch m.Phase {
@@ -279,10 +327,14 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 
 	switch {
 	case len(connected) > 0:
-		if len(turn.Ahead) > 0 && !Admits(pool, members, turn) {
-			// A slot is free, but the runs ahead are owed it: wait.
-			d.Gated, d.Free = true, FreeFor(pool, members, turn.Priority)
-			break
+		if len(turn.Ahead) > 0 {
+			left, ok := leftFor(pool, members, turn)
+			if !ok {
+				// A slot is free, but the runs ahead are owed it: wait.
+				d.Gated, d.Free = true, FreeFor(pool, withRoom(members, turn.Disk), turn.Priority)
+				break
+			}
+			connected = among(connected, left)
 		}
 		d.Kind, d.Member = Run, leastLoaded(pool, connected, turn.Key)
 	case coming:
@@ -334,6 +386,12 @@ func ineligible(m Member, expected string) string {
 		return ReasonCatalogDiffers
 	}
 	return ""
+}
+
+// takesRunsNow reports whether m can take a run now, load aside: eligible,
+// connected, not draining for a restart, and with its checkout verified.
+func takesRunsNow(m Member, expected string) bool {
+	return ineligible(m, expected) == "" && m.Phase == PhaseConnected && !m.Restarting && m.Verified
 }
 
 // leastLoaded is the member with the lowest load (live runs over its share
@@ -409,15 +467,25 @@ func WithPoolCPUs(members []Member) []Member {
 
 // ExpectedCatalog is the catalog digest a member must have to take work: the
 // one held by the most members that could run work (any phase but failed and
-// removed, installed and synced), a tie going to the most recently pushed.
+// removed, installed and synced). A tie goes to a catalog some member synced
+// from clean checkouts over one only uncommitted changes explain, then to the
+// one whose files appeared last. A catalog appeared when the FIRST of its
+// members got it: a member that syncs late to old files does not make them new.
 //
 // Majority, not newest: a machine that slept through merges pushes its stale
 // catalog the moment it reconnects, which makes it the newest; newest-wins
-// would let that one machine evict every current member.
+// would let that one machine evict every current member. For the same reason a
+// tie never reads when a catalog was pushed: with two members, the one whose
+// sync is stuck won every tie by uploading its old files again.
+//
+// What a tie cannot tell: a machine moved BACK to older files (or added with
+// them) got them last, so in an even split they win until it syncs. A revert on
+// main looks the same, and there the older files are the right ones.
 func ExpectedCatalog(members []Member) string {
 	type tally struct {
-		count  int
-		newest time.Time
+		count    int
+		clean    bool
+		appeared time.Time
 	}
 	tallies := map[string]*tally{}
 	for _, m := range members {
@@ -426,22 +494,33 @@ func ExpectedCatalog(members []Member) string {
 		}
 		t := tallies[m.CatalogDigest]
 		if t == nil {
-			t = &tally{}
+			t = &tally{appeared: m.CatalogChangedAt}
 			tallies[m.CatalogDigest] = t
 		}
 		t.count++
-		if m.CatalogPushedAt.After(t.newest) {
-			t.newest = m.CatalogPushedAt
+		t.clean = t.clean || !m.CatalogDirty
+		if m.CatalogChangedAt.Before(t.appeared) {
+			t.appeared = m.CatalogChangedAt
 		}
 	}
-	best, bestTally := "", (*tally)(nil)
+	best := ""
 	for digest, t := range tallies {
+		b := tallies[best]
+		var wins bool
 		switch {
-		case bestTally == nil,
-			t.count > bestTally.count,
-			t.count == bestTally.count && t.newest.After(bestTally.newest),
-			t.count == bestTally.count && t.newest.Equal(bestTally.newest) && digest < best:
-			best, bestTally = digest, t
+		case b == nil:
+			wins = true
+		case t.count != b.count:
+			wins = t.count > b.count
+		case t.clean != b.clean:
+			wins = t.clean
+		case !t.appeared.Equal(b.appeared):
+			wins = t.appeared.After(b.appeared)
+		default:
+			wins = digest < best
+		}
+		if wins {
+			best = digest
 		}
 	}
 	return best

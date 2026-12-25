@@ -1505,8 +1505,8 @@ export const TriggerEventDefinitionSchema: GenMessage<TriggerEventDefinition> = 
  */
 export type TriggerSender = Message<"reliant.v1.TriggerSender"> & {
   /**
-   * "slack", "github", "email", "sms", "webhook", "workflow", "schedule" or
-   * "user".
+   * "slack", "github", "linear", "email", "sms", "webhook", "workflow",
+   * "schedule" or "user".
    *
    * @generated from field: string kind = 1;
    */
@@ -1514,8 +1514,8 @@ export type TriggerSender = Message<"reliant.v1.TriggerSender"> & {
 
   /**
    * The provider's stable id for the sender: a Slack user id, a GitHub user
-   * id (the number, as a string), an email address, an E.164 number, a
-   * trigger id. What an allowlist compares.
+   * id (the number, as a string), a Linear user id (one per workspace), an
+   * email address, an E.164 number, a trigger id. What an allowlist compares.
    *
    * @generated from field: string id = 2;
    */

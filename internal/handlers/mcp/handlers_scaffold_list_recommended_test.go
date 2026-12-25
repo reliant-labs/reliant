@@ -47,8 +47,27 @@ func TestListRecommended_Generated(t *testing.T) {
 				if v, ok := installed["context7"]; !ok || !v {
 					t.Fatalf("context7 installed = %v (listed %v), want listed and installed", v, ok)
 				}
-				if installed["supabase"] {
-					t.Fatal("supabase is marked installed; the project does not configure it")
+				if installed["linear"] {
+					t.Fatal("linear is marked installed; the project does not configure it")
+				}
+				// A hosted entry reaches the UI with the URL and the one
+				// header it installs with, references unexpanded.
+				linearListed := false
+				for _, rec := range resp.Msg.GetRecommended() {
+					if rec.GetName() != "linear" {
+						continue
+					}
+					linearListed = true
+					cfg := rec.GetConfig()
+					if cfg.GetType() != "http" || cfg.GetUrl() != "https://mcp.linear.app/mcp" {
+						t.Fatalf("linear config = %v, want the hosted http endpoint", cfg)
+					}
+					if got := cfg.GetHeaders()["Authorization"]; got != "Bearer ${LINEAR_API_KEY}" {
+						t.Fatalf("linear Authorization header = %q, want the unexpanded reference", got)
+					}
+				}
+				if !linearListed {
+					t.Fatal("linear is not in the catalog")
 				}
 			},
 		},

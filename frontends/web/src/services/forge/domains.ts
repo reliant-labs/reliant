@@ -296,8 +296,37 @@ export function domainIsStuck(domain: Pick<ForgeDomain, "state" | "lastError">):
 export function bindingSummary(binding: DomainBinding | null): string {
   if (!binding) return "Not serving anything";
   if (binding.redirectTo) return `Redirects to ${binding.redirectTo}`;
-  return binding.target;
+  return targetLabel(binding.target);
 }
+
+/**
+ * The target an environment's public status page is bound as (control-plane
+ * domaintargets.StatusPageTarget). Never a workload's name: a deployment name
+ * cannot start with "@".
+ */
+export const STATUS_PAGE_TARGET = "@status";
+
+/** A binding's target as a reader names it: the status page by its name, a workload or site by its own. */
+export function targetLabel(target: string): string {
+  return target === STATUS_PAGE_TARGET ? "status page" : target;
+}
+
+/** Where a domain bound to a target in an environment points: "shop-web in prod", "status page in prod". */
+export function boundTo(binding: Pick<DomainBinding, "target">, envName: string): string {
+  return `${targetLabel(binding.target)} in ${envName}`;
+}
+
+/**
+ * Whether a failed bind to the status page means this control plane cannot
+ * bind one (an older one refuses an "@" target): said as "not available yet",
+ * never as the raw refusal. Any other failure keeps its own message.
+ */
+export function statusTargetUnavailable(target: string | undefined, err: unknown): boolean {
+  if (target !== STATUS_PAGE_TARGET || !(err instanceof ConnectError)) return false;
+  return err.code === Code.InvalidArgument || err.code === Code.FailedPrecondition || err.code === Code.Unimplemented || err.code === Code.NotFound;
+}
+
+export const STATUS_TARGET_UNAVAILABLE = "Pointing a domain at the status page isn't available on this control plane yet. Choose a service or site instead, or try again after Reliant updates.";
 
 // ── Bind targets ────────────────────────────────────────────────────────────
 

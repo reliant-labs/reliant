@@ -2,6 +2,7 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
+	"github.com/reliant-labs/reliant/internal/llm/cache"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/models"
@@ -122,6 +124,11 @@ type llmCallSpec struct {
 	// Failover is the run's policy for a provider whose accounts are all
 	// limited, and the accounts it prefers (RuntimeContext.Failover).
 	Failover types.FailoverPolicy
+
+	// CacheTTL decides the request's prompt-cache TTL once its provider is
+	// known (CallLLMActivity.threadCacheTTL). Only a chat turn sets it; nil
+	// leaves the driver on its default.
+	CacheTTL func(ctx context.Context, provider string) string
 
 	// Explicit per-call overrides. Zero values mean "use the resolved model's
 	// default" — exactly like an unset workflow arg on a normal request.
@@ -406,6 +413,10 @@ type resolvedLLMCall struct {
 	// accounts, routing off).
 	Account *routedAccount
 
+	// CacheTTL is what llmCallSpec.CacheTTL decided; "" when it was not asked
+	// or does not decide for the provider.
+	CacheTTL string
+
 	// OrgID is the org whose work the call was (llmCallSpec.OrgID): the org
 	// its usage row is recorded against.
 	OrgID string
@@ -479,6 +490,7 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 	var definition *models.ModelDefinition
 	var modelIDForDriver string
 	var providerDriver string
+	var probedDriver string // an injected resolver's driver
 	var localTransport http.RoundTripper
 	var routingDrivers models.AvailableDrivers
 	// scopeDrivers is the scope as drivers.GetDriver reads it (no funding
@@ -514,6 +526,7 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 			return nil, fmt.Errorf("injected driver resolver failed: %w", probeErr)
 		}
 		legacyModel = probeDriver.Model()
+		probedDriver = probeDriver.Name()
 		modelIDForDriver = string(legacyModel.ID)
 		effectiveThinkingLevel = models.ReconcileThinkingLevel(
 			models.ResolveThinkingCapability(models.ModelCapabilities{CanReason: legacyModel.CanReason}),
@@ -762,6 +775,12 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 			return nil, newTransientStoreError(ctx, fmt.Errorf("the organization's provider policy: %w", perr))
 		}
 	}
+	cacheTTL := ""
+	if spec.CacheTTL != nil {
+		if cacheTTL = spec.CacheTTL(ctx, cmp.Or(providerDriver, probedDriver)); cacheTTL == cache.TTL1h {
+			driverOpts = append(driverOpts, llm.WithExtendedCache())
+		}
+	}
 	if localTransport != nil {
 		driverOpts = append(driverOpts,
 			llm.WithBaseURL(local.PlaceholderBaseURL),
@@ -831,6 +850,7 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 		Definition:     definition,
 		ProviderDriver: providerDriver,
 		Account:        account,
+		CacheTTL:       cacheTTL,
 		ThinkingLevel:  effectiveThinkingLevel,
 		Temperature:    effectiveTemperature,
 		OrgID:          spec.OrgID,

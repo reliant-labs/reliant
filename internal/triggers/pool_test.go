@@ -10,6 +10,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
@@ -26,12 +27,37 @@ type fakePoolStore struct {
 	stealSlotOnce string
 	// heldOf is the admitted workflow's held capacity slots per member.
 	heldOf map[string]int
+	// disks is each member's stored disk report, by daemon id; repo's launched
+	// firings (placed, by daemon id) keep their disk on it.
+	disks  map[string]string
+	repo   *fakeRepo
+	placed map[string][]string
+}
+
+func (s *fakePoolStore) LockMachineDisk(context.Context, string) error { return nil }
+
+func (s *fakePoolStore) ListMachineDisk(_ context.Context, _ string, daemonIDs []string) ([]core.MachineDiskRow, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var out []core.MachineDiskRow
+	for _, id := range daemonIDs {
+		row := core.MachineDiskRow{DaemonID: id, StorageState: s.disks[id]}
+		for _, key := range s.placed[id] {
+			for _, ev := range s.repo.events {
+				if ev.DedupeKey == key && ev.PlacementDisk != nil {
+					row.ReservedBytes += ev.PlacementDisk.PerRunBytes
+				}
+			}
+		}
+		out = append(out, row)
+	}
+	return out, nil
 }
 
 var catalogJSON = `[{"slug":"pr-review","yaml_content":"x","content_hash":"h1"}]`
 
 // agreed is catalogJSON's digest: the catalog every fake member holds.
-var agreed, _ = machinepool.CatalogDigest(&catalogJSON, nil)
+var agreed, _ = config.CatalogDigest(&catalogJSON, nil)
 
 func newFakePool(maxPer int, names ...string) *fakePoolStore {
 	s := &fakePoolStore{pool: &core.MachinePool{ID: "pool-cicd", UserID: "user-1", Name: "cicd", Selector: map[string]string{"pool": "cicd"}, MaxRunsPerMember: maxPer}}
@@ -103,6 +129,9 @@ func (l *poolLauncher) Launch(ctx context.Context, ev launch.Event, spec launch.
 	res, err := l.fakeLauncher.Launch(ctx, ev, spec)
 	if err == nil && spec.DaemonID != "" {
 		l.store.set(strings.TrimPrefix(spec.DaemonID, "d-"), func(m *core.MachinePoolMemberRow) { m.LiveRuns++ })
+		if l.store.placed != nil {
+			l.store.placed[spec.DaemonID] = append(l.store.placed[spec.DaemonID], ev.DedupeKey)
+		}
 	}
 	return res, err
 }

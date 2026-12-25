@@ -434,9 +434,20 @@ func noBotIdentity(req httpaction.CredentialRequest) error {
 
 // UsableIntegrations implements Service.
 func (s *source) UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error) {
+	access, err := s.IntegrationAccess(ctx, runID, integrations)
 	usable := map[string]bool{}
+	for id, a := range access {
+		if a == httpaction.AccessUsable {
+			usable[id] = true
+		}
+	}
+	return usable, err
+}
+
+// IntegrationAccess implements Service.
+func (s *source) IntegrationAccess(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error) {
 	if s == nil || s.resolver == nil || len(integrations) == 0 {
-		return usable, nil
+		return map[string]httpaction.Access{}, nil
 	}
 	refs := make([]connections.Ref, 0, len(integrations))
 	for id, spec := range integrations {
@@ -444,36 +455,75 @@ func (s *source) UsableIntegrations(ctx context.Context, runID string, integrati
 	}
 	results, err := s.resolver.Usable(ctx, connections.CallSite{RunID: runID, Placement: connections.PlacementServer}, refs)
 	if err != nil {
-		return usable, mapError(err)
+		return map[string]httpaction.Access{}, mapError(err)
 	}
-	var (
-		owner    string
-		ownerErr error
-	)
-	for _, ref := range refs {
-		err := results[ref]
-		if err == nil {
-			usable[ref.IntegrationID] = true
+	return s.accessOf(ctx, integrations, results, func() (string, error) { return s.resolver.OwnerOf(ctx, runID) }), nil
+}
+
+// IntegrationAccessBy implements Service.
+func (s *source) IntegrationAccessBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error) {
+	if s == nil || s.resolver == nil || userID == "" {
+		return map[string]httpaction.Access{}, nil
+	}
+	results := make(map[connections.Ref]error, len(integrations))
+	for id, spec := range integrations {
+		ref := refFor("", id, spec)
+		results[ref] = s.resolver.UsableBy(ctx, userID, orgID, ref)
+	}
+	return s.accessOf(ctx, integrations, results, func() (string, error) { return userID, nil }), nil
+}
+
+// accessOf is whether a call to each of integrations could find a credential,
+// given the resolver's answer for its default connection: that connection,
+// else, when there is none at all, the delegated authority's for the owner.
+func (s *source) accessOf(ctx context.Context, integrations map[string]*reliantv1.ConnectionSpec, results map[connections.Ref]error, ownerOf func() (string, error)) map[string]httpaction.Access {
+	access := make(map[string]httpaction.Access, len(results))
+	for ref, err := range results {
+		id := ref.IntegrationID
+		access[id] = accessFor(mapError(err))
+		// Only "there is none" asks the authority: a policy's refusal does not.
+		if access[id] != httpaction.AccessNotConnected {
 			continue
 		}
-		if !isNoConnection(err) {
-			continue
-		}
-		broker, ok := s.delegatedBroker(integrations[ref.IntegrationID])
+		broker, ok := s.delegatedBroker(integrations[id])
 		if !ok {
 			continue
 		}
-		if owner == "" && ownerErr == nil {
-			owner, ownerErr = s.resolver.OwnerOf(ctx, runID)
-		}
-		if ownerErr != nil {
+		owner, err := ownerOf()
+		if err != nil {
+			access[id] = httpaction.AccessUnknown
 			continue
 		}
-		if cred, err := broker.Credential(ctx, owner); err == nil && cred != nil {
-			usable[ref.IntegrationID] = true
+		cred, err := broker.Credential(ctx, owner)
+		if err == nil && cred == nil {
+			access[id] = httpaction.AccessUnknown
+			continue
 		}
+		access[id] = accessFor(err)
 	}
-	return usable, nil
+	return access
+}
+
+// accessFor is what a failure to obtain a credential says of the connection.
+// One that says nothing of it (a timeout, an authority that did not answer) is
+// AccessUnknown.
+func accessFor(err error) httpaction.Access {
+	if err == nil {
+		return httpaction.AccessUsable
+	}
+	var ce *httpaction.CredentialError
+	if !errors.As(err, &ce) {
+		return httpaction.AccessUnknown
+	}
+	switch {
+	case ce.Reason == connections.ReasonIntegrationNotAllowed:
+		return httpaction.AccessNotAllowed
+	case ce.Code == httpaction.CodeNeedsReauth, ce.Reason == connections.ReasonMissingScopes:
+		return httpaction.AccessNeedsReconnect
+	case ce.Code == httpaction.CodeFailedPrecondition:
+		return httpaction.AccessNotConnected
+	}
+	return httpaction.AccessUnknown
 }
 
 // UsableConnections implements Service.
@@ -684,6 +734,9 @@ func isNoConnection(err error) bool {
 }
 
 func mapError(err error) error {
+	if err == nil {
+		return nil
+	}
 	var ce *connections.Error
 	if !errors.As(err, &ce) {
 		return &httpaction.CredentialError{Code: httpaction.CodeInternal, Message: "could not resolve the connection"}

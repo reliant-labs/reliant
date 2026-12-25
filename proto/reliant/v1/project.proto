@@ -574,9 +574,10 @@ message Project {
   optional string delete_after = 18;
   // Who scheduled the deletion: the owner, or an org admin.
   optional string deleted_by_user_id = 19;
-  // When a purge began deleting the project (RFC 3339); from then on it
-  // cannot be restored, only purged (PurgeProjectNow resumes it). Set only
-  // by ListDeletedProjects with include_purging.
+  // When a purge took the project, or last renewed its hold on it (RFC 3339):
+  // it moves while the purge runs. Once set the project cannot be restored,
+  // only purged (PurgeProjectNow resumes it). Set only by ListDeletedProjects
+  // with include_purging.
   optional string purge_started_at = 20;
   // remote_key is remote_url reduced to the repository it names: on GitHub,
   // GitLab and Bitbucket the SSH and HTTPS forms of one repository share it;
@@ -1554,6 +1555,10 @@ message ListProjectsWithAppsResponse {
   // is capped at 500: past that, the most recently active of each.
   repeated ProjectWithApps projects = 2;
   // The org's apps that no project in `projects` contains: app-only rows.
+  // An app scheduled for deletion is listed here (or under the project that
+  // contains it) like any other, with HostedApp.purge_after set: a client
+  // that predates the field reaches its page, and Cancel deletion, through
+  // this list. A client that knows the field lists it apart.
   repeated HostedApp unlinked_apps = 3;
   // Whether the org's apps could be read. Not OK: `projects` still lists,
   // their apps carry no `hosted`, and `unlinked_apps` is empty.
@@ -1635,6 +1640,11 @@ message HostedApp {
   repeated HostedAppSource sources = 6; // newest first
   // The two-repositories warning (D5); "" otherwise.
   string warning = 7;
+  // RFC 3339. Set only on an app scheduled for deletion (control-plane
+  // ScheduleAppDeletion): when it may be purged, the end of its grace
+  // window. Until then Cancel deletion on its page keeps it. Unset on a
+  // live app, and on every app from a control plane that predates the field.
+  optional string purge_after = 8;
 }
 
 message HostedAppSource {

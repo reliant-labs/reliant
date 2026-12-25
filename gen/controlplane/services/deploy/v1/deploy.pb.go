@@ -993,9 +993,21 @@ type GetDeployCapabilitiesResponse struct {
 	//   "test-cost": GetTestCost serves each lane's and test's cost over a
 	//   window.
 	// A forge that sees none of them keeps its local test record.
-	TestFeatures  []string `protobuf:"bytes,8,rep,name=test_features,json=testFeatures,proto3" json:"test_features,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	TestFeatures []string `protobuf:"bytes,8,rep,name=test_features,json=testFeatures,proto3" json:"test_features,omitempty"`
+	// Implemented resource semantics: what the CR payloads a deploy publishes may
+	// carry. A client must require a named feature before it sends the optional
+	// spec field it gates; absent means unsupported, never ignored. Named only
+	// once the behaviour behind each is live in the environment that answers:
+	//   "static-site-well-known": the StaticSite CRD, the static-site operator
+	//   AND the workspace-proxy origin all serve spec.wellKnown at the host
+	//   root's /.well-known/ as application/json, byte for byte, never
+	//   redirected. Advertised only where static_site.well_known_ready attests
+	//   that rollout (docs/static-app-verification-files.md).
+	// forge reads this by its JSON name, resourceFeatures; the number is the
+	// next free one (6 is rollback_floors here).
+	ResourceFeatures []string `protobuf:"bytes,9,rep,name=resource_features,json=resourceFeatures,proto3" json:"resource_features,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GetDeployCapabilitiesResponse) Reset() {
@@ -1080,6 +1092,13 @@ func (x *GetDeployCapabilitiesResponse) GetVulnerabilityFeatures() []string {
 func (x *GetDeployCapabilitiesResponse) GetTestFeatures() []string {
 	if x != nil {
 		return x.TestFeatures
+	}
+	return nil
+}
+
+func (x *GetDeployCapabilitiesResponse) GetResourceFeatures() []string {
+	if x != nil {
+		return x.ResourceFeatures
 	}
 	return nil
 }
@@ -1775,9 +1794,20 @@ type ListDeployAppsRequest struct {
 	// The org this request acts in (docs/orgs.md). Unset: the caller's default
 	// org. A person must be a member of it; a machine credential may name only
 	// its own org.
-	OrgId         *string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	OrgId *string `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// Whether apps scheduled for deletion (ScheduleAppDeletion, within their
+	// grace window) are listed, each with its purge_after set.
+	//
+	//   false  left out: the org's live apps only.
+	//   true   listed with the live ones, in the same order, so a client can
+	//          show them apart ("recently deleted") and reach Cancel deletion.
+	//   unset  listed, exactly as before this field existed: an older client
+	//          reaches a scheduled app's page, and its Cancel deletion, through
+	//          this list, and nothing tells it to look anywhere else. A client
+	//          that knows the field sets it.
+	IncludeScheduledForDeletion *bool `protobuf:"varint,2,opt,name=include_scheduled_for_deletion,json=includeScheduledForDeletion,proto3,oneof" json:"include_scheduled_for_deletion,omitempty"`
+	unknownFields               protoimpl.UnknownFields
+	sizeCache                   protoimpl.SizeCache
 }
 
 func (x *ListDeployAppsRequest) Reset() {
@@ -1817,11 +1847,22 @@ func (x *ListDeployAppsRequest) GetOrgId() string {
 	return ""
 }
 
+func (x *ListDeployAppsRequest) GetIncludeScheduledForDeletion() bool {
+	if x != nil && x.IncludeScheduledForDeletion != nil {
+		return *x.IncludeScheduledForDeletion
+	}
+	return false
+}
+
 type ListDeployAppsResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Newest activity first (last_deployed_at, else created_at), then by name.
 	// An app an org move retired (docs/design/org-app-move.md §8.3) is not the
-	// org's any more and is not listed.
+	// org's any more and is not listed. An app with no live environment IS
+	// listed, with `environments` empty: it still holds its name and its
+	// history, and a client groups it apart from the deployed ones. An app
+	// scheduled for deletion is listed only as include_scheduled_for_deletion
+	// says.
 	Apps          []*DeployApp `protobuf:"bytes,1,rep,name=apps,proto3" json:"apps,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1874,7 +1915,9 @@ type DeployApp struct {
 	// deployed, or every environment it was deployed to has been deleted.
 	LastDeployedAt *timestamppb.Timestamp `protobuf:"bytes,3,opt,name=last_deployed_at,json=lastDeployedAt,proto3" json:"last_deployed_at,omitempty"`
 	// Its live environments' names, persistent first (prod, staging, then by
-	// name), then previews and local ones by name.
+	// name), then previews and local ones by name. Empty for an app with no
+	// live environment (never deployed, or every environment deleted); such an
+	// app is still listed.
 	Environments []string `protobuf:"bytes,4,rep,name=environments,proto3" json:"environments,omitempty"`
 	// True when one of its live environments serves a static site (a frontend
 	// on hosted static hosting): the Projects page's Sites filter. Read from
@@ -1884,7 +1927,11 @@ type DeployApp struct {
 	HasStaticSite bool `protobuf:"varint,5,opt,name=has_static_site,json=hasStaticSite,proto3" json:"has_static_site,omitempty"`
 	// Where it was cut and deployed from; unset when no source was recorded.
 	// Never carries a reliant_project_id.
-	CodeSources   *v1.DeployAppCodeSources `protobuf:"bytes,6,opt,name=code_sources,json=codeSources,proto3" json:"code_sources,omitempty"`
+	CodeSources *v1.DeployAppCodeSources `protobuf:"bytes,6,opt,name=code_sources,json=codeSources,proto3" json:"code_sources,omitempty"`
+	// Set only on an app scheduled for deletion: when the app-deletion worker
+	// may purge it, the end of its grace window. Until then CancelAppDeletion
+	// keeps it (GetAppDeletion has the schedule's detail). Unset on a live app.
+	PurgeAfter    *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=purge_after,json=purgeAfter,proto3" json:"purge_after,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1957,6 +2004,13 @@ func (x *DeployApp) GetHasStaticSite() bool {
 func (x *DeployApp) GetCodeSources() *v1.DeployAppCodeSources {
 	if x != nil {
 		return x.CodeSources
+	}
+	return nil
+}
+
+func (x *DeployApp) GetPurgeAfter() *timestamppb.Timestamp {
+	if x != nil {
+		return x.PurgeAfter
 	}
 	return nil
 }
@@ -10014,8 +10068,17 @@ type CutReleaseRequest struct {
 	// with no whitespace or control characters; at most 16 entries. Anything
 	// else is InvalidArgument.
 	ComponentVersions map[string]string `protobuf:"bytes,15,rep,name=component_versions,json=componentVersions,proto3" json:"component_versions,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
-	unknownFields     protoimpl.UnknownFields
-	sizeCache         protoimpl.SizeCache
+	// Which committed CPU profile each Go binary of the release's images was
+	// compiled with (DeployRelease.pgo), keyed by the image's artifact name.
+	// Allowed beside snapshot_release, which forge sends without it, as with
+	// migrations. Evidence, not identity: a retry with another record is still
+	// a retry, one that carries it for a release recorded without it fills it,
+	// and a recorded one is never replaced. A name is 1 to 512 bytes, a value
+	// is "off" or a canonical sha256 digest, an image names at least one
+	// binary, and a release at most 256. Anything else is InvalidArgument.
+	Pgo           map[string]*v1.DeployImagePGO `protobuf:"bytes,16,rep,name=pgo,proto3" json:"pgo,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *CutReleaseRequest) Reset() {
@@ -10149,6 +10212,13 @@ func (x *CutReleaseRequest) GetCodeSource() *v1.DeployCodeSource {
 func (x *CutReleaseRequest) GetComponentVersions() map[string]string {
 	if x != nil {
 		return x.ComponentVersions
+	}
+	return nil
+}
+
+func (x *CutReleaseRequest) GetPgo() map[string]*v1.DeployImagePGO {
+	if x != nil {
+		return x.Pgo
 	}
 	return nil
 }
@@ -16056,7 +16126,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x1fservices/deploy/v1/deploy.proto\x12\x0fcontrolplane.v1\x1a\x1ccontrolplane/v1/deploy.proto\x1a\x1egoogle/protobuf/duration.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1fgoogle/protobuf/timestamp.proto\"E\n" +
 	"\x1cGetDeployCapabilitiesRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
-	"\a_org_id\"\xb9\x03\n" +
+	"\a_org_id\"\xe6\x03\n" +
 	"\x1dGetDeployCapabilitiesResponse\x128\n" +
 	"\x18snapshot_schema_versions\x18\x01 \x03(\tR\x16snapshotSchemaVersions\x128\n" +
 	"\x18immutable_snapshot_seals\x18\x02 \x01(\bR\x16immutableSnapshotSeals\x128\n" +
@@ -16065,7 +16135,8 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x11snapshot_features\x18\x05 \x03(\tR\x10snapshotFeatures\x12'\n" +
 	"\x0frollback_floors\x18\x06 \x01(\bR\x0erollbackFloors\x125\n" +
 	"\x16vulnerability_features\x18\a \x03(\tR\x15vulnerabilityFeatures\x12#\n" +
-	"\rtest_features\x18\b \x03(\tR\ftestFeatures\"\x8f\x01\n" +
+	"\rtest_features\x18\b \x03(\tR\ftestFeatures\x12+\n" +
+	"\x11resource_features\x18\t \x03(\tR\x10resourceFeatures\"\x8f\x01\n" +
 	"\x1bResolveHostedProjectRequest\x12\x1d\n" +
 	"\n" +
 	"project_id\x18\x01 \x01(\tR\tprojectId\x12\x12\n" +
@@ -16115,12 +16186,14 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\a_org_id\"\xb9\x01\n" +
 	"\x1eListDeployEnvironmentsResponse\x12F\n" +
 	"\fenvironments\x18\x01 \x03(\v2\".controlplane.v1.DeployEnvironmentR\fenvironments\x12O\n" +
-	"\x10app_code_sources\x18\x02 \x03(\v2%.controlplane.v1.DeployAppCodeSourcesR\x0eappCodeSources\">\n" +
+	"\x10app_code_sources\x18\x02 \x03(\v2%.controlplane.v1.DeployAppCodeSourcesR\x0eappCodeSources\"\xab\x01\n" +
 	"\x15ListDeployAppsRequest\x12\x1a\n" +
-	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
-	"\a_org_id\"H\n" +
+	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01\x12H\n" +
+	"\x1einclude_scheduled_for_deletion\x18\x02 \x01(\bH\x01R\x1bincludeScheduledForDeletion\x88\x01\x01B\t\n" +
+	"\a_org_idB!\n" +
+	"\x1f_include_scheduled_for_deletion\"H\n" +
 	"\x16ListDeployAppsResponse\x12.\n" +
-	"\x04apps\x18\x01 \x03(\v2\x1a.controlplane.v1.DeployAppR\x04apps\"\xb6\x02\n" +
+	"\x04apps\x18\x01 \x03(\v2\x1a.controlplane.v1.DeployAppR\x04apps\"\xf3\x02\n" +
 	"\tDeployApp\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x129\n" +
 	"\n" +
@@ -16128,7 +16201,9 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x10last_deployed_at\x18\x03 \x01(\v2\x1a.google.protobuf.TimestampR\x0elastDeployedAt\x12\"\n" +
 	"\fenvironments\x18\x04 \x03(\tR\fenvironments\x12&\n" +
 	"\x0fhas_static_site\x18\x05 \x01(\bR\rhasStaticSite\x12H\n" +
-	"\fcode_sources\x18\x06 \x01(\v2%.controlplane.v1.DeployAppCodeSourcesR\vcodeSources\"\xaa\x01\n" +
+	"\fcode_sources\x18\x06 \x01(\v2%.controlplane.v1.DeployAppCodeSourcesR\vcodeSources\x12;\n" +
+	"\vpurge_after\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\n" +
+	"purgeAfter\"\xaa\x01\n" +
 	"\x1eUpdateDeployEnvironmentRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12:\n" +
 	"\x04spec\x18\x02 \x01(\v2&.controlplane.v1.DeployEnvironmentSpecR\x04spec\x12\x1a\n" +
@@ -16768,7 +16843,7 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"\x05lines\x18\x01 \x03(\v2\x1e.controlplane.v1.DeployLogLineR\x05lines\x12\x1f\n" +
 	"\vis_snapshot\x18\x02 \x01(\bR\n" +
 	"isSnapshot\x12'\n" +
-	"\x0flatest_sequence\x18\x03 \x01(\x03R\x0elatestSequence\"\xda\x06\n" +
+	"\x0flatest_sequence\x18\x03 \x01(\x03R\x0elatestSequence\"\xf2\a\n" +
 	"\x11CutReleaseRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12=\n" +
 	"\tartifacts\x18\x02 \x03(\v2\x1f.controlplane.v1.DeployArtifactR\tartifacts\x12\x1d\n" +
@@ -16792,10 +16867,14 @@ const file_services_deploy_v1_deploy_proto_rawDesc = "" +
 	"recordOnly\x12B\n" +
 	"\vcode_source\x18\x0e \x01(\v2!.controlplane.v1.DeployCodeSourceR\n" +
 	"codeSource\x12h\n" +
-	"\x12component_versions\x18\x0f \x03(\v29.controlplane.v1.CutReleaseRequest.ComponentVersionsEntryR\x11componentVersions\x1aD\n" +
+	"\x12component_versions\x18\x0f \x03(\v29.controlplane.v1.CutReleaseRequest.ComponentVersionsEntryR\x11componentVersions\x12=\n" +
+	"\x03pgo\x18\x10 \x03(\v2+.controlplane.v1.CutReleaseRequest.PgoEntryR\x03pgo\x1aD\n" +
 	"\x16ComponentVersionsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
-	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\t\n" +
+	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aW\n" +
+	"\bPgoEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x125\n" +
+	"\x05value\x18\x02 \x01(\v2\x1f.controlplane.v1.DeployImagePGOR\x05value:\x028\x01B\t\n" +
 	"\a_org_id\"\xc5\x01\n" +
 	"\x1eRecordReleaseMigrationsRequest\x12\x18\n" +
 	"\aversion\x18\x01 \x01(\tR\aversion\x12\x18\n" +
@@ -17499,7 +17578,7 @@ func file_services_deploy_v1_deploy_proto_rawDescGZIP() []byte {
 }
 
 var file_services_deploy_v1_deploy_proto_enumTypes = make([]protoimpl.EnumInfo, 14)
-var file_services_deploy_v1_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 204)
+var file_services_deploy_v1_deploy_proto_msgTypes = make([]protoimpl.MessageInfo, 205)
 var file_services_deploy_v1_deploy_proto_goTypes = []any{
 	(KeepDataRetention)(0),                          // 0: controlplane.v1.KeepDataRetention
 	(RetainedResourceKind)(0),                       // 1: controlplane.v1.RetainedResourceKind
@@ -17717,471 +17796,476 @@ var file_services_deploy_v1_deploy_proto_goTypes = []any{
 	(*GetDeployDriftRequest)(nil),                   // 213: controlplane.v1.GetDeployDriftRequest
 	(*GetDeployDriftResponse)(nil),                  // 214: controlplane.v1.GetDeployDriftResponse
 	nil,                                             // 215: controlplane.v1.CutReleaseRequest.ComponentVersionsEntry
-	nil,                                             // 216: controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
-	nil,                                             // 217: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
-	(*v1.DeployTenant)(nil),                         // 218: controlplane.v1.DeployTenant
-	(*v1.DeployEnvironmentSpec)(nil),                // 219: controlplane.v1.DeployEnvironmentSpec
-	(*v1.DeployEnvironment)(nil),                    // 220: controlplane.v1.DeployEnvironment
-	(*v1.DeployPromotion)(nil),                      // 221: controlplane.v1.DeployPromotion
-	(v1.DeployEnvironmentKind)(0),                   // 222: controlplane.v1.DeployEnvironmentKind
-	(*v1.DeployAppCodeSources)(nil),                 // 223: controlplane.v1.DeployAppCodeSources
-	(*timestamppb.Timestamp)(nil),                   // 224: google.protobuf.Timestamp
-	(*durationpb.Duration)(nil),                     // 225: google.protobuf.Duration
-	(v1.DeploySuspendReason)(0),                     // 226: controlplane.v1.DeploySuspendReason
-	(v1.DeployTier)(0),                              // 227: controlplane.v1.DeployTier
-	(*structpb.Struct)(nil),                         // 228: google.protobuf.Struct
-	(*v1.Deployment)(nil),                           // 229: controlplane.v1.Deployment
-	(v1.DeployObservedState)(0),                     // 230: controlplane.v1.DeployObservedState
-	(*v1.DeployGate)(nil),                           // 231: controlplane.v1.DeployGate
-	(*v1.DeployRun)(nil),                            // 232: controlplane.v1.DeployRun
-	(*v1.DeployHold)(nil),                           // 233: controlplane.v1.DeployHold
-	(*v1.DeployRollbackFloor)(nil),                  // 234: controlplane.v1.DeployRollbackFloor
-	(*v1.DeployDeclarationRef)(nil),                 // 235: controlplane.v1.DeployDeclarationRef
-	(*v1.DeployFreeze)(nil),                         // 236: controlplane.v1.DeployFreeze
-	(*v1.DeployFreezePolicy)(nil),                   // 237: controlplane.v1.DeployFreezePolicy
-	(*v1.DeployFreezePeriod)(nil),                   // 238: controlplane.v1.DeployFreezePeriod
-	(v1.DeployRunState)(0),                          // 239: controlplane.v1.DeployRunState
-	(v1.DeployVerdict)(0),                           // 240: controlplane.v1.DeployVerdict
-	(v1.DeployReconcilePolicy)(0),                   // 241: controlplane.v1.DeployReconcilePolicy
-	(v1.DeployLogStream)(0),                         // 242: controlplane.v1.DeployLogStream
-	(*v1.DeployLogLine)(nil),                        // 243: controlplane.v1.DeployLogLine
-	(*v1.DeployArtifact)(nil),                       // 244: controlplane.v1.DeployArtifact
-	(*v1.DeploySourceProvenance)(nil),               // 245: controlplane.v1.DeploySourceProvenance
-	(*v1.DeployCommitRange)(nil),                    // 246: controlplane.v1.DeployCommitRange
-	(*v1.DeployMigrationManifest)(nil),              // 247: controlplane.v1.DeployMigrationManifest
-	(*v1.DeployCodeSource)(nil),                     // 248: controlplane.v1.DeployCodeSource
-	(*v1.DeployRelease)(nil),                        // 249: controlplane.v1.DeployRelease
-	(*v1.DeployCommit)(nil),                         // 250: controlplane.v1.DeployCommit
-	(v1.DeployPromotionKind)(0),                     // 251: controlplane.v1.DeployPromotionKind
-	(*v1.DeployRollout)(nil),                        // 252: controlplane.v1.DeployRollout
-	(*v1.DeployRunStage)(nil),                       // 253: controlplane.v1.DeployRunStage
-	(v1.DeployResourceKind)(0),                      // 254: controlplane.v1.DeployResourceKind
-	(*v1.DeployUsageRow)(nil),                       // 255: controlplane.v1.DeployUsageRow
-	(*v1.DeployBundle)(nil),                         // 256: controlplane.v1.DeployBundle
-	(*v1.DeclaredWorkload)(nil),                     // 257: controlplane.v1.DeclaredWorkload
-	(*v1.DeployConvergence)(nil),                    // 258: controlplane.v1.DeployConvergence
-	(*v1.DeployAttempt)(nil),                        // 259: controlplane.v1.DeployAttempt
-	(v1.DeployAttemptState)(0),                      // 260: controlplane.v1.DeployAttemptState
-	(*v1.DeployLiveEnvironment)(nil),                // 261: controlplane.v1.DeployLiveEnvironment
-	(*v1.DeployPlan)(nil),                           // 262: controlplane.v1.DeployPlan
-	(*v1.DeployWorktree)(nil),                       // 263: controlplane.v1.DeployWorktree
-	(*v1.DeployLocalSession)(nil),                   // 264: controlplane.v1.DeployLocalSession
-	(*v1.DeployDrift)(nil),                          // 265: controlplane.v1.DeployDrift
-	(*v1.DeploySource)(nil),                         // 266: controlplane.v1.DeploySource
+	nil,                                             // 216: controlplane.v1.CutReleaseRequest.PgoEntry
+	nil,                                             // 217: controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
+	nil,                                             // 218: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
+	(*v1.DeployTenant)(nil),                         // 219: controlplane.v1.DeployTenant
+	(*v1.DeployEnvironmentSpec)(nil),                // 220: controlplane.v1.DeployEnvironmentSpec
+	(*v1.DeployEnvironment)(nil),                    // 221: controlplane.v1.DeployEnvironment
+	(*v1.DeployPromotion)(nil),                      // 222: controlplane.v1.DeployPromotion
+	(v1.DeployEnvironmentKind)(0),                   // 223: controlplane.v1.DeployEnvironmentKind
+	(*v1.DeployAppCodeSources)(nil),                 // 224: controlplane.v1.DeployAppCodeSources
+	(*timestamppb.Timestamp)(nil),                   // 225: google.protobuf.Timestamp
+	(*durationpb.Duration)(nil),                     // 226: google.protobuf.Duration
+	(v1.DeploySuspendReason)(0),                     // 227: controlplane.v1.DeploySuspendReason
+	(v1.DeployTier)(0),                              // 228: controlplane.v1.DeployTier
+	(*structpb.Struct)(nil),                         // 229: google.protobuf.Struct
+	(*v1.Deployment)(nil),                           // 230: controlplane.v1.Deployment
+	(v1.DeployObservedState)(0),                     // 231: controlplane.v1.DeployObservedState
+	(*v1.DeployGate)(nil),                           // 232: controlplane.v1.DeployGate
+	(*v1.DeployRun)(nil),                            // 233: controlplane.v1.DeployRun
+	(*v1.DeployHold)(nil),                           // 234: controlplane.v1.DeployHold
+	(*v1.DeployRollbackFloor)(nil),                  // 235: controlplane.v1.DeployRollbackFloor
+	(*v1.DeployDeclarationRef)(nil),                 // 236: controlplane.v1.DeployDeclarationRef
+	(*v1.DeployFreeze)(nil),                         // 237: controlplane.v1.DeployFreeze
+	(*v1.DeployFreezePolicy)(nil),                   // 238: controlplane.v1.DeployFreezePolicy
+	(*v1.DeployFreezePeriod)(nil),                   // 239: controlplane.v1.DeployFreezePeriod
+	(v1.DeployRunState)(0),                          // 240: controlplane.v1.DeployRunState
+	(v1.DeployVerdict)(0),                           // 241: controlplane.v1.DeployVerdict
+	(v1.DeployReconcilePolicy)(0),                   // 242: controlplane.v1.DeployReconcilePolicy
+	(v1.DeployLogStream)(0),                         // 243: controlplane.v1.DeployLogStream
+	(*v1.DeployLogLine)(nil),                        // 244: controlplane.v1.DeployLogLine
+	(*v1.DeployArtifact)(nil),                       // 245: controlplane.v1.DeployArtifact
+	(*v1.DeploySourceProvenance)(nil),               // 246: controlplane.v1.DeploySourceProvenance
+	(*v1.DeployCommitRange)(nil),                    // 247: controlplane.v1.DeployCommitRange
+	(*v1.DeployMigrationManifest)(nil),              // 248: controlplane.v1.DeployMigrationManifest
+	(*v1.DeployCodeSource)(nil),                     // 249: controlplane.v1.DeployCodeSource
+	(*v1.DeployRelease)(nil),                        // 250: controlplane.v1.DeployRelease
+	(*v1.DeployCommit)(nil),                         // 251: controlplane.v1.DeployCommit
+	(v1.DeployPromotionKind)(0),                     // 252: controlplane.v1.DeployPromotionKind
+	(*v1.DeployRollout)(nil),                        // 253: controlplane.v1.DeployRollout
+	(*v1.DeployRunStage)(nil),                       // 254: controlplane.v1.DeployRunStage
+	(v1.DeployResourceKind)(0),                      // 255: controlplane.v1.DeployResourceKind
+	(*v1.DeployUsageRow)(nil),                       // 256: controlplane.v1.DeployUsageRow
+	(*v1.DeployBundle)(nil),                         // 257: controlplane.v1.DeployBundle
+	(*v1.DeclaredWorkload)(nil),                     // 258: controlplane.v1.DeclaredWorkload
+	(*v1.DeployConvergence)(nil),                    // 259: controlplane.v1.DeployConvergence
+	(*v1.DeployAttempt)(nil),                        // 260: controlplane.v1.DeployAttempt
+	(v1.DeployAttemptState)(0),                      // 261: controlplane.v1.DeployAttemptState
+	(*v1.DeployLiveEnvironment)(nil),                // 262: controlplane.v1.DeployLiveEnvironment
+	(*v1.DeployPlan)(nil),                           // 263: controlplane.v1.DeployPlan
+	(*v1.DeployWorktree)(nil),                       // 264: controlplane.v1.DeployWorktree
+	(*v1.DeployLocalSession)(nil),                   // 265: controlplane.v1.DeployLocalSession
+	(*v1.DeployDrift)(nil),                          // 266: controlplane.v1.DeployDrift
+	(*v1.DeployImagePGO)(nil),                       // 267: controlplane.v1.DeployImagePGO
+	(*v1.DeploySource)(nil),                         // 268: controlplane.v1.DeploySource
 }
 var file_services_deploy_v1_deploy_proto_depIdxs = []int32{
-	218, // 0: controlplane.v1.GetDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
-	218, // 1: controlplane.v1.CreateDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
-	219, // 2: controlplane.v1.CreateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
-	220, // 3: controlplane.v1.CreateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	220, // 4: controlplane.v1.GetDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	221, // 5: controlplane.v1.GetDeployEnvironmentResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
-	222, // 6: controlplane.v1.ListDeployEnvironmentsRequest.kind:type_name -> controlplane.v1.DeployEnvironmentKind
-	220, // 7: controlplane.v1.ListDeployEnvironmentsResponse.environments:type_name -> controlplane.v1.DeployEnvironment
-	223, // 8: controlplane.v1.ListDeployEnvironmentsResponse.app_code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	219, // 0: controlplane.v1.GetDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
+	219, // 1: controlplane.v1.CreateDeployTenantResponse.tenant:type_name -> controlplane.v1.DeployTenant
+	220, // 2: controlplane.v1.CreateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
+	221, // 3: controlplane.v1.CreateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	221, // 4: controlplane.v1.GetDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	222, // 5: controlplane.v1.GetDeployEnvironmentResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
+	223, // 6: controlplane.v1.ListDeployEnvironmentsRequest.kind:type_name -> controlplane.v1.DeployEnvironmentKind
+	221, // 7: controlplane.v1.ListDeployEnvironmentsResponse.environments:type_name -> controlplane.v1.DeployEnvironment
+	224, // 8: controlplane.v1.ListDeployEnvironmentsResponse.app_code_sources:type_name -> controlplane.v1.DeployAppCodeSources
 	30,  // 9: controlplane.v1.ListDeployAppsResponse.apps:type_name -> controlplane.v1.DeployApp
-	224, // 10: controlplane.v1.DeployApp.created_at:type_name -> google.protobuf.Timestamp
-	224, // 11: controlplane.v1.DeployApp.last_deployed_at:type_name -> google.protobuf.Timestamp
-	223, // 12: controlplane.v1.DeployApp.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	219, // 13: controlplane.v1.UpdateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
-	220, // 14: controlplane.v1.UpdateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	0,   // 15: controlplane.v1.DeleteDeployEnvironmentRequest.keep_data_retention:type_name -> controlplane.v1.KeepDataRetention
-	225, // 16: controlplane.v1.DeleteDeployEnvironmentResponse.keep_data_retained_for:type_name -> google.protobuf.Duration
-	224, // 17: controlplane.v1.RetainedDatabase.retained_at:type_name -> google.protobuf.Timestamp
-	224, // 18: controlplane.v1.RetainedDatabase.purge_after:type_name -> google.protobuf.Timestamp
-	1,   // 19: controlplane.v1.RetainedDatabase.resource_kind:type_name -> controlplane.v1.RetainedResourceKind
-	35,  // 20: controlplane.v1.ListRetainedDatabasesResponse.retained_databases:type_name -> controlplane.v1.RetainedDatabase
-	224, // 21: controlplane.v1.SetRetainedDatabaseRetentionRequest.purge_after:type_name -> google.protobuf.Timestamp
-	35,  // 22: controlplane.v1.SetRetainedDatabaseRetentionResponse.retained_database:type_name -> controlplane.v1.RetainedDatabase
-	224, // 23: controlplane.v1.AppDeletion.scheduled_at:type_name -> google.protobuf.Timestamp
-	224, // 24: controlplane.v1.AppDeletion.purge_after:type_name -> google.protobuf.Timestamp
-	224, // 25: controlplane.v1.AppDeletion.purge_started_at:type_name -> google.protobuf.Timestamp
-	42,  // 26: controlplane.v1.ScheduleAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
-	224, // 27: controlplane.v1.BeginAppStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
-	224, // 28: controlplane.v1.CompleteAppStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
-	224, // 29: controlplane.v1.BeginAppsStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
-	224, // 30: controlplane.v1.CompleteAppsStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
-	42,  // 31: controlplane.v1.GetAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
-	59,  // 32: controlplane.v1.GetManagedDatabaseResponse.database:type_name -> controlplane.v1.ManagedDatabase
-	6,   // 33: controlplane.v1.ManagedDatabase.phase:type_name -> controlplane.v1.ManagedDatabasePhase
-	224, // 34: controlplane.v1.ManagedDatabase.ready_at:type_name -> google.protobuf.Timestamp
-	75,  // 35: controlplane.v1.ManagedDatabase.last_backup:type_name -> controlplane.v1.ManagedDatabaseBackup
-	224, // 36: controlplane.v1.ManagedDatabase.next_backup_at:type_name -> google.protobuf.Timestamp
-	75,  // 37: controlplane.v1.ManagedDatabase.recent_backups:type_name -> controlplane.v1.ManagedDatabaseBackup
-	224, // 38: controlplane.v1.ManagedDatabase.earliest_restorable_time:type_name -> google.protobuf.Timestamp
-	5,   // 39: controlplane.v1.ManagedDatabase.origin:type_name -> controlplane.v1.ManagedDatabaseOrigin
-	224, // 40: controlplane.v1.ManagedDatabase.backup_bytes_measured_at:type_name -> google.protobuf.Timestamp
-	60,  // 41: controlplane.v1.ManagedDatabase.storage:type_name -> controlplane.v1.ManagedDatabaseStorage
-	226, // 42: controlplane.v1.ManagedDatabase.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
-	61,  // 43: controlplane.v1.ManagedDatabase.instance_placements:type_name -> controlplane.v1.ManagedDatabaseInstance
-	224, // 44: controlplane.v1.ManagedDatabaseStorage.fill_sampled_at:type_name -> google.protobuf.Timestamp
-	224, // 45: controlplane.v1.ManagedDatabaseStorage.last_grown_at:type_name -> google.protobuf.Timestamp
-	64,  // 46: controlplane.v1.GetManagedKeyValueStoreResponse.key_value_store:type_name -> controlplane.v1.ManagedKeyValueStore
-	3,   // 47: controlplane.v1.ManagedKeyValueStore.phase:type_name -> controlplane.v1.ManagedKeyValueStorePhase
-	224, // 48: controlplane.v1.ManagedKeyValueStore.ready_at:type_name -> google.protobuf.Timestamp
-	2,   // 49: controlplane.v1.ManagedKeyValueStore.mode:type_name -> controlplane.v1.ManagedKeyValueStoreMode
-	65,  // 50: controlplane.v1.ManagedKeyValueStore.persistence:type_name -> controlplane.v1.ManagedKeyValueStorePersistence
-	226, // 51: controlplane.v1.ManagedKeyValueStore.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
-	224, // 52: controlplane.v1.ManagedKeyValueStorePersistence.last_snapshot_at:type_name -> google.protobuf.Timestamp
-	224, // 53: controlplane.v1.RestoreManagedDatabaseRequest.point_in_time:type_name -> google.protobuf.Timestamp
-	74,  // 54: controlplane.v1.RestoreManagedDatabaseResponse.restore:type_name -> controlplane.v1.DatabaseRestore
-	74,  // 55: controlplane.v1.ListDatabaseRestoresResponse.restores:type_name -> controlplane.v1.DatabaseRestore
-	74,  // 56: controlplane.v1.DiscardRestoredDatabaseResponse.restore:type_name -> controlplane.v1.DatabaseRestore
-	74,  // 57: controlplane.v1.ExtendRestoredDatabaseResponse.restore:type_name -> controlplane.v1.DatabaseRestore
-	224, // 58: controlplane.v1.DatabaseRestore.point_in_time:type_name -> google.protobuf.Timestamp
-	4,   // 59: controlplane.v1.DatabaseRestore.state:type_name -> controlplane.v1.DatabaseRestoreState
-	224, // 60: controlplane.v1.DatabaseRestore.created_at:type_name -> google.protobuf.Timestamp
-	224, // 61: controlplane.v1.DatabaseRestore.ready_at:type_name -> google.protobuf.Timestamp
-	224, // 62: controlplane.v1.DatabaseRestore.expires_at:type_name -> google.protobuf.Timestamp
-	224, // 63: controlplane.v1.DatabaseRestore.adopted_at:type_name -> google.protobuf.Timestamp
-	224, // 64: controlplane.v1.DatabaseRestore.discarded_at:type_name -> google.protobuf.Timestamp
-	224, // 65: controlplane.v1.DatabaseRestore.latest_expires_at:type_name -> google.protobuf.Timestamp
-	224, // 66: controlplane.v1.ManagedDatabaseBackup.at:type_name -> google.protobuf.Timestamp
-	7,   // 67: controlplane.v1.ManagedDatabaseBackup.status:type_name -> controlplane.v1.ManagedDatabaseBackupStatus
-	8,   // 68: controlplane.v1.ManagedDatabaseBackup.kind:type_name -> controlplane.v1.ManagedDatabaseBackupKind
-	219, // 69: controlplane.v1.EnsureDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
-	78,  // 70: controlplane.v1.DeliveryPolicyWeakenings.weakenings:type_name -> controlplane.v1.DeliveryPolicyWeakening
-	220, // 71: controlplane.v1.EnsureDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
-	227, // 72: controlplane.v1.CreateDeploymentRequest.tier:type_name -> controlplane.v1.DeployTier
-	228, // 73: controlplane.v1.CreateDeploymentRequest.spec:type_name -> google.protobuf.Struct
-	229, // 74: controlplane.v1.CreateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	229, // 75: controlplane.v1.GetDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	227, // 76: controlplane.v1.ListDeploymentsRequest.tier:type_name -> controlplane.v1.DeployTier
-	230, // 77: controlplane.v1.ListDeploymentsRequest.observed_state:type_name -> controlplane.v1.DeployObservedState
-	229, // 78: controlplane.v1.ListDeploymentsResponse.deployments:type_name -> controlplane.v1.Deployment
-	228, // 79: controlplane.v1.UpdateDeploymentRequest.spec:type_name -> google.protobuf.Struct
-	229, // 80: controlplane.v1.UpdateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	231, // 81: controlplane.v1.PromoteReleaseRequest.gates:type_name -> controlplane.v1.DeployGate
-	232, // 82: controlplane.v1.PromoteReleaseRequest.run:type_name -> controlplane.v1.DeployRun
-	221, // 83: controlplane.v1.PromoteReleaseResponse.promotion:type_name -> controlplane.v1.DeployPromotion
-	233, // 84: controlplane.v1.PromoteReleaseResponse.holds:type_name -> controlplane.v1.DeployHold
-	234, // 85: controlplane.v1.PromoteReleaseResponse.floors_raised:type_name -> controlplane.v1.DeployRollbackFloor
-	234, // 86: controlplane.v1.SetRollbackFloorResponse.floor:type_name -> controlplane.v1.DeployRollbackFloor
-	235, // 87: controlplane.v1.LiftRollbackFloorRequest.acknowledged:type_name -> controlplane.v1.DeployDeclarationRef
-	234, // 88: controlplane.v1.LiftRollbackFloorResponse.lifted:type_name -> controlplane.v1.DeployRollbackFloor
-	234, // 89: controlplane.v1.LiftRollbackFloorResponse.set:type_name -> controlplane.v1.DeployRollbackFloor
-	98,  // 90: controlplane.v1.GetDeployProtectionResponse.targets:type_name -> controlplane.v1.DeployProtectionTarget
-	224, // 91: controlplane.v1.ProtectionBypassToken.created_at:type_name -> google.protobuf.Timestamp
-	224, // 92: controlplane.v1.ProtectionBypassToken.expires_at:type_name -> google.protobuf.Timestamp
-	224, // 93: controlplane.v1.ProtectionBypassToken.last_used_at:type_name -> google.protobuf.Timestamp
-	224, // 94: controlplane.v1.ProtectionBypassToken.revoked_at:type_name -> google.protobuf.Timestamp
-	225, // 95: controlplane.v1.CreateProtectionBypassTokenRequest.ttl:type_name -> google.protobuf.Duration
-	99,  // 96: controlplane.v1.CreateProtectionBypassTokenResponse.token:type_name -> controlplane.v1.ProtectionBypassToken
-	99,  // 97: controlplane.v1.ListProtectionBypassTokensResponse.tokens:type_name -> controlplane.v1.ProtectionBypassToken
-	99,  // 98: controlplane.v1.RevokeProtectionBypassTokenResponse.token:type_name -> controlplane.v1.ProtectionBypassToken
-	225, // 99: controlplane.v1.RotateProtectionBypassTokenRequest.grace:type_name -> google.protobuf.Duration
-	99,  // 100: controlplane.v1.RotateProtectionBypassTokenResponse.token:type_name -> controlplane.v1.ProtectionBypassToken
-	99,  // 101: controlplane.v1.RotateProtectionBypassTokenResponse.previous:type_name -> controlplane.v1.ProtectionBypassToken
-	225, // 102: controlplane.v1.CreateProtectionShareLinkRequest.ttl:type_name -> google.protobuf.Duration
-	99,  // 103: controlplane.v1.CreateProtectionShareLinkResponse.link:type_name -> controlplane.v1.ProtectionBypassToken
-	234, // 104: controlplane.v1.ListRollbackFloorsResponse.floors:type_name -> controlplane.v1.DeployRollbackFloor
-	224, // 105: controlplane.v1.SetDeployFreezeRequest.starts_at:type_name -> google.protobuf.Timestamp
-	224, // 106: controlplane.v1.SetDeployFreezeRequest.ends_at:type_name -> google.protobuf.Timestamp
-	236, // 107: controlplane.v1.SetDeployFreezeResponse.freeze:type_name -> controlplane.v1.DeployFreeze
-	236, // 108: controlplane.v1.LiftDeployFreezeResponse.lifted:type_name -> controlplane.v1.DeployFreeze
-	237, // 109: controlplane.v1.ListDeployFreezesResponse.declared:type_name -> controlplane.v1.DeployFreezePolicy
-	236, // 110: controlplane.v1.ListDeployFreezesResponse.freezes:type_name -> controlplane.v1.DeployFreeze
-	238, // 111: controlplane.v1.ListDeployFreezesResponse.active:type_name -> controlplane.v1.DeployFreezePeriod
-	224, // 112: controlplane.v1.ListDeployFreezesResponse.clears_at:type_name -> google.protobuf.Timestamp
-	238, // 113: controlplane.v1.ListDeployFreezesResponse.next:type_name -> controlplane.v1.DeployFreezePeriod
-	224, // 114: controlplane.v1.ListDeployFreezesResponse.now:type_name -> google.protobuf.Timestamp
-	9,   // 115: controlplane.v1.TelemetryExportStatus.credential_state:type_name -> controlplane.v1.TelemetryExportCredentialState
-	119, // 116: controlplane.v1.TelemetryExportStatus.dropped:type_name -> controlplane.v1.TelemetryExportDrop
-	224, // 117: controlplane.v1.TelemetryExportStatus.last_success_at:type_name -> google.protobuf.Timestamp
-	224, // 118: controlplane.v1.TelemetryExportStatus.last_failure_at:type_name -> google.protobuf.Timestamp
-	224, // 119: controlplane.v1.TelemetryExportStatus.last_reported_at:type_name -> google.protobuf.Timestamp
-	224, // 120: controlplane.v1.GetTelemetryExportStatusResponse.window_start:type_name -> google.protobuf.Timestamp
-	120, // 121: controlplane.v1.GetTelemetryExportStatusResponse.exports:type_name -> controlplane.v1.TelemetryExportStatus
-	9,   // 122: controlplane.v1.TelemetryExportCredentialCheck.state:type_name -> controlplane.v1.TelemetryExportCredentialState
-	123, // 123: controlplane.v1.CheckTelemetryExportCredentialsResponse.credentials:type_name -> controlplane.v1.TelemetryExportCredentialCheck
-	224, // 124: controlplane.v1.RestartWorkloadResponse.requested_at:type_name -> google.protobuf.Timestamp
-	239, // 125: controlplane.v1.ScaleDeploymentRequest.run_state:type_name -> controlplane.v1.DeployRunState
-	229, // 126: controlplane.v1.ScaleDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
-	239, // 127: controlplane.v1.SetEnvironmentRunStateRequest.run_state:type_name -> controlplane.v1.DeployRunState
-	229, // 128: controlplane.v1.SetEnvironmentRunStateResponse.deployments:type_name -> controlplane.v1.Deployment
-	229, // 129: controlplane.v1.DeploymentStatus.deployment:type_name -> controlplane.v1.Deployment
-	240, // 130: controlplane.v1.DeploymentStatus.verdict:type_name -> controlplane.v1.DeployVerdict
-	224, // 131: controlplane.v1.DeploymentStatus.observed_at:type_name -> google.protobuf.Timestamp
-	229, // 132: controlplane.v1.GetDeploymentStatusResponse.deployment:type_name -> controlplane.v1.Deployment
-	221, // 133: controlplane.v1.GetDeploymentStatusResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
-	224, // 134: controlplane.v1.GetDeploymentStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
-	240, // 135: controlplane.v1.GetDeploymentStatusResponse.verdict:type_name -> controlplane.v1.DeployVerdict
-	134, // 136: controlplane.v1.GetDeploymentStatusResponse.deployments:type_name -> controlplane.v1.DeploymentStatus
-	240, // 137: controlplane.v1.GetDeploymentStatusResponse.environment_verdict:type_name -> controlplane.v1.DeployVerdict
-	241, // 138: controlplane.v1.GetDeploymentStatusResponse.reconcile_policy:type_name -> controlplane.v1.DeployReconcilePolicy
-	242, // 139: controlplane.v1.StreamDeploymentLogsRequest.stream:type_name -> controlplane.v1.DeployLogStream
-	243, // 140: controlplane.v1.StreamDeploymentLogsResponse.lines:type_name -> controlplane.v1.DeployLogLine
-	244, // 141: controlplane.v1.CutReleaseRequest.artifacts:type_name -> controlplane.v1.DeployArtifact
-	232, // 142: controlplane.v1.CutReleaseRequest.run:type_name -> controlplane.v1.DeployRun
-	245, // 143: controlplane.v1.CutReleaseRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	228, // 144: controlplane.v1.CutReleaseRequest.snapshot_release:type_name -> google.protobuf.Struct
-	246, // 145: controlplane.v1.CutReleaseRequest.commits:type_name -> controlplane.v1.DeployCommitRange
-	247, // 146: controlplane.v1.CutReleaseRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
-	248, // 147: controlplane.v1.CutReleaseRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
-	215, // 148: controlplane.v1.CutReleaseRequest.component_versions:type_name -> controlplane.v1.CutReleaseRequest.ComponentVersionsEntry
-	247, // 149: controlplane.v1.RecordReleaseMigrationsRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
-	249, // 150: controlplane.v1.RecordReleaseMigrationsResponse.release:type_name -> controlplane.v1.DeployRelease
-	249, // 151: controlplane.v1.CutReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
-	223, // 152: controlplane.v1.CutReleaseResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	249, // 153: controlplane.v1.CompareDeployReleasesResponse.from:type_name -> controlplane.v1.DeployRelease
-	249, // 154: controlplane.v1.CompareDeployReleasesResponse.to:type_name -> controlplane.v1.DeployRelease
-	144, // 155: controlplane.v1.CompareDeployReleasesResponse.commits:type_name -> controlplane.v1.DeployCommitComparison
-	145, // 156: controlplane.v1.CompareDeployReleasesResponse.artifacts:type_name -> controlplane.v1.DeployArtifactChange
-	146, // 157: controlplane.v1.CompareDeployReleasesResponse.objects:type_name -> controlplane.v1.DeployObjectComparison
-	10,  // 158: controlplane.v1.DeployCommitComparison.state:type_name -> controlplane.v1.DeployCommitComparisonState
-	250, // 159: controlplane.v1.DeployCommitComparison.commits:type_name -> controlplane.v1.DeployCommit
-	11,  // 160: controlplane.v1.DeployArtifactChange.change:type_name -> controlplane.v1.DeployChangeKind
-	12,  // 161: controlplane.v1.DeployObjectComparison.state:type_name -> controlplane.v1.DeployObjectComparisonState
-	147, // 162: controlplane.v1.DeployObjectComparison.deltas:type_name -> controlplane.v1.DeployObjectDelta
-	11,  // 163: controlplane.v1.DeployObjectDelta.change:type_name -> controlplane.v1.DeployChangeKind
-	148, // 164: controlplane.v1.DeployObjectDelta.images:type_name -> controlplane.v1.DeployImageChange
-	149, // 165: controlplane.v1.DeployObjectDelta.parts:type_name -> controlplane.v1.DeployPartChange
-	11,  // 166: controlplane.v1.DeployPartChange.change:type_name -> controlplane.v1.DeployChangeKind
-	249, // 167: controlplane.v1.ListDeployReleasesResponse.releases:type_name -> controlplane.v1.DeployRelease
-	249, // 168: controlplane.v1.GetDeployReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
-	251, // 169: controlplane.v1.ListDeployPromotionsRequest.kind:type_name -> controlplane.v1.DeployPromotionKind
-	221, // 170: controlplane.v1.ListDeployPromotionsResponse.promotions:type_name -> controlplane.v1.DeployPromotion
-	252, // 171: controlplane.v1.GetDeployRolloutResponse.rollout:type_name -> controlplane.v1.DeployRollout
-	231, // 172: controlplane.v1.RecordDeployGateRequest.gate:type_name -> controlplane.v1.DeployGate
-	231, // 173: controlplane.v1.RecordDeployGateResponse.gate:type_name -> controlplane.v1.DeployGate
-	231, // 174: controlplane.v1.ListDeployGatesResponse.gates:type_name -> controlplane.v1.DeployGate
-	232, // 175: controlplane.v1.GetDeployRunResponse.run:type_name -> controlplane.v1.DeployRun
-	249, // 176: controlplane.v1.GetDeployRunResponse.release:type_name -> controlplane.v1.DeployRelease
-	253, // 177: controlplane.v1.GetDeployRunResponse.stages:type_name -> controlplane.v1.DeployRunStage
-	224, // 178: controlplane.v1.ListDeployUsageRequest.start_time:type_name -> google.protobuf.Timestamp
-	224, // 179: controlplane.v1.ListDeployUsageRequest.end_time:type_name -> google.protobuf.Timestamp
-	254, // 180: controlplane.v1.ListDeployUsageRequest.resource_kind:type_name -> controlplane.v1.DeployResourceKind
-	255, // 181: controlplane.v1.ListDeployUsageResponse.rows:type_name -> controlplane.v1.DeployUsageRow
-	232, // 182: controlplane.v1.RecordDeployBundleRequest.run:type_name -> controlplane.v1.DeployRun
-	256, // 183: controlplane.v1.RecordDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
-	228, // 184: controlplane.v1.GetWorkloadConfigResponse.objects:type_name -> google.protobuf.Struct
-	256, // 185: controlplane.v1.GetDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
-	257, // 186: controlplane.v1.GetDeployBundleResponse.workloads:type_name -> controlplane.v1.DeclaredWorkload
-	256, // 187: controlplane.v1.ListDeployBundlesResponse.bundles:type_name -> controlplane.v1.DeployBundle
-	258, // 188: controlplane.v1.ListDeployConvergencesResponse.convergences:type_name -> controlplane.v1.DeployConvergence
-	232, // 189: controlplane.v1.OpenDeployAttemptRequest.run:type_name -> controlplane.v1.DeployRun
-	248, // 190: controlplane.v1.OpenDeployAttemptRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
-	259, // 191: controlplane.v1.OpenDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
-	223, // 192: controlplane.v1.OpenDeployAttemptResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
-	260, // 193: controlplane.v1.CloseDeployAttemptRequest.outcome:type_name -> controlplane.v1.DeployAttemptState
-	259, // 194: controlplane.v1.CloseDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
-	259, // 195: controlplane.v1.ListDeployAttemptsResponse.attempts:type_name -> controlplane.v1.DeployAttempt
-	259, // 196: controlplane.v1.GetDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
-	261, // 197: controlplane.v1.GetDeployLiveViewResponse.environments:type_name -> controlplane.v1.DeployLiveEnvironment
-	228, // 198: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_shape:type_name -> google.protobuf.Struct
-	245, // 199: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
-	224, // 200: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_at:type_name -> google.protobuf.Timestamp
-	228, // 201: controlplane.v1.GetDeployProjectTopologyResponse.report:type_name -> google.protobuf.Struct
-	224, // 202: controlplane.v1.GetDeployProjectTopologyResponse.computed_at:type_name -> google.protobuf.Timestamp
-	262, // 203: controlplane.v1.PlanDeployResponse.plan:type_name -> controlplane.v1.DeployPlan
-	194, // 204: controlplane.v1.PlanDeployResponse.change_warnings:type_name -> controlplane.v1.DeployPlanChangeWarning
-	195, // 205: controlplane.v1.CheckDeployCapacityRequest.demand:type_name -> controlplane.v1.DeployCapacityDemand
-	13,  // 206: controlplane.v1.CheckDeployCapacityResponse.code:type_name -> controlplane.v1.DeployCapacityCode
-	233, // 207: controlplane.v1.CheckDeployCapacityResponse.holds:type_name -> controlplane.v1.DeployHold
-	263, // 208: controlplane.v1.ReportLocalSessionRequest.worktree:type_name -> controlplane.v1.DeployWorktree
-	245, // 209: controlplane.v1.ReportLocalSessionRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	264, // 210: controlplane.v1.ReportLocalSessionResponse.session:type_name -> controlplane.v1.DeployLocalSession
-	201, // 211: controlplane.v1.MintLocalTelemetryTokenRequest.retention:type_name -> controlplane.v1.LocalTelemetryRetention
-	202, // 212: controlplane.v1.LocalTelemetryRetention.overrides:type_name -> controlplane.v1.LocalTelemetryRetentionOverride
-	224, // 213: controlplane.v1.MintLocalTelemetryTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
-	203, // 214: controlplane.v1.MintLocalTelemetryTokenResponse.instance:type_name -> controlplane.v1.LocalTelemetryInstance
-	201, // 215: controlplane.v1.MintLocalTelemetryTokenResponse.retention:type_name -> controlplane.v1.LocalTelemetryRetention
-	206, // 216: controlplane.v1.ImportLedgerRequest.releases:type_name -> controlplane.v1.LedgerImportRelease
-	207, // 217: controlplane.v1.ImportLedgerRequest.environments:type_name -> controlplane.v1.LedgerImportEnvironment
-	208, // 218: controlplane.v1.ImportLedgerRequest.promotions:type_name -> controlplane.v1.LedgerImportPromotion
-	209, // 219: controlplane.v1.ImportLedgerRequest.bundles:type_name -> controlplane.v1.LedgerImportBundle
-	210, // 220: controlplane.v1.ImportLedgerRequest.applies:type_name -> controlplane.v1.LedgerImportApply
-	244, // 221: controlplane.v1.LedgerImportRelease.artifacts:type_name -> controlplane.v1.DeployArtifact
-	245, // 222: controlplane.v1.LedgerImportRelease.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	224, // 223: controlplane.v1.LedgerImportRelease.created_at:type_name -> google.protobuf.Timestamp
-	246, // 224: controlplane.v1.LedgerImportRelease.commits:type_name -> controlplane.v1.DeployCommitRange
-	222, // 225: controlplane.v1.LedgerImportEnvironment.kind:type_name -> controlplane.v1.DeployEnvironmentKind
-	224, // 226: controlplane.v1.LedgerImportEnvironment.deleted_at:type_name -> google.protobuf.Timestamp
-	216, // 227: controlplane.v1.LedgerImportPromotion.resolved_artifacts:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
-	217, // 228: controlplane.v1.LedgerImportPromotion.resolved_sources:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
-	231, // 229: controlplane.v1.LedgerImportPromotion.gates:type_name -> controlplane.v1.DeployGate
-	224, // 230: controlplane.v1.LedgerImportPromotion.promoted_at:type_name -> google.protobuf.Timestamp
-	228, // 231: controlplane.v1.LedgerImportBundle.shape:type_name -> google.protobuf.Struct
-	245, // 232: controlplane.v1.LedgerImportBundle.provenance:type_name -> controlplane.v1.DeploySourceProvenance
-	224, // 233: controlplane.v1.LedgerImportBundle.created_at:type_name -> google.protobuf.Timestamp
-	211, // 234: controlplane.v1.LedgerImportApply.outcome:type_name -> controlplane.v1.LedgerImportApplyOutcome
-	224, // 235: controlplane.v1.LedgerImportApply.created_at:type_name -> google.protobuf.Timestamp
-	228, // 236: controlplane.v1.LedgerImportApplyOutcome.workloads:type_name -> google.protobuf.Struct
-	224, // 237: controlplane.v1.LedgerImportApplyOutcome.finished_at:type_name -> google.protobuf.Timestamp
-	228, // 238: controlplane.v1.ImportLedgerResponse.counts:type_name -> google.protobuf.Struct
-	265, // 239: controlplane.v1.GetDeployDriftResponse.drift:type_name -> controlplane.v1.DeployDrift
-	266, // 240: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry.value:type_name -> controlplane.v1.DeploySource
-	16,  // 241: controlplane.v1.DeployService.ResolveHostedProject:input_type -> controlplane.v1.ResolveHostedProjectRequest
-	14,  // 242: controlplane.v1.DeployService.GetCapabilities:input_type -> controlplane.v1.GetDeployCapabilitiesRequest
-	18,  // 243: controlplane.v1.DeployService.GetTenant:input_type -> controlplane.v1.GetDeployTenantRequest
-	20,  // 244: controlplane.v1.DeployService.CreateTenant:input_type -> controlplane.v1.CreateDeployTenantRequest
-	22,  // 245: controlplane.v1.DeployService.CreateEnvironment:input_type -> controlplane.v1.CreateDeployEnvironmentRequest
-	24,  // 246: controlplane.v1.DeployService.GetEnvironment:input_type -> controlplane.v1.GetDeployEnvironmentRequest
-	26,  // 247: controlplane.v1.DeployService.ListEnvironments:input_type -> controlplane.v1.ListDeployEnvironmentsRequest
-	28,  // 248: controlplane.v1.DeployService.ListApps:input_type -> controlplane.v1.ListDeployAppsRequest
-	31,  // 249: controlplane.v1.DeployService.UpdateEnvironment:input_type -> controlplane.v1.UpdateDeployEnvironmentRequest
-	33,  // 250: controlplane.v1.DeployService.DeleteEnvironment:input_type -> controlplane.v1.DeleteDeployEnvironmentRequest
-	36,  // 251: controlplane.v1.DeployService.ListRetainedDatabases:input_type -> controlplane.v1.ListRetainedDatabasesRequest
-	38,  // 252: controlplane.v1.DeployService.DeleteRetainedDatabase:input_type -> controlplane.v1.DeleteRetainedDatabaseRequest
-	40,  // 253: controlplane.v1.DeployService.SetRetainedDatabaseRetention:input_type -> controlplane.v1.SetRetainedDatabaseRetentionRequest
-	57,  // 254: controlplane.v1.DeployService.GetManagedDatabase:input_type -> controlplane.v1.GetManagedDatabaseRequest
-	62,  // 255: controlplane.v1.DeployService.GetManagedKeyValueStore:input_type -> controlplane.v1.GetManagedKeyValueStoreRequest
-	66,  // 256: controlplane.v1.DeployService.RestoreManagedDatabase:input_type -> controlplane.v1.RestoreManagedDatabaseRequest
-	68,  // 257: controlplane.v1.DeployService.ListDatabaseRestores:input_type -> controlplane.v1.ListDatabaseRestoresRequest
-	70,  // 258: controlplane.v1.DeployService.DiscardRestoredDatabase:input_type -> controlplane.v1.DiscardRestoredDatabaseRequest
-	72,  // 259: controlplane.v1.DeployService.ExtendRestoredDatabase:input_type -> controlplane.v1.ExtendRestoredDatabaseRequest
-	47,  // 260: controlplane.v1.DeployService.BeginAppStepUp:input_type -> controlplane.v1.BeginAppStepUpRequest
-	49,  // 261: controlplane.v1.DeployService.CompleteAppStepUp:input_type -> controlplane.v1.CompleteAppStepUpRequest
-	51,  // 262: controlplane.v1.DeployService.BeginAppsStepUp:input_type -> controlplane.v1.BeginAppsStepUpRequest
-	53,  // 263: controlplane.v1.DeployService.CompleteAppsStepUp:input_type -> controlplane.v1.CompleteAppsStepUpRequest
-	43,  // 264: controlplane.v1.DeployService.ScheduleAppDeletion:input_type -> controlplane.v1.ScheduleAppDeletionRequest
-	45,  // 265: controlplane.v1.DeployService.CancelAppDeletion:input_type -> controlplane.v1.CancelAppDeletionRequest
-	55,  // 266: controlplane.v1.DeployService.GetAppDeletion:input_type -> controlplane.v1.GetAppDeletionRequest
-	76,  // 267: controlplane.v1.DeployService.EnsureEnvironment:input_type -> controlplane.v1.EnsureDeployEnvironmentRequest
-	80,  // 268: controlplane.v1.DeployService.CreateDeployment:input_type -> controlplane.v1.CreateDeploymentRequest
-	82,  // 269: controlplane.v1.DeployService.GetDeployment:input_type -> controlplane.v1.GetDeploymentRequest
-	84,  // 270: controlplane.v1.DeployService.ListDeployments:input_type -> controlplane.v1.ListDeploymentsRequest
-	86,  // 271: controlplane.v1.DeployService.UpdateDeployment:input_type -> controlplane.v1.UpdateDeploymentRequest
-	88,  // 272: controlplane.v1.DeployService.DeleteDeployment:input_type -> controlplane.v1.DeleteDeploymentRequest
-	90,  // 273: controlplane.v1.DeployService.Promote:input_type -> controlplane.v1.PromoteReleaseRequest
-	92,  // 274: controlplane.v1.DeployService.SetRollbackFloor:input_type -> controlplane.v1.SetRollbackFloorRequest
-	94,  // 275: controlplane.v1.DeployService.LiftRollbackFloor:input_type -> controlplane.v1.LiftRollbackFloorRequest
-	110, // 276: controlplane.v1.DeployService.ListRollbackFloors:input_type -> controlplane.v1.ListRollbackFloorsRequest
-	112, // 277: controlplane.v1.DeployService.SetDeployFreeze:input_type -> controlplane.v1.SetDeployFreezeRequest
-	114, // 278: controlplane.v1.DeployService.LiftDeployFreeze:input_type -> controlplane.v1.LiftDeployFreezeRequest
-	116, // 279: controlplane.v1.DeployService.ListDeployFreezes:input_type -> controlplane.v1.ListDeployFreezesRequest
-	96,  // 280: controlplane.v1.DeployService.GetDeployProtection:input_type -> controlplane.v1.GetDeployProtectionRequest
-	100, // 281: controlplane.v1.DeployService.CreateProtectionBypassToken:input_type -> controlplane.v1.CreateProtectionBypassTokenRequest
-	102, // 282: controlplane.v1.DeployService.ListProtectionBypassTokens:input_type -> controlplane.v1.ListProtectionBypassTokensRequest
-	104, // 283: controlplane.v1.DeployService.RevokeProtectionBypassToken:input_type -> controlplane.v1.RevokeProtectionBypassTokenRequest
-	106, // 284: controlplane.v1.DeployService.RotateProtectionBypassToken:input_type -> controlplane.v1.RotateProtectionBypassTokenRequest
-	108, // 285: controlplane.v1.DeployService.CreateProtectionShareLink:input_type -> controlplane.v1.CreateProtectionShareLinkRequest
-	118, // 286: controlplane.v1.DeployService.GetTelemetryExportStatus:input_type -> controlplane.v1.GetTelemetryExportStatusRequest
-	122, // 287: controlplane.v1.DeployService.CheckTelemetryExportCredentials:input_type -> controlplane.v1.CheckTelemetryExportCredentialsRequest
-	127, // 288: controlplane.v1.DeployService.Scale:input_type -> controlplane.v1.ScaleDeploymentRequest
-	129, // 289: controlplane.v1.DeployService.SetEnvironmentRunState:input_type -> controlplane.v1.SetEnvironmentRunStateRequest
-	131, // 290: controlplane.v1.DeployService.WakeEnvironment:input_type -> controlplane.v1.WakeEnvironmentRequest
-	125, // 291: controlplane.v1.DeployService.RestartWorkload:input_type -> controlplane.v1.RestartWorkloadRequest
-	133, // 292: controlplane.v1.DeployService.GetStatus:input_type -> controlplane.v1.GetDeploymentStatusRequest
-	136, // 293: controlplane.v1.DeployService.StreamLogs:input_type -> controlplane.v1.StreamDeploymentLogsRequest
-	138, // 294: controlplane.v1.DeployService.CutRelease:input_type -> controlplane.v1.CutReleaseRequest
-	139, // 295: controlplane.v1.DeployService.RecordReleaseMigrations:input_type -> controlplane.v1.RecordReleaseMigrationsRequest
-	150, // 296: controlplane.v1.DeployService.ListReleases:input_type -> controlplane.v1.ListDeployReleasesRequest
-	152, // 297: controlplane.v1.DeployService.GetRelease:input_type -> controlplane.v1.GetDeployReleaseRequest
-	154, // 298: controlplane.v1.DeployService.ListPromotions:input_type -> controlplane.v1.ListDeployPromotionsRequest
-	142, // 299: controlplane.v1.DeployService.CompareReleases:input_type -> controlplane.v1.CompareDeployReleasesRequest
-	156, // 300: controlplane.v1.DeployService.GetRollout:input_type -> controlplane.v1.GetDeployRolloutRequest
-	158, // 301: controlplane.v1.DeployService.RecordGate:input_type -> controlplane.v1.RecordDeployGateRequest
-	160, // 302: controlplane.v1.DeployService.ListGates:input_type -> controlplane.v1.ListDeployGatesRequest
-	162, // 303: controlplane.v1.DeployService.GetRun:input_type -> controlplane.v1.GetDeployRunRequest
-	164, // 304: controlplane.v1.DeployService.ListUsage:input_type -> controlplane.v1.ListDeployUsageRequest
-	166, // 305: controlplane.v1.DeployService.RecordBundle:input_type -> controlplane.v1.RecordDeployBundleRequest
-	170, // 306: controlplane.v1.DeployService.GetBundle:input_type -> controlplane.v1.GetDeployBundleRequest
-	172, // 307: controlplane.v1.DeployService.ListBundles:input_type -> controlplane.v1.ListDeployBundlesRequest
-	168, // 308: controlplane.v1.DeployService.GetWorkloadConfig:input_type -> controlplane.v1.GetWorkloadConfigRequest
-	174, // 309: controlplane.v1.DeployService.ListConvergences:input_type -> controlplane.v1.ListDeployConvergencesRequest
-	176, // 310: controlplane.v1.DeployService.OpenDeployAttempt:input_type -> controlplane.v1.OpenDeployAttemptRequest
-	178, // 311: controlplane.v1.DeployService.ReportDeployAttempt:input_type -> controlplane.v1.ReportDeployAttemptRequest
-	180, // 312: controlplane.v1.DeployService.CloseDeployAttempt:input_type -> controlplane.v1.CloseDeployAttemptRequest
-	182, // 313: controlplane.v1.DeployService.ListDeployAttempts:input_type -> controlplane.v1.ListDeployAttemptsRequest
-	184, // 314: controlplane.v1.DeployService.GetDeployAttempt:input_type -> controlplane.v1.GetDeployAttemptRequest
-	186, // 315: controlplane.v1.DeployService.GetLiveView:input_type -> controlplane.v1.GetDeployLiveViewRequest
-	188, // 316: controlplane.v1.DeployService.GetEnvironmentShape:input_type -> controlplane.v1.GetDeployEnvironmentShapeRequest
-	190, // 317: controlplane.v1.DeployService.GetProjectTopology:input_type -> controlplane.v1.GetDeployProjectTopologyRequest
-	192, // 318: controlplane.v1.DeployService.PlanDeploy:input_type -> controlplane.v1.PlanDeployRequest
-	196, // 319: controlplane.v1.DeployService.CheckDeployCapacity:input_type -> controlplane.v1.CheckDeployCapacityRequest
-	198, // 320: controlplane.v1.DeployService.ReportLocalSession:input_type -> controlplane.v1.ReportLocalSessionRequest
-	200, // 321: controlplane.v1.DeployService.MintLocalTelemetryToken:input_type -> controlplane.v1.MintLocalTelemetryTokenRequest
-	205, // 322: controlplane.v1.DeployService.ImportLedger:input_type -> controlplane.v1.ImportLedgerRequest
-	213, // 323: controlplane.v1.DeployService.GetDrift:input_type -> controlplane.v1.GetDeployDriftRequest
-	17,  // 324: controlplane.v1.DeployService.ResolveHostedProject:output_type -> controlplane.v1.ResolveHostedProjectResponse
-	15,  // 325: controlplane.v1.DeployService.GetCapabilities:output_type -> controlplane.v1.GetDeployCapabilitiesResponse
-	19,  // 326: controlplane.v1.DeployService.GetTenant:output_type -> controlplane.v1.GetDeployTenantResponse
-	21,  // 327: controlplane.v1.DeployService.CreateTenant:output_type -> controlplane.v1.CreateDeployTenantResponse
-	23,  // 328: controlplane.v1.DeployService.CreateEnvironment:output_type -> controlplane.v1.CreateDeployEnvironmentResponse
-	25,  // 329: controlplane.v1.DeployService.GetEnvironment:output_type -> controlplane.v1.GetDeployEnvironmentResponse
-	27,  // 330: controlplane.v1.DeployService.ListEnvironments:output_type -> controlplane.v1.ListDeployEnvironmentsResponse
-	29,  // 331: controlplane.v1.DeployService.ListApps:output_type -> controlplane.v1.ListDeployAppsResponse
-	32,  // 332: controlplane.v1.DeployService.UpdateEnvironment:output_type -> controlplane.v1.UpdateDeployEnvironmentResponse
-	34,  // 333: controlplane.v1.DeployService.DeleteEnvironment:output_type -> controlplane.v1.DeleteDeployEnvironmentResponse
-	37,  // 334: controlplane.v1.DeployService.ListRetainedDatabases:output_type -> controlplane.v1.ListRetainedDatabasesResponse
-	39,  // 335: controlplane.v1.DeployService.DeleteRetainedDatabase:output_type -> controlplane.v1.DeleteRetainedDatabaseResponse
-	41,  // 336: controlplane.v1.DeployService.SetRetainedDatabaseRetention:output_type -> controlplane.v1.SetRetainedDatabaseRetentionResponse
-	58,  // 337: controlplane.v1.DeployService.GetManagedDatabase:output_type -> controlplane.v1.GetManagedDatabaseResponse
-	63,  // 338: controlplane.v1.DeployService.GetManagedKeyValueStore:output_type -> controlplane.v1.GetManagedKeyValueStoreResponse
-	67,  // 339: controlplane.v1.DeployService.RestoreManagedDatabase:output_type -> controlplane.v1.RestoreManagedDatabaseResponse
-	69,  // 340: controlplane.v1.DeployService.ListDatabaseRestores:output_type -> controlplane.v1.ListDatabaseRestoresResponse
-	71,  // 341: controlplane.v1.DeployService.DiscardRestoredDatabase:output_type -> controlplane.v1.DiscardRestoredDatabaseResponse
-	73,  // 342: controlplane.v1.DeployService.ExtendRestoredDatabase:output_type -> controlplane.v1.ExtendRestoredDatabaseResponse
-	48,  // 343: controlplane.v1.DeployService.BeginAppStepUp:output_type -> controlplane.v1.BeginAppStepUpResponse
-	50,  // 344: controlplane.v1.DeployService.CompleteAppStepUp:output_type -> controlplane.v1.CompleteAppStepUpResponse
-	52,  // 345: controlplane.v1.DeployService.BeginAppsStepUp:output_type -> controlplane.v1.BeginAppsStepUpResponse
-	54,  // 346: controlplane.v1.DeployService.CompleteAppsStepUp:output_type -> controlplane.v1.CompleteAppsStepUpResponse
-	44,  // 347: controlplane.v1.DeployService.ScheduleAppDeletion:output_type -> controlplane.v1.ScheduleAppDeletionResponse
-	46,  // 348: controlplane.v1.DeployService.CancelAppDeletion:output_type -> controlplane.v1.CancelAppDeletionResponse
-	56,  // 349: controlplane.v1.DeployService.GetAppDeletion:output_type -> controlplane.v1.GetAppDeletionResponse
-	79,  // 350: controlplane.v1.DeployService.EnsureEnvironment:output_type -> controlplane.v1.EnsureDeployEnvironmentResponse
-	81,  // 351: controlplane.v1.DeployService.CreateDeployment:output_type -> controlplane.v1.CreateDeploymentResponse
-	83,  // 352: controlplane.v1.DeployService.GetDeployment:output_type -> controlplane.v1.GetDeploymentResponse
-	85,  // 353: controlplane.v1.DeployService.ListDeployments:output_type -> controlplane.v1.ListDeploymentsResponse
-	87,  // 354: controlplane.v1.DeployService.UpdateDeployment:output_type -> controlplane.v1.UpdateDeploymentResponse
-	89,  // 355: controlplane.v1.DeployService.DeleteDeployment:output_type -> controlplane.v1.DeleteDeploymentResponse
-	91,  // 356: controlplane.v1.DeployService.Promote:output_type -> controlplane.v1.PromoteReleaseResponse
-	93,  // 357: controlplane.v1.DeployService.SetRollbackFloor:output_type -> controlplane.v1.SetRollbackFloorResponse
-	95,  // 358: controlplane.v1.DeployService.LiftRollbackFloor:output_type -> controlplane.v1.LiftRollbackFloorResponse
-	111, // 359: controlplane.v1.DeployService.ListRollbackFloors:output_type -> controlplane.v1.ListRollbackFloorsResponse
-	113, // 360: controlplane.v1.DeployService.SetDeployFreeze:output_type -> controlplane.v1.SetDeployFreezeResponse
-	115, // 361: controlplane.v1.DeployService.LiftDeployFreeze:output_type -> controlplane.v1.LiftDeployFreezeResponse
-	117, // 362: controlplane.v1.DeployService.ListDeployFreezes:output_type -> controlplane.v1.ListDeployFreezesResponse
-	97,  // 363: controlplane.v1.DeployService.GetDeployProtection:output_type -> controlplane.v1.GetDeployProtectionResponse
-	101, // 364: controlplane.v1.DeployService.CreateProtectionBypassToken:output_type -> controlplane.v1.CreateProtectionBypassTokenResponse
-	103, // 365: controlplane.v1.DeployService.ListProtectionBypassTokens:output_type -> controlplane.v1.ListProtectionBypassTokensResponse
-	105, // 366: controlplane.v1.DeployService.RevokeProtectionBypassToken:output_type -> controlplane.v1.RevokeProtectionBypassTokenResponse
-	107, // 367: controlplane.v1.DeployService.RotateProtectionBypassToken:output_type -> controlplane.v1.RotateProtectionBypassTokenResponse
-	109, // 368: controlplane.v1.DeployService.CreateProtectionShareLink:output_type -> controlplane.v1.CreateProtectionShareLinkResponse
-	121, // 369: controlplane.v1.DeployService.GetTelemetryExportStatus:output_type -> controlplane.v1.GetTelemetryExportStatusResponse
-	124, // 370: controlplane.v1.DeployService.CheckTelemetryExportCredentials:output_type -> controlplane.v1.CheckTelemetryExportCredentialsResponse
-	128, // 371: controlplane.v1.DeployService.Scale:output_type -> controlplane.v1.ScaleDeploymentResponse
-	130, // 372: controlplane.v1.DeployService.SetEnvironmentRunState:output_type -> controlplane.v1.SetEnvironmentRunStateResponse
-	132, // 373: controlplane.v1.DeployService.WakeEnvironment:output_type -> controlplane.v1.WakeEnvironmentResponse
-	126, // 374: controlplane.v1.DeployService.RestartWorkload:output_type -> controlplane.v1.RestartWorkloadResponse
-	135, // 375: controlplane.v1.DeployService.GetStatus:output_type -> controlplane.v1.GetDeploymentStatusResponse
-	137, // 376: controlplane.v1.DeployService.StreamLogs:output_type -> controlplane.v1.StreamDeploymentLogsResponse
-	141, // 377: controlplane.v1.DeployService.CutRelease:output_type -> controlplane.v1.CutReleaseResponse
-	140, // 378: controlplane.v1.DeployService.RecordReleaseMigrations:output_type -> controlplane.v1.RecordReleaseMigrationsResponse
-	151, // 379: controlplane.v1.DeployService.ListReleases:output_type -> controlplane.v1.ListDeployReleasesResponse
-	153, // 380: controlplane.v1.DeployService.GetRelease:output_type -> controlplane.v1.GetDeployReleaseResponse
-	155, // 381: controlplane.v1.DeployService.ListPromotions:output_type -> controlplane.v1.ListDeployPromotionsResponse
-	143, // 382: controlplane.v1.DeployService.CompareReleases:output_type -> controlplane.v1.CompareDeployReleasesResponse
-	157, // 383: controlplane.v1.DeployService.GetRollout:output_type -> controlplane.v1.GetDeployRolloutResponse
-	159, // 384: controlplane.v1.DeployService.RecordGate:output_type -> controlplane.v1.RecordDeployGateResponse
-	161, // 385: controlplane.v1.DeployService.ListGates:output_type -> controlplane.v1.ListDeployGatesResponse
-	163, // 386: controlplane.v1.DeployService.GetRun:output_type -> controlplane.v1.GetDeployRunResponse
-	165, // 387: controlplane.v1.DeployService.ListUsage:output_type -> controlplane.v1.ListDeployUsageResponse
-	167, // 388: controlplane.v1.DeployService.RecordBundle:output_type -> controlplane.v1.RecordDeployBundleResponse
-	171, // 389: controlplane.v1.DeployService.GetBundle:output_type -> controlplane.v1.GetDeployBundleResponse
-	173, // 390: controlplane.v1.DeployService.ListBundles:output_type -> controlplane.v1.ListDeployBundlesResponse
-	169, // 391: controlplane.v1.DeployService.GetWorkloadConfig:output_type -> controlplane.v1.GetWorkloadConfigResponse
-	175, // 392: controlplane.v1.DeployService.ListConvergences:output_type -> controlplane.v1.ListDeployConvergencesResponse
-	177, // 393: controlplane.v1.DeployService.OpenDeployAttempt:output_type -> controlplane.v1.OpenDeployAttemptResponse
-	179, // 394: controlplane.v1.DeployService.ReportDeployAttempt:output_type -> controlplane.v1.ReportDeployAttemptResponse
-	181, // 395: controlplane.v1.DeployService.CloseDeployAttempt:output_type -> controlplane.v1.CloseDeployAttemptResponse
-	183, // 396: controlplane.v1.DeployService.ListDeployAttempts:output_type -> controlplane.v1.ListDeployAttemptsResponse
-	185, // 397: controlplane.v1.DeployService.GetDeployAttempt:output_type -> controlplane.v1.GetDeployAttemptResponse
-	187, // 398: controlplane.v1.DeployService.GetLiveView:output_type -> controlplane.v1.GetDeployLiveViewResponse
-	189, // 399: controlplane.v1.DeployService.GetEnvironmentShape:output_type -> controlplane.v1.GetDeployEnvironmentShapeResponse
-	191, // 400: controlplane.v1.DeployService.GetProjectTopology:output_type -> controlplane.v1.GetDeployProjectTopologyResponse
-	193, // 401: controlplane.v1.DeployService.PlanDeploy:output_type -> controlplane.v1.PlanDeployResponse
-	197, // 402: controlplane.v1.DeployService.CheckDeployCapacity:output_type -> controlplane.v1.CheckDeployCapacityResponse
-	199, // 403: controlplane.v1.DeployService.ReportLocalSession:output_type -> controlplane.v1.ReportLocalSessionResponse
-	204, // 404: controlplane.v1.DeployService.MintLocalTelemetryToken:output_type -> controlplane.v1.MintLocalTelemetryTokenResponse
-	212, // 405: controlplane.v1.DeployService.ImportLedger:output_type -> controlplane.v1.ImportLedgerResponse
-	214, // 406: controlplane.v1.DeployService.GetDrift:output_type -> controlplane.v1.GetDeployDriftResponse
-	324, // [324:407] is the sub-list for method output_type
-	241, // [241:324] is the sub-list for method input_type
-	241, // [241:241] is the sub-list for extension type_name
-	241, // [241:241] is the sub-list for extension extendee
-	0,   // [0:241] is the sub-list for field type_name
+	225, // 10: controlplane.v1.DeployApp.created_at:type_name -> google.protobuf.Timestamp
+	225, // 11: controlplane.v1.DeployApp.last_deployed_at:type_name -> google.protobuf.Timestamp
+	224, // 12: controlplane.v1.DeployApp.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	225, // 13: controlplane.v1.DeployApp.purge_after:type_name -> google.protobuf.Timestamp
+	220, // 14: controlplane.v1.UpdateDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
+	221, // 15: controlplane.v1.UpdateDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	0,   // 16: controlplane.v1.DeleteDeployEnvironmentRequest.keep_data_retention:type_name -> controlplane.v1.KeepDataRetention
+	226, // 17: controlplane.v1.DeleteDeployEnvironmentResponse.keep_data_retained_for:type_name -> google.protobuf.Duration
+	225, // 18: controlplane.v1.RetainedDatabase.retained_at:type_name -> google.protobuf.Timestamp
+	225, // 19: controlplane.v1.RetainedDatabase.purge_after:type_name -> google.protobuf.Timestamp
+	1,   // 20: controlplane.v1.RetainedDatabase.resource_kind:type_name -> controlplane.v1.RetainedResourceKind
+	35,  // 21: controlplane.v1.ListRetainedDatabasesResponse.retained_databases:type_name -> controlplane.v1.RetainedDatabase
+	225, // 22: controlplane.v1.SetRetainedDatabaseRetentionRequest.purge_after:type_name -> google.protobuf.Timestamp
+	35,  // 23: controlplane.v1.SetRetainedDatabaseRetentionResponse.retained_database:type_name -> controlplane.v1.RetainedDatabase
+	225, // 24: controlplane.v1.AppDeletion.scheduled_at:type_name -> google.protobuf.Timestamp
+	225, // 25: controlplane.v1.AppDeletion.purge_after:type_name -> google.protobuf.Timestamp
+	225, // 26: controlplane.v1.AppDeletion.purge_started_at:type_name -> google.protobuf.Timestamp
+	42,  // 27: controlplane.v1.ScheduleAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
+	225, // 28: controlplane.v1.BeginAppStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
+	225, // 29: controlplane.v1.CompleteAppStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	225, // 30: controlplane.v1.BeginAppsStepUpResponse.expires_at:type_name -> google.protobuf.Timestamp
+	225, // 31: controlplane.v1.CompleteAppsStepUpResponse.valid_until:type_name -> google.protobuf.Timestamp
+	42,  // 32: controlplane.v1.GetAppDeletionResponse.deletion:type_name -> controlplane.v1.AppDeletion
+	59,  // 33: controlplane.v1.GetManagedDatabaseResponse.database:type_name -> controlplane.v1.ManagedDatabase
+	6,   // 34: controlplane.v1.ManagedDatabase.phase:type_name -> controlplane.v1.ManagedDatabasePhase
+	225, // 35: controlplane.v1.ManagedDatabase.ready_at:type_name -> google.protobuf.Timestamp
+	75,  // 36: controlplane.v1.ManagedDatabase.last_backup:type_name -> controlplane.v1.ManagedDatabaseBackup
+	225, // 37: controlplane.v1.ManagedDatabase.next_backup_at:type_name -> google.protobuf.Timestamp
+	75,  // 38: controlplane.v1.ManagedDatabase.recent_backups:type_name -> controlplane.v1.ManagedDatabaseBackup
+	225, // 39: controlplane.v1.ManagedDatabase.earliest_restorable_time:type_name -> google.protobuf.Timestamp
+	5,   // 40: controlplane.v1.ManagedDatabase.origin:type_name -> controlplane.v1.ManagedDatabaseOrigin
+	225, // 41: controlplane.v1.ManagedDatabase.backup_bytes_measured_at:type_name -> google.protobuf.Timestamp
+	60,  // 42: controlplane.v1.ManagedDatabase.storage:type_name -> controlplane.v1.ManagedDatabaseStorage
+	227, // 43: controlplane.v1.ManagedDatabase.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
+	61,  // 44: controlplane.v1.ManagedDatabase.instance_placements:type_name -> controlplane.v1.ManagedDatabaseInstance
+	225, // 45: controlplane.v1.ManagedDatabaseStorage.fill_sampled_at:type_name -> google.protobuf.Timestamp
+	225, // 46: controlplane.v1.ManagedDatabaseStorage.last_grown_at:type_name -> google.protobuf.Timestamp
+	64,  // 47: controlplane.v1.GetManagedKeyValueStoreResponse.key_value_store:type_name -> controlplane.v1.ManagedKeyValueStore
+	3,   // 48: controlplane.v1.ManagedKeyValueStore.phase:type_name -> controlplane.v1.ManagedKeyValueStorePhase
+	225, // 49: controlplane.v1.ManagedKeyValueStore.ready_at:type_name -> google.protobuf.Timestamp
+	2,   // 50: controlplane.v1.ManagedKeyValueStore.mode:type_name -> controlplane.v1.ManagedKeyValueStoreMode
+	65,  // 51: controlplane.v1.ManagedKeyValueStore.persistence:type_name -> controlplane.v1.ManagedKeyValueStorePersistence
+	227, // 52: controlplane.v1.ManagedKeyValueStore.suspend_reason:type_name -> controlplane.v1.DeploySuspendReason
+	225, // 53: controlplane.v1.ManagedKeyValueStorePersistence.last_snapshot_at:type_name -> google.protobuf.Timestamp
+	225, // 54: controlplane.v1.RestoreManagedDatabaseRequest.point_in_time:type_name -> google.protobuf.Timestamp
+	74,  // 55: controlplane.v1.RestoreManagedDatabaseResponse.restore:type_name -> controlplane.v1.DatabaseRestore
+	74,  // 56: controlplane.v1.ListDatabaseRestoresResponse.restores:type_name -> controlplane.v1.DatabaseRestore
+	74,  // 57: controlplane.v1.DiscardRestoredDatabaseResponse.restore:type_name -> controlplane.v1.DatabaseRestore
+	74,  // 58: controlplane.v1.ExtendRestoredDatabaseResponse.restore:type_name -> controlplane.v1.DatabaseRestore
+	225, // 59: controlplane.v1.DatabaseRestore.point_in_time:type_name -> google.protobuf.Timestamp
+	4,   // 60: controlplane.v1.DatabaseRestore.state:type_name -> controlplane.v1.DatabaseRestoreState
+	225, // 61: controlplane.v1.DatabaseRestore.created_at:type_name -> google.protobuf.Timestamp
+	225, // 62: controlplane.v1.DatabaseRestore.ready_at:type_name -> google.protobuf.Timestamp
+	225, // 63: controlplane.v1.DatabaseRestore.expires_at:type_name -> google.protobuf.Timestamp
+	225, // 64: controlplane.v1.DatabaseRestore.adopted_at:type_name -> google.protobuf.Timestamp
+	225, // 65: controlplane.v1.DatabaseRestore.discarded_at:type_name -> google.protobuf.Timestamp
+	225, // 66: controlplane.v1.DatabaseRestore.latest_expires_at:type_name -> google.protobuf.Timestamp
+	225, // 67: controlplane.v1.ManagedDatabaseBackup.at:type_name -> google.protobuf.Timestamp
+	7,   // 68: controlplane.v1.ManagedDatabaseBackup.status:type_name -> controlplane.v1.ManagedDatabaseBackupStatus
+	8,   // 69: controlplane.v1.ManagedDatabaseBackup.kind:type_name -> controlplane.v1.ManagedDatabaseBackupKind
+	220, // 70: controlplane.v1.EnsureDeployEnvironmentRequest.spec:type_name -> controlplane.v1.DeployEnvironmentSpec
+	78,  // 71: controlplane.v1.DeliveryPolicyWeakenings.weakenings:type_name -> controlplane.v1.DeliveryPolicyWeakening
+	221, // 72: controlplane.v1.EnsureDeployEnvironmentResponse.environment:type_name -> controlplane.v1.DeployEnvironment
+	228, // 73: controlplane.v1.CreateDeploymentRequest.tier:type_name -> controlplane.v1.DeployTier
+	229, // 74: controlplane.v1.CreateDeploymentRequest.spec:type_name -> google.protobuf.Struct
+	230, // 75: controlplane.v1.CreateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	230, // 76: controlplane.v1.GetDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	228, // 77: controlplane.v1.ListDeploymentsRequest.tier:type_name -> controlplane.v1.DeployTier
+	231, // 78: controlplane.v1.ListDeploymentsRequest.observed_state:type_name -> controlplane.v1.DeployObservedState
+	230, // 79: controlplane.v1.ListDeploymentsResponse.deployments:type_name -> controlplane.v1.Deployment
+	229, // 80: controlplane.v1.UpdateDeploymentRequest.spec:type_name -> google.protobuf.Struct
+	230, // 81: controlplane.v1.UpdateDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	232, // 82: controlplane.v1.PromoteReleaseRequest.gates:type_name -> controlplane.v1.DeployGate
+	233, // 83: controlplane.v1.PromoteReleaseRequest.run:type_name -> controlplane.v1.DeployRun
+	222, // 84: controlplane.v1.PromoteReleaseResponse.promotion:type_name -> controlplane.v1.DeployPromotion
+	234, // 85: controlplane.v1.PromoteReleaseResponse.holds:type_name -> controlplane.v1.DeployHold
+	235, // 86: controlplane.v1.PromoteReleaseResponse.floors_raised:type_name -> controlplane.v1.DeployRollbackFloor
+	235, // 87: controlplane.v1.SetRollbackFloorResponse.floor:type_name -> controlplane.v1.DeployRollbackFloor
+	236, // 88: controlplane.v1.LiftRollbackFloorRequest.acknowledged:type_name -> controlplane.v1.DeployDeclarationRef
+	235, // 89: controlplane.v1.LiftRollbackFloorResponse.lifted:type_name -> controlplane.v1.DeployRollbackFloor
+	235, // 90: controlplane.v1.LiftRollbackFloorResponse.set:type_name -> controlplane.v1.DeployRollbackFloor
+	98,  // 91: controlplane.v1.GetDeployProtectionResponse.targets:type_name -> controlplane.v1.DeployProtectionTarget
+	225, // 92: controlplane.v1.ProtectionBypassToken.created_at:type_name -> google.protobuf.Timestamp
+	225, // 93: controlplane.v1.ProtectionBypassToken.expires_at:type_name -> google.protobuf.Timestamp
+	225, // 94: controlplane.v1.ProtectionBypassToken.last_used_at:type_name -> google.protobuf.Timestamp
+	225, // 95: controlplane.v1.ProtectionBypassToken.revoked_at:type_name -> google.protobuf.Timestamp
+	226, // 96: controlplane.v1.CreateProtectionBypassTokenRequest.ttl:type_name -> google.protobuf.Duration
+	99,  // 97: controlplane.v1.CreateProtectionBypassTokenResponse.token:type_name -> controlplane.v1.ProtectionBypassToken
+	99,  // 98: controlplane.v1.ListProtectionBypassTokensResponse.tokens:type_name -> controlplane.v1.ProtectionBypassToken
+	99,  // 99: controlplane.v1.RevokeProtectionBypassTokenResponse.token:type_name -> controlplane.v1.ProtectionBypassToken
+	226, // 100: controlplane.v1.RotateProtectionBypassTokenRequest.grace:type_name -> google.protobuf.Duration
+	99,  // 101: controlplane.v1.RotateProtectionBypassTokenResponse.token:type_name -> controlplane.v1.ProtectionBypassToken
+	99,  // 102: controlplane.v1.RotateProtectionBypassTokenResponse.previous:type_name -> controlplane.v1.ProtectionBypassToken
+	226, // 103: controlplane.v1.CreateProtectionShareLinkRequest.ttl:type_name -> google.protobuf.Duration
+	99,  // 104: controlplane.v1.CreateProtectionShareLinkResponse.link:type_name -> controlplane.v1.ProtectionBypassToken
+	235, // 105: controlplane.v1.ListRollbackFloorsResponse.floors:type_name -> controlplane.v1.DeployRollbackFloor
+	225, // 106: controlplane.v1.SetDeployFreezeRequest.starts_at:type_name -> google.protobuf.Timestamp
+	225, // 107: controlplane.v1.SetDeployFreezeRequest.ends_at:type_name -> google.protobuf.Timestamp
+	237, // 108: controlplane.v1.SetDeployFreezeResponse.freeze:type_name -> controlplane.v1.DeployFreeze
+	237, // 109: controlplane.v1.LiftDeployFreezeResponse.lifted:type_name -> controlplane.v1.DeployFreeze
+	238, // 110: controlplane.v1.ListDeployFreezesResponse.declared:type_name -> controlplane.v1.DeployFreezePolicy
+	237, // 111: controlplane.v1.ListDeployFreezesResponse.freezes:type_name -> controlplane.v1.DeployFreeze
+	239, // 112: controlplane.v1.ListDeployFreezesResponse.active:type_name -> controlplane.v1.DeployFreezePeriod
+	225, // 113: controlplane.v1.ListDeployFreezesResponse.clears_at:type_name -> google.protobuf.Timestamp
+	239, // 114: controlplane.v1.ListDeployFreezesResponse.next:type_name -> controlplane.v1.DeployFreezePeriod
+	225, // 115: controlplane.v1.ListDeployFreezesResponse.now:type_name -> google.protobuf.Timestamp
+	9,   // 116: controlplane.v1.TelemetryExportStatus.credential_state:type_name -> controlplane.v1.TelemetryExportCredentialState
+	119, // 117: controlplane.v1.TelemetryExportStatus.dropped:type_name -> controlplane.v1.TelemetryExportDrop
+	225, // 118: controlplane.v1.TelemetryExportStatus.last_success_at:type_name -> google.protobuf.Timestamp
+	225, // 119: controlplane.v1.TelemetryExportStatus.last_failure_at:type_name -> google.protobuf.Timestamp
+	225, // 120: controlplane.v1.TelemetryExportStatus.last_reported_at:type_name -> google.protobuf.Timestamp
+	225, // 121: controlplane.v1.GetTelemetryExportStatusResponse.window_start:type_name -> google.protobuf.Timestamp
+	120, // 122: controlplane.v1.GetTelemetryExportStatusResponse.exports:type_name -> controlplane.v1.TelemetryExportStatus
+	9,   // 123: controlplane.v1.TelemetryExportCredentialCheck.state:type_name -> controlplane.v1.TelemetryExportCredentialState
+	123, // 124: controlplane.v1.CheckTelemetryExportCredentialsResponse.credentials:type_name -> controlplane.v1.TelemetryExportCredentialCheck
+	225, // 125: controlplane.v1.RestartWorkloadResponse.requested_at:type_name -> google.protobuf.Timestamp
+	240, // 126: controlplane.v1.ScaleDeploymentRequest.run_state:type_name -> controlplane.v1.DeployRunState
+	230, // 127: controlplane.v1.ScaleDeploymentResponse.deployment:type_name -> controlplane.v1.Deployment
+	240, // 128: controlplane.v1.SetEnvironmentRunStateRequest.run_state:type_name -> controlplane.v1.DeployRunState
+	230, // 129: controlplane.v1.SetEnvironmentRunStateResponse.deployments:type_name -> controlplane.v1.Deployment
+	230, // 130: controlplane.v1.DeploymentStatus.deployment:type_name -> controlplane.v1.Deployment
+	241, // 131: controlplane.v1.DeploymentStatus.verdict:type_name -> controlplane.v1.DeployVerdict
+	225, // 132: controlplane.v1.DeploymentStatus.observed_at:type_name -> google.protobuf.Timestamp
+	230, // 133: controlplane.v1.GetDeploymentStatusResponse.deployment:type_name -> controlplane.v1.Deployment
+	222, // 134: controlplane.v1.GetDeploymentStatusResponse.current_promotion:type_name -> controlplane.v1.DeployPromotion
+	225, // 135: controlplane.v1.GetDeploymentStatusResponse.observed_at:type_name -> google.protobuf.Timestamp
+	241, // 136: controlplane.v1.GetDeploymentStatusResponse.verdict:type_name -> controlplane.v1.DeployVerdict
+	134, // 137: controlplane.v1.GetDeploymentStatusResponse.deployments:type_name -> controlplane.v1.DeploymentStatus
+	241, // 138: controlplane.v1.GetDeploymentStatusResponse.environment_verdict:type_name -> controlplane.v1.DeployVerdict
+	242, // 139: controlplane.v1.GetDeploymentStatusResponse.reconcile_policy:type_name -> controlplane.v1.DeployReconcilePolicy
+	243, // 140: controlplane.v1.StreamDeploymentLogsRequest.stream:type_name -> controlplane.v1.DeployLogStream
+	244, // 141: controlplane.v1.StreamDeploymentLogsResponse.lines:type_name -> controlplane.v1.DeployLogLine
+	245, // 142: controlplane.v1.CutReleaseRequest.artifacts:type_name -> controlplane.v1.DeployArtifact
+	233, // 143: controlplane.v1.CutReleaseRequest.run:type_name -> controlplane.v1.DeployRun
+	246, // 144: controlplane.v1.CutReleaseRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	229, // 145: controlplane.v1.CutReleaseRequest.snapshot_release:type_name -> google.protobuf.Struct
+	247, // 146: controlplane.v1.CutReleaseRequest.commits:type_name -> controlplane.v1.DeployCommitRange
+	248, // 147: controlplane.v1.CutReleaseRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
+	249, // 148: controlplane.v1.CutReleaseRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
+	215, // 149: controlplane.v1.CutReleaseRequest.component_versions:type_name -> controlplane.v1.CutReleaseRequest.ComponentVersionsEntry
+	216, // 150: controlplane.v1.CutReleaseRequest.pgo:type_name -> controlplane.v1.CutReleaseRequest.PgoEntry
+	248, // 151: controlplane.v1.RecordReleaseMigrationsRequest.migrations:type_name -> controlplane.v1.DeployMigrationManifest
+	250, // 152: controlplane.v1.RecordReleaseMigrationsResponse.release:type_name -> controlplane.v1.DeployRelease
+	250, // 153: controlplane.v1.CutReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
+	224, // 154: controlplane.v1.CutReleaseResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	250, // 155: controlplane.v1.CompareDeployReleasesResponse.from:type_name -> controlplane.v1.DeployRelease
+	250, // 156: controlplane.v1.CompareDeployReleasesResponse.to:type_name -> controlplane.v1.DeployRelease
+	144, // 157: controlplane.v1.CompareDeployReleasesResponse.commits:type_name -> controlplane.v1.DeployCommitComparison
+	145, // 158: controlplane.v1.CompareDeployReleasesResponse.artifacts:type_name -> controlplane.v1.DeployArtifactChange
+	146, // 159: controlplane.v1.CompareDeployReleasesResponse.objects:type_name -> controlplane.v1.DeployObjectComparison
+	10,  // 160: controlplane.v1.DeployCommitComparison.state:type_name -> controlplane.v1.DeployCommitComparisonState
+	251, // 161: controlplane.v1.DeployCommitComparison.commits:type_name -> controlplane.v1.DeployCommit
+	11,  // 162: controlplane.v1.DeployArtifactChange.change:type_name -> controlplane.v1.DeployChangeKind
+	12,  // 163: controlplane.v1.DeployObjectComparison.state:type_name -> controlplane.v1.DeployObjectComparisonState
+	147, // 164: controlplane.v1.DeployObjectComparison.deltas:type_name -> controlplane.v1.DeployObjectDelta
+	11,  // 165: controlplane.v1.DeployObjectDelta.change:type_name -> controlplane.v1.DeployChangeKind
+	148, // 166: controlplane.v1.DeployObjectDelta.images:type_name -> controlplane.v1.DeployImageChange
+	149, // 167: controlplane.v1.DeployObjectDelta.parts:type_name -> controlplane.v1.DeployPartChange
+	11,  // 168: controlplane.v1.DeployPartChange.change:type_name -> controlplane.v1.DeployChangeKind
+	250, // 169: controlplane.v1.ListDeployReleasesResponse.releases:type_name -> controlplane.v1.DeployRelease
+	250, // 170: controlplane.v1.GetDeployReleaseResponse.release:type_name -> controlplane.v1.DeployRelease
+	252, // 171: controlplane.v1.ListDeployPromotionsRequest.kind:type_name -> controlplane.v1.DeployPromotionKind
+	222, // 172: controlplane.v1.ListDeployPromotionsResponse.promotions:type_name -> controlplane.v1.DeployPromotion
+	253, // 173: controlplane.v1.GetDeployRolloutResponse.rollout:type_name -> controlplane.v1.DeployRollout
+	232, // 174: controlplane.v1.RecordDeployGateRequest.gate:type_name -> controlplane.v1.DeployGate
+	232, // 175: controlplane.v1.RecordDeployGateResponse.gate:type_name -> controlplane.v1.DeployGate
+	232, // 176: controlplane.v1.ListDeployGatesResponse.gates:type_name -> controlplane.v1.DeployGate
+	233, // 177: controlplane.v1.GetDeployRunResponse.run:type_name -> controlplane.v1.DeployRun
+	250, // 178: controlplane.v1.GetDeployRunResponse.release:type_name -> controlplane.v1.DeployRelease
+	254, // 179: controlplane.v1.GetDeployRunResponse.stages:type_name -> controlplane.v1.DeployRunStage
+	225, // 180: controlplane.v1.ListDeployUsageRequest.start_time:type_name -> google.protobuf.Timestamp
+	225, // 181: controlplane.v1.ListDeployUsageRequest.end_time:type_name -> google.protobuf.Timestamp
+	255, // 182: controlplane.v1.ListDeployUsageRequest.resource_kind:type_name -> controlplane.v1.DeployResourceKind
+	256, // 183: controlplane.v1.ListDeployUsageResponse.rows:type_name -> controlplane.v1.DeployUsageRow
+	233, // 184: controlplane.v1.RecordDeployBundleRequest.run:type_name -> controlplane.v1.DeployRun
+	257, // 185: controlplane.v1.RecordDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
+	229, // 186: controlplane.v1.GetWorkloadConfigResponse.objects:type_name -> google.protobuf.Struct
+	257, // 187: controlplane.v1.GetDeployBundleResponse.bundle:type_name -> controlplane.v1.DeployBundle
+	258, // 188: controlplane.v1.GetDeployBundleResponse.workloads:type_name -> controlplane.v1.DeclaredWorkload
+	257, // 189: controlplane.v1.ListDeployBundlesResponse.bundles:type_name -> controlplane.v1.DeployBundle
+	259, // 190: controlplane.v1.ListDeployConvergencesResponse.convergences:type_name -> controlplane.v1.DeployConvergence
+	233, // 191: controlplane.v1.OpenDeployAttemptRequest.run:type_name -> controlplane.v1.DeployRun
+	249, // 192: controlplane.v1.OpenDeployAttemptRequest.code_source:type_name -> controlplane.v1.DeployCodeSource
+	260, // 193: controlplane.v1.OpenDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
+	224, // 194: controlplane.v1.OpenDeployAttemptResponse.code_sources:type_name -> controlplane.v1.DeployAppCodeSources
+	261, // 195: controlplane.v1.CloseDeployAttemptRequest.outcome:type_name -> controlplane.v1.DeployAttemptState
+	260, // 196: controlplane.v1.CloseDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
+	260, // 197: controlplane.v1.ListDeployAttemptsResponse.attempts:type_name -> controlplane.v1.DeployAttempt
+	260, // 198: controlplane.v1.GetDeployAttemptResponse.attempt:type_name -> controlplane.v1.DeployAttempt
+	262, // 199: controlplane.v1.GetDeployLiveViewResponse.environments:type_name -> controlplane.v1.DeployLiveEnvironment
+	229, // 200: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_shape:type_name -> google.protobuf.Struct
+	246, // 201: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_by:type_name -> controlplane.v1.DeploySourceProvenance
+	225, // 202: controlplane.v1.GetDeployEnvironmentShapeResponse.declared_at:type_name -> google.protobuf.Timestamp
+	229, // 203: controlplane.v1.GetDeployProjectTopologyResponse.report:type_name -> google.protobuf.Struct
+	225, // 204: controlplane.v1.GetDeployProjectTopologyResponse.computed_at:type_name -> google.protobuf.Timestamp
+	263, // 205: controlplane.v1.PlanDeployResponse.plan:type_name -> controlplane.v1.DeployPlan
+	194, // 206: controlplane.v1.PlanDeployResponse.change_warnings:type_name -> controlplane.v1.DeployPlanChangeWarning
+	195, // 207: controlplane.v1.CheckDeployCapacityRequest.demand:type_name -> controlplane.v1.DeployCapacityDemand
+	13,  // 208: controlplane.v1.CheckDeployCapacityResponse.code:type_name -> controlplane.v1.DeployCapacityCode
+	234, // 209: controlplane.v1.CheckDeployCapacityResponse.holds:type_name -> controlplane.v1.DeployHold
+	264, // 210: controlplane.v1.ReportLocalSessionRequest.worktree:type_name -> controlplane.v1.DeployWorktree
+	246, // 211: controlplane.v1.ReportLocalSessionRequest.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	265, // 212: controlplane.v1.ReportLocalSessionResponse.session:type_name -> controlplane.v1.DeployLocalSession
+	201, // 213: controlplane.v1.MintLocalTelemetryTokenRequest.retention:type_name -> controlplane.v1.LocalTelemetryRetention
+	202, // 214: controlplane.v1.LocalTelemetryRetention.overrides:type_name -> controlplane.v1.LocalTelemetryRetentionOverride
+	225, // 215: controlplane.v1.MintLocalTelemetryTokenResponse.expires_at:type_name -> google.protobuf.Timestamp
+	203, // 216: controlplane.v1.MintLocalTelemetryTokenResponse.instance:type_name -> controlplane.v1.LocalTelemetryInstance
+	201, // 217: controlplane.v1.MintLocalTelemetryTokenResponse.retention:type_name -> controlplane.v1.LocalTelemetryRetention
+	206, // 218: controlplane.v1.ImportLedgerRequest.releases:type_name -> controlplane.v1.LedgerImportRelease
+	207, // 219: controlplane.v1.ImportLedgerRequest.environments:type_name -> controlplane.v1.LedgerImportEnvironment
+	208, // 220: controlplane.v1.ImportLedgerRequest.promotions:type_name -> controlplane.v1.LedgerImportPromotion
+	209, // 221: controlplane.v1.ImportLedgerRequest.bundles:type_name -> controlplane.v1.LedgerImportBundle
+	210, // 222: controlplane.v1.ImportLedgerRequest.applies:type_name -> controlplane.v1.LedgerImportApply
+	245, // 223: controlplane.v1.LedgerImportRelease.artifacts:type_name -> controlplane.v1.DeployArtifact
+	246, // 224: controlplane.v1.LedgerImportRelease.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	225, // 225: controlplane.v1.LedgerImportRelease.created_at:type_name -> google.protobuf.Timestamp
+	247, // 226: controlplane.v1.LedgerImportRelease.commits:type_name -> controlplane.v1.DeployCommitRange
+	223, // 227: controlplane.v1.LedgerImportEnvironment.kind:type_name -> controlplane.v1.DeployEnvironmentKind
+	225, // 228: controlplane.v1.LedgerImportEnvironment.deleted_at:type_name -> google.protobuf.Timestamp
+	217, // 229: controlplane.v1.LedgerImportPromotion.resolved_artifacts:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedArtifactsEntry
+	218, // 230: controlplane.v1.LedgerImportPromotion.resolved_sources:type_name -> controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry
+	232, // 231: controlplane.v1.LedgerImportPromotion.gates:type_name -> controlplane.v1.DeployGate
+	225, // 232: controlplane.v1.LedgerImportPromotion.promoted_at:type_name -> google.protobuf.Timestamp
+	229, // 233: controlplane.v1.LedgerImportBundle.shape:type_name -> google.protobuf.Struct
+	246, // 234: controlplane.v1.LedgerImportBundle.provenance:type_name -> controlplane.v1.DeploySourceProvenance
+	225, // 235: controlplane.v1.LedgerImportBundle.created_at:type_name -> google.protobuf.Timestamp
+	211, // 236: controlplane.v1.LedgerImportApply.outcome:type_name -> controlplane.v1.LedgerImportApplyOutcome
+	225, // 237: controlplane.v1.LedgerImportApply.created_at:type_name -> google.protobuf.Timestamp
+	229, // 238: controlplane.v1.LedgerImportApplyOutcome.workloads:type_name -> google.protobuf.Struct
+	225, // 239: controlplane.v1.LedgerImportApplyOutcome.finished_at:type_name -> google.protobuf.Timestamp
+	229, // 240: controlplane.v1.ImportLedgerResponse.counts:type_name -> google.protobuf.Struct
+	266, // 241: controlplane.v1.GetDeployDriftResponse.drift:type_name -> controlplane.v1.DeployDrift
+	267, // 242: controlplane.v1.CutReleaseRequest.PgoEntry.value:type_name -> controlplane.v1.DeployImagePGO
+	268, // 243: controlplane.v1.LedgerImportPromotion.ResolvedSourcesEntry.value:type_name -> controlplane.v1.DeploySource
+	16,  // 244: controlplane.v1.DeployService.ResolveHostedProject:input_type -> controlplane.v1.ResolveHostedProjectRequest
+	14,  // 245: controlplane.v1.DeployService.GetCapabilities:input_type -> controlplane.v1.GetDeployCapabilitiesRequest
+	18,  // 246: controlplane.v1.DeployService.GetTenant:input_type -> controlplane.v1.GetDeployTenantRequest
+	20,  // 247: controlplane.v1.DeployService.CreateTenant:input_type -> controlplane.v1.CreateDeployTenantRequest
+	22,  // 248: controlplane.v1.DeployService.CreateEnvironment:input_type -> controlplane.v1.CreateDeployEnvironmentRequest
+	24,  // 249: controlplane.v1.DeployService.GetEnvironment:input_type -> controlplane.v1.GetDeployEnvironmentRequest
+	26,  // 250: controlplane.v1.DeployService.ListEnvironments:input_type -> controlplane.v1.ListDeployEnvironmentsRequest
+	28,  // 251: controlplane.v1.DeployService.ListApps:input_type -> controlplane.v1.ListDeployAppsRequest
+	31,  // 252: controlplane.v1.DeployService.UpdateEnvironment:input_type -> controlplane.v1.UpdateDeployEnvironmentRequest
+	33,  // 253: controlplane.v1.DeployService.DeleteEnvironment:input_type -> controlplane.v1.DeleteDeployEnvironmentRequest
+	36,  // 254: controlplane.v1.DeployService.ListRetainedDatabases:input_type -> controlplane.v1.ListRetainedDatabasesRequest
+	38,  // 255: controlplane.v1.DeployService.DeleteRetainedDatabase:input_type -> controlplane.v1.DeleteRetainedDatabaseRequest
+	40,  // 256: controlplane.v1.DeployService.SetRetainedDatabaseRetention:input_type -> controlplane.v1.SetRetainedDatabaseRetentionRequest
+	57,  // 257: controlplane.v1.DeployService.GetManagedDatabase:input_type -> controlplane.v1.GetManagedDatabaseRequest
+	62,  // 258: controlplane.v1.DeployService.GetManagedKeyValueStore:input_type -> controlplane.v1.GetManagedKeyValueStoreRequest
+	66,  // 259: controlplane.v1.DeployService.RestoreManagedDatabase:input_type -> controlplane.v1.RestoreManagedDatabaseRequest
+	68,  // 260: controlplane.v1.DeployService.ListDatabaseRestores:input_type -> controlplane.v1.ListDatabaseRestoresRequest
+	70,  // 261: controlplane.v1.DeployService.DiscardRestoredDatabase:input_type -> controlplane.v1.DiscardRestoredDatabaseRequest
+	72,  // 262: controlplane.v1.DeployService.ExtendRestoredDatabase:input_type -> controlplane.v1.ExtendRestoredDatabaseRequest
+	47,  // 263: controlplane.v1.DeployService.BeginAppStepUp:input_type -> controlplane.v1.BeginAppStepUpRequest
+	49,  // 264: controlplane.v1.DeployService.CompleteAppStepUp:input_type -> controlplane.v1.CompleteAppStepUpRequest
+	51,  // 265: controlplane.v1.DeployService.BeginAppsStepUp:input_type -> controlplane.v1.BeginAppsStepUpRequest
+	53,  // 266: controlplane.v1.DeployService.CompleteAppsStepUp:input_type -> controlplane.v1.CompleteAppsStepUpRequest
+	43,  // 267: controlplane.v1.DeployService.ScheduleAppDeletion:input_type -> controlplane.v1.ScheduleAppDeletionRequest
+	45,  // 268: controlplane.v1.DeployService.CancelAppDeletion:input_type -> controlplane.v1.CancelAppDeletionRequest
+	55,  // 269: controlplane.v1.DeployService.GetAppDeletion:input_type -> controlplane.v1.GetAppDeletionRequest
+	76,  // 270: controlplane.v1.DeployService.EnsureEnvironment:input_type -> controlplane.v1.EnsureDeployEnvironmentRequest
+	80,  // 271: controlplane.v1.DeployService.CreateDeployment:input_type -> controlplane.v1.CreateDeploymentRequest
+	82,  // 272: controlplane.v1.DeployService.GetDeployment:input_type -> controlplane.v1.GetDeploymentRequest
+	84,  // 273: controlplane.v1.DeployService.ListDeployments:input_type -> controlplane.v1.ListDeploymentsRequest
+	86,  // 274: controlplane.v1.DeployService.UpdateDeployment:input_type -> controlplane.v1.UpdateDeploymentRequest
+	88,  // 275: controlplane.v1.DeployService.DeleteDeployment:input_type -> controlplane.v1.DeleteDeploymentRequest
+	90,  // 276: controlplane.v1.DeployService.Promote:input_type -> controlplane.v1.PromoteReleaseRequest
+	92,  // 277: controlplane.v1.DeployService.SetRollbackFloor:input_type -> controlplane.v1.SetRollbackFloorRequest
+	94,  // 278: controlplane.v1.DeployService.LiftRollbackFloor:input_type -> controlplane.v1.LiftRollbackFloorRequest
+	110, // 279: controlplane.v1.DeployService.ListRollbackFloors:input_type -> controlplane.v1.ListRollbackFloorsRequest
+	112, // 280: controlplane.v1.DeployService.SetDeployFreeze:input_type -> controlplane.v1.SetDeployFreezeRequest
+	114, // 281: controlplane.v1.DeployService.LiftDeployFreeze:input_type -> controlplane.v1.LiftDeployFreezeRequest
+	116, // 282: controlplane.v1.DeployService.ListDeployFreezes:input_type -> controlplane.v1.ListDeployFreezesRequest
+	96,  // 283: controlplane.v1.DeployService.GetDeployProtection:input_type -> controlplane.v1.GetDeployProtectionRequest
+	100, // 284: controlplane.v1.DeployService.CreateProtectionBypassToken:input_type -> controlplane.v1.CreateProtectionBypassTokenRequest
+	102, // 285: controlplane.v1.DeployService.ListProtectionBypassTokens:input_type -> controlplane.v1.ListProtectionBypassTokensRequest
+	104, // 286: controlplane.v1.DeployService.RevokeProtectionBypassToken:input_type -> controlplane.v1.RevokeProtectionBypassTokenRequest
+	106, // 287: controlplane.v1.DeployService.RotateProtectionBypassToken:input_type -> controlplane.v1.RotateProtectionBypassTokenRequest
+	108, // 288: controlplane.v1.DeployService.CreateProtectionShareLink:input_type -> controlplane.v1.CreateProtectionShareLinkRequest
+	118, // 289: controlplane.v1.DeployService.GetTelemetryExportStatus:input_type -> controlplane.v1.GetTelemetryExportStatusRequest
+	122, // 290: controlplane.v1.DeployService.CheckTelemetryExportCredentials:input_type -> controlplane.v1.CheckTelemetryExportCredentialsRequest
+	127, // 291: controlplane.v1.DeployService.Scale:input_type -> controlplane.v1.ScaleDeploymentRequest
+	129, // 292: controlplane.v1.DeployService.SetEnvironmentRunState:input_type -> controlplane.v1.SetEnvironmentRunStateRequest
+	131, // 293: controlplane.v1.DeployService.WakeEnvironment:input_type -> controlplane.v1.WakeEnvironmentRequest
+	125, // 294: controlplane.v1.DeployService.RestartWorkload:input_type -> controlplane.v1.RestartWorkloadRequest
+	133, // 295: controlplane.v1.DeployService.GetStatus:input_type -> controlplane.v1.GetDeploymentStatusRequest
+	136, // 296: controlplane.v1.DeployService.StreamLogs:input_type -> controlplane.v1.StreamDeploymentLogsRequest
+	138, // 297: controlplane.v1.DeployService.CutRelease:input_type -> controlplane.v1.CutReleaseRequest
+	139, // 298: controlplane.v1.DeployService.RecordReleaseMigrations:input_type -> controlplane.v1.RecordReleaseMigrationsRequest
+	150, // 299: controlplane.v1.DeployService.ListReleases:input_type -> controlplane.v1.ListDeployReleasesRequest
+	152, // 300: controlplane.v1.DeployService.GetRelease:input_type -> controlplane.v1.GetDeployReleaseRequest
+	154, // 301: controlplane.v1.DeployService.ListPromotions:input_type -> controlplane.v1.ListDeployPromotionsRequest
+	142, // 302: controlplane.v1.DeployService.CompareReleases:input_type -> controlplane.v1.CompareDeployReleasesRequest
+	156, // 303: controlplane.v1.DeployService.GetRollout:input_type -> controlplane.v1.GetDeployRolloutRequest
+	158, // 304: controlplane.v1.DeployService.RecordGate:input_type -> controlplane.v1.RecordDeployGateRequest
+	160, // 305: controlplane.v1.DeployService.ListGates:input_type -> controlplane.v1.ListDeployGatesRequest
+	162, // 306: controlplane.v1.DeployService.GetRun:input_type -> controlplane.v1.GetDeployRunRequest
+	164, // 307: controlplane.v1.DeployService.ListUsage:input_type -> controlplane.v1.ListDeployUsageRequest
+	166, // 308: controlplane.v1.DeployService.RecordBundle:input_type -> controlplane.v1.RecordDeployBundleRequest
+	170, // 309: controlplane.v1.DeployService.GetBundle:input_type -> controlplane.v1.GetDeployBundleRequest
+	172, // 310: controlplane.v1.DeployService.ListBundles:input_type -> controlplane.v1.ListDeployBundlesRequest
+	168, // 311: controlplane.v1.DeployService.GetWorkloadConfig:input_type -> controlplane.v1.GetWorkloadConfigRequest
+	174, // 312: controlplane.v1.DeployService.ListConvergences:input_type -> controlplane.v1.ListDeployConvergencesRequest
+	176, // 313: controlplane.v1.DeployService.OpenDeployAttempt:input_type -> controlplane.v1.OpenDeployAttemptRequest
+	178, // 314: controlplane.v1.DeployService.ReportDeployAttempt:input_type -> controlplane.v1.ReportDeployAttemptRequest
+	180, // 315: controlplane.v1.DeployService.CloseDeployAttempt:input_type -> controlplane.v1.CloseDeployAttemptRequest
+	182, // 316: controlplane.v1.DeployService.ListDeployAttempts:input_type -> controlplane.v1.ListDeployAttemptsRequest
+	184, // 317: controlplane.v1.DeployService.GetDeployAttempt:input_type -> controlplane.v1.GetDeployAttemptRequest
+	186, // 318: controlplane.v1.DeployService.GetLiveView:input_type -> controlplane.v1.GetDeployLiveViewRequest
+	188, // 319: controlplane.v1.DeployService.GetEnvironmentShape:input_type -> controlplane.v1.GetDeployEnvironmentShapeRequest
+	190, // 320: controlplane.v1.DeployService.GetProjectTopology:input_type -> controlplane.v1.GetDeployProjectTopologyRequest
+	192, // 321: controlplane.v1.DeployService.PlanDeploy:input_type -> controlplane.v1.PlanDeployRequest
+	196, // 322: controlplane.v1.DeployService.CheckDeployCapacity:input_type -> controlplane.v1.CheckDeployCapacityRequest
+	198, // 323: controlplane.v1.DeployService.ReportLocalSession:input_type -> controlplane.v1.ReportLocalSessionRequest
+	200, // 324: controlplane.v1.DeployService.MintLocalTelemetryToken:input_type -> controlplane.v1.MintLocalTelemetryTokenRequest
+	205, // 325: controlplane.v1.DeployService.ImportLedger:input_type -> controlplane.v1.ImportLedgerRequest
+	213, // 326: controlplane.v1.DeployService.GetDrift:input_type -> controlplane.v1.GetDeployDriftRequest
+	17,  // 327: controlplane.v1.DeployService.ResolveHostedProject:output_type -> controlplane.v1.ResolveHostedProjectResponse
+	15,  // 328: controlplane.v1.DeployService.GetCapabilities:output_type -> controlplane.v1.GetDeployCapabilitiesResponse
+	19,  // 329: controlplane.v1.DeployService.GetTenant:output_type -> controlplane.v1.GetDeployTenantResponse
+	21,  // 330: controlplane.v1.DeployService.CreateTenant:output_type -> controlplane.v1.CreateDeployTenantResponse
+	23,  // 331: controlplane.v1.DeployService.CreateEnvironment:output_type -> controlplane.v1.CreateDeployEnvironmentResponse
+	25,  // 332: controlplane.v1.DeployService.GetEnvironment:output_type -> controlplane.v1.GetDeployEnvironmentResponse
+	27,  // 333: controlplane.v1.DeployService.ListEnvironments:output_type -> controlplane.v1.ListDeployEnvironmentsResponse
+	29,  // 334: controlplane.v1.DeployService.ListApps:output_type -> controlplane.v1.ListDeployAppsResponse
+	32,  // 335: controlplane.v1.DeployService.UpdateEnvironment:output_type -> controlplane.v1.UpdateDeployEnvironmentResponse
+	34,  // 336: controlplane.v1.DeployService.DeleteEnvironment:output_type -> controlplane.v1.DeleteDeployEnvironmentResponse
+	37,  // 337: controlplane.v1.DeployService.ListRetainedDatabases:output_type -> controlplane.v1.ListRetainedDatabasesResponse
+	39,  // 338: controlplane.v1.DeployService.DeleteRetainedDatabase:output_type -> controlplane.v1.DeleteRetainedDatabaseResponse
+	41,  // 339: controlplane.v1.DeployService.SetRetainedDatabaseRetention:output_type -> controlplane.v1.SetRetainedDatabaseRetentionResponse
+	58,  // 340: controlplane.v1.DeployService.GetManagedDatabase:output_type -> controlplane.v1.GetManagedDatabaseResponse
+	63,  // 341: controlplane.v1.DeployService.GetManagedKeyValueStore:output_type -> controlplane.v1.GetManagedKeyValueStoreResponse
+	67,  // 342: controlplane.v1.DeployService.RestoreManagedDatabase:output_type -> controlplane.v1.RestoreManagedDatabaseResponse
+	69,  // 343: controlplane.v1.DeployService.ListDatabaseRestores:output_type -> controlplane.v1.ListDatabaseRestoresResponse
+	71,  // 344: controlplane.v1.DeployService.DiscardRestoredDatabase:output_type -> controlplane.v1.DiscardRestoredDatabaseResponse
+	73,  // 345: controlplane.v1.DeployService.ExtendRestoredDatabase:output_type -> controlplane.v1.ExtendRestoredDatabaseResponse
+	48,  // 346: controlplane.v1.DeployService.BeginAppStepUp:output_type -> controlplane.v1.BeginAppStepUpResponse
+	50,  // 347: controlplane.v1.DeployService.CompleteAppStepUp:output_type -> controlplane.v1.CompleteAppStepUpResponse
+	52,  // 348: controlplane.v1.DeployService.BeginAppsStepUp:output_type -> controlplane.v1.BeginAppsStepUpResponse
+	54,  // 349: controlplane.v1.DeployService.CompleteAppsStepUp:output_type -> controlplane.v1.CompleteAppsStepUpResponse
+	44,  // 350: controlplane.v1.DeployService.ScheduleAppDeletion:output_type -> controlplane.v1.ScheduleAppDeletionResponse
+	46,  // 351: controlplane.v1.DeployService.CancelAppDeletion:output_type -> controlplane.v1.CancelAppDeletionResponse
+	56,  // 352: controlplane.v1.DeployService.GetAppDeletion:output_type -> controlplane.v1.GetAppDeletionResponse
+	79,  // 353: controlplane.v1.DeployService.EnsureEnvironment:output_type -> controlplane.v1.EnsureDeployEnvironmentResponse
+	81,  // 354: controlplane.v1.DeployService.CreateDeployment:output_type -> controlplane.v1.CreateDeploymentResponse
+	83,  // 355: controlplane.v1.DeployService.GetDeployment:output_type -> controlplane.v1.GetDeploymentResponse
+	85,  // 356: controlplane.v1.DeployService.ListDeployments:output_type -> controlplane.v1.ListDeploymentsResponse
+	87,  // 357: controlplane.v1.DeployService.UpdateDeployment:output_type -> controlplane.v1.UpdateDeploymentResponse
+	89,  // 358: controlplane.v1.DeployService.DeleteDeployment:output_type -> controlplane.v1.DeleteDeploymentResponse
+	91,  // 359: controlplane.v1.DeployService.Promote:output_type -> controlplane.v1.PromoteReleaseResponse
+	93,  // 360: controlplane.v1.DeployService.SetRollbackFloor:output_type -> controlplane.v1.SetRollbackFloorResponse
+	95,  // 361: controlplane.v1.DeployService.LiftRollbackFloor:output_type -> controlplane.v1.LiftRollbackFloorResponse
+	111, // 362: controlplane.v1.DeployService.ListRollbackFloors:output_type -> controlplane.v1.ListRollbackFloorsResponse
+	113, // 363: controlplane.v1.DeployService.SetDeployFreeze:output_type -> controlplane.v1.SetDeployFreezeResponse
+	115, // 364: controlplane.v1.DeployService.LiftDeployFreeze:output_type -> controlplane.v1.LiftDeployFreezeResponse
+	117, // 365: controlplane.v1.DeployService.ListDeployFreezes:output_type -> controlplane.v1.ListDeployFreezesResponse
+	97,  // 366: controlplane.v1.DeployService.GetDeployProtection:output_type -> controlplane.v1.GetDeployProtectionResponse
+	101, // 367: controlplane.v1.DeployService.CreateProtectionBypassToken:output_type -> controlplane.v1.CreateProtectionBypassTokenResponse
+	103, // 368: controlplane.v1.DeployService.ListProtectionBypassTokens:output_type -> controlplane.v1.ListProtectionBypassTokensResponse
+	105, // 369: controlplane.v1.DeployService.RevokeProtectionBypassToken:output_type -> controlplane.v1.RevokeProtectionBypassTokenResponse
+	107, // 370: controlplane.v1.DeployService.RotateProtectionBypassToken:output_type -> controlplane.v1.RotateProtectionBypassTokenResponse
+	109, // 371: controlplane.v1.DeployService.CreateProtectionShareLink:output_type -> controlplane.v1.CreateProtectionShareLinkResponse
+	121, // 372: controlplane.v1.DeployService.GetTelemetryExportStatus:output_type -> controlplane.v1.GetTelemetryExportStatusResponse
+	124, // 373: controlplane.v1.DeployService.CheckTelemetryExportCredentials:output_type -> controlplane.v1.CheckTelemetryExportCredentialsResponse
+	128, // 374: controlplane.v1.DeployService.Scale:output_type -> controlplane.v1.ScaleDeploymentResponse
+	130, // 375: controlplane.v1.DeployService.SetEnvironmentRunState:output_type -> controlplane.v1.SetEnvironmentRunStateResponse
+	132, // 376: controlplane.v1.DeployService.WakeEnvironment:output_type -> controlplane.v1.WakeEnvironmentResponse
+	126, // 377: controlplane.v1.DeployService.RestartWorkload:output_type -> controlplane.v1.RestartWorkloadResponse
+	135, // 378: controlplane.v1.DeployService.GetStatus:output_type -> controlplane.v1.GetDeploymentStatusResponse
+	137, // 379: controlplane.v1.DeployService.StreamLogs:output_type -> controlplane.v1.StreamDeploymentLogsResponse
+	141, // 380: controlplane.v1.DeployService.CutRelease:output_type -> controlplane.v1.CutReleaseResponse
+	140, // 381: controlplane.v1.DeployService.RecordReleaseMigrations:output_type -> controlplane.v1.RecordReleaseMigrationsResponse
+	151, // 382: controlplane.v1.DeployService.ListReleases:output_type -> controlplane.v1.ListDeployReleasesResponse
+	153, // 383: controlplane.v1.DeployService.GetRelease:output_type -> controlplane.v1.GetDeployReleaseResponse
+	155, // 384: controlplane.v1.DeployService.ListPromotions:output_type -> controlplane.v1.ListDeployPromotionsResponse
+	143, // 385: controlplane.v1.DeployService.CompareReleases:output_type -> controlplane.v1.CompareDeployReleasesResponse
+	157, // 386: controlplane.v1.DeployService.GetRollout:output_type -> controlplane.v1.GetDeployRolloutResponse
+	159, // 387: controlplane.v1.DeployService.RecordGate:output_type -> controlplane.v1.RecordDeployGateResponse
+	161, // 388: controlplane.v1.DeployService.ListGates:output_type -> controlplane.v1.ListDeployGatesResponse
+	163, // 389: controlplane.v1.DeployService.GetRun:output_type -> controlplane.v1.GetDeployRunResponse
+	165, // 390: controlplane.v1.DeployService.ListUsage:output_type -> controlplane.v1.ListDeployUsageResponse
+	167, // 391: controlplane.v1.DeployService.RecordBundle:output_type -> controlplane.v1.RecordDeployBundleResponse
+	171, // 392: controlplane.v1.DeployService.GetBundle:output_type -> controlplane.v1.GetDeployBundleResponse
+	173, // 393: controlplane.v1.DeployService.ListBundles:output_type -> controlplane.v1.ListDeployBundlesResponse
+	169, // 394: controlplane.v1.DeployService.GetWorkloadConfig:output_type -> controlplane.v1.GetWorkloadConfigResponse
+	175, // 395: controlplane.v1.DeployService.ListConvergences:output_type -> controlplane.v1.ListDeployConvergencesResponse
+	177, // 396: controlplane.v1.DeployService.OpenDeployAttempt:output_type -> controlplane.v1.OpenDeployAttemptResponse
+	179, // 397: controlplane.v1.DeployService.ReportDeployAttempt:output_type -> controlplane.v1.ReportDeployAttemptResponse
+	181, // 398: controlplane.v1.DeployService.CloseDeployAttempt:output_type -> controlplane.v1.CloseDeployAttemptResponse
+	183, // 399: controlplane.v1.DeployService.ListDeployAttempts:output_type -> controlplane.v1.ListDeployAttemptsResponse
+	185, // 400: controlplane.v1.DeployService.GetDeployAttempt:output_type -> controlplane.v1.GetDeployAttemptResponse
+	187, // 401: controlplane.v1.DeployService.GetLiveView:output_type -> controlplane.v1.GetDeployLiveViewResponse
+	189, // 402: controlplane.v1.DeployService.GetEnvironmentShape:output_type -> controlplane.v1.GetDeployEnvironmentShapeResponse
+	191, // 403: controlplane.v1.DeployService.GetProjectTopology:output_type -> controlplane.v1.GetDeployProjectTopologyResponse
+	193, // 404: controlplane.v1.DeployService.PlanDeploy:output_type -> controlplane.v1.PlanDeployResponse
+	197, // 405: controlplane.v1.DeployService.CheckDeployCapacity:output_type -> controlplane.v1.CheckDeployCapacityResponse
+	199, // 406: controlplane.v1.DeployService.ReportLocalSession:output_type -> controlplane.v1.ReportLocalSessionResponse
+	204, // 407: controlplane.v1.DeployService.MintLocalTelemetryToken:output_type -> controlplane.v1.MintLocalTelemetryTokenResponse
+	212, // 408: controlplane.v1.DeployService.ImportLedger:output_type -> controlplane.v1.ImportLedgerResponse
+	214, // 409: controlplane.v1.DeployService.GetDrift:output_type -> controlplane.v1.GetDeployDriftResponse
+	327, // [327:410] is the sub-list for method output_type
+	244, // [244:327] is the sub-list for method input_type
+	244, // [244:244] is the sub-list for extension type_name
+	244, // [244:244] is the sub-list for extension extendee
+	0,   // [0:244] is the sub-list for field type_name
 }
 
 func init() { file_services_deploy_v1_deploy_proto_init() }
@@ -18293,7 +18377,7 @@ func file_services_deploy_v1_deploy_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_deploy_v1_deploy_proto_rawDesc), len(file_services_deploy_v1_deploy_proto_rawDesc)),
 			NumEnums:      14,
-			NumMessages:   204,
+			NumMessages:   205,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

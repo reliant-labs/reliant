@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
@@ -189,6 +190,25 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 			// rows, and either can land between the unguarded list above and this
 			// claim.
 			return errDrainBatchTaken
+		}
+
+		// What was said in the chat's voice calls since this agent's last
+		// turn, LLM-only like the envelope and before it, so the envelope's
+		// "the next N messages" still holds.
+		spoken, err := spokencontext.Take(txCtx, a.repo, input.ChatID, input.Thread)
+		if err != nil {
+			return err
+		}
+		if spoken != "" {
+			if _, err := a.threads.SaveMessage(txCtx, threads.SaveMessageOpts{
+				ChatID:       input.ChatID,
+				Thread:       input.Thread,
+				Role:         int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+				Content:      spoken,
+				DisplayStyle: int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
+			}); err != nil {
+				return fmt.Errorf("failed to save the call's transcript for the agent: %w", err)
+			}
 		}
 
 		// The envelope is LLM-only framing, so it is written as its own

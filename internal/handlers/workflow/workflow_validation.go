@@ -8,8 +8,11 @@ import (
 	"strconv"
 	"strings"
 
+	"google.golang.org/protobuf/proto"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/launch"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
@@ -164,10 +167,26 @@ func (s *Service) validateWorkflowDefinition(ctx context.Context, userID string,
 	return check
 }
 
+// validateSavedWorkflow is validateWorkflowDefinitionWith for a listing: the
+// same findings on one of userID's saved workflows, analysed again only once
+// it or something it refs has changed (launch.AnalyzeAuthoredWorkflow).
+// loaderFor's loader must resolve refs by userID alone. The error is ctx's.
+func validateSavedWorkflow(ctx context.Context, userID string, definition []byte, loaderFor func(self *reliantv1.Workflow) v2.WorkflowLoader) (workflowCheck, error) {
+	self, err := wfyaml.ParseWorkflow(definition)
+	if err != nil {
+		return workflowCheck{parseErr: fmt.Errorf("failed to parse workflow: %w", err)}, nil
+	}
+	// A copy is analysed: self is also what a ref to itself resolves to.
+	root := proto.Clone(self).(*reliantv1.Workflow)
+	result, err := launch.AnalyzeAuthoredWorkflow(ctx, userID, root, validation.WorkflowLoader(loaderFor(self)))
+	if err != nil {
+		return workflowCheck{}, err
+	}
+	return workflowCheck{result: result, workflow: self}, nil
+}
+
 // validateWorkflowDefinitionWith validates definition, resolving its refs
-// with the loader loaderFor returns for the parsed definition. A listing
-// passes one built over its workflowcatalog.Catalog and shared by every workflow it
-// validates (see ListWorkflows).
+// with the loader loaderFor returns for the parsed definition.
 func validateWorkflowDefinitionWith(definition []byte, loaderFor func(self *reliantv1.Workflow) v2.WorkflowLoader) workflowCheck {
 	self, err := wfyaml.ParseWorkflow(definition)
 	if err != nil {

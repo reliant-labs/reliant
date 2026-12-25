@@ -46,6 +46,7 @@ var projectRoutedTools = map[string]struct{}{
 	ToolProveTest:        {},
 	ToolSaveAttachment:   {},
 	ToolPresentImage:     {},
+	ToolAttachFile:       {},
 	ToolComponentLibrary: {},
 	ToolGenerateImage:    {},
 	ToolGenerateVideo:    {},

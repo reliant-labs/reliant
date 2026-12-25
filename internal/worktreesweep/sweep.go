@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/retry"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
@@ -201,6 +202,7 @@ type Sweeper struct {
 	shed     *liveShed
 	recovery *recoveryEngine
 	use      UseStore
+	machines MachineSessions
 	leader   LeaderLock
 	// candidates and archived count this pass's finished active worktrees.
 	idleDone      atomic.Int64
@@ -221,6 +223,9 @@ type Sweeper struct {
 	// guarded is the daemons whose disk guard is acting this pass (set once
 	// by Sweep before any daemon is asked, read by describe and apply).
 	guarded atomic.Pointer[map[string]bool]
+	// sessions is when each connected daemon's connection was made, as read
+	// this pass before any daemon is asked (absent.go).
+	sessions atomic.Pointer[map[string]time.Time]
 	// owner names this process in a clean-up's metadata, so a flag left by a
 	// process that died is recognizable as not ours and expires on its own.
 	owner string
@@ -433,6 +438,10 @@ type target struct{ userID, daemonID string }
 // Sweep reconciles every reclaim candidate against the daemon that owns it,
 // with at most sweepWorkers daemons in flight.
 func (s *Sweeper) Sweep(ctx context.Context) error {
+	// The leader lock is held throughout, but nobody waits for it: a replica
+	// that does not get it skips its pass.
+	ctx, done := chatupdates.WithInboxPassBudget(ctx)
+	defer done()
 	s.idleDone.Store(0)
 	s.blockedByChat.Store(0)
 	s.archiveErrors.Store(0)
@@ -452,6 +461,8 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 	groups := map[target][]*core.ReclaimCandidate{}
 	liveByUser := map[string][]core.WorktreePath{}
 	guardSince := map[string]time.Time{}
+	sessions := map[string]time.Time{}
+	notAsked := 0
 	for userID, userCands := range byUser {
 		s.reconcileRecoveryJournals(ctx, userID)
 		live, err := s.store.ListLiveWorktreePathsForUser(ctx, userID)
@@ -482,6 +493,7 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 				}
 			}
 		}
+		s.readSessions(ctx, userID, sessions)
 		for _, c := range userCands {
 			var since time.Time
 			if c.Worktree.DaemonID != nil {
@@ -491,7 +503,11 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 				continue
 			}
 			if c.Worktree.DaemonID != nil && *c.Worktree.DaemonID != "" {
-				if isUp[*c.Worktree.DaemonID] {
+				switch {
+				case !isUp[*c.Worktree.DaemonID]:
+				case s.answeredAbsent(c.Worktree, *c.Worktree.DaemonID, sessions, since):
+					notAsked++
+				default:
 					t := target{userID, *c.Worktree.DaemonID}
 					groups[t] = append(groups[t], c)
 				}
@@ -500,6 +516,10 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 			// No recorded owner: ask every connected daemon. Only a daemon that
 			// finds the directory on its own disk claims the row.
 			for _, id := range connected {
+				if s.answeredAbsent(c.Worktree, id, sessions, guardSince[id]) {
+					notAsked++
+					continue
+				}
 				t := target{userID, id}
 				groups[t] = append(groups[t], c)
 			}
@@ -510,6 +530,10 @@ func (s *Sweeper) Sweep(ctx context.Context) error {
 		guarded[id] = true
 	}
 	s.guarded.Store(&guarded)
+	s.sessions.Store(&sessions)
+	if notAsked > 0 {
+		logging.InfoContext(ctx, "[WorktreeSweep] did not ask again about folders the machine said it does not have", "asks_saved", notAsked)
+	}
 	sem := make(chan struct{}, sweepWorkers)
 	var wg sync.WaitGroup
 	for t, group := range groups {
@@ -749,7 +773,10 @@ func (s *Sweeper) settleBatch(ctx context.Context, t target, batch []*core.Recla
 		if c == nil {
 			continue
 		}
-		if c.Worktree.DeletedAt == nil && s.observesLive() && obs.take(r.ID) {
+		// A machine that just said it does not have the folder has nothing to
+		// observe: its observer refuses the path, and recovery stops there.
+		absent := saysAbsent(r)
+		if c.Worktree.DeletedAt == nil && !absent && s.observesLive() && obs.take(r.ID) {
 			for _, w := range req.Worktrees {
 				if w.ID == r.ID {
 					s.recoverHeld(ctx, t, c, w)
@@ -792,6 +819,9 @@ func (s *Sweeper) settleBatch(ctx context.Context, t target, batch []*core.Recla
 			continue
 		}
 		s.apply(ctx, t.userID, t.daemonID, c.Worktree, c.ProjectPath, r, false)
+		if absent {
+			s.noteAbsent(ctx, t, c.Worktree, r, running)
+		}
 	}
 	if len(second) == 0 {
 		return batchDone
@@ -1166,6 +1196,9 @@ func (s *Sweeper) apply(ctx context.Context, userID, daemonID string, seen *core
 		return
 	}
 	if wt.DeletedAt == nil {
+		if foundCheckout(r) {
+			s.forgetAbsent(ctx, wt)
+		}
 		// Before anything decides on the row's quiet: the daemon saw it used.
 		useRecorded := s.noteUse(ctx, wt, r.LastUse)
 		if r.Outcome == worktreereclaim.OutcomeProbeInconclusive {

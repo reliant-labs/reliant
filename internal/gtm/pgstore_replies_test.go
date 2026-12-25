@@ -26,8 +26,8 @@ func TestPGStoreReplies(t *testing.T) {
 	ag := Actor{UserID: "u-person", OrgID: orgB, Kind: ActorAgent, ChatID: "chat-1"}
 
 	var reads []string
-	threads := &MockThreads{GetThreadFunc: func(_ context.Context, userID, conn, threadID string) (GmailThread, error) {
-		reads = append(reads, userID+"/"+conn)
+	threads := &MockThreads{GetThreadFunc: func(_ context.Context, who Actor, conn, threadID string) (GmailThread, error) {
+		reads = append(reads, who.UserID+"/"+conn)
 		return GmailThread{ID: threadID, Messages: []GmailThreadMessage{
 			{ID: ourMsg, ThreadID: threadID, LabelIDs: []string{"SENT"}, Subject: "News", ReceivedAt: at},
 			{ID: annMsg, ThreadID: threadID, LabelIDs: []string{"INBOX"}, From: "Ann <ann@example.com>", Subject: "Re: News", Body: "Yes", ReceivedAt: at.Add(time.Hour)},

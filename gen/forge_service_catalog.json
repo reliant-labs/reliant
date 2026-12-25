@@ -74,6 +74,10 @@
         "IntegrationsWriteledger",
         "InternalControlPlane",
         "LLMUsageRetention",
+        "LightTool",
+        "LightTools",
+        "LinearAccess",
+        "LinearAccessLoop",
         "Llmusage",
         "Locks",
         "MCP",
@@ -83,6 +87,8 @@
         "Messagewrite",
         "ModelEndpoint",
         "NATSConn",
+        "Notifications",
+        "NotifyPushchannel",
         "ORM",
         "OrgCredentialSweep",
         "OrgPolicyAttendance",
@@ -96,6 +102,7 @@
         "PauseService",
         "PayloadGC",
         "PayloadStore",
+        "PhoneChatMarking",
         "Pipeline",
         "Plan",
         "Preset",
@@ -110,6 +117,7 @@
         "ProviderAccount",
         "Providerbackoff",
         "PullRequestRecord",
+        "Push",
         "Question",
         "QueuedDeliverer",
         "QueuedDelivery",
@@ -156,6 +164,7 @@
         "Vault",
         "Wait",
         "Webhookout",
+        "Webpush",
         "Workflow",
         "WorkflowCatalogpin",
         "WorkflowReconciler",
@@ -330,6 +339,13 @@
           "resolution": "declared_route_set"
         },
         {
+          "component": "LightTool",
+          "service": "reliant.v1.LightToolService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
           "component": "MCP",
           "service": "reliant.v1.MCPService",
           "route_set": "UserRoutes",
@@ -430,6 +446,13 @@
         {
           "component": "PullRequestRecord",
           "service": "reliant.v1.PullRequestRecordService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "Push",
+          "service": "reliant.v1.PushService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -582,7 +605,6 @@
         "gateway"
       ],
       "components": [
-        "ActivitySubscriber",
         "ChatUpdateHub",
         "ConnectionListeners",
         "DBPools",
@@ -604,6 +626,8 @@
         "OrgPolicyResolver",
         "OrgResolver",
         "Pprof",
+        "PreviewTunnelListener",
+        "PreviewTunnels",
         "Projectaccess",
         "StateDerivation",
         "TLSFiles",
@@ -5337,6 +5361,11 @@
             },
             {
               "name": "decided_by",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "thread_id",
               "kind": "string",
               "optional": true
             }
@@ -11889,6 +11918,11 @@
               "Name": "page_token",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
             }
           ],
           "ListArchivedChatsResponse": [
@@ -11994,6 +12028,16 @@
               "Name": "project_group_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "page_token",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "ListChatsResponse": [
@@ -12018,6 +12062,11 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.WorktreeSummary"
+            },
+            {
+              "Name": "next_page_token",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "ListMessagesRequest": [
@@ -12353,6 +12402,11 @@
               "Name": "project_group_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "kind",
+              "ProtoType": "enum",
+              "IsOptional": false
             }
           ],
           "SearchChatsResponse": [
@@ -12621,6 +12675,11 @@
             },
             {
               "Name": "general_chat",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "phone_chat",
               "ProtoType": "bool",
               "IsOptional": false
             }
@@ -13184,6 +13243,10 @@
               "name": "source_general_chat_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "phone_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -13787,6 +13850,11 @@
               "name": "page_token",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatKindFilter"
             }
           ],
           "reliant.v1.ListArchivedChatsResponse": [
@@ -13890,6 +13958,16 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatKindFilter"
+            },
+            {
+              "name": "page_token",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ListChatsResponse": [
@@ -13912,6 +13990,10 @@
               "kind": "message",
               "type_name": "reliant.v1.WorktreeSummary",
               "repeated": true
+            },
+            {
+              "name": "next_page_token",
+              "kind": "string"
             }
           ],
           "reliant.v1.ListMessagesRequest": [
@@ -14409,6 +14491,11 @@
               "name": "project_group_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatKindFilter"
             }
           ],
           "reliant.v1.SearchChatsResponse": [
@@ -14665,6 +14752,10 @@
             },
             {
               "name": "general_chat",
+              "kind": "bool"
+            },
+            {
+              "name": "phone_chat",
               "kind": "bool"
             }
           ],
@@ -15199,6 +15290,11 @@
             "CHAT_ACTIVITY_QUEUED_FOR_MACHINE",
             "CHAT_ACTIVITY_WAITING_FOR_USAGE_LIMIT"
           ],
+          "reliant.v1.ChatKindFilter": [
+            "CHAT_KIND_FILTER_UNSPECIFIED",
+            "CHAT_KIND_FILTER_TEXT",
+            "CHAT_KIND_FILTER_PHONE"
+          ],
           "reliant.v1.ChatOrigin": [
             "CHAT_ORIGIN_UNSPECIFIED",
             "CHAT_ORIGIN_USER",
@@ -15340,6 +15436,11 @@
             6,
             7
           ],
+          "reliant.v1.ChatKindFilter": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ChatOrigin": [
             0,
             1,
@@ -15468,6 +15569,10 @@
           "reliant.v1.ChatActivity": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ChatActivity"
+          },
+          "reliant.v1.ChatKindFilter": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatKindFilter"
           },
           "reliant.v1.ChatOrigin": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -26711,6 +26816,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetGtmAttention",
+          "name": "GetGtmAttention",
+          "input": "reliant.v1.GetGtmAttentionRequest",
+          "output": "reliant.v1.GetGtmAttentionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmBlog",
           "name": "GetGtmBlog",
           "input": "reliant.v1.GetGtmBlogRequest",
@@ -27689,6 +27804,30 @@
               "None": "read-only: whether GTM is enabled for the org"
             },
             "Description": "GetGtmAccess reports whether GTM is enabled for the org. It is the one\nrpc an org without access gets an answer from (enabled = false); the web\nreads it to decide whether to show GTM at all. Every caller GTM refuses\ngets {enabled: false}; an unauthenticated request is refused\n(Unauthenticated) by the listener before the handler runs."
+          },
+          {
+            "Name": "GetGtmAttention",
+            "InputType": "GetGtmAttentionRequest",
+            "OutputType": "GetGtmAttentionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmAttentionRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmAttentionResponse",
+            "InputProtoFile": "reliant/v1/gtm_attention.proto",
+            "OutputProtoFile": "reliant/v1/gtm_attention.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: counts for the nav's badges"
+            },
+            "Description": "GetGtmAttention counts the org's GTM work that waits on a person\n(gtm_attention.proto): what the web's nav badges show. It reads counts\nonly, never a list."
           },
           {
             "Name": "GetGtmOrgEnablement",
@@ -32312,6 +32451,40 @@
               "IsOptional": false
             }
           ],
+          "GetGtmAttentionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmAttentionResponse": [
+            {
+              "Name": "in_review",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "needs_response",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "sends_in_doubt",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "proposed_strategies",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_signals",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
           "GetGtmBlogRequest": [
             {
               "Name": "org_id",
@@ -33319,6 +33492,11 @@
               "Name": "event_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "send_in_doubt",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListItemsResponse": [
@@ -37839,6 +38017,37 @@
             {
               "name": "enabled",
               "kind": "bool"
+            }
+          ],
+          "reliant.v1.GetGtmAttentionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmAttentionResponse": [
+            {
+              "name": "in_review",
+              "kind": "int32"
+            },
+            {
+              "name": "needs_response",
+              "kind": "int32"
+            },
+            {
+              "name": "sends_in_doubt",
+              "kind": "int32"
+            },
+            {
+              "name": "proposed_strategies",
+              "kind": "int32"
+            },
+            {
+              "name": "new_signals",
+              "kind": "int32"
             }
           ],
           "reliant.v1.GetGtmBlogRequest": [
@@ -43117,6 +43326,10 @@
               "name": "event_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "send_in_doubt",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -46643,6 +46856,8 @@
           "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmAttentionRequest": "reliant/v1/gtm_attention.proto",
+          "reliant.v1.GetGtmAttentionResponse": "reliant/v1/gtm_attention.proto",
           "reliant.v1.GetGtmBlogRequest": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GetGtmBlogResponse": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GetGtmOrgEnablementRequest": "reliant/v1/gtm.proto",
@@ -48547,6 +48762,11 @@
               "Name": "habitual_count",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "other_projects_blocking_count",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "ReclaimMarkedWorktreeNowRequest": [
@@ -49566,6 +49786,10 @@
             {
               "name": "habitual_count",
               "kind": "int32"
+            },
+            {
+              "name": "other_projects_blocking_count",
+              "kind": "int32"
             }
           ],
           "reliant.v1.ProcessReport": [
@@ -50131,6 +50355,333 @@
           "reliant.v1.TriggerHealthStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "TriggerHealthStatus"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.LightToolService",
+      "proto_file": "reliant/v1/light_tool.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.LightToolService/ListLightTools",
+          "name": "ListLightTools",
+          "input": "reliant.v1.ListLightToolsRequest",
+          "output": "reliant.v1.ListLightToolsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.LightToolService/RunLightTool",
+          "name": "RunLightTool",
+          "input": "reliant.v1.RunLightToolRequest",
+          "output": "reliant.v1.RunLightToolResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "LightToolService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListLightTools",
+            "InputType": "ListLightToolsRequest",
+            "OutputType": "ListLightToolsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListLightToolsRequest",
+            "OutputTypeFQ": "reliant.v1.ListLightToolsResponse",
+            "InputProtoFile": "reliant/v1/light_tool.proto",
+            "OutputProtoFile": "reliant/v1/light_tool.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListLightTools lists the light tools this chat can use now, in the order\nto offer them to a model: the core ones, Reliant Cloud's when the\ndeployment has a control plane, and each app's only while the person has\nit connected and their organization allows it. While anyone but its owner\ncan see the chat, what is said in the call can be read by them too, so the\npersonal tools (Gmail, Google Calendar, Slack, whats_waiting, find_chats\nand send_to_chat, which needs an id from it) are left out and read_chat is for the call's own chat only, which the\nclient enforces. The list also describes the\ntools a client serves itself with existing RPCs (LIGHT_TOOL_RUNNER_CLIENT),\nso one list holds every tool's name, words, schema and class.\n\nAsked with project_id, it is the list a new chat of the caller's in that\nproject would get, so that a call can be prepared while its chat is still\nbeing created. A new chat is its owner's alone, so seen_by_others is\nfalse. It grants nothing: RunLightTool still needs the chat, and checks it."
+          },
+          {
+            "Name": "RunLightTool",
+            "InputType": "RunLightToolRequest",
+            "OutputType": "RunLightToolResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RunLightToolRequest",
+            "OutputTypeFQ": "reliant.v1.RunLightToolResponse",
+            "InputProtoFile": "reliant/v1/light_tool.proto",
+            "OutputProtoFile": "reliant/v1/light_tool.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a read the person asked for aloud; it changes nothing"
+            },
+            "Description": "RunLightTool runs one LIGHT_TOOL_RUNNER_SERVER tool and returns what it\nread, bounded. A tool that could not answer (bad arguments, the app not\nconnected, its access revoked, the organization's policy, a personal app\nin a chat other people can see, checked on every call, the provider\ndown, the time limit) is a response with is_error, whose content says why\nin words a model can relay. PERMISSION_DENIED is a name off the\nallow-list, or a tool the client runs; FAILED_PRECONDITION a chat that\nhas not started."
+          }
+        ],
+        "ProtoFile": "reliant/v1/light_tool.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ListLightToolsRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "project_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            }
+          ],
+          "ListLightToolsResponse": [
+            {
+              "Name": "tools",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.LightTool"
+            },
+            {
+              "Name": "instructions",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "untrusted_notice",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "seen_by_others",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "context",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RunLightToolRequest": [
+            {
+              "Name": "chat_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "name",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "arguments_json",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RunLightToolResponse": [
+            {
+              "Name": "content",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "is_error",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "truncated",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "class",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.LightTool": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "description",
+              "kind": "string"
+            },
+            {
+              "name": "parameters_json",
+              "kind": "string"
+            },
+            {
+              "name": "class",
+              "kind": "enum",
+              "type_name": "reliant.v1.LightToolClass"
+            },
+            {
+              "name": "runner",
+              "kind": "enum",
+              "type_name": "reliant.v1.LightToolRunner"
+            },
+            {
+              "name": "app",
+              "kind": "string"
+            },
+            {
+              "name": "display_name",
+              "kind": "string"
+            },
+            {
+              "name": "withheld_after_untrusted",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.ListLightToolsRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "project_id",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.ListLightToolsResponse": [
+            {
+              "name": "tools",
+              "kind": "message",
+              "type_name": "reliant.v1.LightTool",
+              "repeated": true
+            },
+            {
+              "name": "instructions",
+              "kind": "string"
+            },
+            {
+              "name": "untrusted_notice",
+              "kind": "string"
+            },
+            {
+              "name": "seen_by_others",
+              "kind": "bool"
+            },
+            {
+              "name": "context",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.RunLightToolRequest": [
+            {
+              "name": "chat_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "name",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              }
+            },
+            {
+              "name": "arguments_json",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.RunLightToolResponse": [
+            {
+              "name": "content",
+              "kind": "string"
+            },
+            {
+              "name": "is_error",
+              "kind": "bool"
+            },
+            {
+              "name": "truncated",
+              "kind": "bool"
+            },
+            {
+              "name": "class",
+              "kind": "enum",
+              "type_name": "reliant.v1.LightToolClass"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.LightTool": "reliant/v1/light_tool.proto",
+          "reliant.v1.ListLightToolsRequest": "reliant/v1/light_tool.proto",
+          "reliant.v1.ListLightToolsResponse": "reliant/v1/light_tool.proto",
+          "reliant.v1.RunLightToolRequest": "reliant/v1/light_tool.proto",
+          "reliant.v1.RunLightToolResponse": "reliant/v1/light_tool.proto"
+        },
+        "Enums": {
+          "reliant.v1.LightToolClass": [
+            "LIGHT_TOOL_CLASS_UNSPECIFIED",
+            "LIGHT_TOOL_CLASS_READ",
+            "LIGHT_TOOL_CLASS_UNTRUSTED_READ",
+            "LIGHT_TOOL_CLASS_ACTION"
+          ],
+          "reliant.v1.LightToolRunner": [
+            "LIGHT_TOOL_RUNNER_UNSPECIFIED",
+            "LIGHT_TOOL_RUNNER_SERVER",
+            "LIGHT_TOOL_RUNNER_CLIENT"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.LightToolClass": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.LightToolRunner": [
+            0,
+            1,
+            2
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.LightToolClass": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "LightToolClass"
+          },
+          "reliant.v1.LightToolRunner": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "LightToolRunner"
           }
         }
       }
@@ -50975,6 +51526,64 @@
               "name": "scope",
               "kind": "enum",
               "type_name": "reliant.v1.ConfigScope"
+            },
+            {
+              "name": "recommended_name",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "attention",
+              "kind": "message",
+              "type_name": "reliant.v1.MCPServerAttention",
+              "optional": true
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MCPServerAttention": [
+            {
+              "name": "severity",
+              "kind": "enum",
+              "type_name": "reliant.v1.MCPAttentionSeverity"
+            },
+            {
+              "name": "rank",
+              "kind": "int32"
+            },
+            {
+              "name": "reason",
+              "kind": "string"
+            },
+            {
+              "name": "detail",
+              "kind": "string"
+            },
+            {
+              "name": "fix",
+              "kind": "enum",
+              "type_name": "reliant.v1.MCPAttentionFix"
+            },
+            {
+              "name": "fix_note",
+              "kind": "string"
+            },
+            {
+              "name": "replacement",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "needs_setup",
+              "kind": "bool"
+            },
+            {
+              "name": "setup_note",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MCPServerConfig": [
@@ -51237,6 +51846,7 @@
           "reliant.v1.ListServersRequest": "reliant/v1/mcp.proto",
           "reliant.v1.ListServersResponse": "reliant/v1/mcp.proto",
           "reliant.v1.MCPServer": "reliant/v1/mcp.proto",
+          "reliant.v1.MCPServerAttention": "reliant/v1/mcp.proto",
           "reliant.v1.MCPServerConfig": "reliant/v1/mcp.proto",
           "reliant.v1.MCPServerInfo": "reliant/v1/mcp.proto",
           "reliant.v1.MCPTool": "reliant/v1/mcp.proto",
@@ -51259,6 +51869,16 @@
             "CONFIG_SCOPE_PROJECT",
             "CONFIG_SCOPE_PROJECT_LOCAL"
           ],
+          "reliant.v1.MCPAttentionFix": [
+            "MCP_ATTENTION_FIX_UNSPECIFIED",
+            "MCP_ATTENTION_FIX_REPLACE",
+            "MCP_ATTENTION_FIX_REMOVE"
+          ],
+          "reliant.v1.MCPAttentionSeverity": [
+            "MCP_ATTENTION_SEVERITY_UNSPECIFIED",
+            "MCP_ATTENTION_SEVERITY_CRITICAL",
+            "MCP_ATTENTION_SEVERITY_WARNING"
+          ],
           "reliant.v1.MCPServerStatus": [
             "MCP_SERVER_STATUS_UNSPECIFIED",
             "MCP_SERVER_STATUS_HEALTHY",
@@ -51274,6 +51894,16 @@
             2,
             3
           ],
+          "reliant.v1.MCPAttentionFix": [
+            0,
+            1,
+            2
+          ],
+          "reliant.v1.MCPAttentionSeverity": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.MCPServerStatus": [
             0,
             1,
@@ -51286,6 +51916,14 @@
           "reliant.v1.ConfigScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ConfigScope"
+          },
+          "reliant.v1.MCPAttentionFix": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MCPAttentionFix"
+          },
+          "reliant.v1.MCPAttentionSeverity": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "MCPAttentionSeverity"
           },
           "reliant.v1.MCPServerStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -59729,7 +60367,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise)."
+            "Description": "CreateProjectGroup creates a group in an organization. An ORG group may\nbe created only by an owner or admin of the organization (acting as a\nperson); a PRIVATE one by any live member. Every listed member must be a\nproject of the organization the caller may read (NOT_FOUND otherwise).\nAn ORG group can share the caller's own members with the organization\nas it is created (share_project_ids)."
           },
           {
             "Name": "UpdateProjectGroup",
@@ -59754,7 +60392,7 @@
               "TargetKind": "project_group",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin."
+            "Description": "UpdateProjectGroup changes a group. Unset fields are left alone; a set\nmembers or tag_rule replaces the whole list. A listed member the caller\ncannot read is NOT_FOUND. Members someone else added that the caller\ncannot read are kept, after the caller's list, so an editor never drops\nwhat they cannot see. Making an ORG group PRIVATE is its creator's alone\n(it becomes theirs); making a PRIVATE group ORG needs an owner or admin.\nAn ORG group's change can share the caller's own member projects with\nthe organization in the same transaction (share_project_ids), and while\nthe group's share_added_projects is set each member the caller adds that\nthey own is shared too; only a project's owner ever shares it."
           },
           {
             "Name": "DeleteProjectGroup",
@@ -59815,6 +60453,16 @@
               "Name": "tag_rule",
               "ProtoType": "[]string",
               "IsOptional": false
+            },
+            {
+              "Name": "share_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateProjectGroupResponse": [
@@ -59823,6 +60471,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "shared_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "DeleteProjectGroupRequest": [
@@ -59901,6 +60554,21 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroupTagRule"
+            },
+            {
+              "Name": "share_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
+            },
+            {
+              "Name": "share_added_projects",
+              "ProtoType": "bool",
+              "IsOptional": true
+            },
+            {
+              "Name": "keep_private_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ],
           "UpdateProjectGroupResponse": [
@@ -59909,6 +60577,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.ProjectGroup"
+            },
+            {
+              "Name": "shared_project_ids",
+              "ProtoType": "[]string",
+              "IsOptional": false
             }
           ]
         },
@@ -59947,6 +60620,15 @@
               "name": "tag_rule",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "share_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateProjectGroupResponse": [
@@ -59954,6 +60636,11 @@
               "name": "group",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "shared_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.DeleteProjectGroupRequest": [
@@ -60166,6 +60853,14 @@
             {
               "name": "updated_at",
               "kind": "string"
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool"
+            },
+            {
+              "name": "has_unreadable_members",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ProjectGroupMembers": [
@@ -60220,6 +60915,21 @@
               "name": "tag_rule",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroupTagRule"
+            },
+            {
+              "name": "share_project_ids",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "share_added_projects",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "keep_private_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.UpdateProjectGroupResponse": [
@@ -60227,6 +60937,11 @@
               "name": "group",
               "kind": "message",
               "type_name": "reliant.v1.ProjectGroup"
+            },
+            {
+              "name": "shared_project_ids",
+              "kind": "string",
+              "repeated": true
             }
           ]
         },
@@ -63202,6 +63917,11 @@
             {
               "name": "warning",
               "kind": "string"
+            },
+            {
+              "name": "purge_after",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.HostedAppSource": [
@@ -66267,6 +66987,381 @@
           "reliant.v1.PullRequestReviewMarker": "reliant/v1/pull_request_record.proto",
           "reliant.v1.PullRequestVerdict": "reliant/v1/pull_request_record.proto",
           "reliant.v1.VerdictPolicy": "reliant/v1/pull_request_record.proto"
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.PushService",
+      "proto_file": "reliant/v1/push.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.PushService/ListPushDevices",
+          "name": "ListPushDevices",
+          "input": "reliant.v1.ListPushDevicesRequest",
+          "output": "reliant.v1.ListPushDevicesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.PushService/RegisterPushDevice",
+          "name": "RegisterPushDevice",
+          "input": "reliant.v1.RegisterPushDeviceRequest",
+          "output": "reliant.v1.RegisterPushDeviceResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.PushService/RemovePushDevice",
+          "name": "RemovePushDevice",
+          "input": "reliant.v1.RemovePushDeviceRequest",
+          "output": "reliant.v1.RemovePushDeviceResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.PushService/SendTestPush",
+          "name": "SendTestPush",
+          "input": "reliant.v1.SendTestPushRequest",
+          "output": "reliant.v1.SendTestPushResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "PushService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "ListPushDevices",
+            "InputType": "ListPushDevicesRequest",
+            "OutputType": "ListPushDevicesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.ListPushDevicesRequest",
+            "OutputTypeFQ": "reliant.v1.ListPushDevicesResponse",
+            "InputProtoFile": "reliant/v1/push.proto",
+            "OutputProtoFile": "reliant/v1/push.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "ListPushDevices returns the caller's devices, newest first, and what a\nbrowser needs to become one."
+          },
+          {
+            "Name": "RegisterPushDevice",
+            "InputType": "RegisterPushDeviceRequest",
+            "OutputType": "RegisterPushDeviceResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RegisterPushDeviceRequest",
+            "OutputTypeFQ": "reliant.v1.RegisterPushDeviceResponse",
+            "InputProtoFile": "reliant/v1/push.proto",
+            "OutputProtoFile": "reliant/v1/push.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "the caller's own notification device; it changes nothing others can see"
+            },
+            "Description": "RegisterPushDevice stores the subscription this browser's push service gave\nit. Registering the same browser again updates it, and moves it to the\ncaller if someone else had it. The device is dropped when the sign-in it\nwas registered from ends. FAILED_PRECONDITION when push is unavailable\nhere, or the browser subscribed with a key that is not the server's;\nRESOURCE_EXHAUSTED past 20 devices."
+          },
+          {
+            "Name": "RemovePushDevice",
+            "InputType": "RemovePushDeviceRequest",
+            "OutputType": "RemovePushDeviceResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.RemovePushDeviceRequest",
+            "OutputTypeFQ": "reliant.v1.RemovePushDeviceResponse",
+            "InputProtoFile": "reliant/v1/push.proto",
+            "OutputProtoFile": "reliant/v1/push.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "the caller's own notification device; it changes nothing others can see"
+            },
+            "Description": "RemovePushDevice stops notifications to one of the caller's devices.\nRemoving one that is already gone is a no-op."
+          },
+          {
+            "Name": "SendTestPush",
+            "InputType": "SendTestPushRequest",
+            "OutputType": "SendTestPushResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SendTestPushRequest",
+            "OutputTypeFQ": "reliant.v1.SendTestPushResponse",
+            "InputProtoFile": "reliant/v1/push.proto",
+            "OutputProtoFile": "reliant/v1/push.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a notification the caller sends to their own device"
+            },
+            "Description": "SendTestPush sends a fixed test notification to one of the caller's own\ndevices. NOT_FOUND for a device that is not theirs; RESOURCE_EXHAUSTED when\none was sent to it in the last few seconds. How the push service answered\nis the response's outcome, not an error."
+          }
+        ],
+        "ProtoFile": "reliant/v1/push.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "ListPushDevicesRequest": null,
+          "ListPushDevicesResponse": [
+            {
+              "Name": "available",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "vapid_public_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "devices",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PushDevice"
+            }
+          ],
+          "RegisterPushDeviceRequest": [
+            {
+              "Name": "endpoint",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "p256dh",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "auth",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "vapid_public_key",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "label",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RegisterPushDeviceResponse": [
+            {
+              "Name": "device",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PushDevice"
+            }
+          ],
+          "RemovePushDeviceRequest": [
+            {
+              "Name": "device_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "RemovePushDeviceResponse": null,
+          "SendTestPushRequest": [
+            {
+              "Name": "device_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "SendTestPushResponse": [
+            {
+              "Name": "outcome",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.ListPushDevicesRequest": [],
+          "reliant.v1.ListPushDevicesResponse": [
+            {
+              "name": "available",
+              "kind": "bool"
+            },
+            {
+              "name": "vapid_public_key",
+              "kind": "string"
+            },
+            {
+              "name": "devices",
+              "kind": "message",
+              "type_name": "reliant.v1.PushDevice",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.PushDevice": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "label",
+              "kind": "string"
+            },
+            {
+              "name": "created_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "last_sent_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            }
+          ],
+          "reliant.v1.RegisterPushDeviceRequest": [
+            {
+              "name": "endpoint",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 2048
+              },
+              "redacted": true
+            },
+            {
+              "name": "p256dh",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 128
+              },
+              "redacted": true
+            },
+            {
+              "name": "auth",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 64
+              },
+              "redacted": true
+            },
+            {
+              "name": "vapid_public_key",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            },
+            {
+              "name": "label",
+              "kind": "string",
+              "validate": {
+                "min_len": 1,
+                "max_len": 100
+              }
+            }
+          ],
+          "reliant.v1.RegisterPushDeviceResponse": [
+            {
+              "name": "device",
+              "kind": "message",
+              "type_name": "reliant.v1.PushDevice"
+            }
+          ],
+          "reliant.v1.RemovePushDeviceRequest": [
+            {
+              "name": "device_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.RemovePushDeviceResponse": [],
+          "reliant.v1.SendTestPushRequest": [
+            {
+              "name": "device_id",
+              "kind": "string",
+              "validate": {
+                "min_len": 1
+              }
+            }
+          ],
+          "reliant.v1.SendTestPushResponse": [
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.PushOutcome"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.ListPushDevicesRequest": "reliant/v1/push.proto",
+          "reliant.v1.ListPushDevicesResponse": "reliant/v1/push.proto",
+          "reliant.v1.PushDevice": "reliant/v1/push.proto",
+          "reliant.v1.RegisterPushDeviceRequest": "reliant/v1/push.proto",
+          "reliant.v1.RegisterPushDeviceResponse": "reliant/v1/push.proto",
+          "reliant.v1.RemovePushDeviceRequest": "reliant/v1/push.proto",
+          "reliant.v1.RemovePushDeviceResponse": "reliant/v1/push.proto",
+          "reliant.v1.SendTestPushRequest": "reliant/v1/push.proto",
+          "reliant.v1.SendTestPushResponse": "reliant/v1/push.proto"
+        },
+        "Enums": {
+          "reliant.v1.PushOutcome": [
+            "PUSH_OUTCOME_UNSPECIFIED",
+            "PUSH_OUTCOME_ACCEPTED",
+            "PUSH_OUTCOME_GONE",
+            "PUSH_OUTCOME_FAILED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.PushOutcome": [
+            0,
+            1,
+            2,
+            3
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.PushOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "PushOutcome"
+          }
         }
       }
     },
@@ -74124,6 +75219,16 @@
               "Name": "caller_role",
               "ProtoType": "enum",
               "IsOptional": false
+            },
+            {
+              "Name": "grants_enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caller_has_grant",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListSharedChatsRequest": [
@@ -74525,6 +75630,10 @@
               "name": "source_general_chat_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "phone_chat",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ChatMember": [
@@ -74599,6 +75708,14 @@
               "name": "caller_role",
               "kind": "enum",
               "type_name": "reliant.v1.ChatMemberRole"
+            },
+            {
+              "name": "grants_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "caller_has_grant",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListSharedChatsRequest": [
@@ -79183,6 +80300,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.ToolsDaemonService/ConnectPreviewTunnel",
+          "name": "ConnectPreviewTunnel",
+          "input": "reliant.v1.PreviewTunnelFrame",
+          "output": "reliant.v1.PreviewTunnelFrame",
+          "client_streaming": true,
+          "server_streaming": true,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.ToolsDaemonService/ReportToolResult",
           "name": "ReportToolResult",
           "input": "reliant.v1.ReportToolResultRequest",
@@ -79295,6 +80422,28 @@
               "Mutating": false
             },
             "Description": "WhoAmI names the account the presented daemon credential acts as, and\ndoes nothing else: no daemon row is read or written and nothing connects.\n\n`reliant daemon start --token` asks it before choosing where the daemon's\nstate lives. A machine keeps one daemon identity per (server, account,\nworkspace), and until the gateway says whose token was pasted the CLI\ncannot know which account's identity to load. Without it every account on\none laptop shared a single saved daemon id, and the second account to\nconnect was refused as \"owned by another user\".\n\nIt answers only about the caller's own credential.\n  - UNAUTHENTICATED: not a live daemon credential."
+          },
+          {
+            "Name": "ConnectPreviewTunnel",
+            "InputType": "PreviewTunnelFrame",
+            "OutputType": "PreviewTunnelFrame",
+            "ClientStreaming": true,
+            "ServerStreaming": true,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.PreviewTunnelFrame",
+            "OutputTypeFQ": "reliant.v1.PreviewTunnelFrame",
+            "InputProtoFile": "reliant/v1/tools_daemon.proto",
+            "OutputProtoFile": "reliant/v1/tools_daemon.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a self-hosted machine's preview transport: carries HTTP for its preview links and records no activity of its own"
+            },
+            "Description": "ConnectPreviewTunnel carries a self-hosted machine's preview traffic: the\nmachine has no address the platform can dial, so it opens this stream\nand the gateway sends the machine's preview requests down it.\n\nThe daemon's first frame is `open`, naming the daemon id its\nRegistrationAck returned; the gateway answers `ack`. Every later frame,\nboth ways, is `data`: one byte stream carrying a yamux session in which\nthe GATEWAY is the client (it opens one yamux stream per HTTP\nconnection) and the DAEMON is the server (it serves HTTP/1.1 on each\nstream with its preview forwarder, to its own loopback only).\n\nIt never shares ConnectDaemon: a page load must not queue behind, or\nfail, a tool call. One tunnel per daemon per gateway replica; a newer one\nreplaces the older. A draining replica sends yamux GoAway, and the daemon\nopens a tunnel elsewhere while the requests in flight here finish.\n  - PERMISSION_DENIED: the credential may not carry this daemon's\n    previews (a daemon-bound credential naming another id; an unbound one\n    naming a daemon its account does not own, or one reserved for bound\n    credentials).\n  - UNAUTHENTICATED: the credential was revoked (the control plane's\n    disconnect command ends the tunnel with the tool stream).\n  - UNAVAILABLE: this replica is draining, or replaced the tunnel; open\n    another.\n  - UNIMPLEMENTED: an older gateway, or one with no tunnel listener."
           }
         ],
         "ProtoFile": "reliant/v1/tools_daemon.proto",
@@ -79396,6 +80545,25 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.DaemonTraceSpans"
+            }
+          ],
+          "PreviewTunnelFrame": [
+            {
+              "Name": "open",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PreviewTunnelOpen"
+            },
+            {
+              "Name": "ack",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.PreviewTunnelAck"
+            },
+            {
+              "Name": "data",
+              "ProtoType": "bytes",
+              "IsOptional": false
             }
           ],
           "ReportToolResultRequest": [
@@ -79775,6 +80943,10 @@
               "kind": "map",
               "map_key_kind": "string",
               "map_value_kind": "string"
+            },
+            {
+              "name": "error_code",
+              "kind": "string"
             }
           ],
           "reliant.v1.DaemonHeartbeat": [
@@ -80693,6 +81865,32 @@
               "optional": true
             }
           ],
+          "reliant.v1.PreviewTunnelAck": [],
+          "reliant.v1.PreviewTunnelFrame": [
+            {
+              "name": "open",
+              "kind": "message",
+              "type_name": "reliant.v1.PreviewTunnelOpen",
+              "oneof": "frame"
+            },
+            {
+              "name": "ack",
+              "kind": "message",
+              "type_name": "reliant.v1.PreviewTunnelAck",
+              "oneof": "frame"
+            },
+            {
+              "name": "data",
+              "kind": "bytes",
+              "oneof": "frame"
+            }
+          ],
+          "reliant.v1.PreviewTunnelOpen": [
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.ProcessOutputChunkMessage": [
             {
               "name": "process_id",
@@ -81594,6 +82792,9 @@
           "reliant.v1.LocalModelRefresh": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachineHealth": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachineStats": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.PreviewTunnelAck": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.PreviewTunnelFrame": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.PreviewTunnelOpen": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessOutputChunkMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessOutputSubscribeMessage": "reliant/v1/tools_daemon.proto",
           "reliant.v1.ProcessOutputUnsubscribeMessage": "reliant/v1/tools_daemon.proto",
@@ -88537,6 +89738,10 @@
               "type_name": "reliant.v1.NodePreflight"
             },
             {
+              "name": "stall_watchdog",
+              "kind": "string"
+            },
+            {
               "name": "secret_refs",
               "kind": "message",
               "type_name": "reliant.v1.NodeSecretRef",
@@ -90271,6 +91476,14 @@
             },
             {
               "name": "tier",
+              "kind": "string"
+            },
+            {
+              "name": "min_free_disk",
+              "kind": "string"
+            },
+            {
+              "name": "disk_per_run",
               "kind": "string"
             }
           ],
@@ -93924,18 +95137,6 @@
       "implementation_candidates": []
     },
     {
-      "id": "ActivitySubscriber",
-      "name": "ActivitySubscriber",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.ActivitySubscriber",
-      "source": {
-        "path": "internal/app/nodes_gateway.go",
-        "symbol": "NewActivitySubscriber"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "AgentRuns",
       "name": "AgentRuns",
       "kind": "provider",
@@ -95051,6 +96252,54 @@
       "implementation_candidates": []
     },
     {
+      "id": "LightTool",
+      "name": "LightTool",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/light_tool.Service",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LightTools",
+      "name": "LightTools",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.LightTools",
+      "source": {
+        "path": "internal/app/providers_light_tools.go",
+        "symbol": "NewLightTools"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LinearAccess",
+      "name": "LinearAccess",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/integrations/linearaccess.Refresher",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewLinearAccess"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "LinearAccessLoop",
+      "name": "LinearAccessLoop",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.LinearAccessLoop",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewLinearAccessLoop"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Llmusage",
       "name": "Llmusage",
       "kind": "component",
@@ -95279,6 +96528,55 @@
       "implementation_candidates": []
     },
     {
+      "id": "Notifications",
+      "name": "Notifications",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.Notifications",
+      "source": {
+        "path": "internal/app/notifications.go",
+        "symbol": "NewNotifications"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "NotifyPushchannel",
+      "name": "NotifyPushchannel",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/notify/pushchannel.Service",
+      "source": {
+        "path": "internal/notify/pushchannel/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/notify/pushchannel.MockService",
+          "source": {
+            "path": "internal/notify/pushchannel/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/notify/pushchannel.forgeMiddlewareService",
+          "source": {
+            "path": "internal/notify/pushchannel/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/notify/pushchannel.service",
+          "source": {
+            "path": "internal/notify/pushchannel/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
       "id": "ORM",
       "name": "ORM",
       "kind": "provider",
@@ -95484,6 +96782,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "PhoneChatMarking",
+      "name": "PhoneChatMarking",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/app.PhoneChatMarking",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewPhoneChatMarking"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Pipeline",
       "name": "Pipeline",
       "kind": "component",
@@ -95539,6 +96849,30 @@
       "source": {
         "path": "internal/handlers/preset/service.go",
         "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "PreviewTunnelListener",
+      "name": "PreviewTunnelListener",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/previewtunnel.Listener",
+      "source": {
+        "path": "internal/app/nodes_gateway.go",
+        "symbol": "NewPreviewTunnelListener"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "PreviewTunnels",
+      "name": "PreviewTunnels",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/previewtunnel.Registry",
+      "source": {
+        "path": "internal/app/nodes_gateway.go",
+        "symbol": "NewPreviewTunnels"
       },
       "methods": [],
       "implementation_candidates": []
@@ -95827,6 +97161,18 @@
       "type": "*github.com/reliant-labs/reliant/internal/handlers/pull_request_record.Service",
       "source": {
         "path": "internal/handlers/pull_request_record/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Push",
+      "name": "Push",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/push.Service",
+      "source": {
+        "path": "internal/handlers/push/service.go",
         "symbol": "New"
       },
       "methods": [],
@@ -96756,6 +98102,43 @@
           "type": "*github.com/reliant-labs/reliant/internal/webhookout/sender.service",
           "source": {
             "path": "internal/webhookout/sender/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "Webpush",
+      "name": "Webpush",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/webpush.Service",
+      "source": {
+        "path": "internal/webpush/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webpush.MockService",
+          "source": {
+            "path": "internal/webpush/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webpush.forgeMiddlewareService",
+          "source": {
+            "path": "internal/webpush/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/webpush.service",
+          "source": {
+            "path": "internal/webpush/service.go",
             "symbol": "service"
           },
           "methods": []
@@ -99435,7 +100818,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -99457,7 +100841,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -99735,6 +101120,186 @@
       ],
       "providers": [
         "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "ChatAudience",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatAudience",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Chats",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatRows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Connections",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Connections",
+      "methods": [],
+      "candidates": [
+        "APIToolsFactory",
+        "WorkerToolsFactory"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Executor",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Executor",
+      "methods": [],
+      "candidates": [
+        "RemoteExecutor"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Forge",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Forge",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Memory",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Orgs",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Orgs",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Projects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Projects",
+      "methods": [],
+      "candidates": [
+        "Projectaccess"
+      ],
+      "providers": [
+        "Projectaccess"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "Rows",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "RuleFiles",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.RuleFiles",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTools",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTools",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "ConnectionVault",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsConnectionvault"
+      ],
+      "providers": [
+        "CredentialsConnectionvault"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LinearAccess",
+      "field": "Vault",
+      "interface": "github.com/reliant-labs/reliant/internal/vault.Service",
+      "methods": [],
+      "candidates": [
+        "Vault"
+      ],
+      "providers": [
+        "Vault"
       ],
       "resolution": "composition_expression"
     },
@@ -100178,6 +101743,43 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "Notifications",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "NotifyPushchannel",
+      "field": "Devices",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/pushchannel.Devices",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "NotifyPushchannel",
+      "field": "Sender",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/pushchannel.Sender",
+      "methods": [],
+      "candidates": [
+        "Webpush"
+      ],
+      "providers": [
+        "Webpush"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "OrgCredentialSweep",
       "field": "Authority",
       "interface": "github.com/reliant-labs/reliant/internal/tokenauthority.Authority",
@@ -100538,6 +102140,32 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PhoneChatMarking",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "PhoneChatMarking",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/dblock.Service",
+      "methods": [],
+      "candidates": [
+        "DBLocks"
+      ],
+      "providers": [
+        "DBLocks"
       ],
       "resolution": "composition_expression"
     },
@@ -101058,6 +102686,15 @@
     },
     {
       "consumer": "ProjectGroup",
+      "field": "Shares",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.Shares",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "ProjectGroup",
       "field": "Tx",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/project_group.TxRunner",
       "methods": [],
@@ -101261,6 +102898,54 @@
         "ORM"
       ],
       "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Push",
+      "field": "Channel",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/push.Channel",
+      "methods": [],
+      "candidates": [
+        "NotifyPushchannel"
+      ],
+      "providers": [
+        "NotifyPushchannel"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Push",
+      "field": "Devices",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/push.Devices",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Push",
+      "field": "Sender",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/push.Sender",
+      "methods": [],
+      "candidates": [
+        "Webpush"
+      ],
+      "providers": [
+        "Webpush"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Push",
+      "field": "Sessions",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/push.Sessions",
+      "methods": [],
+      "candidates": [
+        "SignInSessions"
+      ],
+      "providers": [],
+      "resolution": "unresolved"
     },
     {
       "consumer": "Question",
@@ -103049,6 +104734,19 @@
     },
     {
       "consumer": "ToolsDaemon",
+      "field": "PreviewTunnels",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.PreviewTunnels",
+      "methods": [],
+      "candidates": [
+        "PreviewTunnels"
+      ],
+      "providers": [
+        "PreviewTunnels"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
       "field": "Projects",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.ProjectLookups",
       "methods": [],
@@ -103491,7 +105189,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -103502,7 +105201,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -104050,6 +105750,15 @@
       "consumer": "WebhookoutSender",
       "field": "Guard",
       "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Dialer",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "Webpush",
+      "field": "Guard",
+      "interface": "github.com/reliant-labs/reliant/internal/webpush.Dialer",
       "methods": [],
       "candidates": [],
       "providers": [],
@@ -104722,7 +106431,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -105048,7 +106758,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -105398,6 +107109,30 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "LightTool.Connections",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Executor",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "LightTool.Forge",
+      "source": {
+        "path": "internal/handlers/light_tool/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "Messagewrite.Attachments",
       "source": {
         "path": "internal/messagewrite/service.go",
@@ -105670,6 +107405,14 @@
     },
     {
       "code": "binding_unresolved",
+      "component": "ProjectGroup.Shares",
+      "source": {
+        "path": "internal/handlers/project_group/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
       "component": "ProjectGroup.Tx",
       "source": {
         "path": "internal/handlers/project_group/service.go",
@@ -105681,6 +107424,14 @@
       "component": "Projectappdelete.ControlPlane",
       "source": {
         "path": "internal/projectappdelete/contract.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Push.Sessions",
+      "source": {
+        "path": "internal/handlers/push/service.go",
         "symbol": "New"
       }
     },
@@ -106041,6 +107792,14 @@
       "component": "WebhookoutSender.Guard",
       "source": {
         "path": "internal/webhookout/sender/service.go",
+        "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "Webpush.Guard",
+      "source": {
+        "path": "internal/webpush/service.go",
         "symbol": "New"
       }
     },

@@ -24,6 +24,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -215,6 +216,10 @@ type Repository interface {
 	// branch repair), numbered from the counters.
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
 
+	// What was said in the chat's voice calls since its agent's last turn,
+	// written before the message a send contributes.
+	spokencontext.Transcripts
+
 	// GetChat, CreateChat, UpdateChat, GetThread, SaveMessageToThread,
 	// GetWorkflow, RunTx and the rest of the 74 methods the handlers call
 	// directly are declared by the roles below.
@@ -302,6 +307,7 @@ type QuestionResolver interface {
 // store.ChatsWithActivityExtStore satisfies it.
 type ChatLists interface {
 	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+	ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error)
 	SearchChats(ctx context.Context, filters db.ChatSearchFilters) ([]*db.Chat, error)
 	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }

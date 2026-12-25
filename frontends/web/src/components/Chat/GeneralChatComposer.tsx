@@ -11,11 +11,11 @@ import { openNewChat } from "@/store/openChat";
 const drafts = new Map<string, string>();
 
 /** A general conversation has no ambient project, workspace or work tools. */
-export function GeneralChatComposer({ mobile = false, onReply, onStop, busy = false, draftKey }: { mobile?: boolean; onReply?: (message: string, attachments?: string[], params?: Record<string, unknown>) => Promise<void>; onStop?: () => void; busy?: boolean; draftKey?: string }) {
+export function GeneralChatComposer({ mobile = false, onReply, onStop, busy = false, draftKey, chatId, chatOrgId }: { mobile?: boolean; onReply?: (message: string, attachments?: string[], params?: Record<string, unknown>) => Promise<void>; onStop?: () => void; busy?: boolean; draftKey?: string; chatId?: string; chatOrgId?: string | null }) {
   const userId = useActiveOrgStore((state) => state.userId);
   const effectiveId = useActiveOrgStore((state) => state.effectiveId);
-  const orgId = getOrgScope().orgId ?? effectiveId;
-  const key = JSON.stringify([userId, orgId, draftKey ?? "new"]);
+  const orgId = chatId ? chatOrgId ?? null : getOrgScope().orgId ?? effectiveId;
+  const key = JSON.stringify([userId, orgId, draftKey ?? chatId ?? "new"]);
   const [localDraft, setLocalDraft] = useState({ key, text: drafts.get(key) ?? "" });
   const draft = localDraft.key === key ? localDraft.text : drafts.get(key) ?? "";
   const [error, setError] = useState("");
@@ -74,7 +74,7 @@ export function GeneralChatComposer({ mobile = false, onReply, onStop, busy = fa
             </p>
           </div>
         )}
-        <ChatInput scope="general" key={key} draft={draft} onDraftChange={(text) => { drafts.set(key, text); setLocalDraft({ key, text }); }} onSend={send} onStop={onStop} busy={busy} sending={sending} sessionId={`general:${key}`} orgId={orgId ?? null} />
+        <ChatInput scope="general" key={key} draft={draft} onDraftChange={(text) => { drafts.set(key, text); setLocalDraft({ key, text }); }} onSend={send} onStop={onStop} busy={busy} sending={sending} sessionId={`general:${key}`} orgId={orgId ?? null} chatId={chatId} />
       </div>
     </div>
   );

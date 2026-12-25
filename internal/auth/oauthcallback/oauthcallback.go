@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+
+	"github.com/reliant-labs/reliant/internal/ownports"
 )
 
 const (
@@ -208,6 +210,10 @@ var reuseProbeClient = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 
 // caller's context, which is what actually knows when the user gave up.
 var reuseResultClient = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: -1})
 
+// CodexCallbackPort is the fixed loopback port OpenAI's sign-in redirects
+// to, so whichever process runs a Codex sign-in listens on it.
+const CodexCallbackPort = 1455
+
 // InferConfig inspects the authorize URL to determine callback settings.
 func InferConfig(authorizeURLTemplate string) CallbackConfig {
 	cfg := CallbackConfig{
@@ -230,7 +236,7 @@ func InferConfig(authorizeURLTemplate string) CallbackConfig {
 	case strings.Contains(host, "auth.openai.com"):
 		cfg.RedirectHost = "localhost"
 		cfg.CallbackPath = "/auth/callback"
-		cfg.FixedPort = 1455
+		cfg.FixedPort = CodexCallbackPort
 	}
 
 	return cfg
@@ -346,6 +352,8 @@ func runFlow(ctx context.Context, authorizeURLTemplate string, cfg CallbackConfi
 			return nil, fmt.Errorf("failed to start callback listener: %w", err)
 		}
 	}
+	// A preview link must never reach the callback (internal/ownports).
+	listener = ownports.Track(listener)
 	defer listener.Close()
 
 	port := listener.Addr().(*net.TCPAddr).Port

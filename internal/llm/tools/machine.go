@@ -70,6 +70,7 @@ var machineBoundTools = map[string]string{
 	ToolMoveCode:         "edits the user's files through the daemon client",
 	ToolSaveAttachment:   "its only job is writing a file to the user's disk",
 	ToolPresentImage:     "reads the user's files through the daemon client",
+	ToolAttachFile:       "reads the user's files through the daemon client",
 	ToolComponentLibrary: "installs components into the user's checkout",
 	ToolWorktree:         "creates and deletes git worktrees on disk",
 	ToolWaitForMachine:   "waits for the run's machine; a run with no machine has none to wait for",
@@ -89,9 +90,12 @@ var serverSafeTools = map[string]struct{}{
 	ToolListTasks: {}, ToolAddTask: {}, ToolUpdateTask: {}, ToolCreateSubtask: {},
 	ToolAddDependency: {}, ToolRemoveDependency: {}, ToolListReadyTasks: {},
 	ToolSpawnStatus: {}, ToolSpawnSend: {}, ToolSpawnStop: {},
-	ToolStartRun: {}, ToolListRuns: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
+	ToolStartRun: {}, ToolListRuns: {}, ToolListInbox: {}, ToolGetRun: {}, ToolControlRun: {}, ToolSendToRun: {},
 	ToolSkill: {}, ToolLoadTool: {}, ToolAskUser: {},
 	ToolListPendingQuestions: {}, ToolWithdrawQuestion: {},
+	// A wait's conditions are read on GitHub by the server, and its result
+	// is delivered by the server; a run with no machine waits the same.
+	ToolWaitFor: {}, ToolListWaits: {}, ToolCancelWait: {},
 	ToolCreateWorkflow: {}, ToolEditWorkflow: {}, ToolWriteWorkflow: {},
 	ToolGetSchema: {}, ToolGetCELReference: {}, ToolCELEval: {}, ToolListWorkflows: {}, ToolGetWorkflow: {},
 	ToolGetWorkflowSuggestions: {}, ToolListPresets: {}, ToolGetPreset: {},

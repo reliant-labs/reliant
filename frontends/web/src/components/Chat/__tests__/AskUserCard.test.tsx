@@ -6,7 +6,7 @@
  * call never renders as nothing. research/ASYNC_ASK_USER.md.
  */
 
-import { render, screen, waitFor } from "@testing-library/react";
+import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -384,6 +384,32 @@ describe("AskUserCard, a to-do (task: true)", () => {
     await user.click(summary);
     expect(screen.getByText("To-do not done")).toBeInTheDocument();
     expect(screen.getByTestId("ask-user-answers")).toHaveTextContent("Not done — No access to the project");
+  });
+
+  it("with several items, reaches and marks each one, then sends them all through ResolveQuestion", async () => {
+    const items = [{ question: "Sign in" }, { question: "Approve the PR" }, { question: "Rotate the key" }];
+    const metadata = JSON.stringify({ type: "ask_user", async: true, task: true, questions: items });
+    listAsyncQuestionsMock.mockResolvedValue([taskRow({ metadata })]);
+    const user = userEvent.setup();
+    renderCard(false, { task: true, questions: items });
+
+    const submit = await screen.findByRole("button", { name: "Submit" });
+    await user.click(within(screen.getByRole("group", { name: "Sign in" })).getByRole("button", { name: "Done" }));
+    await user.click(within(screen.getByRole("group", { name: "Approve the PR" })).getByRole("button", { name: "Not done" }));
+    await user.type(screen.getByLabelText("Why not? (optional)"), "CI is red");
+    await user.click(screen.getByRole("button", { name: "Next" }));
+    expect(submit).toBeDisabled();
+    await user.click(within(screen.getByRole("group", { name: "Rotate the key" })).getByRole("button", { name: "Done" }));
+    await user.click(submit);
+
+    await waitFor(() => expect(resolveQuestionMock).toHaveBeenCalledTimes(1));
+    expect(JSON.parse(resolveQuestionMock.mock.calls[0][2])).toEqual({
+      answers: [
+        { question: "Sign in", selected: ["Done"] },
+        { question: "Approve the PR", selected: ["Not done"], freetext: "CI is red" },
+        { question: "Rotate the key", selected: ["Done"] },
+      ],
+    });
   });
 
   it("reads as a to-do from the row's metadata alone", async () => {

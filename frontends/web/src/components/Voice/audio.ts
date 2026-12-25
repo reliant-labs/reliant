@@ -11,23 +11,22 @@
  * AudioContext and converted to linear16. Each frame also carries its RMS
  * level and the time its last sample was captured.
  *
- * ScriptProcessorNode rather than an AudioWorklet: deprecated, but it needs no
- * module or blob URL (the CSP allows neither for worklets today), and a
- * 1024-sample buffer (64 ms) is well inside the turn latency. Moving to a
- * worklet is a known follow-up (dev-docs/design/assistant/voice.md).
+ * The samples are read by microphone.ts, off the page's own thread where the
+ * browser can.
  *
  * Playback: each linear16 chunk is scheduled back to back on a 24 kHz
  * AudioContext; `play` returns when (on the performance.now() clock) the chunk
  * starts sounding, `interrupt` drops everything queued at once (barge-in).
  */
 
-import { INPUT_SAMPLE_RATE, OUTPUT_SAMPLE_RATE } from "./voiceProtocol";
+import { openMicrophone, prepareMicrophone, type MicReport } from "./microphone";
+import { OUTPUT_SAMPLE_RATE } from "./voiceProtocol";
 
 export interface MicFrame {
   pcm: ArrayBuffer;
   /** Root-mean-square level, 0..1. */
   rms: number;
-  /** performance.now() of the frame's last sample. */
+  /** performance.now() of the frame's last sample. It may arrive later, when the page was busy. */
   at: number;
 }
 
@@ -42,6 +41,8 @@ export interface AudioIO {
   playingUntil(): number;
   /** Stop playback and drop everything queued. */
   interrupt(): void;
+  /** A short, soft sound: the call is listening. */
+  cue?(): void;
   close(): void;
 }
 
@@ -72,10 +73,10 @@ export function floatToLinear16(input: Float32Array): { pcm: ArrayBuffer; rms: n
   return { pcm: out.buffer, rms: input.length ? Math.sqrt(sum / input.length) : 0 };
 }
 
-export function createBrowserAudio(): AudioIO {
-  let micCtx: AudioContext | null = null;
+/** `onMicDone` is told how the microphone went, once per capture. */
+export function createBrowserAudio(onMicDone?: (report: MicReport) => void): AudioIO {
+  let mic: ReturnType<typeof openMicrophone> | null = null;
   let stream: MediaStream | null = null;
-  let processor: ScriptProcessorNode | null = null;
   let outCtx: AudioContext | null = null;
   let gain: GainNode | null = null;
   let nextStart = 0; // in outCtx.currentTime seconds
@@ -103,32 +104,23 @@ export function createBrowserAudio(): AudioIO {
         // An insecure origin has no mediaDevices at all.
         throw Object.assign(new Error("This page cannot use a microphone (it is not served over HTTPS)."), { name: "NotSupportedError" });
       }
+      prepareMicrophone(); // if the tap came without any sign before it
       stream = await navigator.mediaDevices.getUserMedia({
         audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 },
       });
-      micCtx = new AudioContext({ sampleRate: INPUT_SAMPLE_RATE });
-      await micCtx.resume();
-      const source = micCtx.createMediaStreamSource(stream);
-      processor = micCtx.createScriptProcessor(1024, 1, 1);
-      processor.onaudioprocess = (e) => {
-        const { pcm, rms } = floatToLinear16(e.inputBuffer.getChannelData(0));
-        onFrame({ pcm, rms, at: performance.now() });
-      };
-      source.connect(processor);
-      // A ScriptProcessor only runs while connected to a destination; it
-      // writes silence, so nothing is heard.
-      processor.connect(micCtx.destination);
+      mic = openMicrophone(stream, (samples, at) => onFrame({ ...floatToLinear16(samples), at }));
+      await mic.started;
+      if (!mic) return; // stopped meanwhile
       // Unlock the output context while the click that started the call
       // still counts as a user gesture.
       ensureOut();
     },
     stopCapture() {
-      processor?.disconnect();
-      processor = null;
+      const report = mic?.stop();
+      mic = null;
+      if (report) onMicDone?.(report);
       stream?.getTracks().forEach((t) => t.stop());
       stream = null;
-      void micCtx?.close().catch(() => undefined);
-      micCtx = null;
     },
     play(pcm) {
       const ctx = ensureOut();
@@ -166,6 +158,22 @@ export function createBrowserAudio(): AudioIO {
       }
       sources = [];
       if (outCtx) nextStart = outCtx.currentTime;
+    },
+    cue() {
+      const ctx = ensureOut();
+      // Two soft rising notes, a fifth apart: about a quarter of a second.
+      [587.33, 880].forEach((frequency, i) => {
+        const at = ctx.currentTime + i * 0.09;
+        const osc = ctx.createOscillator();
+        const envelope = ctx.createGain();
+        osc.frequency.value = frequency;
+        envelope.gain.setValueAtTime(0.0001, at);
+        envelope.gain.exponentialRampToValueAtTime(0.06, at + 0.015);
+        envelope.gain.exponentialRampToValueAtTime(0.0001, at + 0.16);
+        osc.connect(envelope).connect(ctx.destination);
+        osc.start(at);
+        osc.stop(at + 0.18);
+      });
     },
     close() {
       this.stopCapture();

@@ -324,10 +324,11 @@ The ChatGPT/iMessage shape: **one row whose height follows the text**.
   2026-12-21).** This redesign first said "no microphone button": the OS
   keyboard has dictation and Reliant had no voice mode. Reliant now has voice
   calls ([assistant/voice.md](assistant/voice.md)), so the composer carries a
-  mic beside the action slot. It starts a call, not dictation: on mobile the
-  call is a pill at the top of the screen that opens the call sheet (state,
-  live transcript, the call's pending approvals, Hang up). Typing still uses
-  the keyboard's own dictation.
+  mic beside the action slot. It starts a call, not dictation: the composer
+  becomes the call bar (state, time, Mute, Hang up) and the chat's timeline
+  shows the call as it is spoken. Away from that chat, one slim row at the top
+  of the screen carries the call. Typing still uses the keyboard's own
+  dictation.
 - **Return inserts a newline on touch (decided).** When the primary pointer is
   coarse (`(pointer: coarse)`, the same signal the mobile redirect uses),
   plain Enter falls through to the textarea's newline. Only the action button

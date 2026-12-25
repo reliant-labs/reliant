@@ -82,6 +82,9 @@ type StepExecutor struct {
 	// agent loop: a blocking ask_user in its execute_tools batch can park
 	// the spawn for a continue-as-new handoff (ask_user_handoff.go).
 	askUserHandoff *toolBatchHandoff
+	// waitReleaseDue says when this executor's tool batches must end their
+	// waits for a continue-as-new handoff (wait_release.go); nil: never.
+	waitReleaseDue func() bool
 	// cutOffTurns maps a call_llm node a pause cancelled mid-dispatch to the
 	// pre-allocated message id of the dispatch it cancelled, until that node
 	// is re-dispatched (noteCancelledForPause).
@@ -101,6 +104,13 @@ type StepExecutor struct {
 // spawn inside a blocking ask_user wait (ask_user_handoff.go).
 func (e *StepExecutor) WithAskUserHandoff(h *toolBatchHandoff) *StepExecutor {
 	e.askUserHandoff = h
+	return e
+}
+
+// WithWaitReleaseDue lets due end the waits of this executor's execute_tools
+// batches (wait_release.go).
+func (e *StepExecutor) WithWaitReleaseDue(due func() bool) *StepExecutor {
+	e.waitReleaseDue = due
 	return e
 }
 
@@ -1066,6 +1076,7 @@ func (e *StepExecutor) startAction(
 		// Always set, nil included: a spawn dispatched from this batch runs
 		// on a context derived from this one and must not inherit it.
 		toolsCtx := withToolBatchHandoff(e.ctx, e.askUserHandoff.forBatch(node.GetId(), event, e.nodeOutputs))
+		toolsCtx = withWaitReleaseDue(toolsCtx, e.waitReleaseDue)
 		future := executeToolsWithSpawnSupport(
 			toolsCtx,
 			e.activityOptions(node),
@@ -1241,9 +1252,12 @@ func (e *StepExecutor) startRun(node *reliantv1.Node, evalResult *reliantv1.Node
 		runInputs["timeout"] = int(timeout / time.Millisecond)
 	}
 	actCtx := e.activityOptionsWithSlack(node, types.RunStepMachineWaitBudget+types.RunStepSendOverhead)
-	if activityID != "" {
+	if keepAlive := model.IsKeepAlive(node); activityID != "" || keepAlive {
 		opts := workflow.GetActivityOptions(actCtx)
 		opts.ActivityID = activityID
+		if keepAlive {
+			opts.Summary = types.KeepAliveActivitySummary
+		}
 		actCtx = workflow.WithActivityOptions(actCtx, opts)
 	}
 	future := workflow.ExecuteActivity(actCtx, "ExecuteRunStep", runInputs)

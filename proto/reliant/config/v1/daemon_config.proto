@@ -505,6 +505,18 @@ message DaemonConfig {
     flag: "no-trace-relay"
     description: "Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)"
   }];
+
+  // Turn off preview links for this machine. By default a self-hosted daemon
+  // opens a preview tunnel to the gateway (ToolsDaemonService
+  // ConnectPreviewTunnel), so its owner's preview links reach the servers
+  // listening on this machine's loopback, behind the same sign-in and port
+  // rules as a cloud machine's. Set, the daemon opens none, and the server
+  // cannot turn it back on. A cloud machine never opens one.
+  bool no_preview_tunnel = 45 [(forge.v1.config) = {
+    env_var: "RELIANT_DAEMON_NO_PREVIEW_TUNNEL"
+    flag: "no-preview-tunnel"
+    description: "Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yet"
+  }];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

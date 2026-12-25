@@ -56,15 +56,17 @@ type Syncer struct {
 	schedules ScheduleClient
 	repo      Repo
 	taskQueue string
-	// polled reports whether an integration is polled on this server. nil
-	// means none is.
-	polled func(integration string) bool
+	// pollers are the integrations polled on this server, and state their
+	// triggers' stored positions. nil pollers means none is polled.
+	pollers Pollers
+	state   PollState
 }
 
-// WithPolledIntegrations tells the syncer which integrations are polled, so
-// their triggers get a poll schedule.
-func (s *Syncer) WithPolledIntegrations(polled func(integration string) bool) *Syncer {
-	s.polled = polled
+// WithPollers tells the syncer which integrations are polled (each one
+// pollers has), so their triggers get a poll schedule, and where their
+// cursors are kept, so a trigger with none to resume from is polled at once.
+func (s *Syncer) WithPollers(pollers Pollers, state PollState) *Syncer {
+	s.pollers, s.state = pollers, state
 	return s
 }
 
@@ -105,13 +107,57 @@ func (s *Syncer) hasSchedule(t *core.Trigger) bool {
 	case core.TriggerKindSchedule:
 		return true
 	case core.TriggerKindIntegration:
-		if s.polled == nil {
-			return false
-		}
-		cfg, err := IntegrationConfigFor(t)
-		return err == nil && s.polled(cfg.Integration)
+		_, ok := s.pollerFor(t)
+		return ok
 	}
 	return false
+}
+
+// pollerFor is the poller of t's integration, when this server polls it.
+func (s *Syncer) pollerFor(t *core.Trigger) (Poller, bool) {
+	if s.pollers == nil || t.Kind != core.TriggerKindIntegration {
+		return nil, false
+	}
+	cfg, err := IntegrationConfigFor(t)
+	if err != nil {
+		return nil, false
+	}
+	return s.pollers.Poller(cfg.Integration)
+}
+
+// needsPollNow reports whether polled trigger t's next poll must run now
+// rather than at its interval: it is enabled and has no cursor to resume
+// from through its connection (never polled, its baseline failed, or moved
+// to another mailbox), so that poll is a baseline, and anything arriving
+// before it would be swallowed by it. It reads the stored registration, not
+// what happened, so every path that enables or moves a trigger, and the
+// startup SyncAll, converge onto it alike.
+//
+// A paused trigger whose poller resumes from the present
+// (ResumesFromPresent) is polled once too: the schedule runs a poll asked for
+// even while paused, after any poll still running, and that poll forgets the
+// cursor (TriggerPoller.paused), so the resume starts from the present. It is
+// asked for whatever the registration holds now: a poll still running (a
+// baseline, say, with no registration saved yet) may save a cursor after this
+// read, and only a poll behind it can forget that.
+func (s *Syncer) needsPollNow(ctx context.Context, t *core.Trigger) (bool, error) {
+	poller, ok := s.pollerFor(t)
+	if !ok || s.state == nil || t.ConnectionID == nil {
+		// A trigger without a connection skips every poll; there is no
+		// baseline to take.
+		return false, nil
+	}
+	if !t.Enabled {
+		return resumesFromPresent(poller), nil
+	}
+	reg, err := s.state.GetTriggerRegistration(ctx, t.ID)
+	switch {
+	case errors.Is(err, core.ErrTriggerRegistrationNotFound):
+		return true, nil
+	case err != nil:
+		return false, fmt.Errorf("load registration for %s: %w", t.ID, err)
+	}
+	return resumeCursor(poller, reg, *t.ConnectionID) == "", nil
 }
 
 // converge makes the schedule match t, which the caller has just read.
@@ -157,7 +203,7 @@ func (s *Syncer) converge(ctx context.Context, t *core.Trigger) error {
 			return fmt.Errorf("create schedule %s: %w", ScheduleID(t.ID), err)
 		}
 		if err == nil {
-			return nil
+			return s.pollNowIfNeeded(ctx, t)
 		}
 		// Lost a race with a concurrent Sync; fall through and update.
 	}
@@ -182,7 +228,19 @@ func (s *Syncer) converge(ctx context.Context, t *core.Trigger) error {
 	if err != nil {
 		return fmt.Errorf("update schedule %s: %w", ScheduleID(t.ID), err)
 	}
-	return nil
+	return s.pollNowIfNeeded(ctx, t)
+}
+
+// pollNowIfNeeded runs t's poll now when needsPollNow says so. It runs after
+// the schedule is converged, so the poll it asks for is the schedule's own:
+// buffered behind one already running (never beside it), and skipped by
+// nothing. A failure fails the Sync, which the startup SyncAll repeats.
+func (s *Syncer) pollNowIfNeeded(ctx context.Context, t *core.Trigger) error {
+	now, err := s.needsPollNow(ctx, t)
+	if err != nil || !now {
+		return err
+	}
+	return s.PollNow(ctx, t.ID)
 }
 
 // PollNow asks a polled trigger's schedule for one poll now, beside its

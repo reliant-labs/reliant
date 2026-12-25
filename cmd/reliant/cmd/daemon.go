@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -998,7 +999,12 @@ here; otherwise a local project is created. It prints one line naming the
 project. Re-running is harmless, and a failure is only a warning: the daemon
 keeps running.
   reliant daemon start --attach .`,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
+			// Swapped in by the daemon this process was: anything that keeps
+			// it from starting puts the previous binary back.
+			swap := bootSwappedDaemon()
+			defer func() { swap.revertOn(err) }()
+
 			base, err := loadRootConfig(cmd)
 			if err != nil {
 				return err
@@ -1056,7 +1062,10 @@ keeps running.
 			signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 			defer signal.Stop(sigCh)
 			started := time.Now()
-			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), cancel, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
+			var stopAsked atomic.Bool
+			swap.stopping = stopAsked.Load
+			stop := func() { stopAsked.Store(true); cancel() }
+			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), stop, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
 				return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
 			})
 			// Its owner's `reliant daemon restart` (daemon_restart.go), and
@@ -1145,11 +1154,13 @@ keeps running.
 
 			// Clean up background processes on shutdown.
 			defer shell.GetBackgroundManager().KillAllRunning()
+			// Before that: the previous binary takes them back.
+			defer func() { swap.revertOn(err) }()
 
 			// A person's daemon: confirm or revert a swap `reliant update` or
 			// an auto-update made, and update itself when its owner opted in
 			// (--auto-update). A cloud machine's image is its version.
-			selfUpdater := daemonSelfUpdater(ctx, host.Managed(), dcfg.GetAutoUpdate())
+			selfUpdater := daemonSelfUpdater(ctx, host.Managed(), dcfg.GetAutoUpdate(), swap.pending)
 			var selfUpdate daemonruntime.SelfUpdate
 			var selfExec selfUpdateExec
 			if selfUpdater != nil {
@@ -1193,8 +1204,9 @@ keeps running.
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
 						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
-				}, selfExec, handOffBackgroundForSwap)
+				}, selfExec)
 				if errors.Is(err, daemonruntime.ErrUpgradeExit) {
 					// Drained and exited to be restarted for an update; the
 					// error carries its own exit code (75).
@@ -1270,8 +1282,9 @@ keeps running.
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
 						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
-				}, selfExec, handOffBackgroundForSwap)
+				}, selfExec)
 			}
 
 			if attachDir != "" {

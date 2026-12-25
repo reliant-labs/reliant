@@ -31,17 +31,11 @@ describe("mcpAvatar helpers", () => {
     expect(getMcpInitials("")).toBe("M");
   });
 
-  it("maps known discover MCPs to icon URLs", () => {
-    expect(getMcpIconUrl("chrome-devtools")).toContain("chrome-devtools-square-64.svg");
-    expect(getMcpIconUrl("supabase")).toContain("supabase-logo-icon.svg");
-    expect(getMcpIconUrl("github")).toContain("cdn.simpleicons.org/github");
-    expect(getMcpIconUrl("sqlite")).toContain("cdn.simpleicons.org/sqlite");
-    expect(getMcpIconUrl("postgres")).toContain("cdn.simpleicons.org/postgresql");
-    // Bundled (assets/mcp-icons): an asset URL, or a data: URL when inlined.
-    expect(getMcpIconUrl("slack")).toMatch(/^(?!https?:).*slack/i);
-    expect(getMcpIconUrl("sentry")).toContain("cdn.simpleicons.org/sentry");
-    expect(getMcpIconUrl("aws")).toMatch(/^(?!https?:).*amazon/i);
-    expect(getMcpIconUrl("docker")).toContain("cdn.simpleicons.org/docker");
+  it("maps every recommended server's mark to one bundled with the app, never a hotlink", () => {
+    for (const name of ["chrome-devtools", "playwright", "postgres", "context7", "stripe", "aws"]) {
+      // An asset URL, or a data: URL when inlined.
+      expect(getMcpIconUrl(name), name).toMatch(/^(data:image\/svg|\/(?!\/))/);
+    }
   });
 
   it("returns undefined for unknown icon mappings", () => {

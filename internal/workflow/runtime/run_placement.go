@@ -10,6 +10,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
@@ -106,6 +107,7 @@ func askPlacement(ctx workflow.Context, chatID, workflowID, scope string, ds *Da
 		Exclude:    exclude,
 		Priority:   runPlacementsFrom(ctx).placementPriority(),
 	}
+	in.MinFreeDiskBytes, in.DiskPerRunBytes = runPlacementsFrom(ctx).placementDisk()
 
 	start := workflow.Now(ctx)
 	wait := placeRunWaitFirst
@@ -233,6 +235,10 @@ type runPlacements struct {
 	// wait at in a pool's queue, unless the firing that launched the chat
 	// recorded one (machinepool PlaceRunInput.Priority). Nil sends none.
 	priority *int32
+	// minFreeDisk and diskPerRun are the workflow's placement.min_free_disk
+	// and disk_per_run in bytes, when they are literal sizes
+	// (setPlacementDisk): sent and overridden as priority is. 0 sends none.
+	minFreeDisk, diskPerRun uint64
 }
 
 // setPlacementPriority keeps the run's workflow's placement.priority for its
@@ -260,6 +266,31 @@ func (r *runPlacements) placementPriority() *int32 {
 		return nil
 	}
 	return r.priority
+}
+
+// setPlacementDisk keeps the run's workflow's placement.min_free_disk, when it
+// is a literal size, and disk_per_run, for its placements. An expression is
+// the trigger firing's to evaluate, as priority's is (setPlacementPriority); a
+// run no trigger launched then asks for no free disk.
+func (r *runPlacements) setPlacementDisk(minFree, perRun string) {
+	if r == nil {
+		return
+	}
+	r.minFreeDisk, r.diskPerRun = 0, 0
+	if n, err := triggerspec.ParseDiskSize(minFree); err == nil {
+		r.minFreeDisk = n
+	}
+	if n, err := triggerspec.ParseDiskSize(perRun); err == nil {
+		r.diskPerRun = n
+	}
+}
+
+// placementDisk is the sizes setPlacementDisk kept.
+func (r *runPlacements) placementDisk() (minFree, perRun uint64) {
+	if r == nil {
+		return 0, 0
+	}
+	return r.minFreeDisk, r.diskPerRun
 }
 
 // placementEntry is one node's placement: done is set once it is decided, so

@@ -57,6 +57,14 @@ func WithDisableCache() DriverOption {
 	}
 }
 
+// WithExtendedCache puts the request on Anthropic's 1-hour prompt cache. See
+// DriverOptions.ExtendedCache.
+func WithExtendedCache() DriverOption {
+	return func(o *DriverOptions) {
+		o.ExtendedCache = true
+	}
+}
+
 // WithReasoningEffort sets the reasoning/thinking effort level.
 //
 // Accepted levels are models.KnownThinkingLevels ("low" through "max");

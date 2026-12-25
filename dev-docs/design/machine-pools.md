@@ -164,6 +164,9 @@ Rules, in order:
    then to the one ranked first by a hash of the run's queue key and the
    member's id (rendezvous hashing): spread across runs, the same answer for
    the same run, and never by name (name order sent every tie to cicd).
+   A member **draining for a restart** (its daemon is installing an update) is
+   connected but refuses new work, so it is passed over like a full one until
+   it is back, or until its daemon gives the update up and serves again.
 3. Otherwise a **starting** member, in the same order. The run's preflight
    waits for it.
 4. Otherwise a **suspended** member: the run is pinned to it, and the run's
@@ -187,10 +190,17 @@ each synced workflow's and preset's identity and content hash, sorted, so file
 order and push time don't affect it.
 
 - The **expected catalog** is the digest held by the most members that could
-  run work. A tie goes to the most recent push. It is decided by majority, not
+  run work. It is decided by majority, not
   by newest: a member that slept through merges pushes its stale catalog on
   reconnect and becomes the *newest*, so newest-wins would let one stale
   machine evict every current one.
+- **A tie** (always the case for two members that differ) goes to a catalog
+  synced from clean checkouts over one from uncommitted `.reliant` changes, then
+  to the files that appeared last (`project_machine_catalogs.catalog_changed_at`,
+  moved only when a workflow's or preset's content changes). Uploading the same
+  files again never wins a tie, so a member whose sync is stuck does not evict
+  the current one. A row with no such time reads its last push instead. A
+  machine moved back to older files does win a tie until it syncs again.
 - A member with a different digest, or one that has never synced the project,
   is **ineligible**. If no eligible member is free, the run waits. It never
   runs on a member with a different catalog.
@@ -231,6 +241,45 @@ never the other way round, or a mixed-version fleet could deadlock.
 A resumed fire (its event already launched) is **never re-placed**. The chat
 exists and is pinned to its member, and moving it would split the run from its
 checkout.
+
+## Disk
+
+A run may ask for free disk on its member: its workflow's
+`placement.min_free_disk` and `placement.disk_per_run` (owner, 2026-12-22;
+`internal/machinepool/disk.go`). It came from the `pr` workflow: its own
+100 GiB floor refused every run on a full build box, which left that box idle,
+so least-loaded placement kept choosing it while another member had room.
+
+- **Room** is the free space of the volume holding the machine's home and
+  worktrees, as its daemon last reported it (`daemons.storage_state`), less the
+  `disk_per_run` of the live runs any pool placed there. A member takes the run
+  when that is at least `min_free_disk`. The machine-wide pressure bit is not
+  used: it asserts at 75% used, which on a large disk is still room for many
+  runs.
+- **Unknown is not full.** A report older than `DiskReportMaxAge` (15 minutes),
+  or none, passes no member over. So a long-suspended member is woken, and
+  judged once it has reported.
+- **`disk_per_run` is recorded, not computed**: on the launch event
+  (`trigger_events.placement_disk_per_run`) or the run's placement
+  (`run_machine_placements.disk_per_run`), in the transaction that takes the
+  slot. The slot guard reads the room again under a lock of the machine's own
+  (`LockMachineDisk`, taken after the pool's row lock): a machine can be in
+  several pools, whose row locks do not exclude each other. So concurrent
+  launches cannot count on the same space. A run's whole share is
+  kept until it ends, on top of what it has written: conservative on purpose.
+- **The queue** (below) carries each waiter's need
+  (`machine_pool_waiters.min_free_disk`, `disk_per_run`), so a run waiting for
+  disk is owed no slot on a member that lacks it and holds nobody back. When
+  any of them asks for disk the slots are no longer alike, so a run is placed
+  only on a member the runs ahead leave it (`leftFor`), not on the least
+  loaded one if that is the only one a run ahead can use. The guard checks
+  that too.
+- **Never.** When every member's disk is known and smaller than
+  `min_free_disk`, the firing fails with that reason instead of waiting out its
+  24 hours.
+- A run that asks for none is placed exactly as before, and no disk is read.
+- The merge queue's gate and build jobs choose their member through
+  `MembersOf`, and ask for no disk.
 
 ## Priority and reserved slots
 

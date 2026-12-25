@@ -2,8 +2,9 @@
 
 /**
  * MachineHealthBanner — chat-view banner shown when the chat's machine is
- * connected but cannot do work: its daemon reports it degraded (today: its
- * process table is full, so no command can start).
+ * connected but cannot do work, or only very slowly: its daemon reports it
+ * degraded (its process table is full, or it or its commands are short of
+ * memory). The title names the cause (degradedTitle).
  *
  * Why it exists: on 2026-10-30 a machine's process table filled and every
  * command on it failed for 24 minutes, while the app showed it connected and
@@ -22,12 +23,10 @@ import { Cpu, X } from "lucide-react";
 
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
-import { degradedReason } from "@/lib/machineHealth";
+import { degradedReason, degradedTitle } from "@/lib/machineHealth";
 import { statusBannerFrame, useStatusSlotCollapsed, useStatusSlotSummary } from "./ComposerStatusSlot";
 
 const DISMISS_KEY = "reliant.machineHealthBanner.dismissed";
-
-const TITLE = "This machine can't start new processes";
 
 function readDismissed(): string {
   if (typeof window === "undefined") return "";
@@ -55,6 +54,7 @@ export function MachineHealthBanner({ daemonId }: { daemonId?: string | null }) 
   const targetId = daemonId || activeDaemon?.daemonId;
   const daemon = useMemo(() => daemons.find((d) => d.daemonId === targetId), [daemons, targetId]);
   const reason = degradedReason(daemon);
+  const { title } = degradedTitle(daemon);
   const sig = daemon && reason ? `${daemon.daemonId}:${daemon.health?.sinceMs ?? 0n}` : "";
 
   const dismiss = useCallback(() => {
@@ -63,7 +63,7 @@ export function MachineHealthBanner({ daemonId }: { daemonId?: string | null }) 
   }, [sig]);
 
   const visible = !!reason && dismissedSig !== sig;
-  useStatusSlotSummary(visible ? { label: TITLE, tone: "danger" } : null);
+  useStatusSlotSummary(visible ? { label: title, tone: "danger" } : null);
   const inSheet = useStatusSlotCollapsed();
 
   if (!visible) return null;
@@ -82,7 +82,7 @@ export function MachineHealthBanner({ daemonId }: { daemonId?: string | null }) 
         <div className="flex min-w-0 items-start gap-2">
           <Cpu className="mt-0.5 h-4 w-4 flex-shrink-0" aria-hidden="true" />
           <div className="min-w-0">
-            <p className="font-medium">{TITLE}</p>
+            <p className="font-medium">{title}</p>
             <p className="text-xs text-foreground/80">{reason}</p>
           </div>
         </div>

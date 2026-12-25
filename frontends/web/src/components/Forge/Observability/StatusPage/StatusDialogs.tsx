@@ -44,6 +44,7 @@ import {
 import { useStatusWrite } from "@/hooks/status-queries";
 
 import { FIELD, segmentTone, SEGMENTED } from "../../controlStyles";
+import { audienceWords, usePageSeenOutside } from "./pageAudience";
 import { FieldRow, FormError, PublicPreviewBox } from "./StatusBits";
 import {
   BODY_MAX,
@@ -103,6 +104,7 @@ export interface OpenIncidentDialogProps {
 }
 
 export function OpenIncidentDialog({ open, onClose, environmentId, components, onOpened }: OpenIncidentDialogProps) {
+  const outside = usePageSeenOutside();
   const id = useId();
   const write = useStatusWrite();
   const [title, setTitle] = useState("");
@@ -137,7 +139,7 @@ export function OpenIncidentDialog({ open, onClose, environmentId, components, o
       open={open}
       onClose={onClose}
       title="Open incident"
-      description="This drafts the incident and its first update. Nothing is public until a person publishes that update."
+      description={audienceWords(outside).openIncident}
       size="lg"
       footer={
         <>
@@ -266,10 +268,8 @@ export function UpdateDialog<T extends StatusSubject>({ mode, onClose, subject, 
   }, [mode]);
 
   const title = mode?.kind === "edit" ? "Edit draft" : mode?.kind === "resolve" ? "Resolve incident" : fixed ? "Add a closing note" : "Draft an update";
-  const description =
-    mode?.kind === "resolve"
-      ? "This drafts the resolution. The incident resolves when a person publishes it."
-      : "This saves a draft. Nothing is public until a person publishes it.";
+  const words = audienceWords(usePageSeenOutside());
+  const description = mode?.kind === "resolve" ? words.draftResolution : words.draftUpdate;
   const canSubmit = body.trim() !== "" && !write.pending;
   const submit = async () => {
     const updateId = mode?.kind === "edit" ? mode.update.id : "";
@@ -356,6 +356,7 @@ export interface PublishDialogProps<T extends StatusSubject> {
 
 export function PublishDialog<T extends StatusSubject>({ update: opened, onClose, subject, components, onPublished }: PublishDialogProps<T>) {
   const id = useId();
+  const outside = usePageSeenOutside();
   const write = useStatusWrite(writeSubject(subject));
   const [body, setBody] = useState("");
   // The draft as the person last saw it: what the preview showed when they chose to publish.
@@ -422,7 +423,7 @@ export function PublishDialog<T extends StatusSubject>({ update: opened, onClose
             Cancel
           </Button>
           <Button variant="primary" onClick={() => void submit()} disabled={!canSubmit} loading={write.pending} data-testid="status-publish-submit">
-            Publish to status page
+            {outside ? "Publish to status page" : "Publish update"}
           </Button>
         </>
       }
@@ -467,6 +468,7 @@ export interface HideDialogProps<T extends StatusSubject> {
 }
 
 export function HideDialog<T extends StatusSubject>({ update, onClose, subject, onHidden }: HideDialogProps<T>) {
+  const outside = usePageSeenOutside();
   const id = useId();
   const write = useStatusWrite(writeSubject(subject));
   const [reason, setReason] = useState("");
@@ -491,7 +493,7 @@ export function HideDialog<T extends StatusSubject>({ update, onClose, subject, 
       open={!!update}
       onClose={onClose}
       title="Hide update from the status page"
-      description="It leaves the public page within about a minute and stays here, marked hidden, with your reason. To correct it, publish a new update."
+      description={audienceWords(outside).hideDescription}
       footer={
         <>
           <Button variant="ghost" onClick={onClose}>

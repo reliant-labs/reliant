@@ -38,17 +38,22 @@
 // made a one-minute `go test -short ./internal/foo/` wait 20–24 minutes behind
 // whole-repo lints and gate steps that each hold a slot for most of an hour
 // (2026-11-18: agents on a 30-minute pr-fix lease pushed after it expired). So
-// a command whose every heavy part is scoped — it names at most
+// a foreground command whose every heavy part is scoped — it names at most
 // maxScopedTargets packages, paths or files, none of them the whole module or
 // the current directory, which the classifier is not given
 // (`go test ./internal/foo/...`, `golangci-lint run ./internal/cli/`,
 // `task test:short -- ./internal/x/...`, `forge lint --scope internal/x`,
 // `vitest related a.ts`) — runs with FORGE_SLOT_LANE=express, which
 // forge/pkg/hostslot reads to give it slots reserved for short work and a
-// place ahead of bulk waiters. Everything else, including any command the
-// classifier does not recognize and any command declared heavy, is bulk, the
-// default lane (lane.go has the rules). A forge without lanes ignores the
-// variable, and the command queues as before.
+// place ahead of bulk waiters. Everything else is bulk, the default lane
+// (lane.go has the rules): any command the classifier does not recognize, any
+// command declared heavy, and any command started in the background, however
+// narrow — scope does not bound how long it runs (a chain of scoped test runs
+// held an express slot for 39 minutes), and nothing is blocked on it. A
+// FORGE_SLOT_LANE the command's environment already names is kept, whichever
+// lane this would have picked; one set for the daemon reaches every command
+// that inherits its environment. A forge without lanes ignores the variable,
+// and the command queues as before.
 //
 // A slot bounds how many heavy commands run, not how wide each one runs, and
 // left alone every one assumes the whole machine: a Go build or test run under
@@ -96,7 +101,10 @@
 // memory.high (to DefaultMemoryHigh, 1.5x one slot's part of the memory), so
 // one build linking a dozen multi-GiB test binaries reclaims and slows
 // instead of taking the machine's memory — memory.high, never memory.max:
-// nothing is OOM-killed half way through (cgroup_bounds_linux.go). The knobs
+// nothing is OOM-killed half way through (cgroup_bounds_linux.go). A command
+// that hangs at that bound instead of only slowing gets more memory from the
+// daemon while the machine has it, and is stopped with an explanation when it
+// has not (internal/memstall). The knobs
 // are the daemon's RELIANT_HEAVY_CPU_WEIGHT (100 switches the weight off) and
 // RELIANT_HEAVY_MEMORY_HIGH (off, or a size), passed to the wrapper in its
 // environment.
@@ -308,7 +316,8 @@ type Job struct {
 	// no way to declare a command light: the patterns are the floor.
 	Declared bool
 	// Background is a command started in the background (run_in_background),
-	// which Config.BackgroundAdmission is also asked about.
+	// which Config.BackgroundAdmission is also asked about and which never
+	// takes the express lane.
 	Background bool
 }
 
@@ -343,11 +352,12 @@ func (g *Gate) Heavy(job Job) bool {
 }
 
 // Express reports whether job, a heavy one, waits in the slots' express lane:
-// every heavy command in it is scoped (lane.go), and the caller did not
-// declare it heavy — a declared command is one whose words the gate cannot
-// see into, so it is bulk.
+// every heavy command in it is scoped (lane.go), it runs in the foreground,
+// and the caller did not declare it heavy — a declared command is one whose
+// words the gate cannot see into, so it is bulk. A lane the command's
+// environment names overrides this (Prepare).
 func (g *Gate) Express(job Job) bool {
-	if g == nil || job.Declared {
+	if g == nil || job.Declared || job.Background {
 		return false
 	}
 	if len(job.Argv) > 0 {

@@ -1450,6 +1450,11 @@ func (r *NATSDaemonRouter) sendDaemonCommandData(ctx context.Context, userID, da
 			// said nothing.
 			return nil, fmt.Errorf("daemon command %q failed: %s", commandType, resp.ErrorMessage)
 		}
+		if isRestartRefusal(commandType, resp.ErrorCode, resp.ErrorMessage) {
+			// Draining for a restart: nothing ran (daemon_upgrade.go).
+			return nil, notDispatched(fmt.Errorf("daemon command %q: %w", commandType,
+				&daemonUpdatingError{until: r.daemonUpdatingUntil(ctx, userID, daemonID)}), daemonID)
+		}
 		if IsRecoveryRefusalText(resp.ErrorMessage) {
 			noteRecoveryRefusal(recoveryRefusedCommand)
 		}
@@ -1864,12 +1869,32 @@ func (r *NATSDaemonRouter) SendTerminalResize(ctx context.Context, userID string
 }
 
 func (r *NATSDaemonRouter) SubscribeTerminalOutput(ctx context.Context, userID string, sessionID string) (<-chan *TerminalOutputEvent, func(), error) {
-	resolvedDaemonID, err := r.resolveFollowUpDaemonID(ctx, userID)
+	daemonID, err := r.resolveTerminalDaemonID(ctx, userID)
 	if err != nil {
-		return nil, nil, fmt.Errorf("resolving daemon for terminal output: %w", err)
+		return nil, nil, err
 	}
+	queue, unsub, err := r.openTerminalOutput(ctx, userID, daemonID, sessionID, "")
+	if err != nil {
+		return nil, nil, err
+	}
+	return queue.C(), unsub, nil
+}
+
+func (r *NATSDaemonRouter) resolveTerminalDaemonID(ctx context.Context, userID string) (string, error) {
+	daemonID, err := r.resolveFollowUpDaemonID(ctx, userID)
+	if err != nil {
+		return "", fmt.Errorf("resolving daemon for terminal output: %w", err)
+	}
+	return daemonID, nil
+}
+
+// openTerminalOutput subscribes to a session's output on daemonID and asks its
+// gateway to forward it. The caller reads the queue until it calls unsub.
+// Whether a gateway took the request is said on reply, when that is not empty
+// (terminalSubscribeRefusal); nothing here waits for it.
+func (r *NATSDaemonRouter) openTerminalOutput(ctx context.Context, userID, daemonID, sessionID, reply string) (_ *TerminalOutputQueue, unsub func(), _ error) {
 	queue := NewTerminalOutputQueue(sessionID, TerminalOutputQueueCapacity, terminalOutputSendTimeout)
-	subject := daemonSubject(terminalOutputSubject, userID, resolvedDaemonID) + "." + sessionID
+	subject := daemonSubject(terminalOutputSubject, userID, daemonID) + "." + sessionID
 
 	// The callback runs on this subscription's own goroutine, so waiting in
 	// it for the websocket pump holds up only this session. A pump still full
@@ -1911,19 +1936,18 @@ func (r *NATSDaemonRouter) SubscribeTerminalOutput(ctx context.Context, userID s
 	// established and the initial shell prompt can no longer be dropped. Mirrors
 	// SubscribeProcessOutput, but with the publish deliberately ordered after the
 	// subscribe (the whole point of the terminal fix).
-	unsub := func() {
+	unsub = func() {
 		_ = sub.Unsubscribe()
 		queue.Close()
 	}
-	reqPayload, err := json.Marshal(struct {
-		SessionID string `json:"session_id"`
-	}{SessionID: sessionID})
+	reqPayload, err := terminalSubscribePayload(sessionID)
 	if err != nil {
 		unsub()
 		return nil, nil, err
 	}
-	subscribeSubject := daemonSubject(terminalSubscribeSubject, userID, resolvedDaemonID) + "." + sessionID
+	subscribeSubject := daemonSubject(terminalSubscribeSubject, userID, daemonID) + "." + sessionID
 	subMsg := natsotel.NewMsg(ctx, subscribeSubject, reqPayload)
+	subMsg.Reply = reply
 	if err := r.nc.PublishMsg(subMsg); err != nil {
 		observability.NATSErrorsTotal.WithLabelValues("daemon.terminal.subscribe", "publish").Inc()
 		unsub()
@@ -1931,7 +1955,7 @@ func (r *NATSDaemonRouter) SubscribeTerminalOutput(ctx context.Context, userID s
 	}
 	observability.NATSPublishTotal.WithLabelValues("daemon.terminal.subscribe").Inc()
 
-	return queue.C(), unsub, nil
+	return queue, unsub, nil
 }
 
 // terminalOutputSendTimeout bounds how long the api-server's NATS callback
@@ -1943,7 +1967,9 @@ var terminalOutputSendTimeout = 5 * time.Second
 // behind at stage, and stops its NATS subscription: the queue has failed and
 // delivers the overflow error after what it already holds.
 func (r *NATSDaemonRouter) terminalOutputOverflowed(ctx context.Context, sub *nats.Subscription, stage, userID, sessionID string, detail ...any) {
-	_ = sub.Unsubscribe()
+	if sub != nil {
+		_ = sub.Unsubscribe()
+	}
 	observability.TerminalOutputOverflowTotal.WithLabelValues(stage).Inc()
 	logging.WarnContext(ctx, "[NATSDaemonRouter] Terminal output fell behind; ending the session",
 		append([]any{"stage", stage, "user_id", userID, "session_id", sessionID}, detail...)...)

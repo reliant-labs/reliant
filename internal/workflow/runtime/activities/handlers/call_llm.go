@@ -32,6 +32,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/mcp"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/nomachine"
@@ -42,6 +43,7 @@ import (
 	"go.temporal.io/sdk/temporal"
 	"google.golang.org/protobuf/types/known/structpb"
 
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/toolbindings"
@@ -176,6 +178,12 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// ThreadCache holds which prompt cache a thread is on (threadCacheTTL);
+	// nil leaves every thread on the 5-minute one.
+	ThreadCache ThreadCacheStore
+	// GroupFolders reads what the chat's earlier turns stated about its
+	// group folder (turnGroupFolder); nil remembers nothing.
+	GroupFolders GroupFolderStatements
 	// Waits reads the wait a drained WAIT_RESULT row reports on, for its
 	// envelope (DrainAgentMessagesDeps.Waits); nil attributes it without.
 	Waits WaitResults
@@ -196,7 +204,12 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
-	waits          WaitResults
+	threadCache    ThreadCacheStore
+	groupFolders   GroupFolderStatements
+	// folderClock times the waits for a group chat's folder
+	// (sendGroupFolderEnsure); zero is the real clock. Only tests set it.
+	folderClock folderClock
+	waits       WaitResults
 	// localRelay carries local-model HTTP to the daemon that serves it; nil
 	// where no daemon router exists, in which case local models are unavailable.
 	localRelay toolexec.LocalModelRelay
@@ -218,6 +231,9 @@ type CallLLMActivity struct {
 	// firstTokenNow is the first-token guard's clock; nil is time.Now. Tests
 	// set it to decide exactly when the deadline passes.
 	firstTokenNow func() time.Time
+	// cacheNow is threadCacheTTL's clock; nil is time.Now. Tests set it to
+	// decide a thread's gap.
+	cacheNow func() time.Time
 	// usage records each model request in the usage ledger; nil records
 	// nothing.
 	usage LLMUsageRecorder
@@ -336,6 +352,8 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		threadCache:    deps.ThreadCache,
+		groupFolders:   deps.GroupFolders,
 		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
 	}
@@ -422,8 +440,9 @@ func compactionThresholdIsSet(args *reliantv1.CallLLMArgs) bool {
 // resolveCompactionThreshold returns the token count at which the agent loop
 // compacts this call's thread. Precedence: node arg > model value > the user's
 // tag preference > DERIVED from the resolved model's prompt ceiling for the
-// selected provider (CompactionThresholdFraction × ProviderPromptCeiling, with
-// a per-model explicit override honored if the definition declares one; see
+// selected provider (CompactionThresholdFraction × ProviderPromptCeiling, at
+// most DefaultCompactionThresholdCap, with a per-model explicit override
+// honored if the definition declares one; see
 // models.CompactionThresholdForProvider). With no registry definition (an
 // injected driver resolver, e.g. in tests) it derives from promptLimit, or
 // falls back to the global default when that is unknown.
@@ -455,7 +474,7 @@ func resolveCompactionThreshold(args *reliantv1.CallLLMArgs, tagThreshold int32,
 	if def != nil {
 		return int32(models.CompactionThresholdForProvider(def, providerDriver))
 	}
-	return int32(models.DeriveCompactionThreshold(int(promptLimit)))
+	return int32(models.DefaultCompactionThresholdForCeiling(int(promptLimit)))
 }
 
 // explicitSamplingOverrides applies precedence: node arg (author pinned) >
@@ -1608,6 +1627,13 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		WorkingDir:          workingDir,
 		TagPrefsReader:      a.repo,
 		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
+		CacheTTL: func(ctx context.Context, provider string) string {
+			now := time.Now
+			if a.cacheNow != nil {
+				now = a.cacheNow
+			}
+			return a.threadCacheTTL(ctx, chat.ID, thread, provider, now())
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -1840,6 +1866,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	projects := homedAt(chatProjects(ctx, a.chatProjects, a.repo, chat, chatPrimary), project.ID)
 	var projectCheckouts []callCheckout
 	var folder *groupFolder
+	var folderStatement *reliantv1.GroupFolderStatement
 	var scope groupScope
 	promptWorktreePath := worktreePath
 	if !chat.GeneralChat && len(projects) > 1 {
@@ -1854,7 +1881,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		inChatWorkspace := !worktreeThreadBound && !threadBoundToMain && (chatRoot == "" || samePath(turnCheckout.path(runPath, worktreePath), chatRoot))
 		inPrimaryMain := inChatWorkspace && worktreePath == ""
 		if inChatWorkspace && chatRoot != "" {
-			folder = ensureGroupFolder(ctx, a.machines, chat, project.UserID, turnCheckout.pin(turnSelector), projects, projectCheckouts)
+			folder, folderStatement = a.turnGroupFolder(ctx, chat, project.UserID, turnCheckout.pin(turnSelector), turnCheckout.daemonID, projects, projectCheckouts)
 		}
 		if folder != nil {
 			promptWorktreePath = folder.path
@@ -2228,8 +2255,9 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	shapeDiff := callLLMShapes.observe(chat.ID+"|"+thread, shape)
 
 	// Stream response with cancellation support. The transport reports on
-	// liveness the keepalives it reads inside an open content block, which
-	// the progress guard below needs and no driver event carries.
+	// liveness what it reads inside an open content block: the keepalives,
+	// which the progress guard below needs, and every frame, which the
+	// first-token guard needs. No driver event carries either.
 	llmCallStart := time.Now()
 	streamState.retries = newDriverRetries()
 	liveness := llm.NewStreamLiveness()
@@ -2263,10 +2291,15 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// First-token guard: the progress guard measures the gap between events,
 	// so a stream trickling non-output events never trips it. This one bounds
 	// the total time to the first output token (see ErrStreamFirstTokenTimeout
-	// and firstTokenGuard for the one keepalive exception).
+	// and firstTokenGuard for the one exception, a block being generated
+	// without output).
 	firstToken := newFirstTokenGuard(llm.StreamFirstTokenTimeout(), llm.StreamIdleTimeout(), llm.StreamFirstTokenHoldCap(), a.firstTokenNow)
 	defer firstToken.stop()
+	holdLogged := false
 	cutForFirstToken := func() {
+		// What the stream did send, by name and count and never its content:
+		// without it a cut cannot say why the stream was not held.
+		frames, lastFrame := liveness.Frames()
 		activity.GetLogger(ctx).Warn("[CallLLM] Stream produced no output token; cutting the turn for retry",
 			"chatID", chat.ID,
 			"thread", thread,
@@ -2274,6 +2307,8 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			"model", resolvedModelID,
 			"firstTokenTimeout", firstToken.timeout,
 			"heldOnKeepalives", firstToken.held,
+			"frames", frames,
+			"lastFrame", lastFrame,
 			"elapsed", time.Since(llmCallStart))
 		streamErr = llm.ErrStreamFirstTokenTimeout
 		cancelStream()
@@ -2364,20 +2399,34 @@ streamLoop:
 			}
 			// Not an interrupt: the turn failed and must be retried, so
 			// streamInterrupted stays false and the error surfaces below.
+			frames, lastFrame := liveness.Frames()
 			activity.GetLogger(ctx).Warn("[CallLLM] Stream produced no events; cutting the turn for retry",
 				"chatID", chat.ID,
 				"thread", thread,
 				"provider", resolved.ProviderDriver,
 				"model", resolvedModelID,
-				"progressTimeout", progressTimeout)
+				"progressTimeout", progressTimeout,
+				"frames", frames,
+				"lastFrame", lastFrame)
 			streamErr = llm.ErrStreamProgressTimeout
 			cancelStream()
 			break streamLoop
 
 		case <-firstToken.C():
-			// The deadline, or the end of a keepalive hold (see
-			// firstTokenGuard for the rule).
+			// The deadline, or the end of a hold (see firstTokenGuard for
+			// the rule).
 			if !firstToken.fire(liveness) {
+				if firstToken.held && !holdLogged {
+					holdLogged = true
+					frames, lastFrame := liveness.Frames()
+					activity.GetLogger(ctx).Info("[CallLLM] No output token yet, but a content block is open and streaming; holding the turn",
+						"chatID", chat.ID,
+						"thread", thread,
+						"provider", resolved.ProviderDriver,
+						"model", resolvedModelID,
+						"frames", frames,
+						"lastFrame", lastFrame)
+				}
 				continue
 			}
 			cutForFirstToken()
@@ -2482,7 +2531,7 @@ streamLoop:
 		usageErr = nil
 	}
 	a.recordLLMCallUsage(ctx, chat, usageProvider(resolved, driver), resolvedModelID, resolved, llmLatencyMs, streamState.usage, streamState.upstreamRequestID, streamErr, streamInterrupted, streamState.retries)
-	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, shape, shapeDiff)
+	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, resolved.CacheTTL, shape, shapeDiff)
 	a.trackLLMCallCompleted(ctx, chat, driver, rtx.WorkflowID, rtx.StepID, llmLatencyMs, streamState.usage, usageErr)
 
 	if streamState.upstreamRequestID != "" || streamState.upstreamProxymanID != "" {
@@ -2765,6 +2814,7 @@ streamLoop:
 		ProviderAccountId:   accountID,
 		MessageId:           streamState.messageID,
 		LastStreamSeq:       streamState.streamSeq,
+		GroupFolder:         folderStatement,
 	}
 
 	// The explanation goes to ResponseText and NOT to Message.Text. That split
@@ -2942,7 +2992,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		}
 	}
 
-	// Ensure MCP servers for this project are loaded before getting MCP tools.
+	// MCP servers for this project are loaded before their tools are listed.
 	// Execution-time MCP binding for actual tool runs happens at the executor boundary.
 	var failedMCPServers []string
 	// Asking for MCP tools sends daemon commands, which wake a suspended
@@ -2955,24 +3005,22 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 	if projectScopedToolsFactory != nil && !noMachine && tools.FilterReachesMCP(req.Preloaded, req.Loadable) {
 		toolRuntime = a.mcpRuntimeFromContext(ctx)
 	}
-	if toolRuntime != nil {
-		result := toolRuntime.EnsureProjectServersLoaded(ctx, scopePath)
-		if result.HasFailures() {
-			failedMCPServers = result.FailedServers
-			logWarn("Some MCP servers failed to load (tools from these servers will be unavailable)",
-				"scopePath", scopePath,
-				"failedServers", result.FailedServers)
-		}
-	}
-
 	// A listing the machine cannot answer (suspended, still starting) yields
 	// the last good one rather than nothing: the tools array leads the
 	// provider's prompt-cache prefix, so an MCP tool that vanishes for one
 	// request and returns on the next re-writes the whole conversation twice.
-	// Only a successful listing changes the list.
+	// Only a successful listing changes the list. A complete one serves the
+	// turns of the next minutes without asking the machine (turnMCPTools).
 	var mcpToolSet tools.MCPToolSet
 	if projectScopedToolsFactory != nil {
-		mcpToolSet = projectScopedToolsFactory.GetMCPToolSet(toolRuntime)
+		var load *mcp.ProjectServerLoadResult
+		mcpToolSet, load = a.turnMCPTools(ctx, projectScopedToolsFactory, toolRuntime, chat, scopePath, projectCfg)
+		if load != nil && load.HasFailures() {
+			failedMCPServers = load.FailedServers
+			logWarn("Some MCP servers failed to load (tools from these servers will be unavailable)",
+				"scopePath", scopePath,
+				"failedServers", load.FailedServers)
+		}
 	}
 	// An org's agents are offered only the MCP servers its policy allows
 	// (org-policies §4.5), before access is resolved: a disallowed server's
@@ -3326,6 +3374,11 @@ func (a *CallLLMActivity) getSystemPrompts(
 	}
 	var bb strings.Builder
 	bb.WriteString("You are Reliant, a world class Software Engineer with advanced reasoning and capabilities. Note: it is very likely you are working in parallel with other agents, potentially in the same directory, or across multiple git worktrees. Please be careful of other's work. Be extremely careful with destructive commands that can discard another agent's uncommitted work, such as git checkout, git stash, and git reset.")
+	// Research agents read ~/src checkouts 500-900 commits behind origin and
+	// reported long-fixed code as current (2026-12-14). The research,
+	// code-review and debug skills carry a full preflight (forge#3522,
+	// #3574); this is the one line every agent gets, whatever it loaded.
+	bb.WriteString(" Before analysing a git checkout you did not just create, run `git fetch` and compare it with origin's default branch (`git rev-list --left-right --count HEAD...origin/HEAD`): a local main can be hundreds of commits behind, and conclusions drawn from it are then stale. Read the remote ref (`git show`, or a worktree of it) rather than pulling into a checkout you do not own.")
 	// Agents left to themselves run `git worktree add ../<repo>-<feature>`,
 	// which litters the user's project folder with checkouts the UI never
 	// sees. Saying where worktrees come from up front steers them; it is a
@@ -3839,7 +3892,7 @@ func (a *CallLLMActivity) handleComplete(ctx context.Context, event llm.DriverEv
 }
 
 // logLLMUsage logs per-call usage next to the latency that produced it.
-func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, shape promptShape, diff shapeDiff) {
+func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, cacheTTL string, shape promptShape, diff shapeDiff) {
 	model := driver.Model()
 
 	// Per-call usage, logged next to the latency that produced it. This is the
@@ -3877,6 +3930,11 @@ func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver
 		"cacheCreationTokens", usage.CacheCreationInputTokens,
 		"cacheReadPct", cacheReadPct,
 		"totalTokens", usage.TokenCount,
+	}
+	// The TTL the request's cache breakpoints were sent with, on the providers
+	// that choose one (extendedCacheProviders).
+	if cacheTTL != "" {
+		usageFields = append(usageFields, "cacheTTL", cacheTTL)
 	}
 	logging.InfoContext(ctx, "[CallLLM] Usage", append(usageFields, shape.logFields(diff)...)...)
 }
@@ -4020,7 +4078,7 @@ func formatStoredMemories(projectCfg *cfgpkg.Config) string {
 	}
 	// A reliant.md scaffolded before the routing guide moved into the system
 	// prompt still carries a copy of it; the live one is the only one sent.
-	if projectMemory := withoutScaffoldedCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
+	if projectMemory := rulefiles.WithoutCapabilities(projectCfg.ProjectMemoryMD); strings.TrimSpace(projectMemory) != "" {
 		memories = append(memories, "## Project Context\n\n"+projectMemory)
 	}
 

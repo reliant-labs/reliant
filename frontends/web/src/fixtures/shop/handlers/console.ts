@@ -197,6 +197,15 @@ export const DEMO_DOMAINS = [
     state: DeployCustomDomainState.ISSUING,
     age: 25 * MINUTE,
   },
+  // prod's public status page (@status: model/status.ts STATUS_PAGE_DOMAIN), serving since maya published it.
+  {
+    id: "dom-status",
+    hostname: "status.shop.example.com",
+    env: "env-prod",
+    target: "@status",
+    state: DeployCustomDomainState.LIVE,
+    age: 21 * DAY,
+  },
 ] as const;
 
 const releaseOf = (version: string) => demoRelease(version) ?? DEMO_RELEASES[0];

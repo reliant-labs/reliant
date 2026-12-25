@@ -28,6 +28,12 @@
  *                                (the token stays in storage) → the line above
  *                                No session is released, so the link stays good.
  *
+ * Forge sign-in (AUTH_PROVIDER "forge", lib/auth/forge-api.ts) has no anonymous
+ * session to adopt and no /upgrade: the deploying user lives in Supabase, and a
+ * cookie session cannot be installed from tokens. So there "Claim it" is path 2
+ * for everyone: sign in or create an account, come back, claim into it. The
+ * released session is never asked for, so the link stays good.
+ *
  * The page remounts at each hop (the upgrade flow leaves it, and a provider
  * redirect or an emailed link comes back to a fresh load), so nothing here
  * assumes continuity. What carries over is the pending claim in storage and the
@@ -77,11 +83,13 @@ import { getAuthIdentity, useAuthIdentity } from "@/lib/auth/use-auth";
 import { useAuthStore } from "@/store/authStore";
 
 import { useGoToBilling } from "@/hooks/useGoToBilling";
+import { isForgeAuth } from "@/lib/auth/forge-api";
 import { isForgeShell } from "@/lib/shell";
 import { consolePath } from "@/components/Forge/Console/paths";
 
 import { UPGRADE_STILL_REQUIRED_MESSAGE } from "./claimCopy";
 import { claimSituation, type ClaimSituation } from "./claimSituation";
+import { useSignInToClaim } from "./ExistingAccount";
 import { projectsPath, upgradePath } from "@/lib/paths";
 
 export type ClaimView =
@@ -158,6 +166,7 @@ export function useClaimFlow(): ClaimFlow {
   // network call sends the same one instead of asking the server to guess.
   const keepRef = useRef<FreeSiteKeep | undefined>(undefined);
   const goToBilling = useGoToBilling("claim");
+  const { go: signInToClaim } = useSignInToClaim();
 
   const toApps = useCallback(
     (project: string | undefined, paused?: { name: string; kept: "claimed" | "existing" }) => {
@@ -189,11 +198,14 @@ export function useClaimFlow(): ClaimFlow {
         // confirmation leaves the session's JWT stale, so re-issue it from the
         // upgraded user BEFORE asking. A failed refresh is not fatal: the token
         // may already be current, and CompleteClaim's own answer is the verdict.
-        try {
-          const { error } = await supabase.auth.refreshSession();
-          if (error) logger.warn("[Claim] refreshSession failed", { message: error.message });
-        } catch (refreshErr) {
-          logger.warn("[Claim] refreshSession threw", { message: messageOf(refreshErr, "unknown") });
+        // A forge session is a cookie the server reads afresh: nothing to re-issue.
+        if (!isForgeAuth()) {
+          try {
+            const { error } = await supabase.auth.refreshSession();
+            if (error) logger.warn("[Claim] refreshSession failed", { message: error.message });
+          } catch (refreshErr) {
+            logger.warn("[Claim] refreshSession threw", { message: messageOf(refreshErr, "unknown") });
+          }
         }
         const done = await completeClaim(pending.token, keep);
         trackEvent("claim_completed", { claimPath: done.claimPath, holds: done.holds, freeSite: done.freeSite });
@@ -244,8 +256,9 @@ export function useClaimFlow(): ClaimFlow {
         if (action === "claimable_upgrade_required") {
           // Still anonymous, or the email is not verified: back through the
           // upgrade flow, once. If it bounces straight back here with the same
-          // answer, say so rather than loop.
-          if (pending.upgradeSent) {
+          // answer, say so rather than loop. Forge sign-in has no /upgrade:
+          // the account's address is confirmed at sign-in, so say what to check.
+          if (pending.upgradeSent || isForgeAuth()) {
             setView({ kind: "finish-failed", message: UPGRADE_STILL_REQUIRED_MESSAGE });
             return;
           }
@@ -331,6 +344,14 @@ export function useClaimFlow(): ClaimFlow {
     const pending = readPendingClaim();
     if (!pending || view.kind !== "ready") return;
     const { site, situation } = view;
+    // Forge sign-in: no session to adopt (see the header). Sign in or create an
+    // account and come back; ClaimIntoAccount takes it from there.
+    if (isForgeAuth()) {
+      trackEvent("claim_started", { situation, via: "sign-in" });
+      setView({ kind: "ready", site, situation, working: true, error: null, freeSite: null });
+      void signInToClaim();
+      return;
+    }
     // This browser already holds the site's session (it left mid-upgrade).
     // Asking the server for it again is refused by design.
     if (situation === "resume-upgrade") {
@@ -373,7 +394,7 @@ export function useClaimFlow(): ClaimFlow {
         fail("adopt_session", err, "We could not sign this browser in to the site's account. Try again.");
       }
     })();
-  }, [view, signOut, adoptSession, navigate]);
+  }, [view, signOut, adoptSession, navigate, signInToClaim]);
 
   const claimIntoAccount = useCallback(() => {
     const pending = readPendingClaim();

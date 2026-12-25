@@ -12,6 +12,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/cliupdate"
+	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -37,17 +38,16 @@ import (
 //     STAGED once one is ready. Nothing newer: nothing to report.
 //  2. Wait for a quiet moment: no tool call running, no background process
 //     alive that the swap would stop, and no tool or terminal activity for
-//     quietIdle (10 minutes). A background process this daemon started with
-//     file-backed output survives the swap: it is handed to the new image,
-//     which adopts it (R5, shell/background_survive.go), so it never holds
-//     an update back. One that cannot survive it — on Windows, where there
-//     is no exec in place, every one; a credentials-none command; a
-//     foreground command moved to the background — is never killed by an
-//     update, with one exception: a RestartRequested of security or
-//     emergency urgency whose deadline has passed installs even while such
-//     processes run (they are stopped, as at any restart) and without
-//     waiting out the idle time. A RestartRequested of any other urgency
-//     changes nothing: the daemon was going to install anyway.
+//     quietIdle (10 minutes). A background process survives the swap: it is
+//     handed to the new image, which takes it over (R5,
+//     shell/background_survive.go), so it never holds an update back. One
+//     that cannot survive it — on Windows, where there is no exec in place,
+//     every one; a credentials-none command — is never killed by an update,
+//     with one exception: a RestartRequested of security or emergency
+//     urgency whose deadline has passed installs even while such processes
+//     run (they are stopped, as at any restart) and without waiting out the
+//     idle time. A RestartRequested of any other urgency changes nothing:
+//     the daemon was going to install anyway.
 //  3. Or, when no quiet moment came within Host.AutoUpdateWithin (30 minutes
 //     by default) of the release becoming installable (staged, and past its
 //     soak), install while busy: an overdue install. It needs only that no
@@ -57,14 +57,15 @@ import (
 //     drains for up to selfOverdueDrain instead. 0 turns the bound off.
 //  4. Drain (UPDATING): new tool calls and daemon commands are refused with
 //     the code their senders re-send on after the restart, and running ones
-//     may finish: until selfQuietDrain after a quiet moment (only a request
+//     that cannot cross the swap (blockingWork) may finish: until selfQuietDrain after a quiet moment (only a request
 //     that arrived as it was seen can be running), selfOverdueDrain for an
 //     overdue install. If work is still running then, the update is
 //     declined, nothing is swapped, and the daemon goes back to STAGED and
-//     serves. Terminal use is still served during the drain, and it declines
-//     the update at once, since the swap would end that session. An overdue
-//     install drains again no sooner than
-//     selfOverdueRetry later. Only a forced one interrupts work. Just before
+//     serves. Terminals are still served during the drain, and typing in one
+//     declines the update at once, since the swap would end that session. An
+//     overdue install drains again no sooner than selfOverdueRetry later,
+//     twice that after the next decline, and so on up to selfOverdueRetryMax.
+//     Only a forced one interrupts work. Just before
 //     the drain the daemon stages again, so it installs the channel's newest
 //     release, not the one it staged hours ago.
 //  5. DRAINED, then the runtime stops (an upgrade exit) and `daemon start`
@@ -101,16 +102,35 @@ const (
 	// what is cut off after it.
 	selfQuietDrain = time.Minute
 	// selfOverdueDrain bounds the drain of an overdue install, which starts
-	// with work running: as long as a managed daemon's drain (D5), so the
-	// longest foreground command (the shell tool's 10-minute ceiling) can
-	// finish inside it. It ends as soon as nothing is running.
+	// with work running: as long as a managed daemon's drain (D5). An agent's
+	// foreground command (the shell tool's 10-minute ceiling) finishes inside
+	// it; a workflow run step, bounded by its node's own timeout, may run for
+	// hours and does not. It ends as soon as nothing is running.
 	selfOverdueDrain = upgradeMaxDrain
 	// selfOverdueRetry is how long a daemon whose overdue drain was declined
-	// serves before it drains again.
-	selfOverdueRetry = 5 * time.Minute
+	// serves before it drains again. It doubles with each further decline, up
+	// to selfOverdueRetryMax: a drain refuses new work for selfOverdueDrain,
+	// and a machine whose commands outlast that is not made installable by
+	// asking more often. At a fixed 5 minutes one shared build box declined
+	// 288 full drains in six days, about 48 hours of refusing work (prod,
+	// 2026-12-22). This limits what declined drains cost. It does not make the
+	// install likelier: about 1 drain in 75 there found a gap and installed,
+	// and fewer attempts find one later. Hence a cap of 30 minutes and not
+	// hours: a refused call waits for the machine, an outdated daemon stays.
+	selfOverdueRetry    = 5 * time.Minute
+	selfOverdueRetryMax = 30 * time.Minute
 	// selfRetryWait is how long a daemon whose release could not be staged
 	// or installed waits before it tries again.
 	selfRetryWait = 30 * time.Minute
+)
+
+// What the selfupdate_e2e build changes in the runtime (selfupdate_e2e.go, the
+// build e2e/selfupdate runs): shorter self-update waits, and no per-command
+// cgroups. Unset in every other build
+// (TestNormalBuildHasNoSelfUpdateTestHook).
+var (
+	selfUpdateTestWaits func(*upgradeDrain)
+	testCgroupRoot      string
 )
 
 // errSelfDrainDeclined is the drain's refusal to cut work off.
@@ -202,25 +222,26 @@ func isActivity(msg *reliantv1.ServerMessage) bool {
 	case *reliantv1.ServerMessage_ToolRequest:
 		return true
 	case *reliantv1.ServerMessage_DaemonCommand:
-		name := m.DaemonCommand.GetCommandType()
-		if strings.HasPrefix(name, "exec.") || name == "mcp.call_tool" {
-			return true
-		}
+		return isActivityCommand(m.DaemonCommand.GetCommandType())
 	}
 	return isTerminalActivity(msg)
 }
 
-// isTerminalActivity reports whether msg is terminal use: typing, resizing or
-// attaching to a terminal session, or a terminal.* command.
+// isActivityCommand reports whether a daemon command is activity, when it
+// arrives and when it ends.
+func isActivityCommand(commandType string) bool {
+	return strings.HasPrefix(commandType, "exec.") || commandType == "mcp.call_tool"
+}
+
+// isTerminalActivity reports whether msg is terminal use: somebody typing.
+// Creating, attaching to and resizing a session are not: an open tab sends
+// all three by itself on every page load, wake and reconnect. Nor are
+// xterm's own answers to the shell's queries, which arrive as input
+// (daemonactivity.IsTerminalReport; the same rule keeps a cloud machine
+// from staying awake for an open tab).
 func isTerminalActivity(msg *reliantv1.ServerMessage) bool {
-	switch m := msg.GetMessage().(type) {
-	case *reliantv1.ServerMessage_TerminalInput, *reliantv1.ServerMessage_TerminalResize,
-		*reliantv1.ServerMessage_TerminalOutputSubscribe:
-		return true
-	case *reliantv1.ServerMessage_DaemonCommand:
-		return strings.HasPrefix(m.DaemonCommand.GetCommandType(), "terminal.")
-	}
-	return false
+	data := msg.GetTerminalInput().GetData()
+	return len(data) > 0 && !daemonactivity.IsTerminalReport(data)
 }
 
 // beginCommand atomically admits a daemon command against an upgrade drain.
@@ -255,10 +276,12 @@ func (u *upgradeDrain) seal(force bool) bool {
 	return true
 }
 
-func (u *upgradeDrain) endCommand() {
+func (u *upgradeDrain) endCommand(commandType string) {
 	u.mu.Lock()
 	u.commands--
-	u.markActivity()
+	if isActivityCommand(commandType) {
+		u.markActivity()
+	}
 	u.mu.Unlock()
 }
 
@@ -379,6 +402,16 @@ func (u *upgradeDrain) overdueDurations() (drain, retry time.Duration) {
 	return drain, retry
 }
 
+// overdueBackoff is how long to serve after an overdue drain is declined,
+// having been declined declines times before.
+func overdueBackoff(first time.Duration, declines int) time.Duration {
+	wait := first
+	for ; declines > 0 && wait < selfOverdueRetryMax; declines-- {
+		wait *= 2
+	}
+	return min(wait, selfOverdueRetryMax)
+}
+
 // installKind is why the self-update installs now.
 type installKind int
 
@@ -407,7 +440,7 @@ func (u *upgradeDrain) markPending() {
 // next release starts a sequence of its own.
 func (u *upgradeDrain) clearPending() {
 	u.mu.Lock()
-	u.pendingSince, u.overdueRetryAt = time.Time{}, time.Time{}
+	u.pendingSince, u.overdueRetryAt, u.overdueDeclines = time.Time{}, time.Time{}, 0
 	u.soakEnd, u.soakLogged = time.Time{}, ""
 	u.mu.Unlock()
 }
@@ -573,7 +606,8 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 		}
 		if kind == installOverdue {
 			u.mu.Lock()
-			u.overdueRetryAt = u.clock().Add(overdueRetry)
+			u.overdueRetryAt = u.clock().Add(overdueBackoff(overdueRetry, u.overdueDeclines))
+			u.overdueDeclines++
 			u.mu.Unlock()
 		}
 		logging.InfoContext(ctx, logPrefix+" Auto-update waits for the next quiet moment", "version", version, "reason", err.Error())
@@ -664,12 +698,12 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 	}
 }
 
-// selfDrain is the Drainer of an update: it lets running work finish until
-// deadline, then reports DRAINED, or declines when work is left and the
-// update may not cut it off. A forced update does not wait for background
-// processes. Terminal input, resizes and attaches are still served while it
-// drains, so it declines an update that is not forced as soon as a terminal
-// has been used within the quiet idle time: the swap would end that session.
+// selfDrain is the Drainer of an update: it lets the running work that cannot
+// cross the exec (blockingWork) finish until deadline, then reports DRAINED,
+// or declines when work is left and the update may not cut it off. A forced update does not wait for background
+// processes. Terminals are still served while it drains, so it declines an
+// update that is not forced as soon as somebody has typed in one within the
+// quiet idle time (isTerminalActivity): the swap would end that session.
 func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced bool, version string) (int, error) {
 	_, _, poll, _ := d.upgrade.durations()
 	_, _, idle, _ := d.upgrade.selfDurations()
@@ -679,7 +713,7 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 		if d.upgrade.onPoll != nil {
 			d.upgrade.onPoll()
 		}
-		running, bg := d.runningWork(), d.backgroundRunning()
+		running, bg := d.blockingWork(), d.backgroundRunning()
 		if !forced && d.upgrade.terminalIdleFor() < idle {
 			return running, fmt.Errorf("%w: a terminal was used while it drained", errSelfDrainDeclined)
 		}

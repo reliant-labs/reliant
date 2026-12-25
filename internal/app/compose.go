@@ -41,12 +41,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/notify/pushchannel"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
 	"github.com/reliant-labs/reliant/internal/webhookout"
+	"github.com/reliant-labs/reliant/internal/webpush"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
@@ -96,6 +98,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	svcGtm "github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/light_tool"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
@@ -111,6 +114,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
+	"github.com/reliant-labs/reliant/internal/handlers/push"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
@@ -133,6 +137,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
+	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/launch"
@@ -152,6 +157,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/privacy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
@@ -278,6 +284,21 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Releases:        cliupdate.NewLatestCache(cliupdate.LatestOptions{Logger: g.Log}),
 		Memories:        g.Memory(),
 		TraceRelay:      daemonTraceRelay(),
+		PreviewTunnels:  g.PreviewTunnels(),
+	})
+}
+
+func (g *Graph) newPreviewTunnels() (*previewtunnel.Registry, error) {
+	return NewPreviewTunnels(PreviewTunnelsDeps{
+		Gateway: g.GatewayConfig,
+		NATS:    g.NATSConn(),
+	})
+}
+
+func (g *Graph) newPreviewTunnelListener() (*previewtunnel.Listener, error) {
+	return NewPreviewTunnelListener(PreviewTunnelListenerDeps{
+		Gateway: g.GatewayConfig,
+		Tunnels: g.PreviewTunnels(),
 	})
 }
 
@@ -365,13 +386,6 @@ func (g *Graph) newConnectionListeners() (*ConnectionListeners, error) {
 		ToolsDaemon: g.ToolsDaemon(),
 		Bridge:      g.ToolBridge(),
 		Events:      g.DaemonEventPublisher(),
-	})
-}
-
-func (g *Graph) newActivitySubscriber() (*ActivitySubscriber, error) {
-	return NewActivitySubscriber(ActivitySubscriberDeps{
-		NATS:        g.NATSConn(),
-		ToolsDaemon: g.ToolsDaemon(),
 	})
 }
 
@@ -1125,6 +1139,7 @@ func (g *Graph) newTriggerInbound() (*webhook.Inbound, error) {
 		GitHubAccess: g.GitHubAccess(),
 		DB:           g.ORM(),
 		Publisher:    g.UpdatePublisher(),
+		LinearAccess: g.LinearAccess(),
 	})
 }
 
@@ -1245,6 +1260,15 @@ func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error)
 	})
 }
 
+func (g *Graph) newNotifications() (*Notifications, error) {
+	return NewNotifications(NotificationsDeps{
+		DB:     g.ORM(),
+		Inbox:  g.Inbox(),
+		Orgs:   g.OrgResolver(),
+		Config: g.ApiServerConfig.GetNotifications(),
+	})
+}
+
 func (g *Graph) newPayloadGC() (*PayloadGC, error) {
 	return NewPayloadGC(PayloadGCDeps{
 		Store:    g.PayloadStore(),
@@ -1315,6 +1339,8 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
 		Memories:              g.Memories(),
+		LightTool:             g.LightTool(),
+		Push:                  g.Push(),
 	})
 }
 
@@ -1440,7 +1466,7 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 		ProjectRows:    store.NewProjectExtStore(g.ORM()),
 		Repos:          store.NewRepoExtStore(g.ORM()),
 		Daemons:        store.NewDaemonExtStore(g.ORM()),
-		Recoveries:     store.NewWorktreeRecoveryExtStore(g.ORM()),
+		Recoveries:     worktreesweep.NewInboxRecoveries(g.ORM(), g.UpdatePublisher()),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		Temporal:       g.TemporalClient().Client,
 		Settler:        g.WorktreeSweep(),
@@ -1535,7 +1561,8 @@ func (g *Graph) newRun() (*run.Service, error) {
 // inbound receivers.
 func (g *Graph) newTrigger() (*trigger.Service, error) {
 	in := g.TriggerInbound()
-	syncer, fires := trigger.TemporalBackend(g.TemporalClient().Client, triggers.NewStoresPublishing(g.ORM(), g.UpdatePublisher()), v2workflow.SharedTaskQueue, in.Registry.IsPolled)
+	stores := triggers.NewStoresPublishing(g.ORM(), g.UpdatePublisher())
+	syncer, fires := trigger.TemporalBackend(g.TemporalClient().Client, stores, v2workflow.SharedTaskQueue, in.Registry, stores)
 	// An org's linked GitHub App installations, from control-plane: nil when
 	// self-hosted, which refuses binding a trigger to one.
 	apps, err := gitTokens(g.ServerProcessConfig.GetControlPlane())
@@ -1556,7 +1583,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Owners:         g.Triggerowner(),
 		Firings:        store.NewTriggerEventExtStore(g.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.ORM()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: store.NewTriggerExtStore(g.ORM()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: triggers.NewOwnerWrites(g.ORM(), g.UpdatePublisher()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(g.ORM()),
 		Pools:          store.NewMachinePoolExtStore(g.ORM()),
 		Syncer:         syncer,
@@ -1664,13 +1691,13 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		ProjectRows:   store.NewProjectExtStore(g.ORM()),
 		Machines:      store.NewDaemonExtStore(g.ORM()),
 		OrgKeys:       g.CredentialsOrgaccounts(),
-		Items:         store.NewInboxDismissalExtStore(g.ORM()),
+		Items:         inbox.NewItems(store.NewInboxDismissalExtStore(g.ORM()), chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())),
 		Firings:       store.NewTriggerEventExtStore(g.ORM()),
 		Notices:       store.NewTriggerExtStore(g.ORM()),
 		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.ORM()),
-		Marks:         store.NewWorktreeExtStore(g.ORM()),
+		Marks:         worktreesweep.NewInboxMarks(g.ORM(), g.UpdatePublisher()),
 		Storage:       worktreesweep.NewStores(rowreads.Publishing(g.ORM(), g.UpdatePublisher()), store.NewWorktreeExtStore(g.ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
@@ -1697,7 +1724,11 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 
 // newMCP constructs the mcp handler (internal/handlers/mcp).
 func (g *Graph) newMCP() (*mcp.Service, error) {
+	rows := rowreads.Publishing(g.ORM(), g.UpdatePublisher())
 	return mcp.New(mcp.Deps{
+		SetUserSetting: func(ctx context.Context, userID, key, value string) error {
+			return rows.SetString(ctx, userID, nil, key, value)
+		},
 		Refetch:        chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Projects:       g.Projectaccess(),
 		ProjectConfigs: store.NewProjectConfigExtStore(g.ORM()),
@@ -2069,7 +2100,7 @@ func (g *Graph) newWorkflow() (*workflowhandler.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
-		Triggers:    store.NewTriggerExtStore(g.ORM()),
+		Triggers:    triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()),
 		ProjectRows: store.NewProjectExtStore(g.ORM()),
 		Pools:       store.NewMachinePoolExtStore(g.ORM()),
 		Drafts:      g.Workflowdrafts(),
@@ -2108,6 +2139,14 @@ func (g *Graph) newChatUpdateHeadsBackfill() (*ChatUpdateHeadsBackfill, error) {
 	return NewChatUpdateHeadsBackfill(ChatUpdateHeadsBackfillDeps{
 		Updates: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		Locks:   g.DBLocks(),
+	})
+}
+
+// newPhoneChatMarking constructs the PhoneChatMarking provider (NewPhoneChatMarking, internal/app/providers_api.go).
+func (g *Graph) newPhoneChatMarking() (*PhoneChatMarking, error) {
+	return NewPhoneChatMarking(PhoneChatMarkingDeps{
+		DB:    g.ORM(),
+		Locks: g.DBLocks(),
 	})
 }
 
@@ -2482,7 +2521,8 @@ func (g *Graph) newProjectappdelete() (projectappdelete.Service, error) {
 // newProjectpurge constructs the projectpurge package (internal/projectpurge).
 func (g *Graph) newProjectpurge() (projectpurge.Service, error) {
 	return projectpurge.NewServiceWithForgeMiddleware(projectpurge.New(projectpurge.Deps{
-		DB: g.ORM(), // the project's ORM client
+		DB:  g.ORM(), // the project's ORM client
+		Now: nil,     // optional — no provider
 	})), nil
 }
 
@@ -2705,6 +2745,7 @@ func (g *Graph) newProjectGroup() (*project_group.Service, error) {
 		Config:  g.Cfg,
 		Groups:  store.NewProjectGroupExtStore(o),
 		Members: g.projectGroupResolver(),
+		Shares:  store.NewShareEventExtStore(o),
 		Tx:      o,
 		Orgs:    g.OrgResolver(),
 	})
@@ -3014,4 +3055,105 @@ func (g *Graph) newSessions() (*Sessions, error) {
 	return NewSessions(SessionsDeps{
 		Pools: g.DBPools(),
 	})
+}
+
+// newLinearAccess constructs the LinearAccess provider (NewLinearAccess, internal/app/providers_api.go).
+func (g *Graph) newLinearAccess() (*linearaccess.Refresher, error) {
+	return NewLinearAccess(LinearAccessDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		DB:              g.ORM(),
+		Vault:           g.Vault(),
+		Integrations:    g.IntegrationSettings(),
+	})
+}
+
+// newLinearAccessLoop constructs the LinearAccessLoop provider (NewLinearAccessLoop, internal/app/providers_api.go).
+func (g *Graph) newLinearAccessLoop() (*LinearAccessLoop, error) {
+	return NewLinearAccessLoop(LinearAccessLoopDeps{
+		Access: g.LinearAccess(),
+	})
+}
+
+// newLightTool constructs the light-tool handler (internal/handlers/light_tool).
+func (g *Graph) newLightTool() (*light_tool.Service, error) {
+	lt := g.LightTools()
+	deps := light_tool.Deps{
+		Logger:       g.Log,
+		Config:       g.Cfg,
+		Chats:        store.NewChatExtStore(g.ORM()),
+		Rows:         rowreads.Of(g.ORM()),
+		Projects:     g.Projectaccess(),
+		Orgs:         g.OrgResolver(),
+		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
+		Memory:       g.Memory(),
+		Executor:     lt.Executor,
+		Connections:  lt.Factory,
+		Forge:        nil, // optional — no provider
+	}
+	if lt.Forge != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a control plane.
+		deps.Forge = lt.Forge
+	}
+	return light_tool.New(deps)
+}
+
+func (g *Graph) newLightTools() (*LightTools, error) {
+	return NewLightTools(LightToolsDeps{
+		ConnectionVault: g.CredentialsConnectionvault(),
+		Connections:     g.APIConnections(),
+		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
+		Network:         g.ServerProcessConfig.GetNetwork(),
+		DB:              g.ORM(),
+	})
+}
+
+// newWebpush constructs the Web Push sender (internal/webpush). With no VAPID
+// key it reports push notifications unavailable and sends nothing.
+func (g *Graph) newWebpush() (webpush.Service, error) {
+	svc, err := webpush.New(webpush.Deps{
+		Config: g.ServerProcessConfig.GetWebPush(),
+		Guard:  nil, // optional — no provider
+		TLS:    nil, // optional — no provider
+		Now:    nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return webpush.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newNotifyPushchannel constructs the push notification channel
+// (internal/notify/pushchannel) over the devices people registered.
+func (g *Graph) newNotifyPushchannel() (pushchannel.Service, error) {
+	svc, err := pushchannel.New(pushchannel.Deps{
+		Logger:  g.Log,
+		Devices: store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:  g.Webpush(),
+		Now:     nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pushchannel.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newPush constructs the push handler (internal/handlers/push).
+func (g *Graph) newPush() (*push.Service, error) {
+	deps := push.Deps{
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Devices:  store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:   g.Webpush(),
+		Channel:  g.NotifyPushchannel(),
+		Sessions: nil, // optional — no provider
+		Now:      nil, // optional — no provider
+	}
+	if sessions := g.SignInSessions(); sessions != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a session store.
+		deps.Sessions = sessions.Manager
+	}
+	return push.New(deps)
 }

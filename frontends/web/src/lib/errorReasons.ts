@@ -42,6 +42,8 @@ export const ERROR_REASONS = [
   "daemon_not_connected",
   /** The machine re-registered but has not answered yet; the request was never sent (ErrDaemonReconnecting). */
   "daemon_reconnecting",
+  /** The machine's connection closed with the request in flight; it may have run, so only a read is asked again (ErrDaemonConnectionInterrupted). */
+  "daemon_interrupted",
   /** No machine exists for the request at all (ErrNoDaemon). Nothing to wait for. */
   "no_daemon",
   /** The machine refused new work in a worktree for a moment while it finalizes that worktree's recovery (ErrRecoveryFinalizing). Retry shortly; the machine is up. */
@@ -338,6 +340,18 @@ export const ERROR_REASONS = [
   "console_session_required",
   /** FailedPrecondition: a maintenance window that has started cannot be cancelled (or its start moved); end it instead. */
   "maintenance_started",
+  /** FailedPrecondition: the org's free public status page is in use; publishing another needs billing. */
+  "status_page_limit",
+  /** FailedPrecondition: this control plane does not publish status pages (publication.publishing_available is false). */
+  "status_publishing_unavailable",
+  /** FailedPrecondition: an unclaimed deploy's organization cannot publish a status page; it is claimed first. */
+  "claimable_ineligible",
+  /** FailedPrecondition: the page was taken down for abuse and is never published again. */
+  "status_page_taken_down",
+  /** FailedPrecondition: the page's app moved to another organization; it is never published again. */
+  "status_page_app_moved",
+  /** FailedPrecondition: the page's app is scheduled for deletion; once it is cancelled a person makes the page public again. */
+  "status_page_app_deletion_scheduled",
 ] as const;
 
 export type ErrorReason = (typeof ERROR_REASONS)[number];

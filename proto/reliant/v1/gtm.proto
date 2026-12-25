@@ -7,6 +7,7 @@ import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
 import "reliant/v1/gtm_ads.proto";
+import "reliant/v1/gtm_attention.proto";
 import "reliant/v1/gtm_blog.proto";
 import "reliant/v1/gtm_common.proto";
 import "reliant/v1/gtm_crm.proto";
@@ -82,6 +83,18 @@ service GtmService {
     option (forge.v1.method) = {
       auth_required: true
       activity: {none: "read-only: whether GTM is enabled for the org"}
+    };
+  }
+
+  // GetGtmAttention counts the org's GTM work that waits on a person
+  // (gtm_attention.proto): what the web's nav badges show. It reads counts
+  // only, never a list.
+  // forge:custom — counts over items, strategies and signals, not CRUD.
+  rpc GetGtmAttention(GetGtmAttentionRequest) returns (GetGtmAttentionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {none: "read-only: counts for the nav's badges"}
     };
   }
 
@@ -3120,8 +3133,9 @@ message GtmItem {
   // goes out (review notes, the investor update's Sources section, an
   // unfilled [FOUNDER] placeholder), in field and line order. While any is
   // left, approving or scheduling the item, sending it (card or auto-send),
-  // activating a share link of it, recording a compose publication and
-  // publishing it to the blog are refused (FailedPrecondition, naming each).
+  // activating a share link of it, recording a compose publication,
+  // publishing it to the blog and creating its ad are refused
+  // (FailedPrecondition, naming each).
   repeated GtmUnfinishedMarker unfinished_markers = 45;
 }
 
@@ -3140,8 +3154,9 @@ message GtmUnfinishedMarker {
 // GtmUnfinishedMarkerKind is what a GtmUnfinishedMarker is.
 enum GtmUnfinishedMarkerKind {
   GTM_UNFINISHED_MARKER_KIND_UNSPECIFIED = 0;
-  // A "Review notes (delete this … )" heading: which model wrote,
-  // critiqued and edited the draft.
+  // A note to the reviewer: a template's "Review notes (delete this … )"
+  // heading, or a line in an agent's own words that names the reviewer or
+  // says to delete it before the item goes out.
   GTM_UNFINISHED_MARKER_KIND_REVIEW_NOTES = 1;
   // The investor update's "Sources (delete this section before sending)"
   // heading.
@@ -4291,6 +4306,9 @@ message ListItemsRequest {
   optional string contact_id = 38;
   // Only the event's items; "" for items for no event.
   optional string event_id = 39;
+  // True: only emails held by a send whose outcome is unknown, once that
+  // send can no longer be running (GetGtmAttentionResponse.sends_in_doubt).
+  bool send_in_doubt = 40;
 }
 
 message ListItemsResponse {

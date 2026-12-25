@@ -364,19 +364,12 @@ func TestGtmChatAttachments(t *testing.T) {
 	})
 }
 
-// The worker's reply watcher reads a thread through its own credential
-// source as the run's owner. That source (credwire, hosted or self-hosted)
-// resolves a user's own connection, so the reader is wired, never nil.
+// The worker's reply watcher reads a thread as the run's owner, through the
+// resolver under its credential source, so the reader is wired, never nil.
 func TestGtmWorkerThreads_ReadsThroughTheWorkerSource(t *testing.T) {
 	log := slog.New(slog.NewTextHandler(io.Discard, nil))
-	for name, cp := range map[string]*configv1.ControlPlaneConfig{
-		"self-hosted": {},
-		"hosted":      {Url: "http://admin-server:8090", InternalServiceSecret: "s"},
-	} {
-		src, err := newWorkerIntegrationCredentials(nil, cp)
-		require.NoError(t, err, name)
-		assert.NotNil(t, gtmWorkerThreads(&WorkerIntegrationCredentials{Source: src}, log), name)
-	}
+	assert.NotNil(t, gtmWorkerThreads(&WorkerIntegrationCredentials{Runs: connections.NewResolver(connections.ResolverDeps{})}, log))
+	assert.Nil(t, gtmWorkerThreads(&WorkerIntegrationCredentials{}, log), "no resolver, no reader")
 	assert.Nil(t, gtmWorkerThreads(nil, log), "no source, no reader")
 }
 

@@ -46,11 +46,16 @@
 # integration and e2e therefore run ONLY on main, and a red main is the one
 # place those can fail at all. A red push run notifies only whoever merged; a
 # red scheduled run, only whoever last edited its cron. So `main-health` runs
-# after every CI run on main and keeps ONE issue, labelled `ci:main-red`, open
-# for exactly as long as main's newest verdict is red; the next red reopens
-# it (`.github/scripts/main-red-issue.sh`). It also fails when
+# after every push run of CI on main and keeps ONE issue, labelled
+# `ci:main-red`, open for exactly as long as main's newest verdict is red; the
+# next red reopens it (`.github/scripts/main-red-issue.sh`). It also fails when
 # main's run has no green "Release gate" job: the release tier stopping on
 # main is the two tiers silently merging into one, and must not read as green.
+#
+# The NIGHTLY's verdict is not read here but by scheduled-red.yml, which gives a
+# red schedule an issue of its own. Its run does more than a push's (RG_RACE),
+# so the two disagree: in the week to 2026-12-22 every nightly was red, and the
+# next push's green closed the issue again within half an hour.
 #
 # A failed RELEASE (a tag's "Release Electron App" run) is release-health.yml's
 # job, not this workflow's: its tag runs never pass this workflow's
@@ -64,7 +69,7 @@ on:
     # ~50 runs to go unnoticed, so a week is early, and a daily run for a
     # condition that changes this slowly is how an alert gets muted.
     - cron: "0 14 * * 1"
-  # Every CI run on main (push, nightly, dispatch) that finishes. The
+  # Every CI run on main that finishes; main-health skips the nightly's. The
   # `branches` filter matches the triggering run's head branch, so PR runs do
   # not fire it; main-health's `if` re-checks the event anyway (a fork's branch
   # named `main`).
@@ -118,10 +123,12 @@ jobs:
   main-health:
     name: Main's release gate is green
     # A run cancelled because a newer one superseded it carries no verdict;
-    # the newer run's completion will fire this again.
+    # the newer run's completion will fire this again. The nightly's is
+    # scheduled-red.yml's.
     if: >-
       github.event_name != 'workflow_run' ||
       (github.event.workflow_run.event != 'pull_request' &&
+       github.event.workflow_run.event != 'schedule' &&
        github.event.workflow_run.conclusion != 'cancelled')
     runs-on: ubuntu-latest
     timeout-minutes: 10

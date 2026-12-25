@@ -45,7 +45,7 @@ It checks locally and creates nothing on the platform; it does adopt the app (ad
 
 A Next.js app must build as a static export: set `output: "export"` in `next.config.*`. `forge lint --static-export` lists, with file and line, anything an export can't serve, such as a dynamic route without `generateStaticParams`, a server action or `cookies()`. An app that needs a server at request time can't use this path.
 
-To deploy a folder of plain HTML, first add a `package.json` with `"scripts": {"build": "vite build"}` and `vite` as a devDependency, run `npm install`, then run the command above.
+To deploy a folder of plain HTML, first add a `package.json` with `"scripts": {"build": "vite build"}` and `vite` as a devDependency, run `npm install`, then run the command above. If you are signed in to Reliant and have one finished file, [Publish one HTML file](/guides/forge/deploy-static-site-cdn#publish-one-html-file) needs no packages.
 
 <Note>
 On forge v1.4.0 or earlier, adopt the app first with `forge project new --in-place --kind site --name my-site` (commit the new files if you want the release to record a commit), then run `forge env deploy prod --claimable`.

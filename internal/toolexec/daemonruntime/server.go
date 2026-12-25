@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/ownports"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
 )
@@ -131,6 +132,7 @@ func (d *daemonClient) runServerMode(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("listen on %s: %w", addr, err)
 	}
+	listener = ownports.Track(listener)
 
 	// The gateway dials in over cleartext with prior-knowledge HTTP/2
 	// (http2.Transport{AllowHTTP: true}), which net/http serves natively once
