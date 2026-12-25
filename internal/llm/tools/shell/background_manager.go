@@ -1713,16 +1713,22 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Using the passed WaitErrCh avoids calling cmd.Wait() twice which causes panics.
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
-	// Store process in map
+	m.register(process)
+	return process, nil
+}
+
+// register records an adopted process that already runs: in the manager, its
+// journal and the event stream.
+func (m *BackgroundManager) register(process *BackgroundProcess) {
 	m.mu.Lock()
-	m.processes[processID] = process
+	m.processes[process.ID] = process
 	m.mu.Unlock()
 
 	logging.Debug("Adopted running process to background",
-		"id", processID,
-		"workingDir", opts.WorkingDir,
-		"pid", opts.Cmd.Process.Pid,
-		"chatID", opts.ChatID)
+		"id", process.ID,
+		"workingDir", process.WorkingDir,
+		"pid", process.cmd.Process.Pid,
+		"chatID", process.ChatID)
 
 	// Persist to database
 	m.persistCreate(process)
@@ -1738,18 +1744,16 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Emit process started event (as "adopted")
 	m.emitEvent(ProcessEvent{
 		Type:       "started",
-		ProcessID:  processID,
-		ChatID:     opts.ChatID,
-		SessionID:  opts.SessionID,
-		WorktreeID: opts.WorktreeID,
-		Command:    opts.Command,
-		WorkingDir: opts.WorkingDir,
+		ProcessID:  process.ID,
+		ChatID:     process.ChatID,
+		SessionID:  process.SessionID,
+		WorktreeID: process.WorktreeID,
+		Command:    process.Command,
+		WorkingDir: process.WorkingDir,
 		Status:     "running",
 		StartTime:  process.StartTime,
 		Ports:      process.Ports,
 	})
-
-	return process, nil
 }
 
 // CleanupOldProcesses removes completed/failed processes older than the specified duration

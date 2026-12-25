@@ -354,11 +354,22 @@ func (d *daemon) swap() {
 	d.t.Log("gap:", d.gapBefore(2))
 }
 
+// A foreground command goes on in the new image, which answers the call: once,
+// with every line and the exit code.
 func TestForegroundCommandCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a swap does not interrupt or carry over a running tool call, so it is declined while one runs")
 	d := startDaemon(t, daemonOpts{})
 	d.counter("foreground").requireForeground(nil, d.swap)
+}
+
+// And back in the previous image, when the new one is reverted.
+func TestForegroundCommandCrossesARevert(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{confirmWithin: 3 * time.Second})
+	d.counter("foreground-revert").requireForeground(nil, func() {
+		d.publish(hang)
+		d.requireImage(2, oldVersion)
+	})
 }
 
 func requireSandbox(t *testing.T) {
@@ -380,7 +391,6 @@ func TestCredentialsNoneCommandCrossesASwap(t *testing.T) {
 // A shell_wait goes on in the new image, and learns the exit code.
 func TestShellWaitCrossesASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a swap does not carry over a running tool call, and a shell_wait is one")
 	d := startDaemon(t, daemonOpts{})
 	c := d.counter("wait")
 	process := c.background()
@@ -401,7 +411,6 @@ func TestShellWaitCrossesASwap(t *testing.T) {
 // The new image waits only what was left of a shell_wait's time.
 func TestShellWaitKeepsItsDeadlineAcrossASwap(t *testing.T) {
 	slow(t)
-	notYet(t, "a swap does not carry over a running tool call, and a shell_wait is one")
 	const budget = time.Minute
 	d := startDaemon(t, daemonOpts{})
 	process := d.counter("deadline").background()

@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"sort"
 	"strings"
 	"sync"
@@ -547,7 +548,12 @@ func (o *resultOutbox) holdBudget() int {
 func (o *resultOutbox) restore(store *outboxStore) outboxLoadReport {
 	o.store = store
 	now := o.now()
-	held, retained, report := store.load(now, o.holdTTL(), o.holdBudget())
+	// A call handed over by the previous image is running (takeCalls), not
+	// interrupted.
+	o.mu.Lock()
+	live := maps.Clone(o.running)
+	o.mu.Unlock()
+	held, retained, report := store.load(now, o.holdTTL(), o.holdBudget(), live)
 	o.mu.Lock()
 	defer o.mu.Unlock()
 	if o.held == nil {
