@@ -209,10 +209,12 @@ func runStepDelivered(t *testing.T, o *resultOutbox, id string, size int) {
 }
 
 // requireNeverRunsAgain: id is not fresh, and a repeat is answered as one
-// that already ran.
+// that already ran. As in the daemon, the disk work begin left is done after it.
 func requireNeverRunsAgain(t *testing.T, o *resultOutbox, id string) {
 	t.Helper()
 	known, fresh := o.begin(id)
+	o.mu.Lock()
+	o.unlock()
 	assert.False(t, fresh, "a run step's request id never runs twice")
 	assert.Equal(t, toolexec.ToolRequestDelivered, known)
 }
