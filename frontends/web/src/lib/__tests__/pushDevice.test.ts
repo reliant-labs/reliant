@@ -176,7 +176,7 @@ describe("letting go", () => {
     // Someone else signs in: tried again, and still not done, so they cannot turn it on.
     releaseDeviceOfOthers("u-2");
     await vi.waitFor(() => expect(current!.unsubscribe).toHaveBeenCalledTimes(2));
-    await expect(subscribeThisBrowser(KEY)).rejects.toThrow("still set up for whoever got notifications here before");
+    await expect(subscribeThisBrowser(KEY)).rejects.toThrow("could not be removed yet");
     expect(pushManager.subscribe).not.toHaveBeenCalled();
 
     // A page started offline, then reconnected.
@@ -233,6 +233,27 @@ describe("letting go", () => {
     expect(localStorage.length).toBe(1);
     releaseDeviceOfOthers("u-2");
     await vi.waitFor(() => expect(localStorage.length).toBe(0));
+  });
+
+  it.each([
+    ["the same person signs back in", () => {}],
+    ["the subscription ended by itself, though the worker stays", () => {
+      current = null;
+      registration.unregister.mockRejectedValue(new Error("offline"));
+    }],
+    ["the worker is gone", () => browser(ANDROID, { serviceWorker: { register, getRegistration: vi.fn(async () => undefined) } })],
+  ])("does not stay stuck when %s", async (_, change) => {
+    current = subscription();
+    current.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+    registration.unregister.mockRejectedValueOnce(new Error("offline"));
+    writePushRecord(record);
+    await signOutThisDevice(vi.fn().mockRejectedValue(new Error("offline")));
+    expect(localStorage.length).toBe(1);
+
+    change();
+    releaseDeviceOfOthers("u-1");
+    await vi.waitFor(() => expect(localStorage.length).toBe(0));
+    expect(await subscribeThisBrowser(KEY)).toBe(fresh);
   });
 
   it("releases another person's device, and keeps one's own", () => {

@@ -71,7 +71,11 @@ function silenced() {
   });
 }
 
-/** Shows nothing, and tries again what the page could not do: a subscription ends with its registration. */
+/**
+ * Shows nothing, and tries again what the page could not do: a subscription ends
+ * with its registration. A browser may answer a push that showed nothing with a
+ * notice of its own, which names only the site, or by ending the subscription.
+ */
 async function letGo() {
   try {
     await (await self.registration.pushManager.getSubscription())?.unsubscribe();

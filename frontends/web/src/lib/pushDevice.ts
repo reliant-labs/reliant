@@ -187,7 +187,9 @@ export async function subscribeThisBrowser(vapidPublicKey: string): Promise<Push
   if (releasing || releasePending()) {
     const tooLong = new Promise<boolean>((resolve) => setTimeout(() => resolve(false), ACTIVATE_MS));
     if (!(await Promise.race([finishRelease(), tooLong]))) {
-      throw new Error("This browser is still set up for whoever got notifications here before. Check your connection and try again.");
+      throw new Error(
+        "Notifications set up here earlier could not be removed yet. Check your connection and try again. If it keeps failing, clear this site's data in the browser's settings, then sign in again.",
+      );
     }
   }
   const { pushManager } = await startWorker();
