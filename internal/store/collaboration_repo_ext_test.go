@@ -211,6 +211,90 @@ func TestLatestHumanTurnAuthor_ATieIsTheMembers(t *testing.T) {
 	}
 }
 
+// Whose turn came last is the owner's SEND against a member's DELIVERY or
+// answer: an owner's message ends a member's span only if the owner sent it
+// after the member's turn, whenever it was delivered; a member's message
+// counts from its delivery, whatever the owner sent between its send and its
+// delivery; a tie, or an owner's row with no send time, is the member's.
+// Each sequence is written as the send path and the drain write it: a direct
+// send's created_at and sent_at are the send, a drained row's created_at is
+// the delivery and its sent_at the queue time (nil from an older worker).
+func TestLatestHumanTurnAuthor_TurnOrder(t *testing.T) {
+	ctx := context.Background()
+	at := func(minutes int) *time.Time { v := t0.Add(time.Duration(minutes) * time.Minute); return &v }
+	type step struct {
+		member, answer bool       // a member's message, or a member's bare answer (at created)
+		created        *time.Time // the delivery: created_at, or the answer's resolved_at
+		sent           *time.Time // the send (sent_at); nil for none
+	}
+	for n, tc := range []struct {
+		name  string
+		steps []step
+		want  string
+	}{
+		// The review's sequence: the owner queues a message, a member then
+		// answers a question with a bare Continue, the owner's message drains.
+		{"an owner's message queued before a member's answer and drained after it", []step{
+			{created: at(5), sent: at(1)}, {answer: true, created: at(2)},
+		}, "dana"},
+		// The reverse: a member queues, the owner then sends straight in, the
+		// member's message drains: the calls that answer it answer the member.
+		{"a member's message queued before an owner's send and delivered after it", []step{
+			{created: at(2), sent: at(2)}, {member: true, created: at(3), sent: at(1)},
+		}, "dana"},
+		{"an owner's message queued after a member's answer ends the span", []step{
+			{answer: true, created: at(1)}, {created: at(4), sent: at(2)},
+		}, ""},
+		{"an owner's message sent straight in after a member's message ends the span", []step{
+			{member: true, created: at(1), sent: at(1)}, {created: at(2), sent: at(2)},
+		}, ""},
+		{"an owner's drained row with no send time does not end the span", []step{
+			{member: true, created: at(1), sent: at(1)}, {created: at(3)},
+		}, "dana"},
+		// Deliberate: drained in one batch, the member's message and the
+		// owner's later one keep the span until the owner's next message.
+		{"a member's and a later owner's message drained in one batch", []step{
+			{member: true, created: at(4), sent: at(1)}, {created: at(4), sent: at(2)},
+		}, "dana"},
+		{"an owner's send at the instant of a member's delivery", []step{
+			{member: true, created: at(3), sent: at(3)}, {created: at(3), sent: at(3)},
+		}, "dana"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMsgFixture(t, fmt.Sprintf("chat-order-%d", n))
+			user := int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
+			for i, s := range tc.steps {
+				if s.answer {
+					id := fmt.Sprintf("q-order-%d", i)
+					if err := store.InsertQuestion(ctx, f.env.ORM, &core.Question{ID: id, ChatID: f.chat, WorkflowID: f.chat, ThreadID: f.main,
+						Status: int(core.QuestionStatusPending), CreatedAt: t0}); err != nil {
+						t.Fatalf("question: %v", err)
+					}
+					if ok, err := store.AnswerPendingQuestion(ctx, f.env.ORM, id, nil, "dana", *s.created); err != nil || !ok {
+						t.Fatalf("answer: %v %v", ok, err)
+					}
+					continue
+				}
+				author := db.MessageAuthor{Name: "Alex"}
+				if s.member {
+					author = db.MessageAuthor{UserID: "dana", Name: "Dana"}
+				}
+				m, err := messagewrite.Over(f.env.Repo).SaveMessageToThread(db.WithMessageAuthor(ctx, author), f.chat, f.main, user, "x", nil, nil, nil)
+				if err != nil {
+					t.Fatalf("save: %v", err)
+				}
+				if _, err := f.env.ORM.Exec(ctx, `UPDATE messages SET created_at = $2, sent_at = $3 WHERE id = $1`, m.ID, *s.created, s.sent); err != nil {
+					t.Fatalf("place the message: %v", err)
+				}
+			}
+			author, stamped, err := store.LatestHumanTurnAuthor(ctx, f.env.ORM, f.chat)
+			if err != nil || !stamped || author != tc.want {
+				t.Errorf("latest turn: (%q, %v, %v), want (%q, true)", author, stamped, err, tc.want)
+			}
+		})
+	}
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""

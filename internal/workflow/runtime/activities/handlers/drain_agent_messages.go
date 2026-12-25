@@ -305,9 +305,16 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 				opts.SenderSubject = m.Subject
 			} else {
 				// The person who queued it rides the row, so the saved
-				// message keeps its author (chat-collaboration.md §6.1).
+				// message keeps its author (chat-collaboration.md §6.1),
+				// and when they sent it: the row's created_at is the
+				// queue time, while the saved message's is now, the
+				// delivery. Whose turn came last is decided by the
+				// owner's send, never by this delivery
+				// (store.LatestHumanTurnAuthor).
 				opts.AuthorUserID = stringOrEmpty(m.AuthorUserID)
 				opts.AuthorName = stringOrEmpty(m.AuthorName)
+				sent := m.CreatedAt
+				opts.SentAt = &sent
 			}
 			if _, err := a.threads.SaveMessage(txCtx, opts); err != nil {
 				return fmt.Errorf("failed to save drained agent message %s: %w", m.ID, err)

@@ -727,6 +727,7 @@ func messageRow(msg *core.Message) *Message {
 		SenderSubject:     msg.SenderSubject,
 		AuthorUserID:      msg.AuthorUserID,
 		AuthorName:        validUTF8Ptr(msg.AuthorName),
+		SentAt:            msg.SentAt,
 		CreatedAt:         msg.CreatedAt,
 		UpdatedAt:         msg.UpdatedAt,
 	}
@@ -758,6 +759,7 @@ func messageFromRow(row *Message) *core.Message {
 		SenderSubject:     row.SenderSubject,
 		AuthorUserID:      row.AuthorUserID,
 		AuthorName:        row.AuthorName,
+		SentAt:            row.SentAt,
 		CreatedAt:         row.CreatedAt,
 		UpdatedAt:         row.UpdatedAt,
 	}
@@ -830,25 +832,40 @@ type MessageExtra struct {
 
 // LatestHumanTurnAuthor is who took chatID's latest human turn
 // (control-plane docs/design/chat-collaboration.md §5.3), and whether anyone
-// has. A human turn is either:
+// has. Each kind of turn is placed at the time that keeps a chat member's
+// span from ending early:
 //
-//   - a message the send path stamped with its author: a chat member's
-//     (author_user_id set) or the owner's own (author_user_id NULL,
-//     author_name set), at created_at;
+//   - the owner's own message (author_user_id NULL, author_name set) at
+//     sent_at, when the owner sent it. A message the owner queued into a
+//     running thread is written only when the thread drains it, so its
+//     created_at, the delivery, can follow a member's later turn; the send
+//     never does. An owner's row with no sent_at (written before the column,
+//     or drained by an older worker during a rollout) is no turn: it never
+//     ends a member's span;
+//   - a chat member's message (author_user_id set) at created_at, when it
+//     was delivered: the calls that answer it run from then, so an owner's
+//     message sent between a member's send and its delivery does not end the
+//     span those calls are in;
 //   - a chat member's answer to one of the chat's questions
-//     (questions.answered_by set), at resolved_at. A member's answer resumes
+//     (questions.answered_by set) at resolved_at. A member's answer resumes
 //     the owner's run whether or not it saves a message (a bare Continue
-//     saves none), so it opens a member's span as their message does, and it
-//     is committed before the run it resumes is signalled.
+//     saves none), and it is committed before the run it resumes is
+//     signalled.
+//
+// So only an owner's message SENT after a member's turn ends the member's
+// span. Deliberately, a member's message and an owner's message drained in
+// one batch keep the span until the owner's next message: the batch's calls
+// answer the member too. On equal times a member's turn wins, so a tie never
+// ends a span.
 //
 // author is the member's id, or "" for the owner's own message; stamped is
 // false when the chat has no human turn at all. An owner's answer that saves
 // no message (answered_by NULL) is not a turn here: NULL also means a
 // question nobody answered as a person, so only the owner's message ends a
 // member's span. Model output, tool results, agent and workflow messages
-// carry no stamp and are never a turn. On equal times a member's turn wins,
-// so a tie never ends a span. One probe of idx_messages_chat_author, whose
-// predicate the message branch repeats, and one of the chat's questions
+// carry no stamp and are never a turn. One probe each of
+// idx_messages_chat_author and idx_messages_chat_owner_turn, whose
+// predicates the message branches repeat, and one of the chat's questions
 // (idx_questions_chat_id).
 func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (author string, stamped bool, err error) {
 	if chatID == "" {
@@ -857,8 +874,12 @@ func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (
 	var by sql.NullString
 	err = db.QueryRow(ctx, `SELECT author_user_id FROM (
 	(SELECT author_user_id, created_at AS at FROM messages
-	 WHERE chat_id = $1 AND (author_user_id IS NOT NULL OR author_name IS NOT NULL)
+	 WHERE chat_id = $1 AND author_user_id IS NOT NULL
 	 ORDER BY created_at DESC LIMIT 1)
+	UNION ALL
+	(SELECT author_user_id, sent_at FROM messages
+	 WHERE chat_id = $1 AND author_user_id IS NULL AND author_name IS NOT NULL AND sent_at IS NOT NULL
+	 ORDER BY sent_at DESC LIMIT 1)
 	UNION ALL
 	(SELECT answered_by, resolved_at FROM questions
 	 WHERE chat_id = $1 AND answered_by IS NOT NULL AND resolved_at IS NOT NULL

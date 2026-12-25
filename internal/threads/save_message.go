@@ -113,6 +113,10 @@ type SaveMessageOpts struct {
 	// owner). The mailbox drain copies them from the queued row.
 	AuthorUserID string
 	AuthorName   string
+	// SentAt is when that author sent the message (messages.sent_at): the
+	// drain passes the queue time. Nil records none; it is written only with
+	// an author.
+	SentAt *time.Time
 
 	// Context window control
 	// When true, creates a new context window with incremented sequence.
@@ -299,6 +303,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		SenderSubject:     ptr.StringIfNotEmpty(opts.SenderSubject),
 		AuthorUserID:      ptr.StringIfNotEmpty(opts.AuthorUserID),
 		AuthorName:        ptr.StringIfNotEmpty(opts.AuthorName),
+		SentAt:            authorSentAt(opts),
 		TokenCount:        ptr.IntIfPositive(opts.TokenCount),
 		Cost:              ptr.Float64IfPositive(opts.Cost),
 		WorkflowID:        opts.WorkflowID,
@@ -1026,4 +1031,14 @@ func (s *Service) senderTitle(ctx context.Context, threadID string) *string {
 		return nil
 	}
 	return &title
+}
+
+// authorSentAt is opts.SentAt for a message with an author stamp, nil for any
+// other: messages.sent_at is set exactly when the row names its author.
+func authorSentAt(opts SaveMessageOpts) *time.Time {
+	if opts.SentAt == nil || (opts.AuthorUserID == "" && opts.AuthorName == "") {
+		return nil
+	}
+	at := opts.SentAt.UTC()
+	return &at
 }
