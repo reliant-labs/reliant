@@ -60,10 +60,10 @@ func (r RepoWithChats) ListPendingApprovalsByChat(ctx context.Context, chatID st
 	return chatviews.PendingApprovals(ctx, r.Client, chatID)
 }
 
-// LatestHumanTurnAuthor is who wrote the chat's latest message the send
-// path stamped: a chat member's id, or "" for the owner's own and for a chat
-// with none (chatviews.LatestHumanTurnAuthor).
-func (r RepoWithChats) LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, error) {
+// LatestHumanTurnAuthor is who took the chat's latest human turn: a chat
+// member's id, or "" for the owner's own message; stamped is false when the
+// chat has none (chatviews.LatestHumanTurnAuthor).
+func (r RepoWithChats) LatestHumanTurnAuthor(ctx context.Context, chatID string) (author string, stamped bool, err error) {
 	return chatviews.LatestHumanTurnAuthor(ctx, r.Client, chatID)
 }
 

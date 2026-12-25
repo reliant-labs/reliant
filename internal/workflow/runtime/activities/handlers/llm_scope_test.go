@@ -34,20 +34,22 @@ type attendanceStore struct {
 	stamps     map[string]core.UnattendedFunding
 	triggerErr error // returned by GetTrigger when set
 	err        error // returned by every read when set
-	// authors is each chat's latest stamped author (LatestHumanTurnAuthor):
-	// a member's id, or "" for the owner's own; authorErr fails that read.
+	// authors is each chat's latest human turn (LatestHumanTurnAuthor): a
+	// member's id, or "" for the owner's own message; a chat not named has
+	// none. authorErr fails that read.
 	authors   map[string]string
 	authorErr error
 }
 
-func (s *attendanceStore) LatestHumanTurnAuthor(_ context.Context, chatID string) (string, error) {
+func (s *attendanceStore) LatestHumanTurnAuthor(_ context.Context, chatID string) (string, bool, error) {
 	if s.err != nil {
-		return "", s.err
+		return "", false, s.err
 	}
 	if s.authorErr != nil {
-		return "", s.authorErr
+		return "", false, s.authorErr
 	}
-	return s.authors[chatID], nil
+	author, ok := s.authors[chatID]
+	return author, ok, nil
 }
 
 func (s *attendanceStore) GetTrigger(_ context.Context, id string) (*core.Trigger, error) {
@@ -205,6 +207,22 @@ func TestChatAttendance_CollaboratorSpan(t *testing.T) {
 			}, false},
 		{"a member's message in an automation's chat is the org's too",
 			chatOf("c", scheduled, strPtr("t1")), &attendanceStore{authors: map[string]string{"c": "dana"}}, true},
+		{"B4: an agent-started run whose owner spoke in it is theirs, whatever its parent's span",
+			chatOf("child", started, nil), &attendanceStore{
+				chats:   map[string]*db.Chat{"root": chatOf("root", personal, nil)},
+				parents: map[string]string{"child": "root"},
+				authors: map[string]string{"root": "dana", "child": ""},
+			}, false},
+		{"an agent-started run whose member spoke in it is in their span, whatever its parent's",
+			chatOf("child", started, nil), &attendanceStore{
+				chats:   map[string]*db.Chat{"root": chatOf("root", personal, nil)},
+				parents: map[string]string{"child": "root"},
+				authors: map[string]string{"root": "", "child": "dana"},
+			}, true},
+		{"an agent-started run that names no parent fails closed",
+			chatOf("child", started, nil), &attendanceStore{
+				parents: map[string]string{"child": ""},
+			}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			who := chatAttendance(context.Background(), tc.store, tc.store, tc.chat)

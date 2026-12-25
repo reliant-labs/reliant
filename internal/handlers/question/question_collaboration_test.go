@@ -64,6 +64,9 @@ type qCalls struct {
 	authors []db.MessageAuthor
 	// queued are the mailbox rows the answer queued.
 	queued []*db.AgentMessage
+	// signalled is, for each signal to the run, how many answers had been
+	// recorded when it was sent.
+	signalled []int
 }
 
 func qContext(userID string) context.Context {
@@ -120,7 +123,10 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 			return nil, nil
 		}},
 		Refetch: &MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }},
-		Signals: &MockSignaler{SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error { return nil }},
+		Signals: &MockSignaler{SignalWithRecoveryFunc: func(context.Context, string, string, interface{}, map[string]interface{}) error {
+			calls.signalled = append(calls.signalled, len(calls.answered))
+			return nil
+		}},
 	}
 	if on {
 		deps.Collaboration = &configv1.ChatCollaborationConfig{Enabled: true}
@@ -158,6 +164,39 @@ func TestResolveQuestion_AReplyMemberAnswersAsThemselves(t *testing.T) {
 	require.NoError(t, answer(svc, "alex"))
 	assert.Equal(t, []string{""}, calls.answered, "the owner's answer keeps answered_by NULL, which means the owner")
 	assert.Equal(t, db.MessageAuthor{Name: "Alex"}, calls.authors[0])
+}
+
+// B5: a member's answer that saves no message — a bare Continue, an
+// approval, a reply with nothing in it — still resumes the owner's run, so it
+// is recorded as theirs (answered_by, which the worker's funding reads as the
+// chat's latest human turn: store.LatestHumanTurnAuthor) before the run is
+// signalled. Nothing is saved for it, and the run's span is theirs anyway.
+func TestResolveQuestion_AMembersAnswerWithoutAMessageIsRecordedBeforeTheRunResumes(t *testing.T) {
+	for _, tc := range []struct {
+		name, action, response string
+	}{
+		{"a bare Continue", "continue", ""},
+		{"an approval", "approve", ""},
+		{"a reply with nothing in it", "reply", ""},
+		{"a reply to a question that is not ask_user", "reply", `{"reply":"go"}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			q := askUser()
+			if tc.response != "" {
+				q.Metadata = nil
+			}
+			svc, calls := newQService(t, true, qGate{}, q, true)
+			ctx := qContext("dana")
+			resp := tc.response
+			_, err := svc.ResolveQuestion(ctx, connect.NewRequest(&reliantv1.ResolveQuestionRequest{
+				QuestionId: "q1", Action: tc.action, ResponseData: &resp,
+			}))
+			require.NoError(t, err)
+			assert.Empty(t, calls.authors, "no message is saved for it")
+			assert.Equal(t, []string{"dana"}, calls.answered, "the answer is recorded as the member's")
+			assert.Equal(t, []int{1}, calls.signalled, "and recorded before the run is signalled")
+		})
+	}
 }
 
 // With collaboration off the owner's answer resolves the question exactly as

@@ -127,8 +127,9 @@ func TestGenerateFixture_CollaboratorMessage(t *testing.T) {
 	assert.False(t, h.LLM.Exhausted())
 	assert.True(t, tagged, "the second turn reads the member's message under their name")
 
-	author, err := store.LatestHumanTurnAuthor(h.Ctx, h.Stack.Repo.ORM(), created.Chat.Id)
+	author, stamped, err := store.LatestHumanTurnAuthor(h.Ctx, h.Stack.Repo.ORM(), created.Chat.Id)
 	require.NoError(t, err)
+	assert.True(t, stamped)
 	assert.Equal(t, collabMemberID, author, "the drained message is the member's")
 
 	h.ExportHistory(workflowID, "collaborator_message")

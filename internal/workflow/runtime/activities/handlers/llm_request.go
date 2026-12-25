@@ -234,10 +234,11 @@ type AttendanceStore interface {
 	// ChatPersonTurnAt is when a person last sent a message into the chat,
 	// nil when nobody has.
 	ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error)
-	// LatestHumanTurnAuthor is who wrote the chat's latest message the send
-	// path stamped: a chat member's id, or "" for the owner's own and for a
-	// chat with none (store.LatestHumanTurnAuthor).
-	LatestHumanTurnAuthor(ctx context.Context, chatID string) (string, error)
+	// LatestHumanTurnAuthor is who took the chat's latest human turn: a
+	// chat member's id (their stamped message, or their answer to one of the
+	// chat's questions), or "" for the owner's own message; stamped is false
+	// when the chat has no human turn (store.LatestHumanTurnAuthor).
+	LatestHumanTurnAuthor(ctx context.Context, chatID string) (author string, stamped bool, err error)
 }
 
 // attendance is who is behind a call made for a chat (org-provider-accounts
@@ -325,28 +326,32 @@ func triggerMaySpendAnySource(ctx context.Context, trig AttendanceTriggers, root
 
 // collaboratorSpan reports that a call made for chat answers a chat member,
 // not its owner (control-plane docs/design/chat-collaboration.md §5.3 rule
-// 2): the latest message the send path stamped in chat is a member's. Every
-// call from a member's message to the owner's next one is in the span, the
-// sub-agents of the chat included (they share its messages), and so is a run
-// an agent started from such a span (agent.start_run), whose own chat has no
-// stamped message of its own: the walk goes to its parent, as attendedFrom's
-// does. The owner's own next message, stamped by the send path, ends it.
+// 2): the latest human turn in chat is a member's, a message they sent or a
+// question they answered (store.LatestHumanTurnAuthor). Every call from a
+// member's turn to the owner's next message is in the span, the sub-agents
+// of the chat included (they share its messages and questions). A run an
+// agent started (agent.start_run) is decided by its own chat while it has a
+// human turn of its own: the owner's message there ends the span for it,
+// whatever its parent's is. Only a run with no human turn of its own is what
+// its parent is: the walk goes to the parent, as attendedFrom's does.
 //
-// Fail closed: a read that fails is a member's span, so the call waits for an
-// org account rather than risk spending the owner's own. A chat in no org has
-// no members, and is never in a span.
+// Fail closed: a read that fails, and a launch that names no parent, is a
+// member's span, so the call waits for an org account rather than risk
+// spending the owner's own. A chat in no org has no members, and is never in
+// a span.
 func collaboratorSpan(ctx context.Context, store AttendanceStore, trig AttendanceTriggers, chat *db.Chat) bool {
 	for range maxAttendanceLineage {
 		if chat == nil || chatOrgID(chat) == "" || store == nil {
 			return false
 		}
-		author, err := store.LatestHumanTurnAuthor(ctx, chat.ID)
+		author, stamped, err := store.LatestHumanTurnAuthor(ctx, chat.ID)
 		if err != nil {
-			logging.WarnContext(ctx, "Could not read who wrote the chat's latest message; using only the org's accounts", "chatID", chat.ID, "error", err)
+			logging.WarnContext(ctx, "Could not read who took the chat's latest human turn; using only the org's accounts", "chatID", chat.ID, "error", err)
 			return true
 		}
-		if author != "" {
-			return !authz.IsChatOwner(author, chat)
+		if stamped {
+			// "" is the owner's own message (author_user_id NULL).
+			return author != "" && !authz.IsChatOwner(author, chat)
 		}
 		if core.TriggerEventKind(chat.LaunchKind) != core.TriggerEventKindAgentStartRun {
 			return false
@@ -362,7 +367,8 @@ func collaboratorSpan(ctx context.Context, store AttendanceStore, trig Attendanc
 		}
 		parent, _ := event.Payload["parent_chat_id"].(string)
 		if parent == "" {
-			return false
+			logging.WarnContext(ctx, "An agent-started run names no parent; using only the org's accounts", "chatID", chat.ID)
+			return true
 		}
 		if chat, err = store.GetChat(ctx, parent); err != nil {
 			logging.WarnContext(ctx, "Could not read an agent-started run's parent chat; using only the org's accounts", "chatID", parent, "error", err)

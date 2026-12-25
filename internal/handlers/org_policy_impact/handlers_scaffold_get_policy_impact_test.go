@@ -92,7 +92,9 @@ func (c *calls) ChatPersonTurnAt(_ context.Context, chatID string) (*time.Time, 
 }
 
 // LatestHumanTurnAuthor: no chat here has a member's message.
-func (c *calls) LatestHumanTurnAuthor(context.Context, string) (string, error) { return "", nil }
+func (c *calls) LatestHumanTurnAuthor(context.Context, string) (string, bool, error) {
+	return "", false, nil
+}
 
 func (c *calls) GetTrigger(_ context.Context, id string) (*core.Trigger, error) {
 	return &core.Trigger{ID: id}, nil
