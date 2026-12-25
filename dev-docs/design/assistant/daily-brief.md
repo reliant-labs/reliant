@@ -88,7 +88,8 @@ The `work` node turns runs and the Inbox into items. What waits on the person co
 run states: a chat that asked and kept working is not "waiting", so its question was invisible to the brief before
 2026-12-23. Questions of the last three days are tier A, older ones are one line. A run waiting for a machine is an
 item only after two hours, all of them as one, and one automation's failures are one item (`auto:<hash>`) with the
-newest failure's stored reason.
+newest failure's stored reason. GTM posts and emails waiting for the person's review are one tier B item
+(`gtm:review`) with their number, for people with GTM only; the investigation skips it.
 
 ### 1b. Investigation: read-only tools, never email
 

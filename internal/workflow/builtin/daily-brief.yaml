@@ -943,7 +943,8 @@ nodes:
   # ones are one line, so a backlog never buries today). A run waiting for a machine is the queue working, so it
   # is an item only after two hours, and all of them are one item. The failures of one automation are one item
   # with the newest failure's stored reason, keyed by the automation, so a snooze holds for its next failure and
-  # a dismissal until the reason changes.
+  # a dismissal until the reason changes. GTM posts and emails to review are one item with their number, only for
+  # people list_inbox lists it for; a dismissal holds until something new arrives (its item_id then changes).
   - id: work
     type: compute
     outputs:
@@ -976,6 +977,20 @@ nodes:
                'detail': size(old) > 0 ? string(size(old)) + ' asked over three days ago' : 'asked in the last three days',
                'fp': 'older-' + string(size(old)), 'snippet': '', 'url': inputs.app_url + '/inbox', 'at': nodes.route.at, 'action': '', 'seed': ''
              }]))))) }}
+      gtm: >-
+        {{ (nodes.?inbox.?is_error.orValue(true) == true ? []
+             : cel.bind(v, nodes.inbox.?data.?items.orValue([]), type(v) == list ? v : []))
+             .filter(i, type(i) == map && string(i.?kind.orValue('')) == 'gtm_review'
+               && string(i.?item_id.orValue('')).matches('^gtm_review:[A-Za-z0-9_-]{1,64}@')
+               && string(i.?waiting_since.orValue('')).matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T'))
+             .map(i, {
+               'key': 'gtm:review', 'section': 'needs_you', 'tier': 'B', 'kind': 'gtm_review', 'icon': '📣',
+               'title': untrustedText(string(i.?title.orValue('')), 100).replace('[', '(').replace(']', ')'),
+               'detail': 'posts and emails to approve or send back',
+               'fp': 'gtm-' + sha256(string(i.item_id)).substring(0, 12), 'snippet': '',
+               'url': inputs.app_url + '/o/' + string(i.item_id).split('@')[0].substring(11) + '/gtm/review',
+               'at': string(i.waiting_since), 'action': '', 'seed': ''
+             }) }}
       live: >-
         {{ cel.bind(at, timestamp(nodes.route.at),
            cel.bind(asked, (nodes.?inbox.?is_error.orValue(true) == true ? []
@@ -1036,7 +1051,7 @@ nodes:
   - id: parts
     type: compute
     outputs:
-      work: "{{ nodes.work.asks + nodes.work.live + nodes.work.failed }}"
+      work: "{{ nodes.work.asks + nodes.work.live + nodes.work.failed + nodes.work.gtm }}"
       # Reliant Cloud, as items of the production section. Errors: the top three of a prod-like environment
       # are tier A, other prod errors B, the rest C; the top three carry their code facts, and their seed is
       # the fix template (with a repository) or an investigation (without one). Alerts firing now: A when
@@ -1239,7 +1254,7 @@ nodes:
     outputs:
       items: >-
         {{ cel.bind(snoozed, nodes.?memory.?snoozed.orValue([]).map(x, x.key), cel.bind(dismissed, nodes.?memory.?dismissed.orValue([]),
-           cel.bind(all, (nodes.parts.work + nodes.parts.production + nodes.parts.prs).filter(f, f.key != 'ask:older' && !(f.key in snoozed)
+           cel.bind(all, (nodes.parts.work + nodes.parts.production + nodes.parts.prs).filter(f, !(f.key in ['ask:older', 'gtm:review']) && !(f.key in snoozed)
                && !dismissed.exists(d, d.key == f.key && d.fp == f.fp)),
            cel.bind(ranked, all.filter(f, f.tier == 'A') + all.filter(f, f.tier == 'B'), ranked.slice(0, math.least(20, size(ranked))))))) }}
 
