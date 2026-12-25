@@ -1,0 +1,23 @@
+version: "v1.93.0"
+date: "2026-12-25"
+title: "2 new features and 5 fixes"
+summary: "Every pull request merged since v1.92.0, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "gtm: show what waits on a person in the nav, and list it on /gtm/review"
+        description: "[#5159](https://github.com/reliant-labs/reliant/pull/5159)"
+      - title: "push: notifications in browsers and on phones, and a test to send to one"
+        description: "[#5168](https://github.com/reliant-labs/reliant/pull/5168)"
+  - title: "Fixed"
+    items:
+      - title: "daemon: \"out of memory\" only when the machine is, and the banner names the cause"
+        description: "[#5160](https://github.com/reliant-labs/reliant/pull/5160)"
+      - title: "errors: say that Reliant stopped a model call that showed no output"
+        description: "[#5172](https://github.com/reliant-labs/reliant/pull/5172)"
+      - title: "telemetry: a run step's span names its node and loop iteration"
+        description: "[#5209](https://github.com/reliant-labs/reliant/pull/5209)"
+      - title: "chat: live chat updates follow the transcript's display style"
+        description: "[#5210](https://github.com/reliant-labs/reliant/pull/5210)"
+      - title: "daemon: credentials: none commands keep the machine's heavy-slot lane and express reserve"
+        description: "[#5186](https://github.com/reliant-labs/reliant/pull/5186)"
