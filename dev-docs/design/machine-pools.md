@@ -331,10 +331,10 @@ pool's; P stays the pool's. `core.MachinePool.LimitsOn(id)` resolves both, and
 every reader goes through it: placement and the queue's gate (`limitsOn`), and
 the merge queue's gate and build jobs.
 
-- **Explicit, not derived.** #4637 made the cap uniform because scaling it by
-  reported CPUs silently shrank the limit an owner had set. An entry is written
-  by the owner for one machine; a machine without one keeps the pool's values,
-  and CPU size still only weighs load.
+- **Explicit, not derived.** #4637 first scaled the cap by a member's reported
+  CPUs, and its review restored the uniform cap before it merged. This does not
+  bring the scaling back: the owner writes an entry for one machine, a machine
+  without one keeps the pool's values, and CPU size still only weighs load.
 - **By machine id**, not by label or name: a renamed machine keeps its limit. An
   entry may name a machine that is not a member yet, so its limit holds from
   its first run. A machine that leaves the pool keeps its entry.
