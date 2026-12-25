@@ -302,4 +302,37 @@ describe("letting go", () => {
     releaseDeviceOfOthers("u-2");
     expect(readPushRecord()).toBeNull();
   });
+
+  it("does not wait for ever for a browser that never answers, and that attempt ends nothing later", async () => {
+    vi.useFakeTimers();
+    const old = subscription();
+    current = old;
+    old.unsubscribe.mockImplementation(async () => {
+      current = null;
+      return true;
+    });
+    let answer!: (found: typeof registration) => void;
+    const getRegistration = vi.fn(async () => registration).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    browser(ANDROID, { serviceWorker: { register, getRegistration } });
+    writePushRecord(record);
+    onTestFinished(resumePushRelease());
+    const signedOut = vi.fn();
+    void signOutThisDevice(vi.fn().mockResolvedValue({})).then(signedOut);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(signedOut).toHaveBeenCalled();
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(getRegistration).toHaveBeenCalledTimes(1);
+    expect(localStorage.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(localStorage.length).toBe(0);
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+
+    // The next person's by now.
+    current = subscription();
+    answer(registration);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.unsubscribe).not.toHaveBeenCalled();
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+  });
 });

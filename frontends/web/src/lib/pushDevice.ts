@@ -25,6 +25,8 @@ const RELEASE_KEY = "reliant-push-release";
 const ACTIVATE_MS = 15_000;
 /** The longest a sign-out waits for this device to be forgotten. */
 const SIGN_OUT_MS = 2_000;
+/** An attempt to let go that has not ended by now counts as failed. */
+const RELEASE_MS = 10_000;
 
 /**
  * Whether this browser can get push notifications.
@@ -251,16 +253,22 @@ function silenceWorker(silent: boolean): Promise<void> {
   });
 }
 
-/** Throws while the subscription may still stand. */
-async function endSubscription(): Promise<void> {
+/**
+ * Throws while the subscription may still stand. Once `signal` is aborted it
+ * goes no further: what it would end by then may be the next person's.
+ */
+async function endSubscription(signal: AbortSignal): Promise<void> {
   const registration = await currentRegistration();
-  if (!registration) return;
+  if (!registration || signal.aborted) return;
   let failure: unknown;
   try {
-    await (await registration.pushManager?.getSubscription())?.unsubscribe();
+    const subscription = await registration.pushManager?.getSubscription();
+    if (signal.aborted) return;
+    await subscription?.unsubscribe();
   } catch (error) {
     failure = error ?? new Error("unsubscribe failed");
   }
+  if (signal.aborted) return;
   // A subscription ends with its worker's registration too (Push API, 3.4.3).
   const gone = await registration.unregister().catch(() => false);
   if (failure !== undefined && !gone) throw failure;
@@ -268,12 +276,20 @@ async function endSubscription(): Promise<void> {
 
 /** One attempt; whether nothing of an earlier person is left here. */
 async function attemptRelease(): Promise<boolean> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), RELEASE_MS);
+  const tooLong = new Promise<void>((resolve) => abort.signal.addEventListener("abort", () => resolve(), { once: true }));
   // Silent until someone turns notifications on again. Before the attempt: the page may not live to see it fail.
-  const silence = () => silenceWorker(true).catch(() => {});
+  const silence = () => Promise.race([silenceWorker(true).catch(() => {}), tooLong]);
   const silenced = releasePending() ? silence() : undefined;
   let done = true;
   try {
-    await endSubscription();
+    await Promise.race([
+      endSubscription(abort.signal),
+      tooLong.then(() => {
+        throw new Error("the browser did not answer");
+      }),
+    ]);
     setReleasePending(false);
   } catch (error) {
     done = false;
@@ -282,6 +298,7 @@ async function attemptRelease(): Promise<boolean> {
     logger.warn("[Push] could not end this browser's subscription; it is tried again later", { error });
   }
   await silenced;
+  clearTimeout(timer);
   return done;
 }
 
