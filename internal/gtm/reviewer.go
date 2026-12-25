@@ -25,6 +25,11 @@ import (
 
 const maxReviewerIDLen = 200
 
+// isActor reports whether the reviewer id is actor: every comparison of the
+// two is here. It is no ownership rule of internal/authz's: the item is the
+// org's, and admit has already let actor, a live member, read it.
+func isActor(actor Actor, id string) bool { return id == actor.UserID }
+
 // newReviewer is who reviews a new item: the one the caller names, else for
 // an email the default, else no one. It reads memberships, so it runs before
 // the create's transaction.
@@ -33,7 +38,7 @@ func (s *service) newReviewer(ctx context.Context, actor Actor, in CreateItemInp
 		if err := s.checkReviewer(ctx, actor, *in.ReviewerUserID); err != nil {
 			return "", err
 		}
-		if actor.Person() || *in.ReviewerUserID != actor.UserID {
+		if actor.Person() || !isActor(actor, *in.ReviewerUserID) {
 			return *in.ReviewerUserID, nil
 		}
 	}
@@ -47,7 +52,7 @@ func (s *service) newReviewer(ctx context.Context, actor Actor, in CreateItemInp
 	case id == "":
 		// The gate admits live members only (admit), so the caller is one.
 		return actor.UserID, nil
-	case in.ReviewerUserID != nil && id != actor.UserID:
+	case in.ReviewerUserID != nil && !isActor(actor, id):
 		return "", personOnly(takeOver)
 	}
 	return id, nil
@@ -92,10 +97,10 @@ func agentReviewer(actor Actor, prev, row *store.GtmItem, linked string) error {
 	if actor.Person() {
 		return nil
 	}
-	if linked != "" && deref(row.ReviewerUserID) == actor.UserID && linked != actor.UserID {
+	if linked != "" && isActor(actor, deref(row.ReviewerUserID)) && !isActor(actor, linked) {
 		row.ReviewerUserID = &linked
 	}
-	if now := deref(row.ReviewerUserID); now == actor.UserID && now != deref(prev.ReviewerUserID) {
+	if now := deref(row.ReviewerUserID); isActor(actor, now) && now != deref(prev.ReviewerUserID) {
 		return personOnly(takeOver)
 	}
 	return nil
@@ -139,7 +144,7 @@ func (e *ReviewerError) CallerDetail() string {
 // (admit), so a reviewer who is actor is one too.
 func onlyReviewer(actor Actor, row *store.GtmItem, format string) error {
 	id := deref(row.ReviewerUserID)
-	if !ItemFormat(format).EmailType() || id == actor.UserID {
+	if !ItemFormat(format).EmailType() || isActor(actor, id) {
 		return nil
 	}
 	return &ReviewerError{ItemID: row.ID, None: id == "", userID: id}
@@ -283,7 +288,7 @@ func (s *service) checkReviewer(ctx context.Context, actor Actor, id string) err
 // liveMember reports whether id is a live member of the actor's org. An
 // answer that cannot be had is an error, never a no.
 func (s *service) liveMember(ctx context.Context, actor Actor, id string) (bool, error) {
-	if id == actor.UserID {
+	if isActor(actor, id) {
 		return true, nil // admitted by the gate
 	}
 	_, live, err := s.member(ctx, actor.OrgID, id)
@@ -312,7 +317,7 @@ func (s *service) othersReviewing(ctx context.Context, actor Actor) ([]string, e
 	}
 	others := []string{}
 	for _, id := range ids {
-		if id == actor.UserID {
+		if isActor(actor, id) {
 			continue
 		}
 		live, err := s.liveMember(ctx, actor, id)
