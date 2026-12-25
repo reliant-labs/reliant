@@ -92,7 +92,8 @@ func TestPushDevices_NeedAPerson(t *testing.T) {
 	_, err = store.ListPushDevices(ctx, env.ORM, "", "key-1")
 	require.Error(t, err)
 	require.Error(t, store.RemovePushDevice(ctx, env.ORM, "", "d1"))
-	_, _, err = store.ClaimPushTest(ctx, env.ORM, "", "d1", time.Now(), time.Now())
+	now := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	_, _, err = store.ClaimPushTest(ctx, env.ORM, "", "d1", now, now)
 	require.Error(t, err)
 }
 
