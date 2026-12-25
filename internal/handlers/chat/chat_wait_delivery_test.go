@@ -385,6 +385,105 @@ func TestDeliverWaitResult_RetryAfterTheResultWasReadOnlyRecordsIt(t *testing.T)
 	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
 }
 
+// The routing failed after the result was queued, and the orphaned-mailbox
+// sweep then marked the row undelivered: no turn read it, so the retry queues
+// it again and starts the run that reads it.
+func TestDeliverWaitResult_RetryAfterTheSweepQueuesTheResultAgain(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	w := f.resolvedWait(t, botRun)
+	queueWaitResultRow(t, f, w)
+	swept, err := store.MarkQueuedAgentMessagesUndeliveredForThread(f.ctx, f.repo.ORM(), f.threadID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, swept)
+
+	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, WaitStartedRun, delivery)
+	assert.Len(t, f.temporal.runsStarted(), 1)
+	rows := f.mailbox(t)
+	require.Len(t, rows, 1, "the result is there for the run to read")
+	assert.Equal(t, waitResultMessageID(w.ID), rows[0].ID)
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+}
+
+// sweepingWaits marks the thread's queued mail undelivered as the wait is
+// routed: PersonTurns is read once the result is queued and before a run is
+// started for it.
+type sweepingWaits struct {
+	PersonTurns
+	sweep func()
+}
+
+func (s sweepingWaits) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	s.sweep()
+	return s.PersonTurns.ChatPersonTurnAt(ctx, chatID)
+}
+
+// The sweep takes the row between the queueing and the run: the wait is not
+// recorded delivered, and the scanner's retry delivers it.
+func TestDeliverWaitResult_SweptWhileRoutedStaysOwed(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	w := f.resolvedWait(t, botRun)
+	turns := f.svc.deps.PersonTurns
+	f.svc.deps.PersonTurns = sweepingWaits{PersonTurns: turns, sweep: func() {
+		_, err := store.MarkQueuedAgentMessagesUndeliveredForThread(f.ctx, f.repo.ORM(), f.threadID)
+		assert.NoError(t, err)
+	}}
+
+	_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+	require.Error(t, err)
+	assert.Equal(t, core.WaitResolved, f.wait(t, w.ID).State)
+
+	f.svc.deps.PersonTurns = turns
+	_, err = f.svc.DeliverWaitResult(f.ctx, w.ID)
+	require.NoError(t, err)
+	assert.Len(t, f.mailbox(t), 1)
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+}
+
+// A completed run still open in Temporal takes the result in its end-of-run
+// window. The doorbell says whether its successor keeps the run's identity:
+// as a run started for the result does, so not for an owner's wait, nor once a
+// person has spoken.
+func TestDeliverWaitResult_DoorbellSaysWhetherTheRunKeepsItsIdentity(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		recorded   runIdentity
+		personTurn bool
+		want       bool
+	}{
+		{name: "the bot's wait", recorded: botRun, want: true},
+		{name: "the owner's wait", recorded: runIdentity{}},
+		{name: "a person spoke since", recorded: botRun, personTurn: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+			w := f.resolvedWait(t, tc.recorded)
+			if tc.personTurn {
+				require.NoError(t, rowreads.Of(f.repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+			}
+
+			delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+			require.NoError(t, err)
+			assert.Equal(t, WaitWokeRun, delivery)
+			wakes := f.temporal.threadWakes()
+			require.Len(t, wakes, 1)
+			assert.Equal(t, tc.want, wakes[0].KeepsRunIdentity)
+		})
+	}
+}
+
 // An archived chat is owed nothing: the wait is cancelled, keeping what
 // decided it, and nothing is queued or started.
 func TestDeliverWaitResult_ArchivedChatCancelsTheWait(t *testing.T) {
