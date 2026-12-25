@@ -31,7 +31,7 @@ export function needsResponseItems(items: readonly GtmItem[]): GtmItem[] {
 /** Matching items per page, for both reads. */
 export const NEEDS_RESPONSE_PAGE_SIZE = 200;
 
-export type NeedsResponse = AllItems;
+export type NeedsResponse = Omit<AllItems, "unfiltered">;
 
 /** The Overview's read: the first page of matching items only. */
 export function useNeedsResponseFirstPage(): NeedsResponse {

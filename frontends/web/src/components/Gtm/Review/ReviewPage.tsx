@@ -7,21 +7,29 @@
  * went out. Together they are the nav row's number
  * (GetGtmAttention in_review + sends_in_doubt). A row opens the item's dialog,
  * where each is settled.
+ *
+ * An API server older than this page (a rollout) ignores send_in_doubt and
+ * lists every item. So the sends are read only once GetGtmAttention, which
+ * came with that filter, answers; and one item among them that is not held
+ * means another server answered unfiltered. Either way the page says they
+ * could not be checked, and never calls an ordinary item a send in doubt.
  */
 
 import { ClipboardCheck } from "lucide-react";
 import { useState } from "react";
 
+import AlertBanner from "@/components/forge-ui/alert_banner";
 import Badge from "@/components/forge-ui/badge";
 import EmptyState from "@/components/forge-ui/empty_state";
 import PageHeader from "@/components/forge-ui/page_header";
 import SkeletonLoader from "@/components/forge-ui/skeleton_loader";
 import { GtmItemStatus, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
-import { useListCampaigns } from "@/hooks/gtm-service-hooks_gen";
+import { useGetGtmAttention, useListCampaigns } from "@/hooks/gtm-service-hooks_gen";
 
 import { useAllItems } from "../shared/allItems";
 import { GtmShell, useGtmOrgId } from "../shared/GtmShell";
 import { ItemDialog, useGtmChannels } from "../shared/ItemDialog";
+import { isHeld } from "../shared/lifecycle";
 import { formatAndChannel, formatWhen, ItemStatusBadge } from "../shared/ui";
 
 const PAGE_SIZE = 200;
@@ -37,7 +45,12 @@ export function ReviewPage() {
 export function ReviewView() {
   const orgId = useGtmOrgId();
   const review = useAllItems({ status: GtmItemStatus.REVIEW, pageSize: PAGE_SIZE });
-  const doubt = useAllItems({ sendInDoubt: true, pageSize: PAGE_SIZE });
+  // Its failure is said on the page (the banner), not in a toast.
+  const attention = useGetGtmAttention({ orgId }, { enabled: !!orgId, meta: { silenceErrorToast: true } });
+  const knowsDoubt = attention.data !== undefined;
+  const doubt = useAllItems({ sendInDoubt: true, pageSize: PAGE_SIZE }, { enabled: knowsDoubt, matches: isHeld });
+  const doubtUnavailable = knowsDoubt ? doubt.unfiltered : attention.isError;
+  const doubtLoading = knowsDoubt ? doubt.loading : attention.isPending;
   const campaigns = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const channels = useGtmChannels();
   const [openItemId, setOpenItemId] = useState<string | null>(null);
@@ -72,7 +85,16 @@ export function ReviewView() {
   return (
     <div className="space-y-6" data-testid="gtm-review-page">
       <PageHeader title="In review" meta={<span>Posts and emails waiting for someone to approve them or send them back, across campaigns.</span>} className="" />
-      {review.loading || doubt.loading ? (
+      {doubtUnavailable && (
+        <AlertBanner
+          variant="warning"
+          role="status"
+          data-testid="gtm-review-doubt-unavailable"
+          message="Couldn't check for emails that may not have gone out. Reliant may be updating; try again in a few minutes."
+          action={{ label: "Try again", onClick: () => void (knowsDoubt ? doubt.refetch() : attention.refetch()) }}
+        />
+      )}
+      {review.loading || doubtLoading ? (
         <SkeletonLoader variant="card" count={2} />
       ) : review.failed || doubt.failed ? (
         <EmptyState
