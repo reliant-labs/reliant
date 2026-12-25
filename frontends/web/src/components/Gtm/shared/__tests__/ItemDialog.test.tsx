@@ -26,6 +26,7 @@ import {
   GtmChannelMode,
   GtmChannelSchema,
   GtmChannelStatus,
+  GtmItemCallerSchema,
   GtmItemFormat,
   GtmItemSchema,
   GtmItemStatus,
@@ -214,6 +215,23 @@ describe("ItemDialog", () => {
     expect(mark).toHaveBeenCalledWith(expect.objectContaining({ orgId: TEST_ORG, id: "item-2", expectedRevision: 3 }));
     expect(await screen.findByText(/Sent from your mail app/)).toBeInTheDocument();
     expect(screen.queryByTestId("gtm-mail-app-step")).not.toBeInTheDocument();
+  });
+
+  it.each([GtmItemStatus.REVIEW, GtmItemStatus.APPROVED])("offers someone who is not an email's reviewer only to take it over (status %s)", async (status) => {
+    const item = create(GtmItemSchema, { ...email, status, reviewerUserId: "u-alice" });
+    const caller = create(GtmItemCallerSchema, { userId: "u-bob", sendsFrom: "bob@example.com" });
+    const view = (reviewerUserId: string) => ({ ...reads, "GtmService.GetItem": { response: { item: { ...item, reviewerUserId }, caller } } });
+    renderGtm(<ItemDialog item={item} onClose={() => {}} />, view("u-alice"));
+    expect(await screen.findByTestId("gtm-assign-to-me")).toHaveTextContent("bob@example.com");
+    expect(screen.queryByRole("button", { name: /^Approve/ })).toBeNull();
+    expect(screen.queryByRole("link", { name: /Open in mail app/ })).toBeNull();
+    cleanup();
+
+    renderGtm(<ItemDialog item={create(GtmItemSchema, { ...item, reviewerUserId: "u-bob" })} onClose={() => {}} />, view("u-bob"));
+    expect(await screen.findByText("Sends from")).toBeInTheDocument();
+    expect(screen.queryByTestId("gtm-assign-to-me")).toBeNull();
+    if (status === GtmItemStatus.REVIEW) expect(screen.getByRole("button", { name: /^Approve/ })).toBeInTheDocument();
+    else expect(screen.getByRole("link", { name: /Open in mail app/ })).toBeInTheDocument();
   });
 
   it.each(["mail app", "copy", "manual"])("requires restarting the %s send flow when the live revision changes", async (flow) => {

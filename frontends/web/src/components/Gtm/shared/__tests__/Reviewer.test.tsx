@@ -6,9 +6,9 @@ import { create } from "@bufbuild/protobuf";
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
-import { GtmItemFormat, GtmItemSchema, GtmItemStatus, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
+import { GtmItemCallerSchema, GtmItemFormat, GtmItemSchema, GtmItemStatus, type UpdateItemRequest } from "@/gen/reliant/v1/gtm_pb";
 
-import { ItemReviewer } from "../Reviewer";
+import { AssignToMe, ItemReviewer, mayRelease } from "../Reviewer";
 import { renderGtm, TEST_ORG } from "./gtmHarness";
 
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } }));
@@ -50,4 +50,39 @@ describe("ItemReviewer", () => {
     expect(await screen.findByText("Alice")).toBeInTheDocument();
     expect(screen.queryByRole("combobox")).toBeNull();
   });
+});
+
+const bob = create(GtmItemCallerSchema, { userId: "u-bob", sendsFrom: "bob@example.com" });
+
+describe("AssignToMe", () => {
+  it("says whose it is and where it would leave from, then only assigns", async () => {
+    const sent: UpdateItemRequest[] = [];
+    renderGtm(<AssignToMe item={item("u-alice", GtmItemStatus.APPROVED)} caller={bob} />, {
+      "GtmService.UpdateItem": (req: unknown) => (sent.push(req as UpdateItemRequest), { item: item("u-bob") }),
+    });
+    expect(await screen.findByText(/Alice reviews this email/)).toBeInTheDocument();
+    expect(screen.getByText("bob@example.com")).toBeInTheDocument();
+    expect(screen.getByTestId("gtm-assign-to-me")).toHaveTextContent("It goes back to review, for you to approve.");
+    fireEvent.click(screen.getByRole("button", { name: "Assign to me" }));
+    await waitFor(() => expect(sent).toHaveLength(1));
+    expect(sent[0]).toMatchObject({ id: "i1", expectedRevision: 4, reviewerUserId: "u-bob" });
+    expect(sent[0].status).toBeUndefined();
+  });
+
+  it.each(["", "u-gone"])("reads as no reviewer for %j", async (reviewer) => {
+    renderGtm(<AssignToMe item={item(reviewer)} caller={bob} />, {});
+    expect(await screen.findByText(/This email has no reviewer/)).toBeInTheDocument();
+  });
+
+  it("says why no address can be told", async () => {
+    renderGtm(<AssignToMe item={item("u-alice")} caller={create(GtmItemCallerSchema, { userId: "u-bob", sendsFromProblem: "You have no Gmail connected." })} />, {});
+    expect(await screen.findByText(/You have no Gmail connected/)).toBeInTheDocument();
+  });
+});
+
+it("mayRelease: an email is its reviewer's; anything else is anyone's", () => {
+  expect(mayRelease(item("u-bob"), bob)).toBe(true);
+  expect(mayRelease(item("u-alice"), bob)).toBe(false);
+  expect(mayRelease(item(""), bob)).toBe(false);
+  expect(mayRelease(create(GtmItemSchema, { format: GtmItemFormat.LONG_POST, reviewerUserId: "u-alice" }), bob)).toBe(true);
 });

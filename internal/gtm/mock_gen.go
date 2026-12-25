@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=aa9b2eb3b8645bc298fd6ff2bbad6ef03a9c6cdad4a32773c97e434e1e6b96fb
+// forge:hash=8112a7340525d3dfd78284780a662f224cf2a6f53754bb4ea872643e58152e5a
 
 // MockService is a test mock for the Service interface.
 //
@@ -60,6 +60,8 @@ type MockService struct {
 	EvaluateAutoSendFunc           func(context.Context, Actor, EvaluateAutoSendInput) (AutoSendDecision, error)
 	GetAutoSendGrantFunc           func(context.Context, Actor, EmailRun) (AutoSendGrant, error)
 	CheckSuppressionFunc           func(context.Context, Actor, string) error
+	CheckReviewerFunc              func(context.Context, Actor, string) error
+	ItemSenderFunc                 func(context.Context, Actor, string) (ItemSender, error)
 	ListGmailSendAsFunc            func(context.Context, Actor, ListGmailSendAsInput) (SendAsList, error)
 	GetItemThreadFunc              func(context.Context, Actor, GetItemThreadInput) (ItemThread, error)
 	DismissItemResponseFunc        func(context.Context, Actor, DismissItemResponseInput) (ThreadState, error)
@@ -448,6 +450,24 @@ func (m *MockService) CheckSuppression(ctx context.Context, actor Actor, itemID 
 		return m.CheckSuppressionFunc(ctx, actor, itemID)
 	}
 	return contractkit.MockNotSet("MockService", "CheckSuppression")
+}
+
+// CheckReviewer records the call and delegates to CheckReviewerFunc when set.
+func (m *MockService) CheckReviewer(ctx context.Context, actor Actor, itemID string) error {
+	m.Recorder.Record("CheckReviewer", ctx, actor, itemID)
+	if m.CheckReviewerFunc != nil {
+		return m.CheckReviewerFunc(ctx, actor, itemID)
+	}
+	return contractkit.MockNotSet("MockService", "CheckReviewer")
+}
+
+// ItemSender records the call and delegates to ItemSenderFunc when set.
+func (m *MockService) ItemSender(ctx context.Context, actor Actor, itemID string) (ItemSender, error) {
+	m.Recorder.Record("ItemSender", ctx, actor, itemID)
+	if m.ItemSenderFunc != nil {
+		return m.ItemSenderFunc(ctx, actor, itemID)
+	}
+	return ItemSender{}, contractkit.MockNotSet("MockService", "ItemSender")
 }
 
 // ListGmailSendAs records the call and delegates to ListGmailSendAsFunc when set.
@@ -2215,6 +2235,50 @@ func (m *MockService) CheckSuppressionCalls() []MockServiceCheckSuppressionCall 
 	var out []MockServiceCheckSuppressionCall
 	for _, c := range m.Recorder.Calls("CheckSuppression") {
 		var r MockServiceCheckSuppressionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceCheckReviewerCall is one recorded call of MockService.CheckReviewer, one
+// field per parameter.
+type MockServiceCheckReviewerCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	ItemID string
+}
+
+// CheckReviewerCalls returns every recorded CheckReviewer call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CheckReviewer").
+func (m *MockService) CheckReviewerCalls() []MockServiceCheckReviewerCall {
+	var out []MockServiceCheckReviewerCall
+	for _, c := range m.Recorder.Calls("CheckReviewer") {
+		var r MockServiceCheckReviewerCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.ItemID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceItemSenderCall is one recorded call of MockService.ItemSender, one
+// field per parameter.
+type MockServiceItemSenderCall struct {
+	Ctx    context.Context
+	Actor  Actor
+	ItemID string
+}
+
+// ItemSenderCalls returns every recorded ItemSender call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ItemSender").
+func (m *MockService) ItemSenderCalls() []MockServiceItemSenderCall {
+	var out []MockServiceItemSenderCall
+	for _, c := range m.Recorder.Calls("ItemSender") {
+		var r MockServiceItemSenderCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
 		r.ItemID, _ = c.Args[2].(string)

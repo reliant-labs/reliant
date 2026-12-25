@@ -198,6 +198,13 @@ type Service interface {
 	// person removes the entry. The approval card asks it before it is
 	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+	// CheckReviewer refuses an email-type item that is not the actor's to
+	// review (*ReviewerError): only its reviewer approves and sends it. The
+	// approval card asks it before it is raised; the hold checks it again.
+	CheckReviewer(ctx context.Context, actor Actor, itemID string) error
+	// ItemSender is the mailbox an email-type item would leave from if the
+	// actor sent it: what "Assign to me" shows first.
+	ItemSender(ctx context.Context, actor Actor, itemID string) (ItemSender, error)
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
 	// connection (in.ChannelID), else in.ConnectionID, else the actor's
@@ -1715,6 +1722,10 @@ type Deps struct {
 	// nil refuses both.
 	// forge:optional-dep
 	Admins OrgAdmins
+	// Mailboxes names the mailbox a send goes out from; nil makes ItemSender
+	// say it cannot tell.
+	// forge:optional-dep
+	Mailboxes Mailboxes
 	// Members says who is still in the org, for an item's reviewer; nil
 	// answers ErrMembersUnavailable for anyone but the actor.
 	// forge:optional-dep

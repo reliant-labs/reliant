@@ -58,10 +58,10 @@ func (gtmOrgAdmins) RequireAdmin(ctx context.Context, userID, orgID, action stri
 // gtmLiveMembers is gtm.Members over the org resolver.
 type gtmLiveMembers struct{ orgs *orgs.Resolver }
 
-func (m gtmLiveMembers) IsLive(ctx context.Context, userID, orgID string) (bool, error) {
-	live, ok, err := m.orgs.IsMember(ctx, userID, orgID)
+func (m gtmLiveMembers) Member(ctx context.Context, userID, orgID string) (string, bool, error) {
+	got, ok, err := m.orgs.Membership(ctx, userID, orgID)
 	if err == nil && !ok {
 		err = errors.New("this deployment has no organizations")
 	}
-	return live, err
+	return got.DisplayName, got.Member, err
 }

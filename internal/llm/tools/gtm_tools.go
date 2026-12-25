@@ -350,7 +350,7 @@ var gtmSafeSentinels = []error{
 	gtm.ErrCRMNoSetup, gtm.ErrCRMOwnerUnset, gtm.ErrCRMOwnerNotFound, gtm.ErrCRMSetupIncomplete, gtm.ErrCRMNotHTTPStage,
 	gtm.ErrAutoNotApplied, gtm.ErrRecipientSuppressed, gtm.ErrContactSuppressed, gtm.ErrFromNotSendable,
 	gtm.ErrShareLinksUnavailable, gtm.ErrShareLinkNotDraft, gtm.ErrShareLinkRevoked, gtm.ErrShareLinkNotActive, gtm.ErrShareLinkExpired, gtm.ErrShareLinkNotSendable,
-	gtm.ErrUnfinishedDraft,
+	gtm.ErrUnfinishedDraft, gtm.ErrNotReviewer, gtm.ErrMembersUnavailable,
 }
 
 func gtmNotFound(entity, id, lister string) string {

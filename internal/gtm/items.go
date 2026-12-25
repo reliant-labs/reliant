@@ -257,8 +257,12 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 			return Item{}, err
 		}
 	}
+	linked, err := s.agentLinkReviewer(ctx, actor, in)
+	if err != nil {
+		return Item{}, err
+	}
 	var out Item
-	err := s.store.InTx(ctx, func(ctx context.Context) error {
+	err = s.store.InTx(ctx, func(ctx context.Context) error {
 		row, err := s.store.GetItem(ctx, actor.OrgID, in.ID)
 		if err != nil {
 			return s.notFound(ctx, err, "item", in.ID)
@@ -284,6 +288,9 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		}
 		before, prev := itemContent(row), *row
 		if err := s.applyItemUpdate(ctx, actor.OrgID, row, in); err != nil {
+			return err
+		}
+		if err := agentReviewer(actor, &prev, row, linked); err != nil {
 			return err
 		}
 		// A follow-up's date and (in thread) subject follow from its first
@@ -321,6 +328,14 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		if in.Status != nil && *in.Status != from {
 			if err := checkTransition(actor.Person(), ItemFormat(row.Format), from, *in.Status); err != nil {
 				return err
+			}
+			// Its reviewer before this save too: taking an email over and
+			// approving it are two steps, so what it would leave from is
+			// shown in between.
+			if *in.Status == ItemApproved {
+				if err := firstErr(onlyReviewer(actor, &prev, row.Format), onlyReviewer(actor, row, row.Format)); err != nil {
+					return err
+				}
 			}
 			// Approving, scheduling or marking it published is letting it
 			// out: never with a template's review notes or placeholders
@@ -397,7 +412,7 @@ func (s *service) UpdateItem(ctx context.Context, actor Actor, in UpdateItemInpu
 		}
 		return s.recordAutoApprove(ctx, auto, row.ID)
 	})
-	return out, err
+	return out, s.explainReviewer(ctx, actor, err)
 }
 
 func checkItemUpdate(in UpdateItemInput) error {

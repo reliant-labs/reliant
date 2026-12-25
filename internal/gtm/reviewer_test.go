@@ -21,8 +21,8 @@ type orgPeople struct {
 	err  error
 }
 
-func (m *orgPeople) IsLive(_ context.Context, userID, _ string) (bool, error) {
-	return slices.Contains(m.live, userID), m.err
+func (m *orgPeople) Member(_ context.Context, userID, _ string) (string, bool, error) {
+	return map[string]string{alice.UserID: "Alice"}[userID], slices.Contains(m.live, userID), m.err
 }
 
 var (
@@ -122,7 +122,13 @@ func TestFollowUpReviewer(t *testing.T) {
 			assert.Equal(t, tc.want, mustCreate(t, svc, bobsAgent, next).ReviewerUserID)
 
 			next.ReviewerUserID = &bob.UserID
-			assert.Equal(t, bob.UserID, mustCreate(t, svc, bobsAgent, next).ReviewerUserID, "one the caller names wins")
+			assert.Equal(t, bob.UserID, mustCreate(t, svc, bob, next).ReviewerUserID, "one a person names wins")
+			_, err := svc.CreateItem(ctx(), bobsAgent, next)
+			if tc.want == bob.UserID {
+				require.NoError(t, err)
+			} else {
+				require.ErrorIs(t, err, ErrPersonOnly, "an agent takes over nobody's email")
+			}
 		})
 	}
 

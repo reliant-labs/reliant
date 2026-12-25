@@ -261,9 +261,10 @@ type OrgAdmins interface {
 
 // Members says who is in an org now.
 type Members interface {
-	// IsLive reports whether userID is a live member of orgID. An error is
-	// an answer that could not be had, never a no.
-	IsLive(ctx context.Context, userID, orgID string) (bool, error)
+	// Member reports whether userID is a live member of orgID, and the name
+	// they set ("" for none). An error is an answer that could not be had,
+	// never a no.
+	Member(ctx context.Context, userID, orgID string) (name string, live bool, err error)
 }
 
 // Ad errors.

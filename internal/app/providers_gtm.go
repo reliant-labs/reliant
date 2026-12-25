@@ -186,9 +186,10 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		BlogHost:  gtmBlogHost(d.ControlPlane),
 		Evidence:  gtmEvidence(d.Network),
 		// A person's ad presses (CreateAdPaused, ActivateAd, PauseAd).
-		Ads:     gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
-		Admins:  gtmOrgAdmins{},
-		Members: gtmLiveMembers{orgs: d.Orgs},
+		Ads:       gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
+		Admins:    gtmOrgAdmins{},
+		Members:   gtmLiveMembers{orgs: d.Orgs},
+		Mailboxes: email.NewMailboxes(email.NewConnectionAccounts(d.ConnectionVault)),
 	})}, nil
 }
 
@@ -277,6 +278,7 @@ type WorkerGtmDomainDeps struct {
 //forge:root-only worker
 func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 	log := orDefaultLogger(d.Logger)
+	accounts := email.NewConnectionAccounts(d.ConnectionVault)
 	svc := gtmsvc.NewInstrumented(gtmsvc.Deps{
 		Store:       gtmsvc.NewStore(d.DB),
 		Gate:        d.Gate,
@@ -299,13 +301,14 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		BlogHost: gtmBlogHost(d.ControlPlane),
 		Evidence: gtmEvidence(d.Network),
 		// The ads-results sync's reads and its armed pause.
-		Ads:     gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
-		Admins:  gtmOrgAdmins{},
-		Members: gtmLiveMembers{orgs: d.Orgs},
+		Ads:       gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
+		Admins:    gtmOrgAdmins{},
+		Members:   gtmLiveMembers{orgs: d.Orgs},
+		Mailboxes: email.NewMailboxes(accounts),
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
-		Email:   email.NewApprover(svc, email.NewConnectionAccounts(d.ConnectionVault)),
+		Email:   email.NewApprover(svc, accounts),
 	}, nil
 }
 

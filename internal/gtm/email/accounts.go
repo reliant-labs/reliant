@@ -107,3 +107,15 @@ func (a connectionAccounts) GmailAccount(ctx context.Context, actor gtm.Actor, c
 func connectionNotFound(err error) bool {
 	return err != nil && (errors.Is(err, core.ErrConnectionNotFound) || svcerr.IsNotFound(err))
 }
+
+// mailboxes is gtm.Mailboxes over Accounts.
+type mailboxes struct{ accounts Accounts }
+
+// NewMailboxes names the mailbox a send goes out from as the approval card
+// does (Accounts), for a caller that raises no card.
+func NewMailboxes(accounts Accounts) gtm.Mailboxes { return mailboxes{accounts: accounts} }
+
+func (m mailboxes) Mailbox(ctx context.Context, actor gtm.Actor, connectionID string) (string, error) {
+	acct, err := m.accounts.GmailAccount(ctx, actor, connectionID)
+	return acct.Address, err
+}

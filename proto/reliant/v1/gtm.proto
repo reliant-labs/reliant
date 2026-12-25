@@ -647,6 +647,10 @@ service GtmService {
   //     in the same UpdateItem or before (FailedPrecondition otherwise).
   //   - SENT is never set here: only the approved email path writes it, and a
   //     SENT item is not edited.
+  //   - An email is APPROVED by its reviewer only (reviewer_user_id), already
+  //     so before this update (FailedPrecondition otherwise).
+  //   - An agent never makes the person it acts for the reviewer of an email
+  //     that was not theirs (PermissionDenied).
   rpc UpdateItem(UpdateItemRequest) returns (UpdateItemResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -745,6 +749,7 @@ service GtmService {
   //     person opened in their mail app (Aborted otherwise).
   //   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
   //     with ResolveItemSend. A SENT one is FailedPrecondition.
+  //   - Only its reviewer marks it (FailedPrecondition otherwise).
   rpc MarkItemEmailSent(MarkItemEmailSentRequest) returns (MarkItemEmailSentResponse) {
     option (forge.v1.method) = {
       auth_required: true
@@ -4331,6 +4336,20 @@ message GetItemRequest {
 
 message GetItemResponse {
   GtmItem item = 1;
+  // An email not sent yet, for the caller; unset for anything else.
+  GtmItemCaller caller = 2;
+}
+
+// GtmItemCaller is an email as the caller stands to it: what they are shown
+// before they make themselves its reviewer.
+message GtmItemCaller {
+  // The caller, as reviewer_user_id names them.
+  string user_id = 1;
+  // The address it would leave from if the caller sent it; empty with
+  // sends_from_problem.
+  string sends_from = 2;
+  // Why no address can be told, and what to do; empty when one can.
+  string sends_from_problem = 3;
 }
 
 message CreateItemRequest {

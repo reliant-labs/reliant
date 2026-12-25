@@ -187,6 +187,8 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 			_, err := s.MarkItemEmailSent(ctx(), a, MarkItemEmailSentInput{ItemID: "x", ExpectedRevision: 1})
 			return err
 		},
+		"CheckReviewer": func(s Service, a Actor) error { return s.CheckReviewer(ctx(), a, "x") },
+		"ItemSender":    func(s Service, a Actor) error { _, err := s.ItemSender(ctx(), a, "x"); return err },
 		"ResolveInDoubtSend": func(s Service, a Actor) error {
 			_, err := s.ResolveInDoubtSend(ctx(), a, ResolveInDoubtSendInput{ItemID: "x", ApprovalHash: "h", GmailMessageID: ptr("m")})
 			return err

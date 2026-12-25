@@ -6,10 +6,12 @@
  * reviewer on an approved email sends it back to review.
  */
 
+import { UserRoundCheck } from "lucide-react";
 import { useContext } from "react";
 
+import Button from "@/components/forge-ui/button";
 import { useMemberNames } from "@/components/Settings/cloud/orgUsage/useMemberNames";
-import { GtmItemStatus, type GtmItem } from "@/gen/reliant/v1/gtm_pb";
+import { GtmItemStatus, type GtmItem, type GtmItemCaller } from "@/gen/reliant/v1/gtm_pb";
 import { useUpdateItem } from "@/hooks/gtm-service-hooks_gen";
 import { orgMembershipAvailable } from "@/services/controlPlane/members";
 
@@ -57,5 +59,54 @@ export function ItemReviewer({ item, disabled }: { item: GtmItem; disabled: bool
       </select>
       {isEmailItem(item) && item.status === GtmItemStatus.APPROVED && <span className="mt-1 block text-xs text-ink-muted">A new reviewer has to approve it again.</span>}
     </>
+  );
+}
+
+/**
+ * Whether the person may approve and send it: any item but an email that is
+ * someone else's to review, or no one's (GtmItem.reviewer_user_id). `caller`
+ * is GetItem's; until it is read the server still decides.
+ */
+export const mayRelease = (item: GtmItem, caller: GtmItemCaller | undefined): boolean => !isEmailItem(item) || !caller || caller.userId === item.reviewerUserId;
+
+/**
+ * On an email that is not the person's to review: who reviews it, and
+ * "Assign to me", with the address it would leave from said first. It only
+ * assigns; approving is the next step.
+ */
+export function AssignToMe({ item, caller }: { item: GtmItem; caller: GtmItemCaller }) {
+  const orgId = useGtmOrgId();
+  const nameOf = useReviewerName();
+  const { names, state } = useMemberNames(orgMembershipAvailable ? orgId : "");
+  const none = !item.reviewerUserId || (state === "complete" && !names.has(item.reviewerUserId));
+  const onError = useGtmWriteError();
+  const onSaved = useContext(ItemSavedContext);
+  const update = useUpdateItem({ onSuccess: (res) => onSaved(res.item), onError });
+  return (
+    <section aria-label="Reviewer" className="rounded-lg border border-border bg-surface-muted p-4" data-testid="gtm-assign-to-me">
+      <p className="text-ink">
+        {none ? "This email has no reviewer." : `${nameOf(item.reviewerUserId)} reviews this email.`} Only its reviewer approves and sends it.
+      </p>
+      <p className="mt-1 text-ink-muted">
+        {caller.sendsFrom ? (
+          <>
+            If you take it over, it leaves from <span className="break-all font-medium text-ink">{caller.sendsFrom}</span>.
+          </>
+        ) : (
+          caller.sendsFromProblem
+        )}
+        {item.status === GtmItemStatus.APPROVED && " It goes back to review, for you to approve."}
+      </p>
+      <Button
+        className="mt-3"
+        variant="outline"
+        size="sm"
+        leftIcon={<UserRoundCheck />}
+        loading={update.isPending}
+        onClick={() => update.mutate({ orgId, id: item.id, expectedRevision: item.revision, reviewerUserId: caller.userId })}
+      >
+        Assign to me
+      </Button>
+    </section>
   );
 }

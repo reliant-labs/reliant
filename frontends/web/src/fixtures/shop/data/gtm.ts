@@ -74,9 +74,8 @@ import {
 import type { GtmCampaignStep } from "@/gen/reliant/v1/gtm_steps_pb";
 import type { GtmCampaignWorkflow, GtmWorkflowTemplate } from "@/gen/reliant/v1/gtm_workflows_pb";
 
-import { DEMO_ORG } from "../shopStory";
+import { DEMO_CAST, DEMO_ORG } from "../shopStory";
 import { GTM_BANK_SUBSET, type GtmBankEntry } from "./gtmLibrary.gen";
-import { DEMO_CAST } from "../shopStory";
 import { APP_USER } from "../user";
 import { gtmSampleSteps, gtmSampleWorkflows, gtmWorkflowTemplates } from "./gtmCampaignWork";
 
@@ -567,6 +566,8 @@ export function gtmSampleData(nowMs: number): GtmSampleData {
       id: "gtm-item-club-email", day: 5, hours: 14, format: F.EMAIL, channelId: CH.email, title: "Meet the Tasting Club",
       bodyMd: "Hi there,\n\nThis month's origin is a washed lot with notes of stone fruit. Members get a small bag and tasting notes on the 18th.",
       campaignId: GTM_CAMPAIGN_IDS.tastingClub, past: S.SENT, future: S.DRAFT,
+      // No reviewer: a person assigns it to themselves before they may approve it.
+      reviewer: "",
       email: { to: ["weekly-box-subscribers@lists.example.com"], subject: "Meet the Tasting Club" },
     },
     {

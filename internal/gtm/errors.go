@@ -177,7 +177,11 @@ var (
 	ErrEmailUnavailable = svcerr.Unavailable("email is not configured")
 
 	// ErrNoGmailAccount means the sender's Gmail account cannot be named safely.
-	ErrNoGmailAccount = svcerr.FailedPrecondition("could not tell which Gmail account would send this email; connect or reconnect Gmail, then ask again. Nothing was sent")
+	ErrNoGmailAccount = svcerr.FailedPrecondition("this email has no Gmail mailbox it can go out from, and it never goes out from someone else's: connect or reconnect Gmail in Settings, or assign the email to someone whose Gmail is connected, then try again. Nothing was sent")
+
+	// ErrNotReviewer is approving or sending an email that is not the
+	// actor's to review (FailedPrecondition). *ReviewerError says whose it is.
+	ErrNotReviewer = svcerr.FailedPrecondition("only an email's reviewer approves and sends it")
 
 	// ErrMembersUnavailable is an item's reviewer whose membership of the org
 	// could not be checked (Unavailable).

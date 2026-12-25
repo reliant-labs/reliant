@@ -206,9 +206,8 @@ import {
 } from "@/gen/reliant/v1/gtm_events_pb";
 
 import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/gtm";
-import { DEMO_CAST } from "../../shopStory";
 import { APP_USER } from "../../user";
-import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
+import { DEMO_CAST, DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
 import { gtmAccess } from "./gtmAccess";
 import { gtmAdHandlers } from "./gtmAds";
@@ -462,6 +461,10 @@ const isEmailType = (format: GtmItemFormat) => format === GtmItemFormat.EMAIL ||
 const isHeld = (item: GtmItem) => item.approvalHash !== "" && item.status !== GtmItemStatus.SENT;
 /** The shop user's to review: their own, and what no member of the roster (account.ts) reviews. */
 const forShopUser = (item: GtmItem) => !DEMO_CAST.some((p) => p.id === item.reviewerUserId);
+/** Only an email's reviewer approves and sends it, who they already were (`before`) when a save both assigns and approves. */
+const checkReviewer = (item: GtmItem, before = item.reviewerUserId) => {
+  if (isEmailType(item.format) && (item.reviewerUserId !== APP_USER.id || before !== APP_USER.id)) throw precondition("only an email's reviewer approves and sends it: assign it to yourself first");
+};
 /** A sent email's reply state, from its item (GetItemThread, DismissItemResponse). */
 const threadState = (i: GtmItem): GtmItemThreadState => create(GtmItemThreadStateSchema, {
   itemId: i.id, gmailThreadId: i.gmailThreadId, needsResponse: i.needsResponse, lastInboundAt: i.lastInboundAt,
@@ -1654,7 +1657,13 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       const { rows: items, next } = page(ordered, req.pageSize, 100, req.pageToken);
       return { items, nextPageToken: next };
     },
-    getItem: (req) => ({ item: item(req.orgId, req.id) }),
+    getItem: (req) => {
+      const found = item(req.orgId, req.id);
+      if (!isEmailType(found.format) || found.status === GtmItemStatus.SENT) return { item: found };
+      const on = found.channelId ? channel(req.orgId, found.channelId) : undefined;
+      const from = on?.connectionState === GtmConnectionState.NOT_CONNECTED ? { sendsFromProblem: "You can't use its channel's Gmail mailbox. Reconnect it, choose another channel, or assign the email to someone who can." } : { sendsFrom: "hello@brightwell-coffee.example" };
+      return { item: found, caller: { userId: APP_USER.id, ...from } };
+    },
     createItem: (req) => {
       org(req.orgId);
       if (req.format === GtmItemFormat.UNSPECIFIED) throw invalid("format", "required");
@@ -1704,6 +1713,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       // A new reviewer has approved nothing.
       if (from === GtmItemStatus.APPROVED && isEmailType(draft.format) && draft.reviewerUserId !== current.reviewerUserId) from = GtmItemStatus.REVIEW;
       let status = from;
+      if (req.status === GtmItemStatus.APPROVED && from !== GtmItemStatus.APPROVED) checkReviewer(draft, current.reviewerUserId);
       if (req.status !== undefined && req.status !== from) {
         checkTransition(draft.format, from, req.status);
         status = req.status;
@@ -1777,6 +1787,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if (isHeld(current)) throw precondition("the item has a send in doubt; resolve it first");
       checkRevision(req.id, req.expectedRevision, current.revision);
       if (current.status !== GtmItemStatus.APPROVED) throw precondition("the item is not an approved email");
+      checkReviewer(current);
       if (current.emailTo.length === 0) throw invalid("email_to", "the email has no recipients");
       if (!current.emailSubject.trim()) throw invalid("email_subject", "the email has no subject");
       const next = create(GtmItemSchema, {
