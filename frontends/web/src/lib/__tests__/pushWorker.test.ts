@@ -1,0 +1,120 @@
+// Copyright (c) 2026 Reliant Labs
+
+/** The push worker itself (public/push-notifications/sw.js), run as a browser runs it: a plain script with a `self`. */
+
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { describe, expect, it, vi } from "vitest";
+
+const SOURCE = readFileSync(join(process.cwd(), "public/push-notifications/sw.js"), "utf8");
+
+type Answer = "showing" | "free" | "busy" | null;
+
+function fakeWindow(answer: Answer) {
+  const opened: string[] = [];
+  return {
+    opened,
+    focus: vi.fn(async () => {}),
+    postMessage: (message: { type: string; path: string }, transfer?: { reply: (answer: unknown) => void }[]) => {
+      if (message.type === "reliant:push-ask" && answer !== null) transfer![0].reply(answer);
+      if (message.type === "reliant:push-open") opened.push(message.path);
+    },
+  };
+}
+
+class FakeChannel {
+  port1: { onmessage?: (event: { data: unknown }) => void } = {};
+  port2 = { reply: (data: unknown) => this.port1.onmessage?.({ data }) };
+}
+
+function worker(windows: ReturnType<typeof fakeWindow>[] = []) {
+  const handlers: Record<string, (event: unknown) => void> = {};
+  const showNotification = vi.fn(async (_title: string, _options: { tag?: string; data: { path: string } }) => {});
+  const openWindow = vi.fn(async () => {});
+  const self = {
+    addEventListener: (type: string, handler: (event: unknown) => void) => void (handlers[type] = handler),
+    skipWaiting: vi.fn(),
+    location: { origin: "https://app.example" },
+    registration: { showNotification },
+    clients: { matchAll: async () => windows, openWindow },
+  };
+  new Function("self", "MessageChannel", SOURCE)(self, FakeChannel);
+  const fire = async (type: string, event: object) => {
+    let done: Promise<unknown> = Promise.resolve();
+    handlers[type]({ ...event, waitUntil: (promise: Promise<unknown>) => void (done = promise) });
+    await done;
+  };
+  return {
+    handlers,
+    showNotification,
+    openWindow,
+    push: (text?: string) => fire("push", { data: text === undefined ? null : { json: () => JSON.parse(text) as unknown } }),
+    click: (path: unknown) => fire("notificationclick", { notification: { close: vi.fn(), data: { path } } }),
+  };
+}
+
+describe("the push worker", () => {
+  it("never handles a page load, a fetch or a cache", () => {
+    expect(Object.keys(worker().handlers).sort()).toEqual(["install", "notificationclick", "push"]);
+    expect(SOURCE).not.toMatch(/\bcaches\b|clients\.claim/);
+  });
+
+  it("shows the title, tagged by the message", async () => {
+    const w = worker();
+    await w.push(`{"id":"m-1","title":"An agent is waiting","path":"/o/org-1/inbox"}`);
+    const [title, options] = w.showNotification.mock.calls[0];
+    expect(title).toBe("An agent is waiting");
+    expect(options).toMatchObject({ tag: "m-1", data: { path: "/o/org-1/inbox" } });
+  });
+
+  it.each([undefined, "{", "null", `{"title":1,"path":2,"id":{}}`])("still shows something for %s", async (text) => {
+    const w = worker();
+    await w.push(text);
+    expect(w.showNotification).toHaveBeenCalledTimes(1);
+    expect(w.showNotification.mock.calls[0][1].data.path).toBe("/inbox");
+  });
+
+  it.each(["/o/org-1/inbox?projects=all", "/o/org-1/c/1?thread=2#end"])(
+    "opens %s unchanged, from the push to a new window when none is open",
+    async (path) => {
+      const w = worker();
+      await w.push(JSON.stringify({ id: "m-1", title: "t", path }));
+      await w.click(w.showNotification.mock.calls[0][1].data.path);
+      expect(w.openWindow).toHaveBeenCalledExactlyOnceWith(path);
+    },
+  );
+
+  it.each(["https://evil.example/x", "//evil.example/x", "/\\evil.example/x", "javascript:alert(1)", undefined])(
+    "opens the Inbox, never another site, for %s",
+    async (path) => {
+      const w = worker();
+      await w.click(path);
+      expect(w.openWindow).toHaveBeenCalledExactlyOnceWith("/inbox");
+    },
+  );
+
+  it("prefers the window already showing the page, and only focuses it", async () => {
+    const [free, showing] = [fakeWindow("free"), fakeWindow("showing")];
+    const w = worker([free, showing]);
+    await w.click("/inbox");
+    expect(showing.focus).toHaveBeenCalled();
+    expect([...free.opened, ...showing.opened]).toEqual([]);
+    expect(w.openWindow).not.toHaveBeenCalled();
+  });
+
+  it("uses a free window past a busy one", async () => {
+    const [busy, free] = [fakeWindow("busy"), fakeWindow("free")];
+    await worker([busy, free]).click("/o/org-2/inbox?projects=all");
+    expect(free.opened).toEqual(["/o/org-2/inbox?projects=all"]);
+    expect(free.focus).toHaveBeenCalled();
+    expect(busy.focus).not.toHaveBeenCalled();
+  });
+
+  it("leaves busy and silent windows alone", async () => {
+    const windows = [fakeWindow("busy"), fakeWindow(null)];
+    const w = worker(windows);
+    await w.click("/inbox");
+    expect(w.openWindow).toHaveBeenCalledExactlyOnceWith("/inbox");
+    expect(windows.flatMap((x) => x.opened)).toEqual([]);
+  });
+});

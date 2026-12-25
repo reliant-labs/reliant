@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -641,6 +642,14 @@ func (t *Tree) Kill() bool {
 	}
 	logging.Warn("proctree: cannot kill a command cgroup", "dir", t.dir, "error", err)
 	return false
+}
+
+// terminate sends SIGTERM to the command's process group, only while its
+// leader is still in the tree's cgroup: the group id is then surely its own.
+func (t *Tree) terminate() {
+	if t.pid > 0 && t.dir != "" && slices.Contains(cgroupPids(t.dir), t.pid) {
+		_ = unix.Kill(-t.pid, unix.SIGTERM)
+	}
 }
 
 // cgroupKillFile is the cgroup file Kill writes. A var so a test can take the

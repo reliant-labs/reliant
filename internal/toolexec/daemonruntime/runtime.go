@@ -47,6 +47,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinefingerprint"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/mcp"
+	"github.com/reliant-labs/reliant/internal/memstall"
 	"github.com/reliant-labs/reliant/internal/netports"
 	"github.com/reliant-labs/reliant/internal/pnpmstore"
 	"github.com/reliant-labs/reliant/internal/procguard"
@@ -584,6 +585,13 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.procGuard.Run(ctx)
 	go client.forkWatch.Run(ctx)
 	go client.stallWatch.Run(ctx)
+	// A heavy command stuck at its memory limit gets more, or is stopped. A
+	// limit the machine's operator set is never raised.
+	stuck := memstall.Config{}
+	if opts.Guards.HeavyMemoryHigh > 0 {
+		stuck.MaxRaise = 1
+	}
+	go memstall.New(stuck).Run(ctx)
 	// A managed machine logs a load/pressure/disk/heavy-slot sample a minute,
 	// which control-plane's machine-health dashboard and alerts read from
 	// tenant zero's logs (internal/machinehealth). A self-hosted machine

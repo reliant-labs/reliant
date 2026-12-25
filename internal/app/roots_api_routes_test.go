@@ -63,6 +63,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
+	"github.com/reliant-labs/reliant/internal/handlers/push"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
@@ -118,6 +119,7 @@ var userServices = []string{
 	reliantv1connect.MemoryServiceName,
 	reliantv1connect.NotificationServiceName,
 	reliantv1connect.LightToolServiceName,
+	reliantv1connect.PushServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -157,6 +159,7 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		Memories:              &memories.Service{},
 		Notification:          &notification.Service{},
 		LightTool:             &light_tool.Service{},
+		Push:                  &push.Service{},
 	})
 	require.NoError(t, err)
 	return routes

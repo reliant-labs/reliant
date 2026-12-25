@@ -41,12 +41,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/notify/pushchannel"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
 	"github.com/reliant-labs/reliant/internal/webhookout"
+	"github.com/reliant-labs/reliant/internal/webpush"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
@@ -113,6 +115,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
+	"github.com/reliant-labs/reliant/internal/handlers/push"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
@@ -1378,6 +1381,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		Memories:              g.Memories(),
 		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
+		Push:                  g.Push(),
 	})
 }
 
@@ -1503,7 +1507,7 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 		ProjectRows:    store.NewProjectExtStore(g.ORM()),
 		Repos:          store.NewRepoExtStore(g.ORM()),
 		Daemons:        store.NewDaemonExtStore(g.ORM()),
-		Recoveries:     store.NewWorktreeRecoveryExtStore(g.ORM()),
+		Recoveries:     worktreesweep.NewInboxRecoveries(g.ORM(), g.UpdatePublisher()),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		Temporal:       g.TemporalClient().Client,
 		Settler:        g.WorktreeSweep(),
@@ -1620,7 +1624,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Owners:         g.Triggerowner(),
 		Firings:        store.NewTriggerEventExtStore(g.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.ORM()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: store.NewTriggerExtStore(g.ORM()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: triggers.NewOwnerWrites(g.ORM(), g.UpdatePublisher()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(g.ORM()),
 		Pools:          store.NewMachinePoolExtStore(g.ORM()),
 		Syncer:         syncer,
@@ -1728,13 +1732,13 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		ProjectRows:   store.NewProjectExtStore(g.ORM()),
 		Machines:      store.NewDaemonExtStore(g.ORM()),
 		OrgKeys:       g.CredentialsOrgaccounts(),
-		Items:         store.NewInboxDismissalExtStore(g.ORM()),
+		Items:         inbox.NewItems(store.NewInboxDismissalExtStore(g.ORM()), chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())),
 		Firings:       store.NewTriggerEventExtStore(g.ORM()),
 		Notices:       store.NewTriggerExtStore(g.ORM()),
 		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.ORM()),
-		Marks:         store.NewWorktreeExtStore(g.ORM()),
+		Marks:         worktreesweep.NewInboxMarks(g.ORM(), g.UpdatePublisher()),
 		Storage:       worktreesweep.NewStores(rowreads.Publishing(g.ORM(), g.UpdatePublisher()), store.NewWorktreeExtStore(g.ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
@@ -2137,7 +2141,7 @@ func (g *Graph) newWorkflow() (*workflowhandler.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
-		Triggers:    store.NewTriggerExtStore(g.ORM()),
+		Triggers:    triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()),
 		ProjectRows: store.NewProjectExtStore(g.ORM()),
 		Pools:       store.NewMachinePoolExtStore(g.ORM()),
 		Drafts:      g.Workflowdrafts(),
@@ -3142,4 +3146,53 @@ func (g *Graph) newLightTools() (*LightTools, error) {
 		Network:         g.ServerProcessConfig.GetNetwork(),
 		DB:              g.ORM(),
 	})
+}
+
+// newWebpush constructs the Web Push sender (internal/webpush). With no VAPID
+// key it reports push notifications unavailable and sends nothing.
+func (g *Graph) newWebpush() (webpush.Service, error) {
+	svc, err := webpush.New(webpush.Deps{
+		Config: g.ServerProcessConfig.GetWebPush(),
+		Guard:  nil, // optional — no provider
+		TLS:    nil, // optional — no provider
+		Now:    nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return webpush.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newNotifyPushchannel constructs the push notification channel
+// (internal/notify/pushchannel) over the devices people registered.
+func (g *Graph) newNotifyPushchannel() (pushchannel.Service, error) {
+	svc, err := pushchannel.New(pushchannel.Deps{
+		Logger:  g.Log,
+		Devices: store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:  g.Webpush(),
+		Now:     nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pushchannel.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newPush constructs the push handler (internal/handlers/push).
+func (g *Graph) newPush() (*push.Service, error) {
+	deps := push.Deps{
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Devices:  store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:   g.Webpush(),
+		Channel:  g.NotifyPushchannel(),
+		Sessions: nil, // optional — no provider
+		Now:      nil, // optional — no provider
+	}
+	if sessions := g.SignInSessions(); sessions != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a session store.
+		deps.Sessions = sessions.Manager
+	}
+	return push.New(deps)
 }
