@@ -53,6 +53,8 @@ func (t *Tree) limitNproc() {}
 // Kill kills nothing outside Linux; the caller kills the process group.
 func (t *Tree) Kill() bool { return false }
 
+func (t *Tree) terminate() {}
+
 // limitNote is "" outside Linux: no limit refuses a command anything.
 func (t *Tree) limitNote() string { return "" }
 

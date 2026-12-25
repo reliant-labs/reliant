@@ -173,7 +173,7 @@ func (m *MockChats) GetChatActivityStateCalls() []MockChatsGetChatActivityStateC
 var _ Chats = (*MockChats)(nil)
 
 // forge:section MockUpdates
-// forge:hash=23437566f7e778b9d83ba2232157f958ec1d3e14a002974ead01571dd46a3e71
+// forge:hash=ea716667a6f1b201067a6ed99583280a3d97936c2845f93628b54e5d7d820e62
 
 // MockUpdates is a test mock for the Updates interface.
 //
@@ -184,7 +184,17 @@ var _ Chats = (*MockChats)(nil)
 // canonical "MockUpdates.<Method>Func not set" error.
 type MockUpdates struct {
 	contractkit.Recorder
+	AppendUserUpdateFunc               func(context.Context, *core.UserUpdate, bool) error
 	AppendUserUpdateBuiltUnderLockFunc func(context.Context, string, func(ctx context.Context) (*core.UserUpdate, error)) (*core.UserUpdate, error)
+}
+
+// AppendUserUpdate records the call and delegates to AppendUserUpdateFunc when set.
+func (m *MockUpdates) AppendUserUpdate(ctx context.Context, update *core.UserUpdate, callerChoseID bool) error {
+	m.Recorder.Record("AppendUserUpdate", ctx, update, callerChoseID)
+	if m.AppendUserUpdateFunc != nil {
+		return m.AppendUserUpdateFunc(ctx, update, callerChoseID)
+	}
+	return contractkit.MockNotSet("MockUpdates", "AppendUserUpdate")
 }
 
 // AppendUserUpdateBuiltUnderLock records the call and delegates to AppendUserUpdateBuiltUnderLockFunc when set.
@@ -194,6 +204,28 @@ func (m *MockUpdates) AppendUserUpdateBuiltUnderLock(p0 context.Context, userID 
 		return m.AppendUserUpdateBuiltUnderLockFunc(p0, userID, build)
 	}
 	return nil, contractkit.MockNotSet("MockUpdates", "AppendUserUpdateBuiltUnderLock")
+}
+
+// MockUpdatesAppendUserUpdateCall is one recorded call of MockUpdates.AppendUserUpdate, one
+// field per parameter.
+type MockUpdatesAppendUserUpdateCall struct {
+	Ctx           context.Context
+	Update        *core.UserUpdate
+	CallerChoseID bool
+}
+
+// AppendUserUpdateCalls returns every recorded AppendUserUpdate call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AppendUserUpdate").
+func (m *MockUpdates) AppendUserUpdateCalls() []MockUpdatesAppendUserUpdateCall {
+	var out []MockUpdatesAppendUserUpdateCall
+	for _, c := range m.Recorder.Calls("AppendUserUpdate") {
+		var r MockUpdatesAppendUserUpdateCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Update, _ = c.Args[1].(*core.UserUpdate)
+		r.CallerChoseID, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
 }
 
 // MockUpdatesAppendUserUpdateBuiltUnderLockCall is one recorded call of MockUpdates.AppendUserUpdateBuiltUnderLock, one
@@ -220,6 +252,83 @@ func (m *MockUpdates) AppendUserUpdateBuiltUnderLockCalls() []MockUpdatesAppendU
 
 // Compile-time check.
 var _ Updates = (*MockUpdates)(nil)
+
+// forge:section MockInboxNotes
+// forge:hash=16abced0db7a4438a308f0008a8500f16a1a2e5440343a2a4400ee5fb8547b42
+
+// MockInboxNotes is a test mock for the InboxNotes interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockInboxNotes.<Method>Func not set" error.
+type MockInboxNotes struct {
+	contractkit.Recorder
+	RefreshChatInboxNoteFunc func(context.Context, string) (bool, error)
+	ForgetChatInboxNoteFunc  func(context.Context, string) error
+}
+
+// RefreshChatInboxNote records the call and delegates to RefreshChatInboxNoteFunc when set.
+func (m *MockInboxNotes) RefreshChatInboxNote(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("RefreshChatInboxNote", ctx, chatID)
+	if m.RefreshChatInboxNoteFunc != nil {
+		return m.RefreshChatInboxNoteFunc(ctx, chatID)
+	}
+	return false, contractkit.MockNotSet("MockInboxNotes", "RefreshChatInboxNote")
+}
+
+// ForgetChatInboxNote records the call and delegates to ForgetChatInboxNoteFunc when set.
+func (m *MockInboxNotes) ForgetChatInboxNote(ctx context.Context, chatID string) error {
+	m.Recorder.Record("ForgetChatInboxNote", ctx, chatID)
+	if m.ForgetChatInboxNoteFunc != nil {
+		return m.ForgetChatInboxNoteFunc(ctx, chatID)
+	}
+	return contractkit.MockNotSet("MockInboxNotes", "ForgetChatInboxNote")
+}
+
+// MockInboxNotesRefreshChatInboxNoteCall is one recorded call of MockInboxNotes.RefreshChatInboxNote, one
+// field per parameter.
+type MockInboxNotesRefreshChatInboxNoteCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// RefreshChatInboxNoteCalls returns every recorded RefreshChatInboxNote call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RefreshChatInboxNote").
+func (m *MockInboxNotes) RefreshChatInboxNoteCalls() []MockInboxNotesRefreshChatInboxNoteCall {
+	var out []MockInboxNotesRefreshChatInboxNoteCall
+	for _, c := range m.Recorder.Calls("RefreshChatInboxNote") {
+		var r MockInboxNotesRefreshChatInboxNoteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockInboxNotesForgetChatInboxNoteCall is one recorded call of MockInboxNotes.ForgetChatInboxNote, one
+// field per parameter.
+type MockInboxNotesForgetChatInboxNoteCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ForgetChatInboxNoteCalls returns every recorded ForgetChatInboxNote call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ForgetChatInboxNote").
+func (m *MockInboxNotes) ForgetChatInboxNoteCalls() []MockInboxNotesForgetChatInboxNoteCall {
+	var out []MockInboxNotesForgetChatInboxNoteCall
+	for _, c := range m.Recorder.Calls("ForgetChatInboxNote") {
+		var r MockInboxNotesForgetChatInboxNoteCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ InboxNotes = (*MockInboxNotes)(nil)
 
 // forge:section MockTx
 // forge:hash=00ead4cd1a6862ca1f26f7990f03a64254b01ad3e88992c4f4df3bb5aa564822

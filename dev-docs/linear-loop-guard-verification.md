@@ -3,7 +3,7 @@
 These checks require a released deployment with Linear enabled, a disposable
 Linear issue and a human operator. Constructed fixtures do not prove Linear's
 Markdown rewriting or automation behavior. Do not enable unattended writers
-until both checks pass. Record the release, workspace, issue UUID, run IDs,
+until every check passes. Record the release, workspace, issue UUID, run IDs,
 delivery IDs and trigger-history outcomes; do not record credentials.
 
 1. In an isolated verification deployment, connect a test workspace and enable
@@ -41,6 +41,15 @@ delivery IDs and trigger-history outcomes; do not record credentials.
    reason), never be attributed to the writer merely because they share an
    issue or delivery. Confirm a later manual change also launches. Stop the
    test workflow before allowing eligible automation events to write again.
+
+5. For the creation check, enable a test workflow on `issue.created` for the
+   disposable team whose only write is one `linear/issue.create@1` into that
+   team, with one label. Create a seed issue by hand. History must show one
+   launched seed run, then `issue.created` and `issue.labeled` for the run's own
+   issue **skipped**, naming that run, with no second writer run. Confirm the
+   created issue's id in the delivery is the one the step's output gives:
+   Reliant chooses it, and both the loop guard and a retried step depend on
+   Linear keeping it. Disable the test writer immediately after this check.
 
 ## If a check fails: rollback
 

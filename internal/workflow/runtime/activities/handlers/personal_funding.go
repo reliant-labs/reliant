@@ -461,6 +461,8 @@ func (r *AccountRouting) decideCallFunding(ctx context.Context, spec llmCallSpec
 		if plan.question != nil {
 			if _, cerr := r.Funding.DeleteChatPersonalFundingRow(ctx, spec.ChatID); cerr != nil {
 				logging.WarnContext(ctx, "Could not clear the chat's funding question", "chatID", spec.ChatID, "error", cerr)
+			} else if plan.question.State == core.PersonalFundingAsked {
+				r.announceQuestionGone(ctx, spec.UserID, spec.ChatID)
 			} else if plan.question.State == core.PersonalFundingUsePersonal {
 				notice = orgAccountsBackNotice()
 			}
@@ -605,6 +607,9 @@ func (r *AccountRouting) decidePersonalFunding(ctx context.Context, plan funding
 			logging.WarnContext(ctx, "Could not record the use of the person's own account; waiting", "chatID", q.ChatID, "error", err)
 			return "", fundingHold(providerDriver, why)
 		}
+		if plan.question != nil && plan.question.State == core.PersonalFundingAsked {
+			r.announceQuestionGone(ctx, q.UserID, q.ChatID)
+		}
 		return personalFundingNotice(q, q.Reason, true), nil
 	case orgfunding.OnOrgLimitAsk:
 		if _, err := r.Funding.AskChatPersonalFunding(ctx, q, now); err != nil {
@@ -612,6 +617,18 @@ func (r *AccountRouting) decidePersonalFunding(ctx context.Context, plan funding
 		}
 	}
 	return "", fundingHold(providerDriver, why)
+}
+
+// announceQuestionGone tells the person's clients to read their Inbox again: the
+// chat's open question ended without an answer. Asking one needs no such call:
+// the thread parks, and that wait's activity event says so.
+func (r *AccountRouting) announceQuestionGone(ctx context.Context, userID, chatID string) {
+	if r.Inbox == nil {
+		return
+	}
+	if err := r.Inbox.EmitUserRefetch(ctx, userID, core.RefetchInbox, core.RefetchOpts{ChatID: &chatID}); err != nil {
+		logging.WarnContext(ctx, "Could not tell the inbox the chat's funding question is gone", "chatID", chatID, "error", err)
+	}
 }
 
 // fundingOnLimit is §10.1 case 1, from the usage-limit path: the org-funded

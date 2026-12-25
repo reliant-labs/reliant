@@ -98,6 +98,13 @@ type MachinePoolMemberRow struct {
 	WorkflowsJSON   *string
 	PresetsJSON     *string
 	CatalogPushedAt *time.Time
+	// CatalogChangedAt is when the content of those workflows or presets last
+	// changed on this machine; nil when unknown (CatalogPushedAt is then the
+	// latest it can have been).
+	CatalogChangedAt *time.Time
+	// RepoStatesJSON is the git state they were synced from
+	// (config.SyncedRepoState), nil when the machine reported none.
+	RepoStatesJSON *string
 	// LiveRuns is how many chats the pool placed on this machine have a live
 	// run: a trigger-placed chat whose root run is live, or a live run
 	// placement (RunMachinePlacement), counted once per chat. Read for a

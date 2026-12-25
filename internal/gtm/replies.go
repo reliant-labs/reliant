@@ -56,7 +56,7 @@ func (s *service) RecordReply(ctx context.Context, actor Actor, in RecordReplyIn
 	row := items[0]
 	conn := s.threadConnection(ctx, actor.OrgID, row)
 	readCtx, cancel := context.WithTimeout(ctx, threadReadTimeout)
-	thread, err := s.threads.GetThread(readCtx, actor.UserID, conn, in.ThreadID)
+	thread, err := s.threads.GetThread(readCtx, actor, conn, in.ThreadID)
 	cancel()
 	attrs := []any{"item_id", row.ID, "gmail_thread_id", in.ThreadID, "gmail_message_id", in.MessageID}
 	if err != nil {

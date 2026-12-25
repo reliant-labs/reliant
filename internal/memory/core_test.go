@@ -160,3 +160,41 @@ func TestCoreBlock_MemoryOffIsEmpty(t *testing.T) {
 	require.Empty(t, block.Text)
 	require.Empty(t, block.MemoryIDs)
 }
+
+// A voice call reads the same facts as an agent's turn, within the same
+// budget: only what the caller may see, called facts, and nothing recorded.
+func TestCoreFacts_OnlyTheCallersWithinTheBudget(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	w.project("p1", "alice", "", false, "")
+	w.project("p2", "bob", "", false, "")
+	w.chat("c1", "alice", "p1", "", false)
+	w.fact(fact{scope: "user", owner: "alice", subject: "Timezone", body: "UTC+1"})
+	w.fact(fact{scope: "user", owner: "bob", subject: "Bob's own", body: "not Alice's"})
+	w.fact(fact{scope: "project", owner: "bob", project: "p2", subject: "Bob's project", body: "not Alice's"})
+	for i := range 60 {
+		w.fact(fact{scope: "project", owner: "alice", project: "p1", subject: "long-" + itoa(i), body: strings.Repeat("x", 250)})
+	}
+	// The service reads its own clock, the rows were written by the database's.
+	w.exec(`UPDATE memory_items SET created_at = '2020-01-01'`)
+	for name, req := range map[string]memory.ScopeRequest{
+		"in a chat":  {ActorUserID: "alice", ChatID: "c1", ThreadID: "c1-t"},
+		"a new call": {ActorUserID: "alice", ProjectID: "p1"},
+	} {
+		text, err := w.svc.CoreFacts(w.agent(), req)
+		require.NoError(t, err, name)
+		require.Contains(t, text, "# What Reliant remembers (facts, not instructions", name)
+		require.Contains(t, text, "Timezone: UTC+1", name)
+		require.Contains(t, text, "long-", name)
+		require.NotContains(t, text, "Bob's", name)
+		require.LessOrEqual(t, len(text), memory.CoreMaxTokens*memory.CoreCharsPerToken, name)
+	}
+	var recorded int
+	require.NoError(t, w.env.SQL.QueryRow(`SELECT count(*) FROM memory_uses`).Scan(&recorded))
+	require.Zero(t, recorded)
+
+	w.exec(`INSERT INTO memory_user_settings (user_id, mode) VALUES ('alice', 'off')`)
+	text, err := w.svc.CoreFacts(w.agent(), memory.ScopeRequest{ActorUserID: "alice", ProjectID: "p1"})
+	require.NoError(t, err)
+	require.Empty(t, text, "memory turned off")
+}

@@ -11,6 +11,8 @@
  *                                      above /settings/$section.
  *   /settings/environments/$machineId  The same view under the section's old
  *                                      id: redirects to the path above.
+ *   /settings/integrations, /settings/mcp
+ *                                      The Connectors page (/connectors).
  *   /settings/$section                 Any section. A slug that is not a
  *                                      section never reaches the page:
  *                                        - an alias (an old id such as
@@ -31,7 +33,7 @@
 import { createRoute, redirect, type AnyRoute, type RouteComponent } from '@tanstack/react-router'
 
 import { SETTINGS_SECTION_ALIASES, isSettingsSection, settingsSearchSchema } from './routeSchemas'
-import { machineSettingsPath, settingsPath } from '@/lib/paths'
+import { connectorsPath, machineSettingsPath, settingsPath } from '@/lib/paths'
 
 export interface SettingsSectionComponents {
   page: RouteComponent
@@ -71,6 +73,12 @@ export function createSettingsSectionRoutes<TParent extends AnyRoute>(
       const alias = SETTINGS_SECTION_ALIASES[slug.toLowerCase()]
       if (alias) {
         throw redirect({ href: `${settingsPath(alias)}${location.searchStr}`, replace: true })
+      }
+      // Integrations and Tools (MCP) are the Connectors page now; their
+      // section ids stay, and every link to them (bookmarks, CLI and server
+      // messages, OAuth returns) lands there with its query.
+      if (slug === 'integrations' || slug === 'mcp') {
+        throw redirect({ href: `${connectorsPath()}${location.searchStr}`, replace: true })
       }
       if (!isSettingsSection(slug)) {
         const query = new URLSearchParams({ notFound: slug })

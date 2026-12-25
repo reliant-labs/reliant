@@ -321,8 +321,9 @@ message ListInboxResponse {
   repeated InboxItem items = 1;
 
   // Approvals + questions + waiting-for-machine: the items that block a live
-  // run (an async question does not). The nav badge shows this as a number.
-  // Counted over the full inbox, independent of limit.
+  // run (an async question does not). Counted over the scope's full inbox,
+  // independent of limit. The nav badge's number is this plus
+  // other_projects_blocking_count.
   int32 blocking_count = 2;
 
   // True when any item that blocks nothing exists — a failure, an async
@@ -347,6 +348,12 @@ message ListInboxResponse {
   // filters list only automations that were healthy. The Inbox can say
   // "N automations keep failing" and link to the automations page.
   int32 habitual_count = 7;
+
+  // With project_id set: how many of other_projects_count block a live run,
+  // as blocking_count counts them. The nav badge adds them to blocking_count,
+  // so an agent held up in another project is never hidden by the scope.
+  // 0 when unscoped.
+  int32 other_projects_blocking_count = 8;
 }
 
 message InboxItem {

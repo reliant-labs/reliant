@@ -32,11 +32,7 @@ func TestProjectCallsKeepTheirWords(t *testing.T) {
 		{chatID: "c-1", repository: "acme/web", forgeApp: "shop", forgeApps: []string{"shop", "blog"}, shared: true},
 	} {
 		for _, apps := range [][]string{nil, {appForge}, {appGitHub}, slices.Sorted(maps.Keys(appNames))} {
-			offered := map[string]bool{"": true}
-			for _, a := range apps {
-				offered[a] = true
-			}
-			require.NoError(t, write.Encode(instructionsFor(offered, sc)))
+			require.NoError(t, write.Encode(instructionsFor(offeredFor(apps), sc)))
 		}
 		for _, tl := range catalog {
 			p := tl.proto(sc)
