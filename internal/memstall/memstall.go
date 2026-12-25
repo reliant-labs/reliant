@@ -11,10 +11,13 @@
 // On 2026-12-24 a merge gate on ovh-build-1 stood at its 12 GiB for 57 minutes,
 // with 67 GiB of the machine available, until a person ended it.
 //
-// What stuck means. Measured with real Go compiles in one small cgroup: a
-// command over its limit has every task waiting for memory 20-45% of the time,
-// one that only rereads evicted files 2-4%, although both hit memory.high
-// thousands of times a second. So the verdict is the cgroup's memory pressure
+// What stuck means. Measured with real Go compiles in one small cgroup: over
+// two minutes a command stuck at its limit has every task waiting for memory
+// 31-35% of the time, one that gets through 0.1% at most and one that only
+// rereads evicted files 2-4%, although all of them hit memory.high many times.
+// The merge gate's own share was not recorded; the whole machine's was 12%,
+// which its share is not below, as tasks of others count against the machine's.
+// Hence StuckFull. So the verdict is the cgroup's memory pressure
 // ("full") over Window, at its own limit. CPU use is no sign of progress: the
 // stuck compiles used one to two CPUs, nearly all of it in the kernel,
 // reclaiming. A stop therefore also asks that the kernel's time was at least
@@ -48,7 +51,7 @@ const (
 	DefaultWindow   = 2 * time.Minute
 	// StuckFull is the share of Window in which every task of the command
 	// waited for memory at once.
-	StuckFull = 0.20
+	StuckFull = 0.10
 	// atLimit is how close to memory.high the cgroup's memory must be for
 	// the limit to be what it waits on.
 	atLimit = 0.95

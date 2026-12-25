@@ -21,7 +21,7 @@ work regresses. A successful restart alone is not evidence of safe accumulation.
 
 `internal/memstall` checks every command's cgroup every 10 seconds. One that sat
 at its `memory.high` for two minutes with all its processes waiting for memory at
-least 20% of the time has its bound raised by half, up to three times the first
+least 10% of the time has its bound raised by half, up to three times the first
 one, while a quarter of the machine's memory stays available. When it cannot be
 raised (further), and nearly all CPU time the command gets is the kernel's, it is
 stopped and its output says why. A bound set with `RELIANT_HEAVY_MEMORY_HIGH` is
