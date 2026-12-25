@@ -73,9 +73,9 @@ func NormalizeSpec(p *core.MachinePool) error {
 
 // ValidateReservation refuses reserved slots the schema would not store
 // (machine_pools_reserved_slots_valid) and member limits placement could not
-// use: slots are reserved out of a member's
-// run limit, so they need one, must leave at least one slot for every run,
-// and need a placement priority above the default 0 to be usable.
+// use: slots are reserved out of a member's run limit, so they need one, must
+// leave at least one slot for every run, and need a placement priority above
+// the default 0 to be usable.
 func ValidateReservation(p *core.MachinePool) error {
 	if err := p.ValidateReservation(); err != nil {
 		return svcerr.InvalidArgument(err.Error())
