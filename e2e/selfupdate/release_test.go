@@ -60,30 +60,32 @@ func buildOnce(t *testing.T) {
 	}
 }
 
+// build compiles the reliant whose source is at root to out, as version.
+func build(root, version, out string) error {
+	const stamp = "github.com/reliant-labs/reliant/internal/version."
+	// The release's flags, less its profile: pgo=auto would compile every
+	// package again, for speed no test here measures.
+	cmd := exec.Command("go", "build", "-tags", "selfupdate_e2e", "-buildvcs=false", "-pgo=off",
+		"-ldflags", "-s -w -X "+stamp+"Version="+version, "-o", out, "./cmd/reliant")
+	cmd.Dir, cmd.Env = root, append(os.Environ(), "CGO_ENABLED=0")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		return fmt.Errorf("go build %s: %w\n%s", version, err, b)
+	}
+	return nil
+}
+
 func buildAll() error {
 	dir, err := os.MkdirTemp("", "reliant-selfupdate-e2e-")
 	if err != nil {
 		return err
 	}
 	built.dir = dir
-	build := func(version string) (string, error) {
-		const stamp = "github.com/reliant-labs/reliant/internal/version."
-		out := filepath.Join(dir, "reliant-"+version)
-		// The release's flags, less its profile: pgo=auto would compile
-		// every package again, for speed no test here measures.
-		cmd := exec.Command("go", "build", "-tags", "selfupdate_e2e", "-buildvcs=false", "-pgo=off",
-			"-ldflags", "-s -w -X "+stamp+"Version="+version, "-o", out, "../../cmd/reliant")
-		cmd.Env = append(os.Environ(), "CGO_ENABLED=0")
-		if b, err := cmd.CombinedOutput(); err != nil {
-			return "", fmt.Errorf("go build %s: %w\n%s", version, err, b)
-		}
-		return out, nil
-	}
-	if built.old, err = build(oldVersion); err != nil {
+	built.old = filepath.Join(dir, "reliant-"+oldVersion)
+	if err := build("../..", oldVersion, built.old); err != nil {
 		return err
 	}
-	next, err := build(newVersion)
-	if err != nil {
+	next := filepath.Join(dir, "reliant-"+newVersion)
+	if err := build("../..", newVersion, next); err != nil {
 		return err
 	}
 	built.archive = filepath.Join(dir, "next.tar.gz")

@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -63,6 +64,12 @@ func startCall(t *testing.T, d *daemonClient, req *reliantv1.ToolRequest, starte
 		_, err := os.Stat(started)
 		return err == nil && d.blockingWork() == 0
 	})
+	pid := commandPID(t, started)
+	t.Cleanup(func() {
+		if id, ok := osutil.IdentifyProcess(pid); ok && id.PPID == os.Getpid() {
+			_ = syscall.Kill(pid, syscall.SIGKILL)
+		}
+	})
 }
 
 func heldResponse(t *testing.T, d *daemonClient, id string) *reliantv1.ToolResponse {
@@ -73,9 +80,11 @@ func heldResponse(t *testing.T, d *daemonClient, id string) *reliantv1.ToolRespo
 	return held[0].msg.GetToolResponse()
 }
 
+// gatedCommand is a command that waits for its gate file. It gives up when its
+// directory is gone, and after about two minutes: nothing else may end it.
 func gatedCommand(dir, name string) (command, started, gate string) {
 	started, gate = filepath.Join(dir, name+".started"), filepath.Join(dir, name+".gate")
-	return fmt.Sprintf(`echo run >> %[1]s.runs; echo $$ > %[1]s.pid; echo before; touch %[1]s; until [ -e %[2]s ]; do sleep 0.02; done; echo after; exit 7`, started, gate), started, gate
+	return fmt.Sprintf(`echo run >> %[1]s.runs; echo $$ > %[1]s.pid; echo before; touch %[1]s; i=0; until [ -e %[2]s ]; do i=$((i+1)); [ -e %[1]s ] && [ $i -lt 6000 ] || exit 9; sleep 0.02; done; echo after; exit 7`, started, gate), started, gate
 }
 
 func commandPID(t *testing.T, started string) int {
@@ -165,6 +174,33 @@ func TestARevertToABinaryThatTakesNoCallsStopsThem(t *testing.T) {
 	require.Empty(t, procs)
 	testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
 	assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, heldResponse(t, carryingDaemon(t, data), "req-1").GetErrorCode())
+}
+
+// A command whose output so far was not kept is stopped, and its call answered
+// as interrupted: a result with a gap in it would be read as data.
+func TestACallWithoutItsOutputSoFarIsInterrupted(t *testing.T) {
+	for _, name := range []string{"read_stdout", "read_stderr"} {
+		t.Run(name, func(t *testing.T) {
+			dir, data := t.TempDir(), t.TempDir()
+			old := carryingDaemon(t, data)
+			command, started, _ := gatedCommand(dir, "call")
+			startCall(t, old, shellCall(t, "req-1", dir, command, true), started)
+			pid := commandPID(t, started)
+			procs, _ := old.HandOff(true)
+			require.Len(t, procs, 1)
+			require.NotNil(t, procs[0].Files[name])
+			require.NoError(t, procs[0].Files[name].Close())
+			delete(procs[0].Files, name)
+			hotswap.Return(procs)
+
+			// The gate stays shut: only a stopped command is answered.
+			resp := heldResponse(t, carryingDaemon(t, data), "req-1")
+			assert.Equal(t, toolexec.ErrorCodeDaemonRestarted, resp.GetErrorCode())
+			assert.False(t, resp.GetSuccess())
+			assert.NotContains(t, resp.GetContent(), "could not be kept")
+			testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
+		})
+	}
 }
 
 // A credentials-none command whose sandbox cannot cross (this test binary does
