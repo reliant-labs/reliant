@@ -4,6 +4,9 @@ package llm
 import (
 	"context"
 	"fmt"
+	"slices"
+	"strings"
+	"sync"
 	"sync/atomic"
 	"time"
 
@@ -140,8 +143,24 @@ func streamOutputBudget(ctx context.Context) int64 {
 // what it proves: the transport only sees a Read when the driver's own
 // goroutine calls it, so a touch means that goroutine is alive and the provider
 // is mid-block. A driver that wedges stops reading and stops touching.
+//
+// It keeps two signals, because its two readers may trust different things:
+//
+//   - Touch / Since: a KEEPALIVE inside an open block. The progress guard reads
+//     this one. The mid-block deadline bounds it, since a keepalive never
+//     resets that deadline.
+//   - SawBlockFrame / LastBlockFrame: ANY frame inside an open block. The
+//     first-token guard reads this one, and bounds it with its own cap. Nothing
+//     in the transport does: a frame that is not a keepalive resets the content
+//     deadline, so the progress guard must not wait on this signal, or a block
+//     that streams empty deltas for ever would never be cut.
 type StreamLiveness struct {
-	lastNanos atomic.Int64
+	lastNanos      atomic.Int64
+	lastBlockNanos atomic.Int64
+
+	mu        sync.Mutex
+	frames    map[string]int
+	lastFrame string
 }
 
 // NewStreamLiveness returns a liveness record nothing has touched yet.
@@ -149,10 +168,20 @@ func NewStreamLiveness() *StreamLiveness {
 	return &StreamLiveness{}
 }
 
-// Touch records liveness now. Safe on a nil receiver.
+// Touch records a keepalive read inside an open block now; it is a block frame
+// too. Safe on a nil receiver.
 func (l *StreamLiveness) Touch() {
 	if l != nil {
 		l.lastNanos.Store(time.Now().UnixNano())
+		l.SawBlockFrame()
+	}
+}
+
+// SawBlockFrame records that a frame of any kind was read inside an open block
+// now. Safe on a nil receiver.
+func (l *StreamLiveness) SawBlockFrame() {
+	if l != nil {
+		l.lastBlockNanos.Store(time.Now().UnixNano())
 	}
 }
 
@@ -172,11 +201,67 @@ func (l *StreamLiveness) Last() (time.Time, bool) {
 	if l == nil {
 		return time.Time{}, false
 	}
-	last := l.lastNanos.Load()
-	if last == 0 {
+	return fromNanos(l.lastNanos.Load())
+}
+
+// LastBlockFrame reports when the last frame inside an open block was read, and
+// false if there never was one. Safe on a nil receiver.
+func (l *StreamLiveness) LastBlockFrame() (time.Time, bool) {
+	if l == nil {
 		return time.Time{}, false
 	}
-	return time.Unix(0, last), true
+	return fromNanos(l.lastBlockNanos.Load())
+}
+
+func fromNanos(nanos int64) (time.Time, bool) {
+	if nanos == 0 {
+		return time.Time{}, false
+	}
+	return time.Unix(0, nanos), true
+}
+
+// A log line names at most this many kinds of frame, each at most this long;
+// the rest count as otherFrameKind. The names come off the wire.
+const (
+	maxFrameKinds    = 16
+	maxFrameKindLen  = 48
+	otherFrameKind   = "other"
+	commentFrameKind = "comment"
+)
+
+// countFrame counts one SSE frame by its event name, so a stream cut for
+// producing no output can say what it did send. Safe on a nil receiver.
+func (l *StreamLiveness) countFrame(kind string) {
+	if l == nil {
+		return
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	if l.frames == nil {
+		l.frames = make(map[string]int)
+	}
+	if _, known := l.frames[kind]; len(kind) > maxFrameKindLen || (!known && len(l.frames) >= maxFrameKinds) {
+		kind = otherFrameKind
+	}
+	l.frames[kind]++
+	l.lastFrame = kind
+}
+
+// Frames lists how many frames of each kind the stream sent, sorted by name
+// ("content_block_delta=35 ping=2"), and the kind that came last. Names and
+// counts only, never what a frame carried. Safe on a nil receiver.
+func (l *StreamLiveness) Frames() (counts, last string) {
+	if l == nil {
+		return "", ""
+	}
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	kinds := make([]string, 0, len(l.frames))
+	for kind, n := range l.frames {
+		kinds = append(kinds, fmt.Sprintf("%s=%d", kind, n))
+	}
+	slices.Sort(kinds)
+	return strings.Join(kinds, " "), l.lastFrame
 }
 
 type streamLivenessKey struct{}
@@ -199,7 +284,7 @@ type streamStallPolicy struct {
 	awaiting time.Duration
 	// midBlock bounds keepalives-only while a content block is open.
 	midBlock time.Duration
-	// liveness, when set, is touched for every keepalive read mid-block.
+	// liveness, when set, is told of every frame, and which were mid-block.
 	liveness *StreamLiveness
 }
 
