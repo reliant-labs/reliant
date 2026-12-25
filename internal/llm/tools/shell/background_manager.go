@@ -781,7 +781,7 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 				})
 				process.stderr.WriteString(msg + "\n")
 				logging.Warn("Background process OOM-killed", "id", process.ID, "exit_code", exitCode)
-			} else if note := signalExitNote(exitErr, process.stopping.Load()); note != "" {
+			} else if note := signalExitNote(exitErr, process.stopping.Load() || process.tree.Stopped()); note != "" {
 				// A signal this daemon did not send ended it: say so, or the
 				// agent sees "failed, exit code -1" and output that stops
 				// mid-run, with nothing to tell it the command was killed
