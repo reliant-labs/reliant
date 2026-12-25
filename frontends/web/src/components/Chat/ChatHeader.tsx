@@ -62,6 +62,7 @@ import { canShareChat } from "../Sharing/shareTargets";
 import { useTopBarSlot } from "../Layout/topBar";
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { useTitleBarChrome } from "../../hooks/useTitleBarChrome";
+import { chatAccessChipLabel } from "@/lib/chatAccess";
 import { machineDisplayName } from "@/lib/machineName";
 import { useProjectStore } from "../../store/projectStore";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -321,14 +322,14 @@ export function ChatHeader({
       {/* The app the chat was started from (Chat.app_name, D4). */}
       {!isNewChat && showAppTag && chat?.appName && <ChatAppTag name={chat.appName} />}
 
-      {/* Shared with the org: the owner's reminder, the viewer's "read only". */}
+      {/* Shared with the org: the owner's reminder; a member's access level. */}
       {!isNewChat && (isShared || isViewer) && (
         <span
           className="inline-flex flex-shrink-0 items-center gap-1 px-1 text-meta text-muted-foreground"
           data-testid="chat-shared-chip"
         >
           <Users className="size-3.5" aria-hidden />
-          {isViewer ? "Read only" : "Shared"}
+          {chatAccessChipLabel(chat)}
         </span>
       )}
 

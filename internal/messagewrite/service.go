@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -391,6 +392,7 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		if attributed {
 			updateData.Sender = core.NewMessageSenderPayload(origin.ThreadID, s.senderTitle(txCtx, origin.ThreadID), origin.Kind, origin.Subject)
 		}
+		updateData.AuthorUserID, updateData.AuthorName = authortag.Wire(msg.AuthorUserID, msg.AuthorName)
 
 		updateDataJSON, err := updateData.Marshal()
 		if err != nil {

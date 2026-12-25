@@ -504,6 +504,15 @@ export const useGlobalUpdatesStore = create<GlobalUpdatesState>((set, get) => ({
     set({ chatConnectionStatus: status });
     if ((status === "error" || status === "disconnected") && chatStreamDisruptedAt === null) {
       chatStreamDisruptedAt = Date.now();
+      // The stream does not carry the reader's level on another person's
+      // chat; a demotion or a revoke ENDS it (chat-collaboration.md §11.1).
+      // Re-read the chat now, so the composer gives way to the read-only
+      // notice (or comes back) without a reload.
+      if (getChatFromCache(chatId)?.viewerAccess) {
+        try {
+          void queryClient.invalidateQueries({ queryKey: chatKeys.detail(chatId) });
+        } catch { /* bus not ready */ }
+      }
     }
     if (status === "connected" && chatStreamDisruptedAt !== null) {
       const stale = readBeforeDisruption(chatStreamDisruptedAt);

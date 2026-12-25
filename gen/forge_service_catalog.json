@@ -14214,6 +14214,16 @@
               "name": "thinking_level",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MessageSender": [
@@ -14316,6 +14326,16 @@
               "name": "attachments",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ReplayEvent": [
@@ -54278,6 +54298,16 @@
               "name": "thinking_level",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MessageSender": [
@@ -76509,6 +76539,16 @@
             },
             {
               "name": "thinking_level",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
               "kind": "string",
               "optional": true
             }

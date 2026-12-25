@@ -3,13 +3,14 @@
  * fixture mode serves it: over the app pack, through a read-only fixture
  * transport, with Connect's real serialization.
  */
-import { createClient } from "@connectrpc/connect";
+import { Code, createClient } from "@connectrpc/connect";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { BackgroundService } from "@/gen/reliant/v1/background_pb";
-import { AgentMessageKind, ChatService } from "@/gen/reliant/v1/chat_pb";
+import { AgentMessageKind, ChatAccessLevel, ChatService } from "@/gen/reliant/v1/chat_pb";
+import { QuestionService } from "@/gen/reliant/v1/question_pb";
 import { DaemonRegistryService, DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService } from "@/gen/reliant/v1/settings_pb";
@@ -23,7 +24,7 @@ import { shopAppPack } from "../app";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
 import { PENDING_LIST_CHATS, SHOP_OVERLAYS } from "../overlays";
 import { demoNow, resetDemoNowForTests } from "../shopStory";
-import { CHAT_IDS, PROJECT_IDS } from "../workspace";
+import { APP_USER, CHAT_IDS, PROJECT_IDS } from "../workspace";
 
 const FIXED_NOW = Date.UTC(2026, 10, 18, 15, 30);
 
@@ -153,5 +154,27 @@ describe("the shop app pack's overlays", () => {
     expect(portfolio.totals?.passRateRuns).toBe(portfolio.projects.reduce((sum, row) => sum + row.passRateRuns, 0));
     const catalog = await createClient(ProjectService, transport).listProjectsWithApps({});
     expect(catalog.projects.filter((row) => row.project?.name === "infra").map((row) => row.project?.path)).toEqual(["/home/alex/code/infra", "/home/alex/work/infra"]);
+  });
+
+  it("chat-collab-*: one chat as each reader sees it, every human message named", async () => {
+    const chatId = "shop-chat-collab";
+    const level = async (overlay: string) => {
+      const { chat } = await createClient(ChatService, served(overlay)).getChat({ chatId });
+      return [chat?.viewerAccess, chat?.accessLevel];
+    };
+    expect(await level("chat-collab-owner")).toEqual([false, undefined]);
+    expect(await level("chat-collab-manage")).toEqual([true, ChatAccessLevel.MANAGE]);
+    expect(await level("chat-collab-reply")).toEqual([true, ChatAccessLevel.REPLY]);
+    expect(await level("chat-collab-view")).toEqual([true, ChatAccessLevel.VIEW]);
+    expect(await level("chat-collab-unset")).toEqual([true, undefined]);
+
+    const { messages } = await createClient(ChatService, served("chat-collab-reply")).listMessages({ chatId });
+    expect(messages.filter((m) => m.authorName).map((m) => [m.authorUserId, m.authorName])).toEqual([[undefined, "Jon"], [APP_USER.id, APP_USER.name]]);
+
+    const { questions } = await createClient(QuestionService, served("chat-collab-question")).listPendingQuestions({ chatId });
+    expect(questions.map((q) => q.questionId)).toEqual(["sc-collab-q1"]);
+
+    const send = createClient(ChatService, served("chat-collab-funded")).sendMessage({ chatId });
+    await expect(send).rejects.toMatchObject({ code: Code.FailedPrecondition });
   });
 });

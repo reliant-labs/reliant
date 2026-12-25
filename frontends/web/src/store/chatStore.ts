@@ -989,6 +989,19 @@ interface ChatStoreState {
       clientMessageId?: string;
     },
   ) => Promise<void>;
+  // A reply or manage member's message to someone else's chat
+  // (control-plane docs/design/chat-collaboration.md §5.2): text, the target
+  // thread and the client id, nothing else, so the server never refuses it
+  // for carrying the owner's settings. Shown at once as a pending bubble
+  // named as `authorUserId`'s; a refusal takes the bubble away and rejects,
+  // and the composer keeps the text. Resolves to the server's answer: a
+  // member's message id is re-derived by the server, so the bubble is
+  // reconciled on `messageId`, never on the client id.
+  sendAsMember: (
+    chatId: string,
+    content: string,
+    options: { targetThread?: string | null; clientMessageId?: string; authorUserId?: string },
+  ) => Promise<{ messageId: string; queued: boolean }>;
   // A send that will not go through: its bubble becomes "Not sent", with Retry
   // and Remove (FailedSendStatus). sendMessage and startExistingChat call it
   // for a final error; a caller that gave up retrying a machine calls it too.
@@ -1772,6 +1785,42 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
   },
 
   // Send a message to a specific chat
+  sendAsMember: async (chatId, content, options) => {
+    const clientMessageId = options.clientMessageId ?? newClientMessageId();
+    const optimisticId = optimisticSendId(clientMessageId);
+    const dropOptimistic = () =>
+      patchMessagesCache(chatId, (msgs) =>
+        msgs.some((m) => m.id === optimisticId) ? msgs.filter((m) => m.id !== optimisticId) : msgs,
+      );
+    // In the transcript at once, where it ends up. A member never sees the
+    // owner's queue strip (ListQueuedAgentMessages is the owner's), so a
+    // message the run queues stays here, pending, until the drain saves it
+    // and its echo retires this bubble (mergeMessages).
+    patchMessagesCache(chatId, (msgs) => [
+      ...msgs.filter((m) => m.id !== optimisticId),
+      {
+        ...buildOptimisticUserMessage(content, undefined, { id: optimisticId, sentAt: new Date().toISOString() }),
+        ...(options.authorUserId ? { authorUserId: options.authorUserId } : {}),
+      },
+    ]);
+    let response: Awaited<ReturnType<typeof chatActions.sendMessage>>;
+    try {
+      response = await chatActions.sendMessage(chatId, content, undefined, {
+        ...(options.targetThread ? { target_thread: options.targetThread } : {}),
+        client_message_id: clientMessageId,
+      });
+    } catch (error) {
+      // Nothing was saved or queued: the bubble goes, the composer keeps the text.
+      dropOptimistic();
+      throw error;
+    }
+    // The server stored it under its own id (derived from the member and the
+    // client id). If that message is already in the transcript, the bubble
+    // stands for nothing.
+    if (getMessagesFromCache(chatId).some((m) => m.id === response.messageId)) dropOptimistic();
+    return { messageId: response.messageId, queued: response.queued };
+  },
+
   sendMessage: async (
     chatId: string,
     content: string,

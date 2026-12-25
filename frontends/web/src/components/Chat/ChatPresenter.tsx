@@ -5,12 +5,13 @@
  * No store subscriptions, no business logic - just pure rendering.
  */
 
-import { useRef, useState, memo, useMemo, useEffect, useCallback } from "react";
+import { useRef, useState, memo, useMemo, useEffect, useCallback, lazy, Suspense } from "react";
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { GripHorizontal, GripVertical } from "lucide-react";
 import { ChatInputWrapper } from "./ChatInputWrapper";
 import { GeneralChatComposer } from "./GeneralChatComposer";
 import { ViewerNotice } from "../Sharing/ViewerNotice";
+import { isReplyingMember } from "../../lib/chatAccess";
 import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
 import { QueuedForMachineNote } from "./QueuedForMachineNote";
@@ -81,6 +82,10 @@ import { cn } from "../../lib/utils";
 import { useLiveTurns, useToolUses, withLiveTurns, withToolUses } from "../Voice/liveTranscript";
 import { withoutCallPlumbing } from "../Voice/callTimeline";
 import { useComposerOnCall } from "../Voice/ComposerCallBar";
+
+// A member's composer is loaded when a member opens a chat they may reply in,
+// never for the owner's own chats (the common case).
+const MemberComposer = lazy(() => import("./MemberComposer").then((m) => ({ default: m.MemberComposer })));
 
 interface ChatPresenterProps {
   // Message data
@@ -268,7 +273,13 @@ export const ChatPresenter = memo(function ChatPresenter({
     messages: queuedMessages,
     refresh: refreshQueuedMessages,
     forget: forgetQueuedMessage,
-  } = useQueuedAgentMessages(chatId || undefined, queueThreadId, isAgentWorking || waitingOnMachine);
+  } = useQueuedAgentMessages(
+    chatId || undefined,
+    // The mailbox is the owner's to read (ListQueuedAgentMessages): anyone
+    // else reading the chat is never asked to.
+    chatForQueue?.viewerAccess ? undefined : queueThreadId,
+    isAgentWorking || waitingOnMachine,
+  );
 
   // Workspace state store for persisting workflow viewer state
   const getWorkflowViewerOpen = useWorkspaceStateStore((state) => state.getWorkflowViewerOpen);
@@ -500,10 +511,14 @@ export const ChatPresenter = memo(function ChatPresenter({
   // machine surfaces apply, and the composer says what the chat can do.
   const currentChat = chatForQueue?.id === chatId ? chatForQueue : undefined;
   const noMachine = !!currentChat?.noMachine;
-  // A viewer of a chat another member shared: read-only. Nothing between the
-  // transcript and the composer is theirs (queued messages, background work,
-  // approvals, the machine), and the composer is replaced by ViewerNotice.
+  // Someone reading another person's chat. Nothing between the transcript and
+  // the composer is theirs (queued messages, background work, approvals, the
+  // machine). A member granted reply or manage gets the member's composer,
+  // text only (MemberComposer); anyone else, an unknown level and a server
+  // that names none included, reads it with ViewerNotice in the composer's
+  // place (lib/chatAccess).
   const isViewer = !!currentChat?.viewerAccess;
+  const isReplyingMemberHere = isReplyingMember(currentChat);
 
   // The run is parked until a provider's usage limit resets (server-side timer;
   // it retries by itself). The reset time rides on the chat, the activity says
@@ -893,7 +908,23 @@ export const ChatPresenter = memo(function ChatPresenter({
               one line (three at medium width) plus a sheet on a narrow phone
               column. Approvals are never collapsed. */}
           {isViewer && currentChat ? (
-            <ViewerNotice chat={currentChat} />
+            isReplyingMemberHere ? (
+              !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
+                <div className="flex-shrink-0">
+                  <Suspense fallback={null}>
+                    <MemberComposer
+                      key={currentChat.id}
+                      chat={currentChat}
+                      selectedThreadId={selectedThreadId}
+                      onSent={scrollToBottom}
+                      textareaRef={chatInputRef}
+                    />
+                  </Suspense>
+                </div>
+              ) : null
+            ) : (
+              <ViewerNotice chat={currentChat} />
+            )
           ) : (
           <>
           <ComposerStatusSlot

@@ -2242,6 +2242,18 @@ type Message struct {
 	// requested one. Unset for a message no model wrote, a model that takes no
 	// level, and a message saved before this was recorded.
 	ThinkingLevel *string `protobuf:"bytes,21,opt,name=thinking_level,json=thinkingLevel,proto3,oneof" json:"thinking_level,omitempty"`
+	// author_user_id is the person who wrote this human message when that is
+	// not the chat's owner: a reply or manage member of the chat
+	// (control-plane docs/design/chat-collaboration.md §6). Unset means the
+	// owner, and is always unset on a model, tool or agent message and on a
+	// message from a server that predates chat collaboration.
+	AuthorUserId *string `protobuf:"bytes,22,opt,name=author_user_id,json=authorUserId,proto3,oneof" json:"author_user_id,omitempty"`
+	// author_name is the human author's display name when the message was
+	// sent, the owner's included once recorded; a member who has since left
+	// keeps it. A display name only, never an email. Unset when none was
+	// recorded: the client then names the author from the org's roster by
+	// author_user_id, or the chat's owner by Chat.user_id.
+	AuthorName    *string `protobuf:"bytes,23,opt,name=author_name,json=authorName,proto3,oneof" json:"author_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -2412,6 +2424,20 @@ func (x *Message) GetSender() *MessageSender {
 func (x *Message) GetThinkingLevel() string {
 	if x != nil && x.ThinkingLevel != nil {
 		return *x.ThinkingLevel
+	}
+	return ""
+}
+
+func (x *Message) GetAuthorUserId() string {
+	if x != nil && x.AuthorUserId != nil {
+		return *x.AuthorUserId
+	}
+	return ""
+}
+
+func (x *Message) GetAuthorName() string {
+	if x != nil && x.AuthorName != nil {
+		return *x.AuthorName
 	}
 	return ""
 }
@@ -5138,8 +5164,14 @@ type QueuedAgentMessage struct {
 	CreatedAt string                 `protobuf:"bytes,3,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	// sender_kind lets the UI distinguish a message the user queued
 	// (HUMAN_MESSAGE) from one a peer agent sent (MESSAGE).
-	SenderKind    AgentMessageKind `protobuf:"varint,4,opt,name=sender_kind,json=senderKind,proto3,enum=reliant.v1.AgentMessageKind" json:"sender_kind,omitempty"`
-	Attachments   []string         `protobuf:"bytes,5,rep,name=attachments,proto3" json:"attachments,omitempty"` // Attachment IDs
+	SenderKind  AgentMessageKind `protobuf:"varint,4,opt,name=sender_kind,json=senderKind,proto3,enum=reliant.v1.AgentMessageKind" json:"sender_kind,omitempty"`
+	Attachments []string         `protobuf:"bytes,5,rep,name=attachments,proto3" json:"attachments,omitempty"` // Attachment IDs
+	// The person who queued it when that is not the chat's owner, and their
+	// display name at send time: Message.author_user_id and author_name, as
+	// the transcript message it becomes will carry them. Unset for the
+	// owner's own and for an agent's.
+	AuthorUserId  *string `protobuf:"bytes,6,opt,name=author_user_id,json=authorUserId,proto3,oneof" json:"author_user_id,omitempty"`
+	AuthorName    *string `protobuf:"bytes,7,opt,name=author_name,json=authorName,proto3,oneof" json:"author_name,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -5207,6 +5239,20 @@ func (x *QueuedAgentMessage) GetAttachments() []string {
 		return x.Attachments
 	}
 	return nil
+}
+
+func (x *QueuedAgentMessage) GetAuthorUserId() string {
+	if x != nil && x.AuthorUserId != nil {
+		return *x.AuthorUserId
+	}
+	return ""
+}
+
+func (x *QueuedAgentMessage) GetAuthorName() string {
+	if x != nil && x.AuthorName != nil {
+		return *x.AuthorName
+	}
+	return ""
 }
 
 // ListQueuedAgentMessagesResponse lists queued entries in send order.
@@ -9250,7 +9296,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\rworktree_name\x18\x02 \x01(\tH\x00R\fworktreeName\x88\x01\x01\x123\n" +
 	"\x13worktree_deleted_at\x18\x03 \x01(\tH\x01R\x11worktreeDeletedAt\x88\x01\x01B\x10\n" +
 	"\x0e_worktree_nameB\x16\n" +
-	"\x14_worktree_deleted_at\"\x97\a\n" +
+	"\x14_worktree_deleted_at\"\x8b\b\n" +
 	"\aMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x17\n" +
 	"\achat_id\x18\x02 \x01(\tR\x06chatId\x12\x10\n" +
@@ -9275,7 +9321,10 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x0fsequence_number\x18\x12 \x01(\x03R\x0esequenceNumber\x12\x1c\n" +
 	"\anode_id\x18\x13 \x01(\tH\x06R\x06nodeId\x88\x01\x01\x121\n" +
 	"\x06sender\x18\x14 \x01(\v2\x19.reliant.v1.MessageSenderR\x06sender\x12*\n" +
-	"\x0ethinking_level\x18\x15 \x01(\tH\aR\rthinkingLevel\x88\x01\x01B\b\n" +
+	"\x0ethinking_level\x18\x15 \x01(\tH\aR\rthinkingLevel\x88\x01\x01\x12)\n" +
+	"\x0eauthor_user_id\x18\x16 \x01(\tH\bR\fauthorUserId\x88\x01\x01\x12$\n" +
+	"\vauthor_name\x18\x17 \x01(\tH\tR\n" +
+	"authorName\x88\x01\x01B\b\n" +
 	"\x06_modelB\b\n" +
 	"\x06_agentB\x0f\n" +
 	"\r_input_tokensB\x10\n" +
@@ -9284,7 +9333,9 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x0e_display_styleB\n" +
 	"\n" +
 	"\b_node_idB\x11\n" +
-	"\x0f_thinking_level\"\x8e\x01\n" +
+	"\x0f_thinking_levelB\x11\n" +
+	"\x0f_author_user_idB\x0e\n" +
+	"\f_author_name\"\x8e\x01\n" +
 	"\rMessageSender\x12\x1b\n" +
 	"\tthread_id\x18\x01 \x01(\tR\bthreadId\x12\x14\n" +
 	"\x05title\x18\x02 \x01(\tR\x05title\x120\n" +
@@ -9585,7 +9636,7 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\amessage\x18\x02 \x01(\tR\amessage\"f\n" +
 	"\x1eListQueuedAgentMessagesRequest\x12\x1f\n" +
 	"\achat_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x06chatId\x12#\n" +
-	"\tthread_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bthreadId\"\xb8\x01\n" +
+	"\tthread_id\x18\x02 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\bthreadId\"\xac\x02\n" +
 	"\x12QueuedAgentMessage\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04body\x18\x02 \x01(\tR\x04body\x12\x1d\n" +
@@ -9593,7 +9644,12 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"created_at\x18\x03 \x01(\tR\tcreatedAt\x12=\n" +
 	"\vsender_kind\x18\x04 \x01(\x0e2\x1c.reliant.v1.AgentMessageKindR\n" +
 	"senderKind\x12 \n" +
-	"\vattachments\x18\x05 \x03(\tR\vattachments\"]\n" +
+	"\vattachments\x18\x05 \x03(\tR\vattachments\x12)\n" +
+	"\x0eauthor_user_id\x18\x06 \x01(\tH\x00R\fauthorUserId\x88\x01\x01\x12$\n" +
+	"\vauthor_name\x18\a \x01(\tH\x01R\n" +
+	"authorName\x88\x01\x01B\x11\n" +
+	"\x0f_author_user_idB\x0e\n" +
+	"\f_author_name\"]\n" +
 	"\x1fListQueuedAgentMessagesResponse\x12:\n" +
 	"\bmessages\x18\x01 \x03(\v2\x1e.reliant.v1.QueuedAgentMessageR\bmessages\"Y\n" +
 	"\x1fCancelQueuedAgentMessageRequest\x12\x17\n" +
@@ -10506,6 +10562,7 @@ func file_reliant_v1_chat_proto_init() {
 	file_reliant_v1_chat_proto_msgTypes[37].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[38].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[42].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[45].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[51].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[56].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[57].OneofWrappers = []any{}
