@@ -264,17 +264,30 @@ func EncodeBindings(bindings tools.Bindings) (string, error) {
 	return string(encoded), nil
 }
 
+// bindEach applies bindings one at a time, leaving out those tool refuses.
+func bindEach(tool tools.Tool, bindings tools.Bindings) tools.Tool {
+	for _, name := range bindings.Names() {
+		if bound, err := tools.BindTool(tool, tools.Bindings{name: bindings[name]}); err == nil && bound != nil {
+			tool = bound
+		}
+	}
+	return tool
+}
+
 // Recorded is what a turn's capability set carries for the bindings Apply put
 // on its tool array: for each bound tool, every configured parameter that took
 // effect, with its value — except one whose value is the run owner's global
 // setting, recorded by name only (tools.BoundParam.Global) and re-read at
 // execution.
 //
-// A configured binding that did not take effect — the tool cannot be bound,
-// or the parameter is not one it has — was never hidden from the model, so it
-// is not recorded: Apply left that parameter open. A tool's own declared
-// defaults are not recorded either. The executor's fresh tool declares the
-// same defaults and applies them itself.
+// A binding from the workflow or a preset that did not take effect — the tool
+// cannot be bound, or the parameter is not one it has — is recorded as a
+// constraint that admits no value, so every call to the tool is refused: the
+// author limited the tool in a way this server cannot apply, and running it
+// without the limit is not what they asked for. A global setting that did not
+// take effect is a preference gone stale and is not recorded: Apply left that
+// parameter open. A tool's own declared defaults are not recorded either. The
+// executor's fresh tool declares the same defaults and applies them itself.
 func Recorded(toolsList []tools.Tool, scopes Scopes) map[string]map[string]tools.BoundParam {
 	recorded := map[string]map[string]tools.BoundParam{}
 	for _, tool := range toolsList {
@@ -282,20 +295,25 @@ func Recorded(toolsList []tools.Tool, scopes Scopes) map[string]map[string]tools
 			continue
 		}
 		configured := scopes.For(tool.Name())
-		bindable, ok := tool.(tools.BindableTool)
-		if len(configured) == 0 || !ok {
+		if len(configured) == 0 {
 			continue
 		}
-		applied := bindable.Bindings()
+		var applied tools.Bindings
+		if bindable, ok := tool.(tools.BindableTool); ok {
+			applied = bindable.Bindings()
+		}
 		params := map[string]tools.BoundParam{}
 		for name, value := range configured {
-			if effective, ok := applied[name]; !ok || !reflect.DeepEqual(effective, value) {
-				continue
-			}
-			if scopes.fromGlobal(tool.Name(), name) {
+			effective, ok := applied[name]
+			tookEffect := ok && reflect.DeepEqual(effective, value)
+			switch global := scopes.fromGlobal(tool.Name(), name); {
+			case global && tookEffect:
 				params[name] = tools.BoundParam{Global: true}
-			} else {
+			case global:
+			case tookEffect:
 				params[name] = tools.BoundParam{Value: value}
+			default:
+				params[name] = tools.BoundParam{Value: tools.OneOfBinding(nil)}
 			}
 		}
 		if len(params) > 0 {
@@ -321,9 +339,8 @@ func (s Scopes) fromGlobal(toolName, param string) bool {
 //
 // Errors are RETURNED, not raised: a stale global setting naming a parameter
 // a tool no longer declares must not fail the whole LLM call. The caller logs
-// them and proceeds with a working tool list, which is the same posture
-// BindTool takes when it hands back the original tool alongside
-// ErrBindingsUnsupported.
+// them and proceeds with the tool list; calls to a tool whose workflow or
+// preset binding did not take effect are refused at execution (Recorded).
 //
 // The input slice is never mutated — tool instances are shared with the
 // factory and the registry, and WithBindings already returns a copy.
@@ -346,6 +363,8 @@ func Apply(toolsList []tools.Tool, scopes Scopes) ([]tools.Tool, []error) {
 		boundTool, err := tools.BindTool(tool, bindings)
 		if err != nil {
 			problems = append(problems, fmt.Errorf("binding %v on %s: %w", bindings.Names(), tool.Name(), err))
+			// One binding the tool cannot take does not cost it the others.
+			boundTool = bindEach(tool, bindings)
 		}
 		if boundTool == nil {
 			boundTool = tool
