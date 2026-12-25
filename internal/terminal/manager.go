@@ -46,8 +46,9 @@ type Manager struct {
 	createMu    sync.Mutex
 	maxSessions int
 	// handingOff: the sessions are going to the next daemon image, and no
-	// new one starts (HandOff). Guarded by createMu.
-	handingOff bool
+	// new one starts (HandOff). Set under createMu, unless a start holds that
+	// for too long: it is then refused when it adds its session, under mu.
+	handingOff atomic.Bool
 	// adoptMu is held from HandOff to its takeBack, and by AdoptInherited:
 	// a session of the previous image is either still to be taken, and
 	// passed on as it is, or one of sessions, never in between.
@@ -101,7 +102,7 @@ func (m *Manager) CreateSessionWith(workingDir string, userID string, opts Sessi
 
 	m.createMu.Lock()
 	defer m.createMu.Unlock()
-	if m.handingOff {
+	if m.handingOff.Load() {
 		return nil, ErrRestartingForUpdate
 	}
 
@@ -166,8 +167,16 @@ func (m *Manager) CreateSessionWith(workingDir string, userID string, opts Sessi
 
 	// Store session
 	m.mu.Lock()
-	m.sessions[sessionID] = session
+	refused := m.handingOff.Load()
+	if !refused {
+		m.sessions[sessionID] = session
+	}
 	m.mu.Unlock()
+	if refused {
+		_ = m.cleanupSession(session)
+		go session.reap()
+		return nil, ErrRestartingForUpdate
+	}
 
 	// Monitor process exit
 	go m.monitorProcess(session)
