@@ -12,9 +12,9 @@ const (
 	// RefetchAgentMailbox is chat-scoped: a thread in the chat gained a queued
 	// agent message, so the pending-queue strip should re-read its mailbox.
 	RefetchAgentMailbox RefetchType = "agent_mailbox"
-	// RefetchInbox is user-scoped: the inbox gained or lost an item that no
-	// chat activity change announces — an async question, which is no gate,
-	// so the chat's activity does not move when one is asked or answered.
+	// RefetchInbox is user-scoped: the inbox gained or lost an item. Which
+	// kinds announce themselves with it, and which a client only finds by
+	// reading again, is listed in handlers/inbox's announced_kinds_test.go.
 	RefetchInbox RefetchType = "inbox"
 	// RefetchProjectOrgMoved is project-scoped: the project, its chats, runs
 	// and triggers moved to another org (MoveProjectOrg), so every list that

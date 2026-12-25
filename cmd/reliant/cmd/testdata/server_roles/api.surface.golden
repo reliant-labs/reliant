@@ -110,6 +110,7 @@ RELIANT_IDLE_RECLAIM_STALE_WORK kind=string flag="" default="48h" required=false
 RELIANT_IDLE_RECLAIM_WORKTREE_NODE_MODULES_IDLE kind=string flag="" default="72h" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_JWKS_URL kind=string flag="jwks-url" default="" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_LINEAR_WEBHOOK_SECRET kind=string flag="" default="" required=false optional=true sensitive=true allowed=[] aliases=[]
+RELIANT_LLM_IDLE_CACHE_UPGRADE kind=string flag="" default="on" required=false optional=false sensitive=false allowed=[on off] aliases=[]
 RELIANT_LLM_STREAM_CONTENT_STALL_TIMEOUT kind=google.protobuf.Duration flag="" default="5m" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_LLM_STREAM_IDLE_TIMEOUT kind=google.protobuf.Duration flag="" default="90s" required=false optional=false sensitive=false allowed=[] aliases=[]
 RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT kind=google.protobuf.Duration flag="" default="" required=false optional=false sensitive=false allowed=[] aliases=[]

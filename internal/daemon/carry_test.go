@@ -202,6 +202,30 @@ func TestClosingAResumedCallEndsItsCommand(t *testing.T) {
 	})
 }
 
+// A command whose output so far was not kept is stopped and its outcome is
+// lost: it never ends with a result that has a gap in it.
+func TestACommandWithoutItsOutputSoFarIsLost(t *testing.T) {
+	for _, name := range []string{fileReadStdout, fileReadStderr} {
+		t.Run(name, func(t *testing.T) {
+			c, req, out := startCarried(t, context.Background(), `echo before; echo before >&2; touch "$STARTED"; exec sleep 300`, time.Hour)
+			p, ok := c.HandOff()
+			require.True(t, ok)
+			testkit.Receive(t, "the first image's RunCommand", out)
+			require.NotNil(t, p.Files[name])
+			require.NoError(t, p.Files[name].Close())
+			delete(p.Files, name)
+
+			pid := p.PID
+			next := ResumeCarry(c.Started(), p)
+			got := testkit.Receive(t, "the next image's RunCommand", carriedCall(context.Background(), next, req))
+			require.Error(t, got.err)
+			require.Nil(t, got.res)
+			require.True(t, next.Close(), "its outcome is unknown")
+			testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
+		})
+	}
+}
+
 // A command the user moves to the background, before or after the swap, has its
 // output so far and crosses as any background process.
 func TestDetachedCommandCrossesASelfUpdate(t *testing.T) {

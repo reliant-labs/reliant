@@ -63,6 +63,21 @@ describe("InboxNavItem", () => {
     expect(screen.queryByTestId("inbox-badge-count")).toBeNull();
   });
 
+  it("an agent held up in another project shows on the badge while this project has nothing", async () => {
+    listInbox.mockResolvedValue(create(ListInboxResponseSchema, { otherProjectsCount: 3, otherProjectsBlockingCount: 2 }));
+    renderItem(<InboxNavItem onOpen={vi.fn()} />);
+    expect(await screen.findByTestId("inbox-badge-count")).toHaveTextContent("2");
+    expect(screen.getByTestId("inbox-badge-live")).toHaveTextContent("2 items need you");
+    expect(screen.queryByTestId("inbox-badge-dot")).toBeNull();
+  });
+
+  it("what waits in another project and blocks nothing stays off the badge", async () => {
+    listInbox.mockResolvedValue(create(ListInboxResponseSchema, { blockingCount: 1, otherProjectsCount: 4 }));
+    renderItem(<InboxNavItem onOpen={vi.fn()} />);
+    expect(await screen.findByTestId("inbox-badge-count")).toHaveTextContent("1");
+    expect(screen.queryByTestId("inbox-badge-dot")).toBeNull();
+  });
+
   it("nothing waiting: no badge at all", async () => {
     listInbox.mockResolvedValue(create(ListInboxResponseSchema, {}));
     renderItem(<InboxNavItem onOpen={vi.fn()} />);

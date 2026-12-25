@@ -8,7 +8,7 @@ import { KeyboardShortcutsSettings } from "./KeyboardShortcutsSettings";
 import { AccountSettings } from "./AccountSettings";
 import { PrivacySettings } from "./PrivacySettings";
 import { NotificationSettings } from "./NotificationSettings";
-import { MCPSettings } from "./MCPSettings";
+import { ConnectorsView } from "../Connectors/ConnectorsPage";
 import { BranchesSection } from "./BranchesSection";
 import { BrowserSettings } from "./BrowserSettings";
 import { TokenSettings } from "./TokenSettings";
@@ -24,7 +24,6 @@ import { EngineAppsPage } from "./cloud/engineApps/EngineAppsPage";
 import { OrgFeaturesPage } from "./cloud/orgFeatures/OrgFeaturesPage";
 import { GitConnectionsSettings } from "./GitConnectionsSettings";
 import { OrgGitHubPage } from "./cloud/github/OrgGitHubPage";
-import { IntegrationsSettings } from "./IntegrationsSettings";
 import type { SettingsSection } from "./SettingsNavigation";
 import { lazy, Suspense, type ReactNode } from "react";
 import { PromptsSettings } from "./PromptsSettings";
@@ -103,8 +102,6 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <BrowserSettings />;
       case "prompts":
         return <PromptsSettings projectId={currentProject?.id} />;
-      case "mcp":
-        return <MCPSettings />;
       case "tokens":
         return (
           <div className="space-y-6">
@@ -136,8 +133,11 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <GitConnectionsSettings />;
       case "org-github":
         return <OrgGitHubPage />;
+      // Their routes redirect to /connectors (settingsSectionRoutes.tsx);
+      // mounted any other way, they are still that page.
       case "integrations":
-        return <IntegrationsSettings />;
+      case "mcp":
+        return <ConnectorsView />;
       case "developer":
         return <DeveloperSettings />;
       case "projects":

@@ -279,6 +279,26 @@ func GetProjectMCPConfigsJSON(ctx context.Context, db orm.Context, projectID str
 	return projectConfigColumn(ctx, db, projectID, ProjectConfigFieldMCPConfigs)
 }
 
+// GetProjectMachineMCPConfigsJSON reads the scoped MCP configs one machine
+// itself last synced for a project (project_machine_catalogs), not the
+// project's record, which is the last pusher's. nil with no error when that
+// machine has synced none.
+func GetProjectMachineMCPConfigsJSON(ctx context.Context, db orm.Context, projectID, daemonID string) (*string, error) {
+	if projectID == "" || daemonID == "" {
+		return nil, fmt.Errorf("project ID and daemon ID are required")
+	}
+	var value *string
+	err := db.Bun().NewRaw(`SELECT mcp_configs FROM project_machine_catalogs WHERE project_id = ? AND daemon_id = ? AND config_synced`,
+		projectID, daemonID).Scan(ctx, &value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read machine %s's MCP config of project %s: %w", daemonID, projectID, err)
+	}
+	return value, nil
+}
+
 // GetProjectCatalogJSON reads the project's synced workflows and presets in
 // one statement, so the pair comes from one committed sync: two reads could
 // straddle a push and pair one sync's workflows with the next one's presets.
@@ -333,4 +353,36 @@ func projectConfigColumn(ctx context.Context, db orm.Context, projectID, column 
 // persist them — `bun:"-"` is Bun's own idiom for a field it must never
 // bind or scan.
 type ProjectConfigExtra struct {
+}
+
+// ProjectRuleFiles is the rule files of a project as one machine synced them.
+type ProjectRuleFiles struct {
+	// Global is that machine's own reliant.md: its person's, not the project's.
+	Global    *string `bun:"global_memory_md"`
+	Project   *string `bun:"project_memory_md"`
+	ReposJSON *string `bun:"repo_memories_json"`
+}
+
+// GetProjectRuleFiles reads the rule files userID's agents have in a project,
+// without the rest of the snapshot, which can be tens of MB: as daemonID ("" for
+// none) synced them, else userID's own machine that did so last. With neither,
+// the project's record, without Global: that may be another member's. nil with
+// no error when nothing was synced.
+func GetProjectRuleFiles(ctx context.Context, db orm.Context, projectID, userID, daemonID string) (*ProjectRuleFiles, error) {
+	var row ProjectRuleFiles
+	err := db.Bun().NewRaw(`SELECT c.global_memory_md, c.project_memory_md, c.repo_memories_json
+		FROM project_machine_catalogs c
+		WHERE c.project_id = ? AND c.config_synced
+		  AND (c.daemon_id = ? OR EXISTS (SELECT 1 FROM daemons d WHERE d.id = c.daemon_id AND d.user_id = ?))
+		ORDER BY (c.daemon_id = ?) DESC, c.pushed_at DESC LIMIT 1`, projectID, daemonID, userID, daemonID).Scan(ctx, &row)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = db.Bun().NewRaw(`SELECT project_memory_md, repo_memories_json FROM project_configs WHERE project_id = ?`, projectID).Scan(ctx, &row)
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("failed to read the rule files of project %s: %w", projectID, err)
+	}
+	return &row, nil
 }

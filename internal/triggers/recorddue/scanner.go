@@ -35,6 +35,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/triggers"
@@ -109,6 +110,7 @@ func (s *scanner) Run(ctx context.Context) error {
 func (s *scanner) Scan(ctx context.Context) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	ctx = chatupdates.WithInboxBudget(ctx)
 	now := s.now().UTC()
 	fired := 0
 	next, err := s.store.WithDuePRPipelinesAfter(ctx, now, BatchSize, s.after, func(due []core.DuePRPipeline) error {

@@ -59,10 +59,15 @@ type Service interface {
 	// and is returned as the error for the caller to log.
 	UsableIntegrations(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
 
-	// UsableIntegrationsBy is UsableIntegrations before any run exists: what a
+	// IntegrationAccess is UsableIntegrations with the reason an integration
+	// is not usable, for a caller that has to tell a person. One it could not
+	// judge is httpaction.AccessUnknown, never "not connected".
+	IntegrationAccess(ctx context.Context, runID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error)
+
+	// IntegrationAccessBy is IntegrationAccess before any run exists: what a
 	// run userID owned in orgID ("" for none) could find a credential for now.
 	// The caller has verified that userID may start one there.
-	UsableIntegrationsBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]bool, error)
+	IntegrationAccessBy(ctx context.Context, userID, orgID string, integrations map[string]*reliantv1.ConnectionSpec) (map[string]httpaction.Access, error)
 
 	// UsableConnections reports, for each integration an agent node names a
 	// connection for (its `connections` argument: integration id to connection

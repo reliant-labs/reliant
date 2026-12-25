@@ -20,30 +20,28 @@ import (
 // addresses with.
 const SendAsAction = "gmail/sendas.list@1"
 
-// UserCredentials is the credential source for a user's own reads, with no
-// run: their own connection, never anyone else's. connauth.Service satisfies
-// it.
-type UserCredentials interface {
-	ForUser(userID string) httpaction.CredentialSource
-}
+// MemberReads is the credential source for a person's reads in an org, with
+// no run: their own connection, or one of the org's they name, read-only
+// (connauth.NewMemberReads). None named is their own default, never the
+// org's.
+type MemberReads func(userID, orgID string) httpaction.CredentialSource
 
 // SendAsDeps are SendAsReader's collaborators.
 type SendAsDeps struct {
 	// Runner runs the catalog action. *httpaction.Runner satisfies it.
 	// Required.
 	Runner writeledger.Runner
-	// Credentials authenticates the list as the person asking (connauth's
-	// ForUser). Required.
-	Credentials UserCredentials
+	// Credentials authenticates the list as the person asking. Required.
+	Credentials MemberReads
 	// Catalog resolves SendAsAction; nil is the builtin catalog.
 	Catalog ActionCatalog
 }
 
-// SendAsReader lists what a person's own Gmail connection can send as
-// (gmail/sendas.list@1). It implements gtm.SendAs.
+// SendAsReader lists what a person's Gmail connection, their own or their
+// org's, can send as (gmail/sendas.list@1). It implements gtm.SendAs.
 type SendAsReader struct {
 	runner writeledger.Runner
-	creds  UserCredentials
+	creds  MemberReads
 	action *catalog.Action
 }
 
@@ -70,18 +68,18 @@ func NewSendAsReader(deps SendAsDeps) (*SendAsReader, error) {
 	return &SendAsReader{runner: deps.Runner, creds: deps.Credentials, action: action}, nil
 }
 
-// ListSendAs implements gtm.SendAs: connectionID ("" the default) as
-// userID's own connection, read-only. A connection that is not userID's, or
+// ListSendAs implements gtm.SendAs: connectionID ("" the actor's default),
+// read-only. A connection that is neither the actor's nor their org's, or
 // none usable, is ErrNoGmailAccount.
-func (r *SendAsReader) ListSendAs(ctx context.Context, userID, connectionID string) ([]gtm.SendAsAddress, error) {
-	if userID == "" {
+func (r *SendAsReader) ListSendAs(ctx context.Context, actor gtm.Actor, connectionID string) ([]gtm.SendAsAddress, error) {
+	if actor.UserID == "" {
 		return nil, ErrNoGmailAccount
 	}
 	params := map[string]any{}
 	if connectionID != "" {
 		params[httpaction.ConnectionParam] = connectionID
 	}
-	res, err := r.runner.RunAuthenticated(ctx, r.action.Manifest, r.action.Spec, params, r.creds.ForUser(userID), httpaction.CallSite{})
+	res, err := r.runner.RunAuthenticated(ctx, r.action.Manifest, r.action.Spec, params, r.creds(actor.UserID, actor.OrgID), httpaction.CallSite{})
 	if err != nil {
 		var ce *httpaction.CredentialError
 		if errors.As(err, &ce) {
