@@ -994,9 +994,9 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
       return <MarkedWorktreeAction item={payload.value} />;
     case "gtmReview":
       return (
-        <a href={gtmPath("review", { org: payload.value.orgId })} className={actionButtonClass}>
+        <Link to={gtmPath("review", { org: payload.value.orgId })} className={actionButtonClass}>
           Review
-        </a>
+        </Link>
       );
     case "orgProviderKeyRejected":
       return (
