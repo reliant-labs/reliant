@@ -62,9 +62,13 @@ func (t *ChildWorkflowTracker) spawnWaitsDue() bool {
 // threshold the handoff waits for none). Never earlier, because the top-level
 // loop does not park: cut while a spawn is still busy, it would take a paid
 // turn, wait again and be cut again. Once due, the boundary after the batch
-// hands off, so it is cut once.
+// hands off, so it is cut once. Short of the hard threshold, with no live
+// spawn nobody is idle, so its wait runs on rather than cost a turn.
 func (t *ChildWorkflowTracker) rootWaitsDue() bool {
-	return t.spawnWaitsDue() && (t.handoffHard || t.allLiveSpawnsParked())
+	if !t.spawnWaitsDue() {
+		return false
+	}
+	return t.handoffHard || (len(t.liveDetachedSpawns) > 0 && t.allLiveSpawnsParked())
 }
 
 type waitReleaseDueKey struct{}
