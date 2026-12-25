@@ -336,31 +336,9 @@ func evalTagContains(ctx context.Context, env Env, r *reads, c *reliantv1.GitHub
 	if err != nil || !ValidGlob(c.GetTag()) {
 		return ErrInvalid
 	}
-	commit := c.GetCommit()
-	if pr := c.GetPullNumber(); pr > 0 {
-		p, meta, err := env.Reader.GetPull(ctx, env.Owner, id, int(pr), r.etag(readPull))
-		if err != nil {
-			return err
-		}
-		r.keep(readPull, meta)
-		if !meta.NotModified {
-			st.Memo[memoCommit] = ""
-			if p.Merged {
-				st.Memo[memoCommit] = p.MergeCommitSHA
-			}
-			if !p.Merged {
-				st.Met, st.Evidence = false, map[string]string{"state": pullState(p)}
-				return nil
-			}
-		}
-		commit = st.Memo[memoCommit]
-		if commit == "" {
-			// Unmerged and unchanged.
-			return nil
-		}
-	}
-	if commit == "" {
-		return ErrInvalid
+	commit, ok, err := targetCommit(ctx, env, r, id, c.GetCommit(), c.GetPullNumber(), st)
+	if err != nil || !ok {
+		return err
 	}
 	etag := ""
 	if st.Memo[memoChecked] == commit {
@@ -396,6 +374,35 @@ func evalTagContains(ctx context.Context, env Env, r *reads, c *reliantv1.GitHub
 	}
 	st.Memo[memoChecked] = commit
 	return nil
+}
+
+// targetCommit is the commit a contains condition (tag_contains,
+// release.contains) asks about: commit, or pull request pr's merge commit
+// once it is merged. ok is false while there is none: the pull request is
+// unmerged, which st then says, or unchanged since a read that said so.
+func targetCommit(ctx context.Context, env Env, r *reads, repoID int64, commit string, pr int32, st *LeafState) (string, bool, error) {
+	if pr <= 0 {
+		if commit == "" {
+			return "", false, ErrInvalid
+		}
+		return commit, true, nil
+	}
+	p, meta, err := env.Reader.GetPull(ctx, env.Owner, repoID, int(pr), r.etag(readPull))
+	if err != nil {
+		return "", false, err
+	}
+	r.keep(readPull, meta)
+	if !meta.NotModified {
+		st.Memo[memoCommit] = ""
+		if !p.Merged {
+			st.Met, st.Evidence = false, map[string]string{"state": pullState(p)}
+			return "", false, nil
+		}
+		st.Memo[memoCommit] = p.MergeCommitSHA
+	}
+	commit = st.Memo[memoCommit]
+	// Empty: unmerged and unchanged.
+	return commit, commit != "", nil
 }
 
 // newestTagFirst orders tags newest first: semver tags (with or without a

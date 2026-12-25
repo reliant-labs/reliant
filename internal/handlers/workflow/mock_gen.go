@@ -114,7 +114,7 @@ func (m *MockProjectReader) GetProjectCalls() []MockProjectReaderGetProjectCall 
 var _ ProjectReader = (*MockProjectReader)(nil)
 
 // forge:section MockOrgResolver
-// forge:hash=2a39fa6ac3b9661312948ae68f75575ed6231e5a15ffe61eeba2c7dfb6013ca5
+// forge:hash=7cb3d8960248fdb33a925481d11dcf98ab3646be1b8780de7ab378d9e7fe6b40
 
 // MockOrgResolver is a test mock for the OrgResolver interface.
 //
@@ -125,28 +125,8 @@ var _ ProjectReader = (*MockProjectReader)(nil)
 // canonical "MockOrgResolver.<Method>Func not set" error.
 type MockOrgResolver struct {
 	contractkit.Recorder
-	NamedFunc      func(context.Context, string, string) (string, error)
-	DefaultOrgFunc func(context.Context, string) (string, error)
-	ActingOrgFunc  func(context.Context, string, string) (string, error)
-	ListScopeFunc  func(context.Context, string, string, orgs.Backfill) (*core.OrgScope, error)
-}
-
-// Named records the call and delegates to NamedFunc when set.
-func (m *MockOrgResolver) Named(ctx context.Context, userID string, requested string) (string, error) {
-	m.Recorder.Record("Named", ctx, userID, requested)
-	if m.NamedFunc != nil {
-		return m.NamedFunc(ctx, userID, requested)
-	}
-	return "", contractkit.MockNotSet("MockOrgResolver", "Named")
-}
-
-// DefaultOrg records the call and delegates to DefaultOrgFunc when set.
-func (m *MockOrgResolver) DefaultOrg(ctx context.Context, userID string) (string, error) {
-	m.Recorder.Record("DefaultOrg", ctx, userID)
-	if m.DefaultOrgFunc != nil {
-		return m.DefaultOrgFunc(ctx, userID)
-	}
-	return "", contractkit.MockNotSet("MockOrgResolver", "DefaultOrg")
+	ActingOrgFunc func(context.Context, string, string) (string, error)
+	ListScopeFunc func(context.Context, string, string, orgs.Backfill) (*core.OrgScope, error)
 }
 
 // ActingOrg records the call and delegates to ActingOrgFunc when set.
@@ -165,48 +145,6 @@ func (m *MockOrgResolver) ListScope(ctx context.Context, userID string, requeste
 		return m.ListScopeFunc(ctx, userID, requested, stamp)
 	}
 	return nil, contractkit.MockNotSet("MockOrgResolver", "ListScope")
-}
-
-// MockOrgResolverNamedCall is one recorded call of MockOrgResolver.Named, one
-// field per parameter.
-type MockOrgResolverNamedCall struct {
-	Ctx       context.Context
-	UserID    string
-	Requested string
-}
-
-// NamedCalls returns every recorded Named call, oldest first, with
-// its arguments typed. It reads the same log as Calls("Named").
-func (m *MockOrgResolver) NamedCalls() []MockOrgResolverNamedCall {
-	var out []MockOrgResolverNamedCall
-	for _, c := range m.Recorder.Calls("Named") {
-		var r MockOrgResolverNamedCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Requested, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockOrgResolverDefaultOrgCall is one recorded call of MockOrgResolver.DefaultOrg, one
-// field per parameter.
-type MockOrgResolverDefaultOrgCall struct {
-	Ctx    context.Context
-	UserID string
-}
-
-// DefaultOrgCalls returns every recorded DefaultOrg call, oldest first, with
-// its arguments typed. It reads the same log as Calls("DefaultOrg").
-func (m *MockOrgResolver) DefaultOrgCalls() []MockOrgResolverDefaultOrgCall {
-	var out []MockOrgResolverDefaultOrgCall
-	for _, c := range m.Recorder.Calls("DefaultOrg") {
-		var r MockOrgResolverDefaultOrgCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockOrgResolverActingOrgCall is one recorded call of MockOrgResolver.ActingOrg, one

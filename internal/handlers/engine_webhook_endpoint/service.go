@@ -9,7 +9,6 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/engine/v1"
 	enginev1connect "github.com/reliant-labs/reliant/gen/reliant/engine/v1/enginev1connect"
-	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/webhookout"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -32,7 +31,7 @@ type Deps struct {
 	Orgs ActingOrgs
 	// Gate answers whether an org holds Reliant Engine
 	// (featuregate.Engine); every rpc is refused for one that does not.
-	Gate featuregate.Gate
+	Gate Gate
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

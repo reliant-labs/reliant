@@ -52,8 +52,9 @@
 // held an express slot for 39 minutes), and nothing is blocked on it. A
 // FORGE_SLOT_LANE the command's environment already names is kept, whichever
 // lane this would have picked; one set for the daemon reaches every command
-// that inherits its environment. A forge without lanes ignores the variable,
-// and the command queues as before.
+// that inherits its environment, and then a command's own request for express
+// stands only when it is short (HoldLane). A forge without lanes ignores the
+// variable, and the command queues as before.
 //
 // A slot bounds how many heavy commands run, not how wide each one runs, and
 // left alone every one assumes the whole machine: a Go build or test run under
@@ -118,6 +119,7 @@ import (
 	"os/exec"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
 )
@@ -242,6 +244,9 @@ type Gate struct {
 	// derives identically).
 	slots    string
 	capacity hostslot.Capacity
+	// lane is the machine's slot lane, FORGE_SLOT_LANE in Config.Env ("" when
+	// it names none): HoldLane.
+	lane string
 	// share is Config.Share passed to the wrapper ("" when it derives the
 	// share itself).
 	share string
@@ -270,6 +275,7 @@ func New(cfg Config) (*Gate, error) {
 		bgAdmission: cfg.BackgroundAdmission,
 		dir:         hostslot.Options{Env: cfg.Env}.BaseDir(),
 		capacity:    capy,
+		lane:        machineLane(cfg.Env),
 		boundsEnv:   boundsEnv(cfg.CPUWeight, cfg.MemoryHigh),
 	}
 	if _, ok := lookup(cfg.Env, hostslot.SlotsEnv(hostslot.Heavy)); ok {
@@ -319,6 +325,8 @@ type Job struct {
 	// which Config.BackgroundAdmission is also asked about and which never
 	// takes the express lane.
 	Background bool
+	// Timeout is how long a foreground command may run (HoldLane).
+	Timeout time.Duration
 }
 
 // label is what the slot records as this job's command.

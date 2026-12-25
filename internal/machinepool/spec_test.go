@@ -37,3 +37,37 @@ func TestNormalizeSpecReservation(t *testing.T) {
 		})
 	}
 }
+
+func TestNormalizeSpecMemberLimits(t *testing.T) {
+	t.Parallel()
+	n := func(i int) *int { return &i }
+	for _, tc := range []struct {
+		name    string
+		pool    core.MachinePool
+		id      string
+		limit   core.MachinePoolMemberLimit
+		wantErr string // substring; "" for valid
+	}{
+		{"smaller", core.MachinePool{MaxRunsPerMember: 8}, "d", core.MachinePoolMemberLimit{MaxRuns: 2}, ""},
+		{"larger", core.MachinePool{MaxRunsPerMember: 2}, "d", core.MachinePoolMemberLimit{MaxRuns: 8}, ""},
+		{"own reservation", core.MachinePool{MaxRunsPerMember: 8, ReservedSlots: 2, ReservedMinPriority: 10}, "d", core.MachinePoolMemberLimit{MaxRuns: 2, ReservedSlots: n(0)}, ""},
+		{"pool has no run limit", core.MachinePool{}, "d", core.MachinePoolMemberLimit{MaxRuns: 2}, "needs max_runs_per_member"},
+		{"no runs", core.MachinePool{MaxRunsPerMember: 8}, "d", core.MachinePoolMemberLimit{}, "max_runs must be at least 1"},
+		{"negative reservation", core.MachinePool{MaxRunsPerMember: 8}, "d", core.MachinePoolMemberLimit{MaxRuns: 2, ReservedSlots: n(-1)}, "cannot be negative"},
+		{"no machine", core.MachinePool{MaxRunsPerMember: 8}, "", core.MachinePoolMemberLimit{MaxRuns: 2}, "machine id is empty"},
+		{"pool's reservation takes every slot", core.MachinePool{MaxRunsPerMember: 8, ReservedSlots: 2, ReservedMinPriority: 10}, "d", core.MachinePoolMemberLimit{MaxRuns: 2}, "must be below its max_runs (2)"},
+		{"no priority can use its slots", core.MachinePool{MaxRunsPerMember: 8}, "d", core.MachinePoolMemberLimit{MaxRuns: 2, ReservedSlots: n(1)}, "reserved_min_priority of at least 1"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := tc.pool
+			p.Name, p.MemberLimits = "pipeline", map[string]core.MachinePoolMemberLimit{tc.id: tc.limit}
+			err := NormalizeSpec(&p)
+			switch {
+			case tc.wantErr == "" && err != nil:
+				t.Fatalf("NormalizeSpec = %v, want valid", err)
+			case tc.wantErr != "" && (err == nil || !strings.Contains(err.Error(), tc.wantErr)):
+				t.Fatalf("NormalizeSpec = %v, want an error containing %q", err, tc.wantErr)
+			}
+		})
+	}
+}
