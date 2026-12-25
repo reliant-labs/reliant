@@ -43,6 +43,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -160,6 +161,47 @@ func RecordThreadMemoryRepos(ctx context.Context, db orm.Context, chatID, thread
 		return nil, fmt.Errorf("record thread memory repos: thread not found")
 	}
 	return all, nil
+}
+
+// ThreadCacheState is what decides which of Anthropic's prompt caches a
+// thread's next request uses.
+type ThreadCacheState struct {
+	// ExtendedSince is when the thread moved to the 1-hour cache; nil while it
+	// is on the 5-minute one.
+	ExtendedSince *time.Time `bun:"extended_since"`
+	// PreviousStart is when the thread's previous successful chat request to
+	// one of the asked providers started. It is nil when none completed since
+	// the asked time, and is not read once ExtendedSince is set.
+	PreviousStart *time.Time `bun:"previous_start"`
+}
+
+// GetThreadCacheState reads the thread's prompt-cache state. The previous
+// request comes from the usage ledger, whose created_at is the completion: a
+// request that started since `since` also completed since, so the bound loses
+// none and keeps the read to that much of the chat on (chat_id, created_at).
+func GetThreadCacheState(ctx context.Context, db orm.Context, chatID, threadID string, providers []string, since time.Time) (ThreadCacheState, error) {
+	var state ThreadCacheState
+	err := db.Bun().NewRaw(`SELECT t.extended_cache_since AS extended_since, (
+ SELECT u.created_at - u.latency_ms * interval '1 millisecond' FROM llm_call_usage u
+ WHERE t.extended_cache_since IS NULL AND u.chat_id = ?1 AND u.created_at >= ?3
+ AND u.thread_id = ?0 AND u.purpose = ?4 AND u.outcome = ?5 AND u.provider = ANY(?2::text[])
+ ORDER BY u.created_at DESC LIMIT 1
+) AS previous_start FROM threads t WHERE t.id = ?0 AND t.chat_id = ?1`,
+		threadID, chatID, pgdialect.Array(providers), since.UTC(), LLMPurposeChat, LLMOutcomeSuccess).Scan(ctx, &state)
+	if err != nil {
+		return ThreadCacheState{}, noRows("read thread cache state", "thread", err)
+	}
+	return state, nil
+}
+
+// MarkThreadExtendedCache moves the thread to the 1-hour prompt cache. The
+// first mark stands: an overlapping or retried call changes nothing.
+func MarkThreadExtendedCache(ctx context.Context, db orm.Context, chatID, threadID string, at time.Time) error {
+	if _, err := db.Bun().NewRaw(`UPDATE threads SET extended_cache_since = ?2 WHERE id = ?0 AND chat_id = ?1 AND extended_cache_since IS NULL`,
+		threadID, chatID, at.UTC()).Exec(ctx); err != nil {
+		return fmt.Errorf("mark thread extended cache: %w", err)
+	}
+	return nil
 }
 
 // GetRootThread returns the chat's root thread (the first with no parent); a
@@ -375,6 +417,85 @@ WHERE t.workflow_id = subtree.id
 func CascadeTerminalStatusToThreadSubtree(ctx context.Context, db orm.Context, workflowID string, status core.ThreadStatus) error {
 	_, err := db.Bun().NewRaw(cascadeTerminalStatusToThreadSubtreeSQL, workflowID, status).Exec(ctx)
 	return err
+}
+
+// NoteUnreadTranscript records that threadID holds a voice-call line at seq
+// its agent has not been given (threads.unread_transcript_seq keeps the
+// oldest). Called in the transaction that writes the line, after it took the
+// line's numbers, so it holds the counters TakeUnreadTranscript locks.
+func NoteUnreadTranscript(ctx context.Context, db orm.Context, threadID string, seq int64) error {
+	// The row is written even when the marker would not move: a writer whose
+	// snapshot predates a take still sees the old marker, and only this write
+	// makes it conflict and retry. Skipped, its line would never be given.
+	_, err := db.Bun().NewRaw(`UPDATE threads SET unread_transcript_seq = LEAST(unread_transcript_seq, ?1) WHERE id = ?0`, threadID, seq).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("note unread transcript: %w", err)
+	}
+	return nil
+}
+
+// TakeUnreadTranscript hands over the voice-call lines of chatID's thread
+// that its agent has not been given, the newest limit of them, and marks
+// every one given; nil when there are none. Called in the transaction that
+// writes them into the agent's history, so a rollback leaves them unread.
+//
+// It takes the thread's message counters first, in the order every message
+// write takes them (AllocateMessageOrder): a line being written commits
+// before the read and is included, or waits and is noted for the next take.
+func TakeUnreadTranscript(ctx context.Context, db orm.Context, chatID, threadID string, limit int) (*core.UnreadTranscript, error) {
+	// The common answer, on the thread's own row and with no lock: no call
+	// was ever made, or everything said was given.
+	var unread bool
+	if err := db.Bun().NewRaw(`SELECT EXISTS (SELECT 1 FROM threads WHERE id = ?0 AND chat_id = ?1 AND unread_transcript_seq IS NOT NULL)`,
+		threadID, chatID).Scan(ctx, &unread); err != nil {
+		return nil, fmt.Errorf("read unread transcript: %w", err)
+	}
+	if !unread {
+		return nil, nil
+	}
+	if _, err := db.Bun().NewRaw(`SELECT 1 FROM message_order_counters
+WHERE (counter_kind = ?0 AND scope_id = ?1) OR (counter_kind = ?2 AND scope_id = ?3)
+ORDER BY counter_kind FOR UPDATE`, CounterOrdinal, threadID, CounterSeq, chatID).Exec(ctx); err != nil {
+		return nil, fmt.Errorf("lock message counters: %w", err)
+	}
+	var from []int64
+	if err := db.Bun().NewRaw(`WITH taken AS (
+    SELECT id, unread_transcript_seq AS seq FROM threads
+    WHERE id = ?0 AND chat_id = ?1 AND unread_transcript_seq IS NOT NULL FOR UPDATE
+)
+UPDATE threads t SET unread_transcript_seq = NULL FROM taken WHERE t.id = taken.id RETURNING taken.seq`,
+		threadID, chatID).Scan(ctx, &from); err != nil {
+		return nil, fmt.Errorf("take unread transcript: %w", err)
+	}
+	if len(from) == 0 {
+		return nil, nil // Another writer took them while this one waited.
+	}
+	var rows []struct {
+		Role  int32  `bun:"role"`
+		Text  string `bun:"text"`
+		Total int    `bun:"total"`
+	}
+	if err := db.Bun().NewRaw(`SELECT m.role, COALESCE(string_agg(b.content, ' ' ORDER BY b.position), '') AS text, m.total
+FROM (
+    SELECT id, role, seq, count(*) OVER () AS total FROM messages
+    WHERE thread_id = ?0 AND seq >= ?1 AND display_style = ?2
+    ORDER BY seq DESC LIMIT ?3
+) m LEFT JOIN message_content_blocks b ON b.message_id = m.id AND b.block_type = ?4
+GROUP BY m.id, m.role, m.seq, m.total ORDER BY m.seq`,
+		threadID, from[0], int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT), limit,
+		int32(reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT)).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("read unread transcript lines: %w", err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	out := &core.UnreadTranscript{Earlier: rows[0].Total - len(rows)}
+	for _, row := range rows {
+		out.Lines = append(out.Lines, core.TranscriptLine{
+			Person: reliantv1.MessageRole(row.Role) == reliantv1.MessageRole_MESSAGE_ROLE_USER, Text: row.Text,
+		})
+	}
+	return out, nil
 }
 
 // reapOrphanedThreadsSQL enforces the invariant the cascade asserts from the

@@ -1,0 +1,34 @@
+name: ai_alert_without_an_environment_name_is_investigated_without_telemetry
+description: >-
+  An AI alert from a control plane that does not name the environment (no env label, no reliant_env_name
+  annotation): the telemetry cannot be read, so the breakdown is skipped and the alert is investigated like any
+  other.
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1"}, "annotations": {"summary": "s"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["file.ai_query", "file.agent", "file.publish"]
+  not_reached: ["file.ai_evidence", "file.arm_stop"]
+  node_outputs: {"file.ai_query": {"ok": false}}

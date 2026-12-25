@@ -15,6 +15,11 @@ import { Code, ConnectError } from "@connectrpc/connect";
 
 vi.mock("@/services/controlPlane/config", () => ({ CONTROL_PLANE_API_URL: "https://cp.test", hasControlPlane: true }));
 const toastSuccess = vi.fn();
+// MembersPage keeps its tab in the URL.
+vi.mock("@tanstack/react-router", async (importOriginal) => ({
+  ...(await importOriginal<object>()),
+  ...(await import("@/test/routerSearch")).routerSearchModule(),
+}));
 vi.mock("@/lib/toast-manager", () => ({ toast: { success: (m: string) => toastSuccess(m), error: vi.fn() } }));
 
 import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
@@ -24,6 +29,7 @@ import { homePath, projectsPath } from "@/lib/paths";
 import { renderWithQuery } from "@/test/renderWithQuery";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 import { useAuthStore } from "@/store/authStore";
+import { routerSearch } from "@/test/routerSearch";
 
 import { MembersPage } from "../MembersPage";
 
@@ -80,6 +86,7 @@ async function openShared() {
 }
 
 beforeEach(() => {
+  routerSearch.set({});
   localStorage.clear();
   toastSuccess.mockReset();
   setTransport(null);

@@ -510,6 +510,10 @@ export function useMessages(
  * Live updates arrive via fanOutMessagesToThreadCaches from the chat stream,
  * so an ongoing thread stays current without polling — including messages
  * that stream in while the read is in flight.
+ *
+ * `loadFailed` is a thread with nothing to show because its read failed: show
+ * that and offer `retry`, never an empty thread. It stays true while a retry
+ * runs (`isRetrying`), until one succeeds.
  */
 export function useThreadMessages(
   chatId?: string,
@@ -523,8 +527,17 @@ export function useThreadMessages(
     enabled: !!chatId && !!threadId,
     ...messageListQueryOptions,
   });
+  const { data, isPending, isFetching, errorUpdateCount, refetch } = query;
+  // Not isError: a refetch with no data goes back to "pending".
+  const loadFailed = data === undefined && errorUpdateCount > 0;
 
-  return query;
+  return {
+    data,
+    isPending,
+    loadFailed,
+    isRetrying: loadFailed && isFetching,
+    retry: () => void refetch(),
+  };
 }
 
 /**
@@ -536,14 +549,15 @@ export function useThreadMessages(
  * thread is current exactly when this read has landed (with anything that
  * streamed during it merged in). A thread already cached is never pending;
  * live updates only upsert into the cache, so they cannot make it pending
- * again. A failed read is not pending either: there is nothing to wait for.
+ * again. A failed read is not pending either, nor is a retry of it: the thread
+ * view says that it failed (`loadFailed`).
  */
 export function useIsThreadHistoryPending(
   chatId?: string,
   threadId?: string
 ): boolean {
-  const { status } = useThreadMessages(chatId, threadId);
-  return !!chatId && !!threadId && status === "pending";
+  const { isPending, loadFailed } = useThreadMessages(chatId, threadId);
+  return !!chatId && !!threadId && isPending && !loadFailed;
 }
 
 // ── Mutation hooks ──────────────────────────────────────────────────────────

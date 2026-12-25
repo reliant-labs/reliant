@@ -15,16 +15,20 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/chatselection"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
 	"github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/locks"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 	"github.com/reliant-labs/reliant/internal/vault"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // TestTransactionOpenersBeginAtTheirLevel pins the isolation level each
@@ -94,12 +98,12 @@ func TestTransactionOpenersBeginAtTheirLevel(t *testing.T) {
 		// READ COMMITTED: correctness from row/advisory locks or a single
 		// allocating statement, never from snapshot isolation.
 		// One counter row per chat; its row lock keeps sequence order equal
-		// to commit order (Repo.CreateChatUpdate says why not SERIALIZABLE).
-		{"Repo.CreateChatUpdate", readCommitted, func(ctx context.Context) error {
-			return p.Repo.CreateChatUpdate(ctx, "chat-iso", reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, "e", `{}`)
+		// to commit order (chatupdates.Service.CreateChatUpdate says why not SERIALIZABLE).
+		{"chatupdates.CreateChatUpdate", readCommitted, func(ctx context.Context) error {
+			return chatupdates.Over(p.Repo).CreateChatUpdate(ctx, "chat-iso", reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, "e", `{}`)
 		}},
-		{"Repo.CreateUserUpdate", readCommitted, func(ctx context.Context) error {
-			return p.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+		{"chatupdates.CreateUserUpdate", readCommitted, func(ctx context.Context) error {
+			return chatupdates.Over(p.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 				UserID: storetest.SeedUserID, UpdateType: db.UserUpdateChatActivityChanged,
 				EntityType: db.EntityTypeChat, EntityID: "chat-iso", Data: []byte(`{}`),
 			})
@@ -113,7 +117,7 @@ func TestTransactionOpenersBeginAtTheirLevel(t *testing.T) {
 			return err
 		}},
 		{"Repo.CreateWorkflowDraft", readCommitted, func(ctx context.Context) error {
-			return p.Repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+			return workflowdraftstest.New(t, p.Repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 				ID: "wd-iso", UserID: storetest.SeedUserID, Name: "Iso", Slug: "iso",
 				Definition: "name: iso\n", Status: core.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now,
 			})
@@ -126,17 +130,17 @@ func TestTransactionOpenersBeginAtTheirLevel(t *testing.T) {
 			return err
 		}},
 		{"Repo.MergeWorktreeCleanupMetadata", readCommitted, func(ctx context.Context) error {
-			return p.Repo.MergeWorktreeCleanupMetadata(ctx, "wt-iso", func(*core.CleanupMetadata, bool) bool { return false })
+			return rowreads.Of(p.Repo).MergeWorktreeCleanupMetadata(ctx, "wt-iso", func(*core.CleanupMetadata, bool) bool { return false })
 		}},
-		{"Repo.LockChatRunControl", readCommitted, func(ctx context.Context) error {
-			release, err := p.Repo.LockChatRunControl(ctx, "chat-iso")
+		{"locks.LockChatRunControl", readCommitted, func(ctx context.Context) error {
+			release, err := locks.NewFromORM(p.Repo.ORM()).LockChatRunControl(ctx, "chat-iso")
 			if err == nil {
 				release()
 			}
 			return err
 		}},
-		{"Repo.LockProviderKey", readCommitted, func(ctx context.Context) error {
-			release, err := p.Repo.LockProviderKey(ctx, storetest.SeedUserID, "anthropic")
+		{"locks.LockProviderKey", readCommitted, func(ctx context.Context) error {
+			release, err := locks.NewFromORM(p.Repo.ORM()).LockProviderKey(ctx, storetest.SeedUserID, "anthropic")
 			if err == nil {
 				release()
 			}

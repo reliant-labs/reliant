@@ -174,7 +174,7 @@ func TestLog_FlowLinesCarryNoSecrets(t *testing.T) {
 		state     = "SECRET-STATE-1a2b3c"
 		challenge = "SECRET-PKCE-CHALLENGE-4d5e6f"
 	)
-	flow := func(context.Context, string) (*oauthcallback.Result, error) {
+	flow := func(context.Context, string, oauthcallback.Hooks) (*oauthcallback.Result, error) {
 		return &oauthcallback.Result{Code: code, State: state, RedirectURI: "http://localhost:1455/auth/callback"}, nil
 	}
 	srv, logs := startLoggedServer(t, flow)
@@ -220,7 +220,7 @@ func TestLog_FailedFlowCarriesNoSecrets(t *testing.T) {
 			}
 			srv, err := Start(Options{
 				Port: freePort(t), Source: "auth-serve", Logger: slog.New(handler),
-				runFlow: func(context.Context, string) (*oauthcallback.Result, error) {
+				runFlow: func(context.Context, string, oauthcallback.Hooks) (*oauthcallback.Result, error) {
 					return nil, errors.New("OAuth authorization failed: " + secret + ": provider details " + secret)
 				},
 			})
@@ -255,7 +255,7 @@ func TestLog_FailedFlowCarriesNoSecrets(t *testing.T) {
 
 // A flow the next attempt cancels says so, rather than reading as a failure.
 func TestLog_SupersededFlowOutcome(t *testing.T) {
-	flow := func(ctx context.Context, _ string) (*oauthcallback.Result, error) {
+	flow := func(ctx context.Context, _ string, _ oauthcallback.Hooks) (*oauthcallback.Result, error) {
 		<-ctx.Done()
 		return nil, ctx.Err()
 	}
@@ -287,7 +287,7 @@ func TestLog_SupersededFlowOutcome(t *testing.T) {
 func TestLog_ShutdownCancelsFlow(t *testing.T) {
 	started := make(chan struct{})
 	cancelled := make(chan struct{})
-	srv, logs := startLoggedServer(t, func(ctx context.Context, _ string) (*oauthcallback.Result, error) {
+	srv, logs := startLoggedServer(t, func(ctx context.Context, _ string, _ oauthcallback.Hooks) (*oauthcallback.Result, error) {
 		close(started)
 		<-ctx.Done()
 		close(cancelled)
@@ -348,6 +348,7 @@ func TestProviderOf(t *testing.T) {
 	for in, want := range map[string]string{
 		"https://claude.ai/oauth/authorize?x=1":                  "claude",
 		"https://auth.openai.com/oauth/authorize?redirect_uri=1": "codex",
+		"https://accounts.google.com/o/oauth2/auth?x=1":          "antigravity",
 		"https://example.com/authorize?host=claude.ai":           "other",
 		"not a url": "other",
 	} {

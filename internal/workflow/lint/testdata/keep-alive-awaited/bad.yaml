@@ -1,0 +1,22 @@
+name: fixture
+entry: [lease]
+nodes:
+- id: lease
+  type: run
+  timeout: 5m
+  command: scripts/lease.sh take
+# The work starts only once the heartbeat ends, so the run waits on it.
+- id: heartbeat
+  type: run
+  stall_watchdog: ignore
+  timeout: 12h
+  command: scripts/lease.sh beat
+- id: work
+  type: run
+  timeout: 2h
+  command: task ci
+edges:
+- from: lease
+  default: heartbeat
+- from: heartbeat
+  default: work

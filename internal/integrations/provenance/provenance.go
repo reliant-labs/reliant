@@ -2,8 +2,8 @@
 
 // Package provenance is the vocabulary two halves of "did Reliant cause this
 // event?" share: the write ledger (internal/integrations/writeledger), which
-// records what an integration action is about to write, and the webhook parser
-// (internal/integrations/webhook/github), which records what an arriving event
+// records what an integration action is about to write, and the webhook parsers
+// (internal/integrations/webhook/github, .../linear), which record what an arriving event
 // says about itself. Matching one against the other is what becomes
 // trigger.origin (internal/triggers).
 //
@@ -44,11 +44,14 @@ type Correlation struct {
 	Events []string `json:"events,omitempty"`
 	// BodySHA256 is BodyDigest of the text written or received.
 	BodySHA256 string `json:"body_sha256,omitempty"`
-	// Label is the label added or removed. Labels (write side only) are the
-	// labels a creation or update sets, any of which may echo.
+	// Label is the label added or removed: its name on GitHub, its id on
+	// Linear. Labels (write side only) are the labels a creation or update
+	// sets, any of which may echo.
 	Label  string   `json:"label,omitempty"`
 	Labels []string `json:"labels,omitempty"`
-	// Assignees (write side only) are the logins a creation or update assigns.
+	// Assignees are the logins (GitHub) or user ids (Linear) a creation or
+	// update assigns. A Linear issue.assigned echo carries its one new
+	// assignee here.
 	Assignees []string `json:"assignees,omitempty"`
 	// Branch and HeadSHA identify a push or a pull request's head.
 	Branch  string `json:"branch,omitempty"`
@@ -56,7 +59,8 @@ type Correlation struct {
 	// ReviewState is a review's verdict, lowercased: commented, approved or
 	// changes_requested.
 	ReviewState string `json:"review_state,omitempty"`
-	// State is the state an update asked for (open, closed).
+	// State is the state an update asked for: open or closed on GitHub, the
+	// workflow state's id on Linear.
 	State string `json:"state,omitempty"`
 }
 
@@ -90,8 +94,13 @@ type Echo struct {
 	Correlation
 	// EventType is "<event>.<action>", as trigger.payload.event.
 	EventType string `json:"event_type,omitempty"`
-	// Scope is the repository, ScopeOf form.
+	// Scope is the repository, ScopeOf form, or a Linear issue, LinearScope
+	// form.
 	Scope string `json:"scope,omitempty"`
+	// AltScope is another name for the same Scope: a Linear issue is written
+	// to by its UUID or by its identifier (ENG-123), and its event carries
+	// both, so a write recorded under either is found. Empty for GitHub.
+	AltScope string `json:"alt_scope,omitempty"`
 	// Target is the issue or pull request the event is about, TargetOf form, or
 	// the branch for a push, BranchTargetOf form.
 	Target string `json:"target,omitempty"`
@@ -190,6 +199,44 @@ func IDString(v any) string {
 		return n.String()
 	}
 	return ""
+}
+
+// LinearScope names a Linear issue: "linear:issue:" plus its UUID, lowercased,
+// or its identifier (ENG-123), uppercased. A write names the issue one way
+// or the other, as its step was given it; an event names it both ways (the
+// echo's Scope and AltScope). "" for an empty ref.
+//
+// An identifier is unique only within a workspace. The recorder resolves it
+// to a UUID before sending a write. Identifier scopes are retained only to
+// find completed legacy writes by globally unique object ID; they must never
+// be used for intent matching.
+func LinearScope(issueRef string) string {
+	ref := strings.TrimSpace(issueRef)
+	if ref == "" {
+		return ""
+	}
+	if isUUID(ref) {
+		return "linear:issue:" + strings.ToLower(ref)
+	}
+	return "linear:issue:" + strings.ToUpper(ref)
+}
+
+func isUUID(s string) bool {
+	if len(s) != 36 {
+		return false
+	}
+	for i, r := range s {
+		switch {
+		case i == 8 || i == 13 || i == 18 || i == 23:
+			if r != '-' {
+				return false
+			}
+		case (r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F'):
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // RunTrailerKey is the commit trailer a Reliant push carries.

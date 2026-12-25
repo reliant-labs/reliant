@@ -1,6 +1,6 @@
 // Copyright (c) 2025 Reliant Labs
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import Button from "@/components/forge-ui/button";
 import Link from "@/components/forge-ui/link";
 import type { DataAccessConfirmation, DbTable } from "@/services/controlPlane/observability/appDatabaseApi";
@@ -16,6 +16,9 @@ import { patchSearch, type DataSearch } from "../../Data/dataUrl-model";
 import { useBrowsableDatabases, useDescribeDatabase } from "../../Data/useDataBrowser";
 import { browseSearch, linkablePanel, panelDataTarget, resultRecord } from "./dataPanelModel";
 import { DeliveryPanelBody, isDeliveryKind, type DeliveryPanelContext } from "./DeliveryPanels";
+import { useOfferedAdminActions } from "@/hooks/admin-action-queries";
+import { BulkActionDialog } from "../../Actions/BulkActionDialog";
+import { actionsForTable } from "../../Actions/rowActionsModel";
 import { PanelBody, type PanelBodyProps } from "./PanelBody";
 
 export function DataPanelBody({ context, delivery, ...props }: PanelBodyProps & { context?: PanelDataContext; delivery?: DeliveryPanelContext }) {
@@ -110,10 +113,22 @@ function BoundBrowseGrid({ panel, context, schema }: { panel: Panel; context: Pa
   return <SavedGrid initial={initial} context={context} schema={schema} />;
 }
 
+/**
+ * A saved view's grid. When an admin action names its table as subject
+ * (behind ADMIN_ACTIONS_UI), the view offers to run one on its rows, as one
+ * batch (Actions/BulkActionDialog.tsx): the view's filters choose the rows.
+ */
 function SavedGrid({ initial, context, schema }: { initial: DataSearch; context: PanelDataContext; schema: DataSchema & { table: DbTable } }) {
   const [search, setSearch] = useState(initial);
+  const offered = useOfferedAdminActions(context.env.id);
+  const tableActions = useMemo(() => actionsForTable(offered.actions, schema.table), [offered.actions, schema.table]);
+  const [bulk, setBulk] = useState(false);
   return <div className="space-y-3" data-testid="saved-browse-panel">
-    <Link href={context.href(search)} className="text-xs text-primary-ink">Open in Data</Link>
+    <div className="flex flex-wrap items-center gap-3">
+      <Link href={context.href(search)} className="text-xs text-primary-ink">Open in Data</Link>
+      {tableActions.length > 0 && <Button size="xs" variant="outline" onClick={() => setBulk(true)} data-testid="saved-view-run-action">Run action on these rows</Button>}
+    </div>
+    {bulk && <BulkActionDialog env={context.env} database={initial.db!} table={schema.table} search={search} access={schema.access} actions={tableActions} releaseId={offered.releaseId} onClose={() => setBulk(false)} />}
     <DataGrid key={context.env.id} env={context.env} database={initial.db!} table={schema.table} tables={schema.tables} search={search} access={schema.access}
       onSearch={(patch) => setSearch((current) => patchSearch(current, patch))} linkTo={(target) => context.href({ db: initial.db, ...target })} onConfirmationLost={schema.onConfirmationLost} />
   </div>;

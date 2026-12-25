@@ -31,7 +31,7 @@ import type { IdentityState, IdentityStatus, IdentityUser, IdentityUserFilter, I
 import { identityErrorKind, identityErrorMessage } from "@/services/controlPlane/identity/errors";
 import { cn } from "@/lib/utils";
 
-import { AppTag, BlendHeader, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendTagged, mergeTagged, useBlendScope, useFanOut, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
 import { AUTH_TAB_LABELS, AUTH_TABS, consolePath, withSearch, type AuthTab } from "../Console/paths";
 import type { SeveralApp } from "../Console/severalProjects";
@@ -193,6 +193,7 @@ function UsersAcross({ apps, results, authHref }: { apps: readonly BlendedApp[];
     return [{ app, hidden }];
   });
   const loading = [...results.values()].some((result) => result.usersLoading);
+  const tagged = blendTagged({ shown: apps });
   return (
     <div className="space-y-3">
       {people.length === 0 ? (
@@ -208,7 +209,7 @@ function UsersAcross({ apps, results, authHref }: { apps: readonly BlendedApp[];
           <table className="w-full min-w-[44rem] border-collapse" aria-label="Users across apps">
             <thead>
               <tr className="border-b border-border">
-                <th className={TH}>App</th>
+                {tagged && <th className={TH}>App</th>}
                 <th className={TH}>Person</th>
                 <th className={TH}>State</th>
                 <th className={TH}>Roles</th>
@@ -218,9 +219,11 @@ function UsersAcross({ apps, results, authHref }: { apps: readonly BlendedApp[];
             <tbody>
               {people.map(({ app, item: user }) => (
                 <tr key={`${app.key}/${user.userId}`} className="border-b border-border-subtle last:border-b-0 hover:bg-ink/5" data-testid={`auth-user-${app.app}-${user.userId}`}>
-                  <td className={TD}>
-                    <AppTag app={app} href={authHref(app.app, "users")} />
-                  </td>
+                  {tagged && (
+                    <td className={TD}>
+                      <AppTag app={app} href={authHref(app.app, "users")} />
+                    </td>
+                  )}
                   <td className={cn(TD, "max-w-0 min-w-56")}>
                     <Link href={authHref(app.app, "users", { user: user.userId })} className="no-color block truncate font-medium text-ink hover:underline">
                       {user.displayName || user.email}
@@ -265,12 +268,13 @@ function UsersAcross({ apps, results, authHref }: { apps: readonly BlendedApp[];
 }
 
 function SignInAcross({ apps, results, authHref }: { apps: readonly BlendedApp[]; results: ReadonlyMap<string, AppIdentity>; authHref: AuthHref }) {
+  const tagged = blendTagged({ shown: apps });
   return (
     <div className="overflow-x-auto rounded-xl border border-border bg-surface" data-testid="auth-blended-sign-in">
       <table className="w-full min-w-[48rem] border-collapse" aria-label="Sign-in services across apps">
         <thead>
           <tr className="border-b border-border">
-            <th className={TH}>App</th>
+            {tagged && <th className={TH}>App</th>}
             <th className={TH}>Sign-in service</th>
             <th className={TH}>Issuer</th>
             <th className={TH}>Applications</th>
@@ -283,9 +287,11 @@ function SignInAcross({ apps, results, authHref }: { apps: readonly BlendedApp[]
             const status = result?.status;
             return (
               <tr key={app.key} className="border-b border-border-subtle last:border-b-0 hover:bg-ink/5" data-testid={`auth-sign-in-${app.app}`}>
-                <td className={TD}>
-                  <AppTag app={app} href={authHref(app.app, "sign-in")} />
-                </td>
+                {tagged && (
+                  <td className={TD}>
+                    <AppTag app={app} href={authHref(app.app, "sign-in")} />
+                  </td>
+                )}
                 <td className={TD}>
                   {!result || result.loading ? (
                     <span className="inline-block h-3 w-24 animate-pulse rounded bg-ink/5" aria-label={`Loading ${app.name}`} />

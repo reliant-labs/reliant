@@ -29,7 +29,7 @@ func (s *Service) ListProjectGroups(
 	// The list's predicate is confirmed group by group: a member who has
 	// left the org, or a credential bound to another, sees none of them.
 	groups := authz.Visible(ctx, userID, rows, authz.CanSeeProjectGroup)
-	resolved, err := s.deps.Members.Resolve(ctx, userID, groups)
+	resolved, err := s.deps.Members.ResolveGroups(ctx, userID, groups)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve project groups"))
 	}

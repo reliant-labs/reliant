@@ -12,7 +12,7 @@
  * one is chosen.
  */
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { AlertTriangle, Loader2, MonitorOff, Plus, RefreshCw, Server } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
 
@@ -42,6 +42,13 @@ export interface DaemonWaitStateProps {
   secondary?: boolean;
   /** Manual retry. Rendered only when the state asks for it. */
   onRetry?: () => void;
+  /**
+   * A way out only this surface knows (the terminal's "Move this chat to
+   * <machine>"). Rendered first among the actions, and on an echo too: a
+   * surface that defers the explanation to the speaker still owns its own
+   * exit.
+   */
+  extraAction?: ReactNode;
   className?: string;
 }
 
@@ -76,6 +83,7 @@ export function DaemonWaitState({
   variant = "panel",
   secondary = false,
   onRetry,
+  extraAction,
   className,
 }: DaemonWaitStateProps) {
   const navigate = useNavigate();
@@ -105,8 +113,9 @@ export function DaemonWaitState({
   );
 
   // Actions are shared across densities; only the layout around them changes.
-  const actions = (state.showRetry && onRetry) || state.showManage || state.showAddMachine ? (
+  const actions = (state.showRetry && onRetry) || state.showManage || state.showAddMachine || extraAction ? (
     <div className="flex flex-wrap items-center justify-center gap-2">
+      {extraAction}
       {state.showAddMachine && (
         <>
           <button
@@ -174,7 +183,10 @@ export function DaemonWaitState({
             {actions}
           </>
         ) : (
-          echo
+          <>
+            {echo}
+            {extraAction}
+          </>
         )}
       </div>
     );
@@ -203,7 +215,10 @@ export function DaemonWaitState({
             <span className="ml-auto">{actions}</span>
           </>
         ) : (
-          echo
+          <>
+            {echo}
+            {extraAction}
+          </>
         )}
       </div>
     );
@@ -228,7 +243,10 @@ export function DaemonWaitState({
           {actions}
         </div>
       ) : (
-        echo
+        <>
+          {echo}
+          {extraAction}
+        </>
       )}
     </div>
   );

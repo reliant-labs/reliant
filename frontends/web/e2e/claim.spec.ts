@@ -286,6 +286,22 @@ test.describe('the whole new-human flow', () => {
     expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim']);
   });
 
+  test('with forge sign-in, "Claim it" goes to sign in and back, releasing no session', async ({ page }) => {
+    const errors = collectErrors(page);
+    const mock = await arrive(page, { forgeAuth: true });
+    await expect(page.getByTestId('claim-hint')).toHaveText(/sign in, or create a free account/i, LOADED);
+    // The button is the sign-in path, so the separate "Already on Reliant?" block is not shown.
+    await expect(page.getByTestId('claim-existing-account')).toHaveCount(0);
+    await shot(page, 'forge-ready');
+
+    await page.getByTestId('claim-submit').click();
+    await expect(page).toHaveURL(/\/auth\?redirect=%2Fclaim$/, LOADED);
+    // No session was released or installed, so the link still works.
+    expect(mock.calls.map((c) => c.rpc)).toEqual(['GetClaim']);
+    expect(mock.gotrue.filter((g) => g.includes('/token') || g.includes('/user'))).toEqual([]);
+    expect(errors).toEqual([]);
+  });
+
   test('a reason the page does not know gets a generic screen with a retry', async ({ page }) => {
     const mock = await arrive(page, { completeError: { code: 'permission_denied', reason: 'claimable_something_new', times: 1 } });
     await page.getByTestId('claim-submit').click();
@@ -335,21 +351,6 @@ for (const viewport of [{ name: 'desktop', size: { width: 1280, height: 800 } },
       await expect(page.getByTestId('free-site-continue')).toBeInViewport();
       await shot(page, 'free-site-choice');
       expect(errors).toEqual([]);
-    });
-
-    test('1. keep the new site live: claims with that choice and lands on the apps saying what was paused', async ({ page }) => {
-      const mock = await arriveWithConflict(page);
-      await openChoice(page);
-      await page.getByTestId('free-site-option-claimed').check();
-      await shot(page, 'free-site-picked-new');
-      await page.getByTestId('free-site-continue').click();
-
-      await expect(page).toHaveURL(/\/projects\?show=apps/, LOADED);
-      expect(mock.choices).toEqual(['FREE_SITE_CHOICE_CLAIMED']);
-      await expect(page.getByTestId('apps-claimed')).toContainText('storefront is yours now');
-      await expect(page.getByTestId('apps-claimed-paused')).toContainText(/you chose free hosting for the site you claimed/i);
-      await expect(page.getByTestId('apps-claimed-paused')).toContainText(/review billing/i);
-      await shot(page, 'apps-after-keep-new');
     });
 
     test('2. keep my existing site live: claims with that choice; the claimed site is the one paused', async ({ page }) => {

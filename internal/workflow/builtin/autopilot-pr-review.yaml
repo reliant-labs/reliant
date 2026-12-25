@@ -12,6 +12,11 @@ description: |
   Needs no machine: it uses the GitHub connection only. Part of the Autopilot pack.
 automation_only: true
 
+# The PR-review family files and reads review memory (what reviewers here insist on, recurring
+# findings) in the pr-review namespace, then general.
+memory:
+  namespace: pr-review
+
 inputs:
   repos:
     type: github.repository

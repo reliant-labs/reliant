@@ -1,0 +1,57 @@
+# One open issue per workflow whose scheduled run is red; closed when that
+# workflow's schedule is green again. GitHub notifies nobody of a red scheduled
+# run but whoever last edited its cron.
+#
+# .github/scripts/scheduled-red.sh is the whole of it: it finds every workflow
+# here with a `schedule:` (so a new one is covered without a line in this file),
+# judges the newest run its schedule started, and keeps the issue, labelled
+# `ci:scheduled-red`. This job is one of them, so a run of it that failed is
+# reported by the next.
+name: Scheduled runs
+
+on:
+  schedule:
+    # After the morning's nightlies (05:23 to 07:41), and again for whatever
+    # ran later (gate-health.yml, release-health.yml).
+    - cron: "47 10 * * *"
+    - cron: "47 16 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+# Two runs must not both open an issue.
+concurrency:
+  group: scheduled-red
+  cancel-in-progress: false
+
+jobs:
+  report:
+    name: One issue per red schedule
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+          sparse-checkout: |
+            .github/scripts
+            .github/workflows
+      - name: .github/scripts/scheduled-red.sh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          # These open an issue of their own for what they found; scheduled-red
+          # adds one only when they failed without it.
+          OWN_ISSUE: >-
+            forge-pin-check.yml=forge-pin:red
+            forge-pin-check.yml=forge-pin:broken
+            gate-health.yml=ci:main-red
+            release-health.yml=release:failed
+            visual-nightly.yml=visual:stale
+        run: .github/scripts/scheduled-red.sh

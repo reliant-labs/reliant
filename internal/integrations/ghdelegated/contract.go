@@ -30,7 +30,7 @@ import (
 
 // Service is the delegated broker: it turns a run owner into a GitHub
 // credential pinned to APIHost. It satisfies connauth.DelegatedBroker, and
-// connauth.ActingBroker for the App's bot.
+// connauth.ActingBroker and connauth.BotConnectionBroker for the App's bot.
 type Service interface {
 	// ActingCredential returns the credential req.ActingIdentity speaks as.
 	// For the App's bot it mints an installation token scoped to the ONE
@@ -44,6 +44,13 @@ type Service interface {
 	// is the one place that knows whether it was revoked, and a GitHub call
 	// is already a network round trip.
 	Credential(ctx context.Context, ownerUserID string) (httpaction.Credential, error)
+
+	// OwnsBotConnectionID reports whether id is BotConnectionID: the
+	// connection an agent node names ({github: controlplane:github-app}) to
+	// read and write as the App's bot in a run whose activation acts as it
+	// (connauth.BotConnectionBroker). A read through it mints read-only
+	// permissions for the one repository the call names.
+	OwnsBotConnectionID(id string) bool
 
 	// OwnsConnectionID reports whether id names an org's GitHub App
 	// installation (OrgAppConnectionID): the connection a call names to

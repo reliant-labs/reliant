@@ -237,3 +237,31 @@ func TestToolName(t *testing.T) {
 		t.Errorf("ToolName = %q", got)
 	}
 }
+
+// tool.file_write_params names the top-level string params whose call writes
+// a file on the chat's machine, so it needs an exposed tool and real params.
+func TestToolFileWriteParams(t *testing.T) {
+	const tool = "tool: { expose: true }"
+	const props = "        id: { type: string }\n"
+	doc := func(spec string) string {
+		d := strings.Replace(validHTTP, tool, spec, 1)
+		return strings.Replace(d, props, props+"        save_to: { type: string }\n        n: { type: integer }\n", 1)
+	}
+	m, err := Parse([]byte(doc("tool: { expose: true, file_write_params: [save_to] }")), TrustCurated)
+	if err != nil {
+		t.Fatalf("a file_write_params tool loads: %v", err)
+	}
+	if got := m.GetActions()[0].GetTool().GetFileWriteParams(); len(got) != 1 || got[0] != "save_to" {
+		t.Errorf("file_write_params = %v", got)
+	}
+	for name, c := range map[string]struct{ spec, want string }{
+		"not exposed": {"tool: { expose: false, file_write_params: [save_to] }", "needs tool.expose"},
+		"unknown":     {"tool: { expose: true, file_write_params: [dest] }", `"dest" is not a top-level param`},
+		"not string":  {"tool: { expose: true, file_write_params: [n] }", `"n" must be a string param`},
+		"twice":       {"tool: { expose: true, file_write_params: [save_to, save_to] }", "twice"},
+	} {
+		if _, err := Parse([]byte(doc(c.spec)), TrustCurated); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("%s: want an error mentioning %q, got %v", name, c.want, err)
+		}
+	}
+}

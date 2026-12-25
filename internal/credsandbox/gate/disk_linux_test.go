@@ -14,6 +14,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/testdocker"
 )
 
 // TestDiskSlotBoundsWritesForReal runs the disk-slot path against the real
@@ -55,9 +57,11 @@ func TestDiskSlotBoundsWritesForReal(t *testing.T) {
 		t.Fatalf("createVolumes: %v", err)
 	}
 	mb := size>>20 + 16
-	out, err := exec.CommandContext(ctx, "docker", "run", "--rm", "--runtime", "runc", "--network", "none",
-		"--label", LabelRunID+"="+spec.RunID, "--mount", "type=volume,src="+n.work+",dst=/w", image,
-		"sh", "-c", "dd if=/dev/zero of=/w/fill bs=1M count="+strconv.FormatInt(mb, 10)).CombinedOutput()
+	args := append([]string{"run", "--rm", "--runtime", "runc", "--network", "none",
+		"--label", LabelRunID + "=" + spec.RunID}, testdocker.Labels(conformanceSuite)...)
+	args = append(args, "--mount", "type=volume,src="+n.work+",dst=/w", image,
+		"sh", "-c", "dd if=/dev/zero of=/w/fill bs=1M count="+strconv.FormatInt(mb, 10))
+	out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput()
 	if err == nil || !strings.Contains(string(out), "No space left") {
 		t.Fatalf("writing %d MiB onto a %d-byte slot: %v\n%s", mb, size, err, out)
 	}
@@ -120,9 +124,11 @@ func TestDiskSlotSurvivesARestartForReal(t *testing.T) {
 		t.Fatalf("createVolumes: %v", err)
 	}
 	// The gate: running on the slot, labelled with its run id.
-	if out, err := exec.CommandContext(ctx, "docker", "run", "-d", "--runtime", "runc", "--network", "none",
-		"--label", LabelRunID+"="+spec.RunID, "--mount", "type=volume,src="+n.work+",dst=/w", image,
-		"sh", "-c", "echo gate-data >/w/data && exec sleep 3600").CombinedOutput(); err != nil {
+	args := append([]string{"run", "-d", "--runtime", "runc", "--network", "none",
+		"--label", LabelRunID + "=" + spec.RunID}, testdocker.Labels(conformanceSuite)...)
+	args = append(args, "--mount", "type=volume,src="+n.work+",dst=/w", image,
+		"sh", "-c", "echo gate-data >/w/data && exec sleep 3600")
+	if out, err := exec.CommandContext(ctx, "docker", args...).CombinedOutput(); err != nil {
 		t.Fatalf("starting the gate: %v\n%s", err, out)
 	}
 	data := filepath.Join(slots[0], "work", "data")

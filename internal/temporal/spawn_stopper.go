@@ -17,7 +17,8 @@ import (
 //
 // A one-method consumer-side interface: the stopper needs exactly one
 // settlement, and taking the whole repository would pull the database layer
-// into this package for it. *db.Repo satisfies it. Nil is valid and means
+// into this package for it. rowreads.Workflows (internal/workflowwrite)
+// satisfies it. Nil is valid and means
 // "signal only" — the signal is the part that actually stops the work.
 //
 // CancelStoppedSpawn moves the row from active or paused to cancelled and ends

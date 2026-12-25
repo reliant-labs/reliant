@@ -28,6 +28,10 @@ const (
 	// answered on it yet (toolexec.ErrDaemonReconnecting). Unavailable; the
 	// request was never sent, retry shortly.
 	DaemonReconnecting = "daemon_reconnecting"
+	// DaemonInterrupted: the machine's connection closed while the request
+	// was in flight (toolexec.ErrDaemonConnectionInterrupted). Unavailable; it
+	// may have run, so a client repeats it only when it is a read.
+	DaemonInterrupted = "daemon_interrupted"
 	// NoDaemon: no machine exists for the request at all
 	// (toolexec.ErrNoDaemon). FailedPrecondition; nothing to wait for.
 	NoDaemon = "no_daemon"
@@ -94,6 +98,9 @@ const (
 	// daemon predates it. FailedPrecondition; updating Reliant on that
 	// machine fixes it, and the Files tab says so instead of the machine view.
 	MachineBrowseUnsupported = "machine_browse_unsupported"
+	// FileListUnsupported: ListFilePaths on a machine whose daemon predates
+	// it. FailedPrecondition; the quick file open falls back to GetFileTree.
+	FileListUnsupported = "file_list_unsupported"
 	// NotADirectory: ListMachineDirectory on a path that is a file.
 	// FailedPrecondition; the client opens the path as a file instead.
 	NotADirectory = "not_a_directory"

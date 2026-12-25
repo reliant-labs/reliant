@@ -76,7 +76,7 @@ func CallCount(repo any) int {
 
 // For is the Projects dependency of a handler built over repo: the read bound
 // to it, else the repository's own GetProjectWithUserCheck when it has one
-// (a hand fixture), else the real service over its ORM handle (*db.Repo), else
+// (a hand fixture), else the real service over its database handle (ormOf), else
 // a service that fails every read, so an unprogrammed one is loud.
 func For(repo any) projectaccess.Service {
 	if hashable(repo) {
@@ -89,8 +89,8 @@ func For(repo any) projectaccess.Service {
 	}); ok {
 		return &projectaccess.MockService{GetProjectWithUserCheckFunc: r.GetProjectWithUserCheck}
 	}
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok && r.ORM() != nil {
-		return projectaccess.NewFromORM(r.ORM())
+	if db := ormOf(repo); db != nil {
+		return projectaccess.NewFromORM(db)
 	}
 	return Failing(errors.New("projectaccesstest: no project read is bound to this repository"))
 }
@@ -103,4 +103,22 @@ func Func(fn ReadFunc) projectaccess.Service {
 // Failing answers every read with err.
 func Failing(err error) projectaccess.Service {
 	return Func(func(context.Context, string, string) (*core.Project, error) { return nil, err })
+}
+
+// ormOf is repo's database handle: repo itself when it is an orm.Context,
+// else what its ORM method returns (a test fixture's), else nil. A nil
+// pointer has none.
+func ormOf(repo any) orm.Context {
+	if v := reflect.ValueOf(repo); !v.IsValid() || (v.Kind() == reflect.Pointer && v.IsNil()) {
+		return nil
+	}
+	if db, ok := repo.(orm.Context); ok {
+		return db
+	}
+	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
+		if c := r.ORM(); c != nil {
+			return c
+		}
+	}
+	return nil
 }

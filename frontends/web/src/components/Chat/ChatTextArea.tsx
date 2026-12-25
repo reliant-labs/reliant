@@ -20,6 +20,8 @@ import {
   type SlashCommand,
   type SlashCommandMenuHandle,
 } from "./SlashCommandMenu";
+import type { Dictation } from "../Voice/dictation";
+import { useDictatedBox } from "../Voice/useDictation";
 import "./chat-composer.css";
 
 /**
@@ -65,6 +67,8 @@ interface ChatTextAreaProps {
    * composers where a leading slash is ordinary text).
    */
   slashCommands?: SlashCommand[];
+  /** Puts what someone says into the box. */
+  dictation?: Dictation;
 }
 
 /** Focus the composer with the caret after any draft, ready to keep typing. */
@@ -87,6 +91,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
       chatId,
       isolated = false,
       slashCommands,
+      dictation,
     },
     ref,
   ) {
@@ -95,6 +100,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
     // Expose the internal ref to the parent
     useImperativeHandle(ref, () => textareaRef.current!, []);
+    const box = useDictatedBox(dictation, textareaRef, value, onChange);
+    const { shown, change, onKey, onFocus: boxFocused } = box;
     const activeChatId = useActiveChatId();
 
     // A new example when switching chats (keyed on the active chat, not
@@ -107,9 +114,10 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
     const viewportHeight = useVisualViewport(isMobile)?.height;
 
     // A phone's composer has room for about 25 characters beside ⊕ and send,
-    // so the example was always cut mid-word ("Ask Reliant, e.g. "Write tests
-    // fo"). There it is the lead alone.
-    const defaultPlaceholder = isMobile ? "Ask Reliant…" : `Ask Reliant, e.g. "${examplePrompt}"`;
+    // so the example was always cut mid-word ("Describe a task, e.g. "Write
+    // te"). There it is the lead alone. The lead does not name the product:
+    // the nav's top already does (REL-46).
+    const defaultPlaceholder = isMobile ? "Describe a task…" : `Describe a task, e.g. "${examplePrompt}"`;
 
     /** Grow to fit the content, up to the cap, then scroll inside. */
     const adjustHeight = useCallback(() => {
@@ -151,21 +159,22 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
     useLayoutEffect(() => {
       adjustHeight();
-    }, [value, adjustHeight]);
+    }, [shown, adjustHeight]);
 
     const handleFocus = useCallback(() => {
+      boxFocused();
       // When text input is focused, just ensure chat is active.
       // Don't clear viewer - allow both to remain visible.
       if (activeChatId && !isolated) {
         useChatNavigationStore.getState().navigateToChat(activeChatId);
       }
-    }, [activeChatId, isolated]);
+    }, [activeChatId, isolated, boxFocused]);
 
     const handleChange = useCallback(
       (e: React.ChangeEvent<HTMLTextAreaElement>) => {
-        onChange(e.target.value);
+        change(e.target.value, e.target.selectionEnd);
       },
-      [onChange],
+      [change],
     );
 
     // What the send key does: send, queue into the running agent, or (with no
@@ -198,9 +207,15 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
           return;
         }
 
+        if (onKey(e)) {
+          e.preventDefault();
+          return;
+        }
+
         if (e.key === "Escape" && isStreaming && onStop) {
           e.preventDefault();
-          onStop();
+          // A held key is one press, and that one may have closed a menu or hung up a call.
+          if (!e.repeat) onStop();
           return;
         }
 
@@ -230,7 +245,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
         e.preventDefault();
         submit();
       },
-      [isStreaming, onStop, coarsePointer, submit],
+      [isStreaming, onStop, coarsePointer, submit, onKey],
     );
 
     // Focus request from elsewhere in the app (e.g. after attaching a file).
@@ -277,8 +292,8 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
 
         const { selectionStart, selectionEnd } = el;
         const next =
-          value.slice(0, selectionStart) + "\n" + value.slice(selectionEnd);
-        onChange(next);
+          shown.slice(0, selectionStart) + "\n" + shown.slice(selectionEnd);
+        change(next, selectionStart + 1);
 
         // Restore the caret after the inserted newline once React has
         // re-rendered with the new value.
@@ -291,13 +306,13 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
       window.addEventListener("composer-insert-newline", handleNewline);
       return () =>
         window.removeEventListener("composer-insert-newline", handleNewline);
-    }, [value, onChange, coarsePointer, submit]);
+    }, [shown, change, coarsePointer, submit]);
 
     // Clear the composer before a slash command runs, so the "/whatever" text is
     // not left behind as a message the user never meant to send.
     const clearComposer = useCallback(() => {
-      onChange("");
-    }, [onChange]);
+      change("");
+    }, [change]);
 
     // Cmd+/ opens the menu without typing a slash, so it works mid-sentence.
     // Routed through events because the shortcut is dispatched globally while
@@ -320,13 +335,16 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
           aria-label="Message the agent"
           ref={textareaRef}
           rows={1}
-          value={value}
+          value={shown}
           disabled={disabled}
           onChange={handleChange}
           onKeyDown={handleKeyDown}
           onFocus={handleFocus}
+          onPointerDown={box.onPointerDown}
+          {...box.composing}
           data-testid="chat-input"
           data-context="chat-input"
+          data-roomy={box.roomy || undefined}
           placeholder={placeholder || defaultPlaceholder}
           // text-base, not text-sm: this is the app's primary input, and it was
           // rendering a step below body text. It scales with the Appearance
@@ -348,7 +366,7 @@ export const ChatTextArea = forwardRef<HTMLTextAreaElement, ChatTextAreaProps>(
         {slashCommands && slashCommands.length > 0 && (
           <SlashCommandMenu
             ref={slashMenuRef}
-            value={value}
+            value={shown}
             commands={slashCommands}
             anchorRef={textareaRef}
             onConsume={clearComposer}

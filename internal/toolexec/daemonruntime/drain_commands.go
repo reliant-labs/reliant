@@ -104,6 +104,7 @@ var drainCommandClass = map[string]drainClass{
 	"fs.get_tree":           drainAdmits,
 	"fs.glob":               drainAdmits,
 	"fs.list_dir":           drainAdmits,
+	"fs.list_files":         drainAdmits,
 	"fs.mkdir":              drainAdmits,
 	"fs.patch_file":         drainAdmits,
 	"fs.pdf_page_count":     drainAdmits,

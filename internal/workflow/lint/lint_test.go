@@ -330,3 +330,38 @@ nodes:
 		}
 	}
 }
+
+// A template that does not parse is reported on its node, at the field, and
+// no lint:allow silences it: the allowance is itself an error.
+func TestTemplateSyntaxIsLocatedAndCannotBeAllowed(t *testing.T) {
+	in := loadFixture(t, filepath.Join("testdata", RuleTemplateSyntax, "bad.yaml"))
+	got := findingsOf(Check(in), RuleTemplateSyntax)
+	require.Len(t, got, 1, "%v", got)
+	assert.Equal(t, "count", got[0].Node)
+	assert.Contains(t, got[0].Message, "outputs.n: CEL syntax error at line 1, column")
+
+	in.Source = append([]byte("# lint:allow template-syntax — fixture\n"), in.Source...)
+	all := Check(in)
+	assert.Len(t, findingsOf(all, RuleTemplateSyntax), 1, "an allowance does not silence it")
+	allow := findingsOf(all, RuleAllowInvalid)
+	require.Len(t, allow, 1, "%v", all)
+	assert.Contains(t, allow[0].Message, "cannot be allowed")
+}
+
+func TestValidationLocation(t *testing.T) {
+	for _, tc := range []struct {
+		path        []string
+		node, where string
+	}{
+		{[]string{"wf", "outputs", "summary"}, "", "outputs.summary"},
+		{[]string{"wf", "nodes", "[2](plan)", "args", "prompt"}, "plan", "args.prompt"},
+		{[]string{"wf", "nodes", "[0](loop)", "workflow", "nodes", "[1](body)", "outputs", "x"}, "loop.body", "outputs.x"},
+		{[]string{"wf", "on_failure", "nodes", "[0](notify)", "args", "content"}, "on_failure.notify", "args.content"},
+		{[]string{"wf", "edges", "[0]", "cases", "[1]", "condition"}, "", "edges.[0].cases.[1].condition"},
+		{nil, "", ""},
+	} {
+		node, where := validationLocation(tc.path)
+		assert.Equal(t, tc.node, node, "%v", tc.path)
+		assert.Equal(t, tc.where, where, "%v", tc.path)
+	}
+}

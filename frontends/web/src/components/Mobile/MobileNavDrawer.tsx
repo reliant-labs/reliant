@@ -29,7 +29,6 @@ import { createPortal } from "react-dom";
 import { dialogOpener } from "../../lib/dialogOpener";
 import { useNavigate, useRouterState } from "@tanstack/react-router";
 import { cn } from "../../lib/utils";
-import { MobileInstallMenuItem } from "./MobileInstallMenuItem";
 import { MobileHybridNav } from "../Layout/sidebar/MobileHybridNav";
 import type { NavigateOptions } from "../Layout/sidebar/NavRenderer";
 import { holdNavDrawerOpen, navDrawerHeld, releaseNavDrawerHold } from "../Layout/sidebar/navDrawerHold";
@@ -177,10 +176,6 @@ export function MobileNavDrawer({ isOpen, onClose }: MobileNavDrawerProps) {
             rows are touch targets here: 44px, not the desktop's 32px row height. */}
         <div className="flex min-h-0 flex-1 flex-col overscroll-contain [--row-h:2.75rem]">
           <MobileHybridNav pathname={pathname} search={search} onNavigate={onNavigate} onClose={onClose} />
-        </div>
-
-        <div className="shrink-0 px-3 pb-2">
-          <MobileInstallMenuItem />
         </div>
 
         {/* No visible close control, as in the shell's drawer (the scrim and Escape close it);

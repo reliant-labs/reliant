@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the streaming handlers
-// read; mock_gen.go mocks it. *db.Repo satisfies it, and the composition root
+// read; mock_gen.go mocks it. rowreads.Repo satisfies it, and the composition root
 // hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of

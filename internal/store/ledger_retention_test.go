@@ -10,6 +10,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -116,10 +117,10 @@ func TestCompactChatUpdates_ReadersReadWhatTheyReadBefore(t *testing.T) {
 	seedChat(t, env, chat)
 	write := func(typ reliantv1.ChatUpdateType, entity, data string) int64 {
 		t.Helper()
-		if err := env.Repo.CreateChatUpdate(ctx, chat, typ, entity, data); err != nil {
+		if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chat, typ, entity, data); err != nil {
 			t.Fatal(err)
 		}
-		seq, err := env.Repo.GetLatestUpdateSequence(ctx, chat)
+		seq, err := chatupdates.Over(env.Repo).GetLatestUpdateSequence(ctx, chat)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -197,7 +198,7 @@ func TestCompactChatUpdates_ReadersReadWhatTheyReadBefore(t *testing.T) {
 	if res.Deleted != int64(len(gone)) || len(left) != int(before.Latest)-len(gone) {
 		t.Errorf("deleted %d updates (%d left of %d), want the %d no reader needs", res.Deleted, len(left), before.Latest, len(gone))
 	}
-	if through, err := env.Repo.GetChatCompactedThrough(ctx, chat); err != nil || through != aged {
+	if through, err := chatupdates.Over(env.Repo).GetChatCompactedThrough(ctx, chat); err != nil || through != aged {
 		t.Fatalf("watermark = %d, %v; want %d, the newest aged update", through, err, aged)
 	}
 
@@ -230,7 +231,7 @@ func TestCompactChatUpdates_BatchesAndIdleChats(t *testing.T) {
 	mustExec(t, env, `INSERT INTO chat_updates (id, chat_id, sequence_number, update_type, entity_id, data, created_at)
 		VALUES ($1, $2, $3, 1, 'm-1', '{}', $4)`, fmt.Sprintf("%s-%d", chat, n+1), chat, n+1, old.Add(time.Hour))
 	mustExec(t, env, `INSERT INTO update_stream_counters (stream_kind, stream_id, last_assigned_seq) VALUES ('chat', $1, $2)`, chat, n+1)
-	if err := env.Repo.CreateChatUpdate(ctx, "chat-young", reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, "m", `{}`); err != nil {
+	if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, "chat-young", reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, "m", `{}`); err != nil {
 		t.Fatal(err)
 	}
 	before := readChat(t, env, chat, "wf-1")
@@ -253,13 +254,13 @@ func TestCompactChatUpdates_BatchesAndIdleChats(t *testing.T) {
 	if left := chatSeqs(t, env, chat); len(left) != 2 || left[n] == 0 || left[n+1] == 0 {
 		t.Fatalf("left %v, want the node's head %d and the newest update %d", left, n, n+1)
 	}
-	if through, _ := env.Repo.GetChatCompactedThrough(ctx, chat); through != n+1 {
+	if through, _ := chatupdates.Over(env.Repo).GetChatCompactedThrough(ctx, chat); through != n+1 {
 		t.Fatalf("watermark %d, want %d", through, n+1)
 	}
 	if due, err := store.ChatsDueForCompaction(ctx, env.ORM, cutoff, "", 10); err != nil || len(due) != 0 {
 		t.Fatalf("due after compaction = %+v, %v; want none", due, err)
 	}
-	if through, _ := env.Repo.GetChatCompactedThrough(ctx, "chat-young"); through != 0 {
+	if through, _ := chatupdates.Over(env.Repo).GetChatCompactedThrough(ctx, "chat-young"); through != 0 {
 		t.Fatalf("chat-young's watermark %d, want 0", through)
 	}
 }
@@ -275,7 +276,7 @@ func TestCompactChatUpdates_InterruptedBatchIsRedone(t *testing.T) {
 	seedChat(t, env, chat)
 	write := func(typ reliantv1.ChatUpdateType, entity string) {
 		t.Helper()
-		if err := env.Repo.CreateChatUpdate(ctx, chat, typ, entity, `{}`); err != nil {
+		if err := chatupdates.Over(env.Repo).CreateChatUpdate(ctx, chat, typ, entity, `{}`); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -381,6 +382,9 @@ func retainedStepIDs(t *testing.T, env *storetest.Env) map[string]bool {
 			t.Fatal(err)
 		}
 		out[id] = true
+	}
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
 	}
 	return out
 }

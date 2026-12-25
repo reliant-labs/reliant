@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // A project-file save validates before invoking the daemon writer. With no
@@ -21,7 +22,7 @@ func TestSaveWorkflowInvalidProjectUpdateNeverReachesWriter(t *testing.T) {
 	require.NoError(t, err)
 	before := saveWorkflow(t, ctx, svc, projectID, validLifecycleWorkflow, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_COMPLETE)
 	require.True(t, before.Success)
-	storedBefore, err := repo.GetWorkflowDraft(ctx, before.Id)
+	storedBefore, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, before.Id)
 	require.NoError(t, err)
 	path := filepath.Join(project.Path, ".reliant", "workflows", "save-router-skip.yaml")
 	resp, err := svc.SaveWorkflow(ctx, connect.NewRequest(&reliantv1.SaveWorkflowRequest{
@@ -30,7 +31,7 @@ func TestSaveWorkflowInvalidProjectUpdateNeverReachesWriter(t *testing.T) {
 	require.NoError(t, err, "validation must precede any write command")
 	require.False(t, resp.Msg.Success)
 	assertHasNodeOrderingError(t, resp.Msg.ValidationErrors)
-	after, err := repo.GetWorkflowDraft(ctx, before.Id)
+	after, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, before.Id)
 	require.NoError(t, err)
 	assert.Equal(t, storedBefore.Definition, after.Definition)
 	assert.Equal(t, storedBefore.Version, after.Version)
@@ -52,7 +53,7 @@ func TestImportWorkflowUnknownRuntimeKeyCannotBeSaved(t *testing.T) {
 		} else {
 			assert.Contains(t, err.Error(), "invented_runtime_field")
 		}
-		stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
+		stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
 		require.NoError(t, err)
 		assert.Nil(t, stored)
 	}

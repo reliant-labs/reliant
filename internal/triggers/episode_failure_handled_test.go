@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -43,7 +44,7 @@ func TestFailureEpisode_AHandledFailureDoesNotEndIt(t *testing.T) {
 			ID: id, TriggerID: &tr.ID, UserID: user, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: "dd-" + id, OccurredAt: at, Outcome: outcome, Payload: map[string]any{},
 		}
-		created, err := repo.CreateTriggerEvent(ctx, ev)
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, ev)
 		require.NoError(t, err)
 		require.True(t, created)
 	}
@@ -52,12 +53,12 @@ func TestFailureEpisode_AHandledFailureDoesNotEndIt(t *testing.T) {
 	launch := func(id string, at time.Time, outcome string) {
 		t.Helper()
 		chatID := "chat-" + id
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project, UserID: user, WorkflowID: &chatID}))
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project, UserID: user, WorkflowID: &chatID}))
 		ev := &core.TriggerEvent{
 			ID: id, TriggerID: &tr.ID, UserID: user, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: "dd-" + id, OccurredAt: at, Outcome: core.TriggerEventLaunched, ChatID: &chatID, Payload: map[string]any{},
 		}
-		created, err := repo.CreateTriggerEvent(ctx, ev)
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, ev)
 		require.NoError(t, err)
 		require.True(t, created)
 		require.NoError(t, store.SetLaunchEventRunStatus(ctx, repo.ORM(), chatID, core.TriggerRunCompleted))

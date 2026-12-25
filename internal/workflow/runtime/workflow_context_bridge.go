@@ -18,6 +18,7 @@ const (
 	workflowContextKeyBranch       = "branch"
 	workflowContextKeyRunID        = "run_id"
 	workflowContextKeyWorktreePath = "worktree_path"
+	workflowContextKeyContinuation = "continuation"
 )
 
 // workflowContextToTyped converts a map[string]interface{} workflow context to *model.WorkflowContext.
@@ -51,6 +52,9 @@ func workflowContextToTyped(m map[string]interface{}) *model.WorkflowContext {
 	}
 	if worktreePath, ok := m[workflowContextKeyWorktreePath].(string); ok {
 		wc.WorktreePath = worktreePath
+	}
+	if continuation, ok := m[workflowContextKeyContinuation].(bool); ok {
+		wc.Continuation = continuation
 	}
 	return wc
 }

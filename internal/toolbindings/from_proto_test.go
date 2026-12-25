@@ -84,3 +84,25 @@ func TestFromProtoStructs_EmptyInputsProduceNoBindings(t *testing.T) {
 		})
 	}
 }
+
+// `{one_of: [...]}` is a constraint; an object with another key beside it is
+// still a literal, as it always was.
+func TestFromProtoStructs_OneOfIsAConstraint(t *testing.T) {
+	got := FromProtoStructs(map[string]*structpb.Struct{
+		"github__repo_get_content": mustStruct(t, map[string]interface{}{
+			"owner": "reliant-labs",
+			"repo":  map[string]interface{}{"one_of": []interface{}{"forge", "reliant"}},
+			"ref":   map[string]interface{}{"one_of": []interface{}{"main"}, "note": "literal"},
+		}),
+	})
+	bindings := got["github__repo_get_content"]
+	if !bindings["repo"].IsConstraint() || len(bindings["repo"].OneOf) != 2 {
+		t.Errorf("repo: want a two-value constraint, got %+v", bindings["repo"])
+	}
+	if bindings["owner"].IsConstraint() || bindings["owner"].Literal != "reliant-labs" {
+		t.Errorf("owner: want the literal, got %+v", bindings["owner"])
+	}
+	if bindings["ref"].IsConstraint() {
+		t.Errorf("ref: an object with a key beside one_of is a literal, got %+v", bindings["ref"])
+	}
+}

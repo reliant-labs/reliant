@@ -21,6 +21,8 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+
+	"github.com/reliant-labs/reliant/internal/ownports"
 )
 
 const (
@@ -69,9 +71,29 @@ type probeResponse struct {
 	Active       bool   `json:"active"`
 }
 
+// Hooks change how one flow meets the browser. The zero value is Run's
+// behaviour: the authorize URL opens in a new tab of the default browser, and
+// the callback renders a "you can close this tab" page.
+//
+// They exist for a browser that cannot be called back by fetch (Safari: see
+// oauthhelper's GET /oauth/authorize). There the browser itself walks the
+// whole flow as top-level navigations, so the authorize URL is a redirect the
+// caller issues rather than a tab this package opens, and the callback sends
+// the browser on to the web app instead of ending the trip.
+type Hooks struct {
+	// Open sends the browser to the authorize URL, once its redirect_uri is
+	// known. nil means OpenBrowser.
+	Open func(authorizeURL string) error
+	// Finish names where the callback redirects the browser once the provider
+	// has redirected back, given what arrived. nil, or an empty answer, renders
+	// the callback page instead.
+	Finish func(*Result) string
+}
+
 type callbackServer struct {
 	cfg         CallbackConfig
 	redirectURI string
+	finish      func(*Result) string
 	resultCh    chan *Result
 
 	// done is closed when the callback lands, and result holds what arrived.
@@ -188,6 +210,10 @@ var reuseProbeClient = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: 
 // caller's context, which is what actually knows when the user gave up.
 var reuseResultClient = observe.NewHTTPClient(observe.HTTPClientOptions{Timeout: -1})
 
+// CodexCallbackPort is the fixed loopback port OpenAI's sign-in redirects
+// to, so whichever process runs a Codex sign-in listens on it.
+const CodexCallbackPort = 1455
+
 // InferConfig inspects the authorize URL to determine callback settings.
 func InferConfig(authorizeURLTemplate string) CallbackConfig {
 	cfg := CallbackConfig{
@@ -210,7 +236,7 @@ func InferConfig(authorizeURLTemplate string) CallbackConfig {
 	case strings.Contains(host, "auth.openai.com"):
 		cfg.RedirectHost = "localhost"
 		cfg.CallbackPath = "/auth/callback"
-		cfg.FixedPort = 1455
+		cfg.FixedPort = CodexCallbackPort
 	}
 
 	return cfg
@@ -268,6 +294,11 @@ func Run(ctx context.Context, authorizeURLTemplate string) (*Result, error) {
 	return RunWithConfig(ctx, authorizeURLTemplate, InferConfig(authorizeURLTemplate))
 }
 
+// RunWithHooks is Run with the browser legs replaced (see Hooks).
+func RunWithHooks(ctx context.Context, authorizeURLTemplate string, hooks Hooks) (*Result, error) {
+	return runFlow(ctx, authorizeURLTemplate, InferConfig(authorizeURLTemplate), hooks)
+}
+
 // RunWithConfig is Run with the callback settings supplied rather than
 // inferred.
 //
@@ -277,14 +308,30 @@ func Run(ctx context.Context, authorizeURLTemplate string) (*Result, error) {
 // bound the REAL 1455 contended with every other test binary doing the same —
 // `go test ./...` runs packages concurrently — and flaked on CI.
 func RunWithConfig(ctx context.Context, authorizeURLTemplate string, cfg CallbackConfig) (*Result, error) {
+	return runFlow(ctx, authorizeURLTemplate, cfg, Hooks{})
+}
+
+// RunWithConfigHooks is RunWithConfig with the browser legs replaced, for the
+// same reason RunWithConfig exists: tests drive a flow on a free port.
+func RunWithConfigHooks(ctx context.Context, authorizeURLTemplate string, cfg CallbackConfig, hooks Hooks) (*Result, error) {
+	return runFlow(ctx, authorizeURLTemplate, cfg, hooks)
+}
+
+func runFlow(ctx context.Context, authorizeURLTemplate string, cfg CallbackConfig, hooks Hooks) (*Result, error) {
 	if ctx == nil {
 		ctx = context.Background()
+	}
+	open := hooks.Open
+	if open == nil {
+		// Read at call time, not captured at init: tests swap openBrowser.
+		open = func(u string) error { return openBrowser(u) }
 	}
 
 	server, authorizeURL, err := newCallbackServer(authorizeURLTemplate, cfg)
 	if err != nil {
 		return nil, err
 	}
+	server.finish = hooks.Finish
 
 	listenAddr := fmt.Sprintf("%s:%d", cfg.ListenHost, cfg.FixedPort)
 	listener, err := net.Listen("tcp", listenAddr)
@@ -305,6 +352,8 @@ func RunWithConfig(ctx context.Context, authorizeURLTemplate string, cfg Callbac
 			return nil, fmt.Errorf("failed to start callback listener: %w", err)
 		}
 	}
+	// A preview link must never reach the callback (internal/ownports).
+	listener = ownports.Track(listener)
 	defer listener.Close()
 
 	port := listener.Addr().(*net.TCPAddr).Port
@@ -360,7 +409,7 @@ func RunWithConfig(ctx context.Context, authorizeURLTemplate string, cfg Callbac
 		}
 	}()
 
-	if err := openBrowser(authorizeURL); err != nil {
+	if err := open(authorizeURL); err != nil {
 		return nil, fmt.Errorf("failed to open browser: %w", err)
 	}
 
@@ -413,6 +462,17 @@ func (s *callbackServer) handleCallback(w http.ResponseWriter, r *http.Request) 
 		OAuthErrorDescription: desc,
 	}
 	s.newResult(result)
+
+	if s.finish != nil {
+		if next := s.finish(result); next != "" {
+			// 303: the next request is a GET whatever brought the browser
+			// here, and nothing caches it.
+			w.Header().Set("Cache-Control", "no-store")
+			w.Header().Set("Referrer-Policy", "no-referrer")
+			http.Redirect(w, r, next, http.StatusSeeOther)
+			return
+		}
+	}
 
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if code != "" {

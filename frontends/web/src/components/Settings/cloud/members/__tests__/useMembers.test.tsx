@@ -3,7 +3,8 @@
  * and the membership audit trail on ActivityService's: mapped into the page's model, refreshed per org, and dropped (not shown in
  * the next org) on an org switch, while the person's own org list survives it.
  */
-import { renderHook, waitFor } from "@testing-library/react";
+import { act, renderHook, waitFor } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { createElement, type ReactNode } from "react";
 import { QueryClientProvider, type QueryClient } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -20,7 +21,7 @@ import { ORG_MEMBER_READS } from "@/services/controlPlane/members";
 import { orgKeys } from "@/services/controlPlane/orgs";
 import { createTestQueryClient } from "@/test/renderWithQuery";
 
-import { useInvitations, useMembers, useMembershipActivity, useRefreshMembers } from "../useMembers";
+import { useInvitations, useMembers, useMembershipActivity, useMembershipSearchSupport, useRefreshMembers } from "../useMembers";
 
 const listMembers = vi.fn((req: { orgId: string }) => ({
   members: [{ userId: `u-${req.orgId}`, email: "ada@acme.dev", name: "Ada", role: "owner" }],
@@ -49,6 +50,22 @@ beforeEach(() => {
   );
 });
 afterEach(() => setTransport(null));
+
+describe("membership search capability", () => {
+  it.each(["full", "legacy", "error"] as const)("waits for a deferred probe before selecting %s", async (support) => {
+    let resolve!: (answer: object) => void;
+    let reject!: (error: Error) => void;
+    const probe = new Promise<object>((done, fail) => { resolve = done; reject = fail; });
+    setTransport(mockTransport({ "ActivityService.ListActivityFacets": () => probe }));
+    const { result } = renderHook(() => useMembershipSearchSupport("org-a"), { wrapper });
+    expect(result.current).toBe("pending");
+    await act(async () => {
+      if (support === "full") resolve({});
+      else reject(new ConnectError("probe failed", support === "legacy" ? Code.Unimplemented : Code.PermissionDenied));
+    });
+    await waitFor(() => expect(result.current).toBe(support));
+  });
+});
 
 describe("useMembers / useInvitations", () => {
   it("read the org they name and map into the page's model", async () => {

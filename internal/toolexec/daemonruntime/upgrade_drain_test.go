@@ -107,6 +107,42 @@ func TestDrainingDaemonRefusesNewToolRequestsUnrun(t *testing.T) {
 	assert.True(t, fresh, "a refused request id was never recorded as run")
 }
 
+// A command that starts work is refused with a code, so the server reads it as
+// the machine's state and not as the command failing (prod issue 35241d67).
+// Any other failure carries none.
+func TestDrainingDaemonRefusesNewWorkWithACode(t *testing.T) {
+	d := managedTestDaemon(time.Hour, time.Hour)
+	s := useTestSession(d, 16)
+	d.results.start("running-1") // keeps the drain in UPDATING
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	require.NoError(t, d.handleServerMessage(ctx, s, restartRequest(time.Time{})))
+
+	answer := func(command string) *reliantv1.DaemonCommandResponse {
+		d.handleDaemonCommand(s, &reliantv1.DaemonCommandRequest{RequestId: "cmd-" + command, CommandType: command, Payload: []byte(`{}`)})
+		for {
+			select {
+			case msg := <-s.sendCh:
+				if r := msg.GetDaemonCommandResponse(); r != nil {
+					return r
+				}
+			default:
+				t.Fatal("expected a command response")
+				return nil
+			}
+		}
+	}
+	refused := answer("worktree.create")
+	assert.False(t, refused.GetSuccess())
+	assert.Equal(t, toolexec.ErrorCodeDaemonUpdating, refused.GetErrorCode())
+	assert.Equal(t, "this machine is restarting and does not start worktree.create until it is back; retry after the restart",
+		refused.GetErrorMessage(), "a server that predates the code matches this sentence")
+
+	failed := answer("fs.read_file")
+	assert.False(t, failed.GetSuccess())
+	assert.Empty(t, failed.GetErrorCode())
+}
+
 // The drain lets running calls finish, then reports DRAINED, and keeps
 // refusing new work while it waits to be restarted.
 func TestDrainWaitsForRunningCallsThenReportsDrained(t *testing.T) {

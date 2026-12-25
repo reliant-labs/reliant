@@ -34,10 +34,6 @@ const (
 	memoChecked = "checked"
 )
 
-// tagCandidates is how many of the newest matching tags tag_contains
-// compares a commit against.
-const tagCandidates = 5
-
 // Check suite conclusions, by what they mean for a checks condition.
 var (
 	suitePassed = []string{"success", "neutral", "skipped"}
@@ -332,10 +328,9 @@ func evalChecks(ctx context.Context, env Env, r *reads, c *reliantv1.GitHubCheck
 
 // evalTagContains evaluates github.tag_contains: some tag matching the glob
 // contains the commit (GitHub's comparison from the commit to the tag is
-// identical or ahead). Only the newest tagCandidates matching tags (by
-// semver, then name) are compared: a release line's newest tag contains
-// everything an older one does. A pull request's commit is its merge
-// commit; unmerged, it does not hold.
+// identical or ahead). All matching tags are candidates: independent
+// release lines need not contain each other's commits. A pull request's
+// commit is its merge commit; unmerged, it does not hold.
 func evalTagContains(ctx context.Context, env Env, r *reads, c *reliantv1.GitHubTagContainsCondition, st *LeafState) error {
 	id, err := repoID(c.GetRepositoryId())
 	if err != nil || !ValidGlob(c.GetTag()) {
@@ -366,7 +361,7 @@ func evalTagContains(ctx context.Context, env Env, r *reads, c *reliantv1.GitHub
 	}
 	slices.SortFunc(tags, newestTagFirst)
 	st.Met, st.Evidence = false, map[string]string{"commit": commit, "tags": strconv.Itoa(len(tags))}
-	for _, tag := range tags[:min(len(tags), tagCandidates)] {
+	for _, tag := range tags {
 		status, err := env.Reader.Compare(ctx, env.Owner, id, commit, tag)
 		if err != nil {
 			return err

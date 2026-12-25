@@ -57,7 +57,7 @@ func (s *Service) ListScenarios(
 
 	// List DB scenarios for this draft (if draft exists)
 	if draft != nil {
-		scenarios, err := s.deps.Repo.ListWorkflowScenariosByDraft(ctx, draft.ID)
+		scenarios, err := s.deps.Scenarios.ListDraftWorkflowScenarios(ctx, draft.ID)
 		if err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list scenarios"))
 		}

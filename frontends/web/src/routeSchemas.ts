@@ -13,6 +13,7 @@
 
 import { z } from "zod";
 import { START_VALUES } from "./components/Apps/appStart";
+import { pickActivitySearch, type ActivitySearch } from "./components/Forge/Activity/activityUrl-model";
 import type { LaunchPlan } from "./components/OnboardingFlow/types";
 import { DASHBOARD_GROUPS } from "./components/Forge/Observability/Dashboards/dashboardGroups";
 import { COMPARE_MODES, REFRESH_INTERVALS } from "./components/Forge/Observability/Dashboards/dashboardModel";
@@ -25,11 +26,13 @@ import type { VulnSearch } from "./components/Forge/Security/vulnModel";
 import { MIN_SEVERITIES } from "./services/controlPlane/vulnerabilities/types";
 import { RUN_SOURCES, RUN_STATUSES, type RunsSearch as TestRunsSearch } from "./components/Forge/Tests/runsModel";
 import { FLAKY_STATE_FILTERS, type FlakySearch } from "./components/Forge/Tests/flakyModel";
+import { COST_EVENTS, COST_WINDOW_PARAMS, type CostSearch } from "./components/Forge/Tests/costModel";
 import { HEALTH_WINDOWS } from "./services/controlPlane/observability/deliveryTypes";
 import { ISSUE_PLATFORMS, ISSUE_SORTS } from "./services/controlPlane/observability/issuesTypes";
 import { RANGE_PRESETS } from "./services/controlPlane/observability/window";
 import { RUNBOOK_KINDS, RUNBOOK_TRUSTS } from "./services/controlPlane/observability/runbooksTypes";
 import type { RunbooksSearch } from "./components/Forge/Observability/Runbooks/runbookModel";
+import { ADMIN_RUN_STATUSES } from "./services/controlPlane/adminActions/adminActionsTypes";
 
 // The onboarding journey's active step lives in the URL as
 // `?tour=<journey>:<step>` (grammar: components/Onboarding/tourParam.ts) —
@@ -96,6 +99,8 @@ export const launchPlanSchema = z
     // field added to LaunchPlan must be declared here too or the router throws
     // `unrecognized_keys` and the onboarding route fails to match.
     computeAutoSkipped: z.boolean().optional(),
+    // The daily brief offer's answer (LaunchPlan.brief).
+    brief: z.enum(["on", "off"]).optional(),
   })
   .strict();
 
@@ -371,7 +376,14 @@ export const SETTINGS_SECTION_IDS = [
   // editor. Split out of Appearance, which keeps theme, scheme and fonts.
   "chat-editor",
   "notifications",
+  // The morning brief (builtin://daily-brief): on/off, time, model and
+  // sources, all one schedule trigger of the person's (lib/dailyBrief.ts).
+  "daily-brief",
   "privacy",
+  // What Reliant knows about you (MemoryService, MEMORY_DESIGN.md §5.5): the
+  // facts it remembers, by namespace and scope, the review queue, your
+  // memory switch and, for an org's admins, its sharing setting.
+  "memory",
   "mcp",
   "about",
   "tokens",
@@ -454,6 +466,7 @@ export const SETTINGS_SECTION_ALIASES: Readonly<Record<string, SettingsSection>>
   editor: "chat-editor",
   chat: "chat-editor",
   "web-browser": "browser",
+  memories: "memory",
   // The forge host's own Settings sections, before both hosts shared one
   // Settings (U6): its old links and bookmarks land on the same section here.
   profile: "account",
@@ -524,8 +537,21 @@ export function resolveAISettingsTab(tab?: SettingsTab): AISettingsTab {
   return (AI_SETTINGS_TAB_IDS as readonly string[]).includes(tab ?? "") ? (tab as AISettingsTab) : "providers";
 }
 
+/**
+ * Settings → Members' tabs (members/MembersPage.tsx), addressable so a link
+ * can open one person's permissions (`?tab=permissions&member=<user id>`).
+ * The tabs an admin alone sees are accepted from anyone and resolve to
+ * Members for someone else.
+ */
+export const MEMBERS_TAB_IDS = ["members", "permissions", "activity", "automations", "shared"] as const;
+export type MembersTab = (typeof MEMBERS_TAB_IDS)[number];
+
+export function resolveMembersTab(tab?: SettingsTab): MembersTab {
+  return (MEMBERS_TAB_IDS as readonly string[]).includes(tab ?? "") ? (tab as MembersTab) : "members";
+}
+
 /** Every `?tab=` a settings section accepts; each section resolves its own. */
-export const SETTINGS_TAB_IDS = [...BILLING_TAB_IDS, ...AI_SETTINGS_TAB_IDS] as const;
+export const SETTINGS_TAB_IDS = [...BILLING_TAB_IDS, ...AI_SETTINGS_TAB_IDS, ...MEMBERS_TAB_IDS] as const;
 export type SettingsTab = (typeof SETTINGS_TAB_IDS)[number];
 
 /**
@@ -556,7 +582,7 @@ export const settingsSearchSchema = z.object({
   // Every other value is a surface that sent the user to billing
   // (hooks/useGoToBilling's BillingOrigin); billing offers the way back.
   from: z
-    .enum(["onboarding", "forge", "connectors", "machines", "chat", "runs", "inbox", "reliant-ai", "credit", "upgrade", "claim"])
+    .enum(["onboarding", "forge", "connectors", "machines", "chat", "runs", "inbox", "reliant-ai", "credit", "upgrade", "claim", "status-page"])
     .optional(),
   // The exact URL to return to, captured at the moment the user left. Carries
   // onboarding's `plan` search param — the wizard's ENTIRE state — so the trip
@@ -576,6 +602,10 @@ export const settingsSearchSchema = z.object({
   // them (LinkGitHubAppInstallation, which trusts neither) and drops both.
   installation_id: z.coerce.string().optional().catch(undefined),
   link_state: z.string().optional().catch(undefined),
+  // The person Settings → Members → Permissions shows (a control-plane user
+  // id), so a link opens them and a reload keeps them. Unknown: the page
+  // falls back to its default.
+  member: z.string().optional().catch(undefined),
   // The slug of a /settings/<slug> URL that matched no section. Set only by
   // that redirect; the page explains it and offers to dismiss.
   notFound: z.string().optional(),
@@ -750,15 +780,26 @@ export const forgeConsoleReleasesSearchSchema = z.object({
   deploy: textParam,
 });
 
-/**
- * Activity: the scope, and the target an object's History link pre-filters to
- * (`release:<version>`) — kept in the URL so the link means
- * the same thing once the Activity page reads it.
- */
+/** Activity: the console scope and every audit filter, validated by the URL model. */
+const activitySearchShape = {
+  q: z.unknown().optional(),
+  actor: z.unknown().optional(),
+  actorKind: z.unknown().optional(),
+  verb: z.unknown().optional(),
+  kind: z.unknown().optional(),
+  target: z.unknown().optional(),
+  via: z.unknown().optional(),
+  period: z.unknown().optional(),
+  from: z.unknown().optional(),
+  to: z.unknown().optional(),
+} satisfies Record<keyof ActivitySearch, z.ZodTypeAny>;
 export const forgeConsoleActivitySearchSchema = z.object({
   env: envScopeParam,
-  target: textParam,
-});
+  ...activitySearchShape,
+}).transform(({ env, ...search }) => ({ env, ...pickActivitySearch(search) }));
+
+export type _ActivitySchemaCoversSearch = AssertNoDrift<Exclude<keyof ActivitySearch, keyof typeof activitySearchShape>>;
+export type _ActivitySearchCoversSchema = AssertNoDrift<Exclude<keyof typeof activitySearchShape, keyof ActivitySearch>>;
 
 /**
  * One release: the scope, the tab, the release Changes compares with, and the
@@ -877,6 +918,20 @@ export type _TestsFlakySchemaCoversSearch = AssertNoDrift<Exclude<keyof FlakySea
 export type _TestsFlakySearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.output<typeof forgeConsoleTestsFlakySearchSchema>, "env">, keyof FlakySearch>>;
 
 /**
+ * Tests › Cost: the scope, the window (7d, 30d or 90d; unset is 30d) and one
+ * gate kind (a run's `--event` mark; unset is every gate) (Tests/costModel.ts
+ * CostSearch).
+ */
+export const forgeConsoleTestsCostSearchSchema = z.object({
+  env: envScopeParam,
+  window: z.enum(COST_WINDOW_PARAMS).optional().catch(undefined),
+  event: z.enum(COST_EVENTS).optional().catch(undefined),
+});
+
+export type _TestsCostSchemaCoversSearch = AssertNoDrift<Exclude<keyof CostSearch, keyof z.output<typeof forgeConsoleTestsCostSearchSchema>>>;
+export type _TestsCostSearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.output<typeof forgeConsoleTestsCostSearchSchema>, "env">, keyof CostSearch>>;
+
+/**
  * Tests › Coverage: the scope, the path (repo-relative; a file path rides the
  * search because consolePageOf splits only fixed segments), whose report
  * (`commit`), one lane, and the base diff coverage is taken against.
@@ -984,6 +1039,8 @@ export const obsSearchShape = {
   build: z.string().max(256).optional().catch(undefined),
   cursor: z.array(z.string()).optional().catch(undefined),
   aiBy: z.enum(AI_GROUPINGS).optional().catch(undefined),
+  // An annotation queue's id, bounded as the server bounds it.
+  queue: z.string().max(64).optional().catch(undefined),
 };
 
 /** Every ObsSearch key has a schema entry and vice versa (the launchPlan drift guard, for the same reason). */
@@ -1066,7 +1123,7 @@ export const forgeConsoleWorkloadSearchSchema = z.object({
 
 /**
  * Observability › Dashboards: which view (the Overview hub, or `all`: the
- * grouped list), the list's search box and its filters (group; source:
+ * grouped list), the list's search box and its filters (dashGroup; source:
  * release or workspace; owner: forge, repo or a person). The scope (`env`)
  * narrows the index server-side; these narrow it in place.
  */
@@ -1076,7 +1133,12 @@ export const forgeConsoleDashboardsSearchSchema = z.object({
   // Overview's). Still parsed so an old `?view=all` link stays valid; ignored.
   view: z.enum(["all"]).optional().catch(undefined),
   q: z.string().optional().catch(undefined),
-  group: z.enum(DASHBOARD_GROUPS).optional().catch(undefined),
+  // The dashboard group. Never `group`: that is the shell's project group
+  // (PROJECTS_CARRIED), validated by the console layout, and parsing it here
+  // as a dashboard group dropped every project group's id from the URL, so
+  // Dashboards left the group. An old `?group=<dashboard group>` link is read
+  // by the page (DashboardsPages.tsx useListSearch).
+  dashGroup: z.enum(DASHBOARD_GROUPS).optional().catch(undefined),
   source: z.enum(["builtin", "repo", "custom", "release", "workspace"]).optional().catch(undefined),
   owner: z.string().optional().catch(undefined),
   // Several projects in the shell (U6c): which apps' dashboards the org-wide list shows.
@@ -1106,6 +1168,31 @@ export type _RunbooksSearchCoversSchema = AssertNoDrift<Exclude<Exclude<keyof z.
 export const forgeConsoleRunbookSearchSchema = z.object({
   env: envScopeParam,
   rev: z.string().optional().catch(undefined),
+});
+
+/**
+ * Observability › Uptime & Status page (Observability/StatusPage): the
+ * incident open in its detail (`incident`, an id), or the maintenance window
+ * (`maintenance`, an id), and whether the incidents list includes resolved
+ * ones (`resolved`). `env` is the scope: a status page
+ * is one environment's.
+ */
+export const forgeConsoleStatusPageSearchSchema = z.object({
+  env: envScopeParam,
+  incident: z.string().optional().catch(undefined),
+  maintenance: z.string().optional().catch(undefined),
+  resolved: z.boolean().optional().catch(undefined),
+});
+
+/**
+ * Admin actions (Actions/AdminActionsPages.tsx): the Actions tab (no `view`)
+ * or the environment's runs (`view=runs`), narrowed to one status (`status`).
+ * One action's page reads `status` for its runs too.
+ */
+export const forgeConsoleAdminActionsSearchSchema = z.object({
+  env: envScopeParam,
+  view: z.enum(["runs"]).optional().catch(undefined),
+  status: z.enum(ADMIN_RUN_STATUSES).optional().catch(undefined),
 });
 
 /**
@@ -1188,6 +1275,8 @@ export const forgeOrgMlSearchSchema = z.object({
   group: z.string().optional().catch(undefined),
   filter: z.string().optional().catch(undefined),
   q: z.string().optional().catch(undefined),
+  /** The Training list's orchestrator filter: "TrainJob", "JobSet", "RayJob", "RayCluster". */
+  orchestrator: z.string().optional().catch(undefined),
 });
 
 /**

@@ -10,11 +10,10 @@ import (
 
 	enums "go.temporal.io/api/enums/v1"
 
-	"github.com/reliant-labs/forge/pkg/orm"
-
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/terminaltx"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
@@ -23,6 +22,7 @@ import (
 // execute again. See the package doc for what that ownership covers.
 type Service struct {
 	repo      Repository
+	locks     RunControlLocks
 	chats     Chats
 	resolver  QuestionResolver
 	workflows WorkflowLoader
@@ -48,7 +48,7 @@ type Service struct {
 // Deps, not a forge contract package: it is built by hand in the worker and the
 // chat handler.
 func New(deps Deps) *Service {
-	return &Service{repo: deps.Repo, chats: deps.Chats, resolver: deps.Resolver, workflows: deps.Workflows, questions: deps.Questions, temporal: deps.Temporal, pause: deps.Pause, waits: deps.Waits}
+	return &Service{repo: deps.Repo, locks: deps.Locks, chats: deps.Chats, resolver: deps.Resolver, workflows: deps.Workflows, questions: deps.Questions, temporal: deps.Temporal, pause: deps.Pause, waits: deps.Waits}
 }
 
 // LockRunControl serializes the chat's run-control operations — pause, resume,
@@ -71,7 +71,7 @@ func New(deps Deps) *Service {
 // loudly, since it is exactly the condition that strands messages.
 func (s *Service) LockRunControl(ctx context.Context, chatID string) (release func()) {
 	start := time.Now()
-	release, err := s.repo.LockChatRunControl(ctx, chatID)
+	release, err := s.locks.LockChatRunControl(ctx, chatID)
 	if err != nil {
 		logging.WarnContext(ctx, "[runs] Could not take the run-control lock; proceeding unserialized — a concurrent pause and send may be applied out of order",
 			"chatID", chatID, "waited", time.Since(start), "error", err)
@@ -358,7 +358,7 @@ func (s *Service) settleClosedRun(ctx context.Context, workflowID string) {
 		return
 	}
 	reason := wf.Status.StopReason
-	if err := s.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	if err := terminaltx.Run(ctx, s.repo, workflowID, func(txCtx context.Context) error {
 		return s.cascadeTerminal(txCtx, workflowID, reason)
 	}); err != nil {
 		logging.WarnContext(ctx, "[runs] Could not re-assert a cancelled run's terminal cascade",
@@ -659,7 +659,7 @@ func (s *Service) Reconcile(ctx context.Context, workflowID string, dbStatus, te
 	// The status and the cascade commit together: written apart, the
 	// reconciler's thread reap could run between them and close the threads
 	// itself, reporting a cascade that was one statement away as a missed one.
-	err := s.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := terminaltx.Run(ctx, s.repo, workflowID, func(txCtx context.Context) error {
 		if err := s.repo.UpdateWorkflowStatus(txCtx, workflowID, temporalStatus); err != nil {
 			return err
 		}
@@ -713,7 +713,7 @@ func (s *Service) markTerminated(ctx context.Context, workflowID string) error {
 
 	// The terminate ran no workflow code, so this is the only cascade the run
 	// gets — in the same commit as its status, like every terminal write.
-	return s.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	return terminaltx.Run(ctx, s.repo, workflowID, func(txCtx context.Context) error {
 		swapped, err := s.repo.CompareAndSwapWorkflowStatus(txCtx, workflowID, db.Cancelled(), wf.Status)
 		if err != nil {
 			return fmt.Errorf("mark terminated workflow %s: %w", workflowID, err)

@@ -30,7 +30,7 @@ import {
 } from "../../lib/monacoTheme";
 import { getRelativePath } from "../../lib/fileUtils";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { isDaemonConnectingError } from "../../lib/daemon-errors";
+import { isDaemonConnectingError, isReadWaitingOnMachine } from "../../lib/daemon-errors";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { DaemonWaitState } from "../DaemonWaitState";
 import { NoMachineState } from "../NoMachineState";
@@ -243,7 +243,7 @@ export function FileViewerTab({ file, worktreeId, isActive, viewerId, embedded =
       // A machine that isn't up yet is not a broken file. Route it to the
       // shared waiting state instead of `mapLoadError`, which would fall
       // through to the raw `[internal] unavailable: no daemon connected`.
-      if (isDaemonConnectingError(err)) {
+      if (isReadWaitingOnMachine(err)) {
         setWaitingOnDaemon(true);
         return;
       }

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "../../lib/utils";
-import { BarChart3, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
+import { BarChart3, Brain, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, Sunrise, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { McpIcon } from "../icons/McpIcon";
 import { hasControlPlane } from "../../services/controlPlane/config";
@@ -143,13 +143,15 @@ const sectionGroups: SectionGroup[] = [
       // read it; the page itself decides who may manage it.
       ...(hasControlPlane ? [{ id: "org-ai-accounts" as const, label: "Organization accounts", icon: Building2 }] : []),
       { id: "ai", label: "Models & tools", icon: Sparkles, tabs: ["models", "local"] },
+      // What Reliant remembers about you, your projects and your org.
+      { id: "memory", label: "Memory", icon: Brain },
     ],
   },
   {
     label: "Connections",
     items: [
-      // The connections automations and workflow steps act through (Slack,
-      // Gmail, Twilio, HTTP, GitHub's integration), to find, test or revoke.
+      // Integrations and Tools (MCP) both open the Connectors page
+      // (SETTINGS_SECTIONS_ON_CONNECTORS): the accounts and tools agents use.
       { id: "integrations", label: "Integrations", icon: Plug },
       { id: "git-connections", label: "GitHub", icon: Github },
       // Cloud-only: the GitHub App installations linked to the organization.
@@ -175,6 +177,7 @@ const sectionGroups: SectionGroup[] = [
       { id: "navigation", label: "Navigation & scope", icon: Layers },
       { id: "chat-editor", label: "Chat & editor", icon: MessageSquare },
       { id: "notifications", label: "Notifications", icon: Bell },
+      { id: "daily-brief", label: "Daily brief", icon: Sunrise },
       { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },
     ],
   },
@@ -218,7 +221,10 @@ export { showDeveloperSettings };
  * again (settingsDestination.ts). The nav tests check this list against the
  * nav config, so a section that moves under another area must be added here.
  */
-export const SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME: readonly SettingsSection[] = ["machines"];
+export const SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME: readonly SettingsSection[] = ["machines", "integrations", "mcp"];
+
+/** The sections whose entries open the Connectors page rather than a page of Settings. */
+export const SETTINGS_SECTIONS_ON_CONNECTORS: readonly SettingsSection[] = ["integrations", "mcp"];
 
 /** Whether `section`'s page is in another nav area, not Settings' (see SETTINGS_SECTIONS_WITH_OTHER_NAV_HOME). */
 export function settingsSectionHasOtherNavHome(section: SettingsSection): boolean {

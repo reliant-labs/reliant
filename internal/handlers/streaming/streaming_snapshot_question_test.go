@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 	commonpb "go.temporal.io/api/common/v1"
@@ -18,8 +16,11 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -43,16 +44,16 @@ func questionStatusesInSnapshot(t *testing.T, snapshot *reliantv1.ChatSyncSnapsh
 	return byQuestion
 }
 
-func seedQuestionChat(t *testing.T, repo *db.Repo, ctx context.Context) string {
+func seedQuestionChat(t *testing.T, repo *db.TestDB, ctx context.Context) string {
 	t.Helper()
 	now := time.Now().UTC()
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "question flash", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 		WorkflowID: &chatID,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatID, ChatID: chatID, WorkflowName: "builtin://agent", Thread: chatID,
 		Status: db.Active(), CreatedAt: now,
 	}))
@@ -101,13 +102,13 @@ func TestChatSnapshot_DoesNotReplayAnsweredQuestion(t *testing.T) {
 	questionID := uuid.NewString()
 
 	// The gate opens...
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
 		QuestionID: questionID, ChatID: chatID, Status: "pending",
 		Metadata: `{"type":"ask_user","questions":[{"question":"Ship it?"}]}`,
 	}))
 	time.Sleep(time.Millisecond)
 	// ...and the user answers it.
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
 		QuestionID: questionID, ChatID: chatID, Status: "resolved",
 	}))
 
@@ -134,16 +135,16 @@ func TestChatSnapshot_StillDeliversUnansweredQuestion(t *testing.T) {
 	answered := uuid.NewString()
 	stillOpen := uuid.NewString()
 
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
 		QuestionID: answered, ChatID: chatID, Status: "pending",
 	}))
 	time.Sleep(time.Millisecond)
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
 		QuestionID: answered, ChatID: chatID, Status: "resolved",
 	}))
 	time.Sleep(time.Millisecond)
 	// A later, unanswered gate — the run is parked on this one right now.
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
 		QuestionID: stillOpen, ChatID: chatID, Status: "pending",
 		Metadata: `{"type":"ask_user","questions":[{"question":"Which branch?"}]}`,
 	}))
@@ -180,16 +181,16 @@ func TestTerminateChat_EmitsQuestionResolved(t *testing.T) {
 		ID: questionID, ChatID: chatID, WorkflowID: "wf-1", ThreadID: chatID,
 		StepID: "ask", Status: db.QuestionStatusPending, CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpdateWriter().EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
+	require.NoError(t, chatupdates.Over(repo).EmitQuestionUpdate(ctx, chatID, db.QuestionUpdate{
 		QuestionID: questionID, ChatID: chatID, WorkflowID: "wf-1",
 		ThreadID: chatID, StepID: "ask", Status: "pending",
 		Metadata: `{"type":"ask_user","questions":[{"question":"Ship it?"}]}`,
 	}))
 
-	runSvc := runs.New(runs.Deps{Repo: repo, Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: &questionResolveTemporalClient{}, Pause: nil})
+	runSvc := runs.New(runs.Deps{Repo: rowreads.WithRepo(repo), Locks: locks.NewFromORM(repo.ORM()), Resolver: questions.NewFromRepo(repo), Chats: store.NewChatsWithActivityExtStore(repo.ORM()), Workflows: store.NewWorkflowExtStore(repo.ORM()), Questions: store.NewQuestionExtStore(repo.ORM()), Temporal: &questionResolveTemporalClient{}, Pause: nil})
 	require.NoError(t, runSvc.Terminate(ctx, chatID))
 
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	require.Equal(t, db.QuestionStatusResolved, q.Status,
 		"terminate must void the pending question")

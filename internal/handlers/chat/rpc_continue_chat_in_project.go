@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -71,7 +72,7 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 	// All reads, including authorization and orgs, share one serializable
 	// snapshot with the new chat. A concurrent send/backfill therefore cannot
 	// give the copy a mixture of old and new source data.
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(tx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(tx context.Context) error {
 		current, err := s.chats().GetChatWithUserCheck(tx, source.ID, userID)
 		if err != nil {
 			return err
@@ -158,7 +159,16 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 			if text.Len() == 0 {
 				continue
 			}
-			if _, err := s.deps.Writer.SaveMessageToThread(tx, id, id, int32(m.Role), text.String(), &id, nil, nil); err != nil {
+			// A voice call's spoken turn stays TRANSCRIPT in the copy: shown,
+			// never the new chat's model input. The new chat's agent has not
+			// been given it, so it comes with that agent's first message
+			// (internal/spokencontext).
+			var style *int32
+			if m.TranscriptOnly() {
+				transcript := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)
+				style = &transcript
+			}
+			if _, err := s.deps.Writer.SaveMessageToThread(tx, id, id, int32(m.Role), text.String(), &id, nil, style); err != nil {
 				return err
 			}
 		}

@@ -7,11 +7,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm"
 )
 
-// keepaliveReport is what the first-token guard needs from the transport's
-// llm.StreamLiveness: when it last read a keepalive inside an open content
-// block.
-type keepaliveReport interface {
-	Last() (time.Time, bool)
+// blockFrameReport is what the first-token guard needs from the transport's
+// llm.StreamLiveness: when it last read a frame inside an open content block.
+type blockFrameReport interface {
+	LastBlockFrame() (time.Time, bool)
 }
 
 // firstTokenGuard bounds how long CallLLM's stream may run before the
@@ -26,21 +25,25 @@ type keepaliveReport interface {
 // The rule, in full:
 //
 //   - The deadline is fixed when the request is sent, one timeout later.
-//     Nothing the stream sends moves it, keepalives included. The one
+//     Nothing the stream sends moves it, a block's frames included. The one
 //     exception is a driver RetryWait, which announces a NEW request: the
 //     deadline restarts for that request, after the backoff.
 //   - Output before the deadline disarms the guard.
 //   - At the deadline the stream is cut, unless it is held: the transport read
-//     a keepalive inside an open content block within the last hold window.
-//     That is a provider generating a block it does not stream (a redacted
-//     thinking block emits pings and no token until it closes; prod turns
-//     spent 230-301s there, see llm.DefaultStreamMidBlockStallTimeout), and
-//     cutting it would only repeat the same thinking on every retry.
-//   - A held stream stays held only while keepalives keep coming with no gap
-//     of a hold window or more; the first such gap cuts it.
+//     a frame inside an open content block within the last hold window. That
+//     is a provider generating a block it does not show, and cutting it would
+//     only repeat the same thinking on every retry. How it looks on the wire
+//     depends on the model: a redacted thinking block sends only pings until
+//     it closes (prod turns spent 230-301s there, see
+//     llm.DefaultStreamMidBlockStallTimeout); the "updates" thinking display
+//     sends thinking_delta frames with empty text. So any frame counts, and
+//     only while a block is open: pings with none open are the
+//     credit-exhaustion hang, which is cut at the deadline.
+//   - A held stream stays held only while the block's frames keep coming with
+//     no gap of a hold window or more; the first such gap cuts it.
 //   - The hold has an overall cap (llm.StreamFirstTokenHoldCap, 10 minutes)
 //     counted from when the request was sent: at the cap the stream is cut
-//     however fresh its keepalives are. The cap restarts with the deadline on
+//     however fresh its frames are. The cap restarts with the deadline on
 //     a RetryWait.
 //   - Output after the deadline is accepted only while the stream is held:
 //     it is the output of the block the hold was for. On a stream that is not
@@ -50,24 +53,25 @@ type keepaliveReport interface {
 // Why a hold rather than a hard deadline (owner decision 2026-11-04, reliant
 // #2145): Claude's redacted thinking sends 230-301s of keepalives before its
 // first token, so a hard three-minute cut would kill real calls and repeat
-// the same thinking on every retry.
+// the same thinking on every retry. Counting pings alone cut 256 Claude 5.6
+// calls in three days (2026-12-25), none of which was ever held.
 //
 // The hold window is the byte-idle timeout: the idle reader already cuts a
-// stream silent that long, so a live block cannot go longer between pings.
+// stream silent that long, so a live block cannot go longer between frames.
 type firstTokenGuard struct {
 	timeout time.Duration
 	hold    time.Duration
 	holdCap time.Duration
 	now     func() time.Time
 	// timer wakes CallLLM's select at the deadline, and while held at the
-	// moment the last keepalive goes stale or the cap is reached. Every
+	// moment the block's last frame goes stale or the cap is reached. Every
 	// decision is made against deadline, capAt and now, never against
 	// whether the timer has delivered yet.
 	timer    *time.Timer
 	deadline time.Time
 	// capAt ends any hold: holdCap after the request was sent.
 	capAt time.Time
-	// held is set when the deadline passed with a fresh keepalive.
+	// held is set when the deadline passed with a fresh block frame.
 	held  bool
 	armed bool
 }
@@ -105,8 +109,8 @@ func (g *firstTokenGuard) C() <-chan time.Time {
 // decided first, so an output token queued behind it cannot disarm the guard
 // and pass as timely; and because it runs per event, a channel that is always
 // ready cannot starve the select case on C.
-func (g *firstTokenGuard) admit(event llm.DriverEvent, keepalives keepaliveReport) bool {
-	if g.cut(keepalives) {
+func (g *firstTokenGuard) admit(event llm.DriverEvent, frames blockFrameReport) bool {
+	if g.cut(frames) {
 		return true
 	}
 	g.observe(event)
@@ -114,8 +118,8 @@ func (g *firstTokenGuard) admit(event llm.DriverEvent, keepalives keepaliveRepor
 }
 
 // fire is called when C delivers, and reports whether the stream must be cut.
-func (g *firstTokenGuard) fire(keepalives keepaliveReport) bool {
-	if g.cut(keepalives) {
+func (g *firstTokenGuard) fire(frames blockFrameReport) bool {
+	if g.cut(frames) {
 		return true
 	}
 	if g.armed && !g.held {
@@ -126,8 +130,8 @@ func (g *firstTokenGuard) fire(keepalives keepaliveReport) bool {
 }
 
 // cut applies the rule above at this instant. While held it schedules the
-// next wake for when the last keepalive goes stale.
-func (g *firstTokenGuard) cut(keepalives keepaliveReport) bool {
+// next wake for when the block's last frame goes stale.
+func (g *firstTokenGuard) cut(frames blockFrameReport) bool {
 	if !g.armed {
 		return false
 	}
@@ -138,7 +142,7 @@ func (g *firstTokenGuard) cut(keepalives keepaliveReport) bool {
 	if !now.Before(g.capAt) {
 		return true
 	}
-	last, ok := keepalives.Last()
+	last, ok := frames.LastBlockFrame()
 	if !ok || now.Sub(last) >= g.hold {
 		return true
 	}

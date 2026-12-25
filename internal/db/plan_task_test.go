@@ -16,7 +16,7 @@ import (
 
 // testPlanning is the planning service over repo's database (planningtest
 // imports db, so a db test builds it itself).
-func testPlanning(t *testing.T, repo *Repo) planning.Service {
+func testPlanning(t *testing.T, repo *TestDB) planning.Service {
 	t.Helper()
 	svc, err := planning.NewInstrumented(planning.Deps{
 		Plans:        store.NewPlanExtStore(repo.ORM()),
@@ -30,7 +30,7 @@ func testPlanning(t *testing.T, repo *Repo) planning.Service {
 }
 
 // createTestPlan inserts a plan into the test DB and returns it.
-func createTestPlan(t *testing.T, repo *Repo, chatID string) *Plan {
+func createTestPlan(t *testing.T, repo *TestDB, chatID string) *Plan {
 	t.Helper()
 	plan := &Plan{
 		ID:        uuid.New().String(),
@@ -47,7 +47,7 @@ func createTestPlan(t *testing.T, repo *Repo, chatID string) *Plan {
 }
 
 // createTestChat inserts a chat into the test DB and returns its ID.
-func createTestChat(t *testing.T, repo *Repo) string {
+func createTestChat(t *testing.T, repo *TestDB) string {
 	t.Helper()
 	chatID := uuid.New().String()
 	chat := &Chat{
@@ -60,7 +60,7 @@ func createTestChat(t *testing.T, repo *Repo) string {
 		UpdatedAt:  time.Now(),
 		LastActive: time.Now(),
 	}
-	if err := repo.CreateChat(context.Background(), chat); err != nil {
+	if err := store.InsertChat(context.Background(), repo.ORM(), chat); err != nil {
 		t.Fatalf("failed to create chat: %v", err)
 	}
 	return chatID

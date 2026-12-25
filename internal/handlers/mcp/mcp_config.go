@@ -54,6 +54,10 @@ func (c MCPServerConfig) IsEnabled() bool {
 type serverScopeConfig struct {
 	Config MCPServerConfig
 	Scope  reliantv1.ConfigScope
+	// Shadowed are the copies of the same server name in broader scopes,
+	// which this one hides: the daemon runs only the narrowest, but
+	// UninstallServer deletes them all.
+	Shadowed []serverScopeConfig
 }
 
 func scopeToStoredMCPKey(scope reliantv1.ConfigScope) string {
@@ -107,7 +111,11 @@ func readMergedScopedServersFromStoredRecord(record *db.ProjectConfigRecord) map
 		}
 
 		for name, serverCfg := range cfg.MCPServers {
-			merged[name] = serverScopeConfig{Config: serverCfg, Scope: scope}
+			next := serverScopeConfig{Config: serverCfg, Scope: scope}
+			if hidden, ok := merged[name]; ok {
+				next.Shadowed = append(hidden.Shadowed, serverScopeConfig{Config: hidden.Config, Scope: hidden.Scope})
+			}
+			merged[name] = next
 		}
 	}
 
@@ -339,6 +347,41 @@ func (s *Service) readMergedScopedServers(ctx context.Context, projectID string)
 	return readMergedScopedServersFromStoredRecord(&db.ProjectConfigRecord{ProjectID: projectID, MCPConfigs: mcpConfigs}), nil
 }
 
+// machineMCPServers is what the checkout's machine itself declares: the
+// servers in the config it last synced. nil when that isn't known (no daemon
+// router, so the checkout is not the machine the project's work is placed on;
+// no snapshot; or a failed read, which only costs the machine's name).
+func (s *Service) machineMCPServers(ctx context.Context, projectID string, checkout projectcheckout.Target) map[string]serverScopeConfig {
+	if s.deps.Router == nil || checkout.DaemonID == "" {
+		return nil
+	}
+	raw, err := s.deps.ProjectConfigs.GetProjectMachineMCPConfigsJSON(ctx, projectID, checkout.DaemonID)
+	if err != nil {
+		logging.WarnContext(ctx, "Could not read the machine's own MCP config; its servers are listed without a machine",
+			"projectID", projectID, "daemonID", checkout.DaemonID, "error", err)
+		return nil
+	}
+	return readMergedScopedServersFromStoredRecord(&db.ProjectConfigRecord{ProjectID: projectID, MCPConfigs: raw})
+}
+
+// setMachine fills in MCPServer.daemon_id: the checkout's machine, and only
+// when that machine declares the server in the scope it is listed from. The
+// listed configuration is the last pusher's, and a global-scope write is
+// copied into every project's record, so the checkout's machine may never
+// have heard of the server.
+func setMachine(server *reliantv1.MCPServer, scoped serverScopeConfig, machine map[string]serverScopeConfig, daemonID string) {
+	declared, ok := machine[server.Name]
+	if !ok {
+		return
+	}
+	for _, d := range append([]serverScopeConfig{declared}, declared.Shadowed...) {
+		if d.Scope == scoped.Scope {
+			server.DaemonId = &daemonID
+			return
+		}
+	}
+}
+
 func (s *Service) removeServerFromAllScopes(ctx context.Context, projectID, userID, name string) (map[reliantv1.ConfigScope]*MCPConfigFile, error) {
 	checkout, err := s.projectCheckout(ctx, projectID, userID)
 	if err != nil {
@@ -440,12 +483,15 @@ func (s *Service) writeMCPConfigViaDaemon(ctx context.Context, checkout projectc
 // convertToMCPServerConfig converts internal config.MCPServer to file format
 func convertToMCPServerConfig(server config.MCPServer) MCPServerConfig {
 	serverCfg := MCPServerConfig{
-		Command: server.Command,
-		Args:    server.Args,
-		Type:    string(server.Type),
-		URL:     server.URL,
-		Headers: server.Headers,
-		Enabled: ptr.Of(server.Enabled),
+		Command:       server.Command,
+		Args:          server.Args,
+		Type:          string(server.Type),
+		URL:           server.URL,
+		Headers:       server.Headers,
+		Enabled:       ptr.Of(server.Enabled),
+		Dir:           server.Dir,
+		DirScoped:     server.DirScoped,
+		RequiresFiles: server.RequiresFiles,
 	}
 
 	// Convert env from []string to map[string]string

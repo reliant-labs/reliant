@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
 
 // MEMBER PERMISSIONS. Who in the org may deploy, manage secrets, manage
@@ -9,7 +10,8 @@ import { useActiveOrgStore } from "@/store/activeOrgStore";
 // only what they themselves hold. The server enforces it regardless, so what
 // these tests check is that the UI does not OFFER an edit it knows will be
 // refused, which is the difference between a disabled checkbox and a confusing
-// round trip.
+// round trip. The wire (what UpdateOrgMemberGrants carries) is pinned in
+// MemberPermissions.wire.test.tsx.
 
 const listMemberPermissions = vi.fn();
 const updateMemberPermissions = vi.fn();
@@ -42,9 +44,10 @@ const ADMIN_SET = [
   "storage:read",
   "vuln:read",
   "tests:read",
-  "tests:write",
+  "changes:read",
   "changes:write",
   "changes:launch",
+  "events:read",
 ];
 
 function roster(grantable: string[] = ADMIN_SET) {
@@ -58,6 +61,10 @@ function roster(grantable: string[] = ADMIN_SET) {
     environmentScopes: [],
   };
 }
+
+/** Open the individual permissions of the member shown. */
+const showIndividual = () => fireEvent.click(screen.getByRole("button", { name: /Show individual permissions/ }));
+const box = (name: string) => screen.getByRole("checkbox", { name });
 
 describe("MemberPermissions", () => {
   beforeEach(() => {
@@ -112,13 +119,13 @@ describe("MemberPermissions", () => {
     current.members[1].email = "current@example.test";
     listMemberPermissions.mockResolvedValue(current);
     act(() => useActiveOrgStore.setState({ effectiveId: "org-b" }));
-    await screen.findByText("current@example.test");
+    await screen.findAllByText("current@example.test");
     act(() => useActiveOrgStore.setState({ effectiveId: "org-a" }));
     await waitFor(() => expect(listMemberPermissions).toHaveBeenCalledTimes(3));
-    await screen.findByText("current@example.test");
+    await screen.findAllByText("current@example.test");
     await act(async () => finish(roster()));
     expect(screen.queryByText("dev@example.test")).toBeNull();
-    expect(screen.getByText("current@example.test")).toBeInTheDocument();
+    expect(screen.getAllByText("current@example.test").length).toBeGreaterThan(0);
   });
 
   it.each(["resolve", "reject"])("ignores a previous org edit %s without overwriting the new roster", async (outcome) => {
@@ -126,19 +133,22 @@ describe("MemberPermissions", () => {
     let fail!: (error: Error) => void;
     updateMemberPermissions.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i }));
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
+    fireEvent.click(box("dev@example.test deploy:write"));
     const current = roster();
     current.members[1].scopes = ["deploy:read", "secret:read"];
     listMemberPermissions.mockResolvedValue(current);
     act(() => useActiveOrgStore.setState({ effectiveId: "org-b" }));
-    await waitFor(() => expect(screen.getByRole("checkbox", { name: /dev@example.test secret:read/i })).toBeChecked());
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
+    await waitFor(() => expect(box("dev@example.test secret:read")).toBeChecked());
     await act(async () => {
       if (outcome === "resolve") finish({ scopes: ["deploy:write"] });
-      else fail(new Error("old org refused"));
+      else fail(new ConnectError("old org refused", Code.PermissionDenied));
     });
-    expect(screen.getByRole("checkbox", { name: /dev@example.test secret:read/i })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i })).not.toBeChecked();
+    expect(box("dev@example.test secret:read")).toBeChecked();
+    expect(box("dev@example.test deploy:write")).not.toBeChecked();
     expect(screen.queryByText(/could not update/i)).toBeNull();
   });
 
@@ -147,24 +157,46 @@ describe("MemberPermissions", () => {
     let fail!: (error: Error) => void;
     updateMemberPermissions.mockImplementationOnce(() => new Promise((resolve, reject) => { finish = resolve; fail = reject; }));
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i }));
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test secret:read/i }));
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
+    fireEvent.click(box("dev@example.test deploy:write"));
+    fireEvent.click(box("dev@example.test secret:read"));
     await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(2));
     expect(updateMemberPermissions.mock.calls[1][2]).toBe("org-a");
+    // Both accepted is read back from the list (MemberPermissions.refusal.test.tsx).
+    const held = roster();
+    held.members[1].scopes = ["deploy:read", "deploy:write", "secret:read"];
+    listMemberPermissions.mockResolvedValue(held);
     await act(async () => {
       if (outcome === "resolve") finish({ scopes: ["deploy:read", "deploy:write"] });
-      else fail(new Error("old edit refused"));
+      else fail(new ConnectError("old edit refused", Code.PermissionDenied));
     });
-    expect(screen.getByRole("checkbox", { name: /dev@example.test secret:read/i })).toBeChecked();
-    expect(screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i })).toBeChecked();
+    expect(box("dev@example.test secret:read")).toBeChecked();
+    expect(box("dev@example.test deploy:write")).toBeChecked();
     expect(screen.queryByText(/could not update/i)).toBeNull();
   });
 
-  it("lists every member, including one holding almost nothing", async () => {
+  it("lists every member, including one holding almost nothing, each with a summary", async () => {
     render(<MemberPermissions />);
-    expect(await screen.findByText("dev@example.test")).toBeInTheDocument();
-    expect(screen.getByText("admin@example.test")).toBeInTheDocument();
+    const nav = await screen.findByRole("navigation", { name: "Members" });
+    expect(within(nav).getByTestId("permissions-row-u-dev")).toHaveTextContent("dev@example.test");
+    expect(within(nav).getByTestId("permissions-row-u-dev")).toHaveTextContent("Member · Custom");
+    expect(within(nav).getByTestId("permissions-row-u-admin")).toHaveTextContent("admin@example.test");
+    // The member whose grants are edited here is shown first, not the admin.
+    expect(screen.getByTestId("permissions-member-u-dev")).toBeInTheDocument();
+  });
+
+  it("switches the person shown, and reports the choice to whoever keeps it", async () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<MemberPermissions onSelect={onSelect} />);
+    fireEvent.click(await screen.findByTestId("permissions-row-u-admin"));
+    expect(onSelect).toHaveBeenCalledWith("u-admin");
+    expect(screen.getByTestId("permissions-member-u-admin")).toBeInTheDocument();
+    // A selection the caller holds (the URL) wins, and an unknown one falls back.
+    rerender(<MemberPermissions onSelect={onSelect} selectedUserId="u-dev" />);
+    expect(screen.getByTestId("permissions-member-u-dev")).toBeInTheDocument();
+    rerender(<MemberPermissions onSelect={onSelect} selectedUserId="u-gone" />);
+    expect(screen.getByTestId("permissions-member-u-dev")).toBeInTheDocument();
   });
 
   it("grants a permission by sending the member's complete new set", async () => {
@@ -172,9 +204,10 @@ describe("MemberPermissions", () => {
     // the existing deploy:read alongside it — sending only the new one would
     // silently revoke everything else.
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i }));
+    fireEvent.click(box("dev@example.test deploy:write"));
 
     await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(1));
     const [userId, scopes, orgId] = updateMemberPermissions.mock.calls[0];
@@ -190,26 +223,31 @@ describe("MemberPermissions", () => {
     // that deploy:write does not imply; without a box here no admin could
     // give it to a member.
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test identity:manage/i }));
+    fireEvent.click(box("dev@example.test identity:manage"));
 
     await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(1));
     const [, scopes] = updateMemberPermissions.mock.calls[0];
     expect(scopes).toEqual(expect.arrayContaining(["deploy:read", "identity:manage"]));
   });
 
-  it("offers vuln:read, tests:* and changes:*, and grants vuln:read on its own", async () => {
-    // forge's v1.9 scopes are per-org grants (control-plane orggrants.OrgScopes)
-    // that deploy:read does not imply: without a box an admin could not give a
-    // member vuln:read, and the member's deploy:read would not show findings.
+  it("offers vuln:read, tests:read and changes:*, and grants vuln:read on its own", async () => {
+    // Per-org grants (control-plane orggrants.OrgScopes) that deploy:read does
+    // not imply: without a box an admin could not give a member vuln:read, and
+    // the member's deploy:read would not show findings. tests:write is every
+    // member's (forge's member class), so a grant of it would be inert: not
+    // offered.
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
 
-    for (const scope of ["vuln:read", "tests:read", "tests:write", "changes:write", "changes:launch"]) {
-      expect(screen.getByRole("checkbox", { name: `dev@example.test ${scope}` })).not.toBeChecked();
+    for (const scope of ["vuln:read", "tests:read", "changes:read", "changes:write", "changes:launch"]) {
+      expect(box(`dev@example.test ${scope}`)).not.toBeChecked();
     }
-    fireEvent.click(screen.getByRole("checkbox", { name: "dev@example.test vuln:read" }));
+    expect(screen.queryByRole("checkbox", { name: "dev@example.test tests:write" })).toBeNull();
+    fireEvent.click(box("dev@example.test vuln:read"));
 
     await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(1));
     const [userId, scopes] = updateMemberPermissions.mock.calls[0];
@@ -219,9 +257,10 @@ describe("MemberPermissions", () => {
 
   it("revokes by omitting the permission from the set", async () => {
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test deploy:read/i }));
+    fireEvent.click(box("dev@example.test deploy:read"));
 
     await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(1));
     const [, scopes] = updateMemberPermissions.mock.calls[0];
@@ -236,36 +275,46 @@ describe("MemberPermissions", () => {
       roster(["deploy:read", "deploy:write", "token:read", "token:write"])
     );
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
 
-    expect(
-      screen.getByRole("checkbox", { name: /dev@example.test secret:write/i })
-    ).toBeDisabled();
-    expect(
-      screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i })
-    ).not.toBeDisabled();
+    expect(box("dev@example.test secret:write")).toBeDisabled();
+    expect(box("dev@example.test deploy:write")).not.toBeDisabled();
   });
 
   it("explains itself when the caller cannot administer permissions at all", async () => {
     listMemberPermissions.mockResolvedValue(roster(["deploy:read"]));
     render(<MemberPermissions />);
-    await screen.findByText(/dev@example.test/);
+    await screen.findAllByText(/dev@example.test/);
     expect(screen.getByText(/only.*view/i)).toBeInTheDocument();
+    expect(screen.getByRole("combobox", { name: "Org-wide level for dev@example.test" })).toBeDisabled();
   });
 
   it("surfaces a failed edit instead of showing the change as applied", async () => {
-    updateMemberPermissions.mockRejectedValue(new Error("permission denied"));
+    updateMemberPermissions.mockRejectedValue(new ConnectError("permission denied", Code.PermissionDenied));
     render(<MemberPermissions />);
-    await screen.findByText("dev@example.test");
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
 
-    fireEvent.click(screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i }));
+    fireEvent.click(box("dev@example.test deploy:write"));
 
     expect(await screen.findByText(/could not update/i)).toBeInTheDocument();
     // And the checkbox must not be left looking ticked.
-    await waitFor(() =>
-      expect(
-        screen.getByRole("checkbox", { name: /dev@example.test deploy:write/i })
-      ).not.toBeChecked()
-    );
+    await waitFor(() => expect(box("dev@example.test deploy:write")).not.toBeChecked());
+  });
+
+  it("keeps a scope this page does not know, and says so", async () => {
+    const r = roster();
+    r.members[1].scopes = ["deploy:read", "future:thing"];
+    listMemberPermissions.mockResolvedValue(r);
+    render(<MemberPermissions />);
+    await screen.findAllByText("dev@example.test");
+    showIndividual();
+    expect(screen.getByTestId("permissions-unknown")).toHaveTextContent("future:thing");
+
+    fireEvent.click(box("dev@example.test vuln:read"));
+
+    await waitFor(() => expect(updateMemberPermissions).toHaveBeenCalledTimes(1));
+    expect([...updateMemberPermissions.mock.calls[0][1]].sort()).toEqual(["deploy:read", "future:thing", "vuln:read"]);
   });
 });

@@ -122,6 +122,21 @@ func TestHooksBearerTokenIsAccepted(t *testing.T) {
 	assert.Len(t, env.intake.all(), 1)
 }
 
+// A pending token (handed to an alerting receiver, its promotion not stored
+// yet) opens the trigger beside the current one, by bearer and by path.
+func TestHooksPendingTokenIsAccepted(t *testing.T) {
+	env := newHooksEnv(t, core.WebhookConfig{}, "")
+	env.store.creds["trig-1"].PendingTokenHash = triggers.HashWebhookToken("whk_pending")
+	rec := env.post("/hooks/trig-1", `{}`, map[string]string{"Authorization": "Bearer whk_pending", "Idempotency-Key": "a"})
+	assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	rec = env.post("/hooks/trig-1/whk_pending", `{}`, map[string]string{"Idempotency-Key": "b"})
+	assert.Equal(t, http.StatusAccepted, rec.Code, rec.Body.String())
+	rec = env.post("/hooks/trig-1", `{}`, map[string]string{"Authorization": "Bearer " + hookToken, "Idempotency-Key": "c"})
+	assert.Equal(t, http.StatusAccepted, rec.Code, "the current token still opens it")
+	assert.Equal(t, http.StatusNotFound, env.post("/hooks/trig-1", `{}`, map[string]string{"Authorization": "Bearer whk_other"}).Code)
+	assert.Len(t, env.intake.all(), 3)
+}
+
 func TestHooksRejectsWrongOrMissingCredentials(t *testing.T) {
 	env := newHooksEnv(t, core.WebhookConfig{}, "")
 	cases := map[string]struct {

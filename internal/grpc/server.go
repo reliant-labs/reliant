@@ -26,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/publichealth"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/transport"
@@ -34,8 +35,8 @@ import (
 // APIHTTPRoutes are the plain-HTTP routes the API listener serves beside the
 // Connect services (the user-audience route set): the terminal websocket,
 // attachment bytes, the connection OAuth broker's callbacks, the inbound
-// trigger receivers, the connector MCP endpoint, CLI login discovery and
-// /health. They are outside the chain: each authenticates itself (a user
+// trigger receivers, the connector MCP endpoint, CLI login discovery, /health
+// and the status page's /health/workflows. They are outside the chain: each authenticates itself (a user
 // token, a connector credential, a trigger's own token or a provider
 // signature) or is public.
 //
@@ -88,7 +89,7 @@ type APIHTTPRoutesDeps struct {
 	// AuthorizationServer is the control plane that issues this
 	// deployment's rlat_ tokens; empty serves no CLI login discovery. Listed
 	// in OAuthIssuers too, the workspace connector also accepts the
-	// mcp:oauth tokens it issues to MCP clients, and the Reliant Forge
+	// mcp:oauth tokens it issues to MCP clients, and the Reliant Cloud
 	// connector its mcp:forge tokens.
 	AuthorizationServer string
 	// ControlPlaneURL wakes a suspended workspace for a connector request;
@@ -115,12 +116,30 @@ type APIHTTPRoutesDeps struct {
 	// LinkAppToProject is control-plane's internally authenticated link of a
 	// hosted app to its owning project (LinkAppToProjectPath).
 	LinkAppToProject http.Handler
+	// DeleteProjectCreatedForApp is control-plane's internally authenticated
+	// removal of the project a deploy made for a hosted app it is deleting
+	// (DeleteProjectCreatedForAppPath).
+	DeleteProjectCreatedForApp http.Handler
+	// PlatformEventsNotify is control-plane's internally authenticated
+	// doorbell for an org's platform-event triggers
+	// (PlatformEventsNotifyPath). Optional; no public auth fallback.
+	PlatformEventsNotify http.Handler
 	// GtmAssetRelay is the worker's internally authenticated write and
 	// delete of GTM asset objects through this process's bucket
 	// (internal/gtm/assetrelay, mounted at assetrelay.PathPrefix). Optional;
 	// no public auth fallback.
 	GtmAssetRelay http.Handler
+	// WorkflowHealth is the public GET WorkflowHealthPath: whether a
+	// workflow run started now would run (Temporal answers and a worker
+	// polls the shared task queue), for the status page
+	// (internal/publichealth). nil answers 503: a process that cannot check
+	// workflows never reports them healthy.
+	WorkflowHealth http.Handler
 }
+
+// WorkflowHealthPath is the public workflows health endpoint the status
+// page's uptime prober reads (https://api.reliantapi.com/health/workflows).
+const WorkflowHealthPath = "/health/workflows"
 
 // TerminalPlacement is what the terminal websocket reads, besides the chat, to
 // place a terminal: its workspace, project, the project's installs and the
@@ -188,6 +207,12 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	if deps.LinkAppToProject != nil {
 		handle(LinkAppToProjectPath, deps.LinkAppToProject)
 	}
+	if deps.DeleteProjectCreatedForApp != nil {
+		handle(DeleteProjectCreatedForAppPath, deps.DeleteProjectCreatedForApp)
+	}
+	if deps.PlatformEventsNotify != nil {
+		handle(PlatformEventsNotifyPath, deps.PlatformEventsNotify)
+	}
 	if deps.GtmAssetRelay != nil {
 		handle(assetrelay.PathPrefix, deps.GtmAssetRelay)
 	}
@@ -217,7 +242,7 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	r.routes = append(r.routes, mountMCP)
 
-	// The Reliant Forge connector: forge's account tools (monitoring,
+	// The Reliant Cloud connector: forge's account tools (monitoring,
 	// releases, environments) for a signed-in person, at /forge/mcp beside
 	// the workspace endpoint, under a forge connector grant.
 	if mountForge := forgeMCPRoutes(deps.Grants, oauthCfg,
@@ -245,6 +270,13 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 			"auth_mode": authMode,
 		})
 	}))
+	// The workflows component of the public status page: unauthenticated,
+	// cached and terse (internal/publichealth).
+	workflowHealth := deps.WorkflowHealth
+	if workflowHealth == nil {
+		workflowHealth = publichealth.New(publichealth.Config{Name: "workflows"})
+	}
+	handle(WorkflowHealthPath, workflowHealth)
 	return r, nil
 }
 
@@ -281,6 +313,14 @@ var corsAllowedHeaders = []string{
 	// (ClientVersionPolicy). Missing here, a client that sends it fails CORS
 	// on every RPC.
 	"Reliant-Client",
+	// The browser's IANA time zone (frontends/web/src/api/transport.ts): the
+	// zone the daily brief is turned on at 08:00 in (internal/briefdefault).
+	"Reliant-Time-Zone",
+	// forge's release handshake (serverkit.ReleaseInterceptor, in the user
+	// chain): the release the tab loaded and its sequence, which the forge web
+	// runtime's release interceptor sends. Missing here, a frontend that sends
+	// them cross-origin fails CORS on every RPC.
+	serverkit.ReleaseHeader, serverkit.ReleaseSeqHeader,
 }
 
 // corsExposedHeaders are the response headers cross-origin JavaScript may
@@ -319,6 +359,11 @@ var corsExposedHeaders = []string{
 	// (errreason.OriginalRunIDHeader), for a browser client of the public
 	// run API.
 	"X-Reliant-Original-Run-Id",
+	// forge's release handshake: this server's release and sequence, which
+	// the web runtime compares with the release its tab loaded, and the
+	// release floor a client_outdated refusal names. Hidden, a cross-origin
+	// tab never learns a new release is out.
+	serverkit.ReleaseHeader, serverkit.ReleaseSeqHeader, serverkit.MinClientReleaseHeader,
 }
 
 // newCORSHandler builds the CORS middleware that wraps the entire mux. An
@@ -442,7 +487,7 @@ func connectorMCPRoutes(
 	}, nil
 }
 
-// forgeMCPRoutes builds the Reliant Forge connector endpoint
+// forgeMCPRoutes builds the Reliant Cloud connector endpoint
 // (mcpserver.NewForgeHTTPHandler) and returns what mounts it, or nil when
 // this deployment cannot serve it: the tools act as the signed-in person
 // against the control plane, so they need both an OAuth authorization server
@@ -455,7 +500,7 @@ func forgeMCPRoutes(
 	controlPlaneURL string,
 ) func(mux *http.ServeMux) {
 	if !oauthCfg.Enabled() || tokenValidator == nil || strings.TrimSpace(controlPlaneURL) == "" {
-		logging.Info("Reliant Forge MCP endpoint not mounted: it needs an OAuth authorization server and a control plane")
+		logging.Info("Reliant Cloud MCP endpoint not mounted: it needs an OAuth authorization server and a control plane")
 		return nil
 	}
 	handler, err := mcpserver.NewForgeHTTPHandler(mcpserver.ForgeHTTPDeps{
@@ -472,7 +517,7 @@ func forgeMCPRoutes(
 		Logger:          slog.Default(),
 	})
 	if err != nil {
-		logging.Warn("Reliant Forge MCP endpoint not mounted", "error", err)
+		logging.Warn("Reliant Cloud MCP endpoint not mounted", "error", err)
 		return nil
 	}
 	handler = bindEventStreams(handler)
@@ -482,7 +527,7 @@ func forgeMCPRoutes(
 		mux.Handle(mcpserver.ForgeSSEMountPath, handler)
 		mux.Handle(mcpserver.ForgeSSEMountPath+"/", handler)
 		mcpserver.MountForgeOAuthRoutes(mux, oauthCfg)
-		logging.Info("Reliant Forge MCP endpoint mounted", "path", mcpserver.ForgeMountPath)
+		logging.Info("Reliant Cloud MCP endpoint mounted", "path", mcpserver.ForgeMountPath)
 	}
 }
 

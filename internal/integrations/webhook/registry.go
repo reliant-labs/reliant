@@ -4,6 +4,7 @@ package webhook
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"sync"
 
@@ -92,6 +93,32 @@ func (r *Registry) HasInboundSource(integration string) bool {
 	return pushed || r.IsPolled(integration)
 }
 
+// DeliveredEvents is the event types integration's receivers deliver, when
+// they deliver only some of those its manifest declares
+// (triggers.PartialDelivery); partial is false when they deliver every one.
+// A pushed and a polled receiver of one integration deliver the union.
+func (r *Registry) DeliveredEvents(integration string) (delivered []string, partial bool) {
+	receivers := []any{}
+	if p, ok := r.Provider(integration); ok {
+		receivers = append(receivers, p)
+	}
+	if p, ok := r.Poller(integration); ok {
+		receivers = append(receivers, p)
+	}
+	for _, rc := range receivers {
+		pd, ok := rc.(triggers.PartialDelivery)
+		if !ok {
+			return nil, false
+		}
+		delivered = append(delivered, pd.DeliveredEvents()...)
+	}
+	if len(receivers) == 0 {
+		return nil, false
+	}
+	sort.Strings(delivered)
+	return slices.Compact(delivered), true
+}
+
 // UserConfiguredURL reports whether integration's webhook is one each user
 // points their own resources at (see UserConfigured), so its trigger should
 // show the user the URL.
@@ -102,6 +129,16 @@ func (r *Registry) UserConfiguredURL(integration string) bool {
 	}
 	uc, ok := p.(UserConfigured)
 	return ok && uc.UserConfiguresWebhook()
+}
+
+// TriggerConnectionRequired reports whether integration's access-gated
+// events reach a trigger only through its own connection (the provider's
+// AccessRouting is not AccessOnly), so activating one needs a
+// connection. False for an integration with no registered provider: its
+// triggers are refused before this matters (HasInboundSource).
+func (r *Registry) TriggerConnectionRequired(integration string) bool {
+	p, ok := r.Provider(integration)
+	return ok && accessRoutingOf(p) != AccessOnly
 }
 
 // IDs lists the registered provider ids, sorted.

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
@@ -17,8 +18,9 @@ import (
 
 // toolCallStatusRepo is repo as UpsertToolCallStatus's store, the way
 // rowreads.Repo serves it outside this package (which cannot import
-// rowreads): the facade's message reads, and the tool-call rows from the store.
-type toolCallStatusRepo struct{ *Repo }
+// rowreads): the message and tool-call rows, read and written through the
+// store over TestDB's handle.
+type toolCallStatusRepo struct{ *TestDB }
 
 func (r toolCallStatusRepo) GetToolCall(ctx context.Context, id string) (*core.ToolCall, error) {
 	call, err := store.FindToolCall(ctx, r.ORM(), id)
@@ -30,6 +32,22 @@ func (r toolCallStatusRepo) GetToolCall(ctx context.Context, id string) (*core.T
 
 func (r toolCallStatusRepo) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
 	return store.UpsertToolCall(ctx, r.ORM(), call)
+}
+
+func (r toolCallStatusRepo) GetContentBlockByToolCallID(ctx context.Context, toolCallID string) (*MessageContentBlock, error) {
+	block, err := store.FindToolBlock(ctx, r.ORM(), toolCallID, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL)
+	if err == nil && block == nil {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("tool call"), toolCallID)
+	}
+	return block, err
+}
+
+func (r toolCallStatusRepo) GetMessage(ctx context.Context, id string) (*Message, error) {
+	msg, err := store.FindMessage(ctx, r.ORM(), id)
+	if err == nil && msg == nil {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("message"), id)
+	}
+	return msg, err
 }
 
 // The three writers of tool status each know only part of a call. This is the

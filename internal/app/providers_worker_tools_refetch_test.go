@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -47,7 +48,7 @@ func TestWorkerToolsFactoryAnnouncesPlanWritesThroughUpdates(t *testing.T) {
 	}
 
 	factory, err := NewWorkerToolsFactory(WorkerToolsFactoryDeps{
-		DB:            repo,
+		DB:            repo.ORM(),
 		Updates:       updates,
 		Triggers:      &WorkerTrigger{},
 		Credentials:   &WorkerIntegrationCredentials{},
@@ -61,7 +62,7 @@ func TestWorkerToolsFactoryAnnouncesPlanWritesThroughUpdates(t *testing.T) {
 
 	chatID := uuid.NewString()
 	now := time.Now()
-	require.NoError(t, repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

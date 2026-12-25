@@ -5,6 +5,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
@@ -25,7 +29,7 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 	app := "svc-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	endUser := "eu-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: app, Name: "app", Path: "engine-app://" + app, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	_, err := repo.ORM().Bun().NewRaw(`INSERT INTO engine_end_users (id, org_id, external_id) VALUES (?0, 'org-1', 'cust-1')`, endUser).Exec(ctx)
@@ -34,13 +38,13 @@ func TestLoadWorkflowActivity_RootLoadReportsTheEngineAttribution(t *testing.T) 
 	newChat := func(endUserID, appID *string) string {
 		t.Helper()
 		id := "chat-" + uuid.NewString()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: id, UserID: app, ProjectID: projectID, Title: "run", State: db.ChatStateIdle, NoMachine: true,
 			EndUserID: endUserID, EngineAppID: appID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		return id
 	}
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithChatRows(store.NewChatExtStore(repo))
 
 	engineChat := newChat(&endUser, &app)
 	out, err := loads.Execute(ctx, LoadWorkflowInput{WorkflowName: "builtin://agent", ChatID: engineChat, Root: true})

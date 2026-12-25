@@ -12,13 +12,17 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // setupTestRepo creates an in-memory test database
-func setupTestRepo(t *testing.T) *db.Repo {
+func setupTestRepo(t *testing.T) *db.TestDB {
 	repo := db.NewTestRepo(t)
 	return repo
 }
@@ -30,30 +34,30 @@ const testMachine = "test-machine"
 // testMachine, a machine of userID's: the project_daemons row create, clone
 // and the connect-time reconcile write, from which every call resolves its
 // directory on the machine it runs on.
-func installTestCheckout(t testing.TB, repo *db.Repo, projectID, userID, path string) {
+func installTestCheckout(t testing.TB, repo *db.TestDB, projectID, userID, path string) {
 	t.Helper()
 	ctx := context.Background()
 	if d, err := store.GetDaemon(ctx, repo.ORM(), testMachine); err != nil || d == nil {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: testMachine, UserID: userID}))
 	}
-	require.NoError(t, repo.UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
+	require.NoError(t, rowreads.Of(repo).UpsertProjectDaemon(ctx, projectID, testMachine, path, nil))
 }
 
 // createTestChat creates a test project and chat
-func createTestChat(t *testing.T, repo *db.Repo) string {
+func createTestChat(t *testing.T, repo *db.TestDB) string {
 	chatID, _ := createTestChatWithContextWindow(t, repo)
 	return chatID
 }
 
 // createTestChatWithContextWindow creates a test project, chat, thread, and context window
 // Returns the chatID and contextWindowID for use in message creation
-func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, string) {
+func createTestChatWithContextWindow(t *testing.T, repo *db.TestDB) (string, string) {
 	ctx := context.Background()
 	projectID := uuid.New().String()
 	chatID := uuid.New().String()
 
 	// Create project first (required for foreign key)
-	err := repo.CreateProject(ctx, &db.Project{
+	err := rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		Name:       "Test Project",
 		Path:       "/tmp/test",
@@ -66,7 +70,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 	installTestCheckout(t, repo, projectID, "test-user", "/tmp/test")
 
 	// Create chat
-	err = repo.CreateChat(ctx, &db.Chat{
+	err = rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		ProjectID:  projectID,
 		UserID:     "test-user",
@@ -78,7 +82,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create thread (root thread ID equals chat ID)
 	threadID := chatID
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID:     threadID,
 		ChatID: chatID,
 	})
@@ -86,7 +90,7 @@ func createTestChatWithContextWindow(t *testing.T, repo *db.Repo) (string, strin
 
 	// Create context window
 	contextWindowID := threadID + ":0"
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID:       contextWindowID,
 		ThreadID: threadID,
 		Sequence: 0,
@@ -125,9 +129,9 @@ func TestCleanupActivity_CancelsApprovals(t *testing.T) {
 		CreatedAt:    time.Now(),
 	}
 
-	err := repo.CreateApproval(ctx, approval1)
+	err := approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approval1)
 	require.NoError(t, err)
-	err = repo.CreateApproval(ctx, approval2)
+	err = approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approval2)
 	require.NoError(t, err)
 
 	// Verify pending approvals exist
@@ -199,7 +203,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	toolBlockID := uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls -la"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         toolBlockID,
 		MessageID:  msgID,
 		Position:   0,
@@ -213,7 +217,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.NoError(t, err)
 
 	// Verify the tool_call block exists
-	blocks, err := repo.ListContentBlocks(ctx, msgID)
+	blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 	require.NoError(t, err)
 	require.Len(t, blocks, 1)
 	require.Equal(t, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL, blocks[0].BlockType)
@@ -241,7 +245,7 @@ func TestCleanupActivity_CancelsOrphanedToolCalls(t *testing.T) {
 	require.Contains(t, *resultBlock.Content, "interrupted")
 
 	// Verify a cancelled status update was emitted (for UI)
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 100)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 100)
 	require.NoError(t, err)
 
 	// Find the tool_call cancellation update
@@ -291,7 +295,7 @@ func TestCleanupActivity_SkipsToolCallsWithResults(t *testing.T) {
 	toolBlockID := uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls -la"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         toolBlockID,
 		MessageID:  asstMsgID,
 		Position:   0,
@@ -320,7 +324,7 @@ func TestCleanupActivity_SkipsToolCallsWithResults(t *testing.T) {
 
 	// Create the matching tool_result block
 	resultContent := "file1.txt\nfile2.txt"
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  toolMsgID,
 		Position:   0,
@@ -374,9 +378,9 @@ func TestCleanupActivity_OnlyPendingApprovals(t *testing.T) {
 		CreatedAt:    time.Now(),
 	}
 
-	err := repo.CreateApproval(ctx, pendingApproval)
+	err := approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, pendingApproval)
 	require.NoError(t, err)
-	err = repo.CreateApproval(ctx, approvedApproval)
+	err = approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, approvedApproval)
 	require.NoError(t, err)
 
 	// Run cleanup activity
@@ -421,7 +425,7 @@ func TestCleanupActivity_IdempotentRepair(t *testing.T) {
 	toolCallID := "call_" + uuid.New().String()
 	toolName := "bash"
 	toolInput := `{"command": "ls"}`
-	err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         uuid.New().String(),
 		MessageID:  msgID,
 		Position:   0,
@@ -492,7 +496,7 @@ func TestCleanupActivity_MultipleOrphanedToolCalls(t *testing.T) {
 	for i, toolCallID := range toolCallIDs {
 		toolName := toolNames[i]
 		toolInput := `{}`
-		err = repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+		err = messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 			ID:         uuid.New().String(),
 			MessageID:  msgID,
 			Position:   i,
@@ -542,8 +546,8 @@ func TestCleanupActivity_LeavesAnAccessRequestCardPending(t *testing.T) {
 		ID: uuid.New().String(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_WORKFLOW_STEP),
 		EntityID: "entity-1", Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "step", CreatedAt: time.Now(),
 	}
-	require.NoError(t, repo.CreateApproval(ctx, card))
-	require.NoError(t, repo.CreateApproval(ctx, plain))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, card))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(ctx, plain))
 
 	activity := NewCleanupActivity(CleanupDeps{Store: tools.WithChats(repo), ToolBlocks: store.NewMessageContentBlockExtStore(repo.ORM()), Approvals: approvalclose.NewFromRepo(repo), Workflows: workflowRunsOf(repo)})
 	output, err := activity.Execute(ctx, CleanupInput{ChatID: chatID})

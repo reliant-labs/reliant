@@ -8,9 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -128,7 +128,7 @@ type triggerTestEnv struct {
 	svc       *Service
 	deps      Deps
 	backend   *fakeTriggerBackend
-	repo      *db.Repo
+	repo      *db.TestDB
 	tokens    automationtokens.Service
 	userID    string
 	projectID string
@@ -144,7 +144,7 @@ func setupTriggerTest(t *testing.T) *triggerTestEnv {
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -156,11 +156,11 @@ func setupTriggerTest(t *testing.T) *triggerTestEnv {
 	}))
 
 	daemonID := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{ID: daemonID, UserID: userID}))
 
 	tokens, err := automationtokens.New(automationtokens.Deps{DB: repo.ORM(), Sealer: db.NewTestVault(t, repo)})
 	require.NoError(t, err)
-	deps := Deps{Repo: rowreads.WithRepo(repo), Chats: store.NewChatExtStore(repo.ORM()), Owners: realOwners(t, repo), Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend, AutomationKeys: tokens}
+	deps := Deps{Repo: catalogpintest.Repo(t, repo), Chats: store.NewChatExtStore(repo.ORM()), Owners: realOwners(t, repo), Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend, AutomationKeys: tokens}
 	return &triggerTestEnv{
 		tokens:    tokens,
 		svc:       NewTestTrigger(t, WithTriggerDeps(deps)),
@@ -369,7 +369,7 @@ func TestCreateTriggerWithoutABackendIsUnavailable(t *testing.T) {
 	t.Parallel()
 
 	env := setupTriggerTest(t)
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(env.repo, Deps{Repo: rowreads.WithRepo(env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo)})))
+	svc := NewTestTrigger(t, WithTriggerDeps(realStores(env.repo, Deps{Repo: catalogpintest.Repo(t, env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo)})))
 
 	_, err := svc.CreateTrigger(env.ctx,
 		connect.NewRequest(&reliantv1.CreateTriggerRequest{Trigger: env.definition(nil)}))
@@ -388,13 +388,13 @@ func TestServiceWithoutTemporal(t *testing.T) {
 	t.Parallel()
 
 	env := setupTriggerTest(t)
-	syncer, fires := TemporalBackend(nil, triggers.NewStores(env.repo), "", nil)
+	syncer, fires := TemporalBackend(nil, triggers.NewStores(env.repo), "", nil, nil)
 	require.Nil(t, syncer, "TemporalBackend without a client must return a nil interface")
 	require.Nil(t, fires, "TemporalBackend without a client must return a nil interface")
 
 	for name, deps := range map[string]Deps{
-		"nil Syncer and Fires":             realStores(env.repo, Deps{Repo: rowreads.WithRepo(env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo)}),
-		"TemporalBackend without a client": realStores(env.repo, Deps{Repo: rowreads.WithRepo(env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo), Syncer: syncer, Fires: fires}),
+		"nil Syncer and Fires":             realStores(env.repo, Deps{Repo: catalogpintest.Repo(t, env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo)}),
+		"TemporalBackend without a client": realStores(env.repo, Deps{Repo: catalogpintest.Repo(t, env.repo), Triggers: store.NewTriggerExtStore(env.repo.ORM()), FiringReads: store.NewTriggerEventExtStore(env.repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(env.repo.ORM()), Projects: projectaccesstest.For(env.repo), Syncer: syncer, Fires: fires}),
 	} {
 		t.Run(name, func(t *testing.T) {
 			// Stored while Temporal was available; served without it.
@@ -629,7 +629,7 @@ func TestListTriggerEventsReturnsFiringsNewestFirst(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		chatID := uuid.NewString()
 		_ = chatID
-		created, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+		created, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 			ID:            uuid.NewString(),
 			TriggerID:     &created.Id,
 			UserID:        env.userID,
@@ -678,7 +678,7 @@ func TestListTriggerEventsBoundsTheLimit(t *testing.T) {
 	created := env.create(t, env.definition(nil))
 
 	for i := 0; i < 3; i++ {
-		ok, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+		ok, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 			ID:         uuid.NewString(),
 			TriggerID:  &created.Id,
 			UserID:     env.userID,
@@ -733,7 +733,7 @@ func TestLastEventIsProjectedOntoTheTrigger(t *testing.T) {
 	env := setupTriggerTest(t)
 	created := env.create(t, env.definition(nil))
 
-	ok, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+	ok, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 		ID:            uuid.NewString(),
 		TriggerID:     &created.Id,
 		UserID:        env.userID,
@@ -780,7 +780,7 @@ func TestCreateTriggerRejectsUnownedOrMissingDaemons(t *testing.T) {
 
 	env := setupTriggerTest(t)
 	foreign := uuid.NewString()
-	require.NoError(t, env.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: foreign, UserID: uuid.NewString()}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: foreign, UserID: uuid.NewString()}))
 
 	for name, daemonID := range map[string]string{"another user's": foreign, "nonexistent": uuid.NewString()} {
 		t.Run(name, func(t *testing.T) {
@@ -807,8 +807,8 @@ func TestCreateTriggerRequiresTheProjectInstalledOnTheDaemon(t *testing.T) {
 
 	// Once the project is installed on one daemon, a different daemon is refused.
 	installedOn := uuid.NewString()
-	require.NoError(t, env.repo.UpsertDaemon(ctx, &db.Daemon{ID: installedOn, UserID: env.userID}))
-	require.NoError(t, env.repo.UpsertProjectDaemon(ctx, env.projectID, installedOn, "/work/project", nil))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(ctx, &db.Daemon{ID: installedOn, UserID: env.userID}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertProjectDaemon(ctx, env.projectID, installedOn, "/work/project", nil))
 
 	_, err := env.svc.CreateTrigger(env.ctx, connect.NewRequest(&reliantv1.CreateTriggerRequest{
 		Trigger: env.definition(func(d *reliantv1.TriggerDefinition) { d.Name = "elsewhere" }),
@@ -831,7 +831,7 @@ func TestUpdateTriggerReplacesAndValidatesTheDaemon(t *testing.T) {
 	created := env.create(t, env.definition(nil))
 
 	other := uuid.NewString()
-	require.NoError(t, env.repo.UpsertDaemon(context.Background(), &db.Daemon{ID: other, UserID: env.userID}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(context.Background(), &db.Daemon{ID: other, UserID: env.userID}))
 	resp, err := env.svc.UpdateTrigger(env.ctx, connect.NewRequest(&reliantv1.UpdateTriggerRequest{
 		Id:      created.GetId(),
 		Trigger: env.definition(func(d *reliantv1.TriggerDefinition) { d.DaemonId = other }),
@@ -848,7 +848,7 @@ func TestUpdateTriggerReplacesAndValidatesTheDaemon(t *testing.T) {
 
 // realOwners is the trigger owner service over repo's database, as the
 // composition root wires it.
-func realOwners(t testing.TB, repo *db.Repo) triggerowner.Service {
+func realOwners(t testing.TB, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

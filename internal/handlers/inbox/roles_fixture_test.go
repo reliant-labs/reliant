@@ -11,14 +11,14 @@ import (
 // root wires it: the store over d.Repo's database when it has one, else
 // d.Repo itself when it answers the read (a fixture).
 func withDeps(d inbox.Deps) inbox.TestOption {
-	if r, ok := d.Repo.(interface{ ORM() *orm.Client }); ok && d.ProjectRows == nil {
-		d.ProjectRows = store.NewProjectExtStore(r.ORM())
+	if o, ok := d.Repo.(orm.Context); ok && d.ProjectRows == nil {
+		d.ProjectRows = store.NewProjectExtStore(o)
 	}
 	if p, ok := d.Repo.(inbox.ProjectReader); ok && d.ProjectRows == nil {
 		d.ProjectRows = p
 	}
-	if m, ok := d.Repo.(interface{ ORM() *orm.Client }); ok && d.Machines == nil {
-		d.Machines = store.NewDaemonExtStore(m.ORM())
+	if o, ok := d.Repo.(orm.Context); ok && d.Machines == nil {
+		d.Machines = store.NewDaemonExtStore(o)
 	}
 	return inbox.WithInboxDeps(d)
 }

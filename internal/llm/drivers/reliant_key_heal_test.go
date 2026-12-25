@@ -9,6 +9,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -29,14 +30,14 @@ func (f *fakeMinter) MintForUser(_ context.Context, req accesstokenclient.MintRe
 	return accesstokenclient.Minted{Plaintext: f.key, Rotated: req.Rotate}, nil
 }
 
-func newHealFixture(t *testing.T, minter *fakeMinter) (*db.Repo, *ReliantKeyHealer) {
+func newHealFixture(t *testing.T, minter *fakeMinter) (*db.TestDB, *ReliantKeyHealer) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	return repo, NewReliantKeyHealer(db.TestAccounts(t, repo), repo, minter)
+	return repo, NewReliantKeyHealer(db.TestAccounts(t, repo), locks.NewFromORM(repo.ORM()), minter)
 }
 
-func storedReliantKey(t *testing.T, repo *db.Repo, user string) string {
+func storedReliantKey(t *testing.T, repo *db.TestDB, user string) string {
 	t.Helper()
 	accounts, err := db.TestAccounts(t, repo).ListProviderAccountsWithSecrets(context.Background(), user)
 	require.NoError(t, err)

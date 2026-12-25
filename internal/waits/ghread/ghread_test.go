@@ -9,6 +9,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strconv"
+	"strings"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -176,7 +177,8 @@ func TestGetPullDecodesAndRevalidates(t *testing.T) {
 }
 
 func TestRateLimitIsTyped(t *testing.T) {
-	reset := time.Now().Add(10 * time.Minute).Truncate(time.Second)
+	now := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+	reset := now.Add(10 * time.Minute)
 	f := newFake(t)
 	f.handle("/repositories/42/pulls/7", func(w http.ResponseWriter, _ *http.Request) {
 		w.Header().Set("X-RateLimit-Remaining", "0")
@@ -189,6 +191,7 @@ func TestRateLimitIsTyped(t *testing.T) {
 		w.WriteHeader(http.StatusTooManyRequests)
 	})
 	r := newReader(t, f, &fakeTokens{token: f.token})
+	r.now = func() time.Time { return now }
 
 	_, _, err := r.GetPull(context.Background(), "alice", 42, 7, "")
 	var rl *ghport.RateLimitError
@@ -200,7 +203,7 @@ func TestRateLimitIsTyped(t *testing.T) {
 	}
 
 	_, _, err = r.GetPull(context.Background(), "alice", 42, 8, "")
-	if !errors.As(err, &rl) || !rl.Secondary || rl.Reset.IsZero() {
+	if !errors.As(err, &rl) || !rl.Secondary || !rl.Reset.Equal(now.Add(time.Minute)) {
 		t.Fatalf("secondary limit: err = %v", err)
 	}
 }
@@ -451,5 +454,110 @@ func TestScanCoalescesReads(t *testing.T) {
 	}
 	if n := calls.Load(); n != 5 {
 		t.Fatalf("calls = %d, want 5", n)
+	}
+}
+
+// reviewsJSON is reviews from..to (inclusive) as GitHub lists them.
+func reviewsJSON(from, to int) string {
+	items := make([]string, 0, to-from+1)
+	for i := from; i <= to; i++ {
+		items = append(items, fmt.Sprintf(`{"id":%d,"user":{"login":"r%d"},"state":"COMMENTED"}`, i, i))
+	}
+	return "[" + strings.Join(items, ",") + "]"
+}
+
+// A listing that fills page 1 exactly grows onto a page 2 without changing
+// page 1, so page 1's ETag would answer 304 and hide the new item.
+func TestFullFirstPageIsNeverRevalidated(t *testing.T) {
+	f := newFake(t)
+	var grown atomic.Bool
+	f.handle("/repositories/42/pulls/7/reviews", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("page") == "2" {
+			_, _ = w.Write([]byte(reviewsJSON(101, 101)))
+			return
+		}
+		// Page 1 is the same 100 reviews, with the same ETag, before and
+		// after the 101st lands.
+		if r.Header.Get("If-None-Match") == `"p1"` {
+			w.WriteHeader(http.StatusNotModified)
+			return
+		}
+		w.Header().Set("ETag", `"p1"`)
+		if grown.Load() {
+			w.Header().Set("Link", fmt.Sprintf(`<%s/repositories/42/pulls/7/reviews?per_page=100&page=2>; rel="next"`, f.srv.URL))
+		}
+		_, _ = w.Write([]byte(reviewsJSON(1, 100)))
+	})
+	r := newReader(t, f, &fakeTokens{token: f.token})
+	ctx := context.Background()
+
+	reviews, meta, err := r.ListReviews(ctx, "alice", 42, 7, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reviews) != 100 || meta.ETag != "" {
+		t.Fatalf("100 reviews: got %d, meta = %+v; want no ETag for a full page", len(reviews), meta)
+	}
+
+	grown.Store(true)
+	reviews, meta, err = r.ListReviews(ctx, "alice", 42, 7, meta.ETag)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if meta.NotModified || len(reviews) != 101 || reviews[100].ID != 101 {
+		t.Fatalf("after the 101st review: got %d reviews, meta = %+v", len(reviews), meta)
+	}
+}
+
+// Every listing withholds the ETag of a full page, and keeps it for a page
+// with room left.
+func TestEveryListingWithholdsAFullPageETag(t *testing.T) {
+	suites := func(n int) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = fmt.Sprintf(`{"id":%d,"status":"completed","conclusion":"success"}`, i+1)
+		}
+		return fmt.Sprintf(`{"total_count":%d,"check_suites":[%s]}`, n, strings.Join(items, ","))
+	}
+	refs := func(n int) string {
+		items := make([]string, n)
+		for i := range items {
+			items[i] = fmt.Sprintf(`{"ref":"refs/tags/v1.%d.0","object":{"sha":"s%d"}}`, i, i)
+		}
+		return "[" + strings.Join(items, ",") + "]"
+	}
+	listings := []struct {
+		name string
+		path string
+		body func(n int) string
+		list func(r *Reader) (conditions.Meta, int, error)
+	}{
+		{"reviews", "/repositories/42/pulls/7/reviews", func(n int) string { return reviewsJSON(1, n) }, func(r *Reader) (conditions.Meta, int, error) {
+			v, m, err := r.ListReviews(context.Background(), "alice", 42, 7, "")
+			return m, len(v), err
+		}},
+		{"check suites", "/repositories/42/commits/abc/check-suites", suites, func(r *Reader) (conditions.Meta, int, error) {
+			v, m, err := r.ListCheckSuites(context.Background(), "alice", 42, "abc", "")
+			return m, len(v), err
+		}},
+		{"matching refs", "/repositories/42/git/matching-refs/tags/v1.", refs, func(r *Reader) (conditions.Meta, int, error) {
+			v, m, err := r.MatchingRefs(context.Background(), "alice", 42, "tags/v1.", "")
+			return m, len(v), err
+		}},
+	}
+	for _, l := range listings {
+		for _, n := range []int{99, 100} {
+			t.Run(fmt.Sprintf("%s/%d", l.name, n), func(t *testing.T) {
+				f := newFake(t)
+				f.handle(l.path, jsonWithETag(`"e"`, l.body(n)))
+				meta, got, err := l.list(newReader(t, f, &fakeTokens{token: f.token}))
+				if err != nil || got != n {
+					t.Fatalf("got %d items, err %v", got, err)
+				}
+				if want := map[bool]string{true: "", false: `"e"`}[n == perPage]; meta.ETag != want {
+					t.Fatalf("ETag = %q, want %q", meta.ETag, want)
+				}
+			})
+		}
 	}
 }

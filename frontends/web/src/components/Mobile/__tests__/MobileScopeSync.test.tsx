@@ -120,6 +120,34 @@ describe("MobileScopeSync", () => {
     expect(shellScopeNow()).toEqual({ mode: "one", projectId: "p2" });
   });
 
+  it("does not undo a navigation that began as the list appeared (a voice call opening its chat)", async () => {
+    const root = createRootRoute({ search: { middlewares: [retainSearchParams([...PROJECTS_CARRIED]) as never] } });
+    function OpensItsChat() {
+      const navigate = useNavigate();
+      useEffect(() => void navigate({ to: "/m/chats/$chatId", params: { chatId: "c1" } } as never), [navigate]);
+      return null;
+    }
+    const shell = createRoute({
+      getParentRoute: () => root,
+      id: "_mobile",
+      component: () => (
+        <>
+          <OpensItsChat />
+          <MobileScopeSync />
+          <Outlet />
+        </>
+      ),
+    });
+    const chats = createRoute({ getParentRoute: () => shell, path: "/m/chats" });
+    const chat = createRoute({ getParentRoute: () => shell, path: "/m/chats/$chatId", loader: () => new Promise((r) => setTimeout(r, 20)) });
+    router = createRouter({ routeTree: root.addChildren([shell.addChildren([chats, chat])]), history: createMemoryHistory({ initialEntries: ["/m/chats"] }) }) as unknown as AnyRouter;
+    await router.load();
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(router.state.matches.at(-1)?.pathname).toBe("/m/chats/c1"));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.history.location.pathname).toBe("/m/chats/c1");
+  });
+
   it("fills a bare chat list with every project when the tab has no scope, or one since removed", async () => {
     scopeDefault.set({ mode: "one", projectId: "p-gone" });
     await phoneAt("/m/chats");

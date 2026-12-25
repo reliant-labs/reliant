@@ -87,9 +87,10 @@ There are exactly two places a `chat_updates` row is inserted, and both
 allocate its sequence from `update_stream_counters` in the same transaction:
 
 1. `store.AppendChatUpdate` (`AllocateUpdateSequence`), behind
-   `Repo.CreateChatUpdate` and so every emitter in internal/db
-   (chat_update_emitters.go, refetch.go, approval_close.go, node execution) and
-   every activity, handler and service that calls `CreateChatUpdate`;
+   `chatupdates.Service` (`CreateChatUpdate`, the refetch and question
+   emitters, node execution) and so the typed emitters in internal/db
+   (chat_update_emitters.go) and every activity, handler and service that
+   calls `CreateChatUpdate`;
 2. `store.SaveMessageAtomic` (`saveMessageAtomicSQL`'s `upd` CTE), the message
    writer.
 
@@ -145,7 +146,7 @@ One statement is one snapshot: the completeness check and the heads it vouches
 for cannot straddle a write. Complete: those rows are the heads. Incomplete, or
 no counter row: the chat falls back to `SnapshotHeadsSQL`, exactly today's read.
 So the read never returns fewer (or staler) heads than today's.
-`Repo.GetLatestNonMessageUpdatesPerEntity` sets
+`store.SnapshotUpdateHeads` sets
 `chat_snapshot.update_heads.source = heads_table | log_fallback` on the
 `chat_snapshot.update_heads` span.
 

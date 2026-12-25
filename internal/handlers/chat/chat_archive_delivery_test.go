@@ -71,7 +71,7 @@ func TestArchive_WaitsForADeliveryInProgress(t *testing.T) {
 	chat, err := store.GetChat(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 
-	release, err := f.repo.LockChatRunControl(f.ctx, f.chatID)
+	release, err := store.LockChatRunControl(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	done := make(chan error, 1)
 	go func() { done <- f.svc.archiveChat(f.ctx, chat, "user_archived") }()

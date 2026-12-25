@@ -15,6 +15,7 @@ import (
 	"go.opentelemetry.io/otel/metric"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+	"github.com/reliant-labs/forge/pkg/orm"
 
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
@@ -22,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/changetools"
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
@@ -35,7 +37,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/featuregate"
@@ -47,9 +48,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
 	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/credwire"
-	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/secretlisting"
+	"github.com/reliant-labs/reliant/internal/workflowcarry"
 
 	// Registers go:mcp, which the boot check below proves.
 	_ "github.com/reliant-labs/reliant/internal/integrations/mcpaction"
@@ -63,6 +65,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/natsutil"
 	"github.com/reliant-labs/reliant/internal/netguard"
@@ -107,6 +110,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workersetup"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/capacitywake"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 	scenariorunner "github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
 	"github.com/reliant-labs/reliant/internal/workflowcheck"
@@ -149,7 +153,7 @@ var _ toolexec.ToolRequestReattacher = (*WorkerDaemonRouter)(nil)
 // daemon records come from, and the control plane that wakes machines.
 type WorkerDaemonRouterDeps struct {
 	NATS         *NATSConn
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 	// AutomationTokens holds the trigger's delegated daemon:resume tokens.
 	AutomationTokens automationtokens.Service
@@ -164,7 +168,7 @@ func NewWorkerDaemonRouter(d WorkerDaemonRouterDeps) (*WorkerDaemonRouter, error
 	repo := d.DB
 	// A tool call that finds its machine away waits for it from when a
 	// gateway dropped its stream, too (toolexec.WithStreamDropWatch).
-	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(repo), toolexec.WithStreamDropWatch()}
+	opts := []toolexec.NATSRouterOption{toolexec.WithDatabase(rowreads.Of(repo)), toolexec.WithStreamDropWatch()}
 	var cpService controlplane.Service
 	cpURL := ""
 	if cp := ControlPlaneEndpoint(d.ControlPlane); cp.Hosted() {
@@ -209,7 +213,7 @@ type WorkerIntegrationCredentials struct {
 // secrets live, and the control plane delegated credentials come from.
 type WorkerIntegrationCredentialsDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	Integrations    *IntegrationSettings
 	ControlPlane    *configv1.ControlPlaneConfig
@@ -249,13 +253,13 @@ func checkExecutors() error {
 // vault key with the api-server: the worker is the only process that reads
 // secrets, and the only one besides the api-server that writes them (on
 // refresh).
-func newWorkerConnectionResolver(repo *db.Repo, vaultStore connectionvault.Service, keys vault.Service, clients connections.OAuthClients) (*connections.Resolver, error) {
+func newWorkerConnectionResolver(repo orm.Context, vaultStore connectionvault.Service, keys vault.Service, clients connections.OAuthClients) (*connections.Resolver, error) {
 	providers, err := newConnectionRegistry(catalog.MustBuiltin().Manifests(), repo, keys, clients)
 	if err != nil {
 		return nil, err
 	}
 	tokens := connections.NewTokenSource(vaultStore, keys, providers, nil)
-	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo.ORM()), Runs: store.NewWorkflowExtStore(repo.ORM()), Store: vaultStore, Tokens: tokens}), nil
+	return connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: vaultStore, Tokens: tokens}), nil
 }
 
 // newWorkerIntegrationCredentials is the credential source integration
@@ -284,7 +288,7 @@ type WorkerCatalogSearch struct{ *catalogindex.Service }
 // credential source that decides what "connected" means here.
 type WorkerCatalogSearchDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Credentials     *WorkerIntegrationCredentials
 }
 
@@ -322,7 +326,7 @@ func newWorkerCatalogSearch(conns catalogindex.ConnectionLister, creds httpactio
 
 // WriteLedgerStoreDeps is where integration writes are recorded.
 type WriteLedgerStoreDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewWriteLedgerStore is the integration_writes table the write ledger
@@ -334,13 +338,13 @@ func NewWriteLedgerStore(d WriteLedgerStoreDeps) (writeledger.Store, error) {
 }
 
 // newWriteLedger is the integration write ledger over repo's database.
-func newWriteLedger(repo *db.Repo) *writeledger.Ledger {
-	return writeledger.NewLedger(store.NewIntegrationWriteExtStore(repo.ORM()))
+func newWriteLedger(repo orm.Context) *writeledger.Ledger {
+	return writeledger.NewLedger(store.NewIntegrationWriteExtStore(repo))
 }
 
 // StoredConfigProviderDeps is where project configs are stored.
 type StoredConfigProviderDeps struct {
-	DB *db.Repo
+	DB orm.Context
 }
 
 // NewStoredConfigProvider is the project-config provider CallLLM resolves on
@@ -348,13 +352,17 @@ type StoredConfigProviderDeps struct {
 // checks the record's version, so a daemon push is seen immediately on every
 // worker replica.
 func NewStoredConfigProvider(d StoredConfigProviderDeps) (*reliantconfig.StoredConfigProvider, error) {
-	o := d.DB.ORM()
+	o := d.DB
 	return reliantconfig.NewCachedStoredConfigProvider(configadapter.NewRepoConfigStore(configadapter.NewORMRecordReader(o)), store.NewProjectConfigExtStore(o), reliantconfig.DefaultParsedConfigCacheBytes), nil
 }
 
 // RunLifecycleDeps is what runs are recorded in and driven through.
 type RunLifecycleDeps struct {
-	DB       *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        catalogreads.DB
+	// Locks takes a chat's run-control lock.
+	Locks    locks.Service
 	Backoff  providerbackoff.Service
 	Temporal *TemporalClient
 	Pause    *v2workflow.PauseService
@@ -363,36 +371,46 @@ type RunLifecycleDeps struct {
 // NewRunLifecycle is the run service: it records runs and drives their
 // workflows.
 func NewRunLifecycle(d RunLifecycleDeps) (*runs.Service, error) {
-	return runs.New(runs.Deps{Repo: d.DB, Chats: store.NewChatsWithActivityExtStore(d.DB.ORM()), Resolver: questions.NewFromRepo(d.DB), Workflows: store.NewWorkflowExtStore(d.DB.ORM()), Questions: store.NewQuestionExtStore(d.DB.ORM()), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
+	return runs.New(runs.Deps{Repo: rowreads.Publishing(d.DB, d.Publisher), Locks: d.Locks, Chats: store.NewChatsWithActivityExtStore(d.DB), Resolver: questions.Publishing(d.DB, d.Publisher), Workflows: store.NewWorkflowExtStore(d.DB), Questions: store.NewQuestionExtStore(d.DB), Temporal: d.Temporal.Client, Pause: d.Pause, Waits: d.Backoff}), nil
 }
 
 // RunLauncherDeps is what a launch creates and starts.
 type RunLauncherDeps struct {
-	Projects projectaccess.Service
-	DB       *db.Repo
-	Temporal *TemporalClient
-	Runs     *runs.Service
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Projects  projectaccess.Service
+	DB        catalogreads.DB
+	// Locks takes the owner's org lock in a launch's transaction.
+	Locks locks.Service
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Temporal    *TemporalClient
+	Runs        *runs.Service
 	// Router places a run's chat on a machine before it starts, so a trigger
 	// or scheduled run is pinned like an interactive one.
 	Router *WorkerDaemonRouter
+	// Writer saves a launch's seed messages (internal/messagewrite).
+	Writer messagewrite.Service
 }
 
 // NewRunLauncher launches runs on the shared task queue: the launcher the
 // run tools and scheduled trigger fires launch through.
 func NewRunLauncher(d RunLauncherDeps) (*launch.Launcher, error) {
-	pinner := daemonplacement.NewPinner(rowreads.WithRepo(d.DB), d.Router.NATSDaemonRouter)
+	pinner := daemonplacement.NewPinner(rowreads.Publishing(d.DB, d.Publisher), d.Router.NATSDaemonRouter)
 	return launch.New(launch.Deps{
-		Store:          d.DB,
-		Chats:          store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		MachineBinding: store.NewChatExtStore(d.DB.ORM()),
-		Workflows:      store.NewWorkflowExtStore(d.DB.ORM()),
-		Worktrees:      store.NewWorktreeExtStore(d.DB.ORM()),
-		Installs:       daemonplacement.NewRecords(d.DB.ORM()),
-		ProjectRows:    store.NewProjectExtStore(d.DB.ORM()),
-		TriggerEvents:  store.NewTriggerEventExtStore(d.DB.ORM()),
+		Store:          catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
+		Locks:          d.Locks,
+		Messages:       d.Writer,
+		Chats:          store.NewChatsWithActivityExtStore(d.DB),
+		MachineBinding: store.NewChatExtStore(d.DB),
+		Workflows:      store.NewWorkflowExtStore(d.DB),
+		Worktrees:      store.NewWorktreeExtStore(d.DB),
+		Installs:       daemonplacement.NewRecords(d.DB),
+		ProjectRows:    store.NewProjectExtStore(d.DB),
+		TriggerEvents:  triggers.NewLaunchLedger(d.DB, d.Publisher),
 		Projects:       d.Projects,
-		Selections:     store.NewChatSelectionExtStore(d.DB.ORM()),
-		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(d.DB)}),
+		Selections:     store.NewChatSelectionExtStore(d.DB),
+		Threads:        threads.New(threads.Deps{Repo: rowreads.Publishing(d.DB, d.Publisher)}),
 		Temporal:       d.Temporal.Client,
 		Runs:           d.Runs,
 		TaskQueue:      v2workflow.SharedTaskQueue,
@@ -405,13 +423,20 @@ type WorkerChat struct{ *chat.Service }
 
 // WorkerChatDeps is the chat service's wiring on the worker.
 type WorkerChatDeps struct {
-	Logger   *slog.Logger
-	Config   *config.Config
-	DB       *db.Repo
-	Backoff  providerbackoff.Service
-	Temporal *TemporalClient
-	Pause    *v2workflow.PauseService
-	Router   *WorkerDaemonRouter
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Logger    *slog.Logger
+	Config    *config.Config
+	DB        catalogreads.DB
+	// Locks are the run-control and org locks the chat's runs and launches
+	// take.
+	Locks locks.Service
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Backoff     providerbackoff.Service
+	Temporal    *TemporalClient
+	Pause       *v2workflow.PauseService
+	Router      *WorkerDaemonRouter
 	// Projects reads a project the chat's owner may write (projectaccess).
 	Projects projectaccess.Service
 	// Updates writes the chat's refetch signals and publishes them to the hubs.
@@ -432,42 +457,43 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 	svc, err := chat.New(chat.Deps{
 		Logger:           d.Logger,
 		Config:           d.Config,
-		Repo:             rowreads.WithRepo(d.DB),
+		Repo:             catalogpin.Publishing(d.DB, d.CatalogPins, d.Publisher),
+		Locks:            d.Locks,
 		Writer:           d.Writer,
-		TriggerReads:     store.NewTriggerEventExtStore(d.DB.ORM()),
-		Chats:            chataccess.NewFromORM(d.DB.ORM()),
+		TriggerReads:     store.NewTriggerEventExtStore(d.DB),
+		Chats:            chataccess.NewFromORM(d.DB),
 		Projects:         d.Projects,
-		ChatRows:         store.NewChatExtStore(d.DB.ORM()),
-		ChatViews:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		ChatLists:        store.NewChatsWithActivityExtStore(d.DB.ORM()),
-		StepExecutions:   store.NewStepExecutionExtStore(d.DB.ORM()),
-		QuestionResolver: questions.NewFromRepo(d.DB),
-		Workflows:        store.NewWorkflowExtStore(d.DB.ORM()),
-		Worktrees:        store.NewWorktreeExtStore(d.DB.ORM()),
-		ProjectRows:      store.NewProjectExtStore(d.DB.ORM()), TriggerEvents: store.NewTriggerEventExtStore(d.DB.ORM()),
-		Questions:         store.NewQuestionExtStore(d.DB.ORM()),
-		Spawns:            store.NewToolCallExtStore(d.DB.ORM()),
-		ChatProjects:      store.NewChatProjectExtStore(d.DB.ORM()),
-		Selections:        store.NewChatSelectionExtStore(d.DB.ORM()),
-		Messages:          store.NewMessageExtStore(d.DB.ORM()),
-		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB.ORM()),
-		MessageReads:      store.NewMessageExtStore(d.DB.ORM()),
-		ContentBlockReads: store.NewMessageContentBlockExtStore(d.DB.ORM()),
-		Senders:           store.NewThreadExtStore(d.DB.ORM()),
+		ChatRows:         store.NewChatExtStore(d.DB),
+		ChatViews:        store.NewChatsWithActivityExtStore(d.DB),
+		ChatLists:        store.NewChatsWithActivityExtStore(d.DB),
+		StepExecutions:   store.NewStepExecutionExtStore(d.DB),
+		QuestionResolver: questions.Publishing(d.DB, d.Publisher),
+		Workflows:        store.NewWorkflowExtStore(d.DB),
+		Worktrees:        store.NewWorktreeExtStore(d.DB),
+		ProjectRows:      store.NewProjectExtStore(d.DB), TriggerEvents: store.NewTriggerEventExtStore(d.DB),
+		Questions:         store.NewQuestionExtStore(d.DB),
+		Spawns:            store.NewToolCallExtStore(d.DB),
+		ChatProjects:      store.NewChatProjectExtStore(d.DB),
+		Selections:        store.NewChatSelectionExtStore(d.DB),
+		Messages:          store.NewMessageExtStore(d.DB),
+		ToolBlocks:        store.NewMessageContentBlockExtStore(d.DB),
+		MessageReads:      store.NewMessageExtStore(d.DB),
+		ContentBlockReads: store.NewMessageContentBlockExtStore(d.DB),
+		Senders:           store.NewThreadExtStore(d.DB),
 		Backoff:           d.Backoff,
 		Temporal:          d.Temporal.Client,
 		Pause:             d.Pause,
 		Router:            d.Router,
-		LocalModels:       local.NewRepoDirectory(d.DB, store.NewModelEndpointExtStore(d.DB.ORM())),
-		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB.ORM()), Announcer: d.Updates}),
+		LocalModels:       local.NewRepoDirectory(rowreads.Of(d.DB), store.NewModelEndpointExtStore(d.DB)),
+		Mailbox:           agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(d.DB), Announcer: d.Updates}),
 		// A chat started on a project group, as the api's chat service.
-		ProjectGroups: store.NewProjectGroupExtStore(d.DB.ORM()),
-		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB.ORM()), Tagged: store.NewShareEventExtStore(d.DB.ORM())},
-		AgentMessages: store.NewAgentMessageExtStore(d.DB.ORM()),
+		ProjectGroups: store.NewProjectGroupExtStore(d.DB),
+		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(d.DB), Tagged: store.NewShareEventExtStore(d.DB)},
+		AgentMessages: store.NewAgentMessageExtStore(d.DB),
 		Plans:         plans,
 		// The worker delivers waits' results into their chats (DeliverWaitResult).
-		Waits:       store.NewWaitExtStore(d.DB.ORM()),
-		PersonTurns: store.NewChatExtStore(d.DB.ORM()),
+		Waits:       store.NewWaitExtStore(d.DB),
+		PersonTurns: store.NewChatExtStore(d.DB),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("chat service: %w", err)
@@ -480,10 +506,12 @@ type WorkerRun struct{ *run.Service }
 
 // WorkerRunDeps is the run service's wiring on the worker.
 type WorkerRunDeps struct {
-	Logger *slog.Logger
-	Config *config.Config
-	DB     *db.Repo
-	Chats  *WorkerChat
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Logger    *slog.Logger
+	Config    *config.Config
+	DB        catalogreads.DB
+	Chats     *WorkerChat
 }
 
 // NewWorkerRun builds the run service control_run and send_to_run act
@@ -494,13 +522,14 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 	svc, err := run.New(run.Deps{
 		Logger:    d.Logger,
 		Config:    d.Config,
-		Repo:      d.DB,
-		RunLists:  store.NewRunListExtStore(d.DB.ORM()),
-		Workflows: store.NewWorkflowExtStore(d.DB.ORM()),
-		ChatRows:  store.NewChatExtStore(d.DB.ORM()),
-		ChatViews: store.NewChatsWithActivityExtStore(d.DB.ORM()),
+		Repo:      rowreads.Publishing(d.DB, d.Publisher),
+		RunLists:  store.NewRunListExtStore(d.DB),
+		Workflows: store.NewWorkflowExtStore(d.DB),
+		ChatRows:  store.NewChatExtStore(d.DB),
+		ChatViews: store.NewChatsWithActivityExtStore(d.DB),
 		Chats:     d.Chats.Service,
-		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(d.DB.ORM())}),
+		CarryRuns: store.NewWorkflowCarryExtStore(d.DB),
+		StartKeys: runstart.New(runstart.Deps{Store: store.NewRunStartKeyExtStore(d.DB)}),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("run service: %w", err)
@@ -511,9 +540,11 @@ func NewWorkerRun(d WorkerRunDeps) (*WorkerRun, error) {
 // AgentRunsDeps is the launcher and the run service the run tools use, and
 // the database start_run checks a machine it names against.
 type AgentRunsDeps struct {
-	Launcher *launch.Launcher
-	Runs     *WorkerRun
-	DB       *db.Repo
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	Launcher  *launch.Launcher
+	Runs      *WorkerRun
+	DB        catalogreads.DB
 }
 
 // NewAgentRuns is what start_run, control_run and send_to_run execute
@@ -522,7 +553,7 @@ type AgentRunsDeps struct {
 //
 //forge:root-only worker
 func NewAgentRuns(d AgentRunsDeps) (*agentruns.Runs, error) {
-	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.WithRepo(d.DB)), nil
+	return agentruns.New(d.Launcher, d.Runs.Service).WithMachines(rowreads.Publishing(d.DB, d.Publisher)), nil
 }
 
 // WorkerTrigger is the trigger service as list_triggers reaches it on the
@@ -534,15 +565,19 @@ type WorkerTrigger struct{ *trigger.Service }
 // and the control plane, which hosts the GitHub App and mints the tokens an
 // unattended fire wakes its machine with.
 type WorkerTriggerDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher       core.UpdatePublisher
 	ConnectionVault connectionvault.Service
-	Logger          *slog.Logger
-	Config          *config.Config
-	DB              *db.Repo
-	Temporal        *TemporalClient
-	Vault           vault.Service
-	Pollers         *webhook.Registry
-	Integrations    *IntegrationSettings
-	ControlPlane    *configv1.ControlPlaneConfig
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins  catalogpin.Service
+	Logger       *slog.Logger
+	Config       *config.Config
+	DB           catalogreads.DB
+	Temporal     *TemporalClient
+	Vault        vault.Service
+	Pollers      *webhook.Registry
+	Integrations *IntegrationSettings
+	ControlPlane *configv1.ControlPlaneConfig
 	// AutomationKeys holds each daemon's delegated automation token;
 	// trigger.New requires it whenever ControlPlane is set (hosted).
 	AutomationKeys automationtokens.Service
@@ -569,14 +604,22 @@ type WorkerTriggerDeps struct {
 //forge:root-only worker
 func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 	repo, temporalClient := d.DB, d.Temporal.Client
-	syncer, fires := trigger.TemporalBackend(temporalClient, triggers.NewStores(repo), v2workflow.SharedTaskQueue, d.Pollers.IsPolled)
+	stores := triggers.NewStoresPublishing(repo, d.Publisher)
+	syncer, fires := trigger.TemporalBackend(temporalClient, stores, v2workflow.SharedTaskQueue, d.Pollers, stores)
 	githubAccess, err := wireGitHubAccess(repo, d.ConnectionVault, d.Vault, d.ControlPlane, d.Integrations.Webhooks)
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)
 	}
+	linearAccess, err := wireLinearAccess(repo, d.ConnectionVault, d.Vault, d.Integrations.Webhooks)
+	if err != nil {
+		return nil, fmt.Errorf("trigger service: %w", err)
+	}
 	var access map[string]trigger.IntegrationAccess
-	if githubAccess != nil {
-		access = map[string]trigger.IntegrationAccess{ghaccess.IntegrationID: gitHubAccess{githubAccess}}
+	for id, a := range integrationAccess(githubAccess, linearAccess) {
+		if access == nil {
+			access = map[string]trigger.IntegrationAccess{}
+		}
+		access[id] = a
 	}
 	// An org's linked GitHub App installations: a moved trigger bound to
 	// one resumes only when its new org has it linked (ResumeAfterOrgMove).
@@ -596,14 +639,14 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Gate:             d.Gate,
 		Logger:           d.Logger,
 		Config:           d.Config,
-		Repo:             rowreads.WithRepo(repo),
-		Chats:            store.NewChatExtStore(repo.ORM()),
-		Firings:          store.NewTriggerEventExtStore(repo.ORM()),
-		WebhookSecrets:   store.NewTriggerExtStore(repo.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(repo.ORM()), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()),
+		Repo:             catalogpin.Publishing(repo, d.CatalogPins, d.Publisher),
+		Chats:            store.NewChatExtStore(repo),
+		Firings:          store.NewTriggerEventExtStore(repo),
+		WebhookSecrets:   store.NewTriggerExtStore(repo), TriggerWrites: triggers.NewOwnerWrites(repo, d.Publisher), Carries: store.NewWorkflowCarryExtStore(repo), Triggers: triggers.NewOwnerTriggers(repo, d.Publisher), FiringReads: store.NewTriggerEventExtStore(repo), Registrations: store.NewTriggerRegistrationExtStore(repo),
 		Owners:         d.Owners,
-		Projects:       projectaccess.NewFromORM(repo.ORM()),
-		OrgMoves:       store.NewProjectOrgMoveExtStore(repo.ORM()),
-		Pools:          store.NewMachinePoolExtStore(repo.ORM()),
+		Projects:       projectaccess.NewFromORM(repo),
+		OrgMoves:       store.NewProjectOrgMoveExtStore(repo),
+		Pools:          store.NewMachinePoolExtStore(repo),
 		Syncer:         syncer,
 		Fires:          fires,
 		ControlPlane:   hostedControlPlane(d.ControlPlane),
@@ -612,10 +655,10 @@ func NewWorkerTrigger(d WorkerTriggerDeps) (*WorkerTrigger, error) {
 		Integrations:   d.Integrations.Config,
 		Sealer:         d.Vault,
 		Catalog:        d.Pollers,
-		Intake: triggers.NewIntake(triggers.NewStores(repo), temporalClient, v2workflow.SharedTaskQueue).
-			WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
-			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug)),
+		Intake: triggers.NewIntake(triggers.NewStoresPublishing(repo, d.Publisher), temporalClient, v2workflow.SharedTaskQueue).
+			WithWorkflows(launchWorkflows(repo, d.Publisher, d.CatalogPins)).
+			WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo)}).
+			WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo), d.Integrations.GitHubAppSlug)),
 	})
 	if err != nil {
 		return nil, fmt.Errorf("trigger service: %w", err)
@@ -630,8 +673,12 @@ type WorkerToolsFactory struct{ *tools.ToolsFactory }
 // WorkerToolsFactoryDeps is everything a tool executing on the worker
 // reaches.
 type WorkerToolsFactoryDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher       core.UpdatePublisher
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              *orm.Client
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
 	// Updates writes the plan, task and worktree refetches the tools announce.
 	Updates       chatupdates.Service
 	Backoff       providerbackoff.Service
@@ -674,6 +721,9 @@ type WorkerToolsFactoryDeps struct {
 	// GTM is the worker's GTM domain the GTM tools act on, and the approver
 	// send_gtm_email sends through.
 	GTM *WorkerGtmDomain
+	// Memory is the memory store recall, remember and revise_memory act
+	// on, as an agent for the chat's owner.
+	Memory memory.Service
 	// ControlPlane is where request_credential files its request; nil
 	// when self-hosted, and the tool says secret requests are unavailable.
 	ControlPlane *configv1.ControlPlaneConfig
@@ -681,7 +731,7 @@ type WorkerToolsFactoryDeps struct {
 
 // ChangeControllerDeps are what NewChangeController reads.
 type ChangeControllerDeps struct {
-	DB           *db.Repo
+	DB           orm.Context
 	ControlPlane *configv1.ControlPlaneConfig
 }
 
@@ -695,7 +745,7 @@ func NewChangeController(d ChangeControllerDeps) tools.ChangeController {
 		return nil
 	}
 	return changetools.NewInstrumented(changetools.Deps{
-		Projects:     store.NewProjectExtStore(d.DB.ORM()),
+		Projects:     store.NewProjectExtStore(d.DB),
 		ControlPlane: d.ControlPlane,
 	})
 }
@@ -736,36 +786,37 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 	}
 	return &WorkerToolsFactory{tools.NewToolsFactory(&tools.ToolsOptions{
 		Repo:               repo,
-		SpawnQuestions:     store.NewQuestionExtStore(repo.ORM()),
-		SpawnTree:          store.NewToolCallExtStore(repo.ORM()),
-		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: repo.UpdateWriter()}),
-		Scenarios:          store.NewWorkflowScenarioExtStore(repo.ORM()),
-		LaunchedRuns:       store.NewTriggerEventExtStore(repo.ORM()),
-		WorktreeChats:      store.NewChatExtStore(repo.ORM()),
-		WorkflowSlugs:      store.NewWorkflowDraftExtStore(repo.ORM()),
-		Placement:          daemonplacement.NewRecords(repo.ORM()),
-		Workflows:          store.NewWorkflowExtStore(repo.ORM()),
-		InboxNotices:       store.NewInboxNoticeExtStore(repo.ORM()),
+		Publisher:          d.Publisher,
+		SpawnQuestions:     store.NewQuestionExtStore(repo),
+		SpawnTree:          store.NewToolCallExtStore(repo),
+		SpawnMailbox:       agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo), Announcer: updatesOver(repo, d.Publisher)}),
+		Scenarios:          store.NewWorkflowScenarioExtStore(repo),
+		LaunchedRuns:       store.NewTriggerEventExtStore(repo),
+		WorktreeChats:      store.NewChatExtStore(repo),
+		WorkflowSlugs:      store.NewWorkflowDraftExtStore(repo),
+		Placement:          daemonplacement.NewRecords(repo),
+		Workflows:          store.NewWorkflowExtStore(repo),
+		InboxNotices:       store.NewInboxNoticeExtStore(repo),
 		Planning:           planner,
 		Refetch:            d.Updates,
 		AllowPrivateEgress: AllowPrivateEgress(d.Network),
 		// The worker is where spawn_send actually executes (inside the
 		// ExecuteTools activity), so this is the wiring that matters most for
 		// agent-to-agent delivery.
-		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo))),
+		AgentMessageNotifier: temporal.NewAgentMessageNotifier(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher))),
 		// spawn_status reads which sub-agents are parked on a usage limit.
 		ProviderBackoff: d.Backoff,
 		// spawn_stop executes here too, and the stop is NOT best-effort: with
 		// no stopper the tool reports that it cannot stop anything rather than
 		// claiming a cancellation that never left the process.
-		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.WithChats(repo)), repo),
+		SpawnStopper: temporal.NewSpawnStopper(temporalClient, workersetup.ChatWorkflowLookup(tools.ChatsPublishing(repo, d.Publisher)), rowreads.WorkflowsPublishing(repo, d.Publisher)),
 		// generate_image executes here, inside the ExecuteTools activity, so
 		// this is the wiring that actually decides whether the tool works.
 		ImageGeneratorResolver: resolveImageGenerator,
 		// generate_video executes in the worker; the api-server only reads its
 		// catalog metadata. The job store is what makes a render resumable.
 		VideoGeneratorResolver: resolveVideoGenerator,
-		VideoJobs:              videojobs.NewSQLStore(repo.ORM()),
+		VideoJobs:              videojobs.NewSQLStore(repo),
 		// run_scenario / write_scenario execute on the real runtime via the
 		// scenario runner; injected because the runner imports this package's
 		// dependents.
@@ -793,11 +844,11 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		// propose_connection raises its card and reads back the connection
 		// the person made (metadata only, never the credential).
 		ConnectionProposer: connectionproposer.New(connectionproposer.Deps{
-			Approvals: store.NewApprovalExtStore(repo.ORM()), Connections: d.ConnectionVault, Roles: d.Membership,
+			Approvals: store.NewApprovalExtStore(repo), Connections: d.ConnectionVault, Roles: d.Membership,
 		}),
 		// run_with_secrets runs one approved command on the run's own
 		// machine, pinned by id, with values sealed to it.
-		SecretExecMachines: secretExecMachines{router: d.Router.NATSDaemonRouter, daemons: store.NewDaemonExtStore(repo.ORM())},
+		SecretExecMachines: secretExecMachines{router: d.Router.NATSDaemonRouter, daemons: store.NewDaemonExtStore(repo)},
 		SecretExecResolver: d.SecretExecResolver,
 		// http__request executes here, inside the ExecuteTools activity, and
 		// resolves its `connection` for the run's owner through the same
@@ -814,16 +865,21 @@ func NewWorkerToolsFactory(d WorkerToolsFactoryDeps) (*WorkerToolsFactory, error
 		MachineObserver: runMachine,
 		// delete archives here and asks for one immediate settle, as the UI's
 		// archive does; the api-server's periodic sweep catches the rest.
-		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(repo, store.NewWorktreeExtStore(repo.ORM())), d.Router.NATSDaemonRouter).
-			WithKeepFiles(worktreesweep.KeepSetting{R: repo}),
+		WorktreeSettler: worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(repo, d.Publisher), store.NewWorktreeExtStore(repo)), d.Router.NATSDaemonRouter).
+			WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.Publishing(repo, d.Publisher)}),
 		// The GTM tools execute here, as an agent for the calling chat's
 		// user and org; they are feature-gated, and the domain re-checks
 		// the gate on every call.
 		GTM:      gtmService,
 		GTMEmail: gtmEmail,
+		// The memory tools execute here, for the chat's owner; remember
+		// reads the thread's tool calls to tell whether outside text may
+		// have reached it.
+		Memory:            d.Memory,
+		MemoryToolHistory: store.NewToolCallExtStore(repo),
 		// request_credential files a control-plane credential request as the
 		// chat's owner; an owner or admin of the org decides it, as a person.
-		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.ControlPlane, routerControlPlane(d.Router))),
+		SecretRequester: toolSecretRequester(workerSecretRequests(repo, d.Publisher, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 	})}, nil
 }
 
@@ -913,11 +969,17 @@ func (a *AccountRecorder) Close(context.Context) error {
 // TemporalWorkerDeps is everything the worker's workflows and activities
 // reach.
 type TemporalWorkerDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
 	// Checks is the record-only workflowcheck the fire and run activities
 	// report to; the WorkflowCheckSyncer writes GitHub.
-	Checks          *RecordOnlyChecks
+	Checks *RecordOnlyChecks
+	// Carries reads and saves workflows' activation carry (workflowcarry).
+	Carries         workflowcarry.Service
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              *orm.Client
 	// Updates writes refetch signals and publishes them to the hubs.
 	Updates chatupdates.Service
 	// TransitionMessages writes workflow transition notes.
@@ -962,6 +1024,13 @@ type TemporalWorkerDeps struct {
 	// Gate decides which feature-gated tools call_llm offers a run's owner
 	// (NewFeatureGate).
 	Gate featuregate.Gate
+	// Memory builds call_llm's core memory block (CallLLMActivity.WithCoreMemory)
+	// and implements the memory group's server actions (the daily brief's
+	// consolidation step, memory.ServerActions); nil injects no block and
+	// leaves the actions unbound, so the dispatcher refuses them as
+	// unavailable on this worker.
+	// forge:optional-dep
+	Memory memory.Service
 	// Authority is the token authority: control-plane's
 	// AccessTokenInternalService on a hosted deployment, whose
 	// ResolveEntitledOrgs says which orgs hold Reliant Engine, so their runs
@@ -989,7 +1058,7 @@ func webhookDeliveryActivities(d TemporalWorkerDeps) (*webhookdelivery.Activitie
 	if d.Vault == nil || d.DB == nil {
 		return nil, nil
 	}
-	orm := d.DB.ORM()
+	orm := d.DB
 	sender, err := webhooksender.NewInstrumented(webhooksender.Deps{Guard: netguard.New()})
 	if err != nil {
 		return nil, err
@@ -1041,7 +1110,7 @@ func orgMembers(r *orgs.Resolver) orgmove.Members {
 
 // OrgMovesDeps are what NewOrgMoves reads.
 type OrgMovesDeps struct {
-	DB           *db.Repo
+	DB           orm.Context
 	Router       *WorkerDaemonRouter
 	ControlPlane *configv1.ControlPlaneConfig
 	// Triggers turns a moved project's triggers back on in their new org
@@ -1066,7 +1135,7 @@ func NewOrgMoves(d OrgMovesDeps) (orgmove.Service, error) {
 	if ControlPlaneEndpoint(d.ControlPlane).InternalServiceSecret == "" {
 		return nil, nil
 	}
-	o := d.DB.ORM()
+	o := d.DB
 	svc, err := orgmove.New(orgmove.Deps{
 		Logger:       slog.Default(),
 		Store:        store.NewProjectOrgMoveExtStore(o),
@@ -1146,21 +1215,24 @@ func (d disabledHostedActions) ExecuteAction(context.Context, string, string, st
 }
 
 // WorkerServerActions is the worker's Reliant server actions, as
-// NewTemporalWorker hands them to workersetup: on only when the pipeline
-// switch is. Its handlers are bound by NewTemporalWorker
-// (workerServerActionHandlers); the dispatcher refuses every call while the
-// switch is off, bound or not. The dispatcher's resolver is workersetup's,
-// over the worker's database.
+// NewTemporalWorker hands them to workersetup: the pipeline's groups are on
+// only when the pipeline switch is. Its handlers are bound by
+// NewTemporalWorker (workerServerActionHandlers); the dispatcher refuses
+// every call in a group that is off, bound or not. A group outside the
+// pipeline is switched on its own here, in Config.Groups: memory's
+// (serveraction.DefaultGroups) is on for everyone. The dispatcher's resolver
+// is workersetup's, over the worker's database.
 func WorkerServerActions(pipeline *configv1.PipelineConfig) serveraction.Config {
 	enabled := pipeline.GetEnabled()
 	if enabled {
 		slog.Default().Info("Reliant server actions are ON (pipeline.enabled)")
 	}
-	return serveraction.Config{Enabled: enabled}
+	return serveraction.Config{Enabled: enabled, Groups: serveraction.DefaultGroups()}
 }
 
-// workerServerActionHandlers binds the pipeline's server actions this
-// worker implements: the pr.* actions (internal/pipeline/practions), with
+// workerServerActionHandlers binds the server actions this worker
+// implements: memory's (memory.ServerActions, when the worker has memory),
+// and the pipeline's: the pr.* actions (internal/pipeline/practions), with
 // pr.verdict's approve check and reliant/pipeline.request_grant@1 over the
 // capability grants (internal/pipeline/grants), over
 // the worker's database, GitHub through the integration catalog with the
@@ -1172,7 +1244,7 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 	if d.WriteLedger != nil {
 		runner = d.WriteLedger.Wrap(runner)
 	}
-	capabilityGrants, err := pipelineGrants(d.DB)
+	capabilityGrants, err := pipelineGrants(d.DB, d.Publisher)
 	if err != nil {
 		return nil, err
 	}
@@ -1181,16 +1253,16 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 		return nil, err
 	}
 	actions, err := practions.New(practions.Deps{
-		Store:     pipelinestore.WithRepo(d.DB),
-		PRs:       store.NewPipelinePrExtStore(d.DB.ORM()),
-		Reads:     store.NewPipelineActionExtStore(d.DB.ORM()),
-		Decisions: store.NewPipelineDecisionExtStore(d.DB.ORM()),
-		OpenPRs:   store.NewPipelineSweepExtStore(d.DB.ORM()),
-		Records:   store.NewPrRecordExtStore(d.DB.ORM()),
+		Store:     pipelinestore.Publishing(d.DB, d.Publisher),
+		PRs:       store.NewPipelinePrExtStore(d.DB),
+		Reads:     store.NewPipelineActionExtStore(d.DB),
+		Decisions: store.NewPipelineDecisionExtStore(d.DB),
+		OpenPRs:   store.NewPipelineSweepExtStore(d.DB),
+		Records:   store.NewPrRecordExtStore(d.DB),
 		GitHub:    &practions.CatalogGitHub{Catalog: catalog.MustBuiltin(), Runner: runner, Credentials: creds},
 		Files:     files,
 		Inbox: practions.QuestionInbox{
-			Writer: questions.NewFromRepo(d.DB), Reader: store.NewQuestionExtStore(d.DB.ORM()), Refetch: d.DB.UpdateWriter(),
+			Writer: questions.Publishing(d.DB, d.Publisher), Reader: store.NewQuestionExtStore(d.DB), Refetch: updatesOver(d.DB, d.Publisher),
 		},
 		Grants: capabilityGrants,
 		Logger: slog.Default(),
@@ -1201,6 +1273,11 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 	handlers := actions.Handlers()
 	for name, h := range capabilityGrants.Handlers() {
 		handlers[name] = h
+	}
+	if d.Memory != nil {
+		for name, h := range memory.ServerActions(d.Memory) {
+			handlers[name] = h
+		}
 	}
 	return handlers, nil
 }
@@ -1213,8 +1290,8 @@ func workerServerActionHandlers(d TemporalWorkerDeps, creds httpaction.Credentia
 //forge:root-only worker
 func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 	creds := d.Credentials.Source
-	hostedActions := HostedActions(slog.Default(), store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), d.ControlPlane, d.Worker)
-	secretResolver := SecretResolver(slog.Default(), store.NewHostedHttpActionTicketExtStore(d.DB.ORM()), d.ControlPlane, d.Worker)
+	hostedActions := HostedActions(slog.Default(), store.NewHostedHttpActionTicketExtStore(d.DB), d.ControlPlane, d.Worker)
+	secretResolver := SecretResolver(slog.Default(), store.NewHostedHttpActionTicketExtStore(d.DB), d.ControlPlane, d.Worker)
 	// Stop nudges reach this worker's activities over NATS (stopnudge). If
 	// the subscription cannot be made, stops still arrive on the regular
 	// heartbeat, one throttle window later: degrade, never refuse to run.
@@ -1234,6 +1311,8 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		return nil, fmt.Errorf("webhook deliveries: %w", err)
 	}
 	worker, _, err := workersetup.NewWorker(&workersetup.Config{
+		Publisher:              d.Publisher,
+		CatalogPins:            d.CatalogPins,
 		OrgMoves:               d.OrgMoves,
 		StopNudges:             nudges,
 		AccountLimits:          d.Recorder.Recorder,
@@ -1245,6 +1324,7 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		GreenfieldMessages:     d.TransitionMessages,
 		FailureMessages:        d.TransitionMessages,
 		Checks:                 d.Checks,
+		Carries:                d.Carries,
 		ProviderAccounts:       d.ProviderAccounts,
 		Connections:            d.ConnectionVault,
 		OrgAccounts:            d.OrgAccounts,
@@ -1263,12 +1343,13 @@ func NewTemporalWorker(d TemporalWorkerDeps) (*workersetup.Worker, error) {
 		SecretResolver:         secretResolver,
 		// A step refused a secret because its workflow is not on the access
 		// list files a request the org's owners and admins decide.
-		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.ControlPlane, routerControlPlane(d.Router))),
+		SecretRequests:      workerSecretRequestFiler(workerSecretRequests(d.DB, d.Publisher, d.CatalogPins, d.ControlPlane, routerControlPlane(d.Router))),
 		ServerActions:       serverActions,
 		WriteLedger:         d.WriteLedger,
 		FeatureGate:         d.Gate,
+		CoreMemory:          coreMemory(d.Memory),
 		TriggerPollers:      d.Pollers,
-		TriggerPollInbox:    webhook.PollInbox{Store: d.DB},
+		TriggerPollInbox:    webhook.PollInbox{Store: store.NewTriggerDeliveryExtStore(d.DB)},
 		TriggerCredentials:  triggerCredentials(creds),
 		AllowPrivateEgress:  AllowPrivateEgress(d.Network),
 		WorkflowTaskSlots:   int(d.WorkflowTaskSlots),
@@ -1294,7 +1375,7 @@ func triggerRunCanceller(r *runs.Service) triggers.RunCanceller {
 
 // WorkflowEventRelayDeps is the outbox and the workflows it dispatches to.
 type WorkflowEventRelayDeps struct {
-	DB       *db.Repo
+	DB       orm.Context
 	Temporal *TemporalClient
 }
 
@@ -1304,13 +1385,13 @@ type WorkflowEventRelayDeps struct {
 //
 //forge:root-only worker
 func NewWorkflowEventRelay(d WorkflowEventRelayDeps) (*workflowevent.Relay, error) {
-	return workflowevent.NewRelay(store.NewRunEventExtStore(d.DB.ORM()), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithRoutes(store.NewTriggerExtStore(d.DB.ORM())), nil
+	return workflowevent.NewRelay(store.NewRunEventExtStore(d.DB), d.Temporal.Client, v2workflow.SharedTaskQueue).
+		WithRoutes(store.NewTriggerExtStore(d.DB)), nil
 }
 
 // WebhookRelayDeps is the webhook outbox and the workflows it fans out to.
 type WebhookRelayDeps struct {
-	DB       *db.Repo
+	DB       orm.Context
 	Temporal *TemporalClient
 }
 
@@ -1320,18 +1401,22 @@ type WebhookRelayDeps struct {
 //
 //forge:root-only worker
 func NewWebhookRelay(d WebhookRelayDeps) (*webhookdelivery.Relay, error) {
-	orm := d.DB.ORM()
+	orm := d.DB
 	return webhookdelivery.NewRelay(store.NewWebhookOutboxExtStore(orm), store.NewWebhookEndpointExtStore(orm),
 		store.NewWebhookDeliveryExtStore(orm), d.Temporal.Client, v2workflow.SharedTaskQueue), nil
 }
 
 type TriggerDeliveryRelayDeps struct {
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher       core.UpdatePublisher
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
-	Temporal        *TemporalClient
-	Integrations    *IntegrationSettings
-	Membership      *orgs.Resolver
-	Policies        *orgpolicy.Resolver
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins  catalogpin.Service
+	DB           catalogreads.DB
+	Temporal     *TemporalClient
+	Integrations *IntegrationSettings
+	Membership   *orgs.Resolver
+	Policies     *orgpolicy.Resolver
 	// Pipeline is the pipeline.enabled switch: on, the PR-record projector
 	// also projects the PR pipeline's enrolled repositories (prrecords
 	// Deps.Pipeline). Off, it is exactly the records projector.
@@ -1353,21 +1438,21 @@ type TriggerDeliveryRelay struct {
 //forge:root-only worker
 func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay, error) {
 	repo := d.DB
-	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
-		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())}).
-		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo.ORM()), d.Integrations.GitHubAppSlug))
+	intake := triggers.NewIntake(triggers.NewStoresPublishing(repo, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).
+		WithWorkflows(launchWorkflows(repo, d.Publisher, d.CatalogPins)).
+		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo)}).
+		WithEnrichers(triggers.NewOriginEnricher(newWriteLedger(repo), store.NewTriggerEventExtStore(repo), d.Integrations.GitHubAppSlug))
 	var membership authz.Membership
 	if d.Membership != nil {
 		membership = d.Membership
 	}
-	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo.ORM()), nil))
-	records := prrecords.Deps{Store: store.NewPrRecordExtStore(repo.ORM()), Scope: prrecords.NewScope(d.Integrations.PRRecordRepositories)}
+	relay := webhook.NewRelay(webhook.NewStores(repo), intake, d.ConnectionVault, triggers.NewAutoPause(triggers.NewPauser(repo, d.Publisher), nil))
+	records := prrecords.Deps{Store: store.NewPrRecordExtStore(repo), Scope: prrecords.NewScope(d.Integrations.PRRecordRepositories)}
 	if d.Pipeline.GetEnabled() {
 		// A base-branch push only leaves pipeline.yaml pending here: the
 		// worker's PipelineConfigRefresh reads it on a gate pool daemon,
 		// which webhook delivery never waits on.
-		records.Pipeline, records.PRPipelines = pipelinestore.WithRepo(repo), store.NewPipelinePrExtStore(repo.ORM())
+		records.Pipeline, records.PRPipelines = pipelinestore.Publishing(repo, d.Publisher), store.NewPipelinePrExtStore(repo)
 	}
 	var prRecords webhook.DeliveryConsumer
 	if !records.Scope.Empty() || records.Pipeline != nil {
@@ -1377,7 +1462,7 @@ func NewTriggerDeliveryRelay(d TriggerDeliveryRelayDeps) (*TriggerDeliveryRelay,
 	// repository makes the waits watching it due now (waits.Consumer). They
 	// never fail a delivery, so they never retry the PR records' work.
 	relay.WithDeliveryConsumer(webhook.Consumers(prRecords,
-		webhook.WaitsConsumer(waits.NewConsumer(store.NewWaitExtStore(repo.ORM())))))
+		webhook.WaitsConsumer(waits.NewConsumer(store.NewWaitExtStore(repo)))))
 	return &TriggerDeliveryRelay{relay: relay, membership: membership, policies: d.Policies}, nil
 }
 
@@ -1387,8 +1472,12 @@ func (r *TriggerDeliveryRelay) Run(ctx context.Context) error {
 
 // RecordDueScannerDeps is what the record_due due scan needs.
 type RecordDueScannerDeps struct {
-	DB       *db.Repo
-	Temporal *TemporalClient
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        catalogreads.DB
+	// CatalogPins is the process's workflow catalog pins (catalogpin).
+	CatalogPins catalogpin.Service
+	Temporal    *TemporalClient
 	// Pipeline is the pipeline.enabled switch: off, there is no scanner.
 	Pipeline   *configv1.PipelineConfig
 	Membership *orgs.Resolver
@@ -1406,17 +1495,22 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 		return nil, nil
 	}
 	repo := d.DB
-	intake := triggers.NewIntake(triggers.NewStores(repo), d.Temporal.Client, v2workflow.SharedTaskQueue).
-		WithWorkflows(triggers.LaunchWorkflows{Repo: repo}).
-		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo.ORM())})
+	intake := triggers.NewIntake(triggers.NewStoresPublishing(repo, d.Publisher), d.Temporal.Client, v2workflow.SharedTaskQueue).
+		WithWorkflows(launchWorkflows(repo, d.Publisher, d.CatalogPins)).
+		WithPoolCatalogs(machinepool.Catalogs{R: store.NewMachinePoolExtStore(repo)})
 	var membership authz.Membership = authz.NoOrgs{}
 	if d.Membership != nil {
 		membership = d.Membership
 	}
 	policies := d.Policies
-	return recorddue.NewInstrumented(recorddue.Deps{Store: repo, Intake: intake, Scope: func(ctx context.Context) context.Context {
-		return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
-	}}), nil
+	return recorddue.NewInstrumented(recorddue.Deps{
+		Store:  store.NewRecordDueExtStore(repo),
+		Events: rowreads.Publishing(repo, d.Publisher),
+		Intake: intake,
+		Scope: func(ctx context.Context) context.Context {
+			return orgpolicy.WithResolver(authz.WithMembership(ctx, membership), policies)
+		},
+	}), nil
 }
 
 // WaitReaderDeps is where a wait owner's GitHub token comes from, as for
@@ -1424,7 +1518,7 @@ func NewRecordDueScanner(d RecordDueScannerDeps) (recorddue.Service, error) {
 // connection otherwise.
 type WaitReaderDeps struct {
 	ConnectionVault connectionvault.Service
-	DB              *db.Repo
+	DB              orm.Context
 	Vault           vault.Service
 	ControlPlane    *configv1.ControlPlaneConfig
 	Integrations    *IntegrationSettings
@@ -1446,7 +1540,7 @@ func NewWaitReader(d WaitReaderDeps) (*ghread.Reader, error) {
 
 // WaitScannerDeps is what the waits' due scan needs.
 type WaitScannerDeps struct {
-	DB     *db.Repo
+	DB     orm.Context
 	GitHub *ghread.Reader
 	// Chats delivers a resolved wait's result into its chat
 	// (chat.Service.DeliverWaitResult).
@@ -1476,7 +1570,7 @@ func NewWaitScanner(d WaitScannerDeps) (waitscanner.Service, error) {
 		releases = waitReleases{ControlPlane: cp}
 	}
 	return waitscanner.NewInstrumented(waitscanner.Deps{
-		Store:     store.NewWaitExtStore(d.DB.ORM()),
+		Store:     store.NewWaitExtStore(d.DB),
 		GitHub:    d.GitHub,
 		Releases:  releases,
 		Deliverer: waitDeliverer{d.Chats.Service},
@@ -1584,7 +1678,7 @@ func NewWorkflowCheckSyncer(d WorkflowCheckSyncerDeps) (*workflowcheck.Syncer, e
 // Temporal client that wakes a user's blocked chats when a poll finds an
 // account serves again.
 type AccountUsagePollerDeps struct {
-	DB       *db.Repo
+	DB       orm.Context
 	Accounts provideraccounts.Service
 	Backoff  providerbackoff.Service
 	Temporal *TemporalClient
@@ -1623,7 +1717,7 @@ type WriteLedgerPrune struct {
 // WriteLedgerPruneDeps is the ledger and the rows it prunes.
 type WriteLedgerPruneDeps struct {
 	Ledger writeledger.Service
-	DB     *db.Repo
+	DB     orm.Context
 }
 
 // NewWriteLedgerPrune builds the prune loop.
@@ -2021,12 +2115,21 @@ func (p *ProjectAppDeletions) Run(ctx context.Context) error {
 
 // newToolPlanning is the plan, task and dependency store the planning tools
 // write through.
-func newToolPlanning(logger *slog.Logger, cfg *config.Config, repo *db.Repo) (planning.Service, error) {
+func newToolPlanning(logger *slog.Logger, cfg *config.Config, repo orm.Context) (planning.Service, error) {
 	return planning.NewInstrumented(planning.Deps{
 		Logger:       logger,
 		Config:       cfg,
-		Plans:        store.NewPlanExtStore(repo.ORM()),
-		Tasks:        store.NewTaskExtStore(repo.ORM()),
-		Dependencies: store.NewTaskDependencyExtStore(repo.ORM()),
+		Plans:        store.NewPlanExtStore(repo),
+		Tasks:        store.NewTaskExtStore(repo),
+		Dependencies: store.NewTaskDependencyExtStore(repo),
 	})
+}
+
+// coreMemory is the memory service as call_llm's core memory builder; a nil
+// service stays a nil interface, so the worker injects no block.
+func coreMemory(m memory.Service) handlers.CoreMemory {
+	if m == nil {
+		return nil
+	}
+	return m
 }

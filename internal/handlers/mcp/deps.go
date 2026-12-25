@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package mcp
 
 import (
@@ -17,7 +17,7 @@ type ProjectReader interface {
 	GetProject(ctx context.Context, id string) (*db.Project, error)
 }
 
-// Repository is the slice of *db.Repo the mcp handlers use.
+// Repository is the slice of rowreads.Repo the mcp handlers use.
 type Repository interface {
 	ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error)
 
@@ -31,6 +31,9 @@ type Repository interface {
 type ProjectConfigs interface {
 	GetProjectConfigRecord(ctx context.Context, projectID string) (*core.ProjectConfigRecord, error)
 	GetProjectMCPConfigsJSON(ctx context.Context, projectID string) (*string, error)
+	// GetProjectMachineMCPConfigsJSON is what one machine itself declares
+	// (MCPServer.daemon_id).
+	GetProjectMachineMCPConfigsJSON(ctx context.Context, projectID, daemonID string) (*string, error)
 	UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error
 }
 

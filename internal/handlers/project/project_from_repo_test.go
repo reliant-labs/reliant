@@ -69,7 +69,7 @@ func (s *cloneStubControlPlane) CloneRepoOntoDaemon(
 
 var _ CloneDispatcher = (*cloneStubControlPlane)(nil)
 
-func newFromRepoService(t *testing.T, cp *cloneStubControlPlane) (*Service, *db.Repo, func()) {
+func newFromRepoService(t *testing.T, cp *cloneStubControlPlane) (*Service, *db.TestDB, func()) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	svc := NewTestProject(t, WithProjectDeps(withStores(Deps{Merges: &MockProjectMerges{},
@@ -109,7 +109,7 @@ func TestCreateProjectFromRepo_QueuedCloneIsRecordedAsInstalling(t *testing.T) {
 		resp.Msg.GetProjectDaemon().GetInstallState())
 
 	// And it is persisted that way, so a page reload still shows the truth.
-	rows, err := repo.ListProjectDaemonsForProject(ctx, resp.Msg.GetProject().GetId())
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, resp.Msg.GetProject().GetId())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "installing", string(rows[0].InstallState))
@@ -139,7 +139,7 @@ func TestCreateProjectFromRepo_RefusedClonePersistsNothing(t *testing.T) {
 	// error" is not.
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 
-	projects, err := repo.ListProjects(ctx, db.ProjectFilters{UserID: userID})
+	projects, err := rowreads.Of(repo).ListProjects(ctx, db.ProjectFilters{UserID: userID})
 	require.NoError(t, err)
 	assert.Empty(t, projects, "a refused clone must not leave a project behind")
 }
@@ -166,7 +166,7 @@ func TestCreateProjectFromRepo_DeletedMachinePersistsNothing(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 
-	projects, err := repo.ListProjects(ctx, db.ProjectFilters{UserID: userID})
+	projects, err := rowreads.Of(repo).ListProjects(ctx, db.ProjectFilters{UserID: userID})
 	require.NoError(t, err)
 	assert.Empty(t, projects, "a clone dispatched to a deleted machine must not leave a project behind")
 }
@@ -190,7 +190,7 @@ func TestCreateProjectFromRepo_CompletedCloneIsRecordedAsInstalled(t *testing.T)
 	require.NoError(t, err)
 	assert.False(t, resp.Msg.GetQueued())
 
-	rows, err := repo.ListProjectDaemonsForProject(ctx, resp.Msg.GetProject().GetId())
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, resp.Msg.GetProject().GetId())
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, "installed", string(rows[0].InstallState))
@@ -229,7 +229,7 @@ func TestCreateProjectFromRepo_RegistersTheRootRepo(t *testing.T) {
 	// The project has its main worktree from birth: ListWorktrees, a read,
 	// no longer creates it.
 	projectID := resp.Msg.GetProject().GetId()
-	mains, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, MainOnly: true})
+	mains, err := rowreads.Of(repo).ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &projectID, MainOnly: true})
 	require.NoError(t, err)
 	require.Len(t, mains, 1)
 	assert.Equal(t, resp.Msg.GetProject().GetPath(), mains[0].Path)
@@ -352,7 +352,7 @@ func TestCreateProjectFromRepo_FailedQueuedCloneIsMarkedFailed(t *testing.T) {
 	projectID := resp.Msg.GetProject().GetId()
 
 	require.NotEmpty(t, cp.lastReq.RequestID, "the clone must carry a request id the failure can be matched by")
-	rows, err := repo.ListProjectDaemonsForProject(ctx, projectID)
+	rows, err := rowreads.Of(repo).ListProjectDaemonsForProject(ctx, projectID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	require.Equal(t, cp.lastReq.RequestID, rows[0].InstallRequestID,
@@ -370,7 +370,7 @@ func TestCreateProjectFromRepo_FailedQueuedCloneIsMarkedFailed(t *testing.T) {
 	}}))
 
 	require.Eventually(t, func() bool {
-		rows, err = repo.ListProjectDaemonsForProject(ctx, projectID)
+		rows, err = rowreads.Of(repo).ListProjectDaemonsForProject(ctx, projectID)
 		return err == nil && len(rows) == 1 && string(rows[0].InstallState) == "failed"
 	}, 5*time.Second, 20*time.Millisecond, "the gateway must mark the failed clone's install row failed")
 	assert.Contains(t, rows[0].InstallError, "Repository not found")
@@ -380,7 +380,7 @@ func TestCreateProjectFromRepo_FailedQueuedCloneIsMarkedFailed(t *testing.T) {
 // daemon gateway (tools_daemon) over ConnectDaemon and returns the stream
 // once the gateway has acknowledged the registration, for the test to send
 // what a daemon sends.
-func dialToolsDaemon(t *testing.T, repo *db.Repo, userID, daemonID string) *connect.BidiStreamForClient[reliantv1.DaemonMessage, reliantv1.ServerMessage] {
+func dialToolsDaemon(t *testing.T, repo *db.TestDB, userID, daemonID string) *connect.BidiStreamForClient[reliantv1.DaemonMessage, reliantv1.ServerMessage] {
 	t.Helper()
 	gateway, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil),
 		Logger:      slog.New(slog.DiscardHandler),
@@ -393,7 +393,7 @@ func dialToolsDaemon(t *testing.T, repo *db.Repo, userID, daemonID string) *conn
 		Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()),
 		LocalModels: store.NewDaemonExtStore(repo.ORM()),
 		Checkouts:   store.NewProjectDaemonDetachmentExtStore(repo.ORM()),
-		Pools:       poolsOfRepo(rowreads.WithRepo(repo)),
+		Pools:       poolsOfRepo(repo),
 	})
 	require.NoError(t, err)
 	t.Cleanup(gateway.Close)
@@ -470,6 +470,6 @@ func TestRepoNameFromCloneURL(t *testing.T) {
 	}
 }
 
-func poolsOfRepo(repo tools_daemon.Repository) tools_daemon.MachinePools {
-	return store.NewMachinePoolExtStore(repo.(interface{ ORM() *orm.Client }).ORM())
+func poolsOfRepo(db orm.Context) tools_daemon.MachinePools {
+	return store.NewMachinePoolExtStore(db)
 }

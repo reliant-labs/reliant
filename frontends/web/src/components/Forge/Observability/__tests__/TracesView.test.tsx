@@ -376,6 +376,16 @@ describe("trace waterfall", () => {
     expect(screen.getByTestId("trace-builds")).toHaveTextContent("v1.8.3");
   });
 
+  it("names a server's own reliant release beside the service.version the platform stamped", async () => {
+    const api = createFixtureApi();
+    api.getTrace = vi.fn(async (req) => {
+      const trace = fixtureTrace(req.traceId, Date.now());
+      return { ...trace, spans: trace.spans.map((s) => ({ ...s, resource: { ...s.resource, "reliant.release.version": "v1.42.3" } })) };
+    });
+    renderPanel(api, { view: "traces", trace: FIXTURE_TRACE_ID });
+    expect(await screen.findByTestId("trace-builds")).toHaveTextContent("v1.8.3 (release v1.42.3)");
+  });
+
   it("draws every span as a tree item, with the failed ones said aloud", async () => {
     renderPanel(createFixtureApi(), { view: "traces", trace: FIXTURE_TRACE_ID });
     const tree = await screen.findByRole("tree", { name: "Spans of this trace" });

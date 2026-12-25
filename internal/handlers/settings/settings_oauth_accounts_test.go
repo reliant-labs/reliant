@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers/codex"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/copilot"
 	"github.com/reliant-labs/reliant/internal/llm/providerusage"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -42,10 +43,10 @@ func oauthRequestClaude(accountID string) *connect.Request[reliantv1.CompleteCla
 type claudeLogin struct{ acct, org, email string }
 
 // claudeService exchanges codes for whatever login the test sets next.
-func claudeService(t *testing.T, repo *db.Repo, login *claudeLogin, profile func(context.Context, string) (providerusage.ClaudeAccountProfile, error)) *Service {
+func claudeService(t *testing.T, repo *db.TestDB, login *claudeLogin, profile func(context.Context, string) (providerusage.ClaudeAccountProfile, error)) *Service {
 	t.Helper()
 	return newTestService(t, Deps{
-		Repo: repo,
+		Repo: rowreads.WithRepo(repo),
 		ExchangeClaudeCode: func(code, verifier, redirect, state string) (*claude.ClaudeTokens, error) {
 			return &claude.ClaudeTokens{
 				AccessToken: "access-" + login.acct + "-" + login.org, RefreshToken: "refresh-" + login.acct,
@@ -57,7 +58,7 @@ func claudeService(t *testing.T, repo *db.Repo, login *claudeLogin, profile func
 	})
 }
 
-func accountsOfProvider(t *testing.T, ctx context.Context, repo *db.Repo, userID, provider string) []core.ProviderAccount {
+func accountsOfProvider(t *testing.T, ctx context.Context, repo *db.TestDB, userID, provider string) []core.ProviderAccount {
 	t.Helper()
 	all, err := db.TestAccounts(t, repo).ListProviderAccounts(ctx, userID)
 	require.NoError(t, err)
@@ -244,7 +245,7 @@ func TestCompleteCodexOAuth_EmailAndPlanComeFromTheIDToken(t *testing.T) {
 	ctx := isolationContext(user)
 	next := &codex.CodexTokens{}
 	svc := newTestService(t, Deps{
-		Repo: repo,
+		Repo: rowreads.WithRepo(repo),
 		ExchangeCodexCode: func(code, verifier, redirect string) (*codex.CodexTokens, error) {
 			tok := *next
 			return &tok, nil
@@ -300,7 +301,7 @@ func TestCompleteAntigravityAndCopilot_AreKeyedByTheirIdentity(t *testing.T) {
 
 	sub := "google-sub-1"
 	svc := newTestService(t, Deps{
-		Repo: repo,
+		Repo: rowreads.WithRepo(repo),
 		ExchangeAntigravityCode: func(string, string, string) (*antigravity.AntigravityTokens, error) {
 			return &antigravity.AntigravityTokens{
 				AccessToken: "ya29.x", RefreshToken: "rt", ExpiresAt: time.Now().Add(time.Hour),
@@ -345,7 +346,7 @@ func TestPollCopilotDeviceAuth_PendingStoresNothing(t *testing.T) {
 	defer cleanup()
 	ctx := isolationContext("oauth-copilot-pending")
 	svc := newTestService(t, Deps{
-		Repo: repo,
+		Repo: rowreads.WithRepo(repo),
 		PollCopilotDevice: func(context.Context, string) (*copilot.GitHubTokens, error) {
 			return nil, copilot.ErrAuthorizationPending
 		},
@@ -363,7 +364,7 @@ func TestSyncReliantProvider_WritesTheManagedAccount(t *testing.T) {
 	const user = "oauth-reliant"
 	auth.SetUserJWT(user, "jwt")
 	fake := &fakeControlPlaneClient{issueKey: "rlat_abcdef0123456789abcdef0123456789"}
-	svc := newTestService(t, Deps{Repo: repo, ControlPlane: fake})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
 	ctx := isolationContext(user)
 
 	for range 2 { // a re-sync rotates the one managed account, never adds a second
@@ -378,7 +379,7 @@ func TestSyncReliantProvider_WritesTheManagedAccount(t *testing.T) {
 
 // managedKey is the key of the user's managed Reliant account, read from provider_accounts: the
 // source of truth the drivers read.
-func managedKey(t *testing.T, ctx context.Context, repo *db.Repo, userID string) string {
+func managedKey(t *testing.T, ctx context.Context, repo *db.TestDB, userID string) string {
 	t.Helper()
 	all, err := db.TestAccounts(t, repo).ListProviderAccountsWithSecrets(ctx, userID)
 	require.NoError(t, err)
@@ -411,7 +412,7 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 	require.NoError(t, err)
 	login := &claudeLogin{acct: "alice", org: "ws-team", email: "alice@example.com"}
 	svc := newTestService(t, Deps{
-		Repo: repo,
+		Repo: rowreads.WithRepo(repo),
 		ExchangeClaudeCode: func(code, verifier, redirect, state string) (*claude.ClaudeTokens, error) {
 			return &claude.ClaudeTokens{
 				AccessToken: "access-" + login.acct + "-" + login.org, RefreshToken: "refresh-" + login.acct,
@@ -437,7 +438,7 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 
 	// A matcher that fails leaves the account as it was and the sign-in succeeds.
 	failing := newTestService(t, Deps{
-		Repo: repo, ExchangeClaudeCode: svc.deps.ExchangeClaudeCode,
+		Repo: rowreads.WithRepo(repo), ExchangeClaudeCode: svc.deps.ExchangeClaudeCode,
 		Seats: &seatmatch.MockService{MatchAccountFunc: func(context.Context, string, string) (seatmatch.Outcome, error) {
 			return seatmatch.Unchanged, errors.New("control plane unavailable")
 		}},
@@ -447,7 +448,7 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 	require.NoError(t, err)
 }
 
-// seatStore is the accounts joined with the org administration the facade still holds.
+// seatStore is the accounts joined with the org administration (orgaccounts).
 type seatStore struct {
 	accounts provideraccounts.Service
 	org      orgaccounts.Service

@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	gtmsvc "github.com/reliant-labs/reliant/internal/gtm"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -97,7 +98,7 @@ func TestGtmWorkflowAdapters(t *testing.T) {
 		}
 		trigger("trg-in-org", org, false)
 		trigger("trg-other-org", other, true)
-		require.NoError(t, env.Repo.CreateChat(ctx, &db.Chat{ID: "chat-gtm-run", Title: "run", ProjectID: storetest.SeedProjectID, UserID: owner,
+		require.NoError(t, rowreads.Of(env.Repo).CreateChat(ctx, &db.Chat{ID: "chat-gtm-run", Title: "run", ProjectID: storetest.SeedProjectID, UserID: owner,
 			CreatedAt: now, UpdatedAt: now, LastActive: now}))
 		trg, chat := "trg-in-org", "chat-gtm-run"
 		_, err = store.InsertTriggerEventIfAbsent(ctx, env.ORM, &core.TriggerEvent{ID: "ev-gtm-1", TriggerID: &trg, UserID: owner,

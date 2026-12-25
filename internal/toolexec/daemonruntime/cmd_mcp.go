@@ -324,7 +324,7 @@ type mcpServerStatusResponse struct {
 	Servers []mcpServerStatusEntry `json:"servers"`
 }
 
-func handleMCPServerStatus(_ context.Context, payload []byte) ([]byte, error) {
+func handleMCPServerStatus(ctx context.Context, payload []byte) ([]byte, error) {
 	// Load once: a concurrent SetMCPManager must not swap the manager out from
 	// under this handler mid-way through.
 	mgr := mcpMgr()
@@ -342,6 +342,21 @@ func handleMCPServerStatus(_ context.Context, payload []byte) ([]byte, error) {
 	if req.ProjectPath != "" {
 		clients = mgr.GetProjectClients(req.ProjectPath)
 		healthStatus = mgr.GetProjectHealthStatus(req.ProjectPath)
+		// A server another checkout of the project started (a worktree) is
+		// running for this one too when this one declares it the same way;
+		// left out, it read as disconnected here. SharedProjectClients
+		// leaves out whatever this project would not run as it is, so
+		// nothing beyond the project's own config is reported.
+		if shared := mgr.SharedProjectClients(ctx, req.ProjectPath); len(shared) > 0 {
+			if clients == nil {
+				clients = make(map[string]mcp.Client, len(shared))
+			}
+			health := mgr.GetHealthStatus()
+			for name, client := range shared {
+				clients[name] = client
+				healthStatus[name] = health[name]
+			}
+		}
 	} else {
 		clients = mgr.GetAllClients()
 		healthStatus = mgr.GetHealthStatus()

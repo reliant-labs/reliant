@@ -13,13 +13,13 @@ import type { Timestamp, Value } from "@bufbuild/protobuf/wkt";
 import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { ChatActivity, InputMessage, WorkflowState, WorkflowStopReason } from "./chat_pb";
 import { file_reliant_v1_chat } from "./chat_pb";
-import type { Message } from "@bufbuild/protobuf";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file reliant/v1/run.proto.
  */
 export const file_reliant_v1_run: GenFile = /*@__PURE__*/
-  fileDesc("ChRyZWxpYW50L3YxL3J1bi5wcm90bxIKcmVsaWFudC52MSLFBQoDUnVuEgoKAmlkGAEgASgJEhUKDXdvcmtmbG93X25hbWUYAiABKAkSDgoGdGhyZWFkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEhoKEnNwYXduZWRfYnlfbm9kZV9pZBgGIAEoCRIWCg5sb29wX2l0ZXJhdGlvbhgHIAEoAxIoCgVzdGF0ZRgIIAEoDjIZLnJlbGlhbnQudjEuV29ya2Zsb3dTdGF0ZRIzCgtzdG9wX3JlYXNvbhgJIAEoDjIeLnJlbGlhbnQudjEuV29ya2Zsb3dTdG9wUmVhc29uEg8KB291dGNvbWUYCiABKAkSFQoNY3JlYXRlZF9hdF9tcxgLIAEoAxIXCg9jb21wbGV0ZWRfYXRfbXMYDCABKAMSDQoFdGl0bGUYDSABKAkSEgoKcHJvamVjdF9pZBgOIAEoCRITCgtsYXVuY2hfa2luZBgPIAEoCRISCgp0cmlnZ2VyX2lkGBAgASgJEhQKDHRyaWdnZXJfbmFtZRgRIAEoCRIRCglkYWVtb25faWQYEiABKAkSKgoIYWN0aXZpdHkYEyABKA4yGC5yZWxpYW50LnYxLkNoYXRBY3Rpdml0eRIyCg1kaXNwbGF5X3N0YXRlGBQgASgOMhsucmVsaWFudC52MS5SdW5EaXNwbGF5U3RhdGUSGwoOcGFyZW50X2NoYXRfaWQYFSABKAlIAIgBARIeChFwYXJlbnRfY2hhdF90aXRsZRgWIAEoCUgBiAEBEhAKCGFyY2hpdmVkGBcgASgIEhYKDmZhaWx1cmVfZGV0YWlsGBggASgJEisKC3J1bl9vdXRjb21lGBkgASgOMhYucmVsaWFudC52MS5SdW5PdXRjb21lQhEKD19wYXJlbnRfY2hhdF9pZEIUChJfcGFyZW50X2NoYXRfdGl0bGUimgMKD1N0YXJ0UnVuUmVxdWVzdBIQCgh3b3JrZmxvdxgBIAEoCRI3CgZpbnB1dHMYAiADKAsyJy5yZWxpYW50LnYxLlN0YXJ0UnVuUmVxdWVzdC5JbnB1dHNFbnRyeRISCgpzZXNzaW9uX2lkGAMgASgJEioKCG1lc3NhZ2VzGAQgAygLMhgucmVsaWFudC52MS5JbnB1dE1lc3NhZ2USOQoHcHJlc2V0cxgFIAMoCzIoLnJlbGlhbnQudjEuU3RhcnRSdW5SZXF1ZXN0LlByZXNldHNFbnRyeRIMCgRtb2RlGAYgASgJEigKD2lkZW1wb3RlbmN5X2tleRgHIAEoCUIKukgHcgUQARj/AUgAiAEBGkUKC0lucHV0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaLgoMUHJlc2V0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCEgoQX2lkZW1wb3RlbmN5X2tleSIwChBTdGFydFJ1blJlc3BvbnNlEhwKA3J1bhgBIAEoCzIPLnJlbGlhbnQudjEuUnVuIl4KEFNpZ25hbFJ1blJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEg4KBnRocmVhZBgCIAEoCRIqCghtZXNzYWdlcxgDIAMoCzIYLnJlbGlhbnQudjEuSW5wdXRNZXNzYWdlIlkKEVNpZ25hbFJ1blJlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCBITCgttZXNzYWdlX2lkcxgCIAMoCRIcChRub3RfZGVsaXZlcmVkX3JlYXNvbhgDIAEoCSIfCg1HZXRSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCSJ0Cg5HZXRSdW5SZXNwb25zZRIcCgNydW4YASABKAsyDy5yZWxpYW50LnYxLlJ1bhIrCgVub2RlcxgCIAMoCzIcLnJlbGlhbnQudjEuUnVuTm9kZUV4ZWN1dGlvbhIXCg9ub2Rlc190cnVuY2F0ZWQYAyABKAgigwMKEFJ1bk5vZGVFeGVjdXRpb24SCgoCaWQYASABKAkSEwoLd29ya2Zsb3dfaWQYAiABKAkSDwoHbm9kZV9pZBgDIAEoCRIRCglub2RlX3BhdGgYBCABKAkSEAoIYWN0aXZpdHkYBSABKAkSDgoGc3RhdHVzGAYgASgJEhgKC2R1cmF0aW9uX21zGAcgASgDSACIAQESDQoFZXJyb3IYCCABKAkSFgoJZXhpdF9jb2RlGAkgASgFSAGIAQESEwoLc3Rkb3V0X3RhaWwYCiABKAkSEwoLc3RkZXJyX3RhaWwYCyABKAkSEgoKc3RhcnRlZF9hdBgMIAEoCRIUCgxjb21wbGV0ZWRfYXQYDSABKAkSDwoHYXR0ZW1wdBgOIAEoBRIUCgxsb29wX25vZGVfaWQYDyABKAkSGwoObG9vcF9pdGVyYXRpb24YECABKAVIAogBAUIOCgxfZHVyYXRpb25fbXNCDAoKX2V4aXRfY29kZUIRCg9fbG9vcF9pdGVyYXRpb24i8AUKD0xpc3RSdW5zUmVxdWVzdBIXCgpzZXNzaW9uX2lkGAEgASgJSACIAQESFgoJcGFyZW50X2lkGAIgASgJSAGIAQESLQoFc3RhdGUYAyABKA4yGS5yZWxpYW50LnYxLldvcmtmbG93U3RhdGVIAogBARINCgVsaW1pdBgEIAEoBRIXCgpwcm9qZWN0X2lkGAYgASgJSAOIAQESEAoId29ya2Zsb3cYByADKAkSFwoKdHJpZ2dlcl9pZBgIIAEoCUgEiAEBEhMKC2xhdW5jaF9raW5kGAkgAygJEjMKDmRpc3BsYXlfc3RhdGVzGAogAygOMhsucmVsaWFudC52MS5SdW5EaXNwbGF5U3RhdGUSMQoNc3RhcnRlZF9hZnRlchgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMgoOc3RhcnRlZF9iZWZvcmUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKBXF1ZXJ5GA0gASgJSAWIAQESFwoKcGFnZV90b2tlbhgOIAEoCUgGiAEBEh0KEGluY2x1ZGVfYXJjaGl2ZWQYDyABKAhIB4gBARIbCg5wYXJlbnRfY2hhdF9pZBgQIAEoCUgIiAEBEiYKGWluY2x1ZGVfdW5sYXVuY2hlZF9ldmVudHMYESABKAhICYgBARITCgZvcmdfaWQYEiABKAlICogBARIkCgtwcm9qZWN0X2lkcxgTIAMoCUIPukgMkgEJEMgBIgRyAhABQg0KC19zZXNzaW9uX2lkQgwKCl9wYXJlbnRfaWRCCAoGX3N0YXRlQg0KC19wcm9qZWN0X2lkQg0KC190cmlnZ2VyX2lkQggKBl9xdWVyeUINCgtfcGFnZV90b2tlbkITChFfaW5jbHVkZV9hcmNoaXZlZEIRCg9fcGFyZW50X2NoYXRfaWRCHAoaX2luY2x1ZGVfdW5sYXVuY2hlZF9ldmVudHNCCQoHX29yZ19pZCKYAQoQTGlzdFJ1bnNSZXNwb25zZRIdCgRydW5zGAEgAygLMg8ucmVsaWFudC52MS5SdW4SDQoFdG90YWwYAiABKAUSFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJEj0KEXVubGF1bmNoZWRfZXZlbnRzGAQgAygLMiIucmVsaWFudC52MS5VbmxhdW5jaGVkVHJpZ2dlckV2ZW50IpQCChZVbmxhdW5jaGVkVHJpZ2dlckV2ZW50EgoKAmlkGAEgASgJEhIKCnRyaWdnZXJfaWQYAiABKAkSFAoMdHJpZ2dlcl9uYW1lGAMgASgJEhUKDXdvcmtmbG93X25hbWUYBCABKAkSEgoKcHJvamVjdF9pZBgFIAEoCRITCgtsYXVuY2hfa2luZBgGIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgHIAEoAxI6CgdvdXRjb21lGAggASgOMikucmVsaWFudC52MS5VbmxhdW5jaGVkVHJpZ2dlckV2ZW50T3V0Y29tZRIWCg5vdXRjb21lX2RldGFpbBgJIAEoCRIYChB3b3JrZmxvd190cmlnZ2VyGAogASgJIpsBChlMYXN0UnVuUGVyV29ya2Zsb3dSZXF1ZXN0EhcKCnByb2plY3RfaWQYASABKAlIAIgBARIQCgh3b3JrZmxvdxgCIAMoCRITCgZvcmdfaWQYAyABKAlIAYgBARIkCgtwcm9qZWN0X2lkcxgEIAMoCUIPukgMkgEJEMgBIgRyAhABQg0KC19wcm9qZWN0X2lkQgkKB19vcmdfaWQiOwoaTGFzdFJ1blBlcldvcmtmbG93UmVzcG9uc2USHQoEcnVucxgBIAMoCzIPLnJlbGlhbnQudjEuUnVuIiEKD1BhdXNlUnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkiNAoQUGF1c2VSdW5SZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkiIgoQUmVzdW1lUnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkiUwoRUmVzdW1lUnVuUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEhwKA3J1bhgDIAEoCzIPLnJlbGlhbnQudjEuUnVuIiIKEENhbmNlbFJ1blJlcXVlc3QSDgoGcnVuX2lkGAEgASgJIjUKEUNhbmNlbFJ1blJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSI1ChNJbnRlcnJ1cHRSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIOCgZ0aHJlYWQYAiABKAkiVgoUSW50ZXJydXB0UnVuUmVzcG9uc2USHAoUY2FuY2VsbGVkX3Rvb2xfY2FsbHMYASABKAUSIAoYdW5kZWxpdmVyYWJsZV90b29sX2NhbGxzGAIgAygJKpYBCgpSdW5PdXRjb21lEhsKF1JVTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGQoVUlVOX09VVENPTUVfU1VDQ0VFREVEEAESFgoSUlVOX09VVENPTUVfRkFJTEVEEAISHwobUlVOX09VVENPTUVfRkFJTFVSRV9IQU5ETEVEEAMSFwoTUlVOX09VVENPTUVfU0tJUFBFRBAEKr0CCg9SdW5EaXNwbGF5U3RhdGUSIQodUlVOX0RJU1BMQVlfU1RBVEVfVU5TUEVDSUZJRUQQABIcChhSVU5fRElTUExBWV9TVEFURV9RVUVVRUQQARIdChlSVU5fRElTUExBWV9TVEFURV9SVU5OSU5HEAISIQodUlVOX0RJU1BMQVlfU1RBVEVfTkVFRFNfSU5QVVQQAxIcChhSVU5fRElTUExBWV9TVEFURV9QQVVTRUQQBBIfChtSVU5fRElTUExBWV9TVEFURV9DT01QTEVURUQQBRIcChhSVU5fRElTUExBWV9TVEFURV9GQUlMRUQQBhIfChtSVU5fRElTUExBWV9TVEFURV9DQU5DRUxMRUQQBxIpCiVSVU5fRElTUExBWV9TVEFURV9XQUlUSU5HX0ZPUl9NQUNISU5FEAgqrAEKHVVubGF1bmNoZWRUcmlnZ2VyRXZlbnRPdXRjb21lEjAKLFVOTEFVTkNIRURfVFJJR0dFUl9FVkVOVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASLAooVU5MQVVOQ0hFRF9UUklHR0VSX0VWRU5UX09VVENPTUVfU0tJUFBFRBABEisKJ1VOTEFVTkNIRURfVFJJR0dFUl9FVkVOVF9PVVRDT01FX0ZBSUxFRBACMuEICgpSdW5TZXJ2aWNlEooBCghTdGFydFJ1bhIbLnJlbGlhbnQudjEuU3RhcnRSdW5SZXF1ZXN0GhwucmVsaWFudC52MS5TdGFydFJ1blJlc3BvbnNlIkOiuxg/Oj0KBXN0YXJ0EioKA3J1bhIPcmVzcG9uc2UucnVuLmlkGhJyZXNwb25zZS5ydW4udGl0bGUqCHdvcmtmbG93EqUBCglTaWduYWxSdW4SHC5yZWxpYW50LnYxLlNpZ25hbFJ1blJlcXVlc3QaHS5yZWxpYW50LnYxLlNpZ25hbFJ1blJlc3BvbnNlIluiuxhXOlU6U2RlbGl2ZXJzIG1lc3NhZ2VzIGludG8gYSBsaXZlIHJ1bjogcGVyLXR1cm4gYWdlbnQgdHJhZmZpYyB0aGUgcnVuJ3MgaGlzdG9yeSByZWNvcmRzEkQKBkdldFJ1bhIZLnJlbGlhbnQudjEuR2V0UnVuUmVxdWVzdBoaLnJlbGlhbnQudjEuR2V0UnVuUmVzcG9uc2UiA5ACARJKCghMaXN0UnVucxIbLnJlbGlhbnQudjEuTGlzdFJ1bnNSZXF1ZXN0GhwucmVsaWFudC52MS5MaXN0UnVuc1Jlc3BvbnNlIgOQAgESaAoSTGFzdFJ1blBlcldvcmtmbG93EiUucmVsaWFudC52MS5MYXN0UnVuUGVyV29ya2Zsb3dSZXF1ZXN0GiYucmVsaWFudC52MS5MYXN0UnVuUGVyV29ya2Zsb3dSZXNwb25zZSIDkAIBEmMKCFBhdXNlUnVuEhsucmVsaWFudC52MS5QYXVzZVJ1blJlcXVlc3QaHC5yZWxpYW50LnYxLlBhdXNlUnVuUmVzcG9uc2UiHKK7GBg6FgoFcGF1c2USDQoDcnVuEgZydW5faWQSewoJUmVzdW1lUnVuEhwucmVsaWFudC52MS5SZXN1bWVSdW5SZXF1ZXN0Gh0ucmVsaWFudC52MS5SZXN1bWVSdW5SZXNwb25zZSIxorsYLTorCgZyZXN1bWUSIQoDcnVuEgZydW5faWQaEnJlc3BvbnNlLnJ1bi50aXRsZRJnCglDYW5jZWxSdW4SHC5yZWxpYW50LnYxLkNhbmNlbFJ1blJlcXVlc3QaHS5yZWxpYW50LnYxLkNhbmNlbFJ1blJlc3BvbnNlIh2iuxgZOhcKBmNhbmNlbBINCgNydW4SBnJ1bl9pZBLWAQoMSW50ZXJydXB0UnVuEh8ucmVsaWFudC52MS5JbnRlcnJ1cHRSdW5SZXF1ZXN0GiAucmVsaWFudC52MS5JbnRlcnJ1cHRSdW5SZXNwb25zZSKCAaK7GH46fDp6cGVyLXR1cm4gc3RlZXJpbmc6IGNhbmNlbHMgdGhlIGluLWZsaWdodCBzdGVwIHdpdGhvdXQgZW5kaW5nIHRoZSBydW4sIGFuZCBlYWNoIGNhbmNlbGxlZCB0b29sIGNhbGwgcmVjb3JkcyBpdHMgb3duIG91dGNvbWVCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp, file_reliant_v1_chat]);
+  fileDesc("ChRyZWxpYW50L3YxL3J1bi5wcm90bxIKcmVsaWFudC52MSLFBQoDUnVuEgoKAmlkGAEgASgJEhUKDXdvcmtmbG93X25hbWUYAiABKAkSDgoGdGhyZWFkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEhoKEnNwYXduZWRfYnlfbm9kZV9pZBgGIAEoCRIWCg5sb29wX2l0ZXJhdGlvbhgHIAEoAxIoCgVzdGF0ZRgIIAEoDjIZLnJlbGlhbnQudjEuV29ya2Zsb3dTdGF0ZRIzCgtzdG9wX3JlYXNvbhgJIAEoDjIeLnJlbGlhbnQudjEuV29ya2Zsb3dTdG9wUmVhc29uEg8KB291dGNvbWUYCiABKAkSFQoNY3JlYXRlZF9hdF9tcxgLIAEoAxIXCg9jb21wbGV0ZWRfYXRfbXMYDCABKAMSDQoFdGl0bGUYDSABKAkSEgoKcHJvamVjdF9pZBgOIAEoCRITCgtsYXVuY2hfa2luZBgPIAEoCRISCgp0cmlnZ2VyX2lkGBAgASgJEhQKDHRyaWdnZXJfbmFtZRgRIAEoCRIRCglkYWVtb25faWQYEiABKAkSKgoIYWN0aXZpdHkYEyABKA4yGC5yZWxpYW50LnYxLkNoYXRBY3Rpdml0eRIyCg1kaXNwbGF5X3N0YXRlGBQgASgOMhsucmVsaWFudC52MS5SdW5EaXNwbGF5U3RhdGUSGwoOcGFyZW50X2NoYXRfaWQYFSABKAlIAIgBARIeChFwYXJlbnRfY2hhdF90aXRsZRgWIAEoCUgBiAEBEhAKCGFyY2hpdmVkGBcgASgIEhYKDmZhaWx1cmVfZGV0YWlsGBggASgJEisKC3J1bl9vdXRjb21lGBkgASgOMhYucmVsaWFudC52MS5SdW5PdXRjb21lQhEKD19wYXJlbnRfY2hhdF9pZEIUChJfcGFyZW50X2NoYXRfdGl0bGUimgMKD1N0YXJ0UnVuUmVxdWVzdBIQCgh3b3JrZmxvdxgBIAEoCRI3CgZpbnB1dHMYAiADKAsyJy5yZWxpYW50LnYxLlN0YXJ0UnVuUmVxdWVzdC5JbnB1dHNFbnRyeRISCgpzZXNzaW9uX2lkGAMgASgJEioKCG1lc3NhZ2VzGAQgAygLMhgucmVsaWFudC52MS5JbnB1dE1lc3NhZ2USOQoHcHJlc2V0cxgFIAMoCzIoLnJlbGlhbnQudjEuU3RhcnRSdW5SZXF1ZXN0LlByZXNldHNFbnRyeRIMCgRtb2RlGAYgASgJEigKD2lkZW1wb3RlbmN5X2tleRgHIAEoCUIKukgHcgUQARj/AUgAiAEBGkUKC0lucHV0c0VudHJ5EgsKA2tleRgBIAEoCRIlCgV2YWx1ZRgCIAEoCzIWLmdvb2dsZS5wcm90b2J1Zi5WYWx1ZToCOAEaLgoMUHJlc2V0c0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAFCEgoQX2lkZW1wb3RlbmN5X2tleSIwChBTdGFydFJ1blJlc3BvbnNlEhwKA3J1bhgBIAEoCzIPLnJlbGlhbnQudjEuUnVuIl4KEFNpZ25hbFJ1blJlcXVlc3QSDgoGcnVuX2lkGAEgASgJEg4KBnRocmVhZBgCIAEoCRIqCghtZXNzYWdlcxgDIAMoCzIYLnJlbGlhbnQudjEuSW5wdXRNZXNzYWdlIlkKEVNpZ25hbFJ1blJlc3BvbnNlEhEKCWRlbGl2ZXJlZBgBIAEoCBITCgttZXNzYWdlX2lkcxgCIAMoCRIcChRub3RfZGVsaXZlcmVkX3JlYXNvbhgDIAEoCSIfCg1HZXRSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCSKZAQoOR2V0UnVuUmVzcG9uc2USHAoDcnVuGAEgASgLMg8ucmVsaWFudC52MS5SdW4SKwoFbm9kZXMYAiADKAsyHC5yZWxpYW50LnYxLlJ1bk5vZGVFeGVjdXRpb24SFwoPbm9kZXNfdHJ1bmNhdGVkGAMgASgIEiMKBWNhcnJ5GAQgASgLMhQucmVsaWFudC52MS5SdW5DYXJyeSLtAQoIUnVuQ2FycnkSEgoKdHJpZ2dlcl9pZBgBIAEoCRIpCghjYXJyeV9pbhgCIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSEwoLcmV2aXNpb25faW4YAyABKAMSKgoJY2Fycnlfb3V0GAQgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIPCgdvdXRjb21lGAUgASgJEhQKDHJldmlzaW9uX291dBgGIAEoAxIMCgRub3RlGAcgASgJEiwKCHNhdmVkX2F0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcCK8AgoPQWN0aXZhdGlvbkNhcnJ5EhIKCnRyaWdnZXJfaWQYASABKAkSJwoGdmFsdWVzGAIgASgLMhcuZ29vZ2xlLnByb3RvYnVmLlN0cnVjdBIQCghyZXZpc2lvbhgDIAEoAxIVCg1jYXJyeV92ZXJzaW9uGAQgASgJEg4KBnJ1bl9pZBgFIAEoCRISCgpydW5fc3RhdHVzGAYgASgJEi8KC2ZpbmlzaGVkX2F0GAcgASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBIQCghyZXNldF9ieRgIIAEoCRIsCghyZXNldF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgKIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAigwMKEFJ1bk5vZGVFeGVjdXRpb24SCgoCaWQYASABKAkSEwoLd29ya2Zsb3dfaWQYAiABKAkSDwoHbm9kZV9pZBgDIAEoCRIRCglub2RlX3BhdGgYBCABKAkSEAoIYWN0aXZpdHkYBSABKAkSDgoGc3RhdHVzGAYgASgJEhgKC2R1cmF0aW9uX21zGAcgASgDSACIAQESDQoFZXJyb3IYCCABKAkSFgoJZXhpdF9jb2RlGAkgASgFSAGIAQESEwoLc3Rkb3V0X3RhaWwYCiABKAkSEwoLc3RkZXJyX3RhaWwYCyABKAkSEgoKc3RhcnRlZF9hdBgMIAEoCRIUCgxjb21wbGV0ZWRfYXQYDSABKAkSDwoHYXR0ZW1wdBgOIAEoBRIUCgxsb29wX25vZGVfaWQYDyABKAkSGwoObG9vcF9pdGVyYXRpb24YECABKAVIAogBAUIOCgxfZHVyYXRpb25fbXNCDAoKX2V4aXRfY29kZUIRCg9fbG9vcF9pdGVyYXRpb24i8AUKD0xpc3RSdW5zUmVxdWVzdBIXCgpzZXNzaW9uX2lkGAEgASgJSACIAQESFgoJcGFyZW50X2lkGAIgASgJSAGIAQESLQoFc3RhdGUYAyABKA4yGS5yZWxpYW50LnYxLldvcmtmbG93U3RhdGVIAogBARINCgVsaW1pdBgEIAEoBRIXCgpwcm9qZWN0X2lkGAYgASgJSAOIAQESEAoId29ya2Zsb3cYByADKAkSFwoKdHJpZ2dlcl9pZBgIIAEoCUgEiAEBEhMKC2xhdW5jaF9raW5kGAkgAygJEjMKDmRpc3BsYXlfc3RhdGVzGAogAygOMhsucmVsaWFudC52MS5SdW5EaXNwbGF5U3RhdGUSMQoNc3RhcnRlZF9hZnRlchgLIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASMgoOc3RhcnRlZF9iZWZvcmUYDCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhIKBXF1ZXJ5GA0gASgJSAWIAQESFwoKcGFnZV90b2tlbhgOIAEoCUgGiAEBEh0KEGluY2x1ZGVfYXJjaGl2ZWQYDyABKAhIB4gBARIbCg5wYXJlbnRfY2hhdF9pZBgQIAEoCUgIiAEBEiYKGWluY2x1ZGVfdW5sYXVuY2hlZF9ldmVudHMYESABKAhICYgBARITCgZvcmdfaWQYEiABKAlICogBARIkCgtwcm9qZWN0X2lkcxgTIAMoCUIPukgMkgEJEMgBIgRyAhABQg0KC19zZXNzaW9uX2lkQgwKCl9wYXJlbnRfaWRCCAoGX3N0YXRlQg0KC19wcm9qZWN0X2lkQg0KC190cmlnZ2VyX2lkQggKBl9xdWVyeUINCgtfcGFnZV90b2tlbkITChFfaW5jbHVkZV9hcmNoaXZlZEIRCg9fcGFyZW50X2NoYXRfaWRCHAoaX2luY2x1ZGVfdW5sYXVuY2hlZF9ldmVudHNCCQoHX29yZ19pZCKYAQoQTGlzdFJ1bnNSZXNwb25zZRIdCgRydW5zGAEgAygLMg8ucmVsaWFudC52MS5SdW4SDQoFdG90YWwYAiABKAUSFwoPbmV4dF9wYWdlX3Rva2VuGAMgASgJEj0KEXVubGF1bmNoZWRfZXZlbnRzGAQgAygLMiIucmVsaWFudC52MS5VbmxhdW5jaGVkVHJpZ2dlckV2ZW50IpQCChZVbmxhdW5jaGVkVHJpZ2dlckV2ZW50EgoKAmlkGAEgASgJEhIKCnRyaWdnZXJfaWQYAiABKAkSFAoMdHJpZ2dlcl9uYW1lGAMgASgJEhUKDXdvcmtmbG93X25hbWUYBCABKAkSEgoKcHJvamVjdF9pZBgFIAEoCRITCgtsYXVuY2hfa2luZBgGIAEoCRIWCg5vY2N1cnJlZF9hdF9tcxgHIAEoAxI6CgdvdXRjb21lGAggASgOMikucmVsaWFudC52MS5VbmxhdW5jaGVkVHJpZ2dlckV2ZW50T3V0Y29tZRIWCg5vdXRjb21lX2RldGFpbBgJIAEoCRIYChB3b3JrZmxvd190cmlnZ2VyGAogASgJIpsBChlMYXN0UnVuUGVyV29ya2Zsb3dSZXF1ZXN0EhcKCnByb2plY3RfaWQYASABKAlIAIgBARIQCgh3b3JrZmxvdxgCIAMoCRITCgZvcmdfaWQYAyABKAlIAYgBARIkCgtwcm9qZWN0X2lkcxgEIAMoCUIPukgMkgEJEMgBIgRyAhABQg0KC19wcm9qZWN0X2lkQgkKB19vcmdfaWQiOwoaTGFzdFJ1blBlcldvcmtmbG93UmVzcG9uc2USHQoEcnVucxgBIAMoCzIPLnJlbGlhbnQudjEuUnVuIiEKD1BhdXNlUnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkiNAoQUGF1c2VSdW5SZXNwb25zZRIPCgdzdWNjZXNzGAEgASgIEg8KB21lc3NhZ2UYAiABKAkiIgoQUmVzdW1lUnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkiUwoRUmVzdW1lUnVuUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJEhwKA3J1bhgDIAEoCzIPLnJlbGlhbnQudjEuUnVuIiIKEENhbmNlbFJ1blJlcXVlc3QSDgoGcnVuX2lkGAEgASgJIjUKEUNhbmNlbFJ1blJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSI1ChNJbnRlcnJ1cHRSdW5SZXF1ZXN0Eg4KBnJ1bl9pZBgBIAEoCRIOCgZ0aHJlYWQYAiABKAkiVgoUSW50ZXJydXB0UnVuUmVzcG9uc2USHAoUY2FuY2VsbGVkX3Rvb2xfY2FsbHMYASABKAUSIAoYdW5kZWxpdmVyYWJsZV90b29sX2NhbGxzGAIgAygJKpYBCgpSdW5PdXRjb21lEhsKF1JVTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGQoVUlVOX09VVENPTUVfU1VDQ0VFREVEEAESFgoSUlVOX09VVENPTUVfRkFJTEVEEAISHwobUlVOX09VVENPTUVfRkFJTFVSRV9IQU5ETEVEEAMSFwoTUlVOX09VVENPTUVfU0tJUFBFRBAEKr0CCg9SdW5EaXNwbGF5U3RhdGUSIQodUlVOX0RJU1BMQVlfU1RBVEVfVU5TUEVDSUZJRUQQABIcChhSVU5fRElTUExBWV9TVEFURV9RVUVVRUQQARIdChlSVU5fRElTUExBWV9TVEFURV9SVU5OSU5HEAISIQodUlVOX0RJU1BMQVlfU1RBVEVfTkVFRFNfSU5QVVQQAxIcChhSVU5fRElTUExBWV9TVEFURV9QQVVTRUQQBBIfChtSVU5fRElTUExBWV9TVEFURV9DT01QTEVURUQQBRIcChhSVU5fRElTUExBWV9TVEFURV9GQUlMRUQQBhIfChtSVU5fRElTUExBWV9TVEFURV9DQU5DRUxMRUQQBxIpCiVSVU5fRElTUExBWV9TVEFURV9XQUlUSU5HX0ZPUl9NQUNISU5FEAgqrAEKHVVubGF1bmNoZWRUcmlnZ2VyRXZlbnRPdXRjb21lEjAKLFVOTEFVTkNIRURfVFJJR0dFUl9FVkVOVF9PVVRDT01FX1VOU1BFQ0lGSUVEEAASLAooVU5MQVVOQ0hFRF9UUklHR0VSX0VWRU5UX09VVENPTUVfU0tJUFBFRBABEisKJ1VOTEFVTkNIRURfVFJJR0dFUl9FVkVOVF9PVVRDT01FX0ZBSUxFRBACMuEICgpSdW5TZXJ2aWNlEooBCghTdGFydFJ1bhIbLnJlbGlhbnQudjEuU3RhcnRSdW5SZXF1ZXN0GhwucmVsaWFudC52MS5TdGFydFJ1blJlc3BvbnNlIkOiuxg/Oj0KBXN0YXJ0EioKA3J1bhIPcmVzcG9uc2UucnVuLmlkGhJyZXNwb25zZS5ydW4udGl0bGUqCHdvcmtmbG93EqUBCglTaWduYWxSdW4SHC5yZWxpYW50LnYxLlNpZ25hbFJ1blJlcXVlc3QaHS5yZWxpYW50LnYxLlNpZ25hbFJ1blJlc3BvbnNlIluiuxhXOlU6U2RlbGl2ZXJzIG1lc3NhZ2VzIGludG8gYSBsaXZlIHJ1bjogcGVyLXR1cm4gYWdlbnQgdHJhZmZpYyB0aGUgcnVuJ3MgaGlzdG9yeSByZWNvcmRzEkQKBkdldFJ1bhIZLnJlbGlhbnQudjEuR2V0UnVuUmVxdWVzdBoaLnJlbGlhbnQudjEuR2V0UnVuUmVzcG9uc2UiA5ACARJKCghMaXN0UnVucxIbLnJlbGlhbnQudjEuTGlzdFJ1bnNSZXF1ZXN0GhwucmVsaWFudC52MS5MaXN0UnVuc1Jlc3BvbnNlIgOQAgESaAoSTGFzdFJ1blBlcldvcmtmbG93EiUucmVsaWFudC52MS5MYXN0UnVuUGVyV29ya2Zsb3dSZXF1ZXN0GiYucmVsaWFudC52MS5MYXN0UnVuUGVyV29ya2Zsb3dSZXNwb25zZSIDkAIBEmMKCFBhdXNlUnVuEhsucmVsaWFudC52MS5QYXVzZVJ1blJlcXVlc3QaHC5yZWxpYW50LnYxLlBhdXNlUnVuUmVzcG9uc2UiHKK7GBg6FgoFcGF1c2USDQoDcnVuEgZydW5faWQSewoJUmVzdW1lUnVuEhwucmVsaWFudC52MS5SZXN1bWVSdW5SZXF1ZXN0Gh0ucmVsaWFudC52MS5SZXN1bWVSdW5SZXNwb25zZSIxorsYLTorCgZyZXN1bWUSIQoDcnVuEgZydW5faWQaEnJlc3BvbnNlLnJ1bi50aXRsZRJnCglDYW5jZWxSdW4SHC5yZWxpYW50LnYxLkNhbmNlbFJ1blJlcXVlc3QaHS5yZWxpYW50LnYxLkNhbmNlbFJ1blJlc3BvbnNlIh2iuxgZOhcKBmNhbmNlbBINCgNydW4SBnJ1bl9pZBLWAQoMSW50ZXJydXB0UnVuEh8ucmVsaWFudC52MS5JbnRlcnJ1cHRSdW5SZXF1ZXN0GiAucmVsaWFudC52MS5JbnRlcnJ1cHRSdW5SZXNwb25zZSKCAaK7GH46fDp6cGVyLXR1cm4gc3RlZXJpbmc6IGNhbmNlbHMgdGhlIGluLWZsaWdodCBzdGVwIHdpdGhvdXQgZW5kaW5nIHRoZSBydW4sIGFuZCBlYWNoIGNhbmNlbGxlZCB0b29sIGNhbGwgcmVjb3JkcyBpdHMgb3duIG91dGNvbWVCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp, file_reliant_v1_chat]);
 
 /**
  * Run is one workflow execution.
@@ -480,6 +480,16 @@ export type GetRunResponse = Message<"reliant.v1.GetRunResponse"> & {
    * @generated from field: bool nodes_truncated = 3;
    */
   nodesTruncated: boolean;
+
+  /**
+   * What the run read from its activation's carry and what it saved
+   * (Workflow.carry): the values its workflow's author declared, which hold
+   * ids, cursors, counters and decisions. Unset for a run that saved none
+   * (its workflow declares no carry, or no activation started it).
+   *
+   * @generated from field: reliant.v1.RunCarry carry = 4;
+   */
+  carry?: RunCarry | undefined;
 };
 
 /**
@@ -488,6 +498,152 @@ export type GetRunResponse = Message<"reliant.v1.GetRunResponse"> & {
  */
 export const GetRunResponseSchema: GenMessage<GetRunResponse> = /*@__PURE__*/
   messageDesc(file_reliant_v1_run, 6);
+
+/**
+ * RunCarry is one run's activation carry: what it read when it started and
+ * what it saved when it ended.
+ *
+ * @generated from message reliant.v1.RunCarry
+ */
+export type RunCarry = Message<"reliant.v1.RunCarry"> & {
+  /**
+   * The activation (trigger) whose carry it is.
+   *
+   * @generated from field: string trigger_id = 1;
+   */
+  triggerId: string;
+
+  /**
+   * What the run read as `previous.carry`; unset when it read none.
+   *
+   * @generated from field: google.protobuf.Struct carry_in = 2;
+   */
+  carryIn?: JsonObject | undefined;
+
+  /**
+   * The carry's revision the run read (0: none stored).
+   *
+   * @generated from field: int64 revision_in = 3;
+   */
+  revisionIn: bigint;
+
+  /**
+   * What the run's carry templates evaluated to; unset when they did not.
+   *
+   * @generated from field: google.protobuf.Struct carry_out = 4;
+   */
+  carryOut?: JsonObject | undefined;
+
+  /**
+   * RunCarryOutcome: "saved" (revision_out is the new revision),
+   * "conflict" (another run of the activation saved first: not saved),
+   * "error" (a template failed or the carry was over its cap: not saved,
+   * the stored carry kept), "unchanged" (it evaluated to what was stored).
+   *
+   * @generated from field: string outcome = 5;
+   */
+  outcome: string;
+
+  /**
+   * @generated from field: int64 revision_out = 6;
+   */
+  revisionOut: bigint;
+
+  /**
+   * Why it was not saved, for conflict and error.
+   *
+   * @generated from field: string note = 7;
+   */
+  note: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp saved_at = 8;
+   */
+  savedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.RunCarry.
+ * Use `create(RunCarrySchema)` to create a new message.
+ */
+export const RunCarrySchema: GenMessage<RunCarry> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_run, 7);
+
+/**
+ * ActivationCarry is what an activation's runs carry from one to the next
+ * (Workflow.carry): the values the last run saved.
+ *
+ * @generated from message reliant.v1.ActivationCarry
+ */
+export type ActivationCarry = Message<"reliant.v1.ActivationCarry"> & {
+  /**
+   * @generated from field: string trigger_id = 1;
+   */
+  triggerId: string;
+
+  /**
+   * The stored values; empty when nothing is stored or after a reset.
+   *
+   * @generated from field: google.protobuf.Struct values = 2;
+   */
+  values?: JsonObject | undefined;
+
+  /**
+   * The compare-and-set revision; 0 when nothing was ever stored.
+   *
+   * @generated from field: int64 revision = 3;
+   */
+  revision: bigint;
+
+  /**
+   * The workflow's carry_version it was saved under.
+   *
+   * @generated from field: string carry_version = 4;
+   */
+  carryVersion: string;
+
+  /**
+   * The run that saved it, how that run ended, and when; empty after a
+   * reset.
+   *
+   * @generated from field: string run_id = 5;
+   */
+  runId: string;
+
+  /**
+   * @generated from field: string run_status = 6;
+   */
+  runStatus: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp finished_at = 7;
+   */
+  finishedAt?: Timestamp | undefined;
+
+  /**
+   * A person's reset: who and when; empty otherwise.
+   *
+   * @generated from field: string reset_by = 8;
+   */
+  resetBy: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp reset_at = 9;
+   */
+  resetAt?: Timestamp | undefined;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp updated_at = 10;
+   */
+  updatedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.ActivationCarry.
+ * Use `create(ActivationCarrySchema)` to create a new message.
+ */
+export const ActivationCarrySchema: GenMessage<ActivationCarry> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_run, 8);
 
 /**
  * One recorded node attempt, not an aggregate that hides earlier failures.
@@ -583,7 +739,7 @@ export type RunNodeExecution = Message<"reliant.v1.RunNodeExecution"> & {
  * Use `create(RunNodeExecutionSchema)` to create a new message.
  */
 export const RunNodeExecutionSchema: GenMessage<RunNodeExecution> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 7);
+  messageDesc(file_reliant_v1_run, 9);
 
 /**
  * @generated from message reliant.v1.ListRunsRequest
@@ -747,7 +903,7 @@ export type ListRunsRequest = Message<"reliant.v1.ListRunsRequest"> & {
  * Use `create(ListRunsRequestSchema)` to create a new message.
  */
 export const ListRunsRequestSchema: GenMessage<ListRunsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 8);
+  messageDesc(file_reliant_v1_run, 10);
 
 /**
  * @generated from message reliant.v1.ListRunsResponse
@@ -790,7 +946,7 @@ export type ListRunsResponse = Message<"reliant.v1.ListRunsResponse"> & {
  * Use `create(ListRunsResponseSchema)` to create a new message.
  */
 export const ListRunsResponseSchema: GenMessage<ListRunsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 9);
+  messageDesc(file_reliant_v1_run, 11);
 
 /**
  * UnlaunchedTriggerEvent is one firing of a stored trigger that started no
@@ -866,7 +1022,7 @@ export type UnlaunchedTriggerEvent = Message<"reliant.v1.UnlaunchedTriggerEvent"
  * Use `create(UnlaunchedTriggerEventSchema)` to create a new message.
  */
 export const UnlaunchedTriggerEventSchema: GenMessage<UnlaunchedTriggerEvent> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 10);
+  messageDesc(file_reliant_v1_run, 12);
 
 /**
  * @generated from message reliant.v1.LastRunPerWorkflowRequest
@@ -913,7 +1069,7 @@ export type LastRunPerWorkflowRequest = Message<"reliant.v1.LastRunPerWorkflowRe
  * Use `create(LastRunPerWorkflowRequestSchema)` to create a new message.
  */
 export const LastRunPerWorkflowRequestSchema: GenMessage<LastRunPerWorkflowRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 11);
+  messageDesc(file_reliant_v1_run, 13);
 
 /**
  * @generated from message reliant.v1.LastRunPerWorkflowResponse
@@ -933,7 +1089,7 @@ export type LastRunPerWorkflowResponse = Message<"reliant.v1.LastRunPerWorkflowR
  * Use `create(LastRunPerWorkflowResponseSchema)` to create a new message.
  */
 export const LastRunPerWorkflowResponseSchema: GenMessage<LastRunPerWorkflowResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 12);
+  messageDesc(file_reliant_v1_run, 14);
 
 /**
  * @generated from message reliant.v1.PauseRunRequest
@@ -950,7 +1106,7 @@ export type PauseRunRequest = Message<"reliant.v1.PauseRunRequest"> & {
  * Use `create(PauseRunRequestSchema)` to create a new message.
  */
 export const PauseRunRequestSchema: GenMessage<PauseRunRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 13);
+  messageDesc(file_reliant_v1_run, 15);
 
 /**
  * @generated from message reliant.v1.PauseRunResponse
@@ -975,7 +1131,7 @@ export type PauseRunResponse = Message<"reliant.v1.PauseRunResponse"> & {
  * Use `create(PauseRunResponseSchema)` to create a new message.
  */
 export const PauseRunResponseSchema: GenMessage<PauseRunResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 14);
+  messageDesc(file_reliant_v1_run, 16);
 
 /**
  * @generated from message reliant.v1.ResumeRunRequest
@@ -992,7 +1148,7 @@ export type ResumeRunRequest = Message<"reliant.v1.ResumeRunRequest"> & {
  * Use `create(ResumeRunRequestSchema)` to create a new message.
  */
 export const ResumeRunRequestSchema: GenMessage<ResumeRunRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 15);
+  messageDesc(file_reliant_v1_run, 17);
 
 /**
  * @generated from message reliant.v1.ResumeRunResponse
@@ -1023,7 +1179,7 @@ export type ResumeRunResponse = Message<"reliant.v1.ResumeRunResponse"> & {
  * Use `create(ResumeRunResponseSchema)` to create a new message.
  */
 export const ResumeRunResponseSchema: GenMessage<ResumeRunResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 16);
+  messageDesc(file_reliant_v1_run, 18);
 
 /**
  * @generated from message reliant.v1.CancelRunRequest
@@ -1040,7 +1196,7 @@ export type CancelRunRequest = Message<"reliant.v1.CancelRunRequest"> & {
  * Use `create(CancelRunRequestSchema)` to create a new message.
  */
 export const CancelRunRequestSchema: GenMessage<CancelRunRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 17);
+  messageDesc(file_reliant_v1_run, 19);
 
 /**
  * @generated from message reliant.v1.CancelRunResponse
@@ -1062,7 +1218,7 @@ export type CancelRunResponse = Message<"reliant.v1.CancelRunResponse"> & {
  * Use `create(CancelRunResponseSchema)` to create a new message.
  */
 export const CancelRunResponseSchema: GenMessage<CancelRunResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 18);
+  messageDesc(file_reliant_v1_run, 20);
 
 /**
  * @generated from message reliant.v1.InterruptRunRequest
@@ -1086,7 +1242,7 @@ export type InterruptRunRequest = Message<"reliant.v1.InterruptRunRequest"> & {
  * Use `create(InterruptRunRequestSchema)` to create a new message.
  */
 export const InterruptRunRequestSchema: GenMessage<InterruptRunRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 19);
+  messageDesc(file_reliant_v1_run, 21);
 
 /**
  * @generated from message reliant.v1.InterruptRunResponse
@@ -1118,7 +1274,7 @@ export type InterruptRunResponse = Message<"reliant.v1.InterruptRunResponse"> & 
  * Use `create(InterruptRunResponseSchema)` to create a new message.
  */
 export const InterruptRunResponseSchema: GenMessage<InterruptRunResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 20);
+  messageDesc(file_reliant_v1_run, 22);
 
 /**
  * RunOutcome is how a run ended (Run.run_outcome). The lifecycle (state,

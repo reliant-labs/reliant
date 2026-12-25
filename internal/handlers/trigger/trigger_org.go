@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // listScope is the org filter of a list (orgs.ListScope): nil when the
@@ -124,5 +125,5 @@ var errTriggerCrossesOrgs = svcerr.FailedPrecondition("that project belongs to a
 // serialize writers, so a second one waits and re-reads rather than failing at
 // commit (store/org_lock.go).
 func (s *Service) writeTrigger(ctx context.Context, write func(ctx context.Context) error) error {
-	return s.deps.Repo.RunTx(ctx, orm.ReadCommitted, write)
+	return s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), write)
 }

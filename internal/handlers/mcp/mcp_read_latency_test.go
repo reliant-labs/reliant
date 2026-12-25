@@ -31,10 +31,11 @@ type mcpReadRepo struct {
 	MockRepository
 	*MockProjectConfigs
 
-	project     *db.Project
-	mcpConfigs  string
-	recordReads atomic.Int32
-	columnReads atomic.Int32
+	project      *db.Project
+	mcpConfigs   string
+	recordReads  atomic.Int32
+	columnReads  atomic.Int32
+	machineReads atomic.Int32
 }
 
 func (r *mcpReadRepo) GetProjectWithUserCheck(_ context.Context, id, userID string) (*db.Project, error) {
@@ -62,6 +63,14 @@ func (r *mcpReadRepo) GetProjectConfigRecord(_ context.Context, projectID string
 	}
 	cfg := r.mcpConfigs
 	return &core.ProjectConfigRecord{ProjectID: projectID, MCPConfigs: &cfg}, nil
+}
+
+// The listing machine's own synced copy: the same file, unless a test says it
+// synced none.
+func (r *mcpReadRepo) GetProjectMachineMCPConfigsJSON(_ context.Context, _, _ string) (*string, error) {
+	r.machineReads.Add(1)
+	cfg := r.mcpConfigs
+	return &cfg, nil
 }
 
 func (r *mcpReadRepo) GetProjectMCPConfigsJSON(_ context.Context, projectID string) (*string, error) {
@@ -182,6 +191,7 @@ func TestMCPListServers_OneDaemonRoundTripAndOneRecordRead(t *testing.T) {
 	assert.Equal(t, 1, router.count("mcp.server_status"))
 	assert.Zero(t, router.count("mcp.list_tools"), "tool counts are in the status answer")
 	assert.EqualValues(t, 1, repo.columnReads.Load(), "the mcp_configs column is read once, not once per scope")
+	assert.EqualValues(t, 1, repo.machineReads.Load(), "the machine's own copy is read once, not once per server")
 	assert.Zero(t, repo.recordReads.Load(), "the full config row (18 MB in prod) is not read on the list path")
 }
 

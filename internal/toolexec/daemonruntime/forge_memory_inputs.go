@@ -17,16 +17,18 @@ import (
 	"github.com/reliant-labs/reliant/internal/forgepin"
 )
 
-// The guide a pinned forge renders describes the project as it is: which of
-// forge's pieces it uses and what its own commands are. Its cache key must
+// The guide a forge renders describes the project as it is: which of forge's
+// pieces it uses and what its own commands are. Its cache key, for the
+// project's pinned forge and for the embedded one (embeddedGuides), must
 // move whenever any of that can, and nothing the forge reports says what it
 // read (`forge project memory` has no input list), so the inputs are named
 // here — a superset of what any forge reads, since an extra input costs only
-// a re-render and a missing one serves a stale guide for the life of the pin.
+// a re-render and a missing one serves a stale guide until something else moves.
 //
 // The key is computed on every config poll of every project, so every input
-// is cheap: a handful of small files read whole, a few directory listings, and
-// the proto service declarations (proto/services is a few small files).
+// is cheap: a handful of small files read whole, a few directory listings, the
+// proto service declarations (proto/services is a few small files), and a stat
+// of each SQL migration.
 
 // memoryContentInputs are read whole: forge.yaml (name, `envs:`,
 // `monitoring:`, `database.migrations`), and the files the project's own
@@ -60,12 +62,16 @@ var memoryListedDirs = []string{
 var memoryPresenceInputs = []string{"pkg/app", "internal/handlers"}
 
 // memoryStatInputs change the guide through their content but are re-read by
-// the forge only when they move, so their size and mtime stand for it.
-var memoryStatInputs = []string{"frontends/*/package.json"}
+// the forge only when they move, so their size and mtime stand for it. A SQL
+// migration says which tool applies it (`-- +goose Up`, `-- migrate:up`).
+var memoryStatInputs = []string{"frontends/*/package.json", "db/migrations/*.sql"}
 
-// memoryProtoDir holds the service protos; a `// forge:unmanaged` in the
-// comment block above a service changes the guide.
-const memoryProtoDir = "proto/services"
+// memoryProtoDir holds the service protos; a memoryUnmanagedMarker above a
+// service, or naming it in the file's header, changes the guide.
+const (
+	memoryProtoDir        = "proto/services"
+	memoryUnmanagedMarker = "forge:unmanaged"
+)
 
 // memoryFingerprint names what, besides the forge, the guide is rendered
 // from (see memoryContentInputs and its siblings).
@@ -75,9 +81,10 @@ func memoryFingerprint(root string) string {
 		b, _ := os.ReadFile(filepath.Join(root, name)) // absent reads as nil
 		parts = append(parts, []byte(name), b)
 	}
-	listed := memoryListedDirs
+	listed, stamped := memoryListedDirs, memoryStatInputs
 	if dir := declaredMigrationsDir(root); dir != "" {
 		listed = append(append([]string(nil), listed...), dir)
+		stamped = append(append([]string(nil), stamped...), dir+"/*.sql")
 	}
 	for _, pattern := range listed {
 		for _, dir := range globUnder(root, pattern) {
@@ -88,7 +95,7 @@ func memoryFingerprint(root string) string {
 		_, err := os.Stat(filepath.Join(root, rel))
 		parts = append(parts, []byte(rel), []byte(strconv.FormatBool(err == nil)))
 	}
-	for _, pattern := range memoryStatInputs {
+	for _, pattern := range stamped {
 		for _, rel := range globUnder(root, pattern) {
 			parts = append(parts, []byte(rel), statStamp(filepath.Join(root, rel)))
 		}
@@ -174,7 +181,8 @@ func declaredMigrationsDir(root string) string {
 // protoServiceDecls is every service declaration under dir, each with the
 // comment block above it (where a `// forge:*` service marker lives), in path
 // order. Editing a message or an rpc leaves it as it was, so it does not
-// re-render the guide on every proto save.
+// re-render the guide on every proto save. A file that marks a service
+// unmanaged gives everything down to its last service instead (readProtoDecls).
 //
 // Each file is read whole on every call: a stamp (size, mtime) can survive a
 // rewrite, and a memo keyed on it would keep serving the old declarations. A
@@ -215,10 +223,26 @@ func protoServiceDecls(dir string) []byte {
 
 // readProtoDecls is each `service` line of a proto file with the run of
 // comment lines directly above it; false when the file cannot be read whole.
+//
+// Which service a memoryUnmanagedMarker belongs to depends on everything
+// between the two: it may stand in the file's header and name the service, or
+// above blank lines, and a declaration in between takes it away. So a file
+// that carries one gives all its text down to the last line that can declare a
+// service. Nothing below that line changes which are marked.
 func readProtoDecls(path string) ([]byte, bool) {
 	b, err := os.ReadFile(path) //nolint:gosec // a proto file under the project's proto/services
 	if err != nil {
 		return nil, false
+	}
+	if bytes.Contains(b, []byte(memoryUnmanagedMarker)) {
+		last := bytes.LastIndex(b, []byte("service"))
+		if last < 0 {
+			return nil, true
+		}
+		if eol := bytes.IndexByte(b[last:], '\n'); eol >= 0 {
+			return b[:last+eol], true
+		}
+		return b, true
 	}
 	var out, block bytes.Buffer
 	sc := bufio.NewScanner(bytes.NewReader(b))

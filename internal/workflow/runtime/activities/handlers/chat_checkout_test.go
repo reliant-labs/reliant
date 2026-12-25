@@ -49,9 +49,9 @@ func newChatCheckoutFixture(t *testing.T) *chatCheckoutFixture {
 func (f *chatCheckoutFixture) machine(t *testing.T, id, checkout string) {
 	t.Helper()
 	ctx := context.Background()
-	require.NoError(t, f.h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: f.user}))
 	if checkout != "" {
-		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, f.project, id, checkout, nil))
+		require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(ctx, f.project, id, checkout, nil))
 	}
 }
 
@@ -117,11 +117,11 @@ func TestExecuteTools_ABranchWorktreeUnderTheCreationPathIsNeverRebased(t *testi
 		Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
 	require.NoError(t, os.MkdirAll(wt.Path, 0o755))
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.h.Repo().UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpdateChat(ctx, chat))
 
 	executor := &daemonLikeExecutor{}
 	var output ExecuteToolsOutput
@@ -157,11 +157,11 @@ func TestExecuteTools_ASelectorNamingAnotherMachineThanTheBranchOwnerIsRefused(t
 		Branch: "feature", BaseBranch: "main", ProjectID: f.project, ChatID: &f.chat, DaemonID: &owner,
 		Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, wt))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, wt))
 	chat, err := store.GetChat(ctx, f.h.Repo().ORM(), f.chat)
 	require.NoError(t, err)
 	chat.WorktreeID = &wt.ID
-	require.NoError(t, f.h.Repo().UpdateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpdateChat(ctx, chat))
 
 	executor := &daemonLikeExecutor{}
 	var output ExecuteToolsOutput
@@ -203,7 +203,7 @@ func TestExecuteTools_NoCheckoutOnTheChatsMachineRefusesWithTheWayOutThenRecover
 	assert.NotContains(t, result.GetContent(), f.creationDir, "the creating machine's path is never offered as this machine's")
 
 	cloned := t.TempDir()
-	require.NoError(t, f.h.Repo().UpsertProjectDaemon(context.Background(), f.project, "bare-box", cloned, nil))
+	require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(context.Background(), f.project, "bare-box", cloned, nil))
 	result = f.run(t, executor)
 	require.False(t, result.GetIsError(), result.GetContent())
 	require.Len(t, executor.requests, 1)
@@ -273,7 +273,7 @@ func TestThreadBoundToTheMainRowRunsInTheMachinesOwnCheckout(t *testing.T) {
 		ProjectID: f.projectID, Status: int32(reliantv1.WorktreeStatus_WORKTREE_STATUS_ACTIVE), IsMain: true,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}
-	require.NoError(t, f.repo.CreateWorktree(ctx, mainRow))
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(ctx, mainRow))
 
 	spawned := f.spawn(t, "main", "")
 	require.Empty(t, spawned.Refusal)
@@ -284,7 +284,7 @@ func TestThreadBoundToTheMainRowRunsInTheMachinesOwnCheckout(t *testing.T) {
 	executor := &daemonLikeExecutor{}
 	a := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.repo), Rows: workspaceRowsOf(f.repo), ToolCalls: toolCallsOf(f.repo), ToolExecutor: executor, Preemption: store.NewAgentMessageExtStore(f.repo.ORM())})
 	rtx := &types.RuntimeContext{ChatID: f.chatID, Thread: spawned.ThreadID, ProjectPath: inherited}
-	got := a.ensureBatchWorkspace(ctx, rtx, []message.ToolCall{bashCall("pwd")}, func(message.ToolCall) bool { return false })
+	got := a.ensureBatchWorkspace(ctx, rtx, []message.ToolCall{bashCall("pwd")}, func(message.ToolCall) bool { return false }, "")
 	require.Equal(t, 1, executor.ensureCount())
 	assert.Equal(t, cloudCheckout, executor.ensures[0].Path, "checked at the cloud machine's checkout")
 	assert.Equal(t, cloudCheckout, got.path, "and every call of the batch runs there")

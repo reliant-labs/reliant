@@ -1,0 +1,43 @@
+name: unusable_model_brief_falls_back_to_the_plain_list
+description: >-
+  The model answers in prose instead of calling submit_brief (or its call is refused, say by a spend cap). The
+  brief still arrives: the facts in rank order, the first three of tier A or B on top, with a note that this is
+  the plain list.
+inputs:
+  sections: [prs]
+events:
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        items:
+          - {number: 7, title: "Add coupon stacking", state: open, html_url: "https://github.com/acme/app/pull/7", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 7, mergeable_state: dirty, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{name: lint, status: completed, conclusion: success}]}}
+  - node: synth.write
+    output:
+      response_text: "Here is your brief: everything looks fine."
+      message: {role: assistant, text: "Here is your brief: everything looks fine."}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [synth, check, order, save_brief, notify]
+  node_outputs:
+    check: {ok: false}
+    order: {synthesized: false, keys: ["pr:acme/app#7"], top_n: 1}
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "1 pull request(s)"
+        - "1. 🟠 Add coupon stacking · acme/app#7: merge conflicts · [open](https://github.com/acme/app/pull/7) · reply `fix 1`"
+        - "the plain list (the model's brief was not usable)"
+      content_not_contains: ["everything looks fine"]
+    save_facts:
+      content_contains: ["Resolve the merge conflicts of pull request acme/app#7"]

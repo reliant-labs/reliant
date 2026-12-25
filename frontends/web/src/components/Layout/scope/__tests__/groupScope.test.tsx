@@ -4,7 +4,7 @@
  * A GROUP IS A SCOPE (project groups, owner 2026-11-29):
  *
  *   - `?group=<id>` shows the group's projects as several, so every page
- *     across several (useSeveralApps: the aggregate Overview, Services, …)
+ *     across several (useShellSeveralApps: the aggregate Overview, Services, …)
  *     shows the group; `?tag=` shows the projects carrying it;
  *   - `?projects=<id>` beside it is one project zoomed into, the group kept;
  *   - who may edit: Edit group shows only for a group the viewer may edit
@@ -25,7 +25,12 @@ import type { ProjectCatalog, ProjectCatalogRow } from "@/services/projects/cata
 import { useAddProjectDialogStore } from "@/store/addProjectDialogStore";
 import type { Project } from "@/store/projectStore";
 
-const state = vi.hoisted(() => ({ groups: [] as ScopeGroup[], admin: false, navigate: vi.fn() }));
+const state = vi.hoisted(() => ({
+  groups: [] as ScopeGroup[],
+  admin: false,
+  navigate: vi.fn(),
+  chat: undefined as { id: string; projectId: string; projectGroupId?: string } | undefined,
+}));
 vi.mock("../../shellScopeNav", () => ({ navigateWithShellScope: state.navigate, navigateWithLens: vi.fn() }));
 
 const row = (id: string, tags: string[] = []): ProjectCatalogRow => ({
@@ -68,7 +73,7 @@ vi.mock("@/hooks/project-group-service-hooks_gen", () => {
 });
 vi.mock("@/hooks/chat-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/chat-queries")>()),
-  useChat: () => ({ data: undefined }),
+  useChat: (chatId?: string) => ({ data: state.chat && state.chat.id === chatId ? state.chat : undefined }),
 }));
 vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/sidebar-project-queries")>()),
@@ -76,7 +81,7 @@ vi.mock("@/hooks/sidebar-project-queries", async (importOriginal) => ({
 }));
 
 const { useShellProject, usePublishShellScope } = await import("../../sidebar/shellProject");
-const { useSeveralApps } = await import("../../../Forge/Console/severalProjects");
+const { useShellSeveralApps } = await import("../../../Forge/Console/severalProjects");
 const { resetShellScopeForTests, useShellChatScope } = await import("@/lib/urlState/shellScopeStore");
 const { ScopeSwitcherPanel } = await import("../ScopeSwitcher");
 const { useScopeActions } = await import("../scopeActions");
@@ -96,12 +101,13 @@ const platform = group({ id: "g-platform", name: "Platform", memberIds: ["forge"
 function useShellAndPage(search: Record<string, unknown>) {
   const shell = useShellProject("/forge/p/forge", search);
   usePublishShellScope(shell, search);
-  return { shell, several: useSeveralApps() };
+  return { shell, several: useShellSeveralApps() };
 }
 
 beforeEach(() => {
   state.groups = [platform];
   state.admin = false;
+  state.chat = undefined;
   resetShellScopeForTests();
 });
 afterEach(() => {
@@ -203,6 +209,82 @@ describe("a group scope", () => {
     const { result } = renderHook(() => useShellAndPage({ projects: "forge,taskapp" }));
     expect(result.current.shell.lens).toBeNull();
     expect(result.current.several?.apps.map((app) => app.key)).toEqual(["forge", "taskapp"]);
+  });
+});
+
+describe("a group chat lives under its group (owner, 2026-12-16)", () => {
+  /** The nav on a chat's page. */
+  function onChat(search: Record<string, unknown> = {}) {
+    return renderHook(() => {
+      const shell = useShellProject("/c/chat-g", search);
+      usePublishShellScope(shell, search);
+      return { shell };
+    }).result;
+  }
+
+  it("opening it shows its group's lens, not its primary project", () => {
+    state.chat = { id: "chat-g", projectId: "control-plane", projectGroupId: "g-platform" };
+    const result = onChat();
+    expect(result.current.shell.mode).toBe("many");
+    expect(result.current.shell.lens).toEqual({ kind: "group", groupId: "g-platform" });
+    expect(result.current.shell.lensName).toBe("Platform");
+    expect(result.current.shell.ids).toEqual(["forge", "reliant", "control-plane"]);
+  });
+
+  it("a chat of one project still shows its project", () => {
+    state.chat = { id: "chat-g", projectId: "control-plane" };
+    const result = onChat();
+    expect(result.current.shell.mode).toBe("one");
+    expect(result.current.shell.projectId).toBe("control-plane");
+    expect(result.current.shell.lens).toBeNull();
+  });
+
+  it("a group the viewer no longer sees falls back to the primary project", () => {
+    state.chat = { id: "chat-g", projectId: "control-plane", projectGroupId: "g-deleted" };
+    const result = onChat();
+    expect(result.current.shell.mode).toBe("one");
+    expect(result.current.shell.projectId).toBe("control-plane");
+    expect(result.current.shell.lens).toBeNull();
+  });
+
+  it("a scope or lens the URL names stays, as for any chat opened within it", () => {
+    state.chat = { id: "chat-g", projectId: "control-plane", projectGroupId: "g-platform" };
+    expect(onChat({ projects: "all" }).current.shell.mode).toBe("all");
+    const one = onChat({ projects: "taskapp" }).current.shell;
+    expect(one.mode).toBe("one");
+    expect(one.projectId).toBe("taskapp");
+    expect(one.lens).toBeNull();
+    expect(onChat({ tag: "team:mobile" }).current.shell.lens).toEqual({ kind: "tag", tags: ["team:mobile"] });
+  });
+});
+
+describe("the switcher's needs-you dots", () => {
+  it("counts a group chat toward its group, never its primary project", async () => {
+    const { chatKeys } = await import("@/hooks/chat-queries");
+    const client = new QueryClient({ defaultOptions: { queries: { retry: false, enabled: false } } });
+    const waiting = (id: string, projectId: string, projectGroupId?: string) => ({
+      id,
+      projectId,
+      projectGroupId,
+      title: id,
+      state: 0,
+      unread: true,
+      createdAt: "2024-01-01T00:00:00.000Z",
+      updatedAt: "2024-01-01T00:00:00.000Z",
+    });
+    client.setQueryData(chatKeys.list(null), {
+      chats: [waiting("on-group", "control-plane", "g-platform"), waiting("one", "forge"), waiting("two", "forge")],
+      lastUserUpdateSequence: 0,
+      mainWorktrees: [],
+    });
+    rtlRender(
+      <QueryClientProvider client={client}>
+        <ScopeSwitcherPanel pathname="/" onClose={() => {}} />
+      </QueryClientProvider>,
+    );
+    expect(screen.getByTestId("scope-group-needs-you-g-platform")).toHaveAccessibleName("A chat needs you");
+    expect(screen.getByTestId("scope-project-needs-you-forge")).toHaveAccessibleName("2 chats need you");
+    expect(screen.queryByTestId("scope-project-needs-you-control-plane")).toBeNull();
   });
 });
 

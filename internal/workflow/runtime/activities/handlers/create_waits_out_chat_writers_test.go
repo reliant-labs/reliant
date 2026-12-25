@@ -15,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 )
@@ -38,7 +39,7 @@ import (
 // body runs. The Repo's helpers open (and join) transactions on the embedded
 // Repo directly, so only the activity's outermost RunTx is counted.
 type attemptCountingRepo struct {
-	*db.Repo
+	rowreads.Repo
 	attempts atomic.Int32
 }
 
@@ -53,7 +54,7 @@ func TestApprovalCreate_WaitsOutAConcurrentChatWriterInOneTransaction(t *testing
 	t.Parallel()
 
 	f := newRunEventFixture(t, true)
-	repo := &attemptCountingRepo{Repo: f.h.Repo()}
+	repo := &attemptCountingRepo{Repo: rowreads.WithRepo(f.h.Repo())}
 	var out ApprovalCreateOutput
 	assertCreateWaitsOutChatWriter(t, f, repo, func() error {
 		return f.h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(repo)).Execute, ApprovalCreateInput{
@@ -70,16 +71,16 @@ func TestQuestionCreate_WaitsOutAConcurrentChatWriterInOneTransaction(t *testing
 	t.Parallel()
 
 	f := newRunEventFixture(t, true)
-	repo := &attemptCountingRepo{Repo: f.h.Repo()}
+	repo := &attemptCountingRepo{Repo: rowreads.WithRepo(f.h.Repo())}
 	metadata := `{"type":"ask_user","questions":[{"question":"Which region?","options":[]}]}`
 	var out QuestionCreateOutput
 	assertCreateWaitsOutChatWriter(t, f, repo, func() error {
-		return f.h.ExecuteActivity(NewQuestionCreateActivity(repo, questions.NewFromRepo(repo.Repo), store.NewQuestionExtStore(repo.ORM()), runevents.NewStore(repo.ORM())).Execute, QuestionCreateInput{
+		return f.h.ExecuteActivity(NewQuestionCreateActivity(repo, questions.NewFromRepo(f.h.Repo()), store.NewQuestionExtStore(repo.Context), runevents.NewStore(repo.Context)).Execute, QuestionCreateInput{
 			ChatID: f.chatID, WorkflowID: f.chatID, TemporalWorkflowID: f.chatID, ThreadID: f.chatID, StepID: "ask", Metadata: &metadata,
 		}, &out)
 	})
 
-	question, err := f.h.Repo().GetQuestionByID(context.Background(), out.QuestionID)
+	question, err := rowreads.Of(f.h.Repo()).GetQuestionByID(context.Background(), out.QuestionID)
 	require.NoError(t, err)
 	require.Equal(t, db.QuestionStatusPending, question.Status)
 }

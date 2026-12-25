@@ -116,6 +116,48 @@ export function defaultMachineDaemon<
   );
 }
 
+/**
+ * Where to offer moving a chat whose machine is offline: another of the user's
+ * machines that is connected now and has this project installed (`installedOn`),
+ * or undefined when there is none to offer.
+ *
+ * Offered only for a machine nothing here will bring back — DISCONNECTED or
+ * FAILED — never one that is asleep or starting (a send wakes it). The case it
+ * exists for: a laptop that registered again as a new machine (prod
+ * 2026-12-10, its hostname flipped and it had lost its saved id), leaving its
+ * chats pinned to the old identity, which never reconnects, while the laptop
+ * itself is online under the new one with the same project.
+ *
+ * Among several, the one most like the offline machine: the same kind
+ * (self-hosted or managed), then the user's default, then by name.
+ *
+ * `workspaceOwner` is the machine that owns the chat's branch workspace
+ * (Worktree.daemon_id), when it is in one: that checkout exists on no other
+ * disk, so SetChatDaemon moves such a chat only to its owner
+ * (checkWorkspaceMachine). The project's main checkout has no owner — it is on
+ * every machine the project is installed on — so a chat there can move to any
+ * of them. Refusing every chat with a worktree id hid this offer from main
+ * checkout chats, which is nearly all of them (prod 2026-12-16).
+ */
+export function chatMoveTarget<
+  T extends Pick<DaemonInfo, "status" | "daemonId" | "hostname"> &
+    Partial<Pick<DaemonInfo, "daemonType" | "isDefault" | "name">>,
+>(
+  daemons: ReadonlyArray<T>,
+  fromDaemonId: string | undefined,
+  installedOn: ReadonlySet<string> | undefined,
+  workspaceOwner?: string,
+): T | undefined {
+  if (!fromDaemonId || !installedOn) return undefined;
+  const from = daemons.find((d) => d.daemonId === fromDaemonId);
+  if (!from || (from.status !== DaemonStatus.DISCONNECTED && from.status !== DaemonStatus.FAILED)) return undefined;
+  const rank = (d: T) => (d.daemonType === from.daemonType ? 0 : 2) + (d.isDefault ? 0 : 1);
+  return daemons
+    .filter((d) => d.daemonId !== fromDaemonId && installedOn.has(d.daemonId) && isAwakeMachine(d))
+    .filter((d) => !workspaceOwner || d.daemonId === workspaceOwner)
+    .sort((a, b) => rank(a) - rank(b) || daemonLabel(a, a.daemonId).localeCompare(daemonLabel(b, b.daemonId)))[0];
+}
+
 export interface DefaultChatMachineInput {
   daemons: ReadonlyArray<Pick<DaemonInfo, "status">>;
   /** The daemon list has not loaded yet. */

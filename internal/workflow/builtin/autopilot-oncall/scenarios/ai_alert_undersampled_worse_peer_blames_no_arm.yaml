@@ -1,0 +1,37 @@
+name: ai_alert_undersampled_worse_peer_blames_no_arm
+description: >-
+  A three-arm change: v1 fails 0% of 100 calls, v2 30% of 100, and v3 90% of only 12 (under the 20-call floor).
+  v2 is twice v1, but v3 may be the worse arm and is too thin to compare: while any arm of the change's run is
+  under the floor, no arm of it is blamed, so nothing is stopped (the reviewer's B1 on reliant#4572).
+inputs: {"service_repos": {"support": "acme/helpdesk"}, "default_repo": "", "group_key": "g", "alerts": [{"status": "firing", "fingerprint": "3333333333333333", "labels": {"alertname": "AIErrorRateHigh", "service": "support", "severity": "warning", "reliant_org_id": "org-1", "reliant_env_id": "env-1"}, "annotations": {"summary": "support fails 0.34 of its model and tool calls", "reliant_env_name": "prod", "reliant_project": "helpdesk"}, "startsAt": "2026-12-12T20:00:00Z", "endsAt": "0001-01-01T00:00:00Z"}]}
+events:
+  - node: classify.search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: file.labels
+    black_box: true
+    output: {}
+  - node: file.created
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.lease
+    black_box: true
+    output: {"status": "acquired", "lease_id": 81, "started_at": "2026-12-12T20:01:00Z", "expires": "x", "takeover_from": "", "holder": "", "detail": "ACQUIRE"}
+  - node: file.dir
+    output: {"exit_code": 0, "stdout": "/r/helpdesk"}
+  - node: file.runbooks
+    output: {"exit_code": 1, "stdout": "", "stderr": "no runbooks"}
+  - node: file.ai_evidence
+    output: {"exit_code": 0, "stdout": "{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"calls\", \"type\": \"String\"}, {\"name\": \"value\", \"type\": \"String\"}, {\"name\": \"run\", \"type\": \"String\"}], \"rows\": [[\"support-system-prompt\", \"v1\", \"100\", \"0\", \"r_7\"], [\"support-system-prompt\", \"v2\", \"100\", \"0.3\", \"r_7\"], [\"support-system-prompt\", \"v3\", \"12\", \"0.9\", \"r_7\"]]}\n\n@@ai-section-end@@\n{\"schema\": \"forge.obs.query/v1\", \"columns\": [{\"name\": \"trace_id\", \"type\": \"String\"}, {\"name\": \"change_key\", \"type\": \"String\"}, {\"name\": \"variant\", \"type\": \"String\"}, {\"name\": \"score\", \"type\": \"String\"}], \"rows\": []}\n\n@@ai-section-end@@\n"}
+  - node: file.agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "prompt v4 breaks tool calls", "evidence": "e", "suspected_cause": "c", "proposed_fix": "f", "confidence": "medium", "runbooks": []}, "model": "m"}
+  - node: file.publish
+    output: {"is_error": false, "data": {"number": 930}}
+  - node: file.release
+    black_box: true
+    output: {"recheck_found": 0, "other_live_lease": false}
+expect:
+  outcome: "completed"
+  completed: ["file.ai_arm", "file.ai_pick", "file.agent", "file.publish"]
+  not_reached: ["file.arm_stop"]
+  node_outputs: {"file.ai_arm": {"blamed": [], "complete": true}, "file.ai_pick": {"attributed": false}}
+  messages: {"file.done": {"content_not_contains": ["stopped change"]}}

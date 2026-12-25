@@ -123,9 +123,9 @@ func (s *Service) CreateWorktree(
 		return nil, err
 	}
 
-	// After placement: an empty registry is reconciled against the machine
-	// the checkouts are about to be made on.
-	repos, err := s.listProjectRepos(ctx, userID, project, func() (placed, error) { return target, nil })
+	// After placement: the registry is reconciled against the machine the
+	// checkouts are about to be made on.
+	repos, err := s.workspaceRepos(ctx, userID, project, target)
 	if err != nil {
 		return nil, err
 	}

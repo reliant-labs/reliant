@@ -100,6 +100,7 @@ const FORKS_POOL_FILES = [
   // A real node:http server and Buffers, which need the real realm too.
   "vite-plugin-otel-proxy.test.ts",
   "src/__tests__/staleChunkUnloadLoop.test.tsx",
+  "src/lib/__tests__/importWithRetry.test.tsx",
   "src/api/__tests__/transport.errorReporting.test.ts",
   "src/api/__tests__/transport.test.ts",
   "src/api/__tests__/transport.trace.test.ts",
@@ -111,7 +112,7 @@ const FORKS_POOL_FILES = [
   "src/components/Billing/__tests__/LinkIdentityModal.test.tsx",
   "src/components/Chat/__tests__/draftSurvivesForcedReload.test.tsx",
   "src/components/Settings/__tests__/ConnectorConsent.defaults.test.tsx",
-  "src/components/Settings/__tests__/IntegrationsSettings.test.tsx",
+  "src/components/Connectors/__tests__/Connectors.accounts.test.tsx",
   "src/components/Settings/cloud/github/__tests__/OrgGitHubPage.test.tsx",
   "src/components/__tests__/AppOutOfDateModal.test.tsx",
   "src/components/__tests__/ConnectionOAuthCallback.test.tsx",
@@ -440,6 +441,16 @@ const appConfig: ViteUserConfig = {
       // no rule for it, and the terminal hangs forever on "Connecting…".
       "/api/v2/terminal/ws": {
         target: process.env.VITE_API_URL || "http://127.0.0.1:3090",
+        changeOrigin: true,
+        ws: true,
+      },
+      // A voice call (components/Voice) is one raw WebSocket to control-plane's
+      // platform-api (internal/voicesession), which runs the voice pipeline.
+      // Same-origin in dev, like every other control-plane call from this page,
+      // so it needs its own ws:true entry (forge sign-in's /_api/@cp route
+      // above already upgrades).
+      "/v1/voice/session": {
+        target: process.env.VITE_CONTROL_PLANE_API_URL || "http://127.0.0.1:8090",
         changeOrigin: true,
         ws: true,
       },

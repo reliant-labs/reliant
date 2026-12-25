@@ -20,7 +20,7 @@ func TestRecordThreadMemoryRepos_GrowsOnlyAndIsChatScoped(t *testing.T) {
 	env := storetest.New(t)
 	ctx := context.Background()
 	require.NoError(t, store.InsertChat(ctx, env.ORM, convChat("repos-chat", time.Now().UTC())))
-	_, err := env.Repo.CreateThread(ctx, &core.Thread{ID: "repos-thread", ChatID: "repos-chat"})
+	_, err := store.InsertThread(ctx, env.ORM, &core.Thread{ID: "repos-thread", ChatID: "repos-chat"})
 	require.NoError(t, err)
 
 	got, err := store.RecordThreadMemoryRepos(ctx, env.ORM, "repos-chat", "repos-thread", nil)

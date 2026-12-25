@@ -86,7 +86,7 @@ const (
 	// MaxWorkflowTemplates is the most workflow templates an org holds.
 	MaxWorkflowTemplates = 100
 	// MaxWorkflowTemplateBytes caps a template's definition.
-	MaxWorkflowTemplateBytes = 65536
+	MaxWorkflowTemplateBytes = 262144
 	maxWorkflowLabelLen      = 100
 	maxWorkflowTemplateName  = 100
 	maxMachinePoolIDLen      = 200
@@ -868,7 +868,11 @@ func RequiredTools(definition string) []string {
 				}
 			}
 		}
-		for _, c := range n.Content {
+		for i, c := range n.Content {
+			// A workflow's requires.tools are machine commands, not tools.
+			if n.Kind == yaml.MappingNode && i%2 == 1 && n.Content[i-1].Value == "requires" {
+				continue
+			}
 			walk(c)
 		}
 	}

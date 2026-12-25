@@ -88,6 +88,17 @@ export const CLAIM_INTO_ACCOUNT_COPY = {
   switchAccount: "Not you? Use a different account",
 } as const;
 
+/**
+ * Under "Claim it, it's free": how the site is kept. With Supabase sign-in the
+ * site's own temporary account is upgraded in place; with forge sign-in
+ * (AUTH_PROVIDER "forge") there is no such account here, so claiming is signing
+ * in or creating one, and the site is added to it.
+ */
+export const CLAIM_HINT_COPY = {
+  upgrade: "You'll add an email or sign in with a provider to keep it. Whoever claims it first owns it.",
+  signIn: "You'll sign in, or create a free account, to keep it. Whoever claims it first owns it.",
+} as const;
+
 /** Why signing in as a different account does not claim the site. */
 export const REPLACE_ANONYMOUS_COPY = {
   heading: "You're in a temporary account",

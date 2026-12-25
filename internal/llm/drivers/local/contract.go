@@ -40,7 +40,7 @@ type EndpointLister interface {
 	ConfiguredEndpoints(ctx context.Context, userID string) ([]EndpointConfig, error)
 }
 
-// Source is the slice of *db.Repo RepoDirectory reads.
+// Source is the slice of rowreads.Reads RepoDirectory reads.
 type Source interface {
 	ListDaemonsByUserID(ctx context.Context, userID string) ([]*db.Daemon, error)
 	ListDaemonLocalModels(ctx context.Context, userID string) (map[string]string, error)

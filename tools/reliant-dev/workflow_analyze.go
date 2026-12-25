@@ -13,6 +13,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -28,7 +29,7 @@ import (
 // Connect RPCs. This is deliberate: the GetWorkflowExecutions RPC strips step
 // output_json to keep responses small, so structured node outputs (a review
 // node's grade/strategy/feedback verdict) and full per-step timings are only
-// available from the DB. Every access here is a SELECT; OpenReadOnlyRepo does
+// available from the DB. Every access here is a SELECT; OpenReadOnly does
 // NOT run migrations.
 // ============================================================================
 
@@ -49,9 +50,9 @@ func resolveAnalyzeDBURL(flag string) string {
 	return defaultDevDatabaseURL
 }
 
-func openAnalyzeRepo(flag string) (*db.Repo, error) {
+func openAnalyzeRepo(flag string) (*orm.Client, error) {
 	url := resolveAnalyzeDBURL(flag)
-	repo, err := db.OpenReadOnlyRepo(url)
+	repo, err := db.OpenReadOnly(url)
 	if err != nil {
 		return nil, fmt.Errorf("connecting to database: %w\n(set --db-url or DATABASE_URL; default is the local dev stack)", err)
 	}
@@ -76,13 +77,13 @@ type runData struct {
 	backoffByThread map[string]core.ProviderBackoff
 }
 
-func loadRunData(ctx context.Context, repo *db.Repo, chatID string) (*runData, error) {
-	chat, err := store.GetChat(ctx, repo.ORM(), chatID)
+func loadRunData(ctx context.Context, repo *orm.Client, chatID string) (*runData, error) {
+	chat, err := store.GetChat(ctx, repo, chatID)
 	if err != nil || chat == nil {
 		return nil, fmt.Errorf("execution %q not found (looked up as chat id): %v", chatID, err)
 	}
 
-	workflows, err := store.ListChatWorkflows(ctx, repo.ORM(), chatID)
+	workflows, err := store.ListChatWorkflows(ctx, repo, chatID)
 	if err != nil {
 		return nil, fmt.Errorf("listing workflow executions: %w", err)
 	}
@@ -101,13 +102,13 @@ func loadRunData(ctx context.Context, repo *db.Repo, chatID string) (*runData, e
 		if wf.Thread != "" {
 			rd.byThread[wf.Thread] = wf
 		}
-		steps, serr := store.ListWorkflowStepExecutions(ctx, repo.ORM(), wf.ID)
+		steps, serr := store.ListWorkflowStepExecutions(ctx, repo, wf.ID)
 		if serr == nil {
 			rd.stepsByWF[wf.ID] = steps
 		}
 	}
 
-	msgs, err := store.ListMessages(ctx, repo.ORM(), chatID, db.MessageListOptions{})
+	msgs, err := store.ListMessages(ctx, repo, chatID, db.MessageListOptions{})
 	if err != nil {
 		return nil, fmt.Errorf("listing messages: %w", err)
 	}
@@ -118,7 +119,7 @@ func loadRunData(ctx context.Context, repo *db.Repo, chatID string) (*runData, e
 		ids = append(ids, m.ID)
 	}
 	if len(ids) > 0 {
-		blocks, berr := store.ListContentBlocksForMessages(ctx, repo.ORM(), ids)
+		blocks, berr := store.ListContentBlocksForMessages(ctx, repo, ids)
 		if berr == nil {
 			for _, b := range blocks {
 				rd.blocksByMsg[b.MessageID] = append(rd.blocksByMsg[b.MessageID], b)
@@ -126,11 +127,11 @@ func loadRunData(ctx context.Context, repo *db.Repo, chatID string) (*runData, e
 		}
 	}
 
-	if qs, qerr := store.NewQuestionExtStore(repo.ORM()).ListQuestionsByChat(ctx, chatID); qerr == nil {
+	if qs, qerr := store.NewQuestionExtStore(repo).ListQuestionsByChat(ctx, chatID); qerr == nil {
 		rd.questions = qs
 	}
 
-	if backoff, berr := store.ListChatProviderBackoff(ctx, repo.ORM(), chatID); berr == nil {
+	if backoff, berr := store.ListChatProviderBackoff(ctx, repo, chatID); berr == nil {
 		rd.backoffByThread = backoff
 	}
 

@@ -66,7 +66,7 @@ describe("ChatTextArea placeholder", () => {
     vi.spyOn(Math, "random").mockReturnValue(0.999);
     render(<ChatTextArea value="" onChange={vi.fn()} onSend={vi.fn()} />);
     expect(placeholder()).toBe(atZero);
-    expect(atZero).toBe(`Ask Reliant, e.g. "${examplePromptFor("chat-1")}"`);
+    expect(atZero).toBe(`Describe a task, e.g. "${examplePromptFor("chat-1")}"`);
   });
 
   it("follows the active chat", () => {
@@ -76,6 +76,6 @@ describe("ChatTextArea placeholder", () => {
     )!;
     active.chatId = other;
     view.rerender(<ChatTextArea value="" onChange={vi.fn()} onSend={vi.fn()} />);
-    expect(placeholder()).toBe(`Ask Reliant, e.g. "${examplePromptFor(other)}"`);
+    expect(placeholder()).toBe(`Describe a task, e.g. "${examplePromptFor(other)}"`);
   });
 });

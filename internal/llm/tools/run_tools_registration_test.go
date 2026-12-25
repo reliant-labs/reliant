@@ -10,7 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 )
 
-var runToolNames = []string{ToolStartRun, ToolListRuns, ToolGetRun, ToolControlRun, ToolSendToRun, ToolFireTrigger}
+var runToolNames = []string{ToolStartRun, ToolListRuns, ToolListInbox, ToolGetRun, ToolControlRun, ToolSendToRun, ToolFireTrigger}
 
 // Every run-management tool must be in the registry, reachable through the
 // factory under its own name, and known to the name validator workflow YAML is
@@ -70,7 +70,7 @@ func TestRunTools_CarryTheRunsTagAndStayOutOfCodingDefault(t *testing.T) {
 func TestRunTools_ReadonlyTagOnlyOnTheReaders(t *testing.T) {
 	t.Parallel()
 	want := map[string]bool{
-		ToolListRuns: true, ToolGetRun: true,
+		ToolListRuns: true, ToolListInbox: true, ToolGetRun: true,
 		ToolStartRun: false, ToolControlRun: false, ToolSendToRun: false,
 	}
 	for _, def := range GetToolRegistry() {

@@ -23,14 +23,22 @@ func TestGatewayStopsTheHandOverFirst(t *testing.T) {
 	require.Equal(t, []string{
 		"managed_reconciler",
 		"daemon_listener",
-		"activity_subscriber",
+		// Its tunnels' HTTP side drains after it: a request in flight
+		// through a draining tunnel keeps its listener.
+		"preview_tunnel_listener",
 		"disconnect_subscriber",
 		"tool_bridge",
 		"state_derivation",
 		"tools_daemon_sweeper",
+		// Any tunnel still open ends with the registry, after everything
+		// that hands it one.
+		"preview_tunnels",
+		// The tools daemon announces refetches through g.chatUpdates(),
+		// which publishes to both update hubs: they close after it.
+		"chat_update_hub",
 		"user_update_hub",
 		"nats_conn",
-		"db_repo",
+		"db_pools",
 		"pprof",
 		"probe_listener",
 	}, plan.Stop())
@@ -44,8 +52,8 @@ func TestGatewayStopsTheHandOverFirst(t *testing.T) {
 	}
 }
 
-// Readiness while the gateway runs is the database, NATS and the daemon
-// listener — the checks the hand-written /ready made — behind the drain gate.
+// Readiness while the gateway runs is the database, NATS, the preview tunnel
+// listener and the daemon listener — the checks the hand-written /ready made — behind the drain gate.
 func TestGatewayReadiness(t *testing.T) {
 	var ready []string
 	for _, n := range PlanGateway() {
@@ -53,7 +61,7 @@ func TestGatewayReadiness(t *testing.T) {
 			ready = append(ready, n.Name)
 		}
 	}
-	require.Equal(t, []string{"probe_listener", "db_repo", "nats_conn", "daemon_listener"}, ready)
+	require.Equal(t, []string{"probe_listener", "db_pools", "nats_conn", "preview_tunnel_listener", "daemon_listener"}, ready)
 }
 
 // ToolsDaemonService's connection listeners hear a daemon connect in the

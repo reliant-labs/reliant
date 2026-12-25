@@ -20,7 +20,7 @@ import (
 // links to a real workflows row via childWorkflowID so the join
 // ListStrandedBackgroundSpawnToolCalls uses has something to match.
 func seedBackgroundSpawnToolCall(
-	t *testing.T, repo *Repo, ctx context.Context,
+	t *testing.T, repo *TestDB, ctx context.Context,
 	toolCallID, chatID, parentThreadID, childWorkflowID string,
 ) {
 	t.Helper()
@@ -96,13 +96,13 @@ func TestListStrandedBackgroundSpawnToolCalls_FailClosed(t *testing.T) {
 	chatID, parentThreadID, _ := seedAgentMessageThreads(t, repo, ctx)
 
 	runningChild := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &Thread{ID: runningChild, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: time.Now().UTC()})
+	_, err := store.InsertThread(ctx, repo.ORM(), &Thread{ID: runningChild, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	insertTestWorkflowWithParent(t, repo, runningChild, chatID, nil, Active())
 	seedBackgroundSpawnToolCall(t, repo, ctx, "tc-bg-running", chatID, parentThreadID, runningChild)
 
 	pausedChild := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &Thread{ID: pausedChild, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: time.Now().UTC()})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: pausedChild, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	insertTestWorkflowWithParent(t, repo, pausedChild, chatID, nil, Paused())
 	seedBackgroundSpawnToolCall(t, repo, ctx, "tc-bg-paused", chatID, parentThreadID, pausedChild)
@@ -110,7 +110,7 @@ func TestListStrandedBackgroundSpawnToolCalls_FailClosed(t *testing.T) {
 	// A terminal child that WAS already reported -- a kind=2 completion row
 	// exists for its tool_call_id. Must not be re-reported.
 	reportedChild := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &Thread{ID: reportedChild, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: time.Now().UTC()})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: reportedChild, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	insertTestWorkflowWithParent(t, repo, reportedChild, chatID, nil, Completed())
 	seedBackgroundSpawnToolCall(t, repo, ctx, "tc-bg-reported", chatID, parentThreadID, reportedChild)

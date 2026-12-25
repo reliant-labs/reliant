@@ -74,8 +74,8 @@ type WorkflowLoader interface {
 	LoadWorkflow(ctx context.Context, id string) (*core.Workflow, error)
 }
 
-// RunLookup resolves the chat and trigger a call is made for. *db.Repo
-// satisfies it.
+// RunLookup resolves the chat and trigger a call is made for. Runs
+// (NewRuns) satisfies it.
 type RunLookup interface {
 	GetChat(ctx context.Context, id string) (*core.Chat, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)

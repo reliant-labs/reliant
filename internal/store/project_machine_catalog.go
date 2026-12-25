@@ -19,7 +19,7 @@ import (
 // workflows and presets (the catalog, read on every run start, so read
 // alone), and the rest of its snapshot (ProjectMachineConfig: skills,
 // memories, MCP, config YAML, scenarios, which a run on that machine reads).
-// project_configs carries their union; db.Repo.SyncProjectConfigSnapshot
+// project_configs carries their union; machinecatalog's SyncProjectConfigSnapshot
 // keeps it in step under LockProjectCatalog.
 
 // ProjectMachineCatalog is one machine's row.
@@ -31,6 +31,10 @@ type ProjectMachineCatalog struct {
 	RemovedJSON   *string   `bun:"removed_json"`
 	PushedAt      time.Time `bun:"pushed_at"`
 	UpdatedAt     time.Time `bun:"updated_at"`
+	// CatalogChangedAt is when the content of the workflows or presets last
+	// changed, by the server's clock; nil when unknown (a row last written
+	// before the column).
+	CatalogChangedAt *time.Time `bun:"catalog_changed_at"`
 	// RepoStatesJSON is read by GetProjectMachineCatalog only, in the same
 	// row read as the catalog (SetProjectMachineRepoStates writes it).
 	RepoStatesJSON *string `bun:"repo_states_json"`
@@ -48,7 +52,7 @@ func LockProjectCatalog(ctx context.Context, db orm.Context, projectID string) e
 	return nil
 }
 
-const projectMachineCatalogColumns = `project_id, daemon_id, workflows_json, presets_json, removed_json, pushed_at, updated_at`
+const projectMachineCatalogColumns = `project_id, daemon_id, workflows_json, presets_json, removed_json, pushed_at, updated_at, catalog_changed_at`
 
 // GetProjectMachineCatalog reads one machine's catalog of a project, with the
 // git state it was synced from, nil with no error when that machine has
@@ -108,7 +112,7 @@ func machineCatalogColumn(ctx context.Context, db orm.Context, query, what, proj
 // cannot be pruned while that transaction runs. Reading it reads no column
 // of the row, so none of its TOASTed JSON is fetched or decompressed.
 //
-// It lets a reader that kept a column's value (db.Repo's catalog column
+// It lets a reader that kept a column's value (catalogreads' catalog column
 // cache) ask "is this still the row I read?" for a few bytes, where reading
 // the column again moved hundreds of KB: ListInbox read each machine's
 // workflows in 84ms p50 (219ms p95), three times a call, and the project's
@@ -187,7 +191,7 @@ type MachineWorkflowFiles struct {
 
 // ListProjectMachineWorkflowFiles reads every machine's workflow files of a
 // project, ordered by daemon id: in one read what saying where a workflow
-// lives needs (db.Repo.WorkflowSourceDiagnostic, ProjectWorkflowProvenance),
+// lives needs (catalogreads.Catalog.WorkflowSourceDiagnostic, ProjectWorkflowProvenance),
 // which read every machine's whole catalog twice before.
 func ListProjectMachineWorkflowFiles(ctx context.Context, db orm.Context, projectID string) ([]*MachineWorkflowFiles, error) {
 	rows, err := db.Query(ctx, `SELECT daemon_id, workflows_json, removed_json, repo_states_json
@@ -226,14 +230,15 @@ func ListProjectMachineCatalogs(ctx context.Context, db orm.Context, projectID s
 func UpsertProjectMachineCatalog(ctx context.Context, db orm.Context, row *ProjectMachineCatalog) error {
 	_, err := db.Exec(ctx, `
 INSERT INTO project_machine_catalogs (`+projectMachineCatalogColumns+`)
-VALUES ($1, $2, $3, $4, $5, $6, $7)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
 ON CONFLICT (project_id, daemon_id) DO UPDATE SET
     workflows_json = EXCLUDED.workflows_json,
     presets_json = EXCLUDED.presets_json,
     removed_json = EXCLUDED.removed_json,
     pushed_at = EXCLUDED.pushed_at,
-    updated_at = EXCLUDED.updated_at`,
-		row.ProjectID, row.DaemonID, row.WorkflowsJSON, row.PresetsJSON, row.RemovedJSON, row.PushedAt, row.UpdatedAt)
+    updated_at = EXCLUDED.updated_at,
+    catalog_changed_at = EXCLUDED.catalog_changed_at`,
+		row.ProjectID, row.DaemonID, row.WorkflowsJSON, row.PresetsJSON, row.RemovedJSON, row.PushedAt, row.UpdatedAt, row.CatalogChangedAt)
 	if err != nil {
 		return fmt.Errorf("failed to store machine %s's catalog of project %s: %w", row.DaemonID, row.ProjectID, err)
 	}
@@ -362,14 +367,14 @@ func DeleteProjectMachineCatalog(ctx context.Context, db orm.Context, projectID,
 }
 
 // ProjectConfigUnion is the per-file content of a project's record, unioned
-// over every machine's (see db.Repo.SyncProjectConfigSnapshot).
+// over every machine's (see machinecatalog's SyncProjectConfigSnapshot).
 type ProjectConfigUnion struct {
 	WorkflowsJSON, PresetsJSON, SkillsJSON, RepoMemoriesJSON, ScenariosJSON *string
 }
 
 // SetProjectConfigCatalogUnion rewrites the union columns of a project's
 // config record alone, for a snapshot whose other content is older than the
-// record's (see db.Repo.SyncProjectConfigSnapshot). updated_at moves, so
+// record's (see machinecatalog's SyncProjectConfigSnapshot). updated_at moves, so
 // GetProjectConfigVersion's token changes and cached readers re-read.
 func SetProjectConfigCatalogUnion(ctx context.Context, db orm.Context, projectID string, union ProjectConfigUnion, now time.Time) error {
 	_, err := db.Exec(ctx, `UPDATE project_configs SET project_workflows_json = $2, project_presets_json = $3,

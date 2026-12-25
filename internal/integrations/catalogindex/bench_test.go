@@ -126,7 +126,6 @@ func BenchmarkSearch(b *testing.B) {
 func BenchmarkSearchPerQuery(b *testing.B) {
 	idx, usable := benchIndex(b)
 	for _, q := range benchQueries {
-		q := q
 		q.Usable = usable
 		name := q.Text
 		if name == "" {

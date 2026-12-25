@@ -28,7 +28,8 @@ func newWorkflowLintCmd() *cobra.Command {
 also behave when nobody is watching. Does every run end, does a failure reach
 someone, can a run hold a max_running slot forever, does a step fetch into the
 shared checkout, is a secret written into the file, do the scenarios fire every
-trigger and expect every ending.
+trigger and expect every ending. A template or CEL expression that does not
+parse is an error too: a workflow that does not compile never lints clean.
 
 Every finding names its rule and links to the rule's section of the docs. An
 error fails (exit 1); a warning is reported. ` + "`reliant workflow validate`" + ` runs the same

@@ -418,16 +418,17 @@ var ErrStreamFirstTokenTimeout = errors.New("llm stream first-token timeout: no 
 // prod logs the slowest SUCCESSFUL call (Claude Opus, 16k output tokens) took
 // 181s end to end and the Codex p99 was 15s. Three minutes therefore cuts only
 // a stream that has produced nothing for longer than any healthy stream took
-// to finish. Keepalives never move this deadline. The one exception is a
-// stream that, AT the deadline, is mid-block on keepalives (a redacted
-// thinking block, reported on the request's StreamLiveness): CallLLM holds it
-// only while those keepalives keep arriving within StreamIdleTimeout of each
-// other, accepts its output only while held, and never past
-// StreamFirstTokenHoldCap. The full rule is on CallLLM's firstTokenGuard.
+// to finish. Nothing the stream sends moves this deadline. The one exception
+// is a stream that, AT the deadline, is generating a block it does not show (a
+// thinking block that sends only pings, or only empty deltas; reported on the
+// request's StreamLiveness): CallLLM holds it only while frames of an open
+// block keep arriving within StreamIdleTimeout of each other, accepts its
+// output only while held, and never past StreamFirstTokenHoldCap. The full rule
+// is on CallLLM's firstTokenGuard.
 const DefaultStreamFirstTokenTimeout = 3 * time.Minute
 
-// DefaultStreamFirstTokenHoldCap bounds the keepalive hold: however steadily
-// keepalives arrive, a request with no output token this long after it was
+// DefaultStreamFirstTokenHoldCap bounds the hold: however steadily a block's
+// frames arrive, a request with no output token this long after it was
 // sent is cut. Owner decision 2026-11-04 (reliant #2145): Claude's redacted
 // thinking was measured at 230-301s of keepalives before its first token, so
 // ten minutes holds every such call seen with room to spare, while a provider
@@ -439,7 +440,7 @@ func StreamFirstTokenTimeout() time.Duration {
 	return configuredStreamTimeout(func(t StreamTimeouts) time.Duration { return t.FirstToken }, DefaultStreamFirstTokenTimeout)
 }
 
-// StreamFirstTokenHoldCap returns the keepalive hold's overall cap, never
+// StreamFirstTokenHoldCap returns the hold's overall cap, never
 // shorter than the first-token timeout itself.
 func StreamFirstTokenHoldCap() time.Duration {
 	return max(DefaultStreamFirstTokenHoldCap, StreamFirstTokenTimeout())
@@ -541,6 +542,7 @@ func newIdleTimeoutReaderWithPolicy(r io.ReadCloser, timeout time.Duration, stal
 		contentTimer: time.NewTimer(stall.awaiting),
 		done:         make(chan struct{}),
 	}
+	itr.progress.onFrame = stall.liveness.countFrame
 	// Started only after every field it reads is assigned, so a deadline
 	// shorter than this constructor cannot observe a half-built reader.
 	go itr.watch()
@@ -601,6 +603,11 @@ func (itr *IdleTimeoutReader) Read(p []byte) (int, error) {
 		// last one, so skipping it above loses nothing.)
 		content := itr.progress.sawContent(p[:n])
 		midBlock := itr.progress.midBlock()
+		if midBlock {
+			// Any frame, content included: a thinking block can stream deltas
+			// that carry no output, which the driver has no event for.
+			itr.stall.liveness.SawBlockFrame()
+		}
 		switch {
 		case content:
 			// Re-armed with the deadline of the phase this content left the

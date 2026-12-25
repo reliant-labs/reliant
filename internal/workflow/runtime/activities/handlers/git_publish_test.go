@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -316,7 +317,7 @@ func TestGitPublishActivity_NoMachineRunIsRefusedAtTheNode(t *testing.T) {
 	f := newPublishActivityFixture(t)
 	now := time.Now().UTC()
 	nm := &db.Chat{ID: uuid.NewString(), ProjectID: f.projectID, UserID: f.userID, NoMachine: true, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, f.repo.CreateChat(context.Background(), nm))
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(context.Background(), nm))
 	f.chat = nm.ID
 
 	_, err := f.run(t, publishNode("autopilot/issue-12", 0))

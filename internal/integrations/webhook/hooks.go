@@ -23,7 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
-// HooksStore is what the generic receiver reads. *db.Repo satisfies it.
+// HooksStore is what the generic receiver reads. Stores satisfies it.
 type HooksStore interface {
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
 	GetTriggerWebhookCredentials(ctx context.Context, id string) (*core.TriggerWebhookCredentials, error)
@@ -197,11 +197,17 @@ func (h *HooksReceiver) authenticate(ctx context.Context, triggerID string, r *h
 		return nil, cfg, false
 	}
 
+	// A pending token is one handed to its sender whose promotion has not
+	// been stored yet (an alerting receiver's, triggers.Alerting.Provision):
+	// the sender holds it, so it opens the trigger too.
+	tokenMatches := func(token string) bool {
+		return triggers.WebhookTokenMatches(creds.TokenHash, token) || triggers.WebhookTokenMatches(creds.PendingTokenHash, token)
+	}
 	if token := r.PathValue("token"); token != "" {
-		return trigger, cfg, triggers.WebhookTokenMatches(creds.TokenHash, token)
+		return trigger, cfg, tokenMatches(token)
 	}
 	if token, ok := bearerToken(r.Header); ok {
-		return trigger, cfg, triggers.WebhookTokenMatches(creds.TokenHash, token)
+		return trigger, cfg, tokenMatches(token)
 	}
 	if cfg.HMAC != nil && len(creds.SecretSealed) > 0 && h.opts.Opener != nil {
 		secret, err := h.opts.Opener.Open(ctx, vault.UserTenant(trigger.UserID), creds.SecretSealed, triggers.WebhookSecretAAD(trigger.ID))

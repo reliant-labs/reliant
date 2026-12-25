@@ -116,4 +116,88 @@ message GatewayConfig {
     default_value: "monitor=platform"
     description: "Durable machine label (key=value) that opts a self-hosted machine in MACHINE_STATS_ORGS into heartbeat machine stats"
   }];
+
+  // The preview tunnel listener: plain HTTP/1.1 on BIND_ADDRESS, which
+  // workspace-proxy forwards a self-hosted machine's preview requests to
+  // (`/<userPort>/<path>`, with the X-Reliant-Tunnel-* headers). It is never
+  // a public port: only workspace-proxy may reach it, and every request must
+  // carry a preview grant for its machine and port, signed by one of
+  // preview_grant_keys; without those keys it refuses everything.
+  int32 preview_tunnel_port = 25 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_PORT"
+      flag: "preview-tunnel-port"
+      default_value: "9192"
+      description: "Preview tunnel HTTP listen port (cluster-internal: workspace-proxy forwards self-hosted machines' preview requests here)"
+    },
+    (buf.validate.field).int32 = {
+      gte: 1
+      lte: 65535
+    }
+  ];
+  // The host:port this replica answers a preview tunnel lookup with
+  // (daemon.v1.query.<daemonID>.preview-tunnel). Unset: this replica's own
+  // non-loopback IP and preview_tunnel_port.
+  string preview_tunnel_advertise_addr = 26 [(forge.v1.config) = {
+    env_var: "PREVIEW_TUNNEL_ADVERTISE_ADDR"
+    description: "host:port workspace-proxy reaches this replica's preview tunnel listener at (unset: the replica's own non-loopback IP and PREVIEW_TUNNEL_PORT)"
+  }];
+  // The most preview connections one machine may have open through its
+  // tunnel at once (in-flight requests and open WebSockets); past it a
+  // request is refused with 429. A cold dev-server page load opens many at
+  // once, so this is generous.
+  int32 preview_tunnel_max_connections = 27 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_MAX_CONNECTIONS"
+      default_value: "256"
+      description: "Most preview connections (in-flight requests and WebSockets) one machine may have open through its tunnel at once"
+    },
+    (buf.validate.field).int32.gte = 1
+  ];
+  // The bandwidth one machine's tunnel may use, in bytes per second, in each
+  // direction. Traffic past it is slowed, never refused.
+  int64 preview_tunnel_max_bytes_per_second = 28 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND"
+      default_value: "16777216"
+      description: "Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)"
+    },
+    (buf.validate.field).int64.gte = 65536
+  ];
+
+  // The public keys the preview tunnel listener verifies preview grants
+  // with: a JSON Web Key Set of EC P-256 keys, each with its own kid. A
+  // grant is an ES256 JWT for one machine (machine_id) and one port, valid
+  // for at most two minutes (internal/previewtunnel/grant.go). List the next
+  // key beside the current one to rotate. Public keys only: an entry with a
+  // private part is refused. Unset, or unreadable, the listener refuses
+  // every request.
+  string preview_grant_keys = 29 [(forge.v1.config) = {
+    env_var: "PREVIEW_GRANT_KEYS"
+    description: "JSON Web Key Set of the EC P-256 public keys preview grants are signed with (unset: the preview tunnel listener refuses every request)"
+  }];
+  // The iss every preview grant must carry; it names the environment, so a
+  // grant made for another one is refused. Required with preview_grant_keys.
+  string preview_grant_issuer = 30 [(forge.v1.config) = {
+    env_var: "PREVIEW_GRANT_ISSUER"
+    description: "Issuer (iss) every preview grant must carry"
+  }];
+  // The aud every preview grant must carry; it names the environment too.
+  // Required with preview_grant_keys.
+  string preview_grant_audience = 31 [(forge.v1.config) = {
+    env_var: "PREVIEW_GRANT_AUDIENCE"
+    description: "Audience (aud) every preview grant must carry"
+  }];
+  // How long one connection through a preview tunnel (an open WebSocket, an
+  // event stream, a slow request) may stay open. Its grant is checked when
+  // it opens; past this age it is closed, and the browser reconnects with a
+  // fresh one. A connection also ends when its machine's tunnel does.
+  google.protobuf.Duration preview_tunnel_max_connection_age = 32 [
+    (forge.v1.config) = {
+      env_var: "PREVIEW_TUNNEL_MAX_CONNECTION_AGE"
+      default_value: "12h"
+      description: "Longest one connection through a preview tunnel (a WebSocket, an event stream) stays open"
+    },
+    (buf.validate.field).duration.gte = {seconds: 1}
+  ];
 }

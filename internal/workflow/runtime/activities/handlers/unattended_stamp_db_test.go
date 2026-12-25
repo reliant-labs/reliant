@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -22,7 +23,7 @@ import (
 // An org_only automation's run, and a sub-run its agent started, never reach
 // the owner's own account, before or after the trigger is deleted: deleting a
 // trigger clears its launch events' trigger_id, which must not turn its runs
-// attended (review of #2718, B1). On the migrated schema, through *db.Repo.
+// attended (review of #2718, B1). On the migrated schema, through *db.TestDB.
 func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 	t.Parallel()
 	repo, cleanup := db.SetupTestDB(t)
@@ -31,7 +32,7 @@ func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 	now := time.Now().UTC()
 	user, org := "owner-"+uuid.NewString(), "org-"+uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir(), OrgID: &org,
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: projectID, UserID: user, Name: "p", Path: t.TempDir(), OrgID: &org,
 		CreatedAt: now, UpdatedAt: now, LastActive: now}))
 
 	config, err := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * 1-5"}, Timezone: "UTC", Overlap: core.ScheduleOverlapSkip})
@@ -45,9 +46,9 @@ func TestUnattendedStamp_DeletedTriggerStaysOrgFundedOnly(t *testing.T) {
 
 	launch := func(chatID string, kind core.TriggerEventKind, trigger *string, payload map[string]any) {
 		t.Helper()
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, UserID: user, ProjectID: projectID, OrgID: &org,
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, UserID: user, ProjectID: projectID, OrgID: &org,
 			State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-		created, err := repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 			ID: uuid.NewString(), TriggerID: trigger, UserID: user, Kind: kind, DedupeKey: "fire-" + chatID,
 			OccurredAt: now, Payload: payload, Outcome: core.TriggerEventLaunched, ChatID: &chatID, CreatedAt: now,
 		})

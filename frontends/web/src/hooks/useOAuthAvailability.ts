@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
+import { loopbackFetchBlocked } from '@/lib/oauth-helper-navigation'
 import {
+  openOAuthHelperUnprobed,
   probeOAuthHelper,
   releaseOAuthHelper,
   requestOAuthHelper,
@@ -43,6 +45,14 @@ export interface UseOAuthAvailabilityReturn {
    * tab comes back into view; `recheck` starts everything again.
    */
   stopped: boolean
+  /**
+   * This browser cannot check for the helper at all (Safari: it blocks this
+   * page's fetch to 127.0.0.1, lib/oauth-helper-navigation.ts), so
+   * `available` is true without proof. Sign-in runs in a tab of its own, and
+   * that tab reaching the helper or not is the check; the panel keeps the
+   * instructions on screen meanwhile.
+   */
+  unverified: boolean
 }
 
 /**
@@ -108,6 +118,7 @@ export function useOAuthAvailability(
   const [loading, setLoading] = useState(false)
   const [problem, setProblem] = useState<OAuthHelperProblemReason | null>(null)
   const [stopped, setStopped] = useState(false)
+  const [unverified, setUnverified] = useState(false)
   // Bumped by `recheck`: restarts the loop below from a clean slate (backoff
   // reset, stop lifted), which is what an explicit Retry means.
   const [attempt, setAttempt] = useState(0)
@@ -140,8 +151,35 @@ export function useOAuthAvailability(
   //
   // In Electron we never touch the network; while disabled we stay quiet so
   // nothing fires for users who never chose the local-OAuth path.
+  // A browser that cannot fetch the helper cannot probe it either: every
+  // probe would fail as "not running" however it is, and the co-location
+  // check would release a port the daemon just opened on THIS computer. So
+  // ask the daemon to open its port (a local one then serves the sign-in tab),
+  // skip the probe, and let the sign-in tab be the check.
   useEffect(() => {
-    if (isElectron || !enabled) return
+    if (isElectron || !enabled || !loopbackFetchBlocked()) return
+    let cancelled = false
+    let heldOpen = false
+    setLoading(true)
+    void (async () => {
+      heldOpen = await openOAuthHelperUnprobed()
+      if (cancelled) {
+        if (heldOpen) void releaseOAuthHelper()
+        return
+      }
+      setAvailable(true)
+      setUnverified(true)
+      setProblem(null)
+      setLoading(false)
+    })()
+    return () => {
+      cancelled = true
+      if (heldOpen) void releaseOAuthHelper()
+    }
+  }, [enabled, isElectron, attempt])
+
+  useEffect(() => {
+    if (isElectron || !enabled || loopbackFetchBlocked()) return
     let cancelled = false
     let timer: ReturnType<typeof setTimeout> | undefined
     let failures = 0
@@ -273,5 +311,5 @@ export function useOAuthAvailability(
     }
   }, [enabled, isElectron, attempt])
 
-  return { available, loading, recheck, problem, stopped }
+  return { available, loading, recheck, problem, stopped, unverified }
 }

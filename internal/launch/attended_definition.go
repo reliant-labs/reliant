@@ -12,12 +12,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
-// catalogPinner is the launcher's narrow dependency on the same snapshot
-// operation the runtime and firing service already use.
-type catalogPinner interface {
-	PinProjectCatalog(context.Context, db.CatalogPinScope) (string, error)
-}
-
 // pinAttendedDefinition runs after project authorization and machine selection.
 // No request field selects either the pin or the hash, and the live catalog is
 // never read to produce the hash. The pin includes the attended user's account
@@ -26,12 +20,8 @@ func (l *Launcher) pinAttendedDefinition(ctx context.Context, chat *db.Chat, ref
 	if parsed, err := workflowref.Parse(ref); err != nil || parsed.Kind == workflowref.Builtin {
 		return "", nil, nil // the regular admission gate handles this ref
 	}
-	pinner, ok := l.repo.(catalogPinner)
-	if !ok {
-		return "", nil, &InternalError{Reason: "cannot pin the catalog for an attended workflow launch"}
-	}
 	scope := Scope{UserID: chat.UserID, ProjectID: chat.ProjectID, DaemonID: RunMachine(chat), ProjectFirst: AutomationPrecedence(chat)}
-	pin, err := pinner.PinProjectCatalog(ctx, db.CatalogPinScope{
+	pin, err := l.repo.PinProjectCatalog(ctx, db.CatalogPinScope{
 		ProjectID: scope.ProjectID, DaemonID: scope.DaemonID, UserID: scope.UserID,
 	})
 	if err != nil || pin == "" {

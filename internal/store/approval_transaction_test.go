@@ -7,9 +7,12 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -30,7 +33,7 @@ func TestPendingApprovalsJoinsRepositoryTransaction(t *testing.T) {
 		Status:       int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title:        "deploy?", CreatedAt: time.Now().UTC(),
 	}
-	if err := env.Repo.CreateApproval(ctx, approval); err != nil {
+	if err := approvalwrite.NewFromRepo(env.Repo, db.ChatActivity(env.Repo)).CreateApproval(ctx, approval); err != nil {
 		t.Fatal(err)
 	}
 
@@ -50,7 +53,7 @@ func TestPendingApprovalsJoinsRepositoryTransaction(t *testing.T) {
 	assertPending(ctx, 1)
 	rollback := errors.New("roll back approval resolution")
 	err := env.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		if err := env.Repo.UpdateApprovalStatus(txCtx, approval.ID,
+		if err := approvalwrite.NewFromRepo(env.Repo, db.ChatActivity(env.Repo)).UpdateApprovalStatus(txCtx, approval.ID,
 			int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_APPROVED), nil, nil, nil); err != nil {
 			return err
 		}

@@ -12,7 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
-func storedIdentity(t *testing.T, repo *Repo, id string) core.ActingIdentity {
+func storedIdentity(t *testing.T, repo *TestDB, id string) core.ActingIdentity {
 	t.Helper()
 	got, err := store.GetTrigger(context.Background(), repo.ORM(), id)
 	if err != nil {

@@ -105,7 +105,7 @@ func (m *MockOwnerSource) GetIntegrationAccessSubjectCalls() []MockOwnerSourceGe
 var _ OwnerSource = (*MockOwnerSource)(nil)
 
 // forge:section MockReceiptStore
-// forge:hash=619bd4f2a7ac3c2800ee5225b064891fe48289be88f9dc5f2f3a7f243607942b
+// forge:hash=09ca00df4268f1e0dbbb694b4f81d8baa70b85e2e2bf12f78047458b37dba942
 
 // MockReceiptStore is a test mock for the ReceiptStore interface.
 //
@@ -117,7 +117,7 @@ var _ OwnerSource = (*MockOwnerSource)(nil)
 type MockReceiptStore struct {
 	contractkit.Recorder
 	TriggerDeliveryEventFunc       func(context.Context, string, string, string) (*core.TriggerEvent, error)
-	RecordDeliveryTriggerEventFunc func(context.Context, string, string, *core.TriggerEvent) (*core.TriggerEvent, bool, error)
+	RecordDeliveryTriggerEventFunc func(context.Context, string, string, *core.TriggerEvent, core.TriggerEventAdmission) (*core.TriggerEvent, bool, error)
 }
 
 // TriggerDeliveryEvent records the call and delegates to TriggerDeliveryEventFunc when set.
@@ -130,10 +130,10 @@ func (m *MockReceiptStore) TriggerDeliveryEvent(ctx context.Context, id string, 
 }
 
 // RecordDeliveryTriggerEvent records the call and delegates to RecordDeliveryTriggerEventFunc when set.
-func (m *MockReceiptStore) RecordDeliveryTriggerEvent(ctx context.Context, id string, token string, event *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
-	m.Recorder.Record("RecordDeliveryTriggerEvent", ctx, id, token, event)
+func (m *MockReceiptStore) RecordDeliveryTriggerEvent(ctx context.Context, id string, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	m.Recorder.Record("RecordDeliveryTriggerEvent", ctx, id, token, event, adm)
 	if m.RecordDeliveryTriggerEventFunc != nil {
-		return m.RecordDeliveryTriggerEventFunc(ctx, id, token, event)
+		return m.RecordDeliveryTriggerEventFunc(ctx, id, token, event, adm)
 	}
 	return nil, false, contractkit.MockNotSet("MockReceiptStore", "RecordDeliveryTriggerEvent")
 }
@@ -169,6 +169,7 @@ type MockReceiptStoreRecordDeliveryTriggerEventCall struct {
 	ID    string
 	Token string
 	Event *core.TriggerEvent
+	Adm   core.TriggerEventAdmission
 }
 
 // RecordDeliveryTriggerEventCalls returns every recorded RecordDeliveryTriggerEvent call, oldest first, with
@@ -181,6 +182,7 @@ func (m *MockReceiptStore) RecordDeliveryTriggerEventCalls() []MockReceiptStoreR
 		r.ID, _ = c.Args[1].(string)
 		r.Token, _ = c.Args[2].(string)
 		r.Event, _ = c.Args[3].(*core.TriggerEvent)
+		r.Adm, _ = c.Args[4].(core.TriggerEventAdmission)
 		out = append(out, r)
 	}
 	return out
@@ -189,8 +191,57 @@ func (m *MockReceiptStore) RecordDeliveryTriggerEventCalls() []MockReceiptStoreR
 // Compile-time check.
 var _ ReceiptStore = (*MockReceiptStore)(nil)
 
+// forge:section MockAdmissionStore
+// forge:hash=0e7b7f61396cce5bc1b7e01f8472ca90350c59dced1a86424cf61a42481b8565
+
+// MockAdmissionStore is a test mock for the AdmissionStore interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockAdmissionStore.<Method>Func not set" error.
+type MockAdmissionStore struct {
+	contractkit.Recorder
+	AdmitTriggerEventFunc func(context.Context, *core.TriggerEvent, core.TriggerEventAdmission) (*core.TriggerEvent, bool, error)
+}
+
+// AdmitTriggerEvent records the call and delegates to AdmitTriggerEventFunc when set.
+func (m *MockAdmissionStore) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	m.Recorder.Record("AdmitTriggerEvent", ctx, ev, adm)
+	if m.AdmitTriggerEventFunc != nil {
+		return m.AdmitTriggerEventFunc(ctx, ev, adm)
+	}
+	return nil, false, contractkit.MockNotSet("MockAdmissionStore", "AdmitTriggerEvent")
+}
+
+// MockAdmissionStoreAdmitTriggerEventCall is one recorded call of MockAdmissionStore.AdmitTriggerEvent, one
+// field per parameter.
+type MockAdmissionStoreAdmitTriggerEventCall struct {
+	Ctx context.Context
+	Ev  *core.TriggerEvent
+	Adm core.TriggerEventAdmission
+}
+
+// AdmitTriggerEventCalls returns every recorded AdmitTriggerEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AdmitTriggerEvent").
+func (m *MockAdmissionStore) AdmitTriggerEventCalls() []MockAdmissionStoreAdmitTriggerEventCall {
+	var out []MockAdmissionStoreAdmitTriggerEventCall
+	for _, c := range m.Recorder.Calls("AdmitTriggerEvent") {
+		var r MockAdmissionStoreAdmitTriggerEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ev, _ = c.Args[1].(*core.TriggerEvent)
+		r.Adm, _ = c.Args[2].(core.TriggerEventAdmission)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ AdmissionStore = (*MockAdmissionStore)(nil)
+
 // forge:section MockIntakeRepo
-// forge:hash=c9678e08e199b6cb54c072f3bd2f558de82d9c0f6ea8ddacf7422b16a38bd36e
+// forge:hash=84a2b5e48e851e50b1e672c9179452022ee866f720d6d24b467d6e96114ded04
 
 // MockIntakeRepo is a test mock for the IntakeRepo interface.
 //
@@ -211,7 +262,8 @@ type MockIntakeRepo struct {
 	GetConnectionFunc                 func(context.Context, string, string) (*core.Connection, error)
 	GetIntegrationAccessSubjectFunc   func(context.Context, string, string, time.Time) (string, error)
 	TriggerDeliveryEventFunc          func(context.Context, string, string, string) (*core.TriggerEvent, error)
-	RecordDeliveryTriggerEventFunc    func(context.Context, string, string, *core.TriggerEvent) (*core.TriggerEvent, bool, error)
+	RecordDeliveryTriggerEventFunc    func(context.Context, string, string, *core.TriggerEvent, core.TriggerEventAdmission) (*core.TriggerEvent, bool, error)
+	AdmitTriggerEventFunc             func(context.Context, *core.TriggerEvent, core.TriggerEventAdmission) (*core.TriggerEvent, bool, error)
 }
 
 // GetTrigger records the call and delegates to GetTriggerFunc when set.
@@ -305,12 +357,21 @@ func (m *MockIntakeRepo) TriggerDeliveryEvent(ctx context.Context, id string, tr
 }
 
 // RecordDeliveryTriggerEvent records the call and delegates to RecordDeliveryTriggerEventFunc when set.
-func (m *MockIntakeRepo) RecordDeliveryTriggerEvent(ctx context.Context, id string, token string, event *core.TriggerEvent) (*core.TriggerEvent, bool, error) {
-	m.Recorder.Record("RecordDeliveryTriggerEvent", ctx, id, token, event)
+func (m *MockIntakeRepo) RecordDeliveryTriggerEvent(ctx context.Context, id string, token string, event *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	m.Recorder.Record("RecordDeliveryTriggerEvent", ctx, id, token, event, adm)
 	if m.RecordDeliveryTriggerEventFunc != nil {
-		return m.RecordDeliveryTriggerEventFunc(ctx, id, token, event)
+		return m.RecordDeliveryTriggerEventFunc(ctx, id, token, event, adm)
 	}
 	return nil, false, contractkit.MockNotSet("MockIntakeRepo", "RecordDeliveryTriggerEvent")
+}
+
+// AdmitTriggerEvent records the call and delegates to AdmitTriggerEventFunc when set.
+func (m *MockIntakeRepo) AdmitTriggerEvent(ctx context.Context, ev *core.TriggerEvent, adm core.TriggerEventAdmission) (*core.TriggerEvent, bool, error) {
+	m.Recorder.Record("AdmitTriggerEvent", ctx, ev, adm)
+	if m.AdmitTriggerEventFunc != nil {
+		return m.AdmitTriggerEventFunc(ctx, ev, adm)
+	}
+	return nil, false, contractkit.MockNotSet("MockIntakeRepo", "AdmitTriggerEvent")
 }
 
 // MockIntakeRepoGetTriggerCall is one recorded call of MockIntakeRepo.GetTrigger, one
@@ -542,6 +603,7 @@ type MockIntakeRepoRecordDeliveryTriggerEventCall struct {
 	ID    string
 	Token string
 	Event *core.TriggerEvent
+	Adm   core.TriggerEventAdmission
 }
 
 // RecordDeliveryTriggerEventCalls returns every recorded RecordDeliveryTriggerEvent call, oldest first, with
@@ -554,6 +616,29 @@ func (m *MockIntakeRepo) RecordDeliveryTriggerEventCalls() []MockIntakeRepoRecor
 		r.ID, _ = c.Args[1].(string)
 		r.Token, _ = c.Args[2].(string)
 		r.Event, _ = c.Args[3].(*core.TriggerEvent)
+		r.Adm, _ = c.Args[4].(core.TriggerEventAdmission)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockIntakeRepoAdmitTriggerEventCall is one recorded call of MockIntakeRepo.AdmitTriggerEvent, one
+// field per parameter.
+type MockIntakeRepoAdmitTriggerEventCall struct {
+	Ctx context.Context
+	Ev  *core.TriggerEvent
+	Adm core.TriggerEventAdmission
+}
+
+// AdmitTriggerEventCalls returns every recorded AdmitTriggerEvent call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AdmitTriggerEvent").
+func (m *MockIntakeRepo) AdmitTriggerEventCalls() []MockIntakeRepoAdmitTriggerEventCall {
+	var out []MockIntakeRepoAdmitTriggerEventCall
+	for _, c := range m.Recorder.Calls("AdmitTriggerEvent") {
+		var r MockIntakeRepoAdmitTriggerEventCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Ev, _ = c.Args[1].(*core.TriggerEvent)
+		r.Adm, _ = c.Args[2].(core.TriggerEventAdmission)
 		out = append(out, r)
 	}
 	return out

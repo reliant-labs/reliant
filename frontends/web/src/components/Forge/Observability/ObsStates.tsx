@@ -145,6 +145,10 @@ export const OBS_TOPICS: Record<ObsTopic, TopicCopy> = {
     about: "AI sessions groups your AI features' traces by conversation and by user, with each one's turns, model and tool calls, tokens, reported cost and failures.",
     source: "Spans with the OpenTelemetry GenAI attributes appear here: forge's genai helpers emit them, and OpenInference, OpenLLMetry and Langfuse spans are normalised to them at ingest.",
   },
+  review: {
+    about: "Review queues lists the annotation queues you review: open one to judge each AI trace or conversation in the GenAI lens and score it against the queue's rubric.",
+    source: "A queue's manager fills it by hand, from a span filter or from low scores; each decision you make is written as a human score.",
+  },
   profiles: {
     about: "Profiles shows where your Go services spend CPU, memory and goroutines, as flame graphs.",
     source: <>Continuous profiling is off on hosting until the environment turns it on with {SIGNALS_ON("profiles")}.</>,

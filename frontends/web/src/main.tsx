@@ -28,6 +28,9 @@ import "./lib/devSignInBoot";
 // Finally the landing site's rid / utm_* handoff is held before the router or a
 // sign-in redirect replaces the URL — see lib/landingAttribution.ts.
 import "./lib/attributionBoot";
+// Hears the browser's one offer to install the app, which it makes before the
+// nav that uses it is open — see lib/homeScreenInstall.ts.
+import "./lib/homeScreenInstall";
 
 import { createRoot } from "react-dom/client";
 // The brand faces, bundled and served from our own origin (index.css names
@@ -40,13 +43,15 @@ import "./lib/debug.ts";
 import "./lib/theme";
 import "./lib/tabSwitchProfiler"; // Tab switch performance profiler
 import { logger } from "./lib/logger";
+import { LoadingSpinner } from "./components/Layout/LoadingSpinner";
 import { Root } from "./components/Root";
+import ErrorBoundary from "./components/ErrorBoundary";
 import { STARTUP_SPINNER_MARKUP } from "./components/icons/StartupSpinnerMark";
 
-import { prefetchMonaco } from "./lib/monacoManager";
-import { shouldPreloadMonaco } from "./lib/monacoPreload";
 import { waitForConfig, isConfigReady, renderConfigError } from "./lib/configReady";
 import { bootFixtures } from "./lib/fixturesBoot";
+import { isFixtureMode } from "./lib/fixturesConfig";
+import { isChunkFailure, staleChunkModule } from "./lib/lazyRoute";
 import { startChanges } from "./lib/changesStore";
 // globalDataStore prefetch is now called from AuthGuard after authentication
 
@@ -109,33 +114,32 @@ if (!isConfigReady()) {
   logger.info('[Main] ✅ Backend configuration already available (dev mode or reload)');
 }
 
-// Warm the editor chunk in the background, after the page has loaded and gone
-// idle, so Monaco is ready by the time someone opens a code editor/diff view.
-// It is our own lazy chunk (lib/monacoBundle), never part of first paint.
-//
-// Skipped on the mobile surface and on unauthenticated entry routes such as
-// /oauth/consent — see lib/monacoPreload for why each is excluded. Reading the
-// pathname rather than the router is deliberate: this runs before React
-// mounts, and the predicate is pure.
-if (shouldPreloadMonaco(window.location.pathname)) {
-  prefetchMonaco();
-} else {
-  logger.info('[Main] ⏭️  Skipping the Monaco prefetch (no editor on this surface)');
-}
-
 // NOTE: Static data prefetch moved to AuthGuard.tsx to run AFTER authentication is ready
 // This prevents 401 errors when prefetch runs before auth token is available
 
+// NOTE: StrictMode is intentionally disabled to avoid double-mounting effects
+// which causes issues with WebSocket connections and gRPC streams
+const root = createRoot(document.getElementById("root")!);
+
+// A fixture page waits for its pack behind the app's own loading screen, not a
+// blank one: on a slow connection the pack is seconds away.
+if (isFixtureMode()) root.render(<LoadingSpinner escapable={false} />);
+
 // A fixture page that cannot install its pack stops here, naming why, rather
-// than rendering the app against backends its document never meant to reach.
+// than rendering the app against backends its document never meant to reach. A
+// pack that did not download reloads the page once, as the route tree does.
 try {
   await fixtures;
 } catch (error) {
+  if (isChunkFailure(error)) {
+    const { default: Failed } = staleChunkModule(error, "default");
+    root.render(<ErrorBoundary><Failed /></ErrorBoundary>);
+    throw error;
+  }
+  root.unmount();
   const message = error instanceof Error ? error.message : String(error);
   renderConfigError([`Fixture mode (FIXTURES_SCENARIO) could not start: ${message}`]);
   throw error;
 }
 
-// NOTE: StrictMode is intentionally disabled to avoid double-mounting effects
-// which causes issues with WebSocket connections and gRPC streams
-createRoot(document.getElementById("root")!).render(<Root />);
+root.render(<Root />);

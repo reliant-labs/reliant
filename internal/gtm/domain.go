@@ -204,6 +204,12 @@ type Item struct {
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.
 	ContactNote string
+	// IdempotencyKey is the key the item was saved with; "" for none.
+	IdempotencyKey string
+	// Existing, on a create's result only, says the org already held an
+	// item saved with the create's idempotency key: that item came back and
+	// nothing was saved.
+	Existing bool
 	// SentFrom is the address an email went out from, as Gmail recorded it;
 	// SentNote a warning about that send (Gmail sent it from the primary
 	// address, not the channel's alias). Both "" until SENT.
@@ -247,6 +253,10 @@ type Item struct {
 	// LinkNote, on a save's result and GetItem only (never stored), says why
 	// its links are not tagged, or why one was left untagged; "" otherwise.
 	LinkNote string
+	// UnfinishedMarkers is the template text left in it for a person to
+	// delete or fill (UnfinishedMarkers): while any is, it is not approved,
+	// sent, shared or published. Computed on every read, never stored.
+	UnfinishedMarkers []UnfinishedMarker
 }
 
 // Positioning is the org's positioning and audiences. Revision 0 is "none yet".
@@ -632,7 +642,15 @@ type CreateItemInput struct {
 	UTMTagging UTMTagging
 	// EventID is an event of the org it is drafted for; "" for none.
 	EventID string
+	// IdempotencyKey, when set, names the save: a key the org already
+	// holds creates nothing and returns that item (Existing), so a workflow
+	// retried between a save and its next step finds what it saved. At
+	// most MaxIdempotencyKeyLen characters.
+	IdempotencyKey string
 }
+
+// MaxIdempotencyKeyLen caps an item's idempotency key.
+const MaxIdempotencyKeyLen = 200
 
 // UpdateItemInput is the input to Service.UpdateItem. A nil field is left
 // alone; ClearScheduledAt wins over ScheduledAt.

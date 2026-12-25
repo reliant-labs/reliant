@@ -33,6 +33,7 @@ import {
   Boxes,
   Bug,
   ChartLine,
+  ClipboardCheck,
   CircleHelp,
   Cpu,
   Flame,
@@ -41,23 +42,20 @@ import {
   History,
   Inbox,
   MonitorPlay,
-  MousePointerClick,
   Network,
-  Package,
   PieChart,
   Puzzle,
   Route,
   ScrollText,
   Split,
   Ticket,
-  TrendingUp,
-  Users,
   Waypoints,
   Zap,
   Plug,
   ShieldCheck,
   CreditCard,
   Database,
+  Ellipsis,
   Gauge,
   Globe,
   HardDrive,
@@ -73,22 +71,21 @@ import {
   Receipt,
   Server,
   Settings,
+  Table2,
   Tag,
   UserRound,
-  Workflow,
   Wrench,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { runbooksUIEnabled } from "@/lib/runbooksFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
 
 import { consoleNavEntries, consoleNavEntryLights, consoleNavEntryTarget, type ConsoleNavEntry, type ConsoleNavGroup } from "../../../Forge/Console/consoleNavRegistry";
 import {
-  ANALYTICS_TAB_LABELS,
-  ANALYTICS_TABS,
   authPath,
   consolePath,
   ML_EARLY_ACCESS_VIEWS,
@@ -104,9 +101,10 @@ import {
   type ObsNavView,
 } from "../../../Forge/Console/paths";
 import { isAt, isAtOrBelow } from "../navLocation";
+import { adminActions } from "./adminActions";
 import { isChatPage } from "../shellProject";
 import { BrandMark } from "../../../icons/BrandMark";
-import type { NavArea, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
+import type { NavArea, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
 
 const icon = (Icon: typeof Activity): ReactNode => <Icon className="size-4" aria-hidden="true" />;
 
@@ -148,10 +146,10 @@ export const overview: NavRow = {
     (!!ctx.projectId && isAt(ctx.pathname, projectPath(ctx.projectId))),
 };
 
-export const services = consoleRow("services", "Services", { kind: "services" }, icon(Boxes), ["services", "service", "workload"]);
 /** Buckets and managed Postgres (PAGES makes the page top-level). */
 export const storage = consoleRow("storage", "Storage", { kind: "storage" }, icon(HardDrive), ["storage"]);
-export const data: NavRow = { ...consoleRow("data", "Data", { kind: "data" }, icon(Database), ["data"]), tour: "nav-data" };
+/** The app's database browser (`/data`), "Databases" under Data ▾ (U17). */
+export const databases = consoleRow("databases", "Databases", { kind: "data" }, icon(Table2), ["data"]);
 export const releases = consoleRow("releases", "Releases", { kind: "releases" }, icon(Tag), ["releases", "release"]);
 
 /** The Environments page's previews view (`?show=previews`), a URL of its own. */
@@ -176,18 +174,22 @@ export const previews: NavRow = {
 };
 
 /**
- * Deployments ▾ (U6e, Vercel's word; owner): what runs and how it got there —
- * Services first, then the releases list, the long-lived environments, the
- * previews. Promote and roll back stay on those pages.
+ * Services ▾ (U17, owner 2026-12-17; was Deployments ▾): what runs and how it
+ * got there. Its label opens the Services list (a service and a workload are
+ * its pages too); beneath it the releases list, the long-lived environments,
+ * the previews. Promote and roll back stay on those pages.
  */
-export const deploymentsGroup: NavGroup = {
+export const servicesGroup: NavGroup = {
   kind: "group",
-  id: "deployments",
-  tour: "nav-deployments",
-  label: "Deployments",
-  icon: icon(Rocket),
+  id: "services",
+  tour: "nav-services",
+  label: "Services",
+  icon: icon(Boxes),
+  href: consoleHref({ kind: "services" }),
+  match: pageIs("services", "service", "workload"),
+  page: "services",
   available: hasApp,
-  children: [services, releases, environments, previews],
+  children: [releases, environments, previews],
 };
 export const secrets = consoleRow("secrets", "Secrets", { kind: "secrets" }, icon(KeyRound), ["secrets"]);
 export const domains = consoleRow("domains", "Domains", { kind: "domains" }, icon(Globe), ["domains"]);
@@ -206,6 +208,17 @@ export const auth: NavRow = {
   available: hasApp,
 };
 
+/** Data ▾ (U17): the app's database, its buckets, who signs in to it, and its admin actions (behind ADMIN_ACTIONS_UI). */
+export const dataGroup: NavGroup = {
+  kind: "group",
+  id: "data",
+  tour: "nav-data",
+  label: "Data",
+  icon: icon(Database),
+  available: hasApp,
+  children: [databases, storage, auth, adminActions],
+};
+
 /**
  * Inbox: a top-level row with its count, under Overview (owner, 15:02Z), and
  * again inside Agents › (agentsInbox, owner 2026-11-24), so a chat's drill-in
@@ -221,11 +234,12 @@ export const inbox: NavSlot = slot("inbox");
 export const agentsInbox: NavSlot = { kind: "slot", id: "slot-agents-inbox", slot: "inbox" };
 /** Its href and match, for the slot's row and the tests. */
 export const inboxRow: NavRow = { kind: "row", id: "inbox", label: "Inbox", icon: icon(Inbox), href: () => inboxPath(), match: (ctx) => isAtOrBelow(ctx.pathname, inboxPath()) };
-export const activity = consoleRow("activity", "Activity", { kind: "activity" }, icon(Activity), ["activity"]);
+/** The audit log: every change to the app, from releases to settings. Its short label, with the full name as its hint. */
+export const activity: NavRow = { ...consoleRow("activity", "Activity", { kind: "activity" }, icon(Activity), ["activity"]), hint: "Activity (audit log)" };
 /** What this project's hosting costs (the org's is Usage & billing, in the footer). */
 export const projectUsage = consoleRow("project-usage", "Usage", { kind: "usage" }, icon(Receipt), ["usage"]);
 
-/** Configure ▾: Secrets, Domains, Usage, Activity (Environments moved to Deployments, U6e). */
+/** Configure ▾: Domains and Usage (U17, owner: Secrets and Activity moved to Security). */
 export const configureGroup: NavGroup = {
   kind: "group",
   id: "configure",
@@ -233,19 +247,17 @@ export const configureGroup: NavGroup = {
   label: "Configure",
   icon: icon(Wrench),
   available: hasApp,
-  // Activity (the audit log) stays its last row (owner): no page loses its nav entry.
-  children: [secrets, domains, projectUsage, activity],
+  children: [domains, projectUsage],
 };
 
-// ── Security (U6d) ──────────────────────────────────────────────────────────
-
-const securityRows = (ctx: NavCtx): NavRow[] => registeredRows(ctx, "security");
+// ── Security (U6d; U17) ─────────────────────────────────────────────────────
 
 /**
- * Security ▾: its rows are the pages that register into it
+ * Security ▾ (U17, owner 2026-12-17): the pages that register into it
  * (consoleNavRegistry.ts, `group: "security"`: Vulnerabilities and SBOMs,
- * from the Security pages' own module). Until one has, the group is not
- * drawn, so the nav never links to a page that is not mounted.
+ * from the Security pages' own module), then Secrets, then Activity, the
+ * audit log, last. Secrets and Activity are always mounted, so the group
+ * shows in every app, registered rows or not.
  */
 export const securityGroup: NavGroup = {
   kind: "group",
@@ -253,8 +265,8 @@ export const securityGroup: NavGroup = {
   tour: "nav-security",
   label: "Security",
   icon: icon(ShieldCheck),
-  available: (ctx) => hasApp(ctx) && securityRows(ctx).length > 0,
-  children: securityRows,
+  available: hasApp,
+  children: (ctx) => [...registeredRows(ctx, "security"), secrets, activity],
 };
 
 // ── Dashboards (one place only: bug 4) ──────────────────────────────────────
@@ -271,28 +283,23 @@ function isUnlistedDashboard(ctx: NavCtx): boolean {
 const dashboardsAvailable = (ctx: NavCtx) => hasApp(ctx) || ctx.mode !== "one";
 
 /**
- * Dashboards ▾: the Dashboards page and the app's
- * own dashboards (its repo's, saved ones). The only place dashboards are
- * listed; across several projects, the org-wide page.
+ * Dashboards ▾, Observability's first row (U17; was a top-level group): its
+ * label opens the Dashboards page, and beneath it the app's own dashboards
+ * (its repo's, saved ones). The only place dashboards are listed; across
+ * several projects, the org-wide page.
  */
 export const dashboards: NavGroup = {
   kind: "group",
   id: "dashboards",
   label: "Dashboards",
-  icon: icon(LayoutGrid),
+  flatIcon: icon(LayoutGrid),
   available: dashboardsAvailable,
+  href: (c) => (c.mode !== "one" ? orgPath({ kind: "obs-view", view: "dashboards" }) : consoleHref({ kind: "dashboards" })(c)),
+  match: (c) =>
+    (c.page?.kind === "obs-view" && c.page.view === "dashboards") ||
+    isUnlistedDashboard(c) ||
+    (c.orgPage?.kind === "obs-view" && c.orgPage.view === "dashboards"),
   children: (ctx) => [
-    {
-      kind: "row",
-      id: "dashboards-all",
-      label: "All dashboards",
-      flatIcon: icon(LayoutGrid),
-      href: (c) => (c.mode !== "one" ? orgPath({ kind: "obs-view", view: "dashboards" }) : consoleHref({ kind: "dashboards" })(c)),
-      match: (c) =>
-        (c.page?.kind === "obs-view" && c.page.view === "dashboards") ||
-        isUnlistedDashboard(c) ||
-        (c.orgPage?.kind === "obs-view" && c.orgPage.view === "dashboards"),
-    },
     ...(ctx.console?.customDashboards ?? []).map(
       (dashboard): NavRow => ({
         kind: "row",
@@ -318,6 +325,7 @@ const OBS_VIEW_ICONS: Record<ObsNavView, typeof Activity> = {
   logs: ScrollText,
   traces: Waypoints,
   ai: Bot,
+  review: ClipboardCheck,
   metrics: ChartLine,
   profiles: Flame,
   dashboards: LayoutGrid,
@@ -351,12 +359,13 @@ const siteInsights: NavRow = {
   available: hasApp,
 };
 
-const alertsRow = obsRow("alerts", {
-  badge: (ctx) => {
-    const firing = ctx.console?.alertsFiring ?? 0;
-    return firing > 0 ? { type: "count", value: firing, tone: "danger", label: "firing" } : undefined;
-  },
-});
+/** The console's firing alerts, on Alerts and on Observability's own row. */
+const firingBadge: NavBadgeOf = (ctx) => {
+  const firing = ctx.console?.alertsFiring ?? 0;
+  return firing > 0 ? { type: "count", value: firing, tone: "danger", label: firing === 1 ? "alert firing" : "alerts firing" } : undefined;
+};
+
+const alertsRow = obsRow("alerts", { badge: firingBadge });
 
 /**
  * Runbooks: what the team knows about each alert, service and dependency
@@ -374,65 +383,53 @@ const runbooksRow: NavRow = {
   available: (ctx) => hasApp(ctx) && (runbooksUIEnabled() || pageIs("runbooks", "runbook")(ctx)),
 };
 
-/** Service graph, Metrics, Logs, RPC explorer, Profiles (where it has data). */
-export const observabilityRows: readonly NavItem[] = [
-  obsRow("graph"),
-  obsRow("metrics"),
-  obsRow("logs"),
-  obsRow("rpc"),
-  obsRow("profiles", { available: (ctx) => (hasApp(ctx) || ctx.mode !== "one") && ctx.console?.optionalViews?.profiles !== false }),
-];
-export const sessionsRow = obsRow("sessions");
+/**
+ * "More views", a fold at the end of Observability (U17, owner): the views
+ * used less often than the six above it, Profiles where it has data.
+ */
+export const moreViewsGroup: NavGroup = {
+  kind: "group",
+  id: "obs-more",
+  label: "More views",
+  flatIcon: icon(Ellipsis),
+  available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
+  children: [
+    obsRow("metrics"),
+    obsRow("graph"),
+    obsRow("rpc"),
+    obsRow("profiles", { available: (ctx) => (hasApp(ctx) || ctx.mode !== "one") && ctx.console?.optionalViews?.profiles !== false }),
+    obsRow("ai"),
+    obsRow("review"),
+  ],
+};
 
-/** "Performance & issues", a divider in the drill-in (U6e): its rows always show (Runbooks behind RUNBOOKS_UI). */
-export const performanceRows: readonly NavItem[] = [
-  heading("performance-heading", "Performance & issues"),
-  obsRow("errors"),
-  alertsRow,
-  runbooksRow,
-  obsRow("traces"),
-  obsRow("ai"),
-  siteInsights,
-  sessionsRow,
-];
+/** Session replay: its page is an Observability view, its row in Insights (U17). */
+export const sessionsRow = obsRow("sessions");
 
 /** The Observability Overview: golden signals, top errors, slowest endpoints, firing alerts (OVERVIEW agent's page). */
 const isObsOverview = (ctx: NavCtx) => ctx.page?.kind === "obs-overview" || ctx.orgPage?.kind === "observability";
 
-export const obsOverview: NavRow = {
-  kind: "row",
-  id: "obs-overview",
-  label: "Overview",
-  flatIcon: icon(LayoutDashboard),
-  href: (ctx) =>
-    ctx.mode !== "one" ? withSearch(orgPath({ kind: "observability" }), { env: ctx.console?.env }) : ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : undefined,
-  match: isObsOverview,
-  available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
-};
-
-/** The routes that are Observability: its Overview, every view but Dashboards (top-level), Site insights, Runbooks, and the org-wide pages. */
-export const isObservabilityRoute = (ctx: NavCtx): boolean =>
-  isObsOverview(ctx) ||
-  (ctx.page?.kind === "obs-view" && ctx.page.view !== "dashboards") ||
-  ctx.page?.kind === "site-insights" ||
-  ctx.page?.kind === "runbooks" ||
-  ctx.page?.kind === "runbook" ||
-  // Its old name, which redirects to it.
-  ctx.page?.kind === "speed-insights" ||
-  ctx.orgPage?.kind === "observability" ||
-  (ctx.orgPage?.kind === "obs-view" && ctx.orgPage.view !== "dashboards");
-
-/** Observability › — one of the two drill-ins; drilling in lands on its Overview. */
-export const observabilityArea: NavArea = {
-  kind: "area",
+/**
+ * Observability ▾ (U17, owner 2026-12-17; was a drill-in): it opens in place.
+ * Its label opens its Overview (the app's, or the org-wide page across
+ * several projects) and carries the firing-alerts count, open or folded.
+ * Beneath it Dashboards, the five views used most, the pages registered
+ * into it (consoleNavRegistry.ts `group: "observability"`: the Uptime &
+ * Status page), then "More views".
+ */
+export const observabilityGroup: NavGroup = {
+  kind: "group",
   id: "observability",
   tour: "nav-observability",
   label: "Observability",
   icon: icon(Gauge),
-  match: isObservabilityRoute,
-  href: obsOverview.href,
+  href: (ctx) =>
+    ctx.mode !== "one" ? withSearch(orgPath({ kind: "observability" }), { env: ctx.console?.env }) : ctx.app ? withSearch(obsOverviewPath(ctx.app), { env: ctx.console?.env }) : undefined,
+  match: isObsOverview,
+  page: "obs-overview",
   available: (ctx) => hasApp(ctx) || ctx.mode !== "one",
-  children: [obsOverview, ...observabilityRows, ...performanceRows],
+  badge: firingBadge,
+  children: (ctx) => [dashboards, obsRow("logs"), obsRow("traces"), obsRow("errors"), alertsRow, runbooksRow, ...registeredRows(ctx, "observability"), moreViewsGroup],
 };
 
 // ── ML ──────────────────────────────────────────────────────────────────────
@@ -469,8 +466,8 @@ export const mlRows: readonly NavRow[] = ML_VIEWS.map(mlRow);
 export const isMlRoute = (ctx: NavCtx): boolean => ctx.orgPage?.kind === "ml";
 
 /**
- * ML › (forge docs/proposals/ml-workloads.md §8): a drill-in like
- * Observability. Shown to every signed-in org, entitled or not, so the
+ * ML › (forge docs/proposals/ml-workloads.md §8): a drill-in, under
+ * Insights ▾ (U17): on its pages its rows take the nav column. Shown to every signed-in org, entitled or not, so the
  * feature can be found: without the "ml" entitlement every page is the one
  * access page (Forge/Ml/MlAccessPage). Its pages are the org's, so it needs
  * no app.
@@ -485,44 +482,18 @@ export const mlArea: NavArea = {
   children: mlRows,
 };
 
-// ── Analytics ───────────────────────────────────────────────────────────────
+// ── Insights (U17: Analytics and ML) ────────────────────────────────────────
 
 const analyticsTabOf = (ctx: NavCtx): AnalyticsTab | null =>
   ctx.page?.kind === "analytics" ? (ctx.page.tab ?? "overview") : ctx.page?.kind === "events" ? "events" : null;
 
-/** One Analytics tab as a row (Product overview, Users, Product, Acquisition, Events & metrics). */
-/** The flat nav's icon for each Analytics tab (NavRow `flatIcon`). */
-const ANALYTICS_TAB_ICONS: Record<AnalyticsTab, typeof Activity> = {
-  overview: PieChart,
-  users: Users,
-  product: Package,
-  acquisition: TrendingUp,
-  events: MousePointerClick,
-};
-
-function analyticsTabRow(tab: AnalyticsTab): NavRow {
-  return {
-    kind: "row",
-    id: `analytics-${tab}`,
-    label: ANALYTICS_TAB_LABELS[tab],
-    flatIcon: icon(ANALYTICS_TAB_ICONS[tab]),
-    href: consoleHref({ kind: "analytics", tab }),
-    match: (ctx) => analyticsTabOf(ctx) === tab,
-    page: "analytics",
-    available: hasApp,
-  };
-}
-
-/** Which nav group a registered entry joins: Security's, or Analytics (every other entry). */
-const groupOf = (entry: ConsoleNavEntry): ConsoleNavGroup => (entry.group === "security" ? "security" : "product-analytics");
-
-function registeredEntryOf(ctx: NavCtx, group: ConsoleNavGroup): ConsoleNavEntry | undefined {
-  return consoleNavEntries().find((entry) => groupOf(entry) === group && consoleNavEntryLights(entry, ctx.page));
-}
+/** Which nav group a registered entry joins: Security's, Observability's, or Insights (every other entry). */
+const groupOf = (entry: ConsoleNavEntry): ConsoleNavGroup => (entry.group === "security" || entry.group === "observability" ? entry.group : "product-analytics");
 
 /**
  * The rows other modules register (consoleNavRegistry.ts; Experiments, first)
- * into `group`, each while the app has it: the end of Analytics, or Security.
+ * into `group`, each while the app has it: after Experiments in Insights,
+ * before "More views" in Observability, or first in Security.
  */
 function registeredRows(ctx: NavCtx, group: ConsoleNavGroup): NavRow[] {
   const model = ctx.console;
@@ -549,29 +520,44 @@ const experimentsRow: NavRow = {
 };
 const experimentsShown = (ctx: NavCtx): boolean => changesUIEnabled() || pageIs("experiments", "experiment")(ctx);
 
-const analyticsChildren = (ctx: NavCtx): readonly NavItem[] => [
-  ...ANALYTICS_TABS.map(analyticsTabRow),
-  ...(experimentsShown(ctx) ? [experimentsRow] : []),
-  ...registeredRows(ctx, "product-analytics"),
-];
-
-/** The routes that are Analytics: its page, Events & metrics, the built-in hub's dashboards, the registered pages. */
-export const isAnalyticsRoute = (ctx: NavCtx): boolean =>
-  analyticsTabOf(ctx) !== null ||
-  (ctx.page?.kind === "dashboard" && hubKeys(ctx).includes(ctx.page.key)) ||
-  pageIs("experiments", "experiment")(ctx) ||
-  !!registeredEntryOf(ctx, "product-analytics");
-
-/** Analytics ▾: the built-in dashboards' tabs, Events & metrics, Experiments (CHANGES_UI), then registered rows. */
-export const analyticsGroup: NavGroup = {
-  kind: "group",
+/**
+ * Product analytics (U17): one row for the Analytics page, whose own tabs are
+ * Product overview, Users, Product, Acquisition and Events & metrics (they
+ * were five rows of Analytics ▾). It is lit on each tab and on the built-in
+ * hub's dashboards.
+ */
+export const productAnalytics: NavRow = {
+  kind: "row",
   id: "analytics",
   tour: "nav-analytics",
-  label: "Analytics",
-  icon: icon(BarChart3),
+  label: "Product analytics",
+  flatIcon: icon(PieChart),
+  href: consoleHref({ kind: "analytics" }),
+  match: (ctx) => analyticsTabOf(ctx) !== null || (ctx.page?.kind === "dashboard" && hubKeys(ctx).includes(ctx.page.key)),
+  page: "analytics",
   available: hasApp,
-  match: isAnalyticsRoute,
-  children: analyticsChildren,
+};
+
+/**
+ * Insights ▾ (U17, owner 2026-12-17; was Analytics ▾ and ML ›): who uses the
+ * app and how — Product analytics, Experiments (CHANGES_UI) and the rows
+ * registered into it, ML › (still a drill-in to the org's pages, so it shows
+ * with no app too), Sessions and Site insights (their pages keep their
+ * Observability URLs).
+ */
+export const insightsGroup: NavGroup = {
+  kind: "group",
+  id: "insights",
+  label: "Insights",
+  icon: icon(BarChart3),
+  children: (ctx) => [
+    productAnalytics,
+    ...(experimentsShown(ctx) ? [experimentsRow] : []),
+    ...registeredRows(ctx, "product-analytics"),
+    mlArea,
+    sessionsRow,
+    siteInsights,
+  ],
 };
 
 // ── Agents ──────────────────────────────────────────────────────────────────
@@ -580,7 +566,7 @@ export const workflowsGroup: NavGroup = {
   kind: "group",
   id: "workflows",
   label: "Workflows",
-  icon: icon(Workflow),
+  icon: icon(WorkflowsIcon),
   trail: "workflows-pill",
   children: [
     { kind: "row", id: "workflows-runs", label: "Runs", flatIcon: icon(History), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
@@ -600,25 +586,29 @@ export const sandboxes: NavRow = {
   trail: "sandboxes-housekeeping",
 };
 
+/** Settings' Integrations and Tools (MCP) URLs, which are the Connectors page. */
+function isOnConnectors(pathname: string): boolean {
+  return isAtOrBelow(pathname, settingsPath("integrations")) || isAtOrBelow(pathname, settingsPath("mcp"));
+}
 
-/** Connectors: integrations and MCP servers on one page (owner, U6d). */
+/** Connectors: the accounts and tools agents use, as one list. */
 export const connectors: NavRow = {
   kind: "row",
   id: "connectors",
   label: "Connectors",
   icon: icon(Plug),
   href: () => connectorsPath(),
-  match: (ctx) => isAtOrBelow(ctx.pathname, connectorsPath()) || isAtOrBelow(ctx.pathname, connectorsPath("mcp")),
+  match: (ctx) => isAtOrBelow(ctx.pathname, connectorsPath()) || isOnConnectors(ctx.pathname),
 };
 
-/** The routes that are Agents: the chats (home, a project's, one chat, New chat), Workflows, the sandboxes, Connectors. */
+/** The routes that are Agents: the chats (home, a project's, one chat, New chat), Phone, Workflows, the sandboxes, Connectors. */
 export const isAgentsRoute = (ctx: NavCtx): boolean =>
-  isChatPage(ctx.pathname) || isWorkflowsAreaPath(ctx.pathname) || isAtOrBelow(ctx.pathname, sandboxesPath()) || connectors.match!(ctx);
+  isChatPage(ctx.pathname) || isAtOrBelow(ctx.pathname, phonePath()) || isWorkflowsAreaPath(ctx.pathname) || isAtOrBelow(ctx.pathname, sandboxesPath()) || connectors.match!(ctx);
 
 /** Agents' rows; the chat list last, so in the drill-in it takes the rest of the column. */
 // AI providers left Agents (U6e, owner): it lives in Settings only.
 // Inbox joined it under New chat (owner, 2026-11-24); it stays at the top level too.
-const agentsChildren: readonly NavItem[] = [slot("new-chat"), agentsInbox, workflowsGroup, sandboxes, connectors, slot("chat-list")];
+const agentsChildren: readonly NavItem[] = [slot("new-chat"), agentsInbox, slot("phone"), workflowsGroup, sandboxes, connectors, slot("chat-list")];
 
 /** Agents › — one of the two drill-ins; its mark is Reliant's, to set it apart. */
 export const agentsArea: NavArea = {
@@ -690,7 +680,7 @@ export const usageBilling: NavRow = {
  * Keep this matcher independent of Settings' modules for the public demo.
  */
 export const isSettingsRoute = (ctx: NavCtx) =>
-  isAtOrBelow(ctx.pathname, settingsPath()) && !isAtOrBelow(ctx.pathname, sandboxesPath());
+  isAtOrBelow(ctx.pathname, settingsPath()) && !isAtOrBelow(ctx.pathname, sandboxesPath()) && !isOnConnectors(ctx.pathname);
 
 /** Settings: a plain link (U6d, owner); bare /settings opens the section last visited. */
 export const settings: NavRow = {

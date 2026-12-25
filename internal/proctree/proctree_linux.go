@@ -8,10 +8,12 @@ import (
 	"bytes"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -21,6 +23,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -59,6 +62,7 @@ func New(cfg Config) *Limiter {
 		l.root = cfg.CgroupRoot
 	}
 	if l.root == "" {
+		l.noTiers(cfg.CPUTiers, l.why)
 		return l
 	}
 	// Leftovers of an earlier daemon, made before the commands cgroup
@@ -69,33 +73,157 @@ func New(cfg Config) *Limiter {
 	if err != nil {
 		l.commands = l.root
 		l.why = fmt.Sprintf("no limit on all commands together: %v", err)
+		l.noTiers(cfg.CPUTiers, l.why)
 		return l
 	}
 	l.commands = commands
 	sweep(l.commands, false)
-	if err := enableController(l.root, l.commands, "cpu"); err != nil {
-		logging.Warn("proctree: cannot enable the cpu controller for command cgroups; heavy commands are bounded by GOMAXPROCS alone", "error", err)
+	cpuErr := enableController(l.root, l.commands, "cpu")
+	if cpuErr != nil {
+		logging.Warn("proctree: cannot enable the cpu controller for command cgroups; heavy commands are bounded by GOMAXPROCS alone", "error", cpuErr)
 	}
 	// Separately from cpu: a machine that delegates one and not the other
 	// keeps the one it has. RELIANT_HEAVY_MEMORY_HIGH=off does NOT undo
 	// controller adoption; see dev-docs/heavy-bounds-rollout.md for the
 	// daemon rollback and hierarchy recreation required for that.
 	if err := enableController(l.root, l.commands, "memory"); err != nil {
-		logging.Warn("proctree: cannot enable the memory controller for command cgroups; heavy commands run without a memory bound", "error", err)
-	} else if cfg.CgroupRoot == "" {
-		l.protectDaemon()
+		logging.Warn("proctree: cannot enable the memory controller for command cgroups; heavy commands run without a memory bound, and the daemon's memory is not protected", "error", err)
+	} else {
+		l.memory = applyMemoryBounds(l.root, l.commands, ownCgroupDir(), machineMemory(), cfg.Memory)
+		if cfg.CgroupRoot == "" && l.memory.daemonMin > 0 {
+			l.protectDaemon(uint64(l.memory.daemonMin))
+		}
+	}
+	// After both controllers: each tier's cgroup passes on to its command
+	// cgroups every controller commands enables.
+	sweepTiers(l.commands, cfg.CPUTiers)
+	switch {
+	case len(cfg.CPUTiers) == 0:
+	case cpuErr != nil:
+		l.noTiers(cfg.CPUTiers, fmt.Sprintf("no cpu controller for command cgroups: %v", cpuErr))
+	default:
+		tiers := maps.Clone(cfg.CPUTiers)
+		if _, ok := tiers[cputier.Default]; !ok {
+			tiers[cputier.Default] = KernelCPUWeight
+		}
+		dirs, err := makeTierCgroups(l.commands, tiers)
+		if err != nil {
+			l.noTiers(tiers, err.Error())
+			break
+		}
+		l.tiers, l.tierDirs = tiers, dirs
 	}
 	return l
 }
 
+// noTiers says, once at start-up, that the CPU tiers the machine configures
+// are not applied and why: every command cgroup is a sibling of every other,
+// as on a machine with none.
+func (l *Limiter) noTiers(tiers cputier.Weights, why string) {
+	if len(tiers) == 0 {
+		return
+	}
+	logging.Warn("proctree: CPU tiers are configured but not applied; commands share the CPU without them",
+		"cpu_tiers", tiers.String(), "reason", why)
+}
+
+// makeTierCgroups makes (or reuses) the cgroup of each tier under commands,
+// named for it, with its weight, and enables in it every controller commands
+// enables for its children, so a command cgroup under a tier has the same
+// files (pids.max, cpu.weight, memory.high) as one directly under commands.
+// A tier's cgroup holds no process of its own, as cgroup v2's
+// no-internal-process rule requires. On any failure the cgroups it made are
+// removed again and the error says which: a machine gets all its tiers or
+// none, never commands split between tiered and flat by accident.
+func makeTierCgroups(commands string, tiers cputier.Weights) (map[string]string, error) {
+	ctl, err := os.ReadFile(filepath.Join(commands, "cgroup.subtree_control"))
+	if err != nil {
+		return nil, fmt.Errorf("cannot read the controllers of %s: %w", commands, err)
+	}
+	var made []string
+	fail := func(err error) (map[string]string, error) {
+		for _, dir := range made {
+			_ = os.Remove(dir)
+		}
+		return nil, err
+	}
+	dirs := make(map[string]string, len(tiers))
+	for _, name := range tiers.Names() {
+		if err := cputier.ValidName(name); err != nil {
+			return fail(err)
+		}
+		dir := filepath.Join(commands, name)
+		switch err := os.Mkdir(dir, 0o755); {
+		case err == nil:
+			made = append(made, dir)
+		case !errors.Is(err, os.ErrExist):
+			return fail(fmt.Errorf("cannot create %s: %w", dir, err))
+		}
+		if enable := enableList(ctl); enable != "" {
+			if err := os.WriteFile(filepath.Join(dir, "cgroup.subtree_control"), []byte(enable), 0o644); err != nil {
+				return fail(fmt.Errorf("cannot enable %q under %s: %w", enable, dir, err))
+			}
+		}
+		if err := os.WriteFile(filepath.Join(dir, "cpu.weight"), []byte(strconv.Itoa(tiers[name])), 0o644); err != nil {
+			return fail(fmt.Errorf("cannot set %s/cpu.weight: %w", dir, err))
+		}
+		dirs[name] = dir
+	}
+	return dirs, nil
+}
+
+// enableList is a cgroup.subtree_control's content ("cpu memory pids") as the
+// one write that enables the same controllers below ("+cpu +memory +pids").
+func enableList(ctl []byte) string {
+	fields := strings.Fields(string(ctl))
+	for i, c := range fields {
+		fields[i] = "+" + c
+	}
+	return strings.Join(fields, " ")
+}
+
+// sweepTiers sweeps, at start-up, the command cgroups earlier daemons left in
+// tier cgroups under commands (sweep), and removes the empty cgroup of a
+// well-known tier this machine no longer configures (cpu_tiers changed or
+// switched off). Only a well-known tier's: another directory there is not
+// this daemon's to remove (a test's commands cgroup, cgroupLimiter), and
+// sweeping one only removes the command cgroups of daemons that exited.
+func sweepTiers(commands string, tiers cputier.Weights) {
+	entries, err := os.ReadDir(commands)
+	if err != nil {
+		return
+	}
+	for _, e := range entries {
+		name := e.Name()
+		if !e.IsDir() || strings.HasPrefix(name, cmdPrefix) || cputier.ValidName(name) != nil {
+			continue
+		}
+		dir := filepath.Join(commands, name)
+		sweep(dir, false)
+		if _, configured := tiers[name]; !configured && cputier.IsWellKnown(name) {
+			_ = os.Remove(dir)
+		}
+	}
+}
+
+// commandParent is the cgroup a command cgroup for owner is made in: its
+// tier's (Owner.CPUTier, resolved against the machine's tiers), or commands
+// itself on a machine without tiers.
+func (l *Limiter) commandParent(owner Owner) string {
+	if dir, ok := l.tierDirs[l.tiers.Resolve(owner.CPUTier)]; ok {
+		return dir
+	}
+	return l.commands
+}
+
 // protectDaemon claims the daemon's memory reservation on its own cgroup,
 // the root's self/ (daemon_memory_linux.go), and says when it cannot hold.
-func (l *Limiter) protectDaemon() {
+func (l *Limiter) protectDaemon(reserve uint64) {
 	own := ownCgroup()
 	if own == "" || filepath.Join(cgroupFS, filepath.Dir(own)) != l.root {
 		return
 	}
-	p, err := protectDaemonMemory(cgroupFS, own, hostMemoryBytes())
+	p, err := claimDaemonMemory(cgroupFS, own, reserve)
 	switch {
 	case err != nil:
 		logging.Warn("proctree: cannot reserve the daemon's memory; a machine out of memory can stall it until its gateway drops it", "error", err)
@@ -248,8 +376,18 @@ func (t *Tree) prepareCgroup(cmd *exec.Cmd, seq uint64) {
 		l.sweepOwn()
 		return
 	}
-	dir := filepath.Join(l.commands, fmt.Sprintf("%s%d-%d", cmdPrefix, os.Getpid(), seq))
-	if err := l.hold(dir); err != nil {
+	name := fmt.Sprintf("%s%d-%d", cmdPrefix, os.Getpid(), seq)
+	parent := l.commandParent(t.owner)
+	dir := filepath.Join(parent, name)
+	err := l.hold(dir)
+	if err != nil && parent != l.commands && errors.Is(err, os.ErrNotExist) {
+		// Its tier's cgroup is gone (removed by hand): the command still
+		// gets a cgroup, beside the tiers, at the weight a machine without
+		// them gives it.
+		dir = filepath.Join(l.commands, name)
+		err = l.hold(dir)
+	}
+	if err != nil {
 		logging.Warn("proctree: cannot create a command cgroup; the command runs bounded only by RLIMIT_NPROC", "dir", dir, "error", err)
 		return
 	}
@@ -410,7 +548,7 @@ var (
 func (l *Limiter) hold(dir string) error {
 	heldMu.Lock()
 	defer heldMu.Unlock()
-	sweep(l.commands, true)
+	l.sweepAll()
 	if err := os.Mkdir(dir, 0o755); err != nil {
 		return err
 	}
@@ -448,7 +586,16 @@ func removeCgroup(dir string) error {
 func (l *Limiter) sweepOwn() {
 	heldMu.Lock()
 	defer heldMu.Unlock()
+	l.sweepAll()
+}
+
+// sweepAll sweeps this process's empty command cgroups in commands and in
+// every tier's cgroup. The caller holds heldMu.
+func (l *Limiter) sweepAll() {
 	sweep(l.commands, true)
+	for _, dir := range l.tierDirs {
+		sweep(dir, true)
+	}
 }
 
 func (t *Tree) closeFD() {
@@ -495,6 +642,14 @@ func (t *Tree) Kill() bool {
 	}
 	logging.Warn("proctree: cannot kill a command cgroup", "dir", t.dir, "error", err)
 	return false
+}
+
+// terminate sends SIGTERM to the command's process group, only while its
+// leader is still in the tree's cgroup: the group id is then surely its own.
+func (t *Tree) terminate() {
+	if t.pid > 0 && t.dir != "" && slices.Contains(cgroupPids(t.dir), t.pid) {
+		_ = unix.Kill(-t.pid, unix.SIGTERM)
+	}
 }
 
 // cgroupKillFile is the cgroup file Kill writes. A var so a test can take the

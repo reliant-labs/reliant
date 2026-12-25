@@ -286,8 +286,6 @@ func (s *scanner) evaluateOne(budget context.Context, now time.Time, c *check, l
 	}
 	if until, ok := limited.until(w.UserID, now); ok {
 		c.limitedUntil = until
-		c.result = conditions.Result{States: states, ErrIndex: -1}
-		return
 	}
 	ctx, span := tracer.Start(budget, "waits.evaluate", trace.WithAttributes(
 		attribute.String("wait.id", w.ID), attribute.String("chat.id", w.ChatID),
@@ -296,7 +294,7 @@ func (s *scanner) evaluateOne(budget context.Context, now time.Time, c *check, l
 	ctx, cancel := context.WithTimeout(ctx, evalTimeout)
 	defer cancel()
 	c.result = conditions.Evaluate(ctx, conditions.Env{Reader: s.github, Owner: w.UserID, Now: now,
-		OrgID: w.OrgID, Releases: s.releases}, w.Mode, leaves, states)
+		LocalOnly: !c.limitedUntil.IsZero(), OrgID: w.OrgID, Releases: s.releases}, w.Mode, leaves, states)
 	if budget.Err() != nil && !c.result.Met {
 		// Cut off by the scan's budget, not decided: the next scan takes it.
 		c.skipped = true

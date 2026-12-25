@@ -56,6 +56,9 @@ func (s *service) RecordItemPublication(ctx context.Context, actor Actor, in Rec
 		if deref(row.ChannelID) != in.ChannelID {
 			return ErrChannelMoved
 		}
+		if err := refuseUnfinished(row.ID, row.Title, row.EmailSubject, row.BodyMd, "record the publication"); err != nil {
+			return err
+		}
 		ch, err := s.store.GetChannel(ctx, actor.OrgID, in.ChannelID)
 		if err != nil {
 			return s.notFound(ctx, err, "channel", in.ChannelID)

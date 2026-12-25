@@ -12,8 +12,10 @@ import (
 
 // DisconnectDaemon ends the daemon stream this replica holds for daemonID,
 // because the authority it connected with is gone (the control plane's
-// disconnect command, servergateway.DisconnectCommandSubscriber). It reports
-// whether it ended one.
+// disconnect command, servergateway.DisconnectCommandSubscriber), and every
+// preview tunnel this replica holds for it: the tunnel may be on a replica
+// other than the tool stream's, and every replica hears the command. It
+// reports whether it ended either.
 //
 // Every replica is asked and at most one holds the stream, so a daemon this
 // replica does not hold is the common case and a no-op. So is a repeat: the
@@ -35,16 +37,17 @@ func (s *Service) DisconnectDaemon(daemonID, reason string) bool {
 	if daemonID == "" {
 		return false
 	}
+	endedTunnel := s.deps.PreviewTunnels != nil && s.deps.PreviewTunnels.Disconnect(daemonID, reason)
 	s.mu.RLock()
 	conn := s.connections[daemonID]
 	s.mu.RUnlock()
 	if conn == nil {
-		return false
+		return endedTunnel
 	}
 	if conn.attachSource == db.DaemonAttachmentSourceOutbound {
 		logging.Info(LOG_PREFIX_TOOLS_DAEMON+" Disconnect command names an outbound (gateway-dialed) daemon stream; leaving it to the managed reconciler",
 			"daemonID", daemonID, "userID", conn.userID, "reason", reason)
-		return false
+		return endedTunnel
 	}
 	logging.Info(LOG_PREFIX_TOOLS_DAEMON+" Ending daemon stream on the control plane's disconnect command",
 		"daemonID", daemonID, "userID", conn.userID, "reason", reason)

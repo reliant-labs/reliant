@@ -348,6 +348,23 @@ func (s *Service) listProjectRepos(ctx context.Context, userID string, project *
 	return repos, nil
 }
 
+// workspaceRepos lists the repos a workspace created on target checks out:
+// an empty registry is adopted from target (listProjectRepos), and a
+// populated one gains any nested repository cloned into the project since
+// (repopkg.RefreshFromDaemon). Import keeps listProjectRepos alone: nothing
+// reaches its machine before confirm_move.
+func (s *Service) workspaceRepos(ctx context.Context, userID string, project *db.Project, target placed) ([]*core.Repo, error) {
+	adopted := false
+	repos, err := s.listProjectRepos(ctx, userID, project, func() (placed, error) {
+		adopted = true
+		return target, nil
+	})
+	if err != nil || adopted || s.deps.Router == nil {
+		return repos, err
+	}
+	return repopkg.RefreshFromDaemon(ctx, s.deps.Repo, repopkg.OnDaemon(s.deps.Router, target.machine.DaemonID), project, target.checkout.Path, repos), nil
+}
+
 // repoDiscoveryError is the answer when the project's machine could not say
 // which repos the project has. It never claims there are none: a missing
 // folder is the user's to fix (FailedPrecondition, naming the path on that
@@ -486,11 +503,13 @@ func (s *Service) gitReadOnDisk(ctx context.Context, userID string, worktree *db
 	go func() { verdict <- s.probeWorktreeDir(probeCtx, userID, worktree) }()
 	err := read()
 	if err == nil {
-		cancel()
-		<-verdict
+		cancel() // the read answered: stop the probe, then wait for it below
+	}
+	v := <-verdict
+	if err == nil {
 		return nil
 	}
-	if v := <-verdict; v != nil {
+	if v != nil {
 		return v
 	}
 	return err
@@ -594,6 +613,15 @@ func (s *Service) emitWorktreeChanged(ctx context.Context, userID, projectID, wo
 		ProjectID:  &projectID,
 		WorktreeID: &worktreeID,
 	}); err != nil {
+		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktreeID)
+	}
+}
+
+// emitWorktreeRemoved tells connected clients a worktree's row is gone. It
+// names the project alone: user_updates.worktree_id is a foreign key, so an
+// update naming the removed row could not be stored.
+func (s *Service) emitWorktreeRemoved(ctx context.Context, userID, projectID, worktreeID string) {
+	if err := s.deps.Refetch.EmitUserRefetch(ctx, userID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &projectID}); err != nil {
 		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktreeID)
 	}
 }

@@ -1,0 +1,45 @@
+name: alert_trigger_investigates_with_the_release_it_ran
+description: >-
+  A critical alert fires in prod of the followed project. The trigger maps it to the alert and the release the env
+  ran; the alert is keyed by its id, the release and its blast radius are read (no issue), and the report is filed.
+  The automation's owner approves the fix from their Inbox and a draft pull request opens.
+trigger:
+  name: platform-alert
+  payload:
+    event: alert.firing
+    attributes: {project: shop, environment: prod, environment_id: env-prod, environment_kind: persistent, workload: api, release_version: v1.4.0, rule: HighErrorRate, severity: critical}
+    data: {alert_id: 7d3c9a1b2e4f6a8c, rule: HighErrorRate, severity: critical, summary: "api error rate 12%", silenced: false, agent_eligible: true, labels: {service: api}, annotations: {summary: "api error rate 12%"}, console_url: "https://app.example.test/forge/p/shop/observability/alerts?env=prod"}
+  activation_params: {forge_projects: [shop], min_severity: error}
+inputs: {"unattended": true}
+events:
+  - node: gather
+    black_box: true
+    output: {"status": "partial", "dir": "/w/ws", "brief": "Reliant Cloud telemetry ... <platform_telemetry>\n{}\n</platform_telemetry>", "unread": ["trace"], "release": "v1.4.0", "previous_release": "v1.3.9", "trace_id": "", "issue_status": "unresolved", "suspect_commits": []}
+  - node: repo
+    output: {"exit_code": 0, "stdout": "acme/shop"}
+  - node: agent
+    black_box: true
+    output: {"completed": true, "response": {"severity": "high", "summary": "v1.4.0 drops the retry on the payments call", "root_cause": "c", "evidence": "e", "proposed_fix": "f", "fixable": true, "confidence": "medium"}}
+  - node: labels
+    black_box: true
+    output: {}
+  - node: search
+    output: {"is_error": false, "data": {"total_count": 0, "items": []}}
+  - node: filed
+    output: {"is_error": false, "data": {"number": 40}}
+  - node: approve
+    output: {"status": "approved", "approval_id": "a1", "action_taken": "approved"}
+  - node: fix
+    black_box: true
+    output: {"result": "opened", "pr_url": "https://github.com/acme/shop/pull/41"}
+expect:
+  outcome: completed
+  completed: [gather, agent, filed, approve, fix, fix_opened, done]
+  skipped: [platform_comment]
+  node_outputs:
+    check: {kind: alert, valid: true, key: 7d3c9a1b2e4f6a8c, what: "alert `7d3c9a1b2e4f6a8c`"}
+    report: {title: "[alert] v1.4.0 drops the retry on the payments call"}
+  outputs:
+    github_issue: "https://github.com/acme/shop/issues/40"
+    result: fix_opened
+    pr_url: "https://github.com/acme/shop/pull/41"

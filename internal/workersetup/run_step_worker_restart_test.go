@@ -39,6 +39,7 @@ import (
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	reliantgrpc "github.com/reliant-labs/reliant/internal/grpc"
 	"github.com/reliant-labs/reliant/internal/handlers/tools_daemon"
@@ -136,7 +137,7 @@ func TestRunStepSurvivesAWorkerRestart(t *testing.T) {
 // restartRig is one machine, its gateway, NATS and Temporal, shared by the
 // scenarios; each scenario has its own task queue, workers and command.
 type restartRig struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	temporal  client.Client
 	natsURL   string
 	userID    string
@@ -154,6 +155,12 @@ func newRestartRig(t *testing.T) *restartRig {
 	// The daemon never touches the developer's ~/.reliant.
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	// The daemon runtime records its data directory for the whole process and
+	// never clears it; restored after the daemon stops, so no later test in
+	// this binary runs credentialed commands as a daemon whose data directory
+	// is gone, under the real home (reliant bug b23fdd37).
+	prevDataDir := daemonpolicy.DaemonDataDir()
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	rig := &restartRig{
 		repo:     db.NewTestRepo(t),
@@ -193,11 +200,11 @@ func newRestartRig(t *testing.T) *restartRig {
 	ctx := context.Background()
 	now := time.Date(2026, 11, 10, 12, 0, 0, 0, time.UTC) // row timestamps only; nothing reads them
 	projectID := uuid.NewString()
-	require.NoError(t, rig.repo.CreateProject(ctx, &db.Project{ID: projectID, Name: "restart-rig", Path: rig.checkout,
+	require.NoError(t, rowreads.Of(rig.repo).CreateProject(ctx, &db.Project{ID: projectID, Name: "restart-rig", Path: rig.checkout,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, rig.repo.UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
+	require.NoError(t, rowreads.Of(rig.repo).UpsertProjectDaemon(ctx, projectID, rig.daemonID, rig.checkout, nil))
 	rig.chatID = uuid.NewString()
-	require.NoError(t, rig.repo.CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
+	require.NoError(t, rowreads.Of(rig.repo).CreateChat(ctx, &db.Chat{ID: rig.chatID, Title: "rc-train", ProjectID: projectID,
 		UserID: rig.userID, CreatedAt: now, UpdatedAt: now}))
 
 	// Temporal.
@@ -303,7 +310,7 @@ func (r *restartRig) awaitAttached(t *testing.T, want string) string {
 	var id string
 	require.Eventually(t, func() bool {
 		ctx := context.Background()
-		daemons, err := r.repo.ListDaemonsByUserID(ctx, r.userID)
+		daemons, err := rowreads.Of(r.repo).ListDaemonsByUserID(ctx, r.userID)
 		if err != nil {
 			return false
 		}
@@ -311,7 +318,7 @@ func (r *restartRig) awaitAttached(t *testing.T, want string) string {
 			if want != "" && d.ID != want {
 				continue
 			}
-			if attached, err := r.repo.IsDaemonIDAttached(ctx, d.ID, time.Minute); err == nil && attached {
+			if attached, err := rowreads.Of(r.repo).IsDaemonIDAttached(ctx, d.ID, time.Minute); err == nil && attached {
 				id = d.ID
 				return true
 			}
@@ -342,15 +349,15 @@ type restartWorker struct {
 func (r *restartRig) startWorker(t *testing.T, queue string) *restartWorker {
 	t.Helper()
 	nc := r.connectNATS(t)
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(r.repo))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(r.repo)))
 	// The worker's executor as internal/app's NewRemoteExecutor builds it.
-	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo, Planning: planningtest.New(t, r.repo)})
+	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: r.repo.ORM(), Planning: planningtest.New(t, r.repo)})
 	executor := toolexec.NewRemoteExecutor(router)
 	executor.SetServerExecutor(toolexec.NewLocalToolExecutor(factory))
 	executor.SetDaemonClientFactory(toolexec.RemoteDaemonClients(router))
 	w, _, err := workersetup.NewWorker(&workersetup.Config{
 		TemporalClient:  r.temporal,
-		Database:        r.repo,
+		Database:        r.repo.ORM(),
 		ToolsFactory:    factory,
 		ToolExecutor:    executor,
 		DaemonRouter:    router,

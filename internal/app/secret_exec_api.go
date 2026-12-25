@@ -6,12 +6,12 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/observe"
+	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/gen/controlplane/services/secret_store/v1/controlplanev1connect"
 	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/secret_exec"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/secretexec"
@@ -57,7 +57,7 @@ func secretExecCatalogs(cp *configv1.ControlPlaneConfig) secret_exec.Catalogs {
 // uninstrumented client over the private controller, configured by the API
 // server's own hosted_actions_url. A bad configuration degrades the command,
 // never startup.
-func apiSecretExecResolver(repo *db.Repo, cp *configv1.ControlPlaneConfig, api *configv1.ApiServerConfig, log *slog.Logger) secretexec.Resolver {
+func apiSecretExecResolver(repo orm.Context, cp *configv1.ControlPlaneConfig, api *configv1.ApiServerConfig, log *slog.Logger) secretexec.Resolver {
 	if api.GetHostedActionsUrl() == "" {
 		return nil
 	}
@@ -70,7 +70,7 @@ func apiSecretExecResolver(repo *db.Repo, cp *configv1.ControlPlaneConfig, api *
 		return nil
 	}
 	client, err := secretexec.New(secretexec.Deps{
-		Store: store.NewSecretExecTicketExtStore(repo.ORM()),
+		Store: store.NewSecretExecTicketExtStore(repo),
 		// secretexec reads the private hop from a WorkerConfig; the API
 		// server's own fields name the same controller.
 		Worker: &configv1.WorkerConfig{HostedActionsUrl: api.GetHostedActionsUrl(), HostedActionsCaFile: api.GetHostedActionsCaFile()},

@@ -15,7 +15,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=ba650927488c79125b8d2bcf54946200cdf27622df18a85231077c3e33d1da18
+// forge:hash=6980cccb87aa8d1c5440f7fd5974a780282ae77f8947e09d8355d7e2bdc5857a
 
 // MockService is a test mock for the Service interface.
 //
@@ -32,6 +32,7 @@ type MockService struct {
 	ListMyOrganizationsFunc                 func(context.Context, string) ([]MyOrganization, error)
 	GetCurrentAccountFunc                   func(context.Context, string) (*Account, error)
 	ListPendingMlRemediationsFunc           func(context.Context, string, string, time.Time) ([]MlRemediation, error)
+	ListPendingAdminActionApprovalsFunc     func(context.Context, string, string, time.Time) ([]AdminActionApproval, error)
 	PreviewAccountDeletionWalletFunc        func(context.Context, string) (*AccountDeletionWalletQuote, error)
 	DeleteCurrentUserAccountFunc            func(context.Context, string) (*AccountDeletionResult, error)
 	CloneRepoOntoDaemonFunc                 func(context.Context, string, CloneRepoRequest) (CloneRepoResult, error)
@@ -43,7 +44,7 @@ type MockService struct {
 	ResumeDaemonForRunFunc                  func(context.Context, string, string) (bool, error)
 	UpsertAutopilotReceiverFunc             func(context.Context, AutopilotReceiver) error
 	DeleteAutopilotReceiverFunc             func(context.Context, string) error
-	ListAutopilotReceiversFunc              func(context.Context) ([]string, error)
+	ListAutopilotReceiversFunc              func(context.Context) ([]ListedAutopilotReceiver, error)
 	PrepareProjectOrgMoveFunc               func(context.Context, ProjectOrgMoveStep, string) (int, error)
 	AbortProjectOrgMoveFunc                 func(context.Context, ProjectOrgMoveStep) error
 	RecordProjectOrgMoveFunc                func(context.Context, ProjectOrgMoveStep, string, map[string]int64) error
@@ -63,7 +64,6 @@ type MockService struct {
 	AdmitEngineRunFunc                      func(context.Context, string) (EngineAdmission, error)
 	GetEngineUsageFunc                      func(context.Context, EngineUsageQuery) (EngineUsagePage, error)
 	ReportNodeExecutionFunc                 func(context.Context, NodeExecutionReport) (NodeExecutionReceipt, error)
-	GetCurrentReleaseFunc                   func(context.Context, string, string, string) (*CurrentRelease, error)
 	ScheduleAppDeletionForProjectDeleteFunc func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	CancelAppDeletionForProjectRestoreFunc  func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
 	AdvanceAppPurgeForProjectPurgeFunc      func(context.Context, ProjectAppDeletionCall) (ProjectAppDeletionResult, error)
@@ -121,6 +121,15 @@ func (m *MockService) ListPendingMlRemediations(ctx context.Context, jwt string,
 		return m.ListPendingMlRemediationsFunc(ctx, jwt, orgID, now)
 	}
 	return nil, contractkit.MockNotSet("MockService", "ListPendingMlRemediations")
+}
+
+// ListPendingAdminActionApprovals records the call and delegates to ListPendingAdminActionApprovalsFunc when set.
+func (m *MockService) ListPendingAdminActionApprovals(ctx context.Context, jwt string, orgID string, now time.Time) ([]AdminActionApproval, error) {
+	m.Recorder.Record("ListPendingAdminActionApprovals", ctx, jwt, orgID, now)
+	if m.ListPendingAdminActionApprovalsFunc != nil {
+		return m.ListPendingAdminActionApprovalsFunc(ctx, jwt, orgID, now)
+	}
+	return nil, contractkit.MockNotSet("MockService", "ListPendingAdminActionApprovals")
 }
 
 // PreviewAccountDeletionWallet records the call and delegates to PreviewAccountDeletionWalletFunc when set.
@@ -223,7 +232,7 @@ func (m *MockService) DeleteAutopilotReceiver(ctx context.Context, activationID 
 }
 
 // ListAutopilotReceivers records the call and delegates to ListAutopilotReceiversFunc when set.
-func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]string, error) {
+func (m *MockService) ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error) {
 	m.Recorder.Record("ListAutopilotReceivers", ctx)
 	if m.ListAutopilotReceiversFunc != nil {
 		return m.ListAutopilotReceiversFunc(ctx)
@@ -402,15 +411,6 @@ func (m *MockService) ReportNodeExecution(ctx context.Context, r NodeExecutionRe
 	return NodeExecutionReceipt{}, contractkit.MockNotSet("MockService", "ReportNodeExecution")
 }
 
-// GetCurrentRelease records the call and delegates to GetCurrentReleaseFunc when set.
-func (m *MockService) GetCurrentRelease(ctx context.Context, orgID string, project string, environment string) (*CurrentRelease, error) {
-	m.Recorder.Record("GetCurrentRelease", ctx, orgID, project, environment)
-	if m.GetCurrentReleaseFunc != nil {
-		return m.GetCurrentReleaseFunc(ctx, orgID, project, environment)
-	}
-	return nil, contractkit.MockNotSet("MockService", "GetCurrentRelease")
-}
-
 // ScheduleAppDeletionForProjectDelete records the call and delegates to ScheduleAppDeletionForProjectDeleteFunc when set.
 func (m *MockService) ScheduleAppDeletionForProjectDelete(ctx context.Context, call ProjectAppDeletionCall) (ProjectAppDeletionResult, error) {
 	m.Recorder.Record("ScheduleAppDeletionForProjectDelete", ctx, call)
@@ -561,6 +561,30 @@ func (m *MockService) ListPendingMlRemediationsCalls() []MockServiceListPendingM
 	var out []MockServiceListPendingMlRemediationsCall
 	for _, c := range m.Recorder.Calls("ListPendingMlRemediations") {
 		var r MockServiceListPendingMlRemediationsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Jwt, _ = c.Args[1].(string)
+		r.OrgID, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceListPendingAdminActionApprovalsCall is one recorded call of MockService.ListPendingAdminActionApprovals, one
+// field per parameter.
+type MockServiceListPendingAdminActionApprovalsCall struct {
+	Ctx   context.Context
+	Jwt   string
+	OrgID string
+	Now   time.Time
+}
+
+// ListPendingAdminActionApprovalsCalls returns every recorded ListPendingAdminActionApprovals call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPendingAdminActionApprovals").
+func (m *MockService) ListPendingAdminActionApprovalsCalls() []MockServiceListPendingAdminActionApprovalsCall {
+	var out []MockServiceListPendingAdminActionApprovalsCall
+	for _, c := range m.Recorder.Calls("ListPendingAdminActionApprovals") {
+		var r MockServiceListPendingAdminActionApprovalsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Jwt, _ = c.Args[1].(string)
 		r.OrgID, _ = c.Args[2].(string)
@@ -1229,30 +1253,6 @@ func (m *MockService) ReportNodeExecutionCalls() []MockServiceReportNodeExecutio
 		var r MockServiceReportNodeExecutionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.R, _ = c.Args[1].(NodeExecutionReport)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockServiceGetCurrentReleaseCall is one recorded call of MockService.GetCurrentRelease, one
-// field per parameter.
-type MockServiceGetCurrentReleaseCall struct {
-	Ctx         context.Context
-	OrgID       string
-	Project     string
-	Environment string
-}
-
-// GetCurrentReleaseCalls returns every recorded GetCurrentRelease call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetCurrentRelease").
-func (m *MockService) GetCurrentReleaseCalls() []MockServiceGetCurrentReleaseCall {
-	var out []MockServiceGetCurrentReleaseCall
-	for _, c := range m.Recorder.Calls("GetCurrentRelease") {
-		var r MockServiceGetCurrentReleaseCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.OrgID, _ = c.Args[1].(string)
-		r.Project, _ = c.Args[2].(string)
-		r.Environment, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

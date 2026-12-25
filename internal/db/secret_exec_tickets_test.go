@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -19,7 +20,7 @@ const secretExecOwner = "test-user"
 
 // secretExecFixture is a chat owned by test-user with an approved tool-call
 // approval and one of the owner's daemons, and the ticket that approval may mint.
-func secretExecFixture(t *testing.T) (*Repo, core.SecretExecTicket) {
+func secretExecFixture(t *testing.T) (*TestDB, core.SecretExecTicket) {
 	t.Helper()
 	repo, cleanup := setupTestDB(t)
 	t.Cleanup(cleanup)
@@ -63,7 +64,7 @@ func TestSecretExecTicketSingleUse(t *testing.T) {
 	require.Nil(t, got, "foreign argv digest")
 
 	// Racing redeemers on another Repo: exactly one gets the authority.
-	replica, err := NewRepoWithDriver(repo.ORM().DB(), DriverPostgres)
+	replica, err := orm.NewClientWithDB(repo.DB(), "postgres")
 	require.NoError(t, err)
 	var wg sync.WaitGroup
 	var success atomic.Int32
@@ -71,7 +72,7 @@ func TestSecretExecTicketSingleUse(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			got, err := store.RedeemSecretExecTicket(ctx, replica.ORM(), ticket.ID, ticket.RefsSHA256, ticket.ArgvSHA256)
+			got, err := store.RedeemSecretExecTicket(ctx, replica, ticket.ID, ticket.RefsSHA256, ticket.ArgvSHA256)
 			require.NoError(t, err)
 			if got != nil {
 				success.Add(1)
@@ -203,7 +204,7 @@ func TestSecretExecTicketMintRefusals(t *testing.T) {
 }
 
 // threadOf attributes the approval to a real thread other than the ticket's.
-func threadOf(t *testing.T, repo *Repo, ticket core.SecretExecTicket) {
+func threadOf(t *testing.T, repo *TestDB, ticket core.SecretExecTicket) {
 	t.Helper()
 	ctx := context.Background()
 	other := uuid.NewString()

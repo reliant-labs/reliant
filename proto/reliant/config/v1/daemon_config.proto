@@ -396,6 +396,43 @@ message DaemonConfig {
     description: "memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)"
   }];
 
+  // The memory.high of the cgroup holding every command the daemon runs, so
+  // a machine full of agents slows its commands down instead of thrashing the
+  // whole machine, daemon included (internal/proctree, memory.go; Linux, in a
+  // delegated cgroup with the memory controller). Unset leaves everything
+  // else the larger of 4 GiB and 15% of the memory the daemon can see. "off"
+  // sets none; otherwise a size (96G, 96GiB).
+  string commands_memory_high = 41 [(forge.v1.config) = {
+    env_var: "RELIANT_COMMANDS_MEMORY_HIGH"
+    description: "memory.high of all the daemon's commands together: off, or a size such as 96G (unset: all but max(4GiB, 15%) of the memory the daemon can see)"
+  }];
+
+  // The memory.min of the daemon's own cgroup (<unit>/self): what reclaim
+  // leaves the daemon however hard the machine is pressed. It holds only as
+  // far as the unit grants it (MemoryMin= at least as large). Unset is the
+  // smaller of 2 GiB and a tenth of the memory the daemon can see. "off" sets
+  // none; otherwise a size.
+  string daemon_memory_min = 42 [(forge.v1.config) = {
+    env_var: "RELIANT_DAEMON_MEMORY_MIN"
+    description: "memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as large"
+  }];
+
+  // The CPU tiers of this machine's commands and the cpu.weight of each
+  // (internal/cputier; Linux, in a delegated cgroup with the cpu
+  // controller). The daemon makes one cgroup per tier under its commands
+  // cgroup and runs each command under its run's tier (a workflow's
+  // placement.tier; else "chat" for an interactive agent chat, "automation"
+  // for any other run), so a kind of work's share of a busy machine no longer
+  // grows with how many commands it runs. A tier this setting does not list
+  // runs in "default". Unset or "off": no tiers, every command cgroup a
+  // sibling of every other. "on": release=10000, gate=2500, pr=600,
+  // automation=200, chat=100, default=100. Otherwise
+  // "<tier>=<weight>,...", weights 1-10000, default 100 unless listed.
+  string cpu_tiers = 43 [(forge.v1.config) = {
+    env_var: "RELIANT_CPU_TIERS"
+    description: "CPU tiers of the daemon's commands and the cpu.weight of each: off (unset), on (release=10000,gate=2500,pr=600,automation=200,chat=100,default=100), or <tier>=<weight>,..."
+  }];
+
   // The machine's trusted Go build cache (a plain GOCACHE directory that
   // only main's seeding writes), bind-mounted read-only into each gate at
   // /gate/trusted-go-build, where the gate image's GOCACHEPROG reads it
@@ -455,6 +492,31 @@ message DaemonConfig {
     },
     (buf.validate.field).duration.gte = {}
   ];
+
+  // Turn off the span relay. By default the daemon records a span around
+  // each tool call and command the platform dispatches to it (name, ids,
+  // outcome, error code, timing; never inputs, outputs, paths or command
+  // lines) and sends it to the gateway over its existing stream, continuing
+  // the platform's trace; it starts no trace of its own. Set, the daemon
+  // records and sends no spans. OTEL_SDK_DISABLED=true or
+  // OTEL_TRACES_EXPORTER=none turn it off too.
+  bool no_trace_relay = 44 [(forge.v1.config) = {
+    env_var: "RELIANT_DAEMON_NO_TRACE_RELAY"
+    flag: "no-trace-relay"
+    description: "Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)"
+  }];
+
+  // Turn off preview links for this machine. By default a self-hosted daemon
+  // opens a preview tunnel to the gateway (ToolsDaemonService
+  // ConnectPreviewTunnel), so its owner's preview links reach the servers
+  // listening on this machine's loopback, behind the same sign-in and port
+  // rules as a cloud machine's. Set, the daemon opens none, and the server
+  // cannot turn it back on. A cloud machine never opens one.
+  bool no_preview_tunnel = 45 [(forge.v1.config) = {
+    env_var: "RELIANT_DAEMON_NO_PREVIEW_TUNNEL"
+    flag: "no-preview-tunnel"
+    description: "Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway)"
+  }];
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.

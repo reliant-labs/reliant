@@ -29,7 +29,7 @@ func TestProjectKeys_ArePerOrg(t *testing.T) {
 		return &core.Project{ID: id, UserID: user, Name: id, Path: path, OrgID: org, RemoteURL: remote,
 			CreatedAt: at, UpdatedAt: at, LastActive: at}
 	}
-	create := func(p *core.Project) error { return env.Repo.CreateProject(ctx, p) }
+	create := func(p *core.Project) error { return store.InsertProject(ctx, env.Repo.ORM(), p) }
 
 	if err := create(project("p-acme", "/home/workspace/projects/props", orgp("acme"), &remote)); err != nil {
 		t.Fatalf("acme's project: %v", err)
@@ -97,13 +97,13 @@ func TestAssignUnassignedOrg_SkipsAProjectTheDefaultOrgAlreadyHolds(t *testing.T
 		{ID: "p-free", UserID: user, Name: "free", Path: "/srv/free"},
 	} {
 		p.CreatedAt, p.UpdatedAt, p.LastActive = at, at, at
-		if err := env.Repo.CreateProject(ctx, p); err != nil {
+		if err := store.InsertProject(ctx, env.Repo.ORM(), p); err != nil {
 			t.Fatalf("CreateProject(%s): %v", p.ID, err)
 		}
 	}
 
 	for range 2 { // idempotent: the second pass changes nothing
-		if err := env.Repo.AssignUnassignedOrg(ctx, user, "home"); err != nil {
+		if err := store.AssignUnassignedOrg(ctx, env.Repo.ORM(), user, "home"); err != nil {
 			t.Fatalf("AssignUnassignedOrg: %v", err)
 		}
 	}

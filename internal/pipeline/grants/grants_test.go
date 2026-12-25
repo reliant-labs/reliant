@@ -8,6 +8,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db"
+
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -15,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
@@ -39,7 +42,7 @@ func newHarness(t *testing.T) *harness {
 	t.Helper()
 	env := storetest.New(t)
 	h := &harness{t: t, ctx: context.Background(), env: env, now: time.Now().UTC().Truncate(time.Second)}
-	svc, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(env.ORM), Cards: pipelinestore.WithRepo(env.Repo), Now: func() time.Time { return h.now }})
+	svc, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(env.ORM), Cards: pipelinestore.WithRepo(env.Repo), ApprovalWrites: approvalwrite.NewFromRepo(env.Repo, db.ChatActivity(env.Repo)), Now: func() time.Time { return h.now }})
 	require.NoError(t, err)
 	h.svc = svc
 	h.f = grantstest.Seed(t, env.Repo, storetest.SeedUserID, testOrg, storetest.SeedProjectID)
@@ -56,7 +59,7 @@ func (h *harness) card(repoID string, caps ...core.PipelineCapability) *core.App
 	a := &core.Approval{ID: uuid.NewString(), ChatID: h.f.ChatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: "pipeline_capability_grant:" + uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "grant", Metadata: &m, CreatedAt: h.now}
-	require.NoError(h.t, h.env.Repo.CreateApproval(h.ctx, a))
+	require.NoError(h.t, approvalwrite.NewFromRepo(h.env.Repo, db.ChatActivity(h.env.Repo)).CreateApproval(h.ctx, a))
 	return a
 }
 
@@ -290,7 +293,7 @@ func TestRequestGrantRaisesOneCard(t *testing.T) {
 	id, _ := res.Data["approval_id"].(string)
 	require.NotEmpty(t, id)
 
-	card, err := h.env.Repo.GetApproval(h.ctx, id)
+	card, err := store.NewApprovalExtStore(h.env.Repo.ORM()).GetApproval(h.ctx, id)
 	require.NoError(t, err)
 	assert.Equal(t, h.f.ChatID, card.ChatID)
 	assert.Equal(t, int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), card.ApprovalType)

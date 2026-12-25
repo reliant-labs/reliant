@@ -51,7 +51,7 @@ type Signal struct {
 }
 
 // TargetLister lists the root runs of a user's chats that a provider may have
-// blocked. *db.Repo satisfies it (ListCapacityWakeTargets).
+// blocked. providerbackoff.Service satisfies it (ListCapacityWakeTargets).
 type TargetLister interface {
 	ListCapacityWakeTargets(ctx context.Context, userID string) ([]string, error)
 }

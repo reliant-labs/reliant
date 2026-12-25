@@ -8,6 +8,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"connectrpc.com/connect"
@@ -89,7 +90,7 @@ func TestStreamOrgUpdates_FollowsAndReplaysAnOrgsShares(t *testing.T) {
 
 	chatID, projectID := f.ChatID, f.ProjectID
 	announce := func(kind reliantv1.UserUpdateType, data string) {
-		require.NoError(t, f.Repo.CreateUserUpdate(ctx, &db.UserUpdate{
+		require.NoError(t, chatupdates.Over(f.Repo).CreateUserUpdate(ctx, &db.UserUpdate{
 			UserID: f.OwnerID, ChatID: &chatID, ProjectID: &projectID, UpdateType: kind,
 			EntityType: reliantv1.EntityType_ENTITY_TYPE_CHAT, EntityID: f.ChatID, Data: json.RawMessage(data),
 		}))
@@ -121,7 +122,7 @@ func TestStreamOrgUpdates_FollowsAndReplaysAnOrgsShares(t *testing.T) {
 	require.NoError(t, err)
 	announce(reliantv1.UserUpdateType_USER_UPDATE_TYPE_CHAT_ACTIVITY_CHANGED, `{"chat_id":"`+f.ChatID+`","activity":1}`)
 
-	require.NoError(t, f.Repo.DeleteProject(ctx, f.ProjectID, f.OwnerID))
+	require.NoError(t, rowreads.Of(f.Repo).DeleteProject(ctx, f.ProjectID, f.OwnerID))
 	deleted := nextOrgUpdate(t, events, "the deletion")
 	assert.Equal(t, reliantv1.OrgUpdateType_ORG_UPDATE_TYPE_DELETED, deleted.GetType())
 	assert.Equal(t, "project", deleted.GetResourceKind())

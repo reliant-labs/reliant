@@ -11,6 +11,7 @@
 
 import type { ReactNode } from "react";
 import { cleanup, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -60,6 +61,17 @@ const SUMMARIES: AppSummary[] = [
   { name: "lab", envs: [env("lab", "staging")], previews: 0, lastDeployedAt: "2026-11-01T10:00:00Z" },
 ];
 vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: SUMMARIES, loading: false }) }));
+// Each app's releases, newest first (Environments counts the newer ones waiting for each environment).
+const RELEASE_LISTS = new Map([
+  ["shop", { data: [{ version: "v1.3.0" }, { version: "v1.2.0" }] }],
+  ["blog", { data: [{ version: "v3.0.0" }] }],
+  ["lab", { data: [{ version: "v1.2.0" }] }],
+]);
+vi.mock("@/hooks/release-queries", () => ({ useProjectReleases: (app: string) => RELEASE_LISTS.get(app) ?? { data: undefined } }));
+// The promote plan's dialog, as the console's promote flow opens it.
+vi.mock("../../Promote/PromoteDialog", () => ({
+  PromoteDialog: ({ title, projectId }: { title: string; projectId: string }) => <div data-testid="plan-dialog">{`${title} in ${projectId}`}</div>,
+}));
 
 const APPS = [
   { key: "p1", name: "Shop", app: "shop", deployed: true },
@@ -220,7 +232,7 @@ describe("Services across several apps", () => {
     expect(within(screen.getByTestId("services-row-shop-shop-api")).getByTestId("app-tag-shop")).toHaveAttribute("href", "/forge/p/shop/services");
     expect(within(screen.getByTestId("services-row-blog-blog-api")).getByTestId("app-tag-blog")).toBeInTheDocument();
     expect(screen.getByTestId("blend-notes")).toHaveTextContent("No prod: Lab · Not deployed: Docs");
-    expect(screen.getByTestId("blend-facts")).toHaveTextContent("2 apps in prod");
+    expect(screen.getByTestId("blend-facts")).toHaveTextContent("2 of 4 apps in prod");
     expectNoPickOne();
   });
 
@@ -228,6 +240,9 @@ describe("Services across several apps", () => {
     state.search = { env: "prod", only: "shop" };
     renderPage(<ServicesAcrossProjects apps={APPS} mode="many" />);
     expect(rowIds("services-row-")).toEqual(["services-row-shop-shop-api"]);
+    // One app shown: no App column.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "App" })).toBeNull();
   });
 });
 
@@ -257,10 +272,23 @@ describe("EnvironmentsBlendedPage", () => {
     expect(cell).toHaveTextContent("v3.0.0");
     expect(within(screen.getByTestId("environments-grid-row-shop")).getByTestId("app-tag-shop")).toBeInTheDocument();
     expect(within(screen.getByTestId("environments-grid-row-lab")).queryByTestId("environments-grid-cell-lab-prod")).toBeNull();
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
-    // Below: what shop's code declares that Reliant does not record.
+    // Columns in the console's order (by name: nothing declares a pipeline), the top bar's prod tinted.
+    const heads = within(screen.getByTestId("environments-grid")).getAllByRole("columnheader");
+    expect(heads.map((th) => th.textContent)).toEqual(["App", "prod", "staging", "Previews"]);
+    expect(heads[1]).toHaveAttribute("aria-current", "true");
+    // shop's prod runs v1.2.0 and v1.3.0 waits: one click promotes it, in shop's console.
+    const shopProd = screen.getByTestId("environments-grid-cell-shop-prod").closest("td")!;
+    expect(shopProd).toHaveTextContent("1 newer waiting");
+    expect(within(screen.getByTestId("environments-grid-row-blog")).queryByText(/newer waiting/)).toBeNull();
+    // Docs's pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
+    expect(screen.getByTestId("project-filter-docs")).toHaveAttribute("data-deployed", "false");
+    // The matrix's footer: what shop's code declares that Reliant does not record.
     const unrecorded = await screen.findByTestId("environments-unrecorded-shop-qa");
+    expect(screen.getByTestId("environments-grid").querySelector("tfoot")).toContainElement(unrecorded);
     expect(within(unrecorded).getByTestId("app-tag-shop")).toBeInTheDocument();
+    await userEvent.setup().click(await screen.findByTestId("environments-grid-promote-shop-prod"));
+    expect(await screen.findByTestId("plan-dialog")).toHaveTextContent("Promote v1.3.0 to prod in pid-shop");
     expectNoPickOne();
   });
 
@@ -319,7 +347,9 @@ describe("DomainsBlendedPage", () => {
     expect(within(shop).getByTestId("app-tag-shop")).toBeInTheDocument();
     expect(shop).toHaveTextContent("web in prod");
     expect(screen.getByTestId("domains-blended-unbound")).toHaveTextContent("spare.example.com");
-    expect(screen.getByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // Docs's pill says it is not deployed (Console/severalProjects.tsx ProjectFilter): no notes line repeats it.
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
+    expect(screen.getByTestId("project-filter-docs")).toHaveAttribute("data-deployed", "false");
     expectNoPickOne();
   });
 

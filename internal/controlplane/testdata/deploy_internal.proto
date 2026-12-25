@@ -1,5 +1,5 @@
-// VENDORED from reliant-labs/control-plane at c9d68a49fb14a8a96b3d1fc5ad8cb463e6f1c11a (control-plane#5210, NOT YET ON MAIN):
-// proto/services/deploy_internal/v1/deploy_internal.proto. Do not edit; re-vendor from control-plane main once #5210 merges.
+// VENDORED from reliant-labs/control-plane main at a3c2bfd058e33cab77a6e1ab734af8b960a79951:
+// proto/services/deploy_internal/v1/deploy_internal.proto. Do not edit; re-vendor from control-plane main.
 // TestGetCurrentRelease_SpeaksTheVendoredContract holds the client to it.
 syntax = "proto3";
 

@@ -31,14 +31,14 @@ import (
 // blocks becoming (or staying) complete, not every save. Validity itself is
 // never stored — it is computed on read.
 
-func saveTestSetup(t *testing.T) (context.Context, *db.Repo, *Service, string) {
+func saveTestSetup(t *testing.T) (context.Context, *db.TestDB, *Service, string) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	projectID := "test-project-save-validation-" + uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: "test-user", Name: "Save Validation Project",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -137,7 +137,7 @@ func TestSaveWorkflow_InvalidDraftIsStoredWithErrors(t *testing.T) {
 		assert.Contains(t, resp.Message, "draft")
 		assertHasNodeOrderingError(t, resp.ValidationErrors)
 
-		stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
+		stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
 		require.NoError(t, err)
 		require.NotNil(t, stored, "an invalid draft is work in progress and must be stored")
 		assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
@@ -154,7 +154,7 @@ func TestSaveWorkflow_InvalidCompleteIsRejected(t *testing.T) {
 	assert.Contains(t, resp.Message, "not saved")
 	assertHasNodeOrderingError(t, resp.ValidationErrors)
 
-	stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
 	require.NoError(t, err)
 	assert.Nil(t, stored, "a rejected save must persist nothing")
 }
@@ -174,7 +174,7 @@ func TestSaveWorkflow_CompleteWorkflowCannotBeMadeInvalid(t *testing.T) {
 	assert.Contains(t, resp.Message, "draft", "the rejection points at save-as-draft")
 	assertHasNodeOrderingError(t, resp.ValidationErrors)
 
-	stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, db.WorkflowDraftStatusComplete, stored.Status)
@@ -185,7 +185,7 @@ func TestSaveWorkflow_CompleteWorkflowCannotBeMadeInvalid(t *testing.T) {
 	asDraft := saveWorkflow(t, ctx, svc, projectID, routerSkipWorkflow, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_DRAFT)
 	require.True(t, asDraft.Success, asDraft.Message)
 	assert.Equal(t, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_DRAFT, asDraft.Status)
-	usable, err := repo.GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
+	usable, err := rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
 	assert.Nil(t, usable, "a draft is never runnable")
 	var notRunnable *db.WorkflowDraftNotRunnableError
 	assert.True(t, errors.As(err, &notRunnable), "a draft looked up for running reports it is a draft, got %v", err)
@@ -229,7 +229,7 @@ edges:
 	}
 	assert.True(t, warned, "warnings must be returned with a successful save: %v", resp.ValidationErrors)
 
-	stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "save-with-warning")
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "save-with-warning")
 	require.NoError(t, err)
 	require.NotNil(t, stored)
 	assert.Equal(t, db.WorkflowDraftStatusComplete, stored.Status)
@@ -258,7 +258,7 @@ func TestSetWorkflowStatus_MarkCompleteIsGatedByValidation(t *testing.T) {
 	assert.False(t, rejected.Success, "an invalid draft must not be marked complete")
 	assert.Equal(t, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_DRAFT, rejected.Status)
 	assertHasNodeOrderingError(t, rejected.ValidationErrors)
-	stored, err := repo.GetWorkflowDraft(ctx, saved.Id)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, saved.Id)
 	require.NoError(t, err)
 	assert.Equal(t, db.WorkflowDraftStatusDraft, stored.Status)
 
@@ -269,7 +269,7 @@ func TestSetWorkflowStatus_MarkCompleteIsGatedByValidation(t *testing.T) {
 	accepted := markComplete()
 	require.True(t, accepted.Success, "%s %v", accepted.Message, accepted.ValidationErrors)
 	assert.Equal(t, reliantv1.WorkflowDraftStatus_WORKFLOW_DRAFT_STATUS_COMPLETE, accepted.Status)
-	usable, err := repo.GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
+	usable, err := rowreads.DraftsOf(repo).GetUsableWorkflowBySlug(ctx, "test-user", "save-router-skip")
 	require.NoError(t, err)
 	require.NotNil(t, usable, "a complete workflow is runnable")
 
@@ -295,7 +295,7 @@ func TestImportWorkflow_InvalidDraftStoredCompleteRejected(t *testing.T) {
 	}))
 	require.NoError(t, err)
 	assert.False(t, rejected.Msg.Success)
-	stored, err := repo.GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, "test-user", "save-router-skip")
 	require.NoError(t, err)
 	assert.Nil(t, stored)
 
@@ -317,7 +317,7 @@ func TestListWorkflows_StatusAndComputedValidity(t *testing.T) {
 	ctx, repo, svc, projectID := saveTestSetup(t)
 	now := time.Now().UTC()
 	create := func(slug, def string, status db.WorkflowDraftStatus) {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 			ID: uuid.NewString(), UserID: "test-user",
 			Name: slug, Slug: slug, Definition: def, Status: status,
 			CreatedAt: now, UpdatedAt: now, Version: 1,

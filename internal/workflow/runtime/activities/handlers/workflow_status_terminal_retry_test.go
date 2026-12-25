@@ -6,14 +6,14 @@ import (
 	"fmt"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // refuseTerminalWritesSQL makes the first n writes of a terminal status to
@@ -60,7 +60,7 @@ func TestWorkflowStatus_RefusedTerminalWritesFailTheActivityUntilOneLands(t *tes
 			h.CreateTestProject(ctx, projectID, userID)
 			h.CreateTestChat(ctx, chatID, projectID, userID)
 			workflowID := uuid.NewString()
-			require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+			require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 				ID: workflowID, ChatID: chatID, WorkflowName: "builtin://chat", Thread: chatID, Status: db.Active(),
 			}))
 
@@ -68,7 +68,7 @@ func TestWorkflowStatus_RefusedTerminalWritesFailTheActivityUntilOneLands(t *tes
 			_, err := h.DB().ExecContext(ctx, fmt.Sprintf(refuseTerminalWritesSQL, workflowID, refused))
 			require.NoError(t, err)
 
-			activity := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+			activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 			input := WorkflowStatusInput{
 				ChatID: chatID, WorkflowID: workflowID, WorkflowName: "builtin://chat",
 				Status: tc.status, Thread: chatID,
@@ -105,7 +105,7 @@ func TestWorkflowStatus_TerminalStatusOfAMissingRowDoesNotFailTheActivity(t *tes
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
-	activity := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 	var out WorkflowStatusOutput
 	err := h.ExecuteActivity(activity.Execute, WorkflowStatusInput{
 		ChatID: chatID, WorkflowID: uuid.NewString(), WorkflowName: "builtin://chat",

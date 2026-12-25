@@ -17,14 +17,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
-func recoveryFixture(t *testing.T) (*Repo, *core.WorktreeRecovery, worktreereclaim.RecoveryCapture) {
+func recoveryFixture(t *testing.T) (*TestDB, *core.WorktreeRecovery, worktreereclaim.RecoveryCapture) {
 	t.Helper()
 	repo := NewTestRepo(t)
 	ctx := context.Background()
 	p, err := store.GetProject(ctx, repo.ORM(), "test-project")
 	require.NoError(t, err)
 	seedFilterWorktree(t, repo, p.ID, "recover-source", false, time.Now().UTC())
-	require.NoError(t, repo.ArchiveWorktree(ctx, "recover-source"))
+	require.NoError(t, store.ArchiveWorktree(ctx, repo.ORM(), "recover-source"))
 	w, err := store.GetWorktree(ctx, repo.ORM(), "recover-source")
 	require.NoError(t, err)
 	d := worktreereclaim.RecoveryCapture{Version: 1, CaptureID: "capture", WorktreeID: w.ID, RepoID: "repo", RemoteURL: "https://github.com/test/test.git", RecoveryRef: "refs/heads/reliant-recovery/recover-source/capture/repo", CommitOID: "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", ManifestDigest: "manifest", HeadOID: "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb", SecretPolicy: "policy-v1", CapturedAt: time.Now().UTC()}
@@ -65,10 +65,10 @@ func TestRecoveryClaimReceiptAndAdmission(t *testing.T) {
 	repo, r, d := recoveryFixture(t)
 	ctx := context.Background()
 	require.NoError(t, store.ClaimWorktreeRecovery(ctx, repo.ORM(), r.OwnerUserID, r.ID, r.ActivityGeneration))
-	require.ErrorIs(t, repo.UnarchiveWorktree(ctx, r.SourceWorktreeID), core.ErrWorktreeFinalizing)
+	require.ErrorIs(t, store.UnarchiveWorktree(ctx, repo.ORM(), r.SourceWorktreeID), core.ErrWorktreeFinalizing)
 	require.ErrorIs(t, store.RecordWorktreeActivity(ctx, repo.ORM(), r.SourceWorktreeID), core.ErrWorktreeFinalizing)
 	chat := &Chat{ID: "bound", ProjectID: r.ProjectID, UserID: r.OwnerUserID, WorktreeID: &r.SourceWorktreeID, State: ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now(), LastActive: time.Now()}
-	require.ErrorIs(t, repo.CreateChat(ctx, chat), core.ErrWorktreeFinalizing)
+	require.ErrorIs(t, store.InsertChat(ctx, repo.ORM(), chat), core.ErrWorktreeFinalizing)
 	require.ErrorIs(t, store.AuthorizeWorktreeRecovery(ctx, repo.ORM(), r.OwnerUserID, r.ID, time.Now().Add(time.Minute)), core.ErrRecoveryConflict, "no receipt no delete")
 	receipt := worktreereclaim.RecoveryReceipt{Capture: d, VerifiedAt: time.Now().UTC(), VerifierVersion: "independent-fetch-v1"}
 	receipt.Capture.CommitOID = "different"
@@ -82,7 +82,7 @@ func TestRecoveryClaimReceiptAndAdmission(t *testing.T) {
 	_, err := repo.ORM().Bun().NewRaw(`UPDATE worktree_recoveries SET authorized_until=now()-interval '1 second' WHERE id=?`, r.ID).Exec(ctx)
 	require.NoError(t, err)
 	require.NoError(t, store.CancelWorktreeRecovery(ctx, repo.ORM(), r.OwnerUserID, r.ID, "new activity"))
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), chat))
 	require.ErrorIs(t, store.ClaimWorktreeRecovery(ctx, repo.ORM(), r.OwnerUserID, r.ID, r.ActivityGeneration), core.ErrRecoveryConflict)
 }
 
@@ -100,7 +100,7 @@ func TestRecoveryClaimChatRaceAndLockOrder(t *testing.T) {
 	}()
 	go func() {
 		<-start
-		results <- repo.CreateChat(ctx, &Chat{ID: "race-chat", ProjectID: r.ProjectID, UserID: r.OwnerUserID, WorktreeID: &r.SourceWorktreeID, State: ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now(), LastActive: time.Now()})
+		results <- store.InsertChat(ctx, repo.ORM(), &Chat{ID: "race-chat", ProjectID: r.ProjectID, UserID: r.OwnerUserID, WorktreeID: &r.SourceWorktreeID, State: ChatStateIdle, CreatedAt: time.Now(), UpdatedAt: time.Now(), LastActive: time.Now()})
 	}()
 	close(start)
 	a, b := <-results, <-results
@@ -161,7 +161,7 @@ func TestRecoveryClaimAfterReceiptAndCrashCancellation(t *testing.T) {
 	require.NoError(t, store.CancelWorktreeRecovery(ctx, repo.ORM(), r.OwnerUserID, r.ID, "preauthorization claim expired"))
 	require.ErrorIs(t, store.AuthorizeWorktreeRecovery(ctx, repo.ORM(), r.OwnerUserID, r.ID, time.Now().Add(time.Minute)), core.ErrRecoveryConflict, "delayed worker cannot resurrect canceled claim")
 	require.NoError(t, store.RecordWorktreeActivity(ctx, repo.ORM(), r.SourceWorktreeID))
-	require.NoError(t, repo.UnarchiveWorktree(ctx, r.SourceWorktreeID), "conversation can continue after crashed claim")
+	require.NoError(t, store.UnarchiveWorktree(ctx, repo.ORM(), r.SourceWorktreeID), "conversation can continue after crashed claim")
 }
 
 func TestRecoveryOperationRetryBindsTargetAndSerializesDelete(t *testing.T) {

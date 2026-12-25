@@ -122,7 +122,7 @@ func TestDaemonWithoutBuildFieldsIsAnUnknownBuild(t *testing.T) {
 func TestRecreatedLeaseKeepsTheSessionsBuild(t *testing.T) {
 	repo, rawDB, _, userID, daemonID := leaseFixture(t)
 	ctx := context.Background()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 
 	svc := newTestService(rowreads.WithRepo(repo))
 	t.Cleanup(svc.Close)

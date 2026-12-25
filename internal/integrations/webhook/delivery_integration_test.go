@@ -16,10 +16,13 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 type receiptStarts struct{ ids map[string]int }
@@ -30,7 +33,7 @@ func (s *receiptStarts) ExecuteWorkflow(_ context.Context, opts client.StartWork
 }
 
 type receiptCatalog struct {
-	*db.Repo
+	catalogpin.Repo
 	reads  int
 	before func(context.Context) error
 }
@@ -59,8 +62,8 @@ func newReceiptFixture(t *testing.T) *receiptFixture {
 	t.Helper()
 	f := &receiptFixture{Env: storetest.New(t), now: time.Now().UTC().Truncate(time.Millisecond),
 		starts: &receiptStarts{ids: map[string]int{}}, mux: http.NewServeMux()}
-	f.catalog = &receiptCatalog{Repo: f.Repo}
-	f.intake = triggers.NewIntake(triggers.NewStores(f.Repo), f.starts, "test-queue").WithWorkflows(triggers.LaunchWorkflows{Repo: f.catalog})
+	f.catalog = &receiptCatalog{Repo: catalogpintest.Repo(t, f.Repo)}
+	f.intake = triggers.NewIntake(triggers.NewStores(f.Repo), f.starts, "test-queue").WithWorkflows(triggers.LaunchWorkflows{Repo: f.catalog, Pinner: f.catalog})
 	f.relay = NewRelay(NewStores(f.Repo), f.intake, db.TestConnections(t, f.Repo), nil)
 	f.relay.now = func() time.Time { return f.now }
 	registry := NewRegistry()
@@ -71,7 +74,7 @@ func newReceiptFixture(t *testing.T) *receiptFixture {
 	hooks := NewHooksReceiver(HooksOptions{Store: NewStores(f.Repo), Inbox: NewStores(f.Repo), Intake: f.intake})
 	hooks.now = f.relay.now
 	hooks.Register(f.mux.Handle)
-	require.NoError(t, f.Repo.CreateProject(t.Context(), &db.Project{ID: "receipt-project", UserID: "alice", Name: "Receipt project", Path: t.TempDir(), CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now}))
+	require.NoError(t, rowreads.Of(f.Repo).CreateProject(t.Context(), &db.Project{ID: "receipt-project", UserID: "alice", Name: "Receipt project", Path: t.TempDir(), CreatedAt: f.now, UpdatedAt: f.now, LastActive: f.now}))
 	return f
 }
 
@@ -248,7 +251,7 @@ func TestDeliveryInboxIgnoresProxyRequestIDsForDedupe(t *testing.T) {
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 4)
 	f.drain(t, 2)
 	for _, id := range []string{a, b} {
-		event, err := f.Repo.GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:receipt:"+id)
+		event, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:receipt:"+id)
 		require.NoError(t, err)
 		assert.Equal(t, 1, f.starts.ids[triggers.EventFireWorkflowID(event.ID)])
 	}
@@ -259,7 +262,7 @@ func TestDeliveryInboxIgnoresProxyRequestIDsForDedupe(t *testing.T) {
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 5)
 	f.drain(t, 1)
 	f.count(t, "SELECT count(*) FROM trigger_events", 4)
-	event, err := f.Repo.GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:key:event-key")
+	event, err := rowreads.Of(f.Repo).GetTriggerEventByDedupe(t.Context(), core.TriggerEventKindWebhook, "plain:key:event-key")
 	require.NoError(t, err)
 	assert.Equal(t, map[string]any{"body": "first"}, event.Payload["body"], "the retry cannot replace the original payload")
 	assert.Equal(t, 1, f.starts.ids[triggers.EventFireWorkflowID(event.ID)])
@@ -292,4 +295,58 @@ func TestDeliveryInboxLegacyResponseAndCallerRetry(t *testing.T) {
 	}
 	f.count(t, "SELECT count(*) FROM trigger_delivery_inbox", 3)
 	f.count(t, "SELECT count(*) FROM trigger_events", 2)
+}
+
+// The stored delivery carries the connection scope, so the worker's relay
+// (which has no provider registry) applies the same rule as the receiver:
+// a person who can see teams in two Linear workspaces gets workspace B's
+// event only on the trigger connected to B, and no row at all on the
+// trigger connected to A.
+func TestDeliveryInboxKeepsTheConnectionScope(t *testing.T) {
+	f := newReceiptFixture(t)
+	registry := NewRegistry()
+	require.NoError(t, registry.Register(linearLike{p: NewTestProvider("test-secret")}))
+	events := NewEventsReceiver(EventsOptions{Store: NewStores(f.Repo), Inbox: NewStores(f.Repo), Intake: f.intake, Registry: registry, PublicURL: "https://api.example.com"})
+	events.now = f.relay.now
+	mux := http.NewServeMux()
+	events.Register(mux.Handle)
+
+	conns := db.TestConnections(t, f.Repo)
+	connect := func(id, account string) string {
+		c := &core.Connection{ID: id, OwnerKind: core.ConnectionOwnerUser, UserID: "alice", IntegrationID: "linear",
+			AuthKind: core.ConnectionAuthOAuth2, Name: id, ExternalAccountID: &account, Status: core.ConnectionStatusActive,
+			CreatedAt: f.now, UpdatedAt: f.now}
+		require.NoError(t, conns.CreateConnection(t.Context(), c, nil,
+			core.ConnectionEvent{ConnectionID: id, UserID: "alice", Kind: core.ConnectionEventCreated, Actor: "user:alice"}))
+		return id
+	}
+	trigger := func(id, connection string) {
+		require.NoError(t, triggertest.Create(t.Context(), f.Repo, &core.Trigger{ID: id, Name: id, UserID: "alice", ProjectID: "receipt-project",
+			Kind: core.TriggerKindIntegration, Enabled: true, Workflow: "builtin://agent", NoMachine: true, ConnectionID: &connection,
+			Config: json.RawMessage(`{"integration":"linear","events":["issue.*"]}`), CreatedAt: f.now, UpdatedAt: f.now}))
+	}
+	trigger("on-a", connect("conn-a", "ws-a"))
+	trigger("on-b", connect("conn-b", "ws-b"))
+	require.NoError(t, store.ReplaceIntegrationAccess(t.Context(), f.Repo.ORM(), "alice", "linear", "", f.now,
+		[]core.IntegrationAccessGrant{{AccountKey: "ws-a", ResourceKey: "team-a"}, {AccountKey: "ws-b", ResourceKey: "team-b"}}))
+
+	post := func(ev TestDelivery) {
+		body, err := json.Marshal(ev)
+		require.NoError(t, err)
+		r := httptest.NewRequest(http.MethodPost, "/integrations/linear/events", strings.NewReader(string(body)))
+		r.Header.Set(TestSignatureHeader, SignTestDelivery("test-secret", "https://api.example.com/integrations/linear/events", body))
+		w := httptest.NewRecorder()
+		mux.ServeHTTP(w, r)
+		require.Equal(t, http.StatusOK, w.Code, w.Body.String())
+	}
+	post(issueInTeam("from-b", "ws-b", "team-b"))
+	f.count(t, `SELECT count(*) FROM trigger_delivery_inbox WHERE payload->'Events'->0->>'ConnectionScoped' = 'true'`, 1)
+	f.drain(t, 1)
+	f.count(t, "SELECT count(*) FROM trigger_events", 1)
+	f.count(t, "SELECT count(*) FROM trigger_events WHERE trigger_id = 'on-b'", 1)
+
+	// A team alice cannot see writes nothing for either trigger.
+	post(issueInTeam("hidden", "ws-a", "team-private"))
+	f.drain(t, 1)
+	f.count(t, "SELECT count(*) FROM trigger_events", 1)
 }

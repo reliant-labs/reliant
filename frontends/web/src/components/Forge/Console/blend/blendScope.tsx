@@ -27,6 +27,7 @@ import { RANGE_PRESETS, type RangePreset } from "@/services/controlPlane/observa
 import { OVERVIEW_RANGE } from "../../Workloads/workloadModel";
 import type { AggregatePageProps } from "../aggregate/registry";
 import { DEFAULT_ENV, ENV_ALL } from "../envScope";
+import { ConsolePageHeader } from "../severalSectionContext";
 import { ProjectFilter, useOnlyFilter, type SeveralApp } from "../severalProjects";
 
 /** A blended page fans out per-app reads over at most this many apps (the `?only=` app always fits). */
@@ -190,48 +191,77 @@ export function BlendNotes({ scope }: { scope: Pick<BlendScope, "undeployed" | "
   );
 }
 
-/** A blended page's facts: "5 apps in prod", "One app in all environments". */
-export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { needsDeploy?: boolean }): string {
+/**
+ * Whether a blended page names each item's app (an AppTag, an App column):
+ * only when it shows more than one. With one app shown (`?only=`, or a group
+ * with one deployed app) every tag would say the same thing the header does.
+ */
+export function blendTagged(scope: Pick<BlendScope, "shown">): boolean {
+  return scope.shown.length > 1;
+}
+
+/**
+ * A blended page's facts: "5 apps in prod", "One app in all environments",
+ * and "3 of 4 apps in prod" when the scope has apps the page leaves out (the
+ * notes say which and why).
+ */
+export function blendFacts(scope: Pick<BlendScope, "shown" | "env" | "only"> & { all?: readonly unknown[]; needsDeploy?: boolean }): string {
   const count = scope.shown.length;
-  const apps = scope.only ? "One app" : `${count} ${count === 1 ? "app" : "apps"}`;
+  const total = scope.all?.length ?? count;
+  const apps = scope.only ? "One app" : total > count ? `${count} of ${total} apps` : `${count} ${count === 1 ? "app" : "apps"}`;
   // A page the environment does not narrow (Tests) names no environment.
   if (scope.needsDeploy === false) return apps;
   return `${apps} in ${scope.env === ENV_ALL ? "all environments" : scope.env}`;
 }
 
 /**
- * A blended page's header: its title, its facts and the page's own
- * controls on one line, then the app filter (`?only=`) and the notes.
+ * A blended page's header: the console page header (ConsolePageHeader), the
+ * one-app pages' recipe. The title row holds the scope's facts, the page's
+ * own facts, the status and the page's controls; under it the app filter
+ * (`?only=`), then the notes.
  */
 export function BlendHeader({
   title,
   scope,
   meta,
+  attention,
   controls,
   testId,
 }: {
   title: string;
   scope: BlendScope;
-  /** After the facts: counts, a status. */
+  /** After the scope's facts, each joined by `·`: counts, a window. A fragment's children are each one fact. */
   meta?: ReactNode;
+  /** How many things need attention: the header's status fact. */
+  attention?: number;
   /** On the right: the window, the page's actions. */
   controls?: ReactNode;
   testId?: string;
 }) {
+  const filtered = scope.all.length > 1;
+  // An app with nothing deployed is a muted pill that says so (ProjectFilter): a notes line saying
+  // only that again goes.
+  const pillsSayUndeployed =
+    filtered && scope.notInEnv.length === 0 && scope.beyondCap.length === 0 && scope.undeployed.every((candidate) => candidate.deployed === false);
   return (
-    <div className="space-y-3" data-testid={testId ?? "blend-header"}>
-      <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
-        <div className="flex min-w-0 flex-wrap items-baseline gap-x-3 gap-y-1">
-          <h1 className="text-title text-ink">{title}</h1>
-          <span className="text-ui text-ink-muted" data-testid="blend-facts">
-            {blendFacts(scope)}
-          </span>
+    <ConsolePageHeader
+      density="compact"
+      title={title}
+      meta={
+        <>
+          <span data-testid="blend-facts">{blendFacts(scope)}</span>
           {meta}
-        </div>
-        {controls && <div className="flex shrink-0 flex-wrap items-center gap-2">{controls}</div>}
-      </div>
-      {scope.all.length > 1 && <ProjectFilter apps={scope.all} only={scope.only} onChange={scope.setOnly} />}
-      <BlendNotes scope={scope} />
-    </div>
+        </>
+      }
+      attention={attention}
+      controls={controls}
+      below={
+        <>
+          {filtered && <ProjectFilter apps={scope.all} only={scope.only} onChange={scope.setOnly} />}
+          <BlendNotes scope={pillsSayUndeployed ? { ...scope, undeployed: [] } : scope} />
+        </>
+      }
+      testId={testId ?? "blend-header"}
+    />
   );
 }

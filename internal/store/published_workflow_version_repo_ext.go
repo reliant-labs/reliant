@@ -52,7 +52,7 @@ func GetPublishedWorkflowVersion(ctx context.Context, db orm.Context, orgID, nam
 }
 
 // GetPublishedWorkflowVersionRow is a version by its id, with no org check:
-// the run-time read of a catalog pin (db.Repo.GetPinnedProjectCatalog), whose
+// the run-time read of a catalog pin (catalogpin.Service.GetPinnedProjectCatalog), whose
 // id only the server ever hands out. nil when there is none.
 func GetPublishedWorkflowVersionRow(ctx context.Context, db orm.Context, id string) (*PublishedWorkflowVersion, error) {
 	row, err := GetPublishedWorkflowVersionByID(ctx, db, id)

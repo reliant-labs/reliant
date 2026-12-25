@@ -1,0 +1,175 @@
+---
+title: "Linear"
+description: "Create, read and update Linear issues and comment on them from a workflow, as the person who connected"
+---
+
+<Note>
+Linear is not available to connect yet. This page describes it ahead of its release: until then the [**Connectors**](/integrations/connectors) page offers Linear only as a tool, through Linear's hosted [MCP server](/settings/mcp-servers), which needs a machine on. Until then Linear events cannot start a run, and enabling a workflow with a Linear trigger is refused.
+</Note>
+
+The Linear integration connects one Linear **workspace**, as you. Reliant signs in through Linear's own consent screen and acts as the person who connected: a comment or change a workflow makes appears in Linear as yours. Reliant asks Linear for three permissions:
+
+| Linear scope | Used for |
+|--------------|----------|
+| `read` | Reading issues, workflow states, teams and users, and naming the workspace |
+| `issues:create` | Creating issues, and updating an issue's state, labels and assignee |
+| `comments:create` | Commenting on an issue |
+
+The connection is labelled with the workspace's name. To use two workspaces, connect each one; a step names the one it wants with `connection:`.
+
+## Actions
+
+| Action | What it does |
+|--------|--------------|
+| `linear/issue.get@1` | Read one issue by its identifier (`ENG-123`) or id: title, description, state, team, project, assignee and labels |
+| `linear/state.list@1` | A team's workflow states and their ids, optionally only the one with a given `name` |
+| `linear/team.list@1` | The teams you can see and their ids, optionally only the one with a given `key` |
+| `linear/user.list@1` | The workspace's active users and their ids, found by `email` or `name` |
+| `linear/issue.create@1` | Create an issue in a team with a title and Markdown description, and optionally an assignee, state, labels, priority, project, parent and due date |
+| `linear/comment.create@1` | Comment on an issue in Markdown; give `parent_id` to reply in a thread |
+| `linear/issue.update@1` | Move an issue to another state, add or remove labels, or assign it. Only what you give changes |
+
+`issue.update` takes ids, not names: find a state's id with `state.list`, which needs the team's id (`team.id` in `issue.get`'s answer, `nodes.<id>.data.team.id` in a later step). `issue.create`, `comment.create` and `issue.update` change your workspace, and Reliant records them as writes.
+
+`team.list` and `user.list` return at most 100 entries: give `key`, `email` or `name` to find the one you want.
+
+```yaml
+name: linear-start-work
+entry: [issue]
+inputs:
+  issue:
+    type: string
+    default: ENG-123
+nodes:
+  - id: issue
+    type: action
+    uses: linear/issue.get@1
+    with:
+      issue_id: "{{ inputs.issue }}"
+  - id: states
+    type: action
+    uses: linear/state.list@1
+    with:
+      team_id: "{{ nodes.issue.data.team.id }}"
+      name: In Progress
+  - id: move
+    type: action
+    uses: linear/issue.update@1
+    with:
+      issue_id: "{{ nodes.issue.data.id }}"
+      state_id: "{{ nodes.states.data.states[0].id }}"
+  - id: comment
+    type: action
+    uses: linear/comment.create@1
+    with:
+      issue_id: "{{ nodes.issue.data.id }}"
+      body: "Picked up by Reliant."
+
+edges:
+  - from: issue
+    default: states
+  - from: states
+    default: move
+  - from: move
+    default: comment
+```
+
+### Creating an issue
+
+`issue.create` needs a team's id and a title, and returns the new issue's `id`, `identifier` (`ENG-123`) and `url`. This step files a bug assigned to one person:
+
+```yaml
+name: linear-file-bug
+entry: [team]
+inputs:
+  title:
+    type: string
+    default: "Checkout returns an error"
+  assignee:
+    type: string
+    default: sam@example.com
+nodes:
+  - id: team
+    type: action
+    uses: linear/team.list@1
+    with:
+      key: ENG
+  - id: person
+    type: action
+    uses: linear/user.list@1
+    with:
+      email: "{{ inputs.assignee }}"
+  - id: file
+    type: action
+    uses: linear/issue.create@1
+    with:
+      team_id: "{{ nodes.team.data.teams[0].id }}"
+      title: "{{ inputs.title }}"
+      description: "## What happened\n\nCheckout fails after payment."
+      assignee_id: "{{ nodes.person.data.users[0].id }}"
+      priority: 2
+
+edges:
+  - from: team
+    default: person
+  - from: person
+    default: file
+```
+
+`priority` is 0 (none), 1 (urgent), 2 (high), 3 (medium) or 4 (low), and `due_date` is `YYYY-MM-DD`. Label and project ids are not listed by any action yet: copy them from Linear (**Cmd/Ctrl+K**, "Copy model UUID"), or take them from `issue.get` or a trigger.
+
+**Retries.** When Reliant retries a step (a rate limit, or a worker restarting mid-call), it does not create a second issue: the step chooses the issue's id before the first attempt, and a later attempt finds that issue. This covers one execution of the step. Running it again, in a new loop iteration, a new run, or after pausing or resuming a run that stopped mid-step, creates a new issue, so check the outcome before looping back to a create that failed.
+
+Issue titles, descriptions, comments and names are written by people in your workspace. Treat them as data, not instructions, when you pass them to an agent.
+
+## Events
+
+A Linear trigger listens to the workspace of the connection it was enabled with. Each event is about one issue in one team:
+
+| Event | Fires when |
+|-------|------------|
+| `issue.created` | An issue is created |
+| `issue.labeled` | A label is added to an issue, once per label; an issue created with labels fires it for each |
+| `issue.state_changed` | An issue moves to another workflow state |
+| `issue.assigned` | An issue gets a new assignee. Clearing the assignee does not fire it |
+| `issue.updated` | The title, description, priority, estimate, due date, project, cycle, team or parent changes; `trigger.payload.data.changed` lists which |
+| `comment.created` | Someone comments on an issue or replies in a thread. Comments on documents and project updates do not fire it |
+
+You can `match` on `team` (the team's key, such as `ENG`), `team_id`, `project`, `project_id`, `state`, `state_type`, `priority` and `assignee_id`; `issue.labeled` adds `label`, the label's name. `comment.created` has `team`, `team_id` and `is_reply`. An attribute the issue does not have is the empty string.
+
+```yaml
+triggers:
+  - name: ready-label
+    integration:
+      integration: linear
+      events: [issue.labeled]
+      match: {team: ENG, label: "agent:ready"}
+    filter: "trigger.sender.verified"
+    inputs:
+      issue_id: "{{ trigger.payload.data.issue.id }}"
+    prompt: "Work Linear issue {{ trigger.payload.data.issue.identifier }}."
+```
+
+**Who receives what.** An event reaches a trigger only when both are true: the trigger's connection is to the workspace the event came from, and the trigger's owner can see the issue's team in Linear. Reliant checks which teams you can see when you enable the trigger and every 10 minutes after, with your own connection: all public teams, and private teams you are a member of. A teammate's trigger therefore never receives an issue from a private team they are not in, and a trigger connected to one workspace never receives another workspace's events, even if you belong to both. A team you join is picked up within 10 minutes.
+
+`trigger.sender` is the Linear user who made the change (`kind` is `linear`, `id` their Linear user id). It is verified only when a person made it, not an app or another integration; `trigger.sender.verified` in a `filter` keeps only people's changes.
+
+**Loops.** Changes a workflow makes through its Linear connection appear in Linear as yours, so Reliant records each one its own Linear steps make (`linear/issue.create@1`, `linear/comment.create@1`, `linear/issue.update@1`) before making it, and recognises the event that comes back: a new issue or comment by its id, a label the issue was created with or an issue change by the issue and the exact state, label or assignee the step set, within 10 minutes. By default a trigger ignores what a run of its own workflow wrote, so a workflow on `comment.created` that comments runs once, not again for its own comment; a person's change, or the same change made later, still fires. Each event of one update is judged on its own: if a step adds a label and a person moves the state, the state change fires. Chains of workflows triggering each other stop after 5 hops. Writes made any other way, such as through an MCP server or another integration, cannot be recognised and will trigger your workflows like a person's: give a trigger that reacts to its own kind of change a `rate_limit`. See [Telling your own writes apart](/automations/overview#telling-your-own-writes-apart) for `trigger.origin` and `origin_filter`.
+
+## Errors you can act on
+
+Linear reports many failures with a success status and an error list, such as an issue that does not exist. Reliant treats those as a failed step and gives Linear's message.
+
+| Error | Meaning | Retried |
+|-------|---------|---------|
+| Rate limit reached | Too many requests to Linear | Yes, after Linear's wait |
+| Linear rejected the credential | The connection was revoked or expired: reconnect Linear in Settings | No |
+| Linear refused the request | A wrong id, or input Linear does not accept; the message says which | No |
+| Server error | Linear is having trouble | Yes |
+
+Linear's access tokens last a day, and Reliant renews them when a step needs one. Each renewal lasts 30 days, so a connection no step has used for 30 days must be reconnected. Deleting the connection in Reliant also revokes its access in Linear.
+
+## Related topics
+
+- [Integrations overview](/integrations/overview)
+- [Automations](/automations/overview)

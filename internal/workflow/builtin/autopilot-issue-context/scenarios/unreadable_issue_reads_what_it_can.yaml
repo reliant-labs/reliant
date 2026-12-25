@@ -1,0 +1,19 @@
+name: unreadable_issue_reads_what_it_can
+description: >-
+  The machine is signed out (or forge cannot reach the control plane), so the issue cannot be read. The suspect
+  release named by the caller is still read, and the brief says the issue was not readable.
+inputs: {"root": "/w/ws", "env": "prod", "issue_id": "ISS-7f3a01", "release": "v1.4.0"}
+events:
+  - node: locate
+    output: {"exit_code": 0, "stdout": "/w/ws"}
+  - node: issue
+    output: {"exit_code": 1, "stdout": "", "stderr": "not signed in"}
+  - node: release_show
+    output: {"exit_code": 0, "stdout": "{\"entry\": {\"version\": \"v1.4.0\", \"previous_version\": \"v1.3.9\"}}"}
+expect:
+  outcome: completed
+  skipped: [trace, blast]
+  outputs:
+    status: partial
+    unread: [issue]
+    previous_release: v1.3.9

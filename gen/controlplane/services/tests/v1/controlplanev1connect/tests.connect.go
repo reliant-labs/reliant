@@ -64,6 +64,9 @@ const (
 	// TestsServiceGetTestPortfolioProcedure is the fully-qualified name of the TestsService's
 	// GetTestPortfolio RPC.
 	TestsServiceGetTestPortfolioProcedure = "/controlplane.v1.TestsService/GetTestPortfolio"
+	// TestsServiceGetTestCostProcedure is the fully-qualified name of the TestsService's GetTestCost
+	// RPC.
+	TestsServiceGetTestCostProcedure = "/controlplane.v1.TestsService/GetTestCost"
 )
 
 // TestsServiceClient is a client for the controlplane.v1.TestsService service.
@@ -158,6 +161,22 @@ type TestsServiceClient interface {
 	// never NotFound, so a project of another org reads the same as an empty
 	// one.
 	GetTestPortfolio(context.Context, *connect.Request[v1.GetTestPortfolioRequest]) (*connect.Response[v1.GetTestPortfolioResponse], error)
+	// GetTestCost answers "where does CI time go" over a window (default 30
+	// days, at most 90): each lane's cost (CPU time when its runs recorded it,
+	// else wall time, labelled per row), the most expensive tests (wall time:
+	// a runner reports no per-test CPU), each row's share of the window's
+	// cost, and the rows that are expensive and never caught anything
+	// (candidate).
+	//
+	// Read from a per-run cost ledger and a daily per-test rollup that ingest
+	// writes, kept for the longest window whatever retention does to the runs
+	// themselves; the response states its bounds (min_test_ms, notes).
+	//
+	// Authorized like GetTestPortfolio (tests:read for a machine credential,
+	// deploy:read for a person), across the whole org: a caller bound to some
+	// environments is refused. A named project the org does not have reads as
+	// one with no runs.
+	GetTestCost(context.Context, *connect.Request[v1.GetTestCostRequest]) (*connect.Response[v1.GetTestCostResponse], error)
 }
 
 // NewTestsServiceClient constructs a client for the controlplane.v1.TestsService service. By
@@ -247,6 +266,13 @@ func NewTestsServiceClient(httpClient connect.HTTPClient, baseURL string, opts .
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getTestCost: connect.NewClient[v1.GetTestCostRequest, v1.GetTestCostResponse](
+			httpClient,
+			baseURL+TestsServiceGetTestCostProcedure,
+			connect.WithSchema(testsServiceMethods.ByName("GetTestCost")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -263,6 +289,7 @@ type testsServiceClient struct {
 	getTest          *connect.Client[v1.GetTestRequest, v1.GetTestResponse]
 	hasCoverageBlob  *connect.Client[v1.HasCoverageBlobRequest, v1.HasCoverageBlobResponse]
 	getTestPortfolio *connect.Client[v1.GetTestPortfolioRequest, v1.GetTestPortfolioResponse]
+	getTestCost      *connect.Client[v1.GetTestCostRequest, v1.GetTestCostResponse]
 }
 
 // RecordTestRun calls controlplane.v1.TestsService.RecordTestRun.
@@ -318,6 +345,11 @@ func (c *testsServiceClient) HasCoverageBlob(ctx context.Context, req *connect.R
 // GetTestPortfolio calls controlplane.v1.TestsService.GetTestPortfolio.
 func (c *testsServiceClient) GetTestPortfolio(ctx context.Context, req *connect.Request[v1.GetTestPortfolioRequest]) (*connect.Response[v1.GetTestPortfolioResponse], error) {
 	return c.getTestPortfolio.CallUnary(ctx, req)
+}
+
+// GetTestCost calls controlplane.v1.TestsService.GetTestCost.
+func (c *testsServiceClient) GetTestCost(ctx context.Context, req *connect.Request[v1.GetTestCostRequest]) (*connect.Response[v1.GetTestCostResponse], error) {
+	return c.getTestCost.CallUnary(ctx, req)
 }
 
 // TestsServiceHandler is an implementation of the controlplane.v1.TestsService service.
@@ -412,6 +444,22 @@ type TestsServiceHandler interface {
 	// never NotFound, so a project of another org reads the same as an empty
 	// one.
 	GetTestPortfolio(context.Context, *connect.Request[v1.GetTestPortfolioRequest]) (*connect.Response[v1.GetTestPortfolioResponse], error)
+	// GetTestCost answers "where does CI time go" over a window (default 30
+	// days, at most 90): each lane's cost (CPU time when its runs recorded it,
+	// else wall time, labelled per row), the most expensive tests (wall time:
+	// a runner reports no per-test CPU), each row's share of the window's
+	// cost, and the rows that are expensive and never caught anything
+	// (candidate).
+	//
+	// Read from a per-run cost ledger and a daily per-test rollup that ingest
+	// writes, kept for the longest window whatever retention does to the runs
+	// themselves; the response states its bounds (min_test_ms, notes).
+	//
+	// Authorized like GetTestPortfolio (tests:read for a machine credential,
+	// deploy:read for a person), across the whole org: a caller bound to some
+	// environments is refused. A named project the org does not have reads as
+	// one with no runs.
+	GetTestCost(context.Context, *connect.Request[v1.GetTestCostRequest]) (*connect.Response[v1.GetTestCostResponse], error)
 }
 
 // NewTestsServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -497,6 +545,13 @@ func NewTestsServiceHandler(svc TestsServiceHandler, opts ...connect.HandlerOpti
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	testsServiceGetTestCostHandler := connect.NewUnaryHandler(
+		TestsServiceGetTestCostProcedure,
+		svc.GetTestCost,
+		connect.WithSchema(testsServiceMethods.ByName("GetTestCost")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.TestsService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case TestsServiceRecordTestRunProcedure:
@@ -521,6 +576,8 @@ func NewTestsServiceHandler(svc TestsServiceHandler, opts ...connect.HandlerOpti
 			testsServiceHasCoverageBlobHandler.ServeHTTP(w, r)
 		case TestsServiceGetTestPortfolioProcedure:
 			testsServiceGetTestPortfolioHandler.ServeHTTP(w, r)
+		case TestsServiceGetTestCostProcedure:
+			testsServiceGetTestCostHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -572,4 +629,8 @@ func (UnimplementedTestsServiceHandler) HasCoverageBlob(context.Context, *connec
 
 func (UnimplementedTestsServiceHandler) GetTestPortfolio(context.Context, *connect.Request[v1.GetTestPortfolioRequest]) (*connect.Response[v1.GetTestPortfolioResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.TestsService.GetTestPortfolio is not implemented"))
+}
+
+func (UnimplementedTestsServiceHandler) GetTestCost(context.Context, *connect.Request[v1.GetTestCostRequest]) (*connect.Response[v1.GetTestCostResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.TestsService.GetTestCost is not implemented"))
 }

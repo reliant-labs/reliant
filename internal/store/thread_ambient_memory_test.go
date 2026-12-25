@@ -22,7 +22,7 @@ func TestThreadAmbientMemoryExclusionMonotonicLineage(t *testing.T) {
 		if item.parent != "" {
 			parent = convStr(item.parent)
 		}
-		_, err := env.Repo.CreateThread(ctx, &core.Thread{ID: item.id, ChatID: "memory-chat", ParentThreadID: parent})
+		_, err := store.InsertThread(ctx, env.ORM, &core.Thread{ID: item.id, ChatID: "memory-chat", ParentThreadID: parent})
 		require.NoError(t, err)
 	}
 	excluded, err := store.ResolveThreadAmbientMemoryExclusion(ctx, env.Repo.ORM(), "memory-chat", "root", false)
@@ -47,7 +47,7 @@ func TestThreadAmbientMemoryExclusionMonotonicLineage(t *testing.T) {
 
 	// Cross-chat forks are legitimate lineage, not a missing ancestor.
 	require.NoError(t, store.InsertChat(ctx, env.ORM, convChat("fork-chat", time.Now().UTC())))
-	_, err = env.Repo.CreateThread(ctx, &core.Thread{ID: "cross-chat-fork", ChatID: "fork-chat", ParentThreadID: convStr("root")})
+	_, err = store.InsertThread(ctx, env.ORM, &core.Thread{ID: "cross-chat-fork", ChatID: "fork-chat", ParentThreadID: convStr("root")})
 	require.NoError(t, err)
 	excluded, err = store.ResolveThreadAmbientMemoryExclusion(ctx, env.Repo.ORM(), "fork-chat", "cross-chat-fork", false)
 	require.NoError(t, err)

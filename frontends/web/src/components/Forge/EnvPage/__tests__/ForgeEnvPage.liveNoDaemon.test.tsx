@@ -44,6 +44,9 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+// The env page's Services section draws the Services table, whose module loads uPlot.
+vi.mock("uplot", async () => (await import("../../Observability/__tests__/obsMocks")).obsMocks.uplot());
 import { render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
@@ -428,8 +431,10 @@ describe("the Live tab makes zero daemon calls", () => {
     );
     expect(screen.getByText("v12")).toBeInTheDocument();
 
-    // Workloads are the Overview's: the section points there, scoped to this env.
-    expect(screen.getByTestId("env-workloads-link")).toHaveTextContent(/overview, scoped to prod/i);
+    // What runs here is the Services table, scoped to this env, read from the
+    // control plane's observability: it renders with the daemon untouched.
+    expect(screen.getByTestId("section-workloads")).toBeInTheDocument();
+    expect(screen.getByTestId("env-workloads-link")).toHaveAttribute("href", "/forge/p/hounders/services");
 
     // Intent and the observed reading, both from the control plane.
     const state = screen.getByTestId("live-state");

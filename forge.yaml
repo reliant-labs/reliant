@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.33.1-0.20261215025819-516f76b8ce92
+forge_version: v1.51.1-0.20261223124539-f15f0d9fdcd6
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
@@ -87,6 +87,13 @@ lint:
         # blocks (`forge test flakes gate`, which scripts/test-flake.sh runs;
         # forge ci gate's flake-check step). For customers the step warns.
         flake-check: error
+        # forge v1.36.0 gates quarantine-overdue, so one entry in ci/quarantine/
+        # past its expires_at would turn every `forge lint` red, an unrelated
+        # PR's included. The deadline is enforced instead by control-plane's pr
+        # sweep, which opens the PR deleting an overdue test and its entry;
+        # until it lands every gate keeps skipping the test
+        # (scripts/quarantine.sh). forge's own forge.yaml dials it the same.
+        quarantine-overdue: warn
         # forge v1.12.0 ends these rules' v1.11.0 warn-first grace. At that
         # pin they report 35 findings (3 tables whose handlers scope rows by
         # hand, 24 reads with no idempotency_level, 8 reads returning a
@@ -150,10 +157,10 @@ database:
         require_compat_declaration: true
     orm:
         # The generated data layer (entities, <Entity>Store, the _repo_ext.go
-        # seams) lands in internal/store, beside the hand-owned internal/db
-        # Repository, whose names (Chat, Message, Repo, …) it would otherwise
-        # collide with. Every statement runs here: the hand Repository's SQL
-        # lives in its _repo_ext.go files (P5b,
+        # seams) lands in internal/store, beside internal/db, whose core
+        # aliases (Chat, Message, …) it would otherwise collide with. Every
+        # statement runs here: the SQL the deleted hand Repository ran lives
+        # in its _repo_ext.go files (P5b,
         # research/forge-migration/08-p5b-spike.md; rules in
         # internal/db/SCHEMA.md).
         package: internal/store
@@ -216,7 +223,9 @@ generate:
             - internal/integrations/manifest/schema/event.schema.json
             - internal/integrations/manifest/schema/manifest.schema.json
         # Webhook event typing: parser projections + catalog event fragments,
-        # from the projection specs and the pinned upstream schema.
+        # from the projection specs and the pinned upstream schema; and the
+        # reliant_cloud platform-event triggers, from the vendored
+        # control-plane platform_events.proto.
         - name: integrations
           command: [go, run, ./tools/integrationgen]
           writes:
@@ -224,6 +233,8 @@ generate:
             - internal/integrations/catalog/github/events
             - internal/integrations/catalog/github/schemas
             - internal/integrations/catalog/github/manifest.yaml
+            - internal/integrations/catalog/reliant_cloud/events
+            - internal/integrations/catalog/reliant_cloud/manifest.yaml
 upgrade:
     # What `forge project upgrade` does beyond forge's own codemods. The proto
     # vendored from control-plane (proto-vendor/controlplane/) is what a forge
@@ -364,17 +375,127 @@ ci:
                 Transitive from go.temporal.io/api via nexus-rpc/sdk-go. Delete
                 once upstream tags a release containing 835bd8d4.
     gate:
-        # `task ci` = forge's checks + these. Files no Go test reads.
-        affected_ignore: ["*.md", "docs/**", "research/**", "dev-docs/**"]
+        # `task ci` = forge's checks + these. forge's unit-tests row picks the
+        # Go tests a branch reaches (affected mode); tools/test-affected keeps
+        # the web, electron and docs-generate rows below, which forge has no
+        # lane for. The claims mirror tools/test-affected's rules.go, so the
+        # two planners select the same Go packages (dev-docs/testing-affected.md).
+        #
+        # Files no Go test reads unless its sources name them. With
+        # affected_ignore_keeps_readers an ignored file still selects the
+        # packages the reader scan finds naming it (a SKILL.md, a docs
+        # release file): only a file nobody names selects nothing. No glob
+        # here may cover a Go package's source, which ignoring would orphan.
+        affected_ignore:
+            # Docs, lint config and CI plumbing (rules.go "inert").
+            - "*.md"
+            - "*.mdx"
+            - "docs/**"
+            - "research/**"
+            - "dev-docs/**"
+            - "contributing/**"
+            - LICENSE
+            - LICENSES.txt
+            - .license-allowlist-npm
+            - ".githooks/**"
+            - ".github/**"
+            - ".reliant/**"
+            - .golangci.yml
+            - .goreleaser.yml
+            - .gitignore
+            - .dockerignore
+            - ".air*.toml"
+            - "Dockerfile*"
+            - "docker-compose*.yml"
+            - "tools/protoc-gen-es/**"
+            - "tmp/**"
+            # Data (rules.go "data"); scripts/ holds only a `go:build ignore` file.
+            - "deploy/**"
+            - "config/**"
+            - "scripts/**"
+            - "docker/**"
+            - "assets/**"
+            - "generated/**"
+            - "examples/**"
+            - gen/forge_descriptor.json
+            - gen/forge_service_catalog.json
+            - ".forge/**"
+            - proto/public-api.txt
+            - proto-vendor/controlplane/SOURCE
+            - "ci/quarantine/**"
+            # The web, electron and codegen lanes' inputs: the rows below
+            # (and forge-generate) judge them, the Go lane only through readers.
+            - "frontends/**"
+            - "electron/**"
+            - "sdk/ts/**"
+            - package.json
+            - package-lock.json
+            - pnpm-lock.yaml
+            - .nvmrc
+            - .npmrc
+            - buf.yaml
+            - "buf.gen*.yaml"
+            - changes.yaml
+            - Taskfile.yml
+        affected_ignore_keeps_readers: true
+        # Every Go test package is scanned for the repo paths it names.
+        affected_readers: true
+        # sdk/go (go.mod replaces it with ./sdk/go): its own tests run in a
+        # test-mod-sdk-go row, the root packages linking it run too, and so
+        # do the root guards naming its files (internal/buildmode reads
+        # sdk/go/go.mod; forge#3837).
+        affected_modules: auto
+        affected_rules:
+            # Tests that read every Go file of the module run on any Go
+            # change: `go run ./tools/test-affected walkers` lists them, and
+            # TestForgeGateListsEveryTreeWalker fails when this list drifts.
+            - on: go-source
+              reason: walks every Go file of the module
+              packages:
+                - ./internal/architecture
+                - ./internal/authz
+                - ./internal/buildmode
+                - ./internal/db
+                - ./internal/grpc/interceptors
+                - ./internal/handlers/chat
+                - ./internal/handlers/trigger
+                - ./internal/llm/drivers
+                - ./internal/memory
+                - ./internal/temporal/temporaltest
+                - ./internal/toolexec
+                - ./internal/viewertest
+                - ./internal/workflow
+                - ./internal/workflow/runtime/activities/handlers
+                - ./internal/workflow/workflowref
+                - ./tools/test-affected
+            # A proto regenerates gen/<dir>: its tests and everything
+            # importing it run, even before the regenerated Go is committed.
+            # (proto-vendor/controlplane/<dir> generates gen/controlplane/<dir>.)
+            - paths: ["proto/**", "proto-vendor/**"]
+              except: ["*.md", "*.yaml", "*.txt", proto-vendor/controlplane/SOURCE]
+              reason: regenerates its Go client under gen/
+              packages: ["./gen/{dir}/..."]
+              importers: true
+            - paths: [proto/buf.yaml, proto-vendor/controlplane/buf.yaml, proto/engine-public-api.txt]
+              full: true
+              reason: proto tooling configuration changed (it regenerates every client)
+            # A migration reaches the DB-backed tests: the reader scan finds
+            # the packages naming db/migrations; the stories run every one.
+            - paths: ["db/migrations/**"]
+              reason: a migration reaches DB-backed tests
+              packages: [./e2e/stories]
+            # A dependency or toolchain pin: a subset cannot judge a new
+            # version. (Claimed here because a test that names go.mod is a
+            # reader of it, which would otherwise narrow the change to that test.)
+            - paths: [go.mod, go.sum, go.work, go.work.sum, tools/tools.go]
+              full: true
+              reason: a Go dependency or toolchain pin changed
+            # The forge pin and forge's configuration reach every Go package
+            # forge generates or wires.
+            - paths: [forge.yaml]
+              full: true
+              reason: the forge pin or forge's configuration changed
         extra_checks:
-            # tools/test-affected in place of forge's unit-tests: it selects
-            # web, electron and codegen lanes too, and maps a migration to the
-            # DB-backed packages (forge's affected mode is Go-only and runs the
-            # whole suite on any non-Go change). Each lane is its own row.
-            - name: test-affected
-              replaces: unit-tests
-              command: [go, run, ./tools/test-affected, run, -lanes, go]
-              heavy: true
             - name: web
               lane: test
               command: [go, run, ./tools/test-affected, run, -lanes, web]

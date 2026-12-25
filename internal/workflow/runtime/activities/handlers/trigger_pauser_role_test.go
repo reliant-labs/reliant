@@ -19,13 +19,13 @@ func (p *recordingPauser) SystemPauseTrigger(_ context.Context, id, reason strin
 }
 
 // The activity pauses through its own role, not through whatever the store
-// happens to implement: the repository facade has no pause, and the generated
+// happens to implement: the bare database handle has no pause, and the generated
 // writes store is the pauser.
 func TestWorkflowStatusPausesThroughItsPauserRole(t *testing.T) {
 	var _ TriggerPauser = store.TriggerWritesExtStore(nil)
-	var facade any = (*db.Repo)(nil)
-	_, facadePauses := facade.(TriggerPauser)
-	assert.False(t, facadePauses, "*db.Repo must not satisfy TriggerPauser")
+	var bare any = (*db.TestDB)(nil)
+	_, barePauses := bare.(TriggerPauser)
+	assert.False(t, barePauses, "*db.TestDB must not satisfy TriggerPauser")
 
 	pauser := &recordingPauser{}
 	a := NewWorkflowStatusActivity(WorkflowStatusDeps{Pauser: pauser})

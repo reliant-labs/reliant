@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Observability views: Errors · Sessions · Logs · Traces · AI sessions · Profiles over
+ * The Observability views: Errors · Sessions · Logs · Traces · AI sessions · Review queues · Profiles over
  * one time window for one SCOPE, and Alerts (what fires, the rules each
  * environment declares, silences and receivers). Errors is the issue inbox
  * (IssuesService), browser and server; Sessions are real-user browser
@@ -91,10 +91,12 @@ import { ProfilesView } from "./ProfilesView";
 import { ReleaseComparison } from "./ReleaseComparison";
 import { useReleaseMarkers } from "./releaseMarkers";
 import { ReleaseStrip } from "./ReleaseStrip";
+import { ReleaseSkewChart } from "./ReleaseSkewChart";
 import { useNothingArrived } from "./serviceSignals";
 import { SessionsView } from "./Sessions/SessionsView";
 import { TracesView } from "./TracesView";
 import { AISessionsView } from "./genai/AISessionsView";
+import { ReviewInboxView } from "./genai/ReviewInboxView";
 import { GraphView } from "./Graph/GraphView";
 import { NO_CLIENT_FILTERS } from "./ClientFilters";
 import { CONTROL_FIELD } from "../controlStyles";
@@ -193,6 +195,7 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
       ...NO_CLIENT_FILTERS,
       cursor: undefined,
       aiBy: undefined,
+      queue: undefined,
     });
   };
   const envName = (id: string) => placeEnvironments(place).find((env) => env.id === id)?.name;
@@ -304,7 +307,7 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
           groupBy={groupBy}
           onGroupByChange={(keys) => navigate({ groupBy: groupByParam(keys) }, { replace: true })}
           groupable={groupable && !noEnvironments}
-          filterable={view !== "alerts" && view !== "errors" && view !== "sessions" && !noEnvironments}
+          filterable={view !== "alerts" && view !== "errors" && view !== "sessions" && view !== "review" && !noEnvironments}
         />
         </Foldable>
       )}
@@ -316,6 +319,11 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
           rangeLabel={RANGE_LABELS[range].toLowerCase()}
           onCompare={openCompare}
         />
+      )}
+
+      {/* One environment in view: which releases its browsers still run. */}
+      {marked && scope && scope.envIds.length === 1 && (
+        <ReleaseSkewChart orgId={scope.orgId} projectId={scope.projectId} envId={scope.envIds[0]!} />
       )}
 
       <div id="obs-view-panel">
@@ -419,6 +427,8 @@ export default function ObservabilityPanel({ place, search, navigate }: Observab
             cursor={search.cursor ?? []}
             navigate={navigate}
           />
+        ) : view === "review" ? (
+          <ReviewInboxView scope={scope} subject={subject} queueId={search.queue} navigate={navigate} />
         ) : view === "traces" ? (
           <TracesView
             scope={scope}

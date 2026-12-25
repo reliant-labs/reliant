@@ -21,6 +21,7 @@ const yamlKeyTolerateFailure = "tolerate_failure"
 const yamlKeyObserve = "observe"
 const yamlKeyRole = "role"
 const yamlKeyPreflight = "preflight"
+const yamlKeyStallWatchdog = "stall_watchdog"
 const yamlKeyArgs = "args"
 const yamlKeyFrom = "from"
 const yamlKeyCases = "cases"
@@ -36,6 +37,7 @@ var generatedNodeBaseFieldKeys = map[string]struct{}{
 	"outcome":          {},
 	"preflight":        {},
 	"save_message":     {},
+	"stall_watchdog":   {},
 	"timeout":          {},
 	"tolerate_failure": {},
 	"type":             {},
@@ -69,8 +71,9 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 		oneofFieldName: "approval",
 		isStructural:   false,
 		argFieldKeys: map[string]struct{}{
-			"timeout": {},
-			"title":   {},
+			"timeout":         {},
+			"title":           {},
+			"when_unattended": {},
 		},
 	},
 	"ask_question": {
@@ -81,6 +84,8 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 			"key":             {},
 			"metadata":        {},
 			"mode":            {},
+			"timeout":         {},
+			"when_unattended": {},
 			"withdraw_reason": {},
 		},
 	},

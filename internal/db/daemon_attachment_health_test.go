@@ -39,13 +39,13 @@ func TestDaemonAttachmentHealth(t *testing.T) {
 
 	attach := func() {
 		t.Helper()
-		if err := repo.UpsertDaemonAttachment(ctx, &DaemonAttachment{DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound}); err != nil {
+		if err := upsertDaemonAttachment(ctx, repo, &DaemonAttachment{DaemonID: daemonID, UserID: userID, Source: DaemonAttachmentSourceInbound}); err != nil {
 			t.Fatalf("UpsertDaemonAttachment: %v", err)
 		}
 	}
 	read := func() MachineHealth {
 		t.Helper()
-		fresh, err := repo.ListFreshDaemonAttachmentsForUser(ctx, userID, time.Minute)
+		fresh, err := listFreshDaemonAttachmentsForUser(ctx, repo, userID, time.Minute)
 		if err != nil {
 			t.Fatalf("ListFreshDaemonAttachmentsForUser: %v", err)
 		}

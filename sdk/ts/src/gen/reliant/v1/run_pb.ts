@@ -8,15 +8,17 @@
 import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
 import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import { file_forge_v1_forge } from "../../forge/v1/forge_pb.js";
+import type { Timestamp } from "@bufbuild/protobuf/wkt";
+import { file_google_protobuf_struct, file_google_protobuf_timestamp } from "@bufbuild/protobuf/wkt";
 import type { ChatActivity, WorkflowState, WorkflowStopReason } from "./chat_pb.js";
 import { file_reliant_v1_chat } from "./chat_pb.js";
-import type { Message } from "@bufbuild/protobuf";
+import type { JsonObject, Message } from "@bufbuild/protobuf";
 
 /**
  * Describes the file reliant/v1/run.proto.
  */
 export const file_reliant_v1_run: GenFile = /*@__PURE__*/
-  fileDesc("ChRyZWxpYW50L3YxL3J1bi5wcm90bxIKcmVsaWFudC52MSLFBQoDUnVuEgoKAmlkGAEgASgJEhUKDXdvcmtmbG93X25hbWUYAiABKAkSDgoGdGhyZWFkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEhoKEnNwYXduZWRfYnlfbm9kZV9pZBgGIAEoCRIWCg5sb29wX2l0ZXJhdGlvbhgHIAEoAxIoCgVzdGF0ZRgIIAEoDjIZLnJlbGlhbnQudjEuV29ya2Zsb3dTdGF0ZRIzCgtzdG9wX3JlYXNvbhgJIAEoDjIeLnJlbGlhbnQudjEuV29ya2Zsb3dTdG9wUmVhc29uEg8KB291dGNvbWUYCiABKAkSFQoNY3JlYXRlZF9hdF9tcxgLIAEoAxIXCg9jb21wbGV0ZWRfYXRfbXMYDCABKAMSDQoFdGl0bGUYDSABKAkSEgoKcHJvamVjdF9pZBgOIAEoCRITCgtsYXVuY2hfa2luZBgPIAEoCRISCgp0cmlnZ2VyX2lkGBAgASgJEhQKDHRyaWdnZXJfbmFtZRgRIAEoCRIRCglkYWVtb25faWQYEiABKAkSKgoIYWN0aXZpdHkYEyABKA4yGC5yZWxpYW50LnYxLkNoYXRBY3Rpdml0eRIyCg1kaXNwbGF5X3N0YXRlGBQgASgOMhsucmVsaWFudC52MS5SdW5EaXNwbGF5U3RhdGUSGwoOcGFyZW50X2NoYXRfaWQYFSABKAlIAIgBARIeChFwYXJlbnRfY2hhdF90aXRsZRgWIAEoCUgBiAEBEhAKCGFyY2hpdmVkGBcgASgIEhYKDmZhaWx1cmVfZGV0YWlsGBggASgJEisKC3J1bl9vdXRjb21lGBkgASgOMhYucmVsaWFudC52MS5SdW5PdXRjb21lQhEKD19wYXJlbnRfY2hhdF9pZEIUChJfcGFyZW50X2NoYXRfdGl0bGUiHwoNR2V0UnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkidAoOR2V0UnVuUmVzcG9uc2USHAoDcnVuGAEgASgLMg8ucmVsaWFudC52MS5SdW4SKwoFbm9kZXMYAiADKAsyHC5yZWxpYW50LnYxLlJ1bk5vZGVFeGVjdXRpb24SFwoPbm9kZXNfdHJ1bmNhdGVkGAMgASgIIoMDChBSdW5Ob2RlRXhlY3V0aW9uEgoKAmlkGAEgASgJEhMKC3dvcmtmbG93X2lkGAIgASgJEg8KB25vZGVfaWQYAyABKAkSEQoJbm9kZV9wYXRoGAQgASgJEhAKCGFjdGl2aXR5GAUgASgJEg4KBnN0YXR1cxgGIAEoCRIYCgtkdXJhdGlvbl9tcxgHIAEoA0gAiAEBEg0KBWVycm9yGAggASgJEhYKCWV4aXRfY29kZRgJIAEoBUgBiAEBEhMKC3N0ZG91dF90YWlsGAogASgJEhMKC3N0ZGVycl90YWlsGAsgASgJEhIKCnN0YXJ0ZWRfYXQYDCABKAkSFAoMY29tcGxldGVkX2F0GA0gASgJEg8KB2F0dGVtcHQYDiABKAUSFAoMbG9vcF9ub2RlX2lkGA8gASgJEhsKDmxvb3BfaXRlcmF0aW9uGBAgASgFSAKIAQFCDgoMX2R1cmF0aW9uX21zQgwKCl9leGl0X2NvZGVCEQoPX2xvb3BfaXRlcmF0aW9uIiIKEENhbmNlbFJ1blJlcXVlc3QSDgoGcnVuX2lkGAEgASgJIjUKEUNhbmNlbFJ1blJlc3BvbnNlEg8KB3N1Y2Nlc3MYASABKAgSDwoHbWVzc2FnZRgCIAEoCSqWAQoKUnVuT3V0Y29tZRIbChdSVU5fT1VUQ09NRV9VTlNQRUNJRklFRBAAEhkKFVJVTl9PVVRDT01FX1NVQ0NFRURFRBABEhYKElJVTl9PVVRDT01FX0ZBSUxFRBACEh8KG1JVTl9PVVRDT01FX0ZBSUxVUkVfSEFORExFRBADEhcKE1JVTl9PVVRDT01FX1NLSVBQRUQQBCq9AgoPUnVuRGlzcGxheVN0YXRlEiEKHVJVTl9ESVNQTEFZX1NUQVRFX1VOU1BFQ0lGSUVEEAASHAoYUlVOX0RJU1BMQVlfU1RBVEVfUVVFVUVEEAESHQoZUlVOX0RJU1BMQVlfU1RBVEVfUlVOTklORxACEiEKHVJVTl9ESVNQTEFZX1NUQVRFX05FRURTX0lOUFVUEAMSHAoYUlVOX0RJU1BMQVlfU1RBVEVfUEFVU0VEEAQSHwobUlVOX0RJU1BMQVlfU1RBVEVfQ09NUExFVEVEEAUSHAoYUlVOX0RJU1BMQVlfU1RBVEVfRkFJTEVEEAYSHwobUlVOX0RJU1BMQVlfU1RBVEVfQ0FOQ0VMTEVEEAcSKQolUlVOX0RJU1BMQVlfU1RBVEVfV0FJVElOR19GT1JfTUFDSElORRAIMrsBCgpSdW5TZXJ2aWNlEkQKBkdldFJ1bhIZLnJlbGlhbnQudjEuR2V0UnVuUmVxdWVzdBoaLnJlbGlhbnQudjEuR2V0UnVuUmVzcG9uc2UiA5ACARJnCglDYW5jZWxSdW4SHC5yZWxpYW50LnYxLkNhbmNlbFJ1blJlcXVlc3QaHS5yZWxpYW50LnYxLkNhbmNlbFJ1blJlc3BvbnNlIh2iuxgZOhcKBmNhbmNlbBINCgNydW4SBnJ1bl9pZEI6WjhnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9yZWxpYW50L3YxO3JlbGlhbnR2MWIGcHJvdG8z", [file_forge_v1_forge, file_reliant_v1_chat]);
+  fileDesc("ChRyZWxpYW50L3YxL3J1bi5wcm90bxIKcmVsaWFudC52MSLFBQoDUnVuEgoKAmlkGAEgASgJEhUKDXdvcmtmbG93X25hbWUYAiABKAkSDgoGdGhyZWFkGAMgASgJEhIKCnNlc3Npb25faWQYBCABKAkSEQoJcGFyZW50X2lkGAUgASgJEhoKEnNwYXduZWRfYnlfbm9kZV9pZBgGIAEoCRIWCg5sb29wX2l0ZXJhdGlvbhgHIAEoAxIoCgVzdGF0ZRgIIAEoDjIZLnJlbGlhbnQudjEuV29ya2Zsb3dTdGF0ZRIzCgtzdG9wX3JlYXNvbhgJIAEoDjIeLnJlbGlhbnQudjEuV29ya2Zsb3dTdG9wUmVhc29uEg8KB291dGNvbWUYCiABKAkSFQoNY3JlYXRlZF9hdF9tcxgLIAEoAxIXCg9jb21wbGV0ZWRfYXRfbXMYDCABKAMSDQoFdGl0bGUYDSABKAkSEgoKcHJvamVjdF9pZBgOIAEoCRITCgtsYXVuY2hfa2luZBgPIAEoCRISCgp0cmlnZ2VyX2lkGBAgASgJEhQKDHRyaWdnZXJfbmFtZRgRIAEoCRIRCglkYWVtb25faWQYEiABKAkSKgoIYWN0aXZpdHkYEyABKA4yGC5yZWxpYW50LnYxLkNoYXRBY3Rpdml0eRIyCg1kaXNwbGF5X3N0YXRlGBQgASgOMhsucmVsaWFudC52MS5SdW5EaXNwbGF5U3RhdGUSGwoOcGFyZW50X2NoYXRfaWQYFSABKAlIAIgBARIeChFwYXJlbnRfY2hhdF90aXRsZRgWIAEoCUgBiAEBEhAKCGFyY2hpdmVkGBcgASgIEhYKDmZhaWx1cmVfZGV0YWlsGBggASgJEisKC3J1bl9vdXRjb21lGBkgASgOMhYucmVsaWFudC52MS5SdW5PdXRjb21lQhEKD19wYXJlbnRfY2hhdF9pZEIUChJfcGFyZW50X2NoYXRfdGl0bGUiHwoNR2V0UnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkimQEKDkdldFJ1blJlc3BvbnNlEhwKA3J1bhgBIAEoCzIPLnJlbGlhbnQudjEuUnVuEisKBW5vZGVzGAIgAygLMhwucmVsaWFudC52MS5SdW5Ob2RlRXhlY3V0aW9uEhcKD25vZGVzX3RydW5jYXRlZBgDIAEoCBIjCgVjYXJyeRgEIAEoCzIULnJlbGlhbnQudjEuUnVuQ2Fycnki7QEKCFJ1bkNhcnJ5EhIKCnRyaWdnZXJfaWQYASABKAkSKQoIY2FycnlfaW4YAiABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0EhMKC3JldmlzaW9uX2luGAMgASgDEioKCWNhcnJ5X291dBgEIAEoCzIXLmdvb2dsZS5wcm90b2J1Zi5TdHJ1Y3QSDwoHb3V0Y29tZRgFIAEoCRIUCgxyZXZpc2lvbl9vdXQYBiABKAMSDAoEbm90ZRgHIAEoCRIsCghzYXZlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAigwMKEFJ1bk5vZGVFeGVjdXRpb24SCgoCaWQYASABKAkSEwoLd29ya2Zsb3dfaWQYAiABKAkSDwoHbm9kZV9pZBgDIAEoCRIRCglub2RlX3BhdGgYBCABKAkSEAoIYWN0aXZpdHkYBSABKAkSDgoGc3RhdHVzGAYgASgJEhgKC2R1cmF0aW9uX21zGAcgASgDSACIAQESDQoFZXJyb3IYCCABKAkSFgoJZXhpdF9jb2RlGAkgASgFSAGIAQESEwoLc3Rkb3V0X3RhaWwYCiABKAkSEwoLc3RkZXJyX3RhaWwYCyABKAkSEgoKc3RhcnRlZF9hdBgMIAEoCRIUCgxjb21wbGV0ZWRfYXQYDSABKAkSDwoHYXR0ZW1wdBgOIAEoBRIUCgxsb29wX25vZGVfaWQYDyABKAkSGwoObG9vcF9pdGVyYXRpb24YECABKAVIAogBAUIOCgxfZHVyYXRpb25fbXNCDAoKX2V4aXRfY29kZUIRCg9fbG9vcF9pdGVyYXRpb24iIgoQQ2FuY2VsUnVuUmVxdWVzdBIOCgZydW5faWQYASABKAkiNQoRQ2FuY2VsUnVuUmVzcG9uc2USDwoHc3VjY2VzcxgBIAEoCBIPCgdtZXNzYWdlGAIgASgJKpYBCgpSdW5PdXRjb21lEhsKF1JVTl9PVVRDT01FX1VOU1BFQ0lGSUVEEAASGQoVUlVOX09VVENPTUVfU1VDQ0VFREVEEAESFgoSUlVOX09VVENPTUVfRkFJTEVEEAISHwobUlVOX09VVENPTUVfRkFJTFVSRV9IQU5ETEVEEAMSFwoTUlVOX09VVENPTUVfU0tJUFBFRBAEKr0CCg9SdW5EaXNwbGF5U3RhdGUSIQodUlVOX0RJU1BMQVlfU1RBVEVfVU5TUEVDSUZJRUQQABIcChhSVU5fRElTUExBWV9TVEFURV9RVUVVRUQQARIdChlSVU5fRElTUExBWV9TVEFURV9SVU5OSU5HEAISIQodUlVOX0RJU1BMQVlfU1RBVEVfTkVFRFNfSU5QVVQQAxIcChhSVU5fRElTUExBWV9TVEFURV9QQVVTRUQQBBIfChtSVU5fRElTUExBWV9TVEFURV9DT01QTEVURUQQBRIcChhSVU5fRElTUExBWV9TVEFURV9GQUlMRUQQBhIfChtSVU5fRElTUExBWV9TVEFURV9DQU5DRUxMRUQQBxIpCiVSVU5fRElTUExBWV9TVEFURV9XQUlUSU5HX0ZPUl9NQUNISU5FEAgyuwEKClJ1blNlcnZpY2USRAoGR2V0UnVuEhkucmVsaWFudC52MS5HZXRSdW5SZXF1ZXN0GhoucmVsaWFudC52MS5HZXRSdW5SZXNwb25zZSIDkAIBEmcKCUNhbmNlbFJ1bhIcLnJlbGlhbnQudjEuQ2FuY2VsUnVuUmVxdWVzdBodLnJlbGlhbnQudjEuQ2FuY2VsUnVuUmVzcG9uc2UiHaK7GBk6FwoGY2FuY2VsEg0KA3J1bhIGcnVuX2lkQjpaOGdpdGh1Yi5jb20vcmVsaWFudC1sYWJzL3JlbGlhbnQvZ2VuL3JlbGlhbnQvdjE7cmVsaWFudHYxYgZwcm90bzM", [file_forge_v1_forge, file_google_protobuf_struct, file_google_protobuf_timestamp, file_reliant_v1_chat]);
 
 /**
  * Run is one workflow execution.
@@ -278,6 +280,16 @@ export type GetRunResponse = Message<"reliant.v1.GetRunResponse"> & {
    * @generated from field: bool nodes_truncated = 3;
    */
   nodesTruncated: boolean;
+
+  /**
+   * What the run read from its activation's carry and what it saved
+   * (Workflow.carry): the values its workflow's author declared, which hold
+   * ids, cursors, counters and decisions. Unset for a run that saved none
+   * (its workflow declares no carry, or no activation started it).
+   *
+   * @generated from field: reliant.v1.RunCarry carry = 4;
+   */
+  carry?: RunCarry | undefined;
 };
 
 /**
@@ -286,6 +298,76 @@ export type GetRunResponse = Message<"reliant.v1.GetRunResponse"> & {
  */
 export const GetRunResponseSchema: GenMessage<GetRunResponse> = /*@__PURE__*/
   messageDesc(file_reliant_v1_run, 2);
+
+/**
+ * RunCarry is one run's activation carry: what it read when it started and
+ * what it saved when it ended.
+ *
+ * @generated from message reliant.v1.RunCarry
+ */
+export type RunCarry = Message<"reliant.v1.RunCarry"> & {
+  /**
+   * The activation (trigger) whose carry it is.
+   *
+   * @generated from field: string trigger_id = 1;
+   */
+  triggerId: string;
+
+  /**
+   * What the run read as `previous.carry`; unset when it read none.
+   *
+   * @generated from field: google.protobuf.Struct carry_in = 2;
+   */
+  carryIn?: JsonObject | undefined;
+
+  /**
+   * The carry's revision the run read (0: none stored).
+   *
+   * @generated from field: int64 revision_in = 3;
+   */
+  revisionIn: bigint;
+
+  /**
+   * What the run's carry templates evaluated to; unset when they did not.
+   *
+   * @generated from field: google.protobuf.Struct carry_out = 4;
+   */
+  carryOut?: JsonObject | undefined;
+
+  /**
+   * RunCarryOutcome: "saved" (revision_out is the new revision),
+   * "conflict" (another run of the activation saved first: not saved),
+   * "error" (a template failed or the carry was over its cap: not saved,
+   * the stored carry kept), "unchanged" (it evaluated to what was stored).
+   *
+   * @generated from field: string outcome = 5;
+   */
+  outcome: string;
+
+  /**
+   * @generated from field: int64 revision_out = 6;
+   */
+  revisionOut: bigint;
+
+  /**
+   * Why it was not saved, for conflict and error.
+   *
+   * @generated from field: string note = 7;
+   */
+  note: string;
+
+  /**
+   * @generated from field: google.protobuf.Timestamp saved_at = 8;
+   */
+  savedAt?: Timestamp | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.RunCarry.
+ * Use `create(RunCarrySchema)` to create a new message.
+ */
+export const RunCarrySchema: GenMessage<RunCarry> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_run, 3);
 
 /**
  * One recorded node attempt, not an aggregate that hides earlier failures.
@@ -381,7 +463,7 @@ export type RunNodeExecution = Message<"reliant.v1.RunNodeExecution"> & {
  * Use `create(RunNodeExecutionSchema)` to create a new message.
  */
 export const RunNodeExecutionSchema: GenMessage<RunNodeExecution> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 3);
+  messageDesc(file_reliant_v1_run, 4);
 
 /**
  * @generated from message reliant.v1.CancelRunRequest
@@ -398,7 +480,7 @@ export type CancelRunRequest = Message<"reliant.v1.CancelRunRequest"> & {
  * Use `create(CancelRunRequestSchema)` to create a new message.
  */
 export const CancelRunRequestSchema: GenMessage<CancelRunRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 4);
+  messageDesc(file_reliant_v1_run, 5);
 
 /**
  * @generated from message reliant.v1.CancelRunResponse
@@ -420,7 +502,7 @@ export type CancelRunResponse = Message<"reliant.v1.CancelRunResponse"> & {
  * Use `create(CancelRunResponseSchema)` to create a new message.
  */
 export const CancelRunResponseSchema: GenMessage<CancelRunResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_run, 5);
+  messageDesc(file_reliant_v1_run, 6);
 
 /**
  * RunOutcome is how a run ended (Run.run_outcome). The lifecycle (state,

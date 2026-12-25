@@ -15,12 +15,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // dispatchReadCountingRepo is the real store, counting the catalog reads and
 // pins a dispatch repeats for every trigger it matches the event against.
 type dispatchReadCountingRepo struct {
-	*db.Repo
+	catalogpin.Repo
 	mu                         sync.Mutex
 	machineReads, pins, pinned int
 }
@@ -33,7 +35,7 @@ func (r *dispatchReadCountingRepo) count(n *int) {
 
 func (r *dispatchReadCountingRepo) GetProjectMachineWorkflowsJSON(ctx context.Context, projectID, daemonID string) (*string, bool, error) {
 	r.count(&r.machineReads)
-	return r.Repo.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
+	return r.Catalog.GetProjectMachineWorkflowsJSON(ctx, projectID, daemonID)
 }
 
 func (r *dispatchReadCountingRepo) PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error) {
@@ -58,8 +60,8 @@ func (r *dispatchReadCountingRepo) GetPinnedProjectCatalog(ctx context.Context, 
 func TestDispatchReadsEachCatalogOncePerEvent(t *testing.T) {
 	f := newFixture(t)
 	ctx := context.Background()
-	repo := &dispatchReadCountingRepo{Repo: f.repo}
-	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: repo})
+	repo := &dispatchReadCountingRepo{Repo: catalogpintest.Repo(t, f.repo)}
+	f.dispatcher.WithWorkflows(triggers.LaunchWorkflows{Repo: repo, Pinner: repo})
 	f.syncReactor(reactorYAML, time.UnixMilli(1000))
 	const activations = 3
 	for i := range activations {

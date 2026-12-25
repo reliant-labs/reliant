@@ -50,6 +50,7 @@ import type {
   AlertTransition,
   CreateReceiverInput,
   CreateSilenceInput,
+  Notification,
   NotificationList,
   Receiver,
   ReceiverType,
@@ -223,21 +224,65 @@ export function listNotificationsRequest(orgId: string, opts: { unreadOnly?: boo
   return { orgId, unreadOnly: opts.unreadOnly || undefined, limit: opts.limit ?? 50 };
 }
 
+const notificationStatus = (s: string): "firing" | "resolved" => (s === "resolved" ? "resolved" : "firing");
+
+/** What an entry of one alert, delivered once, adds to the alert's own fields. */
+export type SingleAlertNotification = Omit<Notification, "alerts" | "truncatedAlerts" | "firstReceivedAtMs" | "deliveryCount" | "endsAtMs"> &
+  Partial<Pick<Notification, "endsAtMs">>;
+
+/** An inbox entry of one alert, delivered once: how a notification stored before entries were grouped reads. */
+export function singleAlertNotification(n: SingleAlertNotification): Notification {
+  const endsAtMs = n.endsAtMs ?? null;
+  return {
+    ...n,
+    endsAtMs,
+    truncatedAlerts: 0,
+    firstReceivedAtMs: n.receivedAtMs,
+    deliveryCount: 1,
+    alerts: [{ fingerprint: "", status: n.status, alertname: n.alertname, severity: n.severity, labels: n.labels, annotations: n.annotations, startsAtMs: n.startsAtMs, endsAtMs }],
+  };
+}
+
+/**
+ * The inbox's entries. A control plane from before entries were grouped sends
+ * no alerts, delivery count or first delivery: each of its notifications is
+ * read as an entry of its one alert, delivered once.
+ */
 export function notificationsOf(res: ListNotificationsResponse): NotificationList {
   return {
     unread: res.unread,
-    notifications: res.notifications.map((n) => ({
-      id: n.id,
-      envId: n.envId,
-      status: n.status === "resolved" ? "resolved" : "firing",
-      alertname: n.alertname,
-      severity: n.severity,
-      labels: { ...n.labels },
-      annotations: { ...n.annotations },
-      startsAtMs: optMs(n.startsAt),
-      receivedAtMs: msOf(n.receivedAt),
-      read: n.read,
-    })),
+    notifications: res.notifications.map((n): Notification => {
+      const entry = singleAlertNotification({
+        id: n.id,
+        envId: n.envId,
+        status: notificationStatus(n.status),
+        alertname: n.alertname,
+        severity: n.severity,
+        labels: { ...n.labels },
+        annotations: { ...n.annotations },
+        startsAtMs: optMs(n.startsAt),
+        receivedAtMs: msOf(n.receivedAt),
+        read: n.read,
+        endsAtMs: optMs(n.endsAt),
+      });
+      if (!n.alerts.length) return entry;
+      return {
+        ...entry,
+        truncatedAlerts: n.truncatedAlerts,
+        firstReceivedAtMs: n.firstReceivedAt ? msOf(n.firstReceivedAt) : entry.receivedAtMs,
+        deliveryCount: Math.max(n.deliveryCount, 1),
+        alerts: n.alerts.map((a) => ({
+          fingerprint: a.fingerprint,
+          status: notificationStatus(a.status),
+          alertname: a.alertname,
+          severity: a.severity,
+          labels: { ...a.labels },
+          annotations: { ...a.annotations },
+          startsAtMs: optMs(a.startsAt),
+          endsAtMs: optMs(a.endsAt),
+        })),
+      };
+    }),
   };
 }
 

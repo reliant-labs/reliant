@@ -442,6 +442,9 @@ type StartProcessOptions struct {
 	// CPUWeight is the cpu.weight of the process's cgroup: its run's
 	// (daemon.RunCommandRequest.CPUWeight); 0 keeps the default.
 	CPUWeight int
+	// CPUTier is the CPU tier its cgroup goes under: its run's
+	// (daemon.RunCommandRequest.CPUTier); "" is the machine's default.
+	CPUTier string
 }
 
 // StartProcess starts a new background process with the given options
@@ -555,6 +558,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	process.tree = proctree.Default().Prepare(cmd, proctree.Owner{
 		ChatID: cmp.Or(opts.AgentID, opts.ChatID), Command: opts.Command,
 		CPUWeight: opts.CPUWeight,
+		CPUTier:   opts.CPUTier,
 	})
 
 	// Start the command. The child holds its own copies of the sandbox's
@@ -777,7 +781,7 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 				})
 				process.stderr.WriteString(msg + "\n")
 				logging.Warn("Background process OOM-killed", "id", process.ID, "exit_code", exitCode)
-			} else if note := signalExitNote(exitErr, process.stopping.Load()); note != "" {
+			} else if note := signalExitNote(exitErr, process.stopping.Load() || process.tree.Stopped()); note != "" {
 				// A signal this daemon did not send ended it: say so, or the
 				// agent sees "failed, exit code -1" and output that stops
 				// mid-run, with nothing to tell it the command was killed
@@ -1515,14 +1519,14 @@ func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {
 	// If we don't have a PID, we cannot kill. Mark stale so it no longer appears running.
 	if dbProc.PID == nil || *dbProc.PID <= 0 {
 		now := time.Now()
-		_ = repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
+		_ = repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
 		return nil
 	}
 
 	pid := *dbProc.PID
 	if !osutil.IsProcessRunning(pid) {
 		now := time.Now()
-		_ = repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
+		_ = repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
 		return nil
 	}
 
@@ -1530,7 +1534,7 @@ func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {
 	if dbProc.Signature != nil && *dbProc.Signature != "" {
 		if !osutil.ValidateProcessSignature(pid, *dbProc.Signature, dbProc.Command, dbProc.StartedAt) {
 			now := time.Now()
-			_ = repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
+			_ = repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusStale, nil, &now)
 			return nil
 		}
 	}
@@ -1547,7 +1551,7 @@ func (m *BackgroundManager) killRecoveredProcessByPID(processID string) error {
 	}
 
 	now := time.Now()
-	if err := repo.UpdateBackgroundProcessStatus(ctx, processID, db.BgProcessStatusKilled, nil, &now); err != nil {
+	if err := repo.SetBackgroundProcessStatus(ctx, processID, db.BgProcessStatusKilled, nil, &now); err != nil {
 		return err
 	}
 

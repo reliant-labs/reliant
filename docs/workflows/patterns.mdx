@@ -677,7 +677,7 @@ on_failure:
 
 **What it can read.** `failure.{node_id, node_path, error, error_code, attempt}` (see [`failure.*`](/reference/cel-expressions#failure)), the run's `inputs`, and the `nodes` outputs produced before the failure. Guard every read of a main-graph node with `has()` or `.?`: the nodes after the failed one never ran, and validation rejects an unguarded read.
 
-**What it cannot do.** It cannot change the verdict: the run still ends failed. An error in the handler is logged and recorded, never handled again, and a handler is cut off after five minutes. It has no `inputs`, `outputs` or nested `on_failure`, shares no node ids with the main graph, and may not contain `approval` or `ask_question` nodes.
+**What it cannot do.** It cannot change the verdict: the run still ends failed. An error in the handler is logged and recorded, never handled again, and a handler is cut off after five minutes. A handler with a node that uses the machine, such as `run`, gets up to 32 minutes more, so its command can wait for a machine that is offline or restarting. It has no `inputs`, `outputs` or nested `on_failure`, shares no node ids with the main graph, and may not contain `approval` or `ask_question` nodes.
 
 **A child's handler.** A workflow started by a `workflow:` node with `ref:` keeps its own `on_failure`. When that child fails (an unhandled error in it, or one of its nodes declares `outcome: failure`), its handler runs once, inside the child's scope (the child's `inputs` and `nodes`, and a `failure.node_path` relative to the child). So a wrapper like `release-cp`, whose only node runs `project://release`, still gets `release`'s cleanup. The child's handler nodes are named `<node>.on_failure.<id>` in scenarios (`release.on_failure.reconcile_tag`). An `inline:` body has no handler of its own, and a loop's `ref:` body's handler does not run.
 
@@ -763,13 +763,31 @@ finally:
 
 **What it can read.** `run.status`, which is `'completed'`, `'failed'` or `'cancelled'`; `failure.*`, with every key present and empty unless the run failed; the run's `inputs`; and the `nodes` outputs it had produced. Guard every main-graph read with `has()` or `.?`, because a failure or a cancel can stop the graph anywhere.
 
-**On a cancel.** The run's in-flight steps are cancelled first, and a `run` node's command is stopped on its machine. Then `finally` runs on its own five-minute budget, so its own commands are not cancelled. A run that does not stop within a few seconds of the cancel (for example, one with no worker to run it) is hard-terminated, and its `finally` does not run, so keep a TTL on anything it holds as a backstop.
+**On a cancel.** The run's in-flight steps are cancelled first, and a `run` node's command is stopped on its machine. Then `finally` runs on its own budget (five minutes, or up to 37 when it uses the machine, which may be offline or restarting), so its own commands are not cancelled. A run that does not stop within a few seconds of the cancel (for example, one with no worker to run it) is hard-terminated, and its `finally` does not run, so keep a TTL on anything it holds as a backstop.
 
 **The same rules as `on_failure`.** It cannot change how the run ended. An error in it is logged, never handled again. It has no `inputs`, `outputs` or nested handlers, shares no node ids with the main graph (`finally` itself is reserved), and may not contain `approval` or `ask_question` nodes. Make its steps idempotent: releasing something that is not held must succeed.
 
 **A child's `finally`.** A workflow started by a `workflow:` node with `ref:` runs its own `finally` when it ends, inside its own scope, before the parent's. Its nodes are named `<node>.finally.<id>` in scenarios.
 
 **Testing.** Name the handler's nodes `finally.<node>` in a scenario, and assert `expect.finally` (`ran`, `status`, `handler_failed`).
+
+## A keep-alive beside the work: `stall_watchdog: ignore`
+
+A run that holds a lease often starts a heartbeat beside its work: a `run` node that renews the lease until the run releases it. Reliant's servers look for runs that stopped making progress, and a node in flight counts as work until its `timeout`. A 12-hour heartbeat therefore hides a run that froze in its first minute. Mark the heartbeat, and it no longer counts:
+
+{/* docs-validate: skip — fragment: one node of a larger workflow */}
+```yaml
+- id: heartbeat
+  type: run
+  timeout: 12h
+  stall_watchdog: ignore
+  args:
+    command: "scripts/lease.sh beat --pr {{ inputs.pr }}"
+```
+
+- **What changes.** While only marked nodes are in flight, the run counts as idle, and after two hours without progress it is stalled. Any other node in flight still counts as work up to its own timeout.
+- **What does not.** The node runs, ends and fails as before. A run waiting on a person, its machine or a usage limit is never stalled.
+- **Only on a `run` node that nothing waits on.** Validation refuses it on any other kind, and lint reports [an edge out of the node](/workflows/lint#keep-alive-awaited).
 
 ## A GitHub check: `check`
 

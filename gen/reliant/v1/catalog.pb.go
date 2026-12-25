@@ -176,7 +176,7 @@ type ModelInfo struct {
 	Local *LocalModelSource `protobuf:"bytes,17,opt,name=local,proto3" json:"local,omitempty"`
 	// Token count at which an unpinned chat on this model+driver compacts: 85% of
 	// the prompt ceiling (context_window − max output, lowered to the limit the
-	// provider advertises for the account).
+	// provider advertises for the account), at most 500,000.
 	DefaultCompactionThreshold int64 `protobuf:"varint,18,opt,name=default_compaction_threshold,json=defaultCompactionThreshold,proto3" json:"default_compaction_threshold,omitempty"`
 	// The largest compaction_threshold a pin may use on this model+driver. A
 	// larger pin is capped to it, since compaction must fire before the prompt

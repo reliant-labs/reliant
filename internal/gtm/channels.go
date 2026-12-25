@@ -386,9 +386,10 @@ func (s *service) UpdateChannel(ctx context.Context, actor Actor, in UpdateChann
 	return out, nil
 }
 
-// ListGmailSendAs lists what the actor's own Gmail connection can send as:
-// the channel's connection when in.ChannelID names one (an INTEGRATED gmail
-// channel), else in.ConnectionID, else the actor's default.
+// ListGmailSendAs lists what a Gmail connection of the actor's, or of their
+// org's, can send as: the channel's connection when in.ChannelID names one
+// (an INTEGRATED gmail channel), else in.ConnectionID, else the actor's
+// default.
 // With aliases off it reads nothing: there is nothing to choose.
 func (s *service) ListGmailSendAs(ctx context.Context, actor Actor, in ListGmailSendAsInput) (SendAsList, error) {
 	if err := s.requirePerson(ctx, actor, "list Gmail send-as addresses"); err != nil {
@@ -417,7 +418,7 @@ func (s *service) ListGmailSendAs(ctx context.Context, actor Actor, in ListGmail
 		}
 		conn = deref(row.ConnectionID)
 	}
-	as, err := s.sendAs.ListSendAs(ctx, actor.UserID, conn)
+	as, err := s.sendAs.ListSendAs(ctx, actor, conn)
 	if err != nil {
 		return SendAsList{}, err
 	}

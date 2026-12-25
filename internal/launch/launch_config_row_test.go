@@ -7,24 +7,23 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // wholeConfigRowCounter counts reads of the whole project config record. The
 // row carries every skill body the daemon indexed and was 18 MB in prod; a
 // chat start read it once per workflow resolution and once per preset, which
-// is where StartChat's 2.3s p50 went. It embeds the concrete *db.Repo, so a
+// is where StartChat's 2.3s p50 went. It embeds the concrete *db.TestDB, so a
 // read of the whole row through any path the Launcher hands its store to is
 // still there to be counted.
 type wholeConfigRowCounter struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 
 	mu    sync.Mutex
 	reads int
@@ -34,7 +33,7 @@ func (c *wholeConfigRowCounter) GetProjectConfigRecord(ctx context.Context, proj
 	c.mu.Lock()
 	c.reads++
 	c.mu.Unlock()
-	return store.GetProjectConfigRecord(ctx, c.ORM(), projectID)
+	return store.GetProjectConfigRecord(ctx, c, projectID)
 }
 
 // A chat start resolves its workflow, validates the workflow tree and its
@@ -51,7 +50,7 @@ func TestLaunchChatStartReadsOnlyTheConfigColumnsItNeeds(t *testing.T) {
 		ProjectPresetsJSON: &presets, ProjectSkillsJSON: &skills,
 	}))
 
-	counter := &wholeConfigRowCounter{Repo: repo, Reads: rowreads.Of(repo)}
+	counter := &wholeConfigRowCounter{Repo: catalogpintest.Repo(t, repo)}
 	starter := &fakeStarter{}
 	launcher, _ := newTestLauncher(t, counter, starter)
 

@@ -18,6 +18,13 @@ func (s *SpawnTestSuite) TestParseSpawnToolInput_Worktree() {
 	got, err = parseSpawnToolInput(`{"preset":"coder","prompt":"go"}`)
 	s.NoError(err)
 	s.Empty(got.worktree, "omitting worktree keeps the chat's workspace")
+	s.Empty(got.worktreeProject)
+
+	// A group chat's spawn names the project the worktree is in.
+	got, err = parseSpawnToolInput(`{"preset":"coder","prompt":"go","worktree":"feature-x","project":" api "}`)
+	s.NoError(err)
+	s.Equal("feature-x", got.worktree)
+	s.Equal("api", got.worktreeProject)
 }
 
 // The requested worktree reaches the activity that creates the child thread,
@@ -26,16 +33,16 @@ func (s *SpawnTestSuite) TestPrepareSpawnInline_PassesWorktreeToThreadCreation()
 	env := s.NewTestWorkflowEnvironment()
 	s.registerActivityStubs(env)
 
-	var gotWorktree interface{}
+	var gotWorktree, gotProject interface{}
 	env.RegisterActivityWithOptions(func(_ context.Context, input map[string]interface{}) (interface{}, error) {
-		gotWorktree = input["worktree"]
+		gotWorktree, gotProject = input["worktree"], input["worktree_project"]
 		return nil, nil
 	}, activity.RegisterOptions{Name: "CreateWorkflowWithThread"})
 
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
 		prep := prepareSpawnInline(ctx, &spawnChildWorkflowConfig{
 			childWorkflowID: "child-wf", childThread: "child-thread",
-			promptStr: "do it", toolCallID: "tc-1", presetName: "coder", worktree: "feature-x",
+			promptStr: "do it", toolCallID: "tc-1", presetName: "coder", worktree: "feature-x", worktreeProject: "api",
 		}, "/project", "chat-1", "parent-wf", "parent-thread",
 			map[string]interface{}{}, func(string) *PauseController { return nil })
 		if prep.earlyResult != nil {
@@ -45,6 +52,7 @@ func (s *SpawnTestSuite) TestPrepareSpawnInline_PassesWorktreeToThreadCreation()
 	})
 	s.NoError(env.GetWorkflowError())
 	s.Equal("feature-x", gotWorktree)
+	s.Equal("api", gotProject)
 }
 
 func (s *SpawnTestSuite) TestPrepareSpawnInline_OmittedWorktreeSendsNone() {
@@ -70,6 +78,8 @@ func (s *SpawnTestSuite) TestPrepareSpawnInline_OmittedWorktreeSendsNone() {
 	})
 	s.NoError(env.GetWorkflowError())
 	_, present := input["worktree"]
+	s.False(present)
+	_, present = input["worktree_project"]
 	s.False(present)
 }
 

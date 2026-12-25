@@ -7,6 +7,7 @@ import (
 
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -29,7 +30,7 @@ func TestSnapshotUpdateHeads_ReportsItsSource(t *testing.T) {
 	}
 
 	chatID := seedChatForUpdates(t, repo, ctx)
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "ap-1", `{}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, UpdateTypeApproval, "ap-1", `{}`))
 	require.Equal(t, store.HeadsSourceTable, sourceOf(chatID))
 
 	// A counter the previous release advanced: the heads are not vouched for.

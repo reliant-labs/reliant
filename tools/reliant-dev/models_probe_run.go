@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/crypto"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
@@ -24,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/vault"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
 )
@@ -377,7 +379,7 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if url == "" {
 				url = probeDefaultDBURL
 			}
-			repo, err := db.OpenReadOnlyRepo(url)
+			repo, err := db.OpenReadOnly(url)
 			if err != nil {
 				return err
 			}
@@ -386,7 +388,7 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if err != nil {
 				return err
 			}
-			drivers.InitializeAPIKeyProvider(envOverlayRepo{AccountStore: accounts, extra: envProviderKeys()}, repo)
+			drivers.InitializeAPIKeyProvider(envOverlayRepo{AccountStore: accounts, extra: envProviderKeys()}, rowreads.Of(repo))
 			if err := models.InitGlobalRegistryWithUserConfig(nil); err != nil {
 				return fmt.Errorf("model registry: %w", err)
 			}
@@ -496,7 +498,6 @@ environment. Cost is a handful of tiny prompts per cell.`,
 
 			var jobs []func() probeOutcome
 			for _, c := range cells {
-				c := c
 				jobs = append(jobs, func() probeOutcome { return runProbeCell(ctx, userID, c, timeout) })
 			}
 			// Local models serve one request at a time on most machines, so the
@@ -505,7 +506,6 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if len(localCells) > 0 {
 				var localJobs []func() probeOutcome
 				for _, c := range localCells {
-					c := c
 					localJobs = append(localJobs, func() probeOutcome {
 						return runLocalCell(ctx, userID, c, localWindows[c.Model], localSpec, timeout)
 					})
@@ -515,7 +515,6 @@ environment. Cost is a handful of tiny prompts per cell.`,
 			if len(imageCells) > 0 {
 				var imgJobs []func() probeOutcome
 				for _, c := range imageCells {
-					c := c
 					imgJobs = append(imgJobs, func() probeOutcome { return runImageCell(ctx, userID, c, timeout) })
 				}
 				outcomes = append(outcomes, runJobs(imgJobs, 1, cmd)...)
@@ -608,7 +607,7 @@ func printProbeTable(cmd *cobra.Command, outcomes []probeOutcome) {
 // probeAccounts reads the database's provider accounts when RELIANT_VAULT_KEY is set (the vault
 // key their secrets are sealed under); without it the probe sees only the environment's keys, as
 // it always has: it never boots a vault, which would write to the database.
-func probeAccounts(repo *db.Repo) (drivers.AccountStore, error) {
+func probeAccounts(repo *orm.Client) (drivers.AccountStore, error) {
 	key := os.Getenv("RELIANT_VAULT_KEY")
 	if key == "" {
 		return noAccounts{}, nil
@@ -617,8 +616,8 @@ func probeAccounts(repo *db.Repo) (drivers.AccountStore, error) {
 	if err != nil {
 		return nil, fmt.Errorf("RELIANT_VAULT_KEY: %w", err)
 	}
-	sealer := vault.NewInstrumented(vault.Deps{DB: repo.ORM(), Keys: vault.NewEnvKeyWrapper(ring)})
-	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo.ORM(), Sealer: sealer})
+	sealer := vault.NewInstrumented(vault.Deps{DB: repo, Keys: vault.NewEnvKeyWrapper(ring)})
+	accounts, err := provideraccounts.NewInstrumented(provideraccounts.Deps{DB: repo, Sealer: sealer})
 	if err != nil {
 		return nil, err
 	}

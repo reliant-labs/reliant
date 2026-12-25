@@ -1,0 +1,48 @@
+name: red_pr_displaces_lower_priority_selections
+description: Three model-selected reviews fill the limit, but an omitted red PR gets space first.
+inputs: {sections: [prs], max_items: 3}
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        items:
+          - {number: 7, title: Red PR, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+  - node: prs_review
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        items:
+          - {number: 1, title: Review one, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+          - {number: 2, title: Review two, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+          - {number: 3, title: Review three, is_pull_request: true, repository_url: "https://api.github.com/repos/acme/app"}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{name: test, conclusion: failure}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: Reviews to read
+        top: ["pr:acme/app#1", "pr:acme/app#2", "pr:acme/app#3"]
+        sections:
+          - id: prs
+            items:
+              - {item_key: "pr:acme/app#1", title: Review one}
+              - {item_key: "pr:acme/app#2", title: Review two}
+              - {item_key: "pr:acme/app#3", title: Review three}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    order:
+      keys: ["pr:acme/app#7", "pr:acme/app#1", "pr:acme/app#2"]
+  messages:
+    save_brief:
+      content_contains: ["1. 🔴 Red PR", "1 check(s) failing (test)"]
