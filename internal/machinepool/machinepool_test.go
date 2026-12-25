@@ -15,7 +15,7 @@ import (
 var t0 = time.Date(2026, 10, 30, 16, 0, 0, 0, time.UTC)
 
 func member(name string, phase Phase, live int) Member {
-	return Member{DaemonID: "id-" + name, Name: name, Phase: phase, LiveRuns: live, PoolRuns: live, Installed: true, Verified: phase == PhaseConnected, CatalogDigest: "cat-main", CatalogPushedAt: t0}
+	return Member{DaemonID: "id-" + name, Name: name, Phase: phase, LiveRuns: live, PoolRuns: live, Installed: true, Verified: phase == PhaseConnected, CatalogDigest: "cat-main", CatalogChangedAt: t0}
 }
 
 func pool(maxPer int) Pool {
@@ -248,7 +248,7 @@ func TestDecide_EmptyPoolQueuesAndSaysSo(t *testing.T) {
 // when it is the only free one: the run waits (fail closed).
 func TestDecide_CatalogDriftFailsClosed(t *testing.T) {
 	stale := member("c", PhaseConnected, 0)
-	stale.CatalogDigest, stale.CatalogPushedAt = "cat-old", t0.Add(time.Hour) // newest push, wrong content
+	stale.CatalogDigest, stale.CatalogChangedAt = "cat-old", t0.Add(time.Hour) // newest files, not the majority's
 	d := Decide(pool(1), []Member{member("a", PhaseConnected, 1), member("b", PhaseConnected, 1), stale})
 	if d.Kind != Queue {
 		t.Fatalf("got %v on %q, want queue: the only free member has a different catalog", d.Kind, d.Member.Name)
@@ -275,7 +275,7 @@ func TestDecide_NotInstalledOrNotSyncedIsIneligible(t *testing.T) {
 func TestExpectedCatalog_MajorityThenNewest(t *testing.T) {
 	mk := func(name, digest string, at time.Time) Member {
 		m := member(name, PhaseConnected, 0)
-		m.CatalogDigest, m.CatalogPushedAt = digest, at
+		m.CatalogDigest, m.CatalogChangedAt = digest, at
 		return m
 	}
 	if got := ExpectedCatalog([]Member{mk("a", "x", t0), mk("b", "x", t0), mk("c", "y", t0.Add(time.Hour))}); got != "x" {
@@ -288,6 +288,62 @@ func TestExpectedCatalog_MajorityThenNewest(t *testing.T) {
 	failed.Phase = PhaseFailed
 	if got := ExpectedCatalog([]Member{failed}); got != "" {
 		t.Fatalf("a failed member's catalog counted: %q", got)
+	}
+}
+
+// Ties, over the rows the store reads. Two members that differ are always one.
+func TestAgreedCatalog_Ties(t *testing.T) {
+	cur, old := `[{"slug":"pr","content_hash":"NEW"}]`, `[{"slug":"pr","content_hash":"OLD"}]`
+	at := func(h int) *time.Time { v := t0.Add(time.Duration(h) * time.Hour); return &v }
+	row := func(id string, wf *string, changed, pushed *time.Time) core.MachinePoolMemberRow {
+		return core.MachinePoolMemberRow{DaemonID: id, Name: id, Phase: "connected", Installed: true, WorkflowsJSON: wf, CatalogChangedAt: changed, CatalogPushedAt: pushed}
+	}
+	dirty := func(r core.MachinePoolMemberRow, states string) core.MachinePoolMemberRow {
+		r.RepoStatesJSON = &states
+		return r
+	}
+	for _, tc := range []struct {
+		name string
+		rows []core.MachinePoolMemberRow
+		want string // the member whose catalog is agreed on
+	}{
+		{"old files uploaded again do not win", []core.MachinePoolMemberRow{row("current", &cur, at(5), at(5)), row("stuck", &old, at(1), at(9))}, "current"},
+		{"no change time yet: both read their last push, as before", []core.MachinePoolMemberRow{row("a", &old, nil, at(1)), row("b", &cur, nil, at(2))}, "b"},
+		{"a member with no change time does not drop out for it", []core.MachinePoolMemberRow{row("current", &cur, nil, at(5)), row("stuck", &old, at(1), at(9))}, "current"},
+		{"uncommitted changes rank last, however new", []core.MachinePoolMemberRow{row("clean", &old, at(1), at(1)),
+			dirty(row("edited", &cur, at(9), at(9)), `[{"repo":"","branch":"main"},{"repo":"api","branch":"main","dirty":true}]`)}, "clean"},
+		{"unreadable git state is no uncommitted change", []core.MachinePoolMemberRow{row("a", &old, at(1), at(1)), dirty(row("b", &cur, at(2), at(2)), `{`)}, "b"},
+		{"a late sync to old files does not make them new", []core.MachinePoolMemberRow{row("n1", &cur, at(5), at(5)), row("n2", &cur, at(6), at(6)),
+			row("o1", &old, at(1), at(1)), row("late", &old, at(8), at(8))}, "n1"},
+		{"a majority beats newer files, dirty or not", []core.MachinePoolMemberRow{dirty(row("m1", &old, at(1), at(1)), `[{"repo":"","dirty":true}]`), row("m2", &old, at(1), at(1)), row("newer", &cur, at(9), at(9))}, "m1"},
+		{"one member always agrees with itself", []core.MachinePoolMemberRow{dirty(row("only", &old, nil, nil), `[{"repo":"","dirty":true}]`)}, "only"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			byID := map[string]core.MachinePoolMemberRow{}
+			for _, r := range tc.rows {
+				byID[r.DaemonID] = r
+			}
+			want, err := CatalogDigest(byID[tc.want].WorkflowsJSON, nil)
+			if err != nil {
+				t.Fatal(err)
+			}
+			for range 20 { // map order
+				_, got, err := AgreedCatalog(context.Background(), fakeReader{pool: &core.MachinePool{ID: "p"}, members: tc.rows}, "u", "p", "proj")
+				if err != nil || got != want {
+					t.Fatalf("agreed on %q (%v), want %s's catalog %q", got, err, tc.want, want)
+				}
+			}
+		})
+	}
+}
+
+func TestExpectedCatalog_EqualTimesAreStable(t *testing.T) {
+	a, b := member("a", PhaseConnected, 0), member("b", PhaseConnected, 0)
+	a.CatalogDigest, b.CatalogDigest = "y", "x"
+	for range 20 {
+		if got := ExpectedCatalog([]Member{a, b}); got != "x" {
+			t.Fatalf("equal times: got %q, want the same answer every time (x)", got)
+		}
 	}
 }
 

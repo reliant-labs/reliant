@@ -416,6 +416,8 @@ func ListLabelledMachines(ctx context.Context, db orm.Context, userID string, la
 		WorkflowsJSON   *string    `bun:"workflows_json"`
 		PresetsJSON     *string    `bun:"presets_json"`
 		CatalogPushedAt *time.Time `bun:"pushed_at"`
+		CatalogChanged  *time.Time `bun:"catalog_changed_at"`
+		RepoStatesJSON  *string    `bun:"repo_states_json"`
 		LiveRuns        int        `bun:"live_runs"`
 		MachineLiveRuns int        `bun:"machine_live_runs"`
 		ResourceStats   string     `bun:"resource_stats"`
@@ -440,7 +442,7 @@ SELECT d.id AS daemon_id,
     EXISTS (SELECT 1 FROM project_daemons pd JOIN daemon_attachment a ON a.daemon_id = pd.daemon_id
            WHERE pd.project_id = ?2 AND pd.daemon_id = d.id AND pd.install_state = 'installed'
            AND pd.verified_at >= a.attached_at) AS verified,
-    c.workflows_json, c.presets_json, c.pushed_at,
+    c.workflows_json, c.presets_json, c.pushed_at, c.catalog_changed_at, c.repo_states_json,
     `+liveRuns+` AS live_runs,
     `+machineLiveRunsSQL("d.id")+` AS machine_live_runs,
     COALESCE(att.resource_stats, '') AS resource_stats,
@@ -459,6 +461,7 @@ ORDER BY name, d.id`, userID, string(selector), projectID, poolID).Scan(ctx, &ro
 			DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: r.Phase,
 			Installed: r.Installed, Verified: r.Verified,
 			WorkflowsJSON: r.WorkflowsJSON, PresetsJSON: r.PresetsJSON, CatalogPushedAt: r.CatalogPushedAt,
+			CatalogChangedAt: r.CatalogChanged, RepoStatesJSON: r.RepoStatesJSON,
 			LiveRuns: r.LiveRuns, MachineLiveRuns: r.MachineLiveRuns, CPUs: reportedCPUs(r.ResourceStats),
 			Restarting: r.Phase == "connected" && core.DaemonUpgrade{State: r.UpgradeState}.Restarting(),
 		}
