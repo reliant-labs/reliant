@@ -247,14 +247,19 @@ func (d *daemonClient) registerTaken(procs []hotswap.Process) {
 			command = &p
 		}
 		d.results.start(req.GetRequestId())
-		d.takenCalls = append(d.takenCalls, d.registerCall(nil, req, daemon.ResumeCarry(h.Started, command)))
+		c := d.registerCall(nil, req, daemon.ResumeCarry(h.Started, command))
+		d.takenMu.Lock()
+		d.takenCalls = append(d.takenCalls, c)
+		d.takenMu.Unlock()
 	}
 }
 
 // resumeCalls runs the calls takeCalls registered.
 func (d *daemonClient) resumeCalls() {
+	d.takenMu.Lock()
 	taken := d.takenCalls
 	d.takenCalls = nil
+	d.takenMu.Unlock()
 	for _, c := range taken {
 		logging.Info(logPrefix+" Going on with a tool call from the previous daemon image",
 			"request_id", c.req.GetRequestId(), "tool", c.req.GetToolName(), "started", c.carry.Started())

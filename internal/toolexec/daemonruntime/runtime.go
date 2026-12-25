@@ -136,8 +136,10 @@ type daemonClient struct {
 	// result finished while the daemon was between streams still arrives.
 	results resultOutbox
 	// calls are the tool calls being executed; takenCalls those the previous
-	// image of this process handed over, until resumeCalls runs them.
+	// image of this process handed over, until resumeCalls runs them. takenMu
+	// guards takenCalls: a failed exec's takeBack can resume beside Start.
 	calls      openCalls
+	takenMu    sync.Mutex
 	takenCalls []*toolCall
 	// chatCalls counts the running tool calls per chat, for the owner's
 	// restart guard (chat_calls.go, upgrade_owner.go).
