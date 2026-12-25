@@ -4,9 +4,10 @@
 #
 #   <import path> <seconds> <why, to the end of the line>
 #
-# The release gate's test-go step (scripts/release-gate.sh) runs every package
-# listed here that its shard holds ALONE, as `task test -- -timeout <s>s <pkg>`,
-# and everything else under the global 300s. The merge gate's Go lane
+# The release gate's test-go step (scripts/release-gate.sh) runs the packages
+# listed here that its shard holds TOGETHER, after the others, under the largest
+# of their budgets; one that times out is rerun once, alone, under its own.
+# Everything else runs under the global 300s. The merge gate's Go lane
 # (tools/test-affected run, pkgtimeouts.go: the same format, read the same
 # way) gives every listed package it selects a `go test -short` step of its
 # own under `-timeout <s>s`, and everything else the lane's 5m. The global
