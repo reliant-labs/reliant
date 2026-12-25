@@ -592,9 +592,12 @@ type ListItemsInput struct {
 	ContactID *string
 	// EventID, when set, lists only the event's items; "" those for no
 	// event.
-	EventID   *string
-	PageSize  int
-	PageToken string
+	EventID *string
+	// SendInDoubt lists only emails held by a send whose outcome is
+	// unknown and which can no longer be running (Attention.SendsInDoubt).
+	SendInDoubt bool
+	PageSize    int
+	PageToken   string
 }
 
 // ListItemsResult is the result of Service.ListItems.
@@ -872,8 +875,11 @@ type ItemFilter struct {
 	// EventID is a nil link (any), a pointer to "" (no event) or an
 	// event's id: the items drafted for it.
 	EventID *string
-	Limit   int
-	Offset  int
+	// HeldBefore, when set, keeps items held by a send since at or before
+	// it.
+	HeldBefore *time.Time
+	Limit      int
+	Offset     int
 }
 
 // ClaimFilter selects claims for Store.ListClaims.

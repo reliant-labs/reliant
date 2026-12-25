@@ -27,14 +27,14 @@ import { MachineHealthBanner } from "../MachineHealthBanner";
 
 const REASON = "This machine cannot start new processes: its process table is full.";
 
-function machine(over: { daemonId?: string; state?: MachineHealthState; sinceMs?: bigint; status?: DaemonStatus } = {}): DaemonInfo {
+function machine(over: { daemonId?: string; state?: MachineHealthState; sinceMs?: bigint; status?: DaemonStatus; code?: string } = {}): DaemonInfo {
   return create(DaemonInfoSchema, {
     daemonId: over.daemonId ?? "d-1",
     name: "default",
     status: over.status ?? DaemonStatus.ACTIVE,
     health: create(MachineHealthSchema, {
       state: over.state ?? MachineHealthState.DEGRADED,
-      code: "process_table_full",
+      code: over.code ?? "process_table_full",
       reason: REASON,
       sinceMs: over.sinceMs ?? 1_000n,
     }),
@@ -56,6 +56,18 @@ describe("MachineHealthBanner", () => {
     expect(banner).toHaveAttribute("role", "alert");
     expect(within(banner).getByText("This machine can't start new processes")).toBeInTheDocument();
     expect(within(banner).getByText(REASON)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["memory_thrashing", "This machine is out of memory"],
+    ["commands_memory_limit", "Commands on this machine are short of memory"],
+    ["a_cause_from_a_newer_daemon", "This machine has a problem"],
+  ])("names the cause %s, and does not say processes cannot start", (code, title) => {
+    state.daemons = [machine({ code })];
+    render(<MachineHealthBanner daemonId="d-1" />);
+    const banner = screen.getByTestId("machine-health-banner");
+    expect(within(banner).getByText(title)).toBeInTheDocument();
+    expect(within(banner).queryByText("This machine can't start new processes")).toBeNull();
   });
 
   it("falls back to the app's machine when the chat names none", () => {

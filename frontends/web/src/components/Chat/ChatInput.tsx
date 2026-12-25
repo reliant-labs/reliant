@@ -333,6 +333,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       setInput,
       replaceInput,
       keepDraft,
+      followDraft,
       selectedWorkflow,
       setSelectedWorkflow,
       isPendingChat,
@@ -346,13 +347,19 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
     latestInputRef.current = input;
 
     const submitRef = useRef(() => {});
-    const { dictation, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
+    const { dictation, dictating, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
       textarea: textareaRef,
       value: input,
       setValue: setInput,
       keepDraft,
       submit: useCallback(() => submitRef.current(), []),
     });
+    // Declared after useDictation: a send that waited for the last words goes
+    // out first, with what the box showed, and the refs then say it is on.
+    const boxInUse = dictating || sendWaits || sending || queueing;
+    useEffect(() => {
+      followDraft(boxInUse || sendingRef.current || queueingRef.current);
+    }, [followDraft, boxInUse]);
     /** Replaces what the box shows, words that are still being recognised included. */
     const writeBox = (text: string) => {
       if (!dictation.edit(text)) replaceInput(text);
@@ -2264,7 +2271,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     </>}
                     action={
                       <div className="flex items-center gap-1">
-                        <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />
+                        {!dictating && <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />}
                         <DictateButton dictation={dictation} disabled={disabled || (mobile && sending)} />
                         <ComposerActionSlot
                           onSend={handleSend}
@@ -2275,6 +2282,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}
                           waiting={sendWaits}
+                          dictating={dictating}
                           sendKeyHint={sendKeyHint}
                         />
                       </div>

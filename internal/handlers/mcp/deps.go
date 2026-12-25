@@ -31,6 +31,9 @@ type Repository interface {
 type ProjectConfigs interface {
 	GetProjectConfigRecord(ctx context.Context, projectID string) (*core.ProjectConfigRecord, error)
 	GetProjectMCPConfigsJSON(ctx context.Context, projectID string) (*string, error)
+	// GetProjectMachineMCPConfigsJSON is what one machine itself declares
+	// (MCPServer.daemon_id).
+	GetProjectMachineMCPConfigsJSON(ctx context.Context, projectID, daemonID string) (*string, error)
 	UpsertProjectConfigRecord(ctx context.Context, rec *core.ProjectConfigRecord) error
 }
 

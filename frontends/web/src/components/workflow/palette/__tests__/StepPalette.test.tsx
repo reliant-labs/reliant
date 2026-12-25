@@ -565,7 +565,7 @@ describe("StepPalette: searching", () => {
     renderPalette();
 
     // Browsing: the integration row.
-    await waitFor(() => expect(within(optionNamed("Gmail")).getByText("Not available here")).toBeInTheDocument());
+    await waitFor(() => expect(within(optionNamed("Gmail")).getByText("Not available yet")).toBeInTheDocument());
     expect(within(optionNamed("Gmail")).queryByText("Not connected")).toBeNull();
     expect(within(optionNamed("Slack")).getByText("Not connected")).toBeInTheDocument();
 
@@ -573,14 +573,14 @@ describe("StepPalette: searching", () => {
     await user.type(input(), "send");
     await screen.findByText("Send email");
     const gmail = optionNamed("Send email");
-    expect(within(gmail).getByText("Not available here")).toBeInTheDocument();
+    expect(within(gmail).getByText("Not available yet")).toBeInTheDocument();
     expect(within(gmail).queryByText("Connect")).toBeNull();
     expect(gmail).not.toHaveAttribute("aria-describedby");
-    expect(screen.getByText("Gmail can't be connected on this deployment.")).toBeInTheDocument();
+    expect(screen.getByText("Gmail isn't available to connect yet.")).toBeInTheDocument();
 
     const slack = optionNamed("Post message");
     expect(within(slack).getByText("Connect")).toBeInTheDocument();
-    expect(within(slack).queryByText("Not available here")).toBeNull();
+    expect(within(slack).queryByText("Not available yet")).toBeNull();
   });
 
   it("shows designed error-with-retry and empty states", async () => {

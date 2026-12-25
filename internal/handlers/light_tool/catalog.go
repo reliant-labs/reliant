@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 )
 
 // The apps a light tool may read. appForge is Reliant Cloud; the others are
@@ -114,23 +115,33 @@ func saysIn(project, general string) func(scope) string {
 // It opens with what the user may want, in the order to consider it: a small
 // model asked for work or for something it cannot do otherwise looks around
 // first, and the reading tools it finds then answer the wrong question.
-func instructionsFor(offered map[string]bool, sc scope) string {
+func instructionsFor(access map[string]httpaction.Access, sc scope) string {
 	shared := sc.shared
-	var missing []string
+	var missing, broken []string
 	for _, app := range connectedApps {
-		if !offered[app] && (!shared || !personalApps[app]) {
+		switch why := access[app]; {
+		case why == httpaction.AccessUsable, shared && personalApps[app]:
+		case why == httpaction.AccessNotConnected:
 			missing = append(missing, spokenApps[app])
+		default:
+			broken = append(broken, spokenApps[app]+": "+spokenAccess[why])
 		}
 	}
 	unseen := ""
 	if shared {
 		unseen = instructionsShared
+		if sc.audienceUnknown {
+			unseen = instructionsAudienceUnknown
+		}
 	}
 	if len(missing) > 0 {
 		unseen += "\n- Something you cannot see: the user's " + strings.Join(missing, ", ") + ". Not connected. Call no tool and look nowhere else: say \"your email isn't connected\" (or whichever it is) and that they can connect it in Settings."
-		if !offered[appGmail] && !shared {
-			unseen += " Whether a person wrote, answered or replied is a question about email."
-		}
+	}
+	if len(broken) > 0 {
+		unseen += "\n- Something of theirs you cannot see on this call: " + strings.Join(broken, "; ") + ". Call no tool and look nowhere else: say that reason, and that a new call can see it once that is sorted."
+	}
+	if access[appGmail] != httpaction.AccessUsable && !shared {
+		unseen += " Whether a person wrote, answered or replied is a question about email."
 	}
 	relay := instructionsRelay
 	if shared {
@@ -148,6 +159,14 @@ var spokenApps = map[string]string{
 	appGmail: "email (Gmail)", appCalendar: "calendar (Google Calendar)", appSlack: "Slack channels", appGitHub: "GitHub issues",
 }
 
+// spokenAccess is why an app that may well be connected cannot be used, in
+// words to relay. Never "not connected": the person can see that it is.
+var spokenAccess = map[httpaction.Access]string{
+	httpaction.AccessNeedsReconnect: "connected, but its access expired, so they need to reconnect it in Settings",
+	httpaction.AccessNotAllowed:     "their organization does not allow Reliant to use it",
+	httpaction.AccessUnknown:        "Reliant could not check its connection when this call started",
+}
+
 const (
 	instructionsWants = `Using your tools. First decide which of these the user wants, in this order:
 - Something you cannot do: act on an approval request (approve, accept, let it through, clear them all), deploy, roll back, write email or Slack messages, read secrets. Call no tool, not even to see which one is meant: every approval needs their own tap in the app. Say you can't, and why.`
@@ -155,6 +174,11 @@ const (
 	// instructionsShared is for a chat other people can see (tool.personal).
 	instructionsShared = `
 - Something personal: their email, calendar, Slack, Inbox or what is waiting for them, or another of their chats, to read or to pass something on to. Other people can see this chat, so none of it is available here. Call no tool: say it isn't available in a shared chat and that a private call can do it. Whether a person wrote, answered or replied is personal too.`
+
+	// instructionsAudienceUnknown is instructionsShared where who sees the
+	// chat could not be read.
+	instructionsAudienceUnknown = `
+- Something personal: their email, calendar, Slack, Inbox or what is waiting for them, or another of their chats, to read or to pass something on to. Reliant could not check who else can see this chat, so none of it is available on this call. Call no tool: say that, and that a new call checks again. Whether a person wrote, answered or replied is personal too.`
 
 	instructionsWork = `
 - Work: something is broken, failing or messy and they want it dealt with, or they want something made, changed, built, run, checked, investigated, looked over or reviewed. "Sort it out", "have someone look at it", "build it", "can you run the linter?", "is anything uncommitted?": what only a command can answer is work too. Call spawn in this very reply with what they said, however vague it is: the sub-agent knows the project, its branch and its checks and finds out the rest. Look nothing up and ask nothing first.`

@@ -57,6 +57,8 @@ enum LLMPurpose {
   LLM_PURPOSE_TITLE = 3;
   // Drafting an automation from a description.
   LLM_PURPOSE_DRAFT_AUTOMATION = 4;
+  // A spoken reply of a live voice call.
+  LLM_PURPOSE_VOICE = 5;
 }
 
 // LLMUsageGroupBy is the dimension a response is bucketed by.
@@ -113,7 +115,7 @@ message GetLLMUsageRequest {
 message LLMUsageBucket {
   // The group: a UTC day "YYYY-MM-DD", a model id, a provider id, an auth mode
   // name ("managed", "byok", "subscription", "local"), a purpose name
-  // ("chat", "compaction", "title", "draft_automation"), a funding name or a
+  // ("chat", "compaction", "title", "draft_automation", "voice"), a funding name or a
   // provider account id, per group_by.
   //
   // By funding and by account, calls are only broken down while their

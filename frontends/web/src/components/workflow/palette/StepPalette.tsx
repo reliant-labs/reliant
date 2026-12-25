@@ -421,7 +421,7 @@ function StepPaletteBody({
           ))}
         {notAvailable && (
           <span className="flex-shrink-0 text-xs text-muted-foreground" data-testid="palette-not-available">
-            Not available here
+            Not available yet
           </span>
         )}
         {unconnected && !notAvailable && (
@@ -667,7 +667,7 @@ function StepPaletteBody({
               <span id={`${ids}-connect-hint`} className="sr-only">
                 Press Shift Enter to connect.
               </span>
-              <span>{activeEntry.integration.displayName} can't be connected on this deployment.</span>
+              <span>{activeEntry.integration.displayName} isn't available to connect yet.</span>
               <button
                 type="button"
                 onClick={() => onConnect(activeEntry)}

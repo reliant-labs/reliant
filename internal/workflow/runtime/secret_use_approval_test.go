@@ -48,9 +48,11 @@ func runSecretUse(t *testing.T, unattended, oldHistory bool, decision map[string
 		run.executed = in.Runtime
 		return map[string]interface{}{}, nil
 	}, activity.RegisterOptions{Name: "ExecuteTools"})
-	env.RegisterDelayedCallback(func() {
-		env.SignalWorkflow("signal.approval.approval-7", decision)
-	}, time.Second)
+	if decision != nil {
+		env.RegisterDelayedCallback(func() {
+			env.SignalWorkflow("signal.approval.approval-7", decision)
+		}, time.Second)
+	}
 	env.ExecuteWorkflow(func(ctx workflow.Context) error {
 		ac := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{StartToCloseTimeout: time.Minute})
 		node := &pb.Node{Args: &pb.Node_ExecuteTools{ExecuteTools: &pb.ExecuteToolsArgs{
@@ -97,6 +99,37 @@ func TestSecretUseCallRaisesItsCardAndRecordsTheApproval(t *testing.T) {
 	require.Empty(t, run.executed.ActivationApprovals)
 	require.Empty(t, run.executed.ApprovalIDs)
 	require.Contains(t, run.executed.ActivationRefusals["call"], "did not approve run_with_secrets")
+}
+
+// Only a person's denial is reported as one. A card nobody answered expires
+// and says so, and one closed any other way says that (2026-12-23: two
+// expired cards told the agent the owner had declined).
+func TestSecretUseCardOutcomesAreDistinct(t *testing.T) {
+	const declined = "did not approve"
+	for _, tc := range []struct {
+		name     string
+		decision map[string]interface{}
+		want     string
+		denied   bool
+	}{
+		{"denied", map[string]interface{}{"status": "denied", "action_taken": types.SecretUseOptionDeny}, declined, true},
+		{"nobody answered", nil, "expired: nobody answered it within 1 hour", false},
+		{"cancelled", map[string]interface{}{"status": "cancelled"}, "closed before anyone answered it", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			run := runSecretUse(t, false, false, tc.decision, secretUsePreview())
+			require.Equal(t, 1, run.creates)
+			require.Empty(t, run.executed.ActivationApprovals)
+			require.Empty(t, run.executed.ApprovalIDs)
+			refusal := run.executed.ActivationRefusals["call"]
+			require.Contains(t, refusal, tc.want)
+			require.Contains(t, refusal, "run_with_secrets")
+			if !tc.denied {
+				require.NotContains(t, refusal, declined)
+				require.Contains(t, refusal, "The user did not decline it")
+			}
+		})
+	}
 }
 
 // An unattended run never raises the card.

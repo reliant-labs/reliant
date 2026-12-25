@@ -123,8 +123,9 @@ When the call had already said it was listening, the notice adds that it did not
 start and nothing said was heard.
 
 The server may also end a live call (`ended`): out of credit, spend cap
-reached, the time limit (`max_session_seconds`, 30 minutes by default), or
-metering lost. It speaks a short notice first; the notice is saved in the
+reached, the time limit (`max_session_seconds`, 30 minutes by default),
+metering lost, or the caller's own AI provider unable to go on (the notice then
+opens Settings › Personal accounts). It speaks a short notice first; the notice is saved in the
 transcript and the call screen shows the message with the same hints. A call
 whose connection could not be brought back says so and offers to call again.
 
@@ -227,6 +228,10 @@ shown during a call or when the server has no dictation.
   still being recognised change in place; words the person has edited are theirs.
 - **Cancel** (or Escape) takes out only the dictated words. Undo and redo do the
   same after a stop, until the text is changed by hand.
+- **The row under the text has two controls** while a dictation is on: Done, the
+  mic's own button with a check mark, which keeps the words, and Send (Queue
+  while the agent runs). The agent's Stop and a phone chat's Call again come
+  back when it is over.
 - **Send while recording** stops, waits for the last words (3 s at most, usually
   well under one) and sends. A second press sends at once.
 - **It stops** when the person leaves the chat or page, starts a call, or
@@ -281,7 +286,8 @@ the page.
 ```
 app ⇄ /v1/voice/session  (control-plane platform-api)
         ├─ STT    Deepgram Flux   LiteLLM /deepgram/v2/listen
-        ├─ think  streaming       the LLM gateway's /v1/chat/completions (tag `fast`)
+        ├─ think  streaming       the caller's own provider, through reliant (tag `moderate`);
+        │                         or the LLM gateway's /v1/chat/completions, on credits
         └─ TTS    Deepgram Aura   LiteLLM /deepgram/v1/speak
 ```
 
@@ -302,6 +308,35 @@ server records the turn as cut with only the text the person heard
 (`turn_cut`), so the model does not believe it said what nobody heard. Replies
 are cut at clause boundaries and streamed into TTS, so speech starts before the
 model finishes.
+
+### Whose model answers
+
+A signed-in caller's replies run on their own connected provider. The accounts
+are here and the reply loop is in control-plane, so control-plane asks this
+repo's api server for each reply (`POST /internal/voice/reply`, internal
+service only: `internal/grpc/voice_reply.go`) and it streams back. No provider
+credential leaves reliant.
+
+- **Choosing** is `resolveLLMCall`, what a chat turn uses: the person's default
+  provider and tier settings, their org's accounts and funding rules, and the
+  org's policy, for the org the call bills. The tier is `moderate` at `low`
+  effort, since thinking before the first word is silence.
+- **Credits** serve where that picks the person's Reliant key, as in a chat.
+  Reliant then answers with the model it picked, and the gateway streams it,
+  gated and billed as every gateway call. An error from reliant is never a
+  reason to charge. Only a server without the route is: it runs the call on
+  Haiku, as before the route.
+- **Who paid** is in `llm_call_usage`, purpose `voice`. Speech is always on
+  credits.
+- **When a provider fails** mid-call the person's own policy decides: another
+  of their accounts, then their fallback model. If the policy is to wait, or
+  the sign-in is gone, the voice says so and the call ends
+  (`provider_limited`, `provider_signed_out`, `provider_refused`). A failure
+  that may pass is asked for once more if nothing was said yet; three failed
+  replies in a row end the call (`provider_unavailable`).
+
+An `rlat_` token's calls use credits only: it grants the org's gateway, not a
+person's subscriptions.
 
 ### The app side (`frontends/web/src/components/Voice/`)
 
@@ -481,6 +516,22 @@ text chats.
   for text and the Phone page for phone (`hooks/phone-queries.ts`); search finds
   both. A server from before `kind` answers the Phone page with every chat: the
   page then says it can't list calls, and still calls.
+- **A phone chat is named by what is said in it** (`titlePhoneChat`,
+  `TitlePhoneChatWorkflow`), on the server, so also when the app is closed. The
+  person's first line, spoken or typed, starts one job for the chat. Once there
+  are two lines with 40 characters between them the model is asked for a title,
+  and may answer that there is no topic yet: a call often begins with small talk.
+  It is asked again when as much again has been said, and three minutes on by
+  whatever there is, since no one tells the server that a call ended. The next
+  line after that starts another job. One chat asks the model six times at most
+  (`MaxPhoneChatTitleAsks`), over all its calls and counting failures; the count
+  is kept with the chat's start. If no topic comes, "Voice call" and the date stay.
+  Only the person's own lines are used, with the model and the billing of any
+  other chat's title. The model is not told that it was a call, or it titles the
+  chat by that. The title replaces the exact one the app started the chat with
+  (recorded with the start) and no other, so a rename always stays, also one made
+  meanwhile, and a chat that changes topic keeps its first title. Chats started
+  before this was recorded keep their titles.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
@@ -654,6 +705,21 @@ holds after a spoken update, which quotes sub-agents, questions and approvals,
 and from the start of a call until the person's first words, because the prompt
 may hold what was said or written before.
 
+**What the voice is told of the person** (`context`, `context.go`): their rule
+files and what Reliant remembers, so that a preference written or saved once
+holds on calls too. It is what their agents get, read the same way: the global
+`reliant.md` and the project's, then each repository's that fits whole (the
+others are named, for `read_file`), without forge's framework guide, then the
+core memory facts. The files are the ones their own machine synced, else the
+project's record without its global file, which may be another member's. The
+rule files are cut at `maxRuleChars` (0 leaves them out), since the model reads
+them again before each reply. The facts are given as information, not
+instructions. In a chat others can see, the global file and personal facts are
+left out; a chat whose agent excludes ambient memory gets nothing. A general
+conversation gets the facts and no files. What cannot be read in 2 seconds is
+left out, and the call starts. The prompt puts it before what the voice never
+does itself, which no rule file lifts.
+
 The voice server refuses such a call too, when it knows the classes the app
 sends with the tools. The app does not rely on that (`lightTools.ts`).
 
@@ -692,6 +758,10 @@ that say something was saved, sent or started when no tool call did it. Run it
 when a name, description or instruction changes, and measure with nothing else:
 unrelated text in a request, such as its date, can turn a borderline answer
 (`tool_choice_eval_test.go` has the case). It is part of no gate.
+The dev gateway draws on prod's Google quota, so a run keeps to the limits in
+`eval_limits_test.go`: few conversations at once, one run at a time on a
+machine, a daily budget over all runs, and an end at repeated 429s. A
+conversation that was not run is reported as that, never as a miss.
 
 ### Spoken updates, driven by the chat's stream
 
@@ -945,11 +1015,11 @@ still open (#5436).
   at call start so the wait usually overlaps the first exchange, and a spawn not
   confirmed within ~15 s returns `pending` (Reliant has it) rather than
   failing.
-- **Memory is only used on request.** The voice can `recall` and `remember`,
-  but nothing is learned from a call by itself: memory's `voice` source kind is
-  still unwritten ([memory](memory.md)), and the brief's
-  `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
-- **Not in scope, by ruling:** no subscription voice, no phone calls or
+- **Nothing is learned from a call by itself.** The voice is told what Reliant
+  remembers and can `recall` and `remember`, but saves only what it is asked to:
+  memory's `voice` source kind is still unwritten ([memory](memory.md)), and the
+  brief's `spoken_summary` is not spoken ([daily brief](daily-brief.md)).
+- **Not in scope, by ruling:** no phone calls or
   Twilio, in-app only, no fallback vendors.
 
 ## Owner decisions
@@ -958,6 +1028,7 @@ still open (#5436).
 |---|---|---|
 | Voice approved; every stage through LiteLLM, billing on the gateway, vendors swappable | Owner-approved | 2026-12-16 |
 | One pipeline: Flux STT with eager start, think on tag `fast`, Aura TTS, all streaming; no fallbacks | Owner-approved | 2026-12-16 |
+| Replies run on the caller's own providers by default, on tag `moderate`; replaces "think on tag `fast`" above and the earlier "no subscription voice" | Owner's instruction | 2026-12-24 |
 | Billing: speech at Deepgram cost plus 5%, think like any model call; Reliant pays for nothing | Superseded (2026-12-22) | 2026-12-16 / 2026-12-18 |
 | Billing: speech at Deepgram cost with no markup (the 5% card fee is already taken at wallet top-up), think like any model call; Reliant pays for nothing | Owner-approved | 2026-12-22 |
 | The chat's timeline is the call screen, on web and mobile; the floating call box is removed | Owner-approved | 2026-12-22 |

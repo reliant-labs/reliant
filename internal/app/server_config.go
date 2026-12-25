@@ -157,6 +157,7 @@ func LLMSettings(cfg *configv1.LLMConfig) drivers.Settings {
 		VertexLocation:            cfg.GetVertexaiLocation(),
 		DebugOpenAIResponsesInput: cfg.GetDebugOpenaiResponsesInput(),
 		DebugOpenAIToolSchemas:    cfg.GetDebugOpenaiToolSchemas(),
+		IdleCacheUpgradeOff:       cfg.GetIdleCacheUpgrade() == "off",
 	}
 }
 

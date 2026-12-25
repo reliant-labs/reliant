@@ -19,6 +19,7 @@ const (
 	ToolReadAttachment = "read_attachment"
 	ToolSaveAttachment = "save_attachment"
 	ToolPresentImage   = "present_image"
+	ToolAttachFile     = "attach_file"
 
 	// Execution tools
 	// Note: the shell tool's own name is ShellToolName, in shell_platform.go.
@@ -348,7 +349,9 @@ type ToolDefinition struct {
 
 	// Preemptable means a call may be cut short when a message arrives for
 	// the calling thread — from the user, a parent, or a sub-agent — so the
-	// agent reads it now instead of after the call finishes on its own.
+	// agent reads it now instead of after the call finishes on its own. The
+	// run also cuts it short when a continue-as-new handoff waits on it
+	// (workflow/runtime/wait_release.go, which lists these tools by name).
 	//
 	// It is for calls that WAIT, and it is a promise the tool makes: cutting
 	// the call short loses nothing. A preemptable tool must have no side
@@ -705,6 +708,12 @@ func GetToolRegistry() []ToolDefinition {
 		// user's disk through the daemon client, as view reads them. Read-only
 		// and in plan mode: it changes nothing on the machine.
 		{ToolPresentImage, (*ToolsFactory).PresentImage, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
+		// Turns a file from the machine into an attachment id, the one way a
+		// file an agent wrote reaches a tool that takes attachment_id (Gmail's
+		// send and draft tools). Server-located and read-only for the reasons
+		// present_image is; in coding:default because an agent that cannot
+		// see it tells the user it "can't attach files".
+		{ToolAttachFile, (*ToolsFactory).AttachFile, []ToolTag{TagFile, TagReadOnly, TagCodingPlan, TagCodingDefault}, PlacementServer, false},
 		{ToolWrite, (*ToolsFactory).Write, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		{ToolEdit, (*ToolsFactory).Edit, []ToolTag{TagFile, TagCodingDefault, TagCodingCore}, PlacementAny, false},
 		// Not TagCodingDefault: ~4KB of schema for something edit plus a shell
@@ -1057,6 +1066,17 @@ func GetToolRegistry() []ToolDefinition {
 		// sub-agents that might (capabilities.go, structural tools).
 		{ToolListPendingQuestions, (*ToolsFactory).ListPendingQuestions, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolWithdrawQuestion, (*ToolsFactory).WithdrawQuestion, nil, PlacementServer, false},
+		// wait_for parks the chat on a condition outside it and resumes it
+		// with the result (wait_tools.go). Preloaded for the coding agent
+		// (owner, 2026-12-16): its point is to stop polling, and a model
+		// that must first discover a tool keeps polling instead. It is
+		// feature-gated (featuregate.Wait), so the tag reaches it only for
+		// an entitled caller. list_waits and cancel_wait have no bundle
+		// tag: they are handed to whoever is offered wait_for
+		// (capabilities.go, structural tools).
+		{ToolWaitFor, (*ToolsFactory).WaitFor, []ToolTag{TagCodingDefault, TagCodingCore}, PlacementServer, false},
+		{ToolListWaits, (*ToolsFactory).ListWaits, []ToolTag{TagReadOnly}, PlacementServer, false},
+		{ToolCancelWait, (*ToolsFactory).CancelWait, nil, PlacementServer, false},
 		// request_machine has no tags: a run with no machine is handed it
 		// directly (handlers/no_machine.go), and the capability resolver
 		// excludes it from every other run however a filter names it. See

@@ -994,6 +994,16 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   return serve(GtmService, {
     ...gtmAdHandlers({ org, nowTs }),
     getGtmAccess: gtmAccess(false),
+    getGtmAttention: (req) => {
+      const { items, strategies } = org(req.orgId);
+      return {
+        inReview: items.filter((i) => i.status === GtmItemStatus.REVIEW).length,
+        needsResponse: items.filter((i) => i.status === GtmItemStatus.SENT && i.needsResponse).length,
+        sendsInDoubt: items.filter(isHeld).length,
+        proposedStrategies: strategies.filter((s) => s.status === GtmStrategyStatus.PROPOSED).length,
+        newSignals: signalState().signals.filter((s) => s.status === GtmSignalStatus.NEW).length,
+      };
+    },
     // The org switch: like the default deployment, the preview does not offer it
     // (self_serve false), so Settings › Features is not listed.
     getGtmOrgEnablement: (req) => {
@@ -1629,6 +1639,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         if (req.channelId !== undefined && i.channelId !== req.channelId) return false;
         if (req.format !== undefined && i.format !== req.format) return false;
         if (req.status !== undefined && i.status !== req.status) return false;
+        if (req.sendInDoubt && !isHeld(i)) return false;
         if (!ranged) return true;
         if (!i.scheduledAt) return false;
         const at = ms(i.scheduledAt);

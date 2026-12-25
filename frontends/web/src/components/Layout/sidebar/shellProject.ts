@@ -8,10 +8,9 @@
  *            1. the route — an app's console (`/forge/p/<app>`,
  *               `/o/<org>/apps/<app>`) is the project whose app it is, else
  *               the app alone (an app-only row); `/project/<id>` and
- *               `/projects/<id>` name it; a chat (`/c/<chatId>`) is in its
- *               own project, so a chat always shows its own project (a
- *               chat started on a project group shows its group's lens
- *               instead, below); `/new` carries it in `?project=`;
+ *               `/projects/<id>` name it; a project chat (`/c/<chatId>`)
+ *               names its own project (or its group's lens, below). A general
+ *               chat names neither; `/new` carries it in `?project=`;
  *            2. the person's last pick in this tab;
  *            3. the project the app is working in (projectStore), else the
  *               most recently active one.
@@ -294,8 +293,10 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const route = useMemo(() => routeProjectOf(pathname, search), [pathname, search]);
   const chatId = route && "chatId" in route ? route.chatId : undefined;
   const { data: chat } = useChat(chatId);
-  const chatProjectId = chatId && chat?.id === chatId ? chat.projectId : undefined;
-  const chatGroupId = chatId && chat?.id === chatId ? chat.projectGroupId || undefined : undefined;
+  // A general chat's backing project is hidden, not a picker selection.
+  const scopedChat = chatId && chat?.id === chatId && !chat.generalChat ? chat : undefined;
+  const chatProjectId = scopedChat?.projectId;
+  const chatGroupId = scopedChat?.projectGroupId || undefined;
   const lastPick = useShellLastPick((state) => state.key);
   const pickedFocus = useShellLastPick((state) => state.focus);
   const setLastPick = useShellLastPick((state) => state.set);

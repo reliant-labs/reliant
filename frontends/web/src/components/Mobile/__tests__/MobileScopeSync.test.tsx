@@ -39,10 +39,13 @@ vi.mock("@/hooks/project-queries", async (original) => ({
 const groupOf = (id: string, memberIds: string[]): ScopeGroup => ({
   id, name: id, visibility: "org", membership: "explicit", tagRule: [], memberIds, canEdit: true,
 });
-const seen = vi.hoisted(() => ({ groups: undefined as ScopeGroup[] | undefined }));
+const seen = vi.hoisted(() => ({ groups: undefined as ScopeGroup[] | undefined, reads: 0 }));
 vi.mock("@/hooks/project-group-queries", async (original) => ({
   ...(await original<typeof import("@/hooks/project-group-queries")>()),
-  useProjectGroups: () => ({ groups: seen.groups, available: true }),
+  useProjectGroups: () => {
+    seen.reads += 1;
+    return { groups: seen.groups, available: true };
+  },
 }));
 
 import type { ScopeGroup } from "@/lib/projectGroups";
@@ -93,6 +96,7 @@ beforeEach(() => {
   localStorage.clear();
   resetShellScopeForTests();
   seen.groups = [groupOf("g1", ["p1", "p2"]), groupOf("g-one", ["p3"])];
+  seen.reads = 0;
   useActiveOrgStore.setState({ userId: "u1", effectiveId: "o1" } as never);
   useProjectStore.setState({ currentProject: PROJECTS[0] as never });
   selectProject.mockReset();
@@ -142,10 +146,21 @@ describe("MobileScopeSync", () => {
 
     it("waits for the groups to load before it publishes", async () => {
       seen.groups = undefined;
+      const publications: unknown[] = [];
+      const stop = useShellScopeStore.subscribe((state) => state.published && publications.push(state.published));
       await phoneAt("/m/chats?group=g1");
-      await new Promise((r) => setTimeout(r, 30));
-      expect(published()).toBeNull();
+      await waitFor(() => expect(seen.reads).toBeGreaterThan(0));
       expect(at()).toBe("/m/chats?group=g1");
+
+      // The groups arrive, and the next render reads them.
+      seen.groups = [groupOf("g1", ["p1", "p2"])];
+      await router.navigate({ to: "/m/chats/$chatId", params: { chatId: "c1" } } as never);
+      await waitFor(() => expect(published()).not.toBeNull());
+      stop();
+      // Nothing was published before them: every publication has the group's projects.
+      for (const publication of publications) {
+        expect(publication).toEqual({ scope: { mode: "many", projectIds: ["p1", "p2"] }, focus: null, lens: { kind: "group", groupId: "g1" } });
+      }
     });
 
     it("shows every project when the viewer does not see the group", async () => {

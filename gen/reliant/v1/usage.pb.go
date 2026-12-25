@@ -98,6 +98,8 @@ const (
 	LLMPurpose_LLM_PURPOSE_TITLE LLMPurpose = 3
 	// Drafting an automation from a description.
 	LLMPurpose_LLM_PURPOSE_DRAFT_AUTOMATION LLMPurpose = 4
+	// A spoken reply of a live voice call.
+	LLMPurpose_LLM_PURPOSE_VOICE LLMPurpose = 5
 )
 
 // Enum value maps for LLMPurpose.
@@ -108,6 +110,7 @@ var (
 		2: "LLM_PURPOSE_COMPACTION",
 		3: "LLM_PURPOSE_TITLE",
 		4: "LLM_PURPOSE_DRAFT_AUTOMATION",
+		5: "LLM_PURPOSE_VOICE",
 	}
 	LLMPurpose_value = map[string]int32{
 		"LLM_PURPOSE_UNSPECIFIED":      0,
@@ -115,6 +118,7 @@ var (
 		"LLM_PURPOSE_COMPACTION":       2,
 		"LLM_PURPOSE_TITLE":            3,
 		"LLM_PURPOSE_DRAFT_AUTOMATION": 4,
+		"LLM_PURPOSE_VOICE":            5,
 	}
 )
 
@@ -385,7 +389,7 @@ type LLMUsageBucket struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The group: a UTC day "YYYY-MM-DD", a model id, a provider id, an auth mode
 	// name ("managed", "byok", "subscription", "local"), a purpose name
-	// ("chat", "compaction", "title", "draft_automation"), a funding name or a
+	// ("chat", "compaction", "title", "draft_automation", "voice"), a funding name or a
 	// provider account id, per group_by.
 	//
 	// By funding and by account, calls are only broken down while their
@@ -661,14 +665,15 @@ const file_reliant_v1_usage_proto_rawDesc = "" +
 	"\x15LLM_AUTH_MODE_MANAGED\x10\x01\x12\x16\n" +
 	"\x12LLM_AUTH_MODE_BYOK\x10\x02\x12\x1e\n" +
 	"\x1aLLM_AUTH_MODE_SUBSCRIPTION\x10\x03\x12\x17\n" +
-	"\x13LLM_AUTH_MODE_LOCAL\x10\x04*\x94\x01\n" +
+	"\x13LLM_AUTH_MODE_LOCAL\x10\x04*\xab\x01\n" +
 	"\n" +
 	"LLMPurpose\x12\x1b\n" +
 	"\x17LLM_PURPOSE_UNSPECIFIED\x10\x00\x12\x14\n" +
 	"\x10LLM_PURPOSE_CHAT\x10\x01\x12\x1a\n" +
 	"\x16LLM_PURPOSE_COMPACTION\x10\x02\x12\x15\n" +
 	"\x11LLM_PURPOSE_TITLE\x10\x03\x12 \n" +
-	"\x1cLLM_PURPOSE_DRAFT_AUTOMATION\x10\x04*\x92\x02\n" +
+	"\x1cLLM_PURPOSE_DRAFT_AUTOMATION\x10\x04\x12\x15\n" +
+	"\x11LLM_PURPOSE_VOICE\x10\x05*\x92\x02\n" +
 	"\x0fLLMUsageGroupBy\x12\"\n" +
 	"\x1eLLM_USAGE_GROUP_BY_UNSPECIFIED\x10\x00\x12\x1a\n" +
 	"\x16LLM_USAGE_GROUP_BY_DAY\x10\x01\x12\x1c\n" +

@@ -19,6 +19,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinepreflight"
 )
 
@@ -41,17 +42,19 @@ type Pool struct {
 	UserID   string
 	Name     string
 	Selector map[string]string
-	// MaxRunsPerMember uniformly bounds this pool's live placements on each
-	// member (Member.PoolRuns); 0 is no bound.
+	// MaxRunsPerMember bounds this pool's live placements on each member
+	// (Member.PoolRuns) that has no limit of its own; 0 is no bound.
 	MaxRunsPerMember int
 	MinMembers       int
 	MaxMembers       int
 	MemberSize       string
-	// ReservedSlots of MaxRunsPerMember on every member are held for runs
-	// whose placement priority is at least ReservedMinPriority (Cap); 0
-	// reserves nothing.
+	// ReservedSlots of a member's run limit are held for runs whose placement
+	// priority is at least ReservedMinPriority (MemberCap); 0 reserves nothing.
 	ReservedSlots       int
 	ReservedMinPriority int
+	// MemberLimits are the members, by daemon id, with a run limit and
+	// reserved slots of their own (limitsOn).
+	MemberLimits map[string]core.MachinePoolMemberLimit
 }
 
 // Member is one of the pool's machines, as placement sees it now.
@@ -71,8 +74,7 @@ type Member struct {
 	PoolRuns int
 	// CPUs is the CPU count the member's daemon last reported, and PoolCPUs
 	// the largest any member of the pool reported (WithPoolCPUs); 0 when
-	// unknown. A member with fewer CPUs than the pool's largest gets a
-	// proportionally smaller share of the run limit (Pool.MemberCap).
+	// unknown. They weigh a member's load (loadOf), never its run limit.
 	CPUs     float64
 	PoolCPUs float64
 	// Installed: the project is installed on this machine.
@@ -87,10 +89,15 @@ type Member struct {
 	// update), so it refuses new work until it is back, or until its daemon
 	// gives the update up and serves again.
 	Restarting bool
-	// CatalogDigest is CatalogDigest of the project catalog this machine last
+	// CatalogDigest is config.CatalogDigest of the project catalog this machine last
 	// synced; "" when it has synced none.
-	CatalogDigest   string
-	CatalogPushedAt time.Time
+	CatalogDigest string
+	// CatalogChangedAt is when that catalog's files last changed on this
+	// machine. Uploading the same files again does not move it.
+	CatalogChangedAt time.Time
+	// CatalogDirty: a checkout it was synced from had uncommitted changes
+	// under .reliant.
+	CatalogDirty bool
 	// Disk is the member's disk, read only when a run being placed, or one
 	// ahead of it, asks for free disk (Placer.withDisk); unknown otherwise.
 	Disk MemberDisk
@@ -242,7 +249,7 @@ func Decide(pool Pool, members []Member) Decision {
 //     failed or been removed, and its catalog equals the pool's expected
 //     catalog (ExpectedCatalog: majority, not newest).
 //  2. A connected eligible member with a slot free for the run's priority
-//     (Pool.MemberCap: the run limit scaled by the member's CPUs; reserved
+//     (Pool.MemberCap: the member's own run limit, else the pool's; reserved
 //     slots are only for high priority) whose checkout was verified since it
 //     connected: Run, least loaded first (leastLoaded) — unless
 //     the runs queued ahead of it are owed every slot it could use (Admits):
@@ -344,10 +351,11 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 // (8/8 runs)", and when slots are held back from the run's priority, how
 // many and for which priority.
 func (p Pool) fullReason(m Member, priority int) string {
-	if p.reservesFrom(priority) {
-		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.PoolRuns, p.MemberCap(m, priority), p.ReservedSlots, p.ReservedMinPriority)
+	limit, reserved := p.limitsOn(m)
+	if reserved > 0 && !p.mayUseReserved(priority) {
+		return fmt.Sprintf("%s (%d/%d runs, %d reserved for priority ≥ %d)", ReasonFull, m.PoolRuns, p.MemberCap(m, priority), reserved, p.ReservedMinPriority)
 	}
-	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.PoolRuns, p.MaxRunsPerMember)
+	return fmt.Sprintf("%s (%d/%d runs)", ReasonFull, m.PoolRuns, limit)
 }
 
 // sortedByName is a copy of members ordered by name, then id: the order
@@ -442,13 +450,8 @@ func (m Member) cpuShare() float64 {
 	return m.CPUs / m.PoolCPUs
 }
 
-// MemberCap preserves the uniform pool-placement limit regardless of CPU size.
-func (p Pool) MemberCap(_ Member, priority int) int {
-	return p.Cap(priority)
-}
-
 // WithPoolCPUs sets every member's PoolCPUs to the most CPUs any of them
-// reports: what MemberCap scales each member's share by.
+// reports: what loadOf weighs each member's load by.
 func WithPoolCPUs(members []Member) []Member {
 	most := 0.0
 	for _, m := range members {
@@ -462,15 +465,25 @@ func WithPoolCPUs(members []Member) []Member {
 
 // ExpectedCatalog is the catalog digest a member must have to take work: the
 // one held by the most members that could run work (any phase but failed and
-// removed, installed and synced), a tie going to the most recently pushed.
+// removed, installed and synced). A tie goes to a catalog some member synced
+// from clean checkouts over one only uncommitted changes explain, then to the
+// one whose files appeared last. A catalog appeared when the FIRST of its
+// members got it: a member that syncs late to old files does not make them new.
 //
 // Majority, not newest: a machine that slept through merges pushes its stale
 // catalog the moment it reconnects, which makes it the newest; newest-wins
-// would let that one machine evict every current member.
+// would let that one machine evict every current member. For the same reason a
+// tie never reads when a catalog was pushed: with two members, the one whose
+// sync is stuck won every tie by uploading its old files again.
+//
+// What a tie cannot tell: a machine moved BACK to older files (or added with
+// them) got them last, so in an even split they win until it syncs. A revert on
+// main looks the same, and there the older files are the right ones.
 func ExpectedCatalog(members []Member) string {
 	type tally struct {
-		count  int
-		newest time.Time
+		count    int
+		clean    bool
+		appeared time.Time
 	}
 	tallies := map[string]*tally{}
 	for _, m := range members {
@@ -479,22 +492,33 @@ func ExpectedCatalog(members []Member) string {
 		}
 		t := tallies[m.CatalogDigest]
 		if t == nil {
-			t = &tally{}
+			t = &tally{appeared: m.CatalogChangedAt}
 			tallies[m.CatalogDigest] = t
 		}
 		t.count++
-		if m.CatalogPushedAt.After(t.newest) {
-			t.newest = m.CatalogPushedAt
+		t.clean = t.clean || !m.CatalogDirty
+		if m.CatalogChangedAt.Before(t.appeared) {
+			t.appeared = m.CatalogChangedAt
 		}
 	}
-	best, bestTally := "", (*tally)(nil)
+	best := ""
 	for digest, t := range tallies {
+		b := tallies[best]
+		var wins bool
 		switch {
-		case bestTally == nil,
-			t.count > bestTally.count,
-			t.count == bestTally.count && t.newest.After(bestTally.newest),
-			t.count == bestTally.count && t.newest.Equal(bestTally.newest) && digest < best:
-			best, bestTally = digest, t
+		case b == nil:
+			wins = true
+		case t.count != b.count:
+			wins = t.count > b.count
+		case t.clean != b.clean:
+			wins = t.clean
+		case !t.appeared.Equal(b.appeared):
+			wins = t.appeared.After(b.appeared)
+		default:
+			wins = digest < best
+		}
+		if wins {
+			best = digest
 		}
 	}
 	return best

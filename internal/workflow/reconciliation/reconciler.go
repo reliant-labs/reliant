@@ -34,6 +34,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
+	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/terminaltx"
@@ -108,6 +109,10 @@ type Reconciler struct {
 	mailbox    Mailbox
 	orphans    Orphans
 	tempClient client.Client
+
+	// runLocks is the run-control lock resolveOrphanedAgentMessages marks
+	// mail under (SetRunControlLocks).
+	runLocks runs.RunControlLocks
 
 	// owners answers whose chat a pass is working on, so the records it logs
 	// name a user (see scope).
@@ -202,6 +207,10 @@ type Reconciler struct {
 // SetApprovals gives the approval sweep the store it reads and closes through;
 // without it the sweep does nothing.
 func (r *Reconciler) SetApprovals(a Approvals) { r.approvals = a }
+
+// SetRunControlLocks gives the orphaned-mailbox sweep the lock it shares with
+// everything that starts a run for a chat; without it the sweep does nothing.
+func (r *Reconciler) SetRunControlLocks(l runs.RunControlLocks) { r.runLocks = l }
 
 // SetResetGuard installs the shared reset-attempt guard (see
 // v2workflow.ResetAttemptGuard). Nil-safe: an unset guard always allows resets.
@@ -2887,6 +2896,13 @@ func strandedBackgroundSpawnBody(call *db.StrandedBackgroundSpawn, recipientDead
 // queue would destroy a message that was about to arrive — strictly worse
 // and unrecoverable, where a missed orphan is simply caught next pass.
 //
+// The answer can go stale before the UPDATE: a wait's result is queued on a
+// thread whose run has closed, and a run is started to read it. Both happen
+// under the chat's run-control lock (ChatService.DeliverWaitResult), so the
+// sweep asks again under that lock before it marks anything. The first,
+// unlocked question only keeps it from locking the chats of live runs. No
+// lock, no marking: the thread is left for the next pass.
+//
 // Rows are marked, never deleted: the row is the only surviving record that
 // the user said something, and it is what lets the UI report "never
 // delivered" honestly instead of showing a promise it cannot keep.
@@ -2896,7 +2912,7 @@ func (r *Reconciler) resolveOrphanedAgentMessages(ctx context.Context, stats *pa
 		logPassFailure(ctx, "[Reconciler] Failed to list threads with orphaned agent messages", err)
 		return 0, fmt.Errorf("failed to list threads with orphaned agent messages: %w", err)
 	}
-	if len(threadIDs) == 0 {
+	if len(threadIDs) == 0 || r.runLocks == nil {
 		return 0, nil
 	}
 
@@ -2906,7 +2922,7 @@ func (r *Reconciler) resolveOrphanedAgentMessages(ctx context.Context, stats *pa
 		if r.mailboxMayStillBeDelivered(ctx, threadID) {
 			continue
 		}
-		rows, err := r.orphans.MarkQueuedAgentMessagesUndeliveredForThread(ctx, threadID)
+		rows, err := r.markOrphanedMailbox(ctx, threadID)
 		if err != nil {
 			logging.ErrorContext(ctx, "[Reconciler] Failed to resolve orphaned agent messages",
 				"threadID", threadID, "error", err)
@@ -2930,6 +2946,28 @@ func (r *Reconciler) resolveOrphanedAgentMessages(ctx context.Context, stats *pa
 		)
 	}
 	return resolved, nil
+}
+
+// markOrphanedMailbox marks the thread's queued rows undelivered, under its
+// chat's run-control lock, unless a run that may read them has started since
+// the caller looked. It returns how many rows it marked.
+func (r *Reconciler) markOrphanedMailbox(ctx context.Context, threadID string) (int64, error) {
+	thread, err := r.repo.GetThread(ctx, threadID)
+	if err != nil {
+		return 0, fmt.Errorf("load thread: %w", err)
+	}
+	if thread == nil {
+		return 0, nil
+	}
+	release, err := r.runLocks.LockChatRunControl(ctx, thread.ChatID)
+	if err != nil {
+		return 0, fmt.Errorf("lock chat %s's run control: %w", thread.ChatID, err)
+	}
+	defer release()
+	if r.mailboxMayStillBeDelivered(ctx, threadID) {
+		return 0, nil
+	}
+	return r.orphans.MarkQueuedAgentMessagesUndeliveredForThread(ctx, threadID)
 }
 
 // mailboxMayStillBeDelivered reports whether a terminal thread's queued rows

@@ -42,6 +42,8 @@ export interface MobileView {
   ready: boolean;
   /** The URL names a group that is not the viewer's to see (deleted, say): every project is shown instead. */
   missing: boolean;
+  /** Set when `ready` waits on a project list that could not be read: a tag's projects are known only from it. */
+  failure: { retry: () => void; retrying: boolean } | null;
 }
 
 /** The view of `scope` and `lens` (a URL's), as useShellProject decides it: a lens shows its projects, unless one of them is named. */
@@ -50,7 +52,7 @@ export function mobileViewOf(
   lens: ScopeLens | undefined,
   groups: readonly ScopeGroup[] | undefined,
   projects: readonly ScopeProject[] | undefined,
-): MobileView {
+): Omit<MobileView, "failure"> {
   if (!lens || scope?.mode === "one") return { scope: scope ?? { mode: "all" }, lens: lens ?? null, ready: true, missing: false };
   const { ids, ready, missing } = resolveLens(lens, groups, projects);
   if (missing) return { scope: { mode: "all" }, lens: null, ready: true, missing };
@@ -60,7 +62,7 @@ export function mobileViewOf(
 /** Re-renders with the view `search` names. */
 export function useMobileViewOf(search: SearchRecord): MobileView {
   const { groups } = useProjectGroups();
-  const { projects, isLoading, error } = useProjects();
+  const { projects, isLoading, error, failed, isFetching, refetch } = useProjects();
   // A list that could not be read says nothing about which projects there are.
   const unknown = isLoading || (!!error && projects.length === 0);
   // The parsed params are rebuilt on every render; their keys are what change.
@@ -68,7 +70,7 @@ export function useMobileViewOf(search: SearchRecord): MobileView {
   const lens = lensOfSearch(search);
   const scopeKey = scope ? (projectsParam.serialize(scope) ?? null) : null;
   const lensId = lens ? lensKey(lens) : null;
-  return useMemo(
+  const view = useMemo(
     () =>
       mobileViewOf(
         scopeKey === null ? undefined : projectsParam.parse(scopeKey),
@@ -78,6 +80,8 @@ export function useMobileViewOf(search: SearchRecord): MobileView {
       ),
     [scopeKey, lensId, groups, projects, unknown],
   );
+  const stuck = failed && !view.ready && view.lens?.kind === "tag";
+  return useMemo(() => ({ ...view, failure: stuck ? { retry: refetch, retrying: isFetching } : null }), [view, stuck, refetch, isFetching]);
 }
 
 /** Re-renders with what the URL shows (every project when it names nothing). */

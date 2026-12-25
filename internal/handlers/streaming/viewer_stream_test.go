@@ -8,7 +8,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/streaming"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -106,10 +109,18 @@ func newSharedChatService(t *testing.T) (*viewertest.Fixture, *Service) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(rowreads.WithRepo(repo)), Repo: rowreads.WithRepo(repo), Deltas: noopHub{}, Orgs: f.Membership})))
+	svc := sharedChatService(t, f, nil)
 	svc.heartbeatInterval = time.Hour // only the re-authorization ticks
 	svc.reauthorizeInterval = 10 * time.Millisecond
 	return f, svc
+}
+
+// sharedChatService serves f's chats. updates pushes their chat updates; nil
+// leaves the stream to read them from the log.
+func sharedChatService(t *testing.T, f *viewertest.Fixture, updates ChatUpdateSubscriber) *Service {
+	t.Helper()
+	repo := rowreads.WithRepo(f.Repo)
+	return NewTestStreaming(t, WithStreamingDeps(withRoles(Deps{TriggerReads: fixtureTriggerReads(repo), Repo: repo, Deltas: noopHub{}, Orgs: f.Membership, ChatUpdates: updates})))
 }
 
 // A viewer of a shared chat follows it read-only (control-plane
@@ -188,6 +199,98 @@ func TestStreamChatUpdates_RemovalEndsAViewersStream(t *testing.T) {
 	membership.removed.Store(true)
 
 	requireEndsNotFound(t, events, stream, "the removal")
+}
+
+// Live and replayed chat updates follow the transcript's display style, as the
+// snapshot does: a transcript reader is sent a HIDDEN message's place in the
+// order (id, sequence, style), and an ordinary message whole.
+func TestStreamChatUpdates_FollowDisplayStyle(t *testing.T) {
+	const hiddenText, shownText = "HIDDEN_STYLE_TEXT", "ORDINARY_STYLE_TEXT"
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	f := viewertest.New(t, repo)
+	ctx := context.Background()
+	open := func(userID string, sinceSeq int64) ([]*reliantv1.ChatStreamEvent, <-chan *reliantv1.ChatStreamEvent, *chanChatHub) {
+		hub := &chanChatHub{subscribed: make(chan struct{}), events: make(chan streaming.UpdateEvent[db.ChatUpdate], 4)}
+		sync, events, _ := openChatStream(t, sharedStreams(t, sharedChatService(t, f, hub), f.Membership), userID, &reliantv1.StreamChatUpdatesRequest{ChatId: f.ChatID, SinceSeq: sinceSeq})
+		return sync, events, hub
+	}
+
+	// An update both have already seen: the cursor the replays start from.
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, f.ChatID, db.UpdateTypeApproval, "approval-1", `{"k":"v"}`))
+	_, ownerEvents, ownerHub := open(f.OwnerID, 0)
+	_, viewerEvents, viewerHub := open(f.ViewerID, 0)
+	before, err := chatupdates.Over(repo).GetLatestUpdateSequence(ctx, f.ChatID)
+	require.NoError(t, err)
+	require.Positive(t, before, "a replay needs a cursor")
+
+	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+	user := int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
+	hiddenMsg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, f.ChatID, f.Transcript.ThreadID, user, hiddenText, nil, nil, &hidden)
+	require.NoError(t, err)
+	shownMsg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, f.ChatID, f.Transcript.ThreadID, user, shownText, nil, nil, nil)
+	require.NoError(t, err)
+	written, err := chatupdates.Over(repo).GetUpdatesSince(ctx, f.ChatID, before, 10)
+	require.NoError(t, err)
+
+	// requireShaped holds the message updates among got to what userID reads.
+	requireShaped := func(how, userID string, got []*reliantv1.ChatUpdateData) {
+		t.Helper()
+		byID := map[string]*reliantv1.ChatUpdateData{}
+		for _, u := range got {
+			if u.GetUpdateType() == reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE {
+				byID[u.GetEntityId()] = u
+			}
+		}
+		require.Contains(t, byID, hiddenMsg.ID, "%s: the sequence has no gap", how)
+		require.Contains(t, byID, shownMsg.ID, how)
+		assert.Contains(t, byID[shownMsg.ID].GetDataJson(), shownText, how)
+		if userID == f.OwnerID {
+			assert.Contains(t, byID[hiddenMsg.ID].GetDataJson(), hiddenText, how)
+			return
+		}
+		var payload struct {
+			Message map[string]any `json:"message"`
+		}
+		require.NoError(t, json.Unmarshal([]byte(byID[hiddenMsg.ID].GetDataJson()), &payload), how)
+		assert.Equal(t, hiddenMsg.ID, payload.Message["id"], how)
+		assert.EqualValues(t, hidden, payload.Message["display_style"], how)
+		assert.NotContains(t, payload.Message, "content_blocks", how)
+		assert.NotContains(t, byID[hiddenMsg.ID].GetDataJson(), hiddenText, how)
+	}
+
+	for _, live := range []struct {
+		userID string
+		hub    *chanChatHub
+		events <-chan *reliantv1.ChatStreamEvent
+	}{{f.OwnerID, ownerHub, ownerEvents}, {f.ViewerID, viewerHub, viewerEvents}} {
+		var got []*reliantv1.ChatUpdateData
+		for _, u := range written {
+			live.hub.events <- streaming.UpdateEvent[db.ChatUpdate]{Key: f.ChatID, SequenceNumber: u.SequenceNumber, Payload: u}
+			ev := nextEvent(t, live.events, "a live update", func(ev *reliantv1.ChatStreamEvent) bool { return ev.GetUpdates() != nil })
+			got = append(got, ev.GetUpdates().GetUpdates()...)
+		}
+		requireShaped("live, "+live.userID, live.userID, got)
+	}
+
+	for _, userID := range []string{f.OwnerID, f.ViewerID} {
+		sync, _, _ := open(userID, before)
+		var replayed []*reliantv1.ChatUpdateData
+		for _, ev := range sync {
+			require.Nil(t, ev.GetSnapshot(), "a cursor this close is replayed")
+			replayed = append(replayed, ev.GetUpdates().GetUpdates()...)
+		}
+		requireShaped("replay, "+userID, userID, replayed)
+	}
+
+	// Opened after both were written: the snapshot leaves the message out.
+	late, _, _ := open(f.ViewerID, 0)
+	require.NotNil(t, late[0].GetSnapshot())
+	wire, err := json.Marshal(late[0].GetSnapshot())
+	require.NoError(t, err)
+	assert.NotContains(t, string(wire), hiddenText)
+	assert.NotContains(t, string(wire), hiddenMsg.ID)
+	assert.Contains(t, string(wire), shownText)
 }
 
 // Every frame a viewer is sent after the snapshot is shaped by the same rule

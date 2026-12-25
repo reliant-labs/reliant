@@ -469,8 +469,9 @@ type ListInboxResponse struct {
 	// (longest-waiting first), and item_id. Group by run_id client-side.
 	Items []*InboxItem `protobuf:"bytes,1,rep,name=items,proto3" json:"items,omitempty"`
 	// Approvals + questions + waiting-for-machine: the items that block a live
-	// run (an async question does not). The nav badge shows this as a number.
-	// Counted over the full inbox, independent of limit.
+	// run (an async question does not). Counted over the scope's full inbox,
+	// independent of limit. The nav badge's number is this plus
+	// other_projects_blocking_count.
 	BlockingCount int32 `protobuf:"varint,2,opt,name=blocking_count,json=blockingCount,proto3" json:"blocking_count,omitempty"`
 	// True when any item that blocks nothing exists — a failure, an async
 	// question, ... (the badge shows a dot, not a count).
@@ -490,8 +491,13 @@ type ListInboxResponse struct {
 	// filters list only automations that were healthy. The Inbox can say
 	// "N automations keep failing" and link to the automations page.
 	HabitualCount int32 `protobuf:"varint,7,opt,name=habitual_count,json=habitualCount,proto3" json:"habitual_count,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	// With project_id set: how many of other_projects_count block a live run,
+	// as blocking_count counts them. The nav badge adds them to blocking_count,
+	// so an agent held up in another project is never hidden by the scope.
+	// 0 when unscoped.
+	OtherProjectsBlockingCount int32 `protobuf:"varint,8,opt,name=other_projects_blocking_count,json=otherProjectsBlockingCount,proto3" json:"other_projects_blocking_count,omitempty"`
+	unknownFields              protoimpl.UnknownFields
+	sizeCache                  protoimpl.SizeCache
 }
 
 func (x *ListInboxResponse) Reset() {
@@ -569,6 +575,13 @@ func (x *ListInboxResponse) GetHousekeepingCount() int32 {
 func (x *ListInboxResponse) GetHabitualCount() int32 {
 	if x != nil {
 		return x.HabitualCount
+	}
+	return 0
+}
+
+func (x *ListInboxResponse) GetOtherProjectsBlockingCount() int32 {
+	if x != nil {
+		return x.OtherProjectsBlockingCount
 	}
 	return 0
 }
@@ -3774,7 +3787,7 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"categoriesB\b\n" +
 	"\x06_limitB\r\n" +
 	"\v_project_idB\t\n" +
-	"\a_org_id\"\xba\x02\n" +
+	"\a_org_id\"\xfd\x02\n" +
 	"\x11ListInboxResponse\x12+\n" +
 	"\x05items\x18\x01 \x03(\v2\x15.reliant.v1.InboxItemR\x05items\x12%\n" +
 	"\x0eblocking_count\x18\x02 \x01(\x05R\rblockingCount\x12+\n" +
@@ -3782,7 +3795,8 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\ttruncated\x18\x04 \x01(\bR\ttruncated\x120\n" +
 	"\x14other_projects_count\x18\x05 \x01(\x05R\x12otherProjectsCount\x12-\n" +
 	"\x12housekeeping_count\x18\x06 \x01(\x05R\x11housekeepingCount\x12%\n" +
-	"\x0ehabitual_count\x18\a \x01(\x05R\rhabitualCount\"\xeb\x10\n" +
+	"\x0ehabitual_count\x18\a \x01(\x05R\rhabitualCount\x12A\n" +
+	"\x1dother_projects_blocking_count\x18\b \x01(\x05R\x1aotherProjectsBlockingCount\"\xeb\x10\n" +
 	"\tInboxItem\x12-\n" +
 	"\x04kind\x18\x01 \x01(\x0e2\x19.reliant.v1.InboxItemKindR\x04kind\x12\x17\n" +
 	"\aitem_id\x18\x02 \x01(\tR\x06itemId\x12\x17\n" +

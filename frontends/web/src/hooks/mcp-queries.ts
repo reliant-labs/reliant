@@ -77,6 +77,12 @@ export interface MCPServer {
    * recommended and now knows to be broken or unsafe (MCPServer.attention).
    */
   attention?: MCPServerAttention;
+  /**
+   * The machine whose own config declares this server: the one it runs on.
+   * Unset when the server can't tell (no machine, or one that has not synced
+   * the config, or a server from before this field).
+   */
+  daemonId?: string;
 }
 
 export interface MCPServerAttention {
@@ -165,6 +171,7 @@ function serverFromProto(proto: ProtoMCPServer): MCPServer {
     promptsEnabled: proto.promptsEnabled,
     lastError: proto.lastError || undefined,
     recommendedName: proto.recommendedName || undefined,
+    daemonId: proto.daemonId || undefined,
     attention: proto.attention
       ? {
           severity: proto.attention.severity,

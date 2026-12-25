@@ -109,6 +109,7 @@
       VertexLocation: "europe-west4"
       DebugOpenAIResponsesInput: true
       DebugOpenAIToolSchemas: true
+      IdleCacheUpgradeOff: true
     }
     PayloadGCHorizon: 99h0m0s
     Preview: tools.PreviewSettings {

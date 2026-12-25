@@ -23,7 +23,7 @@ vi.mock("../../../store/openChat", () => ({ openChat: vi.fn() }));
 vi.mock("sonner", () => ({ toast: { error: vi.fn() } }));
 
 const { CallButtons, CallStage, CallQuestions } = await import("../CallScreen");
-const { ringState } = await import("../CallRings");
+const { CallRings, ringState } = await import("../CallRings");
 const { lineAges } = await import("../CallLine");
 const { ComposerCallBar } = await import("../ComposerCallBar");
 const { CallScreenContext } = await import("../callScreenContext");
@@ -119,6 +119,42 @@ describe("the call screen", () => {
     expect(screen.queryByRole("button", { name: "Hang up" })).toBeNull();
     expect(screen.getByRole("alert")).toHaveTextContent("You're out of Reliant credit.");
     expect(screen.getByRole("button", { name: "Add credit" })).toBeInTheDocument();
+  });
+
+  it("Hang up names its key, but not on a phone, which has none", () => {
+    setCall("live");
+    const view = render(<CallButtons layout={layout()} />);
+    expect(screen.getByRole("button", { name: "Hang up" })).toHaveTextContent("Esc");
+    view.rerender(<CallButtons layout={layout({ wide: false, phone: true })} />);
+    expect(screen.getByRole("button", { name: "Hang up" })).not.toHaveTextContent("Esc");
+  });
+
+  it("says that others read the chat, while they do", () => {
+    setCall("live");
+    const view = render(<CallStage layout={layout()} />);
+    expect(screen.queryByTestId("voice-call-shared")).toBeNull();
+    act(() => useVoiceCallStore.setState({ audience: "org" }));
+    view.rerender(<CallStage layout={layout()} />);
+    expect(screen.getByTestId("voice-call-shared")).toHaveTextContent("Shared");
+  });
+
+  it.each([true, false])("the rings follow the voice, and stand still under reduced motion (%s)", (reduce) => {
+    vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: reduce && query.includes("reduced-motion") }));
+    try {
+      let level = 0;
+      render(<CallRings state="speaking" size={200} level={() => level} />);
+      const drawn = () => screen.getByTestId("call-rings").style.getPropertyValue("--level");
+      act(() => void vi.advanceTimersByTime(100));
+      const quiet = drawn();
+      level = 0.2;
+      act(() => void vi.advanceTimersByTime(300));
+      if (reduce) expect([quiet, drawn()]).toEqual(["0.6", "0.6"]);
+      else expect(Number(drawn())).toBeGreaterThan(Number(quiet));
+    } finally {
+      vi.unstubAllGlobals();
+      vi.useRealTimers();
+    }
   });
 
   const never = new Promise<void>(() => undefined);

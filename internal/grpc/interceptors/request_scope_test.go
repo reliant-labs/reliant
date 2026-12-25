@@ -4,6 +4,8 @@ package interceptors
 import (
 	"context"
 	"testing"
+	"testing/synctest"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -15,6 +17,8 @@ import (
 	"google.golang.org/protobuf/proto"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 )
 
@@ -150,4 +154,32 @@ func TestRequestScopeIgnoresMessagesThatNameNoRun(t *testing.T) {
 			return connect.NewResponse(&reliantv1.ListInboxResponse{}), nil
 		})
 	assert.Empty(t, attrs)
+}
+
+// stuckRefetcher holds every send until its context ends.
+type stuckRefetcher struct{}
+
+func (stuckRefetcher) EmitUserRefetch(ctx context.Context, _ string, _ core.RefetchType, _ core.RefetchOpts) error {
+	<-ctx.Done()
+	return ctx.Err()
+}
+
+// An RPC that announces many changes waits as long as one that announces one.
+func TestRequestScopeBoundsAnRPCsInboxAnnouncements(t *testing.T) {
+	synctest.Test(t, func(t *testing.T) {
+		wait := func(announcements int) time.Duration {
+			start := time.Now()
+			_, err := RequestScope(passthrough{}).WrapUnary(func(ctx context.Context, _ connect.AnyRequest) (connect.AnyResponse, error) {
+				for range announcements {
+					chatupdates.AnnounceInbox(ctx, stuckRefetcher{}, "user-1", "test", "item")
+				}
+				return nil, nil
+			})(context.Background(), nil)
+			require.NoError(t, err)
+			return time.Since(start)
+		}
+		one := wait(1)
+		require.Positive(t, one)
+		require.Equal(t, one, wait(56))
+	})
 }

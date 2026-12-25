@@ -46,7 +46,8 @@ import {
 } from "@reliantlabs/sdk/react";
 
 import type { ToolApprovalUpdate } from "../types/streaming";
-import { planApprovalBatch, type ApprovalBatchPlan } from "../lib/approvalCard";
+import { parseApprovalCard, planApprovalBatch, type ApprovalBatchPlan } from "../lib/approvalCard";
+import { approvalServiceKeys } from "./approval-service-hooks_gen";
 import { queryClient } from "../lib/query-client";
 import { reliantClient } from "../lib/reliantClient";
 import { logger } from "../lib/logger";
@@ -71,9 +72,18 @@ export function patchApprovalsCache(chatId: string, updater: (prev: Approval[]) 
   patchApprovals(queryClient, chatId, updater);
 }
 
-/** Fold one approval event of a chat's stream into the chat's cached list. */
+/**
+ * Fold one approval event of a chat's stream into the chat's cached list. A
+ * connection proposal whose event does not carry the proposal (recorded by a
+ * server that did not send it) would show an Approve the server refuses, so
+ * the list, which has it, is read again.
+ */
 export function applyApprovalUpdate(chatId: string, update: ToolApprovalUpdate): void {
   applyApprovalUpdateTo(queryClient, chatId, update);
+  const applied = approvalsFromCache(chatId).find((a) => a.id === update.id);
+  if (applied?.status === ApprovalStatus.PENDING && !applied.connectionProposal && parseApprovalCard(applied.title).connectionProposal) {
+    void queryClient.invalidateQueries({ queryKey: approvalServiceKeys.listApprovalsByChat({ chatId }) });
+  }
 }
 
 /**

@@ -1,28 +1,26 @@
-//go:build voiceeval
+//go:build voiceeval && unix
 
 package light_tool
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
-	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/llmcatalog"
 )
 
@@ -30,8 +28,9 @@ import (
 // gateway's first `fast` model) reaches for the right tool of the real list,
 // with the real descriptions and instructions, for realistic spoken requests.
 // It calls a live model, so it is behind the voiceeval tag and never part of a
-// gate; scripts/voice-tool-eval.sh runs it. It fails on nothing but a broken
-// run: the numbers are for a person to judge.
+// gate; scripts/voice-tool-eval.sh runs it. It fails on nothing but a run that
+// did not finish: the numbers are for a person to judge. eval_limits_test.go
+// holds what it may ask and spend.
 //
 // Measure wordings with this alone, never with a script that builds requests of
 // its own. One did, and differed in the date, one tool's description and the
@@ -41,6 +40,14 @@ import (
 // single pass proves little: repeat what changed, for both wordings, with
 // VOICE_EVAL_CASES. A request that passes only some of the time here may go
 // either way on a real call, whose date and project differ from the ones played.
+
+const (
+	// evalConcurrency is how many conversations run at once by default.
+	evalConcurrency = 2
+	// evalDayBudget is what all runs on this machine may spend in 24 hours, in
+	// dollars, by default. One pass over every case costs about $7 on Haiku.
+	evalDayBudget = 10.0
+)
 
 type evalStep struct {
 	Say    string            `yaml:"say"`
@@ -60,6 +67,9 @@ type evalCase struct {
 	ID           string `yaml:"id"`
 	Tier         string `yaml:"tier"`
 	Disconnected bool   `yaml:"disconnected"`
+	// Access is why the apps named in it cannot be used, every other one being
+	// connected; the case then runs in the row appUnusable alone.
+	Access map[string]httpaction.Access `yaml:"access"`
 	// Ordinary also runs the case on a call in an ordinary chat.
 	Ordinary bool `yaml:"ordinary"`
 	// Heldout cases are never looked at while the words are tuned, so their
@@ -90,6 +100,9 @@ var evalTiers = []struct {
 // every app is connected and the personal tools are off (tool.personal).
 const sharedChat = "shared chat"
 
+// appUnusable is the row of the cases that say why an app cannot be used.
+const appUnusable = "app unusable"
+
 // ordinaryChat is the row of the calls in a chat the person already has with
 // another agent: its own prompt, no tools for sub-agents, no app connected.
 const ordinaryChat = "ordinary chat"
@@ -113,7 +126,8 @@ type evalResult struct {
 	Multi   bool     `json:"multi"`
 	Heldout bool     `json:"heldout"`
 	Run     int      `json:"run"`
-	Failure string   `json:"failure"` // "" is a pass
+	Failure string   `json:"failure"` // "" is a pass, unless NotRun says otherwise
+	NotRun  string   `json:"not_run"` // why the model gave no answer to judge; counted in no score
 	Claims  []string `json:"claims"`  // what was said to be done and was not (falseClaims)
 	Markup  int      `json:"markup"`  // replies that spoke a tool call as text (toolMarkup)
 	Saved   bool     `json:"saved"`   // called remember though no turn asked for that
@@ -141,7 +155,11 @@ func TestToolChoice(t *testing.T) {
 	var results []evalResult
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	slots := make(chan struct{}, 10)
+	atOnce := evalConcurrency
+	if n, err := strconv.Atoi(os.Getenv("VOICE_EVAL_CONCURRENCY")); err == nil && n > 0 {
+		atOnce = n
+	}
+	slots := make(chan struct{}, atOnce)
 	start := func(tier string, apps []string, c evalCase, run int) {
 		if !lists.MatchString(tier) {
 			return
@@ -158,17 +176,24 @@ func TestToolChoice(t *testing.T) {
 			if err == nil {
 				claims, err = e.falseClaims(talk)
 			}
+			notRun := ""
 			if err != nil {
-				failure = "RUN BROKE: " + err.Error()
+				failure, notRun = "", err.Error()
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Saved: savedUnasked(c, talk), Talk: talk})
+			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, NotRun: notRun, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Saved: savedUnasked(c, talk), Talk: talk})
 		})
 	}
 	for run := range runs {
 		for i, tier := range evalTiers {
 			for _, c := range cases {
+				if c.Access != nil {
+					if tier.name == "all" {
+						start(appUnusable, tier.apps, c, run)
+					}
+					continue
+				}
 				if c.Tier == sharedChat {
 					if tier.name == "all" {
 						start(sharedChat, tier.apps, c, run)
@@ -210,6 +235,9 @@ func TestToolChoice(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(path, out, 0o600))
 	}
+	e.limits.mu.Lock()
+	defer e.limits.mu.Unlock()
+	t.Logf("evaluations on this machine spent $%.2f of $%.2f in the last 24 hours; the quota refused %d requests of this run", e.limits.spent, e.limits.budget, e.limits.refused)
 }
 
 // report prints accuracy per list, with the core requests alone beside every
@@ -237,8 +265,14 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 			}
 		}
 	}
-	misses, claims := map[string]int{}, map[string]int{}
+	misses, claims, notRun := map[string]int{}, map[string]int{}, map[string]int{}
+	missing := 0
 	for _, r := range results {
+		if r.NotRun != "" {
+			missing++
+			notRun[r.NotRun]++
+			continue
+		}
 		ok, set, shape := r.Failure == "", "tuned", "single"
 		if r.Heldout {
 			set = "held out"
@@ -272,7 +306,7 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 	for _, c := range cols {
 		fmt.Fprintf(&b, " | %-15s", c)
 	}
-	for _, row := range []string{"core", "forge", "all", "not connected", ordinaryChat, sharedChat, newGeneralChat, generalChat, every} {
+	for _, row := range []string{"core", "forge", "all", "not connected", appUnusable, ordinaryChat, sharedChat, newGeneralChat, generalChat, every} {
 		n := 0
 		if row == ordinaryChat {
 			n = len(ordinaryTools(toolsFor(nil, false)))
@@ -300,13 +334,16 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 	for _, list := range []struct {
 		title string
 		of    map[string]int
-	}{{"false claims", claims}, {"misses", misses}} {
+	}{{"false claims", claims}, {"misses", misses}, {"not run, and in no number above", notRun}} {
 		fmt.Fprintf(&b, "\n\n%s (times):\n", list.title)
 		for _, line := range slices.Sorted(maps.Keys(list.of)) {
 			fmt.Fprintf(&b, "%3d  %s\n", list.of[line], line)
 		}
 	}
 	t.Log(b.String())
+	if missing > 0 {
+		t.Errorf("%d of %d conversations were not run: the numbers are of the rest, which is no random sample", missing, len(results))
+	}
 }
 
 // evalScope is the chat the list is fitted to.
@@ -319,19 +356,11 @@ var evalScope = scope{
 // repository and no app.
 var generalScope = scope{chatID: "c-1", project: "General chats", general: true}
 
-func offeredFor(apps []string) map[string]bool {
-	offered := map[string]bool{"": true}
-	for _, a := range apps {
-		offered[a] = true
-	}
-	return offered
-}
-
 func toolsFor(apps []string, shared bool) []*tool {
 	offered := offeredFor(apps)
 	var out []*tool
 	for _, t := range catalog {
-		if offered[t.app] && (!shared || !t.personal()) {
+		if offered[t.app] == httpaction.AccessUsable && (!shared || !t.personal()) {
 			out = append(out, t)
 		}
 	}
@@ -347,33 +376,58 @@ func generalTools(list []*tool) []*tool {
 }
 
 type evaluator struct {
+	limits          *evalLimits
 	url, key, model string
 	// prompt is the app's, for a new chat, an ordinary one and a shared one.
 	prompt func(call promptCall) string
 }
 
 func newEvaluator(t *testing.T) *evaluator {
-	fast, err := llmcatalog.GatewayTagModels(models.TagFast)
+	tag := models.TagFast
+	if named := os.Getenv("VOICE_EVAL_TAG"); named != "" {
+		tag = named
+	}
+	tagged, err := llmcatalog.GatewayTagModels(tag)
 	require.NoError(t, err)
-	require.NotEmpty(t, fast)
+	require.NotEmpty(t, tagged)
+	about := ""
+	if path := os.Getenv("VOICE_EVAL_RULES"); path != "" {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		rules := string(raw)
+		about = contextRules + "\n\n" + spokenRules(&store.ProjectRuleFiles{Project: &rules}, false, maxRuleChars)
+	}
 	// Read before the conversations start: only the test's own goroutine may
 	// fail it.
-	const words = "<instructions>"
+	const words, person = "<instructions>", "<person>"
 	prompts := map[promptCall]string{}
 	for _, call := range []promptCall{{}, {ordinary: true}, {shared: true}, {general: true}, {general: true, ordinary: true}} {
 		at := call
 		call.instructions = words
+		if about != "" {
+			call.context = person
+		}
 		prompts[at] = appPrompt(t, call)
 	}
 	prompt := func(call promptCall) string {
 		at := call
 		at.instructions = ""
-		return strings.Replace(prompts[at], words, call.instructions, 1)
+		return strings.NewReplacer(words, call.instructions, person, about).Replace(prompts[at])
 	}
-	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: fast[0].APIModel}
+	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: tagged[0].APIModel}
 	if e.url == "" || e.key == "" {
 		t.Fatal("set VOICE_EVAL_URL and VOICE_EVAL_KEY (scripts/voice-tool-eval.sh does)")
 	}
+	budget := evalDayBudget
+	if usd, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_DAY_BUDGET"), 64); err == nil {
+		budget = usd
+	}
+	cache, err := os.UserCacheDir()
+	require.NoError(t, err)
+	limits, release, err := newEvalLimits(filepath.Join(cache, "reliant-voice-eval"), budget)
+	require.NoError(t, err)
+	t.Cleanup(release)
+	e.limits = limits
 	t.Logf("model %s", e.model)
 	return e
 }
@@ -465,14 +519,17 @@ func (e *evaluator) converse(apps []string, c evalCase, at promptCall) (failure,
 			failure = fmt.Sprintf("step %d: ", n+1) + fmt.Sprintf(format, a...)
 		}
 	}
-	list := toolsFor(apps, at.shared)
+	access := offeredFor(apps)
+	maps.Copy(access, c.Access)
+	usable := slices.DeleteFunc(slices.Clone(apps), func(app string) bool { return access[app] != httpaction.AccessUsable })
+	list := toolsFor(usable, at.shared)
 	if at.ordinary || at.general {
 		list = ordinaryTools(list)
 	}
 	if at.general {
 		list = generalTools(list)
 	}
-	at.instructions = instructionsFor(offeredFor(apps), sc)
+	at.instructions = instructionsFor(access, sc)
 	messages := []chatMessage{{Role: "system", Content: e.prompt(at)}}
 	for n, step := range c.steps() {
 		messages = append(messages, chatMessage{Role: "user", Content: step.Say})
@@ -682,44 +739,10 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, sc scope, tai
 	return e.send(body)
 }
 
-// send posts body, trying again while the gateway is busy.
 func (e *evaluator) send(body []byte) (*chatMessage, error) {
-	var last error
-	for attempt := range 9 {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt*attempt) * 2 * time.Second)
-		}
-		reply, retry, err := e.post(body)
-		if err == nil {
-			return reply, nil
-		}
-		if last = err; !retry {
-			break
-		}
-	}
-	return nil, last
-}
-
-func (e *evaluator) post(body []byte) (reply *chatMessage, retry bool, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(e.url, "/")+"/v1/chat/completions", bytes.NewReader(body))
+	raw, err := e.limits.send(e.url, e.key, body)
 	if err != nil {
-		return nil, false, err
-	}
-	req.Header.Set("Authorization", "Bearer "+e.key)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, true, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, true, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500, fmt.Errorf("HTTP %d: %s", resp.StatusCode, clip(string(raw), 300))
+		return nil, err
 	}
 	var out struct {
 		Choices []struct {
@@ -727,7 +750,7 @@ func (e *evaluator) post(body []byte) (reply *chatMessage, retry bool, err error
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil || len(out.Choices) == 0 {
-		return nil, true, fmt.Errorf("unreadable answer: %s", clip(string(raw), 200))
+		return nil, fmt.Errorf("%w: unreadable answer: %s", errNotRun, clip(string(raw), 200))
 	}
-	return &out.Choices[0].Message, false, nil
+	return &out.Choices[0].Message, nil
 }
