@@ -296,6 +296,7 @@ function ChannelOptions({ settings, change, touch }: { settings: NotificationSet
             value={settings.timeZone}
             onChange={(timeZone) => timeZone && void change({ timeZone })}
             searchPlaceholder="Search time zones"
+            className={touch ? "[&>button]:min-h-[44px]" : undefined}
           />
         </div>
       </div>
@@ -443,9 +444,8 @@ export function minuteOf(time: string): number | null {
 
 function fieldClass(touch: boolean): string {
   return cn(
-    "block w-full rounded-md border border-border bg-background px-3 text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-    // 16px: iOS zooms the page into a smaller field.
-    touch ? "min-h-[44px] text-[16px]" : "h-9 text-ui",
+    "block w-full rounded-md border border-border bg-background px-3 text-ui text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+    touch ? "min-h-[44px]" : "h-9",
   );
 }
 
