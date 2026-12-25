@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // TestBackgroundJournal_FinishedProcessSurvivesRestart pins the defect of
@@ -51,9 +53,16 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("Restore = %d, %v; want 1, nil", n, err)
 	}
-	got, err := after.GetProcessForGrant(proc.ID, "grant-1")
+	got, err := after.GetProcessFor(proc.ID, "grant-1", nil)
 	if err != nil {
 		t.Fatalf("restored process not found: %v", err)
+	}
+	// Its chat still reaches it after the restart, and no other chat's agent.
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", OwnOnly: true}); err != nil {
+		t.Errorf("restored process, for its own chat: %v", err)
+	}
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-2", OwnOnly: true}); err == nil {
+		t.Error("restored process reached by another chat")
 	}
 	if got.StatusSafe() != "failed" || got.ExitCode == nil || *got.ExitCode != 3 || got.EndTime == nil {
 		t.Fatalf("restored status=%q exit=%v end=%v; want failed, 3, set", got.StatusSafe(), got.ExitCode, got.EndTime)
@@ -62,7 +71,7 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 		t.Fatalf("restored ChatID = %q", got.ChatID)
 	}
 	// Grant scoping survives the restart.
-	if _, err := after.GetProcessForGrant(proc.ID, "other-grant"); err == nil {
+	if _, err := after.GetProcessFor(proc.ID, "other-grant", nil); err == nil {
 		t.Fatal("a different grant can read the restored process")
 	}
 	// Lines of one stream keep their order; the two streams interleave as
