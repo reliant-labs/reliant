@@ -75,25 +75,24 @@ func (m *Manager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func(
 	m.adoptMu.Lock()
 	m.refuseSessions()
 
-	stopping, stopWaiting := context.WithTimeout(context.Background(), readersWait)
-	defer stopWaiting()
-	var frozen []*Session
-	for _, s := range m.ListSessions() {
-		if canTake && s.SurvivesSelfUpdate() {
-			p, ok, err := s.freeze(stopping)
-			if ok && err == nil {
-				procs, frozen = append(procs, p), append(frozen, s)
-				continue
-			}
-			if !ok {
-				continue // it is ending: this image has its exit
-			}
-			logging.Warn("[Terminal] Session could not be handed over; closing it", "sessionID", s.ID, "error", err)
-			s.thaw()
-		}
+	end := func(s *Session) {
 		if err := m.CloseSession(s.ID); err != nil {
 			logging.Debug("[Terminal] Session not closed before a self-update", "sessionID", s.ID, "error", err)
 		}
+	}
+	var cross []*Session
+	for _, s := range m.ListSessions() {
+		if canTake && s.SurvivesSelfUpdate() {
+			cross = append(cross, s)
+		} else {
+			end(s)
+		}
+	}
+	stopping, stopWaiting := context.WithTimeout(context.Background(), readersWait)
+	defer stopWaiting()
+	procs, frozen, failed := freezeAll(stopping, cross)
+	for _, s := range failed {
+		end(s)
 	}
 	return procs, func() {
 		for _, s := range frozen {
@@ -104,36 +103,73 @@ func (m *Manager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func(
 	}
 }
 
-// freeze stops this image reading the session and collecting its shell, and
-// describes it for the next. ok is false when the session is ending. It fails
-// when its reader does not stop before ctx ends.
-func (s *Session) freeze(ctx context.Context) (p hotswap.Process, ok bool, err error) {
+// freezeAll freezes sessions and describes them for the next image. Every reader
+// is stopped before any is waited for: one that is stuck takes no time from the
+// others. failed are those that cannot be handed over. A session that is ending
+// is in neither list: this image has its exit.
+func freezeAll(ctx context.Context, sessions []*Session) (procs []hotswap.Process, frozen, failed []*Session) {
+	var stopped []*Session
+	for _, s := range sessions {
+		if s.freeze() {
+			stopped = append(stopped, s)
+		}
+	}
+	for _, s := range stopped {
+		p, err := s.describe(ctx)
+		if err != nil {
+			logging.WarnContext(ctx, "[Terminal] Session could not be handed over; closing it", "sessionID", s.ID, "error", err)
+			s.thaw()
+			failed = append(failed, s)
+			continue
+		}
+		procs, frozen = append(procs, p), append(frozen, s)
+	}
+	return procs, frozen, failed
+}
+
+// freeze stops this image reading the session and collecting its shell, without
+// waiting for its reader. False when the session is ending.
+func (s *Session) freeze() bool {
 	s.mu.Lock()
 	if s.reaping || s.closed() {
 		s.mu.Unlock()
-		return p, false, nil
+		return false
 	}
 	s.frozen = true
 	r := s.reader
 	s.mu.Unlock()
 	if r != nil {
 		s.stopReader(r)
+	}
+	return true
+}
+
+// describe is a frozen session as the next image gets it. It fails when the
+// session's reader has not stopped by the time ctx ends.
+func (s *Session) describe(ctx context.Context) (p hotswap.Process, err error) {
+	s.mu.Lock()
+	r := s.reader // no other follows: a frozen session takes no subscriber
+	s.mu.Unlock()
+	if r != nil {
 		select {
-		case <-r.done: // s.unsent is its last word
+		case <-r.done:
 		case <-ctx.Done():
-			return p, true, errors.New("its reader did not stop")
 		}
+		if !r.isDone() {
+			return p, errors.New("its reader did not stop")
+		}
+		// s.unsent is its last word.
 	}
 	master := s.dev.file()
 	id, known := osutil.IdentifyProcess(s.Process().Pid)
 	if master == nil || !known {
-		return p, true, errors.New("its shell or its terminal cannot be identified")
+		return p, errors.New("its shell or its terminal cannot be identified")
 	}
 	p = hotswap.Process{Kind: hotswap.KindTerminal, ID: s.ID, PID: s.Process().Pid, Start: id.Start,
 		Files: map[string]*os.File{fileMaster: master}}
 	p.Meta, err = json.Marshal(handoffMeta{UserID: s.UserID, WorkingDir: s.WorkingDir, CreatedAt: s.CreatedAt,
 		LastActive: s.lastActive(), Unsent: s.unsent, Footprint: s.footprint})
-	return p, true, err
+	return p, err
 }
 
 // thaw takes a frozen session back: the exec failed.
