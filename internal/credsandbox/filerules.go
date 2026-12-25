@@ -416,15 +416,88 @@ func (r *FileRules) Target(path string) (*WriteTarget, error) {
 func (t *WriteTarget) Close() { _ = t.root.Close() }
 
 // MkdirAll makes the target a directory, with its parents.
-func (t *WriteTarget) MkdirAll() error { return t.root.MkdirAll(t.rel, 0o755) }
+func (t *WriteTarget) MkdirAll() error {
+	dir, err := t.makeDirs(t.rel)
+	if err != nil {
+		return err
+	}
+	return dir.Close()
+}
+
+// directoryPath authorizes the directory actually held, not a pathname that
+// another process can replace with a link before the next operation.
+func (t *WriteTarget) directoryPath(dir *os.Root) (string, error) {
+	f, err := dir.Open(".")
+	if err != nil {
+		return "", err
+	}
+	defer f.Close()
+	real, err := openedPath(f, dir.Name())
+	if err == nil && t.rules.writableRoot(chainOf(real)) == "" {
+		err = t.rules.writeRefusal(t.path, real)
+	}
+	return real, err
+}
+
+// makeDirs walks one component at a time. Each mutation is relative to a held,
+// authorized parent; a symlink swapped into a previously checked ancestor can
+// neither redirect that mutation nor bypass the read-only descendants of root.
+// The caller owns the returned directory.
+func (t *WriteTarget) makeDirs(rel string) (*os.Root, error) {
+	dir, err := t.root.OpenRoot(".")
+	if err != nil {
+		return nil, err
+	}
+	for _, name := range strings.Split(rel, string(filepath.Separator)) {
+		if name == "." || name == "" {
+			continue
+		}
+		at, err := t.directoryPath(dir)
+		if err != nil {
+			_ = dir.Close()
+			return nil, err
+		}
+		next, err := dir.OpenRoot(name)
+		if errors.Is(err, os.ErrNotExist) {
+			// Check the prospective child too: a protected subtree may not
+			// exist yet. Mkdir never follows a link installed at name.
+			if err = t.rules.CheckWrite(filepath.Join(at, name)); err == nil {
+				err = dir.Mkdir(name, 0o755)
+				if err == nil || errors.Is(err, os.ErrExist) {
+					next, err = dir.OpenRoot(name)
+				}
+			}
+		}
+		_ = dir.Close()
+		if err != nil {
+			return nil, err
+		}
+		dir = next
+	}
+	if _, err := t.directoryPath(dir); err != nil {
+		_ = dir.Close()
+		return nil, err
+	}
+	return dir, nil
+}
 
 // Create makes the target and its parents and opens it for writing. It fails
 // with fs.ErrExist where something is there.
 func (t *WriteTarget) Create() (*os.File, error) {
-	if err := t.root.MkdirAll(filepath.Dir(t.rel), 0o755); err != nil {
+	dir, err := t.makeDirs(filepath.Dir(t.rel))
+	if err != nil {
 		return nil, err
 	}
-	return t.open(os.O_CREATE | os.O_EXCL)
+	defer func() { _ = dir.Close() }()
+	name := filepath.Base(t.rel)
+	at, err := t.directoryPath(dir)
+	if err != nil {
+		return nil, err
+	}
+	if err := t.rules.CheckWrite(filepath.Join(at, name)); err != nil {
+		return nil, err
+	}
+	return t.openAt(dir, name, os.O_CREATE|os.O_EXCL)
 }
 
 // Open opens the target, a file that exists, for reading and writing. Its
@@ -432,7 +505,11 @@ func (t *WriteTarget) Create() (*os.File, error) {
 func (t *WriteTarget) Open() (*os.File, error) { return t.open(0) }
 
 func (t *WriteTarget) open(flag int) (*os.File, error) {
-	f, err := t.root.OpenFile(t.rel, os.O_RDWR|flag, 0o644)
+	return t.openAt(t.root, t.rel, flag)
+}
+
+func (t *WriteTarget) openAt(dir *os.Root, name string, flag int) (*os.File, error) {
+	f, err := dir.OpenFile(name, os.O_RDWR|flag, 0o644)
 	if err != nil {
 		return nil, err
 	}
@@ -455,7 +532,7 @@ func (t *WriteTarget) open(flag int) (*os.File, error) {
 	if err != nil {
 		_ = f.Close()
 		if flag&os.O_CREATE != 0 {
-			t.Remove()
+			_ = dir.Remove(name)
 		}
 		return nil, err
 	}

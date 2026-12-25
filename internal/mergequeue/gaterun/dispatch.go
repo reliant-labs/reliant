@@ -90,19 +90,19 @@ func (d *dispatcher) Dispatch(ctx context.Context, req GateRequest) (GateResult,
 	if err != nil {
 		return GateResult{}, err
 	}
-	members, maxPer, err := d.members(ctx, repo, req)
+	members, pool, err := d.members(ctx, repo, req)
 	if err != nil {
 		return GateResult{}, err
 	}
 	members = PreferMember(members, req.PreferMachine)
-	start.MaxConcurrent = maxPer
-	payload, err := json.Marshal(start)
-	if err != nil {
-		return GateResult{}, fmt.Errorf("marshal the gate request: %w", err)
-	}
 
 	var refused, busy, failed []string
 	for _, m := range members {
+		start.MaxConcurrent = MaxConcurrent(pool, m)
+		payload, err := json.Marshal(start)
+		if err != nil {
+			return GateResult{}, fmt.Errorf("marshal the gate request: %w", err)
+		}
 		var reply StartReply
 		if err := d.send(ctx, repo.OwnerUserID, m.DaemonID, CommandStart, payload, startTimeout, &reply); err != nil {
 			if ctx.Err() != nil {
@@ -202,18 +202,17 @@ func infraMatches(g config.ResolvedGate, res GateResult) []string {
 	return out
 }
 
-// members are the pool's connected, eligible members, by name, and the
-// pool's per-member gate bound.
-func (d *dispatcher) members(ctx context.Context, repo GateRepo, req GateRequest) ([]machinepool.Member, int, error) {
+// members are the pool's connected, eligible members, by name, and the pool.
+func (d *dispatcher) members(ctx context.Context, repo GateRepo, req GateRequest) ([]machinepool.Member, *core.MachinePool, error) {
 	return PoolMembers(ctx, d.deps.Pools, repo, req.Gate.Pool)
 }
 
 // PoolMembers are the connected, eligible members of repo's owner's machine
 // pool named pool ("" is config.DefaultGatePool) that have repo's project,
-// sorted by name then daemon id, and the pool's per-member run bound
-// (max_runs_per_member, at least 1). No member is an error wrapping
-// [ErrNoGateMember] that says why.
-func PoolMembers(ctx context.Context, pools PoolReader, repo GateRepo, pool string) ([]machinepool.Member, int, error) {
+// sorted by name then daemon id, and the pool (MaxConcurrent reads each
+// member's bound from it). No member is an error wrapping [ErrNoGateMember]
+// that says why.
+func PoolMembers(ctx context.Context, pools PoolReader, repo GateRepo, pool string) ([]machinepool.Member, *core.MachinePool, error) {
 	name := pool
 	if name == "" {
 		name = config.DefaultGatePool
@@ -221,13 +220,13 @@ func PoolMembers(ctx context.Context, pools PoolReader, repo GateRepo, pool stri
 	row, err := pools.GetMachinePoolByName(ctx, repo.OwnerUserID, name)
 	if err != nil {
 		if errors.Is(err, core.ErrMachinePoolNotFound) {
-			return nil, 0, fmt.Errorf("%w: no machine pool %q (label gate machines pool=%s and create the pool)", ErrNoGateMember, name, name)
+			return nil, nil, fmt.Errorf("%w: no machine pool %q (label gate machines pool=%s and create the pool)", ErrNoGateMember, name, name)
 		}
-		return nil, 0, fmt.Errorf("read machine pool %s: %w", name, err)
+		return nil, nil, fmt.Errorf("read machine pool %s: %w", name, err)
 	}
 	all, err := machinepool.MembersOf(ctx, pools, row, repo.ProjectID)
 	if err != nil {
-		return nil, 0, fmt.Errorf("read machine pool %s's members: %w", name, err)
+		return nil, nil, fmt.Errorf("read machine pool %s's members: %w", name, err)
 	}
 	var out []machinepool.Member
 	for _, m := range machinepool.Eligible(all) {
@@ -236,10 +235,17 @@ func PoolMembers(ctx context.Context, pools PoolReader, repo GateRepo, pool stri
 		}
 	}
 	if len(out) == 0 {
-		return nil, 0, fmt.Errorf("%w: %s", ErrNoGateMember, machinepool.Decide(machinepool.PoolFromCore(row), all).Reason(name))
+		return nil, nil, fmt.Errorf("%w: %s", ErrNoGateMember, machinepool.Decide(machinepool.PoolFromCore(row), all).Reason(name))
 	}
 	sortMembers(out)
-	return out, max(row.MaxRunsPerMember, 1), nil
+	return out, row, nil
+}
+
+// MaxConcurrent is how many gates or jobs m may run at once: its run limit in
+// pool, at least 1.
+func MaxConcurrent(pool *core.MachinePool, m machinepool.Member) int {
+	limit, _ := pool.LimitsOn(m.DaemonID)
+	return max(limit, 1)
 }
 
 // wait polls the member until the gate is done, the member loses it, or

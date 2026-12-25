@@ -60,6 +60,7 @@ const config = {
 
   extraResources: [
     {
+      // Every architecture's backend; afterPack keeps the packaged one's.
       from: "resources/server",
       to: "server",
       filter: ["**/*"]
@@ -184,6 +185,8 @@ const config = {
     writeUpdateInfo: true
   },
 
+  // Leaves only the packaged architecture's backend, before signing.
+  afterPack: "build/one-backend.js",
   afterSign: "build/notarize-safe.js"
 };
 

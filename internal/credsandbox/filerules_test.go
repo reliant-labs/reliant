@@ -246,6 +246,67 @@ func TestFileRules_WriteTargetRefusesHardLinks(t *testing.T) {
 	assert.Equal(t, "package main", string(data))
 }
 
+func TestFileRules_DirectoryCreationRefusesSwappedProtectedAncestor(t *testing.T) {
+	for _, create := range []bool{false, true} {
+		for _, depth := range []string{"", "deep", filepath.Join("deep", "more")} {
+			name := "mkdir"
+			if create {
+				name = "create"
+			}
+			name += "-" + depth
+			t.Run(name, func(t *testing.T) {
+				m := newFilesMachine(t)
+				project := filepath.Dir(m.shared)
+				r := m.rules(t, daemonpolicy.FileScope{Dir: project})
+				ancestor := filepath.Join(project, "new")
+				require.NoError(t, os.Mkdir(ancestor, 0o755))
+				path := filepath.Join(ancestor, depth)
+				if create {
+					path = filepath.Join(path, "file.txt")
+				}
+				w, err := r.Target(path)
+				require.NoError(t, err)
+				defer w.Close()
+				require.NoError(t, os.Remove(ancestor))
+				// This link stays inside the held project root.
+				require.NoError(t, os.Symlink(filepath.Base(m.shared), ancestor))
+				require.ErrorIs(t, r.CheckWrite(path), ErrFileScope)
+				if create {
+					f, err := w.Create()
+					if f != nil {
+						_ = f.Close()
+					}
+					require.ErrorIs(t, err, ErrFileScope)
+				} else {
+					require.ErrorIs(t, w.MkdirAll(), ErrFileScope)
+				}
+				assert.NoDirExists(t, filepath.Join(m.shared, "deep"))
+				assert.NoFileExists(t, filepath.Join(m.shared, depth, "file.txt"))
+			})
+		}
+	}
+}
+
+func TestFileRules_DirectoryCreationInWritableProject(t *testing.T) {
+	m := newFilesMachine(t)
+	project := filepath.Dir(m.shared)
+	r := m.rules(t, daemonpolicy.FileScope{Dir: project})
+	path := filepath.Join(project, "new", "deep")
+	w, err := r.Target(path)
+	require.NoError(t, err)
+	defer w.Close()
+	require.NoError(t, w.MkdirAll())
+	require.NoError(t, w.MkdirAll())
+	assert.DirExists(t, path)
+	file, err := r.Target(filepath.Join(path, "more", "file.txt"))
+	require.NoError(t, err)
+	defer file.Close()
+	f, err := file.Create()
+	require.NoError(t, err)
+	require.NoError(t, f.Close())
+	assert.FileExists(t, filepath.Join(path, "more", "file.txt"))
+}
+
 func TestFileRules_WriteTarget(t *testing.T) {
 	m := newFilesMachine(t)
 	r := m.rules(t, daemonpolicy.FileScope{Dir: m.worktree, ChatID: "chat-1"})
