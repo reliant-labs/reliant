@@ -402,16 +402,19 @@ func (r *carriedRun) wait(ctx context.Context, deadline *ExecDeadline, opts shel
 			if !asked {
 				continue
 			}
-			process, err := r.detach(opts)
+			process, record, err := r.detach(opts)
 			if err != nil {
 				// Still this call's command: go on waiting for it.
 				logging.WarnContext(ctx, "[exec] Failed to move the command to the background; continuing in foreground",
 					"error", err, "toolCallID", toolCallID)
 				continue
 			}
+			// Nothing here stops it any more, however long its journal takes.
+			deadline.Release()
 			if r.cancelled != nil {
-				_ = r.cancelled() // nothing here stops it any more
+				_ = r.cancelled()
 			}
+			record()
 			return detachedResult(process.ID, opts.Command, r.meta.Start), nil
 		}
 	}
@@ -425,22 +428,23 @@ func (c *Carry) end() {
 }
 
 // detach makes the command a background process, which crosses a self-update as
-// any other does.
-func (r *carriedRun) detach(opts shell.AdoptChildOptions) (*shell.BackgroundProcess, error) {
+// any other does. record journals it (shell.BackgroundManager.AdoptChild), after
+// the lock is released: the drain and HandOff need it, and a disk can hang.
+func (r *carriedRun) detach(opts shell.AdoptChildOptions) (process *shell.BackgroundProcess, record func(), err error) {
 	// Under the lock HandOff freezes the command with: one of the two has it.
 	r.carry.mu.Lock()
 	defer r.carry.mu.Unlock()
 	if r.carry.handed {
-		return nil, hotswap.ErrFrozen
+		return nil, nil, hotswap.ErrFrozen
 	}
 	opts.Child, opts.Cmd, opts.Tree = r.child, r.cmd, r.tree
 	opts.Stdout, opts.Stderr, opts.Activity, opts.StartTime = r.stdout, r.stderr, r.activity, r.meta.Start
-	process, err := shell.GetBackgroundManager().AdoptChild(opts)
+	process, record, err = shell.GetBackgroundManager().AdoptChild(opts)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	r.carry.cmd, r.carry.ending = nil, true
-	return process, nil
+	return process, record, nil
 }
 
 // resumeCommand is RunCommand for a command a previous image started: it goes
