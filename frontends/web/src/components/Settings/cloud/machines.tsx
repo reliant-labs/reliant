@@ -121,7 +121,7 @@ import { machineBuildLabel } from "@/lib/machineBuild";
 import { machineUpdateNotice } from "@/lib/machineUpdate";
 import { MachineUpdateNotice } from "@/components/Machines/MachineUpdateNotice";
 import { machineCrashSummary } from "@/lib/machineMemory";
-import { degradedReason } from "@/lib/machineHealth";
+import { degradedReason, degradedTitle } from "@/lib/machineHealth";
 import { machineRestart, restartBackByDetail, type MachineRestart } from "@/lib/machineRestart";
 import { DiskGrowNotice, GrowDiskModal, type GrowStage } from "./GrowDiskModal";
 import { diskGrowStatus, isStorageDenied } from "./diskGrow";
@@ -745,8 +745,8 @@ function ManagedMachinesTable({
         const status = daemonStatus(d);
         const presentation = presentMachineStatus(status, d.lastStatusMessage, waking.get(d.daemonId));
         const failureReason = presentation.label ? null : daemonFailureReason(d);
-        // Connected but unable to start processes (lib/machineHealth): the
-        // status alone would say it is fine while every command fails.
+        // Connected but unable to work (lib/machineHealth): the status alone
+        // would say it is fine while commands fail or crawl.
         const degraded = presentation.label ? null : degradedReason(d);
         // Connected, but draining for a restart (lib/machineRestart): new
         // tool calls wait until it is back.
@@ -1873,7 +1873,7 @@ function EnvironmentDetail({
                       label="Health"
                       value={
                         degradedReason(daemon) ? (
-                          <Badge label="Can't start processes" variant="error" />
+                          <Badge label={degradedTitle(daemon).badge} variant="error" />
                         ) : (
                           <Badge label="Healthy" variant="success" />
                         )

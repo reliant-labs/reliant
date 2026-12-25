@@ -494,6 +494,57 @@ func TestPrintPoolWaiters(t *testing.T) {
 	assert.Empty(t, b.String())
 }
 
+// memberLimitsResponseRegistry simulates an older server dropping the new
+// field, or a server acknowledging a different result than requested.
+type memberLimitsResponseRegistry struct {
+	*fakeRegistry
+	limits *reliantv1.MachinePoolMemberLimits
+}
+
+func (f memberLimitsResponseRegistry) PutMachinePool(ctx context.Context, req *connect.Request[reliantv1.PutMachinePoolRequest]) (*connect.Response[reliantv1.PutMachinePoolResponse], error) {
+	resp, err := f.fakeRegistry.PutMachinePool(ctx, req)
+	if err == nil {
+		resp.Msg.Pool.Spec.MemberLimits = f.limits
+	}
+	return resp, err
+}
+
+func TestMachinePoolMemberLimitsResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		flag   string
+		limits *reliantv1.MachinePoolMemberLimits
+		want   string
+	}{
+		{name: "older server", flag: "d-box=2:0", want: "server does not support --member-limit"},
+		{name: "older server removal", flag: "d-box=none", want: "server does not support --member-limit"},
+		{name: "missing entry", flag: "d-box=2:0", limits: &reliantv1.MachinePoolMemberLimits{}, want: "server did not apply"},
+		{name: "wrong limit", flag: "d-box=2:0", limits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 3, ReservedSlots: proto.Uint32(0)}}}, want: "server did not apply"},
+		{name: "missing explicit reservation", flag: "d-box=2:0", limits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 2}}}, want: "server did not apply"},
+		{name: "ignored removal", flag: "d-box=none", limits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 3}}}, want: "server did not apply"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateControlPlaneEnv(t)
+			fake := &fakeRegistry{pools: map[string]*reliantv1.MachinePoolSpec{"pipeline": {
+				Name: "pipeline", MaxRunsPerMember: 10,
+				MemberLimits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 3}}},
+			}}}
+			mux := http.NewServeMux()
+			mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(memberLimitsResponseRegistry{fakeRegistry: fake, limits: tc.limits}))
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			t.Setenv(envServerURL, srv.URL)
+			t.Setenv(envToken, "rlat_login")
+			t.Setenv(daemonpolicy.AgentShellEnv, "")
+
+			out, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", tc.flag)
+			assert.ErrorContains(t, err, tc.want)
+			assert.NotContains(t, out, "own limit for")
+			require.Len(t, fake.puts, 1)
+		})
+	}
+}
+
 func TestMachinePoolMemberLimits(t *testing.T) {
 	isolateControlPlaneEnv(t)
 	fake := &fakeRegistry{

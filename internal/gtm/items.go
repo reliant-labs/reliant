@@ -7,6 +7,7 @@ import (
 	"errors"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/oklog/ulid/v2"
 
@@ -47,10 +48,15 @@ func (s *service) ListItems(ctx context.Context, actor Actor, in ListItemsInput)
 	if from != nil && to != nil && !from.Before(*to) {
 		return ListItemsResult{}, invalid("scheduled_to", "must be after scheduled_from")
 	}
+	var heldBefore *time.Time
+	if in.SendInDoubt {
+		heldBefore = ptr(s.inDoubtBefore())
+	}
 	rows, err := s.store.ListItems(ctx, ItemFilter{
 		OrgID: actor.OrgID, CampaignID: in.CampaignID, ChannelID: in.ChannelID, Format: in.Format, Status: in.Status,
 		ScheduledFrom: from, ScheduledTo: to, DueBefore: utcPtr(in.DueBefore), FollowUpOf: in.FollowUpOf,
-		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, EventID: in.EventID, Limit: limit, Offset: offset,
+		NeedsResponse: in.NeedsResponse, ContactID: in.ContactID, EventID: in.EventID, HeldBefore: heldBefore,
+		Limit: limit, Offset: offset,
 	})
 	if err != nil {
 		return ListItemsResult{}, err

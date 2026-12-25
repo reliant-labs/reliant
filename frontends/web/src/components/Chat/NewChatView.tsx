@@ -5,7 +5,6 @@ import { useChatStore } from "../../store/chatStore"; // For getState() only
 import { useWorktreeStore } from "../../store/worktreeStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useAttachmentStore } from "../../store/attachmentStore";
-import { useWorkspaceStateStore } from "../../store/workspaceStateStore";
 import { useApiKeySetupStore } from "../../store/apiKeySetupStore";
 import { useChatParamsStore } from "../../store/chatParamsStore";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
@@ -775,7 +774,6 @@ export function NewChatView({
       const projectId = useProjectStore.getState().currentProject?.id;
       if (projectId) {
         useAttachmentStore.getState().clearAttachments(newChatAttachmentDraftId(projectId));
-        useWorkspaceStateStore.getState().clearNewChatDraft(projectId);
       }
     } catch (error) {
       console.error("Failed to create chat:", error);

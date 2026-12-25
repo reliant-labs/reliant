@@ -280,6 +280,15 @@ func Default() *Limiter {
 	return defaultL
 }
 
+// CommandsCgroup is the cgroup every command's is in, whose memory.high bounds
+// them together; "" when there is none.
+func (l *Limiter) CommandsCgroup() string {
+	if l == nil || l.commands == l.root {
+		return ""
+	}
+	return l.commands
+}
+
 // String describes the limiter for a startup log line.
 func (l *Limiter) String() string {
 	if l == nil {

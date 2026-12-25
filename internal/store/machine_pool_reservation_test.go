@@ -3,6 +3,7 @@ package store_test
 import (
 	"context"
 	"fmt"
+	"reflect"
 	"testing"
 	"time"
 
@@ -20,29 +21,49 @@ func TestMachinePoolReservationOwnerScope(t *testing.T) {
 	env := storetest.New(t)
 	ctx := context.Background()
 	now := time.Date(2026, 11, 30, 12, 0, 0, 0, time.UTC)
+	reserved := 1
+	limits := map[string]map[string]core.MachinePoolMemberLimit{
+		"alice": {"alice-machine": {MaxRuns: 4, ReservedSlots: &reserved}},
+		"bob":   {"bob-machine": {MaxRuns: 6}},
+	}
 	for i, user := range []string{"alice", "bob"} {
-		p := &core.MachinePool{UserID: user, Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, ReservedSlots: i + 2, ReservedMinPriority: i + 5}
+		p := &core.MachinePool{UserID: user, Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, ReservedSlots: i + 2, ReservedMinPriority: i + 5, MemberLimits: limits[user]}
 		if _, err := store.PutMachinePool(ctx, env.ORM, p, uuid.NewString(), now); err != nil {
 			t.Fatal(err)
 		}
 	}
-	p := &core.MachinePool{UserID: "alice", Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 12, KeepReservedSlots: true, KeepReservedMinPriority: true}
+	p := &core.MachinePool{UserID: "alice", Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 12, KeepReservedSlots: true, KeepReservedMinPriority: true, KeepMemberLimits: true}
+	check := func() {
+		t.Helper()
+		for i, user := range []string{"alice", "bob"} {
+			got, err := store.GetMachinePoolByName(ctx, env.ORM, user, "pipeline")
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantLimit := 10
+			if user == "alice" {
+				wantLimit = 12
+			}
+			if got.UserID != user || got.ReservedSlots != i+2 || got.ReservedMinPriority != i+5 || got.MaxRunsPerMember != wantLimit {
+				t.Fatalf("%s pool = %+v", user, got)
+			}
+			if !reflect.DeepEqual(got.MemberLimits, limits[user]) {
+				t.Fatalf("%s member limits = %+v; want %+v", user, got.MemberLimits, limits[user])
+			}
+		}
+	}
 	if _, err := store.PutMachinePool(ctx, env.ORM, p, uuid.NewString(), now); err != nil {
 		t.Fatal(err)
 	}
-	for i, user := range []string{"alice", "bob"} {
-		got, err := store.GetMachinePoolByName(ctx, env.ORM, user, "pipeline")
-		if err != nil {
-			t.Fatal(err)
-		}
-		wantLimit := 10
-		if user == "alice" {
-			wantLimit = 12
-		}
-		if got.UserID != user || got.ReservedSlots != i+2 || got.ReservedMinPriority != i+5 || got.MaxRunsPerMember != wantLimit {
-			t.Fatalf("%s pool = %+v", user, got)
-		}
+	check()
+	// Replacing Alice's entries must remove her old key, never copy Bob's
+	// entries into her pool, and leave Bob's definition untouched.
+	limits["alice"] = map[string]core.MachinePoolMemberLimit{"alice-replacement": {MaxRuns: 5}}
+	p.KeepMemberLimits, p.MemberLimits = false, limits["alice"]
+	if _, err := store.PutMachinePool(ctx, env.ORM, p, uuid.NewString(), now); err != nil {
+		t.Fatal(err)
 	}
+	check()
 }
 
 func TestMachinePoolReservationConcurrentPut(t *testing.T) {

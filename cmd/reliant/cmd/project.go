@@ -215,6 +215,17 @@ func resolveProjectPathToID(ctx context.Context, conn *connection, path string) 
 	return resolveProjectPathToIDOn(ctx, conn, path, "")
 }
 
+// findProjectPathToID is the ID of the caller's project at path, "" when the
+// folder is no project. Unlike resolveProjectPathToID it never creates one:
+// for commands that only read, or act only on, a project that already exists.
+func findProjectPathToID(ctx context.Context, conn *connection, path string) (string, error) {
+	absPath, err := filepath.Abs(path)
+	if err != nil {
+		return "", fmt.Errorf("resolving project path: %w", err)
+	}
+	return findProjectIDByPath(ctx, newProjectServiceClient(conn), absPath)
+}
+
 // resolveProjectPathToIDOn is resolveProjectPathToID for the folder on one
 // machine (daemonID; "" is the user's default machine): the project is found,
 // attached or created there (CreateProjectRequest.daemon_id).
@@ -266,14 +277,21 @@ func resolveProjectIDOn(ctx context.Context, client projectResolverClient, absPa
 // findProjectIDByPath returns the ID of the caller's project whose path exactly
 // matches absPath, or an empty string if none match.
 func findProjectIDByPath(ctx context.Context, client projectResolverClient, absPath string) (string, error) {
-	resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{}))
-	if err != nil {
-		return "", err
-	}
-	for _, p := range resp.Msg.GetProjects() {
-		if p.GetPath() == absPath {
-			return p.GetId(), nil
+	// Every page: the server answers 100 projects at most per call.
+	const page = 100
+	for offset := 0; ; offset += page {
+		resp, err := client.ListProjects(ctx, connect.NewRequest(&reliantv1.ListProjectsRequest{Limit: page, Offset: int32(offset)}))
+		if err != nil {
+			return "", err
+		}
+		projects := resp.Msg.GetProjects()
+		for _, p := range projects {
+			if p.GetPath() == absPath {
+				return p.GetId(), nil
+			}
+		}
+		if len(projects) < page {
+			return "", nil
 		}
 	}
-	return "", nil
 }

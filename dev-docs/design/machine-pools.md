@@ -109,7 +109,7 @@ placement):
   reserved. `PutMachinePool` keeps the stored values when a request leaves
   them unset (a client that predates them).
 - `machine_pools.member_limits` (migration
-  `20261225045731_machine_pool_member_limits`, default `{}`): the machines
+  `20261225162123_machine_pool_member_limits`, default `{}`): the machines
   whose limits differ from the pool's, by daemon id: `{"<id>": {"max_runs": 2,
   "reserved_slots": 0}}`. See "Limits of one machine".
 - `triggers.placement_priority` (NULL: the workflow's `placement.priority`)

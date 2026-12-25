@@ -38,17 +38,16 @@ import (
 //     STAGED once one is ready. Nothing newer: nothing to report.
 //  2. Wait for a quiet moment: no tool call running, no background process
 //     alive that the swap would stop, and no tool or terminal activity for
-//     quietIdle (10 minutes). A background process this daemon started with
-//     file-backed output survives the swap: it is handed to the new image,
-//     which adopts it (R5, shell/background_survive.go), so it never holds
-//     an update back. One that cannot survive it — on Windows, where there
-//     is no exec in place, every one; a credentials-none command; a
-//     foreground command moved to the background — is never killed by an
-//     update, with one exception: a RestartRequested of security or
-//     emergency urgency whose deadline has passed installs even while such
-//     processes run (they are stopped, as at any restart) and without
-//     waiting out the idle time. A RestartRequested of any other urgency
-//     changes nothing: the daemon was going to install anyway.
+//     quietIdle (10 minutes). A background process survives the swap: it is
+//     handed to the new image, which takes it over (R5,
+//     shell/background_survive.go), so it never holds an update back. One
+//     that cannot survive it — on Windows, where there is no exec in place,
+//     every one; a credentials-none command — is never killed by an update,
+//     with one exception: a RestartRequested of security or emergency
+//     urgency whose deadline has passed installs even while such processes
+//     run (they are stopped, as at any restart) and without waiting out the
+//     idle time. A RestartRequested of any other urgency changes nothing:
+//     the daemon was going to install anyway.
 //  3. Or, when no quiet moment came within Host.AutoUpdateWithin (30 minutes
 //     by default) of the release becoming installable (staged, and past its
 //     soak), install while busy: an overdue install. It needs only that no
@@ -58,7 +57,7 @@ import (
 //     drains for up to selfOverdueDrain instead. 0 turns the bound off.
 //  4. Drain (UPDATING): new tool calls and daemon commands are refused with
 //     the code their senders re-send on after the restart, and running ones
-//     may finish: until selfQuietDrain after a quiet moment (only a request
+//     that cannot cross the swap (blockingWork) may finish: until selfQuietDrain after a quiet moment (only a request
 //     that arrived as it was seen can be running), selfOverdueDrain for an
 //     overdue install. If work is still running then, the update is
 //     declined, nothing is swapped, and the daemon goes back to STAGED and
@@ -123,6 +122,15 @@ const (
 	// selfRetryWait is how long a daemon whose release could not be staged
 	// or installed waits before it tries again.
 	selfRetryWait = 30 * time.Minute
+)
+
+// What the selfupdate_e2e build changes in the runtime (selfupdate_e2e.go, the
+// build e2e/selfupdate runs): shorter self-update waits, and no per-command
+// cgroups. Unset in every other build
+// (TestNormalBuildHasNoSelfUpdateTestHook).
+var (
+	selfUpdateTestWaits func(*upgradeDrain)
+	testCgroupRoot      string
 )
 
 // errSelfDrainDeclined is the drain's refusal to cut work off.
@@ -690,9 +698,9 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 	}
 }
 
-// selfDrain is the Drainer of an update: it lets running work finish until
-// deadline, then reports DRAINED, or declines when work is left and the
-// update may not cut it off. A forced update does not wait for background
+// selfDrain is the Drainer of an update: it lets the running work that cannot
+// cross the exec (blockingWork) finish until deadline, then reports DRAINED,
+// or declines when work is left and the update may not cut it off. A forced update does not wait for background
 // processes. Terminals are still served while it drains, so it declines an
 // update that is not forced as soon as somebody has typed in one within the
 // quiet idle time (isTerminalActivity): the swap would end that session.
@@ -705,7 +713,7 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 		if d.upgrade.onPoll != nil {
 			d.upgrade.onPoll()
 		}
-		running, bg := d.runningWork(), d.backgroundRunning()
+		running, bg := d.blockingWork(), d.backgroundRunning()
 		if !forced && d.upgrade.terminalIdleFor() < idle {
 			return running, fmt.Errorf("%w: a terminal was used while it drained", errSelfDrainDeclined)
 		}

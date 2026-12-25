@@ -834,6 +834,15 @@ takes one away.
 			if err != nil {
 				return explainRegistryErr(err)
 			}
+			if len(own) > 0 {
+				limits := resp.Msg.GetPool().GetSpec().GetMemberLimits()
+				if limits == nil {
+					return fmt.Errorf("server does not support --member-limit; upgrade the server (other pool changes may have been applied)")
+				}
+				if !proto.Equal(limits, spec.GetMemberLimits()) {
+					return fmt.Errorf("server did not apply the requested --member-limit changes (other pool changes may have been applied)")
+				}
+			}
 			return printMachinePools(cmd.OutOrStdout(), []*reliantv1.MachinePool{resp.Msg.GetPool()})
 		},
 	}
