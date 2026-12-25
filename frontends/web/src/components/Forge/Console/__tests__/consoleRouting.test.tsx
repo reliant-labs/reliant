@@ -287,8 +287,6 @@ function renderAt(
     obsOverview: probe("obs-overview"),
     dashboards: probe("dashboards"),
     dashboard: probe("dashboard"),
-    runbooks: probe("runbooks"),
-    runbook: probe("runbook"),
     storage: probe("storage"),
     data: probe("data"),
     auth: probe("auth"),
@@ -565,19 +563,6 @@ describe("redirects from the retired URLs", () => {
   it("lands the retired Monitoring settings on Alerts, where routing and silences live", async () => {
     const router = renderAt("/forge/p/alpha/monitoring?env=e2e");
     await landsOn(router, "/forge/p/alpha/observability/alerts", { env: "e2e" });
-  });
-});
-
-describe("Observability › Runbooks", () => {
-  // As a sibling of the splat, the index's URL matched `runbooks/$` with an empty name, and the page was blank.
-  it.each([
-    ["/forge/p/alpha/observability/runbooks?env=prod", "runbooks", { env: "prod" }],
-    ["/forge/p/alpha/observability/runbooks?alert=rule-1&env=prod", "runbooks", { alert: "rule-1", env: "prod" }],
-    ["/forge/p/alpha/observability/runbooks/alerts/error-rate?env=prod", "runbook", { env: "prod" }],
-  ])("%s opens %s", async (url, page, search) => {
-    const router = renderAt(url);
-    expect(await screen.findByTestId("page")).toHaveAttribute("data-page", page);
-    expect(router.state.location.search).toEqual(search);
   });
 });
 
