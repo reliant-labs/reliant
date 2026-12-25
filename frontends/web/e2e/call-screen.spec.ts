@@ -20,7 +20,7 @@ const CONFIG = {
   FIXTURES_READ_ONLY: 'false',
 };
 
-type CallWindow = { __call: { sockets: Array<{ onmessage: ((e: { data: unknown }) => void) | null; onclose: ((e: { code: number }) => void) | null }> } };
+type CallWindow = { __call: { sockets: Array<{ onmessage: ((e: { data: unknown }) => void) | null; onclose: ((e: { code: number }) => void) | null; settings: boolean }> } };
 
 const SHOTS = process.env.CALL_SHOTS;
 
@@ -49,6 +49,13 @@ const plays = (page: Page, ms: number) =>
   }, ms);
 
 const session = (page: Page, resumed = false) => server(page, { type: 'session', session_id: 's', think_model: 'm', think_tag: 'fast', stt_model: 'flux', tts_model: 'aura', max_session_seconds: 1800, resumed });
+
+/** The server takes the call. As the real one, it is ready only once it has the call's settings: the tools come with them. */
+async function connects(page: Page, resumed = false): Promise<void> {
+  await session(page, resumed);
+  await page.waitForFunction(() => (window as unknown as CallWindow).__call.sockets.at(-1)!.settings, undefined, { timeout: START_MS });
+  await server(page, { type: 'ready' });
+}
 
 const says = (page: Page, turn_id: number, text: string) => server(page, { type: 'user_turn', turn_id, text, eager: false });
 
@@ -105,7 +112,7 @@ async function call(page: Page, theme: 'light' | 'dark'): Promise<void> {
     window.WebSocket = new Proxy(window.WebSocket, {
       construct(Real, args: [string, string[]]) {
         if (!String(args[0]).includes('/v1/voice/session')) return new Real(...args);
-        const socket = { readyState: 1, onopen: null as (() => void) | null, onmessage: null, onclose: null, send: () => undefined, close: () => undefined };
+        const socket = { readyState: 1, onopen: null as (() => void) | null, onmessage: null, onclose: null, settings: false, send: (data: unknown) => { if (typeof data === 'string' && JSON.parse(data).type === 'settings') socket.settings = true; }, close: () => undefined };
         w.__call.sockets.push(socket);
         queueMicrotask(() => socket.onopen?.());
         return socket;
@@ -171,8 +178,7 @@ for (const [name, theme, use] of SIZES) {
       await expect(page.getByTestId('nav-slot-chat-list').getByText('Voice call')).toHaveCount(0);
       await shot('01-connecting');
 
-      await session(page);
-      await server(page, { type: 'ready' });
+      await connects(page);
       await expect(status(page)).toHaveText('Listening');
       await expect(page.getByTestId('call-empty')).toHaveText('Start talking. What you say appears here.');
       await shot('02-silence');
@@ -297,8 +303,7 @@ for (const [name, theme, use] of SIZES) {
       await expect(status(page)).toContainText(/reconnecting/i);
       await shot('13-reconnecting');
       await expect.poll(() => page.evaluate(() => (window as unknown as CallWindow).__call.sockets.length)).toBeGreaterThan(1);
-      await session(page, true);
-      await server(page, { type: 'ready' });
+      await connects(page, true);
       await expect(status(page)).toHaveText('Listening');
 
       await hangUp(page).click();
@@ -312,8 +317,8 @@ for (const [name, theme, use] of SIZES) {
 
       // The server ends it.
       await expect.poll(() => page.evaluate(() => (window as unknown as CallWindow).__call.sockets.length)).toBeGreaterThan(2);
-      await session(page);
-      await server(page, { type: 'ready' }, { type: 'ended', reason: 'credit_exhausted', message: "You're out of Reliant credit." });
+      await connects(page);
+      await server(page, { type: 'ended', reason: 'credit_exhausted', message: "You're out of Reliant credit." });
       await page.evaluate(() => (window as unknown as CallWindow).__call.sockets.at(-1)!.onclose?.({ code: 1000 }));
       await expect(page.getByTestId('voice-problem')).toContainText("You're out of Reliant credit.");
       await expect(page.getByRole('button', { name: 'Add credit' })).toBeVisible();
@@ -363,8 +368,7 @@ test.describe('on a small phone', () => {
       await picture(page, `small-phone-dark-${state}`);
     };
     await call(page, 'dark');
-    await session(page);
-    await server(page, { type: 'ready' });
+    await connects(page);
     await expect(status(page)).toHaveText('Listening');
     await saveFails(page, true);
     await says(page, 2, 'Does checkout handle an expired discount code?');
@@ -378,8 +382,7 @@ test.describe('on a small phone', () => {
     await stage.getByRole('button', { name: 'Call again' }).click();
     await expect(hangUp(page)).toBeVisible();
     await expect.poll(() => page.evaluate(() => (window as unknown as CallWindow).__call.sockets.length)).toBeGreaterThan(1);
-    await session(page);
-    await server(page, { type: 'ready' });
+    await connects(page);
     const row = page.getByTestId('voice-earlier-unsaved');
     await expect(row).toContainText("Couldn't save an earlier call yet.");
     await expect(status(page)).toHaveText('Listening');
@@ -418,8 +421,7 @@ async function holdEscape(page: Page): Promise<void> {
 }
 
 async function live(page: Page): Promise<void> {
-  await session(page);
-  await server(page, { type: 'ready' });
+  await connects(page);
   await expect(status(page)).toHaveText('Listening');
 }
 
