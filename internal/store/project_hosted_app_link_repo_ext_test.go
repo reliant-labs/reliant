@@ -88,6 +88,7 @@ func (w *linkWorld) link(app string) *linkRow {
 	require.NoError(w.t, err)
 	defer rows.Close()
 	if !rows.Next() {
+		require.NoError(w.t, rows.Err())
 		return nil
 	}
 	var l linkRow
@@ -422,8 +423,10 @@ func TestListProjectHostedAppLinks_OnlyValidLinks(t *testing.T) {
 	assert.Equal(t, []string{"p-a/cart", "p-a/shop"}, names)
 }
 
-// Held by another live project: its valid link counts, and this project's
-// own link outweighs another project that merely names the app.
+// Held by another live project: its valid link counts, and so does another
+// project that names the app though this project owns it by its link (one
+// app, one owner; any number of projects name it). Deleting the owner must
+// not delete an app a live project still names.
 func TestAppsHeldByOtherLiveProjects_ReadsLinks(t *testing.T) {
 	w := newLinkWorld(t)
 	w.project("p-this", linkOwner, linkOrg)
@@ -433,11 +436,16 @@ func TestAppsHeldByOtherLiveProjects_ReadsLinks(t *testing.T) {
 	w.forgeApp("r-namer", "", "mine")
 	w.exec(`INSERT INTO repo_forge_apps (repo_id, subpath, forge_name) VALUES ('r-namer', 'b', 'named')`)
 	w.exec(`INSERT INTO project_hosted_apps (org_id, app_name, project_id, linked_by) VALUES
-		($1, 'mine', 'p-this', 'created'), ($1, 'theirs', 'p-owner', 'created')`, linkOrg)
+		($1, 'mine', 'p-this', 'created'), ($1, 'theirs', 'p-owner', 'created'), ($1, 'solo', 'p-this', 'created')`, linkOrg)
 
-	held, err := store.AppsHeldByOtherLiveProjects(context.Background(), w.env.ORM, linkOrg, "p-this", []string{"mine", "theirs", "named", "free"})
+	held, err := store.AppsHeldByOtherLiveProjects(context.Background(), w.env.ORM, linkOrg, "p-this", []string{"mine", "theirs", "named", "solo", "free"})
 	require.NoError(t, err)
-	assert.Equal(t, []string{"named", "theirs"}, held)
+	assert.Equal(t, []string{"mine", "named", "theirs"}, held, "an app this project owns but another live project names is held")
+
+	w.deleteProject("p-namer")
+	held, err = store.AppsHeldByOtherLiveProjects(context.Background(), w.env.ORM, linkOrg, "p-this", []string{"mine"})
+	require.NoError(t, err)
+	assert.Empty(t, held, "a namer in its delete window holds nothing")
 
 	w.deleteProject("p-owner")
 	held, err = store.AppsHeldByOtherLiveProjects(context.Background(), w.env.ORM, linkOrg, "p-this", []string{"theirs"})

@@ -632,9 +632,10 @@ type MachinePoolSpec struct {
 	MaxMembers uint32 `protobuf:"varint,4,opt,name=max_members,json=maxMembers,proto3" json:"max_members,omitempty"`
 	// The machine size a scale-up creates ("2xl"); empty when it never grows.
 	MemberSize string `protobuf:"bytes,5,opt,name=member_size,json=memberSize,proto3" json:"member_size,omitempty"`
-	// At most this many live runs placed by the pool on one member; 0 is no
-	// limit. A full member is passed over; a pool with every member full
-	// queues the run.
+	// At most this many live runs this pool places on each member, uniformly
+	// regardless of CPU size; unrelated runs do not consume this limit.
+	// 0 is no limit. A full member is passed over; a pool with every member
+	// full queues the run.
 	MaxRunsPerMember uint32 `protobuf:"varint,6,opt,name=max_runs_per_member,json=maxRunsPerMember,proto3" json:"max_runs_per_member,omitempty"`
 	// How long a member may sit idle before it sleeps, as a duration ("10m").
 	// Empty means 10m: a CI pool's members wake per burst of work, and the
@@ -2067,8 +2068,18 @@ type DaemonInfo struct {
 	// never tells someone to update on a guess. Advice only: the version floor
 	// (ClientMinimums.daemon) is what refuses a daemon.
 	UpdateAvailable bool `protobuf:"varint,34,opt,name=update_available,json=updateAvailable,proto3" json:"update_available,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// The restart the attached daemon is going through, as its heartbeat last
+	// reported it (the drain protocol, DaemonUpgradeStatus). While state is
+	// UPDATING or DRAINED the machine is connected but takes no new tool call:
+	// each one waits until the restart is done, deadline_unix_ms at the
+	// latest. Independent of `status`, which stays ACTIVE while the stream is
+	// attached. From the attachment lease like `health`, so it is set only
+	// while the daemon is attached and is going through a restart (unset
+	// otherwise); tool_calls_running, rollout_id and target_version are not
+	// stored and read empty.
+	Upgrade       *v1.DaemonUpgradeStatus `protobuf:"bytes,35,opt,name=upgrade,proto3" json:"upgrade,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *DaemonInfo) Reset() {
@@ -2339,6 +2350,13 @@ func (x *DaemonInfo) GetUpdateAvailable() bool {
 	return false
 }
 
+func (x *DaemonInfo) GetUpgrade() *v1.DaemonUpgradeStatus {
+	if x != nil {
+		return x.Upgrade
+	}
+	return nil
+}
+
 var File_reliant_v1_daemon_registry_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
@@ -2464,7 +2482,7 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1b\n" +
 	"\tbase_urls\x18\x02 \x03(\tR\bbaseUrls\"d\n" +
 	"\x1eSetLocalModelEndpointsResponse\x12B\n" +
-	"\flocal_models\x18\x01 \x01(\v2\x1f.reliant.v1.LocalModelInventoryR\vlocalModels\"\xb3\f\n" +
+	"\flocal_models\x18\x01 \x01(\v2\x1f.reliant.v1.LocalModelInventoryR\vlocalModels\"\xee\f\n" +
 	"\n" +
 	"DaemonInfo\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x17\n" +
@@ -2504,7 +2522,8 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x06health\x18\x1f \x01(\v2\x19.reliant.v1.MachineHealthR\x06health\x12=\n" +
 	"\tresources\x18  \x01(\v2\x1f.reliant.v1.DaemonResourceStatsR\tresources\x12%\n" +
 	"\x0elatest_version\x18! \x01(\tR\rlatestVersion\x12)\n" +
-	"\x10update_available\x18\" \x01(\bR\x0fupdateAvailable\x1a9\n" +
+	"\x10update_available\x18\" \x01(\bR\x0fupdateAvailable\x129\n" +
+	"\aupgrade\x18# \x01(\v2\x1f.reliant.v1.DaemonUpgradeStatusR\aupgrade\x1a9\n" +
 	"\vLabelsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01*\xd1\x01\n" +
@@ -2613,6 +2632,7 @@ var file_reliant_v1_daemon_registry_proto_goTypes = []any{
 	(*v1.DiskReport)(nil),                  // 42: reliant.v1.DiskReport
 	(*v1.MachineHealth)(nil),               // 43: reliant.v1.MachineHealth
 	(*v1.DaemonResourceStats)(nil),         // 44: reliant.v1.DaemonResourceStats
+	(*v1.DaemonUpgradeStatus)(nil),         // 45: reliant.v1.DaemonUpgradeStatus
 }
 var file_reliant_v1_daemon_registry_proto_depIdxs = []int32{
 	34, // 0: reliant.v1.RenameMachineResponse.daemon:type_name -> reliant.v1.DaemonInfo
@@ -2648,37 +2668,38 @@ var file_reliant_v1_daemon_registry_proto_depIdxs = []int32{
 	38, // 30: reliant.v1.DaemonInfo.labels:type_name -> reliant.v1.DaemonInfo.LabelsEntry
 	43, // 31: reliant.v1.DaemonInfo.health:type_name -> reliant.v1.MachineHealth
 	44, // 32: reliant.v1.DaemonInfo.resources:type_name -> reliant.v1.DaemonResourceStats
-	21, // 33: reliant.v1.DaemonRegistryService.ListDaemons:input_type -> reliant.v1.ListDaemonsRequest
-	23, // 34: reliant.v1.DaemonRegistryService.GetDaemon:input_type -> reliant.v1.GetDaemonRequest
-	25, // 35: reliant.v1.DaemonRegistryService.ResolveDaemon:input_type -> reliant.v1.ResolveDaemonRequest
-	27, // 36: reliant.v1.DaemonRegistryService.ResumeDaemon:input_type -> reliant.v1.ResumeDaemonRequest
-	30, // 37: reliant.v1.DaemonRegistryService.RefreshLocalModels:input_type -> reliant.v1.RefreshLocalModelsRequest
-	32, // 38: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:input_type -> reliant.v1.SetLocalModelEndpointsRequest
-	18, // 39: reliant.v1.DaemonRegistryService.ClearMachineCaches:input_type -> reliant.v1.ClearMachineCachesRequest
-	16, // 40: reliant.v1.DaemonRegistryService.SetDefaultDaemon:input_type -> reliant.v1.SetDefaultDaemonRequest
-	4,  // 41: reliant.v1.DaemonRegistryService.SetMachineLabels:input_type -> reliant.v1.SetMachineLabelsRequest
-	2,  // 42: reliant.v1.DaemonRegistryService.RenameMachine:input_type -> reliant.v1.RenameMachineRequest
-	6,  // 43: reliant.v1.DaemonRegistryService.ListMachinePools:input_type -> reliant.v1.ListMachinePoolsRequest
-	8,  // 44: reliant.v1.DaemonRegistryService.PutMachinePool:input_type -> reliant.v1.PutMachinePoolRequest
-	10, // 45: reliant.v1.DaemonRegistryService.DeleteMachinePool:input_type -> reliant.v1.DeleteMachinePoolRequest
-	22, // 46: reliant.v1.DaemonRegistryService.ListDaemons:output_type -> reliant.v1.ListDaemonsResponse
-	24, // 47: reliant.v1.DaemonRegistryService.GetDaemon:output_type -> reliant.v1.GetDaemonResponse
-	26, // 48: reliant.v1.DaemonRegistryService.ResolveDaemon:output_type -> reliant.v1.ResolveDaemonResponse
-	28, // 49: reliant.v1.DaemonRegistryService.ResumeDaemon:output_type -> reliant.v1.ResumeDaemonResponse
-	31, // 50: reliant.v1.DaemonRegistryService.RefreshLocalModels:output_type -> reliant.v1.RefreshLocalModelsResponse
-	33, // 51: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:output_type -> reliant.v1.SetLocalModelEndpointsResponse
-	19, // 52: reliant.v1.DaemonRegistryService.ClearMachineCaches:output_type -> reliant.v1.ClearMachineCachesResponse
-	17, // 53: reliant.v1.DaemonRegistryService.SetDefaultDaemon:output_type -> reliant.v1.SetDefaultDaemonResponse
-	5,  // 54: reliant.v1.DaemonRegistryService.SetMachineLabels:output_type -> reliant.v1.SetMachineLabelsResponse
-	3,  // 55: reliant.v1.DaemonRegistryService.RenameMachine:output_type -> reliant.v1.RenameMachineResponse
-	7,  // 56: reliant.v1.DaemonRegistryService.ListMachinePools:output_type -> reliant.v1.ListMachinePoolsResponse
-	9,  // 57: reliant.v1.DaemonRegistryService.PutMachinePool:output_type -> reliant.v1.PutMachinePoolResponse
-	11, // 58: reliant.v1.DaemonRegistryService.DeleteMachinePool:output_type -> reliant.v1.DeleteMachinePoolResponse
-	46, // [46:59] is the sub-list for method output_type
-	33, // [33:46] is the sub-list for method input_type
-	33, // [33:33] is the sub-list for extension type_name
-	33, // [33:33] is the sub-list for extension extendee
-	0,  // [0:33] is the sub-list for field type_name
+	45, // 33: reliant.v1.DaemonInfo.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
+	21, // 34: reliant.v1.DaemonRegistryService.ListDaemons:input_type -> reliant.v1.ListDaemonsRequest
+	23, // 35: reliant.v1.DaemonRegistryService.GetDaemon:input_type -> reliant.v1.GetDaemonRequest
+	25, // 36: reliant.v1.DaemonRegistryService.ResolveDaemon:input_type -> reliant.v1.ResolveDaemonRequest
+	27, // 37: reliant.v1.DaemonRegistryService.ResumeDaemon:input_type -> reliant.v1.ResumeDaemonRequest
+	30, // 38: reliant.v1.DaemonRegistryService.RefreshLocalModels:input_type -> reliant.v1.RefreshLocalModelsRequest
+	32, // 39: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:input_type -> reliant.v1.SetLocalModelEndpointsRequest
+	18, // 40: reliant.v1.DaemonRegistryService.ClearMachineCaches:input_type -> reliant.v1.ClearMachineCachesRequest
+	16, // 41: reliant.v1.DaemonRegistryService.SetDefaultDaemon:input_type -> reliant.v1.SetDefaultDaemonRequest
+	4,  // 42: reliant.v1.DaemonRegistryService.SetMachineLabels:input_type -> reliant.v1.SetMachineLabelsRequest
+	2,  // 43: reliant.v1.DaemonRegistryService.RenameMachine:input_type -> reliant.v1.RenameMachineRequest
+	6,  // 44: reliant.v1.DaemonRegistryService.ListMachinePools:input_type -> reliant.v1.ListMachinePoolsRequest
+	8,  // 45: reliant.v1.DaemonRegistryService.PutMachinePool:input_type -> reliant.v1.PutMachinePoolRequest
+	10, // 46: reliant.v1.DaemonRegistryService.DeleteMachinePool:input_type -> reliant.v1.DeleteMachinePoolRequest
+	22, // 47: reliant.v1.DaemonRegistryService.ListDaemons:output_type -> reliant.v1.ListDaemonsResponse
+	24, // 48: reliant.v1.DaemonRegistryService.GetDaemon:output_type -> reliant.v1.GetDaemonResponse
+	26, // 49: reliant.v1.DaemonRegistryService.ResolveDaemon:output_type -> reliant.v1.ResolveDaemonResponse
+	28, // 50: reliant.v1.DaemonRegistryService.ResumeDaemon:output_type -> reliant.v1.ResumeDaemonResponse
+	31, // 51: reliant.v1.DaemonRegistryService.RefreshLocalModels:output_type -> reliant.v1.RefreshLocalModelsResponse
+	33, // 52: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:output_type -> reliant.v1.SetLocalModelEndpointsResponse
+	19, // 53: reliant.v1.DaemonRegistryService.ClearMachineCaches:output_type -> reliant.v1.ClearMachineCachesResponse
+	17, // 54: reliant.v1.DaemonRegistryService.SetDefaultDaemon:output_type -> reliant.v1.SetDefaultDaemonResponse
+	5,  // 55: reliant.v1.DaemonRegistryService.SetMachineLabels:output_type -> reliant.v1.SetMachineLabelsResponse
+	3,  // 56: reliant.v1.DaemonRegistryService.RenameMachine:output_type -> reliant.v1.RenameMachineResponse
+	7,  // 57: reliant.v1.DaemonRegistryService.ListMachinePools:output_type -> reliant.v1.ListMachinePoolsResponse
+	9,  // 58: reliant.v1.DaemonRegistryService.PutMachinePool:output_type -> reliant.v1.PutMachinePoolResponse
+	11, // 59: reliant.v1.DaemonRegistryService.DeleteMachinePool:output_type -> reliant.v1.DeleteMachinePoolResponse
+	47, // [47:60] is the sub-list for method output_type
+	34, // [34:47] is the sub-list for method input_type
+	34, // [34:34] is the sub-list for extension type_name
+	34, // [34:34] is the sub-list for extension extendee
+	0,  // [0:34] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_daemon_registry_proto_init() }

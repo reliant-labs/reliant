@@ -168,7 +168,7 @@ type ToolCallUsageRecord struct {
 // deletion removed. A write for a chat its project's deletion purged fails in
 // the table's chat_write_admission trigger.
 //
-// The caller's ctx must be a transaction (db.Repo.RunTx) so the lock holds
+// The caller's ctx must be a transaction (orm.Client.RunTx) so the lock holds
 // until the row is written.
 func RecordToolCallUsage(ctx context.Context, db orm.Context, rec ToolCallUsageRecord) (bool, error) {
 	if rec.ID == "" || rec.UserID == "" || rec.ChatID == "" {
@@ -223,7 +223,7 @@ func RecordToolCallUsage(ctx context.Context, db orm.Context, rec ToolCallUsageR
 // the insights rollups do not count yet (written before them, or by a previous
 // release) and returns how many. Each row is counted exactly once: it is
 // marked in the transaction that adds it. Call it until it returns less than
-// batch. The caller's ctx must be a transaction (db.Repo.RunTx).
+// batch. The caller's ctx must be a transaction (orm.Client.RunTx).
 func FoldToolCallUsageIntoInsights(ctx context.Context, db orm.Context, batch int) (int64, error) {
 	return toolInsights.foldBacklog(ctx, db, batch, insightsToolTeam, insightsToolMember)
 }

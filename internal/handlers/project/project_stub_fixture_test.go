@@ -109,8 +109,8 @@ func ownedProjectRepo(t *testing.T) *stubRepo {
 }
 
 // withTeardowns gives store an in-memory checkout teardown book behaving as
-// db.Repo's: one pending op per checkout, reused by a retry of the same
-// teardown (marked Reused, as db.Repo marks it); a settle is final, and a done remove drops the checkout row (here:
+// rowreads.Repo's: one pending op per checkout, reused by a retry of the same
+// teardown (marked Reused, as rowreads.Repo marks it); a settle is final, and a done remove drops the checkout row (here:
 // calls DeleteProjectDaemonFunc). It returns the book, by op id.
 func withTeardowns(store *stubRepo) map[string]*db.CheckoutTeardown {
 	var mu sync.Mutex

@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -38,9 +39,9 @@ func (r *countingSettingsRepo) ListSettings(ctx context.Context, userID string, 
 
 var _ Repository = (*countingSettingsRepo)(nil)
 
-func writeSetting(t *testing.T, ctx context.Context, repo *db.Repo, projectID *string, key, value string) {
+func writeSetting(t *testing.T, ctx context.Context, repo *db.TestDB, projectID *string, key, value string) {
 	t.Helper()
-	require.NoError(t, repo.CreateSetting(ctx, &db.Setting{
+	require.NoError(t, rowreads.Of(repo).CreateSetting(ctx, &db.Setting{
 		ID:        uuid.New().String(),
 		UserID:    "test-user",
 		ProjectID: projectID,
@@ -52,7 +53,7 @@ func writeSetting(t *testing.T, ctx context.Context, repo *db.Repo, projectID *s
 	}))
 }
 
-func writeUserSetting(t *testing.T, ctx context.Context, repo *db.Repo, key, value string) {
+func writeUserSetting(t *testing.T, ctx context.Context, repo *db.TestDB, key, value string) {
 	t.Helper()
 	writeSetting(t, ctx, repo, nil, key, value)
 }
@@ -63,7 +64,7 @@ func TestSettingsService_GetPreferences_ReturnsDefaultsWhenNothingIsStored(t *te
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	resp, err := svc.GetPreferences(ctx, connect.NewRequest(&reliantv1.GetPreferencesRequest{}))
@@ -86,7 +87,7 @@ func TestSettingsService_GetPreferences_ReturnsStoredValues(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, repo, "features.streaming_enabled", "false")
@@ -120,7 +121,7 @@ func TestSettingsService_GetPreferences_UnparseableValuesFallBackToDefaults(t *t
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, repo, "config.default_mcp_scope", "NOT_A_SCOPE")
@@ -147,7 +148,7 @@ func TestSettingsService_GetPreferences_AdditionalStripsPrefixAndExcludesDedicat
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, repo, "preference.theme", "dark")
@@ -171,7 +172,7 @@ func TestSettingsService_GetPreferences_IgnoresProjectScopedRows(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	projectID := "test-project"
@@ -192,7 +193,7 @@ func TestSettingsService_GetPreferences_ReadsSettingsInOneQuery(t *testing.T) {
 	base, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	repo := &countingSettingsRepo{Repository: base}
+	repo := &countingSettingsRepo{Repository: rowreads.WithRepo(base)}
 	svc := newTestService(t, Deps{Repo: repo})
 	ctx := newSettingsServiceTestContext()
 

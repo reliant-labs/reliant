@@ -102,6 +102,11 @@ type CredentialRequest struct {
 	Connection *reliantv1.ConnectionSpec
 	// ServerPlaced is false for a daemon-placed action, which must be refused.
 	ServerPlaced bool
+	// RequiredScopes are the access scopes the action declares it needs
+	// (ActionSpec.required_scopes): a delegated authority that grants only
+	// some scopes stands in only for a call it covers
+	// (manifest.DelegatedServes).
+	RequiredScopes []string
 }
 
 // CredentialSource resolves a CredentialRequest for the run's owner.
@@ -129,6 +134,22 @@ const (
 	CodeNotFound           = "not_found"
 	CodeInvalidArgument    = "invalid_argument"
 	CodeInternal           = "internal"
+)
+
+// Access is whether a person's calls to an integration could authenticate now,
+// and if not, why. The zero value is that it could not be told, so an answer
+// that is missing is never read as usable.
+type Access string
+
+const (
+	AccessUnknown      Access = ""
+	AccessUsable       Access = "usable"
+	AccessNotConnected Access = "not_connected"
+	// AccessNeedsReconnect is a connection that is there and that only its
+	// owner can make work again: its grant expired or lacks a scope.
+	AccessNeedsReconnect Access = "needs_reconnect"
+	// AccessNotAllowed is refused by the organization's integrations policy.
+	AccessNotAllowed Access = "not_allowed"
 )
 
 // CredentialError is a typed failure to obtain a credential. Message is safe to
@@ -167,6 +188,12 @@ type CallSite struct {
 	RunID      string
 	NodeID     string
 	ToolCallID string
+	// ExecutionKey names one scheduled execution of a workflow step: the
+	// same on every retry of it, different for every other execution
+	// (serveraction.Invocation.ExecutionKey). An executor that creates
+	// something keys it on this so a retry creates nothing more. "" for a
+	// call nothing retries.
+	ExecutionKey string
 	// ActingIdentity and Automation: see CredentialRequest.
 	ActingIdentity string
 	Automation     string
@@ -187,6 +214,10 @@ type CallSite struct {
 	// caller has none (a call outside any chat): an executor that needs it
 	// answers with a tool error saying so.
 	Attachments Attachments
+	// Files is the files of the machine the call's chat works on, read
+	// through its daemon. Nil where there is no chat or no daemon: a param
+	// that names a file path is then refused with a tool error.
+	Files Files
 }
 
 // ConnectionParam is the action parameter that names a saved connection.
@@ -259,7 +290,8 @@ func (r *Runner) runAuthenticated(ctx context.Context, m *reliantv1.IntegrationM
 		ActingIdentity: site.ActingIdentity, Automation: site.Automation,
 		ActionID: a.GetId(), Mutates: a.GetMutates(), Params: params,
 		ConnectionID: ref, IntegrationID: m.GetId(), Connection: conn,
-		ServerPlaced: placement == manifest.PlacementServer || placement == manifest.PlacementAny,
+		ServerPlaced:   placement == manifest.PlacementServer || placement == manifest.PlacementAny,
+		RequiredScopes: a.GetRequiredScopes(),
 	})
 	if err != nil {
 		var ce *CredentialError

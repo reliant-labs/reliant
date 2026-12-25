@@ -600,12 +600,7 @@ function RevealedKeyBanner({
         </button>
       </div>
       <div className="mt-3 flex justify-end">
-        <Button variant="outline" size="md" onClick={copy}>
-          {copied ? (
-            <Check className="mr-1 h-3.5 w-3.5" />
-          ) : (
-            <Copy className="mr-1 h-3.5 w-3.5" />
-          )}
+        <Button variant="outline" size="md" onClick={copy} leftIcon={copied ? <Check /> : <Copy />}>
           {copied ? "Copied" : "Copy secret"}
         </Button>
       </div>

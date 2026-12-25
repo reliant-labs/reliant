@@ -373,7 +373,11 @@ func TestCapabilities_ProtoRoundTrip(t *testing.T) {
 			"pages": {Global: true},
 		},
 		"github__issue_get": {"repo": {Value: LiteralBinding(map[string]any{"owner": "o", "name": "n"})}},
-		ToolEdit:            {},
+		"github__repo_get_content": {
+			"owner": {Value: LiteralBinding("reliant-labs")},
+			"repo":  {Value: OneOfBinding([]any{"control-plane", "forge", "reliant"})},
+		},
+		ToolEdit: {},
 	})
 	back := CapabilitiesFromProto(caps.Proto())
 	require.NotNil(t, back)
@@ -411,6 +415,28 @@ func TestCapabilities_ExecutionBindings(t *testing.T) {
 	none, err := (*Capabilities)(nil).ExecutionBindings("http__request", nil)
 	require.NoError(t, err, "a batch with no recorded set binds nothing")
 	assert.Nil(t, none)
+}
+
+// A constraint survives the trip through history as one (never as a literal
+// the call would be merged with), and is enforced at execution.
+func TestCapabilities_ConstraintIsEnforcedAfterHistory(t *testing.T) {
+	t.Parallel()
+
+	caps := &Capabilities{Permission: PermissionMutating}
+	caps.RecordBoundParams(map[string]map[string]BoundParam{
+		"github__repo_get_content": {"repo": {Value: OneOfBinding([]any{"forge", "reliant"})}},
+	})
+	back := CapabilitiesFromProto(caps.Proto())
+	got, err := back.ExecutionBindings("github__repo_get_content", nil)
+	require.NoError(t, err)
+	require.True(t, got["repo"].IsConstraint())
+
+	_, err = ApplyBindings("github__repo_get_content", `{"owner":"reliant-labs","repo":"gtm","path":"x"}`, got)
+	var refused *ConstrainedParamError
+	require.ErrorAs(t, err, &refused)
+	in, err := ApplyBindings("github__repo_get_content", `{"owner":"reliant-labs","repo":"forge","path":"x"}`, got)
+	require.NoError(t, err)
+	assert.JSONEq(t, `{"owner":"reliant-labs","repo":"forge","path":"x"}`, in)
 }
 
 // An output from before the set existed normalizes to a zero-valued message,

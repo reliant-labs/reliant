@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/connectiongrants"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -43,6 +44,14 @@ type Deps struct {
 	//
 	// forge:optional-dep
 	Grants Grants
+
+	// Gate decides whether ListIntegrations lists an integration gated
+	// behind a feature (IntegrationManifest.feature): only to a member of an
+	// org entitled to it (the org the request names, else any of the
+	// caller's). Unset, no gated integration is listed.
+	//
+	// forge:optional-dep
+	Gate featuregate.Gate
 }
 
 // OrgGitHubApps is the slice of control-plane's git credential service that
@@ -74,6 +83,7 @@ type Connections interface {
 	ListOrg(ctx context.Context, userID, orgID, integrationID string) ([]*core.Connection, error)
 	Get(ctx context.Context, userID, id string) (*core.Connection, error)
 	CreateAPIKey(ctx context.Context, p connections.CreateAPIKeyParams) (*core.Connection, error)
+	CreateReliantToken(ctx context.Context, p connections.CreateReliantTokenParams) (*core.Connection, error)
 	StartOAuth(ctx context.Context, p connections.StartParams) (string, error)
 	CompleteOAuthFlow(ctx context.Context, p connections.CompleteParams) (*connections.Completion, error)
 	Test(ctx context.Context, userID, id string) (*connections.TestResult, error)

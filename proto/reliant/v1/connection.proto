@@ -54,6 +54,32 @@ service ConnectionService {
     };
   }
 
+  // CreateReliantTokenConnection connects an integration whose credential is
+  // a Reliant access token (its manifest's api_key.reliant_token: Reliant
+  // Cloud) with nothing pasted. The server mints a token acting as the caller,
+  // in their default organization, with exactly the scopes the manifest
+  // declares (clipped to what they hold there; refused when nothing is left),
+  // seals it as the connection's credential, and revokes it when the
+  // connection is deleted. The token is listed in Settings > Access tokens as
+  // "<integration> connection: <name>", where it can also be revoked. Only a
+  // person signed in to the app may: a CLI login, an access token or a
+  // daemon's credential is refused (PERMISSION_DENIED, reason
+  // person_required). FAILED_PRECONDITION on a deployment without a control
+  // plane, which has no Reliant Cloud token to mint.
+  rpc CreateReliantTokenConnection(CreateReliantTokenConnectionRequest) returns (CreateReliantTokenConnectionResponse) {
+    option (forge.v1.method) = {
+      activity: {
+        verb: "create"
+        target: {
+          kind: "connection"
+          id: "response.connection.id"
+          label: "response.connection.name"
+        }
+        detail: ["integration_id"]
+      }
+    };
+  }
+
   // StartOAuth begins an authorization-code flow bound to the caller and
   // returns the provider URL to send the user to. The provider redirects to
   // this server's /integrations/oauth/{provider}/callback, which relays the
@@ -476,6 +502,12 @@ message IntegrationAuthMethod {
   // FieldLabels names the form fields a pasted credential needs, keyed by the
   // CreateApiKeyConnectionRequest.fields key. Empty for oauth2 and delegated.
   map<string, string> field_labels = 4;
+  // ReliantMints is true for an api_key method this deployment can fill
+  // itself (CreateReliantTokenConnection): the key is a Reliant access token
+  // the server mints for the caller, so nothing needs pasting. Pasting one
+  // still works. (Named for what Reliant does, not "token": no
+  // ConnectionService response field is named like a credential.)
+  bool reliant_mints = 5;
 }
 
 message IntegrationConnectionParam {
@@ -563,6 +595,22 @@ message CreateApiKeyConnectionRequest {
   repeated string allowed_hosts = 7;
 }
 message CreateApiKeyConnectionResponse {
+  Connection connection = 1;
+}
+
+message CreateReliantTokenConnectionRequest {
+  // A catalog integration whose api_key method declares reliant_token
+  // (IntegrationAuthMethod.reliant_mints).
+  string integration_id = 1;
+  string name = 2;
+  // EnvironmentId, when set, binds the token to that one Reliant Cloud
+  // environment, so the connection reads only its data: least privilege for
+  // an integration that needs one environment. Every declared scope must
+  // admit an environment binding. Unset: the token reads every environment
+  // of the organization the caller may.
+  optional string environment_id = 3;
+}
+message CreateReliantTokenConnectionResponse {
   Connection connection = 1;
 }
 

@@ -1,10 +1,11 @@
-// This is the persistence layer: the exported surface is concrete data types
-// and their store methods, consumed through the interfaces the calling
-// services declare for themselves (the narrow-consumer-interface pattern, as
-// in internal/runs/contract.go). A contract.go here would be one wide
-// interface over every query, which no caller consumes.
+// This is the database component: the exported surface is concrete data types
+// (the core aliases, the typed update emitters, the pools and the test
+// harness), and the queries live in internal/store, consumed through the
+// interfaces the calling services declare for themselves (the
+// narrow-consumer-interface pattern, as in internal/runs/contract.go). A
+// contract.go here would be one wide interface no caller consumes.
 //
-//forge:exclude-contract: the hand data layer facade (Repository) over internal/store; split per aggregate is its own project (P6)
+//forge:exclude-contract: the database component (pools, migrator, core aliases, test harness); the queries are internal/store's, behind roles each consumer declares
 package db
 
 import (
@@ -27,32 +28,32 @@ import (
 // 4. Calls CreateChatUpdate
 // ============================================================================
 
-// ChatUpdateWriter is where the typed emitters that run outside the
-// repository (EmitStreamFinalizedUpdate, EmitAgentMessagesDrainedUpdate) write.
-// *Repo satisfies it.
+// ChatUpdateWriter is where the typed emitters write (each takes one rather
+// than being a repository method, so a caller's role names only the append).
+// chatupdates.Service and rowreads.Updates satisfy it.
 type ChatUpdateWriter interface {
 	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
 
 // EmitToolCallUpdate emits a tool call status update to chat_updates
-func (r *Repo) EmitToolCallUpdate(ctx context.Context, chatID string, update ToolCallUpdate) error {
+func EmitToolCallUpdate(ctx context.Context, w ChatUpdateWriter, chatID string, update ToolCallUpdate) error {
 	update.UpdateType = UpdateTypeToolCall
 	data, err := MarshalUpdate(update)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool call update: %w", err)
 	}
-	return r.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCall(update.ToolCallID), data)
+	return w.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCall(update.ToolCallID), data)
 }
 
 // EmitToolCallCancelledUpdate emits a tool call cancelled update
-func (r *Repo) EmitToolCallCancelledUpdate(ctx context.Context, chatID string, update ToolCallUpdate) error {
+func EmitToolCallCancelledUpdate(ctx context.Context, w ChatUpdateWriter, chatID string, update ToolCallUpdate) error {
 	update.UpdateType = UpdateTypeToolCall
 	update.Status = ToolCallStatusCancelled
 	data, err := MarshalUpdate(update)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool call cancelled update: %w", err)
 	}
-	return r.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCancelled(update.ToolCallID), data)
+	return w.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolCancelled(update.ToolCallID), data)
 }
 
 // EmitStreamFinalizedUpdate emits a stream_finalized marker for a
@@ -92,12 +93,12 @@ func EmitAgentMessagesDrainedUpdate(ctx context.Context, w ChatUpdateWriter, cha
 }
 
 // EmitToolCallBackgroundedUpdate emits a tool call backgrounded update
-func (r *Repo) EmitToolCallBackgroundedUpdate(ctx context.Context, chatID string, update ToolCallUpdate) error {
+func EmitToolCallBackgroundedUpdate(ctx context.Context, w ChatUpdateWriter, chatID string, update ToolCallUpdate) error {
 	update.UpdateType = UpdateTypeToolCall
 	update.Status = ToolCallStatusBackgrounded
 	data, err := MarshalUpdate(update)
 	if err != nil {
 		return fmt.Errorf("failed to marshal tool call backgrounded update: %w", err)
 	}
-	return r.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolBackgrounded(update.ToolCallID), data)
+	return w.CreateChatUpdate(ctx, chatID, UpdateTypeToolCall, EntityIDForToolBackgrounded(update.ToolCallID), data)
 }

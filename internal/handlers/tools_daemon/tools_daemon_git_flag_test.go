@@ -23,7 +23,7 @@ import (
 // gitFlagFixture is one project held on one machine, and a connection whose
 // daemon commands are answered by check (nil: none expected).
 type gitFlagFixture struct {
-	repo      *db.Repo
+	repo      *db.TestDB
 	svc       *Service
 	conn      *daemonConnection
 	userID    string
@@ -49,8 +49,8 @@ func newGitFlagFixture(t *testing.T, storedIsGit bool, checkGitAnswer string) *g
 	}
 	daemonID := uuid.NewString()
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: f.projectID, UserID: f.userID, Name: "gitflag", Path: f.path, IsGitRepo: storedIsGit,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

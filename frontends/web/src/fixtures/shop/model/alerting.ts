@@ -10,6 +10,7 @@
  */
 
 import type { AlertEvent, AlertInstance, Notification, Receiver, Silence } from "@/services/controlPlane/observability/alertingTypes";
+import { singleAlertNotification } from "@/services/controlPlane/observability/alertingApi";
 import type { ObservabilityApi } from "@/services/controlPlane/observability/ObservabilityApiContext";
 
 import { DAY, DEMO_INCIDENT, DEMO_ORG, HOUR, incidentStartMs, MINUTE } from "../shopStory";
@@ -63,8 +64,8 @@ export function shopAlerting(now: number): Pick<ObservabilityApi, AlertingKeys> 
     { id: "rcv-github", name: "github-issues", type: "webhook", settings: { url: "https://api.github.com/repos/acme/shop/dispatches", send_resolved: "false" }, hasSecret: true, createdAtMs: now - 38 * DAY, updatedAtMs: now - 21 * DAY },
   ];
   const notifications: Notification[] = [
-    { id: "ntf-incident", envId: PROD, status: "firing", alertname: DEMO_INCIDENT.alert, severity: "page", labels: { service: "api" }, annotations: { summary }, startsAtMs: firingAt, receivedAtMs: firingAt, read: false },
-    { id: "ntf-backlog", envId: STAGING, status: "resolved", alertname: "WorkerBacklog", severity: "ticket", labels: { consumer: "fulfilment" }, annotations: { summary: "The worker caught up on order events" }, startsAtMs: now - 5.6 * DAY + 10 * MINUTE, receivedAtMs: now - 5.6 * DAY + 35 * MINUTE, read: true },
+    singleAlertNotification({ id: "ntf-incident", envId: PROD, status: "firing", alertname: DEMO_INCIDENT.alert, severity: "page", labels: { service: "api" }, annotations: { summary }, startsAtMs: firingAt, receivedAtMs: firingAt, read: false }),
+    singleAlertNotification({ id: "ntf-backlog", envId: STAGING, status: "resolved", alertname: "WorkerBacklog", severity: "ticket", labels: { consumer: "fulfilment" }, annotations: { summary: "The worker caught up on order events" }, startsAtMs: now - 5.6 * DAY + 10 * MINUTE, receivedAtMs: now - 5.6 * DAY + 35 * MINUTE, read: true, endsAtMs: now - 5.6 * DAY + 35 * MINUTE }),
   ];
   return {
     listAlerts: async (_orgId, envId) => firing.filter((a) => !envId || a.envId === envId),

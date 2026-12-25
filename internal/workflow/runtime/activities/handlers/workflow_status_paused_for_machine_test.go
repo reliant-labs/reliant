@@ -5,14 +5,14 @@ import (
 	"context"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 type pausedForMachineFixture struct {
@@ -31,10 +31,10 @@ func newPausedForMachineFixture(t *testing.T) pausedForMachineFixture {
 	chatID, workflowID := uuid.NewString(), uuid.NewString()
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
-	require.NoError(t, h.Repo().CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(h.Repo()).CreateWorkflow(ctx, &db.Workflow{
 		ID: workflowID, ChatID: chatID, WorkflowName: "builtin://chat", Thread: chatID, Status: db.Active(),
 	}))
-	return pausedForMachineFixture{h: h, activity: NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo()))), chatID: chatID, workflowID: workflowID}
+	return pausedForMachineFixture{h: h, activity: NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo()))), chatID: chatID, workflowID: workflowID}
 }
 
 func (f pausedForMachineFixture) report(t *testing.T, status string, opts func(*WorkflowStatusInput)) {
@@ -107,7 +107,7 @@ func TestWorkflowStatus_ChildReportDoesNotClearPausedForMachine(t *testing.T) {
 	f := newPausedForMachineFixture(t)
 	f.report(t, "paused", func(in *WorkflowStatusInput) { in.PausedForMachine = true })
 	childID := uuid.NewString()
-	require.NoError(t, f.h.Repo().CreateWorkflow(context.Background(), &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(f.h.Repo()).CreateWorkflow(context.Background(), &db.Workflow{
 		ID: childID, ParentID: &f.workflowID, ChatID: f.chatID, WorkflowName: "builtin://agent", Thread: childID, Status: db.Active(),
 	}))
 

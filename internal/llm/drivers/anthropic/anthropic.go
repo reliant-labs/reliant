@@ -27,6 +27,13 @@ import (
 // AnthropicClient is the driver for the standard Anthropic API (sk-ant-* keys)
 type AnthropicClient struct {
 	*baseClient
+
+	// sendsEffort puts the request's effort in output_config on
+	// adaptive-thinking models. Without it the API runs them at its own
+	// default (medium on Claude Opus/Sonnet 5.6), not the effort the tier or
+	// the caller chose. False for clients built by NewAnthropicClientWithOptions:
+	// GitHub Copilot injects its own output_config (copilot.copilotClaudeEffort).
+	sendsEffort bool
 }
 
 // Name returns the driver name
@@ -39,9 +46,11 @@ func NewAnthropicClient(opts llm.DriverOptions) *AnthropicClient {
 	clientOptions := []option.RequestOption{}
 	clientOptions = append(clientOptions, option.WithAPIKey(opts.ApiKey),
 		option.WithMiddleware(ratelimit.Middleware("anthropic", ratelimit.ParseAnthropic)))
+	clientOptions = append(clientOptions, messagesBetaOptions(opts)...)
 
 	return &AnthropicClient{
-		baseClient: newBase(opts, clientOptions),
+		baseClient:  newBase(opts, clientOptions),
+		sendsEffort: true,
 	}
 }
 
@@ -60,13 +69,25 @@ func NewAnthropicClientWithOptions(opts llm.DriverOptions, extra ...option.Reque
 	if opts.ApiKey != "" {
 		clientOptions = append(clientOptions, option.WithAPIKey(opts.ApiKey))
 	}
+	clientOptions = append(clientOptions, messagesBetaOptions(opts)...)
 	clientOptions = append(clientOptions, extra...)
 
 	return &AnthropicClient{baseClient: newBase(opts, clientOptions)}
 }
 
+// messagesBetaOptions are the anthropic-beta headers the model's request body
+// needs: the thinking-binding beta when it carries thinking.block_binding
+// (see baseClient.thinkingBlockBinding). The Claude Code driver sends its own
+// captured header instead.
+func messagesBetaOptions(opts llm.DriverOptions) []option.RequestOption {
+	if opts.Model.ThinkingMode != "adaptive" || opts.Model.ThinkingBlockBinding == "" {
+		return nil
+	}
+	return []option.RequestOption{option.WithHeaderAdd("anthropic-beta", thinkingBindingBeta)}
+}
+
 func (c *AnthropicClient) preparedMessages(prompts []string, messages []anthropic.MessageParam, tools []anthropic.ToolUnionParam) anthropic.MessageNewParams {
-	return anthropic.MessageNewParams{
+	params := anthropic.MessageNewParams{
 		Model:      anthropic.Model(c.options.Model.APIModel),
 		MaxTokens:  c.options.MaxTokens,
 		Messages:   messages,
@@ -75,6 +96,12 @@ func (c *AnthropicClient) preparedMessages(prompts []string, messages []anthropi
 		Thinking:   c.getThinkingConfig(),
 		System:     c.prepareSystemPrompts(prompts),
 	}
+	if c.sendsEffort {
+		if oc, ok := c.getOutputConfig(); ok {
+			params.OutputConfig = oc
+		}
+	}
+	return params
 }
 
 func (c *AnthropicClient) SendMessages(ctx context.Context, prompts []string, messages []message.Message, tools []toolsPkg.Tool) (*llm.DriverResponse, error) {

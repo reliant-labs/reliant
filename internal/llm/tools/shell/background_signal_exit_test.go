@@ -5,12 +5,15 @@ package shell
 
 import (
 	"context"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 const strangerSignalNote = "[reliant] This background process "
@@ -69,6 +72,25 @@ func TestBackgroundProcess_OurOwnKillAddsNoStrangerNote(t *testing.T) {
 		require.NoError(t, m.KillProcess(p.ID))
 	})
 	assert.Equal(t, "killed", p.StatusSafe())
+	assert.NotContains(t, stderr, strangerSignalNote)
+}
+
+// One the daemon ended because it was stuck (proctree.Info.Stop) gets that
+// reason alone, not a stranger's too.
+func TestBackgroundProcess_StoppedBecauseStuckSaysOnlyThat(t *testing.T) {
+	const why = "[reliant] Reliant stopped this command: it was stuck"
+	_, stderr := runToEnd(t, "sleep 30", func(_ *BackgroundManager, p *BackgroundProcess) {
+		for _, info := range proctree.Live() {
+			if info.Pgid == p.cmd.Process.Pid {
+				info.Stop(why)
+			}
+		}
+		// Without a delegated cgroup Stop has no process to end.
+		_ = syscall.Kill(-p.cmd.Process.Pid, syscall.SIGTERM)
+	})
+	if !strings.Contains(stderr, why) {
+		t.Skip("this system keeps no list of running commands")
+	}
 	assert.NotContains(t, stderr, strangerSignalNote)
 }
 

@@ -381,7 +381,7 @@ func (r *Reconciler) closeBackgroundedCall(ctx context.Context, stats *passStats
 		return false
 	}
 
-	if err := r.repo.EmitToolCallUpdate(ctx, call.ChatID, db.ToolCallUpdate{
+	if err := db.EmitToolCallUpdate(ctx, r.repo, call.ChatID, db.ToolCallUpdate{
 		ToolCallID:  call.ToolCallID,
 		ToolName:    call.ToolName,
 		Status:      db.ToolCallStatus(toolCallStatusEventName(status)),

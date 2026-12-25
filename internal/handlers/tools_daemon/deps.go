@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the daemon gateway
-// reads and writes; mock_gen.go mocks it. *db.Repo satisfies it, and the
+// reads and writes; mock_gen.go mocks it. rowreads.Repo satisfies it, and the
 // composition root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -11,10 +11,13 @@ package tools_daemon
 
 import (
 	"context"
+	"net"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/memory"
+	"github.com/reliant-labs/reliant/internal/previewtunnel"
 	"github.com/reliant-labs/reliant/internal/projectfacts"
 )
 
@@ -30,14 +33,10 @@ type Repository interface {
 	// Attachments role; UpsertDaemonAttachment stays here for now.
 	UpsertDaemonAttachment(ctx context.Context, att *db.DaemonAttachment) error
 
-	// Projects a daemon reports, the installs it finishes, and the project
-	// config it pushes. GetProjectMachineCatalogPushedAt reads the one column
-	// the staleness check needs, never the whole (large) record.
+	// Projects a daemon reports and the installs it finishes.
 	CreateProject(ctx context.Context, project *db.Project) error
 	// EnsureMainWorktree gives a new project its main worktree (idempotent).
 	EnsureMainWorktree(ctx context.Context, projectID string) error
-	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
-	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 
 	// What the owner's other clients are told.
 	CreateUserUpdate(ctx context.Context, update *db.UserUpdate) error
@@ -46,7 +45,16 @@ type Repository interface {
 	ProjectReconcileRepo
 	CheckoutRestoreRepo
 	daemonHostnameLookup
+	daemonFingerprintLookup
 	projectfacts.ForgeNameWriter
+}
+
+// MachineCatalogs stores the project config snapshots a machine pushes.
+// GetProjectMachineCatalogPushedAt reads the one column the staleness check
+// needs, never the whole (large) record. machinecatalog.Service satisfies it.
+type MachineCatalogs interface {
+	SyncProjectConfigSnapshot(ctx context.Context, record *db.ProjectConfigRecord, force bool, scope *core.OrgScope) (bool, error)
+	GetProjectMachineCatalogPushedAt(ctx context.Context, projectID, daemonID string) (time.Time, error)
 }
 
 // MachineCheckouts is the machine's checkout lock and the detachments recorded
@@ -146,6 +154,9 @@ type Attachments interface {
 	SetDaemonAttachmentPorts(ctx context.Context, daemonID string, ports []uint32) error
 	SetDaemonAttachmentMemory(ctx context.Context, daemonID string, usedBytes, limitBytes int64, pressure bool) error
 	SetDaemonAttachmentHealth(ctx context.Context, daemonID string, health core.MachineHealth) error
+	// SetDaemonAttachmentUpgrade records the restart a heartbeat reported on
+	// the lease (the zero value clears it); a no-op without one.
+	SetDaemonAttachmentUpgrade(ctx context.Context, daemonID string, upgrade core.DaemonUpgrade) error
 	// SetDaemonAttachmentResources records a heartbeat's resource reading
 	// (the resmetrics JSON) on the lease; a no-op without one.
 	SetDaemonAttachmentResources(ctx context.Context, daemonID, statsJSON string) error
@@ -200,4 +211,23 @@ type ProjectDaemons interface {
 // user_updates refetch). chatupdates.Service satisfies it.
 type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// FileMemoryImporter imports the memory files agents wrote on a machine
+// (.claude/memory), as its config snapshot carries them, into the memory
+// store. memory.Service satisfies it.
+type FileMemoryImporter interface {
+	ImportFiles(ctx context.Context, req memory.ImportRequest) (*memory.ImportResult, error)
+}
+
+// PreviewTunnels is the gateway's preview tunnel registry.
+// *previewtunnel.Registry implements it.
+type PreviewTunnels interface {
+	// Attach serves a tunnel for daemonID over conn, replacing any older
+	// one on this replica.
+	Attach(daemonID, userID string, conn net.Conn) (*previewtunnel.Tunnel, error)
+	// Disconnect ends every tunnel this replica holds for daemonID.
+	Disconnect(daemonID, reason string) bool
+	// Draining reports whether the replica has begun to drain its tunnels.
+	Draining() bool
 }

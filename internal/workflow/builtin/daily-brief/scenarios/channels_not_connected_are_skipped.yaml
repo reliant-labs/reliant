@@ -1,0 +1,58 @@
+name: channels_not_connected_are_skipped
+description: >-
+  Slack and SMS are on, with no quiet hours, but neither Slack nor Twilio is connected. The Slack lookup and the
+  text each fail as not connected and are tolerated, no message is posted, and the brief and its notice stand.
+  One warning in the chat names each channel and how to fix it, with no outside text in it.
+inputs:
+  investigate: false
+  sections: [work]
+  deliver_slack: true
+  slack_email: ann@acme.test
+  deliver_sms: true
+  sms_to: "+15551234567"
+  sms_from: "+15557654321"
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z", trigger_name: daily, manual: false}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-wait, title: "Migrate billing to v2", workflow: "builtin://agent", project_id: p1, state: running, waiting: "needs input", last_active_at: "2026-12-15T13:00:00Z"}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "A run is waiting on you"
+        top: ["run:r-wait"]
+        sections:
+          - id: needs_you
+            items:
+              - {item_key: "run:r-wait", title: "Billing migration needs your input"}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+  - node: slack_member
+    output: {uses: slack/user.lookup_by_email@1, is_error: true, error_code: failed_precondition, content: "No Slack connection: connect Slack in Settings."}
+  - node: sms
+    output: {uses: twilio/message.send@1, is_error: true, error_code: failed_precondition, content: "No Twilio connection: connect Twilio in Settings."}
+expect:
+  outcome: completed
+  completed: [save_brief, notify, deliver, slack_member, sms, delivered, delivery_note]
+  skipped: [slack_dm]
+  node_outputs:
+    outbound: {window: unset}
+    deliver: {slack: send, sms: send}
+    delivered: {slack: not_connected, sms: not_connected}
+  messages:
+    delivery_note:
+      count: 1
+      content_contains:
+        - "Not sent by Slack: Slack is not connected: connect it in Settings, or turn this channel off."
+        - "Not sent by Twilio: Twilio is not connected: connect it in Settings, or turn this channel off."
+      content_not_contains: ["Migrate billing", "No Slack connection"]

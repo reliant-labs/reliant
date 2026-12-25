@@ -55,6 +55,7 @@ func newWorkflowCmd() *cobra.Command {
 	cmd.AddCommand(newWorkflowEvalCmd())
 	cmd.AddCommand(newWorkflowListCmd())
 	cmd.AddCommand(newWorkflowRunCmd())
+	cmd.AddCommand(newWorkflowPublishCmd())
 	cmd.AddCommand(newWorkflowFollowCmd())
 	cmd.AddCommand(newWorkflowFundingCmd())
 	cmd.AddCommand(newWorkflowScenarioCmd())
@@ -920,7 +921,14 @@ func validateWorkflowFileIn(path, workflowDir string, layout *workflowref.Layout
 	}
 	result := validateWorkflowYAML(data, filepath.Base(path), addressProblem, layout)
 	if result.Name != "" {
-		result.Lint = lintWorkflowSource(data, layout)
+		// Validation has already reported every template that does not
+		// parse, with the same message; lint's template-syntax copy would
+		// say it twice.
+		for _, f := range lintWorkflowSource(data, layout) {
+			if f.Rule != lint.RuleTemplateSyntax {
+				result.Lint = append(result.Lint, f)
+			}
+		}
 		if lint.HasErrors(result.Lint) {
 			result.Valid = false
 		}
@@ -1995,7 +2003,7 @@ func printScenarioSummary(results []scenarioRunResult) {
 }
 
 // workflowSyncPending is the server's word for a project no machine has synced
-// workflows for yet (db.WorkflowSourceDiagnostic).
+// workflows for yet (catalogreads.Catalog.WorkflowSourceDiagnostic).
 const workflowSyncPending = "no machine has synced this project's workflows yet"
 
 // workflowSyncPoll is how often a run waiting for the sync tries again; a var

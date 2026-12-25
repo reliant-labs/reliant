@@ -24,10 +24,16 @@ const NAMES_WINDOW_MS = 366 * 86_400_000;
  * caller may not read it, promoters show by their automation actor or not at
  * all — never as a raw id.
  */
-export function usePromoterNames(project: string): ReadonlyMap<string, string> {
+export function usePromoterNames(project: string | readonly string[], enabled = true): ReadonlyMap<string, string> {
   const org = useObservabilityOrg();
-  const scope = useMemo(() => (org.orgId ? { orgId: org.orgId, projectId: project, envIds: [] } : null), [org.orgId, project]);
-  const ledger = useReleases(scope, NAMES_WINDOW_MS, { limit: 2000 });
+  // Several projects are one read (DeliveryScope.project_ids): the blended Releases page's names.
+  const key = typeof project === "string" ? project : [...project].sort().join(",");
+  const several = typeof project !== "string";
+  const scope = useMemo(
+    () => (org.orgId ? (several ? { orgId: org.orgId, projectIds: key ? key.split(",") : [], envIds: [] } : { orgId: org.orgId, projectId: key, envIds: [] }) : null),
+    [org.orgId, key, several]
+  );
+  const ledger = useReleases(scope, NAMES_WINDOW_MS, { limit: 2000, enabled: enabled && (!several || key !== "") });
   return useMemo(() => {
     const names = new Map<string, string>();
     for (const promotion of ledger.data?.promotions ?? []) {
@@ -50,7 +56,11 @@ function useStableList<T>(list: T[]): T[] {
  * window (a link to a months-old release): it joins the model in cut order,
  * so its environment cells and timeline are judged like any other row.
  */
-export function useReleaseData(project: string, envs: readonly ReleaseEnv[], extra?: ReleaseRecord | null) {
+/**
+ * `names` given (the blended Releases page reads them once for every app),
+ * the project's own read of them is not made.
+ */
+export function useReleaseData(project: string, envs: readonly ReleaseEnv[], extra?: ReleaseRecord | null, names?: ReadonlyMap<string, string>) {
   const listed = useProjectReleases(project);
   const releases = useMemo(() => {
     if (!listed.data || !extra || listed.data.some((release) => release.version === extra.version)) return listed.data;
@@ -58,7 +68,8 @@ export function useReleaseData(project: string, envs: readonly ReleaseEnv[], ext
   }, [listed.data, extra]);
   const longIds = useMemo(() => envs.filter((env) => env.kind === "long").map((env) => env.id), [envs]);
   const ledgers = useEnvPromotions(longIds);
-  const names = usePromoterNames(project);
+  const ownNames = usePromoterNames(project, !names);
+  const promoters = names ?? ownNames;
 
   // Keyed on the ledgers' query DATA: react-query's structural sharing keeps a
   // ledger's array identity until something in it changes — including a gate
@@ -71,12 +82,12 @@ export function useReleaseData(project: string, envs: readonly ReleaseEnv[], ext
   }, [longIds, ledgerData]);
 
   const model = useMemo(
-    () => (releases ? buildReleaseModel(releases, envs, promotions, names) : null),
-    [releases, envs, promotions, names]
+    () => (releases ? buildReleaseModel(releases, envs, promotions, promoters) : null),
+    [releases, envs, promotions, promoters]
   );
 
   const ledgersLoading = longIds.some((id) => ledgers.get(id)?.isLoading);
   const ledgerFailed = longIds.filter((id) => !!ledgers.get(id)?.error).map((id) => envs.find((env) => env.id === id)?.name ?? id);
 
-  return { releases: listed, ordered: releases ?? [], promotions, names, model, ledgersLoading, ledgerFailed };
+  return { releases: listed, ordered: releases ?? [], promotions, names: promoters, model, ledgersLoading, ledgerFailed };
 }

@@ -17,7 +17,7 @@ An [automation](/automations/overview#who-an-automation-acts-as) can instead wri
 2. It looks up the App's installation for that one repository. If the App is not installed there, the write fails and says so.
 3. It mints an installation token scoped to **that repository** and to only what the action needs: `issues` for comments and labels, `pull_requests` for reviews and review replies, `pull_requests` plus read on `contents` for opening a pull request. It lasts an hour and is cached until shortly before it expires.
 
-Only writes use the bot. Reads use your own access. Every comment, review, pull request and issue the bot writes ends with a footer naming the automation and its owner. A write the bot cannot make (you cannot push, the App is not installed or lacks a permission) is an error, never a quiet fallback to your name. The one exception is a deployment that has no App key at all, which acts as the owner.
+Only writes use the bot. Reads use your own access, unless an agent names the bot as its GitHub connection (`connections: {github: controlplane:github-app}`) in an automation that acts as Reliant bot: its reads are then the bot's too, with a read-only token for the one repository each call names, and a read that names no repository (a search, your own account) is refused. See [Agents that read as the bot](/automations/overview#agents-that-read-as-the-bot). Every comment, review, pull request and issue the bot writes ends with a footer naming the automation and its owner. A write the bot cannot make (you cannot push, the App is not installed or lacks a permission) is an error, never a quiet fallback to your name. The one exception is a deployment that has no App key at all, which acts as the owner.
 
 On a self-hosted deployment there is no control plane to mint tokens, so Reliant bot is refused when you save; use your own connection, or a separate bot account saved as a connection and named in the action's `connection`.
 
@@ -61,6 +61,7 @@ On a self-hosted deployment there is no control plane to mint tokens, so Reliant
 | `check_run.list` | The check runs on one commit, by name and App; follows pagination | no |
 | `branch.rules` | The rules active rulesets apply to a branch (required checks, reviews, merge queue), with their settings; follows pagination | no |
 | `compare` | Whether `head` is ahead of or behind `base`, and the commits between them (sha, author, message's first line), one page of up to 100 | no |
+| `commit.list` | The commits of a branch or commit's history, newest first, optionally only those that touched one path or fall in a time range (sha, author, date, message's first line), one page of up to 100 | no |
 | `commit.statuses` | A ref's combined commit status and each context's latest status. Needs the **Commit statuses** permission (see below) | no |
 | `release.create` | Publish a release, or save a draft, for a tag (created from `target_commitish` when it does not exist). **Workflow steps only** | yes |
 | `release.update` | Edit a release's notes, title or tag, or publish a draft. **Workflow steps only** | yes |
@@ -165,6 +166,8 @@ GitHub's **Re-run** button re-runs nothing for an App's check: it sends the App 
 
 `compare` answers "is there anything to release since the last tag": `status`, `ahead_by`, `behind_by` and `total_commits`, plus one page of the commits `head` has that `base` lacks, oldest first. Each commit is its `sha`, its author's login and the first line of its message, capped at 300 characters; changed files are not returned (`pr.list_files` reads a diff). `has_more` says a later `page` holds more.
 
+`commit.list` is a file's history: with `path`, only the commits that touched it, newest first, from `sha` (a branch, tag or commit; the default branch when omitted), and with `since`/`until`, only those authored in that range. Each commit is trimmed as `compare`'s are, plus its author's name and date. With `compare`'s commits of a release it names the commits of that release that touched a file, which is how the daily brief finds the suspect commit behind an error.
+
 `commit.statuses` reads the older Status API that external CI posts to: the combined `state` and each context's latest status. Check runs (GitHub Actions, Apps) are `check_run.list`; a required check may be either. It needs the App's **Commit statuses: Read** permission, which Reliant's hosted App does not request yet, so on the hosted deployment GitHub refuses it with 403 ("Resource not accessible by integration") for now. A personal access token or a self-hosted App with that permission can use it today.
 
 `release.create` and `release.update` publish what was shipped. They are workflow steps, never agent tools, like `pr.merge`. Acting as the Reliant bot, their token carries the `contents` permission alone.
@@ -179,6 +182,9 @@ A workflow with no machine opens a pull request in three steps: `ref.create` mak
 - **An activation acting as the Reliant bot.** The run was started by an activation with `--acting-as app` (the default for a new activation on a hosted deployment). A run you start yourself, or a reply you type in a run's chat, does not act as the bot.
 - **The activation's repository.** The step's `owner` and `repo` must name the repository the activation is bound to: the repository of the GitHub event that fired it, else the activation's own `repository` input (`owner/name`).
 - **The bot's token for that one repository.** The write is sent with the GitHub App installation token Reliant mints for that one repository, carrying the `contents` permission alone. Your own GitHub token, a saved connection and a step's declared secret are never used for these writes.
+- **No executable GitHub configuration.** `content.put` refuses `.github/workflows/**` and `.github/actions/**` before minting a token. These paths can execute code with repository secrets and are not part of this server-side write exception. `ref.create` only creates a new branch at an existing commit: it cannot update an existing ref or accept a force option.
+
+Every write has a recorded intent before it is sent; successful branch and file writes record the pushed commit SHA so incoming push events can be attributed to their originating run.
 
 ### Unattended runs
 

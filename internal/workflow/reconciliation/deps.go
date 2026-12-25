@@ -1,7 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // ReconcilerStore is this package's own declaration of what the Reconciler
-// reads and writes; mock_gen.go mocks it. *db.Repo satisfies it, and the
-// composition root hands it to NewReconciler.
+// reads and writes; mock_gen.go mocks it. catalogpin.Repo satisfies it, and
+// the composition root hands it to New (Deps.Store).
 //
 // It lists the methods the reconciler calls directly, then embeds the role of
 // every callee it hands the store to (the activities/handlers completion
@@ -17,7 +17,9 @@ import (
 	"go.temporal.io/sdk/client"
 	"go.temporal.io/sdk/converter"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -98,6 +100,12 @@ type Deps struct {
 	// (node_observations, source "reconciler"). nil: logs and metrics only.
 	// forge:optional-dep
 	Observations StallRecorder
+	// UsageLimits reads which of a chat's threads wait out a provider's usage
+	// limit, a wait the stall watchdog never calls a stall.
+	// store.ProviderBackoffExtStore satisfies it. nil: only the root
+	// thread's wait is known, through the chat's activity.
+	// forge:optional-dep
+	UsageLimits UsageLimitWaits
 	// DataConverter decodes a run's start input, from which the stall
 	// watchdog learns the run id its record counts under: the Temporal
 	// client's own converter, claim-check store included. nil: a converter
@@ -116,9 +124,16 @@ type RunTerminator interface {
 }
 
 // StallRecorder writes the stall watchdog's durable record of a stalled
-// run, one row per run, streak and outcome. *db.Repo satisfies it.
+// run, one row per run, streak and outcome. store.NodeObservationExtStore
+// satisfies it.
 type StallRecorder interface {
-	RecordNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
+	InsertNodeObservation(ctx context.Context, obs *db.NodeObservation, maxPerRun int) (db.NodeObservationWrite, error)
+}
+
+// UsageLimitWaits reads the backoff marker of every thread of a chat that has
+// one, by thread id.
+type UsageLimitWaits interface {
+	ListChatProviderBackoff(ctx context.Context, chatID string) (map[string]core.ProviderBackoff, error)
 }
 
 // ToolCallLists lists the tool-call rows the stranded-spawn and
@@ -177,7 +192,8 @@ type ReconcilerStore interface {
 
 	// The tool-call rows stranded spawns and backgrounded processes close.
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
-	EmitToolCallUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
+	// CreateChatUpdate is where their status updates go (db.EmitToolCallUpdate).
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 
 	// GetToolCall is called through db.ToolCallStatusStore. Chat transitions
 	// and workflow errors use these roles; message notes use Deps.Messages.

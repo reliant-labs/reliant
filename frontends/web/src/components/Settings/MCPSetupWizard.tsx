@@ -7,6 +7,7 @@ import Input from "../forge-ui/input";
 import Label from "../forge-ui/label";
 import Button from "@/components/forge-ui/button";
 import Card from "../forge-ui/card";
+import Tag from "../forge-ui/tag";
 import { ConfigScopeSelector, getScopeLabel } from "./ConfigScopeSelector";
 import { MCPSecretInput, isMaskedSecret } from "./MCPSecretInput";
 import type { MCPServerConfig, RecommendedServer } from "../../hooks/mcp-queries";
@@ -35,18 +36,30 @@ function withLinks(text: string) {
 /** One labelled field: forge's FormField binds the label to the control. */
 function ConfigField({
   label,
+  envKey,
   hint,
   error,
   children,
 }: {
   label: string;
+  /** The env variable the value is stored under, shown beside the label. */
+  envKey?: string;
   hint?: string;
   error?: string;
   children: React.ReactNode;
 }) {
   return (
     <FormField className="forge-ui">
-      <Label>{label}</Label>
+      <Label>
+        {envKey ? (
+          <span className="inline-flex items-center gap-2">
+            {label}
+            <Tag className="font-mono">{envKey}</Tag>
+          </span>
+        ) : (
+          label
+        )}
+      </Label>
       {children}
       {hint && !error && <p className="mt-1 text-xs text-ink-muted">{withLinks(hint)}</p>}
       <FormError message={error} />
@@ -54,7 +67,12 @@ function ConfigField({
   );
 }
 
-type WizardMode = "install" | "edit";
+/**
+ * install: a recommended server, into a scope the user picks. edit: an
+ * installed server's settings. replace: a recommended server in place of an
+ * installed one that needs attention, under its name and in its scope.
+ */
+type WizardMode = "install" | "edit" | "replace";
 type HTTPAuthPreset = "none" | "bearer";
 
 type InstallWizardOptions = {
@@ -74,6 +92,10 @@ interface MCPSetupWizardProps {
   ) => Promise<void>;
   onUpdate: (config: Record<string, string>) => Promise<void>;
   onClose: () => void;
+  /** replace: the installed server's name. */
+  replaceName?: string;
+  /** replace: what the window says first, in place of the entry's own setup instructions. */
+  replaceNote?: string;
 }
 
 export function MCPSetupWizard({
@@ -84,7 +106,10 @@ export function MCPSetupWizard({
   onInstall,
   onUpdate,
   onClose,
+  replaceName,
+  replaceNote,
 }: MCPSetupWizardProps) {
+  const replacing = mode === "replace";
   const [values, setValues] = useState<Record<string, string>>(currentConfig);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [scope, setScope] = useState<ConfigScope>(defaultScope);
@@ -221,6 +246,12 @@ export function MCPSetupWizard({
     return nextErrors;
   };
 
+  // Replace starts with nothing typed and is ready once every required field
+  // holds a value.
+  const requiredFilled = (server.configFields ?? []).every(
+    (field) => !field.required || Boolean(values[field.key]?.trim()),
+  );
+
   const handleSubmit = async () => {
     setSubmitError(null);
 
@@ -232,7 +263,11 @@ export function MCPSetupWizard({
 
     setSubmitting(true);
     try {
-      if (mode === "install") {
+      if (replacing) {
+        // The replacement is the entry's own config, under the installed
+        // server's name and scope: the caller holds both.
+        await onInstall(cleanedConfig, scope, false);
+      } else if (mode === "install") {
         let options: InstallWizardOptions | undefined;
 
         if (resolvedTransport === "http" && httpAuthPresetTouched) {
@@ -270,17 +305,27 @@ export function MCPSetupWizard({
       open={true}
       onClose={onClose}
       size="lg"
-      title={`${mode === "install" ? "Install" : "Edit"} ${server.displayName}`}
+      title={
+        replacing
+          ? `Replace ${replaceName ?? server.name}`
+          : `${mode === "install" ? "Install" : "Edit"} ${server.displayName}`
+      }
     >
       <div className="space-y-4">
-        <Card padding="sm" className="space-y-2">
-          <p className="text-sm text-muted-foreground">{server.description}</p>
-          {server.setupInstructions && (
-            <p className="text-xs text-muted-foreground whitespace-pre-line">
-              {server.setupInstructions}
-            </p>
-          )}
-        </Card>
+        {replacing ? (
+          <p className="text-ui text-foreground whitespace-pre-line">
+            {replaceNote ?? server.setupInstructions ?? server.description}
+          </p>
+        ) : (
+          <Card padding="sm" className="space-y-2">
+            <p className="text-sm text-muted-foreground">{server.description}</p>
+            {server.setupInstructions && (
+              <p className="text-xs text-muted-foreground whitespace-pre-line">
+                {server.setupInstructions}
+              </p>
+            )}
+          </Card>
+        )}
 
         {mode === "install" && (
           <Card padding="sm" className="space-y-3">
@@ -290,8 +335,7 @@ export function MCPSetupWizard({
               showRememberChoice={true}
               rememberChoice={rememberScope}
               onRememberChoiceChange={setRememberScope}
-              label="Install scope"
-              helpText="Choose where this MCP configuration should be stored"
+              label="Where it works"
             />
           </Card>
         )}
@@ -368,7 +412,13 @@ export function MCPSetupWizard({
         <Card padding="sm" className="space-y-4">
           {server.configFields && server.configFields.length > 0 ? (
             server.configFields.map((field) => (
-              <ConfigField key={field.key} label={field.label} hint={field.helpText} error={errors[field.key]}>
+              <ConfigField
+                key={field.key}
+                label={field.label}
+                envKey={replacing ? field.key : undefined}
+                hint={field.helpText}
+                error={errors[field.key]}
+              >
                 <MCPSecretInput
                   type={field.type || "text"}
                   aria-label={field.label}
@@ -401,11 +451,13 @@ export function MCPSetupWizard({
             </div>
           )}
 
-          <div className="rounded-md border border-border/50 bg-background/50 p-3 text-xs text-muted-foreground">
-            {mode === "install"
-              ? `Scope: ${getScopeLabel(scope)}`
-              : "Updating existing server configuration"}
-          </div>
+          {!replacing && (
+            <div className="rounded-md border border-border/50 bg-background/50 p-3 text-xs text-muted-foreground">
+              {mode === "install"
+                ? `Works in: ${getScopeLabel(scope)}`
+                : "Updating existing server configuration"}
+            </div>
+          )}
         </Card>
 
         <div className="flex items-center justify-end gap-2 border-t border-border/50 pt-3">
@@ -421,10 +473,10 @@ export function MCPSetupWizard({
             variant="primary"
             size="sm"
             onClick={handleSubmit}
-            disabled={submitting}
+            disabled={submitting || (replacing && !requiredFilled)}
             loading={submitting}
           >
-            {mode === "install" ? "Install" : "Update"}
+            {replacing ? "Replace server" : mode === "install" ? "Install" : "Update"}
           </Button>
         </div>
       </div>

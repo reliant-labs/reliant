@@ -1,16 +1,17 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package tool_call
 
 import (
 	"context"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// Repository is the slice of *db.Repo the tool_call handlers use. It
+// Repository is the slice of rowreads.Repo the tool_call handlers use. It
 // includes db.ToolCallStatusStore (the durable status write) and
 // temporal.SpawnWorkflowReconciler (the spawn stopper's reconcile).
 type Repository interface {
@@ -20,8 +21,10 @@ type Repository interface {
 	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
 	ListToolCallsByIDs(ctx context.Context, toolCallIDs []string) ([]*db.ToolCall, error)
 	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
-	EmitToolCallCancelledUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
-	EmitToolCallBackgroundedUpdate(ctx context.Context, chatID string, update db.ToolCallUpdate) error
+	// CreateChatUpdate is where the cancelled and backgrounded status
+	// updates go (db.EmitToolCallCancelledUpdate,
+	// db.EmitToolCallBackgroundedUpdate).
+	CreateChatUpdate(ctx context.Context, chatID string, updateType reliantv1.ChatUpdateType, entityID string, data string) error
 }
 
 // WorkflowLoader reads one workflow row by id. store.WorkflowExtStore

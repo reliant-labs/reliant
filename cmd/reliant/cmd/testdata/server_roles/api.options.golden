@@ -77,6 +77,7 @@
     Webhooks: webhook.RegistryConfig {
       SlackSigningSecret: "slack-signing"
       GitHubWebhookSecret: "gh-webhook"
+      LinearWebhookSecret: "linear-webhook"
       OAuthClients: func(set=false)
       PublicURL: "https://public.surface.test"
       TestIntegrationSecret: "test-integration"
@@ -108,6 +109,7 @@
       VertexLocation: "europe-west4"
       DebugOpenAIResponsesInput: true
       DebugOpenAIToolSchemas: true
+      IdleCacheUpgradeOff: true
     }
     PayloadGCHorizon: 99h0m0s
     Preview: tools.PreviewSettings {

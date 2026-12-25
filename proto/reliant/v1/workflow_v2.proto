@@ -422,6 +422,19 @@ message Node {
   // runs on a machine. See NodePreflight.
   NodePreflight preflight = 34 [(reliant) = {description: "Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overrides"}];
 
+  // StallWatchdog says how the server's stall watchdog counts this node. A
+  // closed set: "ignore" marks a keep-alive node, a command that runs beside
+  // the work for as long as the run does (a lease heartbeat) and is no work
+  // of its own. While it is in flight the watchdog does not count it, nor its
+  // timeout, as work the run is waiting on, so a run frozen with nothing else
+  // in flight is still found. Only on a `run` node. Empty (the default)
+  // counts the node like any other, up to its timeout. It changes nothing
+  // else: the node runs, ends and fails as before.
+  string stall_watchdog = 35 [(reliant) = {
+    description: "How the stall watchdog, which finds runs that stopped making progress, counts this node. ignore marks a keep-alive node (a lease heartbeat that runs beside the work): while only such nodes are in flight, the run counts as idle. Only on a run node; unset, the node counts as work until its timeout"
+    enum_values: "ignore"
+  }];
+
   // Type-specific arguments. Exactly one must be set, matching the type field.
   // SecretRefs are the declared secrets this node's activity resolves, written by
   // the parser from the workflow's `secrets:` block and never authored. An action
@@ -779,6 +792,10 @@ message ToolCallMsg {
   // signature reaches the message row) and then clears this field before the
   // result is returned to the workflow.
   string thought_signature = 4 [(reliant) = {message_only: true}];
+  // The working directory advertised when this call was generated. Execution
+  // must not reinterpret the call relative to the primary checkout if the
+  // group folder cannot be provided. Retained in workflow history for retries.
+  string advertised_group_folder = 5;
 }
 
 // ToolResultMsg represents the result of executing a tool.
@@ -1198,6 +1215,17 @@ message ApprovalArgs {
     example: "30m"
     type_hint: "duration"
   }];
+  // WhenUnattended is what the approval does in an unattended
+  // (trigger-started) run: resolve (the default) completes at once with
+  // status unattended and asks nobody; wait creates the approval for the run
+  // owner (the automation's owner), in their Inbox, and waits for a decision
+  // up to timeout, which wait requires (at most 168h, 7 days). A wait that times
+  // out resolves with status timeout, never approved.
+  CelString when_unattended = 4 [(reliant) = {
+    description: "In a run an automation started: resolve (default) completes at once with status unattended, asking nobody; wait asks the automation's owner in their Inbox and waits for a decision up to timeout (required with wait, at most 168h). A wait that times out is status timeout, never approved"
+    enum_values: "resolve|wait"
+    default_value: "resolve"
+  }];
 }
 
 // AskQuestionArgs configures an ask_question node — pauses for user input.
@@ -1248,6 +1276,23 @@ message AskQuestionArgs {
   CelString withdraw_reason = 5 [(reliant) = {
     description: "With mode withdraw: why the question no longer needs an answer, shown on its card"
     example: "The head moved; a new question asks about the new head."
+  }];
+  // Timeout is how long a waiting question waits for an answer before it
+  // completes with no answer (has_feedback false). Empty: 24h.
+  CelString timeout = 6 [(reliant) = {
+    description: "How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h"
+    example: "4h"
+    type_hint: "duration"
+  }];
+  // WhenUnattended is what a waiting question does in an unattended
+  // (trigger-started) run: resolve (the default) completes at once with no
+  // answer; wait asks the run owner (the automation's owner) in their Inbox
+  // and waits up to timeout, which wait requires (at most 168h, 7 days). Not for
+  // async, which never waits.
+  CelString when_unattended = 7 [(reliant) = {
+    description: "In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits"
+    enum_values: "resolve|wait"
+    default_value: "resolve"
   }];
 }
 
@@ -2217,6 +2262,35 @@ message CallLLMOutput {
   // was already nudged for a premature stop gets no second one. A loop that
   // ignores this field behaves as it did before the field existed.
   string continuation = 23 [(reliant) = {visibility_contexts: "advanced"}];
+
+  // GroupFolder is what this turn's prompt said about the group chat's folder
+  // of its projects: the folder it works from, or (empty path) that its
+  // machine could not make one. Recorded so a later turn whose machine does
+  // not answer for a moment states the same prompt again, on whichever worker
+  // it lands. Unset in any other chat, and on a turn that had no answer to
+  // state.
+  GroupFolderStatement group_folder = 24 [(reliant) = {visibility_contexts: "advanced"}];
+}
+
+// GroupFolderStatement is a machine's answer about a group chat's folder, as
+// one turn's prompt stated it.
+message GroupFolderStatement {
+  // Path is the folder on the machine; empty when it could not be the turn's
+  // working directory.
+  string path = 1;
+  // DaemonId is the machine that answered.
+  string daemon_id = 2;
+  // Links are the links the machine was asked for, in the chat's order. The
+  // statement holds only for the same links on the same machine.
+  repeated GroupFolderLink links = 3;
+}
+
+// GroupFolderLink is one project's link in a group chat's folder.
+message GroupFolderLink {
+  string name = 1;
+  string target = 2;
+  // Ready says the link was in the folder.
+  bool ready = 3;
 }
 
 // ToolCapabilities is one agent turn's tool capability set: resolved once by
@@ -2285,6 +2359,12 @@ message ToolCapabilities {
   // that predates the field offers such a tool, which then says it is
   // unavailable.
   bool no_control_plane = 15;
+  // ExcludeAmbientMemory: the thread excludes ambient memory (its latched
+  // threads.exclude_ambient_memory), so the memory tools (recall, remember,
+  // revise_memory) are neither offered nor loadable, and a call to one is
+  // refused. Absent is false; a call_llm that set it also left them out of
+  // offered, so an execute_tools that predates the field still refuses one.
+  bool exclude_ambient_memory = 16;
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -2305,6 +2385,11 @@ message BoundParam {
     // because a binding can carry a secret and a setting is not otherwise in
     // workflow history.
     bool global = 3;
+    // OneOf constrains the parameter instead of fixing it: the model sets
+    // it, and execute_tools refuses a call whose value is not one of these
+    // (or that leaves it unset). From the workflow's tools_config.tools
+    // (`param: {one_of: [...]}`), so already in workflow history.
+    google.protobuf.ListValue one_of = 4;
   }
 }
 
@@ -2737,6 +2822,49 @@ message Workflow {
   // the workflows it runs); a workflow run by ref inside another run is
   // governed by that run's root instead. Absent keeps today's rules.
   WorkflowApprovalPolicy approval = 30;
+  // Carry is what a run of this workflow remembers for the next run of the
+  // same activation (dev-docs/design/activation-carry.md): a map of declared
+  // keys to CEL templates, evaluated once when the run ends however it ends
+  // (completed, failed or cancelled), in the scope a finally handler sees
+  // (`run.status`, `failure.*`, `inputs`, `nodes` guarded with `.?`, and
+  // `previous`). The next run of the activation reads the stored values as
+  // `previous.carry.<key>`, and also `previous.run_id`, `previous.status`,
+  // `previous.finished_at` and `previous.revision`; `previous` is absent on
+  // an activation's first run, after a person's Reset, after a carry_version
+  // change and in a run nobody's activation started (a chat), so every read
+  // is guarded (`previous.?carry.?key.orValue(...)`). Only these templates
+  // write it: no agent tool does. The write is a compare-and-set on the
+  // revision the run read: when another run of the activation saved first,
+  // this run's carry is not saved and the run says so; its outcome is
+  // unchanged. A template that fails keeps the stored carry. At most 50 keys
+  // and 64 KiB of JSON: carry holds ids, cursors, counters and decisions,
+  // never personal data or prose. "Run now" on an activation shares its
+  // carry. Read without `concurrency: {max_running: 1}`, overlapping runs
+  // can lose a write (validation warns).
+  map<string, string> carry = 31;
+  // CarryVersion names the carry's shape. When the stored carry was saved
+  // under another version, the next run sees no `previous` (a reset), and
+  // the carry it saves replaces it. Empty is the default version.
+  string carry_version = 32;
+  // Memory is which namespaces of the person's memory this workflow's runs
+  // draw on and file into (MEMORY_DESIGN.md §3.6). Absent is general, as
+  // before. A preset's `memory:` beats it; a workflow run by ref or spawned
+  // inside another run that declares nothing inherits that run's. An inline
+  // body runs under its workflow's memory, so `memory:` there is an error.
+  WorkflowMemory memory = 33;
+}
+
+// WorkflowMemory is a workflow's memory policy: `memory: {namespace, read,
+// write}`, every key optional. Namespaces are relevance, never security: what
+// a run may see is still decided by the fact's scope.
+message WorkflowMemory {
+  // Namespace is the shorthand: write it, and read it then general.
+  string namespace = 1;
+  // Read is the namespaces the core memory block and recall draw on, in
+  // priority order. It must contain write.
+  repeated string read = 2;
+  // Write is where remember and consolidation file new facts.
+  string write = 3;
 }
 
 // WorkflowApprovalPolicy is who may decide a run's approvals.
@@ -2757,8 +2885,10 @@ message WorkflowApprovalPolicy {
 }
 
 // WorkflowPlacement is how a workflow's runs queue for a slot on a machine
-// pool, and how they share its CPU once placed. In YAML:
-// `placement: {priority: <int or CEL>, cpu_weight: <int>}`, at least one.
+// pool, the disk a member needs to take one, and how they share its CPU once
+// placed. In YAML: `placement: {priority: <int or CEL>, cpu_weight: <int>,
+// tier: <name>, min_free_disk: <size or CEL>, disk_per_run: <size>}`, at
+// least one.
 //
 // It is not concurrency.priority. concurrency.priority orders the waiting
 // firings of THIS workflow for its own concurrency cap; placement.priority
@@ -2784,6 +2914,36 @@ message WorkflowPlacement {
   // own with the cpu controller (Linux, a delegated cgroup); elsewhere it is
   // ignored.
   int32 cpu_weight = 2;
+  // Tier is the CPU tier every command this workflow's runs start on a
+  // machine runs in: release, gate, pr, automation, chat, or another name
+  // of lowercase letters, digits, '-' and '_' (internal/cputier). A machine
+  // that configures CPU tiers (daemon setting cpu_tiers) runs each tier's
+  // commands under one cgroup with the machine's weight for the tier, so a
+  // tier's share of a busy machine does not grow with how many commands it
+  // runs; cpu_weight then divides the tier's share among the run's
+  // commands and the tier's other commands. It is the root workflow's, like
+  // cpu_weight. Unset: "chat" for an interactive agent chat, "automation"
+  // for any other run. A tier the machine does not configure runs in its
+  // "default" tier; a machine without tiers, or a daemon older than the
+  // field, ignores it.
+  string tier = 3;
+  // MinFreeDisk is the free disk a pool member must have to be given a run:
+  // a size with a unit ("100GiB", "500MB") or a CEL expression over `trigger`
+  // (no {{ }}) that yields one, e.g. "'urgent' in trigger.payload.labels ?
+  // '30GiB' : '100GiB'"; an expression yielding '0' asks for none. It is
+  // judged on the disk of the machine's home and worktrees, as the machine
+  // last reported it, less the disk_per_run of the runs a pool already placed
+  // there. A member without the room is passed over; with no member that has
+  // it the run waits in the pool's queue, and a pool whose every member's
+  // disk is smaller than this fails the run. A machine that has reported no
+  // disk lately is taken as having room. Unset, or an expression that fails
+  // to evaluate: no requirement.
+  string min_free_disk = 4;
+  // DiskPerRun is the disk each placed run of this workflow may still write,
+  // a size with a unit ("10GiB"): it is kept free of other runs' min_free_disk
+  // on the run's machine from the moment a pool places the run until the run
+  // ends. Unset: nothing is kept.
+  string disk_per_run = 5;
 }
 
 // WorkflowCheck is a GitHub check run whose lifecycle the engine owns, posted

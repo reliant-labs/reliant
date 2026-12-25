@@ -76,7 +76,17 @@ func TestKillProcessKillsGrandchildThatIgnoresSIGTERM(t *testing.T) {
 
 	require.NoError(t, m.KillProcess(process.ID))
 
-	require.True(t, gone(grandchild), "grandchild %d survived shell_kill", grandchild)
+	// KillProcess returns once the group has no live member, and a member
+	// SIGKILL just reaped can still answer kill(pid, 0) for a moment while
+	// its reaper releases it (a bare gone() probe here failed once on the
+	// main gate, its /proc entry already empty a moment later). A grandchild
+	// that really survived ignores SIGTERM and loops forever, so it is still
+	// there when this wait runs out.
+	deadline := time.Now().Add(5 * time.Second)
+	for !gone(grandchild) {
+		require.True(t, time.Now().Before(deadline), "grandchild %d survived shell_kill", grandchild)
+		time.Sleep(10 * time.Millisecond)
+	}
 	if members, ok := osutil.GroupMembers(process.cmd.Process.Pid); ok {
 		require.Empty(t, members, "the process group still has live members")
 	}

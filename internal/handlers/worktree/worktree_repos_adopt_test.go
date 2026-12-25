@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/machinewake"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
 	"github.com/reliant-labs/reliant/internal/toolexec"
@@ -75,7 +76,7 @@ func placeOn(daemonID string) func() (placed, error) {
 	}
 }
 
-func newAdoptTestProject(t *testing.T, repo *db.Repo) *db.Project {
+func newAdoptTestProject(t *testing.T, repo *db.TestDB) *db.Project {
 	t.Helper()
 	now := time.Now().UTC()
 	project := &db.Project{
@@ -88,7 +89,7 @@ func newAdoptTestProject(t *testing.T, repo *db.Repo) *db.Project {
 		UpdatedAt:  now,
 		LastActive: now,
 	}
-	require.NoError(t, repo.CreateProject(context.Background(), project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), project))
 	return project
 }
 
@@ -197,6 +198,55 @@ func TestListProjectReposPlacesOnlyWhenTheRegistryIsEmpty(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, repos, 1)
 	assert.Equal(t, 1, router.discoverCalls)
+}
+
+// TestWorkspaceReposRegistersANestedRepoClonedLater pins the fix for the
+// prod report: a repository cloned into a multi-repo project after it was
+// created (landing-page beside reliant and forge) was in no workspace. A
+// create asks the machine it is placed on and registers it; an empty registry
+// is still adopted with one discover, not two.
+func TestWorkspaceReposRegistersANestedRepoClonedLater(t *testing.T) {
+	t.Parallel()
+
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+
+	project := newAdoptTestProject(t, repo)
+	now := time.Now().UTC()
+	for _, rel := range []string{"forge", "reliant"} {
+		require.NoError(t, rowreads.Of(repo).CreateRepo(ctx, &core.Repo{ID: uuid.NewString(), ProjectID: project.ID, Name: rel, RelativePath: rel, CreatedAt: now, UpdatedAt: now}))
+	}
+	router := &adoptTestDaemonRouter{discovered: []map[string]any{
+		{"relative_path": "forge", "name": "forge"},
+		{"relative_path": "landing-page", "name": "landing-page"},
+		{"relative_path": "reliant", "name": "reliant"},
+	}}
+	s := newWorktreeService(t, rowreads.WithRepo(repo), router)
+	target, err := placeOn("cloud-machine")()
+	require.NoError(t, err)
+
+	repos, err := s.workspaceRepos(ctx, project.UserID, project, target)
+	require.NoError(t, err)
+	var rels []string
+	for _, r := range repos {
+		rels = append(rels, r.RelativePath)
+	}
+	assert.ElementsMatch(t, []string{"forge", "reliant", "landing-page"}, rels)
+	assert.Equal(t, []string{"cloud-machine"}, router.discoverOn)
+
+	persisted, err := store.ListReposByProject(ctx, repo.ORM(), project.ID)
+	require.NoError(t, err)
+	assert.Len(t, persisted, 3)
+
+	// An empty registry: adoption's discover is the only one.
+	empty := newAdoptTestProject(t, repo)
+	adoptRouter := &adoptTestDaemonRouter{discovered: []map[string]any{{"relative_path": "api"}, {"relative_path": "web"}}}
+	s = newWorktreeService(t, rowreads.WithRepo(repo), adoptRouter)
+	repos, err = s.workspaceRepos(ctx, empty.UserID, empty, target)
+	require.NoError(t, err)
+	assert.Len(t, repos, 2)
+	assert.Equal(t, 1, adoptRouter.discoverCalls)
 }
 
 // TestListProjectReposNeverBlamesTheProjectForAnUnreachableMachine pins the

@@ -17,18 +17,18 @@ import (
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
 
-func feedTrigger(t *testing.T, repo *Repo, id string) *core.Trigger {
+func feedTrigger(t *testing.T, repo *TestDB, id string) *core.Trigger {
 	t.Helper()
 	tr := newTestTrigger(id, "test-user", "test-project", id)
 	require.NoError(t, triggertest.Create(context.Background(), repo, tr))
 	return tr
 }
 
-func feedEvent(t *testing.T, repo *Repo, id, triggerID, userID string, outcome core.TriggerEventOutcome, at time.Time) {
+func feedEvent(t *testing.T, repo *TestDB, id, triggerID, userID string, outcome core.TriggerEventOutcome, at time.Time) {
 	t.Helper()
 	ev := newTestTriggerEvent(id, triggerID, userID, "dedupe-"+id, at)
 	ev.Outcome = outcome
-	created, err := repo.CreateTriggerEvent(context.Background(), ev)
+	created, err := store.InsertTriggerEventIfAbsent(context.Background(), repo.ORM(), ev)
 	require.NoError(t, err)
 	require.True(t, created)
 }
@@ -126,7 +126,7 @@ func TestListTriggerEvents_JoinsRunState(t *testing.T) {
 		id: "r-wait", title: "title of r-wait", status: Active(), launch: core.TriggerEventKindSchedule,
 		trigger: tr.ID, at: base.Add(time.Duration(i+1) * time.Minute),
 	})
-	require.NoError(t, repo.SetChatDaemonBlocked(ctx, "r-wait", true))
+	require.NoError(t, chatWrites(repo).SetChatDaemonBlocked(ctx, "r-wait", true))
 	// A skipped firing has no run, and a launched firing whose chat is gone has none either.
 	feedEvent(t, repo, "ev-skipped", tr.ID, "test-user", core.TriggerEventSkipped, base.Add(time.Hour))
 
@@ -134,7 +134,7 @@ func TestListTriggerEvents_JoinsRunState(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 9)
 
-	runs, _, err := repo.ListRuns(ctx, RunListFilters{UserID: "test-user", Limit: 50})
+	runs, _, err := store.ListRuns(ctx, repo.ORM(), RunListFilters{UserID: "test-user", Limit: 50})
 	require.NoError(t, err)
 	wantState := map[string]RunDisplayState{}
 	for _, r := range runs {
@@ -214,7 +214,7 @@ func TestTriggerNamesJoined(t *testing.T) {
 	ctx := context.Background()
 
 	host := "build-box"
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: "daemon-named", UserID: "test-user", Hostname: &host}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: "daemon-named", UserID: "test-user", Hostname: &host}))
 	named := newTestTrigger("trg-named", "test-user", "test-project", "named")
 	named.DaemonID = "daemon-named"
 	require.NoError(t, triggertest.Create(ctx, repo, named))
@@ -223,7 +223,7 @@ func TestTriggerNamesJoined(t *testing.T) {
 	require.NoError(t, triggertest.Create(ctx, repo, orphan))
 	// Someone else's daemon row under the same id must not lend its name.
 	otherHost := "not-yours"
-	require.NoError(t, repo.UpsertDaemon(ctx, &Daemon{ID: orphan.DaemonID, UserID: "someone-else", Hostname: &otherHost}))
+	require.NoError(t, upsertDaemon(ctx, repo, &Daemon{ID: orphan.DaemonID, UserID: "someone-else", Hostname: &otherHost}))
 
 	project, err := projectaccesstest.For(repo).GetProjectWithUserCheck(ctx, "test-project", "test-user")
 	require.NoError(t, err)
@@ -260,12 +260,12 @@ func TestFiringsSinceLastSuccess_StopsAtTheNewestSuccessAndIsNotWindowed(t *test
 	// health window, so a window-based count would be wrong.
 	feedEvent(t, repo, "ev-old-fail", tr.ID, "test-user", core.TriggerEventFailed, base)
 	chatID := "chat-since-ok"
-	require.NoError(t, repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Completed()}))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", UserID: "test-user", WorkflowID: &chatID}))
+	require.NoError(t, workflowWrites(repo).CreateWorkflow(ctx, &Workflow{ID: chatID, ChatID: chatID, WorkflowName: "wf", Thread: chatID, Status: Completed()}))
 	ok := newTestTriggerEvent("ev-ok", tr.ID, "test-user", "dd-ev-ok", base.Add(time.Minute))
 	ok.Outcome = core.TriggerEventLaunched
 	ok.ChatID = &chatID
-	created, err := repo.CreateTriggerEvent(ctx, ok)
+	created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), ok)
 	require.NoError(t, err)
 	require.True(t, created)
 	for i := 0; i < 15; i++ {

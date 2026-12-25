@@ -235,8 +235,11 @@ func PruneSettledAppDeletions(ctx context.Context, db orm.Context, cutoff time.T
 // not scheduled for deletion and not exceptProjectID, still holds: one whose
 // valid owning link (project_hosted_apps) names it, or one whose repos name
 // it — a forge.yaml of that name in any of its repos, or its root
-// forge.yaml's name (forge_project_name) — unless exceptProjectID itself
-// owns it by a valid link. Any owner's project counts: an app is the org's.
+// forge.yaml's name (forge_project_name). A project that names the app
+// holds it even when exceptProjectID owns it by a valid link: ownership
+// decides which project lists an app no code names, never that deleting the
+// owner may delete an app another live project still names. Any owner's
+// project counts: an app is the org's.
 func AppsHeldByOtherLiveProjects(ctx context.Context, db orm.Context, orgID, exceptProjectID string, names []string) ([]string, error) {
 	if len(names) == 0 || orgID == "" {
 		return nil, nil
@@ -248,17 +251,13 @@ func AppsHeldByOtherLiveProjects(ctx context.Context, db orm.Context, orgID, exc
 			  JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
 			 WHERE l.org_id = ?0 AND l.project_id <> ?1 AND p.delete_after IS NULL AND l.app_name = ANY(?2)
 			UNION
-			SELECT named.n FROM (
-				SELECT a.forge_name AS n FROM repo_forge_apps a
-				  JOIN repos r ON r.id = a.repo_id
-				  JOIN projects p ON p.id = r.project_id
-				 WHERE p.org_id = ?0 AND p.id <> ?1 AND p.delete_after IS NULL AND a.forge_name = ANY(?2)
-				UNION
-				SELECT btrim(p.forge_project_name) FROM projects p
-				 WHERE p.org_id = ?0 AND p.id <> ?1 AND p.delete_after IS NULL AND btrim(p.forge_project_name) = ANY(?2)
-			) named
-			WHERE NOT EXISTS (SELECT 1 FROM project_hosted_apps l JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
-				WHERE l.org_id = ?0 AND l.app_name = named.n AND l.project_id = ?1)
+			SELECT a.forge_name FROM repo_forge_apps a
+			  JOIN repos r ON r.id = a.repo_id
+			  JOIN projects p ON p.id = r.project_id
+			 WHERE p.org_id = ?0 AND p.id <> ?1 AND p.delete_after IS NULL AND a.forge_name = ANY(?2)
+			UNION
+			SELECT btrim(p.forge_project_name) FROM projects p
+			 WHERE p.org_id = ?0 AND p.id <> ?1 AND p.delete_after IS NULL AND btrim(p.forge_project_name) = ANY(?2)
 		) x ORDER BY n`, orgID, exceptProjectID, pgdialect.Array(names)).Scan(ctx, &held)
 	if err != nil {
 		return nil, fmt.Errorf("read the apps other projects hold: %w", err)

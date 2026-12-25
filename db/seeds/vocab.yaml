@@ -44,6 +44,7 @@ columns:
   projects.purge_started_at: [null]
   projects.deleted_by: [null]
   projects.visibility: [null]                        # personal; 'org' needs an org
+  projects.kind: [null]                              # ordinary projects, not Engine app projects
   repos.name: [reliant, forge, control-plane, web, api]
   repos.remote_url: [null, https://github.com/reliant-labs/reliant.git, https://github.com/reliant-labs/forge.git]
   worktrees.name: [streaming-tool-output, worktree-cleanup, org-switcher, daemon-reconnect, bump-forge]

@@ -7,7 +7,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
@@ -46,15 +49,15 @@ func TestChatSnapshot_CarriesSpawnChildWorkflowID(t *testing.T) {
 	childThreadID := uuid.New().String()
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "live spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: mainThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: mainThreadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &mainThreadID,
 		Origin: db.ThreadOriginSpawn, CreatedAt: now,
 	})
@@ -62,12 +65,12 @@ func TestChatSnapshot_CarriesSpawnChildWorkflowID(t *testing.T) {
 
 	// An assistant message carrying a spawn tool call.
 	msgID := uuid.New().String()
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: msgID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: mainThreadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: msgID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: ptr.Of(toolCallID),
@@ -78,7 +81,7 @@ func TestChatSnapshot_CarriesSpawnChildWorkflowID(t *testing.T) {
 
 	// The durable tool-call row: still EXECUTING, and it knows its child.
 	// This is the state a spawn is in for the whole time its preview matters.
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &mainThreadID, MessageID: &msgID,
 		ToolName: "spawn", Status: core.ToolCallStatusExecuting,
 		ChildWorkflowID: &childThreadID,
@@ -115,7 +118,7 @@ func TestChatSnapshot_ToolCallUpdateUsesDurableStatus(t *testing.T) {
 	fixture := dbtest.SeedToolCall(t, ctx, repo, `{"command":"sleep 600"}`)
 
 	completedAt := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: fixture.ToolCallID, ChatID: fixture.ChatID, ThreadID: &fixture.ThreadID, MessageID: &fixture.MessageID,
 		ToolName: "bash", Status: core.ToolCallStatusCompleted, CompletedAt: &completedAt,
 		RequestedAt: completedAt.Add(-time.Minute), StartedAt: ptr.Of(completedAt.Add(-30 * time.Second)),
@@ -125,7 +128,7 @@ func TestChatSnapshot_ToolCallUpdateUsesDurableStatus(t *testing.T) {
 	// The persisted event stream can lag the durable row after cancellation or a
 	// worker restart. A fresh snapshot must not replay the stale executing event
 	// after the completed message block and make the tool look live again.
-	require.NoError(t, repo.EmitToolCallUpdate(ctx, fixture.ChatID, db.ToolCallUpdate{
+	require.NoError(t, db.EmitToolCallUpdate(ctx, chatupdates.Over(repo), fixture.ChatID, db.ToolCallUpdate{
 		ToolCallID: fixture.ToolCallID,
 		ToolName:   "bash",
 		Status:     db.ToolCallStatusExecuting,

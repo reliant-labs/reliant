@@ -9,6 +9,7 @@ import (
 
 	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 	"github.com/stretchr/testify/require"
@@ -49,7 +50,7 @@ func TestThreadWorkflowAdmissionSerializesWithChildArchive(t *testing.T) {
 			ctx := context.Background()
 			chat := landedFixture(t, env, "parent-a")
 			child := &core.Worktree{ID: "child-b", ProjectID: storetest.SeedProjectID, Name: "child-b", Path: "/tmp/child-b", Branch: "child"}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, child))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
 			mustExecConv(t, env, `INSERT INTO threads (id,chat_id,created_at,origin,status,worktree_id) VALUES ('child',$1,NOW(),'spawn',2,$2)`, chat.ID, child.ID)
 			assertChildAdmissionLocks(t, env, child.ID, func(tx *sql.Tx) error {
 				_, err := tx.ExecContext(ctx, `INSERT INTO workflows(id,chat_id,workflow_name,thread,created_at,state,stop_reason) VALUES ('wf',$1,'wf','child',NOW(),$2,$3)`, chat.ID, tc.state, tc.stop)
@@ -73,7 +74,7 @@ func TestLiveWorkflowTransitionsSerializeWithChildArchive(t *testing.T) {
 			ctx := context.Background()
 			chat := landedFixture(t, env, "transition-a")
 			child := &core.Worktree{ID: "transition-b", ProjectID: storetest.SeedProjectID, Name: "transition-b", Path: "/tmp/b", Branch: "b"}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, child))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
 			mustExecConv(t, env, `INSERT INTO threads(id,chat_id,created_at,origin,status,worktree_id) VALUES ('child',$1,NOW(),'spawn',2,$2)`, chat.ID, child.ID)
 			mustExecConv(t, env, `INSERT INTO workflows(id,chat_id,workflow_name,thread,created_at,state,stop_reason) VALUES ('stopped',$1,'wf','child',NOW(),3,1)`, chat.ID)
 			assertChildAdmissionLocks(t, env, child.ID, func(tx *sql.Tx) error {
@@ -96,7 +97,7 @@ func TestThreadBindingAdmissionSerializesWithChildArchive(t *testing.T) {
 			ctx := context.Background()
 			chat := landedFixture(t, env, "parent-a")
 			child := &core.Worktree{ID: "child-b", ProjectID: storetest.SeedProjectID, Name: "child-b", Path: "/tmp/child-b", Branch: "child"}
-			require.NoError(t, env.Repo.CreateWorktree(ctx, child))
+			require.NoError(t, rowreads.Of(env.Repo).CreateWorktree(ctx, child))
 			// Existing pending/active/paused parent executions are conservative
 			// scope too; adding their child binding must join B's archive lock.
 			mustExecConv(t, env, `INSERT INTO workflows(id,chat_id,workflow_name,thread,created_at,state,stop_reason) VALUES ('parent-wf',$1,'wf','parent',NOW(),2,0)`, chat.ID)

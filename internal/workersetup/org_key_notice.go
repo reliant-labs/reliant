@@ -220,7 +220,7 @@ func noticeSweeps(cfg *Config, q orgKeyNoticeQueue) []func(context.Context) {
 	}
 	if cfg.Database != nil {
 		sweeps = append(sweeps, func(ctx context.Context) {
-			sweepPauseNotices(ctx, newPauseStores(store.NewTriggerExtStore(cfg.Database.ORM()), cfg.Database.ORM()), q)
+			sweepPauseNotices(ctx, newPauseStores(store.NewTriggerExtStore(cfg.Database), cfg.Database), q)
 		})
 	}
 	return sweeps

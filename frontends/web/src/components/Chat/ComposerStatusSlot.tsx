@@ -89,7 +89,8 @@ export type StatusSlotItemId =
   | "resume"
   | "org-moved"
   | "queued"
-  | "background";
+  | "background"
+  | "waiting";
 
 /** Lower wins. Also the item's order in the sheet. */
 export const STATUS_SLOT_PRIORITY: Record<StatusSlotItemId, number> = {
@@ -104,6 +105,8 @@ export const STATUS_SLOT_PRIORITY: Record<StatusSlotItemId, number> = {
   "org-moved": 8,
   queued: 9,
   background: 10,
+  // The chat is parked on a condition its agent set (wait_for): nothing to do.
+  waiting: 11,
 };
 
 /** Ambient items: what is going on, not what went wrong. */

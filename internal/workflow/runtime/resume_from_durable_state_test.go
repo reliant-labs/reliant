@@ -11,7 +11,10 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A coarse fresh restart of a run that had fanned out hands each thread back
@@ -96,28 +99,28 @@ func TestToolGrantsFromDurableState(t *testing.T) {
 
 // seedDeadFanOut records what a root execution that died with one background
 // sub-agent in flight leaves in the database.
-func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, childThread string) {
+func seedDeadFanOut(t *testing.T, repo *db.TestDB, chatID, root, parentThread, childThread string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
 	project := &db.Project{ID: "project-" + chatID, UserID: "user-" + chatID, Name: "Grants", Path: "/project"}
-	require.NoError(t, repo.CreateProject(ctx, project))
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: project.UserID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project.ID, UserID: project.UserID}))
 	for _, thread := range []string{chatID, parentThread, childThread} {
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID, CreatedAt: now})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: thread, ChatID: chatID, CreatedAt: now})
 		require.NoError(t, err)
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: root, ChatID: chatID, WorkflowName: "agent", Thread: parentThread, Status: db.Failed(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThread, ParentID: &root, ChatID: chatID, WorkflowName: "agent", Thread: childThread,
 		Status: db.Failed(), CreatedAt: now,
 	}))
 	require.NoError(t, store.SaveWorkflowCheckpoint(ctx, repo.ORM(), &db.WorkflowCheckpoint{
 		WorkflowID: root, ChatID: chatID, NodeID: "agent_loop", LoopIteration: 2,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: "tc-spawn", ChatID: chatID, ThreadID: &parentThread, ToolName: "spawn",
 		Input: []byte(`{"preset":"general","prompt":"go"}`), Status: core.ToolCallStatusBackgrounded,
 		ChildWorkflowID: &childThread, RequestedAt: now, CreatedAt: now, UpdatedAt: now,
@@ -126,16 +129,16 @@ func seedDeadFanOut(t *testing.T, repo *db.Repo, chatID, root, parentThread, chi
 
 // recordLoad writes a completed load_tool call on thread and its result, as
 // ExecuteTools records them.
-func recordLoad(t *testing.T, repo *db.Repo, chatID, thread, toolCallID string, granted []string) {
+func recordLoad(t *testing.T, repo *db.TestDB, chatID, thread, toolCallID string, granted []string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, ThreadID: &thread, ToolName: "load_tool",
 		Input: []byte(`{"name":"x"}`), Status: core.ToolCallStatusCompleted,
 		RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCallResult(ctx, chatID, &db.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, repo.ORM(), chatID, &db.ToolCallResult{
 		ToolCallID: toolCallID, Content: "loaded", GrantedTools: granted, CreatedAt: now, UpdatedAt: now,
 	}))
 }
@@ -151,22 +154,23 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID, userID := "project-restart-pin", "user-restart-pin"
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	daemonID := "daemon-restart-pin"
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID}))
 	push := func(version string, at time.Time) {
 		wj := `[{"slug":"w","name":"w","relative_path":".reliant/workflows/w.yaml","yaml_content":"name: w\ndescription: ` + version + `\n"}]`
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err := repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err := machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectWorkflowsJSON: &wj, PushedAt: at,
 		}, true, nil)
 
 		require.NoError(t, err)
 	}
 	push("v1", now)
-	pin, err := repo.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: daemonID, UserID: userID})
+	pins := catalogpintest.New(t, repo)
+	pin, err := pins.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: daemonID, UserID: userID})
 	require.NoError(t, err)
 
 	const chatID, workflowID = "chat-restart-pin", "wf-restart-pin"
@@ -178,7 +182,7 @@ func TestFreshRestart_KeepsTheCatalogTheRunStartedWith(t *testing.T) {
 	resume := ResumeInputFromDurableState(ctx, withSpawnTree(repo), chatID, workflowID)
 	assert.Equal(t, pin, resume.CatalogPin, "the restart carries the interrupted run's pin")
 	assert.Equal(t, pin, rootCatalogPin(WorkflowInput{Resume: resume}), "and its root load reads it")
-	catalog, found, err := repo.GetPinnedProjectCatalog(ctx, pin)
+	catalog, found, err := pins.GetPinnedProjectCatalog(ctx, pin)
 	require.NoError(t, err)
 	require.True(t, found)
 	assert.Contains(t, *catalog.Workflows, "description: v1", "the pinned catalog is the one the run started with")

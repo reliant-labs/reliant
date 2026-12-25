@@ -5,7 +5,7 @@
 #
 # forge projects code from reliant's protos, contract.go interfaces,
 # migrations and forge.yaml: the generated mocks, gen/forge_descriptor.json,
-# pkg/middleware/procedures_gen.go, the per-service test harnesses, the
+# internal/middleware/procedures_gen.go, the per-service test harnesses, the
 # observability files, .forge/hashes.json. All of it is committed. A change to
 # an input that is not followed by the pinned `forge generate` leaves main with
 # output that no longer matches its inputs, and the next contributor to run

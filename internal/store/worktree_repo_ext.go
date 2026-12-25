@@ -726,8 +726,10 @@ const providerWaitSQL = `pb.waiting_since IS NOT NULL`
 // it (core.WorktreeRunActivity). Two kinds of binding put a run in a worktree,
 // and they are scoped differently:
 //
-//   - A CHAT bound to it (chats.worktree_id): every run of that chat works
-//     there, so every run of the chat counts, with the chat's last_active.
+//   - A CHAT bound to it (chats.worktree_id, or chat_projects.worktree_id: a
+//     group chat's branch workspace of one of its other projects): every run
+//     of that chat works there, so every run of the chat counts, with the
+//     chat's last_active.
 //   - A THREAD bound to it (threads.worktree_id: a sub-agent spawned into it):
 //     only that thread's own work counts — the runs on it (workflows.thread),
 //     the run that owns it (threads.workflow_id), their descendant runs
@@ -785,6 +787,17 @@ WITH RECURSIVE lineage AS (
             (SELECT max(GREATEST(pb.waiting_since, pb.resume_at)) FROM provider_backoff pb
             WHERE pb.chat_id = c.id AND ` + providerWaitSQL + `)) AS last_active
     FROM chats c WHERE c.worktree_id IN (?0)
+    UNION ALL
+    SELECT cp.worktree_id,
+        (EXISTS (SELECT 1 FROM workflows f WHERE f.chat_id = c.id
+            AND (f.state IN (1, 2) OR (f.state = 3 AND f.stop_reason = 3)))
+         OR EXISTS (SELECT 1 FROM provider_backoff pb WHERE pb.chat_id = c.id
+            AND ` + providerWaitSQL + ` AND pb.resume_at >= NOW())),
+        GREATEST(c.last_active, (SELECT max(GREATEST(f.created_at, f.completed_at, f.worker_started_at, f.worker_stopped_at))
+            FROM workflows f WHERE f.chat_id = c.id),
+            (SELECT max(GREATEST(pb.waiting_since, pb.resume_at)) FROM provider_backoff pb
+            WHERE pb.chat_id = c.id AND ` + providerWaitSQL + `))
+    FROM chat_projects cp JOIN chats c ON c.id = cp.chat_id WHERE cp.worktree_id IN (?0)
     UNION ALL
     SELECT r.worktree_id,
         f.state IN (1, 2) OR (f.state = 3 AND f.stop_reason = 3),

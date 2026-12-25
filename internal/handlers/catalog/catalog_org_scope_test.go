@@ -19,6 +19,7 @@ import (
 	llmdrivers "github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // The model pickers list what a chat of the org the request names may run
@@ -70,7 +71,7 @@ func newPickerFixture(t *testing.T) (*Service, *memberOf, context.Context) {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	llmdrivers.InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	db.SeedProviderAccount(t, repo, pickerUser, "anthropic", "sk-ant-picker")
 
 	prev := orgpolicy.EnforcementOf(orgpolicy.PointProviders)

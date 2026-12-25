@@ -20,6 +20,8 @@ type MachinePoolWaiter struct {
 	Scope      string
 	// Priority is the declared placement priority, resolved once.
 	Priority int
+	// Disk is the disk the run asks of a member, as it last asked.
+	Disk PlacementDisk
 	// Seq orders waiters of equal priority (FIFO), fixed at first enrollment.
 	Seq int64
 	// EnqueuedAt is when it first enrolled; aging counts from it.

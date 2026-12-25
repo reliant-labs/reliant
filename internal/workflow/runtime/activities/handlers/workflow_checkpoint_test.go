@@ -6,21 +6,21 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // createTestWorkflowRow inserts a root workflow row for checkpoint tests.
-func createTestWorkflowRow(t *testing.T, repo *db.Repo, chatID string) string {
+func createTestWorkflowRow(t *testing.T, repo *db.TestDB, chatID string) string {
 	t.Helper()
 	ctx := context.Background()
 	workflowID := uuid.New().String()
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID:           workflowID,
 		ChatID:       chatID,
 		WorkflowName: "builtin://agent",
@@ -50,7 +50,7 @@ func TestWorkflowCheckpointActivity_UpsertAndRead(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, out.Success)
 
-	cp, err := repo.GetWorkflowCheckpoint(ctx, workflowID)
+	cp, err := rowreads.WorkflowsOf(repo).GetWorkflowCheckpoint(ctx, workflowID)
 	require.NoError(t, err)
 	require.NotNil(t, cp)
 	require.Equal(t, "plan_deck", cp.NodeID)
@@ -66,7 +66,7 @@ func TestWorkflowCheckpointActivity_UpsertAndRead(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	cp, err = repo.GetWorkflowCheckpoint(ctx, workflowID)
+	cp, err = rowreads.WorkflowsOf(repo).GetWorkflowCheckpoint(ctx, workflowID)
 	require.NoError(t, err)
 	require.NotNil(t, cp)
 	require.Equal(t, "agent_loop", cp.NodeID)
@@ -77,7 +77,7 @@ func TestWorkflowCheckpoint_MissingReturnsNil(t *testing.T) {
 	t.Parallel()
 
 	repo := setupTestRepo(t)
-	cp, err := repo.GetWorkflowCheckpoint(context.Background(), "no-such-workflow")
+	cp, err := rowreads.WorkflowsOf(repo).GetWorkflowCheckpoint(context.Background(), "no-such-workflow")
 	require.NoError(t, err)
 	require.Nil(t, cp, "missing checkpoint must be (nil, nil), not an error")
 }
@@ -102,7 +102,7 @@ func TestWorkflowStatus_CheckpointLifecycle(t *testing.T) {
 		}))
 	}
 
-	statusAct := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	statusAct := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 
 	// One chat shared across subtests (createTestChat's project path is fixed
 	// per repo); each subtest gets its own workflow row.
@@ -130,7 +130,7 @@ func TestWorkflowStatus_CheckpointLifecycle(t *testing.T) {
 			})
 			require.NoError(t, err)
 
-			cp, err := repo.GetWorkflowCheckpoint(ctx, workflowID)
+			cp, err := rowreads.WorkflowsOf(repo).GetWorkflowCheckpoint(ctx, workflowID)
 			require.NoError(t, err)
 			if tc.wantKept {
 				require.NotNil(t, cp, "failed runs must keep the checkpoint for resume-at-position")

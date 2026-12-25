@@ -87,6 +87,9 @@ proceed.`,
 	return cmd
 }
 
+// machinePoolFlag is update's flag that moves a trigger's runs to a machine pool.
+const machinePoolFlag = "machine-pool"
+
 // triggerDefinitionFlags are the fields shared by create and update.
 type triggerDefinitionFlags struct {
 	name        string
@@ -96,7 +99,11 @@ type triggerDefinitionFlags struct {
 	daemon      string
 	// daemonLister overrides the registry client built from the connection;
 	// tests set it.
-	daemonLister  triggerDaemonLister
+	daemonLister triggerDaemonLister
+	// machinePool is update's --machine-pool, in place of --daemon;
+	// poolLister overrides the registry client for it, in tests.
+	machinePool   string
+	poolLister    machinePoolLister
 	workflow      string
 	message       string
 	cron          []string
@@ -152,16 +159,23 @@ func (f *triggerDefinitionFlags) definition(
 	if err != nil {
 		return nil, err
 	}
-	if f.daemon == "" {
+	// --machine-pool (update only) takes the place of --daemon; placeOnPool
+	// writes it over the definition.
+	var daemonID string
+	switch {
+	case f.daemon != "" && f.machinePool != "":
+		return nil, fmt.Errorf("pass one of --daemon or --%s: a trigger's runs execute on one machine or one pool", machinePoolFlag)
+	case f.machinePool != "":
+	case f.daemon == "":
 		return nil, fmt.Errorf("--daemon is required: a trigger must name the daemon its runs execute on")
-	}
-	lister := f.daemonLister
-	if lister == nil {
-		lister = newDaemonRegistryClient(conn)
-	}
-	daemonID, err := resolveTriggerDaemon(ctx, lister, f.daemon)
-	if err != nil {
-		return nil, err
+	default:
+		lister := f.daemonLister
+		if lister == nil {
+			lister = newDaemonRegistryClient(conn)
+		}
+		if daemonID, err = resolveTriggerDaemon(ctx, lister, f.daemon); err != nil {
+			return nil, err
+		}
 	}
 
 	presets, err := parseTriggerPresets(f.presets)
@@ -230,6 +244,27 @@ func (f *triggerDefinitionFlags) definition(
 		def.Enabled = &enabled
 	}
 	return def, nil
+}
+
+// placeOnPool writes --machine-pool over def, resolved to a pool id, as the
+// one place its runs execute: the stored daemon or no-machine choice is
+// cleared, since exactly one of them is set. Nothing without the flag.
+func (f *triggerDefinitionFlags) placeOnPool(ctx context.Context, conn *connection, def *reliantv1.TriggerDefinition) error {
+	if f.machinePool == "" {
+		return nil
+	}
+	lister := f.poolLister
+	if lister == nil {
+		lister = newDaemonRegistryClient(conn)
+	}
+	poolID, err := resolveMachinePool(ctx, lister, f.machinePool)
+	if err != nil {
+		return err
+	}
+	def.MachinePoolId = poolID
+	def.DaemonId = ""
+	def.NoMachine = false
+	return nil
 }
 
 func (f *triggerDefinitionFlags) resolveProjectID(
@@ -332,11 +367,17 @@ pool, separate from the one the workflow's other activations share. Each is
 sent only when passed: 0 clears that cap back to the workflow's, and an
 omitted one keeps its value. Its queued firings move to the new pool in order.
 
-Given alone, --org-accounts-only, --placement-priority and the concurrency
-flags change only what they name and keep the rest of the stored definition,
-for an activation of a workflow's declared trigger too:
+--machine-pool moves the trigger's runs to a machine pool, by name or id
+('reliant machine pool ls' lists yours), in place of --daemon: each run goes
+to the member with the most free room, waking a suspended one, and waits
+when none is free.
 
-  reliant trigger update pr-forge --max-running 4`,
+Given alone, --org-accounts-only, --placement-priority, --machine-pool and
+the concurrency flags change only what they name and keep the rest of the
+stored definition, for an activation of a workflow's declared trigger too:
+
+  reliant trigger update pr-forge --max-running 4
+  reliant trigger update main-push --machine-pool gate`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			conn, err := resolveConnection(cmd)
@@ -355,6 +396,9 @@ for an activation of a workflow's declared trigger too:
 			if err != nil {
 				return err
 			}
+			if err := flags.placeOnPool(cmd.Context(), conn, def); err != nil {
+				return conn.annotate(err)
+			}
 			resp, err := client.UpdateTrigger(cmd.Context(),
 				connect.NewRequest(&reliantv1.UpdateTriggerRequest{Id: existing.GetId(), Trigger: def}))
 			if err != nil {
@@ -366,6 +410,7 @@ for an activation of a workflow's declared trigger too:
 		},
 	}
 	flags.bind(cmd)
+	cmd.Flags().StringVar(&flags.machinePool, machinePoolFlag, "", "Machine pool the runs execute on, by name or id, in place of --daemon (alone: changes only that)")
 	cmd.Flags().BoolVar(&flags.disabled, "disabled", false, "Pause the trigger (omit to leave its current state alone)")
 	cmd.Flags().BoolVar(&orgAccountsOnly, orgAccountsOnlyFlag, false, "Run only on the trigger's organization's AI accounts, never your own (alone: changes only that)")
 	return cmd
@@ -1115,4 +1160,38 @@ func resolveTriggerDaemon(ctx context.Context, client triggerDaemonLister, idOrH
 		return "", fmt.Errorf("hostname %q matches %d daemons; use an id:\n  %s",
 			idOrHostname, len(matches), strings.Join(lines, "\n  "))
 	}
+}
+
+// machinePoolLister is the one daemon-registry call --machine-pool needs.
+type machinePoolLister interface {
+	ListMachinePools(context.Context, *connect.Request[reliantv1.ListMachinePoolsRequest]) (*connect.Response[reliantv1.ListMachinePoolsResponse], error)
+}
+
+// resolveMachinePool turns --machine-pool into a pool id: an exact id, or the
+// name a pool is unique by among the caller's. A value that names neither is
+// reported with the pools there are.
+func resolveMachinePool(ctx context.Context, client machinePoolLister, nameOrID string) (string, error) {
+	resp, err := client.ListMachinePools(ctx, connect.NewRequest(&reliantv1.ListMachinePoolsRequest{}))
+	if err != nil {
+		return "", fmt.Errorf("listing machine pools to resolve --machine-pool %q: %w", nameOrID, explainRegistryErr(err))
+	}
+	pools := resp.Msg.GetPools()
+	for _, p := range pools {
+		if p.GetId() == nameOrID {
+			return p.GetId(), nil
+		}
+	}
+	for _, p := range pools {
+		if p.GetSpec().GetName() == nameOrID {
+			return p.GetId(), nil
+		}
+	}
+	if len(pools) == 0 {
+		return "", fmt.Errorf("no machine pool named %q: you have no machine pools ('reliant machine pool put <name>' defines one)", nameOrID)
+	}
+	known := make([]string, 0, len(pools))
+	for _, p := range pools {
+		known = append(known, fmt.Sprintf("%s (%s)", p.GetSpec().GetName(), p.GetId()))
+	}
+	return "", fmt.Errorf("no machine pool with name or id %q; your pools:\n  %s", nameOrID, strings.Join(known, "\n  "))
 }

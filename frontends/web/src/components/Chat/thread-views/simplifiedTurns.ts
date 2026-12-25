@@ -199,14 +199,19 @@ export function isRoutineActivityMessage(message: ActivityMessage): boolean {
  * rather than a column of alternating folds and mail.
  *
  * What asks for attention stays its own row: a warning, mail carrying
- * attachments, and a sub-agent's failure or cancellation. The human's own
- * messages carry no sender and never fold.
+ * attachments, a sub-agent's failure or cancellation, and a wait's result
+ * (what the chat resumed on). The human's own messages carry no sender and
+ * never fold.
  */
 export function isFoldableActivityMessage(message: ActivityMessage): boolean {
   if (isRoutineActivityMessage(message)) return true;
   if (!message.sender?.threadId) return false;
   if (message.displayStyle === DisplayStyle.WARNING || (message.attachments?.length ?? 0) > 0) return false;
-  return message.sender.kind !== AgentMessageKind.FAILED && message.sender.kind !== AgentMessageKind.CANCELLED;
+  return (
+    message.sender.kind !== AgentMessageKind.FAILED &&
+    message.sender.kind !== AgentMessageKind.CANCELLED &&
+    message.sender.kind !== AgentMessageKind.WAIT_RESULT
+  );
 }
 
 function isBlankText(segment: MessageSegment): boolean {

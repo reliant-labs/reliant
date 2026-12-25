@@ -17,24 +17,28 @@
  * inside the shell.
  */
 
-import type { ReactNode } from "react";
+import { useMemo, type ReactNode } from "react";
 
 import { useRouterState } from "@tanstack/react-router";
 
 import Link from "@/components/forge-ui/link";
+import { ProjectMarkScope } from "@/components/Layout/ProjectMark";
 import { PageMain, ShellPageHeader } from "@/components/Layout/shell/shellFrame";
+import { useScopeMarkPeers, useShellLensName } from "@/components/Layout/sidebar/shellProject";
 
 import { LearnLink } from "@/lib/learnLinks";
+import { useApps } from "@/hooks/apps-queries";
 
 import { appDisplayName } from "../Sample/sampleApp";
-import { consoleCrumbs, type Crumb } from "./consoleCrumbs";
+import { consoleCrumbs, scopeRootLabel, type Crumb } from "./consoleCrumbs";
 import { learnSectionOf } from "./consoleLearn";
 import { useConsoleNavExtras } from "./consoleNavExtras";
 import { useConsoleScopeBar } from "./consoleScopeBar";
 import { EnvScopeControl } from "./EnvScopeControl";
 import type { ScopeOption } from "./envScope";
 import { consolePath, pinnedEnvOf, withSearch, type ConsolePage } from "./paths";
-import { severalModeOf, useSeveralApps } from "./severalProjects";
+import { severalModeOf, ShowAllApps, useSeveralScope, type SeveralApp } from "./severalProjects";
+import { envNamesOf } from "./blend/blendScope";
 import { useRouteUsesEnvScope } from "./useConsoleNavModel";
 
 export interface ConsoleFrameProps {
@@ -60,11 +64,19 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
   const envScoped = useRouteUsesEnvScope();
   // Several projects in the shell: a list page is about all of them (severalProjects.tsx), so the
   // trail starts there, not at the focused app; a page about one object still names its app.
-  const several = useSeveralApps();
+  // A scope that shows one app is that app's own page (severalProjects.tsx): its trail, plus the way back to all.
+  const severalScope = useSeveralScope();
+  const several = severalScope && !severalScope.one ? severalScope : null;
   const pathname = useRouterState({ select: (state) => state.location.pathname });
   const across = !!several && severalModeOf(page) !== "one";
+  // A blended page's environments are every app's (blend/blendScope.ts), not the focused app's.
+  const blended = !!several && (severalModeOf(page) === "blended" || severalModeOf(page) === "self");
   // The host's scope levels (the app's breadcrumb zoom bar: consoleScopeBar.ts), else the console's own trail.
   const { bar: ScopeBar, actions: ScopeActions } = useConsoleScopeBar();
+  // The scope's one name (U14): the group's, as the sidebar and the facts say it.
+  const lensName = useShellLensName();
+  // The apps in scope, so their marks tell `shop` from `search` as the nav's do (Layout/ProjectMark.tsx).
+  const markPeers = useScopeMarkPeers();
 
   return (
     <div className="forge-ui forge-console flex h-full min-h-0 w-full flex-col" data-testid="forge-console-frame">
@@ -73,8 +85,11 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
         actions={
           <>
           {ScopeActions && <ScopeActions />}
+          <ShowAllApps scope={severalScope} />
           {learn && <LearnLink section={learn} />}
-          {envScoped && (
+          {envScoped && blended ? (
+            <BlendedEnvScopeControl apps={several!.apps} value={env} onChange={onEnvChange} pinnedEnv={pinnedEnvOf(page)} />
+          ) : envScoped && (
             <EnvScopeControl
               value={env}
               long={long}
@@ -94,12 +109,12 @@ export function ConsoleFrame({ project, page, env, dashboardTitle, scope, platfo
             project={project}
             env={env}
             crumbs={crumbs}
-            across={across && several ? (several.mode === "all" ? "All projects" : `${several.apps.length} projects`) : null}
+            across={across && several ? scopeRootLabel({ mode: several.mode, count: several.apps.length, lensName }) : null}
           />
         )}
       </ShellPageHeader>
       <PageMain className="relative min-h-0 flex-1 overflow-y-auto px-8 pb-12 pt-6 max-md:px-4 max-md:pt-4" data-testid="forge-console-page">
-        {children}
+        <ProjectMarkScope projects={markPeers}>{children}</ProjectMarkScope>
       </PageMain>
     </div>
   );
@@ -136,4 +151,24 @@ export function ConsoleBreadcrumb({ project, env, crumbs, across }: { project: s
       ))}
     </nav>
   );
+}
+
+/** The top bar's environment switch on a blended page: every in-scope app's environments, prod first. */
+function BlendedEnvScopeControl({
+  apps,
+  value,
+  onChange,
+  pinnedEnv,
+}: {
+  apps: readonly SeveralApp[];
+  value: string;
+  onChange: (env: string) => void;
+  pinnedEnv: string | null;
+}) {
+  const { apps: summaries } = useApps();
+  const long = useMemo(() => {
+    const inScope = new Set(apps.map((candidate) => candidate.app));
+    return envNamesOf(summaries.filter((summary) => inScope.has(summary.name))).map((name) => ({ name, recorded: true }));
+  }, [apps, summaries]);
+  return <EnvScopeControl value={value} long={long} previews={[]} onChange={onChange} pinnedEnv={pinnedEnv} />;
 }

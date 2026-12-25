@@ -218,6 +218,19 @@ describe("shortCommit", () => {
 
 // ── Kinds ───────────────────────────────────────────────────────────────────
 
+describe("pipelineAfter", () => {
+  const live = (fields: MessageInitShape<typeof DeployLiveEnvironmentSchema>) =>
+    toLiveEnv(create(DeployLiveEnvironmentSchema, { environment: create(DeployEnvironmentSchema, { id: "e", name: "prod", project: "hounders" }), ...fields }));
+
+  it("carries the declared release pipeline (health_gate.after) from the roster", () => {
+    expect(live({ pipelineAfter: ["staging", "canary"] })?.pipelineAfter).toEqual(["staging", "canary"]);
+  });
+
+  it("is empty from a control plane that predates the field, so the order falls back to names", () => {
+    expect(live({})?.pipelineAfter).toEqual([]);
+  });
+});
+
 describe("kinds", () => {
   // control-plane#3095 removed DeployEnvironment.kind; every server since
   // #1349 sends lifetime, secret_posture and hosted_slot, which the kind is

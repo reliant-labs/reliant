@@ -3,14 +3,52 @@ package db
 
 import (
 	"context"
+	"fmt"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
 )
+
+// toolCallStatusRepo is repo as UpsertToolCallStatus's store, the way
+// rowreads.Repo serves it outside this package (which cannot import
+// rowreads): the message and tool-call rows, read and written through the
+// store over TestDB's handle.
+type toolCallStatusRepo struct{ *TestDB }
+
+func (r toolCallStatusRepo) GetToolCall(ctx context.Context, id string) (*core.ToolCall, error) {
+	call, err := store.FindToolCall(ctx, r.ORM(), id)
+	if err == nil && call == nil {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("tool call"), id)
+	}
+	return call, err
+}
+
+func (r toolCallStatusRepo) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
+	return store.UpsertToolCall(ctx, r.ORM(), call)
+}
+
+func (r toolCallStatusRepo) GetContentBlockByToolCallID(ctx context.Context, toolCallID string) (*MessageContentBlock, error) {
+	block, err := store.FindToolBlock(ctx, r.ORM(), toolCallID, reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL)
+	if err == nil && block == nil {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("tool call"), toolCallID)
+	}
+	return block, err
+}
+
+func (r toolCallStatusRepo) GetMessage(ctx context.Context, id string) (*Message, error) {
+	msg, err := store.FindMessage(ctx, r.ORM(), id)
+	if err == nil && msg == nil {
+		return nil, fmt.Errorf("%w: %s", svcerr.NotFound("message"), id)
+	}
+	return msg, err
+}
 
 // The three writers of tool status each know only part of a call. This is the
 // property that lets them interleave: a later writer that omits a field must
@@ -28,7 +66,7 @@ func TestUpsertToolCallStatusPreservesFieldsAcrossWriters(t *testing.T) {
 
 	// Writer 1 (the execute_tools activity) knows the input, thread, message
 	// and start time.
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ThreadID:    &f.threadID,
@@ -44,7 +82,7 @@ func TestUpsertToolCallStatusPreservesFieldsAcrossWriters(t *testing.T) {
 
 	// Writer 2 (the CancelToolCall handler) knows only that it was cancelled.
 	completedAt := time.Now().UTC()
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -55,7 +93,7 @@ func TestUpsertToolCallStatusPreservesFieldsAcrossWriters(t *testing.T) {
 		UpdatedAt:   completedAt,
 	}))
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), callID)
 	require.NoError(t, err)
 
 	// The second writer's status wins.
@@ -84,7 +122,7 @@ func TestUpsertToolCallStatusCallerValuesWin(t *testing.T) {
 	callID := "toolu_" + uuid.New().String()
 	now := time.Now().UTC()
 
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -96,7 +134,7 @@ func TestUpsertToolCallStatusCallerValuesWin(t *testing.T) {
 	}))
 
 	errMsg := "boom"
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:           callID,
 		ChatID:       f.chatID,
 		ToolName:     "bash",
@@ -108,7 +146,7 @@ func TestUpsertToolCallStatusCallerValuesWin(t *testing.T) {
 		UpdatedAt:    now,
 	}))
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), callID)
 	require.NoError(t, err)
 	require.JSONEq(t, `{"command":"second"}`, string(got.Input))
 	require.Equal(t, core.ToolCallStatusFailed, got.Status)
@@ -131,7 +169,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 	callID := "toolu_" + uuid.New().String()
 	now := time.Now().UTC()
 
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "spawn",
@@ -143,7 +181,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 	}))
 
 	// A racing writer that still believes the call is executing.
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "spawn",
@@ -153,7 +191,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 		UpdatedAt:   now,
 	}))
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), callID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCompleted, got.Status,
 		"a non-terminal write must not move a terminal call back to running")
@@ -163,7 +201,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 	// the call's outcome (pinTerminalOutcome). A cancel landing after a
 	// failure describes a call that was already over.
 	failedCallID := "toolu_" + uuid.New().String()
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          failedCallID,
 		ChatID:      f.chatID,
 		ToolName:    "spawn",
@@ -174,7 +212,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 		UpdatedAt:   now,
 	}))
 
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          failedCallID,
 		ChatID:      f.chatID,
 		ToolName:    "spawn",
@@ -185,7 +223,7 @@ func TestUpsertToolCallStatusTerminalIsOneWay(t *testing.T) {
 		UpdatedAt:   now,
 	}))
 
-	got, err = repo.GetToolCall(ctx, failedCallID)
+	got, err = store.FindToolCall(ctx, repo.ORM(), failedCallID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusFailed, got.Status,
 		"the first terminal write wins")
@@ -208,7 +246,7 @@ func TestUpsertToolCallStatusFirstTerminalWriteWins(t *testing.T) {
 	closedAt := time.Now().UTC().Add(-time.Hour).Truncate(time.Microsecond)
 	interrupted := "interrupted"
 
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:           callID,
 		ChatID:       f.chatID,
 		ToolName:     "bash",
@@ -226,7 +264,7 @@ func TestUpsertToolCallStatusFirstTerminalWriteWins(t *testing.T) {
 	} {
 		lateAt := time.Now().UTC()
 		lateErr := "late writer"
-		require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+		require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 			ID:           callID,
 			ChatID:       f.chatID,
 			MessageID:    &f.messageID,
@@ -239,7 +277,7 @@ func TestUpsertToolCallStatusFirstTerminalWriteWins(t *testing.T) {
 			UpdatedAt:    lateAt,
 		}))
 
-		got, err := repo.GetToolCall(ctx, callID)
+		got, err := store.FindToolCall(ctx, repo.ORM(), callID)
 		require.NoError(t, err)
 		require.Equal(t, core.ToolCallStatusFailed, got.Status, "late %v must not replace the first outcome", late)
 		require.NotNil(t, got.CompletedAt)
@@ -270,7 +308,7 @@ func TestUpsertToolCallStatusCompletedIsNotDowngradedToCancelled(t *testing.T) {
 	callID := "toolu_" + uuid.New().String()
 	now := time.Now().UTC()
 
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -282,7 +320,7 @@ func TestUpsertToolCallStatusCompletedIsNotDowngradedToCancelled(t *testing.T) {
 	}))
 
 	// A cancel aimed at a sibling tool, arriving after this one completed.
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "bash",
@@ -293,7 +331,7 @@ func TestUpsertToolCallStatusCompletedIsNotDowngradedToCancelled(t *testing.T) {
 		UpdatedAt:   now,
 	}))
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), callID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCompleted, got.Status,
 		"a completed tool call must not be relabelled cancelled")
@@ -310,7 +348,7 @@ func TestUpsertToolCallStatusFirstWriteHasNoExistingRow(t *testing.T) {
 	callID := "toolu_" + uuid.New().String()
 	now := time.Now().UTC()
 
-	require.NoError(t, UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	require.NoError(t, UpsertToolCallStatus(ctx, toolCallStatusRepo{repo}, &core.ToolCall{
 		ID:          callID,
 		ChatID:      f.chatID,
 		ToolName:    "grep",
@@ -320,7 +358,7 @@ func TestUpsertToolCallStatusFirstWriteHasNoExistingRow(t *testing.T) {
 		UpdatedAt:   now,
 	}))
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := store.FindToolCall(ctx, repo.ORM(), callID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusPending, got.Status)
 	require.Equal(t, "grep", got.ToolName)

@@ -9,6 +9,7 @@
 package reliantv1
 
 import (
+	_ "buf.build/gen/go/bufbuild/protovalidate/protocolbuffers/go/buf/validate"
 	_ "github.com/reliant-labs/forge/pkg/forgepb"
 	protoreflect "google.golang.org/protobuf/reflect/protoreflect"
 	protoimpl "google.golang.org/protobuf/runtime/protoimpl"
@@ -4575,12 +4576,153 @@ func (x *MachineDirectoryEntry) GetModified() string {
 	return ""
 }
 
+type ListFilePathsRequest struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The workspace to list, as on every other rpc of this service: the
+	// project, and the worktree or chat that places it.
+	ProjectId  string  `protobuf:"bytes,1,opt,name=project_id,json=projectId,proto3" json:"project_id,omitempty"`
+	WorktreeId *string `protobuf:"bytes,2,opt,name=worktree_id,json=worktreeId,proto3,oneof" json:"worktree_id,omitempty"`
+	ChatId     *string `protobuf:"bytes,3,opt,name=chat_id,json=chatId,proto3,oneof" json:"chat_id,omitempty"`
+	// Only the files whose path matches: case-insensitive, the query's
+	// characters in order (the file name counts before the folders, a
+	// substring before scattered letters), best match first. Unset or empty
+	// lists every file, in name order folder by folder.
+	Query *string `protobuf:"bytes,4,opt,name=query,proto3,oneof" json:"query,omitempty"`
+	// At most this many paths. Unset, 0 or more than the server's cap
+	// (100,000) means the cap.
+	Limit         *int32 `protobuf:"varint,5,opt,name=limit,proto3,oneof" json:"limit,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFilePathsRequest) Reset() {
+	*x = ListFilePathsRequest{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[57]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFilePathsRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFilePathsRequest) ProtoMessage() {}
+
+func (x *ListFilePathsRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[57]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFilePathsRequest.ProtoReflect.Descriptor instead.
+func (*ListFilePathsRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{57}
+}
+
+func (x *ListFilePathsRequest) GetProjectId() string {
+	if x != nil {
+		return x.ProjectId
+	}
+	return ""
+}
+
+func (x *ListFilePathsRequest) GetWorktreeId() string {
+	if x != nil && x.WorktreeId != nil {
+		return *x.WorktreeId
+	}
+	return ""
+}
+
+func (x *ListFilePathsRequest) GetChatId() string {
+	if x != nil && x.ChatId != nil {
+		return *x.ChatId
+	}
+	return ""
+}
+
+func (x *ListFilePathsRequest) GetQuery() string {
+	if x != nil && x.Query != nil {
+		return *x.Query
+	}
+	return ""
+}
+
+func (x *ListFilePathsRequest) GetLimit() int32 {
+	if x != nil && x.Limit != nil {
+		return *x.Limit
+	}
+	return 0
+}
+
+type ListFilePathsResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Workspace-relative, "/"-separated ("src/app/main.go").
+	Paths []string `protobuf:"bytes,1,rep,name=paths,proto3" json:"paths,omitempty"`
+	// True when `paths` is not every file (or every match): more qualified
+	// than `limit`, or the walk stopped at its entry budget (500,000) or the
+	// request's deadline. A client holding a truncated list asks again with
+	// a query to search the rest.
+	Truncated     bool `protobuf:"varint,2,opt,name=truncated,proto3" json:"truncated,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListFilePathsResponse) Reset() {
+	*x = ListFilePathsResponse{}
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[58]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListFilePathsResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListFilePathsResponse) ProtoMessage() {}
+
+func (x *ListFilePathsResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_filesystem_proto_msgTypes[58]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListFilePathsResponse.ProtoReflect.Descriptor instead.
+func (*ListFilePathsResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_filesystem_proto_rawDescGZIP(), []int{58}
+}
+
+func (x *ListFilePathsResponse) GetPaths() []string {
+	if x != nil {
+		return x.Paths
+	}
+	return nil
+}
+
+func (x *ListFilePathsResponse) GetTruncated() bool {
+	if x != nil {
+		return x.Truncated
+	}
+	return false
+}
+
 var File_reliant_v1_filesystem_proto protoreflect.FileDescriptor
 
 const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	"\n" +
 	"\x1breliant/v1/filesystem.proto\x12\n" +
-	"reliant.v1\x1a\x14forge/v1/forge.proto\"\x8e\x03\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\x8e\x03\n" +
 	"\bFileNode\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x12\n" +
 	"\x04path\x18\x02 \x01(\tR\x04path\x12,\n" +
@@ -5043,7 +5185,23 @@ const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	"\n" +
 	"is_symlink\x18\x04 \x01(\bR\tisSymlink\x12\x12\n" +
 	"\x04size\x18\x05 \x01(\x03R\x04size\x12\x1a\n" +
-	"\bmodified\x18\x06 \x01(\tR\bmodified*e\n" +
+	"\bmodified\x18\x06 \x01(\tR\bmodified\"\xe7\x01\n" +
+	"\x14ListFilePathsRequest\x12%\n" +
+	"\n" +
+	"project_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\tprojectId\x12$\n" +
+	"\vworktree_id\x18\x02 \x01(\tH\x00R\n" +
+	"worktreeId\x88\x01\x01\x12\x1c\n" +
+	"\achat_id\x18\x03 \x01(\tH\x01R\x06chatId\x88\x01\x01\x12\x19\n" +
+	"\x05query\x18\x04 \x01(\tH\x02R\x05query\x88\x01\x01\x12\x19\n" +
+	"\x05limit\x18\x05 \x01(\x05H\x03R\x05limit\x88\x01\x01B\x0e\n" +
+	"\f_worktree_idB\n" +
+	"\n" +
+	"\b_chat_idB\b\n" +
+	"\x06_queryB\b\n" +
+	"\x06_limit\"K\n" +
+	"\x15ListFilePathsResponse\x12\x14\n" +
+	"\x05paths\x18\x01 \x03(\tR\x05paths\x12\x1c\n" +
+	"\ttruncated\x18\x02 \x01(\bR\ttruncated*e\n" +
 	"\fFileNodeType\x12\x1e\n" +
 	"\x1aFILE_NODE_TYPE_UNSPECIFIED\x10\x00\x12\x17\n" +
 	"\x13FILE_NODE_TYPE_FILE\x10\x01\x12\x1c\n" +
@@ -5080,7 +5238,7 @@ const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	" FOLDER_ARCHIVE_STATE_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cFOLDER_ARCHIVE_STATE_RUNNING\x10\x01\x12\x1e\n" +
 	"\x1aFOLDER_ARCHIVE_STATE_READY\x10\x02\x12\x1f\n" +
-	"\x1bFOLDER_ARCHIVE_STATE_FAILED\x10\x032\xfc\x1a\n" +
+	"\x1bFOLDER_ARCHIVE_STATE_FAILED\x10\x032\xd7\x1b\n" +
 	"\x11FileSystemService\x12P\n" +
 	"\vGetFileTree\x12\x1e.reliant.v1.GetFileTreeRequest\x1a\x1f.reliant.v1.GetFileTreeResponse\"\x00\x12Y\n" +
 	"\x0eGetFileContent\x12!.reliant.v1.GetFileContentRequest\x1a\".reliant.v1.GetFileContentResponse\"\x00\x12\xbc\x01\n" +
@@ -5105,7 +5263,8 @@ const file_reliant_v1_filesystem_proto_rawDesc = "" +
 	"\x14PrepareFolderArchive\x12'.reliant.v1.PrepareFolderArchiveRequest\x1a(.reliant.v1.PrepareFolderArchiveResponse\"k\xa2\xbb\x18g:e:cfolder download through the daemon: a temporary archive outside the workspace, deleted once fetched\x12t\n" +
 	"\x16GetFolderArchiveStatus\x12).reliant.v1.GetFolderArchiveStatusRequest\x1a*.reliant.v1.GetFolderArchiveStatusResponse\"\x03\x90\x02\x01\x12\xd2\x01\n" +
 	"\x14ReleaseFolderArchive\x12'.reliant.v1.ReleaseFolderArchiveRequest\x1a(.reliant.v1.ReleaseFolderArchiveResponse\"g\xa2\xbb\x18c:a:_folder download through the daemon: deletes a temporary archive that was never in the workspace\x12n\n" +
-	"\x14ListMachineDirectory\x12'.reliant.v1.ListMachineDirectoryRequest\x1a(.reliant.v1.ListMachineDirectoryResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"\x14ListMachineDirectory\x12'.reliant.v1.ListMachineDirectoryRequest\x1a(.reliant.v1.ListMachineDirectoryResponse\"\x03\x90\x02\x01\x12Y\n" +
+	"\rListFilePaths\x12 .reliant.v1.ListFilePathsRequest\x1a!.reliant.v1.ListFilePathsResponse\"\x03\x90\x02\x01B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_filesystem_proto_rawDescOnce sync.Once
@@ -5120,7 +5279,7 @@ func file_reliant_v1_filesystem_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_filesystem_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_reliant_v1_filesystem_proto_msgTypes = make([]protoimpl.MessageInfo, 57)
+var file_reliant_v1_filesystem_proto_msgTypes = make([]protoimpl.MessageInfo, 59)
 var file_reliant_v1_filesystem_proto_goTypes = []any{
 	(FileNodeType)(0),                      // 0: reliant.v1.FileNodeType
 	(FileNodeSymlinkStatus)(0),             // 1: reliant.v1.FileNodeSymlinkStatus
@@ -5186,6 +5345,8 @@ var file_reliant_v1_filesystem_proto_goTypes = []any{
 	(*ListMachineDirectoryRequest)(nil),    // 61: reliant.v1.ListMachineDirectoryRequest
 	(*ListMachineDirectoryResponse)(nil),   // 62: reliant.v1.ListMachineDirectoryResponse
 	(*MachineDirectoryEntry)(nil),          // 63: reliant.v1.MachineDirectoryEntry
+	(*ListFilePathsRequest)(nil),           // 64: reliant.v1.ListFilePathsRequest
+	(*ListFilePathsResponse)(nil),          // 65: reliant.v1.ListFilePathsResponse
 }
 var file_reliant_v1_filesystem_proto_depIdxs = []int32{
 	0,  // 0: reliant.v1.FileNode.type:type_name -> reliant.v1.FileNodeType
@@ -5232,32 +5393,34 @@ var file_reliant_v1_filesystem_proto_depIdxs = []int32{
 	57, // 41: reliant.v1.FileSystemService.GetFolderArchiveStatus:input_type -> reliant.v1.GetFolderArchiveStatusRequest
 	59, // 42: reliant.v1.FileSystemService.ReleaseFolderArchive:input_type -> reliant.v1.ReleaseFolderArchiveRequest
 	61, // 43: reliant.v1.FileSystemService.ListMachineDirectory:input_type -> reliant.v1.ListMachineDirectoryRequest
-	11, // 44: reliant.v1.FileSystemService.GetFileTree:output_type -> reliant.v1.GetFileTreeResponse
-	14, // 45: reliant.v1.FileSystemService.GetFileContent:output_type -> reliant.v1.GetFileContentResponse
-	16, // 46: reliant.v1.FileSystemService.SaveFileContent:output_type -> reliant.v1.SaveFileContentResponse
-	18, // 47: reliant.v1.FileSystemService.GetFileMetadata:output_type -> reliant.v1.GetFileMetadataResponse
-	20, // 48: reliant.v1.FileSystemService.GetFilePreviewInfo:output_type -> reliant.v1.GetFilePreviewInfoResponse
-	40, // 49: reliant.v1.FileSystemService.GetFilePreview:output_type -> reliant.v1.GetFilePreviewResponse
-	22, // 50: reliant.v1.FileSystemService.CreateFileOrFolder:output_type -> reliant.v1.CreateFileOrFolderResponse
-	24, // 51: reliant.v1.FileSystemService.DeleteFileOrFolder:output_type -> reliant.v1.DeleteFileOrFolderResponse
-	26, // 52: reliant.v1.FileSystemService.CopyFile:output_type -> reliant.v1.CopyFileResponse
-	28, // 53: reliant.v1.FileSystemService.SearchFiles:output_type -> reliant.v1.SearchFilesResponse
-	32, // 54: reliant.v1.FileSystemService.ReplaceInFiles:output_type -> reliant.v1.ReplaceInFilesResponse
-	35, // 55: reliant.v1.FileSystemService.ListDirectory:output_type -> reliant.v1.ListDirectoryResponse
-	38, // 56: reliant.v1.FileSystemService.CreateDirectory:output_type -> reliant.v1.CreateDirectoryResponse
-	42, // 57: reliant.v1.FileSystemService.DownloadFile:output_type -> reliant.v1.DownloadFileResponse
-	44, // 58: reliant.v1.FileSystemService.BeginFileUpload:output_type -> reliant.v1.BeginFileUploadResponse
-	46, // 59: reliant.v1.FileSystemService.UploadFileChunk:output_type -> reliant.v1.UploadFileChunkResponse
-	48, // 60: reliant.v1.FileSystemService.CommitFileUpload:output_type -> reliant.v1.CommitFileUploadResponse
-	50, // 61: reliant.v1.FileSystemService.AbortFileUpload:output_type -> reliant.v1.AbortFileUploadResponse
-	52, // 62: reliant.v1.FileSystemService.GetFileUploadStatus:output_type -> reliant.v1.GetFileUploadStatusResponse
-	54, // 63: reliant.v1.FileSystemService.ReadFileRange:output_type -> reliant.v1.ReadFileRangeResponse
-	56, // 64: reliant.v1.FileSystemService.PrepareFolderArchive:output_type -> reliant.v1.PrepareFolderArchiveResponse
-	58, // 65: reliant.v1.FileSystemService.GetFolderArchiveStatus:output_type -> reliant.v1.GetFolderArchiveStatusResponse
-	60, // 66: reliant.v1.FileSystemService.ReleaseFolderArchive:output_type -> reliant.v1.ReleaseFolderArchiveResponse
-	62, // 67: reliant.v1.FileSystemService.ListMachineDirectory:output_type -> reliant.v1.ListMachineDirectoryResponse
-	44, // [44:68] is the sub-list for method output_type
-	20, // [20:44] is the sub-list for method input_type
+	64, // 44: reliant.v1.FileSystemService.ListFilePaths:input_type -> reliant.v1.ListFilePathsRequest
+	11, // 45: reliant.v1.FileSystemService.GetFileTree:output_type -> reliant.v1.GetFileTreeResponse
+	14, // 46: reliant.v1.FileSystemService.GetFileContent:output_type -> reliant.v1.GetFileContentResponse
+	16, // 47: reliant.v1.FileSystemService.SaveFileContent:output_type -> reliant.v1.SaveFileContentResponse
+	18, // 48: reliant.v1.FileSystemService.GetFileMetadata:output_type -> reliant.v1.GetFileMetadataResponse
+	20, // 49: reliant.v1.FileSystemService.GetFilePreviewInfo:output_type -> reliant.v1.GetFilePreviewInfoResponse
+	40, // 50: reliant.v1.FileSystemService.GetFilePreview:output_type -> reliant.v1.GetFilePreviewResponse
+	22, // 51: reliant.v1.FileSystemService.CreateFileOrFolder:output_type -> reliant.v1.CreateFileOrFolderResponse
+	24, // 52: reliant.v1.FileSystemService.DeleteFileOrFolder:output_type -> reliant.v1.DeleteFileOrFolderResponse
+	26, // 53: reliant.v1.FileSystemService.CopyFile:output_type -> reliant.v1.CopyFileResponse
+	28, // 54: reliant.v1.FileSystemService.SearchFiles:output_type -> reliant.v1.SearchFilesResponse
+	32, // 55: reliant.v1.FileSystemService.ReplaceInFiles:output_type -> reliant.v1.ReplaceInFilesResponse
+	35, // 56: reliant.v1.FileSystemService.ListDirectory:output_type -> reliant.v1.ListDirectoryResponse
+	38, // 57: reliant.v1.FileSystemService.CreateDirectory:output_type -> reliant.v1.CreateDirectoryResponse
+	42, // 58: reliant.v1.FileSystemService.DownloadFile:output_type -> reliant.v1.DownloadFileResponse
+	44, // 59: reliant.v1.FileSystemService.BeginFileUpload:output_type -> reliant.v1.BeginFileUploadResponse
+	46, // 60: reliant.v1.FileSystemService.UploadFileChunk:output_type -> reliant.v1.UploadFileChunkResponse
+	48, // 61: reliant.v1.FileSystemService.CommitFileUpload:output_type -> reliant.v1.CommitFileUploadResponse
+	50, // 62: reliant.v1.FileSystemService.AbortFileUpload:output_type -> reliant.v1.AbortFileUploadResponse
+	52, // 63: reliant.v1.FileSystemService.GetFileUploadStatus:output_type -> reliant.v1.GetFileUploadStatusResponse
+	54, // 64: reliant.v1.FileSystemService.ReadFileRange:output_type -> reliant.v1.ReadFileRangeResponse
+	56, // 65: reliant.v1.FileSystemService.PrepareFolderArchive:output_type -> reliant.v1.PrepareFolderArchiveResponse
+	58, // 66: reliant.v1.FileSystemService.GetFolderArchiveStatus:output_type -> reliant.v1.GetFolderArchiveStatusResponse
+	60, // 67: reliant.v1.FileSystemService.ReleaseFolderArchive:output_type -> reliant.v1.ReleaseFolderArchiveResponse
+	62, // 68: reliant.v1.FileSystemService.ListMachineDirectory:output_type -> reliant.v1.ListMachineDirectoryResponse
+	65, // 69: reliant.v1.FileSystemService.ListFilePaths:output_type -> reliant.v1.ListFilePathsResponse
+	45, // [45:70] is the sub-list for method output_type
+	20, // [20:45] is the sub-list for method input_type
 	20, // [20:20] is the sub-list for extension type_name
 	20, // [20:20] is the sub-list for extension extendee
 	0,  // [0:20] is the sub-list for field type_name
@@ -5296,13 +5459,14 @@ func file_reliant_v1_filesystem_proto_init() {
 	file_reliant_v1_filesystem_proto_msgTypes[50].OneofWrappers = []any{}
 	file_reliant_v1_filesystem_proto_msgTypes[52].OneofWrappers = []any{}
 	file_reliant_v1_filesystem_proto_msgTypes[54].OneofWrappers = []any{}
+	file_reliant_v1_filesystem_proto_msgTypes[57].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_filesystem_proto_rawDesc), len(file_reliant_v1_filesystem_proto_rawDesc)),
 			NumEnums:      7,
-			NumMessages:   57,
+			NumMessages:   59,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

@@ -28,7 +28,7 @@
  *   - ListObjects decides open_bucket when the read runs, not from the key.
  */
 
-import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { keepPreviousData, useMutation, useQueries, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 
 import { StorageBrowserService } from "@/gen/controlplane/services/storage_browser/v1/storage_browser_pb";
 import { storageBrowserServiceMutations } from "@/hooks/controlplane/storage-browser-service-hooks_gen";
@@ -69,17 +69,28 @@ const READ_OPTIONS = {
   refetchOnReconnect: false,
 } as const;
 
-export function useBrowsableBuckets(environmentId: string) {
-  const reader = useReaderSession();
+function bucketsQuery(reader: ReturnType<typeof useReaderSession>, environmentId: string) {
   const base = [...BASE, reader.principalId, reader.epoch];
-  return useQuery({
+  return {
     queryKey: [...base, "buckets", environmentId],
-    queryFn: ({ signal, client }) => forReader(reader, async () => toBucketList(await storageClient({ client }).listBrowsableBuckets({ environmentId }, { signal }))),
+    queryFn: ({ signal, client }: { signal: AbortSignal; client: QueryClient }) =>
+      forReader(reader, async () => toBucketList(await storageClient({ client }).listBrowsableBuckets({ environmentId }, { signal }))),
     enabled: !!reader.principalId,
     staleTime: 60_000,
     ...READ_OPTIONS,
-    retry: (count, error) => { try { requireCurrentReader(reader); } catch { return false; } return storageRetry(count, error); },
-  });
+    retry: (count: number, error: Error) => { try { requireCurrentReader(reader); } catch { return false; } return storageRetry(count, error); },
+  };
+}
+
+export function useBrowsableBuckets(environmentId: string) {
+  const reader = useReaderSession();
+  return useQuery(bucketsQuery(reader, environmentId));
+}
+
+/** useBrowsableBuckets for several environments at once (Storage across several apps): the same cache entries. */
+export function useBrowsableBucketLists(environmentIds: readonly string[]) {
+  const reader = useReaderSession();
+  return useQueries({ queries: environmentIds.map((environmentId) => bucketsQuery(reader, environmentId)) });
 }
 
 type ListInput = Omit<ListObjectsInput, "openBucket">;

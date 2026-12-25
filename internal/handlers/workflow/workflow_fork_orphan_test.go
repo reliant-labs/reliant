@@ -59,7 +59,7 @@ func TestForkOrphanedWorkflow(t *testing.T) {
 	now := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
 	project := func(userID string) string {
 		id := "p-" + uuid.NewString()
-		require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 			ID: id, UserID: userID, OrgID: &acme, Name: "P", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 		}))
 		return id
@@ -70,7 +70,7 @@ func TestForkOrphanedWorkflow(t *testing.T) {
 			ID: uuid.NewString(), UserID: userID, OrgID: &acme, Name: "release", Slug: "release",
 			Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 		}
-		require.NoError(t, repo.CreateWorkflowDraft(context.Background(), d))
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), d))
 		return d
 	}
 	orphan, livs := saved(cora), saved("liv")
@@ -94,7 +94,7 @@ func TestForkOrphanedWorkflow(t *testing.T) {
 
 	got, err := fork(as("ada"), orphan.ID, adasProject)
 	require.NoError(t, err)
-	copied, err := repo.GetWorkflowDraft(context.Background(), got.GetId())
+	copied, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), got.GetId())
 	require.NoError(t, err)
 	assert.Equal(t, "ada", copied.UserID, "the fork is the admin's own")
 	require.NotNil(t, copied.OrgID)
@@ -105,7 +105,7 @@ func TestForkOrphanedWorkflow(t *testing.T) {
 	assert.Contains(t, copied.Definition, "name: "+got.GetSlug(), "the fork's identity is its own slug")
 	assert.Equal(t, db.WorkflowDraftStatusComplete, copied.Status, "it validates for the admin, so it keeps its status")
 
-	original, err := repo.GetWorkflowDraft(context.Background(), orphan.ID)
+	original, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(context.Background(), orphan.ID)
 	require.NoError(t, err)
 	assert.Equal(t, cora, original.UserID, "the original is never re-owned")
 

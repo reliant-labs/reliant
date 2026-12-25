@@ -35,6 +35,7 @@ import {
   useGetFlamegraph,
   useGetMetric,
   useGetReleaseHealth,
+  useGetReleaseSkew,
   useGetServiceGraph,
   useGetServiceGraphCatalog,
   useGetServiceOverview,
@@ -87,6 +88,7 @@ import {
 import { serviceGraphCatalogRequest, serviceGraphRequest, toServiceGraph, toServiceGraphCatalog } from "@/services/controlPlane/observability/graphApi";
 import type { CatalogRequest, GraphRequest } from "@/services/controlPlane/observability/graphTypes";
 import { doraMetricsRequest, mapReleaseHealth, releaseHealthRequest, releasesRequest, toDoraMetrics, toPromotionList } from "@/services/controlPlane/observability/deliveryApi";
+import { releaseSkewRequest, toReleaseSkew } from "@/services/controlPlane/observability/releaseSkewApi";
 import {
   getIssueRequest,
   type IssueTimeRangeInit,
@@ -107,6 +109,7 @@ import {
 } from "@/services/controlPlane/observability/issuesApi";
 import { metricCatalogRequest, metricExemplarsRequest, metricRequest, toMetricCatalog, toMetricDetail, toMetricExemplars } from "@/services/controlPlane/observability/metricsApi";
 import { obsCall } from "@/services/controlPlane/observability/obsInterceptors";
+import { costVerdict } from "@/services/controlPlane/observability/panelCost";
 import type { GenAIContent, GenAIContentRequest } from "@/services/controlPlane/observability/genaiContentApi";
 import { alertHistoryOf, alertsOf, listAlertHistoryRequest, listAlertsRequest, listNotificationsRequest, listSilencesRequest, notificationsOf, receiversOf, silencesOf } from "@/services/controlPlane/observability/alertingApi";
 import { alertingServiceKeys, useListAlertHistory, useListAlerts, useListNotifications, useListReceivers, useListSilences } from "@/hooks/controlplane/alerting-service-hooks_gen";
@@ -114,9 +117,9 @@ import { useObservabilityApi, type ObservabilityContextApi } from "@/services/co
 import { useGetObservabilityUsage } from "@/hooks/controlplane/observability-billing-service-hooks_gen";
 import { useObsQuota } from "@/services/controlPlane/observability/ObsQuotaContext";
 import type { ListActivityResponse } from "@/gen/controlplane/services/activity/v1/activity_pb";
-import { activityServiceKeys, useListActivityInfinite } from "@/hooks/controlplane/activity-service-hooks_gen";
+import { activityServiceKeys, useListActivityFacets, useListActivityInfinite } from "@/hooks/controlplane/activity-service-hooks_gen";
 import { deliveryInsightsServiceKeys, useGetDoraMetrics, useListReleases } from "@/hooks/controlplane/delivery-insights-service-hooks_gen";
-import { activityRequest, toActivityList, type ActivityList } from "@/services/controlPlane/observability/activityApi";
+import { activityFacetsRequest, activityRequest, toActivityFacets, toActivityList, type ActivityFilters, type ActivityList } from "@/services/controlPlane/observability/activityApi";
 import type { DeliveryScope, ReleaseHealth } from "@/services/controlPlane/observability/deliveryTypes";
 import { alertingRetry, FilterUnsupportedError, issuesRetry, obsRetry, obsRetryDelay, releaseHealthRetry } from "@/services/controlPlane/observability/errors";
 import type {
@@ -291,16 +294,16 @@ const observabilityClient = scopedClient(ObservabilityService, connectClient(Obs
  * disabled query does not poll. `quota: false` is for a read that does not
  * spend the ClickHouse quota (a postgres panel): its polls ignore the quota.
  */
-function usePolled(queryKey: QueryKey, intervalMs: number | false, enabled = true, quota = true) {
+function usePolled(queryKey: QueryKey, intervalMs: number | false, enabled = true, quota = true, hold?: (data: unknown) => boolean) {
   const client = useQueryClient();
   const { polls } = useObsQuota();
   const keyHash = hashKey(queryKey);
   useEffect(() => {
     if (!enabled || intervalMs === false) return;
-    return polls.subscribe(client, queryKey, intervalMs, { quota });
+    return polls.subscribe(client, queryKey, intervalMs, { quota, hold });
     // The key is compared by hash: a new array with the same content is the same key.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [client, polls, keyHash, intervalMs, enabled, quota]);
+  }, [client, polls, keyHash, intervalMs, enabled, quota, hold]);
 }
 
 interface PageParam {
@@ -615,7 +618,7 @@ export type PanelOffset = { endsAgoMs: number } | { endsAtMs: number };
 export interface PanelQueryOptions {
   /** A comparison: the window shifted back in time. */
   offset?: PanelOffset;
-  /** Auto-refresh: re-read the panel this often (ms). */
+  /** Auto-refresh: re-read the panel this often (ms). Held while its last read was slow or heavy (costlyPanel). */
   refetchInterval?: number | false;
   enabled?: boolean;
   /** The dashboard the panel belongs to: labels the read in control-plane's query_log (Forge-Panel). */
@@ -702,13 +705,20 @@ export function usePanelQuery(
   const api = useObservabilityApi();
   const { read, postgres } = panelQuery(api, { scope, range, panel, services, groupBy, options });
   const query = useQuery(read);
-  // Nor does the quota slow or stop a postgres panel's refresh.
-  usePolled(read.queryKey, options.refetchInterval ?? false, read.enabled, !postgres);
+  // Nor does the quota slow or stop a postgres panel's refresh. A panel whose last read was slow or heavy is
+  // held: not re-read on a timer, refreshing it is the viewer's choice. Read from the cache at each tick, not
+  // from `query.data`, which would make every caller re-render only on the props it read.
+  usePolled(read.queryKey, options.refetchInterval ?? false, read.enabled, !postgres, costlyPanel);
   return query;
 }
 
-/** One panel read of usePanelQueries: usePanelQuery's arguments, by name. */
-export interface PanelRead {
+/** A panel answer whose read was slow or heavy: its poll is held (pollRegistry `hold`). */
+function costlyPanel(data: unknown): boolean {
+  return !!costVerdict((data as PanelResult | undefined)?.cost);
+}
+
+/** One panel read: usePanelQuery's arguments, by name. */
+interface PanelRead {
   scope: ObsScope | null;
   range: RangePreset;
   panel: Panel;
@@ -717,7 +727,7 @@ export interface PanelRead {
   options?: PanelQueryOptions;
 }
 
-/** The query usePanelQuery and usePanelQueries run for one panel read: the same key, so they share the cache. */
+/** The query usePanelQuery runs for one panel read. */
 function panelQuery(api: ObservabilityContextApi, { scope, range, panel, services = [], groupBy = [], options = {} }: PanelRead) {
   const window = panelWindow(range, panelRead(panel), options.offset);
   const enabled = !!scope && panelRunsQuery(panel.kind) && (options.enabled ?? true);
@@ -734,16 +744,6 @@ function panelQuery(api: ObservabilityContextApi, { scope, range, panel, service
       }
     : queryPanelRead(panelRequest(scope, range, panel, services, groupBy, options.offset), window, panelHeaders(options.dashboardId, panel.id));
   return { read: { ...read, enabled }, postgres };
-}
-
-/**
- * Several panel reads at once, one result per read in order: usePanelQuery
- * for a list whose length is data (one read per project of an aggregate
- * page). Each waits its turn in the read scheduler like any panel. None polls.
- */
-export function usePanelQueries(reads: readonly PanelRead[]) {
-  const api = useObservabilityApi();
-  return useQueries({ queries: reads.map((read) => panelQuery(api, read).read) });
 }
 
 /**
@@ -1112,6 +1112,27 @@ export function useReleaseHealth(scope: DeliveryScope | null, promotionId: strin
     callOptions: obsRead,
   });
   usePolled(observabilityServiceKeys.getReleaseHealth(request), query.data && !query.data.afterComplete ? 60_000 : false, enabled);
+  return query;
+}
+
+/**
+ * Which releases one environment's browsers still run over the last `lastMs`
+ * (GetReleaseSkew): the env page's Live client releases card and
+ * Observability's skew chart read the same cache entry. A server without the
+ * read (an older control plane) answers Unimplemented, which is not retried
+ * (releaseHealthErrorKind's "not-available").
+ */
+export function useReleaseSkew(orgId: string | null, projectId: string | undefined, envId: string | null, lastMs: number) {
+  const request = releaseSkewRequest({ orgId: orgId ?? "", projectId, envId: envId ?? "", lastMs });
+  const enabled = !!orgId && !!envId;
+  const query = useGetReleaseSkew(request, {
+    select: toReleaseSkew,
+    enabled,
+    staleTime: 60_000,
+    retry: releaseHealthRetry, retryDelay: obsRetryDelay,
+    callOptions: obsRead,
+  });
+  usePolled(observabilityServiceKeys.getReleaseSkew(request), query.error && !releaseHealthRetry(0, query.error) ? false : 60_000, enabled);
   return query;
 }
 
@@ -1566,13 +1587,41 @@ export const ACTIVITY_PAGE_SIZE = 50;
 
 const activityPages = (data: InfiniteData<ListActivityResponse, string>): InfiniteData<ActivityList, string> => ({ ...data, pages: data.pages.map(toActivityList) });
 
-/** The scope's activity, newest first; narrowed to one object for its History. */
-export function useActivity(scope: DeliveryScope | null, target: { kind?: string; id?: string } = {}, options: { enabled?: boolean } = {}) {
-  return useListActivityInfinite(activityRequest({ ...(scope ?? NO_DELIVERY_SCOPE), targetKind: target.kind, targetId: target.id, pageSize: ACTIVITY_PAGE_SIZE }), {
+/**
+ * The scope's activity, newest first, narrowed by `filters`: one object for
+ * its History, the Activity page's filter bar for the audit log. Every page,
+ * the next ones included, is read with the same filters.
+ */
+export function useActivity(scope: DeliveryScope | null, filters: ActivityFilters = {}, options: { enabled?: boolean } = {}) {
+  return useListActivityInfinite(activityRequest({ ...(scope ?? NO_DELIVERY_SCOPE), ...filters, pageSize: ACTIVITY_PAGE_SIZE }), {
     select: activityPages,
     enabled: !!scope && (options.enabled ?? true),
     staleTime: 30_000,
     retry: obsRetry, retryDelay: obsRetryDelay,
+  });
+}
+
+/** A control plane from before ListActivityFacets (and the search fields beside it): Unimplemented, or the 404 Connect reads as it. */
+export function isActivitySearchUnsupported(error: unknown): boolean {
+  return error instanceof ConnectError && error.code === Code.Unimplemented;
+}
+
+/**
+ * What the audit log's pickers offer for a scope and filters
+ * (ListActivityFacets): each actor, verb, target kind and via among the
+ * events the feed would list, with counts. A control plane without the rpc
+ * answers Unimplemented, never retried: the caller falls back to the values
+ * of the rows it has loaded, and must not claim a search it sent was applied
+ * (isActivitySearchUnsupported). The previous answer stays shown while a new
+ * filter's is read, so the pickers do not empty on every change.
+ */
+export function useActivityFacets(scope: DeliveryScope | null, filters: ActivityFilters = {}, options: { enabled?: boolean } = {}) {
+  return useListActivityFacets(activityFacetsRequest({ ...(scope ?? NO_DELIVERY_SCOPE), ...filters }), {
+    select: toActivityFacets,
+    enabled: !!scope && (options.enabled ?? true),
+    staleTime: 30_000,
+    retry: (failureCount: number, error: unknown) => !isActivitySearchUnsupported(error) && obsRetry(failureCount, error),
+    retryDelay: obsRetryDelay,
   });
 }
 

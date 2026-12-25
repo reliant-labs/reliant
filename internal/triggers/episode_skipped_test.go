@@ -12,6 +12,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 )
@@ -39,12 +40,12 @@ func TestFailureEpisode_ASkipDoesNotEndIt(t *testing.T) {
 	launch := func(id string, at time.Time, status, outcome string) {
 		t.Helper()
 		chatID := "chat-" + id
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project, UserID: user, WorkflowID: &chatID}))
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: project, UserID: user, WorkflowID: &chatID}))
 		ev := &core.TriggerEvent{
 			ID: id, TriggerID: &tr.ID, UserID: user, Kind: core.TriggerEventKindSchedule,
 			DedupeKey: "dd-" + id, OccurredAt: at, Outcome: core.TriggerEventLaunched, ChatID: &chatID, Payload: map[string]any{},
 		}
-		created, err := repo.CreateTriggerEvent(ctx, ev)
+		created, err := rowreads.Of(repo).CreateTriggerEvent(ctx, ev)
 		require.NoError(t, err)
 		require.True(t, created)
 		require.NoError(t, store.SetLaunchEventRunStatus(ctx, repo.ORM(), chatID, status))
@@ -52,7 +53,7 @@ func TestFailureEpisode_ASkipDoesNotEndIt(t *testing.T) {
 	}
 	episode := func() ([]string, Streak) {
 		t.Helper()
-		got, err := repo.FiringsSinceLastSuccess(ctx, user, []string{tr.ID}, 500)
+		got, err := store.FiringsSinceLastSuccess(ctx, repo.ORM(), user, []string{tr.ID}, 500)
 		require.NoError(t, err)
 		ids := make([]string, 0, len(got[tr.ID]))
 		for _, f := range got[tr.ID] {

@@ -110,11 +110,16 @@ func (s *Service) resolvePending(
 		}
 	}
 
-	// Signal the Temporal workflow
-	s.signalQuestion(ctx, question, map[string]interface{}{
+	// Signal the Temporal workflow, handing the run the owner's current
+	// sign-in when the owner answered (auth.OwnerSession).
+	signal := map[string]interface{}{
 		"status":        "resolved",
 		"response_data": stringPtrToString(responseData),
-	})
+	}
+	if session := auth.OwnerSession(ctx, chat.UserID); session != "" {
+		signal[auth.SessionSignalKey] = session
+	}
+	s.signalQuestion(ctx, question, signal)
 
 	return connect.NewResponse(&reliantv1.ResolveQuestionResponse{
 		Success: true,

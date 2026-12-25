@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -14,6 +15,6 @@ func TestRunServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestRun(t, WithRunDeps(Deps{Repo: repo, Orgs: f.Membership}))
+	svc := NewTestRun(t, WithRunDeps(Deps{Repo: rowreads.WithRepo(repo), Orgs: f.Membership}))
 	viewertest.RunService(t, f, svc, "reliant.v1.RunService", nil)
 }

@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=38137571100935d5dbd6df86a025a77af36688656eeccc66a3b16115978dd2fd
+// forge:hash=8f28d48440b2b130f1331269018ea603b0f4390246e5f28cf3a18514a4fd134f
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -218,6 +218,7 @@ type MockServiceService struct {
 	ListContactsFunc               func(context.Context, gtm.Actor, gtm.ListContactsInput) (gtm.ListContactsResult, error)
 	UpsertContactFunc              func(context.Context, gtm.Actor, gtm.UpsertContactInput) (gtm.UpsertContactResult, error)
 	DeleteContactFunc              func(context.Context, gtm.Actor, gtm.DeleteContactInput) (gtm.DeleteContactResult, error)
+	ResetWorkAttemptFunc           func(context.Context, gtm.Actor, gtm.ResetWorkAttemptInput) error
 	AddContactsToCampaignFunc      func(context.Context, gtm.Actor, gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error)
 	SetCampaignContactStatusFunc   func(context.Context, gtm.Actor, gtm.SetCampaignContactStatusInput) (gtm.CampaignContact, error)
 	ImportContactsCSVFunc          func(context.Context, gtm.Actor, gtm.ImportContactsCSVInput) (gtm.ImportContactsCSVResult, error)
@@ -230,6 +231,12 @@ type MockServiceService struct {
 	SetCampaignDefaultAngleFunc    func(context.Context, gtm.Actor, gtm.SetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetCampaignDefaultAngleFunc    func(context.Context, gtm.Actor, gtm.GetCampaignDefaultAngleInput) (gtm.CampaignDefaultAngle, error)
 	GetDraftingBriefFunc           func(context.Context, gtm.Actor, gtm.GetDraftingBriefInput) (gtm.DraftingBrief, error)
+	ListAdsFunc                    func(context.Context, gtm.Actor, gtm.ListAdsInput) (gtm.ListAdsResult, error)
+	SaveAdDraftFunc                func(context.Context, gtm.Actor, gtm.SaveAdDraftInput) (gtm.Ad, error)
+	CreateAdPausedFunc             func(context.Context, gtm.Actor, gtm.AdPressInput) (gtm.Ad, error)
+	ActivateAdFunc                 func(context.Context, gtm.Actor, gtm.AdPressInput) (gtm.Ad, error)
+	PauseAdFunc                    func(context.Context, gtm.Actor, gtm.AdPressInput) (gtm.Ad, error)
+	SetAdCapsFunc                  func(context.Context, gtm.Actor, gtm.SetAdCapsInput) (gtm.AdCaps, error)
 }
 
 // ListSignalMonitors records the call and delegates to ListSignalMonitorsFunc when set.
@@ -1213,6 +1220,15 @@ func (m *MockServiceService) DeleteContact(ctx context.Context, actor gtm.Actor,
 	return *new(gtm.DeleteContactResult), contractkit.MockNotSet("MockServiceService", "DeleteContact")
 }
 
+// ResetWorkAttempt records the call and delegates to ResetWorkAttemptFunc when set.
+func (m *MockServiceService) ResetWorkAttempt(ctx context.Context, actor gtm.Actor, in gtm.ResetWorkAttemptInput) error {
+	m.Recorder.Record("ResetWorkAttempt", ctx, actor, in)
+	if m.ResetWorkAttemptFunc != nil {
+		return m.ResetWorkAttemptFunc(ctx, actor, in)
+	}
+	return contractkit.MockNotSet("MockServiceService", "ResetWorkAttempt")
+}
+
 // AddContactsToCampaign records the call and delegates to AddContactsToCampaignFunc when set.
 func (m *MockServiceService) AddContactsToCampaign(ctx context.Context, actor gtm.Actor, in gtm.AddContactsToCampaignInput) (gtm.AddContactsToCampaignResult, error) {
 	m.Recorder.Record("AddContactsToCampaign", ctx, actor, in)
@@ -1319,6 +1335,60 @@ func (m *MockServiceService) GetDraftingBrief(ctx context.Context, actor gtm.Act
 		return m.GetDraftingBriefFunc(ctx, actor, in)
 	}
 	return *new(gtm.DraftingBrief), contractkit.MockNotSet("MockServiceService", "GetDraftingBrief")
+}
+
+// ListAds records the call and delegates to ListAdsFunc when set.
+func (m *MockServiceService) ListAds(ctx context.Context, actor gtm.Actor, in gtm.ListAdsInput) (gtm.ListAdsResult, error) {
+	m.Recorder.Record("ListAds", ctx, actor, in)
+	if m.ListAdsFunc != nil {
+		return m.ListAdsFunc(ctx, actor, in)
+	}
+	return *new(gtm.ListAdsResult), contractkit.MockNotSet("MockServiceService", "ListAds")
+}
+
+// SaveAdDraft records the call and delegates to SaveAdDraftFunc when set.
+func (m *MockServiceService) SaveAdDraft(ctx context.Context, actor gtm.Actor, in gtm.SaveAdDraftInput) (gtm.Ad, error) {
+	m.Recorder.Record("SaveAdDraft", ctx, actor, in)
+	if m.SaveAdDraftFunc != nil {
+		return m.SaveAdDraftFunc(ctx, actor, in)
+	}
+	return *new(gtm.Ad), contractkit.MockNotSet("MockServiceService", "SaveAdDraft")
+}
+
+// CreateAdPaused records the call and delegates to CreateAdPausedFunc when set.
+func (m *MockServiceService) CreateAdPaused(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error) {
+	m.Recorder.Record("CreateAdPaused", ctx, actor, in)
+	if m.CreateAdPausedFunc != nil {
+		return m.CreateAdPausedFunc(ctx, actor, in)
+	}
+	return *new(gtm.Ad), contractkit.MockNotSet("MockServiceService", "CreateAdPaused")
+}
+
+// ActivateAd records the call and delegates to ActivateAdFunc when set.
+func (m *MockServiceService) ActivateAd(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error) {
+	m.Recorder.Record("ActivateAd", ctx, actor, in)
+	if m.ActivateAdFunc != nil {
+		return m.ActivateAdFunc(ctx, actor, in)
+	}
+	return *new(gtm.Ad), contractkit.MockNotSet("MockServiceService", "ActivateAd")
+}
+
+// PauseAd records the call and delegates to PauseAdFunc when set.
+func (m *MockServiceService) PauseAd(ctx context.Context, actor gtm.Actor, in gtm.AdPressInput) (gtm.Ad, error) {
+	m.Recorder.Record("PauseAd", ctx, actor, in)
+	if m.PauseAdFunc != nil {
+		return m.PauseAdFunc(ctx, actor, in)
+	}
+	return *new(gtm.Ad), contractkit.MockNotSet("MockServiceService", "PauseAd")
+}
+
+// SetAdCaps records the call and delegates to SetAdCapsFunc when set.
+func (m *MockServiceService) SetAdCaps(ctx context.Context, actor gtm.Actor, in gtm.SetAdCapsInput) (gtm.AdCaps, error) {
+	m.Recorder.Record("SetAdCaps", ctx, actor, in)
+	if m.SetAdCapsFunc != nil {
+		return m.SetAdCapsFunc(ctx, actor, in)
+	}
+	return *new(gtm.AdCaps), contractkit.MockNotSet("MockServiceService", "SetAdCaps")
 }
 
 // MockServiceServiceListSignalMonitorsCall is one recorded call of MockServiceService.ListSignalMonitors, one
@@ -3703,6 +3773,28 @@ func (m *MockServiceService) DeleteContactCalls() []MockServiceServiceDeleteCont
 	return out
 }
 
+// MockServiceServiceResetWorkAttemptCall is one recorded call of MockServiceService.ResetWorkAttempt, one
+// field per parameter.
+type MockServiceServiceResetWorkAttemptCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ResetWorkAttemptInput
+}
+
+// ResetWorkAttemptCalls returns every recorded ResetWorkAttempt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ResetWorkAttempt").
+func (m *MockServiceService) ResetWorkAttemptCalls() []MockServiceServiceResetWorkAttemptCall {
+	var out []MockServiceServiceResetWorkAttemptCall
+	for _, c := range m.Recorder.Calls("ResetWorkAttempt") {
+		var r MockServiceServiceResetWorkAttemptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ResetWorkAttemptInput)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceServiceAddContactsToCampaignCall is one recorded call of MockServiceService.AddContactsToCampaign, one
 // field per parameter.
 type MockServiceServiceAddContactsToCampaignCall struct {
@@ -3962,6 +4054,138 @@ func (m *MockServiceService) GetDraftingBriefCalls() []MockServiceServiceGetDraf
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.GetDraftingBriefInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceListAdsCall is one recorded call of MockServiceService.ListAds, one
+// field per parameter.
+type MockServiceServiceListAdsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.ListAdsInput
+}
+
+// ListAdsCalls returns every recorded ListAds call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListAds").
+func (m *MockServiceService) ListAdsCalls() []MockServiceServiceListAdsCall {
+	var out []MockServiceServiceListAdsCall
+	for _, c := range m.Recorder.Calls("ListAds") {
+		var r MockServiceServiceListAdsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.ListAdsInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSaveAdDraftCall is one recorded call of MockServiceService.SaveAdDraft, one
+// field per parameter.
+type MockServiceServiceSaveAdDraftCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.SaveAdDraftInput
+}
+
+// SaveAdDraftCalls returns every recorded SaveAdDraft call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SaveAdDraft").
+func (m *MockServiceService) SaveAdDraftCalls() []MockServiceServiceSaveAdDraftCall {
+	var out []MockServiceServiceSaveAdDraftCall
+	for _, c := range m.Recorder.Calls("SaveAdDraft") {
+		var r MockServiceServiceSaveAdDraftCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.SaveAdDraftInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceCreateAdPausedCall is one recorded call of MockServiceService.CreateAdPaused, one
+// field per parameter.
+type MockServiceServiceCreateAdPausedCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.AdPressInput
+}
+
+// CreateAdPausedCalls returns every recorded CreateAdPaused call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateAdPaused").
+func (m *MockServiceService) CreateAdPausedCalls() []MockServiceServiceCreateAdPausedCall {
+	var out []MockServiceServiceCreateAdPausedCall
+	for _, c := range m.Recorder.Calls("CreateAdPaused") {
+		var r MockServiceServiceCreateAdPausedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.AdPressInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceActivateAdCall is one recorded call of MockServiceService.ActivateAd, one
+// field per parameter.
+type MockServiceServiceActivateAdCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.AdPressInput
+}
+
+// ActivateAdCalls returns every recorded ActivateAd call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ActivateAd").
+func (m *MockServiceService) ActivateAdCalls() []MockServiceServiceActivateAdCall {
+	var out []MockServiceServiceActivateAdCall
+	for _, c := range m.Recorder.Calls("ActivateAd") {
+		var r MockServiceServiceActivateAdCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.AdPressInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServicePauseAdCall is one recorded call of MockServiceService.PauseAd, one
+// field per parameter.
+type MockServiceServicePauseAdCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.AdPressInput
+}
+
+// PauseAdCalls returns every recorded PauseAd call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PauseAd").
+func (m *MockServiceService) PauseAdCalls() []MockServiceServicePauseAdCall {
+	var out []MockServiceServicePauseAdCall
+	for _, c := range m.Recorder.Calls("PauseAd") {
+		var r MockServiceServicePauseAdCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.AdPressInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceSetAdCapsCall is one recorded call of MockServiceService.SetAdCaps, one
+// field per parameter.
+type MockServiceServiceSetAdCapsCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+	In    gtm.SetAdCapsInput
+}
+
+// SetAdCapsCalls returns every recorded SetAdCaps call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetAdCaps").
+func (m *MockServiceService) SetAdCapsCalls() []MockServiceServiceSetAdCapsCall {
+	var out []MockServiceServiceSetAdCapsCall
+	for _, c := range m.Recorder.Calls("SetAdCaps") {
+		var r MockServiceServiceSetAdCapsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.In, _ = c.Args[2].(gtm.SetAdCapsInput)
 		out = append(out, r)
 	}
 	return out

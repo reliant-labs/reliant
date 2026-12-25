@@ -30,7 +30,7 @@
 import { navigateToChatUrl } from "../lib/chatRoute";
 import { chatListScope } from "../lib/chatProjectFilter";
 import { idsOfScope } from "../lib/urlState/shellScope";
-import { oneProjectOf, shellScopeNow } from "../lib/urlState/shellScopeStore";
+import { oneProjectOf, shellScopeNow, useShellScopeStore } from "../lib/urlState/shellScopeStore";
 import { create } from "zustand";
 import { ChatState } from "../gen/reliant/v1/chat_pb";
 import { isWorkspaceClosed, workspaceOfChat } from "../lib/chatWorkspace";
@@ -40,12 +40,13 @@ import { useProjectStore } from "./projectStore";
 import { useWorktreeStore } from "./worktreeStore";
 import type { Chat } from "../api/client";
 import { useActivityStore, activityToDotState, ChatActivity } from "./activityStore";
-import { getCachedChatList, getCachedListMainWorktrees, getChatFromCache } from "../hooks/chat-queries";
+import { getCachedChatList, getCachedGroupChatList, getCachedListMainWorktrees, getChatFromCache } from "../hooks/chat-queries";
 import {
   groupByProject,
   groupByWorkspace,
   isProjectHiddenFromSidebar,
   listProjectGroups,
+  splitGroupChats,
   type ProjectListing,
 } from "../lib/sidebarGroups";
 import { DEFAULT_SIDEBAR_PROJECT_PREFS, sidebarProjectPrefsFor } from "../lib/sidebarProjectPrefs";
@@ -106,8 +107,15 @@ async function getOrderedChatList(): Promise<Chat[]> {
   const shown = shellScopeNow();
   const projectFilterId = oneProjectOf(shown);
   const scope = chatListScope(idsOfScope(shown));
-  const chats = getCachedChatList(scope);
-  const mainWorktrees = getCachedListMainWorktrees(scope);
+  // A group's lens also lists the chats started on the group (the sidebar's
+  // useGroupChatList), whatever their primary project.
+  const lens = useShellScopeStore.getState().published?.lens;
+  const lensGroupId = shown.mode === "many" && lens?.kind === "group" ? lens.groupId : null;
+  const groupList = lensGroupId ? getCachedGroupChatList(lensGroupId) : undefined;
+  const scoped = getCachedChatList(scope);
+  const scopedIds = new Set(scoped.map((chat) => chat.id));
+  const chats = [...scoped, ...(groupList?.chats ?? []).filter((chat) => !scopedIds.has(chat.id))];
+  const mainWorktrees = [...getCachedListMainWorktrees(scope), ...(groupList?.mainWorktrees ?? [])];
   const { sortOrder, viewMode, filters } = useChatListPreferencesStore.getState();
   const activities = useActivityStore.getState().activities;
 
@@ -143,24 +151,6 @@ async function getOrderedChatList(): Promise<Chat[]> {
     activeChats = filterChatsByMachine(activeChats, machineFilter, machineResolver(machines, getCachedWorktrees()));
   }
 
-  // Across projects, the sidebar leaves hidden projects' chats out and lists
-  // pinned projects first (listProjectGroups).
-  let listing: ProjectListing | undefined;
-  if (!projectFilterId) {
-    const [{ cachedSidebarProjectSettings }, { getOrgScope }] = await Promise.all([
-      import("../hooks/sidebar-project-queries"),
-      import("../lib/orgScope"),
-    ]);
-    const org = getOrgScope();
-    // The sidebar shows the defaults until the tab's org is known (useSidebarProjectPrefs).
-    const prefs = org.ready
-      ? sidebarProjectPrefsFor(cachedSidebarProjectSettings(queryClient), org.orgId)
-      : DEFAULT_SIDEBAR_PROJECT_PREFS;
-    const sidebarListing = { ...prefs, currentProjectId: useProjectStore.getState().currentProject?.id, now: Date.now() };
-    listing = sidebarListing;
-    activeChats = activeChats.filter((chat) => !isProjectHiddenFromSidebar(chat.projectId, sidebarListing));
-  }
-
   // Apply state filters (matching Sidebar.tsx logic)
   if (filters.states && filters.states.length > 0) {
     activeChats = activeChats.filter((chat) => {
@@ -179,17 +169,55 @@ async function getOrderedChatList(): Promise<Chat[]> {
     });
   }
 
+  // A group chat lives under its group: the sidebar lists the groups'
+  // sections first and leaves group chats out of one project's list
+  // (splitGroupChats).
+  const [{ cachedProjectGroups }, { getOrgScope }] = await Promise.all([
+    import("../hooks/project-group-queries"),
+    import("../lib/orgScope"),
+  ]);
+  const org = getOrgScope();
+  const split = splitGroupChats(
+    activeChats,
+    cachedProjectGroups(queryClient, org.orgId),
+    projectFilterId
+      ? { mode: "one" }
+      : shown.mode === "many"
+        ? { mode: "many", projectIds: shown.projectIds, lensGroupId }
+        : { mode: "all" },
+    { sortOrder, needsAttention },
+  );
+  activeChats = split.rest;
+
+  // Across projects, the sidebar leaves hidden projects' chats out and lists
+  // pinned projects first (listProjectGroups).
+  let listing: ProjectListing | undefined;
+  if (!projectFilterId) {
+    const { cachedSidebarProjectSettings } = await import("../hooks/sidebar-project-queries");
+    // The sidebar shows the defaults until the tab's org is known (useSidebarProjectPrefs).
+    const prefs = org.ready
+      ? sidebarProjectPrefsFor(cachedSidebarProjectSettings(queryClient), org.orgId)
+      : DEFAULT_SIDEBAR_PROJECT_PREFS;
+    const sidebarListing = { ...prefs, currentProjectId: useProjectStore.getState().currentProject?.id, now: Date.now() };
+    listing = sidebarListing;
+    activeChats = activeChats.filter((chat) => !isProjectHiddenFromSidebar(chat.projectId, sidebarListing));
+  }
+
   // Shared with Sidebar.tsx so navigation order cannot drift from what renders
   const sortChatList = (chatList: Chat[]): Chat[] =>
     sortChats(chatList, sortOrder, needsAttention);
 
+  // The groups' sections, in the order they render.
+  const groupChats = split.sections.flatMap((section) => section.chats);
+
   // For flat view, just return sorted list
   if (viewMode === "flat") {
-    return sortChatList(activeChats);
+    return sortChatList([...groupChats, ...activeChats]);
   }
 
-  // For grouped view, group (by project, then workspace) and flatten in
-  // visual order — the same grouping Sidebar.tsx renders (lib/sidebarGroups).
+  // For grouped view, the groups' sections, then group (by project, then
+  // workspace) and flatten in visual order — the same grouping Sidebar.tsx
+  // renders (lib/sidebarGroups).
   const groupOptions = { sortOrder, needsAttention };
   if (projectFilterId) {
     return groupByWorkspace(projectFilterId, activeChats, mainWorktrees, groupOptions).flatMap((group) => group.chats);
@@ -197,7 +225,7 @@ async function getOrderedChatList(): Promise<Chat[]> {
   const projects = (await import("../hooks/project-queries")).getCachedProjects();
   const groups = groupByProject(activeChats, mainWorktrees, projects, groupOptions);
   const listed = listing ? listProjectGroups(groups, projects, listing).listed : groups;
-  return listed.flatMap((group) => group.chats);
+  return [...groupChats, ...listed.flatMap((group) => group.chats)];
 }
 
 interface ChatNavigationState {

@@ -64,6 +64,11 @@ it("places questions and alerts before automation failures and housekeeping", ()
   ]);
 });
 
+// What an approval would run is read from the server (Chat/__tests__/ApprovalCalls.test.tsx).
+vi.mock("../../Chat/ApprovalCalls", () => ({
+  WaitingCalls: ({ chatId, approvalId }: { chatId: string; approvalId: string }) => <p>{`calls of ${approvalId} in ${chatId}`}</p>,
+}));
+
 const mocks = vi.hoisted(() => ({
   listInbox: vi.fn(),
   cleanupStorage: vi.fn(),
@@ -109,7 +114,7 @@ import { InboxPage } from "../InboxPage";
 
 function respond(
   items: InboxItem[],
-  extra: { truncated?: boolean; otherProjectsCount?: number; housekeepingCount?: number; habitualCount?: number } = {},
+  extra: { truncated?: boolean; otherProjectsCount?: number; otherProjectsBlockingCount?: number; housekeepingCount?: number; habitualCount?: number } = {},
 ) {
   mocks.listInbox.mockResolvedValue(
     create(ListInboxResponseSchema, {
@@ -118,6 +123,7 @@ function respond(
       hasInformational: items.some((i) => i.kind >= 4),
       truncated: extra.truncated ?? false,
       otherProjectsCount: extra.otherProjectsCount ?? 0,
+      otherProjectsBlockingCount: extra.otherProjectsBlockingCount ?? 0,
       housekeepingCount: extra.housekeepingCount ?? 0,
       habitualCount: extra.habitualCount ?? 0,
     }),
@@ -195,6 +201,7 @@ describe("InboxPage item kinds", () => {
     renderInboxAt(<InboxPage />);
     const row = await screen.findByTestId("inbox-item-approval:appr-1");
     expect(within(row).getByText("Deploy to production?")).toBeInTheDocument();
+    expect(within(row).getByText("calls of appr-1 in chat-1")).toBeInTheDocument();
     expect(within(row).getByRole("button", { name: /hide/i })).toHaveAttribute("aria-expanded", "true");
 
     await userEvent.click(within(row).getByRole("button", { name: "Approve Nightly triage" }));
@@ -221,6 +228,37 @@ describe("InboxPage item kinds", () => {
         JSON.stringify({ answers: [{ question: "Which branch?", selected: ["main"] }] }),
       ),
     );
+  });
+
+  it("a question's Markdown renders: one inline line in the row, block Markdown in the form, never raw HTML", async () => {
+    const prompt = "Merge **PR 7**?\n\n- CI is `green`\n- one review\n\n<script>alert(1)</script>";
+    const item = questionItem();
+    if (item.payload.case !== "question") throw new Error("not a question");
+    item.payload.value.prompt = prompt;
+    item.payload.value.metadata = JSON.stringify({
+      type: "ask_user",
+      questions: [{ question: prompt, options: [{ label: "**main**", description: "" }] }],
+    });
+    respond([item]);
+    renderInboxAt(<InboxPage />);
+    const row = await screen.findByTestId("inbox-item-question:q-1");
+    // The row's summary: bold and code, but one line with no list.
+    expect(within(row).getByText("PR 7").tagName).toBe("STRONG");
+    expect(within(row).getByText("green").tagName).toBe("CODE");
+    expect(row.querySelector("ul, li")).toBeNull();
+    // A tag is dropped, never an element; what it wrapped is plain text.
+    expect(row.querySelector("script")).toBeNull();
+
+    await userEvent.click(within(row).getByRole("button", { name: /Answer/ }));
+    // The form's question text is block Markdown: the list is a list, and
+    // the HTML block is dropped whole.
+    const listItem = within(row).getByText("one review");
+    expect(listItem.tagName).toBe("LI");
+    const questionText = listItem.closest("div")!;
+    expect(questionText).toHaveTextContent("Merge PR 7?");
+    expect(questionText.textContent).not.toContain("alert(1)");
+    expect(within(within(row).getByRole("radio", { name: /main/ })).getByText("main").tagName).toBe("STRONG");
+    expect(row.querySelector("script")).toBeNull();
   });
 
   it("a to-do says so, and is marked done from its form", async () => {
@@ -684,6 +722,34 @@ describe("InboxPage scope", () => {
     renderInboxAt(<InboxPage />);
     expect(await screen.findByText("Nothing needs you in this project.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2 waiting in other projects" })).toBeInTheDocument();
+  });
+
+  it("says why the badge counts more than the list, and links to every project", async () => {
+    useInboxScopeStore.setState({ scope: "project" });
+    selectProject("proj-1", "reliant");
+    respond([approvalItem()], { otherProjectsCount: 3, otherProjectsBlockingCount: 2 });
+    renderInboxAt(<InboxPage />);
+    const note = await screen.findByTestId("inbox-blocking-elsewhere");
+    expect(note).toHaveTextContent("3 waiting in other projects. 2 are holding up an agent, so the Inbox badge counts them too.");
+    // One line about the other projects, not two.
+    expect(screen.queryByRole("button", { name: "3 more in other projects" })).toBeNull();
+
+    respond([approvalItem()]);
+    await userEvent.click(within(note).getByRole("button", { name: "3 waiting in other projects" }));
+    await waitFor(() => expect(mocks.listInbox.mock.calls.at(-1)![0].projectId).toBeUndefined());
+    await waitFor(() => expect(screen.queryByTestId("inbox-blocking-elsewhere")).toBeNull());
+  });
+
+  it("an empty project still says an agent is held up elsewhere", async () => {
+    useInboxScopeStore.setState({ scope: "project" });
+    selectProject("proj-1");
+    respond([], { otherProjectsCount: 1, otherProjectsBlockingCount: 1 });
+    renderInboxAt(<InboxPage />);
+    expect(await screen.findByText("Nothing needs you in this project.")).toBeInTheDocument();
+    expect(screen.getByTestId("inbox-blocking-elsewhere")).toHaveTextContent(
+      "1 waiting in other projects. 1 is holding up an agent, so the Inbox badge counts it too.",
+    );
+    expect(screen.getAllByRole("button", { name: "1 waiting in other projects" })).toHaveLength(1);
   });
 
   it("with no current project there is no toggle and every project is listed", async () => {

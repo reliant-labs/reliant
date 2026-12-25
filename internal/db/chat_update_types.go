@@ -16,7 +16,7 @@ import (
 //
 // Usage:
 //   update := ToolCallUpdate{...}
-//   repo.EmitToolCallUpdate(ctx, chatID, update)
+//   EmitToolCallUpdate(ctx, repo, chatID, update)
 // ============================================================================
 
 // UpdateType is the discriminator for chat_update types.
@@ -228,7 +228,7 @@ func EntityIDForAgentMessagesDrained(thread string) string {
 }
 
 // EntityIDForToolCall generates entity ID for tool call updates.
-// The embedded id is the LLM tool-call id; GetLatestNonMessageUpdatesPerEntity
+// The embedded id is the LLM tool-call id; store.SnapshotUpdateHeads
 // parses it back out to dedup a call's status transitions down to the latest.
 func EntityIDForToolCall(toolCallID string) string {
 	return "tool-" + toolCallID + "-" + formatTimestamp()

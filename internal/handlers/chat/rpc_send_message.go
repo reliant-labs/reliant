@@ -22,6 +22,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 
@@ -96,7 +98,7 @@ func (s *Service) saveIncomingMessages(
 	clientID := canonicalClientMessageID(req.Msg.GetClientMessageId())
 	hasMessage := hasUserContent || len(req.Msg.Attachments) > 0
 	var savedMessageID string
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		savedMessageID = ""
 		if sender, ok := auth.GetUserIDFromContext(ctx); ok && hasMessage {
 			if err := s.recordPersonTurn(txCtx, sender, chat); err != nil {
@@ -121,6 +123,9 @@ func (s *Service) saveIncomingMessages(
 		}
 
 		if hasMessage {
+			if err := s.saveSpokenContext(txCtx, req.Msg.ChatId, thread, workflowID); err != nil {
+				return err
+			}
 			if clientID == "" {
 				savedMsg, err := s.deps.Writer.SaveMessageToThread(txCtx, req.Msg.ChatId, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), userContent, &workflowID, req.Msg.Attachments, nil)
 				if err != nil {
@@ -150,6 +155,22 @@ func (s *Service) saveIncomingMessages(
 		return "", err
 	}
 	return savedMessageID, nil
+}
+
+// saveSpokenContext writes, LLM-only and before the message a send saves in
+// the same transaction, what was said in the chat's voice calls since the
+// agent's last turn (internal/spokencontext). A send that is queued instead
+// gets it when the mailbox is drained.
+func (s *Service) saveSpokenContext(ctx context.Context, chatID, thread, workflowID string) error {
+	spoken, err := spokencontext.Take(ctx, s.deps.Repo, chatID, thread)
+	if err != nil || spoken == "" {
+		return err
+	}
+	hidden := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+	if _, err := s.deps.Writer.SaveMessageToThread(ctx, chatID, thread, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), spoken, &workflowID, nil, &hidden); err != nil {
+		return fmt.Errorf("failed to save the call's transcript for the agent: %w", err)
+	}
+	return nil
 }
 
 // queueIncomingMessage queues the user message a send contributes to thread in
@@ -193,7 +214,7 @@ func (s *Service) queueIncomingMessage(
 	msg.DisplayStyle = db.QueuedDisplayStyle(ctx)
 
 	var queued *db.AgentMessage
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		queued = nil
 		if err := s.recordPersonTurn(txCtx, userID, chat); err != nil {
 			return err
@@ -257,7 +278,7 @@ func (s *Service) saveOrQueueBehindMailbox(
 	userContent string,
 	hasUserContent bool,
 ) (messageID string, queued bool, err error) {
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		messageID, queued = "", false
 		behind, err := s.sendQueuesBehindMailbox(txCtx, prior, thread)
 		if err != nil {
@@ -410,6 +431,9 @@ func (s *Service) SendMessage(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
+	if err := s.requireUsableAttachments(ctx, chat, req.Msg.Attachments); err != nil {
+		return nil, err
+	}
 
 	// A repeat of a send whose message has already been read is answered
 	// before anything else happens. The machine wake and the queued-for-machine
@@ -423,6 +447,9 @@ func (s *Service) SendMessage(
 		return replayResponse(chat, early), nil
 	}
 
+	if !strings.HasPrefix(userContent, core.PhoneChatRequestPrefix) {
+		s.titlePhoneChat(ctx, chat)
+	}
 	s.wakeDaemonForAttendedTurn(ctx, userID, chat)
 
 	if chat.Activity != nil && reliantv1.ChatActivity(*chat.Activity) == reliantv1.ChatActivity_CHAT_ACTIVITY_WAITING_FOR_DAEMON {
@@ -518,7 +545,7 @@ func (s *Service) SendMessage(
 	if workflowID := chat.MainThreadID(); workflowID != "" {
 		var existingWorkflow *db.Workflow
 
-		err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+		err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 			wf, err := s.deps.Workflows.LoadWorkflow(txCtx, workflowID)
 			if err != nil {
 				return err
@@ -625,7 +652,7 @@ func (s *Service) SendMessage(
 				// never-signalled workflow is not.
 				var savedMessageID string
 				var queued bool
-				err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+				err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 					var saveErr error
 					savedMessageID, queued, saveErr = s.saveOrQueueBehindMailbox(txCtx, req, chat, prior, userID, clientID, targetThread, workflowID, systemMessages, userContent, hasUserContent)
 					return saveErr
@@ -1150,6 +1177,13 @@ func (s *Service) SendMessage(
 	if jwt, ok := auth.GetUserJWT(userID); ok {
 		execContext.UserJWT = jwt
 	}
+	// A fresh run at graph entry, not a resume, is a person replying after
+	// the chat's previous run closed (completed or cancelled, or a run that
+	// ended before a queued message could wake it): workflow.continuation.
+	// It carries the original launch's trigger and inputs, so without this
+	// nothing in CEL tells it apart from the chat's first run. A message to
+	// a live run never gets here, and a resume re-enters at its checkpoint.
+	execContext.Continuation = resumeInput == nil
 
 	// Save messages BEFORE starting workflow for consistency: system messages,
 	// then the new user message. Anything still queued in this thread's

@@ -12,7 +12,6 @@ import (
 
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgconn"
-	"github.com/jackc/pgx/v5/stdlib"
 	"github.com/reliant-labs/forge/pkg/orm"
 
 	"github.com/reliant-labs/reliant/internal/db"
@@ -32,7 +31,7 @@ import (
 // retried call eventually succeeds.
 type TxProbe struct {
 	ORM  *orm.Client
-	Repo *db.Repo
+	Repo *db.TestDB
 
 	mu         sync.Mutex
 	levels     []string
@@ -49,14 +48,8 @@ func (e *Env) Probe(tb testing.TB) *TxProbe {
 	}
 	p := &TxProbe{}
 	cfg.Tracer = probeTracer{p}
-	// forge:lint-disable-next-line forge-tracing-raw-sql-open: test-only probe pool; its tracer IS the point, and dbtrace.Open would replace it
-	pool := stdlib.OpenDB(*cfg)
-	tb.Cleanup(func() { _ = pool.Close() })
-	repo, err := db.NewRepoWithDriver(pool, db.DriverPostgres)
-	if err != nil {
-		tb.Fatalf("storetest: probe repo: %v", err)
-	}
-	db.EnableTestCredentialSealing(tb, repo)
+	pool := db.OpenWaitingTestPool(tb, cfg)
+	repo := db.TestDBOver(tb, pool)
 	p.ORM, p.Repo = repo.ORM(), repo
 	p.Reset()
 	return p

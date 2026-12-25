@@ -136,6 +136,13 @@ func ConvertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 // at the activity boundary (retried and reported) instead of shipping a request
 // the provider will reject with a far less actionable message.
 func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, repo MessageRepairStore, results ToolResultRecoveryStore, chatID, thread string) ([]message.Message, error) {
+	// A TRANSCRIPT row (a voice call's spoken turns) is for people only and
+	// never reaches a model. It is dropped before anything else reads the
+	// history: it is written while the thread's run may be mid-turn, so it
+	// can sit between a tool call and its result, and pairing is checked on
+	// what is left.
+	dbMessages = dropTranscriptOnly(dbMessages)
+
 	msgs, err := messageconv.DbMessagesToMessages(ctx, dbMessages, repo)
 	if err != nil {
 		return nil, fmt.Errorf("failed to convert messages: %w", err)
@@ -233,6 +240,26 @@ func convertAndRepairMessages(ctx context.Context, dbMessages []*db.Message, rep
 	msgs = message.LimitToolResultMedia(msgs, message.MaxReplayedToolMediaParts, message.MaxReplayedToolMediaBytes)
 
 	return msgs, nil
+}
+
+// dropTranscriptOnly returns rows without the TRANSCRIPT ones
+// (core.Message.TranscriptOnly), reusing rows' backing array only when there
+// is nothing to drop.
+func dropTranscriptOnly(rows []*db.Message) []*db.Message {
+	for i, m := range rows {
+		if !m.TranscriptOnly() {
+			continue
+		}
+		kept := make([]*db.Message, 0, len(rows)-1)
+		kept = append(kept, rows[:i]...)
+		for _, rest := range rows[i+1:] {
+			if !rest.TranscriptOnly() {
+				kept = append(kept, rest)
+			}
+		}
+		return kept
+	}
+	return rows
 }
 
 // dropBlocklessAssistantMessages removes assistant messages that carry no

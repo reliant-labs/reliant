@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -128,7 +129,7 @@ func testCallLLMNoFirstTokenFailsForRetry(t *testing.T, driver *tricklingDriver,
 	project := h.CreateTestProject(ctx, "project-"+uuid.NewString(), "user-"+uuid.NewString())
 	chat := h.CreateTestChat(ctx, "chat-"+uuid.NewString(), project.ID, project.UserID)
 	h.CreateTestUserMessage(ctx, chat.ID, chat.ID)
-	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: rowreads.WithRepo(h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: &captureHub{}, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil})
+	activityInstance := NewCallLLMActivity(CallLLMDeps{Store: catalogpintest.Repo(t, h.Repo()), Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), Spawns: store.NewToolCallExtStore(h.Repo().ORM()), Hub: &captureHub{}, ToolsFactory: nil, ConfigProvider: &staticConfigProvider{}, DriverResolver: resolver, MCPBinder: nil})
 	activityInstance.firstTokenNow = now
 
 	run := func(activityCtx context.Context, input ActivityInput) (*CallLLMOutput, error) {
@@ -153,14 +154,15 @@ type guardClock struct{ t time.Time }
 func (c *guardClock) Now() time.Time          { return c.t }
 func (c *guardClock) advance(d time.Duration) { c.t = c.t.Add(d) }
 
-// fakeKeepalives is the transport's keepalive report, set by the test.
+// fakeKeepalives is the transport's report of an open block's frames, set by
+// the test.
 type fakeKeepalives struct {
 	last time.Time
 	ok   bool
 }
 
-func (k *fakeKeepalives) Last() (time.Time, bool) { return k.last, k.ok }
-func (k *fakeKeepalives) touch(at time.Time)      { k.last, k.ok = at, true }
+func (k *fakeKeepalives) LastBlockFrame() (time.Time, bool) { return k.last, k.ok }
+func (k *fakeKeepalives) touch(at time.Time)                { k.last, k.ok = at, true }
 
 var (
 	framing = llm.DriverEvent{Type: llm.EventThinkingStart}

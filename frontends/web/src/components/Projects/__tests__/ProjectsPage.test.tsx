@@ -16,6 +16,8 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { create } from "@bufbuild/protobuf";
 import { Code, ConnectError } from "@connectrpc/connect";
 
+import { ResourceVisibility } from "@/gen/reliant/v1/common_pb";
+import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { HostedAppsState, ProjectAppLink, ProjectInstallState, ProjectSchema } from "@/gen/reliant/v1/project_pb";
 import { catalogFromResponse, type ProjectCatalog, type WireHostedApp, type WireProjectWithApps } from "@/services/projects/catalog";
 
@@ -30,6 +32,8 @@ const state = vi.hoisted(() => ({
   setHidden: vi.fn(),
   openAddProject: vi.fn(),
   daemons: [] as { daemonType: string }[],
+  /** The registry's machine list (useDaemonList): any row, whatever its status. */
+  machineRows: [] as { status: number }[],
   search: {} as Record<string, unknown>,
   navigate: vi.fn(),
   setup: "ready" as string,
@@ -67,6 +71,15 @@ vi.mock("@/hooks/sidebar-project-queries", () => ({
 }));
 // Bulk selection's role check (ProjectsPage.bulk.test.tsx covers what it changes).
 vi.mock("../../Forge/orgAuthority", () => ({ useOrgAuthority: () => "admin" }));
+// Sharing goes through the control plane; the share dialog has its own tests (ShareProjectDialog.test.tsx).
+vi.mock("@/services/controlPlane/config", () => ({ hasControlPlane: true }));
+vi.mock("../../Sharing/ShareProjectDialog", () => ({
+  ShareProjectDialog: ({ project }: { project: { id: string; visibility?: string } }) => (
+    <div data-testid="share-project-dialog" data-project={project.id} data-visibility={project.visibility ?? "private"} />
+  ),
+}));
+// The org's name for a row's share state (useShareProjectDialog).
+vi.mock("@/hooks/useOrgs", () => ({ useActiveOrg: () => ({ orgs: [{ id: "acme", name: "Acme" }], active: { id: "acme", name: "Acme" } }) }));
 vi.mock("@/hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: state.daemons }) }));
 vi.mock("@/store/addProjectDialogStore", () => ({ openAddProject: state.openAddProject }));
 vi.mock("../../Layout/AreaShell", () => ({ AreaShell: ({ children }: { children: ReactNode }) => <>{children}</> }));
@@ -75,20 +88,26 @@ vi.mock("../../Apps/startBuilding", () => ({ useStartBuildingApp: () => state.st
 vi.mock("@/hooks/useGoToBilling", () => ({ useGoToBilling: (from: string) => () => state.goToBilling(from) }));
 // The first-visit tour offer: a signed-in person, no machine.
 vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => state.user }));
-vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
-// Render the real aggregate header, with its data reads isolated from this page test.
-vi.mock("../../Forge/Console/severalProjects", () => ({ useSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
-vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
-vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }), useProjectCosts: () => [] }));
-vi.mock("@/hooks/observability-queries", () => ({
-  useObservabilityOrg: () => ({ orgId: null }),
-  usePanelQuery: () => ({ data: undefined }),
-  usePanelQueries: () => [],
-  useIssues: () => ({ data: undefined }),
+vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: state.machineRows }) }));
+// The Overview of several projects is the blended Overview (Workloads/blend, tested on its own):
+// here a stand-in drawing the header slots this page hands it, as the blended page places them.
+vi.mock("../../Forge/Console/ProjectsOverview", () => ({
+  ProjectsOverview: ({ headerActions, headerNavigation }: { headerActions?: ReactNode; headerNavigation?: ReactNode }) => (
+    <div data-testid="projects-overview">
+      <div>
+        <h1>Overview</h1>
+        {headerActions}
+      </div>
+      {headerNavigation}
+    </div>
+  ),
 }));
+// The scope the page reads, isolated from this page test.
+vi.mock("../../Forge/Console/severalProjects", () => ({ useShellSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
+vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
+vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }) }));
+vi.mock("@/hooks/observability-queries", () => ({ useObservabilityOrg: () => ({ orgId: null }), usePanelQuery: () => ({ data: undefined }) }));
 vi.mock("@/hooks/test-queries", () => ({ useTestPortfolio: () => ({ data: undefined, capped: false }) }));
-vi.mock("@/hooks/vulnerability-queries", () => ({ useVulnerabilityPortfolio: () => ({ data: undefined, capped: false }) }));
-vi.mock("@/hooks/release-queries", () => ({ useReleasesAcross: () => ({ data: undefined, tooMany: false }) }));
 vi.mock("../../Layout/sidebar/shellProject", () => ({
   useShellSeveral: () => ({ mode: state.several, rows: [] }),
   useShellLastPick: (select: (store: { set: () => void }) => unknown) => select({ set: vi.fn() }),
@@ -112,7 +131,10 @@ function hosted(name: string, over: Partial<WireHostedApp> = {}): WireHostedApp 
   return { name, createdAt: "2026-01-01T00:00:00Z", environments: [], hasStaticSite: false, sources: [], warning: "", ...over };
 }
 
-function project(id: string, over: Partial<WireProjectWithApps> & { lastActive?: string; viewerAccess?: boolean; remoteKey?: string } = {}): WireProjectWithApps {
+function project(
+  id: string,
+  over: Partial<WireProjectWithApps> & { lastActive?: string; viewerAccess?: boolean; remoteKey?: string; orgId?: string; visibility?: ResourceVisibility } = {},
+): WireProjectWithApps {
   return {
     project: create(ProjectSchema, {
       id,
@@ -123,6 +145,8 @@ function project(id: string, over: Partial<WireProjectWithApps> & { lastActive?:
       updatedAt: "2025-01-01T00:00:00Z",
       viewerAccess: over.viewerAccess ?? false,
       remoteKey: over.remoteKey,
+      orgId: over.orgId,
+      visibility: over.visibility,
     }),
     repos: over.repos ?? [],
     apps: over.apps ?? [],
@@ -163,6 +187,7 @@ beforeEach(() => {
   state.pinned = new Set();
   state.hidden = new Set();
   state.daemons = [];
+  state.machineRows = [];
   state.search = {};
   state.user = null;
   vi.clearAllMocks();
@@ -176,7 +201,7 @@ describe("the Projects page", () => {
     expect(sectionKeys("apps")).toEqual(["app:ledger"]);
     expect(screen.getByRole("link", { name: "Open shop" })).toHaveAttribute("href", "/projects/shop");
     expect(screen.getByRole("link", { name: "Open the ledger app" })).toHaveAttribute("href", "/forge/p/ledger");
-    expect(screen.getByTestId("projects-counts")).toHaveTextContent("3 projects · 2 apps");
+    expect(screen.getByTestId("projects-counts")).toHaveTextContent("3 projects · 2 deployed apps");
     // The app-only row says where it runs and where its code is.
     const ledger = screen.getByRole("link", { name: "Open the ledger app" });
     expect(ledger).toHaveTextContent("github.com/acme/ledger");
@@ -232,6 +257,41 @@ describe("the Projects page", () => {
     fireEvent.click(within(row).getByTestId("projects-row-menu"));
     fireEvent.click(screen.getByTestId("projects-row-hide"));
     expect(state.setHidden).toHaveBeenCalledWith("app:ledger", true);
+  });
+
+  it("says whether each of your projects is private or shared, and shares it from the row; a shared-with-you row offers nothing", () => {
+    state.catalog = catalogFromResponse({
+      orgId: "acme",
+      hostedAppsState: HostedAppsState.OK,
+      projects: [
+        project("shop", { orgId: "acme" }),
+        project("docs", { orgId: "acme", visibility: ResourceVisibility.ORG }),
+        project("team-api", { orgId: "acme", viewerAccess: true, visibility: ResourceVisibility.ORG }),
+      ],
+      unlinkedApps: [],
+    });
+    render(<ProjectsBody />);
+    const rowOf = (key: string) => screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === key)!;
+    const shop = within(rowOf("shop")).getByTestId("projects-row-share-state");
+    expect(shop).toHaveTextContent("Private·Share");
+    expect(within(rowOf("docs")).getByTestId("projects-row-share-state")).toHaveTextContent("Shared with Acme");
+    expect(within(rowOf("team-api")).queryByTestId("projects-row-share-state")).toBeNull();
+
+    fireEvent.click(shop);
+    expect(screen.getByTestId("share-project-dialog")).toHaveAttribute("data-project", "shop");
+
+    // The row menu says it too, and a viewer's row menu has no share item.
+    fireEvent.click(within(rowOf("docs")).getByTestId("projects-row-menu"));
+    expect(screen.getByTestId("projects-row-share")).toHaveTextContent("Stop sharing…");
+    fireEvent.click(within(rowOf("team-api")).getByTestId("projects-row-menu"));
+    expect(screen.queryByTestId("projects-row-share")).toBeNull();
+  });
+
+  it("hides for you only, by its words", () => {
+    render(<ProjectsBody />);
+    const row = screen.getAllByTestId("projects-row").find((r) => r.getAttribute("data-row-key") === "shop")!;
+    fireEvent.click(within(row).getByTestId("projects-row-menu"));
+    expect(screen.getByTestId("projects-row-hide")).toHaveTextContent("Hide for me");
   });
 
   it("gets an app's code: the clone flow from its source when a cloud machine can clone, else the add-project choices", () => {
@@ -326,8 +386,8 @@ describe("ProjectsBody with several projects in the shell", () => {
     state.several = several;
     render(<ProjectsBody />);
     const overview = screen.getByTestId("projects-overview");
-    within(overview).getByRole("heading", { name: "Overview" });
-    const add = within(screen.getByTestId("projects-overview-header")).getByRole("button", { name: "Add project" });
+    const heading = within(overview).getByRole("heading", { name: "Overview" });
+    const add = within(heading.parentElement!).getByRole("button", { name: "Add project" });
     fireEvent.click(add);
     expect(state.openAddProject).toHaveBeenCalledWith();
     const browse = within(overview).getByRole("link", { name: "Browse all projects" });
@@ -390,6 +450,29 @@ describe("ProjectsBody's Set up chats card", () => {
     expect(link).toHaveAttribute("href", href);
     fireEvent.click(link);
     expect(state.navigate).toHaveBeenCalledWith({ href });
+  });
+
+  it("never asks a person who has a machine that cannot run chats to connect one", () => {
+    state.setup = "connect-machine";
+    state.machineRows = [{ status: DaemonStatus.FAILED }];
+    render(<ProjectsBody />);
+    const card = screen.getByTestId("set-up-chats-card");
+    expect(card).toHaveTextContent("Yours can't run chats right now");
+    expect(card).not.toHaveTextContent(/connect/i);
+    expect(within(card).getByRole("link", { name: "Check machine" })).toHaveAttribute("href", "/settings/machines");
+    expect(screen.queryByRole("link", { name: "Connect a machine" })).toBeNull();
+    expect(screen.getByRole("link", { name: "Check your machine" })).toHaveAttribute("href", "/settings/machines");
+  });
+
+  it("an empty list says check the machine, not connect one, to a person who has one", () => {
+    state.setup = "connect-machine";
+    state.machineRows = [{ status: DaemonStatus.DISCONNECTED }];
+    state.catalog = catalogFromResponse({ orgId: "org-1", hostedAppsState: HostedAppsState.OK, projects: [], unlinkedApps: [] });
+    render(<ProjectsBody />);
+    const empty = screen.getByTestId("projects-empty");
+    expect(within(empty).getByRole("link", { name: "Check your machine" })).toHaveAttribute("href", "/settings/machines");
+    expect(empty).toHaveTextContent("yours can't take one right now");
+    expect(screen.queryByText(/Connect one/)).toBeNull();
   });
 
   it.each(["ready", "checking", "unknown"])("is not there for %s", (setup) => {

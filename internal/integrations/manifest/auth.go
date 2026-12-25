@@ -1,6 +1,7 @@
 package manifest
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"net/url"
@@ -9,6 +10,7 @@ import (
 	"strings"
 
 	gojsonschema "github.com/google/jsonschema-go/jsonschema"
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/integrations/tmpl"
 )
@@ -89,6 +91,67 @@ func AuthKind(a *reliantv1.AuthMethod) string {
 		return AuthMcpOAuth
 	}
 	return ""
+}
+
+// AccessScopePattern is one access scope a delegated method grants or an
+// action requires: "obs:read", "deploy:config:read".
+var AccessScopePattern = regexp.MustCompile(`^[a-z][a-z0-9-]*(:[a-z][a-z0-9-]*)+$`)
+
+func validateAccessScopes(where string, scopes []string) error {
+	seen := map[string]bool{}
+	for _, s := range scopes {
+		if !AccessScopePattern.MatchString(s) {
+			return fmt.Errorf("%s: %q must match %s", where, s, AccessScopePattern)
+		}
+		if seen[s] {
+			return fmt.Errorf("%s: %q is listed twice", where, s)
+		}
+		seen[s] = true
+	}
+	return nil
+}
+
+// ScopedDelegated reports whether a is a delegated method that declares the
+// scopes it grants: an authority for the actions it covers (DelegatedServes),
+// not a way to connect.
+func ScopedDelegated(a *reliantv1.AuthMethod) bool {
+	return AuthKind(a) == AuthDelegated && len(a.GetDelegated().GetScopes()) > 0
+}
+
+// DelegatedServes reports whether the delegated method a may stand in for a
+// call that needs required: an unscoped method serves every call of its
+// integration; a scoped one only a call that names its required scopes and
+// all of them are among the method's. A call that names none (a trigger, a
+// picker, an action that declares none) is never served by a scoped method.
+func DelegatedServes(a *reliantv1.AuthMethod, required []string) bool {
+	if AuthKind(a) != AuthDelegated {
+		return false
+	}
+	grants := a.GetDelegated().GetScopes()
+	if len(grants) == 0 {
+		return true
+	}
+	if len(required) == 0 {
+		return false
+	}
+	for _, r := range required {
+		if !slices.Contains(grants, r) {
+			return false
+		}
+	}
+	return true
+}
+
+// ConnectMethods are the connection's ways to connect: every declared method
+// but a scoped delegated one, which serves only the actions it covers.
+func ConnectMethods(conn *reliantv1.ConnectionSpec) []*reliantv1.AuthMethod {
+	out := make([]*reliantv1.AuthMethod, 0, len(conn.GetAuth()))
+	for _, a := range conn.GetAuth() {
+		if !ScopedDelegated(a) {
+			out = append(out, a)
+		}
+	}
+	return out
 }
 
 // Method returns the connection's method of the given kind.
@@ -428,6 +491,9 @@ func validateConnection(conn *reliantv1.ConnectionSpec, trust Trust) (allowed ma
 			if !BrokerPattern.MatchString(a.GetDelegated().GetBroker()) {
 				return nil, false, fmt.Errorf("%s.delegated.broker %q must match %s", where, a.GetDelegated().GetBroker(), BrokerPattern)
 			}
+			if err := validateAccessScopes(where+".delegated.scopes", a.GetDelegated().GetScopes()); err != nil {
+				return nil, false, err
+			}
 		case AuthMcpOAuth:
 			hasOAuth = true
 			if conn.GetAllowAnyPublicHost() {
@@ -600,6 +666,49 @@ func validateMcpOAuth(m *reliantv1.IntegrationManifest, trust Trust) error {
 	return nil
 }
 
+// validateReliantToken applies the rules of an api_key method's
+// reliant_token: Reliant mints that key itself, acting as the signed-in
+// person, so the manifest that asks for one must be curated (reviewed in this
+// repository) and must send it to exactly one fixed origin: a literal
+// base_url, no connection params that could pick a host, no extra allowed
+// hosts. Its scopes must be ones forge's access tokens know, each once.
+func validateReliantToken(conn *reliantv1.ConnectionSpec, trust Trust) error {
+	m, ok := Method(conn, AuthAPIKey)
+	if !ok || m.GetApiKey().GetReliantToken() == nil {
+		return nil
+	}
+	const where = "connection.auth.api_key.reliant_token"
+	if trust != TrustCurated {
+		return fmt.Errorf("%s may only be declared by curated integrations", where)
+	}
+	if conn.GetBaseUrl() == "" || tmpl.HasExpr(conn.GetBaseUrl()) {
+		return fmt.Errorf("%s needs a literal connection.base_url: a token Reliant mints is only ever sent to one fixed origin", where)
+	}
+	if len(conn.GetConnectionParams()) > 0 || len(conn.GetAllowedHosts()) > 0 || conn.GetAllowAnyPublicHost() || conn.GetUse() != nil {
+		return fmt.Errorf("%s cannot be combined with connection_params, allowed_hosts, allow_any_public_host or use", where)
+	}
+	scopes := m.GetApiKey().GetReliantToken().GetScopes()
+	if len(scopes) == 0 {
+		return fmt.Errorf("%s.scopes: at least one scope is required", where)
+	}
+	seen := map[string]bool{}
+	for _, list := range []struct {
+		field  string
+		scopes []string
+	}{{"scopes", scopes}, {"optional_scopes", m.GetApiKey().GetReliantToken().GetOptionalScopes()}} {
+		for _, raw := range list.scopes {
+			if _, ok := fat.ParseScope(raw); !ok {
+				return fmt.Errorf("%s.%s: %q is not an access-token scope", where, list.field, raw)
+			}
+			if seen[raw] {
+				return fmt.Errorf("%s.%s: %q is listed twice (a scope is required or optional, once)", where, list.field, raw)
+			}
+			seen[raw] = true
+		}
+	}
+	return nil
+}
+
 // validateAPIKey returns errors that begin with "." or ":" so the caller can
 // prefix the field path.
 func validateAPIKey(k *reliantv1.ApiKeyAuth, conn *reliantv1.ConnectionSpec) error {
@@ -644,8 +753,8 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 	if p.GetMcpTool() != "" {
 		// The probe calls the tool with no arguments; ok, external_id and
 		// label read its result.
-		if p.GetUrl() != "" || p.GetPath() != "" || p.GetMethod() != "" || len(p.GetHeaders()) > 0 {
-			return fmt.Errorf("connection.probe.mcp_tool takes no url, path, method or headers")
+		if p.GetUrl() != "" || p.GetPath() != "" || p.GetMethod() != "" || len(p.GetHeaders()) > 0 || p.GetBody() != nil {
+			return fmt.Errorf("connection.probe.mcp_tool takes no url, path, method, headers or body")
 		}
 	} else if (p.GetUrl() == "") == (p.GetPath() == "") {
 		return fmt.Errorf("connection.probe needs exactly one of url or path (or mcp_tool)")
@@ -676,6 +785,9 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 			return fmt.Errorf("connection.probe.headers: %q must be a literal header", k)
 		}
 	}
+	if err := validateProbeBody(p); err != nil {
+		return err
+	}
 	if p.GetExternalId() == "" {
 		return fmt.Errorf("connection.probe.external_id is required")
 	}
@@ -688,6 +800,91 @@ func validateProbe(p *reliantv1.IdentityProbe, conn *reliantv1.ConnectionSpec, p
 		}
 	}
 	return nil
+}
+
+// MaxProbeBodyBytes bounds connection.probe.body, encoded: a probe asks one
+// "who am I" question, never carries a payload.
+const MaxProbeBodyBytes = 8 << 10
+
+// ProbeBody is the request body a probe sends: its literal body encoded as
+// JSON, or nil when it declares none. Load-time validation and the runtime
+// both encode it here, so the bytes checked are the bytes sent.
+func ProbeBody(p *reliantv1.IdentityProbe) ([]byte, error) {
+	if p.GetBody() == nil {
+		return nil, nil
+	}
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(p.GetBody().AsInterface()); err != nil {
+		return nil, err
+	}
+	return bytes.TrimSuffix(buf.Bytes(), []byte("\n")), nil
+}
+
+// validateProbeBody checks a probe's body: an object, sent only by POST, with
+// nothing in it a template could fill. A probe runs before the connection is
+// trusted, so it never interpolates anything into what it sends.
+func validateProbeBody(p *reliantv1.IdentityProbe) error {
+	if p.GetBody() == nil {
+		return nil
+	}
+	if p.GetMethod() != "POST" {
+		return fmt.Errorf("connection.probe.body needs method POST")
+	}
+	obj, ok := p.GetBody().AsInterface().(map[string]any)
+	if !ok {
+		return fmt.Errorf("connection.probe.body must be a JSON object")
+	}
+	if where := templatedString(obj, "connection.probe.body"); where != "" {
+		return fmt.Errorf("%s: a probe body is a literal; {{ }} is not allowed", where)
+	}
+	for k := range p.GetHeaders() {
+		if strings.EqualFold(k, "Content-Type") {
+			return fmt.Errorf("connection.probe.headers: a probe with a body is sent as application/json; Content-Type is not declared")
+		}
+	}
+	raw, err := ProbeBody(p)
+	if err != nil {
+		return fmt.Errorf("connection.probe.body: %w", err)
+	}
+	if len(raw) > MaxProbeBodyBytes {
+		return fmt.Errorf("connection.probe.body is %d bytes encoded, more than %d", len(raw), MaxProbeBodyBytes)
+	}
+	return nil
+}
+
+// templatedString is the path of the first key or string in v that holds a
+// template opening ({{), or "" when none does. Keys are walked in sorted
+// order so the error names the same place every load.
+func templatedString(v any, where string) string {
+	switch t := v.(type) {
+	case string:
+		if tmpl.HasExpr(t) {
+			return where
+		}
+	case map[string]any:
+		keys := make([]string, 0, len(t))
+		for k := range t {
+			keys = append(keys, k)
+		}
+		slices.Sort(keys)
+		for _, k := range keys {
+			if tmpl.HasExpr(k) {
+				return fmt.Sprintf("%s key %q", where, k)
+			}
+			if got := templatedString(t[k], where+"."+k); got != "" {
+				return got
+			}
+		}
+	case []any:
+		for i, e := range t {
+			if got := templatedString(e, fmt.Sprintf("%s[%d]", where, i)); got != "" {
+				return got
+			}
+		}
+	}
+	return ""
 }
 
 func checkPath(p string) error {

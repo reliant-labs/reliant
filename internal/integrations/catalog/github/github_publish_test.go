@@ -48,6 +48,16 @@ func TestRefCreateOfAnExistingBranchIsAnError(t *testing.T) {
 	assert.True(t, res.IsError)
 	assert.False(t, res.Retryable)
 	assert.Contains(t, res.Content, "Reference already exists")
+	assert.Equal(t, "POST", f.only().Method, "never update an existing ref with PATCH")
+}
+
+func TestRefCreateRefusesForce(t *testing.T) {
+	f := newFake(t)
+	_, err := f.try("ref.create", map[string]any{
+		"owner": "acme", "repo": "site", "branch": "main", "sha": baseSHA, "force": true,
+	})
+	assert.Error(t, err)
+	assert.Empty(t, f.requests(), "force is not a supported input, even on an existing branch")
 }
 
 func TestRefCreateRefusesABadBranchOrSha(t *testing.T) {

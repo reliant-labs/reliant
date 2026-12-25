@@ -74,6 +74,49 @@ export function isAlertingWebhook(trigger: DeclaredTrigger): boolean {
   return sourceValue<{ source?: string }>(trigger, "webhook")?.source === "alerting";
 }
 
+/** A trigger kept only for the activations already made of it (`deprecated:`), and what replaces it. */
+export interface DeclaredDeprecation {
+  /** What to use instead, as the workflow's author wrote it. */
+  message: string;
+  /** The declared trigger that replaces it (`replaced_by:`), when one does. */
+  replacedBy?: string;
+}
+
+export function deprecationOf(trigger: DeclaredTrigger): DeclaredDeprecation | undefined {
+  const { deprecated, replacedBy } = trigger as { deprecated?: string; replacedBy?: string };
+  const message = (deprecated ?? "").trim();
+  if (!message) return undefined;
+  return { message, replacedBy: (replacedBy ?? "").trim() || undefined };
+}
+
+/**
+ * The declared triggers enabling the workflow turns on, given the person's
+ * activations of it in the project — the server's own default
+ * (EnableWorkflow with no `triggers`): every current trigger, and a
+ * deprecated one only where the person's setup still runs on it (an
+ * activation of it and none of its replacement), in its replacement's place.
+ */
+export function enabledByDefault(
+  declared: readonly DeclaredTrigger[],
+  activations: ReadonlyArray<{ workflowTrigger?: string }>,
+): DeclaredTrigger[] {
+  const active = new Set(activations.map((a) => a.workflowTrigger).filter(Boolean));
+  const kept = new Set<string>();
+  const replaced = new Set<string>();
+  for (const t of declared) {
+    const dep = deprecationOf(t);
+    const name = t.name ?? "";
+    if (!dep || !active.has(name)) continue;
+    if (dep.replacedBy && active.has(dep.replacedBy)) continue;
+    kept.add(name);
+    if (dep.replacedBy) replaced.add(dep.replacedBy);
+  }
+  return declared.filter((t) => {
+    const name = t.name ?? "";
+    return kept.has(name) || (!deprecationOf(t) && !replaced.has(name));
+  });
+}
+
 export function integrationOf(trigger: DeclaredTrigger): DeclaredIntegration | undefined {
   const value = sourceValue<{
     integration?: string;
@@ -294,7 +337,7 @@ export function describeDeclaredSource(
       return describeSchedule({ cron: schedule.cron, interval: schedule.interval, timezone: schedule.timezone || "UTC" });
     }
     case "webhook":
-      return isAlertingWebhook(trigger) ? "Your organization's alerts" : "Webhook";
+      return isAlertingWebhook(trigger) ? "Your organization's alerts (Alertmanager)" : "Webhook";
     case "integration":
       return describeIntegrationEvents(integrationOf(trigger)!, naming);
     case "workflowEvent": {

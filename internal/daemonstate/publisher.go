@@ -8,6 +8,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"github.com/reliant-labs/forge/pkg/observe/natsotel"
 	"go.opentelemetry.io/otel/trace"
@@ -32,6 +33,8 @@ const ActivityRateLimit = 1 * time.Second
 // Step 4 of the proposal lands.
 type Publisher struct {
 	nc *nats.Conn
+	// replica is stamped on every event as daemonwire.Event.Replica.
+	replica string
 
 	mu             sync.Mutex
 	lastActivityAt map[string]time.Time
@@ -39,11 +42,23 @@ type Publisher struct {
 
 // NewPublisher returns a publisher that writes to nc. A nil nc yields a
 // no-op publisher so wiring code doesn't have to nil-check every call site.
+// Each publisher names its process with a fresh replica id (Replica).
 func NewPublisher(nc *nats.Conn) *Publisher {
 	return &Publisher{
 		nc:             nc,
+		replica:        uuid.NewString(),
 		lastActivityAt: make(map[string]time.Time),
 	}
+}
+
+// Replica is the id this publisher stamps on its events
+// (daemonwire.Event.Replica), so a subscriber in the same process can tell
+// its own events from another replica's.
+func (p *Publisher) Replica() string {
+	if p == nil {
+		return ""
+	}
+	return p.replica
 }
 
 // Connected publishes a one-shot connected event. Not rate-limited — every
@@ -51,6 +66,13 @@ func NewPublisher(nc *nats.Conn) *Publisher {
 // build is the build the connecting daemon reported; the zero value (an
 // unknown build) is left off the wire.
 func (p *Publisher) Connected(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build) {
+	p.ConnectedStream(ctx, daemonID, userID, daemonType, build, time.Time{})
+}
+
+// ConnectedStream carries the originating stream's registration time separately
+// from At, which is the publication time and may be delayed by connect listeners.
+// A zero registration time leaves stream ordering unknown (older callers).
+func (p *Publisher) ConnectedStream(ctx context.Context, daemonID, userID, daemonType string, build daemonwire.Build, registeredAt time.Time) {
 	if p == nil || p.nc == nil || daemonID == "" {
 		return
 	}
@@ -63,6 +85,9 @@ func (p *Publisher) Connected(ctx context.Context, daemonID, userID, daemonType 
 	}
 	if build != (daemonwire.Build{}) {
 		evt.Build = &build
+	}
+	if !registeredAt.IsZero() {
+		evt.RegisteredAt = &registeredAt
 	}
 	p.publish(ctx, evt)
 }
@@ -155,6 +180,7 @@ func (p *Publisher) Activity(ctx context.Context, daemonID, userID, daemonType, 
 // once a second per daemon. An untraced ctx adds no headers, leaving the
 // message byte-identical to what older gateways publish.
 func (p *Publisher) publish(ctx context.Context, evt daemonwire.Event) {
+	evt.Replica = p.replica
 	payload, err := json.Marshal(evt)
 	if err != nil {
 		// Impossible for the fixed Event shape, but log if it ever happens.

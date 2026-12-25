@@ -15,11 +15,13 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants"
 	"github.com/reliant-labs/reliant/internal/pipeline/grants/grantstest"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -27,23 +29,23 @@ import (
 // The seeded project internal/db's harness creates.
 const seedProjectID = "test-project"
 
-func grantApprovalService(t *testing.T) (*Service, *db.Repo, *grants.Service) {
+func grantApprovalService(t *testing.T) (*Service, *db.TestDB, *grants.Service) {
 	t.Helper()
 	repo := db.NewTestRepo(t)
-	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: pipelinestore.WithRepo(repo)})
+	g, err := grants.New(grants.Deps{Store: store.NewPipelineGrantExtStore(repo.ORM()), Cards: pipelinestore.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo))})
 	require.NoError(t, err)
 	// No run waits on a capability-grant card, so nothing signals or reads a
 	// connection: the mocks fail any call that reaches them.
 	svc := NewTestApproval(t, WithApprovalDeps(Deps{
 		Logger: testkit.DiscardLogger(), Config: &config.Config{},
-		Repo: repo, Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
+		Repo: rowreads.WithRepo(repo), ApprovalWrites: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)), Approvals: store.NewApprovalExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()),
 		Signals: &MockSignaler{}, Connections: &MockProposalConnections{}, Grants: g,
 	}))
 	return svc, repo, g
 }
 
 // grantCard raises a capability-grant card in chatID for f's activation.
-func grantCard(t *testing.T, repo *db.Repo, chatID string, f grantstest.Fixture, caps ...core.PipelineCapability) *db.Approval {
+func grantCard(t *testing.T, repo *db.TestDB, chatID string, f grantstest.Fixture, caps ...core.PipelineCapability) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(core.CapabilityGrantRequest{Kind: core.ApprovalKindPipelineCapabilityGrant,
 		TriggerID: f.TriggerID, MachinePoolID: f.PoolID, Capabilities: caps})
@@ -52,13 +54,13 @@ func grantCard(t *testing.T, repo *db.Repo, chatID string, f grantstest.Fixture,
 	a := &db.Approval{ID: uuid.NewString(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: "pipeline_capability_grant:" + uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Let the automation approve pull requests", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, repo.CreateApproval(context.Background(), a))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), a))
 	return a
 }
 
-func statusOf(t *testing.T, repo *db.Repo, id string) reliantv1.ApprovalStatus {
+func statusOf(t *testing.T, repo *db.TestDB, id string) reliantv1.ApprovalStatus {
 	t.Helper()
-	a, err := repo.GetApproval(context.Background(), id)
+	a, err := store.NewApprovalExtStore(repo.ORM()).GetApproval(context.Background(), id)
 	require.NoError(t, err)
 	return reliantv1.ApprovalStatus(a.Status)
 }

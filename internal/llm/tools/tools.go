@@ -104,10 +104,25 @@ func GetWorkingDirectory(rctx *rctx.ToolContext) (string, error) {
 	return dir, nil
 }
 
+// GetCallDirectory is where a call that names no repo starts
+// (rctx.ToolContext.CallDir): a group chat's folder, else the working
+// directory. Paths under it are shown relative to it, link path and all.
+func GetCallDirectory(tc *rctx.ToolContext) (string, error) {
+	if tc == nil {
+		return "", fmt.Errorf("nil context provided to GetCallDirectory")
+	}
+	if dir := tc.CallDir(); dir != "" {
+		return dir, nil
+	}
+	return "", fmt.Errorf("no working directory set in context")
+}
+
 // ResolveRepoPath returns the absolute working directory for the given repo
 // param. A worktree (or, for legacy single-repo, the project) is the workspace
 // root; nested repos live at known relative paths inside it. The param accepts:
-//   - "" / "root" / ".": the workspace root (worktree.Path or project.Path)
+//   - "": where the call starts (rctx.ToolContext.CallDir): a group chat's
+//     folder of its projects, else the workspace root
+//   - "root" / ".": the workspace root (worktree.Path or project.Path)
 //   - "<repo_name>" / "<repo_relative_path>": joined under the workspace root
 //
 // Errors when the param names a repo not present in the project.
@@ -116,11 +131,14 @@ func ResolveRepoPath(tc *rctx.ToolContext, repoParam string) (string, error) {
 		return "", fmt.Errorf("nil context")
 	}
 	repoParam = strings.TrimSpace(repoParam)
+	if repoParam == "" {
+		return GetCallDirectory(tc)
+	}
 	root, err := GetWorkingDirectory(tc)
 	if err != nil {
 		return "", err
 	}
-	if repoParam == "" || repoParam == "root" || repoParam == "." {
+	if repoParam == "root" || repoParam == "." {
 		return root, nil
 	}
 	var match *core.Repo
@@ -144,6 +162,20 @@ func ResolveRepoPath(tc *rctx.ToolContext, repoParam string) (string, error) {
 		return "", fmt.Errorf("repo %q not found in project (available: %s)", repoParam, strings.Join(available, ", "))
 	}
 	return filepath.Join(root, match.RelativePath), nil
+}
+
+// ResolveRepoRoot is ResolveRepoPath for a tool that works in one project's
+// tree (code_context, prove_test): no repo is the workspace root, never a
+// group chat's folder, whose projects are links such a tool cannot treat as
+// one tree.
+func ResolveRepoRoot(tc *rctx.ToolContext, repoParam string) (string, error) {
+	if strings.TrimSpace(repoParam) == "" {
+		if tc == nil {
+			return "", fmt.Errorf("nil context")
+		}
+		return GetWorkingDirectory(tc)
+	}
+	return ResolveRepoPath(tc, repoParam)
 }
 
 // GetWorktreeID retrieves the worktree ID from context

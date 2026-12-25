@@ -35,7 +35,7 @@ type Clients interface {
 
 // Repos finds the enrolments of a repository, for a config read, which
 // names the repository and the user it acts for but not the enrolment.
-// *db.Repo implements it.
+// store.PipelineStatusExtStore implements it.
 type Repos interface {
 	ListPipelineReposByRepository(ctx context.Context, provider, repository string) ([]*core.PipelineRepo, error)
 }

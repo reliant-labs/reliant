@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/google/uuid"
@@ -14,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // The spawn tool describes the presets a run will spawn with: those of the
@@ -29,9 +31,9 @@ func TestSpawnToolDescribesThePresetsOfTheRunsCatalog(t *testing.T) {
 	userID, projectID := "user-"+uuid.NewString(), "project-"+uuid.NewString()
 	cicd, laptop := uuid.NewString(), uuid.NewString()
 	for _, id := range []string{cicd, laptop} {
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: userID}))
 	}
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	push := func(daemonID string, at time.Time, description string) {
@@ -42,19 +44,20 @@ func TestSpawnToolDescribesThePresetsOfTheRunsCatalog(t *testing.T) {
 		}})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, daemonID)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: daemonID, ProjectPresetsJSON: pj, PushedAt: at,
 		}, true, nil)
 
 		require.NoError(t, err)
 	}
 	push(cicd, now.Add(-time.Hour), "Reviews v1")
-	pin, err := repo.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: cicd, UserID: userID})
+	pinned := catalogpintest.Repo(t, repo)
+	pin, err := pinned.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, DaemonID: cicd, UserID: userID})
 	require.NoError(t, err)
 	push(cicd, now, "Reviews v2")
 	push(laptop, now.Add(time.Minute), "Reviews from the laptop")
 
-	activity := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activity := &CallLLMActivity{repo: pinned}
 	describe := func(source spawnPresetSource) string {
 		t.Helper()
 		spawn := activity.getSpawnTool(ctx, source, &SpawnConfig{Presets: []string{"reviewer"}})

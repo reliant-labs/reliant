@@ -29,7 +29,7 @@
  * from whether anything is actually still converging.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { Globe, Plus } from "lucide-react";
 
 import { ProjectEmptyCta } from "@/components/EmptyState/ProjectEmptyCta";
@@ -47,6 +47,7 @@ import {
   useVerifyDomain,
 } from "@/hooks/forge-domain-queries";
 import { useCloudEnvStatuses } from "@/hooks/forge-queries";
+import { useStatusPageTargets } from "@/hooks/status-queries";
 import { cn } from "@/lib/utils";
 import { cloudRunIdOf } from "@/services/forge/environments";
 import type { RosterEnv } from "@/services/forge/roster";
@@ -54,6 +55,7 @@ import { hostedWorkloadsOf } from "@/services/forge/topology";
 import {
   DOMAIN_AVAILABILITY_EXPLANATIONS,
   bindingSummary,
+  boundTo,
   domainStatusLine,
   domainTargetsOf,
   type ForgeDomain,
@@ -115,6 +117,8 @@ export function ForgeDomainsPage() {
     [envs]
   );
   const statuses = useCloudEnvStatuses(cloudRunIds);
+  // Which environments' status pages a domain can serve (@status): declared, on a control plane that publishes them.
+  const statusPages = useStatusPageTargets(cloudRunIds);
 
   /**
    * The environments a domain can be bound into: the ones the control plane
@@ -138,6 +142,7 @@ export function ForgeDomainsPage() {
         environmentId,
         targets,
         targetsLoading: targets.length === 0 && !status?.data && !!status?.isLoading,
+        statusPage: statusPages.get(environmentId),
       },
     ];
   });
@@ -257,60 +262,27 @@ export function ForgeDomainsPage() {
         <ul className="flex flex-col gap-2" aria-label="Custom domains">
           {domains.map((domain) => {
             const open = expanded === domain.id;
-            const status = domainStatusLine(domain);
             return (
-              <li
+              <DomainRow
                 key={domain.id}
-                className="overflow-hidden rounded-lg border border-border bg-surface"
-                data-testid={`domain-row-${domain.hostname}`}
+                domain={domain}
+                open={open}
+                onToggle={() => setExpanded(open ? null : domain.id)}
+                binding={domain.binding && !domain.binding.redirectTo ? boundTo(domain.binding, envNameFor(domain.binding.environmentId)) : bindingSummary(domain.binding)}
               >
-                <button
-                  type="button"
-                  onClick={() => setExpanded(open ? null : domain.id)}
-                  aria-expanded={open}
-                  className="flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-left transition hover:bg-ink/5"
-                >
-                  <span className="font-mono text-sm text-ink">{domain.hostname}</span>
-                  <DomainStateBadge state={domain.state} />
-                  <span
-                    className={cn(
-                      "ml-auto text-xs",
-                      domain.binding ? "text-ink-muted" : "text-ink-subtle"
-                    )}
-                  >
-                    {domain.binding && !domain.binding.redirectTo
-                      ? `${domain.binding.target} in ${envNameFor(domain.binding.environmentId)}`
-                      : bindingSummary(domain.binding)}
-                  </span>
-                  {status && (
-                    <span
-                      className={cn(
-                        "basis-full break-words text-xs",
-                        status.tone === "danger" ? "text-danger-ink" : "text-ink-muted"
-                      )}
-                      data-testid="domain-status-line"
-                    >
-                      {status.text}
-                    </span>
-                  )}
-                </button>
-                {open && (
-                  <div className="border-t border-border/60 px-4 py-4">
-                    <DomainDetail
-                      domain={domain}
-                      envNameFor={envNameFor}
-                      onVerify={() => verify.mutate({ domainId: domain.id })}
-                      onRebind={() => setRebinding(domain)}
-                      onUnbind={() => unbind.mutate({ domainId: domain.id })}
-                      onRemove={() => setRemoving(domain)}
-                      isVerifying={verify.isPending && verify.variables?.domainId === domain.id}
-                      actionError={
-                        [verify.error, unbind.error, bind.error].find(Boolean)?.message ?? null
-                      }
-                    />
-                  </div>
-                )}
-              </li>
+                <DomainDetail
+                  domain={domain}
+                  envNameFor={envNameFor}
+                  onVerify={() => verify.mutate({ domainId: domain.id })}
+                  onRebind={() => setRebinding(domain)}
+                  onUnbind={() => unbind.mutate({ domainId: domain.id })}
+                  onRemove={() => setRemoving(domain)}
+                  isVerifying={verify.isPending && verify.variables?.domainId === domain.id}
+                  actionError={
+                    [verify.error, unbind.error, bind.error].find(Boolean)?.message ?? null
+                  }
+                />
+              </DomainRow>
             );
           })}
         </ul>
@@ -367,5 +339,70 @@ export function ForgeDomainsPage() {
         }}
       />
     </div>
+  );
+}
+
+/**
+ * One domain of the list: its hostname, state and where it points, opening
+ * to `children` (its detail). `lead`: before the hostname (the app's tag, on
+ * the page across several apps, DomainsBlendedPage.tsx).
+ */
+export function DomainRow({
+  domain,
+  open,
+  onToggle,
+  binding,
+  lead,
+  testId,
+  children,
+}: {
+  domain: ForgeDomain;
+  open: boolean;
+  onToggle: () => void;
+  /** Where it points, in words. */
+  binding: string;
+  lead?: ReactNode;
+  testId?: string;
+  children: ReactNode;
+}) {
+  const status = domainStatusLine(domain);
+  return (
+    <li
+      className="overflow-hidden rounded-lg border border-border bg-surface"
+      data-testid={testId ?? `domain-row-${domain.hostname}`}
+    >
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 transition hover:bg-ink/5">
+        {lead}
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          className="flex min-w-0 flex-1 flex-wrap items-center gap-x-3 gap-y-1 text-left"
+        >
+          <span className="font-mono text-sm text-ink">{domain.hostname}</span>
+          <DomainStateBadge state={domain.state} />
+          <span
+            className={cn(
+              "ml-auto text-xs",
+              domain.binding ? "text-ink-muted" : "text-ink-subtle"
+            )}
+          >
+            {binding}
+          </span>
+          {status && (
+            <span
+              className={cn(
+                "basis-full break-words text-xs",
+                status.tone === "danger" ? "text-danger-ink" : "text-ink-muted"
+              )}
+              data-testid="domain-status-line"
+            >
+              {status.text}
+            </span>
+          )}
+        </button>
+      </div>
+      {open && <div className="border-t border-border/60 px-4 py-4">{children}</div>}
+    </li>
   );
 }

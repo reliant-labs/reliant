@@ -57,9 +57,10 @@ When the daily rescan finds a vulnerability in a deployed environment that wasn'
 
 To enable it:
 
-1. Create a Reliant Cloud access token with the `vuln:read` scope. A token bound to one environment follows only that environment.
-2. Add a **Reliant Cloud** connection with that token.
-3. In the Reliant project that holds the forge project's repository, enable the `vuln-patch` workflow's **new-vulnerability** trigger with that connection. Set `forge_projects` to the single forge project to follow, by the name in its `forge.yaml`, and `min_severity` to the lowest severity worth a pull request (`high` by default). Each activation supports at most one forge project: use separate activations to follow multiple projects. If the forge project isn't at the repository root, set `project` to its path; the workflow checks that path's forge project name against the event before patching.
+1. Add a **Reliant Cloud** connection and choose **Connect with my Reliant account**. Reliant creates an access token for you with the `vuln:read` scope, stores it as the connection's credential, and revokes it when you remove the connection. It's listed under **Settings > Access tokens** as "Reliant Cloud connection: *name*", where you can also revoke it. Your organization permissions must include `vuln:read`. The token also carries `events:read`, `deploy:read`, `obs:read` and `tests:read` when your permissions include them; without them it still connects. `events:read` reads every family of Reliant Cloud's platform events except vulnerabilities (releases, promotions, gates, alerts, issues, test runs), so the Reliant Cloud triggers on those events follow it. The family scopes do the same for their own family's events, which is how a connection made before `events:read` existed keeps working, and they're what the Reliant Cloud read steps need. Only you can do this, signed in to the Reliant app: a CLI login, an access token or an agent can't create one for you.
+
+   To use a token you made yourself instead, choose **Paste an access token instead** and paste a token with the `vuln:read` scope, created under **Settings > Access tokens**. A token bound to one environment follows only that environment.
+2. In the Reliant project that holds the forge project's repository, enable the `vuln-patch` workflow's **new-vulnerability** trigger with that connection. Set `forge_projects` to the single forge project to follow, by the name in its `forge.yaml`, and `min_severity` to the lowest severity worth a pull request (`high` by default). Each activation supports at most one forge project: use separate activations to follow multiple projects. If the forge project isn't at the repository root, set `project` to its path; the workflow checks that path's forge project name against the event before patching.
 
 What it does:
 
@@ -72,7 +73,7 @@ What it doesn't do:
 
 - An environment's first rescan is its baseline and starts nothing, and enabling the trigger never acts on findings that were already there. A finding that goes away and comes back doesn't start a run again.
 - It checks for new events about every 15 minutes, and the rescan runs hourly against a database rebuilt daily, so expect a delay of hours after an advisory is published.
-- A token that Reliant Cloud refuses (revoked, expired or without `vuln:read`) pauses the trigger until you reconnect it.
+- A token that Reliant Cloud refuses (revoked, expired or without `vuln:read`) pauses the trigger until you reconnect it. Revoking the connection's token under **Settings > Access tokens** does the same.
 - Only pull requests `vuln-patch` opens from this release on carry the marker the open-pull-request check looks for, so one opened earlier, or by hand, doesn't hold a run back.
 
 ## Run the scan you have today

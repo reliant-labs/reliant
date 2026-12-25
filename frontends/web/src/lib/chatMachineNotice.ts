@@ -34,12 +34,15 @@ import {
   MACHINE_WAKES_ON_RESUME,
   RECONNECTING_MACHINE_FOR_MESSAGE,
   RECONNECTING_MACHINE_FOR_RUN,
+  RESTARTING_MACHINE_FOR_MESSAGE,
+  RESTARTING_MACHINE_FOR_RUN,
   WAKING_MACHINE_FOR_MESSAGE,
   WAKING_MACHINE_FOR_RUN,
 } from "./daemon-wait";
 import { WAKE_SUSPENDED_GRACE_MS } from "./machineWake";
+import { machineRestart, restartBackByDetail } from "./machineRestart";
 
-export type ChatMachineNoticeKind = "waking" | "reconnecting" | "asleep" | "failed";
+export type ChatMachineNoticeKind = "waking" | "reconnecting" | "restarting" | "asleep" | "failed";
 
 export interface ChatMachineNotice {
   kind: ChatMachineNoticeKind;
@@ -194,9 +197,21 @@ export function chatMachineNotice({
         offerStart: true,
       };
     }
-    default:
-      // ACTIVE / IDLE: up. UNSPECIFIED: nothing known worth saying.
-      return null;
+    default: {
+      // ACTIVE / IDLE: up — unless it is draining for a restart, when new
+      // tool calls wait for it to come back (lib/machineRestart). Said only
+      // once the run is actually held for it (or a send is in flight): a run
+      // still thinking is not waiting on the machine, and keeps its own
+      // indicator. UNSPECIFIED: nothing known worth saying.
+      const restart = machineRestart(daemon);
+      if (!restart || !(runWaitingForMachine || sending)) return null;
+      return {
+        ...base,
+        kind: "restarting",
+        title: messageUnanswered ? RESTARTING_MACHINE_FOR_MESSAGE : RESTARTING_MACHINE_FOR_RUN,
+        detail: restartBackByDetail(restart, now),
+      };
+    }
   }
 }
 

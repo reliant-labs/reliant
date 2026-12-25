@@ -129,6 +129,190 @@ ORDER BY l.project_id`, pgdialect.Array(projectIDs)).Scan(ctx, &ids); err != nil
 	return ids, nil
 }
 
+// What DeleteProjectCreatedForApp answered.
+const (
+	// AppProjectDeleted: the project made for the app was scheduled for
+	// deletion now.
+	AppProjectDeleted = "deleted"
+	// AppProjectAlreadyDeleted: the linked project is already in its delete
+	// window (or its purge took it while this ran).
+	AppProjectAlreadyDeleted = "already_deleted"
+	// AppProjectNoLink: the app has no valid link in the org (or its link is
+	// another app's, by hosted app id).
+	AppProjectNoLink = "no_link"
+	// AppProjectKept: the linked project stays; Reason says why.
+	AppProjectKept = "kept"
+)
+
+// Why DeleteProjectCreatedForApp kept a project (AppProjectKept).
+const (
+	// AppProjectKeptNotCreatedForApp: a person's project the app was
+	// attached to, not one a deploy made.
+	AppProjectKeptNotCreatedForApp = "not_created_for_app"
+	// AppProjectKeptHasRepository: the project holds a repository other than
+	// the one root repository a deploy from a git checkout made for it (more
+	// than one, or one that does not record the app).
+	AppProjectKeptHasRepository = "has_repository"
+	// AppProjectKeptCheckedOut: a machine holds (or held, and may still hold
+	// on disk) a checkout of the project: a project_daemons row in any
+	// install state, queued clones included, or a project_daemon_detachments
+	// row.
+	AppProjectKeptCheckedOut = "checked_out"
+	// AppProjectKeptHoldsOtherApps: another app's link names the project.
+	AppProjectKeptHoldsOtherApps = "holds_other_apps"
+)
+
+// DeleteProjectCreatedForAppInput is one hosted app whose project, if a
+// deploy made it for the app, control-plane wants gone with the app
+// (POST /internal/projects/delete-created-for-app).
+type DeleteProjectCreatedForAppInput struct {
+	// OrgID and AppName are the app: its org and its name.
+	OrgID, AppName string
+	// HostedAppID is control-plane's id of the app, "" for any: a link
+	// recording another id is another app's (a reused name).
+	HostedAppID string
+	// By is recorded as who scheduled the deletion (projects.deleted_by).
+	By string
+	// DeleteAfter is when the purge may run.
+	DeleteAfter time.Time
+}
+
+// DeleteProjectCreatedForAppResult is what DeleteProjectCreatedForApp did.
+type DeleteProjectCreatedForAppResult struct {
+	// Outcome is AppProject*.
+	Outcome string
+	// ProjectID is the linked project; "" for no_link.
+	ProjectID string
+	// Reason is AppProjectKept*, for kept; "" otherwise.
+	Reason string
+	// PausedTriggerIDs are the triggers the deletion paused.
+	PausedTriggerIDs []string
+}
+
+// DeleteProjectCreatedForApp schedules the deletion of the project a deploy
+// made for the app in.AppName of in.OrgID, and of no other: the project its
+// valid link names, only while no person has made or used it: the link has
+// created_project; the project's repositories are none, or exactly the one
+// createProjectForApp made for a deploy from a git checkout (a single repo
+// whose repo_forge_apps records the app); no machine has a checkout of it
+// (project_daemons or project_daemon_detachments); and no other app's valid
+// link names it. Anything else is kept or no_link, and nothing is written.
+//
+// It schedules through ScheduleProjectDeletion, the project delete's own
+// path, in one transaction under LockOrgApp, so a link of the app racing it
+// waits for it (and then finds the project in its delete window). The hosted
+// app cascade of that path (recordProjectAppDeletion) needs a person's
+// credential and the caller has none, so it records nothing: the caller is
+// deleting the app itself. Idempotent: a repeat answers already_deleted until
+// the purge removes the project and its link, then no_link.
+func DeleteProjectCreatedForApp(ctx context.Context, db orm.Context, in DeleteProjectCreatedForAppInput) (DeleteProjectCreatedForAppResult, error) {
+	if in.OrgID == "" || in.AppName == "" || in.By == "" {
+		return DeleteProjectCreatedForAppResult{}, errors.New("delete project created for app: org, app name and actor are required")
+	}
+	if in.DeleteAfter.IsZero() {
+		in.DeleteAfter = time.Now()
+	}
+	var out DeleteProjectCreatedForAppResult
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		var err error
+		out, err = deleteProjectCreatedForApp(ctx, db, in)
+		return err
+	})
+	if err != nil {
+		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("delete project created for app: %w", err)
+	}
+	return out, nil
+}
+
+func deleteProjectCreatedForApp(ctx context.Context, db orm.Context, in DeleteProjectCreatedForAppInput) (DeleteProjectCreatedForAppResult, error) {
+	if err := LockOrgApp(ctx, db, in.OrgID, in.AppName); err != nil {
+		return DeleteProjectCreatedForAppResult{}, err
+	}
+	// No row lock yet: ScheduleProjectDeletion's org lock must come before
+	// any. LockOrgApp keeps every writer of this link out meanwhile.
+	var links []struct {
+		ProjectID   string  `bun:"project_id"`
+		HostedAppID *string `bun:"hosted_app_id"`
+		OwnerUserID string  `bun:"user_id"`
+	}
+	if err := db.Bun().NewRaw(`SELECT l.project_id, l.hosted_app_id, p.user_id
+FROM project_hosted_apps l JOIN projects p ON p.id = l.project_id AND p.org_id = l.org_id
+WHERE l.org_id = ?0 AND l.app_name = ?1`, in.OrgID, in.AppName).Scan(ctx, &links); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("read the app's link: %w", err)
+	}
+	if len(links) == 0 || (in.HostedAppID != "" && links[0].HostedAppID != nil && *links[0].HostedAppID != in.HostedAppID) {
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectNoLink}, nil
+	}
+	projectID := links[0].ProjectID
+	org := in.OrgID
+	decided := core.ProjectDecision{OwnerUserID: links[0].OwnerUserID, OrgID: &org}
+	// Decide under the owner's org lock and the project row's lock, the
+	// first locks ScheduleProjectDeletion takes (it takes them again,
+	// re-entrantly): a repository, a checkout or another app's link added
+	// to the project holds a key share on its row, so one committed before
+	// this lock is seen below and one after it waits for the deletion.
+	if err := lockProjectDecision(ctx, db, projectID, decided); err != nil {
+		if errors.Is(err, core.ErrProjectNotFound) {
+			return DeleteProjectCreatedForAppResult{Outcome: AppProjectAlreadyDeleted, ProjectID: projectID}, nil
+		}
+		return DeleteProjectCreatedForAppResult{}, err
+	}
+	// Take the row lock in its own statement. Under READ COMMITTED an
+	// eligibility query started before waiting for a writer's FK key-share
+	// lock would not see that writer's insert, even after it commits.
+	var locked []struct {
+		ID string `bun:"id"`
+	}
+	if err := db.Bun().NewRaw(`SELECT id FROM projects WHERE id = ?0 AND org_id = ?1 FOR UPDATE`, projectID, in.OrgID).Scan(ctx, &locked); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("lock the app's project: %w", err)
+	}
+	if len(locked) == 0 {
+		return DeleteProjectCreatedForAppResult{}, ErrOrgChanged
+	}
+	var rows []struct {
+		Deleted        bool `bun:"deleted"`
+		CreatedProject bool `bun:"created_project"`
+		HasRepository  bool `bun:"has_repository"`
+		CheckedOut     bool `bun:"checked_out"`
+		HoldsOtherApps bool `bun:"holds_other_apps"`
+	}
+	// has_repository: more than one repo, or a lone repo that does not
+	// record the app (createProjectForApp's root repo always does).
+	if err := db.Bun().NewRaw(`SELECT p.delete_after IS NOT NULL AS deleted,
+	(SELECT l.created_project FROM project_hosted_apps l WHERE l.org_id = ?1 AND l.app_name = ?2) AS created_project,
+	((SELECT count(*) FROM repos r WHERE r.project_id = p.id) > 1
+		OR EXISTS (SELECT 1 FROM repos r WHERE r.project_id = p.id
+			AND NOT EXISTS (SELECT 1 FROM repo_forge_apps a WHERE a.repo_id = r.id AND a.forge_name = ?2))) AS has_repository,
+	(EXISTS (SELECT 1 FROM project_daemons d WHERE d.project_id = p.id)
+		OR EXISTS (SELECT 1 FROM project_daemon_detachments x WHERE x.project_id = p.id)) AS checked_out,
+	EXISTS (SELECT 1 FROM project_hosted_apps o WHERE o.project_id = p.id AND o.org_id = p.org_id
+		AND NOT (o.org_id = ?1 AND o.app_name = ?2)) AS holds_other_apps
+FROM projects p WHERE p.id = ?0 AND p.org_id = ?1`, projectID, in.OrgID, in.AppName).Scan(ctx, &rows); err != nil && !errors.Is(err, sql.ErrNoRows) {
+		return DeleteProjectCreatedForAppResult{}, fmt.Errorf("read the app's project eligibility: %w", err)
+	}
+	if len(rows) == 0 {
+		return DeleteProjectCreatedForAppResult{}, ErrOrgChanged // Moved out of the org since the read.
+	}
+	r := rows[0]
+	switch {
+	case r.Deleted:
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectAlreadyDeleted, ProjectID: projectID}, nil
+	case !r.CreatedProject:
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptNotCreatedForApp}, nil
+	case r.HasRepository:
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHasRepository}, nil
+	case r.CheckedOut:
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptCheckedOut}, nil
+	case r.HoldsOtherApps:
+		return DeleteProjectCreatedForAppResult{Outcome: AppProjectKept, ProjectID: projectID, Reason: AppProjectKeptHoldsOtherApps}, nil
+	}
+	deletion, err := ScheduleProjectDeletion(ctx, db, projectID, in.By, in.DeleteAfter, decided)
+	if err != nil {
+		return DeleteProjectCreatedForAppResult{}, err
+	}
+	return DeleteProjectCreatedForAppResult{Outcome: AppProjectDeleted, ProjectID: projectID, PausedTriggerIDs: deletion.PausedTriggerIDs}, nil
+}
+
 // LinkAppToProjectInput is one hosted app control-plane wants an owning
 // project for (POST /internal/projects/link-app).
 type LinkAppToProjectInput struct {

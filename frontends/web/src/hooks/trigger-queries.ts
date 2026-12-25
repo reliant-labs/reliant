@@ -17,7 +17,7 @@
  */
 
 import { create, isMessage } from "@bufbuild/protobuf";
-import { useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
+import { keepPreviousData, useQuery, useQueryClient, type QueryClient, type QueryKey } from "@tanstack/react-query";
 
 import { UserUpdateType } from "../gen/reliant/v1/streaming_pb";
 import {
@@ -33,6 +33,7 @@ import {
 import { connectClient } from "../lib/connect";
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { toast } from "../lib/toast-manager";
+import { matchPreviewFromProto } from "../lib/triggerMatches";
 import {
   automationDraftFromProto,
   definitionToProto,
@@ -62,6 +63,7 @@ import {
   useGetTrigger,
   useListReplayEvents,
   useListTriggerEvents,
+  usePreviewTriggerMatches,
   useRotateWebhookToken as useRotateWebhookTokenRpc,
   useSetTriggerEnabled as useSetTriggerEnabledRpc,
   useUpdateTrigger as useUpdateTriggerRpc,
@@ -166,6 +168,46 @@ export function useTriggerEvents(id?: string, options: { refetchInterval?: numbe
     enabled: !!id,
     refetchInterval: options.refetchInterval ?? TRIGGER_POLL_MS,
     select: eventsOf,
+  });
+}
+
+/** What a match preview judges: a stored trigger, an integration source being written, or both (an unsaved edit). */
+export interface TriggerMatchQuery {
+  triggerId?: string;
+  source?: { integration: string; events: readonly string[]; match?: Record<string, string> };
+  filter?: string;
+  connectionId?: string;
+  projectId?: string;
+  /** How many recent events to judge; the server's default (50) when unset. */
+  sampleSize?: number;
+}
+
+/** The recent events a match preview judges by default. */
+export const MATCH_SAMPLE_SIZE = 50;
+
+/**
+ * A trigger judged against its source's newest events
+ * (PreviewTriggerMatches): which would start a run, and why the others would
+ * not. Undefined query, or one naming neither a trigger nor an event, reads
+ * nothing. The previous answer stays on screen while an edit is judged, so
+ * typing a filter does not flash the list away.
+ */
+export function useTriggerMatches(query: TriggerMatchQuery | undefined) {
+  const ready = !!query && (!!query.triggerId || (query.source?.events.length ?? 0) > 0);
+  const request = {
+    triggerId: query?.triggerId,
+    source: query?.source ? { integration: query.source.integration, events: [...query.source.events], match: { ...(query.source.match ?? {}) } } : undefined,
+    filter: query?.filter ?? "",
+    connectionId: query?.connectionId ?? "",
+    projectId: query?.projectId ?? "",
+    sampleSize: query?.sampleSize ?? 0,
+  };
+  return usePreviewTriggerMatches(request, {
+    enabled: ready,
+    staleTime: 30_000,
+    retry: false,
+    placeholderData: keepPreviousData,
+    select: matchPreviewFromProto,
   });
 }
 

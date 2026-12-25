@@ -43,6 +43,9 @@ func SetUserJWT(userID, token string) {
 
 // OfferUserJWT stores token for userID like SetUserJWT, except that it keeps
 // the token already held when that one is a live JWT expiring no earlier.
+// A token whose subject is userID takes precedence over one for another
+// subject, regardless of expiry, so worker hydration can move a member-started
+// run to its owner's session without a later member offer undoing it.
 // Workflow activities carry the token captured at the run's start
 // (RuntimeContext.UserJWT) to whichever worker picks them up; offering it,
 // rather than setting it, never replaces a fresher token a later turn already
@@ -54,8 +57,15 @@ func OfferUserJWT(userID, token string) {
 	}
 	userJWTsMu.Lock()
 	defer userJWTsMu.Unlock()
-	if held, ok := userJWTs[userID]; ok && outlasts(held, token, time.Now()) {
-		return
+	if held, ok := userJWTs[userID]; ok {
+		heldOwner, offeredOwner := jwtSub(held) == userID, jwtSub(token) == userID
+		if heldOwner != offeredOwner {
+			if heldOwner {
+				return
+			}
+		} else if outlasts(held, token, time.Now()) {
+			return
+		}
 	}
 	userJWTs[userID] = token
 }
@@ -99,26 +109,118 @@ func jwtExpired(token string, now time.Time) bool {
 // jwtExp is token's exp claim, read without verifying the signature; false
 // when token is not a JWT or carries no exp.
 func jwtExp(token string) (int64, bool) {
-	parts := strings.Split(token, ".")
-	if len(parts) != 3 {
-		return 0, false
-	}
-	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
-	if err != nil {
-		return 0, false
-	}
-	var claims struct {
-		Exp int64 `json:"exp"`
-	}
-	if json.Unmarshal(payload, &claims) != nil || claims.Exp == 0 {
+	claims, ok := unverifiedClaims(token)
+	if !ok || claims.Exp == 0 {
 		return 0, false
 	}
 	return claims.Exp, true
 }
 
+// jwtSub is token's sub claim, read without verifying the signature; "" when
+// token is not a JWT or names no subject.
+func jwtSub(token string) string {
+	claims, _ := unverifiedClaims(token)
+	return claims.Sub
+}
+
+// sessionClaims are the claims this file judges a cached session token by.
+type sessionClaims struct {
+	Exp int64  `json:"exp"`
+	Sub string `json:"sub"`
+}
+
+// unverifiedClaims are token's sessionClaims, read without verifying the
+// signature: every token judged here was accepted by the interceptor first.
+func unverifiedClaims(token string) (sessionClaims, bool) {
+	var claims sessionClaims
+	parts := strings.Split(token, ".")
+	if len(parts) != 3 {
+		return claims, false
+	}
+	payload, err := base64.RawURLEncoding.DecodeString(parts[1])
+	if err != nil {
+		return claims, false
+	}
+	if json.Unmarshal(payload, &claims) != nil {
+		return claims, false
+	}
+	return claims, true
+}
+
+// SessionSignalKey is the key under which a signal to a run carries the chat
+// owner's session token (OwnerSession), in the map payloads of a question's
+// answer (signal.question.<id>), an approval card's decision
+// (signal.approval.<id>) and a paused run's resume (signal.resume). The
+// thread-wake doorbell and the capacity wake carry it as their own UserJWT
+// field. A run that predates it ignores the key.
+const SessionSignalKey = "user_jwt"
+
+// OwnerSession is the session token a request may hand to a run of a chat
+// owned by ownerID, so that the run's later activities act as the user with
+// it (RuntimeContext.UserJWT) rather than with the one captured when the run
+// started, which may have expired since. It is the caller's own live JWT, and
+// only when the caller IS the owner: another person deciding or answering in
+// the chat (an org member, a Reliant Engine end user) never hands the run
+// their session, and nobody hands it the owner's. "" when there is none.
+func OwnerSession(ctx context.Context, ownerID string) string {
+	caller, ok := GetUserIDFromContext(ctx)
+	if !ok || caller == "" || caller != ownerID {
+		return ""
+	}
+	jwt, ok := GetUserJWT(caller)
+	if !ok {
+		return ""
+	}
+	return strings.TrimSpace(jwt)
+}
+
+// NewerJWT is the session token a run of a chat owned by owner keeps when
+// offered one while holding another. Tools that act as the user act as the
+// chat's owner, so the run's session is the owner's:
+//
+//   - an offer for any other subject is refused, whatever the run holds;
+//   - an owner's token replaces a held one that is not the owner's (a run a
+//     chat member started holds the member's), or that is blank;
+//   - between two of the owner's tokens, the one that lasts longer wins, and
+//     the held one on a tie.
+//
+// owner is "" for a run that does not know its owner (a history recorded
+// before it did): then the rule is the one those runs had, the newer of two
+// tokens of one subject, a token for another subject never replacing a held
+// one, and tokens whose expiry cannot be read not compared (the offer wins,
+// as with OfferUserJWT). A blank offer never replaces anything. Pure (it
+// reads no clock), so workflow code may call it.
+func NewerJWT(owner, held, offered string) string {
+	offered = strings.TrimSpace(offered)
+	if offered == "" {
+		return held
+	}
+	if owner != "" {
+		if jwtSub(offered) != owner {
+			return held
+		}
+		if strings.TrimSpace(held) == "" || jwtSub(held) != owner {
+			return offered
+		}
+	} else {
+		if strings.TrimSpace(held) == "" {
+			return offered
+		}
+		if hs, os := jwtSub(held), jwtSub(offered); hs != "" && os != "" && hs != os {
+			return held
+		}
+	}
+	he, okh := jwtExp(held)
+	oe, oko := jwtExp(offered)
+	if okh && oko && he >= oe {
+		return held
+	}
+	return offered
+}
+
 // WithUser returns ctx carrying the authenticated caller under the keys the
 // Get*FromContext readers use. The API auth interceptor installs every
-// verified caller through it, and pkg/middleware.ContextWithClaims (the seam
+// verified caller through it, and internal/middleware.ContextWithClaims (the seam
 // forge's generated handler tests authenticate through) does the same, so a
 // handler test sees exactly the context a real request does.
 func WithUser(ctx context.Context, userID, role, email string) context.Context {

@@ -12,7 +12,7 @@ import (
 func TestSelfUpdateCountsAndDrainsCommands(t *testing.T) {
 	s := newSelfUpdatingDaemon(t, &fakeSelfUpdate{})
 	d := s.d
-	require.True(t, d.upgrade.beginCommand())
+	require.True(t, d.upgrade.beginCommand("exec.run"))
 	s.clock.advance(2 * selfQuietIdle)
 	require.False(t, d.quiet(selfQuietIdle), "a long exec remains active")
 	_, err := d.selfDrain(context.Background(), s.clock.read(), false, "v2")
@@ -20,8 +20,8 @@ func TestSelfUpdateCountsAndDrainsCommands(t *testing.T) {
 	d.upgrade.mu.Lock()
 	d.upgrade.draining = true
 	d.upgrade.mu.Unlock()
-	require.False(t, d.upgrade.beginCommand(), "new commands cannot enter a drain")
-	d.upgrade.endCommand()
+	require.False(t, d.upgrade.beginCommand("exec.run"), "new work cannot enter a drain")
+	d.upgrade.endCommand("exec.run")
 	require.Zero(t, d.runningWork())
 	require.False(t, d.quiet(selfQuietIdle), "completion resets idle time")
 	s.clock.advance(selfQuietIdle)

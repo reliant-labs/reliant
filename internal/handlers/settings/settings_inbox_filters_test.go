@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // The Inbox filters are user-global booleans, off by default; an update
@@ -23,7 +24,7 @@ func TestSettingsService_InboxFiltersRoundTrip(t *testing.T) {
 
 	var refetched []core.RefetchType
 	svc := NewTestSettings(t, WithPlaceholderDeps())
-	svc.deps.Repo = repo
+	svc.deps.Repo = rowreads.WithRepo(repo)
 	svc.deps.Accounts = db.TestAccounts(t, repo)
 	svc.deps.Refetch = &MockUserRefetch{EmitUserRefetchFunc: func(_ context.Context, _ string, rt core.RefetchType, _ core.RefetchOpts) error {
 		refetched = append(refetched, rt)
@@ -66,7 +67,7 @@ func TestSettingsService_InboxFiltersRoundTrip(t *testing.T) {
 		})
 	}
 
-	stored, err := repo.GetSetting(ctx, "test-user", nil, inboxShowHousekeepingKey)
+	stored, err := rowreads.Of(repo).GetSetting(ctx, "test-user", nil, inboxShowHousekeepingKey)
 	require.NoError(t, err)
 	assert.Equal(t, "false", stored.Value, "the key the inbox reads, user-global")
 }

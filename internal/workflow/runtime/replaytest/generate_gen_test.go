@@ -33,6 +33,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
 	wfruntime "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // TestGenerateFixture_AgentToolLoop pins the plain agent loop:
@@ -413,7 +414,7 @@ func TestGenerateFixture_RouterDispatch(t *testing.T) {
 	// Store the router workflow as a usable user draft (production custom
 	// workflow path).
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "replay-router",

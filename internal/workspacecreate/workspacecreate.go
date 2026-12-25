@@ -113,6 +113,13 @@ type Request struct {
 	ExpectedHead string
 	// Force cleans up a stale branch of the same name before each checkout.
 	Force bool
+	// SkipMissingRepos makes the workspace without the registered repos the
+	// owner machine has no checkout of, listing them in Report.MissingRepos,
+	// instead of failing it. A repo the request names (FetchRepoID,
+	// BaseBranches) is never skipped, and a workspace of no repo at all still
+	// fails. For a caller nobody is watching: a repository added to the
+	// project on another machine would otherwise fail every one of its runs.
+	SkipMissingRepos bool
 	// CopyPaths are exact paths, relative to the workspace root, carried over
 	// from CopySource (gitignored files such as .env). Callers validate them
 	// with copypath.CleanAll.
@@ -323,6 +330,9 @@ type Report struct {
 	// install may not match this checkout's lockfile names the install to
 	// run. Empty when there is nothing to say.
 	CopyNotes []string
+	// MissingRepos are the names of the repos left out because the machine
+	// has no checkout of them (Request.SkipMissingRepos).
+	MissingRepos []string
 }
 
 // FinishWithReport is Finish, returning its Report as well.
@@ -507,6 +517,9 @@ func FinishWithReport(ctx context.Context, store Store, m Machine, req Request, 
 			return repoCreateResult{}, fmt.Errorf("failed to create worktree for repo %s: %w", repo.Name, cause)
 		}
 		if !createResp.Success {
+			if createResp.ErrorCode == "" && repoMissing(ctx, m, repoPath) {
+				return repoCreateResult{}, &RepoMissingError{Repo: repo.Name, Path: repoPath}
+			}
 			err := checkoutError(createResp, repo.Name, wt.Branch, adopting)
 			// The error VALUE, not the daemon's text: the log policy
 			// classifies it, so a user's mistake is an INFO line and never
@@ -540,7 +553,7 @@ func FinishWithReport(ctx context.Context, store Store, m Machine, req Request, 
 	results := make([]repoCreateResult, len(repos))
 	errs := make([]error, len(repos))
 	ran := make([]bool, len(repos))
-	var firstErr error
+	var firstErr, lastMissing error
 	for _, wave := range repopkg.CheckoutWaves(repos) {
 		var wg sync.WaitGroup
 		for _, i := range wave {
@@ -552,10 +565,18 @@ func FinishWithReport(ctx context.Context, store Store, m Machine, req Request, 
 		wg.Wait()
 
 		for _, i := range wave {
-			if errs[i] != nil {
-				firstErr = errs[i]
-				break
+			if errs[i] == nil {
+				continue
 			}
+			if skippable(req, repos[i], errs[i]) {
+				logging.WarnContext(ctx, "The machine has no checkout of a repo of the project; the workspace is made without it",
+					"repo", repos[i].Name, "path", filepath.Join(checkout, repos[i].RelativePath), "worktreeID", wt.ID)
+				report.MissingRepos = append(report.MissingRepos, repos[i].Name)
+				lastMissing = errs[i]
+				continue
+			}
+			firstErr = errs[i]
+			break
 		}
 		if firstErr != nil {
 			break
@@ -584,6 +605,9 @@ func FinishWithReport(ctx context.Context, store Store, m Machine, req Request, 
 				workspaceRoot = filepath.Dir(first.worktreePath)
 			}
 		}
+	}
+	if firstErr == nil && len(successes) == 0 {
+		firstErr = lastMissing // every repo was skipped: there is no workspace
 	}
 	if firstErr != nil {
 		return report, fail(firstErr)

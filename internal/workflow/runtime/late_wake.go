@@ -6,6 +6,7 @@ import (
 
 	"go.temporal.io/sdk/workflow"
 
+	"github.com/reliant-labs/reliant/internal/db"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
 )
 
@@ -172,10 +173,15 @@ func subAgentOwesLateMessageTurn(ctx workflow.Context, tracker *ChildWorkflowTra
 // entry (no Resume), the current inputs, the same execution context and
 // trigger. It is a run a person's reply started, not the chat's launch run,
 // so the launch marker does not cross — the run that did the launch work has
-// already reported its own finish.
+// already reported its own finish — and neither does the activation carry
+// the launch run read: a later turn sees an empty `previous` and saves
+// nothing (activation_carry.go). A continuation of the same logical run
+// (stoppedAgentsSuccessorInput, continue-as-new) keeps both.
 func lateWakeSuccessorInput(input WorkflowInput) WorkflowInput {
 	inputs := maps.Clone(input.Inputs)
 	delete(inputs, InputKeyLaunchRun)
+	delete(inputs, wfcel.PreviousInputKey)
+	delete(inputs, CarryReadInputKey)
 	DropActingIdentity(inputs)
 	trigger := input.Trigger
 	if trigger != nil && trigger.LaunchDefinition != nil {
@@ -186,9 +192,11 @@ func lateWakeSuccessorInput(input WorkflowInput) WorkflowInput {
 	}
 	// A fresh run loads the definitions as they are now: it pins anew. A
 	// successor that continues the tree (stoppedAgentsSuccessorInput) keeps
-	// the pin through its ResumeInput.
+	// the pin through its ResumeInput. A run of a published version keeps
+	// its version: the version IS its definitions, and nothing else (no
+	// machine's catalog) holds them to pin anew.
 	execCtx := input.ExecContext
-	if execCtx != nil && execCtx.CatalogPin != "" {
+	if execCtx != nil && execCtx.CatalogPin != "" && !db.IsPublishedPin(execCtx.CatalogPin) {
 		execCtx = execCtx.Clone()
 		execCtx.CatalogPin = ""
 	}
@@ -225,6 +233,8 @@ func absorbPendingWakes(ctx workflow.Context, tracker *ChildWorkflowTracker) {
 		if !ch.ReceiveAsync(&sig) {
 			return
 		}
+		// A successor carries the root context, so the newest session.
+		runSessionFrom(ctx).offer(ctx, sig.UserJWT)
 		if sig.Thread != "" {
 			tracker.recordThreadWake(sig)
 		}

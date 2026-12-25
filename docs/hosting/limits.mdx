@@ -1,7 +1,7 @@
 ---
 title: "Limits: what Reliant Cloud does and does not do"
 sidebarTitle: "Limits"
-description: "Every limit in one place: the no-account claimable deploy (72 hours, one service, 125m CPU), free static hosting (any number of sites in one organization per person, 1 GiB each, 10 GiB in total), what needs billing, no hosted cron, deploying a Next.js app, and telemetry retention."
+description: "Every limit in one place: the no-account claimable deploy (72 hours, one service, 125m CPU), free static hosting (any number of sites in one organization per person, 1 GiB each, 10 GiB in total), what needs billing, hosted cron bounds, deploying a Next.js app, and telemetry retention."
 keywords: ["reliant cloud limits", "reliant hosting limits", "forge claimable limits", "free static site limits", "telemetry retention", "next.js static export"]
 ---
 
@@ -10,7 +10,7 @@ This page gathers the limits of [Reliant Cloud](/hosting/overview) and of a no-a
 Nothing here is a promise of capacity beyond what is stated. Reliant is young, and where a limit has no declared value the page says so instead of guessing.
 
 <Tip>
-Live availability of Reliant's services (the API, hosted deploys, static hosting, identity, the LLM gateway and these docs) and the history of past incidents are on the public status page, [status.reliantlabs.io](https://status.reliantlabs.io).
+Live availability of Reliant's services (the API, hosted deploys, static hosting, cloud machines, identity, the LLM gateway, these docs and workflows) and the history of past incidents are on the public status page, [status.reliantlabs.io](https://status.reliantlabs.io).
 </Tip>
 
 ## Deploy with no account: `--claimable`
@@ -60,12 +60,14 @@ Observability has its own allowance: 10 GiB of ingestion per organization per mo
 
 | Not available | What to do instead |
 |---|---|
-| **Hosted cron-kind workloads.** A `kind = "cron"` workload fails the render on hosted, because scheduled pods are not metered yet | A worker that runs its own schedule (`forge scaffold worker <name> --kind cron`) is an ordinary worker and does run hosted |
 | **Operators, CRDs and RBAC.** There is no Kubernetes API access on shared machines | Bind that workload to your own cluster and keep the rest hosted |
 | **Sidecars, volumes and pod-level overrides.** The platform builds the pod itself | Same |
 | **Outbound traffic other than TCP 80 and 443** to public addresses. SMTP, an external Postgres or Redis and any other port are unreachable from a hosted workload | Use a provider's HTTPS API, or run that workload on your own cluster |
 | **Connecting to the managed database from your laptop.** It is reachable only from inside its environment | `forge db query` reads it with audit |
+| **A sign-in or password in front of a deployment.** Every hosted URL, previews and staging included, is served to anyone who has it. Access protection is coming, and a protection setting you declare is not yet enforced. The sign-in gate that exists today covers workspace ports, not deployments | Sign people in inside your app (the route guard and `auth_required`, which protect what RPCs return, not a static site's files), or bind that environment to a cluster you run behind your own access proxy. See [Who can open a preview](/hosting/preview-environments#who-can-open-a-preview) |
 | **A separate origin for each service.** Every service and worker runs in the one `api` workload, reached at `/_api` on the site's host | Split a service out only when no browser calls it |
+
+Hosted cron jobs do run, within bounds. A `kind = "cron"` workload runs as a scheduled job in your environment, each run billed per second it runs and nothing between runs. Its schedule is read in UTC unless it sets `timeZone`, it fires at most once a minute, a tick is skipped while the previous run is still going, and a run is stopped after 1 hour by default (24 hours at most). A no-account `--claimable` deploy runs no cron job. See [Background workers and cron jobs](/guides/forge/background-worker-cron-job).
 
 The full list, with the reason for each, is in [What hosting does not run](/hosting/overview#what-hosting-does-not-run) and [Inside Reliant Cloud](/deep-dives/inside-reliant-hosting#limits-and-what-it-does-not-do).
 

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A CHAT'S PROJECTS.
@@ -102,7 +103,7 @@ func (s *Service) attachProject(ctx context.Context, userID string, chat *db.Cha
 	if daemonID != "" {
 		cp.DaemonID = &daemonID
 	}
-	if err := s.deps.Repo.AttachChatProject(ctx, cp); err != nil {
+	if err := s.chatProjectStore().AttachChatProject(ctx, cp); err != nil {
 		if errors.Is(err, core.ErrTooManyChatProjects) {
 			return svcerr.ResourceExhausted(err.Error())
 		}
@@ -152,7 +153,7 @@ func (s *Service) chatProjects(ctx context.Context, userID string, chat *db.Chat
 		DaemonId:  chat.ActiveDaemonID,
 		Path:      s.checkoutPath(ctx, userID, primary, chat.ActiveDaemonID),
 	}}
-	rows, err := s.deps.Repo.ListChatProjects(ctx, chat.ID)
+	rows, err := s.chatProjectStore().ListChatProjectsForChat(ctx, chat.ID)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list the chat's projects"))
 	}
@@ -190,11 +191,11 @@ func (s *Service) chatProjects(ctx context.Context, userID string, chat *db.Chat
 // the user's other clients (a chat_config_changed update carrying
 // attached_project_ids, which older clients ignore), in one transaction.
 func (s *Service) changeChatProjects(ctx context.Context, userID string, chat *db.Chat, change func(ctx context.Context) error) error {
-	return s.deps.Repo.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+	return s.deps.Repo.RunTx(ctx, orm.ReadCommitted.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := change(txCtx); err != nil {
 			return err
 		}
-		rows, err := s.deps.Repo.ListChatProjects(txCtx, chat.ID)
+		rows, err := s.chatProjectStore().ListChatProjectsForChat(txCtx, chat.ID)
 		if err != nil {
 			return err
 		}

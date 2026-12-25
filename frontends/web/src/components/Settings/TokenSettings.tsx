@@ -200,13 +200,9 @@ export function TokenSettings() {
               variant="outline"
               size="sm"
               onClick={() => handleCopy(newTokenRaw)}
-            >
-              {copied ? (
-                <Check className="w-4 h-4" />
-              ) : (
-                <Copy className="w-4 h-4" />
-              )}
-            </Button>
+              aria-label={copied ? "Copied" : "Copy token"}
+              icon={copied ? <Check /> : <Copy />}
+            />
           </div>
           <p className="text-sm text-warning-ink font-medium">
             This token will only be shown once. Copy it now.
@@ -234,13 +230,10 @@ export function TokenSettings() {
               variant="primary"
               size="sm"
               onClick={handleCreate}
-              disabled={!newTokenName.trim() || submitting}
+              disabled={!newTokenName.trim()}
+              loading={submitting}
             >
-              {submitting ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                "Create"
-              )}
+              Create
             </Button>
             <Button
               variant="ghost"
@@ -319,13 +312,10 @@ export function TokenSettings() {
                         variant="primary"
                         size="xs"
                         onClick={() => handleSaveEdit(token)}
-                        disabled={!draftName.trim() || submitting}
+                        disabled={!draftName.trim()}
+                        loading={submitting}
                       >
-                        {submitting ? (
-                          <Loader2 className="w-4 h-4 animate-spin" />
-                        ) : (
-                          "Save"
-                        )}
+                        Save
                       </Button>
                       <Button variant="ghost" size="xs" onClick={cancelEdit}>
                         Cancel

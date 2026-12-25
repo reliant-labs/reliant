@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/credentials/connectionvault"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -82,6 +83,30 @@ func TestUsableIntegrations_SavedConnectionIsUsableForItsOwnersRuns(t *testing.T
 	got, err = e.source.UsableIntegrations(ctx, e.newRun("bob"), specs(t, "github"))
 	require.NoError(t, err)
 	assert.Empty(t, got, "alice's connection is not usable from bob's run")
+}
+
+// Before a run exists, the person who would own it is asked about: the same
+// answer their run gets, from the saved connection, else the delegated
+// authority.
+func TestIntegrationAccessBy_IsWhatTheirRunWouldGet(t *testing.T) {
+	e := newEnv(t)
+	e.githubPAT("alice")
+	ctx := context.Background()
+	broker := &ownerBroker{connected: map[string]bool{"carol": true}}
+	source := e.withBroker(broker)
+	for user, github := range map[string]httpaction.Access{"alice": httpaction.AccessUsable, "bob": httpaction.AccessNotConnected, "carol": httpaction.AccessUsable} {
+		want := map[string]httpaction.Access{"github": github, "slack": httpaction.AccessNotConnected}
+		run, err := source.IntegrationAccess(ctx, e.newRun(user), specs(t, "github", "slack"))
+		require.NoError(t, err)
+		got, err := source.IntegrationAccessBy(ctx, user, "", specs(t, "github", "slack"))
+		require.NoError(t, err)
+		assert.Equal(t, want, got, user)
+		assert.Equal(t, run, got, user)
+	}
+	assert.NotContains(t, broker.asked, "alice", "a saved connection is not passed over for the broker")
+	got, err := source.IntegrationAccessBy(ctx, "", "", specs(t, "github"))
+	require.NoError(t, err)
+	assert.Empty(t, got, "nobody")
 }
 
 // Checking is not using: no `used` event, no last-used bump, so asking before
@@ -175,4 +200,64 @@ func TestUsableIntegrations_WithoutAResolverIsEmpty(t *testing.T) {
 	got, err := connauth.New(connauth.Deps{}).UsableIntegrations(context.Background(), "run", specs(t, "github"))
 	require.NoError(t, err)
 	assert.Empty(t, got)
+}
+
+// Why an integration is not usable is told apart: an authority that needs
+// reconnecting, one that did not answer, and a run that could not be read are
+// not "not connected".
+func TestIntegrationAccess_SaysWhy(t *testing.T) {
+	e := newEnv(t)
+	ctx := context.Background()
+	broker := &ownerBroker{connected: map[string]bool{"alice": true}}
+	source := e.withBroker(broker)
+	github := func(user string) httpaction.Access {
+		t.Helper()
+		got, err := source.IntegrationAccess(ctx, e.newRun(user), specs(t, "github"))
+		require.NoError(t, err)
+		usable, err := source.UsableIntegrations(ctx, e.newRun(user), specs(t, "github"))
+		require.NoError(t, err)
+		assert.Equal(t, got["github"] == httpaction.AccessUsable, usable["github"], "the two answers agree")
+		return got["github"]
+	}
+	assert.Equal(t, httpaction.AccessUsable, github("alice"), "connected at the authority, with no saved connection")
+	assert.Equal(t, httpaction.AccessNotConnected, github("bob"))
+
+	broker.err = &httpaction.CredentialError{Code: httpaction.CodeNeedsReauth, Message: "reconnect"}
+	assert.Equal(t, httpaction.AccessNeedsReconnect, github("alice"))
+	broker.err = &httpaction.CredentialError{Code: httpaction.CodeUnavailable, Message: "try again"}
+	assert.Equal(t, httpaction.AccessUnknown, github("alice"))
+	broker.err = context.DeadlineExceeded
+	assert.Equal(t, httpaction.AccessUnknown, github("alice"))
+
+	pat := e.githubPAT("alice")
+	assert.Equal(t, httpaction.AccessUsable, github("alice"))
+	require.NoError(t, db.TestConnections(e.t, e.repo).WithSecretsLock(ctx, "alice", pat, func(tx *connectionvault.SecretsTx) error {
+		return tx.MarkStatus(ctx, core.ConnectionStatusNeedsReauth, "invalid_grant")
+	}))
+	assert.Equal(t, httpaction.AccessNeedsReconnect, github("alice"))
+
+	got, err := source.IntegrationAccess(ctx, "no-such-run", specs(t, "github"))
+	require.Error(t, err)
+	assert.Equal(t, httpaction.AccessUnknown, got["github"])
+}
+
+// A refusal by the organization's policy, or a scope the grant lacks, is its
+// own answer, and the delegated authority is not asked past either.
+func TestIntegrationAccess_PolicyAndScopes(t *testing.T) {
+	broker := &ownerBroker{connected: map[string]bool{"alice": true}}
+	brokers := connauth.NewBrokers()
+	require.NoError(t, brokers.Register("controlplane-github", broker))
+	for want, err := range map[httpaction.Access]error{
+		httpaction.AccessNotAllowed:     connections.IntegrationNotAllowed("github"),
+		httpaction.AccessNeedsReconnect: missingScopes(),
+		httpaction.AccessUnknown:        context.DeadlineExceeded,
+	} {
+		source := connauth.New(connauth.Deps{Broker: brokers.Get, Resolver: &connauth.MockResolver{
+			UsableByFunc: func(context.Context, string, string, connections.Ref) error { return err },
+		}})
+		got, gotErr := source.IntegrationAccessBy(context.Background(), "alice", "", specs(t, "github"))
+		require.NoError(t, gotErr)
+		assert.Equal(t, want, got["github"])
+	}
+	assert.Empty(t, broker.asked)
 }

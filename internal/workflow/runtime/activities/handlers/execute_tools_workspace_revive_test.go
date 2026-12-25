@@ -13,7 +13,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -33,7 +36,7 @@ func (f *workspaceRecoveryFixture) archiveUnderTheChat(t *testing.T) string {
 	ok, err := store.ArchiveLandedWorktree(ctx, f.h.Repo().ORM(), f.worktreeID, time.Now().Add(time.Hour))
 	require.NoError(t, err)
 	require.True(t, ok)
-	require.NoError(t, f.h.Repo().MergeWorktreeCleanupMetadata(ctx, f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.h.Repo()).MergeWorktreeCleanupMetadata(ctx, f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.DirectoryDeleted = true
 		return true
 	}))
@@ -148,7 +151,7 @@ func TestExecuteTools_ArchivedWorktreeWithSavedWorkIsLeftForRecreate(t *testing.
 	f := setupWorkspaceRecoveryFixture(t)
 	defer f.h.Cleanup()
 	f.archiveUnderTheChat(t)
-	require.NoError(t, f.h.Repo().MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(f.h.Repo()).MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
 		m.SnapshotRefs = []string{"refs/reliant/wip/" + f.worktreeID + "/root/1"}
 		return true
 	}))
@@ -173,7 +176,7 @@ func TestExecuteTools_RevivalBlockedByANameRefusesSafely(t *testing.T) {
 	wt, err := store.GetWorktree(ctx, f.h.Repo().ORM(), f.worktreeID)
 	require.NoError(t, err)
 	holder := &db.Worktree{ID: uuid.NewString(), ProjectID: wt.ProjectID, Name: wt.Name, Path: t.TempDir(), Branch: "other"}
-	require.NoError(t, f.h.Repo().CreateWorktree(ctx, holder))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateWorktree(ctx, holder))
 	executor := recreatingDaemon(t)
 
 	out := f.run(t, executor, bashCall("pwd"))
@@ -183,4 +186,67 @@ func TestExecuteTools_RevivalBlockedByANameRefusesSafely(t *testing.T) {
 	wt, err = store.GetWorktree(ctx, f.h.Repo().ORM(), f.worktreeID)
 	require.NoError(t, err)
 	assert.NotNil(t, wt.DeletedAt)
+}
+
+// While the machine finalizes a clean-up of a revived workspace, its ensure is
+// refused (toolexec.ErrRecoveryFinalizing) and every machine call of the batch
+// is refused with what is happening and where — except wait_for_machine, which
+// is let through with a gate that asks the machine again, so it waits the
+// clean-up out instead of being refused at once like every other call (obs
+// c282a641, d7206984: wait_for_machine with timeouts up to 1200s returned the
+// refusal immediately).
+func TestExecuteTools_WaitForMachineWaitsOutAWorkspaceCleanup(t *testing.T) {
+	t.Parallel()
+	f := setupWorkspaceRecoveryFixture(t)
+	defer f.h.Cleanup()
+	fence := f.archiveUnderTheChat(t)
+	executor := recreatingDaemon(t)
+	recreate := executor.ensure
+	executor.ensure = func(toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error) {
+		return nil, toolexec.DaemonReportedFailure(toolexec.WorkspaceEnsureCommand, toolexec.ErrRecoveryFinalizing.Error())
+	}
+	wait := message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: tools.ToolWaitForMachine, Input: `{"timeout_seconds":60}`}
+
+	out := f.run(t, executor, bashCall("pwd"), wait)
+	require.Len(t, out.ToolResults, 2)
+	refusal := out.ToolResults[0].GetContent()
+	assert.True(t, out.ToolResults[0].GetIsError())
+	assert.Contains(t, refusal, "finishing a clean-up of this workspace ("+f.workspace+")", "says what is happening, and where")
+	assert.Contains(t, refusal, "wait_for_machine", "and how to wait it out")
+
+	require.Len(t, executor.requests, 1, "the shell call never ran; wait_for_machine did")
+	assert.Equal(t, tools.ToolWaitForMachine, executor.requests[0].ToolName)
+	gate := executor.gates[0]
+	require.NotNil(t, gate, "wait_for_machine waits on the workspace, not just the connection")
+
+	assert.Contains(t, gate(context.Background()), "finishing a clean-up", "still finalizing: the wait goes on")
+	executor.ensure = recreate
+	assert.Empty(t, gate(context.Background()), "the workspace takes calls again: the wait ends")
+	ensures := executor.ensures
+	require.Len(t, ensures, 3)
+	for _, req := range ensures[1:] {
+		assert.Equal(t, fence, req.Retire, "the gate asks exactly what the batch asked")
+		assert.Empty(t, req.Audience, "and consumes no notice meant for the batch that runs the calls")
+	}
+
+	again := f.run(t, executor, bashCall("pwd"))
+	require.False(t, again.ToolResults[0].GetIsError(), again.ToolResults[0].GetContent())
+}
+
+// A block that waiting cannot clear by itself refuses wait_for_machine like
+// any other machine call: it gets no gate.
+func TestExecuteTools_WaitForMachineIsRefusedForAnArchivedWorkspace(t *testing.T) {
+	t.Parallel()
+	f := setupWorkspaceRecoveryFixture(t)
+	defer f.h.Cleanup()
+	f.archiveUnderTheChat(t)
+	require.NoError(t, rowreads.Of(f.h.Repo()).MergeWorktreeCleanupMetadata(context.Background(), f.worktreeID, func(m *db.CleanupMetadata, _ bool) bool {
+		m.SnapshotRefs = []string{"refs/reliant/wip/" + f.worktreeID + "/root/1"}
+		return true
+	}))
+	executor := recreatingDaemon(t)
+	out := f.run(t, executor, message.ToolCall{ID: "toolu_" + uuid.NewString(), Name: tools.ToolWaitForMachine, Input: `{}`})
+	assert.True(t, out.ToolResults[0].GetIsError())
+	assert.Contains(t, out.ToolResults[0].GetContent(), "preserved work")
+	require.Empty(t, executor.requests)
 }

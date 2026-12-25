@@ -263,7 +263,7 @@ func TestReattach_DeferredAnswerEndsAtTheDeadline(t *testing.T) {
 
 	start := time.Now()
 	resp, attached, err := reattach(t, router, 500*time.Millisecond)
-	require.NoError(t, err)
+	require.ErrorIs(t, err, ErrReattachUndetermined, "deferring is not \"I do not know it\": the request may still run")
 	assert.False(t, attached, "the daemon never vouched for the request")
 	assert.Nil(t, resp)
 	assert.GreaterOrEqual(t, time.Since(start), 400*time.Millisecond, "it was asked until the deadline, not given up on at once")

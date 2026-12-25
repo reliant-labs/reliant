@@ -1,0 +1,35 @@
+# yaml-language-server: $schema=../../../manifest/schema/action.schema.json
+id: environment.list
+display_name: List environments
+summary: The forge environments you can read in the organization, with their ids.
+description: >-
+  List the deploy environments of the organization (DeployService.ListEnvironments),
+  optionally of one forge project or of one kind: id, name, project and kind.
+  The id is what every other Reliant Cloud read names an environment by. Read
+  only.
+keywords: [environments, envs, prod, staging, forge, deploy, ids, list]
+placement: server
+mutates: false
+executor: go:reliant_cloud.read
+required_scopes: [deploy:read]
+tool:
+  expose: false
+params:
+  type: object
+  additionalProperties: false
+  properties:
+    project: { $ref: ../schemas/project.yaml }
+    kind:
+      type: string
+      enum: [persistent, preview]
+      title: Kind
+      description: Only persistent environments (dev, staging, prod) or only per-pull-request previews. Omit for both.
+    connection: { $ref: ../schemas/connection.yaml }
+output:
+  schema:
+    type: object
+    properties:
+      environments:
+        type: array
+        description: Each environment as Reliant Cloud records it (id, name, project, kind, ...).
+        items: { type: object }

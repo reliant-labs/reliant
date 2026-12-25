@@ -29,9 +29,15 @@ export interface ToolApprovalUpdate {
   entity_id: string;
   /** Shared by the approvals one run step raised together (ApprovalCreate only). */
   batch_id?: string;
+  /** The workflow that raised it (Approval.workflowId), when known. */
+  workflow_id?: string;
+  /** The thread whose run raised it (Approval.threadId), when known. */
+  thread_id?: string;
   title: string;
   description?: string;
   body_markdown?: string;
+  /** The call's full arguments, when body_markdown cuts them short (ApprovalCreate only). */
+  call_arguments?: string;
   options?: { value: string; label: string; denies?: boolean }[];
   /**
    * A Forge Change approval (Approval.changeApproval): the widening action the
@@ -47,6 +53,21 @@ export interface ToolApprovalUpdate {
     project?: string;
     environment?: string;
   };
+  /**
+   * An agent's request to connect an integration (Approval.connectionProposal):
+   * approved only with the connection the person made (ApprovalCreate only).
+   * Absent from a server that predates it.
+   */
+  connection_proposal?: {
+    integration_id: string;
+    integration_name?: string;
+    /** "personal" or "org"; absent when the approver chooses. */
+    scope?: string;
+    org_id?: string;
+    reason?: string;
+  };
+  /** A workflow's request to use a secret (Approval.secretRequest), as the message's proto JSON. */
+  secret_request?: Record<string, unknown>;
   content_block_id?: string;
   /** Anything but "pending" is resolved; see approvalStatusFromFeed. */
   status: "pending" | "approved" | "denied" | "expired" | "cancelled" | (string & {});
@@ -57,6 +78,14 @@ export interface ToolApprovalUpdate {
   /** When it was resolved; what every server write sends. */
   resolved_at?: string;
   action_taken?: string;
+  /**
+   * Who decided it, on a resolution: kind "user" with user_id for a person
+   * (Approval.decidedBy), kind "end_user" with end_user_id and
+   * via_app_user_id for a Reliant Engine end user through an app. Absent
+   * when the system resolved it, and on a resolution from a server that
+   * predates it.
+   */
+  decided_by?: { kind: string; user_id?: string; end_user_id?: string; via_app_user_id?: string };
 }
 
 // RouterDecisionInfo carries routing decision metadata from a router node.

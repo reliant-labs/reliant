@@ -66,7 +66,13 @@ type approvalExecution struct {
 	InputCard map[string]interface{}
 	// Unattended is true when the run has no human to act on an approval.
 	Unattended bool
-	Logger     log.Logger
+	// WaitWhenUnattended is the node's when_unattended: wait. In an
+	// unattended run the approval is then created for the run owner and
+	// waited on, up to its timeout (capped at model.MaxUnattendedWait),
+	// instead of resolving at once. Absent (false) in every history recorded
+	// before it, so those replay down the auto-resolve path unchanged.
+	WaitWhenUnattended bool
+	Logger             log.Logger
 }
 
 // unattendedApprovalChangeID gates auto-resolving approvals in unattended runs
@@ -143,7 +149,9 @@ func approvalExecutionFromNode(
 		Title:         model.CelStringValue(args.GetTitle()),
 		TimeoutStr:    model.CelStringValue(args.GetTimeout()),
 		Unattended:    IsUnattended(workflowInputs),
-		Logger:        logger,
+		// The node's own opt-in, evaluated (a template may choose it).
+		WaitWhenUnattended: model.WaitsWhenUnattended(model.CelStringValue(args.GetWhenUnattended())),
+		Logger:             logger,
 	}, nil
 }
 
@@ -171,7 +179,14 @@ func approvalExecutionFromNode(
 func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (map[string]interface{}, error) {
 	// Unattended: never create the approval row, never wait. Nobody can act on
 	// it, so it would only be a gate that resolves "timeout" after an hour.
-	if input.Unattended &&
+	//
+	// Unless the node opted in with when_unattended: wait. Then the approval
+	// is created on the run's chat like any other (the chat's owner, the
+	// automation's owner, sees it in their Inbox, and the run's blocked
+	// workflow event fires), and waited on up to its timeout. That path
+	// consults no version marker: it is the same command sequence an attended
+	// approval records, so it replays on any worker.
+	if input.Unattended && !input.WaitWhenUnattended &&
 		workflow.GetVersion(ctx, unattendedApprovalChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
 		input.Logger.Info("[Unattended] approval auto-resolved with no decision",
 			"stepID", input.StepID, "loopNodeID", input.LoopNodeID, "loopIteration", input.LoopIteration)
@@ -183,6 +198,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		if parsed, parseErr := time.ParseDuration(input.TimeoutStr); parseErr == nil {
 			timeout = parsed
 		}
+	}
+	if input.Unattended && input.WaitWhenUnattended {
+		timeout = capUnattendedWait(timeout, input.Logger, input.StepID)
 	}
 
 	temporalWorkflowID := workflow.GetInfo(ctx).WorkflowExecution.ID
@@ -227,8 +245,10 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 		createInput["change_approval"] = input.ChangeApproval
 	}
 	// ApprovalCreate records these keys in the approval's metadata
-	// (handlers.ApprovalCreateInput.Options / BodyMarkdown).
-	for _, key := range []string{"options", "body_markdown"} {
+	// (handlers.ApprovalCreateInput.Options / BodyMarkdown / Arguments). An
+	// older worker's ApprovalCreate ignores arguments, so the card shows the
+	// summary alone, as before.
+	for _, key := range []string{"options", "body_markdown", "arguments"} {
 		if v, ok := input.InputCard[key]; ok {
 			createInput[key] = v
 		}
@@ -275,6 +295,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	selector.AddReceive(signalCh, func(ch workflow.ReceiveChannel, more bool) {
 		var signalData map[string]interface{}
 		ch.Receive(ctx, &signalData)
+		// The owner's current sign-in, when the owner decided
+		// (run_session.go): the call the card was for acts with it.
+		runSessionFrom(ctx).offerFromSignal(ctx, signalData)
 		if s, ok := signalData["status"].(string); ok {
 			status = s
 		} else {

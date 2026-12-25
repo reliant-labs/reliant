@@ -15,7 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gitremote"
 )
 
-// The queries behind db.Repo.EnsureProjectForApp: control-plane's "a deployed
+// The queries behind EnsureProjectForApp: control-plane's "a deployed
 // app gets a linked project in its org" (grpc.EnsureProjectForAppPath).
 
 // LockOrgRemote takes the transaction-scoped advisory lock that serializes

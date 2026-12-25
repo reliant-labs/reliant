@@ -85,6 +85,41 @@ gen_forge ` + filepath.Join(dir, "wt") + `
 	}
 }
 
+// build compiles first and alone: every phase that compiles the same packages
+// (testbuild, test, docs' `go run`s, forge lint's export-data lanes)
+// starts after it, so they read its compiles from the build cache instead of
+// each compiling them at once (reliant#4546: seven at once, 70 minutes).
+func TestMergeGateBuildsBeforeThePhasesThatCompile(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "merge-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	gate := string(b)
+	const build = "\n  phase build build_check; build_rc=$?\n"
+	at := strings.Index(gate, build)
+	if at < 0 {
+		t.Fatalf("scripts/merge-gate.sh no longer runs %q in the foreground", strings.TrimSpace(build))
+	}
+	for _, later := range []string{
+		`phase docs gen_docs "$SCRATCH"`,
+		"phase testbuild ",
+		"phase test ",
+		"phase lint ",
+		"phase golangci ",
+		"phase projectlint ",
+	} {
+		i := strings.Index(gate, later)
+		if i < 0 {
+			t.Errorf("scripts/merge-gate.sh has no %q", later)
+		} else if i < at {
+			t.Errorf("scripts/merge-gate.sh starts %q before build: they compile the same packages side by side", later)
+		}
+	}
+	if !strings.Contains(gate, "build_procs=$gate_cpus") {
+		t.Error("build no longer gets the whole budget while it runs alone")
+	}
+}
+
 // What the skip leans on: the gate still compiles every test package and
 // its test variants (testbuild), and every package whose build contains a
 // change (build), whenever it can still pass.
@@ -98,9 +133,10 @@ func TestMergeGateStillCompilesWhatGenerateSkips(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, want := range []string{
-		`phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh`,
-		`{ phase build build_check;`,
-		`GOMAXPROCS=$quarter go list -export "${pkgs[@]}"`,
+		`jq -r '.go.deferred // [] | .[]' "$run_plan" >"$L/reached.txt"`,
+		`phase testbuild env GOMAXPROCS="$quarter" scripts/test-build.sh -p "$quarter" --only "$L/reached.txt" --exclude "$L/tested.txt"`,
+		`phase build build_check; build_rc=$?`,
+		`GOMAXPROCS=$build_procs go list -export "${pkgs[@]}"`,
 	} {
 		if !strings.Contains(string(gate), want) {
 			t.Errorf("scripts/merge-gate.sh no longer has %q: gen_forge's --skip-compile-check is no longer covered by the gate's own compile", want)

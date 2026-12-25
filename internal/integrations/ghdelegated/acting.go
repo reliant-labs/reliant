@@ -46,6 +46,9 @@ func (b *broker) ActingCredential(ctx context.Context, ownerUserID string, req h
 	return b.mintBot(ctx, ownerUserID, "", BotConnectionID, req)
 }
 
+// OwnsBotConnectionID implements Service.
+func (b *broker) OwnsBotConnectionID(id string) bool { return id == BotConnectionID }
+
 // OwnsConnectionID implements Service.
 func (b *broker) OwnsConnectionID(id string) bool {
 	_, ok := ParseOrgAppConnectionID(id)
@@ -74,15 +77,32 @@ func (b *broker) mintBot(ctx context.Context, ownerUserID, orgID, connID string,
 	}
 	if b.installations == nil {
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
-			Message: "this automation writes as the Reliant bot, but this deployment has no GitHub App to act as: set the automation to write as its owner"}
+			Message: "this automation acts as the Reliant bot, but this deployment has no GitHub App to act as: set the automation to act as its owner"}
 	}
-	owner, repo, err := targetRepo(req.Params)
-	if err != nil {
-		return nil, err
+	var (
+		owner, repo string
+		perms       map[string]string
+		err         error
+	)
+	if req.Mutates {
+		owner, repo, err = targetRepo(req.Params)
+		if err != nil {
+			return nil, err
+		}
+		// Only the permissions the action needs, not the default three: a
+		// comment does not need contents.
+		perms = permissionsFor(req.ActionID)
+	} else {
+		// A read is the bot's only when the call named it as its connection
+		// (connauth's namedBotCredential): read-only, for one repository.
+		owner, repo, err = readTargetRepo(req)
+		if err != nil {
+			return nil, err
+		}
+		if perms, err = readPermissionsFor(req.ActionID); err != nil {
+			return nil, err
+		}
 	}
-	// Only the permissions the action needs, not the default three: a comment
-	// does not need contents.
-	perms := permissionsFor(req.ActionID)
 	tok, err := b.installations.MintInstallationToken(ctx, gitcredentialclient.InstallationRequest{
 		ExternalUserID: ownerUserID, Owner: owner, Repo: repo, Permissions: perms, OrgID: orgID,
 	})
@@ -99,19 +119,31 @@ func (b *broker) mintBot(ctx context.Context, ownerUserID, orgID, connID string,
 		// before the key is seeded). The write fails; it is never made as the
 		// owner instead.
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
-			Message: "this automation writes as the Reliant bot, but the control plane has no GitHub App key to mint its token: an administrator must configure the App, or set the automation to write as its owner", Err: err}
+			Message: "this automation acts as the Reliant bot, but the control plane has no GitHub App key to mint its token: an administrator must configure the App, or set the automation to act as its owner", Err: err}
 	case errors.Is(err, gitcredentialclient.ErrOwnerCannotPush):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
-			Message: fmt.Sprintf("this automation acts as the Reliant GitHub App, which writes only where its owner can push, and the owner cannot push to %s/%s", owner, repo), Err: err}
+			Message: fmt.Sprintf("this automation acts as the Reliant GitHub App, which acts only where its owner can push, and the owner cannot push to %s/%s", owner, repo), Err: err}
 	case errors.Is(err, gitcredentialclient.ErrAppNotInstalled):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: fmt.Sprintf("the Reliant GitHub App is not installed on %s/%s: install it there, or set the automation to act as its owner", owner, repo), Err: err}
 	case errors.Is(err, gitcredentialclient.ErrAppPermissions):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
 			Message: "the Reliant GitHub App has not been granted the permissions this action needs: its owner must accept the updated permissions in the App's installation settings", Err: err}
+	// A service account (an Engine app) writes as the org's App only to the
+	// repositories an org admin listed for it, with at most pull requests and
+	// issues at write and contents at read. Final: nothing reached GitHub.
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountRepoNotAllowed):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("%s/%s is not on this app's list of GitHub repositories: an organization admin adds it in the service account's settings", owner, repo), Err: err}
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountPermissions):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("an app writes to GitHub with at most pull requests and issues at write and contents at read, and %s needs more", req.ActionID), Err: err}
+	case errors.Is(err, gitcredentialclient.ErrServiceAccountOrgInstallationRequired):
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: "an app writes to GitHub only through its own organization's GitHub App installation: name that installation as the step's connection", Err: err}
 	case errors.Is(err, gitcredentialclient.ErrNotConnected):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
-			Message: "GitHub is not connected: the App's bot only writes where its owner can push, which Reliant checks with the owner's GitHub connection. Connect GitHub in Settings", Err: err}
+			Message: "GitHub is not connected: the App's bot only acts where its owner can push, which Reliant checks with the owner's GitHub connection. Connect GitHub in Settings", Err: err}
 	case errors.Is(err, gitcredentialclient.ErrNeedsReconnect):
 		return nil, &httpaction.CredentialError{Code: httpaction.CodeNeedsReauth,
 			Message: "GitHub needs to be reconnected: reconnect GitHub in Settings", Err: err}
@@ -160,8 +192,54 @@ func targetRepo(params map[string]any) (owner, repo string, err error) {
 	return owner, repo, nil
 }
 
+// readTargetRepo is targetRepo for a read: one that names no repository
+// (a search, the caller's own account, the App's installations) is refused,
+// never widened to every repository the App can reach.
+func readTargetRepo(req httpaction.CredentialRequest) (owner, repo string, err error) {
+	owner, repo, err = targetRepo(req.Params)
+	if err != nil {
+		return "", "", &httpaction.CredentialError{Code: httpaction.CodeInvalidArgument,
+			Message: fmt.Sprintf("reads as the Reliant bot are scoped to one repository, and %s/%s names none (owner and repo): remove the bot connection from this step to read with the owner's own access", IntegrationID, req.ActionID)}
+	}
+	return owner, repo, nil
+}
+
+// defaultReadPermissions is what a read as the bot gets unless
+// readPermissions names less: the three areas the repository-scoped reads
+// touch, read-only. Never write: a token minted for a read cannot change
+// anything. One set for most reads also lets control-plane's per-repository
+// token cache serve a whole review from one mint.
+var defaultReadPermissions = map[string]string{"contents": "read", "pull_requests": "read", "issues": "read"}
+
+// readPermissions are the reads that need another area than the default's.
+var readPermissions = map[string]map[string]string{
+	// A check run is checks alone.
+	"check_run.list": {"checks": "read"},
+}
+
+// botUnreadable are reads the bot's token cannot make: GitHub gates them on
+// a permission control-plane never grants an automation, so the call would
+// only come back "Resource not accessible by integration".
+var botUnreadable = map[string]string{
+	"commit.statuses": "commit statuses (GitHub's statuses permission)",
+}
+
+// readPermissionsFor is the read-only permission set a read as the bot asks
+// for, or the refusal for one it cannot make.
+func readPermissionsFor(actionID string) (map[string]string, error) {
+	if what, ok := botUnreadable[actionID]; ok {
+		return nil, &httpaction.CredentialError{Code: httpaction.CodeFailedPrecondition,
+			Message: fmt.Sprintf("the Reliant bot cannot read %s: remove the bot connection from this step to read with the owner's own access, or read check runs instead", what)}
+	}
+	if perms, ok := readPermissions[actionID]; ok {
+		return perms, nil
+	}
+	return defaultReadPermissions, nil
+}
+
 // actionPermissions is the least a bot token needs per action: the area it
-// changes, at write, and nothing else. A review changes pull requests;
+// changes, at write (or, for a read, the area it reads, at read), and nothing
+// else. A review changes pull requests;
 // pr.create needs contents too, because opening a pull request from a branch
 // reads it. An action outside the table gets control-plane's default (issues,
 // pull_requests and contents at write), which is the cap either way.
@@ -195,6 +273,11 @@ var actionPermissions = map[string]map[string]string{
 	"content.put": {"contents": "write"},
 	// git_publish's push (writeledger.GitPushAction): a branch is contents.
 	"git.push": {"contents": "write"},
+	// Reads. An automation acting as the bot reads as its owner, so only a
+	// step that names an org's installation (OrgActingCredential) mints a
+	// token for one: read alone, never control-plane's write default.
+	"pr.get":        {"pull_requests": "read"},
+	"pr.list_files": {"pull_requests": "read"},
 }
 
 // issueOrPull is the least for a write to an issue that may be a pull request.

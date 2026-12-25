@@ -86,7 +86,7 @@ type runLoader interface {
 }
 
 // runOwners reads who a thread, chat or trigger belongs to. Satisfied by
-// *db.Repo.
+// Owners.
 type runOwners interface {
 	GetThread(ctx context.Context, id string) (*core.Thread, error)
 	GetChat(ctx context.Context, id string) (*core.Chat, error)
@@ -484,6 +484,20 @@ func (r *Resolver) ForUser(ctx context.Context, userID string, ref Ref) (*Resolv
 	return r.resolve(ctx, actor{userID: userID}, ref, core.ConnectionEvent{Actor: ActorUser(userID)})
 }
 
+// ForMember resolves ref for userID acting as themselves in orgID, outside
+// any run: a person's own act (a GTM ads press). It is ForUser with the org
+// ForCall reads from a run: the user's own connection, or one owned by orgID
+// that the user is a live member of (another org's, or a foreign or missing
+// id, reads like none), for that integration, active, refreshed, the use
+// audited with the user as actor. orgID "" is ForUser. Server placement is
+// the caller's to enforce.
+func (r *Resolver) ForMember(ctx context.Context, userID, orgID string, ref Ref) (*Resolved, error) {
+	if userID == "" {
+		return nil, newError(CodeFailedPrecondition, "no user to resolve a connection for")
+	}
+	return r.resolve(ctx, actor{userID: userID, orgID: orgID}, ref, core.ConnectionEvent{Actor: ActorUser(userID)})
+}
+
 // ForTrigger resolves the connection a trigger listens through, for a use
 // that has no run: a poll.
 //
@@ -576,6 +590,27 @@ func (r *Resolver) UsableBy(ctx context.Context, userID, orgID string, ref Ref) 
 		return err
 	}
 	return auditPreflight(found.conn)
+}
+
+// OrgConnectionUsable is UsableBy for a connection that must be orgID's own:
+// a run of a Reliant Engine app belongs to the app's service account, which
+// has no connections of its own, so a published workflow may name only one
+// of its org's (a person publishing it must not bake in their own). userID is
+// the publisher, held to the org-membership rule a call applies. nil when a
+// run of orgID could authenticate with ref; else the typed error, a personal
+// connection reading like none.
+func (r *Resolver) OrgConnectionUsable(ctx context.Context, userID, orgID string, ref Ref) error {
+	if userID == "" || orgID == "" {
+		return noConnection(ref)
+	}
+	found, err := r.lookup(ctx, actor{userID: userID, orgID: orgID}, ref, true)
+	if err != nil {
+		return err
+	}
+	if found.conn.Owner().Kind != core.ConnectionOwnerOrg {
+		return noConnection(ref)
+	}
+	return nil
 }
 
 // AdmitIntegration answers whether the org runID belongs to allows

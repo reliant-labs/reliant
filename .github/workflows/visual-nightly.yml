@@ -1,15 +1,10 @@
 name: Visual nightly
 
-# The visual baseline on main, every night (owner, 2026-11-24; reliant#3446):
-# the backstop behind the merge queue's `visual` job.
-#
-# The queue runs the lane, compare only, on every group whose diff reaches its
-# inputs (scripts/ci-lanes.sh `visual`). A surface can still move from outside
-# those paths: a dependency the lockfile does not pin to the byte, the pinned
-# image's fonts, a fixture the suite reads through a path the rule misses. So
-# this runs `scripts/visual-gate.sh` (the same compare-only command) on main's
-# tip and keeps ONE rolling `visual:stale` issue
-# (.github/scripts/visual-stale-issue.sh): a mismatch opens it, or comments on
+# The visual baseline on main, every night (owner, 2026-11-24; reliant#3446).
+# A surface can move from anywhere: a dependency the lockfile does not pin to
+# the byte, the pinned image's fonts, a fixture the suite reads. So this runs
+# `scripts/visual-gate.sh` (compare only) on main's tip and keeps ONE rolling
+# `visual:stale` issue (.github/scripts/visual-stale-issue.sh): a mismatch opens it, or comments on
 # it (reopening it if closed), listing each surface and what differed, with
 # the run's diff images as its `visual-results` artifact; the next green run
 # closes it. It never blocks a merge or a release.
@@ -74,7 +69,7 @@ jobs:
           echo "sha=$(git rev-parse HEAD)" >>"$GITHUB_OUTPUT"
       - name: Upload the visual diffs
         if: ${{ !cancelled() && steps.gate.outputs.verdict != 'pass' }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: visual-results
           path: |

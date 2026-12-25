@@ -4,7 +4,7 @@ import Modal from "../forge-ui/modal";
 import Input from "../forge-ui/input";
 import Textarea from "../forge-ui/textarea";
 import Button from "@/components/forge-ui/button";
-import { GitPullRequest, Loader2, ExternalLink } from "lucide-react";
+import { GitPullRequest, ExternalLink } from "lucide-react";
 import * as gitApi from "../../api/git";
 import { logger } from "../../lib/logger";
 
@@ -223,13 +223,10 @@ export function PRDialog({
             <Button
               onClick={handleCreate}
               disabled={!canCreate}
+              loading={isCreating}
               size="sm"
             >
-              {isCreating ? (
-                <Loader2 className="w-4 h-4 animate-spin" />
-              ) : (
-                "Create"
-              )}
+              Create
             </Button>
           </div>
         </div>

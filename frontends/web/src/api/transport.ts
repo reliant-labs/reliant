@@ -10,7 +10,7 @@
  *
  * The chain composes forge's web runtime (`@reliantlabs/forge-web-runtime`)
  * with reliant's own interceptors. The order is:
- *   error-normalize → org-snapshot → observability reads → timeout → auth
+ *   error-normalize → release → org-snapshot → observability reads → timeout → auth
  *     → missing-token → client-version → daemon-last-seen → trace
  *     → error-logging → upgrade-modal → machine-wake → 401-signout → write-owner
  * (error-normalize and auth are the runtime's; client-version and
@@ -72,6 +72,7 @@ import type { ContextValues, Interceptor } from "@connectrpc/connect";
 import {
   authInterceptor as runtimeAuthInterceptor,
   errorNormalizeInterceptor,
+  releaseInterceptor,
   traceInterceptor,
 } from "@reliantlabs/forge-web-runtime/interceptors";
 import { reportError, reportFailure, reportTypedFailure } from "../lib/errorReporting";
@@ -84,10 +85,12 @@ import { orgInterceptor } from "./orgInterceptor";
 import { signupAttributionInterceptor } from "./signupAttribution";
 import { machineWakeInterceptor } from "./machineWakeInterceptor";
 import { createDeadlineInterceptor, type StalledCalls } from "./rpcDeadline";
+import { waitsOnUpstream } from "./upstreamCalls";
 import { writeOwnerInterceptor } from "./writeOwner";
 import { isReadSlotProcedure } from "../services/controlPlane/observability/readSlots";
 import { obsReadInterceptor } from "../services/controlPlane/observability/obsInterceptors";
 import { classifyRpcFailure } from "./rpcErrorPolicy";
+import { optionalReadKey } from "./optionalRead";
 import { noteUpgradeRequired, noteVersionSkew } from "./versionSkew";
 import { clientHeaderValue, upgradeRequiredInfo } from "../lib/clientVersion";
 import { pageActivity } from "../lib/pageActivity";
@@ -145,8 +148,24 @@ const daemonLastSeenInterceptor: Interceptor = (next) => async (req) => {
 // same-file const).
 export const RELIANT_CLIENT_HEADER = "Reliant-Client";
 
+// Reliant-Time-Zone is the browser's IANA zone: what the server turns the
+// daily brief on at 08:00 in, once, for a person who never decided about it
+// (internal/briefdefault). Only reliant api-server transports, like
+// Reliant-Client, whose CORS allow-list names it.
+export const TIME_ZONE_HEADER = "Reliant-Time-Zone";
+
+function browserTimeZone(): string {
+  try {
+    return Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    return "";
+  }
+}
+
 const clientVersionInterceptor: Interceptor = (next) => async (req) => {
   req.header.set(RELIANT_CLIENT_HEADER, clientHeaderValue());
+  const timeZone = browserTimeZone();
+  if (timeZone) req.header.set(TIME_ZONE_HEADER, timeZone);
   return await next(req);
 };
 
@@ -194,6 +213,25 @@ const missingTokenInterceptor: Interceptor = (next) => async (req) => {
 // see the module comment for why this is outermost.
 const normalizeInterceptor: Interceptor = errorNormalizeInterceptor({});
 
+/**
+ * The release handshake (the forge runtime's releaseInterceptor): sends the
+ * release this page loaded (config.js FORGE_RELEASE, x-forge-release) to a
+ * forge service, so the environment's Live client releases card counts it,
+ * and reloads once when a service refuses it as older than its floor
+ * (client_outdated). Directly inside error-normalize, where the runtime's own
+ * chain puts it, so it reads the service's raw error metadata.
+ *
+ * reload "off": a release mismatch is only recorded. NewBuildPrompt and the
+ * out-of-date modal (api/versionSkew.ts) already own "a newer Reliant is
+ * out"; a second prompt would say it twice. Same-origin only (the runtime's
+ * default): a production build calls both servers cross-origin, and a header
+ * a server's CORS preflight does not admit blocks every RPC
+ * (x-daemon-last-seen did, transport.test.ts). Sending it cross-origin waits
+ * on every server this page calls admitting X-Forge-Release.
+ * Exported for the chain-shape test.
+ */
+export const releaseStage: Interceptor = releaseInterceptor({ reload: "off" });
+
 /** The observability read stage (obsInterceptors.ts), on control-plane transports only. Exported for the chain-shape test. */
 export const obsReadStage: Interceptor = obsReadInterceptor();
 
@@ -228,6 +266,7 @@ export const LONG_TIMEOUT_METHODS: Record<string, number> = {
   GetWorktreeChanges: WORKTREE_OPERATION_TIMEOUT_MS,
   GetWorktreeGitStatus: WORKTREE_OPERATION_TIMEOUT_MS,
   GetWorktreeCommits: WORKTREE_OPERATION_TIMEOUT_MS,
+  ListWorktreeRepoStatuses: WORKTREE_OPERATION_TIMEOUT_MS,
   StageFiles: WORKTREE_OPERATION_TIMEOUT_MS,
   UnstageFiles: WORKTREE_OPERATION_TIMEOUT_MS,
   CommitWorktree: WORKTREE_OPERATION_TIMEOUT_MS,
@@ -302,6 +341,22 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // (2026-11-01), and the roster then read as "no environments".
   "controlplane.v1.DeployService/GetLiveView": 30_000,
   "controlplane.v1.DeployService/ListEnvironments": 30_000,
+  // Ordinary file commands on the user's machine. Each is the server's
+  // deadline (file_system.FileSystemRPCDeadlines) plus 5s, so its classified
+  // answer arrives first. At the 10s default a busy machine's file tree was
+  // aborted here with 25s of the server's budget left (prod, 2026-12-15..22).
+  "reliant.v1.FileSystemService/GetFileTree": 40_000,
+  "reliant.v1.FileSystemService/GetFileContent": 50_000,
+  "reliant.v1.FileSystemService/SaveFileContent": 40_000,
+  "reliant.v1.FileSystemService/GetFileMetadata": 50_000,
+  "reliant.v1.FileSystemService/GetFilePreviewInfo": 50_000,
+  "reliant.v1.FileSystemService/GetFilePreview": 110_000,
+  "reliant.v1.FileSystemService/CreateFileOrFolder": 40_000,
+  "reliant.v1.FileSystemService/DeleteFileOrFolder": 40_000,
+  "reliant.v1.FileSystemService/CopyFile": 40_000,
+  "reliant.v1.FileSystemService/SearchFiles": 70_000,
+  "reliant.v1.FileSystemService/ReplaceInFiles": 70_000,
+  "reliant.v1.FileSystemService/DownloadFile": 110_000,
   // Files tab uploads (api/fileUpload.ts). A chunk is up to 1 MiB of request
   // body on the user's uplink, and a commit can copy a 2 GiB file across
   // filesystems on the machine: at the 10s default a slow link or a big
@@ -328,6 +383,10 @@ const PROCEDURE_TIMEOUTS: Record<string, number> = {
   // folder). The server allows 20s (file_system.FileSystemRPCDeadlines); this
   // is that plus 5s, so the server's classified answer arrives first.
   "reliant.v1.FileSystemService/ListMachineDirectory": 25_000,
+  // The quick file open's candidates (api/fileSystem.ts listFilePaths): a walk
+  // of the whole workspace, up to 100k paths back. The server allows 65s
+  // (file_system.FileSystemRPCDeadlines); this is that plus 5s.
+  "reliant.v1.FileSystemService/ListFilePaths": 70_000,
 };
 
 /**
@@ -450,8 +509,20 @@ let _lastRpcStallReportAt = 0;
  * the connection under them stalled, so no one method is to blame. Prod,
  * 2026-11-18: four calls of one tab hung together and the first to run out of
  * budget, ListDeployAttempts, was blamed though the server answered it in 22ms.
+ *
+ * A stall that began as the page came back from being hidden, asleep or
+ * offline is logged and not reported: the connection died while the page was
+ * away, which is nobody's defect. If the server really stopped answering, the
+ * calls that follow stall too, and those are reported.
  */
 function reportRpcStall(stall: StalledCalls): void {
+  if (stall.afterResume) {
+    logger.warn(
+      `[gRPC Client] connection was dead when the page came back: ${stall.methods.length} calls hung together ` +
+        `(${stall.methods.join(", ")}) — ${stall.diagnostics}`,
+    );
+    return;
+  }
   logger.error(
     `[gRPC Client] connection stalled: ${stall.methods.length} calls hung together (${stall.methods.join(", ")}); ` +
       `${stall.method} ran out of its ${stall.budgetMs}ms first — ${stall.diagnostics}`,
@@ -477,6 +548,7 @@ const deadline = createDeadlineInterceptor({
   activity: pageActivity,
   onTimeout: reportRpcTimeout,
   onStall: reportRpcStall,
+  waitsOnUpstream,
   onReplace: (method, why, diagnostics) => {
     logger.warn(
       `[gRPC Client] ${method} replaced with a fresh request (${why}) — ${diagnostics}`,
@@ -532,6 +604,8 @@ const errorInterceptor: Interceptor = (next) => async (req) => {
       serviceTypeName: req.service.typeName,
       methodName: req.method.name,
       signalAborted: req.signal.aborted,
+      // Hand-built requests in tests carry no contextValues at all.
+      optionalRead: req.contextValues?.get(optionalReadKey),
     });
     const context = {
       service: req.service.typeName,
@@ -665,22 +739,88 @@ type RecoveryOutcome =
   | { kind: "no-session" }
   | { kind: "kept" };
 
-// The messages with which a handler that serves people only refuses a caller
-// that authenticated without a person behind it, such as an API key: the
-// credential was accepted, this one RPC just has no user to act for. This is
-// an allowlist on purpose. A 401 with any other message — a rejected or
-// revoked key ("invalid or expired token", "missing authorization token",
-// "this Reliant credential is no longer valid", another backend's wording) —
-// fails closed and signs the key out, so a dead key is never kept.
-const MACHINE_CREDENTIAL_REFUSED =
-  /^\s*(\[unauthenticated\]\s*)?(no user ID in context|user ID not found in context|no authenticated user|user not authenticated)\s*$/i;
+// ─── Is the API key itself still accepted? ───────────────────────────
+//
+// An API key cannot be refreshed, so a 401 on one RPC leaves one question:
+// was the KEY rejected, or did this RPC refuse a valid key? Handlers that
+// serve people only answer the second with a 401 too — control-plane's
+// billing ("a signed-in person is required"), UserService.GetCurrentUser ("no
+// user ID in context") — and signing out over those threw an agent's or a
+// self-hoster's key session out of the app whenever a page asked who "me" is
+// or opened Settings › Billing (#1831).
+//
+// The message cannot answer it: every backend words its refusals its own way,
+// and a list of known wordings signed the key out on the first one it did not
+// know. The one authority on whether a credential is accepted is the reliant
+// api-server's auth interceptor, which answers 401 for a credential it
+// rejects and nothing else (a credential it accepts but does not admit to a
+// procedure is PermissionDenied). So the key is put to it once, on an
+// ordinary authenticated read, as the cookie path puts the session to the
+// login broker (recoverFromRejectedCookie):
+//
+//   rejected  the api-server answered 401: the key is dead; sign out.
+//   live      any answer past authentication (success, PermissionDenied,
+//             NotFound, …): the 401 was that RPC's own refusal; stay.
+//   unknown   no verdict (offline, the server or its token store down):
+//             stay, and let the next 401 ask again — an outage never signs
+//             anyone out.
 
-/**
- * Whether a 401 says only that this RPC needs a person, not that the presented
- * credential was rejected.
- */
-export function refusesMachineCredential(error: ConnectError): boolean {
-  return MACHINE_CREDENTIAL_REFUSED.test(error.rawMessage);
+export type CredentialVerdict = "live" | "rejected" | "unknown";
+
+/** Marks the probe's own request, so its 401 is an answer, not a new recovery. */
+const credentialProbeKey = createContextKey<boolean>(false, {
+  description: "this request is the API-key liveness probe",
+});
+
+const CREDENTIAL_PROBE_TIMEOUT_MS = 10_000;
+
+/** What the api-server's answer to the probe says about the credential it carried. */
+export function verdictOf(error: unknown): CredentialVerdict {
+  if (!(error instanceof ConnectError)) return "unknown";
+  switch (error.code) {
+    case Code.Unauthenticated:
+      return "rejected";
+    case Code.Unavailable:
+    case Code.DeadlineExceeded:
+    case Code.Canceled:
+    case Code.Unknown:
+    case Code.Internal:
+      return "unknown";
+    default:
+      return "live";
+  }
+}
+
+async function probeCredential(): Promise<CredentialVerdict> {
+  try {
+    const [{ connectClient }, { SettingsService }] = await Promise.all([
+      import("../lib/connect"),
+      import("../gen/reliant/v1/settings_pb"),
+    ]);
+    // The session's current key, attached by the auth stage like any call.
+    await connectClient(SettingsService).getPreferences(
+      {},
+      {
+        timeoutMs: CREDENTIAL_PROBE_TIMEOUT_MS,
+        contextValues: createContextValues().set(credentialProbeKey, true),
+      },
+    );
+    return "live";
+  } catch (error) {
+    return verdictOf(error);
+  }
+}
+
+let _probe: () => Promise<CredentialVerdict> = probeCredential;
+
+/** Test seam: answer the API-key probe with `probe` (null restores the real one). */
+export function setCredentialProbeForTests(probe: (() => Promise<CredentialVerdict>) | null): void {
+  _probe = probe ?? probeCredential;
+}
+
+/** Test seam: the context values that mark a request as the probe's own. */
+export function credentialProbeContextForTests(): ContextValues {
+  return createContextValues().set(credentialProbeKey, true);
 }
 
 interface Recovery {
@@ -751,17 +891,20 @@ async function runRecovery(
     return { kind: "refreshed", token: refreshed };
   }
 
-  // An API key is valid until the backend says otherwise. A person-only RPC
-  // refusing it (GetCurrentUser, billing) is that call's failure, not the
-  // key's, and signing out over it threw an agent's or a self-hoster's key
-  // session out of the app whenever a page asked who "me" is (#1831).
-  if (provider.isApiKey?.() && refusesMachineCredential(error)) {
-    logger.warn("[gRPC Client] 401 for an API key that the backend did not reject; staying signed in", {
-      service: req.service.typeName,
-      method: req.method.name,
-      message: error.message,
-    });
-    return { kind: "kept" };
+  // An API key is valid until the api-server rejects the key itself. A
+  // person-only RPC refusing it (GetCurrentUser, billing) is that call's
+  // failure, which its page shows, not the key's (#1831): see probeCredential.
+  if (provider.isApiKey?.()) {
+    const verdict = await _probe();
+    if (verdict !== "rejected") {
+      logger.warn("[gRPC Client] 401 for an API key the api-server still accepts; staying signed in", {
+        service: req.service.typeName,
+        method: req.method.name,
+        message: error.message,
+        verdict,
+      });
+      return { kind: "kept" };
+    }
   }
 
   logger.warn(
@@ -875,6 +1018,9 @@ const unauthInterceptor: Interceptor = (next) => async (req) => {
     ) {
       throw error;
     }
+
+    // The API-key probe's 401 is the verdict its recovery is waiting for.
+    if (req.contextValues.get(credentialProbeKey)) throw error;
 
     const presented = req.header.get(AUTH_HEADER);
 
@@ -1006,6 +1152,7 @@ export function buildInterceptors(
 
   const chain: Interceptor[] = [
     normalizeInterceptor,
+    releaseStage,
     ...(withAuth ? [orgInterceptor] : []),
     ...(backend === "control-plane" ? [obsReadStage] : []),
     timeoutInterceptor,

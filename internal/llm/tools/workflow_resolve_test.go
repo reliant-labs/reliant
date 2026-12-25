@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -22,7 +23,7 @@ import (
 // createResolverDraft inserts a draft owned by "test-user", with unique
 // names. Names and slugs are unique per call because drafts are unique on
 // (user_id, slug) and these tests run in parallel against one database.
-func createResolverDraft(t *testing.T, repo *db.Repo) *db.WorkflowDraft {
+func createResolverDraft(t *testing.T, repo *db.TestDB) *db.WorkflowDraft {
 	t.Helper()
 	now := time.Now()
 	unique := uuid.New().String()[:8]
@@ -36,7 +37,7 @@ func createResolverDraft(t *testing.T, repo *db.Repo) *db.WorkflowDraft {
 		CreatedAt:  now,
 		UpdatedAt:  now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), draft))
 	return draft
 }
 
@@ -132,10 +133,10 @@ func TestWorkflowTools_RequireID(t *testing.T) {
 	require.NoError(t, err)
 
 	tools := map[string]Tool{
-		GetWorkflowToolName:   NewGetWorkflowTool(repo, workflowdraftstest.New(t, repo)),
-		"edit_workflow":       NewEditWorkflowTool(repo, workflowdraftstest.New(t, repo)),
-		"write_workflow":      NewWriteWorkflowTool(repo, workflowdraftstest.New(t, repo)),
-		ListScenariosToolName: NewListScenariosTool(repo, workflowdraftstest.New(t, repo)),
+		GetWorkflowToolName:   NewGetWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
+		"edit_workflow":       NewEditWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
+		"write_workflow":      NewWriteWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)),
+		ListScenariosToolName: NewListScenariosTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM())),
 		"view_scenario":       NewViewScenarioTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM())),
 		"edit_scenario":       NewEditScenarioTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM())),
 		"write_scenario":      NewWriteScenarioTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowScenarioExtStore(repo.ORM()), nil),
@@ -181,7 +182,7 @@ func TestResolveWorkflowDraft_OtherUsersUUIDNotFound(t *testing.T) {
 		Slug: "foreign-" + unique, Definition: validWorkflowYAML,
 		Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(context.Background(), foreign))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(context.Background(), foreign))
 
 	_, err := resolveWorkflowDraft(createTestContext(t, ""), workflowdraftstest.New(t, repo), foreign.ID)
 	require.Error(t, err)
@@ -244,18 +245,18 @@ func TestCreateWorkflow_DuplicateSlugIsClearToolError(t *testing.T) {
 	input, _ := json.Marshal(CreateWorkflowParams{Content: &content})
 	call := ToolCall{ID: "c", Name: "create_workflow", Input: string(input)}
 
-	first, err := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, call)
+	first, err := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, call)
 	require.NoError(t, err)
 	require.False(t, first.IsError, first.Content)
 
-	retries := db.RecordRetryBackoffs(repo)
-	second, err := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, call)
+	attempts := dbtest.CountTx(repo)
+	second, err := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.NewWithTx(t, repo, attempts), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, call)
 	require.NoError(t, err)
 	require.True(t, second.IsError)
 	assert.Contains(t, second.Content, name)
 	assert.Contains(t, second.Content, "list_workflows")
 	assert.NotContains(t, second.Content, "SQLSTATE")
-	assert.Zero(t, retries.Len(), "a duplicate slug must not walk the retry ladder")
+	assert.Zero(t, attempts.Retries(), "a duplicate slug must not be retried")
 }
 
 // TestCreateWorkflow_ReturnedIDWorksWithoutChatBinding: create_workflow's id is
@@ -272,7 +273,7 @@ func TestCreateWorkflow_ReturnedIDWorksWithoutChatBinding(t *testing.T) {
 	name := "unbound-" + uuid.New().String()[:8]
 	content := "name: " + name + "\ndescription: before\nentry: [run]\nnodes:\n  - id: run\n    type: run\n    command: echo hi\n"
 	createInput, _ := json.Marshal(CreateWorkflowParams{Content: &content})
-	resp, err := NewCreateWorkflowTool(repo, workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, ToolCall{ID: "c", Name: "create_workflow", Input: string(createInput)})
+	resp, err := NewCreateWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo), store.NewWorkflowDraftExtStore(repo.ORM())).Run(ctx, ToolCall{ID: "c", Name: "create_workflow", Input: string(createInput)})
 	require.NoError(t, err)
 	require.False(t, resp.IsError, resp.Content)
 	var created CreateWorkflowResult
@@ -280,17 +281,17 @@ func TestCreateWorkflow_ReturnedIDWorksWithoutChatBinding(t *testing.T) {
 	assert.Contains(t, resp.Content, "Pass this `id`")
 
 	input, _ := json.Marshal(GetWorkflowParams{ID: created.ID})
-	got, err := NewGetWorkflowTool(repo, workflowdraftstest.New(t, repo)).Run(ctx, ToolCall{ID: "g", Name: GetWorkflowToolName, Input: string(input)})
+	got, err := NewGetWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)).Run(ctx, ToolCall{ID: "g", Name: GetWorkflowToolName, Input: string(input)})
 	require.NoError(t, err)
 	assert.False(t, got.IsError, got.Content)
 	assert.Contains(t, got.Content, created.ID)
 
 	edit, _ := json.Marshal(EditWorkflowParams{ID: created.ID, OldString: "description: before", NewString: "description: after"})
-	ed, err := NewEditWorkflowTool(repo, workflowdraftstest.New(t, repo)).Run(ctx, ToolCall{ID: "e", Name: "edit_workflow", Input: string(edit)})
+	ed, err := NewEditWorkflowTool(WithChats(repo), workflowdraftstest.New(t, repo)).Run(ctx, ToolCall{ID: "e", Name: "edit_workflow", Input: string(edit)})
 	require.NoError(t, err)
 	require.False(t, ed.IsError, ed.Content)
 
-	stored, err := repo.GetWorkflowDraft(ctx, created.ID)
+	stored, err := workflowdraftstest.New(t, repo).GetWorkflowDraft(ctx, created.ID)
 	require.NoError(t, err)
 	assert.Contains(t, stored.Definition, "description: after", "the edit must land on the draft named by id")
 }

@@ -3,13 +3,18 @@ package tools_daemon
 
 // Tracing for the gateway's half of a daemon command.
 //
-// The daemon exports no spans (internal/observability.InstallPropagation), so
-// the gateway span IS the daemon command in a trace: it names the daemon, where
-// it dialed from, and splits the round trip into the daemon's own handler time
-// (DaemonCommandResponse.handler_elapsed_ms) and everything else — the stream
-// in both directions plus the daemon's send backlog. Before it,
-// `nats.handle.daemon.command` had no children and the whole round trip was one
-// opaque bar.
+// This span names the daemon, where it dialed from, and splits the round trip
+// into the daemon's own handler time (DaemonCommandResponse.handler_elapsed_ms)
+// and everything else — the stream in both directions plus the daemon's send
+// backlog. Before it, `nats.handle.daemon.command` had no children and the
+// whole round trip was one opaque bar.
+//
+// A daemon adds its own SERVER span under this one (`daemon.tool <name>`,
+// `daemon.command <type>`), relayed over its stream and forwarded by this
+// gateway (tools_daemon_trace_relay.go). One whose owner turned the relay off
+// (`--no-trace-relay`, OTEL_SDK_DISABLED, OTEL_TRACES_EXPORTER=none) sends
+// none, and for it this span IS the daemon's part of the trace
+// (internal/observability.InstallPropagation).
 
 import (
 	"context"

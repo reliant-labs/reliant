@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -43,7 +44,7 @@ func TestInboxQueries(t *testing.T) {
 		t.Fatalf("SetChatDaemonBlocked: %v", err)
 	}
 	// Archived, and a completed run: neither is waiting on anyone.
-	if err := env.Repo.UpdateChatState(ctx, "in-archived", core.ChatStateArchived, "test"); err != nil {
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "in-archived", core.ChatStateArchived, "test"); err != nil {
 		t.Fatalf("archive: %v", err)
 	}
 	convWorkflow(t, env, "wf-done", "in-done", core.WorkflowStateStopped, core.StopReasonCompleted)
@@ -145,7 +146,7 @@ func TestInboxListsPersonalFundingQuestion(t *testing.T) {
 			t.Fatalf("InsertChat(%s): %v", id, err)
 		}
 	}
-	if err := env.Repo.UpdateChatState(ctx, "pf-archived", core.ChatStateArchived, "test"); err != nil {
+	if err := rowreads.WithRepo(env.Repo).UpdateChatState(ctx, "pf-archived", core.ChatStateArchived, "test"); err != nil {
 		t.Fatalf("archive: %v", err)
 	}
 	put := func(chatID, userID, state string) {

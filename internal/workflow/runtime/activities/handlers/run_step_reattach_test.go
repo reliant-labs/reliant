@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 	"time"
@@ -48,6 +49,12 @@ type fakeMachine struct {
 	// forgets makes the machine not know any command (it restarted, or is
 	// too old to answer tool.status).
 	forgets bool
+	// undetermined makes the machine unaskable: a reattach can learn nothing
+	// about any command (toolexec.ErrReattachUndetermined).
+	undetermined bool
+	// answer, when set, is the result of a command sent from then on: it
+	// runs and answers over a healthy transport.
+	answer *CommandResult
 }
 
 // releaseAttemptKey carries, on a test attempt's ctx, the func that releases
@@ -72,6 +79,9 @@ func (m *fakeMachine) ExecuteCommand(ctx context.Context, command, _ string, _ i
 	id := runRequestIDFrom(ctx)
 	m.runs = append(m.runs, command)
 	m.ids = append(m.ids, id)
+	if m.answer != nil {
+		return *m.answer, nil
+	}
 	if id != "" {
 		c := &fakeCommand{done: make(chan struct{})}
 		if m.finishOnSend != nil {
@@ -96,7 +106,11 @@ func (m *fakeMachine) ReattachCommand(ctx context.Context, requestID string, _ i
 	c, ok := m.commands[requestID]
 	lost := m.lost
 	forgets := m.forgets
+	undetermined := m.undetermined
 	m.mu.Unlock()
+	if undetermined {
+		return CommandResult{ExitCode: -1}, false, fmt.Errorf("tool execution failed: %w: the machine did not answer in time", toolexec.ErrReattachUndetermined)
+	}
 	if !ok || forgets {
 		return CommandResult{}, false, nil
 	}

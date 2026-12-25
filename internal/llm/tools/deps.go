@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are each tool's own declaration of what it needs from
-// the database; mock_gen.go mocks them. *db.Repo satisfies every one, and
+// the database; mock_gen.go mocks them. RepoWithChats satisfies every one, and
 // ToolsFactory hands it to each tool as that tool's role (store, factory.go).
 //
 // A tool's store lists the methods the tool calls itself and embeds the role
@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/planning"
 	repopkg "github.com/reliant-labs/reliant/internal/repo"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	"github.com/reliant-labs/reliant/internal/workspacecreate"
@@ -44,15 +45,41 @@ type planByThread interface {
 	GetPlanByThreadID(ctx context.Context, threadID string) (*db.Plan, error)
 }
 
+// planReader is the plan read by id the task tools place a task's plan with.
+// planning.Service satisfies it.
+type planReader interface {
+	GetPlan(ctx context.Context, id string) (*db.Plan, error)
+}
+
+// taskReader is the task read by id of the tools that take a task id.
+// planning.Service satisfies it.
+type taskReader interface {
+	GetTask(ctx context.Context, id string) (*db.Task, error)
+}
+
+// planTasksLister lists a plan's tasks in board order. planning.Service
+// satisfies it.
+type planTasksLister interface {
+	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
+}
+
+// taskCreator inserts a task. planning.Service satisfies it.
+type taskCreator interface {
+	CreateTask(ctx context.Context, task *db.Task) error
+}
+
 // createPlanPlanning is create_plan's planning role.
 type createPlanPlanning interface {
 	planByThread
+	taskCreator
+	CreatePlan(ctx context.Context, plan *db.Plan) error
 	CreateTaskDependency(ctx context.Context, dep *db.TaskDependency) error
 }
 
 // addTaskPlanning is add_task's planning role.
 type addTaskPlanning interface {
 	planByThread
+	taskCreator
 }
 
 // updatePlanPlanning is update_plan's planning role.
@@ -70,6 +97,7 @@ type getPlanPlanning interface {
 // listTasksPlanning is list_tasks' planning role.
 type listTasksPlanning interface {
 	planByThread
+	planTasksLister
 	GetTaskStatsByPlan(ctx context.Context, planID string) (*planning.TaskStats, error)
 	ListDependenciesByPlan(ctx context.Context, planID string) ([]*db.TaskDependency, error)
 }
@@ -77,6 +105,8 @@ type listTasksPlanning interface {
 // updateTaskPlanning is update_task's planning role.
 type updateTaskPlanning interface {
 	planByThread
+	planReader
+	taskReader
 	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
 	GetTaskStatsByPlan(ctx context.Context, planID string) (*planning.TaskStats, error)
 	UpdateTask(ctx context.Context, task *db.Task) error
@@ -85,6 +115,7 @@ type updateTaskPlanning interface {
 // addDependencyPlanning is add_dependency's planning role.
 type addDependencyPlanning interface {
 	planByThread
+	taskReader
 	CreateTaskDependency(ctx context.Context, dep *db.TaskDependency) error
 	GetTaskByPosition(ctx context.Context, planID string, position int) (*db.Task, error)
 }
@@ -94,9 +125,17 @@ type removeDependencyPlanning interface {
 	DeleteTaskDependencyByPair(ctx context.Context, fromTaskID, toTaskID string, depType int32) error
 }
 
+// createSubtaskPlanning is create_subtask's planning role.
+type createSubtaskPlanning interface {
+	planReader
+	taskReader
+	taskCreator
+}
+
 // listReadyTasksPlanning is list_ready_tasks' planning role.
 type listReadyTasksPlanning interface {
 	planByThread
+	planTasksLister
 	ListDependenciesByPlan(ctx context.Context, planID string) ([]*db.TaskDependency, error)
 }
 
@@ -194,17 +233,38 @@ type scenarioRunDrafts interface {
 	workflowDraftLookup
 }
 
-// ScenarioStore is the scenario rows the scenario tools find and rewrite.
-// store.WorkflowScenarioExtStore satisfies it.
+// ScenarioStore is the scenario rows the scenario tools list, find, write,
+// record results on and delete. store.WorkflowScenarioExtStore satisfies it.
 type ScenarioStore interface {
 	FindWorkflowScenarioByName(ctx context.Context, draftID string, name string) (*db.WorkflowScenario, error)
 	ReplaceWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error
+	InsertWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error
+	ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error)
+	RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
+	RemoveWorkflowScenario(ctx context.Context, id string) error
 }
 
-// scenarioFinder is the scenario read of view_scenario, delete_scenario and
-// run_scenario.
+// scenarioFinder is the scenario read of view_scenario.
 type scenarioFinder interface {
 	FindWorkflowScenarioByName(ctx context.Context, draftID string, name string) (*db.WorkflowScenario, error)
+}
+
+// scenarioLister is the scenario read of list_scenarios.
+type scenarioLister interface {
+	ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error)
+}
+
+// scenarioRunRows is the scenario rows run_scenario finds and records the
+// outcome of a run on.
+type scenarioRunRows interface {
+	scenarioFinder
+	RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
+}
+
+// scenarioDeleteRows is the scenario rows delete_scenario finds and deletes.
+type scenarioDeleteRows interface {
+	scenarioFinder
+	RemoveWorkflowScenario(ctx context.Context, id string) error
 }
 
 // LaunchedRunCounter counts the runs a user's agents have launched and that
@@ -230,19 +290,16 @@ type WorkflowSlugChecker interface {
 	WorkflowSlugExists(ctx context.Context, userID string, slug string) (bool, error)
 }
 
-// scenarioExecStore is what runScenarioByName writes and loads with: the
-// scenario's recorded result and the loader the run resolves refs with.
+// scenarioExecStore is what runScenarioByName loads with: the loader the run
+// resolves refs with.
 type scenarioExecStore interface {
 	scenarioLoaderStore
-	UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
 }
 
 // --- planning and task tools ---------------------------------------------
 
 // createPlanStore is create_plan's store.
 type createPlanStore interface {
-	CreatePlan(ctx context.Context, plan *db.Plan) error
-	CreateTask(ctx context.Context, task *db.Task) error
 }
 
 // updatePlanStore is update_plan's store.
@@ -258,40 +315,26 @@ type getPlanStore interface {
 // addTaskStore is add_task's store.
 type addTaskStore interface {
 	threadReader
-	CreateTask(ctx context.Context, task *db.Task) error
 }
 
 // listTasksStore is list_tasks' store.
 type listTasksStore interface {
 	threadReader
-	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
-}
-
-// taskScopeStore is what scopeTaskForThread reads to place a task's plan
-// relative to the calling thread.
-type taskScopeStore interface {
-	GetPlan(ctx context.Context, id string) (*db.Plan, error)
-	GetThread(ctx context.Context, id string) (*db.Thread, error)
 }
 
 // updateTaskStore is update_task's store.
 type updateTaskStore interface {
 	threadReader
-	GetPlan(ctx context.Context, id string) (*db.Plan, error)
 	RunTx(ctx context.Context, policy orm.TxPolicy, f func(ctx context.Context) error) error
-	GetTask(ctx context.Context, id string) (*db.Task, error)
 }
 
 // createSubtaskStore is create_subtask's store.
 type createSubtaskStore interface {
-	taskScopeStore
-	CreateTask(ctx context.Context, task *db.Task) error
-	GetTask(ctx context.Context, id string) (*db.Task, error)
+	threadReader
 }
 
 // addDependencyStore is add_dependency's store.
 type addDependencyStore interface {
-	GetTask(ctx context.Context, id string) (*db.Task, error)
 }
 
 // removeDependencyStore is remove_dependency's store.
@@ -301,14 +344,15 @@ type removeDependencyStore interface {
 // listReadyTasksStore is list_ready_tasks' store.
 type listReadyTasksStore interface {
 	threadReader
-	ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error)
 }
 
 // --- attachment and media tools -------------------------------------------
 
-// readAttachmentStore is read_attachment's store.
+// readAttachmentStore is read_attachment's store: the attachment, and the
+// calling chat it is authorized against.
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.
@@ -503,7 +547,6 @@ type workflowWriteStore interface {
 
 // listScenariosStore is list_scenarios' store.
 type listScenariosStore interface {
-	ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*db.WorkflowScenario, error)
 }
 
 // viewScenarioStore is view_scenario's store.
@@ -517,12 +560,10 @@ type editScenarioStore interface {
 // writeScenarioStore is write_scenario's store; it runs the scenario it saves.
 type writeScenarioStore interface {
 	scenarioExecStore
-	CreateWorkflowScenario(ctx context.Context, scenario *db.WorkflowScenario) error
 }
 
 // deleteScenarioStore is delete_scenario's store.
 type deleteScenarioStore interface {
-	DeleteWorkflowScenario(ctx context.Context, id string) error
 }
 
 // runScenarioStore is run_scenario's store.
@@ -547,12 +588,12 @@ type worktreeStore interface {
 // listPendingQuestionsStore is list_pending_questions' store: the open
 // questions in the caller's thread subtree.
 type listPendingQuestionsStore interface {
-	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]db.SubtreeQuestion, error)
+	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error)
 }
 
 // withdrawQuestionStore is withdraw_question's store.
 type withdrawQuestionStore interface {
-	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (db.WithdrawOutcome, error)
+	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error)
 }
 
 // Refetcher tells a chat's or a user's clients to re-read what a tool changed

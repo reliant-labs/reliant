@@ -796,7 +796,7 @@ var (
 type Scope struct {
 	UserID, ProjectID, DaemonID string
 	ProjectFirst                bool
-	// CatalogPin resolves against a catalog snapshot (db.Repo.PinProjectCatalog)
+	// CatalogPin resolves against a catalog snapshot (catalogpin.Service.PinProjectCatalog)
 	// instead of the live one: the catalog a trigger's firing was decided
 	// against, so its admission reads exactly what it recorded and runs.
 	CatalogPin string
@@ -943,47 +943,28 @@ func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, sc
 		}
 	}
 
-	key, keyed := treeVerdictKey(scope, workflowName, wf)
-	if keyed {
-		if cached, ok := treeVerdicts.get(key); ok && cached.holds(loadChild, loadPreset) {
-			return cached.err()
-		}
-	}
-
-	var lookupErr *WorkflowLookupError
-	verdict := newTreeVerdict()
-	validationOpts := &validation.ValidationOptions{
-		WorkflowLoader: func(ref string) (*reliantv1.Workflow, error) {
-			child, err := loadChild(ref)
-			var lookup *WorkflowLookupError
-			if errors.As(err, &lookup) {
-				lookupErr = lookup
-			}
-			verdict.recordChild(ref, child, err)
-			return child, err
-		},
+	opts := validation.ValidationOptions{
+		WorkflowLoader:       loadChild,
+		PresetLoader:         loadPreset,
 		CanonicalWorkflowRef: workflowName,
 	}
-	if loadPreset != nil {
-		validationOpts.PresetLoader = func(name string) (map[string]interface{}, error) {
-			params, err := loadPreset(name)
-			verdict.recordPreset(name, params, err)
-			return params, err
+	var verdict *treeVerdict
+	if key, keyed := runVerdictKey(scope, workflowName, wf); keyed {
+		var err error
+		if verdict, err = treeVerdicts.analyze(ctx, key, wf, opts); err != nil {
+			// The call ended before there was a verdict, which says nothing
+			// about the definition.
+			return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, err)}
 		}
+	} else {
+		verdict = analyzeRecorded(wf, opts)
 	}
-
-	result := analyzeTree(wf, validationOpts)
-	if lookupErr != nil {
+	var lookupErr *WorkflowLookupError
+	if errors.As(verdict.lookupErr, &lookupErr) {
 		// A child store outage is not a permanent verdict on the definition.
 		return lookupErr
 	}
-	if result != nil && result.HasErrors() {
-		verdict.reason = fmt.Sprintf("workflow tree validation failed for '%s': %s", workflowName, result.Error())
-	}
-	if keyed && verdict.consistent {
-		treeVerdicts.add(key, verdict)
-	}
-	return verdict.err()
+	return verdict.err(workflowName)
 }
 
 // refuseChatStart refuses a chat start of a workflow whose Chat trigger is
@@ -1068,6 +1049,29 @@ func ResolveRunPreset(ctx context.Context, repo WorkflowResolver, userID, projec
 func loadPresetFromDB(ctx context.Context, repo WorkflowResolver, userID, projectID, daemonID, pin, name string) (*preset.Preset, error) {
 	slug := strings.ToLower(strings.ReplaceAll(name, " ", "-"))
 
+	// A published version is a closed bundle: its presets, then the
+	// builtins. Its owner's own presets never shadow what was published.
+	if db.IsPublishedPin(pin) {
+		if repo == nil {
+			return nil, &workflowsource.StoreError{Err: fmt.Errorf("no store to read the published workflow's presets")}
+		}
+		presets, err := workflowsource.PinnedPresets(ctx, repo, pin)
+		if err != nil {
+			// A read failure is already a *StoreError (retryable); a
+			// version that is gone is final.
+			return nil, fmt.Errorf("read the published workflow's presets: %w", err)
+		}
+		if sp := cfg.FindStoredPresetByName(presets, name); sp != nil {
+			p, err := preset.ParsePreset([]byte(sp.YAMLContent), name)
+			if err != nil {
+				return nil, fmt.Errorf("published preset %s (%s) does not parse: %w", name, sp.RelativePath, err)
+			}
+			p.Source = "published"
+			return p, nil
+		}
+		repo = nil // straight to the builtins
+	}
+
 	if repo != nil {
 		// Try project-scoped user preset first.
 		if projectID != "" {
@@ -1125,7 +1129,7 @@ func loadPresetFromDB(ctx context.Context, repo WorkflowResolver, userID, projec
 
 // ProjectWorkflowLoader is the one repository read LoadProjectWorkflowBySlugFromDB
 // needs. Declared at the consumer so both ChatService and WorkflowService can
-// call the function with their own *db.Repo.
+// call the function with their own rowreads.Repo.
 type ProjectWorkflowLoader interface {
 	GetProjectWorkflowsJSON(ctx context.Context, projectID string) (*string, error)
 }

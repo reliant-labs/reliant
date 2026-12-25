@@ -21,7 +21,7 @@ import (
 )
 
 // forge:section MockRepository
-// forge:hash=3389a926c7a47415ebe169b763dd793f8000e16b68c5a3e9c331706e14b4eb92
+// forge:hash=e8447abf2fd4f02202c23cf338e3420b166e969f4d509f05a86ba5d85bfb53aa
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -33,7 +33,6 @@ import (
 type MockRepository struct {
 	contractkit.Recorder
 	RunTxFunc            func(context.Context, orm.TxPolicy, func(ctx context.Context) error) error
-	CreateApprovalFunc   func(context.Context, *db.Approval) error
 	UpdateChatUnreadFunc func(context.Context, string, bool, string) error
 	CreateChatUpdateFunc func(context.Context, string, pb.ChatUpdateType, string, string) error
 }
@@ -45,15 +44,6 @@ func (m *MockRepository) RunTx(p0 context.Context, policy orm.TxPolicy, f func(c
 		return m.RunTxFunc(p0, policy, f)
 	}
 	return contractkit.MockNotSet("MockRepository", "RunTx")
-}
-
-// CreateApproval records the call and delegates to CreateApprovalFunc when set.
-func (m *MockRepository) CreateApproval(ctx context.Context, approval *db.Approval) error {
-	m.Recorder.Record("CreateApproval", ctx, approval)
-	if m.CreateApprovalFunc != nil {
-		return m.CreateApprovalFunc(ctx, approval)
-	}
-	return contractkit.MockNotSet("MockRepository", "CreateApproval")
 }
 
 // UpdateChatUnread records the call and delegates to UpdateChatUnreadFunc when set.
@@ -91,26 +81,6 @@ func (m *MockRepository) RunTxCalls() []MockRepositoryRunTxCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Policy, _ = c.Args[1].(orm.TxPolicy)
 		r.F, _ = c.Args[2].(func(ctx context.Context) error)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryCreateApprovalCall is one recorded call of MockRepository.CreateApproval, one
-// field per parameter.
-type MockRepositoryCreateApprovalCall struct {
-	Ctx      context.Context
-	Approval *db.Approval
-}
-
-// CreateApprovalCalls returns every recorded CreateApproval call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CreateApproval").
-func (m *MockRepository) CreateApprovalCalls() []MockRepositoryCreateApprovalCall {
-	var out []MockRepositoryCreateApprovalCall
-	for _, c := range m.Recorder.Calls("CreateApproval") {
-		var r MockRepositoryCreateApprovalCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Approval, _ = c.Args[1].(*db.Approval)
 		out = append(out, r)
 	}
 	return out
@@ -168,6 +138,53 @@ func (m *MockRepository) CreateChatUpdateCalls() []MockRepositoryCreateChatUpdat
 
 // Compile-time check.
 var _ Repository = (*MockRepository)(nil)
+
+// forge:section MockApprovalWriter
+// forge:hash=351f3567978eb2176dd188767eb4eb88749b1d7bae999f18a38329b8ae831dc5
+
+// MockApprovalWriter is a test mock for the ApprovalWriter interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockApprovalWriter.<Method>Func not set" error.
+type MockApprovalWriter struct {
+	contractkit.Recorder
+	CreateApprovalFunc func(context.Context, *db.Approval) error
+}
+
+// CreateApproval records the call and delegates to CreateApprovalFunc when set.
+func (m *MockApprovalWriter) CreateApproval(ctx context.Context, approval *db.Approval) error {
+	m.Recorder.Record("CreateApproval", ctx, approval)
+	if m.CreateApprovalFunc != nil {
+		return m.CreateApprovalFunc(ctx, approval)
+	}
+	return contractkit.MockNotSet("MockApprovalWriter", "CreateApproval")
+}
+
+// MockApprovalWriterCreateApprovalCall is one recorded call of MockApprovalWriter.CreateApproval, one
+// field per parameter.
+type MockApprovalWriterCreateApprovalCall struct {
+	Ctx      context.Context
+	Approval *db.Approval
+}
+
+// CreateApprovalCalls returns every recorded CreateApproval call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CreateApproval").
+func (m *MockApprovalWriter) CreateApprovalCalls() []MockApprovalWriterCreateApprovalCall {
+	var out []MockApprovalWriterCreateApprovalCall
+	for _, c := range m.Recorder.Calls("CreateApproval") {
+		var r MockApprovalWriterCreateApprovalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Approval, _ = c.Args[1].(*db.Approval)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ApprovalWriter = (*MockApprovalWriter)(nil)
 
 // forge:section MockApprovals
 // forge:hash=b7235daee3ad9aebbb62063c5e63b9e5bb87eab648d8f561f38874dd24b6de28

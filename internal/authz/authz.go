@@ -67,6 +67,10 @@
 // serving one (no composer, tool results elided), and every site that has not
 // opted in stays owner-only.
 //
+// An ORG READER (OrgReaderChatAccess) is a service reading for an org as a
+// whole, not a person: it reads only what sharing gives every member, a chat
+// of that org shared with it, in the viewer's shape.
+//
 // Only this package and internal/store read a row's Visibility (guard_test);
 // a handler that shows it asks ChatVisibility / ProjectVisibility.
 //
@@ -244,6 +248,18 @@ func WithEndUser(ctx context.Context, endUserID string) context.Context {
 	return context.WithValue(ctx, endUserKey{}, endUserID)
 }
 
+// WithoutEndUser returns ctx with its end-user binding removed. It is for the
+// one question a binding must not answer: whether the ACTING PRINCIPAL (the
+// app's service account) is a member of an org that holds a feature, which the
+// Engine gate asks of every caller, session token included. Never use it to
+// decide access to a row: every row decision keeps the binding.
+func WithoutEndUser(ctx context.Context) context.Context {
+	if _, ok := boundEndUser(ctx); !ok {
+		return ctx
+	}
+	return context.WithValue(ctx, endUserKey{}, "")
+}
+
 // boundEndUser is the end user ctx's credential is bound to, if any.
 func boundEndUser(ctx context.Context) (string, bool) {
 	id, ok := ctx.Value(endUserKey{}).(string)
@@ -285,6 +301,9 @@ func boundOrg(ctx context.Context) (string, bool) {
 	}
 	return b.org, true
 }
+
+// CredentialOrg reports the organization confinement of this credential.
+func CredentialOrg(ctx context.Context) (string, bool) { return boundOrg(ctx) }
 
 // CredentialRefusal reports whether a decision on ctx refused its credential
 // a resource of another org: the org the credential is bound to and the org

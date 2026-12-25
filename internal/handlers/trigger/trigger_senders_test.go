@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // fakeSenders stands in for the GitHub people lookup.
@@ -103,7 +104,7 @@ func TestListTriggerEventsCarriesTheSender(t *testing.T) {
 	created := env.create(t, env.definition(nil))
 	sender := &core.TriggerSender{Kind: core.TriggerSenderKindGitHub, ID: "583231", DisplayName: "octocat", Verified: true}
 	for i, s := range []*core.TriggerSender{sender, nil} {
-		ok, err := env.repo.CreateTriggerEvent(context.Background(), &core.TriggerEvent{
+		ok, err := rowreads.Of(env.repo).CreateTriggerEvent(context.Background(), &core.TriggerEvent{
 			ID: uuid.NewString(), TriggerID: &created.Id, UserID: env.userID, Kind: core.TriggerEventKindIntegration,
 			DedupeKey: uuid.NewString(), OccurredAt: time.Date(2026, 1, 2, 9+i, 0, 0, 0, time.UTC),
 			Payload: map[string]any{}, Sender: s, Outcome: core.TriggerEventSkipped,

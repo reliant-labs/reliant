@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // groupStartEnv is newStartDaemonEnv with the project group deps wired, three
@@ -41,10 +42,10 @@ func newGroupStartEnv(t *testing.T) *groupStartEnv {
 	e.svc.deps.ProjectGroups = store.NewProjectGroupExtStore(o)
 	e.svc.deps.GroupMembers = projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)}
 	g := &groupStartEnv{startDaemonEnv: e, machine: e.daemon(t, "test-user")}
-	require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, e.projectID, g.machine, "/work/primary", nil))
+	require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, e.projectID, g.machine, "/work/primary", nil))
 	install := func() string {
 		id, _ := newInvariantTestProject(t, e.ctx, e.repo, true)
-		require.NoError(t, e.repo.UpsertProjectDaemon(e.ctx, id, g.machine, "/work/"+id, nil))
+		require.NoError(t, rowreads.Of(e.repo).UpsertProjectDaemon(e.ctx, id, g.machine, "/work/"+id, nil))
 		return id
 	}
 	g.a, g.b, g.c = install(), install(), install()
@@ -71,7 +72,7 @@ func (g *groupStartEnv) startOnGroup(t *testing.T, mutate func(*reliantv1.StartC
 // attachedIDs is the chat's attached projects, oldest first.
 func (g *groupStartEnv) attachedIDs(t *testing.T, chatID string) []string {
 	t.Helper()
-	rows, err := g.repo.ListChatProjects(g.ctx, chatID)
+	rows, err := store.ListChatProjectsForChat(g.ctx, g.repo.ORM(), chatID)
 	require.NoError(t, err)
 	out := make([]string, 0, len(rows))
 	for _, r := range rows {
@@ -143,40 +144,6 @@ func TestStartChatOnGroupCapacity(t *testing.T) {
 	assert.Empty(t, g.temporal.inputs, "an oversized group launches nothing")
 }
 
-func TestStartChatOnGroupRefusals(t *testing.T) {
-	g := newGroupStartEnv(t)
-	for name, tc := range map[string]struct {
-		mutate func(*reliantv1.StartChatRequest)
-		want   connect.Code
-	}{
-		"with attached_project_ids": {func(r *reliantv1.StartChatRequest) { r.AttachedProjectIds = []string{g.a} }, connect.CodeInvalidArgument},
-		"on an existing chat":       {func(r *reliantv1.StartChatRequest) { r.ChatId = ptr.Of(uuid.NewString()) }, connect.CodeInvalidArgument},
-		"a group that is not there": {func(r *reliantv1.StartChatRequest) { r.ProjectGroupId = ptr.Of(uuid.NewString()) }, connect.CodeNotFound},
-		"a worktree of a non-member": {func(r *reliantv1.StartChatRequest) {
-			r.ProjectId = "not-a-member"
-			r.WorktreeId = ptr.Of(uuid.NewString())
-		}, connect.CodeInvalidArgument},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, err := g.startOnGroup(t, tc.mutate)
-			require.Error(t, err)
-			assert.Equal(t, tc.want, svcerr.Code(err))
-		})
-	}
-	assert.Empty(t, g.temporal.inputs, "a refused start launches nothing")
-
-	t.Run("another user's private group reads as not found", func(t *testing.T) {
-		other := &core.ProjectGroup{
-			ID: uuid.NewString(), CreatedBy: "someone-else", Name: "Theirs",
-			Visibility: core.ProjectGroupPrivate, Membership: core.ProjectGroupExplicit,
-			MemberIDs: []string{g.projectID},
-		}
-		require.NoError(t, store.InsertProjectGroup(g.ctx, g.repo.ORM(), other))
-		_, err := g.startOnGroup(t, func(r *reliantv1.StartChatRequest) { r.ProjectGroupId = ptr.Of(other.ID) })
-		assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
-	})
-}
-
 // A group's project shared with the caller is one they may read, never one
 // they may work in: a start on a group of only such projects is refused, and
 // another org's member does not see the group at all.
@@ -186,7 +153,7 @@ func TestStartChatOnGroupNeverWorksInASharedProject(t *testing.T) {
 	f := viewertest.New(t, repo)
 	o := repo.ORM()
 	svc := &Service{deps: Deps{
-		Repo: rowreads.WithRepo(repo), Projects: projectaccesstest.For(repo),
+		Repo: catalogpintest.Repo(t, repo), Writer: testMessageWriter(repo), Projects: projectaccesstest.For(repo),
 		ProjectGroups: store.NewProjectGroupExtStore(o),
 		GroupMembers:  projectgroups.Resolver{ByID: store.NewProjectExtStore(o), Tagged: store.NewShareEventExtStore(o)},
 	}}

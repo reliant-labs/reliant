@@ -111,6 +111,10 @@ func (b *shellListTool) Execute(rctx *rctx.ToolContext, params ShellListParams) 
 	// resets its idle time, so an unscoped list in any chat on the machine
 	// would keep every other workspace's leftovers alive forever.
 	workspace, _ := GetWorkingDirectory(rctx)
+	// A group chat's commands start in its folder (rctx.GroupFolder), which
+	// is not under the project's checkout: its processes are this
+	// workspace's too.
+	groupFolder := rctx.GroupFolder
 	now := time.Now()
 	if b.clock != nil {
 		now = b.clock()
@@ -120,7 +124,7 @@ func (b *shellListTool) Execute(rctx *rctx.ToolContext, params ShellListParams) 
 	var filteredProcesses []*filteredProcess
 	runningCount := 0
 	for _, p := range processes {
-		if !inWorkspace(workspace, p.WorkingDir) {
+		if !inWorkspace(workspace, p.WorkingDir) && (groupFolder == "" || !inWorkspace(groupFolder, p.WorkingDir)) {
 			continue
 		}
 		if p.Status == "running" {

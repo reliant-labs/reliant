@@ -66,10 +66,10 @@ func TestEffectiveCompactionThresholdPrecedence(t *testing.T) {
 			want: 300000,
 		},
 		{
-			name: "1M-window model derives 850k when arg unset",
+			name: "1M-window model compacts at the 500k cap when arg unset",
 			arg:  nil,
 			def:  &models.ModelDefinition{Capabilities: models.ModelCapabilities{MaxContextWindow: 1_000_000}},
-			want: 850_000,
+			want: 500_000,
 		},
 		{
 			name: "200k-window model derives 170k when arg unset",
@@ -181,6 +181,26 @@ func TestResolveCompactionThreshold_PinnedNeverExceedsTheWindow(t *testing.T) {
 			def:    &models.ModelDefinition{Capabilities: models.ModelCapabilities{MaxContextWindow: 1_000_000}},
 			window: 1_000_000,
 			want:   850_000,
+		},
+		{
+			name:   "pin past the 500k default cap is honored on a 1M-window model",
+			args:   &reliantv1.CallLLMArgs{Model: selectorWithThreshold(700_000)},
+			def:    &models.ModelDefinition{Capabilities: models.ModelCapabilities{MaxContextWindow: 1_000_000}},
+			window: 1_000_000,
+			want:   700_000,
+		},
+		{
+			name:   "unpinned 1M-window model compacts at the 500k cap",
+			args:   &reliantv1.CallLLMArgs{},
+			def:    &models.ModelDefinition{Capabilities: models.ModelCapabilities{MaxContextWindow: 1_000_000}},
+			window: 1_000_000,
+			want:   500_000,
+		},
+		{
+			name:   "unpinned injected resolver (no definition) compacts at the 500k cap",
+			args:   &reliantv1.CallLLMArgs{},
+			window: 1_000_000,
+			want:   500_000,
 		},
 		{
 			name:   "unknown window: a pin has nothing to be capped against",

@@ -3,6 +3,7 @@ package codex
 
 import (
 	"bytes"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -80,4 +81,21 @@ func codexAPIErrorWithBody(t *testing.T, status int, body string) *openai.Error 
 	// body decodes to nothing.
 	_ = apiErr.UnmarshalJSON([]byte(`{}`))
 	return apiErr
+}
+
+// openai-go prints an API error as its bare status; the missing-scope reading
+// needs the body's words, which AugmentAPIError restores.
+func TestAugmentAPIError_ReadsMissingScopeFromADecodedBody(t *testing.T) {
+	err := codexAPIErrorWithBody(t, http.StatusUnauthorized, "")
+	if uerr := err.UnmarshalJSON([]byte(`{"message":"You have insufficient permissions for this operation. Missing scopes: api.responses.write.","type":"invalid_request_error","code":"missing_scope"}`)); uerr != nil {
+		t.Fatalf("decoding the error object: %v", uerr)
+	}
+
+	augmented := AugmentAPIError(err)
+	if !errors.Is(augmented, ErrMissingResponsesWriteScope) {
+		t.Fatalf("expected ErrMissingResponsesWriteScope, got: %q", augmented.Error())
+	}
+	if !strings.Contains(augmented.Error(), "Missing scopes: api.responses.write") {
+		t.Errorf("expected the provider's message in the error, got: %q", augmented.Error())
+	}
 }

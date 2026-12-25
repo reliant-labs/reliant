@@ -101,6 +101,9 @@ type Identity struct {
 type Provider struct {
 	ID          string
 	DisplayName string
+	// Feature is the gated feature the integration exists for
+	// (IntegrationManifest.feature); "" for every org.
+	Feature string
 
 	spec *reliantv1.ConnectionSpec
 
@@ -199,6 +202,11 @@ type MethodStatus struct {
 	// FieldLabels names the fields a pasted credential takes, keyed by the
 	// CreateApiKeyConnectionRequest.fields key.
 	FieldLabels map[string]string
+	// ReliantMints is true for an api_key method this deployment can fill
+	// itself, by minting a Reliant access token (Service.CreateReliantToken).
+	// Only Service.ListIntegrations knows whether it can, so a bare
+	// Provider.MethodStatus reports false.
+	ReliantMints bool
 }
 
 // DelegatedAvailable reports whether a delegated broker is usable on this
@@ -419,6 +427,7 @@ func ProvidersFromCatalog(ms []*reliantv1.IntegrationManifest, clients OAuthClie
 		}
 		p := &Provider{
 			ID: m.GetId(), DisplayName: orDefault(m.GetDisplayName(), m.GetId()), spec: m.GetConnection(),
+			Feature:       m.GetFeature(),
 			ClientID:      clientID,
 			ClientSecret:  vault.NewSecret([]byte(clientSecret)),
 			clientIDVar:   idVar,

@@ -215,3 +215,46 @@ func TestTriggerUpdateConcurrencyAlone(t *testing.T) {
 	assert.Equal(t, int32(5), def.GetPlacementPriority())
 	assert.Nil(t, def.Concurrency, "no cap flag: the stored caps are kept")
 }
+
+// `trigger update <activation> --machine-pool <pool>` alone moves only where
+// the runs execute: the stored definition goes back with the pool's id in
+// place of its daemon. Beside --daemon it is refused, and beside a definition
+// flag it stands in for --daemon on the full replacement.
+func TestTriggerUpdateMachinePool(t *testing.T) {
+	pools := fakePoolLister{{Id: "pool-1", Spec: &reliantv1.MachinePoolSpec{Name: "gate"}}}
+	existing := orgTrigger(reliantv1.UnattendedFunding_UNATTENDED_FUNDING_ANY)
+	declared := "main-push"
+	existing.WorkflowTrigger = &declared
+
+	cmd := newTriggerUpdateCmd()
+	require.NoError(t, cmd.ParseFlags([]string{"--machine-pool", "gate"}))
+	flags := &triggerDefinitionFlags{machinePool: "gate", poolLister: pools}
+	def, err := updateDefinition(cmd, false, existing, func() (*reliantv1.TriggerDefinition, error) {
+		t.Fatal("--machine-pool alone keeps the stored definition")
+		return nil, nil
+	})
+	require.NoError(t, err)
+	require.NoError(t, flags.placeOnPool(t.Context(), nil, def))
+	assert.Equal(t, "pool-1", def.GetMachinePoolId())
+	assert.Empty(t, def.GetDaemonId(), "the pool replaces the stored daemon")
+	assert.False(t, def.GetNoMachine())
+	assert.Equal(t, "main-push", def.GetWorkflowTrigger())
+	assert.Equal(t, "Audit the dependency tree.", def.GetMessage(), "the rest is the stored definition")
+
+	replace := &triggerDefinitionFlags{
+		name: "n", projectID: "p", message: "go", cron: []string{"0 9 * * *"},
+		machinePool: "gate", poolLister: pools,
+	}
+	def, err = replace.definition(t.Context(), newTriggerUpdateCmd(), nil, true)
+	require.NoError(t, err, "--machine-pool stands in for --daemon")
+	require.NoError(t, replace.placeOnPool(t.Context(), nil, def))
+	assert.Equal(t, "pool-1", def.GetMachinePoolId())
+	assert.Empty(t, def.GetDaemonId())
+
+	replace.daemon = "d"
+	_, err = replace.definition(t.Context(), newTriggerUpdateCmd(), nil, true)
+	assert.ErrorContains(t, err, "one of --daemon or --machine-pool")
+
+	unknown := &triggerDefinitionFlags{machinePool: "nope", poolLister: pools}
+	assert.ErrorContains(t, unknown.placeOnPool(t.Context(), nil, &reliantv1.TriggerDefinition{}), "your pools:\n  gate (pool-1)")
+}

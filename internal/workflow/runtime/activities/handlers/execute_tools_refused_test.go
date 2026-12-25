@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // A call the workflow refused is answered with the reason and recorded
@@ -26,7 +27,7 @@ func TestExecuteTools_RefusesCallTheWorkflowRefused(t *testing.T) {
 	const slackPost = "slack__message_post"
 	h, chatID := newValidationChat(t)
 	mockExecutor := newMockToolExecutor()
-	activity := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
+	activity := NewExecuteToolsActivity(ExecuteToolsDeps{Store: catalogpintest.Repo(t, h.Repo()), Rows: workspaceRowsOf(h.Repo()), ToolCalls: toolCallsOf(h.Repo()), ToolExecutor: mockExecutor, Preemption: store.NewAgentMessageExtStore(h.Repo().ORM())})
 	refusedID := "toolu_" + uuid.NewString()
 	readID := "toolu_" + uuid.NewString()
 	reason := "The user did not approve slack__message_post, so it was not run. Do not attempt it another way."
@@ -54,7 +55,7 @@ func TestExecuteTools_RefusesCallTheWorkflowRefused(t *testing.T) {
 	assert.Equal(t, 0, mockExecutor.GetExecutionCount(refusedID), "a refused call is never executed")
 	assert.Equal(t, 1, mockExecutor.GetExecutionCount(readID), "the rest of the batch still runs")
 
-	call, err := h.Repo().GetToolCall(context.Background(), refusedID)
+	call, err := rowreads.Of(h.Repo()).GetToolCall(context.Background(), refusedID)
 	require.NoError(t, err)
 	assert.Equal(t, core.ToolCallStatusFailed, call.Status)
 	require.NotNil(t, call.ErrorMessage)

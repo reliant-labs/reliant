@@ -15,6 +15,8 @@ func init() {
 	FieldDescriptions["ask_question.key"] = "With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key"
 	FieldDescriptions["ask_question.metadata"] = "The questions to ask, as JSON: {\\\"type\\\": \\\"ask_user\\\", \\\"questions\\\": [...]}, each question with its text and options. Without \\\"type\\\": \\\"ask_user\\\" the app shows no options and nothing can answer it"
 	FieldDescriptions["ask_question.mode"] = "With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key"
+	FieldDescriptions["ask_question.timeout"] = "How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h"
+	FieldDescriptions["ask_question.when_unattended"] = "In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits"
 	FieldDescriptions["ask_question.withdraw_reason"] = "With mode withdraw: why the question no longer needs an answer, shown on its card"
 	FieldDescriptions["call_llm.connections"] = "Per-integration connection ids this agent's integration tools authenticate with (for example an organization's GitHub connection). Never shown to the model; never falls back."
 	FieldDescriptions["call_llm.exclude_ambient_memory"] = "Exclude automatic saved memories (default false); not full context isolation"

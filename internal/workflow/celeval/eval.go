@@ -205,7 +205,7 @@ func Evaluate(req Request) Result {
 // a real run, or nil when the request names no trigger.
 func buildTrigger(req Request) (map[string]any, string, error) {
 	payload := map[string]any{}
-	source := ""
+	var source string
 	switch {
 	case req.Integration != "" || req.Event != "":
 		if req.Integration == "" || req.Event == "" {

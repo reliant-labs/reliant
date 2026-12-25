@@ -37,7 +37,7 @@ export interface ListChangesInput {
   environmentId?: string;
   /** The forge project (forge.yaml name). */
   project?: string;
-  /** Several forge projects, one list across them (control-plane#4015); not with `project`, at most 50, sent sorted. */
+  /** Several forge projects, one list across them (ListChangesRequest.projects, control-plane#4015); not with `project`, at most 50, sent sorted. */
   projects?: readonly string[];
 }
 

@@ -219,6 +219,8 @@ func (f *inputRequiredFlow) replay(gctx workflow.Context, calls []*pb.ToolCallMs
 		}},
 	}
 	rtx := f.rtx
+	// The owner who answered may have handed the run a newer sign-in.
+	rtx.UserJWT = runSessionFrom(gctx).newest(rtx.UserJWT)
 	rtx.CollectsInputRequired = true
 	rtx.InputResumes = resumes
 	// The batch's activation verdicts are for other calls.

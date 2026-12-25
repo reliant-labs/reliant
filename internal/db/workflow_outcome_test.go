@@ -20,11 +20,11 @@ func TestSetWorkflowOutcomeRoundTrips(t *testing.T) {
 	ctx := context.Background()
 
 	chatID := "chat-outcome"
-	if err := repo.CreateChat(ctx, &Chat{ID: chatID, ProjectID: "test-project", Title: "t", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
+	if err := store.InsertChat(ctx, repo.ORM(), &Chat{ID: chatID, ProjectID: "test-project", Title: "t", CreatedAt: time.Now().UTC(), UpdatedAt: time.Now().UTC()}); err != nil {
 		t.Fatalf("create chat: %v", err)
 	}
 	wf := &Workflow{ID: "wf-outcome", ChatID: chatID, WorkflowName: "builtin://forge-one-shot", Thread: "t-1", Status: Active(), CreatedAt: time.Now().UTC()}
-	if err := repo.CreateWorkflow(ctx, wf); err != nil {
+	if err := workflowWrites(repo).CreateWorkflow(ctx, wf); err != nil {
 		t.Fatalf("create workflow: %v", err)
 	}
 
@@ -39,7 +39,7 @@ func TestSetWorkflowOutcomeRoundTrips(t *testing.T) {
 	if err := store.SetWorkflowOutcome(ctx, repo.ORM(), "wf-outcome", "failure"); err != nil {
 		t.Fatalf("set outcome: %v", err)
 	}
-	if err := repo.UpdateWorkflowStatus(ctx, "wf-outcome", Completed()); err != nil {
+	if err := statusWrites(repo).UpdateWorkflowStatus(ctx, "wf-outcome", Completed()); err != nil {
 		t.Fatalf("update status: %v", err)
 	}
 

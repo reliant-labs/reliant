@@ -157,6 +157,21 @@ export interface TestRun {
   forgeVersion: string;
   uploadedBy: string;
   createdMs: number | null;
+  /** The gate the run was uploaded under: "main", "release", "pr", "local". "" when it named none (an older forge or server). */
+  event: string;
+  /** The host the lane ran on, as uploaded. "" when it named none. */
+  host: string;
+  /** A lane that records no test results (lint, vet, build, a wait): its outcome is its exit code. */
+  noTests: boolean;
+  /** The lane command's CPU time; null when the run carried none (an older forge or server, or no rusage). */
+  resources: TestRunResources | null;
+}
+
+/** A lane command's resource use, from its rusage. */
+export interface TestRunResources {
+  cpuUserMs: number;
+  cpuSystemMs: number;
+  maxRssKb: number;
 }
 
 /** A release placed on a coverage trend. */
@@ -466,6 +481,96 @@ export interface TestPortfolio {
   truncated: boolean;
 }
 
+/**
+ * What a cost figure measures. "cpu" when every run carried its CPU time
+ * (a forge that records it captured them all), else "wall". A row says which,
+ * and the two are never added together.
+ */
+export type CostBasis = "cpu" | "wall";
+
+/** A time over the window's runs: their total, and the median and p90 of one run. */
+export interface CostStat {
+  totalMs: number;
+  medianMs: number;
+  p90Ms: number;
+}
+
+/**
+ * One lane under one gate (event mark) in one project, over the window: how
+ * often it ran, what it cost, and what it caught.
+ */
+export interface LaneCost {
+  project: string;
+  lane: string;
+  /** The gate kind its runs were uploaded with: "pr", "main", "release", "local", or "" (unmarked). */
+  event: string;
+  runs: number;
+  runsPerDay: number;
+  wall: CostStat | null;
+  /** Null when no run of it carried its CPU time. */
+  cpu: CostStat | null;
+  /** The runs the CPU figures are over: they may be fewer than `runs`. */
+  cpuRuns: number;
+  failedRuns: number;
+  /** Red runs outside a PR check that were not flakes or host failures: what the lane caught. */
+  realFailedRuns: number;
+  /** Red PR-check runs that were not flakes or host failures (a catch, or a PR that updated the test: not told apart yet). */
+  prFailedRuns: number;
+  /** Red runs whose every failure was a flake, a host failure or a correlated infrastructure failure. */
+  flakyRuns: number;
+  lastRealFailureMs: number | null;
+  hosts: string[];
+  /** Its share of the window's cost, 0–1, in `costBasis`. */
+  costShare: number;
+  costBasis: CostBasis;
+  /** Among the costliest rows that make 80% of the window's cost, and caught nothing in it. */
+  candidate: boolean;
+  /** A lane with no test results (lint, build, generate): judged by its exit code. */
+  noTests: boolean;
+}
+
+/** One test over the window, across the lanes it ran in. Its cost is wall time: go test reports no CPU per test. */
+export interface TestCost {
+  test: TestKey;
+  project: string;
+  lanes: string[];
+  runs: number;
+  runsPerDay: number;
+  duration: CostStat | null;
+  failures: number;
+  /** Failures outside a PR check that were not flakes or host failures. */
+  realFailures: number;
+  /** PR-check failures that were not flakes or host failures. */
+  prFailures: number;
+  flakeState: TestFlakeState;
+  lastRealFailureMs: number | null;
+  costShare: number;
+  candidate: boolean;
+}
+
+export interface CostTotals {
+  runs: number;
+  wallMs: number;
+  /** Null when no run carried its CPU time. */
+  cpuMs: number | null;
+  cpuRuns: number;
+  testMs: number;
+}
+
+/** GetTestCost: where CI time went over a window, lanes and tests ranked by their share of it. */
+export interface TestCostReport {
+  /** The window's start: whole UTC days, and nothing before the server began counting. */
+  sinceMs: number | null;
+  /** Highest cost share first, as the server ranks them. */
+  lanes: LaneCost[];
+  tests: TestCost[];
+  totals: CostTotals;
+  /** Tests faster than this are not counted. */
+  minTestMs: number;
+  /** The server's own caveats about this answer (sampling, a gap in what it can tell apart), shown as they are. */
+  notes: string[];
+}
+
 // ── Requests ────────────────────────────────────────────────────────────────
 
 /** Every request names its org (null: the caller's default) and the forge project. */
@@ -556,6 +661,19 @@ export interface PortfolioRequest {
   orgId: string | null;
   /** At most 50, each once. Empty: every project of the org with a recorded run (the 50 most recent). */
   projects: readonly string[];
+}
+
+/** The gate kinds GetTestCost narrows to (a run's `--event` mark). Unset: every gate. */
+export type CostEvent = "main" | "release" | "pr";
+
+/** GetTestCost's request: one project, or several with `project` empty. */
+export interface CostRequest extends TestsRequestBase, SeveralProjects {
+  /** The window back from now. The server takes at most 90. */
+  windowDays: number;
+  event?: CostEvent;
+  lane?: string;
+  /** Rows per list; the server's default is 20, its maximum 200. */
+  top?: number;
 }
 
 export interface CallOptions {

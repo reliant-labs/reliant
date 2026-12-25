@@ -81,6 +81,37 @@ func TestCompletionReadsTheNewObjectFromTheResponse(t *testing.T) {
 	assert.Equal(t, "77", id)
 }
 
+func TestRepositoryWritesIdentifyTheirPushes(t *testing.T) {
+	for _, action := range []string{"ref.create", "content.put"} {
+		t.Run(action, func(t *testing.T) {
+			p := planFor("github", action, map[string]any{
+				"owner": "Acme", "repo": "Site", "branch": "blog/post", "sha": "initial-or-blob-sha",
+			})
+			assert.Equal(t, "github:acme/site", p.scope)
+			assert.Equal(t, provenance.BranchTargetOf(p.scope, "blog/post"), p.target)
+			assert.Equal(t, provenance.KindBranch, p.correlation.ObjectKind)
+			assert.Equal(t, []string{"push"}, p.correlation.Events)
+			assert.Equal(t, "blog/post", p.correlation.Branch)
+			if action == "ref.create" {
+				assert.Equal(t, "initial-or-blob-sha", p.correlation.HeadSHA)
+				_, id, _ := p.completion(map[string]any{"sha": "new-head"})
+				assert.Equal(t, "new-head", id)
+			} else {
+				assert.Empty(t, p.correlation.HeadSHA, "the supplied sha is a blob, not the pushed commit")
+				_, id, url := p.completion(map[string]any{
+					"sha": "blob-sha", "commit_sha": "new-head", "commit_url": "https://github.com/Acme/Site/commit/new-head",
+				})
+				assert.Equal(t, "new-head", id)
+				assert.Equal(t, "https://github.com/Acme/Site/commit/new-head", url)
+			}
+		})
+	}
+	p := planFor("github", "content.put", map[string]any{"owner": "a", "repo": "b"})
+	assert.Equal(t, p.scope, p.target, "the default branch is unknown before GitHub responds")
+	_, id, _ := p.completion(map[string]any{"commit_sha": "default-head"})
+	assert.Equal(t, "default-head", id, "even default-branch writes match by exact commit SHA")
+}
+
 func TestOtherIntegrationsGetAScopeOnlyEntry(t *testing.T) {
 	p := planFor("slack", "chat.post", map[string]any{"channel": "C1"})
 	assert.Equal(t, "slack:", p.scope)

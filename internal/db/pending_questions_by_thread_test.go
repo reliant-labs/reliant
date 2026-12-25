@@ -10,7 +10,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func insertPendingQuestionTest(t *testing.T, repo *Repo, id, chatID, threadID, stepID string, status int, createdAt time.Time) {
+func insertPendingQuestionTest(t *testing.T, repo *TestDB, id, chatID, threadID, stepID string, status int, createdAt time.Time) {
 	t.Helper()
 	metadata := `{"questions":[{"question":"` + stepID + `?"}]}`
 	q := &Question{
@@ -182,7 +182,7 @@ func TestLastThreadActivityByChat(t *testing.T) {
 		{"thread-quiet", "chat-a"},
 		{"thread-other", "chat-b"},
 	} {
-		if _, err := repo.CreateThread(ctx, &Thread{
+		if _, err := store.InsertThread(ctx, repo.ORM(), &Thread{
 			ID:        spec.threadID,
 			ChatID:    spec.chatID,
 			CreatedAt: base,
@@ -211,7 +211,7 @@ func TestLastThreadActivityByChat(t *testing.T) {
 	insert("m3", "chat-a", "thread-quiet", 3, base)
 	insert("m4", "chat-b", "thread-other", 1, base.Add(59*time.Minute))
 
-	activity, err := repo.LastThreadActivityByChat(ctx, "chat-a")
+	activity, err := store.LastThreadActivityByChat(ctx, repo.ORM(), "chat-a")
 	if err != nil {
 		t.Fatalf("LastThreadActivityByChat: %v", err)
 	}

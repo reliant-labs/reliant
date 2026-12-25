@@ -31,6 +31,7 @@ These fields are available on **all** node types. They provide shared functional
 | `observe` | NodeObserve | No | What the node records when it finishes: span attributes, events (a decision is an event named decision) and metrics, as templates over output.*. Never fails the node |
 | `role` | string | No | The engine role this node acts in. Only reviewer, and only on a review node, which requires it (enum: reviewer) |
 | `preflight` | NodePreflight | No | Check the machine before the node's work starts (disk, /tmp, uid, tools, load); a machine that fails is never given the node, which moves to another member of its pool without spending an attempt. true, or a mapping of overrides |
+| `stall_watchdog` | string | No | How the stall watchdog, which finds runs that stopped making progress, counts this node. ignore marks a keep-alive node (a lease heartbeat that runs beside the work): while only such nodes are in flight, the run counts as idle. Only on a run node; unset, the node counts as work until its timeout (enum: ignore) |
 
 ### Thread Configuration
 
@@ -175,6 +176,7 @@ Pause workflow execution for user approval
 |-------|------|----------|---------|-------------|
 | `title` | string | No | - | What the approver is asked to decide, shown as the approval's title |
 | `timeout` | string | No | - | How long to wait for a decision before the step times out |
+| `when_unattended` | string | No | resolve | In a run an automation started: resolve (default) completes at once with status unattended, asking nobody; wait asks the automation's owner in their Inbox and waits for a decision up to timeout (required with wait, at most 168h). A wait that times out is status timeout, never approved (enum: resolve\|wait) |
 
 ### Outputs
 
@@ -203,6 +205,8 @@ Pause workflow execution to ask the user a question
 | `key` | string | No | - | With async: names the question for the run owner across runs (at most 256 characters). An ask with a key that already names a question asks nothing new and reports that question; get and withdraw find it by this key |
 | `mode` | string | No | ask | With async: ask (default) posts the question unless the key already names one; get reads the keyed question without asking; withdraw takes the keyed question out of the Inbox if nobody answered it yet. get and withdraw need a key (enum: ask\|get\|withdraw) |
 | `withdraw_reason` | string | No | - | With mode withdraw: why the question no longer needs an answer, shown on its card |
+| `timeout` | string | No | - | How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h |
+| `when_unattended` | string | No | resolve | In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits (enum: resolve\|wait) |
 
 ### Outputs
 
@@ -252,6 +256,7 @@ Send a prompt to a language model and get a response
 | `tool_calls[].id` | string |  |
 | `tool_calls[].name` | string |  |
 | `tool_calls[].input` | string |  |
+| `tool_calls[].advertised_group_folder` | string |  |
 | `token_count` | integer | - |
 | `upstream_request_id` | string | - |
 | `upstream_proxyman_id` | string | - |
@@ -269,6 +274,7 @@ Send a prompt to a language model and get a response
 | `trace_parent` | string | - |
 | `thinking_level` | string | - |
 | `continuation` | string | - |
+| `group_folder` | object | - |
 
 ---
 
@@ -599,6 +605,7 @@ Save a message to the conversation thread
 | `tool_calls[].id` | string |  |
 | `tool_calls[].name` | string |  |
 | `tool_calls[].input` | string |  |
+| `tool_calls[].advertised_group_folder` | string |  |
 | `tool_results` | array | - |
 | `tool_results[].tool_call_id` | string |  |
 | `tool_results[].name` | string |  |

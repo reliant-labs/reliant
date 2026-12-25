@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // fakeRunner stands in for the HTTP call. onCall runs while the "request" is in
@@ -49,7 +50,7 @@ func action(id string, mutates bool) *reliantv1.ActionSpec {
 
 // seedRun creates a chat, its root workflow and the trigger event that launched
 // it, so a call made "in" that run is attributed to a workflow and trigger.
-func seedRun(t *testing.T, repo *db.Repo, workflowName string) (chatID, triggerID string) {
+func seedRun(t *testing.T, repo *db.TestDB, workflowName string) (chatID, triggerID string) {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
@@ -57,7 +58,7 @@ func seedRun(t *testing.T, repo *db.Repo, workflowName string) (chatID, triggerI
 	triggerID = "trig-" + t.Name()
 	wfID := "wf-" + t.Name()
 	owner := "test-user"
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: owner, WorkflowName: &workflowName,
 		WorkflowID: &wfID, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -129,6 +130,41 @@ func TestCreationLearnsItsTargetFromTheResponse(t *testing.T) {
 	assert.Equal(t, "feature/x", got.Correlation["branch"], "a fork head names the branch after the colon")
 }
 
+func TestRepositoryWritePushesAreRecordedByCommitNotBlob(t *testing.T) {
+	for _, id := range []string{"ref.create", "content.put"} {
+		t.Run(id, func(t *testing.T) {
+			repo := db.NewTestRepo(t)
+			ctx := context.Background()
+			store := ledgerOf(repo)
+			response := map[string]any{"sha": "commit-head"}
+			if id == "content.put" {
+				response = map[string]any{"sha": "file-blob", "commit_sha": "commit-head", "commit_url": "https://github.com/acme/site/commit/commit-head"}
+			}
+			inner := &fakeRunner{result: &httpaction.Result{StatusCode: 201, ConnectionID: "controlplane:github-app", Data: response}}
+			inner.onCall = func() {
+				rows, err := store.ListRecentIntegrationWrites(ctx, "github", "github:acme/site", time.Now().Add(-time.Minute), 10)
+				require.NoError(t, err)
+				require.Len(t, rows, 1)
+				c := provenance.CorrelationFromMap(rows[0].Correlation)
+				assert.Equal(t, provenance.KindBranch, c.ObjectKind)
+				assert.Equal(t, []string{"push"}, c.Events)
+				assert.Equal(t, "blog/post", c.Branch)
+			}
+			rec := writeledger.New(writeledger.Deps{Store: store, Runs: writeledger.NewRuns(repo.ORM()), Workflows: workflowsOf(repo), PRLinks: &writeledger.MockPRLinker{}, Now: time.Now})
+			_, err := rec.Wrap(inner).RunAuthenticated(ctx, githubManifest(), action(id, true),
+				map[string]any{"owner": "acme", "repo": "site", "branch": "blog/post", "sha": "old-sha"}, nil,
+				httpaction.CallSite{NodeID: "publish", ActingIdentity: httpaction.IdentityApp})
+			require.NoError(t, err)
+			row, err := store.GetIntegrationWriteByObject(ctx, "github", "github:acme/site", provenance.KindBranch, "commit-head")
+			require.NoError(t, err, "the push echo must find its exact originating write")
+			assert.Equal(t, core.IntegrationWriteDone, row.Status)
+			assert.Equal(t, core.IntegrationActorApp, row.Actor)
+			assert.Equal(t, "publish", row.NodeID)
+			assert.Equal(t, provenance.BranchTargetOf(row.Scope, "blog/post"), row.Target)
+		})
+	}
+}
+
 func TestFailedWriteLeavesAnIntentMarkedFailed(t *testing.T) {
 	cases := []struct {
 		name      string
@@ -156,7 +192,7 @@ func TestFailedWriteLeavesAnIntentMarkedFailed(t *testing.T) {
 			var status string
 			var ambiguous bool
 			var errText string
-			require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT status, ambiguous, error FROM integration_writes`).Scan(&status, &ambiguous, &errText))
+			require.NoError(t, repo.DB().QueryRow(`SELECT status, ambiguous, error FROM integration_writes`).Scan(&status, &ambiguous, &errText))
 			assert.Equal(t, "failed", status)
 			assert.Equal(t, tc.ambiguous, ambiguous)
 			assert.NotEmpty(t, errText)
@@ -184,7 +220,7 @@ func TestReadOnlyCallsAreNotRecorded(t *testing.T) {
 	assert.Equal(t, 1, runner.calls)
 
 	var n int
-	require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT count(*) FROM integration_writes`).Scan(&n))
+	require.NoError(t, repo.DB().QueryRow(`SELECT count(*) FROM integration_writes`).Scan(&n))
 	assert.Zero(t, n)
 }
 
@@ -220,7 +256,7 @@ func TestWritesAreAttributedToTheRunsWorkflowAndTrigger(t *testing.T) {
 	require.NoError(t, err)
 
 	var user, chat, workflow string
-	require.NoError(t, repo.DB.SQLDB().QueryRow(`SELECT user_id, chat_id, workflow FROM integration_writes`).Scan(&user, &chat, &workflow))
+	require.NoError(t, repo.DB().QueryRow(`SELECT user_id, chat_id, workflow FROM integration_writes`).Scan(&user, &chat, &workflow))
 	assert.Equal(t, "test-user", user)
 	assert.Equal(t, chatID, chat)
 	assert.Equal(t, "pr-review", workflow)
@@ -240,7 +276,7 @@ func TestTheLedgerRecordsWhoTheWriteWasMadeAs(t *testing.T) {
 	repo := db.NewTestRepo(t)
 	ctx := context.Background()
 	store := ledgerOf(repo)
-	rec := writeledger.New(writeledger.Deps{Store: store, Runs: writeledger.NewRuns(repo.ORM()), Workflows: workflowsOf(repo)})
+	rec := writeledger.New(writeledger.Deps{Store: store, Runs: writeledger.NewRuns(repo.ORM()), Workflows: workflowsOf(repo), PRLinks: &writeledger.MockPRLinker{}, Now: time.Now})
 	runner := &fakeRunner{result: &httpaction.Result{StatusCode: 201, Data: map[string]any{"id": int64(11)}}}
 
 	for id, tc := range map[string]struct{ identity, want string }{

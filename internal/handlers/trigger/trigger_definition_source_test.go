@@ -16,6 +16,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // An automation runs the project's workflow of its name, not the owner's own
@@ -35,7 +37,7 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	wj, err := config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: projectYAML}})
 	require.NoError(t, err)
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, env.daemonID)
-	_, err = env.repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: env.projectID, DaemonID: env.daemonID, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 	}, true, nil)
 
@@ -62,7 +64,7 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	// hold the project: since #2861 a project with a checkout record runs only
 	// on a machine that has one (daemonchoice.Validate).
 	fresh := uuid.NewString()
-	require.NoError(t, env.repo.UpsertDaemon(ctx, &db.Daemon{ID: fresh, UserID: env.userID}))
+	require.NoError(t, rowreads.Of(env.repo).UpsertDaemon(ctx, &db.Daemon{ID: fresh, UserID: env.userID}))
 	db.HoldProjectOnMachineForTest(t, env.repo, env.projectID, fresh)
 	other := env.create(t, env.activation("nightly", func(d *reliantv1.TriggerDefinition) {
 		d.Name = "nightly on the new machine"
@@ -82,7 +84,7 @@ func TestActivationRunsTheProjectWorkflowAndShowsWhere(t *testing.T) {
 	freshYAML := projectYAML + "\n"
 	wj, err = config.EncodeCatalogJSON([]config.StoredWorkflow{{Slug: "triage", Name: "triage", RelativePath: path, YAMLContent: freshYAML}})
 	require.NoError(t, err)
-	_, err = env.repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+	_, err = machinecatalog.NewFromORM(env.repo.ORM(), env.repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 		ProjectID: env.projectID, DaemonID: fresh, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC().Add(time.Second),
 	}, true, nil)
 	require.NoError(t, err)

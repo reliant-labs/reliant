@@ -45,15 +45,15 @@ func TestStoreNeverPersistsRemoteCredentials(t *testing.T) {
 	leaked := leakedRemote
 
 	p := newRemoteProject("rc-proj", "rc-user", "/tmp/rc-proj", &leaked)
-	require.NoError(t, repo.CreateProject(ctx, p))
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), p))
 	assert.Equal(t, cleanRemote, rawRemote(t, raw, "projects", p.ID).String, "CreateProject")
 	assert.Equal(t, leakedRemote, leaked, "the caller's value is not mutated")
 
 	p2 := newRemoteProject("rc-proj-2", "rc-user", "/tmp/rc-proj-2", nil)
-	require.NoError(t, repo.CreateProject(ctx, p2))
+	require.NoError(t, store.InsertProject(ctx, repo.ORM(), p2))
 	other := "https://oauth2:glpat-FIXTURE@gitlab.com/g/p.git"
 	p2.RemoteURL = &other
-	require.NoError(t, repo.UpdateProject(ctx, p2, "rc-user"))
+	require.NoError(t, store.ReplaceProject(ctx, repo.ORM(), p2, "rc-user"))
 	assert.Equal(t, "https://gitlab.com/g/p.git", rawRemote(t, raw, "projects", p2.ID).String, "UpdateProject")
 
 	now := time.Now().UTC()
@@ -63,7 +63,7 @@ func TestStoreNeverPersistsRemoteCredentials(t *testing.T) {
 
 	// A lookup by the leaked form finds the clean row: a caller that still
 	// holds a token URL does not create a duplicate project.
-	got, err := repo.GetProjectByRemoteURLAndUser(ctx, leakedRemote, "rc-user")
+	got, err := store.GetProjectByRemoteURLAndUser(ctx, repo.ORM(), leakedRemote, "rc-user")
 	require.NoError(t, err)
 	assert.Equal(t, p.ID, got.ID)
 

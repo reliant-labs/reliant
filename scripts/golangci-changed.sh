@@ -7,22 +7,31 @@
 # that reports a block on its first line (forge #1930's nestif grew a block by
 # its inner lines) is missed line by line, and main is lint-clean (the release
 # gate's whole-module lint holds it there), so a changed file carries no
-# backlog. The merge queue's `golangci (changed)` job runs it
-# (.github/workflows/merge-queue.yml), beside `CI result`, which fails unless it
-# passed (owner, 2026-11-08: main went red three times in a day on staticcheck
+# backlog. ci.yml's `golangci (changed)` job runs it on a ci:run pull request,
+# beside `CI result`, which fails unless it passed (owner, 2026-11-08: main went red three times in a day on staticcheck
 # and gosec findings that only the release gate's whole-module lint saw).
 #
 # What it lints: every directory holding a changed .go file that is still a
 # package of THIS module. Deleted directories, the root (its one file is
 # generated), testdata, directories the go tool ignores (_x, .x) and the
-# nested sdk/go module are dropped; a directory
-# whose files are all behind build tags is dropped by `go list` (golangci-lint
-# loads no tags, as the release gate's plain pass does not). No such package:
-# it says so and exits 0 without loading anything.
+# nested sdk/go module are dropped; the untagged run skips a directory
+# whose files are all behind build tags (`go list` drops it; .golangci.yml
+# loads no tags).
+#
+# Build-tagged code: then each pass scripts/golangci-tag-passes.sh lists
+# (golangci-lint --build-tags=e2e, integration, replayfixtures, ...: one per
+# group of tags that share a //go:build line) runs over the changed
+# directories it names, the same way (--new-from-rev --whole-files), so a
+# change to an e2e or integration test, or to the package beside one, is
+# linted before it merges. The release gate's `forge lint` lints every tag
+# over the whole module on main (forge's golangci lane runs a pass per tag).
+# No package and no tagged pass: it says so and exits 0 without loading
+# anything. On --plan, a directory of a tagged pass prints as
+# `  DIR (--build-tags=TAGS)`.
 #
 # What it does not: packages the diff did not touch, findings in files it did
-# not change, and the build-tagged pass.
-# The release gate's unscoped `forge lint` still runs all of it on main.
+# not change. The release gate's unscoped `forge lint` still runs all of it
+# on main.
 #
 # GOFLAGS=-trimpath: golangci-lint loads its packages through `go list
 # -export`, whose compiles then share action IDs with the -trimpath compiles
@@ -55,12 +64,26 @@
 # for the lock (--allow-serial-runners), or, with --in-slot (a caller holding a
 # heavy slot of its own, which already bounds memory, the lock's reason), drops
 # it (--allow-parallel-runners), as forge lint does. Neither changes a finding.
+# A slot a parent holds counts too: FORGE_SLOT_HELD (the reliant daemon's
+# heavy-command wrapper, a forge slot holder), which merge-gate.sh also takes
+# for its own slot. Under it the gate set no --in-slot, so its golangci phase
+# queued behind every other golangci-lint on the machine (reliant#4546).
+#
+# The deadline: .golangci.yml's run.timeout is wall time from the moment
+# golangci-lint holds its lock, sized for a whole machine (20m: a cold
+# whole-module run took ~780s on 48 idle CPUs). A changed-package run inside a
+# gate gets a quarter of a 3-CPU slot share on a host at load 100, and loading
+# cmd/reliant/cmd's 451 module packages there passed 20m: "context deadline
+# exceeded" on a lint with no findings (reliant#4546). So the timeout is that
+# value scaled by the one-minute load per CPU, 1x..6x, the per-test budget's
+# rule (tools/test-affected/budget.go): the host's slowness, not the lint's.
 #
 # --base defaults to the merge base with origin/main. --plan prints the
 # packages and exits; nothing is loaded.
 set -euo pipefail
 
 base="" plan=0 lock=--allow-serial-runners
+[ -z "${FORGE_SLOT_HELD:-}" ] || lock=--allow-parallel-runners
 while [ $# -gt 0 ]; do
   case "$1" in
     --base) base="${2:?--base needs a revision}"; shift 2 ;;
@@ -107,12 +130,33 @@ if [ "${#dirs[@]}" -gt 0 ]; then
     printf '%s\n' "$listed" | sed "s|^$(pwd -P)/|./|" | sort -u)
 fi
 
-if [ "${#pkgs[@]}" -eq 0 ]; then
+# The build-tagged passes (scripts/golangci-tag-passes.sh: tags, then
+# directories), narrowed to the changed directories. A directory whose every
+# file a tag excludes, dropped above, is linted here under its tag.
+tagged=()
+if [ "${#dirs[@]}" -gt 0 ]; then
+  passes="$(scripts/golangci-tag-passes.sh)" ||
+    { echo "golangci-changed: scripts/golangci-tag-passes.sh failed; cannot tell what build-tagged code to lint" >&2; exit 2; }
+  while read -ra p; do
+    [ "${#p[@]}" -gt 0 ] || continue
+    keep=()
+    for d in "${p[@]:1}"; do
+      case " ${dirs[*]} " in *" $d "*) keep+=("$d") ;; esac
+    done
+    [ "${#keep[@]}" -eq 0 ] || tagged+=("${p[0]} ${keep[*]}")
+  done <<<"$passes"
+fi
+
+if [ "$(( ${#pkgs[@]} + ${#tagged[@]} ))" -eq 0 ]; then
   echo "golangci-changed: no Go package of this module changed since ${base}; nothing to lint"
   exit 0
 fi
-echo "golangci-changed: ${#pkgs[@]} changed package(s) since ${base}:"
-printf '  %s\n' "${pkgs[@]}"
+echo "golangci-changed: ${#pkgs[@]} changed package(s) since ${base}, and ${#tagged[@]} build-tagged pass(es):"
+[ "${#pkgs[@]}" -eq 0 ] || printf '  %s\n' "${pkgs[@]}"
+for t in ${tagged[@]+"${tagged[@]}"}; do
+  read -ra p <<<"$t"
+  for d in "${p[@]:1}"; do echo "  $d (--build-tags=${p[0]})"; done
+done
 [ "$plan" -eq 0 ] || exit 0
 
 # As the setup action's "Read the golangci-lint pin" step reads it
@@ -140,8 +184,28 @@ case "$ver" in
   *"has version ${pin} "*|*"has version v${pin} "*|*"has version ${pin}") ;;
   *) echo "golangci-changed: $(command -v golangci-lint) is not golangci-lint ${pin}, the pinned forge's release that the merge queue lints with; install it: ${install}" >&2; exit 2 ;;
 esac
+# run.timeout (whole minutes; 20 when unreadable) times the load factor, above.
+base_min=$(sed -n 's/^  timeout: *\([0-9][0-9]*\)m *$/\1/p' .golangci.yml 2>/dev/null | head -n 1 || true)
+[ -n "$base_min" ] || base_min=20
+cpus=$(nproc 2>/dev/null || echo 1)
+factor=$(awk -v c="$cpus" '{ f = $1 / (c > 0 ? c : 1); n = int(f); if (f > n) n++; if (n < 1) n = 1; if (n > 6) n = 6; print n; exit }' /proc/loadavg 2>/dev/null || true)
+case "$factor" in ''|*[!0-9]*) factor=1 ;; esac
+timeout="--timeout=$(( base_min * factor ))m"
+echo "golangci-changed: ${timeout#--} (run.timeout ${base_min}m x${factor}, load per CPU)"
 rc=0
-GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" --new-from-rev="$base" --whole-files "${pkgs[@]}" || rc=$?
+if [ "${#pkgs[@]}" -gt 0 ]; then
+  GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" "$timeout" --new-from-rev="$base" --whole-files "${pkgs[@]}" || rc=$?
+fi
+# Then each build-tagged pass over its changed directories, the same way. A
+# pass runs even after a failure, so one run names every finding; a pass that
+# could not run (exit > 1) outranks a finding (exit 1) in the status.
+for t in ${tagged[@]+"${tagged[@]}"}; do
+  read -ra p <<<"$t"
+  echo "golangci-changed: --build-tags=${p[0]}: ${p[*]:1}"
+  prc=0
+  GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" "$timeout" --build-tags="${p[0]}" --new-from-rev="$base" --whole-files "${p[@]:1}" || prc=$?
+  [ "$prc" -eq 0 ] || [ "$rc" -gt 1 ] || rc=$prc
+done
 
 # ── deprecations: staticcheck's SA1019 where the diff deprecates ────────────
 # A declaration this diff marks `Deprecated:` (by hand, or in the code a proto
@@ -218,7 +282,7 @@ if [ -n "$deps" ]; then
     printf '  %s\n' "${users[@]}"
     report=$(mktemp)
     drc=0
-    GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" --enable-only staticcheck \
+    GOFLAGS="${GOFLAGS:+${GOFLAGS} }-trimpath" golangci-lint run "$lock" "$timeout" --enable-only staticcheck \
       --output.text.path /dev/null --output.json.path "$report" "${users[@]}" || drc=$?
     if [ "$drc" -gt 1 ] || ! jq -e 'has("Issues")' "$report" >/dev/null 2>&1; then
       echo "golangci-changed: the SA1019 pass could not run (golangci-lint exit ${drc})" >&2

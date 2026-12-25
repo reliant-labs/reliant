@@ -41,7 +41,8 @@
 
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { Outlet, useLocation, useNavigate, useSearch } from "@tanstack/react-router";
-import { Activity, ArrowLeft, ChevronDown, Workflow, X } from "lucide-react";
+import { Activity, ArrowLeft, ChevronDown, X } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 
 import SidebarLayout from "@/components/forge-ui/sidebar_layout";
 import { useNarrowViewport } from "@/hooks/useNarrowViewport";
@@ -69,8 +70,8 @@ import { homePath } from "@/lib/paths";
 import { orgFreePath } from "@/lib/paths/org";
 import { PageMain } from "@/components/Layout/shell/shellFrame";
 
-const TAB_ICONS: Record<WorkflowsTab, typeof Workflow> = {
-  workflows: Workflow,
+const TAB_ICONS: Record<WorkflowsTab, typeof WorkflowsIcon> = {
+  workflows: WorkflowsIcon,
   runs: Activity,
 };
 

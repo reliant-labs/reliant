@@ -16,7 +16,7 @@ import (
 
 // testPlanning is the planning service over repo's database (planningtest
 // imports db, so a db test builds it itself).
-func testPlanning(t *testing.T, repo *Repo) planning.Service {
+func testPlanning(t *testing.T, repo *TestDB) planning.Service {
 	t.Helper()
 	svc, err := planning.NewInstrumented(planning.Deps{
 		Plans:        store.NewPlanExtStore(repo.ORM()),
@@ -30,7 +30,7 @@ func testPlanning(t *testing.T, repo *Repo) planning.Service {
 }
 
 // createTestPlan inserts a plan into the test DB and returns it.
-func createTestPlan(t *testing.T, repo *Repo, chatID string) *Plan {
+func createTestPlan(t *testing.T, repo *TestDB, chatID string) *Plan {
 	t.Helper()
 	plan := &Plan{
 		ID:        uuid.New().String(),
@@ -40,14 +40,14 @@ func createTestPlan(t *testing.T, repo *Repo, chatID string) *Plan {
 		CreatedAt: time.Now(),
 		UpdatedAt: time.Now(),
 	}
-	if err := repo.CreatePlan(context.Background(), plan); err != nil {
+	if err := testPlanning(t, repo).CreatePlan(context.Background(), plan); err != nil {
 		t.Fatalf("failed to create plan: %v", err)
 	}
 	return plan
 }
 
 // createTestChat inserts a chat into the test DB and returns its ID.
-func createTestChat(t *testing.T, repo *Repo) string {
+func createTestChat(t *testing.T, repo *TestDB) string {
 	t.Helper()
 	chatID := uuid.New().String()
 	chat := &Chat{
@@ -60,7 +60,7 @@ func createTestChat(t *testing.T, repo *Repo) string {
 		UpdatedAt:  time.Now(),
 		LastActive: time.Now(),
 	}
-	if err := repo.CreateChat(context.Background(), chat); err != nil {
+	if err := store.InsertChat(context.Background(), repo.ORM(), chat); err != nil {
 		t.Fatalf("failed to create chat: %v", err)
 	}
 	return chatID
@@ -77,7 +77,7 @@ func TestPlanCRUD(t *testing.T) {
 	t.Run("create and get plan", func(t *testing.T) {
 		plan := createTestPlan(t, repo, chatID)
 
-		got, err := repo.GetPlan(ctx, plan.ID)
+		got, err := testPlanning(t, repo).GetPlan(ctx, plan.ID)
 		if err != nil {
 			t.Fatalf("GetPlan: %v", err)
 		}
@@ -100,11 +100,11 @@ func TestPlanCRUD(t *testing.T) {
 			CreatedAt:  time.Now(),
 			UpdatedAt:  time.Now(),
 		}
-		if err := repo.CreatePlan(ctx, plan); err != nil {
+		if err := testPlanning(t, repo).CreatePlan(ctx, plan); err != nil {
 			t.Fatalf("CreatePlan: %v", err)
 		}
 
-		got, err := repo.GetPlan(ctx, plan.ID)
+		got, err := testPlanning(t, repo).GetPlan(ctx, plan.ID)
 		if err != nil {
 			t.Fatalf("GetPlan: %v", err)
 		}
@@ -124,11 +124,11 @@ func TestPlanCRUD(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreatePlan(ctx, plan); err != nil {
+		if err := testPlanning(t, repo).CreatePlan(ctx, plan); err != nil {
 			t.Fatalf("CreatePlan: %v", err)
 		}
 
-		got, err := repo.GetPlan(ctx, plan.ID)
+		got, err := testPlanning(t, repo).GetPlan(ctx, plan.ID)
 		if err != nil {
 			t.Fatalf("GetPlan: %v", err)
 		}
@@ -149,7 +149,7 @@ func TestPlanCRUD(t *testing.T) {
 			CreatedAt:  time.Now(),
 			UpdatedAt:  time.Now(),
 		}
-		if err := repo.CreatePlan(ctx, plan); err != nil {
+		if err := testPlanning(t, repo).CreatePlan(ctx, plan); err != nil {
 			t.Fatalf("CreatePlan: %v", err)
 		}
 
@@ -161,7 +161,7 @@ func TestPlanCRUD(t *testing.T) {
 			t.Fatalf("UpdatePlan: %v", err)
 		}
 
-		got, err := repo.GetPlan(ctx, plan.ID)
+		got, err := testPlanning(t, repo).GetPlan(ctx, plan.ID)
 		if err != nil {
 			t.Fatalf("GetPlan: %v", err)
 		}
@@ -197,7 +197,7 @@ func TestPlanCRUD(t *testing.T) {
 			t.Fatalf("DeletePlan: %v", err)
 		}
 
-		_, err := repo.GetPlan(ctx, plan.ID)
+		_, err := testPlanning(t, repo).GetPlan(ctx, plan.ID)
 		if err == nil {
 			t.Error("expected error when getting deleted plan")
 		}
@@ -223,11 +223,11 @@ func TestTaskCRUD(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
 
-		got, err := repo.GetTask(ctx, task.ID)
+		got, err := testPlanning(t, repo).GetTask(ctx, task.ID)
 		if err != nil {
 			t.Fatalf("GetTask: %v", err)
 		}
@@ -250,11 +250,11 @@ func TestTaskCRUD(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
 
-		got, err := repo.GetTask(ctx, task.ID)
+		got, err := testPlanning(t, repo).GetTask(ctx, task.ID)
 		if err != nil {
 			t.Fatalf("GetTask: %v", err)
 		}
@@ -276,7 +276,7 @@ func TestTaskCRUD(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, parent); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, parent); err != nil {
 			t.Fatalf("CreateTask parent: %v", err)
 		}
 
@@ -290,11 +290,11 @@ func TestTaskCRUD(t *testing.T) {
 			CreatedAt:    time.Now(),
 			UpdatedAt:    time.Now(),
 		}
-		if err := repo.CreateTask(ctx, child); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, child); err != nil {
 			t.Fatalf("CreateTask child: %v", err)
 		}
 
-		got, err := repo.GetTask(ctx, child.ID)
+		got, err := testPlanning(t, repo).GetTask(ctx, child.ID)
 		if err != nil {
 			t.Fatalf("GetTask: %v", err)
 		}
@@ -317,7 +317,7 @@ func TestTaskCRUD(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
 
@@ -329,7 +329,7 @@ func TestTaskCRUD(t *testing.T) {
 			t.Fatalf("UpdateTask: %v", err)
 		}
 
-		got, err := repo.GetTask(ctx, task.ID)
+		got, err := testPlanning(t, repo).GetTask(ctx, task.ID)
 		if err != nil {
 			t.Fatalf("GetTask: %v", err)
 		}
@@ -359,12 +359,12 @@ func TestTaskCRUD(t *testing.T) {
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			}
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
 
-		tasks, err := repo.ListTasksByPlan(ctx, newPlan.ID)
+		tasks, err := testPlanning(t, repo).ListTasksByPlan(ctx, newPlan.ID)
 		if err != nil {
 			t.Fatalf("ListTasksByPlan: %v", err)
 		}
@@ -393,7 +393,7 @@ func TestTaskCRUD(t *testing.T) {
 				CreatedAt: time.Now(),
 				UpdatedAt: time.Now(),
 			}
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Errorf("CreateTask with status %d: %v", status, err)
 			}
 		}
@@ -409,7 +409,7 @@ func TestTaskCRUD(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
 
@@ -417,7 +417,7 @@ func TestTaskCRUD(t *testing.T) {
 			t.Fatalf("DeleteTask: %v", err)
 		}
 
-		_, err := repo.GetTask(ctx, task.ID)
+		_, err := testPlanning(t, repo).GetTask(ctx, task.ID)
 		if err == nil {
 			t.Error("expected error when getting deleted task")
 		}
@@ -444,7 +444,7 @@ func TestTaskDependencies(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask %q: %v", title, err)
 		}
 		return task
@@ -575,7 +575,7 @@ func TestTaskDependencies(t *testing.T) {
 		b := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "PlanDepB", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		c := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "PlanDepC", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 2, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b, c} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -669,7 +669,7 @@ func TestTaskDependencies(t *testing.T) {
 		a := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "CascA", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 0, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		b := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "CascB", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -714,7 +714,7 @@ func TestReadyTaskComputation(t *testing.T) {
 			CreatedAt: time.Now(),
 			UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask %q: %v", title, err)
 		}
 		return task
@@ -734,7 +734,7 @@ func TestReadyTaskComputation(t *testing.T) {
 	// computeReady replicates the ready-task logic from ListReadyTasksTool
 	computeReady := func(planID string) []*Task {
 		t.Helper()
-		allTasks, err := repo.ListTasksByPlan(ctx, planID)
+		allTasks, err := testPlanning(t, repo).ListTasksByPlan(ctx, planID)
 		if err != nil {
 			t.Fatalf("ListTasksByPlan: %v", err)
 		}
@@ -781,7 +781,7 @@ func TestReadyTaskComputation(t *testing.T) {
 				ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Free",
 				Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: i, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -818,7 +818,7 @@ func TestReadyTaskComputation(t *testing.T) {
 		a := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Done", Status: int32(reliantv1.TaskStatus_TASK_STATUS_COMPLETED), Position: 0, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		b := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "NowReady", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -842,7 +842,7 @@ func TestReadyTaskComputation(t *testing.T) {
 		b := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Chain B", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		c := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Chain C", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 2, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b, c} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -888,7 +888,7 @@ func TestReadyTaskComputation(t *testing.T) {
 		c := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Diamond C", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 2, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		d := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Diamond D", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 3, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b, c, d} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -958,7 +958,7 @@ func TestReadyTaskComputation(t *testing.T) {
 		a := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Related A", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 0, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		b := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Related B", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -983,7 +983,7 @@ func TestReadyTaskComputation(t *testing.T) {
 		a := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Par A", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 0, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		b := &Task{ID: uuid.New().String(), PlanID: newPlan.ID, Title: "Par B", Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: 1, CreatedAt: time.Now(), UpdatedAt: time.Now()}
 		for _, task := range []*Task{a, b} {
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 		}
@@ -1018,7 +1018,7 @@ func TestGetTaskByPosition(t *testing.T) {
 			ID: uuid.New().String(), PlanID: plan.ID, Title: "Pos Task",
 			Status: int32(reliantv1.TaskStatus_TASK_STATUS_PENDING), Position: i, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 		}
-		if err := repo.CreateTask(ctx, task); err != nil {
+		if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 			t.Fatalf("CreateTask: %v", err)
 		}
 		taskIDs = append(taskIDs, task.ID)
@@ -1061,7 +1061,7 @@ func TestTaskStats(t *testing.T) {
 				ID: uuid.New().String(), PlanID: plan.ID, Title: "Stat Task",
 				Status: status, Position: pos, CreatedAt: time.Now(), UpdatedAt: time.Now(),
 			}
-			if err := repo.CreateTask(ctx, task); err != nil {
+			if err := testPlanning(t, repo).CreateTask(ctx, task); err != nil {
 				t.Fatalf("CreateTask: %v", err)
 			}
 			pos++

@@ -31,6 +31,7 @@ func runMachinePlacementToCore(row *RunMachinePlacement) (*core.RunMachinePlacem
 	p := &core.RunMachinePlacement{
 		WorkflowID: row.WorkflowID, Scope: row.Scope, UserID: row.UserID, ChatID: row.ChatID,
 		Selector: selector, DaemonID: row.DaemonID, CreatedAt: row.CreatedAt,
+		DiskPerRunBytes: uint64(row.DiskPerRun),
 	}
 	if row.MachinePoolID != nil {
 		p.MachinePoolID = *row.MachinePoolID
@@ -71,11 +72,11 @@ func RecordRunMachinePlacement(ctx context.Context, db orm.Context, p *core.RunM
 	}
 	var rows []RunMachinePlacement
 	err = db.Bun().NewRaw(`
-INSERT INTO run_machine_placements (workflow_id, scope, user_id, chat_id, machine_pool_id, selector, daemon_id)
-VALUES (?0, ?1, ?2, ?3, ?4, ?5::jsonb, ?6)
+INSERT INTO run_machine_placements (workflow_id, scope, user_id, chat_id, machine_pool_id, selector, daemon_id, disk_per_run)
+VALUES (?0, ?1, ?2, ?3, ?4, ?5::jsonb, ?6, ?7)
 ON CONFLICT (workflow_id, scope) DO NOTHING
 RETURNING `+columnsOf[RunMachinePlacement]("run_machine_placements"),
-		p.WorkflowID, p.Scope, p.UserID, p.ChatID, poolID, string(encoded), p.DaemonID).Scan(ctx, &rows)
+		p.WorkflowID, p.Scope, p.UserID, p.ChatID, poolID, string(encoded), p.DaemonID, int64(p.DiskPerRunBytes)).Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("record placement of %s/%q: %w", p.WorkflowID, p.Scope, err)
 	}

@@ -14,6 +14,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -34,7 +35,7 @@ func testSecretUse() core.SecretUse {
 
 // secretUseCard raises a secret-use card in chatID, as ApprovalCreate
 // records one.
-func secretUseCard(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
+func secretUseCard(t *testing.T, repo *db.TestDB, chatID string) *db.Approval {
 	t.Helper()
 	meta, err := json.Marshal(map[string]any{
 		core.ApprovalMetadataSecretUse: testSecretUse(),
@@ -49,7 +50,7 @@ func secretUseCard(t *testing.T, repo *db.Repo, chatID string) *db.Approval {
 	a := &db.Approval{ID: uuid.NewString(), ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL),
 		EntityID: "wf:" + uuid.NewString(), Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING),
 		Title: "Run a command on laptop with 1 stored secret?", Metadata: &m, CreatedAt: time.Now().UTC()}
-	require.NoError(t, repo.CreateApproval(context.Background(), a))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), a))
 	return a
 }
 

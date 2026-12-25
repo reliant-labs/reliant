@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // newTestService builds the service over deps through the generated harness,
@@ -13,8 +14,10 @@ import (
 // reached (the auto-stub, or WithPlaceholderDeps' panicking func).
 func newTestService(t *testing.T, deps Deps) *Service {
 	t.Helper()
-	if repo, ok := deps.Repo.(*db.Repo); ok && deps.Accounts == nil {
-		deps.Accounts = db.TestAccounts(t, repo)
+	if repo, ok := deps.Repo.(rowreads.Repo); ok && deps.Accounts == nil {
+		if tdb, ok := repo.Context.(*db.TestDB); ok {
+			deps.Accounts = db.TestAccounts(t, tdb)
+		}
 	}
 	if deps.Accounts == nil {
 		deps.Accounts = &MockAccounts{}

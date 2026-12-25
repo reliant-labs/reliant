@@ -19,7 +19,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/grpc/interceptors"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 )
 
@@ -37,21 +39,21 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 	t.Helper()
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
-	require.NoError(t, f.repo.UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: daemonID, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("MacBook")}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: daemonID, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
 	// The machine holds the project's checkout, as it must to have created a
 	// worktree of it: the sweep holds a worktree whose owner has no checkout
 	// on record and never cleans it.
-	require.NoError(t, f.repo.UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
+	require.NoError(t, rowreads.Of(f.repo).UpsertProjectDaemon(f.ctx, f.project(), daemonID, "/home/u/proj", nil))
 
 	now := time.Now().UTC()
 	wtID := "wt-" + uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{
 		ID: wtID, Name: "fix-login", Path: "/home/u/.reliant/worktrees/proj/fix-login", Branch: "feat/x", BaseBranch: "main",
 		ProjectID: f.project(), DaemonID: &daemonID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	require.NoError(t, f.repo.ArchiveWorktree(f.ctx, wtID))
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "dirty", HeldDetail: "2 changed", SizeBytes: 5_000_000}))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(f.ctx, wtID))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "dirty", HeldDetail: "2 changed", SizeBytes: 5_000_000}))
 	putDiskReport(t, f, daemonID, &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
 		{Label: "home", Paths: []string{"/home/u"}, TotalBytes: 157 << 30, FreeBytes: 124 << 30},
 		{Label: "build caches & docker", Paths: []string{"/var/cache/workspace/go-build", "/var/lib/docker"}, TotalBytes: 40 << 30, FreeBytes: 1 << 30, Pressure: true,
@@ -64,11 +66,11 @@ func storageFixture(t *testing.T) (*inboxFixture, string, string) {
 // against the report stored before it, so pressure episodes carry forward.
 func putDiskReport(t *testing.T, f *inboxFixture, daemonID string, rep *reliantv1.DiskReport) {
 	t.Helper()
-	prev, err := f.repo.GetDaemonStorageState(f.ctx, daemonID)
+	prev, err := rowreads.Of(f.repo).GetDaemonStorageState(f.ctx, daemonID)
 	require.NoError(t, err)
 	stored, err := diskwatch.Encode(diskwatch.Stamp(rep, diskwatch.Decode(prev), time.Now()))
 	require.NoError(t, err)
-	require.NoError(t, f.repo.SetDaemonStorageState(f.ctx, daemonID, stored))
+	require.NoError(t, rowreads.Of(f.repo).SetDaemonStorageState(f.ctx, daemonID, stored))
 }
 
 // putCacheVolume reports the fixture machine's build-cache volume (40 GiB).
@@ -94,10 +96,10 @@ func (f *inboxFixture) holdWorktree(t *testing.T, daemonID, name, reason string)
 	t.Helper()
 	now := time.Now().UTC()
 	id := "wt-" + uuid.NewString()
-	require.NoError(t, f.repo.CreateWorktree(f.ctx, &db.Worktree{ID: id, Name: name, Path: "/x/" + name, Branch: name, BaseBranch: "main",
+	require.NoError(t, rowreads.Of(f.repo).CreateWorktree(f.ctx, &db.Worktree{ID: id, Name: name, Path: "/x/" + name, Branch: name, BaseBranch: "main",
 		ProjectID: f.project(), DaemonID: &daemonID, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}))
-	require.NoError(t, f.repo.ArchiveWorktree(f.ctx, id))
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, id, &db.CleanupMetadata{HeldReason: reason}))
+	require.NoError(t, rowreads.Of(f.repo).ArchiveWorktree(f.ctx, id))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, id, &db.CleanupMetadata{HeldReason: reason}))
 	return id
 }
 
@@ -138,7 +140,7 @@ func TestListInbox_StorageItemAppearsInEveryProjectScope(t *testing.T) {
 func TestListInbox_NoStorageItemWhenDiskIsFineAndNothingHeld(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	putDiskReport(t, f, daemonID, &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
 		{Label: "home", TotalBytes: 1000 << 30, FreeBytes: 800 << 30},
 	}})
@@ -165,7 +167,7 @@ func TestStorageItem_DismissalHoldsWhileThePictureChurns(t *testing.T) {
 	f.holdWorktree(t, daemonID, "another-branch", "unpushed")
 	assert.Empty(t, f.storage(t), "archiving another unpushed branch is not a new storage problem")
 
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "in_use"}))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "in_use"}))
 	assert.Empty(t, f.storage(t), "a kept workspace's reason changing is not a new problem")
 
 	putCacheVolume(t, f, daemonID, 1<<29, true, 0)
@@ -174,7 +176,7 @@ func TestStorageItem_DismissalHoldsWhileThePictureChurns(t *testing.T) {
 	putCacheVolume(t, f, daemonID, 3<<30, true, 0)
 	assert.Empty(t, f.storage(t), "the disk getting better must never re-raise the item")
 
-	_, err := f.repo.DB.DB(f.ctx).ExecContext(f.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, daemonID)
+	_, err := f.repo.SQLConn(f.ctx).ExecContext(f.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, daemonID)
 	require.NoError(t, err)
 	assert.Empty(t, f.storage(t), "the machine going offline is not news")
 }
@@ -184,7 +186,7 @@ func TestStorageItem_DismissalHoldsWhileThePictureChurns(t *testing.T) {
 func TestStorageItem_ReturnsOnlyWhenTheDiskGetsWorse(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 
 	putCacheVolume(t, f, daemonID, 3<<30, true, 0)
 	low := f.storage(t)
@@ -244,7 +246,7 @@ func TestStorageItem_ANewPressureEpisodeIsANewItem(t *testing.T) {
 func TestStorageItem_KeptWorkspacesAloneAreToldOnce(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	f.holdWorktree(t, daemonID, "one", "dirty")
 	putCacheVolume(t, f, daemonID, 30<<30, false, 0)
 
@@ -267,7 +269,7 @@ func TestStorageItem_KeptWorkspacesAloneAreToldOnce(t *testing.T) {
 func TestStorageItem_OneItemPerMachineAcrossVolumes(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID}))
 	putDiskReport(t, f, daemonID, &reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
 		{Label: "home", TotalBytes: 100 << 30, FreeBytes: 5 << 30, Pressure: true},
 		{Label: "build caches & docker", TotalBytes: 40 << 30, FreeBytes: 1 << 30, Pressure: true},
@@ -312,7 +314,7 @@ func TestStorageItemIDs(t *testing.T) {
 func TestCleanupStorage_RejectsAnotherUsersMachineAndAskedNothing(t *testing.T) {
 	f, daemonID, wtID := storageFixture(t)
 	sender := &neverSender{}
-	f.withSweeper(t, worktreesweep.New(realStorage(f.repo), sender))
+	f.withSweeper(t, worktreesweep.New(realStorage(catalogpintest.Repo(t, f.repo)), sender))
 
 	otherCtx, _, _ := f.otherUser(t)
 	_, err := f.inbox.CleanupStorage(otherCtx, connect.NewRequest(&reliantv1.CleanupStorageRequest{DaemonId: daemonID, WorktreeIds: []string{wtID}}))
@@ -326,9 +328,9 @@ func TestCleanupStorage_RejectsAnotherUsersMachineAndAskedNothing(t *testing.T) 
 
 func TestCleanupStorage_OfflineMachineIsAPreconditionNotAnError(t *testing.T) {
 	f, daemonID, wtID := storageFixture(t)
-	_, err := f.repo.DB.DB(f.ctx).ExecContext(f.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, daemonID)
+	_, err := f.repo.SQLConn(f.ctx).ExecContext(f.ctx, `DELETE FROM daemon_attachment WHERE daemon_id = $1`, daemonID)
 	require.NoError(t, err)
-	f.withSweeper(t, worktreesweep.New(realStorage(f.repo), &neverSender{}))
+	f.withSweeper(t, worktreesweep.New(realStorage(catalogpintest.Repo(t, f.repo)), &neverSender{}))
 	_, err = f.inbox.CleanupStorage(f.ctx, connect.NewRequest(&reliantv1.CleanupStorageRequest{DaemonId: daemonID, WorktreeIds: []string{wtID}}))
 	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
 }
@@ -360,7 +362,7 @@ func (s *heldSender) SendDaemonCommandToDaemon(ctx context.Context, _, _, _ stri
 func TestCleanupStorage_ReturnsAtOnceAndSurvivesTheRequestContext(t *testing.T) {
 	f, daemonID, wtID := storageFixture(t)
 	sender := &heldSender{release: make(chan struct{}), done: make(chan struct{})}
-	f.withSweeper(t, worktreesweep.New(realStorage(f.repo), sender))
+	f.withSweeper(t, worktreesweep.New(realStorage(catalogpintest.Repo(t, f.repo)), sender))
 
 	ic := serverkit.Deadline{Unary: interceptors.UnaryTimeout, Procedures: interceptors.ProcedureTimeouts()}.WrapUnary
 	reqCtx, cancelReq := context.WithCancel(f.ctx)
@@ -410,9 +412,9 @@ func TestCleanupStorage_ReturnsAtOnceAndSurvivesTheRequestContext(t *testing.T) 
 
 func TestCleanupStorage_NotRemovableWorktreesAreSkippedNotAccepted(t *testing.T) {
 	f, daemonID, wtID := storageFixture(t)
-	require.NoError(t, f.repo.UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "data"}))
+	require.NoError(t, rowreads.Of(f.repo).UpdateWorktreeCleanupMetadata(f.ctx, wtID, &db.CleanupMetadata{HeldReason: "data"}))
 	sender := &neverSender{}
-	f.withSweeper(t, worktreesweep.New(realStorage(f.repo), sender))
+	f.withSweeper(t, worktreesweep.New(realStorage(catalogpintest.Repo(t, f.repo)), sender))
 	resp, err := f.inbox.CleanupStorage(f.ctx, connect.NewRequest(&reliantv1.CleanupStorageRequest{DaemonId: daemonID, WorktreeIds: []string{wtID}}))
 	require.NoError(t, err)
 	require.Len(t, resp.Msg.Results, 1)
@@ -425,7 +427,7 @@ func TestListInbox_StorageViewIsCachedBetweenPolls(t *testing.T) {
 	f, _, _ := storageFixture(t)
 	first := inboxByKind(f.inbox.mustList(t, f), reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE)
 	require.Len(t, first, 1)
-	_, err := f.repo.DB.DB(f.ctx).ExecContext(f.ctx, `UPDATE worktrees SET cleanup_metadata = NULL`)
+	_, err := f.repo.SQLConn(f.ctx).ExecContext(f.ctx, `UPDATE worktrees SET cleanup_metadata = NULL`)
 	require.NoError(t, err)
 	cached := inboxByKind(f.inbox.mustList(t, f), reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE)
 	require.Len(t, cached, 1)
@@ -450,16 +452,16 @@ func (s *Service) mustList(t *testing.T, f *inboxFixture) []*reliantv1.InboxItem
 func TestListInbox_ProcessLimitItemNamesTheTreesByAgent(t *testing.T) {
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("cloud")}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("cloud")}))
 	now := time.Now().UTC()
 	wf, wid := "wf", "c-gate"
-	require.NoError(t, f.repo.CreateChat(f.ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(f.ctx, &db.Chat{
 		ID: "c-gate", Title: "Release gate under 1h", ProjectID: f.project(), UserID: f.userID, WorkflowName: &wf, WorkflowID: &wid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	otherCtx, otherUser, otherProject := f.otherUser(t)
 	owid := "c-theirs"
-	require.NoError(t, f.repo.CreateChat(otherCtx, &db.Chat{
+	require.NoError(t, rowreads.Of(f.repo).CreateChat(otherCtx, &db.Chat{
 		ID: "c-theirs", Title: "someone else's", ProjectID: otherProject, UserID: otherUser, WorkflowName: &wf, WorkflowID: &owid,
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

@@ -55,9 +55,12 @@ var ccOutputOpus55 string // output block, opus-5.5 variant (2.1.280)
 // claude-5.5-opus) are owned elsewhere; this driver keys off the api_model it
 // sends on the wire.
 const (
-	apiModelFable51 = "claude-fable-5-1"
-	apiModelFable52 = "claude-fable-5-2"
-	apiModelOpus55  = "claude-opus-5-5"
+	apiModelFable51  = "claude-fable-5-1"
+	apiModelFable52  = "claude-fable-5-2"
+	apiModelOpus55   = "claude-opus-5-5"
+	apiModelOpus56   = "claude-opus-5-6"
+	apiModelSonnet56 = "claude-sonnet-5-6"
+	apiModelHaiku55  = "claude-haiku-5-5"
 )
 
 // claudeCodeProfile is the complete per-model request fingerprint: which prompt
@@ -92,6 +95,8 @@ type claudeCodeProfile struct {
 	// stainlessVersion is X-Stainless-Package-Version, the version of the JS
 	// SDK that release of the CLI bundles.
 	stainlessVersion string
+	// stainlessRuntime overrides the Node runtime header for this release.
+	stainlessRuntime string
 
 	// billingPromptID selects the billing header's trailing segment. 2.1.261
 	// and 2.1.280 carry `cc_prompt_id=<uuid>;`; 2.1.204 carried `cc_prev_req=`
@@ -104,10 +109,8 @@ type claudeCodeProfile struct {
 	// request we send originates from a user turn.
 	billingTurnOrigin bool
 
-	// thinkingDisplay, when true, adds `display:"updates"` to an adaptive
-	// thinking config. 2.1.261 and 2.1.280 both send it; 2.1.204 sends a bare
-	// {"type":"adaptive"}. This is a per-release fact, not a per-model one, so
-	// it belongs here rather than in an api_model switch.
+	// thinkingDisplay enables an explicit display mode on adaptive thinking.
+	// Older profiles with the flag unset leave the shared thinking config alone.
 	thinkingDisplay bool
 
 	// dispatchID and requestClass are the `anthropic-dispatch-id` and
@@ -200,6 +203,23 @@ var (
 	}
 )
 
+// profile56 uses the release metadata observed in successful claude-cli
+// 2.1.355 follow-up requests for both Opus and Sonnet 5.6. Neither capture
+// contains the initial system prompt, so retain the existing prompt bodies.
+// The captures have different billing suffixes; derive one per conversation.
+var profile56 = claudeCodeProfile{
+	agent:             ccAgentOpus55,
+	output:            ccOutputOpus55,
+	cliVersion:        "2.1.355",
+	stainlessRuntime:  "v26.12.1",
+	stainlessVersion:  "0.128.0",
+	billingPromptID:   true,
+	billingTurnOrigin: true,
+	thinkingDisplay:   true,
+	dispatchID:        "v2d",
+	requestClass:      "main",
+}
+
 // claudeCodeFingerprintSalt is the constant claude-cli mixes into the billing
 // suffix (2.1.321 bundle: `var aO="59cf53e54c78"`).
 const claudeCodeFingerprintSalt = "59cf53e54c78"
@@ -249,6 +269,12 @@ var claudeCodeProfiles = map[string]claudeCodeProfile{
 	apiModelOpus55:  profileOpus55,
 	// fable-5.2 needs claude-cli >= 2.1.290; see profileFable52.
 	apiModelFable52: profileFable52,
+	// The 2.1.293 bundle names Haiku 5.5. Reuse the existing 2.1.321
+	// profile; this mapping has not been verified against the live API.
+	apiModelHaiku55: profileFable52,
+	// Opus/Sonnet 5.6 need claude-cli >= 2.1.354; see profile56.
+	apiModelOpus56:   profile56,
+	apiModelSonnet56: profile56,
 }
 
 // claudeCodeProfileFor returns the fingerprint for the given api_model.

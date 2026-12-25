@@ -13,6 +13,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
 
@@ -38,19 +39,19 @@ func TestTaskTenantIsolation(t *testing.T) {
 		t.Helper()
 		now := time.Now().UTC().Truncate(time.Second)
 		id := "task-" + uuid.NewString()[:8]
-		require.NoError(t, f.Repo.CreateTask(context.Background(), &db.Task{
+		require.NoError(t, planningtest.New(t, f.Repo).CreateTask(context.Background(), &db.Task{
 			ID: id, PlanID: f.PlanID, Title: "Iso task", CreatedAt: now, UpdatedAt: now,
 		}))
 		return id
 	}
 	exists := func(t *testing.T, f *viewertest.Fixture, id string) bool {
 		t.Helper()
-		_, err := f.Repo.GetTask(context.Background(), id)
+		_, err := planningtest.New(t, f.Repo).GetTask(context.Background(), id)
 		return err == nil
 	}
 	title := func(t *testing.T, f *viewertest.Fixture, id string) string {
 		t.Helper()
-		task, err := f.Repo.GetTask(context.Background(), id)
+		task, err := planningtest.New(t, f.Repo).GetTask(context.Background(), id)
 		require.NoError(t, err)
 		return task.Title
 	}
@@ -113,7 +114,6 @@ func TestTaskTenantIsolation(t *testing.T) {
 		}},
 		{"DeleteTask", func() proto.Message { return &pb.DeleteTaskRequest{} }, func() proto.Message { return &pb.DeleteTaskRequest{Id: "absent"} }},
 	} {
-		rpc := rpc
 		for _, who := range []viewertest.Who{viewertest.AsOwner, viewertest.AsOtherTenant} {
 			cases = append(cases,
 				viewertest.IsolationCase{Name: rpc.name + "/absent/" + string(who), Rpc: rpc.name, As: who, Want: viewertest.Code(connect.CodeNotFound),

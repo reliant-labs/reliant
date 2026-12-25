@@ -25,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/netguard/netguardtest"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -40,7 +41,7 @@ func (e *env) launchedByActivation(run, userID, repository string) {
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "proj-" + uuid.NewString()
-	require.NoError(e.t, e.repo.CreateProject(ctx, &db.Project{
+	require.NoError(e.t, rowreads.Of(e.repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "p", Path: e.t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	trigger := "trg-" + uuid.NewString()
@@ -50,7 +51,7 @@ func (e *env) launchedByActivation(run, userID, repository string) {
 		Params: map[string]any{"repository": repository}, ActingIdentity: core.ActingIdentityApp,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	created, err := e.repo.CreateTriggerEvent(ctx, &core.TriggerEvent{
+	created, err := rowreads.WithRepo(e.repo).CreateTriggerEvent(ctx, &core.TriggerEvent{
 		ID: uuid.NewString(), TriggerID: &trigger, UserID: userID, Kind: core.TriggerEventKindSchedule,
 		DedupeKey: run, OccurredAt: now, Outcome: core.TriggerEventLaunched, ChatID: &run,
 	})

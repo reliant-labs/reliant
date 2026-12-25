@@ -5,7 +5,7 @@ package reliant.v1;
 
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
-import "reliant/v1/tools_daemon.proto"; // for DiscoveredProject
+import "reliant/v1/tools_daemon.proto"; // for DiscoveredProject, DaemonUpgradeStatus
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 
@@ -235,9 +235,10 @@ message MachinePoolSpec {
   uint32 max_members = 4;
   // The machine size a scale-up creates ("2xl"); empty when it never grows.
   string member_size = 5;
-  // At most this many live runs placed by the pool on one member; 0 is no
-  // limit. A full member is passed over; a pool with every member full
-  // queues the run.
+  // At most this many live runs this pool places on each member, uniformly
+  // regardless of CPU size; unrelated runs do not consume this limit.
+  // 0 is no limit. A full member is passed over; a pool with every member
+  // full queues the run.
   uint32 max_runs_per_member = 6;
   // How long a member may sit idle before it sleeps, as a duration ("10m").
   // Empty means 10m: a CI pool's members wake per burst of work, and the
@@ -570,6 +571,16 @@ message DaemonInfo {
   // never tells someone to update on a guess. Advice only: the version floor
   // (ClientMinimums.daemon) is what refuses a daemon.
   bool update_available = 34;
+  // The restart the attached daemon is going through, as its heartbeat last
+  // reported it (the drain protocol, DaemonUpgradeStatus). While state is
+  // UPDATING or DRAINED the machine is connected but takes no new tool call:
+  // each one waits until the restart is done, deadline_unix_ms at the
+  // latest. Independent of `status`, which stays ACTIVE while the stream is
+  // attached. From the attachment lease like `health`, so it is set only
+  // while the daemon is attached and is going through a restart (unset
+  // otherwise); tool_calls_running, rollout_id and target_version are not
+  // stored and read empty.
+  DaemonUpgradeStatus upgrade = 35;
 }
 
 // DaemonStatus is the SINGLE status vocabulary for a daemon in this registry.

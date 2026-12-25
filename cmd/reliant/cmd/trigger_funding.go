@@ -73,10 +73,10 @@ func pausedReasonLabel(t *reliantv1.Trigger) string {
 }
 
 // patchFlags are update's flags that each change one stored value and keep
-// the rest: --org-accounts-only, --placement-priority and the concurrency
-// caps (trigger_concurrency.go).
+// the rest: --org-accounts-only, --placement-priority, --machine-pool and the
+// concurrency caps (trigger_concurrency.go).
 var patchFlags = map[string]bool{
-	orgAccountsOnlyFlag: true, placementFlag: true,
+	orgAccountsOnlyFlag: true, placementFlag: true, machinePoolFlag: true,
 	maxRunningFlag: true, maxRunningPerKeyFlag: true, perMemberFlag: true,
 }
 

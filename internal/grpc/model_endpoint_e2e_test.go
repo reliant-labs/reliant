@@ -24,6 +24,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -66,13 +68,15 @@ func TestModelEndpointE2E(t *testing.T) {
 
 	userconfig.UseUserConfigDirForTest(t, t.TempDir())
 	t.Setenv("HOME", t.TempDir())
+	prevDataDir := daemonpolicy.DaemonDataDir() // the daemon runtime sets it for the process
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	repo, cleanupDB := db.SetupTestDB(t)
 	t.Cleanup(cleanupDB)
 	nc := e2eStartNATS(t)
 
 	authority := tokenauthority.NewMemory()
-	toolsSvc, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil), Logger: slog.Default(), Config: &typedconfig.Config{}, Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()), Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo), Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM())})
+	toolsSvc, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil), Logger: slog.Default(), Config: &typedconfig.Config{}, Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()), Catalogs: machinecatalog.NewFromORM(repo.ORM(), repo), Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo), Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM())})
 	require.NoError(t, err)
 	bridge := toolexec.NewNATSToolBridge(nc, nil, toolsSvc)
 	toolsSvc.AddConnectionListener(bridge)
@@ -85,7 +89,7 @@ func TestModelEndpointE2E(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(repo))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(repo)))
 	daemonCtx, stopDaemon := context.WithCancel(context.Background())
 	daemonDone := make(chan error, 1)
 	go func() {
@@ -172,7 +176,7 @@ func TestModelEndpointE2E(t *testing.T) {
 	}
 
 	spec := &handlers.LocalModelSpec{
-		Directory: local.NewRepoDirectory(repo, store.NewModelEndpointExtStore(repo.ORM())),
+		Directory: local.NewRepoDirectory(rowreads.Of(repo), store.NewModelEndpointExtStore(repo.ORM())),
 		Transport: func(userID, daemon, endpoint string) http.RoundTripper {
 			return toolexec.NewLocalModelTransport(router, userID, daemon, endpoint)
 		},

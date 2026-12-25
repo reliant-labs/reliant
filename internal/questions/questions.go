@@ -12,6 +12,8 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatactivity"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -35,38 +37,55 @@ type Store interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string, resolvedAt time.Time) error
 	AnswerPendingQuestion(ctx context.Context, id string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error)
 	WithdrawPendingAsyncQuestion(ctx context.Context, id string, reason string) (bool, error)
+	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error)
+	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, *store.ClosedQuestion, error)
+}
+
+// Chats reads the chat a question belongs to, for the user whose inbox a
+// withdrawal changes. store.ChatsWithActivityExtStore satisfies it.
+type Chats interface {
+	GetChat(ctx context.Context, id string) (*core.Chat, error)
 }
 
 // ChatActivity announces a chat's current activity to its watchers, after the
-// enclosing transaction commits. *db.Repo satisfies it until the chat update
-// emitters have their own package.
+// enclosing transaction commits. chatactivity.Service satisfies it.
 type ChatActivity interface {
 	EmitChatActivityIfChanged(ctx context.Context, chatID string) error
 }
 
-// Updates announces a question's status on its chat's feed.
-// chatupdates.Service satisfies it.
+// Updates announces a question's status on its chat's feed, and tells a
+// user's inbox to re-read. chatupdates.Service satisfies it.
 type Updates interface {
 	EmitQuestionUpdate(ctx context.Context, chatID string, update core.QuestionUpdate) error
+	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
 }
 
 // Service creates and resolves questions.
 type Service struct {
 	store    Store
+	chats    Chats
 	activity ChatActivity
 	updates  Updates
 	now      func() time.Time
 }
 
-// New returns a Service over s that announces through activity and updates.
-func New(s Store, activity ChatActivity, updates Updates) *Service {
-	return &Service{store: s, activity: activity, updates: updates, now: func() time.Time { return time.Now().UTC() }}
+// New returns a Service over s and chats that announces through activity and
+// updates.
+func New(s Store, chats Chats, activity ChatActivity, updates Updates) *Service {
+	return &Service{store: s, chats: chats, activity: activity, updates: updates, now: func() time.Time { return time.Now().UTC() }}
 }
 
 // NewFromRepo returns a Service over the repository's own questions, whose
-// updates publish through the repository's update notifiers.
-func NewFromRepo(r *db.Repo) *Service {
-	return New(store.NewQuestionExtStore(r.ORM()), r, r.UpdateWriter())
+// updates publish through the test database's publisher (db.TestDB.Pub): the tests' form.
+// Production passes the app's publisher (Publishing).
+func NewFromRepo(r chatupdates.Repository) *Service {
+	return Publishing(r, r.UpdatePublisher())
+}
+
+// Publishing returns a Service over h's questions, whose activity and updates
+// publish through pub once they commit.
+func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Service {
+	return New(store.NewQuestionExtStore(h), store.NewChatsWithActivityExtStore(h), chatactivity.NewFromORM(h, h, pub), chatupdates.NewFromORM(h, h, pub))
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot
@@ -158,6 +177,57 @@ func (s *Service) WithdrawQuestion(ctx context.Context, id, reason string) (bool
 		}
 	}
 	return true, nil
+}
+
+// An agent's questions are those of its own thread and every sub-agent below
+// it (store.threadSubtreeCTE): list_pending_questions shows them, and
+// withdraw_question retracts an async one that has become moot, so the
+// user's inbox does not fill with stale questions.
+
+// ListPendingQuestionsInThreadSubtree returns the pending questions — async
+// and blocking — asked on threadID or any thread below it in chatID, oldest
+// first.
+func (s *Service) ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error) {
+	if chatID == "" || threadID == "" {
+		return nil, errors.New("chat ID and thread ID are required")
+	}
+	return s.store.ListPendingQuestionsInThreadSubtree(ctx, chatID, threadID)
+}
+
+// WithdrawAsyncQuestion withdraws the pending async question questionID if it
+// was asked on threadID or below it: resolved with no answer and the reason,
+// announced on the chat's feed (the timeline card shows the reason), and the
+// user's inbox told to re-read. A blocking question is refused: its agent is
+// parked on it, and only the user's answer or that agent ending closes it.
+func (s *Service) WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error) {
+	if chatID == "" || threadID == "" || questionID == "" {
+		return 0, errors.New("chat ID, thread ID and question ID are required")
+	}
+	outcome, closed, err := s.store.WithdrawAsyncQuestion(ctx, chatID, threadID, questionID, reason)
+	if err != nil || outcome != store.Withdrawn {
+		return outcome, err
+	}
+
+	// Best-effort, as for every closed question: the row is what the gates
+	// and the inbox read; the feed is what clients render.
+	if err := s.updates.EmitQuestionUpdate(ctx, closed.ChatID, core.QuestionUpdate{
+		QuestionID:      closed.ID,
+		ChatID:          closed.ChatID,
+		WorkflowID:      closed.WorkflowID,
+		ThreadID:        closed.ThreadID,
+		StepID:          closed.StepID,
+		Status:          "resolved",
+		Async:           true,
+		WithdrawnReason: reason,
+	}); err != nil {
+		logging.WarnContext(ctx, "Failed to announce a withdrawn question", "questionID", closed.ID, "error", err)
+	}
+	if chat, err := s.chats.GetChat(ctx, closed.ChatID); err == nil && chat != nil {
+		if err := s.updates.EmitUserRefetch(ctx, chat.UserID, core.RefetchInbox, core.RefetchOpts{ChatID: &closed.ChatID}); err != nil {
+			logging.WarnContext(ctx, "Failed to tell the inbox a question was withdrawn", "questionID", closed.ID, "error", err)
+		}
+	}
+	return outcome, nil
 }
 
 // questionUpdate is the feed entry for q's status.

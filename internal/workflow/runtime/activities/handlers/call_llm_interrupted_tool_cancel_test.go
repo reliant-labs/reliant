@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // An interrupted stream must CANCEL the tool calls it opened, durably.
@@ -39,7 +40,7 @@ func TestInterruptedStream_CancelsItsInFlightToolCalls(t *testing.T) {
 	repo := f.h.Repo()
 	ctx := context.Background()
 
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	// The provider opens a tool call. Input is still empty at tool_use_start,
@@ -64,7 +65,7 @@ func TestInterruptedStream_CancelsItsInFlightToolCalls(t *testing.T) {
 
 	// The durable half: a reload, a late-joining client, and the orphan-repair
 	// pass must all agree that this call is over.
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := rowreads.Of(repo).GetToolCall(ctx, callID)
 	require.NoError(t, err, "a cancelled call must leave a durable row behind")
 	require.NotNil(t, got)
 	require.Equal(t, core.ToolCallStatusCancelled, got.Status,
@@ -81,7 +82,7 @@ func TestInterruptedStream_DoesNotCancelCallsThatCompleted(t *testing.T) {
 	repo := f.h.Repo()
 	ctx := context.Background()
 
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	const finishedID = "toolu_finished_before_pause"
@@ -108,13 +109,13 @@ func TestInterruptedStream_DoesNotCancelCallsThatCompleted(t *testing.T) {
 	cancel()
 	activityInstance.cancelInFlightStreamingToolCalls(dead, f.chatID, f.chatID, state)
 
-	orphan, err := repo.GetToolCall(ctx, orphanedID)
+	orphan, err := rowreads.Of(repo).GetToolCall(ctx, orphanedID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCancelled, orphan.Status,
 		"the call that was still open when the stream died must be cancelled")
 
 	// The completed one must not have been given a cancelled row at all.
-	finished, err := repo.GetToolCall(ctx, finishedID)
+	finished, err := rowreads.Of(repo).GetToolCall(ctx, finishedID)
 	if err == nil && finished != nil {
 		require.NotEqual(t, core.ToolCallStatusCancelled, finished.Status,
 			"a tool that finished before the interrupt was repainted as cancelled — "+
@@ -131,7 +132,7 @@ func TestInterruptedStream_RespectsAnAlreadyTerminalRow(t *testing.T) {
 	repo := f.h.Repo()
 	ctx := context.Background()
 
-	activityInstance := &CallLLMActivity{repo: rowreads.WithRepo(repo)}
+	activityInstance := &CallLLMActivity{repo: catalogpintest.Repo(t, repo)}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	const callID = "toolu_completed_in_the_race_window"
@@ -148,7 +149,7 @@ func TestInterruptedStream_RespectsAnAlreadyTerminalRow(t *testing.T) {
 	cancel()
 	activityInstance.cancelInFlightStreamingToolCalls(dead, f.chatID, f.chatID, state)
 
-	got, err := repo.GetToolCall(ctx, callID)
+	got, err := rowreads.Of(repo).GetToolCall(ctx, callID)
 	require.NoError(t, err)
 	require.Equal(t, core.ToolCallStatusCompleted, got.Status,
 		"a real completion was overwritten by an inferred cancel — the durable row must win")
@@ -157,11 +158,11 @@ func TestInterruptedStream_RespectsAnAlreadyTerminalRow(t *testing.T) {
 // upsertCompletedToolCall seeds a call that finished normally.
 func upsertCompletedToolCall(
 	ctx context.Context,
-	repo *db.Repo,
+	repo *db.TestDB,
 	chatID, callID string,
 	at time.Time,
 ) error {
-	return db.UpsertToolCallStatus(ctx, repo, &core.ToolCall{
+	return db.UpsertToolCallStatus(ctx, rowreads.WithRepo(repo), &core.ToolCall{
 		ID:          callID,
 		ChatID:      chatID,
 		ToolName:    "bash",

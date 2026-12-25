@@ -5,6 +5,7 @@ package credsandbox
 
 import (
 	"bufio"
+	"errors"
 	"fmt"
 	"os"
 	"os/exec"
@@ -17,6 +18,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
 )
 
 // testStarterEnv makes this test binary a stand-in daemon (runTestStarter): it
@@ -139,16 +141,49 @@ func TestSandbox_InitDiesWithTheProcessThatStartedIt(t *testing.T) {
 	}
 	require.NotZero(t, cmdPID, "the sandboxed command never started")
 	cmdTicks = procStartTicks(t, cmdPID)
+	// Opened while the starter lives, and checked against the start time
+	// after, so it is the init's and not a recycled pid's.
+	initFD, err := unix.PidfdOpen(initPID, 0)
+	require.NoError(t, err)
+	t.Cleanup(func() { _ = unix.Close(initFD) })
 	require.True(t, procAlive(initPID, initTicks))
 
 	require.NoError(t, starter.Process.Signal(syscall.SIGKILL))
 	_ = starter.Wait()
-	deadline := time.Now().Add(10 * time.Second)
-	for time.Now().Before(deadline) && (procAlive(initPID, initTicks) || procAlive(cmdPID, cmdTicks)) {
-		time.Sleep(20 * time.Millisecond)
-	}
-	assert.False(t, procAlive(initPID, initTicks), "the sandbox init outlived the process that started it")
+	// No fixed deadline: the init's pidfd reports its exit once its last
+	// thread is gone, and the kernel ends and reaps the whole PID namespace
+	// before the init's last thread goes, so the command's check needs no
+	// wait. A polled 10s deadline on both failed on a loaded release gate host:
+	// the init had exited and its command was not yet reaped
+	// (reliant-labs/control-plane#5297).
+	require.True(t, waitExited(t, initFD), "the sandbox init outlived the process that started it")
 	assert.False(t, procAlive(cmdPID, cmdTicks), "the sandboxed command outlived its init")
+}
+
+// waitExited blocks until the process behind pidfd has exited with every
+// thread, and reports false if the test's deadline (less a margin to report
+// it) comes first.
+func waitExited(t *testing.T, pidfd int) bool {
+	t.Helper()
+	deadline := time.Now().Add(2 * time.Minute)
+	if d, ok := t.Deadline(); ok {
+		deadline = d.Add(-30 * time.Second)
+	}
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return false
+		}
+		fds := []unix.PollFd{{Fd: int32(pidfd), Events: unix.POLLIN}}
+		n, err := unix.Poll(fds, int(min(left, time.Minute).Milliseconds()))
+		if errors.Is(err, unix.EINTR) {
+			continue
+		}
+		require.NoError(t, err)
+		if n > 0 {
+			return true
+		}
+	}
 }
 
 // While its starter lives, the init runs its command to the end as before, and

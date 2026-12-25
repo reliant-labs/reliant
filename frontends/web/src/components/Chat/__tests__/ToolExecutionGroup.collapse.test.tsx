@@ -51,9 +51,18 @@ describe("ToolExecutionGroup expansion", () => {
     expect(screen.queryAllByTestId("tool-row")).toHaveLength(0);
   });
 
-  it("stays open when a call failed, so the failure is in view", () => {
-    render(<ToolExecutionGroup executions={[done("shell", "1"), done("shell", "2", true)]} />);
+  it("collapses after an individual failure, retaining a quiet count and access to the rows", () => {
+    const failed = done("shell", "2", true);
+    const { rerender } = render(<ToolExecutionGroup executions={[running("shell", "1"), failed]} />);
     expect(screen.queryAllByTestId("tool-row")).toHaveLength(2);
+    rerender(<ToolExecutionGroup executions={[done("shell", "1"), failed]} />);
+    const header = screen.getByRole("button", { expanded: false });
+    expect(header).toHaveAccessibleName(/1 failed/);
+    expect(header.querySelector(".lucide-list-tree")).not.toBeNull();
+    expect(header.querySelector(".text-destructive-ink")).toBeNull();
+    expect(screen.queryAllByTestId("tool-row")).toHaveLength(0);
+    fireEvent.click(header);
+    expect(screen.getAllByTestId("tool-row")).toHaveLength(2);
   });
 
   it("has a header that is a real button with aria-expanded", () => {

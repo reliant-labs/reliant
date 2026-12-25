@@ -2,8 +2,6 @@
 package db
 
 import (
-	"time"
-
 	"github.com/reliant-labs/reliant/internal/planning"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -205,6 +203,7 @@ type (
 	DaemonAttachment       = core.DaemonAttachment
 	DaemonBuild            = core.DaemonBuild
 	MachineHealth          = core.MachineHealth
+	DaemonUpgrade          = core.DaemonUpgrade
 	MachineHealthState     = core.MachineHealthState
 )
 
@@ -236,103 +235,6 @@ const (
 	ToolExecStatusCancelled ToolExecutionStatus = reliantv1.ToolExecutionStatus_TOOL_EXECUTION_STATUS_CANCELLED
 	ToolExecStatusTimeout   ToolExecutionStatus = reliantv1.ToolExecutionStatus_TOOL_EXECUTION_STATUS_TIMEOUT
 )
-
-// StreamingStateInfo contains computed streaming state information
-type StreamingStateInfo struct {
-	State       string     // "streaming", "complete", "failed"
-	StartedAt   *time.Time // When streaming started (first block created)
-	CompletedAt *time.Time // When streaming completed (all blocks valid)
-	IsComplete  bool       // Convenience flag
-	IsStreaming bool       // Convenience flag
-}
-
-// ComputeStreamingState derives streaming state from message content blocks
-// This is the new single source of truth - no mutable state fields needed
-//
-// Algorithm: Single pass through blocks for efficiency
-// - Track first/last timestamps, validity, and orphaned tool calls in one pass
-// - Early exit on invalid blocks
-func ComputeStreamingState(blocks []MessageContentBlock) StreamingStateInfo {
-	if len(blocks) == 0 {
-		// No blocks means message creation started but never completed streaming
-		return StreamingStateInfo{
-			State:       "streaming",
-			IsStreaming: true,
-		}
-	}
-
-	// Single pass: track timestamps and validity
-	var firstCreatedAt *time.Time
-	var lastCreatedAt *time.Time
-
-	for i := range blocks {
-		block := &blocks[i]
-
-		// Track first and last timestamps
-		if firstCreatedAt == nil || block.CreatedAt.Before(*firstCreatedAt) {
-			firstCreatedAt = &block.CreatedAt
-		}
-		if lastCreatedAt == nil || block.CreatedAt.After(*lastCreatedAt) {
-			lastCreatedAt = &block.CreatedAt
-		}
-
-		// Early exit: if ANY block is invalid, streaming is incomplete
-		if !IsBlockValid(block) {
-			return StreamingStateInfo{
-				State:       "streaming",
-				StartedAt:   firstCreatedAt,
-				IsStreaming: true,
-			}
-		}
-	}
-
-	// All blocks valid - message streaming is complete
-	// Note: Whether tool execution has occurred is a separate concern checked at conversation level
-	// Tool results are stored in separate TOOL role messages, not in the assistant message
-	return StreamingStateInfo{
-		State:       "complete",
-		StartedAt:   firstCreatedAt,
-		CompletedAt: lastCreatedAt,
-		IsComplete:  true,
-	}
-}
-
-// IsBlockValid checks if a content block has all required fields
-func IsBlockValid(block *MessageContentBlock) bool {
-	switch block.BlockType {
-	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT:
-		return block.Content != nil && *block.Content != ""
-
-	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL:
-		return block.ToolCallID != nil && *block.ToolCallID != ""
-
-	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT:
-		return block.ToolCallID != nil && *block.ToolCallID != "" && block.Content != nil
-
-	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_THINKING:
-		// A signature with no readable text is a VALID thinking block. The
-		// provider signs reasoning it does not always return in text form, and
-		// the signature is what lets the next turn replay the block and
-		// continue — requiring Content here would filter out exactly the rows
-		// that keep a thread moving.
-		if block.Content != nil && *block.Content != "" {
-			return true
-		}
-		return block.ThoughtSignature != nil && *block.ThoughtSignature != ""
-
-	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_REDACTED_THINKING:
-		// The sealed payload lives in Content and is the whole block.
-		return block.Content != nil && *block.Content != ""
-
-	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_IMAGE,
-		reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_FILE_REFERENCE:
-		return block.Content != nil && *block.Content != ""
-
-	default:
-		// Unknown block type - consider invalid
-		return false
-	}
-}
 
 // ChatUpdate represents an update in the chat_updates table.
 type ChatUpdate = core.ChatUpdate
@@ -556,25 +458,9 @@ const (
 	NodeStatusSkipped   NodeExecutionStatus = reliantv1.NodeExecutionStatus_NODE_EXECUTION_STATUS_SKIPPED
 )
 
-// NodeExecutionState represents the current execution state of a workflow node
-// This is used for streaming node status to the UI
-type NodeExecutionState struct {
-	NodeID        string              `json:"node_id"`                  // Step/node identifier from workflow definition
-	NodeType      string              `json:"node_type"`                // "agent", "run", "action", "approval", "loop", "join", "workflow"
-	Status        NodeExecutionStatus `json:"status"`                   // Current execution status
-	WorkflowID    string              `json:"workflow_id"`              // Parent workflow UUID
-	ChatID        string              `json:"chat_id"`                  // Associated chat for routing
-	ParentNodeID  *string             `json:"parent_node_id,omitempty"` // Parent node for nested workflows/loops
-	ActivityID    *string             `json:"activity_id,omitempty"`    // Temporal activity ID for correlation
-	StartedAt     *time.Time          `json:"started_at,omitempty"`     // When execution started
-	CompletedAt   *time.Time          `json:"completed_at,omitempty"`   // When execution completed
-	DurationMs    *int64              `json:"duration_ms,omitempty"`    // Execution duration in milliseconds
-	ExitCode      *int                `json:"exit_code,omitempty"`      // Exit code for run steps
-	ErrorMessage  *string             `json:"error_message,omitempty"`  // Error message if failed
-	Iteration     *int                `json:"iteration,omitempty"`      // Current iteration for loop nodes
-	MaxIterations *int                `json:"max_iterations,omitempty"` // Max iterations for loop nodes
-	Metadata      map[string]string   `json:"metadata,omitempty"`       // Additional node-specific metadata
-}
+// NodeExecutionState is a workflow node's execution state, streamed to the UI
+// (core.NodeExecutionState).
+type NodeExecutionState = core.NodeExecutionState
 
 // =====================================================================
 // Preset Types

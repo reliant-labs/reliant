@@ -19,6 +19,12 @@ type Daemon struct {
 	// registered (DAEMON_WORKING_DIR, else its process's cwd). Nil until a
 	// release that records it saw the machine register.
 	WorkingDir *string
+	// MachineFingerprint is the fingerprint the daemon reported when it last
+	// registered (DaemonRegister.machine_fingerprint: a salted hash of the OS
+	// machine id and OS user, see internal/machinefingerprint). Nil for a
+	// managed or containerized machine and until a release that sends it saw
+	// the machine register; on UpsertDaemon nil keeps the stored value.
+	MachineFingerprint *string
 	// Name is the name the owner gave the machine, mirrored from the control
 	// plane (which owns it). Empty until the control plane has reported one —
 	// a daemon that registered here before any control-plane event, or a
@@ -135,6 +141,28 @@ type DaemonAttachment struct {
 	// reading from the heartbeat, protojson of reliantv1.DaemonResourceStats
 	// (resource_stats). "" while the session has reported none.
 	ResourceStats string
+	// Upgrade is the restart the daemon is going through, as its heartbeat
+	// last reported it. The zero value is "none".
+	Upgrade DaemonUpgrade
+}
+
+// DaemonUpgrade is the restart a daemon is going through (the drain protocol,
+// reliantv1.DaemonUpgradeStatus), as stored on its attachment lease.
+type DaemonUpgrade struct {
+	// State is the drain-protocol state in lower case without its prefix
+	// ("updating", "drained", "awaiting_owner", "failed", "staged"); "" when
+	// none is in progress.
+	State string
+	// Deadline is when a drain ends at the latest; zero when there is none.
+	Deadline time.Time
+	// Detail is the daemon's explanation, for a person or an agent.
+	Detail string
+}
+
+// Restarting reports whether the daemon is draining for a restart: connected,
+// but taking no new tool call until it is back.
+func (u DaemonUpgrade) Restarting() bool {
+	return u.State == "updating" || u.State == "drained"
 }
 
 // MachineHealthState is MachineHealth's verdict, as stored.

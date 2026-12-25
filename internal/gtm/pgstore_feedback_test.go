@@ -148,6 +148,32 @@ func TestPGStoreFeedback(t *testing.T) {
 		})))
 	})
 
+	t.Run("the reasons a brief reads: newest first, with a reason, in the campaign", func(t *testing.T) {
+		stratA, err := svc.CreateStrategy(ctx, person, CreateStrategyInput{Name: "Grow"})
+		require.NoError(t, err)
+		campA, err := svc.CreateCampaign(ctx, person, CreateCampaignInput{Name: "A's", StrategyID: stratA.ID})
+		require.NoError(t, err)
+		base := time.Date(2026, 11, 2, 9, 0, 0, 0, time.UTC)
+		for i, r := range []struct {
+			reason   string
+			campaign *string
+		}{{"older", &campA.ID}, {"", &campA.ID}, {"newer", &campA.ID}, {"no campaign", nil}} {
+			require.NoError(t, st.CreateDraftFeedback(ctx, fb(func(f *store.GtmDraftFeedback) {
+				f.Kind, f.Reason, f.CampaignID, f.CreatedAt = string(FeedbackReject), r.reason, r.campaign, base.Add(time.Duration(i)*time.Minute)
+			})))
+		}
+		rows, err := st.ListDraftFeedbackReasons(ctx, orgA, campA.ID, 10)
+		require.NoError(t, err)
+		require.Len(t, rows, 2)
+		assert.Equal(t, []string{"newer", "older"}, []string{rows[0].Reason, rows[1].Reason})
+		rows, err = st.ListDraftFeedbackReasons(ctx, orgA, "", 2)
+		require.NoError(t, err)
+		assert.Equal(t, []string{"no campaign", "newer"}, []string{rows[0].Reason, rows[1].Reason}, "the org's, at most limit")
+		rows, err = st.ListDraftFeedbackReasons(ctx, orgB, "", 10)
+		require.NoError(t, err)
+		assert.Empty(t, rows, "another org's are never read")
+	})
+
 	t.Run("deleting the item deletes its feedback", func(t *testing.T) {
 		require.NotEmpty(t, feedbackOf(t, itA.ID))
 		_, err := env.ORM.Bun().NewDelete().Model((*store.GtmItem)(nil)).Where("id = ?", itA.ID).Exec(ctx)

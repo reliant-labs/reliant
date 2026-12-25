@@ -151,6 +151,11 @@ func (s *Service) handleIncoming(ctx context.Context, conn *daemonConnection) er
 			s.routeToolResponse(conn, tr)
 			continue
 		}
+		if spans := msg.GetTraceSpans(); spans != nil {
+			// Queued for a forwarder or dropped, never waited on.
+			s.relayDaemonSpans(conn, spans)
+			continue
+		}
 		if conn.routeInboundReply(msg) {
 			continue
 		}
@@ -339,6 +344,7 @@ func (s *Service) applyInboundState(ctx context.Context, conn *daemonConnection,
 				// whatever these caches say was written is gone.
 				conn.lastDetectedPortsKey = ""
 				conn.healthWritten = false
+				conn.upgradeWritten = false
 				conn.resourcesWrittenAt = time.Time{}
 			}
 			// The machine's and the daemon's CPU, memory and fds, at most
@@ -348,6 +354,12 @@ func (s *Service) applyInboundState(ctx context.Context, conn *daemonConnection,
 			// watchdog), on the attachment record where the registry,
 			// the UI and wait_for_machine read it.
 			s.recordMachineHealth(ctx, conn, hb.Health, time.Now().UTC())
+			// The restart the daemon is going through (the drain protocol),
+			// on the attachment record where the registry and the UI read
+			// it: a draining machine is connected but takes no new tool
+			// call, and the app says so rather than "waiting for your
+			// machine".
+			s.recordUpgrade(ctx, conn, hb.GetUpgrade())
 			portsKey := fmt.Sprint(hb.DetectedPorts)
 			if portsKey != conn.lastDetectedPortsKey && s.deps.Attachments != nil {
 				if err := s.deps.Attachments.SetDaemonAttachmentPorts(ctx, conn.daemonID, hb.DetectedPorts); err != nil {

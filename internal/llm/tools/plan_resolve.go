@@ -132,11 +132,11 @@ const (
 //
 // The plan is compared by its owning thread, not by id: a thread may have made
 // more than one plan, and every one of them is its own.
-func scopeTaskForThread(ctx context.Context, repo taskScopeStore, threadID string, task *db.Task) (taskPlanScope, string, error) {
+func scopeTaskForThread(ctx context.Context, threads threadReader, plans planReader, threadID string, task *db.Task) (taskPlanScope, string, error) {
 	if threadID == "" || task == nil {
 		return taskPlanForeign, "", nil
 	}
-	plan, err := repo.GetPlan(ctx, task.PlanID)
+	plan, err := plans.GetPlan(ctx, task.PlanID)
 	if err != nil {
 		if svcerr.IsNotFound(err) {
 			return taskPlanForeign, "", nil
@@ -151,7 +151,7 @@ func scopeTaskForThread(ctx context.Context, repo taskScopeStore, threadID strin
 	}
 	currentID := threadID
 	for hop := 0; hop < maxPlanAncestorWalk; hop++ {
-		thread, threadErr := repo.GetThread(ctx, currentID)
+		thread, threadErr := threads.GetThread(ctx, currentID)
 		if threadErr != nil && !svcerr.IsNotFound(threadErr) {
 			// A failed read is not an answer: returned, so the write fails
 			// (and a transaction retries) rather than being refused as if

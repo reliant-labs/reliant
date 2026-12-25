@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -23,7 +24,7 @@ func TestDetachProjectFromDaemon_DropsTheMachinesRowAndCatalog(t *testing.T) {
 	ctx := context.Background()
 	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 	for _, id := range []string{p.defaultID, p.cicdID} {
-		require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, id, "/work/"+id, nil))
+		require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, id, "/work/"+id, nil))
 	}
 	require.True(t, p.push(t, p.defaultID, 1000, []config.StoredWorkflow{release}, nil))
 	require.True(t, p.push(t, p.cicdID, 2000, nil, nil))
@@ -31,11 +32,11 @@ func TestDetachProjectFromDaemon_DropsTheMachinesRowAndCatalog(t *testing.T) {
 
 	require.NoError(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 
-	rows, err := p.repo.ListProjectDaemonsForProject(ctx, p.projectID)
+	rows, err := store.ListProjectDaemonsForProject(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
 	require.Len(t, rows, 1)
 	assert.Equal(t, p.cicdID, rows[0].DaemonID)
-	_, synced, err := p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
+	_, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
 	require.NoError(t, err)
 	assert.False(t, synced, "the detached machine's catalog is gone")
 	assert.Empty(t, p.unionWorkflows(t), "only the detached machine provided the workflow")
@@ -45,7 +46,7 @@ func TestDetachProjectFromDaemon_DropsTheMachinesRowAndCatalog(t *testing.T) {
 	require.Len(t, detached, 1)
 	assert.Equal(t, "/work/"+p.defaultID, detached[0].Path)
 
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, p.defaultID, "/elsewhere", nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/elsewhere", nil))
 	detached, err = store.ListProjectDaemonDetachmentsForDaemon(ctx, p.repo.ORM(), p.defaultID)
 	require.NoError(t, err)
 	assert.Empty(t, detached, "recording the checkout again ends the detachment")
@@ -58,7 +59,7 @@ func TestDetachProjectFromDaemon_GuardRunsUnderTheCatalogLock(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
 	for _, id := range []string{p.defaultID, p.cicdID} {
-		require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, id, "/work/"+id, nil))
+		require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, id, "/work/"+id, nil))
 	}
 
 	locked, release, held := make(chan struct{}), make(chan struct{}), make(chan error, 1)
@@ -97,13 +98,13 @@ func TestDetachProjectFromDaemon_GuardRunsUnderTheCatalogLock(t *testing.T) {
 func TestDetachProjectFromDaemon_GuardOutcomes(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 
 	refused := errors.New("refused")
 	require.ErrorIs(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, func(context.Context) error { return refused }), refused)
 	require.NoError(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, func(context.Context) error { return core.ErrNothingToDetach }))
 
-	rows, err := p.repo.ListProjectDaemonsForProject(ctx, p.projectID)
+	rows, err := store.ListProjectDaemonsForProject(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
 	assert.Len(t, rows, 1, "neither aborted detach removed the checkout")
 	detached, err := store.ListProjectDaemonDetachmentsForDaemon(ctx, p.repo.ORM(), p.defaultID)
@@ -116,20 +117,20 @@ func TestDetachProjectFromDaemon_GuardOutcomes(t *testing.T) {
 func TestRecordObservedProjectDaemonInScope_LeavesADetachedPairAlone(t *testing.T) {
 	p := newTwoMachineProject(t)
 	ctx := context.Background()
-	require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
+	require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 	require.NoError(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 
-	recorded, err := p.repo.RecordObservedProjectDaemonInScope(ctx, p.projectID, p.defaultID, "/work/"+p.defaultID, nil, nil)
+	recorded, err := store.RecordObservedProjectDaemonInScope(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil, nil)
 	require.NoError(t, err)
 	assert.False(t, recorded)
-	rows, err := p.repo.ListProjectDaemonsForProject(ctx, p.projectID)
+	rows, err := store.ListProjectDaemonsForProject(ctx, p.repo.ORM(), p.projectID)
 	require.NoError(t, err)
 	assert.Empty(t, rows)
 	detached, err := store.ListProjectDaemonDetachmentsForDaemon(ctx, p.repo.ORM(), p.defaultID)
 	require.NoError(t, err)
 	assert.Len(t, detached, 1, "the detachment stands")
 
-	recorded, err = p.repo.RecordObservedProjectDaemonInScope(ctx, p.projectID, p.cicdID, "/work/"+p.cicdID, nil, nil)
+	recorded, err = store.RecordObservedProjectDaemonInScope(ctx, p.repo.ORM(), p.projectID, p.cicdID, "/work/"+p.cicdID, nil, nil)
 	require.NoError(t, err)
 	assert.True(t, recorded, "another machine's checkout is recorded")
 }
@@ -141,12 +142,12 @@ func TestSyncProjectConfigSnapshot_DropsADetachedMachinesSnapshot(t *testing.T) 
 	ctx := context.Background()
 	release := config.StoredWorkflow{Slug: "release", Name: "release", RelativePath: p.releasePath, YAMLContent: releaseYAML}
 	for _, id := range []string{p.defaultID, p.cicdID} {
-		require.NoError(t, p.repo.UpsertProjectDaemon(ctx, p.projectID, id, "/work/"+id, nil))
+		require.NoError(t, store.AttachProjectDaemon(ctx, p.repo.ORM(), p.projectID, id, "/work/"+id, nil))
 	}
 	require.NoError(t, store.DetachProjectFromDaemon(ctx, p.repo.ORM(), p.projectID, p.defaultID, "/work/"+p.defaultID, nil))
 
 	assert.False(t, p.push(t, p.defaultID, 3000, []config.StoredWorkflow{release}, nil), "the detached machine's snapshot is dropped")
-	_, synced, err := p.repo.GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
+	_, synced, err := catalogreads.Over(p.repo.ORM()).GetProjectMachineWorkflowsJSON(ctx, p.projectID, p.defaultID)
 	require.NoError(t, err)
 	assert.False(t, synced, "no catalog was recreated for the detached machine")
 	assert.True(t, p.push(t, p.cicdID, 3000, nil, nil), "an attached machine's snapshot is stored")

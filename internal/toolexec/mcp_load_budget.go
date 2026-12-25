@@ -27,6 +27,17 @@ var mcpLoadWaitBudget = 3 * time.Second
 // a listing; the tool list stays the last good one (tools.MCPToolSet).
 var mcpLoadFailureCooldown = 2 * time.Minute
 
+// mcpBusyPause is how long a machine that refused an MCP command because it is
+// finalizing a worktree's removal (ErrRecoveryFinalizing) is not asked again.
+// The refusal is an answer, given at once, and the hold behind it is short
+// (prod 2026-12-22, one machine: half ended within 6s, 95% within 34s), so the
+// next turn should ask. The pause only bounds a hold that lasts: one worker
+// asks one machine at most once per mcpBusyPause, whatever the number of
+// turns. As a failure it silenced the machine for mcpLoadFailureCooldown, and
+// a sixth of the MCP turns of an afternoon (2026-12-23) ran on an old tool list
+// or none.
+var mcpBusyPause = 5 * time.Second
+
 // mcpLoadCommandTimeout is how long the daemon is given to answer
 // mcp.ensure_loaded. First-time npx/uvx installs are slow, and nobody waits on
 // it beyond mcpLoadWaitBudget any more, so it stays generous.
@@ -35,6 +46,10 @@ const mcpLoadCommandTimeout = 120 * time.Second
 // errMCPMachineUnresponsive is the per-project error a caller gets when its
 // machine is in cooldown or still working through an earlier load.
 var errMCPMachineUnresponsive = errors.New("the machine is not answering MCP commands in time; continuing without its MCP servers for now")
+
+// errMCPMachineBusy is the error a caller gets while a machine that is
+// finalizing a worktree's removal is not asked again (mcpBusyPause).
+var errMCPMachineBusy = errors.New("the machine is busy finishing a workspace clean-up; its MCP servers are asked again shortly")
 
 // mcpLoads makes MCP loading a background concern of a turn rather than a
 // wait. It is shared by every runtime one binder hands out, so all turns
@@ -47,7 +62,9 @@ type mcpLoads struct {
 	inflight map[string]*mcpLoad
 	// failedAt records when a machine last failed to answer an MCP command.
 	failedAt map[string]time.Time
-	now      func() time.Time
+	// busyAt records when a machine last refused an MCP command as busy.
+	busyAt map[string]time.Time
+	now    func() time.Time
 }
 
 type mcpLoad struct {
@@ -61,13 +78,15 @@ func newMCPLoads() *mcpLoads {
 	return &mcpLoads{
 		inflight: map[string]*mcpLoad{},
 		failedAt: map[string]time.Time{},
+		busyAt:   map[string]time.Time{},
 		now:      time.Now,
 	}
 }
 
 // unresponsive reports why machine should not be asked or waited on now: it
-// failed an MCP command inside the cooldown, or a load it was given has already
-// outrun the wait budget. Nil when it is worth asking.
+// failed an MCP command inside the cooldown, refused one as busy inside the
+// pause, or a load it was given has already outrun the wait budget. Nil when it
+// is worth asking.
 func (l *mcpLoads) unresponsive(machine string) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -77,6 +96,12 @@ func (l *mcpLoads) unresponsive(machine string) error {
 			return fmt.Errorf("%w (failed %s ago)", errMCPMachineUnresponsive, now.Sub(at).Round(time.Second))
 		}
 		delete(l.failedAt, machine)
+	}
+	if at, ok := l.busyAt[machine]; ok {
+		if now.Sub(at) < mcpBusyPause {
+			return errMCPMachineBusy
+		}
+		delete(l.busyAt, machine)
 	}
 	for _, load := range l.inflight {
 		if load.machine == machine && now.Sub(load.started) > mcpLoadWaitBudget {
@@ -96,6 +121,16 @@ func (l *mcpLoads) recordFailure(machine string) {
 func (l *mcpLoads) recordAnswer(machine string) {
 	l.mu.Lock()
 	delete(l.failedAt, machine)
+	delete(l.busyAt, machine)
+	l.mu.Unlock()
+}
+
+// recordBusy marks machine as having refused an MCP command for the moment.
+// It answered, so it is not failing.
+func (l *mcpLoads) recordBusy(machine string) {
+	l.mu.Lock()
+	delete(l.failedAt, machine)
+	l.busyAt[machine] = l.now()
 	l.mu.Unlock()
 }
 
@@ -127,6 +162,9 @@ func (l *mcpLoads) ensure(ctx context.Context, machine, projectPath string, run 
 				// Not connected costs no wait, and the cooldown would
 				// outlive its reconnect: the next turn asks again.
 				l.recordAnswer(machine)
+				result = failedMCPLoad(projectPath, err)
+			case IsRecoveryFinalizing(err):
+				l.recordBusy(machine)
 				result = failedMCPLoad(projectPath, err)
 			case err != nil:
 				l.recordFailure(machine)

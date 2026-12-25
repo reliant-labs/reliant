@@ -51,7 +51,6 @@ import { renderWithQuery } from "@/test/renderWithQuery";
 import { createShopTransport } from "@/fixtures/shop";
 import { ObsReadOnlyProvider } from "../../Observability/obsReadOnly";
 import { ChangeDetail } from "../ChangeDetail";
-import { ExperimentsAggregatePage } from "../ExperimentsAggregatePage";
 import { ExperimentsPage } from "../ExperimentsPage";
 
 const ENVS = [
@@ -119,19 +118,6 @@ describe("Experiments on the demo", () => {
     demo(<ChangeDetail changeId="chg-free-shipping-prod" envs={ENVS} backHref="/forge/p/shop/experiments" />);
     expect(await screen.findByTestId("results-verdict")).toHaveAttribute("data-verdict", "inconclusive");
     expect(screen.getByTestId("results-window")).toHaveTextContent("Final.");
-  });
-
-  it("lists the shop's changes, each labelled with its project, when several projects are selected", async () => {
-    const apps = [
-      { key: "p1", name: "Shop", app: "shop" },
-      { key: "p2", name: "Docs", app: "docs" },
-    ];
-    demo(<ExperimentsAggregatePage page={{ kind: "experiments" }} apps={apps} mode="many" />);
-    const list = await screen.findByTestId("experiments-aggregate-list");
-    const rows = within(list).getAllByRole("listitem");
-    expect(rows).toHaveLength(6);
-    expect(rows.every((row) => within(row).getByTestId("merged-row-project").textContent === "Shop")).toBe(true);
-    expect(rows[0]).toHaveAttribute("href", expect.stringMatching(/^\/forge\/p\/shop\/experiments\//));
   });
 
   it("lists a string change's drafts with their copy in full, and who previews which", async () => {

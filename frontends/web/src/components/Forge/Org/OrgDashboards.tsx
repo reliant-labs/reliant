@@ -8,7 +8,9 @@
  * console to open in and is not a link).
  *
  * The App filter rides the shared `apps` URL key, so narrowing here carries to
- * Logs, Traces and the rest. The list's own filters (text, source, owner) are
+ * Logs, Traces and the rest. While the shell shows several projects (a group,
+ * a chosen several), the list is narrowed to their apps until the reader
+ * picks others, and each row names its app with the blended pages' AppTag. The list's own filters (text, source, owner) are
  * this page's, not the URL's: `q` is also the Logs query, and a search typed
  * here must not turn up there.
  */
@@ -18,7 +20,9 @@ import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import type { DashboardRef } from "@/services/controlPlane/observability/dashboardTypes";
 
+import { AppTag } from "../Console/blend";
 import { consolePath } from "../Console/paths";
+import type { SeveralApp } from "../Console/severalProjects";
 import { DashboardsList, type DashboardsAppFilter, type DashboardsSearch } from "../Observability/Dashboards/DashboardsList";
 import type { ObsEnvironment } from "../Observability/obsPlace";
 
@@ -30,7 +34,13 @@ export function orgDashboardHref(ref: DashboardRef): string {
 
 const HREFS = { dashboard: orgDashboardHref };
 
-export function OrgDashboards({ environments }: { environments: readonly ObsEnvironment[] }) {
+/** A dashboard row's app, as the blended pages tag it: a link to that app's own Dashboards. */
+export function dashboardAppTag(apps: readonly (Pick<SeveralApp, "app" | "name"> & Partial<Pick<SeveralApp, "key">>)[] | undefined) {
+  const byApp = new Map((apps ?? []).map((candidate) => [candidate.app, candidate]));
+  return (app: string) => <AppTag app={byApp.get(app) ?? { app, name: app }} href={consolePath(app, { kind: "obs-view", view: "dashboards" })} />;
+}
+
+export function OrgDashboards({ environments, apps }: { environments: readonly ObsEnvironment[]; apps?: readonly SeveralApp[] }) {
   const navigate = useNavigate();
   const search = useSearch({ strict: false }) as { apps?: string[] };
   const [filters, setFilters] = useState<DashboardsSearch>({});
@@ -38,7 +48,10 @@ export function OrgDashboards({ environments }: { environments: readonly ObsEnvi
   const onSearch = useCallback((next: Partial<DashboardsSearch>) => setFilters((prev) => ({ ...prev, ...next })), []);
   const navigateTo = useCallback((href: string) => void navigate({ href }), [navigate]);
 
-  const selected = search.apps;
+  // Several projects in the shell: their apps, unless the URL picks others.
+  const inScope = useMemo(() => apps?.map((candidate) => candidate.app), [apps]);
+  const selected = search.apps ?? inScope;
+  const appTag = useMemo(() => dashboardAppTag(apps), [apps]);
   const appFilter = useMemo<DashboardsAppFilter>(
     () => ({
       selected: selected ?? [],
@@ -62,6 +75,7 @@ export function OrgDashboards({ environments }: { environments: readonly ObsEnvi
         hrefs={HREFS}
         navigateTo={navigateTo}
         appFilter={appFilter}
+        appTag={appTag}
       />
     </div>
   );

@@ -766,38 +766,12 @@ type ChatCompactionBatch struct {
 // delete, record the delete done. Stopped anywhere in between, the next call
 // from the done mark repeats the batch, and nothing is skipped.
 func CompactChatUpdates(ctx context.Context, db orm.Context, chatID string, after int64, cutoff time.Time, limit int) (ChatCompactionBatch, error) {
-	batch := ChatCompactionBatch{Through: after}
 	if limit <= 0 {
-		return batch, errors.New("compact chat updates: limit must be positive")
+		return ChatCompactionBatch{Through: after}, errors.New("compact chat updates: limit must be positive")
 	}
-	rows, err := db.Query(ctx, `SELECT sequence_number, created_at FROM chat_updates
-		WHERE chat_id = $1 AND sequence_number > $2 ORDER BY sequence_number LIMIT $3`, chatID, after, limit)
-	if err != nil {
-		return batch, fmt.Errorf("compact chat updates: read: %w", err)
-	}
-	read, young := 0, false
-	for rows.Next() {
-		var seq int64
-		var createdAt time.Time
-		if err := rows.Scan(&seq, &createdAt); err != nil {
-			rows.Close()
-			return batch, fmt.Errorf("compact chat updates: scan: %w", err)
-		}
-		read++
-		if young || !createdAt.Before(cutoff) {
-			young = true
-			continue
-		}
-		batch.Through = seq
-		batch.Examined++
-	}
-	rows.Close()
-	if err := rows.Err(); err != nil {
-		return batch, fmt.Errorf("compact chat updates: read: %w", err)
-	}
-	batch.Done = young || read < limit
-	if batch.Examined == 0 {
-		return batch, nil
+	batch, err := readChatCompactionBatch(ctx, db, chatID, after, cutoff, limit)
+	if err != nil || batch.Examined == 0 {
+		return batch, err
 	}
 	if _, err := db.Exec(ctx, raiseChatWatermarkSQL, chatID, batch.Through); err != nil {
 		return batch, fmt.Errorf("compact chat updates: raise watermark: %w", err)
@@ -812,6 +786,40 @@ func CompactChatUpdates(ctx context.Context, db orm.Context, chatID string, afte
 	if _, err := db.Exec(ctx, recordChatCompactionDoneSQL, chatID, batch.Through); err != nil {
 		return batch, fmt.Errorf("compact chat updates: record done: %w", err)
 	}
+	return batch, nil
+}
+
+// readChatCompactionBatch reads the run of aged rows CompactChatUpdates
+// compacts next: how many there are, the last one's sequence number, and
+// whether the chat has no aged row past it. Its rows are closed before it
+// returns, so the statements that follow never wait behind them.
+func readChatCompactionBatch(ctx context.Context, db orm.Context, chatID string, after int64, cutoff time.Time, limit int) (ChatCompactionBatch, error) {
+	batch := ChatCompactionBatch{Through: after}
+	rows, err := db.Query(ctx, `SELECT sequence_number, created_at FROM chat_updates
+		WHERE chat_id = $1 AND sequence_number > $2 ORDER BY sequence_number LIMIT $3`, chatID, after, limit)
+	if err != nil {
+		return batch, fmt.Errorf("compact chat updates: read: %w", err)
+	}
+	defer rows.Close()
+	read, young := 0, false
+	for rows.Next() {
+		var seq int64
+		var createdAt time.Time
+		if err := rows.Scan(&seq, &createdAt); err != nil {
+			return batch, fmt.Errorf("compact chat updates: scan: %w", err)
+		}
+		read++
+		if young || !createdAt.Before(cutoff) {
+			young = true
+			continue
+		}
+		batch.Through = seq
+		batch.Examined++
+	}
+	if err := rows.Err(); err != nil {
+		return batch, fmt.Errorf("compact chat updates: read: %w", err)
+	}
+	batch.Done = young || read < limit
 	return batch, nil
 }
 

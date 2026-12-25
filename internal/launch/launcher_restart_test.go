@@ -9,6 +9,9 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -20,10 +23,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func threadTexts(t *testing.T, ctx context.Context, repo *db.Repo, chatID string) []string {
+func threadTexts(t *testing.T, ctx context.Context, repo *db.TestDB, chatID string) []string {
 	t.Helper()
 	rootThread := chatID
-	messages, err := repo.ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
+	messages, err := rowreads.Of(repo).ListMessages(ctx, chatID, db.MessageListOptions{Thread: &rootThread, Limit: 50})
 	require.NoError(t, err)
 	texts := make([]string, 0, len(messages))
 	for _, message := range messages {
@@ -47,7 +50,7 @@ func chatStartSpec(t *testing.T, chatID, workflow, text string) (Event, Spec) {
 func TestLaunchPendingNewTurnAfterFailedStartAppliesMessageAndSwitch(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{failRootStarts: 1}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	ev, spec := chatStartSpec(t, chatID, "builtin://agent", "first")
@@ -79,7 +82,7 @@ func TestLaunchPendingNewTurnAfterFailedStartAppliesMessageAndSwitch(t *testing.
 func TestLaunchPendingTrueRetryIsIdempotent(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{failRootStarts: 1}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	ev, spec := chatStartSpec(t, chatID, "builtin://structured-agent", "only once")
@@ -103,7 +106,7 @@ func TestLaunchPendingTrueRetryIsIdempotent(t *testing.T) {
 func TestLaunchScheduleRetryStartsFromPersistedWorkflow(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{failRootStarts: 1}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	chatID := uuid.NewString()
 	ev := Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID}
@@ -132,7 +135,7 @@ func TestLaunchScheduleRetryStartsFromPersistedWorkflow(t *testing.T) {
 func TestLaunchPendingConcurrentStartsDoNotLoseMessages(t *testing.T) {
 	repo, ctx, projectID, mainWorktreeID := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 	chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 
 	texts := []string{"from tab one", "from tab two"}
@@ -168,10 +171,9 @@ func TestLaunchPendingConcurrentStartsDoNotLoseMessages(t *testing.T) {
 }
 
 // failingLookups makes the named reads fail the way a database outage does,
-// over a real *db.Repo.
+// over a real *db.TestDB.
 type failingLookups struct {
-	*db.Repo
-	rowreads.Reads
+	catalogpin.Repo
 	failProject  bool
 	failChat     bool
 	failWorkflow bool
@@ -188,7 +190,7 @@ func (r *failingLookups) GetChat(ctx context.Context, id string) (*db.Chat, erro
 	if r.failChat {
 		return nil, errors.New("connection reset by peer")
 	}
-	return store.GetChat(ctx, r.ORM(), id)
+	return store.GetChat(ctx, r, id)
 }
 
 func (r *failingLookups) GetUsableWorkflowBySlug(ctx context.Context, userID, slug string) (*core.WorkflowDraft, error) {
@@ -211,7 +213,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 	}{
 		{
 			name: "project lookup on a new chat",
-			repo: &failingLookups{Repo: repo, Reads: rowreads.Of(repo), failProject: true},
+			repo: &failingLookups{Repo: catalogpintest.Repo(t, repo), failProject: true},
 			spec: func(t *testing.T) (Event, Spec) {
 				return Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "k-" + uuid.NewString()}, Spec{
 					OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "builtin://agent",
@@ -221,7 +223,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 		},
 		{
 			name: "chat lookup on a pending start",
-			repo: &failingLookups{Repo: repo, Reads: rowreads.Of(repo), failChat: true},
+			repo: &failingLookups{Repo: catalogpintest.Repo(t, repo), failChat: true},
 			spec: func(t *testing.T) (Event, Spec) {
 				chatID := pendingBranch(t, repo, ctx, projectID, mainWorktreeID)
 				return chatStartSpec(t, chatID, "builtin://agent", "hi")
@@ -229,7 +231,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 		},
 		{
 			name: "workflow draft lookup",
-			repo: &failingLookups{Repo: repo, Reads: rowreads.Of(repo), failWorkflow: true},
+			repo: &failingLookups{Repo: catalogpintest.Repo(t, repo), failWorkflow: true},
 			spec: func(t *testing.T) (Event, Spec) {
 				return Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "k-" + uuid.NewString()}, Spec{
 					OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "my-custom-workflow",
@@ -257,7 +259,7 @@ func TestLaunchStoreFailuresStayRetryable(t *testing.T) {
 // The other side of M1: a project that really is absent is final.
 func TestLaunchMissingProjectIsNotFound(t *testing.T) {
 	repo, ctx, _, _ := launchFixture(t)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "k-" + uuid.NewString()}, Spec{
 		OwnerUserID: launchTestUserID, ProjectID: "no-such-project", Workflow: "builtin://agent",
 		Params: mockModelParams(t), Messages: userSeed("hi"),
@@ -273,7 +275,7 @@ func TestLaunchMissingProjectIsNotFound(t *testing.T) {
 func TestLaunchDuplicateOfStartedEventIsAlreadyLaunched(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
 
 	chatID := uuid.NewString()
 	ev := Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "fire-" + chatID}
@@ -302,12 +304,12 @@ func TestLaunchDuplicateOfStartedEventIsAlreadyLaunched(t *testing.T) {
 func TestLaunchDraftWorkflowStaysAValidationError(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: launchTestUserID, Name: "still-draft", Slug: "still-draft",
 		Definition: "name: still-draft\nentry: [echo]\nnodes:\n  - id: echo\n    type: run\n    command: \"echo hi\"\n",
 		Status:     db.WorkflowDraftStatusDraft, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 
 	_, err := launcher.Launch(ctx, Event{Kind: core.TriggerEventKindSchedule, DedupeKey: "k-" + uuid.NewString()}, Spec{
 		OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "still-draft",
@@ -326,8 +328,9 @@ func TestLaunchDraftWorkflowStaysAValidationError(t *testing.T) {
 func TestLaunchRetryRestartsOnTheRecordedCatalogPin(t *testing.T) {
 	repo, ctx, projectID, _ := launchFixture(t)
 	starter := &fakeStarter{failRootStarts: 1}
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), starter)
-	pinA, err := repo.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, UserID: launchTestUserID})
+	pinned := catalogpintest.Repo(t, repo)
+	launcher, _ := newTestLauncher(t, pinned, starter)
+	pinA, err := pinned.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: projectID, UserID: launchTestUserID})
 	require.NoError(t, err)
 
 	chatID := uuid.NewString()

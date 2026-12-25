@@ -83,6 +83,17 @@ func (d *daemonClient) ownerRestartRequested(ctx context.Context, req daemonstat
 		u.mu.Unlock()
 		return
 	}
+	// The guard: a drain pauses every chat with a call in flight here, so
+	// starting one over other chats' running calls takes the request saying
+	// so (InterruptChats). A drain already under way has paused them; a
+	// request then only brings its deadline forward.
+	if !u.draining && !req.InterruptChats {
+		if others := d.chatCalls.others(req.FromChat); len(others) > 0 {
+			u.mu.Unlock()
+			d.refuseOwnerRestart(ctx, req, others)
+			return
+		}
+	}
 	u.ownerRequest = req.ID
 	if !u.draining || deadline.Before(u.deadline) {
 		u.deadline = deadline
@@ -96,6 +107,30 @@ func (d *daemonClient) ownerRestartRequested(ctx context.Context, req daemonstat
 	if start {
 		go d.runOwnerRestart(ctx)
 	}
+}
+
+// refuseOwnerRestart records why an owner's restart was not started: the
+// chats whose running calls it would pause. The daemon keeps serving and its
+// heartbeat says nothing new; only the CLI waiting on the record hears.
+func (d *daemonClient) refuseOwnerRestart(ctx context.Context, req daemonstate.RestartRequest, others []daemonstate.ChatCalls) {
+	calls := 0
+	for _, c := range others {
+		calls += c.Calls
+	}
+	detail := fmt.Sprintf("not restarting: %d other chat(s) have %d tool call(s) running here, which a restart pauses until it is back; "+
+		"`reliant daemon restart --interrupting-chats` restarts anyway", len(others), calls)
+	logging.WarnContext(ctx, logPrefix+" Refused the owner's restart: other chats have tool calls running",
+		"request_id", req.ID, "from_chat", req.FromChat, "chats", len(others), "calls", calls)
+	if d.upgrade.record == nil {
+		return
+	}
+	d.upgrade.record(&daemonstate.Upgrade{
+		State:     daemonstate.UpgradeRefused,
+		RequestID: req.ID,
+		Detail:    detail,
+		Running:   calls,
+		Chats:     others,
+	})
 }
 
 // ownerStatus is the status the owner's drain reports, with the current

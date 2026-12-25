@@ -217,3 +217,65 @@ func TestToolRequestSync_OverloadFailsFast(t *testing.T) {
 	// Content (not just ErrorMessage) is what the LLM sees on a tool result.
 	require.NotEmpty(t, resp.Content)
 }
+
+// One machine holding its whole share of the budget is refused on its own,
+// with a reason the model can act on; another machine on the same replica is
+// served as if nothing were wrong.
+func TestHandleAsync_OneMachineCannotTakeTheWholeBudget(t *testing.T) {
+	nc := startBridgeTestNATS(t)
+	mgr := &blockingDaemonMgr{release: make(chan struct{})}
+	bridge := NewNATSToolBridge(nc, nil, mgr)
+	t.Cleanup(func() {
+		close(mgr.release)
+		_ = bridge.Close()
+	})
+
+	const userID, flooding, quiet = "u-4", "d-flooding", "d-quiet"
+	bridge.OnDaemonConnected(userID, flooding)
+	bridge.OnDaemonConnected(userID, quiet)
+	bridge.daemonInFlightMu.Lock()
+	bridge.daemonInFlight[daemonKey(userID, flooding)] = maxInFlightPerDaemon
+	bridge.daemonInFlightMu.Unlock()
+
+	payload, err := json.Marshal(&ToolExecutionRequest{RequestID: "share-1", ToolName: "fast"})
+	require.NoError(t, err)
+
+	reply, err := nc.Request(daemonSubject(toolRequestSyncSubject, userID, flooding), payload, 2*time.Second)
+	require.NoError(t, err, "a refused request is answered, not left to time out")
+	var refused ToolExecutionResponse
+	require.NoError(t, json.Unmarshal(reply.Data, &refused))
+	require.False(t, refused.Success)
+	require.Equal(t, ErrorCodeDaemonRoundTrip, refused.ErrorCode)
+	require.Contains(t, refused.Content, "did not run", "the model is told nothing ran")
+	require.Contains(t, refused.Content, "retry")
+
+	reply, err = nc.Request(daemonSubject(toolRequestSyncSubject, userID, quiet), payload, 2*time.Second)
+	require.NoError(t, err)
+	var served ToolExecutionResponse
+	require.NoError(t, json.Unmarshal(reply.Data, &served))
+	require.True(t, served.Success, "another machine is served: %+v", served)
+}
+
+// Every admitted request gives its machine's slot back however it ends, so a
+// machine's share never leaks away to refusals.
+func TestHandleAsync_ReleasesTheMachineShare(t *testing.T) {
+	nc := startBridgeTestNATS(t)
+	mgr := &blockingDaemonMgr{release: make(chan struct{})}
+	close(mgr.release)
+	bridge := NewNATSToolBridge(nc, nil, mgr)
+	t.Cleanup(func() { _ = bridge.Close() })
+
+	const userID, daemonID = "u-5", "d-5"
+	bridge.OnDaemonConnected(userID, daemonID)
+	for i := range 5 {
+		payload, err := json.Marshal(&ToolExecutionRequest{RequestID: "rel-" + string(rune('a'+i)), ToolName: "fast"})
+		require.NoError(t, err)
+		_, err = nc.Request(daemonSubject(toolRequestSyncSubject, userID, daemonID), payload, 2*time.Second)
+		require.NoError(t, err)
+	}
+	require.Eventually(t, func() bool {
+		bridge.daemonInFlightMu.Lock()
+		defer bridge.daemonInFlightMu.Unlock()
+		return len(bridge.daemonInFlight) == 0
+	}, 5*time.Second, 5*time.Millisecond, "a finished request kept its machine's slot")
+}

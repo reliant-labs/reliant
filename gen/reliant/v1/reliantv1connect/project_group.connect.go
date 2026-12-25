@@ -68,6 +68,8 @@ type ProjectGroupServiceClient interface {
 	// be created only by an owner or admin of the organization (acting as a
 	// person); a PRIVATE one by any live member. Every listed member must be a
 	// project of the organization the caller may read (NOT_FOUND otherwise).
+	// An ORG group can share the caller's own members with the organization
+	// as it is created (share_project_ids).
 	// forge:custom — validates the members against what the caller may read and decides who may create an org group
 	CreateProjectGroup(context.Context, *connect.Request[v1.CreateProjectGroupRequest]) (*connect.Response[v1.CreateProjectGroupResponse], error)
 	// UpdateProjectGroup changes a group. Unset fields are left alone; a set
@@ -76,6 +78,10 @@ type ProjectGroupServiceClient interface {
 	// cannot read are kept, after the caller's list, so an editor never drops
 	// what they cannot see. Making an ORG group PRIVATE is its creator's alone
 	// (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+	// An ORG group's change can share the caller's own member projects with
+	// the organization in the same transaction (share_project_ids), and while
+	// the group's share_added_projects is set each member the caller adds that
+	// they own is shared too; only a project's owner ever shares it.
 	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
 	UpdateProjectGroup(context.Context, *connect.Request[v1.UpdateProjectGroupRequest]) (*connect.Response[v1.UpdateProjectGroupResponse], error)
 	// DeleteProjectGroup deletes a group. Chats started on it keep their
@@ -181,6 +187,8 @@ type ProjectGroupServiceHandler interface {
 	// be created only by an owner or admin of the organization (acting as a
 	// person); a PRIVATE one by any live member. Every listed member must be a
 	// project of the organization the caller may read (NOT_FOUND otherwise).
+	// An ORG group can share the caller's own members with the organization
+	// as it is created (share_project_ids).
 	// forge:custom — validates the members against what the caller may read and decides who may create an org group
 	CreateProjectGroup(context.Context, *connect.Request[v1.CreateProjectGroupRequest]) (*connect.Response[v1.CreateProjectGroupResponse], error)
 	// UpdateProjectGroup changes a group. Unset fields are left alone; a set
@@ -189,6 +197,10 @@ type ProjectGroupServiceHandler interface {
 	// cannot read are kept, after the caller's list, so an editor never drops
 	// what they cannot see. Making an ORG group PRIVATE is its creator's alone
 	// (it becomes theirs); making a PRIVATE group ORG needs an owner or admin.
+	// An ORG group's change can share the caller's own member projects with
+	// the organization in the same transaction (share_project_ids), and while
+	// the group's share_added_projects is set each member the caller adds that
+	// they own is shared too; only a project's owner ever shares it.
 	// forge:custom — replaces lists while keeping members the editor cannot see; decides who may edit
 	UpdateProjectGroup(context.Context, *connect.Request[v1.UpdateProjectGroupRequest]) (*connect.Response[v1.UpdateProjectGroupResponse], error)
 	// DeleteProjectGroup deletes a group. Chats started on it keep their

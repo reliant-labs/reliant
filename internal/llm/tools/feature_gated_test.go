@@ -188,7 +188,7 @@ func TestFeatureGated_EntitlementsRoundTripTheWire(t *testing.T) {
 func TestReachedGatedFeatures(t *testing.T) {
 	gateForTest(t)
 
-	assert.Equal(t, []featuregate.Feature{featuregate.GTM}, ReachedGatedFeatures(ResolveToolAccess(nil, []string{LoadableWildcard}, nil)))
+	assert.Equal(t, []featuregate.Feature{featuregate.GTM, featuregate.Wait}, ReachedGatedFeatures(ResolveToolAccess(nil, []string{LoadableWildcard}, nil)))
 	assert.Equal(t, []featuregate.Feature{featuregate.GTM}, ReachedGatedFeatures(ResolveToolAccess([]string{gatedTool}, []string{ToolView}, nil)))
 	assert.Equal(t, []featuregate.Feature{featuregate.GTM}, ReachedGatedFeatures(ResolveToolAccess(nil, []string{"tag:web"}, nil)))
 	assert.Empty(t, ReachedGatedFeatures(ResolveToolAccess([]string{ToolView}, []string{ToolEdit}, nil)))
@@ -243,8 +243,14 @@ var nodeExposedGatedTools = map[string]bool{
 	ToolMarkGtmSignalsDigested: true, ToolGetGtmDraftingBrief: true,
 	// The event finder's first and last steps (node_exposure.go).
 	ToolGetGtmEventFinderConfig: true, ToolSaveGtmEvents: true, ToolParseGtmEventFeed: true,
+	// The event calendar's read and note (node_exposure.go).
+	ToolListGtmEvents: true, ToolSaveGtmEvent: true,
 	// The blog publisher's step (node_exposure.go).
 	ToolRunGtmBlogPublisher: true,
+	// The ads-results workflow's step (node_exposure.go).
+	ToolSyncGtmAdResults: true,
+	// The work ledger and prospect keys (node_exposure.go).
+	ToolClaimGtmWork: true, ToolFinishGtmWork: true, ToolFilterNewGtmProspects: true,
 	// The blog publisher's step (node_exposure.go).
 	ToolRecordGtmPublishPR: true,
 }

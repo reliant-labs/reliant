@@ -92,7 +92,7 @@ var errCloneConnectionGone = errors.New("the machine's connection went away")
 
 // NestedCloneStore is what cloning a checkout's nested repositories reads and
 // writes: the nested rows (store.ProjectDaemonExtStore) and the settle of
-// the checkout's own row (*db.Repo).
+// the checkout's own row (rowreads.Reads).
 type NestedCloneStore interface {
 	ClaimNextProjectDaemonRepo(ctx context.Context, projectID, daemonID, claimID string, lease time.Duration) (*core.NestedRepoClaim, error)
 	SettleProjectDaemonRepo(ctx context.Context, projectID, daemonID, repoID, claimID, installErr string) (bool, error)

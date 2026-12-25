@@ -34,6 +34,7 @@ import {
 } from "@/gen/controlplane/services/ml_early_access/v1/ml_early_access_pb";
 
 import { prodRps } from "./curves";
+import { rayServeDetail, rayServeServices } from "./rayServe";
 import type { MlDomain } from "./domain";
 import { MlAlertState, MlSpanStatus, MlTraceKind, type MlTelemetryDomain, type SpanInit } from "./telemetryTypes";
 import {
@@ -1660,9 +1661,10 @@ function frameOf(subject: { kind: MlSubjectKind; id: string }, now: Now): Frame 
 export const inferenceAnswers: MlDomain = {
   listMlInferenceServices: (req, now) => {
     if (req.project && req.project !== ML_PROJECT) return { services: [] };
-    return { services: SERVICE_DEFS.map((s) => serviceMessage(s.id, now)) };
+    // The ledger's services, then the Ray Serve services the cluster inventory observes (./rayServe.ts).
+    return { services: [...SERVICE_DEFS.map((s) => serviceMessage(s.id, now)), ...rayServeServices()] };
   },
-  getMlInferenceService: (req, now) => detail(req.serviceId, now),
+  getMlInferenceService: (req, now) => detail(req.serviceId, now) ?? rayServeDetail(req.serviceId, now),
 };
 
 /** What the gateway, vLLM / Triton and the request tracer report, by service, revision and replica; served by ./telemetry.ts. */

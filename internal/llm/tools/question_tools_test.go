@@ -10,28 +10,28 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // list_pending_questions and withdraw_question are scoped to the caller's
-// thread subtree by the store (internal/db's question_subtree_test.go pins the
+// thread subtree by the store (internal/questions's subtree_test.go pins the
 // scoping against a real database); these pin what the tools do with it.
 
 type fakeQuestionStore struct {
-	rows      []db.SubtreeQuestion
+	rows      []store.SubtreeQuestion
 	listedFor [2]string
 
-	outcome   db.WithdrawOutcome
+	outcome   store.WithdrawOutcome
 	withdrawn []string
 }
 
-func (f *fakeQuestionStore) ListPendingQuestionsInThreadSubtree(_ context.Context, chatID, threadID string) ([]db.SubtreeQuestion, error) {
+func (f *fakeQuestionStore) ListPendingQuestionsInThreadSubtree(_ context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error) {
 	f.listedFor = [2]string{chatID, threadID}
 	return f.rows, nil
 }
 
-func (f *fakeQuestionStore) WithdrawAsyncQuestion(_ context.Context, chatID, threadID, questionID, reason string) (db.WithdrawOutcome, error) {
+func (f *fakeQuestionStore) WithdrawAsyncQuestion(_ context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, error) {
 	f.withdrawn = append(f.withdrawn, chatID+"|"+threadID+"|"+questionID+"|"+reason)
 	return f.outcome, nil
 }
@@ -54,15 +54,15 @@ func TestListPendingQuestions_ListsTheCallersSubtree(t *testing.T) {
 	title := "schema researcher"
 	asyncMeta := `{"type":"ask_user","async":true,"questions":[{"question":"Which database?","options":[{"label":"Postgres (Recommended)","description":"d"},{"label":"SQLite","description":"d"}]}]}`
 	blockingMeta := `{"type":"ask_user","questions":[{"question":"Drop the old table?","options":[]}]}`
-	store := &fakeQuestionStore{rows: []db.SubtreeQuestion{
+	qs := &fakeQuestionStore{rows: []store.SubtreeQuestion{
 		{ID: "q-own", ThreadID: "thread-a", Async: true, Metadata: &asyncMeta, CreatedAt: time.Now().Add(-5 * time.Minute)},
 		{ID: "q-child", ThreadID: "thread-a1", ThreadTitle: &title, Metadata: &blockingMeta, CreatedAt: time.Now().Add(-time.Minute)},
 	}}
 
-	resp := runQuestionTool(t, NewListPendingQuestionsTool(store), ListPendingQuestionsToolName, ListPendingQuestionsParams{})
+	resp := runQuestionTool(t, NewListPendingQuestionsTool(qs), ListPendingQuestionsToolName, ListPendingQuestionsParams{})
 
 	assert.False(t, resp.IsError)
-	assert.Equal(t, [2]string{"chat-1", "thread-a"}, store.listedFor, "scoped to the caller's own thread")
+	assert.Equal(t, [2]string{"chat-1", "thread-a"}, qs.listedFor, "scoped to the caller's own thread")
 	assert.Contains(t, resp.Content, "question_id: q-own · async")
 	assert.Contains(t, resp.Content, "asked by you")
 	assert.Contains(t, resp.Content, "Q: Which database?")
@@ -87,13 +87,13 @@ func TestListPendingQuestions_LabelsTasks(t *testing.T) {
 	taskMeta := `{"type":"ask_user","async":true,"task":true,"questions":[{"question":"Run gcloud auth login"}]}`
 	blockingTaskMeta := `{"type":"ask_user","task":true,"questions":[{"question":"Approve the deploy"}]}`
 	questionMeta := `{"type":"ask_user","async":true,"questions":[{"question":"Which database?","options":[{"label":"A","description":"d"},{"label":"B","description":"d"}]}]}`
-	store := &fakeQuestionStore{rows: []db.SubtreeQuestion{
+	qs := &fakeQuestionStore{rows: []store.SubtreeQuestion{
 		{ID: "q-task", ThreadID: "thread-a", Async: true, Metadata: &taskMeta, CreatedAt: time.Now()},
 		{ID: "q-blocking-task", ThreadID: "thread-a", Metadata: &blockingTaskMeta, CreatedAt: time.Now()},
 		{ID: "q-question", ThreadID: "thread-a", Async: true, Metadata: &questionMeta, CreatedAt: time.Now()},
 	}}
 
-	resp := runQuestionTool(t, NewListPendingQuestionsTool(store), ListPendingQuestionsToolName, ListPendingQuestionsParams{})
+	resp := runQuestionTool(t, NewListPendingQuestionsTool(qs), ListPendingQuestionsToolName, ListPendingQuestionsParams{})
 
 	assert.False(t, resp.IsError)
 	assert.Contains(t, resp.Content, "3 unanswered questions and tasks from you and your sub-agents:")
@@ -142,18 +142,18 @@ func TestWithdrawQuestion(t *testing.T) {
 
 	t.Run("withdraws within the caller's subtree, with the reason", func(t *testing.T) {
 		t.Parallel()
-		store := &fakeQuestionStore{outcome: db.QuestionWithdrawn}
-		resp := runQuestionTool(t, NewWithdrawQuestionTool(store), WithdrawQuestionToolName,
+		qs := &fakeQuestionStore{outcome: store.Withdrawn}
+		resp := runQuestionTool(t, NewWithdrawQuestionTool(qs), WithdrawQuestionToolName,
 			WithdrawQuestionParams{QuestionID: "q-1", Reason: "Went with Postgres"})
 		assert.False(t, resp.IsError)
-		assert.Equal(t, []string{"chat-1|thread-a|q-1|Went with Postgres"}, store.withdrawn)
+		assert.Equal(t, []string{"chat-1|thread-a|q-1|Went with Postgres"}, qs.withdrawn)
 		assert.Contains(t, resp.Content, "Withdrew question q-1")
 	})
 
 	t.Run("refuses a blocking question", func(t *testing.T) {
 		t.Parallel()
-		store := &fakeQuestionStore{outcome: db.QuestionWithdrawBlocking}
-		resp := runQuestionTool(t, NewWithdrawQuestionTool(store), WithdrawQuestionToolName,
+		qs := &fakeQuestionStore{outcome: store.WithdrawBlocking}
+		resp := runQuestionTool(t, NewWithdrawQuestionTool(qs), WithdrawQuestionToolName,
 			WithdrawQuestionParams{QuestionID: "q-1", Reason: "moot"})
 		assert.True(t, resp.IsError)
 		assert.Contains(t, resp.Content, "is blocking")
@@ -161,8 +161,8 @@ func TestWithdrawQuestion(t *testing.T) {
 
 	t.Run("says nothing about a question outside the subtree", func(t *testing.T) {
 		t.Parallel()
-		store := &fakeQuestionStore{outcome: db.QuestionWithdrawNotFound}
-		resp := runQuestionTool(t, NewWithdrawQuestionTool(store), WithdrawQuestionToolName,
+		qs := &fakeQuestionStore{outcome: store.WithdrawNotFound}
+		resp := runQuestionTool(t, NewWithdrawQuestionTool(qs), WithdrawQuestionToolName,
 			WithdrawQuestionParams{QuestionID: "q-sibling", Reason: "moot"})
 		assert.True(t, resp.IsError)
 		assert.Contains(t, resp.Content, "No unanswered question q-sibling from you or your sub-agents")
@@ -170,11 +170,11 @@ func TestWithdrawQuestion(t *testing.T) {
 
 	t.Run("requires a reason, which the user sees", func(t *testing.T) {
 		t.Parallel()
-		store := &fakeQuestionStore{}
-		resp := runQuestionTool(t, NewWithdrawQuestionTool(store), WithdrawQuestionToolName,
+		qs := &fakeQuestionStore{}
+		resp := runQuestionTool(t, NewWithdrawQuestionTool(qs), WithdrawQuestionToolName,
 			WithdrawQuestionParams{QuestionID: "q-1", Reason: "  "})
 		assert.True(t, resp.IsError)
-		assert.Empty(t, store.withdrawn)
+		assert.Empty(t, qs.withdrawn)
 	})
 }
 

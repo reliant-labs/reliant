@@ -130,7 +130,7 @@ func (s *Service) emitToolCallBackgrounded(ctx context.Context, chatID, toolCall
 		ToolName:   toolName,
 		Status:     db.ToolCallStatusBackgrounded,
 	}
-	if err := s.deps.Repo.EmitToolCallBackgroundedUpdate(ctx, chatID, update); err != nil {
+	if err := db.EmitToolCallBackgroundedUpdate(ctx, s.deps.Repo, chatID, update); err != nil {
 		logging.ErrorContext(ctx, "[ConvertToBackground] Failed to create chat update", "error", err)
 	}
 }

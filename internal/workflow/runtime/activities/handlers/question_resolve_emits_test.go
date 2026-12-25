@@ -13,6 +13,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
@@ -35,7 +37,7 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "timed-out gate", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -48,7 +50,7 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 
 	// The activity reads activity.GetLogger, so it needs a real activity
 	// context — the test environment supplies one.
-	resolveActivity := NewQuestionResolveActivity(repo, questions.NewFromRepo(repo))
+	resolveActivity := NewQuestionResolveActivity(rowreads.WithRepo(repo), questions.NewFromRepo(repo))
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivity(resolveActivity.Execute)
@@ -58,13 +60,13 @@ func TestQuestionResolveActivity_EmitsResolvedUpdate(t *testing.T) {
 	})
 	require.NoError(t, err)
 
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	require.Equal(t, db.QuestionStatusResolved, q.Status)
 
 	// The feed must now describe the gate as closed. Reading the deduped view
 	// is the point: it is exactly what a client opening this chat receives.
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(ctx, chatID)
+	updates, _, err := store.SnapshotUpdateHeads(ctx, repo.ORM(), chatID)
 	require.NoError(t, err)
 
 	var statuses []string
@@ -101,7 +103,7 @@ func TestQuestionResolveActivity_KeepsAnAnswerThatGotThereFirst(t *testing.T) {
 	now := time.Now().UTC()
 
 	chatID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "answered gate", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -113,7 +115,7 @@ func TestQuestionResolveActivity_KeepsAnAnswerThatGotThereFirst(t *testing.T) {
 	answer := `{"answers":[{"question":"Which style?","selected":["Bold"]}]}`
 	require.NoError(t, questions.NewFromRepo(repo).ResolveQuestion(ctx, questionID, &answer))
 
-	resolveActivity := NewQuestionResolveActivity(repo, questions.NewFromRepo(repo))
+	resolveActivity := NewQuestionResolveActivity(rowreads.WithRepo(repo), questions.NewFromRepo(repo))
 	suite := &temporaltest.WorkflowTestSuite{}
 	env := suite.NewTestActivityEnvironment()
 	env.RegisterActivity(resolveActivity.Execute)
@@ -125,7 +127,7 @@ func TestQuestionResolveActivity_KeepsAnAnswerThatGotThereFirst(t *testing.T) {
 	require.True(t, out.AlreadyResolved, "a question that is no longer pending must be reported as such")
 	require.Equal(t, answer, out.ResponseData, "the user's answer must be handed back")
 
-	q, err := repo.GetQuestionByID(ctx, questionID)
+	q, err := rowreads.Of(repo).GetQuestionByID(ctx, questionID)
 	require.NoError(t, err)
 	require.NotNil(t, q.ResponseData)
 	require.Equal(t, answer, *q.ResponseData, "the user's answer must not be overwritten")

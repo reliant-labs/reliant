@@ -858,8 +858,307 @@ func (m *MockTriggerReads) GetTriggerEventByChatIDCalls() []MockTriggerReadsGetT
 // Compile-time check.
 var _ TriggerReads = (*MockTriggerReads)(nil)
 
+// forge:section MockChatProjects
+// forge:hash=587b1e5921116dfc2d75d5f62dbe8b79d2989d2b220ae561eecca32796f9dc3f
+
+// MockChatProjects is a test mock for the ChatProjects interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockChatProjects.<Method>Func not set" error.
+type MockChatProjects struct {
+	contractkit.Recorder
+	ListChatProjectsForChatFunc func(context.Context, string) ([]*core.ChatProject, error)
+	AttachChatProjectFunc       func(context.Context, *core.ChatProject) error
+	DeleteChatProjectFunc       func(context.Context, string, string) error
+	CopyChatProjectsFunc        func(context.Context, string, string) error
+}
+
+// ListChatProjectsForChat records the call and delegates to ListChatProjectsForChatFunc when set.
+func (m *MockChatProjects) ListChatProjectsForChat(ctx context.Context, chatID string) ([]*core.ChatProject, error) {
+	m.Recorder.Record("ListChatProjectsForChat", ctx, chatID)
+	if m.ListChatProjectsForChatFunc != nil {
+		return m.ListChatProjectsForChatFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockChatProjects", "ListChatProjectsForChat")
+}
+
+// AttachChatProject records the call and delegates to AttachChatProjectFunc when set.
+func (m *MockChatProjects) AttachChatProject(ctx context.Context, cp *core.ChatProject) error {
+	m.Recorder.Record("AttachChatProject", ctx, cp)
+	if m.AttachChatProjectFunc != nil {
+		return m.AttachChatProjectFunc(ctx, cp)
+	}
+	return contractkit.MockNotSet("MockChatProjects", "AttachChatProject")
+}
+
+// DeleteChatProject records the call and delegates to DeleteChatProjectFunc when set.
+func (m *MockChatProjects) DeleteChatProject(ctx context.Context, chatID string, projectID string) error {
+	m.Recorder.Record("DeleteChatProject", ctx, chatID, projectID)
+	if m.DeleteChatProjectFunc != nil {
+		return m.DeleteChatProjectFunc(ctx, chatID, projectID)
+	}
+	return contractkit.MockNotSet("MockChatProjects", "DeleteChatProject")
+}
+
+// CopyChatProjects records the call and delegates to CopyChatProjectsFunc when set.
+func (m *MockChatProjects) CopyChatProjects(ctx context.Context, fromChatID string, toChatID string) error {
+	m.Recorder.Record("CopyChatProjects", ctx, fromChatID, toChatID)
+	if m.CopyChatProjectsFunc != nil {
+		return m.CopyChatProjectsFunc(ctx, fromChatID, toChatID)
+	}
+	return contractkit.MockNotSet("MockChatProjects", "CopyChatProjects")
+}
+
+// MockChatProjectsListChatProjectsForChatCall is one recorded call of MockChatProjects.ListChatProjectsForChat, one
+// field per parameter.
+type MockChatProjectsListChatProjectsForChatCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListChatProjectsForChatCalls returns every recorded ListChatProjectsForChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatProjectsForChat").
+func (m *MockChatProjects) ListChatProjectsForChatCalls() []MockChatProjectsListChatProjectsForChatCall {
+	var out []MockChatProjectsListChatProjectsForChatCall
+	for _, c := range m.Recorder.Calls("ListChatProjectsForChat") {
+		var r MockChatProjectsListChatProjectsForChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatProjectsAttachChatProjectCall is one recorded call of MockChatProjects.AttachChatProject, one
+// field per parameter.
+type MockChatProjectsAttachChatProjectCall struct {
+	Ctx context.Context
+	Cp  *core.ChatProject
+}
+
+// AttachChatProjectCalls returns every recorded AttachChatProject call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AttachChatProject").
+func (m *MockChatProjects) AttachChatProjectCalls() []MockChatProjectsAttachChatProjectCall {
+	var out []MockChatProjectsAttachChatProjectCall
+	for _, c := range m.Recorder.Calls("AttachChatProject") {
+		var r MockChatProjectsAttachChatProjectCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Cp, _ = c.Args[1].(*core.ChatProject)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatProjectsDeleteChatProjectCall is one recorded call of MockChatProjects.DeleteChatProject, one
+// field per parameter.
+type MockChatProjectsDeleteChatProjectCall struct {
+	Ctx       context.Context
+	ChatID    string
+	ProjectID string
+}
+
+// DeleteChatProjectCalls returns every recorded DeleteChatProject call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteChatProject").
+func (m *MockChatProjects) DeleteChatProjectCalls() []MockChatProjectsDeleteChatProjectCall {
+	var out []MockChatProjectsDeleteChatProjectCall
+	for _, c := range m.Recorder.Calls("DeleteChatProject") {
+		var r MockChatProjectsDeleteChatProjectCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatProjectsCopyChatProjectsCall is one recorded call of MockChatProjects.CopyChatProjects, one
+// field per parameter.
+type MockChatProjectsCopyChatProjectsCall struct {
+	Ctx        context.Context
+	FromChatID string
+	ToChatID   string
+}
+
+// CopyChatProjectsCalls returns every recorded CopyChatProjects call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CopyChatProjects").
+func (m *MockChatProjects) CopyChatProjectsCalls() []MockChatProjectsCopyChatProjectsCall {
+	var out []MockChatProjectsCopyChatProjectsCall
+	for _, c := range m.Recorder.Calls("CopyChatProjects") {
+		var r MockChatProjectsCopyChatProjectsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.FromChatID, _ = c.Args[1].(string)
+		r.ToChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ChatProjects = (*MockChatProjects)(nil)
+
+// forge:section MockPlans
+// forge:hash=4de960bc3fa7dcefc2045b1f7a5926cc01c99a04c86f492517eed6bf8d5435d6
+
+// MockPlans is a test mock for the Plans interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPlans.<Method>Func not set" error.
+type MockPlans struct {
+	contractkit.Recorder
+	ListPlansByChatIDFunc     func(context.Context, string) ([]*db.Plan, error)
+	CopyChatPlansToThreadFunc func(context.Context, string, string) (int, int, error)
+}
+
+// ListPlansByChatID records the call and delegates to ListPlansByChatIDFunc when set.
+func (m *MockPlans) ListPlansByChatID(ctx context.Context, chatID string) ([]*db.Plan, error) {
+	m.Recorder.Record("ListPlansByChatID", ctx, chatID)
+	if m.ListPlansByChatIDFunc != nil {
+		return m.ListPlansByChatIDFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPlans", "ListPlansByChatID")
+}
+
+// CopyChatPlansToThread records the call and delegates to CopyChatPlansToThreadFunc when set.
+func (m *MockPlans) CopyChatPlansToThread(ctx context.Context, sourceChatID string, targetThreadID string) (int, int, error) {
+	m.Recorder.Record("CopyChatPlansToThread", ctx, sourceChatID, targetThreadID)
+	if m.CopyChatPlansToThreadFunc != nil {
+		return m.CopyChatPlansToThreadFunc(ctx, sourceChatID, targetThreadID)
+	}
+	return 0, 0, contractkit.MockNotSet("MockPlans", "CopyChatPlansToThread")
+}
+
+// MockPlansListPlansByChatIDCall is one recorded call of MockPlans.ListPlansByChatID, one
+// field per parameter.
+type MockPlansListPlansByChatIDCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ListPlansByChatIDCalls returns every recorded ListPlansByChatID call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListPlansByChatID").
+func (m *MockPlans) ListPlansByChatIDCalls() []MockPlansListPlansByChatIDCall {
+	var out []MockPlansListPlansByChatIDCall
+	for _, c := range m.Recorder.Calls("ListPlansByChatID") {
+		var r MockPlansListPlansByChatIDCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockPlansCopyChatPlansToThreadCall is one recorded call of MockPlans.CopyChatPlansToThread, one
+// field per parameter.
+type MockPlansCopyChatPlansToThreadCall struct {
+	Ctx            context.Context
+	SourceChatID   string
+	TargetThreadID string
+}
+
+// CopyChatPlansToThreadCalls returns every recorded CopyChatPlansToThread call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CopyChatPlansToThread").
+func (m *MockPlans) CopyChatPlansToThreadCalls() []MockPlansCopyChatPlansToThreadCall {
+	var out []MockPlansCopyChatPlansToThreadCall
+	for _, c := range m.Recorder.Calls("CopyChatPlansToThread") {
+		var r MockPlansCopyChatPlansToThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.SourceChatID, _ = c.Args[1].(string)
+		r.TargetThreadID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Plans = (*MockPlans)(nil)
+
+// forge:section MockLocks
+// forge:hash=663f3c2b4dca41cd83a37ec8e209e13efb1e142c6572d7b509f1114537f71111
+
+// MockLocks is a test mock for the Locks interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockLocks.<Method>Func not set" error.
+type MockLocks struct {
+	contractkit.Recorder
+	LockChatRunControlFunc func(context.Context, string) (func(), error)
+	LockUserOrgsSharedFunc func(context.Context, string, ...db.OrgRead) error
+}
+
+// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
+func (m *MockLocks) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
+	m.Recorder.Record("LockChatRunControl", ctx, chatID)
+	if m.LockChatRunControlFunc != nil {
+		return m.LockChatRunControlFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockLocks", "LockChatRunControl")
+}
+
+// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
+func (m *MockLocks) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
+	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
+	if m.LockUserOrgsSharedFunc != nil {
+		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
+	}
+	return contractkit.MockNotSet("MockLocks", "LockUserOrgsShared")
+}
+
+// MockLocksLockChatRunControlCall is one recorded call of MockLocks.LockChatRunControl, one
+// field per parameter.
+type MockLocksLockChatRunControlCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockChatRunControl").
+func (m *MockLocks) LockChatRunControlCalls() []MockLocksLockChatRunControlCall {
+	var out []MockLocksLockChatRunControlCall
+	for _, c := range m.Recorder.Calls("LockChatRunControl") {
+		var r MockLocksLockChatRunControlCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockLocksLockUserOrgsSharedCall is one recorded call of MockLocks.LockUserOrgsShared, one
+// field per parameter.
+type MockLocksLockUserOrgsSharedCall struct {
+	Ctx    context.Context
+	UserID string
+	Reads  []db.OrgRead
+}
+
+// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
+func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall {
+	var out []MockLocksLockUserOrgsSharedCall
+	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
+		var r MockLocksLockUserOrgsSharedCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Reads, _ = c.Args[2].([]db.OrgRead)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Locks = (*MockLocks)(nil)
+
 // forge:section MockRepository
-// forge:hash=ca3e7cc66cbc89fe2e26dd35a1b3243c9273dfe31d6330a96d740ecbb5eba68f
+// forge:hash=f7d38eba2b776866eaa79656cb941b3ccacb36d26cef47441c3bef6682819a3e
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -880,10 +1179,6 @@ type MockRepository struct {
 	SetChatDaemonBlockedFunc                                 func(context.Context, string, bool) error
 	SetChatQueuedForMachineFunc                              func(context.Context, string, bool) (bool, error)
 	MoveChatToProjectFunc                                    func(context.Context, db.ChatMove) (bool, error)
-	ListChatProjectsFunc                                     func(context.Context, string) ([]*db.ChatProject, error)
-	AttachChatProjectFunc                                    func(context.Context, *db.ChatProject) error
-	DetachChatProjectFunc                                    func(context.Context, string, string) error
-	CopyChatProjectsFunc                                     func(context.Context, string, string) error
 	ListThreadsByConversationFunc                            func(context.Context, string) ([]*db.Thread, error)
 	ReviveThreadFunc                                         func(context.Context, string) (int64, error)
 	ListForkedThreadIDsFunc                                  func(context.Context, []string) ([]string, error)
@@ -895,10 +1190,6 @@ type MockRepository struct {
 	ListMessagesFunc                                         func(context.Context, string, db.MessageListOptions) ([]*db.Message, error)
 	ListContentBlocksForMessagesFunc                         func(context.Context, []string) ([]*db.MessageContentBlock, error)
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
-	ListPlansByChatIDFunc                                    func(context.Context, string) ([]*db.Plan, error)
-	CopyChatPlansToThreadFunc                                func(context.Context, string, string) (int, int, error)
-	ListTasksByPlanFunc                                      func(context.Context, string) ([]*db.Task, error)
-	CopyChatPlansFunc                                        func(context.Context, string, string) error
 	GetStepExecutionsForChatFunc                             func(context.Context, string) ([]*db.ChatStepExecution, error)
 	GetBasicStepExecutionsForChatFunc                        func(context.Context, string) ([]*db.ChatStepExecution, error)
 	GetLatestUpdateSequenceFunc                              func(context.Context, string) (int64, error)
@@ -914,6 +1205,7 @@ type MockRepository struct {
 	GetWorkflowCheckpointFunc                                func(context.Context, string) (*db.WorkflowCheckpoint, error)
 	ListToolGrantsFunc                                       func(context.Context, string) ([]*db.ToolGrant, error)
 	CreateNumberedMessageFunc                                func(context.Context, *db.Message) error
+	TakeUnreadTranscriptFunc                                 func(context.Context, string, string, int) (*core.UnreadTranscript, error)
 	CreateThreadFunc                                         func(context.Context, *db.Thread) (*db.Thread, error)
 	GetThreadFunc                                            func(context.Context, string) (*db.Thread, error)
 	GetThreadWithParentFunc                                  func(context.Context, string) (*db.Thread, *string, error)
@@ -945,6 +1237,7 @@ type MockRepository struct {
 	ListToolCallsByMessageIDsFunc                            func(context.Context, []string) ([]*db.ToolCall, error)
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
+	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
 	CreateChatUpdateFunc                                     func(context.Context, string, reliantv1.ChatUpdateType, string, string) error
@@ -957,11 +1250,11 @@ type MockRepository struct {
 	DeleteWorkflowCheckpointFunc                             func(context.Context, string) error
 	CascadeTerminalStatusToDescendantsFunc                   func(context.Context, string, db.WorkflowStopReason) error
 	CascadeTerminalStatusToThreadSubtreeFunc                 func(context.Context, string, db.WorkflowStopReason) error
-	LockChatRunControlFunc                                   func(context.Context, string) (func(), error)
 	ClaimWorkflowStartFunc                                   func(context.Context, string) (bool, error)
 	CountMessagesInChatFunc                                  func(context.Context, string) (int, error)
 	CreateChatFunc                                           func(context.Context, *db.Chat) error
 	CreateUserUpdateFunc                                     func(context.Context, *db.UserUpdate) error
+	GetPinnedProjectCatalogFunc                              func(context.Context, string) (*db.PinnedCatalog, bool, error)
 	GetPresetBySlugFunc                                      func(context.Context, string, string) (*db.Preset, error)
 	GetPresetBySlugAndProjectFunc                            func(context.Context, string, string, string) (*db.Preset, error)
 	GetProjectMachinePresetsJSONFunc                         func(context.Context, string, string) (*string, bool, error)
@@ -972,10 +1265,8 @@ type MockRepository struct {
 	GetUsableWorkflowBySlugFunc                              func(context.Context, string, string) (*db.WorkflowDraft, error)
 	GetWorkflowDraftBySlugFunc                               func(context.Context, string, string) (*db.WorkflowDraft, error)
 	ListWorktreesFunc                                        func(context.Context, db.WorktreeFilters) ([]*db.Worktree, error)
-	LockUserOrgsSharedFunc                                   func(context.Context, string, ...db.OrgRead) error
 	MarkWorkflowStartFailedFunc                              func(context.Context, string) (bool, error)
-	SaveMessageToThreadFunc                                  func(context.Context, string, string, int32, string, *string, []string, *int32) (*db.Message, error)
-	SaveMessageToThreadOnceFunc                              func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error)
+	PinProjectCatalogFunc                                    func(context.Context, db.CatalogPinScope) (string, error)
 	UpdateWorkflowNameFunc                                   func(context.Context, string, string) error
 	WorkflowSourceDiagnosticFunc                             func(context.Context, string, string, string) (string, error)
 	GetProjectFunc                                           func(context.Context, string) (*db.Project, error)
@@ -1076,42 +1367,6 @@ func (m *MockRepository) MoveChatToProject(ctx context.Context, p1 db.ChatMove) 
 	return false, contractkit.MockNotSet("MockRepository", "MoveChatToProject")
 }
 
-// ListChatProjects records the call and delegates to ListChatProjectsFunc when set.
-func (m *MockRepository) ListChatProjects(ctx context.Context, chatID string) ([]*db.ChatProject, error) {
-	m.Recorder.Record("ListChatProjects", ctx, chatID)
-	if m.ListChatProjectsFunc != nil {
-		return m.ListChatProjectsFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListChatProjects")
-}
-
-// AttachChatProject records the call and delegates to AttachChatProjectFunc when set.
-func (m *MockRepository) AttachChatProject(ctx context.Context, cp *db.ChatProject) error {
-	m.Recorder.Record("AttachChatProject", ctx, cp)
-	if m.AttachChatProjectFunc != nil {
-		return m.AttachChatProjectFunc(ctx, cp)
-	}
-	return contractkit.MockNotSet("MockRepository", "AttachChatProject")
-}
-
-// DetachChatProject records the call and delegates to DetachChatProjectFunc when set.
-func (m *MockRepository) DetachChatProject(ctx context.Context, chatID string, projectID string) error {
-	m.Recorder.Record("DetachChatProject", ctx, chatID, projectID)
-	if m.DetachChatProjectFunc != nil {
-		return m.DetachChatProjectFunc(ctx, chatID, projectID)
-	}
-	return contractkit.MockNotSet("MockRepository", "DetachChatProject")
-}
-
-// CopyChatProjects records the call and delegates to CopyChatProjectsFunc when set.
-func (m *MockRepository) CopyChatProjects(ctx context.Context, fromChatID string, toChatID string) error {
-	m.Recorder.Record("CopyChatProjects", ctx, fromChatID, toChatID)
-	if m.CopyChatProjectsFunc != nil {
-		return m.CopyChatProjectsFunc(ctx, fromChatID, toChatID)
-	}
-	return contractkit.MockNotSet("MockRepository", "CopyChatProjects")
-}
-
 // ListThreadsByConversation records the call and delegates to ListThreadsByConversationFunc when set.
 func (m *MockRepository) ListThreadsByConversation(ctx context.Context, chatID string) ([]*db.Thread, error) {
 	m.Recorder.Record("ListThreadsByConversation", ctx, chatID)
@@ -1209,42 +1464,6 @@ func (m *MockRepository) GetToolCall(ctx context.Context, id string) (*db.ToolCa
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "GetToolCall")
-}
-
-// ListPlansByChatID records the call and delegates to ListPlansByChatIDFunc when set.
-func (m *MockRepository) ListPlansByChatID(ctx context.Context, chatID string) ([]*db.Plan, error) {
-	m.Recorder.Record("ListPlansByChatID", ctx, chatID)
-	if m.ListPlansByChatIDFunc != nil {
-		return m.ListPlansByChatIDFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListPlansByChatID")
-}
-
-// CopyChatPlansToThread records the call and delegates to CopyChatPlansToThreadFunc when set.
-func (m *MockRepository) CopyChatPlansToThread(ctx context.Context, sourceChatID string, targetThreadID string) (int, int, error) {
-	m.Recorder.Record("CopyChatPlansToThread", ctx, sourceChatID, targetThreadID)
-	if m.CopyChatPlansToThreadFunc != nil {
-		return m.CopyChatPlansToThreadFunc(ctx, sourceChatID, targetThreadID)
-	}
-	return 0, 0, contractkit.MockNotSet("MockRepository", "CopyChatPlansToThread")
-}
-
-// ListTasksByPlan records the call and delegates to ListTasksByPlanFunc when set.
-func (m *MockRepository) ListTasksByPlan(ctx context.Context, planID string) ([]*db.Task, error) {
-	m.Recorder.Record("ListTasksByPlan", ctx, planID)
-	if m.ListTasksByPlanFunc != nil {
-		return m.ListTasksByPlanFunc(ctx, planID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "ListTasksByPlan")
-}
-
-// CopyChatPlans records the call and delegates to CopyChatPlansFunc when set.
-func (m *MockRepository) CopyChatPlans(ctx context.Context, fromChatID string, toThreadID string) error {
-	m.Recorder.Record("CopyChatPlans", ctx, fromChatID, toThreadID)
-	if m.CopyChatPlansFunc != nil {
-		return m.CopyChatPlansFunc(ctx, fromChatID, toThreadID)
-	}
-	return contractkit.MockNotSet("MockRepository", "CopyChatPlans")
 }
 
 // GetStepExecutionsForChat records the call and delegates to GetStepExecutionsForChatFunc when set.
@@ -1380,6 +1599,15 @@ func (m *MockRepository) CreateNumberedMessage(ctx context.Context, msg *db.Mess
 		return m.CreateNumberedMessageFunc(ctx, msg)
 	}
 	return contractkit.MockNotSet("MockRepository", "CreateNumberedMessage")
+}
+
+// TakeUnreadTranscript records the call and delegates to TakeUnreadTranscriptFunc when set.
+func (m *MockRepository) TakeUnreadTranscript(ctx context.Context, chatID string, threadID string, limit int) (*core.UnreadTranscript, error) {
+	m.Recorder.Record("TakeUnreadTranscript", ctx, chatID, threadID, limit)
+	if m.TakeUnreadTranscriptFunc != nil {
+		return m.TakeUnreadTranscriptFunc(ctx, chatID, threadID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "TakeUnreadTranscript")
 }
 
 // CreateThread records the call and delegates to CreateThreadFunc when set.
@@ -1661,6 +1889,15 @@ func (m *MockRepository) UpsertToolCallResult(ctx context.Context, chatID string
 	return contractkit.MockNotSet("MockRepository", "UpsertToolCallResult")
 }
 
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockRepository) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "GetChat")
+}
+
 // GetAttachment records the call and delegates to GetAttachmentFunc when set.
 func (m *MockRepository) GetAttachment(ctx context.Context, id string) (*db.Attachment, error) {
 	m.Recorder.Record("GetAttachment", ctx, id)
@@ -1769,15 +2006,6 @@ func (m *MockRepository) CascadeTerminalStatusToThreadSubtree(ctx context.Contex
 	return contractkit.MockNotSet("MockRepository", "CascadeTerminalStatusToThreadSubtree")
 }
 
-// LockChatRunControl records the call and delegates to LockChatRunControlFunc when set.
-func (m *MockRepository) LockChatRunControl(ctx context.Context, chatID string) (func(), error) {
-	m.Recorder.Record("LockChatRunControl", ctx, chatID)
-	if m.LockChatRunControlFunc != nil {
-		return m.LockChatRunControlFunc(ctx, chatID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "LockChatRunControl")
-}
-
 // ClaimWorkflowStart records the call and delegates to ClaimWorkflowStartFunc when set.
 func (m *MockRepository) ClaimWorkflowStart(ctx context.Context, id string) (bool, error) {
 	m.Recorder.Record("ClaimWorkflowStart", ctx, id)
@@ -1812,6 +2040,15 @@ func (m *MockRepository) CreateUserUpdate(ctx context.Context, update *db.UserUp
 		return m.CreateUserUpdateFunc(ctx, update)
 	}
 	return contractkit.MockNotSet("MockRepository", "CreateUserUpdate")
+}
+
+// GetPinnedProjectCatalog records the call and delegates to GetPinnedProjectCatalogFunc when set.
+func (m *MockRepository) GetPinnedProjectCatalog(ctx context.Context, pin string) (*db.PinnedCatalog, bool, error) {
+	m.Recorder.Record("GetPinnedProjectCatalog", ctx, pin)
+	if m.GetPinnedProjectCatalogFunc != nil {
+		return m.GetPinnedProjectCatalogFunc(ctx, pin)
+	}
+	return nil, false, contractkit.MockNotSet("MockRepository", "GetPinnedProjectCatalog")
 }
 
 // GetPresetBySlug records the call and delegates to GetPresetBySlugFunc when set.
@@ -1904,15 +2141,6 @@ func (m *MockRepository) ListWorktrees(ctx context.Context, filters db.WorktreeF
 	return nil, contractkit.MockNotSet("MockRepository", "ListWorktrees")
 }
 
-// LockUserOrgsShared records the call and delegates to LockUserOrgsSharedFunc when set.
-func (m *MockRepository) LockUserOrgsShared(ctx context.Context, userID string, reads ...db.OrgRead) error {
-	m.Recorder.Record("LockUserOrgsShared", ctx, userID, reads)
-	if m.LockUserOrgsSharedFunc != nil {
-		return m.LockUserOrgsSharedFunc(ctx, userID, reads...)
-	}
-	return contractkit.MockNotSet("MockRepository", "LockUserOrgsShared")
-}
-
 // MarkWorkflowStartFailed records the call and delegates to MarkWorkflowStartFailedFunc when set.
 func (m *MockRepository) MarkWorkflowStartFailed(ctx context.Context, id string) (bool, error) {
 	m.Recorder.Record("MarkWorkflowStartFailed", ctx, id)
@@ -1922,22 +2150,13 @@ func (m *MockRepository) MarkWorkflowStartFailed(ctx context.Context, id string)
 	return false, contractkit.MockNotSet("MockRepository", "MarkWorkflowStartFailed")
 }
 
-// SaveMessageToThread records the call and delegates to SaveMessageToThreadFunc when set.
-func (m *MockRepository) SaveMessageToThread(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32) (*db.Message, error) {
-	m.Recorder.Record("SaveMessageToThread", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
-	if m.SaveMessageToThreadFunc != nil {
-		return m.SaveMessageToThreadFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle)
+// PinProjectCatalog records the call and delegates to PinProjectCatalogFunc when set.
+func (m *MockRepository) PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error) {
+	m.Recorder.Record("PinProjectCatalog", ctx, scope)
+	if m.PinProjectCatalogFunc != nil {
+		return m.PinProjectCatalogFunc(ctx, scope)
 	}
-	return nil, contractkit.MockNotSet("MockRepository", "SaveMessageToThread")
-}
-
-// SaveMessageToThreadOnce records the call and delegates to SaveMessageToThreadOnceFunc when set.
-func (m *MockRepository) SaveMessageToThreadOnce(ctx context.Context, chatID string, thread string, role int32, content string, workflowID *string, attachmentIDs []string, displayStyle *int32, messageID string) (*db.Message, bool, error) {
-	m.Recorder.Record("SaveMessageToThreadOnce", ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	if m.SaveMessageToThreadOnceFunc != nil {
-		return m.SaveMessageToThreadOnceFunc(ctx, chatID, thread, role, content, workflowID, attachmentIDs, displayStyle, messageID)
-	}
-	return nil, false, contractkit.MockNotSet("MockRepository", "SaveMessageToThreadOnce")
+	return "", contractkit.MockNotSet("MockRepository", "PinProjectCatalog")
 }
 
 // UpdateWorkflowName records the call and delegates to UpdateWorkflowNameFunc when set.
@@ -2234,90 +2453,6 @@ func (m *MockRepository) MoveChatToProjectCalls() []MockRepositoryMoveChatToProj
 	return out
 }
 
-// MockRepositoryListChatProjectsCall is one recorded call of MockRepository.ListChatProjects, one
-// field per parameter.
-type MockRepositoryListChatProjectsCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// ListChatProjectsCalls returns every recorded ListChatProjects call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListChatProjects").
-func (m *MockRepository) ListChatProjectsCalls() []MockRepositoryListChatProjectsCall {
-	var out []MockRepositoryListChatProjectsCall
-	for _, c := range m.Recorder.Calls("ListChatProjects") {
-		var r MockRepositoryListChatProjectsCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryAttachChatProjectCall is one recorded call of MockRepository.AttachChatProject, one
-// field per parameter.
-type MockRepositoryAttachChatProjectCall struct {
-	Ctx context.Context
-	Cp  *db.ChatProject
-}
-
-// AttachChatProjectCalls returns every recorded AttachChatProject call, oldest first, with
-// its arguments typed. It reads the same log as Calls("AttachChatProject").
-func (m *MockRepository) AttachChatProjectCalls() []MockRepositoryAttachChatProjectCall {
-	var out []MockRepositoryAttachChatProjectCall
-	for _, c := range m.Recorder.Calls("AttachChatProject") {
-		var r MockRepositoryAttachChatProjectCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Cp, _ = c.Args[1].(*db.ChatProject)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryDetachChatProjectCall is one recorded call of MockRepository.DetachChatProject, one
-// field per parameter.
-type MockRepositoryDetachChatProjectCall struct {
-	Ctx       context.Context
-	ChatID    string
-	ProjectID string
-}
-
-// DetachChatProjectCalls returns every recorded DetachChatProject call, oldest first, with
-// its arguments typed. It reads the same log as Calls("DetachChatProject").
-func (m *MockRepository) DetachChatProjectCalls() []MockRepositoryDetachChatProjectCall {
-	var out []MockRepositoryDetachChatProjectCall
-	for _, c := range m.Recorder.Calls("DetachChatProject") {
-		var r MockRepositoryDetachChatProjectCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.ProjectID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryCopyChatProjectsCall is one recorded call of MockRepository.CopyChatProjects, one
-// field per parameter.
-type MockRepositoryCopyChatProjectsCall struct {
-	Ctx        context.Context
-	FromChatID string
-	ToChatID   string
-}
-
-// CopyChatProjectsCalls returns every recorded CopyChatProjects call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CopyChatProjects").
-func (m *MockRepository) CopyChatProjectsCalls() []MockRepositoryCopyChatProjectsCall {
-	var out []MockRepositoryCopyChatProjectsCall
-	for _, c := range m.Recorder.Calls("CopyChatProjects") {
-		var r MockRepositoryCopyChatProjectsCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.FromChatID, _ = c.Args[1].(string)
-		r.ToChatID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryListThreadsByConversationCall is one recorded call of MockRepository.ListThreadsByConversation, one
 // field per parameter.
 type MockRepositoryListThreadsByConversationCall struct {
@@ -2545,90 +2680,6 @@ func (m *MockRepository) GetToolCallCalls() []MockRepositoryGetToolCallCall {
 		var r MockRepositoryGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryListPlansByChatIDCall is one recorded call of MockRepository.ListPlansByChatID, one
-// field per parameter.
-type MockRepositoryListPlansByChatIDCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// ListPlansByChatIDCalls returns every recorded ListPlansByChatID call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListPlansByChatID").
-func (m *MockRepository) ListPlansByChatIDCalls() []MockRepositoryListPlansByChatIDCall {
-	var out []MockRepositoryListPlansByChatIDCall
-	for _, c := range m.Recorder.Calls("ListPlansByChatID") {
-		var r MockRepositoryListPlansByChatIDCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryCopyChatPlansToThreadCall is one recorded call of MockRepository.CopyChatPlansToThread, one
-// field per parameter.
-type MockRepositoryCopyChatPlansToThreadCall struct {
-	Ctx            context.Context
-	SourceChatID   string
-	TargetThreadID string
-}
-
-// CopyChatPlansToThreadCalls returns every recorded CopyChatPlansToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CopyChatPlansToThread").
-func (m *MockRepository) CopyChatPlansToThreadCalls() []MockRepositoryCopyChatPlansToThreadCall {
-	var out []MockRepositoryCopyChatPlansToThreadCall
-	for _, c := range m.Recorder.Calls("CopyChatPlansToThread") {
-		var r MockRepositoryCopyChatPlansToThreadCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.SourceChatID, _ = c.Args[1].(string)
-		r.TargetThreadID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryListTasksByPlanCall is one recorded call of MockRepository.ListTasksByPlan, one
-// field per parameter.
-type MockRepositoryListTasksByPlanCall struct {
-	Ctx    context.Context
-	PlanID string
-}
-
-// ListTasksByPlanCalls returns every recorded ListTasksByPlan call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ListTasksByPlan").
-func (m *MockRepository) ListTasksByPlanCalls() []MockRepositoryListTasksByPlanCall {
-	var out []MockRepositoryListTasksByPlanCall
-	for _, c := range m.Recorder.Calls("ListTasksByPlan") {
-		var r MockRepositoryListTasksByPlanCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.PlanID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryCopyChatPlansCall is one recorded call of MockRepository.CopyChatPlans, one
-// field per parameter.
-type MockRepositoryCopyChatPlansCall struct {
-	Ctx        context.Context
-	FromChatID string
-	ToThreadID string
-}
-
-// CopyChatPlansCalls returns every recorded CopyChatPlans call, oldest first, with
-// its arguments typed. It reads the same log as Calls("CopyChatPlans").
-func (m *MockRepository) CopyChatPlansCalls() []MockRepositoryCopyChatPlansCall {
-	var out []MockRepositoryCopyChatPlansCall
-	for _, c := range m.Recorder.Calls("CopyChatPlans") {
-		var r MockRepositoryCopyChatPlansCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.FromChatID, _ = c.Args[1].(string)
-		r.ToThreadID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
@@ -2943,6 +2994,30 @@ func (m *MockRepository) CreateNumberedMessageCalls() []MockRepositoryCreateNumb
 		var r MockRepositoryCreateNumberedMessageCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Msg, _ = c.Args[1].(*db.Message)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryTakeUnreadTranscriptCall is one recorded call of MockRepository.TakeUnreadTranscript, one
+// field per parameter.
+type MockRepositoryTakeUnreadTranscriptCall struct {
+	Ctx      context.Context
+	ChatID   string
+	ThreadID string
+	Limit    int
+}
+
+// TakeUnreadTranscriptCalls returns every recorded TakeUnreadTranscript call, oldest first, with
+// its arguments typed. It reads the same log as Calls("TakeUnreadTranscript").
+func (m *MockRepository) TakeUnreadTranscriptCalls() []MockRepositoryTakeUnreadTranscriptCall {
+	var out []MockRepositoryTakeUnreadTranscriptCall
+	for _, c := range m.Recorder.Calls("TakeUnreadTranscript") {
+		var r MockRepositoryTakeUnreadTranscriptCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ThreadID, _ = c.Args[2].(string)
+		r.Limit, _ = c.Args[3].(int)
 		out = append(out, r)
 	}
 	return out
@@ -3592,6 +3667,26 @@ func (m *MockRepository) UpsertToolCallResultCalls() []MockRepositoryUpsertToolC
 	return out
 }
 
+// MockRepositoryGetChatCall is one recorded call of MockRepository.GetChat, one
+// field per parameter.
+type MockRepositoryGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockRepository) GetChatCalls() []MockRepositoryGetChatCall {
+	var out []MockRepositoryGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockRepositoryGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryGetAttachmentCall is one recorded call of MockRepository.GetAttachment, one
 // field per parameter.
 type MockRepositoryGetAttachmentCall struct {
@@ -3852,26 +3947,6 @@ func (m *MockRepository) CascadeTerminalStatusToThreadSubtreeCalls() []MockRepos
 	return out
 }
 
-// MockRepositoryLockChatRunControlCall is one recorded call of MockRepository.LockChatRunControl, one
-// field per parameter.
-type MockRepositoryLockChatRunControlCall struct {
-	Ctx    context.Context
-	ChatID string
-}
-
-// LockChatRunControlCalls returns every recorded LockChatRunControl call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockChatRunControl").
-func (m *MockRepository) LockChatRunControlCalls() []MockRepositoryLockChatRunControlCall {
-	var out []MockRepositoryLockChatRunControlCall
-	for _, c := range m.Recorder.Calls("LockChatRunControl") {
-		var r MockRepositoryLockChatRunControlCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryClaimWorkflowStartCall is one recorded call of MockRepository.ClaimWorkflowStart, one
 // field per parameter.
 type MockRepositoryClaimWorkflowStartCall struct {
@@ -3947,6 +4022,26 @@ func (m *MockRepository) CreateUserUpdateCalls() []MockRepositoryCreateUserUpdat
 		var r MockRepositoryCreateUserUpdateCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Update, _ = c.Args[1].(*db.UserUpdate)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryGetPinnedProjectCatalogCall is one recorded call of MockRepository.GetPinnedProjectCatalog, one
+// field per parameter.
+type MockRepositoryGetPinnedProjectCatalogCall struct {
+	Ctx context.Context
+	Pin string
+}
+
+// GetPinnedProjectCatalogCalls returns every recorded GetPinnedProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetPinnedProjectCatalog").
+func (m *MockRepository) GetPinnedProjectCatalogCalls() []MockRepositoryGetPinnedProjectCatalogCall {
+	var out []MockRepositoryGetPinnedProjectCatalogCall
+	for _, c := range m.Recorder.Calls("GetPinnedProjectCatalog") {
+		var r MockRepositoryGetPinnedProjectCatalogCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Pin, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -4170,28 +4265,6 @@ func (m *MockRepository) ListWorktreesCalls() []MockRepositoryListWorktreesCall 
 	return out
 }
 
-// MockRepositoryLockUserOrgsSharedCall is one recorded call of MockRepository.LockUserOrgsShared, one
-// field per parameter.
-type MockRepositoryLockUserOrgsSharedCall struct {
-	Ctx    context.Context
-	UserID string
-	Reads  []db.OrgRead
-}
-
-// LockUserOrgsSharedCalls returns every recorded LockUserOrgsShared call, oldest first, with
-// its arguments typed. It reads the same log as Calls("LockUserOrgsShared").
-func (m *MockRepository) LockUserOrgsSharedCalls() []MockRepositoryLockUserOrgsSharedCall {
-	var out []MockRepositoryLockUserOrgsSharedCall
-	for _, c := range m.Recorder.Calls("LockUserOrgsShared") {
-		var r MockRepositoryLockUserOrgsSharedCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Reads, _ = c.Args[2].([]db.OrgRead)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryMarkWorkflowStartFailedCall is one recorded call of MockRepository.MarkWorkflowStartFailed, one
 // field per parameter.
 type MockRepositoryMarkWorkflowStartFailedCall struct {
@@ -4212,67 +4285,21 @@ func (m *MockRepository) MarkWorkflowStartFailedCalls() []MockRepositoryMarkWork
 	return out
 }
 
-// MockRepositorySaveMessageToThreadCall is one recorded call of MockRepository.SaveMessageToThread, one
+// MockRepositoryPinProjectCatalogCall is one recorded call of MockRepository.PinProjectCatalog, one
 // field per parameter.
-type MockRepositorySaveMessageToThreadCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
+type MockRepositoryPinProjectCatalogCall struct {
+	Ctx   context.Context
+	Scope db.CatalogPinScope
 }
 
-// SaveMessageToThreadCalls returns every recorded SaveMessageToThread call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThread").
-func (m *MockRepository) SaveMessageToThreadCalls() []MockRepositorySaveMessageToThreadCall {
-	var out []MockRepositorySaveMessageToThreadCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThread") {
-		var r MockRepositorySaveMessageToThreadCall
+// PinProjectCatalogCalls returns every recorded PinProjectCatalog call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PinProjectCatalog").
+func (m *MockRepository) PinProjectCatalogCalls() []MockRepositoryPinProjectCatalogCall {
+	var out []MockRepositoryPinProjectCatalogCall
+	for _, c := range m.Recorder.Calls("PinProjectCatalog") {
+		var r MockRepositoryPinProjectCatalogCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositorySaveMessageToThreadOnceCall is one recorded call of MockRepository.SaveMessageToThreadOnce, one
-// field per parameter.
-type MockRepositorySaveMessageToThreadOnceCall struct {
-	Ctx           context.Context
-	ChatID        string
-	Thread        string
-	Role          int32
-	Content       string
-	WorkflowID    *string
-	AttachmentIDs []string
-	DisplayStyle  *int32
-	MessageID     string
-}
-
-// SaveMessageToThreadOnceCalls returns every recorded SaveMessageToThreadOnce call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SaveMessageToThreadOnce").
-func (m *MockRepository) SaveMessageToThreadOnceCalls() []MockRepositorySaveMessageToThreadOnceCall {
-	var out []MockRepositorySaveMessageToThreadOnceCall
-	for _, c := range m.Recorder.Calls("SaveMessageToThreadOnce") {
-		var r MockRepositorySaveMessageToThreadOnceCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ChatID, _ = c.Args[1].(string)
-		r.Thread, _ = c.Args[2].(string)
-		r.Role, _ = c.Args[3].(int32)
-		r.Content, _ = c.Args[4].(string)
-		r.WorkflowID, _ = c.Args[5].(*string)
-		r.AttachmentIDs, _ = c.Args[6].([]string)
-		r.DisplayStyle, _ = c.Args[7].(*int32)
-		r.MessageID, _ = c.Args[8].(string)
+		r.Scope, _ = c.Args[1].(db.CatalogPinScope)
 		out = append(out, r)
 	}
 	return out
@@ -4744,6 +4771,198 @@ func (m *MockAgentMessages) ListQueuedAgentMessagesForThreadCalls() []MockAgentM
 // Compile-time check.
 var _ AgentMessages = (*MockAgentMessages)(nil)
 
+// forge:section MockWaitDeliveries
+// forge:hash=f4913715cc1a5a2007e639e67bf54a13b44646aee8962dfd6aadf7bf2e13a473
+
+// MockWaitDeliveries is a test mock for the WaitDeliveries interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockWaitDeliveries.<Method>Func not set" error.
+type MockWaitDeliveries struct {
+	contractkit.Recorder
+	GetWaitFunc           func(context.Context, string) (*core.Wait, error)
+	GetWaitByToolCallFunc func(context.Context, string, string) (*core.Wait, error)
+	MarkWaitDeliveredFunc func(context.Context, string, string) (bool, error)
+	CancelChatWaitsFunc   func(context.Context, string, string, string) (int64, error)
+}
+
+// GetWait records the call and delegates to GetWaitFunc when set.
+func (m *MockWaitDeliveries) GetWait(ctx context.Context, id string) (*core.Wait, error) {
+	m.Recorder.Record("GetWait", ctx, id)
+	if m.GetWaitFunc != nil {
+		return m.GetWaitFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockWaitDeliveries", "GetWait")
+}
+
+// GetWaitByToolCall records the call and delegates to GetWaitByToolCallFunc when set.
+func (m *MockWaitDeliveries) GetWaitByToolCall(ctx context.Context, chatID string, toolCallID string) (*core.Wait, error) {
+	m.Recorder.Record("GetWaitByToolCall", ctx, chatID, toolCallID)
+	if m.GetWaitByToolCallFunc != nil {
+		return m.GetWaitByToolCallFunc(ctx, chatID, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockWaitDeliveries", "GetWaitByToolCall")
+}
+
+// MarkWaitDelivered records the call and delegates to MarkWaitDeliveredFunc when set.
+func (m *MockWaitDeliveries) MarkWaitDelivered(ctx context.Context, id string, messageID string) (bool, error) {
+	m.Recorder.Record("MarkWaitDelivered", ctx, id, messageID)
+	if m.MarkWaitDeliveredFunc != nil {
+		return m.MarkWaitDeliveredFunc(ctx, id, messageID)
+	}
+	return false, contractkit.MockNotSet("MockWaitDeliveries", "MarkWaitDelivered")
+}
+
+// CancelChatWaits records the call and delegates to CancelChatWaitsFunc when set.
+func (m *MockWaitDeliveries) CancelChatWaits(ctx context.Context, chatID string, by string, reason string) (int64, error) {
+	m.Recorder.Record("CancelChatWaits", ctx, chatID, by, reason)
+	if m.CancelChatWaitsFunc != nil {
+		return m.CancelChatWaitsFunc(ctx, chatID, by, reason)
+	}
+	return 0, contractkit.MockNotSet("MockWaitDeliveries", "CancelChatWaits")
+}
+
+// MockWaitDeliveriesGetWaitCall is one recorded call of MockWaitDeliveries.GetWait, one
+// field per parameter.
+type MockWaitDeliveriesGetWaitCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetWaitCalls returns every recorded GetWait call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWait").
+func (m *MockWaitDeliveries) GetWaitCalls() []MockWaitDeliveriesGetWaitCall {
+	var out []MockWaitDeliveriesGetWaitCall
+	for _, c := range m.Recorder.Calls("GetWait") {
+		var r MockWaitDeliveriesGetWaitCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWaitDeliveriesGetWaitByToolCallCall is one recorded call of MockWaitDeliveries.GetWaitByToolCall, one
+// field per parameter.
+type MockWaitDeliveriesGetWaitByToolCallCall struct {
+	Ctx        context.Context
+	ChatID     string
+	ToolCallID string
+}
+
+// GetWaitByToolCallCalls returns every recorded GetWaitByToolCall call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetWaitByToolCall").
+func (m *MockWaitDeliveries) GetWaitByToolCallCalls() []MockWaitDeliveriesGetWaitByToolCallCall {
+	var out []MockWaitDeliveriesGetWaitByToolCallCall
+	for _, c := range m.Recorder.Calls("GetWaitByToolCall") {
+		var r MockWaitDeliveriesGetWaitByToolCallCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.ToolCallID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWaitDeliveriesMarkWaitDeliveredCall is one recorded call of MockWaitDeliveries.MarkWaitDelivered, one
+// field per parameter.
+type MockWaitDeliveriesMarkWaitDeliveredCall struct {
+	Ctx       context.Context
+	ID        string
+	MessageID string
+}
+
+// MarkWaitDeliveredCalls returns every recorded MarkWaitDelivered call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkWaitDelivered").
+func (m *MockWaitDeliveries) MarkWaitDeliveredCalls() []MockWaitDeliveriesMarkWaitDeliveredCall {
+	var out []MockWaitDeliveriesMarkWaitDeliveredCall
+	for _, c := range m.Recorder.Calls("MarkWaitDelivered") {
+		var r MockWaitDeliveriesMarkWaitDeliveredCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.MessageID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWaitDeliveriesCancelChatWaitsCall is one recorded call of MockWaitDeliveries.CancelChatWaits, one
+// field per parameter.
+type MockWaitDeliveriesCancelChatWaitsCall struct {
+	Ctx    context.Context
+	ChatID string
+	By     string
+	Reason string
+}
+
+// CancelChatWaitsCalls returns every recorded CancelChatWaits call, oldest first, with
+// its arguments typed. It reads the same log as Calls("CancelChatWaits").
+func (m *MockWaitDeliveries) CancelChatWaitsCalls() []MockWaitDeliveriesCancelChatWaitsCall {
+	var out []MockWaitDeliveriesCancelChatWaitsCall
+	for _, c := range m.Recorder.Calls("CancelChatWaits") {
+		var r MockWaitDeliveriesCancelChatWaitsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.By, _ = c.Args[2].(string)
+		r.Reason, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ WaitDeliveries = (*MockWaitDeliveries)(nil)
+
+// forge:section MockPersonTurns
+// forge:hash=e787b24b6b89c9254e61934c6b471c17e17d47e0d9146b635c4be218c58ae802
+
+// MockPersonTurns is a test mock for the PersonTurns interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockPersonTurns.<Method>Func not set" error.
+type MockPersonTurns struct {
+	contractkit.Recorder
+	ChatPersonTurnAtFunc func(context.Context, string) (*time.Time, error)
+}
+
+// ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
+func (m *MockPersonTurns) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	m.Recorder.Record("ChatPersonTurnAt", ctx, chatID)
+	if m.ChatPersonTurnAtFunc != nil {
+		return m.ChatPersonTurnAtFunc(ctx, chatID)
+	}
+	return nil, contractkit.MockNotSet("MockPersonTurns", "ChatPersonTurnAt")
+}
+
+// MockPersonTurnsChatPersonTurnAtCall is one recorded call of MockPersonTurns.ChatPersonTurnAt, one
+// field per parameter.
+type MockPersonTurnsChatPersonTurnAtCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// ChatPersonTurnAtCalls returns every recorded ChatPersonTurnAt call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ChatPersonTurnAt").
+func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTurnAtCall {
+	var out []MockPersonTurnsChatPersonTurnAtCall
+	for _, c := range m.Recorder.Calls("ChatPersonTurnAt") {
+		var r MockPersonTurnsChatPersonTurnAtCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ PersonTurns = (*MockPersonTurns)(nil)
+
 // forge:section MockChatRows
 // forge:hash=24345372ec837acc00b54f3f005fa0bdd373eac32e6bf0ecf99dfc3c3f04c1b6
 
@@ -4952,7 +5171,7 @@ func (m *MockQuestionResolver) ResolveQuestionCalls() []MockQuestionResolverReso
 var _ QuestionResolver = (*MockQuestionResolver)(nil)
 
 // forge:section MockChatLists
-// forge:hash=d684bf0f91eb5a7155377ad3d487fbdfd42c576b8ae2ebbca12afd4f6a87d233
+// forge:hash=2b1b5b11f3634cbd10bd2a501ce4f653517ac5e777fc349749fdab32d922a55c
 
 // MockChatLists is a test mock for the ChatLists interface.
 //
@@ -4964,6 +5183,7 @@ var _ QuestionResolver = (*MockQuestionResolver)(nil)
 type MockChatLists struct {
 	contractkit.Recorder
 	ListChatsFunc         func(context.Context, db.ChatFilters) ([]*db.Chat, error)
+	ListChatOrgsFunc      func(context.Context, string, int) ([]string, error)
 	SearchChatsFunc       func(context.Context, db.ChatSearchFilters) ([]*db.Chat, error)
 	ListArchivedChatsFunc func(context.Context, string, *core.OrgScope, db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }
@@ -4975,6 +5195,15 @@ func (m *MockChatLists) ListChats(ctx context.Context, filters db.ChatFilters) (
 		return m.ListChatsFunc(ctx, filters)
 	}
 	return nil, contractkit.MockNotSet("MockChatLists", "ListChats")
+}
+
+// ListChatOrgs records the call and delegates to ListChatOrgsFunc when set.
+func (m *MockChatLists) ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error) {
+	m.Recorder.Record("ListChatOrgs", ctx, userID, limit)
+	if m.ListChatOrgsFunc != nil {
+		return m.ListChatOrgsFunc(ctx, userID, limit)
+	}
+	return nil, contractkit.MockNotSet("MockChatLists", "ListChatOrgs")
 }
 
 // SearchChats records the call and delegates to SearchChatsFunc when set.
@@ -5010,6 +5239,28 @@ func (m *MockChatLists) ListChatsCalls() []MockChatListsListChatsCall {
 		var r MockChatListsListChatsCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Filters, _ = c.Args[1].(db.ChatFilters)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatListsListChatOrgsCall is one recorded call of MockChatLists.ListChatOrgs, one
+// field per parameter.
+type MockChatListsListChatOrgsCall struct {
+	Ctx    context.Context
+	UserID string
+	Limit  int
+}
+
+// ListChatOrgsCalls returns every recorded ListChatOrgs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListChatOrgs").
+func (m *MockChatLists) ListChatOrgsCalls() []MockChatListsListChatOrgsCall {
+	var out []MockChatListsListChatOrgsCall
+	for _, c := range m.Recorder.Calls("ListChatOrgs") {
+		var r MockChatListsListChatOrgsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Limit, _ = c.Args[2].(int)
 		out = append(out, r)
 	}
 	return out

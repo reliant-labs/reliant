@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // chatBelongsToUser verifies the chat exists and is owned by the caller.
@@ -295,10 +296,10 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	var resolved, skipped []*db.Approval
-	err := s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		resolved, skipped = nil, nil
 		for _, id := range ids {
-			approval, err := s.deps.Repo.GetApproval(txCtx, id)
+			approval, err := s.deps.ApprovalWrites.GetApproval(txCtx, id)
 			if err != nil {
 				return err
 			}
@@ -325,7 +326,15 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 					return fmt.Errorf("failed to record the end user's decision: %w", err)
 				}
 			}
-			if err := s.deps.Repo.UpdateApprovalStatus(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata); err != nil {
+			// The person who pressed is recorded on the row (decided_by). An
+			// end user's decision (Engine) is recorded in the metadata instead:
+			// an end user is not a Reliant user, and the row's NULL keeps
+			// meaning the run's owner, the app.
+			decidedBy := userID
+			if d.engine != nil {
+				decidedBy = ""
+			}
+			if err := s.deps.ApprovalWrites.DecideApproval(txCtx, approval.ID, int32(status), denialReason, actionTaken, metadata, decidedBy); err != nil {
 				return fmt.Errorf("failed to update approval status: %w", err)
 			}
 			// Approving a capability-grant card is what makes the grant,
@@ -358,6 +367,8 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 			db.AttributeApprovalUpdate(updateData, approval)
 			if d.engine != nil {
 				updateData["decided_by"] = d.engine.decidedBy()
+			} else if decidedBy != "" {
+				updateData["decided_by"] = personDecidedBy(decidedBy)
 			}
 			updateDataJSON, err := json.Marshal(updateData)
 			if err != nil {
@@ -396,6 +407,9 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	}
 
 	signal := map[string]interface{}{"status": statusName, "action_taken": ""}
+	if session := s.ownerSession(ctx, chatID); session != "" {
+		signal[auth.SessionSignalKey] = session
+	}
 	if actionTaken != nil {
 		signal["action_taken"] = *actionTaken
 	}
@@ -429,6 +443,13 @@ func (s *Service) resolve(ctx context.Context, userID string, ids []string, d de
 	return chatID, len(resolved), len(skipped), nil
 }
 
+// personDecidedBy is the attribution a person's decision carries on the
+// approval's update, and its approval.decided run event with it: the user who
+// approved or denied, as approvals.decided_by records them.
+func personDecidedBy(userID string) map[string]any {
+	return map[string]any{"kind": "user", "user_id": userID}
+}
+
 // batchMessage is a batch response's message: what was done, and how many
 // were skipped as already resolved.
 func batchMessage(verb string, done, skipped int) string {
@@ -437,6 +458,22 @@ func batchMessage(verb string, done, skipped int) string {
 		msg += fmt.Sprintf("; %d already resolved, skipped", skipped)
 	}
 	return msg
+}
+
+// ownerSession is the sign-in a decision hands the run waiting on it: the
+// caller's own, when the caller owns chatID (auth.OwnerSession), so the call
+// the card was for acts as the user with a live session even when the run
+// has outlived the one it started with. "" for anyone else's decision, and
+// when the chat cannot be read: the decision is delivered either way.
+func (s *Service) ownerSession(ctx context.Context, chatID string) string {
+	if s.deps.Chats == nil || chatID == "" {
+		return ""
+	}
+	chat, err := s.deps.Chats.GetChatRow(ctx, chatID)
+	if err != nil || chat == nil {
+		return ""
+	}
+	return auth.OwnerSession(ctx, chat.UserID)
 }
 
 // signalApproval sends a signal to the workflow using PauseService.SignalWithRecovery
@@ -464,10 +501,11 @@ func (s *Service) createDenialMessage(ctx context.Context, chatID string, denial
 		return fmt.Errorf("failed to list messages: %w", err)
 	}
 
-	// Find the last assistant message
+	// Find the last assistant message the agent wrote (a voice call's spoken
+	// turn, TRANSCRIPT, carries no tool calls to deny)
 	var lastAssistantMsg *db.Message
 	for i := len(msgs) - 1; i >= 0; i-- {
-		if msgs[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT {
+		if msgs[i].Role == reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT && !msgs[i].TranscriptOnly() {
 			lastAssistantMsg = msgs[i]
 			break
 		}
@@ -505,7 +543,7 @@ func (s *Service) createDenialMessage(ctx context.Context, chatID string, denial
 	isError := true
 	denialContent := denialReason
 
-	err = s.deps.Repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err = s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		// Create the tool message (same context_window as the assistant message)
 		msg := &db.Message{
 			ID:              messageID,

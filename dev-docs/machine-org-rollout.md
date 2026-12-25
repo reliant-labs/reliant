@@ -43,7 +43,7 @@ checkouts of projects in another org from the machine.
   still in another org, so a project moved into the machine's org meanwhile
   keeps its checkout. A project with no org yet is never detached.
 - **What is detached:** what a user's detach removes, through the same code
-  (`db.Repo.DetachProjectDaemonOfOtherOrg` and `DetachProjectFromDaemon` share
+  (`store.DetachProjectDaemonOfOtherOrg` and `DetachProjectFromDaemon` share
   their locks and their removal): the checkout record (`project_daemons`), the
   machine's synced config of the project (its `project_machine_catalogs` row:
   workflows, presets, skills, memories, config), and that config's share of

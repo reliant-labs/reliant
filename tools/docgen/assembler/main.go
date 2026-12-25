@@ -442,6 +442,7 @@ triggers:
       events: [issues.opened]                    # "issues.*" or "*" also match
       match: {repository: {input: repos}}        # scope by an input: only the repositories the user picked. A plain value (repository: acme/app) must equal the attribute
     filter: "!('wontfix' in trigger.payload.data.issue.labels)"
+    rate_limit: {runs: 6, per: 1h}  # storm control: at most 6 runs per activation in any hour; see below
     inputs:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
@@ -450,7 +451,7 @@ triggers:
   - name: deploy-hook
     webhook: {}                     # POST <api>/hooks/<trigger id>; add hmac: {...} to verify signatures
   - name: alertmanager
-    webhook: {source: alerting}     # hosted: Enable connects the org's alerts, no token to copy; self-hosted: a plain webhook
+    webhook: {source: alerting}     # hosted: Enable connects the org's critical and error alerts (severities: [critical, error, warning] widens it), no token to copy; self-hosted: a plain webhook
     dedupe_key: "{{ trigger.payload.body.groupKey }}:{{ trigger.payload.body.status }}"   # see below
     dedupe_window: 4h
   - name: after-review-fails
@@ -495,13 +496,21 @@ triggers:
 - **` + bt + `match: {attribute: {input: name}}` + bt + ` scopes a trigger by an input.** The event is routed only when its attribute is one of the input's values, so an event for any other repository is dropped before a firing is recorded. The attribute and the input must have the same type (` + bt + `repository` + bt + ` is a ` + bt + `github.repository` + bt + `; validation checks it), the input must not be one the trigger maps from the event, and it should be ` + bt + `required` + bt + `. It combines with literal ` + bt + `match:` + bt + ` entries and runs before ` + bt + `filter` + bt + `. Keep ` + bt + `filter` + bt + ` for what a scope cannot say: drafts, labels, trust. Do not write ` + bt + `trigger.payload.attributes.repository in trigger.activation.params.repos` + bt + ` in a filter; validation warns and points at ` + bt + `match:` + bt + `.
 - **Trust by id**: ` + bt + `trigger.sender.id` + bt + ` is the GitHub numeric id, a string. ` + bt + `trigger.sender.verified && (trigger.sender.id == trigger.activation.owner.github_id || trigger.sender.id in trigger.activation.params.trusted_ids)` + bt + ` admits you and the people in a ` + bt + `github.user` + bt + ` input. The event attribute ` + bt + `sender_id` + bt + ` (a ` + bt + `github.user` + bt + `) is the same id: ` + bt + `match: {sender_id: {input: allowed}}` + bt + ` scopes a trigger to the people a ` + bt + `github.user` + bt + ` input lists, on the events that declare ` + bt + `sender_id` + bt + `. Use the filter, as above, when the owner is trusted without being listed.
 
-**` + bt + `dedupe_key` + bt + `** (webhook triggers only) is a ` + bt + `{{ }}` + bt + ` template over ` + bt + `trigger` + bt + ` that names the event a delivery is about. Use
-it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body: the
-default key (an idempotency header, else the body hash within one minute) would make every repeat a new run. Deliveries
-whose keys render the same within one ` + bt + `dedupe_window` + bt + ` are ONE event (the first starts a run; the rest are recorded as
-duplicates). The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h, so it is the longest a repeat is
-suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back to the default key. It needs a
+**` + bt + `dedupe_key` + bt + `** (webhook and integration triggers) is a ` + bt + `{{ }}` + bt + ` template over ` + bt + `trigger` + bt + ` that names the event a delivery is about. Use
+it for a sender with no idempotency header, such as Alertmanager, which re-sends a group with a changed body (the
+default key, an idempotency header else the body hash within one minute, would make every repeat a new run), or to run
+once per thing an integration reports many events about (` + bt + `{{ trigger.payload.data.issue.id }}` + bt + ` on ` + bt + `issues.*` + bt + `). Deliveries
+whose keys render the same within one ` + bt + `dedupe_window` + bt + ` are ONE event: the first starts a run; each later one is recorded
+SKIPPED, ` + bt + `deduplicated:` + bt + ` naming the event that ran. The window is a fixed UTC-aligned clock bucket, default 1h, at most 24h,
+so it is the longest a repeat is suppressed, not a sliding guarantee. A key that cannot render for a delivery falls back
+to the default key. Only an event that runs holds the key (a filtered or rate-limited one does not). It needs a
 ` + bt + `{{ }}` + bt + `, and ` + bt + `dedupe_window` + bt + ` needs a ` + bt + `dedupe_key` + bt + `.
+
+**` + bt + `rate_limit: {runs: N, per: <duration>}` + bt + `** (any event-driven trigger, never a schedule) caps the runs ONE activation starts in
+any sliding window of ` + bt + `per` + bt + ` (runs 1-1000, per 1m-168h); an event over it is recorded SKIPPED, ` + bt + `rate_limited:` + bt + `, and can be
+replayed. Order: origin_filter, filter, dedupe_key, rate_limit, then ` + bt + `concurrency:` + bt + ` (which caps runs in flight and queues the
+rest instead). Give anything that fires on alerts, errors or busy repositories a rate_limit; unset means no limit. A
+manual Run now is never limited, but counts.
 
 **Test a trigger before handing it over.** ` + bt + `cel_eval` + bt + ` with ` + bt + `integration` + bt + ` + ` + bt + `event` + bt + ` generates ` + bt + `trigger.payload` + bt + ` from the payload that
 event declares (add ` + bt + `trigger_payload` + bt + ` to override only the fields your expression reads), and ` + bt + `scope: trigger` + bt + ` gives a
@@ -604,7 +613,8 @@ Unattended runs are refused: they cannot grant themselves standing privileges.
 each time it fires, so a new cron, filter or input mapping applies on the next event. Renaming or
 removing a declaration, or changing its source kind or integration, leaves its activations BROKEN:
 they fire nothing, report why in ` + bt + `list_triggers` + bt + `, and recover when the declaration is restored (or are
-enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals.
+enabled again by the user). Runs a trigger starts are unattended — nobody answers questions or approvals, except an
+` + bt + `approval` + bt + ` or ` + bt + `ask_question` + bt + ` step that sets ` + bt + `when_unattended: wait` + bt + ` (below).
 
 **Who the run writes as.** Every new activation defaults to ` + bt + `acting_identity: app` + bt + `, whatever its source: GitHub
 comments, reviews, labels and pull requests appear as the Reliant bot, ` + bt + `reliant-labs[bot]` + bt + `. ` + bt + `owner` + bt + ` (writes appear
@@ -755,7 +765,23 @@ func generateAsyncAskQuestion() string {
 	return `### Asking a person from an automation: an async ` + bt + `ask_question` + bt + `
 
 A run a trigger starts is unattended: a waiting ` + bt + `ask_question` + bt + ` (or ` + bt + `approval` + bt + `) resolves at once with no answer.
-To ask a person anyway, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
+To have the run WAIT for the automation's owner at a gate that must not pass without a person (open a fix PR, roll
+back), set ` + bt + `when_unattended: wait` + bt + ` and a ` + bt + `timeout` + bt + ` (required with wait, at most 168h):
+
+` + "```yaml" + `
+- id: approve
+  type: approval
+  args:
+    title: "Open the fix PR for {{ inputs.issue }}?"
+    timeout: 24h
+    when_unattended: wait   # default resolve: status unattended at once
+` + "```" + `
+
+It goes to the owner's Inbox and fires the run's ` + bt + `blocked` + bt + ` workflow event (Slack/SMS recipes), and the run holds its
+max_running slot while it waits. No decision by ` + bt + `timeout` + bt + ` is status ` + bt + `timeout` + bt + ` (a question: no answer), so gate on
+` + bt + `status == 'approved'` + bt + `. A scenario of the automation's path sets ` + bt + `inputs: {unattended: true}` + bt + ` and mocks the status.
+
+To ask a person without stopping the run, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
 the run goes on. A ` + bt + `key` + bt + ` names the question for the owner across runs, so a later run of the same automation reads the
 answer (or withdraws the question) instead of asking again:
 
@@ -785,7 +811,45 @@ answer (or withdraws the question) instead of asking again:
 - **The answer is only recorded.** Answering wakes no run and messages no chat; the next run reads it. The question
   stays in the owner's Inbox, even after the asking run's chat is archived, until it is answered or withdrawn.
 - **Allowed in ` + bt + `on_failure` + bt + ` and ` + bt + `finally` + bt + `**, since it waits for nobody. A scenario mocks it with the state:
-  ` + bt + `{status: answered, selected: [Approve]}` + bt + `, ` + bt + `{response: "rename it", selected: [Fix]}` + bt + ` or ` + bt + `{status: pending}` + bt + `.`
+  ` + bt + `{status: answered, selected: [Approve]}` + bt + `, ` + bt + `{response: "rename it", selected: [Fix]}` + bt + ` or ` + bt + `{status: pending}` + bt + `.
+
+### Remembering between runs: ` + bt + `carry` + bt + `
+
+An automation that needs to remember something from its last run (a cursor, the last decision, an attempt counter, the
+key of the question it asked) declares ` + bt + `carry:` + bt + `: a map of keys to templates, evaluated **once when the run ends,
+however it ends**, and read by the activation's next run as ` + bt + `previous.carry.<key>` + bt + `. Do not key Inbox questions by
+date or keep state in a repository file for this.
+
+` + bt + bt + bt + `yaml
+name: weekly-review
+concurrency: {max_running: 1}      # one run at a time: an overlapping run's carry is refused
+carry:
+  # The key this run asked its question under, or the last one when it asked none.
+  decision_key: "{{ nodes.?ask.?question_id.hasValue() ? nodes.?week.?key.orValue('') : previous.?carry.?decision_key.orValue('') }}"
+  attempts: "{{ run.status == 'completed' ? 0 : previous.?carry.?attempts.orValue(0) + 1 }}"
+nodes:
+  - id: last_week
+    type: ask_question
+    args: {async: true, mode: get, key: "{{ previous.?carry.?decision_key.orValue('none') }}"}
+  # ... week (a compute node with the key), the review, then ask with key: "{{ nodes.week.key }}"
+` + bt + bt + bt + `
+
+- **Scope.** One carry per activation (trigger): its scheduled runs and Run now share it. A run a chat started, a person's
+  later reply in the run's chat and a workflow run by ref see an empty ` + bt + `previous` + bt + ` and save nothing.
+- **Read.** ` + bt + `previous` + bt + ` (` + bt + `carry` + bt + `, ` + bt + `run_id` + bt + `, ` + bt + `status` + bt + `, ` + bt + `finished_at` + bt + `, ` + bt + `revision` + bt + `) is read once before the first node and is
+  absent on the first run, after a person's Reset, after a ` + bt + `carry_version` + bt + ` change and in a chat run: always guard,
+  ` + bt + `previous.?carry.?key.orValue(...)` + bt + `. Validation fails an unguarded read, and ` + bt + `previous` + bt + ` in a workflow with no carry.
+- **Write.** Only the ` + bt + `carry:` + bt + ` templates write it, in a finally handler's scope (` + bt + `run.status` + bt + `, ` + bt + `failure.*` + bt + `, ` + bt + `inputs` + bt + `,
+  guarded ` + bt + `nodes` + bt + `, ` + bt + `previous` + bt + `); no agent tool does. It is a compare-and-set on the revision the run read: a run that
+  ends second is refused and says so on its run page; a template that fails keeps the stored carry. A failed run saves
+  too (count attempts with it). A run ended so hard its finally never runs saves nothing.
+- **Caps.** At most 50 keys and 64 KiB of JSON: ids, cursors, counters and decisions. Never personal data or prose: those
+  belong in a table the workflow writes (GTM's work ledger and prospects), where deletion reaches them. Values from
+  outside are still untrusted: quote them with ` + bt + `untrustedJson` + bt + ` in a prompt.
+- **carry_version** names the shape; changing it makes the next run start from no ` + bt + `previous` + bt + `.
+- **See and reset it** on the automation's row (Carry); a run's page shows what it read and saved.
+- **Test it.** A scenario's ` + bt + `previous:` + bt + ` is what the run reads (` + bt + `{carry: {...}, status: completed}` + bt + `), and
+  ` + bt + `expect.carry` + bt + ` asserts what it saved; only a run its ` + bt + `trigger:` + bt + ` starts reads and saves.`
 }
 
 func generateGotchas() string {

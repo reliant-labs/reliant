@@ -31,6 +31,7 @@ import (
 	"strings"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/vault"
@@ -181,6 +182,16 @@ type Sealer interface {
 	Seal(ctx context.Context, tenant vault.Tenant, plaintext, aad []byte) ([]byte, error)
 	Open(ctx context.Context, tenant vault.Tenant, ciphertext, aad []byte) ([]byte, error)
 	OpenSecret(ctx context.Context, tenant vault.Tenant, ciphertext, aad []byte) (vault.Secret, error)
+}
+
+// TokenMinter mints and revokes the Reliant access tokens a connection's
+// credential can be: an api_key method that declares reliant_token (Reliant
+// Cloud's vuln:read token). The deployment's token authority
+// (tokenauthority.Authority, control-plane's AccessTokenInternalService)
+// satisfies it.
+type TokenMinter interface {
+	MintForUser(ctx context.Context, req accesstokenclient.MintRequest) (accesstokenclient.Minted, error)
+	RevokeForUser(ctx context.Context, userID, tokenID string) error
 }
 
 // Authenticator applies a connection's credential to an outbound request.

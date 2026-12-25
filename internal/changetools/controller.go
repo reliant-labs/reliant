@@ -185,7 +185,7 @@ func changeErrorOf(resp *http.Response, body []byte) error {
 func (c *Controller) asUserSession(userID string) (string, error) {
 	jwt, ok := c.session(userID)
 	if !ok || strings.TrimSpace(jwt) == "" {
-		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in the Experiments page of the Forge console, or send a message in this chat to refresh the session")
+		return "", svcerr.FailedPrecondition("no live sign-in to act as the user: they can do this in the Experiments page of the Forge console, or, signed in to Reliant, send a message in this chat or answer its question, which hands this run their current sign-in")
 	}
 	return strings.TrimSpace(jwt), nil
 }
@@ -593,6 +593,13 @@ func changeOpRequest(op tools.ChangeOp) map[string]any {
 		} else {
 			req["percentBp"] = op.PercentBP
 		}
+	case "stop":
+		// Recorded in the stop's audit event. A control plane that predates
+		// StopChangeRequest.reason discards it (Connect JSON drops unknown
+		// fields), and the stop goes through all the same.
+		if r := strings.TrimSpace(op.Reason); r != "" {
+			req["reason"] = r
+		}
 	}
 	return req
 }
@@ -790,6 +797,9 @@ type changeJSON struct {
 		Description string `json:"description"`
 	} `json:"declaration"`
 	ApprovalRequired bool `json:"approvalRequired"`
+	// AutopilotMayStop is absent (false) from a control plane that predates
+	// Change.autopilot_may_stop: nothing is opted in there.
+	AutopilotMayStop bool `json:"autopilotMayStop"`
 }
 
 type changeArmJSON struct {
@@ -829,7 +839,7 @@ func (c changeJSON) summary() tools.ChangeSummary {
 		ID: c.ID, Key: c.Key, EnvironmentID: c.EnvironmentID, Project: c.Project, Description: c.Description,
 		Mode: enumWord(c.Mode, "CHANGE_MODE_"), Unit: enumWord(c.Unit, "CHANGE_UNIT_"),
 		Audience: c.Audience, PercentBP: c.PercentBP, EveryoneVariant: c.EveryoneVariant, RolloutVariant: c.RolloutVariant,
-		Revision: int64(c.Revision), ApprovalRequired: c.ApprovalRequired, UpdatedAt: c.UpdatedAt,
+		Revision: int64(c.Revision), ApprovalRequired: c.ApprovalRequired, AutopilotMayStop: c.AutopilotMayStop, UpdatedAt: c.UpdatedAt,
 	}
 	if out.Mode == "" {
 		out.Mode = "off"

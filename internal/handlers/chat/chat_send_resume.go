@@ -109,17 +109,22 @@ func (s *Service) resumeFailedQuestionWorkflow(
 
 	// Deliver the answer. The run service reset-replays the dead run (honoring
 	// the reset guard), re-sends the signal on the new run, and refreshes the
-	// chat's run id.
+	// chat's run id. The owner's current sign-in rides with the answer when
+	// the owner sent it (auth.OwnerSession): the run acts as the user with it.
+	signal := map[string]interface{}{
+		"status":        "resolved",
+		"response_data": responseData,
+	}
+	if session := auth.OwnerSession(ctx, chat.UserID); session != "" {
+		signal[auth.SessionSignalKey] = session
+	}
 	outcome, err := s.runs.ResumeViaSignal(ctx, runs.ResumeViaSignalInput{
 		ChatID:           req.Msg.ChatId,
 		WorkflowID:       workflowID,
 		TargetWorkflowID: question.TemporalWorkflowID,
 		SignalName:       "signal.question." + question.ID,
-		SignalData: map[string]interface{}{
-			"status":        "resolved",
-			"response_data": responseData,
-		},
-		InputUpdate: inputUpdate,
+		SignalData:       signal,
+		InputUpdate:      inputUpdate,
 	})
 	if err != nil || outcome.Kind != runs.OutcomeResumed {
 		logging.InfoContext(ctx, "Question-parked workflow not reset-resumable - coarse restart at position",

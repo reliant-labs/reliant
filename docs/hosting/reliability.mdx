@@ -1,0 +1,82 @@
+---
+title: "Reliability, regions and data residency"
+sidebarTitle: "Reliability & data residency"
+description: "Reliant Cloud's availability target, the public status page and its history, where your app and its data run (Google Cloud, us-central1), backup retention and restore, and how to get another region or cloud (AWS, Azure, Google Cloud, EU) on request."
+keywords: ["reliant cloud sla", "reliant uptime", "reliant status page", "reliant cloud region", "data residency", "eu hosting", "aws hosting", "azure hosting", "backup retention", "point in time recovery"]
+---
+
+{/* verified: 2026-12-15 · sources: control-plane deploy/kcl/lib/mdb_backups.k (RETENTION 7d, SOFT_DELETE 7d, PURGE_GRACE 336h, regional bucket us-central1), deploy/kcl/prod/config.k (managed_database.zone_spread; retention_enabled and managed_key_value_store.enabled with org_allowlist = the Reliant org only, all_orgs False), internal/handlers/deploy/hosted_database_features.go (an undelivered feature is refused, never dropped); forge pkg/release/database_features.go CheckManagedDatabaseFeatures (forge refuses a declared feature the platform does not advertise, before anything is written), forge kcl/tests/positive_managed_database_features.k (backup.retentionDays 1..35), hosting/managed-key-value-store (no backups), deploy/kcl/lib/hosted_deploy.k (GCP_REGION), deploy/kcl/prod/main.k (status-* uptime checks), docs/observability/status-page.md; this site's hosting/managed-postgres and deep-dives/inside-reliant-hosting */}
+
+This page answers the questions a team asks before it puts a product on a platform: how available it is, how you will hear about an outage, where your data lives, how long backups are kept, and what happens if you need another region or another cloud. Where something is not built yet, it says so.
+
+## Availability
+
+**Target: 99.9% monthly availability** for hosted services, static hosting and the deploy API. That is about 43 minutes of unavailability a month. The target is measured by the same outside-in probes that drive the [status page](#status-page-and-history).
+
+Today this is a target, not a contract: Reliant Cloud does not yet offer service credits. If your business needs a contractual SLA with credits, [contact us](mailto:support@reliantlabs.io); we offer one on an agreement, and say which components it covers and how it is measured.
+
+What the target rests on, and its limits:
+
+- **One region.** Everything runs in Google Cloud's `us-central1`. A regional outage of Google Cloud is an outage of Reliant Cloud. There is no automatic failover to another region.
+- **Workloads keep running without the control plane.** Your services, workers and databases run in the tenant cluster. If Reliant's control plane is down, deploys, the console and `forge obs` are unavailable, but your running app keeps serving.
+- **Databases survive the loss of a zone's machines, not of the region.** A database with two or more instances is placed on separate machines and, where capacity allows, in separate zones (`us-central1-a` and `-b`). Its backups are in a regional bucket that outlives a zone.
+- **Static sites are served from a global CDN.** Cached files keep being served from the edge during a short origin outage; a cache miss needs the origin in `us-central1`.
+
+## Status page and history
+
+[status.reliantlabs.io](https://status.reliantlabs.io) shows whether Reliant's own services work: the API, hosted deploys, static hosting, cloud machines, identity (sign-in), the LLM gateway, the docs, and workflows (runs, schedules and triggers). Each row has its current state and 90 days of daily availability bars.
+
+- **How it is measured.** Uptime probes send a real request to each component every minute. A component is an outage after 3 failed probes in a row, degraded when some of its checks are failing, and "unknown" (never shown as up) when no probe has reported for 15 minutes.
+- **History since 2026-11-25.** That is when the probes behind the page were switched on, so days before it show no data rather than a guess. The 90-day window fills in from there.
+- **Known limit.** The probes run from inside Reliant's own cluster in `us-central1`, and the page is served by Reliant's static hosting. A failure that only affects users in one part of the world may not show, and an outage of static hosting can take the page down with it. We monitor the platform independently of the page as well.
+- **Written incidents.** Detected outages appear on the page automatically. Written updates (what happened, what we are doing) are posted to the same page.
+
+Your own app can have the same kind of page for your users, built from your environment's uptime checks: see [Status page](/hosting/observability/status-page).
+
+## Where your app and data run
+
+All of it runs in **Google Cloud, in the United States**:
+
+| What | Where |
+|---|---|
+| Your services, workers and cron jobs | `us-central1` (Iowa), in your organization's own namespace per environment |
+| Managed Postgres and its data | `us-central1`, a dedicated database server per environment |
+| Database backups (WAL and base backups) | A regional Cloud Storage bucket in `us-central1` |
+| Container images you deploy | Reliant's registry, Google Cloud Storage in the US |
+| Static site files | Origin bucket in `us-central1`, cached at CDN edge locations worldwide |
+| Telemetry (logs, traces, metrics, session replays) | Reliant's observability store in `us-central1` |
+| Secrets | Reliant's secret store in `us-central1`, write-only to you |
+
+Two things leave the region by design. Static files are **cached** at CDN edges near your visitors; the cached copy is the same public file your site serves. And calls through the [LLM gateway](/forge/llm-provider) go to the model provider you choose, which may process them in other regions (see [Privacy](/help/privacy)).
+
+### Other regions and clouds, on request
+
+Reliant Cloud is built to run in more than one place. A forge app declares *what* runs, and each environment binds it to *where* it runs, so moving an environment is a change to its binding, not to your app.
+
+We set up another region or cloud when a customer needs one: **an EU region, another US region, AWS, Azure, or Google Cloud** elsewhere. Tell us what you need and why (data residency, latency, your customers' procurement), and we will confirm the timeline; it is typically two weeks from request. [Contact us](mailto:support@reliantlabs.io).
+
+Until then, two things work today:
+
+- **Run one environment on your own cluster**, in any cloud and region, and keep the rest hosted. `forge env new <env> --from prod --bind api=cluster` moves the API; see [Escape hatches](/forge/deploy/escape-hatches).
+- **Keep your own database** where your data must live, with the workloads that use it on a cluster you run there. A hosted workload's outbound traffic is limited to ports 80 and 443, so it cannot reach an outside Postgres on 5432: see [bring your own database](/forge/deploy/escape-hatches#bring-your-own-database-identity-provider-or-telemetry-backend).
+
+## Backups and retention
+
+| What | Kept | Notes |
+|---|---|---|
+| Managed Postgres, point-in-time restore | **7 days** | Continuous WAL archiving plus a daily base backup. You can restore to any moment in the window. A per-database window of 1 to 35 days (`spec = {backup = {retentionDays = 14}}` on the `forge.ManagedDatabase`) is rolling out. `forge env deploy` checks first: if the platform does not offer it to your organization yet, the deploy is refused and says so, never run with 7 days instead. |
+| A deleted database's backups | **14 days** after deletion | Delete an environment by mistake and its data is still restorable for two weeks. `--keep-data` keeps the database itself. |
+| Platform safety net | 7 more days | Deleted backup objects stay recoverable by Reliant for 7 days (storage soft delete). Not part of your window, and not billed. |
+| No-account (`--claimable`) databases | None | A deploy with no account has no backups. Claim it before you put real data in it. |
+| Key-value stores | **Not backed up** | [Managed key-value stores](/hosting/managed-key-value-store) are rolling out. A durable store survives restarts on its volume, but nothing copies it elsewhere or restores it to an earlier point. Keep data you cannot rebuild in Postgres. |
+
+Backups are encrypted at rest, written by each database's own identity (which can reach only that database's backups), and a built-in alert fires when a database's backups stop. How to restore, and what a restore does and does not overwrite: [Managed Postgres](/hosting/managed-postgres#backups-and-point-in-time-restore).
+
+## What we do not have yet
+
+So you can plan around it:
+
+- No contractual SLA with service credits by default (available on an agreement).
+- One region; no multi-region failover.
+- No compliance reports (such as SOC 2) published yet. Ask us about your requirements.
+- Probes from one region only.

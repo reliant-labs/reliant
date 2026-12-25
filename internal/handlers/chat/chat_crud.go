@@ -100,6 +100,9 @@ func (s *Service) startChat(
 		"message_count":    len(msg.Messages),
 		"attachment_count": len(msg.Attachments),
 	}
+	if msg.GetPhoneChat() && phoneTitlePlaceholder(msg.GetTitle()) {
+		payload[core.PayloadPhoneTitle] = msg.GetTitle()
+	}
 	for key, value := range extraPayload {
 		payload[key] = value
 	}
@@ -112,6 +115,7 @@ func (s *Service) startChat(
 
 	spec := launch.Spec{
 		GeneralChat: msg.GetGeneralChat(),
+		PhoneChat:   msg.GetPhoneChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,
@@ -133,8 +137,10 @@ func (s *Service) startChat(
 		// An interactive start always had both of these, and still does. A
 		// branch is not a first turn of new work, so it skips the probe. A
 		// command-line run is always titled by StartChat (RunTitle), and a
-		// generated title would replace it with "Run X Workflow".
-		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
+		// generated title would replace it with "Run X Workflow". A phone
+		// chat's first message is the app's, so it is named later, by what
+		// is said (titlePhoneChat).
+		GenerateTitle:   !msg.GetPhoneChat() && eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
 		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
 	if jwt, ok := auth.GetUserJWT(userID); ok {
@@ -146,6 +152,22 @@ func (s *Service) startChat(
 		if spec.OrgID, spec.DefaultOrgID, err = s.newChatOrgs(ctx, userID, msg.ProjectId, msg.GetOrgId()); err != nil {
 			return nil, err
 		}
+		// First turns use messagewrite, not the follow-up send's attachment
+		// admission. Check against the general chat's resolved org before the
+		// writer can put an attachment's bytes into model history.
+		if msg.GetGeneralChat() && len(msg.Attachments) > 0 {
+			org := spec.OrgID
+			if org == "" {
+				org = spec.DefaultOrgID
+			}
+			chat := &db.Chat{UserID: userID}
+			if org != "" {
+				chat.OrgID = &org
+			}
+			if err := s.requireUsableAttachments(ctx, chat, msg.Attachments); err != nil {
+				return nil, err
+			}
+		}
 		// Attached projects are written with the chat, against the machine
 		// it was pinned to, before its first turn (chat_projects.go).
 		spec.OnChatCreated = s.attachStartProjects(userID, msg.GetAttachedProjectIds())
@@ -154,6 +176,14 @@ func (s *Service) startChat(
 		// (runstart.WithEndUser); no request field can name one.
 		if endUserID, ok := runstart.EndUserFrom(ctx); ok {
 			spec.EndUserID = &endUserID
+		}
+		// The published workflow version it runs, and the Engine app that
+		// started it: put on ctx by the run service, from an Engine start.
+		if pin, ok := runstart.CatalogPinFrom(ctx); ok {
+			spec.CatalogPin = pin
+		}
+		if appID, ok := runstart.EngineAppFrom(ctx); ok {
+			spec.EngineAppID = &appID
 		}
 	}
 
@@ -270,6 +300,7 @@ func (s *Service) archiveChat(ctx context.Context, chat *db.Chat, reason string)
 		return err
 	}
 	s.cancelArchivedChatWorkflow(ctx, chat)
+	s.removeGroupFolder(ctx, chat)
 	return nil
 }
 

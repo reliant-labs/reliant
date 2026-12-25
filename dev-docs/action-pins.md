@@ -116,23 +116,23 @@ tag.
 Each row of `reviewedActionPins` was resolved against the action's upstream
 repository with `git ls-remote https://github.com/<owner>/<action>
 refs/tags/<tag> 'refs/tags/<tag>^{}'` (the `^{}` line when the tag is
-annotated) on 2026-11-03. Every pinned commit equals the commit its tag points
+annotated) on 2026-12-21. Every pinned commit equals the commit its tag points
 to upstream:
 
 | Action | Tag | Upstream commit |
 | --- | --- | --- |
-| actions/checkout | v4.4.0 | `11d5960a326750d5838078e36cf38b85af677262` |
+| actions/checkout | v7.0.1 | `3d3c42e5aac5ba805825da76410c181273ba90b1` |
 | actions/checkout | v6.1.0 | `d23441a48e516b6c34aea4fa41551a30e30af803` |
 | actions/setup-go | v6.5.0 | `924ae3a1cded613372ab5595356fb5720e22ba16` |
 | actions/setup-node | v6.5.0 | `249970729cb0ef3589644e2896645e5dc5ba9c38` |
-| actions/cache | v4.3.0 | `0057852bfaa89a56745cba8c7296529d2fc39830` |
-| actions/upload-artifact | v4.6.2 | `ea165f8d65b6e75b540449e92b4886f43607fa02` |
-| actions/download-artifact | v4.3.0 | `d3f86a106a0bac45b974a628896c90dbdf5c8093` |
-| pnpm/action-setup | v4.3.0 | `b906affcce14559ad1aafd4ab0e942779e9f58b1` |
-| docker/setup-buildx-action | v3.12.0 | `8d2750c68a42422c14e847fe6c8ac0403b4cbd6f` |
-| docker/metadata-action | v5.10.0 | `c299e40c65443455700f0fdfc63efafe5b349051` |
-| docker/build-push-action | v6.19.2 | `10e90e3645eae34f1e60eeb005ba3a3d33f178e8` |
-| google-github-actions/auth | v2.1.13 | `c200f3691d83b41bf9bbd8638997a462592937ed` |
-| google-github-actions/setup-gcloud | v2.2.1 | `e427ad8a34f8676edf47cf7d7925499adf3eb74f` |
+| actions/cache | v6.1.0 | `55cc8345863c7cc4c66a329aec7e433d2d1c52a9` |
+| actions/upload-artifact | v7.0.2 | `cf430e030ddbb5b0abf93d22962f4752f3646cd9` |
+| actions/download-artifact | v8.0.2 | `9000827ccba6bdab643e8b6fd33ac0654aef8333` |
+| pnpm/action-setup | v6.1.1 | `73e46992e05b19abd31f2f3c20e0e7370d762115` |
+| docker/setup-buildx-action | v4.4.1 | `f87e5991a6d7451dcb8d9637bfbc97413f497069` |
+| docker/metadata-action | v6.2.0 | `dc802804100637a589fabce1cb79ff13a1411302` |
+| docker/build-push-action | v7.4.0 | `c3c9e263c25d99ce0380d002d59b67737d91b0dc` |
+| google-github-actions/auth | v3.1.0 | `9f7340860df7cdfaba9f643d21e26ff0024a5e77` |
+| google-github-actions/setup-gcloud | v3.0.1 | `aa5489c8933f4cc7a4f7d45035b3b1440c9c10db` |
 
 Re-run that resolution, and update this table, in any PR that changes a row.

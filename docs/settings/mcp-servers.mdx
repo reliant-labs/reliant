@@ -7,96 +7,102 @@ Model Context Protocol (MCP) servers extend Reliant's capabilities by providing 
 
 ## What are MCP Servers?
 
-MCP servers are standalone programs that:
-- Expose additional tools and resources to Reliant
-- Provide access to external data sources such as databases, APIs, and file systems
-- Run as separate processes communicating via standard I/O
-- Can be written in any language that supports stdio communication
+An MCP server gives agents extra tools, such as driving a browser, querying a database or calling an API. There are two kinds:
 
-Think of MCP servers as plugins that give Reliant new capabilities without modifying the core application.
+- **A process on your machine.** The [machine](/machines/overview) starts the server and talks to it over standard I/O. Playwright and Serena work this way.
+- **A hosted server.** The vendor runs it, and your machine connects to it over HTTP. Context7, GitHub, Linear and Stripe work this way.
+
+Reliant connects to both kinds from your machine, not from its own servers, so both need a machine on. For services that should work with no machine, connect an account instead: see [Connectors](/integrations/connectors).
+
+## The Connectors page
+
+You add and manage MCP servers on the **Connectors** page, under **Agents**. **Settings → Tools (MCP)** opens the same page. The page calls what MCP servers provide **tools** and lists them together with your accounts.
+
+**Your connectors** shows the servers of the project chosen in the **Project** picker. Click a server's row to open it:
+
+- **On** turns the server on or off.
+- **Where it works** sets which projects get it ([Configuration Files and Scopes](#configuration-files-and-scopes)).
+- **See N tools** lists the tools it provides.
+- **Settings** opens its configuration.
+- **Restart** restarts it, and **Remove** deletes it.
+
+A server shows **Machine not answering** when its machine is off or unreachable. It works again when the machine is back.
 
 ## Configuration Files and Scopes
 
-Reliant stores MCP server configs in scoped files:
+Reliant stores MCP server configs in scoped files. **Where it works** on the Connectors page chooses between them:
 
-- **Global:** `~/.reliant/mcp.json`
-- **Project:** `<project>/.reliant/mcp.json`
-- **Project Local (gitignored):** `<project>/.reliant.local/mcp.json`
-  - Reliant automatically ensures `.reliant.local/` is present in `<project>/.gitignore` when you install to this scope.
+| Where it works | Scope | File |
+|----------------|-------|------|
+| **All projects on** the machine, not your other machines | Global | `~/.reliant/mcp.json` |
+| **Only in** the project, **for the team** | Project | `<project>/.reliant/mcp.json` |
+| **Only in** the project, **just for you** | Project Local (gitignored) | `<project>/.reliant.local/mcp.json` |
+
+- The team choice is saved in the repository, so teammates get the server once the file is committed.
+- The just-for-you choice is saved on the machine and not shared. Reliant automatically ensures `.reliant.local/` is present in `<project>/.gitignore` when you install to this scope.
 
 When resolving servers, Reliant merges these scopes with precedence:
 `Global < Project < Project Local`.
 
-## Built-in MCP Server Support
+## Recommended MCP Servers
 
-Reliant comes with example configurations for common MCP servers.
+**Connectors → Add a connector → Tools** lists servers Reliant recommends. Choose **Add** and pick where it works; tick **Remember this choice** to have it picked for you next time. Servers that need a key ask for it during setup. GitHub's server is in the **GitHub** row instead, under **Other ways to connect**, because signing in to GitHub is the main way to connect it.
 
-### Filesystem Server
+| Server | What it does | Runs |
+|--------|--------------|------|
+| Chrome DevTools | Inspect and debug web pages in a headless Chrome | On your machine (`npx`) |
+| Playwright | Browser automation, screenshots and end-to-end checks | On your machine (`npx`) |
+| Serena | Symbol-level code search and refactoring with language servers | On your machine (`uvx`), one process per project |
+| Context7 | Version-specific library documentation | Hosted by Context7 |
+| GitHub | Pull requests, issues and code search | Hosted by GitHub |
+| PostgreSQL | Schemas and read-only SQL, through DBHub | On your machine (`npx`, Node.js 22.5+) |
+| Linear | Issues, projects and workflows | Hosted by Linear |
+| AWS | Read-only AWS CLI commands with your local credentials | On your machine (`uvx`) |
+| Stripe | Customers, payments and subscriptions, and Stripe docs | Hosted by Stripe |
 
-Provides tools for file system operations with scoped access.
+Servers that run on your machine need `npx` (Node.js) or `uvx` ([uv](https://docs.astral.sh/uv/)) installed there. Every package is pinned to a tested version. Hosted servers need nothing installed, but your machine still has to be on to connect to them.
+
+Installing writes the server into `mcp.json` in the scope you choose. A hosted server keeps your key in its `env` block and references it from its header, so the key never appears in the URL or on a command line:
 
 ```json
 {
   "mcpServers": {
-    "filesystem": {
-      "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${PWD}"]
+    "linear": {
+      "type": "http",
+      "url": "https://mcp.linear.app/mcp",
+      "env": { "LINEAR_API_KEY": "lin_api_..." },
+      "headers": { "Authorization": "Bearer ${LINEAR_API_KEY}" }
     }
   }
 }
 ```
 
-Capabilities: read and write files, list directories, and search files, scoped to prevent access outside allowed paths.
+Changes to this list never change a server you already installed: it keeps the configuration it was installed with until you edit, reinstall or remove it.
 
-### GitHub Server
+### Servers that need attention
 
-Integrates with GitHub for repository operations.
+Some servers an earlier version of this list installed are now known to be broken or unsafe. If one of yours is, the **Connectors** page shows it in a panel above **Your connectors**, with what is wrong and one fix, and tags its row **Needs attention**. Nothing changes until you click a button. The same panel lists accounts that need signing in again.
 
-```json
-{
-  "mcpServers": {
-    "github": {
-      "command": "uvx",
-      "args": ["mcp-server-github"],
-      "env": {
-        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
-      }
-    }
-  }
-}
-```
+| Installed as | Problem | Fix |
+|--------------|---------|-----|
+| `@modelcontextprotocol/server-postgres` | A query can get past its read-only mode | **Replace** with PostgreSQL (DBHub). Setup asks for the connection string again: it is stored under a new setting, `DSN`. |
+| `linear-mcp-server` | Searches that find an issue never return | **Replace** with Linear's hosted server. Your saved key is kept. |
+| Zen (`zen-mcp-server`), `mcp-server-sqlite` | A fresh copy crashes as it starts | **Remove**. There is no replacement. |
+| `@modelcontextprotocol/server-github` | Archived and no longer maintained | **Replace** with GitHub's hosted server. Your saved token is kept. |
+| Serena from `git+https://github.com/oraios/serena` | Saved without `dirScoped`, so every project shares one copy | **Replace** with the pinned Serena, one copy per project. |
 
-Capabilities: create and manage issues, list and update PRs, search repositories, and manage branches.
+A server is matched on the command it runs, not on its name, so a renamed install is flagged and a custom server that only shares a name is not. A disabled server is not flagged until you enable it.
 
-**Setup**: Create a personal access token at [github.com/settings/tokens](https://github.com/settings/tokens), grant appropriate scopes, and set the `GITHUB_TOKEN` environment variable.
-
-### SQLite Server
-
-Provides database query capabilities.
-
-```json
-{
-  "mcpServers": {
-    "sqlite": {
-      "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "${HOME}/mcp-data.db"]
-    }
-  }
-}
-```
-
-Capabilities: execute SQL queries, inspect database schemas, and analyze data.
+**Replace** installs the new server under the same name, in the same scope. If the new server does not start, the old one is put back as it was. **Remove** deletes the server from every scope it is in, with any key saved for it; if it is in Global, your other projects lose it too, and the panel says so.
 
 ## Adding Custom MCP Servers
 
-You can add custom MCP servers directly from **Settings → MCP Servers → Add Custom**. The guided UI supports:
+To add a server that isn't in the recommended list, choose **Add custom MCP server** at the top of the **Connectors** page. Fill in the form or paste a JSON snippet. The form takes:
 - server name
-- stdio or sse transport
-- command or URL
-- args and env vars
-- scope selection (Global, Project, or Project Local)
-
-For recommended setup-free MCP servers, Reliant prompts for scope on install by default. If you check **Remember this choice**, future one-click installs reuse that scope.
+- transport: stdio for a process on your machine, http/sse for a hosted server
+- command and args, or the URL
+- env vars and HTTP headers
+- where it works (the Global, Project or Project Local scope)
 
 ### MCP + Skill Bundles
 
@@ -134,6 +140,8 @@ You can also configure files manually as documented below.
 ```
 
 ### Configuration Fields
+
+These fields are for a server that runs as a process. A hosted server has `type`, `url` and `headers` instead of `command` and `args`, as in the Linear example above.
 
 **command** (required): Path to the executable or command name. This can be an absolute path or a command in `PATH`. Examples: `"npx"`, `"python"`, `"/usr/local/bin/custom-server"`
 
@@ -210,7 +218,7 @@ MCP configurations support substitution from environment variables:
 ## Building Your Own MCP Server
 
 An MCP server must:
-1. Communicate via standard input/output (stdio)
+1. Communicate via standard input/output (stdio) or HTTP
 2. Implement the MCP protocol
 3. Handle JSON-RPC 2.0 messages
 4. Provide tool definitions and implementations
@@ -267,25 +275,27 @@ Refer to the [Model Context Protocol documentation](https://modelcontextprotocol
 
 ## Managing MCP Servers
 
-MCP servers run on the machine a chat runs on, not on Reliant's servers. A server that needs `npx` or `uvx` therefore needs them installed on that machine, which matters most for a fresh cloud machine.
+The machine a chat runs on connects to its MCP servers. Reliant's servers don't. A server that needs `npx` or `uvx` therefore needs them installed on that machine, which matters most for a fresh cloud machine, and a hosted server has to be reachable from that machine.
 
 ### Testing MCP Servers
 
 After adding an MCP server:
 
-1. Open **Settings → MCP Servers** and verify status or last error, or run `reliant mcp list` in the project (`reliant mcp tools <server>` lists the tools an agent sees, as `mcp__<server>__<tool>`). An edit to `mcp.json` takes effect at an agent's next turn; `reliant mcp restart <server>` restarts a server from what the files say now.
-2. **Check logs** for connection errors. MCP servers are started by the daemon on the [machine](/machines/overview) the chat runs on, so read that machine's log: run `reliant daemon logs` there. On a cloud machine, run it from a terminal on the machine.
+1. Open **Connectors**, pick the project, and open the server's row to check its status, or run `reliant mcp list` in the project (`reliant mcp tools <server>` lists the tools an agent sees, as `mcp__<server>__<tool>`). An edit to `mcp.json` takes effect at an agent's next turn; `reliant mcp restart <server>` restarts a server from what the files say now.
+2. **Check logs** for connection errors. The daemon on the [machine](/machines/overview) the chat runs on starts or connects to each MCP server, so read that machine's log: run `reliant daemon logs` there. On a cloud machine, run it from a terminal on the machine.
 3. **Test in a chat** by asking the agent to use the new tools
 
 ### Debugging Issues
 
 **Server will not start**: Check the command path, verify arguments, ensure environment variables are set, and confirm prerequisites like `npx` and `uvx` are installed.
 
-**Tools do not work**: Verify MCP protocol implementation, check the server last error in MCP Settings, inspect logs or stdout, and test the server independently with manual JSON-RPC calls.
+**Tools do not work**: Verify MCP protocol implementation, check the server's status on the **Connectors** page, inspect logs or stdout, and test the server independently with manual JSON-RPC calls.
 
 **Performance issues**: Consider adding timeouts, monitor resource usage, and use caching in the server implementation.
 
 ## Security Considerations
+
+MCP tools don't go through the same approval checks as the actions of a connected account, so don't rely on the same protection. A server that runs as a process has the access of the machine it runs on. A hosted server can do whatever the key you gave it allows.
 
 ### Scoped Access
 
@@ -318,20 +328,19 @@ Always scope MCP servers to minimal necessary access:
 ```json
 {
   "mcpServers": {
-    "filesystem": {
+    "playwright": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${PWD}"]
+      "args": ["-y", "@playwright/mcp@0.0.88", "--headless", "--isolated"]
     },
     "github": {
-      "command": "uvx",
-      "args": ["mcp-server-github"],
+      "type": "http",
+      "url": "https://api.githubcopilot.com/mcp/",
       "env": {
-        "GITHUB_TOKEN": "${GITHUB_TOKEN}"
+        "GITHUB_PERSONAL_ACCESS_TOKEN": "${GITHUB_TOKEN}"
+      },
+      "headers": {
+        "Authorization": "Bearer ${GITHUB_PERSONAL_ACCESS_TOKEN}"
       }
-    },
-    "database": {
-      "command": "uvx",
-      "args": ["mcp-server-sqlite", "--db-path", "${PWD}/app.db"]
     },
     "custom_tools": {
       "command": "python",
@@ -346,6 +355,7 @@ Always scope MCP servers to minimal necessary access:
 
 ## Related Topics
 
+- [Connectors](/integrations/connectors) - The page where you manage accounts and tools
 - [Workflows Overview](/workflows/overview) - Configure agents to use MCP tools
 - [API Keys](/settings/api-keys) - Set up credentials for MCP servers
 - [Troubleshooting](/help/troubleshooting) - Debug MCP server issues

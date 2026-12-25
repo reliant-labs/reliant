@@ -530,3 +530,28 @@ func TestPlan_PnpmStoresArePrivate(t *testing.T) {
 		})
 	}
 }
+
+// A command started in a group chat's folder owns the checkouts its links
+// point to, as it would had it started in each; the other checkouts of the
+// machine stay shared, and so do the checkouts of another chat's folder.
+func TestPlan_AGroupChatsFolderOwnsTheCheckoutsItLinks(t *testing.T) {
+	m := newMachine(t)
+	folders := filepath.Join(m.home, ".reliant", "group-workspaces")
+	mine, other := filepath.Join(folders, "chat-1"), filepath.Join(folders, "chat-2")
+	for _, d := range []string{mine, other} {
+		require.NoError(t, os.MkdirAll(d, 0o755))
+	}
+	require.NoError(t, os.Symlink(m.multi, filepath.Join(mine, "labs")))
+	require.NoError(t, os.Symlink(m.single, filepath.Join(other, "solo")))
+
+	p := m.plan(mine, nil)
+	assert.NotContains(t, p.ReadOnly, m.a)
+	assert.NotContains(t, p.ReadOnly, m.b)
+	assert.Contains(t, p.ReadOnly, m.single, "another chat's folder's checkout is not this command's")
+
+	// Started through a link, a command is in the checkout the link points
+	// to (its real path), and owns that one, as before.
+	p = m.plan(filepath.Join(mine, "labs", "a"), nil)
+	assert.NotContains(t, p.ReadOnly, m.a)
+	assert.Contains(t, p.ReadOnly, m.b)
+}

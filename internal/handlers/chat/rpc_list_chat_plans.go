@@ -36,7 +36,7 @@ func (s *Service) ListChatPlans(
 	}
 
 	// List plans for the chat (across all threads)
-	plans, err := s.deps.Repo.ListPlansByChatID(ctx, req.Msg.ChatId)
+	plans, err := s.plans().ListPlansByChatID(ctx, req.Msg.ChatId)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list plans"))
 	}

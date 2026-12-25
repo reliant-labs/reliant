@@ -36,11 +36,15 @@ type daemonLikeExecutor struct {
 	ensures   []toolexec.WorkspaceEnsureRequest
 	selectors []*toolexec.DaemonSelector
 	ensure    func(req toolexec.WorkspaceEnsureRequest) (*toolexec.WorkspaceEnsureResponse, error)
+	// gates is the workspace gate each request's context carried (nil:
+	// none), as wait_for_machine reads it (tools.WorkspaceGateFrom).
+	gates []tools.WorkspaceGate
 }
 
-func (d *daemonLikeExecutor) ExecuteTool(_ context.Context, req *toolexec.ToolRequest) (*toolexec.ToolResult, error) {
+func (d *daemonLikeExecutor) ExecuteTool(ctx context.Context, req *toolexec.ToolRequest) (*toolexec.ToolResult, error) {
 	d.mu.Lock()
 	d.requests = append(d.requests, req)
+	d.gates = append(d.gates, tools.WorkspaceGateFrom(ctx))
 	d.mu.Unlock()
 	if err := osutil.ValidateWorkingDir(req.WorktreePath); err != nil {
 		return &toolexec.ToolResult{Success: false, IsError: true, Content: err.Error(), RanOnDaemon: true}, nil
@@ -89,12 +93,12 @@ func setupWorkspaceRecoveryFixture(t *testing.T) *workspaceRecoveryFixture {
 	h.CreateTestProjectWithPath(ctx, projectID, userID, projectPath)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	wt := h.CreateTestWorktree(ctx, projectID, chatID, workspace)
-	_, err := h.Repo().AdoptWorktreeDaemon(ctx, wt.ID, "daemon-owner")
+	_, err := rowreads.Of(h.Repo()).AdoptWorktreeDaemon(ctx, wt.ID, "daemon-owner")
 	require.NoError(t, err)
 	// The owner holds the project's checkout too: a workspace is rebuilt
 	// from its owner's repos.
-	require.NoError(t, h.Repo().UpsertDaemon(ctx, &db.Daemon{ID: "daemon-owner", UserID: userID}))
-	require.NoError(t, h.Repo().UpsertProjectDaemon(ctx, projectID, "daemon-owner", projectPath, nil))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertDaemon(ctx, &db.Daemon{ID: "daemon-owner", UserID: userID}))
+	require.NoError(t, rowreads.Of(h.Repo()).UpsertProjectDaemon(ctx, projectID, "daemon-owner", projectPath, nil))
 
 	return &workspaceRecoveryFixture{h: h, chatID: chatID, projectPath: projectPath, workspace: workspace, worktreeID: wt.ID}
 }

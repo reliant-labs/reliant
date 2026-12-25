@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/store"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -33,11 +34,11 @@ func TestProjectConfigColumnReads(t *testing.T) {
 		t.Fatalf("upsert: %v", err)
 	}
 
-	gotWorkflows, err := repo.GetProjectWorkflowsJSON(ctx, "test-project")
+	gotWorkflows, err := catalogreads.Over(repo.ORM()).GetProjectWorkflowsJSON(ctx, "test-project")
 	if err != nil || gotWorkflows == nil || *gotWorkflows != workflows {
 		t.Fatalf("GetProjectWorkflowsJSON = %v, %v; want %q", gotWorkflows, err, workflows)
 	}
-	gotPresets, err := repo.GetProjectPresetsJSON(ctx, "test-project")
+	gotPresets, err := catalogreads.Over(repo.ORM()).GetProjectPresetsJSON(ctx, "test-project")
 	if err != nil || gotPresets == nil || *gotPresets != presets {
 		t.Fatalf("GetProjectPresetsJSON = %v, %v; want %q", gotPresets, err, presets)
 	}
@@ -48,14 +49,14 @@ func TestProjectConfigColumnReads(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("upsert: %v", err)
 	}
-	if got, err := repo.GetProjectPresetsJSON(ctx, "test-project"); err != nil || got != nil {
+	if got, err := catalogreads.Over(repo.ORM()).GetProjectPresetsJSON(ctx, "test-project"); err != nil || got != nil {
 		t.Fatalf("unsynced presets = %v, %v; want nil, nil", got, err)
 	}
 
-	if _, err := repo.GetProjectWorkflowsJSON(ctx, "no-such-project"); !svcerr.IsNotFound(err) {
+	if _, err := catalogreads.Over(repo.ORM()).GetProjectWorkflowsJSON(ctx, "no-such-project"); !svcerr.IsNotFound(err) {
 		t.Fatalf("no record: err = %v; want svcerr.NotFound", err)
 	}
-	if _, err := repo.GetProjectPresetsJSON(ctx, "no-such-project"); !svcerr.IsNotFound(err) {
+	if _, err := catalogreads.Over(repo.ORM()).GetProjectPresetsJSON(ctx, "no-such-project"); !svcerr.IsNotFound(err) {
 		t.Fatalf("no record: err = %v; want svcerr.NotFound", err)
 	}
 }

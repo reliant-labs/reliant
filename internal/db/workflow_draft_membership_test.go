@@ -33,16 +33,16 @@ func TestWorkflowDrafts_RemovedMemberReachesNoneByAlternateKey(t *testing.T) {
 	left.Name, home.Name, legacy.Name = "Left Behind", "At Home", "Before Orgs"
 	left.Status = WorkflowDraftStatusComplete
 	for _, d := range []*WorkflowDraft{left, home, legacy} {
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, d))
+		require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, d))
 	}
 
-	got, err := repo.GetWorkflowDraftBySlug(ctx, userID, left.Slug)
+	got, err := testDrafts(t, repo).GetWorkflowDraftBySlug(ctx, userID, left.Slug)
 	require.NoError(t, err)
 	require.Nil(t, got, "by slug")
 	got, err = testDrafts(t, repo).GetWorkflowDraftByName(ctx, userID, left.Name)
 	require.NoError(t, err)
 	require.Nil(t, got, "by name")
-	got, err = repo.GetUsableWorkflowBySlug(ctx, userID, left.Slug)
+	got, err = testDrafts(t, repo).GetUsableWorkflowBySlug(ctx, userID, left.Slug)
 	require.NoError(t, err)
 	require.Nil(t, got, "runnable by slug")
 
@@ -55,7 +55,7 @@ func TestWorkflowDrafts_RemovedMemberReachesNoneByAlternateKey(t *testing.T) {
 	require.ElementsMatch(t, []string{home.ID, legacy.ID}, ids, "the list holds the live org's and the unassigned drafts")
 
 	for _, d := range []*WorkflowDraft{home, legacy} {
-		got, err := repo.GetWorkflowDraftBySlug(ctx, userID, d.Slug)
+		got, err := testDrafts(t, repo).GetWorkflowDraftBySlug(ctx, userID, d.Slug)
 		require.NoError(t, err)
 		require.NotNil(t, got, "a visible draft by slug: %s", d.Name)
 		got, err = testDrafts(t, repo).GetWorkflowDraftByName(ctx, userID, d.Name)
@@ -71,7 +71,7 @@ func TestWorkflowDrafts_RemovedMemberReachesNoneByAlternateKey(t *testing.T) {
 	require.ErrorIs(t, err, ErrWorkflowSlugTaken, "an upsert onto a denied draft's slug")
 	require.NoError(t, testDrafts(t, repo).DeleteWorkflowDraftBySlug(ctx, userID, left.Slug))
 
-	kept, err := repo.GetWorkflowDraft(ctx, left.ID)
+	kept, err := testDrafts(t, repo).GetWorkflowDraft(ctx, left.ID)
 	require.NoError(t, err, "the denied draft survives the delete")
 	require.Equal(t, left.Definition, kept.Definition, "and is not overwritten")
 }

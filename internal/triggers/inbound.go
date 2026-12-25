@@ -173,7 +173,7 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 			if err != nil {
 				return nil, err
 			}
-			return in.startRecordedEvent(ctx, trigger.ID, stored, true, opts.Manual), nil
+			return in.webhookResult(ctx, trigger, stored, true, opts.Manual)
 		}
 	}
 	occurredAt := ev.OccurredAt
@@ -181,64 +181,11 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		occurredAt = in.now().UTC()
 	}
 
-	outcome, detail := core.TriggerEventPending, ""
-	// A pool-bound trigger's filter and dedupe key are its pool's agreed
-	// catalog's, the one its run is placed on. With no member synced there is
-	// nothing to filter against, which is recorded like any unusable
-	// declaration rather than guessed from the union.
-	bound, _, wait, err := bindPoolCatalog(ctx, in.pools, trigger)
-	if err != nil && !isVerdict(err) {
-		return nil, fmt.Errorf("resolve trigger %s's pool catalog: %w", trigger.ID, err)
+	d, err := in.decide(ctx, trigger, &ev, occurredAt, opts)
+	if err != nil {
+		return nil, err
 	}
-	// Which definition the event resolves is recorded on its row; a broken
-	// one refuses it before any filter, so a broken file never reads as
-	// "did not match".
-	var (
-		decl      *Declaration
-		def       *core.TriggerEventDefinition
-		workflows = opts.Batch.workflows(in.workflows)
-	)
-	switch {
-	case err != nil:
-	case wait != "":
-		err = &DeclarationError{Workflow: trigger.Workflow, Name: triggerName(trigger), Reason: wait}
-	default:
-		trigger = bound
-		if def, err = DefinitionOf(ctx, workflows, trigger); err != nil {
-			return nil, err
-		}
-		decl, err = activationFor(ctx, PinnedTo(workflows, def), trigger)
-	}
-	// Who caused the event is resolved BEFORE any filter, because the filters
-	// read it, and is frozen on the row so the history can explain a skip.
-	origin := in.enrich(ctx, opts.Batch, trigger, &ev)
-	switch {
-	case def.Broken():
-		outcome, detail = core.TriggerEventFailed, RefusalDetail(def)
-	case err != nil && isVerdict(err):
-		// Recorded, not dropped: "why did my trigger stop firing?" must have
-		// an answer, and this is it.
-		outcome, detail = core.TriggerEventFailed, err.Error()
-	case err != nil:
-		return nil, fmt.Errorf("resolve trigger %s's declaration: %w", trigger.ID, err)
-	case len(SetupIssues(decl, trigger)) > 0:
-		// An activation that was never finished (or whose workflow has since
-		// grown a required input) cannot launch anything, and its filter reads
-		// the very params that are missing, so evaluating it would only
-		// report a misleading "did not match". Say what is wrong instead.
-		// Recorded as skipped, not failed: the automation did not break, it is
-		// waiting for its owner, and health reads that from the workflow.
-		outcome, detail = core.TriggerEventSkipped, SetupDetail(SetupIssues(decl, trigger))
-	case !opts.Manual:
-		outcome, detail = in.applyOriginGuards(ctx, trigger, decl, ev, origin, occurredAt)
-		if outcome == core.TriggerEventPending {
-			filter := trigger.Filter
-			if decl != nil {
-				filter = decl.Filter
-			}
-			outcome, detail = in.applyFilter(ctx, filter, trigger, decl, ev, origin, occurredAt)
-		}
-	}
+	trigger, decl, def, origin, outcome, detail := d.trigger, d.decl, d.def, d.origin, d.outcome, d.detail
 
 	dedupeAt := in.now()
 	if opts.Receipt != nil {
@@ -261,14 +208,15 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		CreatedAt:         in.now().UTC(),
 		PlacementPriority: ev.PlacementPriority,
 	}
+	// The declaration's dedupe window and rate limit are checked as the row
+	// is written, in its transaction: a repeat or an event over the limit is
+	// still recorded, skipped with the reason, never dropped.
+	adm := admissionFor(decl, ev, dedupeKey, opts.Manual)
 	var created bool
 	if opts.Receipt != nil {
-		row, created, err = in.repo.RecordDeliveryTriggerEvent(ctx, opts.Receipt.ID, opts.Receipt.LeaseToken, row)
+		row, created, err = in.repo.RecordDeliveryTriggerEvent(ctx, opts.Receipt.ID, opts.Receipt.LeaseToken, row, adm)
 	} else {
-		created, err = in.repo.CreateTriggerEvent(ctx, row)
-		if err == nil && !created {
-			row, err = in.repo.GetTriggerEventByDedupe(ctx, ev.Kind, dedupeKey)
-		}
+		row, created, err = in.repo.AdmitTriggerEvent(ctx, row, adm)
 	}
 	if err != nil {
 		return nil, fmt.Errorf("record %s event for trigger %s: %w", ev.Kind, trigger.ID, err)
@@ -279,7 +227,105 @@ func (in *Intake) Accept(ctx context.Context, trigger *core.Trigger, ev InboundE
 		// delivery recorded nothing.
 		traceSettled(ctx, trigger, row, row.Outcome, row.OutcomeDetail, trace.WithTimestamp(began))
 	}
-	return in.startRecordedEvent(ctx, trigger.ID, row, !created, opts.Manual), nil
+	return in.webhookResult(ctx, trigger, row, !created, opts.Manual)
+}
+
+func (in *Intake) webhookResult(ctx context.Context, trigger *core.Trigger, row *core.TriggerEvent, duplicate, manual bool) (*AcceptResult, error) {
+	// Keep the public reply tied to the original event, even when a durable
+	// receipt bypasses declaration resolution or a replay crosses its window.
+	if row.Kind == core.TriggerEventKindWebhook && row.Outcome == core.TriggerEventSkipped {
+		if rest, ok := strings.CutPrefix(row.OutcomeDetail, core.TriggerSkipDeduplicated+": the dedupe_key names event "); ok {
+			id, _, _ := strings.Cut(rest, ",")
+			first, err := in.repo.TriggerDeliveryEvent(ctx, id, trigger.ID, trigger.UserID)
+			if err != nil {
+				return nil, fmt.Errorf("read original webhook event: %w", err)
+			}
+			row, duplicate = first, true
+		}
+	}
+	return in.startRecordedEvent(ctx, trigger.ID, row, duplicate, manual), nil
+}
+
+// decision is what the intake decides about an event before it records it:
+// the trigger as bound (a pool-bound one carries its catalog machine), the
+// declaration and definition it resolved, who caused the event, the outcome
+// and its detail, and the stage that decided it.
+type decision struct {
+	trigger *core.Trigger
+	decl    *Declaration
+	def     *core.TriggerEventDefinition
+	origin  *core.TriggerOrigin
+	outcome core.TriggerEventOutcome
+	detail  string
+	stage   MatchStage
+}
+
+// decide is Accept's judgement of ev for trigger, writing nothing: the
+// definition, the setup, the origin guards and the filter, in that order.
+// Accept records what it returns; Preview reports it. ev's sender may be
+// replaced by an enricher's.
+func (in *Intake) decide(ctx context.Context, trigger *core.Trigger, ev *InboundEvent, occurredAt time.Time, opts AcceptOptions) (*decision, error) {
+	d := &decision{outcome: core.TriggerEventPending}
+	// A pool-bound trigger's filter and dedupe key are its pool's agreed
+	// catalog's, the one its run is placed on. With no member synced there is
+	// nothing to filter against, which is recorded like any unusable
+	// declaration rather than guessed from the union.
+	bound, _, wait, err := bindPoolCatalog(ctx, in.pools, trigger)
+	if err != nil && !isVerdict(err) {
+		return nil, fmt.Errorf("resolve trigger %s's pool catalog: %w", trigger.ID, err)
+	}
+	// Which definition the event resolves is recorded on its row; a broken
+	// one refuses it before any filter, so a broken file never reads as
+	// "did not match".
+	workflows := opts.Batch.workflows(in.workflows)
+	switch {
+	case err != nil:
+	case wait != "":
+		err = &DeclarationError{Workflow: trigger.Workflow, Name: triggerName(trigger), Reason: wait}
+	default:
+		trigger = bound
+		if d.def, err = DefinitionOf(ctx, workflows, trigger); err != nil {
+			return nil, err
+		}
+		d.decl, err = activationFor(ctx, PinnedTo(workflows, d.def), trigger)
+	}
+	d.trigger = trigger
+	// Who caused the event is resolved BEFORE any filter, because the filters
+	// read it, and is frozen on the row so the history can explain a skip.
+	d.origin = in.enrich(ctx, opts.Batch, trigger, ev)
+	switch {
+	case d.def.Broken():
+		d.outcome, d.detail, d.stage = core.TriggerEventFailed, RefusalDetail(d.def), MatchStageDefinition
+	case err != nil && isVerdict(err):
+		// Recorded, not dropped: "why did my trigger stop firing?" must have
+		// an answer, and this is it.
+		d.outcome, d.detail, d.stage = core.TriggerEventFailed, err.Error(), MatchStageDefinition
+	case err != nil:
+		return nil, fmt.Errorf("resolve trigger %s's declaration: %w", trigger.ID, err)
+	case len(SetupIssues(d.decl, trigger)) > 0:
+		// An activation that was never finished (or whose workflow has since
+		// grown a required input) cannot launch anything, and its filter reads
+		// the very params that are missing, so evaluating it would only
+		// report a misleading "did not match". Say what is wrong instead.
+		// Recorded as skipped, not failed: the automation did not break, it is
+		// waiting for its owner, and health reads that from the workflow.
+		d.outcome, d.detail, d.stage = core.TriggerEventSkipped, SetupDetail(SetupIssues(d.decl, trigger)), MatchStageSetup
+	case !opts.Manual:
+		d.outcome, d.detail = in.applyOriginGuards(ctx, trigger, d.decl, *ev, d.origin, occurredAt)
+		if d.outcome != core.TriggerEventPending {
+			d.stage = MatchStageOrigin
+			break
+		}
+		filter := trigger.Filter
+		if d.decl != nil {
+			filter = d.decl.Filter
+		}
+		d.outcome, d.detail = in.applyFilter(ctx, filter, trigger, d.decl, *ev, d.origin, occurredAt)
+		if d.outcome != core.TriggerEventPending {
+			d.stage = MatchStageFilter
+		}
+	}
+	return d, nil
 }
 
 func (in *Intake) startRecordedEvent(ctx context.Context, triggerID string, row *core.TriggerEvent, duplicate, manual bool) *AcceptResult {
@@ -354,26 +400,68 @@ func IntegrationScopeMiss(cfg core.IntegrationConfig, eventType string, attrs ma
 	return ""
 }
 
+// EventPatternMatches reports whether an IntegrationSource.events entry
+// selects eventType: "*", the exact type, or a trailing ".*" over a prefix.
+func EventPatternMatches(pattern, eventType string) bool {
+	switch {
+	case pattern == "*" || pattern == eventType:
+		return true
+	case strings.HasSuffix(pattern, ".*"):
+		return strings.HasPrefix(eventType, strings.TrimSuffix(pattern, "*"))
+	}
+	return false
+}
+
 func routeIntegrationEvent(cfg core.IntegrationConfig, eventType string, attrs map[string]string) (ok bool, scopeMiss string) {
+	miss := integrationRouteMiss(cfg, eventType, attrs)
+	if miss == nil {
+		return true, ""
+	}
+	if miss.Stage == MatchStageScope {
+		return false, miss.Attribute
+	}
+	return false, ""
+}
+
+// RouteMiss is why an integration event did not reach a trigger: the stage
+// that kept it out (MatchStageType, MatchStageMatch or MatchStageScope), the
+// attribute that did when one did, and the reason in words.
+type RouteMiss struct {
+	Stage     MatchStage
+	Attribute string
+	Reason    string
+}
+
+// IntegrationRouteMiss is why an integration event of eventType with attrs is
+// not one cfg listens to, or nil when it is: IntegrationEventMatches' answer,
+// explained. Match keys are checked in name order, so the reason is stable.
+func IntegrationRouteMiss(cfg core.IntegrationConfig, eventType string, attrs map[string]string) *RouteMiss {
+	return integrationRouteMiss(cfg, eventType, attrs)
+}
+
+func integrationRouteMiss(cfg core.IntegrationConfig, eventType string, attrs map[string]string) *RouteMiss {
 	matched := false
 	for _, want := range cfg.Events {
-		switch {
-		case want == "*" || want == eventType:
-			matched = true
-		case strings.HasSuffix(want, ".*"):
-			matched = strings.HasPrefix(eventType, strings.TrimSuffix(want, "*"))
-		}
-		if matched {
+		if matched = EventPatternMatches(want, eventType); matched {
 			break
 		}
 	}
 	if !matched {
-		return false, ""
+		return &RouteMiss{Stage: MatchStageType, Reason: fmt.Sprintf("%s is not one of the trigger's events (%s)", eventType, strings.Join(cfg.Events, ", "))}
 	}
-	for key, want := range cfg.Match {
+	keys := make([]string, 0, len(cfg.Match))
+	for key := range cfg.Match {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for _, key := range keys {
+		want := cfg.Match[key]
 		got, ok := attrs[key]
-		if !ok || got != want {
-			return false, ""
+		switch {
+		case !ok:
+			return &RouteMiss{Stage: MatchStageMatch, Attribute: key, Reason: fmt.Sprintf("the event has no %s; the trigger matches %s %q", key, key, want)}
+		case got != want:
+			return &RouteMiss{Stage: MatchStageMatch, Attribute: key, Reason: fmt.Sprintf("%s is %q, not %q", key, got, want)}
 		}
 	}
 	scoped := make([]string, 0, len(cfg.MatchInput))
@@ -384,10 +472,14 @@ func routeIntegrationEvent(cfg core.IntegrationConfig, eventType string, attrs m
 	for _, attr := range scoped {
 		got, ok := attrs[attr]
 		if !ok || !slices.Contains(cfg.MatchAny[attr], got) {
-			return false, attr
+			input := cfg.MatchInput[attr]
+			if len(cfg.MatchAny[attr]) == 0 {
+				return &RouteMiss{Stage: MatchStageScope, Attribute: attr, Reason: fmt.Sprintf("the %s input is empty, so no %s matches", input, attr)}
+			}
+			return &RouteMiss{Stage: MatchStageScope, Attribute: attr, Reason: fmt.Sprintf("%s %q is not one of the %s input's values", attr, got, input)}
 		}
 	}
-	return true, ""
+	return nil
 }
 
 // EventFireWorkflowID is the fire workflow id for one recorded event. It is

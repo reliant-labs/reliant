@@ -66,7 +66,8 @@ describe("inferenceModel", () => {
   it("servicesKpis: total rps, the worst SLO and TTFT, blended $/1M and GPU-weighted busy", () => {
     const { services } = ask<ListMlInferenceServicesResponse>("listMlInferenceServices", {});
     const k = servicesKpis(services);
-    expect(k.services).toBe(3);
+    // The three ledger services and the two Ray Serve services (no GPUs, no SLO, no cost).
+    expect(k.services).toBe(5);
     expect(k.gpus).toBe(11);
     expect(k.rps).toBeCloseTo(services.reduce((s, x) => s + x.rps, 0), 6);
     expect(k.worstTtft?.id).toBe(SERVICES.prod.id);

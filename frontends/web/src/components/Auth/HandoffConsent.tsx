@@ -286,8 +286,8 @@ export function HandoffConsent() {
           >
             Cancel
           </Button>
-          <Button variant="primary" className="flex-1" disabled={phase.submitting} onClick={() => void approve()}>
-            {phase.submitting ? <Loader2 className="w-4 h-4 animate-spin" aria-label="Continuing" /> : "Continue"}
+          <Button variant="primary" className="flex-1" loading={phase.submitting} onClick={() => void approve()}>
+            Continue
           </Button>
         </div>
       </div>

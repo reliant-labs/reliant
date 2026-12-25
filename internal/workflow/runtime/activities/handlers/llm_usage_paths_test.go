@@ -28,11 +28,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage/llmusagetest"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // pathDriver answers every request with a fixed reply and token split, as a
@@ -215,12 +217,12 @@ func TestCompaction_RequestReachesTheLedgerPerAttempt(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 	chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-	_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
 	require.NoError(t, err)
 	saveTurn(t, svc, chatID, thread, "call_1", 20_000, 80_000)
 
 	driver := newPathDriver("claude", true)
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()}).WithUsageRecorder(llmusagetest.New(t, h.Repo()))
+	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()}).WithUsageRecorder(llmusagetest.New(t, h.Repo()))
 	input := CompactInput{ChatID: chatID, Thread: thread}.V3()
 	input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
 	runRetried(t, "Compact", compact.Execute, input)
@@ -323,12 +325,13 @@ func TestUsageMeter_RequestsInOneActivityAreDistinctAndNeverCollideWithChatTurns
 	var ids []string
 	rows, err := h.DB().Query(`SELECT id FROM llm_call_usage ORDER BY id`)
 	require.NoError(t, err)
+	defer rows.Close()
 	for rows.Next() {
 		var id string
 		require.NoError(t, rows.Scan(&id))
 		ids = append(ids, id)
 	}
-	rows.Close()
+	require.NoError(t, rows.Err())
 	require.Len(t, ids, 3, "two compaction requests and one title request: %v", ids)
 	seen := map[string]bool{}
 	for _, id := range ids {
@@ -563,13 +566,13 @@ func TestBackgroundRequests_FailedAttemptKeepsItsUsage(t *testing.T) {
 		defer h.Cleanup()
 		ctx := context.Background()
 		chatID, thread, svc := setupChatWithWorkflowAndThread(t, h.Repo())
-		_, err := h.Repo().SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
+		_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, chatID, thread, roleUser, "Summarize where we are.", &thread, nil, nil)
 		require.NoError(t, err)
 		saveTurn(t, svc, chatID, thread, "call_1", 20_000, 80_000)
 		driver := newPathDriverShaped("claude", true, failUsageThenError)
 		input := CompactInput{ChatID: chatID, Thread: thread}.V3()
 		input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
-		runRetried(t, "Compact", NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()}).WithUsageRecorder(llmusagetest.New(t, h.Repo())).Execute, input)
+		runRetried(t, "Compact", NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: driver.resolver()}).WithUsageRecorder(llmusagetest.New(t, h.Repo())).Execute, input)
 		check(t, h, "compaction")
 	})
 	t.Run("title", func(t *testing.T) {

@@ -17,7 +17,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/signaltest"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
@@ -28,7 +30,7 @@ import (
 // running — the state a user is in when they click cancel on a spawn card.
 func seedCancellableSpawn(
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	ctx context.Context,
 	childStatus core.WorkflowStatus,
 ) (toolCallID, childWorkflowID string) {
@@ -42,20 +44,20 @@ func seedCancellableSpawn(
 	toolCallID = "toolu_" + uuid.New().String()[:8]
 	childWorkflowID = uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "cancel spawn", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: messageID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: &toolCallID,
@@ -65,13 +67,13 @@ func seedCancellableSpawn(
 	}))
 
 	// The child workflow doing the actual work.
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childWorkflowID, Status: childStatus, CreatedAt: now,
 	}))
 
 	// The durable row linking the call to that workflow.
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, MessageID: &messageID, ThreadID: &threadID,
 		ToolName: "spawn", Status: core.ToolCallStatusExecuting,
 		ChildWorkflowID: &childWorkflowID,
@@ -98,7 +100,7 @@ func TestCancelToolCall_SignalsParentToCancelSpawn(t *testing.T) {
 	toolCallID, childThreadID := seedCancellableSpawn(t, repo, ctx, core.Active())
 
 	tc := &signaltest.Recorder{}
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: tc, Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: tc, Router: &toolexectest.Recorder{}}))
 
 	resp, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 		ToolCallId: toolCallID,
@@ -126,7 +128,7 @@ func TestCancelToolCall_SignalFails_DoesNotClaimCancelled(t *testing.T) {
 	toolCallID, childThreadID := seedCancellableSpawn(t, repo, ctx, core.Active())
 
 	tc := &signaltest.Recorder{SignalErr: errors.New("workflow not found")}
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: tc, Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: tc, Router: &toolexectest.Recorder{}}))
 
 	_, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 		ToolCallId: toolCallID,
@@ -149,7 +151,7 @@ func TestCancelToolCall_ReconcilesSpawnWorkflowRow(t *testing.T) {
 
 	toolCallID, childThreadID := seedCancellableSpawn(t, repo, ctx, core.Active())
 
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: &signaltest.Recorder{}, Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: &signaltest.Recorder{}, Router: &toolexectest.Recorder{}}))
 	_, err := svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 		ToolCallId: toolCallID,
 	}))
@@ -177,20 +179,20 @@ func TestCancelToolCall_RegularToolTouchesNoWorkflow(t *testing.T) {
 	toolCallID := "toolu_" + uuid.New().String()[:8]
 	chatWorkflowID := uuid.New().String()
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "regular tool", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID: messageID, ChatID: chatID, Ordinal: 1, Seq: 1, ThreadID: threadID,
 		ContextWindowID: cwID, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: messageID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolCallID: &toolCallID,
@@ -198,18 +200,18 @@ func TestCancelToolCall_RegularToolTouchesNoWorkflow(t *testing.T) {
 		Version:    ptr.Of(1),
 		CreatedAt:  now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, MessageID: &messageID, ThreadID: &threadID,
 		ToolName: "bash", Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
 	}))
 	// The chat's own workflow, which a tool cancel must never touch.
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: chatWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: threadID, Status: core.Active(), CreatedAt: now,
 	}))
 
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: &toolexectest.Recorder{}}))
 	_, err = svc.CancelToolCall(ctx, connect.NewRequest(&reliantv1.CancelToolCallRequest{
 		ToolCallId: toolCallID,
 	}))
@@ -240,17 +242,17 @@ func TestCancelToolCall_ResumedSpawn_SignalsOriginalThreadAndReconcilesWorkflowR
 	// from the new tool call — that executes it. seedCancellableSpawn made the
 	// first-spawn shape (thread == workflow id); build the resumption by hand.
 	originalThreadID := uuid.New().String()
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: originalThreadID, ChatID: wf.ChatID, CreatedAt: time.Now().UTC()})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: originalThreadID, ChatID: wf.ChatID, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 
 	liveWorkflowID := "wf-resume-" + uuid.New().String()[:8]
 	resumeToolCallID := "toolu_resume_" + uuid.New().String()[:8]
 	now := time.Now().UTC()
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: liveWorkflowID, ChatID: wf.ChatID, WorkflowName: "builtin://agent",
 		Thread: originalThreadID, Status: core.Active(), CreatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: resumeToolCallID, ChatID: wf.ChatID, ThreadID: &wf.ChatID,
 		ToolName: "spawn", Status: core.ToolCallStatusExecuting,
 		ChildWorkflowID: &liveWorkflowID,
@@ -261,7 +263,7 @@ func TestCancelToolCall_ResumedSpawn_SignalsOriginalThreadAndReconcilesWorkflowR
 	// Cancel by the resumption's call. It has no content block, so go through
 	// the helper directly rather than the RPC, which resolves chat via a block.
 	tc := &signaltest.Recorder{}
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: repo, Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: tc, Router: &toolexectest.Recorder{}}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Temporal: tc, Router: &toolexectest.Recorder{}}))
 	require.NoError(t, svc.cancelChildWorkflowForToolCall(ctx, resumeToolCallID))
 	_ = toolCallID
 

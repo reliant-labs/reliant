@@ -99,7 +99,6 @@ Reliant Cloud shares machines between customers, so it refuses anything that nee
 
 | Not available on hosting | Why |
 |---|---|
-| Cron-kind workloads | Not metered yet; a worker that runs its own scheduler (`forge scaffold worker <name> --kind cron`) is fine |
 | Operators, RBAC, CRDs | No Kubernetes API access on shared machines |
 | Sidecars, volumes, security-context and pod overrides | The platform builds the pod itself |
 | Node selectors, tolerations, priority classes | The platform decides placement |

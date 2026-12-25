@@ -49,8 +49,11 @@ type ProjectGroup struct {
 	Membership ProjectGroupMembership
 	TagRule    []string
 	MemberIDs  []string
-	CreatedAt  time.Time
-	UpdatedAt  time.Time
+	// ShareAddedProjects: an explicit org group shares each project an
+	// editor adds that the editor owns (project_groups.share_added_projects).
+	ShareAddedProjects bool
+	CreatedAt          time.Time
+	UpdatedAt          time.Time
 }
 
 // MaxProjectTags bounds a project's tags and a tag rule.

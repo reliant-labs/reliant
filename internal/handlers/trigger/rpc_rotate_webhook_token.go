@@ -3,6 +3,7 @@ package trigger
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -47,6 +48,23 @@ type userConfiguredCatalog interface {
 	UserConfiguredURL(integration string) bool
 }
 
+// connectionScopedCatalog is the optional half of a catalog that knows an
+// access-gated integration whose events reach a trigger only through its own
+// connection to the event's account (webhook.AccessAndConnection: a Linear
+// person sees several workspaces). Such a trigger cannot be activated without
+// a connection. The provider registry satisfies it.
+type connectionScopedCatalog interface {
+	TriggerConnectionRequired(integration string) bool
+}
+
+// partialDeliveryCatalog is the optional half of a catalog that knows an
+// integration whose receivers deliver only some of the event types its
+// manifest declares (reliant_cloud's platform events, declared ahead of their
+// poller). The provider registry satisfies it.
+type partialDeliveryCatalog interface {
+	DeliveredEvents(integration string) (delivered []string, partial bool)
+}
+
 // EventIntake records a manual fire of an inbound trigger. Satisfied by
 // *triggers.Intake.
 type EventIntake interface {
@@ -63,6 +81,20 @@ type IntegrationAccess interface {
 	// IsPermanent reports whether a Refresh error needs the user to act
 	// (connect, reconnect) rather than a retry.
 	IsPermanent(err error) bool
+}
+
+// AccessNoun is optionally implemented by an IntegrationAccess to name what
+// its access covers in a refusal ("repositories", "teams").
+type AccessNoun interface {
+	AccessNoun() string
+}
+
+// accessNoun is what a's access covers, "account" when it does not say.
+func accessNoun(a IntegrationAccess) string {
+	if n, ok := a.(AccessNoun); ok && n.AccessNoun() != "" {
+		return n.AccessNoun()
+	}
+	return "account"
 }
 
 // inboundUnavailable reports a kind this deployment cannot serve.
@@ -108,11 +140,16 @@ func (s *Service) applyInboundDefinition(ctx context.Context, userID string, def
 		if !s.deps.Catalog.HasInboundSource(src.Integration) {
 			return svcerr.InvalidArgument(fmt.Sprintf("integration %q does not deliver events on this server", src.Integration))
 		}
-		if _, gated := s.deps.Access[src.Integration]; gated {
+		if err := s.refuseUndeliveredEvents(src); err != nil {
+			return err
+		}
+		if _, gated := s.deps.Access[src.Integration]; gated && !s.triggerConnectionRequired(src.Integration) {
 			// Access-gated: events route by the owner's own access, so a
 			// connection is bound when one exists (and a named one must be
 			// the caller's) but is not required — hosted GitHub's token is
-			// delegated by control-plane and has no row here.
+			// delegated by control-plane and has no row here. An integration
+			// whose events also need the trigger's connection (Linear) takes
+			// the required path below.
 			connID, err := s.resolveOptionalTriggerConnection(ctx, userID, src.Integration, def.ConnectionId)
 			if err != nil {
 				return err
@@ -129,6 +166,32 @@ func (s *Service) applyInboundDefinition(ctx context.Context, userID string, def
 		// Stream C delivers these; nothing here is credentialed.
 	}
 	return nil
+}
+
+// refuseUndeliveredEvents refuses an integration trigger on an event type the
+// integration's manifest declares but this server does not deliver yet
+// (reliant_cloud's platform events before their poller): it would be active
+// and never fire. Every events entry must select a delivered type.
+func (s *Service) refuseUndeliveredEvents(src *triggers.Source) error {
+	pc, ok := s.deps.Catalog.(partialDeliveryCatalog)
+	if !ok {
+		return nil
+	}
+	delivered, partial := pc.DeliveredEvents(src.Integration)
+	if !partial {
+		return nil
+	}
+	var cfg core.IntegrationConfig
+	if err := json.Unmarshal(src.Config, &cfg); err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("could not read the integration source"))
+	}
+	missing := triggers.UndeliveredEvents(cfg.Events, delivered)
+	if len(missing) == 0 {
+		return nil
+	}
+	msg := fmt.Sprintf("%s does not deliver %s events yet, so this trigger would never fire; today it delivers %s",
+		src.Integration, strings.Join(missing, ", "), strings.Join(delivered, ", "))
+	return tools.RefuseActivation(msg, svcerr.FailedPrecondition(msg))
 }
 
 // resolveTriggerConnection picks the connection an integration trigger listens
@@ -168,6 +231,14 @@ func (s *Service) resolveTriggerConnection(ctx context.Context, userID, integrat
 		return "", svcerr.NotFound("connection")
 	}
 	return conn.ID, nil
+}
+
+// triggerConnectionRequired reports whether an integration's triggers must
+// be bound to a connection even though its events are access-gated. A
+// catalog that cannot say requires none, as before.
+func (s *Service) triggerConnectionRequired(integration string) bool {
+	cc, ok := s.deps.Catalog.(connectionScopedCatalog)
+	return ok && cc.TriggerConnectionRequired(integration)
 }
 
 // resolveOptionalTriggerConnection is resolveTriggerConnection for an
@@ -226,7 +297,7 @@ func (s *Service) refreshTriggerAccess(ctx context.Context, trigger *core.Trigge
 			// The reason is the access check's own sentence (not connected,
 			// needs reconnecting): what the owner has to fix.
 			return svcerr.WithCause(svcerr.FailedPrecondition(
-				fmt.Sprintf("%s triggers need access to your %s repositories: %v", cfg.Integration, cfg.Integration, err)), err)
+				fmt.Sprintf("%s triggers need access to your %s %s: %v", cfg.Integration, cfg.Integration, accessNoun(access), err)), err)
 		}
 		return svcerr.WrapOr(err, svcerr.Unavailable(fmt.Sprintf("could not read your %s access right now; try again", cfg.Integration)))
 	}

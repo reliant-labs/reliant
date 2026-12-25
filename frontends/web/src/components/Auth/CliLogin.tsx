@@ -9,6 +9,7 @@ import { authPath, oauthCliPath } from "@/lib/paths";
 import { controlPlaneForgeBase, credentialedFetch, isForgeAuth } from "@/lib/auth/forge-api";
 import { getAuthIdentity } from "@/lib/auth/use-auth";
 import { useAuthStore } from "@/store/authStore";
+import { RELIANT_CLOUD, ReliantCloudMark } from "../ForgeShell/ReliantCloudBrand";
 
 /**
  * CLI login consent: the human half of `forge cloud login` / `reliant auth login`.
@@ -34,8 +35,8 @@ import { useAuthStore } from "@/store/authStore";
  *
  * A third-party MCP client (Claude, ChatGPT, Cursor…) that registered itself
  * with the control plane (RFC 7591) arrives here the same way, asking to act
- * on the person's Reliant MCP connectors, or in Reliant Forge when the resource
- * is the Reliant Forge connector (/forge/mcp). Its name is whatever it registered,
+ * on the person's Reliant MCP connectors, or in Reliant Cloud when the resource
+ * is the Reliant Cloud connector (/forge/mcp). Its name is whatever it registered,
  * so the page shows it only as the control plane resolves it
  * (GET /oauth/client), labelled unverified, and never from the query string,
  * which anyone can write. A client the control plane cannot resolve, or one
@@ -43,8 +44,8 @@ import { useAuthStore } from "@/store/authStore";
  * approved.
  */
 
-// isForgeMCPResource reports whether an RFC 8707 resource is the Reliant Forge
-// MCP connector (`<api>/forge/mcp`), whose token acts in Reliant Forge
+// isForgeMCPResource reports whether an RFC 8707 resource is the Reliant Cloud
+// MCP connector (`<api>/forge/mcp`), whose token acts in Reliant Cloud
 // (monitoring, releases, environments) rather than on a workspace connector.
 // Copy only: the control plane decides what the token may do.
 function isForgeMCPResource(resource: string): boolean {
@@ -338,9 +339,10 @@ export function CliLogin() {
         variant="primary"
         className="flex-1"
         disabled={busy || !orgReady}
+        loading={busy && phase.decision === "approve"}
         onClick={() => void decide("approve")}
       >
-        {busy && phase.decision === "approve" ? <Loader2 className="w-4 h-4 animate-spin" /> : "Approve"}
+        Approve
       </Button>
     </div>
   );
@@ -350,11 +352,16 @@ export function CliLogin() {
       <div className="flex items-center justify-center min-h-screen bg-background px-6 py-10">
         <div className="max-w-md w-full space-y-6" data-testid="mcp-consent">
           <div className="text-center space-y-2">
-            <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-              <Plug className="w-6 h-6 text-primary-ink" />
-            </div>
+            {forgeResource ? (
+              <ReliantCloudMark className="mx-auto h-12 w-12" />
+            ) : (
+              <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                <Plug className="w-6 h-6 text-primary-ink" />
+              </div>
+            )}
             <h1 className="text-xl font-semibold">
-              Connect <span data-testid="mcp-consent-client">{clientName}</span> to Reliant?
+              Connect <span data-testid="mcp-consent-client">{clientName}</span> to{" "}
+              {forgeResource ? RELIANT_CLOUD : "Reliant"}?
             </h1>
             <p className="text-sm text-muted-foreground">
               An application is asking to use your Reliant account. Only continue if you are connecting it yourself.
@@ -398,14 +405,14 @@ export function CliLogin() {
                   <span className="text-muted-foreground mt-0.5">•</span>
                   <span>
                     {forgeResource
-                      ? "Act as you in Reliant Forge: monitoring, releases and environments"
+                      ? "Act as you in Reliant Cloud: monitoring, releases and environments"
                       : "Act as you on your Reliant MCP connectors"}
                   </span>
                 </li>
               </ul>
               <p className="text-xs text-muted-foreground">
                 {forgeResource
-                  ? "It reaches only the organization you choose here, and which of its projects and tools it may use is the Reliant Forge connector you choose next. You can disconnect it at any time."
+                  ? "It reaches only the organization you choose here, and which of its projects and tools it may use is the Reliant Cloud connector you choose next. You can disconnect it at any time."
                   : "Which workspace it may use, and what it may do there, is the connector you choose. You can disconnect it at any time."}
               </p>
             </div>

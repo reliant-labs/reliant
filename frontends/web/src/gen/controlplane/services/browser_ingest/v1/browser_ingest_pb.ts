@@ -15,7 +15,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file services/browser_ingest/v1/browser_ingest.proto.
  */
 export const file_services_browser_ingest_v1_browser_ingest: GenFile = /*@__PURE__*/
-  fileDesc("Ci9zZXJ2aWNlcy9icm93c2VyX2luZ2VzdC92MS9icm93c2VyX2luZ2VzdC5wcm90bxIPY29udHJvbHBsYW5lLnYxIpACChBCcm93c2VySW5nZXN0S2V5EgoKAmlkGAEgASgJEhYKDmVudmlyb25tZW50X2lkGAIgASgJEhAKCGZyb250ZW5kGAMgASgJEgsKA2tleRgEIAEoCRIQCghlbmRwb2ludBgFIAEoCRIXCg9hbGxvd2VkX29yaWdpbnMYBiADKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXAiiwEKEEVuc3VyZUtleVJlcXVlc3QSHwoOZW52aXJvbm1lbnRfaWQYASABKAlCB7pIBHICEAESGQoIZnJvbnRlbmQYAiABKAlCB7pIBHICEAESGwoHb3JpZ2lucxgDIAMoCUIKukgHkgEECAEQIBITCgZvcmdfaWQYBCABKAlIAIgBAUIJCgdfb3JnX2lkIlQKEUVuc3VyZUtleVJlc3BvbnNlEi4KA2tleRgBIAEoCzIhLmNvbnRyb2xwbGFuZS52MS5Ccm93c2VySW5nZXN0S2V5Eg8KB2NyZWF0ZWQYAiABKAgikwEKD0xpc3RLZXlzUmVxdWVzdBIbCg5lbnZpcm9ubWVudF9pZBgBIAEoCUgAiAEBEhwKD2luY2x1ZGVfcmV2b2tlZBgCIAEoCEgBiAEBEhMKBm9yZ19pZBgDIAEoCUgCiAEBQhEKD19lbnZpcm9ubWVudF9pZEISChBfaW5jbHVkZV9yZXZva2VkQgkKB19vcmdfaWQiQwoQTGlzdEtleXNSZXNwb25zZRIvCgRrZXlzGAEgAygLMiEuY29udHJvbHBsYW5lLnYxLkJyb3dzZXJJbmdlc3RLZXkiSwoQUmV2b2tlS2V5UmVxdWVzdBIXCgZrZXlfaWQYASABKAlCB7pIBHICEAESEwoGb3JnX2lkGAIgASgJSACIAQFCCQoHX29yZ19pZCJDChFSZXZva2VLZXlSZXNwb25zZRIuCgNrZXkYASABKAsyIS5jb250cm9scGxhbmUudjEuQnJvd3NlckluZ2VzdEtleTKRBAoUQnJvd3NlckluZ2VzdFNlcnZpY2USqgEKCUVuc3VyZUtleRIhLmNvbnRyb2xwbGFuZS52MS5FbnN1cmVLZXlSZXF1ZXN0GiIuY29udHJvbHBsYW5lLnYxLkVuc3VyZUtleVJlc3BvbnNlIlaiuxhSCAEYATpMCglwcm92aXNpb24SLwoSYnJvd3Nlcl9pbmdlc3Rfa2V5Eg9yZXNwb25zZS5rZXkuaWQaCGZyb250ZW5kGg5lbnZpcm9ubWVudF9pZBJcCghMaXN0S2V5cxIgLmNvbnRyb2xwbGFuZS52MS5MaXN0S2V5c1JlcXVlc3QaIS5jb250cm9scGxhbmUudjEuTGlzdEtleXNSZXNwb25zZSILkAIBorsYBAgBGAEShAEKCVJldm9rZUtleRIhLmNvbnRyb2xwbGFuZS52MS5SZXZva2VLZXlSZXF1ZXN0GiIuY29udHJvbHBsYW5lLnYxLlJldm9rZUtleVJlc3BvbnNlIjCiuxgsCAEYATomCgZyZXZva2USHAoSYnJvd3Nlcl9pbmdlc3Rfa2V5EgZrZXlfaWQaZ4K1GGMKFEJyb3dzZXJJbmdlc3RTZXJ2aWNlEgUxLjAuMBpEUHVibGlzaGFibGUga2V5cyBmb3IgYnJvd3NlciB0ZWxlbWV0cnkgaW5nZXN0IG9uIHRoZSB3b3Jrc3BhY2UgcHJveHlC4gEKE2NvbS5jb250cm9scGxhbmUudjFCEkJyb3dzZXJJbmdlc3RQcm90b1ABWlpnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvYnJvd3Nlcl9pbmdlc3QvdjE7Y29udHJvbHBsYW5ldjGiAgNDWFiqAg9Db250cm9scGxhbmUuVjHKAg9Db250cm9scGxhbmVcVjHiAhtDb250cm9scGxhbmVcVjFcR1BCTWV0YWRhdGHqAhBDb250cm9scGxhbmU6OlYxYgZwcm90bzM", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
+  fileDesc("Ci9zZXJ2aWNlcy9icm93c2VyX2luZ2VzdC92MS9icm93c2VyX2luZ2VzdC5wcm90bxIPY29udHJvbHBsYW5lLnYxIrkCChBCcm93c2VySW5nZXN0S2V5EgoKAmlkGAEgASgJEhYKDmVudmlyb25tZW50X2lkGAIgASgJEhAKCGZyb250ZW5kGAMgASgJEgsKA2tleRgEIAEoCRIQCghlbmRwb2ludBgFIAEoCRIXCg9hbGxvd2VkX29yaWdpbnMYBiADKAkSLgoKY3JlYXRlZF9hdBgHIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgIIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKcmV2b2tlZF9hdBgJIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASJwoDYXBwGAogASgLMhouY29udHJvbHBsYW5lLnYxLkNsaWVudEFwcCK3AQoJQ2xpZW50QXBwEjMKCHBsYXRmb3JtGAEgASgJQiG6SB5yHFIDaW9zUgdhbmRyb2lkUgxyZWFjdC1uYXRpdmUSOQoGYXBwX2lkGAIgASgJQim6SCZyJDIiXltBLVphLXowLTldW0EtWmEtejAtOS5fLV17MCwyNTR9JBI6CgthdHRlc3RhdGlvbhgDIAEoCzIlLmNvbnRyb2xwbGFuZS52MS5DbGllbnRBcHBBdHRlc3RhdGlvbiKaAQoUQ2xpZW50QXBwQXR0ZXN0YXRpb24SDAoEbW9kZRgBIAEoCRI1CgNpb3MYAiABKAsyKC5jb250cm9scGxhbmUudjEuQ2xpZW50QXBwQXR0ZXN0YXRpb25JT1MSPQoHYW5kcm9pZBgDIAEoCzIsLmNvbnRyb2xwbGFuZS52MS5DbGllbnRBcHBBdHRlc3RhdGlvbkFuZHJvaWQiUgoXQ2xpZW50QXBwQXR0ZXN0YXRpb25JT1MSDwoHdGVhbV9pZBgBIAEoCRIRCglidW5kbGVfaWQYAiABKAkSEwoLZW52aXJvbm1lbnQYAyABKAkiogEKG0NsaWVudEFwcEF0dGVzdGF0aW9uQW5kcm9pZBIUCgxwYWNrYWdlX25hbWUYASABKAkSHAoUY2xvdWRfcHJvamVjdF9udW1iZXIYAiABKAkSGQoRY3JlZGVudGlhbF9zZWNyZXQYAyABKAkSGgoSY2VydGlmaWNhdGVfc2hhMjU2GAQgAygJEhgKEGRldmljZV9pbnRlZ3JpdHkYBSABKAkivwEKEEVuc3VyZUtleVJlcXVlc3QSHwoOZW52aXJvbm1lbnRfaWQYASABKAlCB7pIBHICEAESGQoIZnJvbnRlbmQYAiABKAlCB7pIBHICEAESGQoHb3JpZ2lucxgDIAMoCUIIukgFkgECECASEwoGb3JnX2lkGAQgASgJSACIAQESLAoDYXBwGAUgASgLMhouY29udHJvbHBsYW5lLnYxLkNsaWVudEFwcEgBiAEBQgkKB19vcmdfaWRCBgoEX2FwcCJUChFFbnN1cmVLZXlSZXNwb25zZRIuCgNrZXkYASABKAsyIS5jb250cm9scGxhbmUudjEuQnJvd3NlckluZ2VzdEtleRIPCgdjcmVhdGVkGAIgASgIIpMBCg9MaXN0S2V5c1JlcXVlc3QSGwoOZW52aXJvbm1lbnRfaWQYASABKAlIAIgBARIcCg9pbmNsdWRlX3Jldm9rZWQYAiABKAhIAYgBARITCgZvcmdfaWQYAyABKAlIAogBAUIRCg9fZW52aXJvbm1lbnRfaWRCEgoQX2luY2x1ZGVfcmV2b2tlZEIJCgdfb3JnX2lkIkMKEExpc3RLZXlzUmVzcG9uc2USLwoEa2V5cxgBIAMoCzIhLmNvbnRyb2xwbGFuZS52MS5Ccm93c2VySW5nZXN0S2V5IksKEFJldm9rZUtleVJlcXVlc3QSFwoGa2V5X2lkGAEgASgJQge6SARyAhABEhMKBm9yZ19pZBgCIAEoCUgAiAEBQgkKB19vcmdfaWQiQwoRUmV2b2tlS2V5UmVzcG9uc2USLgoDa2V5GAEgASgLMiEuY29udHJvbHBsYW5lLnYxLkJyb3dzZXJJbmdlc3RLZXkykQQKFEJyb3dzZXJJbmdlc3RTZXJ2aWNlEqoBCglFbnN1cmVLZXkSIS5jb250cm9scGxhbmUudjEuRW5zdXJlS2V5UmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5FbnN1cmVLZXlSZXNwb25zZSJWorsYUggBGAE6TAoJcHJvdmlzaW9uEi8KEmJyb3dzZXJfaW5nZXN0X2tleRIPcmVzcG9uc2Uua2V5LmlkGghmcm9udGVuZBoOZW52aXJvbm1lbnRfaWQSXAoITGlzdEtleXMSIC5jb250cm9scGxhbmUudjEuTGlzdEtleXNSZXF1ZXN0GiEuY29udHJvbHBsYW5lLnYxLkxpc3RLZXlzUmVzcG9uc2UiC5ACAaK7GAQIARgBEoQBCglSZXZva2VLZXkSIS5jb250cm9scGxhbmUudjEuUmV2b2tlS2V5UmVxdWVzdBoiLmNvbnRyb2xwbGFuZS52MS5SZXZva2VLZXlSZXNwb25zZSIworsYLAgBGAE6JgoGcmV2b2tlEhwKEmJyb3dzZXJfaW5nZXN0X2tleRIGa2V5X2lkGmeCtRhjChRCcm93c2VySW5nZXN0U2VydmljZRIFMS4wLjAaRFB1Ymxpc2hhYmxlIGtleXMgZm9yIGJyb3dzZXIgdGVsZW1ldHJ5IGluZ2VzdCBvbiB0aGUgd29ya3NwYWNlIHByb3h5QuIBChNjb20uY29udHJvbHBsYW5lLnYxQhJCcm93c2VySW5nZXN0UHJvdG9QAVpaZ2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vY29udHJvbHBsYW5lL3NlcnZpY2VzL2Jyb3dzZXJfaW5nZXN0L3YxO2NvbnRyb2xwbGFuZXYxogIDQ1hYqgIPQ29udHJvbHBsYW5lLlYxygIPQ29udHJvbHBsYW5lXFYx4gIbQ29udHJvbHBsYW5lXFYxXEdQQk1ldGFkYXRh6gIQQ29udHJvbHBsYW5lOjpWMWIGcHJvdG8z", [file_buf_validate_validate, file_forge_v1_forge, file_google_protobuf_timestamp]);
 
 /**
  * @generated from message controlplane.v1.BrowserIngestKey
@@ -78,6 +78,14 @@ export type BrowserIngestKey = Message<"controlplane.v1.BrowserIngestKey"> & {
    * @generated from field: google.protobuf.Timestamp revoked_at = 9;
    */
   revokedAt?: Timestamp | undefined;
+
+  /**
+   * Set for an APP key: the app the key is bound to. `frontend` is then the
+   * ClientApp's name and allowed_origins is empty. Unset for a browser key.
+   *
+   * @generated from field: controlplane.v1.ClientApp app = 10;
+   */
+  app?: ClientApp | undefined;
 };
 
 /**
@@ -86,6 +94,167 @@ export type BrowserIngestKey = Message<"controlplane.v1.BrowserIngestKey"> & {
  */
 export const BrowserIngestKeySchema: GenMessage<BrowserIngestKey> = /*@__PURE__*/
   messageDesc(file_services_browser_ingest_v1_browser_ingest, 0);
+
+/**
+ * ClientApp is the mobile app an APP key is bound to (forge.ClientApp).
+ *
+ * @generated from message controlplane.v1.ClientApp
+ */
+export type ClientApp = Message<"controlplane.v1.ClientApp"> & {
+  /**
+   * ios, android or react-native.
+   *
+   * @generated from field: string platform = 1;
+   */
+  platform: string;
+
+  /**
+   * The app's store identity: the iOS bundle id or the Android package name
+   * (com.example.app).
+   *
+   * @generated from field: string app_id = 2;
+   */
+  appId: string;
+
+  /**
+   * attestation is the app's optional attestation (forge.ClientApp
+   * attestation; internal/clientattest): unset or mode off verifies nothing.
+   * EnsureKey holds the key at it on every call, and the answer echoes the
+   * normalized declaration, so a control plane that predates the field (and
+   * drops it) is told apart by its missing echo.
+   *
+   * @generated from field: controlplane.v1.ClientAppAttestation attestation = 3;
+   */
+  attestation?: ClientAppAttestation | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientApp.
+ * Use `create(ClientAppSchema)` to create a new message.
+ */
+export const ClientAppSchema: GenMessage<ClientApp> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 1);
+
+/**
+ * ClientAppAttestation is how an app key's ingest treats attestation, and the
+ * facts each platform's proof is checked against. Validated by the handler
+ * (clientattest.Policy.Normalize), which names the field that is wrong.
+ *
+ * @generated from message controlplane.v1.ClientAppAttestation
+ */
+export type ClientAppAttestation = Message<"controlplane.v1.ClientAppAttestation"> & {
+  /**
+   * off (the default), audit (admit everything, label each batch attested or
+   * not) or enforce (admit only batches with a valid attestation session).
+   *
+   * @generated from field: string mode = 1;
+   */
+  mode: string;
+
+  /**
+   * App Attest: an ios app's, or a react-native app's that attests on iOS.
+   *
+   * @generated from field: controlplane.v1.ClientAppAttestationIOS ios = 2;
+   */
+  ios?: ClientAppAttestationIOS | undefined;
+
+  /**
+   * Play Integrity: an android app's, or a react-native app's on Android.
+   *
+   * @generated from field: controlplane.v1.ClientAppAttestationAndroid android = 3;
+   */
+  android?: ClientAppAttestationAndroid | undefined;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientAppAttestation.
+ * Use `create(ClientAppAttestationSchema)` to create a new message.
+ */
+export const ClientAppAttestationSchema: GenMessage<ClientAppAttestation> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 2);
+
+/**
+ * @generated from message controlplane.v1.ClientAppAttestationIOS
+ */
+export type ClientAppAttestationIOS = Message<"controlplane.v1.ClientAppAttestationIOS"> & {
+  /**
+   * The 10-character Apple Developer Team ID.
+   *
+   * @generated from field: string team_id = 1;
+   */
+  teamId: string;
+
+  /**
+   * Defaults to the app's app_id.
+   *
+   * @generated from field: string bundle_id = 2;
+   */
+  bundleId: string;
+
+  /**
+   * production (App Store, TestFlight; the default) or development.
+   *
+   * @generated from field: string environment = 3;
+   */
+  environment: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientAppAttestationIOS.
+ * Use `create(ClientAppAttestationIOSSchema)` to create a new message.
+ */
+export const ClientAppAttestationIOSSchema: GenMessage<ClientAppAttestationIOS> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 3);
+
+/**
+ * @generated from message controlplane.v1.ClientAppAttestationAndroid
+ */
+export type ClientAppAttestationAndroid = Message<"controlplane.v1.ClientAppAttestationAndroid"> & {
+  /**
+   * Defaults to the app's app_id.
+   *
+   * @generated from field: string package_name = 1;
+   */
+  packageName: string;
+
+  /**
+   * The Google Cloud project number linked to the app in Play Console.
+   *
+   * @generated from field: string cloud_project_number = 2;
+   */
+  cloudProjectNumber: string;
+
+  /**
+   * The env's managed secret holding a service account key of that project,
+   * which the platform decodes integrity tokens with.
+   *
+   * @generated from field: string credential_secret = 3;
+   */
+  credentialSecret: string;
+
+  /**
+   * The app signing certificates' SHA-256 digests (base64url, as Play
+   * reports them); empty accepts any certificate Play recognizes.
+   *
+   * @generated from field: repeated string certificate_sha256 = 4;
+   */
+  certificateSha256: string[];
+
+  /**
+   * The weakest device verdict admitted: none, basic, device (the default)
+   * or strong.
+   *
+   * @generated from field: string device_integrity = 5;
+   */
+  deviceIntegrity: string;
+};
+
+/**
+ * Describes the message controlplane.v1.ClientAppAttestationAndroid.
+ * Use `create(ClientAppAttestationAndroidSchema)` to create a new message.
+ */
+export const ClientAppAttestationAndroidSchema: GenMessage<ClientAppAttestationAndroid> = /*@__PURE__*/
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 4);
 
 /**
  * @generated from message controlplane.v1.EnsureKeyRequest
@@ -97,11 +266,17 @@ export type EnsureKeyRequest = Message<"controlplane.v1.EnsureKeyRequest"> & {
   environmentId: string;
 
   /**
+   * The forge frontend, or with `app` the ClientApp's name. Either way it is
+   * the key's name within the environment: one live key per name.
+   *
    * @generated from field: string frontend = 2;
    */
   frontend: string;
 
   /**
+   * Required (at least one) for a browser key; must be empty with `app`. The
+   * handler enforces both: the field allows zero items so an app key can omit it.
+   *
    * @generated from field: repeated string origins = 3;
    */
   origins: string[];
@@ -114,6 +289,13 @@ export type EnsureKeyRequest = Message<"controlplane.v1.EnsureKeyRequest"> & {
    * @generated from field: optional string org_id = 4;
    */
   orgId?: string | undefined;
+
+  /**
+   * Set to mint an APP key for a mobile app instead of a browser key.
+   *
+   * @generated from field: optional controlplane.v1.ClientApp app = 5;
+   */
+  app?: ClientApp | undefined;
 };
 
 /**
@@ -121,7 +303,7 @@ export type EnsureKeyRequest = Message<"controlplane.v1.EnsureKeyRequest"> & {
  * Use `create(EnsureKeyRequestSchema)` to create a new message.
  */
 export const EnsureKeyRequestSchema: GenMessage<EnsureKeyRequest> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 1);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 5);
 
 /**
  * @generated from message controlplane.v1.EnsureKeyResponse
@@ -145,7 +327,7 @@ export type EnsureKeyResponse = Message<"controlplane.v1.EnsureKeyResponse"> & {
  * Use `create(EnsureKeyResponseSchema)` to create a new message.
  */
 export const EnsureKeyResponseSchema: GenMessage<EnsureKeyResponse> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 2);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 6);
 
 /**
  * @generated from message controlplane.v1.ListKeysRequest
@@ -178,7 +360,7 @@ export type ListKeysRequest = Message<"controlplane.v1.ListKeysRequest"> & {
  * Use `create(ListKeysRequestSchema)` to create a new message.
  */
 export const ListKeysRequestSchema: GenMessage<ListKeysRequest> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 3);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 7);
 
 /**
  * @generated from message controlplane.v1.ListKeysResponse
@@ -195,7 +377,7 @@ export type ListKeysResponse = Message<"controlplane.v1.ListKeysResponse"> & {
  * Use `create(ListKeysResponseSchema)` to create a new message.
  */
 export const ListKeysResponseSchema: GenMessage<ListKeysResponse> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 4);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 8);
 
 /**
  * @generated from message controlplane.v1.RevokeKeyRequest
@@ -221,7 +403,7 @@ export type RevokeKeyRequest = Message<"controlplane.v1.RevokeKeyRequest"> & {
  * Use `create(RevokeKeyRequestSchema)` to create a new message.
  */
 export const RevokeKeyRequestSchema: GenMessage<RevokeKeyRequest> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 5);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 9);
 
 /**
  * @generated from message controlplane.v1.RevokeKeyResponse
@@ -238,7 +420,7 @@ export type RevokeKeyResponse = Message<"controlplane.v1.RevokeKeyResponse"> & {
  * Use `create(RevokeKeyResponseSchema)` to create a new message.
  */
 export const RevokeKeyResponseSchema: GenMessage<RevokeKeyResponse> = /*@__PURE__*/
-  messageDesc(file_services_browser_ingest_v1_browser_ingest, 6);
+  messageDesc(file_services_browser_ingest_v1_browser_ingest, 10);
 
 /**
  * === BrowserIngestService ===
@@ -275,10 +457,37 @@ export const RevokeKeyResponseSchema: GenMessage<RevokeKeyResponse> = /*@__PURE_
  * credential is accepted with the deploy scopes (deploy:write to mint or revoke,
  * deploy:read to list), which is what lets a CI pipeline run `forge env deploy`.
  *
- * ERRORS: InvalidArgument (a malformed frontend, origin or id), PermissionDenied
- * (not an admin / a credential without the scope), NotFound (no such environment
- * or key in the caller's org), FailedPrecondition (no ingest host is configured on
- * this control plane), Unavailable (not configured on this server).
+ * APP KEYS. A mobile app (forge.ClientApp: iOS, Android, React Native) is not a
+ * browser: it sends no Origin, so no allowlist can bind its key. EnsureKey with
+ * `app` set mints an APP key instead, bound to the app's platform and app id
+ * (bundle id / package name). The proxy then admits its traces, logs and metrics
+ * with no Origin and no CORS (a web page cannot use the key: its OTLP content type
+ * needs a preflight, which an app key refuses), never admits session replay, and
+ * limits it per key and per source address like a browser key (the CLI's tighter
+ * per-address limit would starve an audience behind carrier NAT). The gateway
+ * stamps the app's identity AUTHORITATIVELY on everything sent with the key:
+ * resource attributes forge.client_app (the name), forge.client_app.platform,
+ * forge.client_app.id, and service.name = the name, overwriting whatever the app
+ * sent. An environment that switched browser telemetry off drops app telemetry
+ * too: the opt-out covers every client the platform does not run.
+ *
+ * THE APP KEY IS PUBLISHABLE TOO: it ships inside the app binary, like a Sentry
+ * DSN or a Firebase config, and anyone can extract it. Holding it lets a sender
+ * write telemetry into ONE environment under ONE service name (the app's) and
+ * nothing more; it never reads, and it cannot write as a backend service, so an
+ * extracted key cannot plant issues on the API. Abuse is bounded by the per-key
+ * and per-address rate limits, the body cap, the server-stamped identity and
+ * service.name, the absence of replay, and RevokeKey (Ensure then mints a
+ * replacement, which reaches users with the next build). What is NOT promised is
+ * the authenticity of the data: nothing proves a request came from a genuine
+ * build of the app (App Attest / Play Integrity are the follow-up).
+ *
+ * ERRORS: InvalidArgument (a malformed frontend, origin, app or id; origins with
+ * an app, or neither), PermissionDenied (not an admin / a credential without the
+ * scope), NotFound (no such environment or key in the caller's org),
+ * FailedPrecondition (no ingest host is configured on this control plane, or the
+ * name already holds a live key of the other kind), Unavailable (not configured
+ * on this server).
  *
  * @generated from service controlplane.v1.BrowserIngestService
  */
@@ -295,6 +504,13 @@ export const BrowserIngestService: GenService<{
    * frontend's declared domains plus the target's default domains (Firebase
    * <site>.web.app and <site>.firebaseapp.com). Anything but an origin (a path, a
    * wildcard, "null") is InvalidArgument.
+   *
+   * With `app` set the key is an APP key (see APP KEYS above): `frontend` is the
+   * ClientApp's name, origins must be empty, and the same (environment, name,
+   * platform, app_id) returns the same key unchanged. A changed platform or
+   * app_id keeps the key and rebinds it. A name that already holds a live key of
+   * the other kind (a browser key for an app, an app key for a browser) is
+   * FailedPrecondition: the kind of a key is never flipped in place.
    *
    * Requires the admin role (deploy:write for a machine credential).
    *

@@ -161,10 +161,27 @@ export async function signOut(): Promise<Identity> {
  * for a transport failure) and the caller keeps what it holds. Signing someone
  * out because a request failed would discard a session that is still live.
  */
+/**
+ * /auth/session, with the browser's time zone as `tz`: the zone the server
+ * turns the daily brief on at 08:00 in, once, for a person who never decided
+ * about it (internal/briefdefault). A query parameter, not a header, so the
+ * request stays a simple one with no preflight.
+ */
+function sessionURL(): string {
+  let tz = "";
+  try {
+    tz = Intl.DateTimeFormat().resolvedOptions().timeZone || "";
+  } catch {
+    // No zone: the server uses the person's stored one, else UTC.
+  }
+  const base = `${apiOrigin()}/auth/session`;
+  return tz ? `${base}?tz=${encodeURIComponent(tz)}` : base;
+}
+
 export async function fetchIdentity(): Promise<Identity> {
   let response: Response;
   try {
-    response = await fetch(`${apiOrigin()}/auth/session`, {
+    response = await fetch(sessionURL(), {
       // See the note in post(): the cookie only travels to an API on
       // another origin with "include".
       credentials: "include",

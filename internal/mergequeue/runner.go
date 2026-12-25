@@ -9,8 +9,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// Enrolled lists the repositories whose mode is not off: *db.Repo's
-// ListEnrolledPipelineRepos.
+// Enrolled lists the repositories whose mode is not off:
+// store.PipelineRepoExtStore's ListEnrolledPipelineRepos.
 type Enrolled interface {
 	ListEnrolledPipelineRepos(ctx context.Context) ([]*core.PipelineRepo, error)
 }

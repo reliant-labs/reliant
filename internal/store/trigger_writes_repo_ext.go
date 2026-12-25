@@ -87,6 +87,11 @@ func UpdateTriggerInOrg(ctx context.Context, db orm.Context, t *core.Trigger, re
 			return err
 		}
 	}
+	if t.WorkflowTrigger != nil {
+		if err := lockActivationSlot(ctx, db, t, *t.WorkflowTrigger); err != nil {
+			return err
+		}
+	}
 	if err := LockTrigger(ctx, db, t.ID); err != nil {
 		return err
 	}

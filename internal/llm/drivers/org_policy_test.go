@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // The org's provider policy at the one loader's seam (org_policy.go;
@@ -74,11 +75,11 @@ const (
 
 // seedPolicyUser gives the person a Claude subscription, an Anthropic API key
 // and the managed Reliant key, all their own.
-func seedPolicyUser(t *testing.T) *db.Repo {
+func seedPolicyUser(t *testing.T) *db.TestDB {
 	t.Helper()
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	previous := AccountAvailabilityClient
 	AccountAvailabilityClient = noReportClients
 	t.Cleanup(func() { AccountAvailabilityClient = previous })

@@ -17,7 +17,7 @@
  * optional fields. A row opens the advisory's own page.
  */
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useState, type ReactNode } from "react";
 import { useNavigate, useSearch } from "@tanstack/react-router";
 
 import Button from "@/components/forge-ui/button";
@@ -30,6 +30,7 @@ import { useReleaseSboms, useVulnerabilities, useVulnerabilitySummary } from "@/
 import type { EnvVulnSummary, Finding, MinSeverity, SbomSource, VulnSummary } from "@/services/controlPlane/vulnerabilities/types";
 
 import { useForgeConsole } from "../Console/consoleContext";
+import type { SeveralApp } from "../Console/severalProjects";
 import { formatAgo, formatWhen } from "../Observability/format";
 import { ObsLoadingRows, StateFrame } from "../Observability/ObsStates";
 import { PatchActions } from "./PatchActions";
@@ -147,6 +148,7 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
   const nothingScanned = trust === "not-scanned-yet" && !filtered;
   const list = useVulnerabilities(scope.project, nothingScanned ? null : filtersOf(scope.environmentId, search));
   const rows = useMemo(() => list.data?.pages.flatMap((page) => page.findings) ?? [], [list.data]);
+  const findingRows = useMemo(() => rows.map((finding) => ({ finding })), [rows]);
 
   const untrusted = untrustedEnvs(envs);
   const noteOf = (env: EnvVulnSummary) => (
@@ -222,11 +224,11 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
         )
       ) : (
         <FindingsTable
-          rows={rows}
+          rows={findingRows}
           patch={patch ? { access: patch.access, env: scope.environmentId ? (envName.get(scope.environmentId) ?? null) : null } : undefined}
           envName={envName}
           sourceOf={sourceOf}
-          advisoryHref={advisoryHref}
+          advisoryHref={(row) => advisoryHref(row.finding.advisory.id)}
           hasMore={!!list.hasNextPage}
           loadingMore={list.isFetchingNextPage}
           onLoadMore={() => void list.fetchNextPage()}
@@ -241,7 +243,7 @@ function Findings({ scope, summary, search, onSearch, advisoryHref, sbomsHref, p
  * findings reads as "no known vulnerabilities" only for an environment whose
  * release is fully scanned against a current database.
  */
-function ScopeCounts({ envs, databaseStale }: { envs: EnvVulnSummary[]; databaseStale: boolean }) {
+export function ScopeCounts({ envs, databaseStale }: { envs: EnvVulnSummary[]; databaseStale: boolean }) {
   const now = Date.now();
   if (envs.length === 0) return null;
   return (
@@ -285,7 +287,8 @@ const SEVERITY_OPTIONS: { value: MinSeverity; label: string }[] = [
   { value: "low", label: "Low and above" },
 ];
 
-function VulnFilters({ search, onSearch, releases }: { search: VulnSearch; onSearch: (next: VulnSearch) => void; releases: string[] }) {
+/** The page's own filters (vulnModel.ts VulnSearch), one to one onto ListVulnerabilities' optional fields. */
+export function VulnFilters({ search, onSearch, releases }: { search: VulnSearch; onSearch: (next: VulnSearch) => void; releases: string[] }) {
   const set = (patch: Partial<VulnSearch>) => onSearch({ ...search, ...patch });
   const releaseOptions = [...new Set([...releases, ...(search.release ? [search.release] : [])])].map((version) => ({ value: version, label: version }));
   return (
@@ -318,10 +321,11 @@ function VulnFilters({ search, onSearch, releases }: { search: VulnSearch; onSea
   );
 }
 
-type Row = { finding: Finding };
+/** A row of the findings table: a finding, and on a page across several apps the app it is in. */
+export type FindingRow = { finding: Finding; app?: Pick<SeveralApp, "name" | "app"> };
 
-function rowKey(f: Finding): string {
-  return `${f.advisory.id}|${f.package.purl || `${f.package.name}@${f.package.version}`}`;
+function rowKey({ finding: f, app }: FindingRow): string {
+  return `${app ? `${app.app}|` : ""}${f.advisory.id}|${f.package.purl || `${f.package.name}@${f.package.version}`}`;
 }
 
 /**
@@ -340,26 +344,23 @@ function useRowsGeneration(keys: readonly string[]): number {
   return next.generation;
 }
 
-function FindingsTable({
-  rows,
-  patch,
-  envName,
-  sourceOf,
-  advisoryHref,
-  hasMore,
-  loadingMore,
-  onLoadMore,
-}: {
-  rows: Finding[];
+export interface FindingsTableProps {
+  rows: readonly FindingRow[];
   /** `env`: the scope's environment name, null for every environment. */
   patch?: { access: VulnPatchAccess; env: string | null };
-  envName: Map<string, string>;
-  sourceOf: Map<string, SbomSource>;
-  advisoryHref: (id: string) => string;
+  envName: ReadonlyMap<string, string>;
+  sourceOf: ReadonlyMap<string, SbomSource>;
+  /** Where a row opens: the advisory in its app. */
+  advisoryHref: (row: FindingRow) => string;
+  /** Rows carry their app: an App column leads (the blended page). */
+  appTag?: (row: FindingRow) => ReactNode;
   hasMore: boolean;
   loadingMore: boolean;
   onLoadMore: () => void;
-}) {
+}
+
+/** The findings, most severe first as given, each opening its advisory. */
+export function FindingsTable({ rows, patch, envName, sourceOf, advisoryHref, appTag, hasMore, loadingMore, onLoadMore }: FindingsTableProps) {
   const now = Date.now();
   const generation = useRowsGeneration(useMemo(() => rows.map(rowKey), [rows]));
   const [selection, setSelection] = useState<{ generation: number; findings: Finding[] }>({ generation: 0, findings: [] });
@@ -368,7 +369,8 @@ function FindingsTable({
     patch?.env ?? null,
     selected.map((finding) => ({ advisoryId: finding.advisory.id, fixState: finding.fixState }))
   );
-  const columns: DataTableColumn<Row>[] = [
+  const columns: DataTableColumn<FindingRow>[] = [
+    ...(appTag ? [{ key: "app", header: "App", render: (_: unknown, row: FindingRow) => appTag(row) } satisfies DataTableColumn<FindingRow>] : []),
     {
       key: "severity",
       header: "Severity",
@@ -385,11 +387,16 @@ function FindingsTable({
       className: "w-full max-w-0",
       render: (_, { finding }) => (
         <>
-          <span className="block truncate font-mono font-medium" data-testid={`vuln-open-${finding.advisory.id}`}>
+          {/* The id wraps rather than truncates: it is what names the finding, and the column can be narrow. */}
+          <span className="block whitespace-normal break-all font-mono font-medium" data-testid={`vuln-open-${finding.advisory.id}`}>
             {finding.advisory.id}
           </span>
-          {finding.advisory.aliases.length > 0 && <span className="block truncate font-mono text-xs text-ink-muted">{finding.advisory.aliases.join(", ")}</span>}
-          {finding.advisory.summary && <span className="block truncate text-xs text-ink-muted">{finding.advisory.summary}</span>}
+          {finding.advisory.aliases.length > 0 && <span className="block whitespace-normal break-all font-mono text-xs text-ink-muted">{finding.advisory.aliases.join(", ")}</span>}
+          {finding.advisory.summary && (
+            <span className="block truncate text-xs text-ink-muted" title={finding.advisory.summary}>
+              {finding.advisory.summary}
+            </span>
+          )}
         </>
       ),
     },
@@ -483,7 +490,7 @@ function FindingsTable({
           <PatchActions access={patch.access} plan={plan} />
         </div>
       )}
-      <DataTable<Row>
+      <DataTable<FindingRow>
         key={generation}
         selectable={!!patch}
         onSelectionChange={(chosen) => setSelection({ generation, findings: chosen.map((row) => row.finding) })}
@@ -491,11 +498,15 @@ function FindingsTable({
         stacked
         ariaLabel="Vulnerabilities in scope"
         columns={columns}
-        data={rows.map((finding) => ({ finding }))}
-        getRowKey={({ finding }) => rowKey(finding)}
-        getRowHref={({ finding }) => advisoryHref(finding.advisory.id)}
-        getRowLabel={({ finding }) => `${finding.advisory.id} in ${finding.package.name}`}
-        getRowProps={({ finding }) => ({ className: "align-top", "data-testid": `vuln-row-${finding.advisory.id}`, "data-severity": finding.advisory.severity })}
+        data={rows as FindingRow[]}
+        getRowKey={rowKey}
+        getRowHref={advisoryHref}
+        getRowLabel={({ finding, app }) => `${finding.advisory.id} in ${finding.package.name}${app ? ` (${app.name})` : ""}`}
+        getRowProps={({ finding, app }) => ({
+          className: "align-top",
+          "data-testid": app ? `vuln-row-${app.app}-${finding.advisory.id}` : `vuln-row-${finding.advisory.id}`,
+          "data-severity": finding.advisory.severity,
+        })}
       />
       {hasMore && (
         <div className="border-t border-border/60 px-4 py-2">

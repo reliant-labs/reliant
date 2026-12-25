@@ -70,7 +70,7 @@ func sampleInventory() *reliantv1.LocalModelInventory {
 }
 
 // seedDaemon creates a daemon row, optionally attached (online).
-func seedDaemon(t *testing.T, repo *db.Repo, userID, daemonID string, online bool) {
+func seedDaemon(t *testing.T, repo *db.TestDB, userID, daemonID string, online bool) {
 	t.Helper()
 	ctx := context.Background()
 	host := "laptop"
@@ -78,10 +78,10 @@ func seedDaemon(t *testing.T, repo *db.Repo, userID, daemonID string, online boo
 	// type counts as managed, and an offline managed daemon with no lifecycle
 	// mirror reports UNSPECIFIED rather than DISCONNECTED.
 	selfHosted := "self_hosted"
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID, Hostname: &host, DaemonType: &selfHosted}))
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: daemonID, UserID: userID, Hostname: &host, DaemonType: &selfHosted}))
 	if online {
 		now := time.Now().UTC()
-		require.NoError(t, repo.UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
+		require.NoError(t, rowreads.Of(repo).UpsertDaemonAttachment(ctx, &db.DaemonAttachment{
 			DaemonID: daemonID, UserID: userID, Source: db.DaemonAttachmentSourceInbound,
 			AttachedAt: now, LastStreamActivity: now,
 		}))
@@ -95,8 +95,8 @@ func userCtx(userID string) context.Context {
 // registryPools is the generated pool store over repo when it is a database,
 // else an empty mock.
 func registryPools(repo daemon_registry.Repository) daemon_registry.Pools {
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
-		return store.NewMachinePoolExtStore(r.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return store.NewMachinePoolExtStore(o)
 	}
 	return &daemon_registry.MockPools{}
 }
@@ -153,7 +153,7 @@ func TestInventory_StoredSkippedWhenIdenticalAndPublished(t *testing.T) {
 	ctx := context.Background()
 
 	svc.handleLocalModelInventory(ctx, conn, sampleInventory())
-	stored, err := repo.ListDaemonLocalModels(ctx, "user-1")
+	stored, err := rowreads.Of(repo).ListDaemonLocalModels(ctx, "user-1")
 	require.NoError(t, err)
 	require.Contains(t, stored, "daemon-1")
 	var roundTrip reliantv1.LocalModelInventory
@@ -165,14 +165,14 @@ func TestInventory_StoredSkippedWhenIdenticalAndPublished(t *testing.T) {
 	// stored value; an actual write would restore it.
 	require.NoError(t, store.SetDaemonLocalModels(ctx, repo.ORM(), "daemon-1", `{"tampered":true}`))
 	svc.handleLocalModelInventory(ctx, conn, sampleInventory())
-	after, _ := repo.ListDaemonLocalModels(ctx, "user-1")
+	after, _ := rowreads.Of(repo).ListDaemonLocalModels(ctx, "user-1")
 	assert.Equal(t, `{"tampered":true}`, after["daemon-1"], "identical inventory must not be rewritten")
 	assert.Equal(t, 1, hub.count(), "identical inventory must not notify again")
 
 	changed := sampleInventory()
 	changed.Endpoints[0].Models = append(changed.Endpoints[0].Models, &reliantv1.LocalModelInfo{Name: "llama3:8b", SupportsChat: true})
 	svc.handleLocalModelInventory(ctx, conn, changed)
-	after, _ = repo.ListDaemonLocalModels(ctx, "user-1")
+	after, _ = rowreads.Of(repo).ListDaemonLocalModels(ctx, "user-1")
 	assert.Contains(t, after["daemon-1"], "llama3:8b")
 	assert.Equal(t, 2, hub.count(), "a changed inventory notifies again")
 

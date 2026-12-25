@@ -174,6 +174,33 @@ func TestRepoContentWriteRefusalNamesTheRule(t *testing.T) {
 	}
 }
 
+func TestRepoContentWriteRefusesExecutableGitHubConfiguration(t *testing.T) {
+	m, err := manifest.Parse([]byte(repoWriteManifest), manifest.TrustCurated)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, file := range []string{
+		".github/workflows/ci.yml", ".github/workflows/nested/ci.yml",
+		".github/actions/deploy/action.yml", ".github/actions/deploy/run.sh",
+		".GitHub/Workflows/ci.yml", ".GITHUB/ACTIONS/deploy/action.yml",
+		".github/workflows", ".github/actions",
+	} {
+		t.Run(file, func(t *testing.T) {
+			src := &activationSource{bound: "acme/site"}
+			_, err := newRunner().RunAuthenticated(context.Background(), m, m.GetActions()[0],
+				map[string]any{"owner": "acme", "repo": "site", "path": file}, src,
+				CallSite{RunID: "run-1", WorkflowStep: true, ActingIdentity: IdentityApp})
+			var ce *CredentialError
+			if !errors.As(err, &ce) || ce.Code != CodeFailedPrecondition || !strings.Contains(ce.Message, ".github/actions/**") {
+				t.Fatalf("want executable configuration refusal, got %v", err)
+			}
+			if len(src.got) != 0 {
+				t.Fatal("a forbidden write asked for a credential")
+			}
+		})
+	}
+}
+
 func TestRepoContentWriteActions(t *testing.T) {
 	got := RepoContentWriteActions()
 	if strings.Join(got, ",") != "github/content.put,github/ref.create" {

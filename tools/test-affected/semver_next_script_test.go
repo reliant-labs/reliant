@@ -1,6 +1,7 @@
 package main
 
 import (
+	"os"
 	"os/exec"
 	"path/filepath"
 	"testing"
@@ -41,13 +42,30 @@ func TestReleaseScript(t *testing.T) {
 // passes release-gate.sh check only on a green base that is its ancestor, release-gate.sh
 // hotfix refuses any other base, release-tag.sh --hotfix tags the RC head's own version
 // (above every release it contains) on a release branch, and hotfix-bump.sh writes only
-// the version, the notes and the changelog.
+// the version, the notes and the changelog. It runs with the nightly gate's RG_RACE=1
+// exported, which must not reach the gate the script tests: the nightly failed on it and
+// the confirm rerun, without the variable, passed, so it was filed as a flake (#4710).
 func TestReleaseHotfixScript(t *testing.T) {
 	testkit.Slow(t, "runs scripts/test-release-hotfix.sh (git, node and jq subprocesses over a throwaway repository)",
 		testkit.Inputs("scripts/release-gate.sh", "scripts/release-tag.sh", "scripts/release-lock.sh", "scripts/rc-shape.sh",
 			"scripts/hotfix-bump.sh", "scripts/test-release-hotfix.sh"))
 	cmd := exec.Command("bash", filepath.Join(repoRoot, "scripts", "test-release-hotfix.sh"))
+	cmd.Env = append(os.Environ(), "RG_RACE=1")
 	if out, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("scripts/test-release-hotfix.sh: %v\n%s", err, out)
+	}
+}
+
+// TestReleaseGateStepsScript runs scripts/test-release-gate-steps.sh, the hermetic test
+// that the release gate's steps run every independent check after a failure: both forge
+// lints, every frontend install (a step needing a failed one is UNJUDGED, naming it, also
+// when the step is recorded and re-enters the script), and Taskfile.yml's build:web:verify
+// building after a failed lint and verifying only a build that succeeded.
+func TestReleaseGateStepsScript(t *testing.T) {
+	testkit.Slow(t, "runs scripts/test-release-gate-steps.sh (git, jq, node and task subprocesses over a throwaway repository)",
+		testkit.Inputs("scripts/release-gate.sh", "scripts/test-capture.sh", "Taskfile.yml", "scripts/test-release-gate-steps.sh"))
+	cmd := exec.Command("bash", filepath.Join(repoRoot, "scripts", "test-release-gate-steps.sh"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("scripts/test-release-gate-steps.sh: %v\n%s", err, out)
 	}
 }

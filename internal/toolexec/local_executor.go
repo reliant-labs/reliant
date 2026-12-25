@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/ospath"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -183,12 +184,18 @@ func (e *LocalToolExecutor) executeTool(
 	if toolContext.RunStep {
 		toolContext.RunWorkDir, _ = contextMap[RunWorkDirContextKey].(string)
 	}
+	// A group chat's folder, where a call that names no repo starts. Only an
+	// absolute path is a folder; anything else is ignored.
+	if folder, _ := contextMap[GroupFolderContextKey].(string); ospath.IsAbs(folder) {
+		toolContext.GroupFolder = ospath.Clean(folder)
+	}
 	toolContext.BoundParams = boundParamsFrom(contextMap)
 	if machine, ok := contextMap[RunMachineContextKey].(map[string]interface{}); ok {
 		toolContext.RunMachine.ID, _ = machine["id"].(string)
 		toolContext.RunMachine.Name, _ = machine["name"].(string)
 	}
 	toolContext.CPUWeight = cpuWeightFromContext(contextMap)
+	toolContext.CPUTier = cpuTierFromContext(contextMap)
 
 	// Decode the project's nested repos so tools with a `repo` param can
 	// resolve it to a workspace-relative path. Absent when single-repo.

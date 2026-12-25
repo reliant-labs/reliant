@@ -34,7 +34,10 @@ func TestWorktreeFinishDriftPreservesExistingWorktreeAndBranch(t *testing.T) {
 	err = workspacecreate.Finish(context.Background(), store, machine, req, wt)
 	require.Error(t, err)
 	require.Contains(t, machine.replyError, "head moved")
-	require.Equal(t, []string{"worktree.create"}, machine.commands, "no cleanup may precede drift validation or run on its refusal")
+	// The read-only worktree.validate_path probe (is the repo checked out at
+	// all?) may follow the refusal; nothing that removes anything may.
+	require.Equal(t, "worktree.create", machine.commands[0], "no cleanup may precede drift validation")
+	require.NotContains(t, machine.commands, "worktree.force_cleanup", "no cleanup may run on the drift refusal")
 	require.Equal(t, expected, r.run(r.clone, "rev-parse", "refs/heads/worktree/review"))
 	require.Equal(t, expected, r.run(existing, "rev-parse", "HEAD"))
 	content, err := os.ReadFile(sentinel)
@@ -59,6 +62,8 @@ func (m *finishDriftMachine) Send(ctx context.Context, command string, payload, 
 		out, err = handleWorktreeCreate(ctx, data)
 	case "worktree.force_cleanup":
 		out, err = handleWorktreeForceCleanup(ctx, data)
+	case "worktree.validate_path":
+		out, err = handleValidatePath(ctx, data)
 	default:
 		return fmt.Errorf("unexpected command %s", command)
 	}

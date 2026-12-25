@@ -12,7 +12,7 @@
  */
 
 import { useMemo } from "react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, type QueryClient } from "@tanstack/react-query";
 import { create } from "@bufbuild/protobuf";
 
 import { ListProjectGroupsRequestSchema } from "@/gen/reliant/v1/project_group_pb";
@@ -35,12 +35,25 @@ export interface ProjectGroupsView {
   available: boolean;
 }
 
+function listGroupsRequest(orgId: string | null) {
+  return create(ListProjectGroupsRequestSchema, { orgId: orgId ?? undefined });
+}
+
+/**
+ * The groups useProjectGroups last read for `orgId` (imperative,
+ * non-reactive: the navigation store's), unsorted; undefined until read.
+ */
+export function cachedProjectGroups(qc: QueryClient, orgId: string | null): ScopeGroup[] | undefined {
+  const data = qc.getQueryData(projectGroupServiceQueries.listProjectGroups(listGroupsRequest(orgId)).queryKey);
+  return data?.groups.map(scopeGroupFromProto);
+}
+
 export function useProjectGroups(): ProjectGroupsView {
   const hasSession = useHasSession();
   const org = useOrgScope();
   const query = useQuery(
     withOrgFailure(
-      projectGroupServiceQueries.listProjectGroups(create(ListProjectGroupsRequestSchema, { orgId: org.orgId ?? undefined }), {
+      projectGroupServiceQueries.listProjectGroups(listGroupsRequest(org.orgId), {
         enabled: hasSession && orgQueryEnabled(org),
         staleTime: 30_000,
         retry: false,

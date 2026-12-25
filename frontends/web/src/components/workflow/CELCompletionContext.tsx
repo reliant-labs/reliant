@@ -1,4 +1,4 @@
-import { createContext, useContext, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { createContext, useContext, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import type { JsonSchema } from '../../lib/jsonSchema';
 
 export interface CELCompletionContextValue {
@@ -100,6 +100,20 @@ export function CELCompletionProvider({ value, children }: { value: CELCompletio
 
 export function useCELCompletionContext(): CELCompletionContextValue | null {
   return useContext(CELCompletionCtx);
+}
+
+/**
+ * Adds a trigger's payload schema to the surrounding CEL completion (or to an
+ * empty one), so `trigger.payload.` completes its fields: a declared
+ * trigger's panel, and the automation dialog's filter.
+ */
+export function TriggerPayloadCompletion({ schema, children }: { schema?: JsonSchema; children: ReactNode }) {
+  const outer = useCELCompletionContext();
+  const value = useMemo(
+    () => ({ ...(outer ?? { nodeIds: [], nodeTypeMap: {}, inputParams: {} }), triggerPayloadSchema: schema ?? outer?.triggerPayloadSchema }),
+    [outer, schema],
+  );
+  return <CELCompletionProvider value={value}>{children}</CELCompletionProvider>;
 }
 
 /** The registry CEL inputs report focus to; null outside a provider. */

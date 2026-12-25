@@ -68,6 +68,18 @@ func TestGoldenWire(t *testing.T) {
 			want: `{"daemon_id":"d-1","user_id":"u-1","type":"connected","at":"2026-10-07T09:30:00Z","daemon_type":"self_hosted"}`,
 		},
 		{
+			name: "liveness event names the replica that published it",
+			value: &daemonwire.Event{
+				DaemonID:   "d-1",
+				UserID:     "u-1",
+				Type:       daemonwire.EventConnected,
+				At:         goldenAt,
+				DaemonType: "self_hosted",
+				Replica:    "r-1",
+			},
+			want: `{"daemon_id":"d-1","user_id":"u-1","type":"connected","at":"2026-10-07T09:30:00Z","daemon_type":"self_hosted","replica":"r-1"}`,
+		},
+		{
 			name: "connected event carries the build the daemon reported",
 			value: &daemonwire.Event{
 				DaemonID:   "d-1",

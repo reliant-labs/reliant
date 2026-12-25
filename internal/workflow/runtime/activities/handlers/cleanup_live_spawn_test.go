@@ -14,6 +14,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -23,7 +25,7 @@ import (
 // given status. No tool_result block — a spawn writes that only at the end.
 func seedSpawnToolCall(
 	t *testing.T,
-	repo *db.Repo,
+	repo *db.TestDB,
 	ctx context.Context,
 	chatID, contextWindowID string,
 	callStatus core.ToolCallStatus,
@@ -44,7 +46,7 @@ func seedSpawnToolCall(
 	childWorkflowID = uuid.New().String()
 	toolName := "spawn"
 	toolInput := `{"preset":"general","prompt":"do work"}`
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: msgID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolName:   &toolName,
@@ -53,14 +55,14 @@ func seedSpawnToolCall(
 		CreatedAt:  now, UpdatedAt: now,
 	}))
 
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, MessageID: &msgID,
 		ToolName: "spawn", Status: callStatus,
 		ChildWorkflowID: &childWorkflowID,
 		RequestedAt:     now, CreatedAt: now, UpdatedAt: now,
 	}))
 
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childWorkflowID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childWorkflowID, Status: childStatus, CreatedAt: now,
 	}))
@@ -195,14 +197,14 @@ func TestCleanup_DoesNotRepairExecutingRegularTool(t *testing.T) {
 
 	toolCallID := "toolu_" + uuid.New().String()
 	toolName := "bash"
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: msgID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolName:   &toolName,
 		ToolCallID: &toolCallID,
 		CreatedAt:  now, UpdatedAt: now,
 	}))
-	require.NoError(t, repo.UpsertToolCall(ctx, &db.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, repo.ORM(), &db.ToolCall{
 		ID: toolCallID, ChatID: chatID, MessageID: &msgID,
 		ToolName: "bash", Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, CreatedAt: now, UpdatedAt: now,
@@ -234,7 +236,7 @@ func TestCleanup_RepairsCallWithNoDurableRow(t *testing.T) {
 
 	toolCallID := "toolu_" + uuid.New().String()
 	toolName := "bash"
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: uuid.New().String(), MessageID: msgID, Position: 0,
 		BlockType:  reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_CALL,
 		ToolName:   &toolName,

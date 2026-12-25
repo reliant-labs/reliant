@@ -1,0 +1,23 @@
+version: "v1.76.0"
+date: "2026-12-22"
+title: "1 new feature, 3 fixes and 2 other changes"
+summary: "Every pull request merged since v1.75.2, grouped by its conventional-commit type."
+sections:
+  - title: "Added"
+    items:
+      - title: "models: add Claude Opus 5.6 and Sonnet 5.6; they lead [flagship] and [moderate]"
+        description: "[#4928](https://github.com/reliant-labs/reliant/pull/4928)"
+  - title: "Changed"
+    items:
+      - title: "pin: forge@5d127ded71e9 (newest full-green forge main)"
+        description: "[#4933](https://github.com/reliant-labs/reliant/pull/4933)"
+      - title: "quarantine flaky TestReconcile_RepliesAtTheDeadlineWithWhatFinished (internal/worktreereclaim)"
+        description: "[#4938](https://github.com/reliant-labs/reliant/pull/4938)"
+  - title: "Fixed"
+    items:
+      - title: "voice: the mobile call sheet shows the whole transcript; live E2E covers limits and metering"
+        description: "[#4926](https://github.com/reliant-labs/reliant/pull/4926)"
+      - title: "test: run voice-e2e.test.mjs under vitest; make the Reconcile deadline test deterministic"
+        description: "[#4936](https://github.com/reliant-labs/reliant/pull/4936)"
+      - title: "chat: a message carries only attachments its chat may use"
+        description: "[#4935](https://github.com/reliant-labs/reliant/pull/4935)"

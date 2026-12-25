@@ -39,9 +39,9 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
 	now := time.Now().UTC()
 	project := &db.Project{ID: uuid.NewString(), UserID: "test-user", Name: "force-proof", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	chat := &db.Chat{ID: uuid.NewString(), ProjectID: project.ID, UserID: "test-user", CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, chat))
 	rc := rctx.NewToolContext(ctx, chat.ID, chat.ID, &rctx.Project{ID: project.ID, Name: project.Name, Checkout: project.Path}, nil)
 	machine := &forceToolMachine{}
 	oldHeads := map[string]string{}
@@ -69,7 +69,7 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 
 	made := call("again", "main")
 	require.False(t, made.IsError, made.Content)
-	rows, err := repo.ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &project.ID, IncludeArchived: true})
+	rows, err := rowreads.Of(repo).ListWorktrees(ctx, db.WorktreeFilters{ProjectID: &project.ID, IncludeArchived: true})
 	require.NoError(t, err)
 	var created *db.Worktree
 	for _, row := range rows {
@@ -88,10 +88,12 @@ func TestWorktreeToolForceResetsStaleBranchesAfterValidation(t *testing.T) {
 	}
 	machine.mu.Lock()
 	defer machine.mu.Unlock()
-	require.Len(t, machine.commands, 4, "two refused creates, two successful creates; no external cleanup")
-	for _, command := range machine.commands {
-		require.Equal(t, "worktree.create", command)
-	}
+	// Each create first refreshes the repo registry (repo.discover, #4503),
+	// then creates both repos' checkouts; no external cleanup.
+	require.Equal(t, []string{
+		"repo.discover", "worktree.create", "worktree.create",
+		"repo.discover", "worktree.create", "worktree.create",
+	}, machine.commands, "two refused creates, two successful creates; no external cleanup")
 }
 
 type forceToolMachine struct {
@@ -106,7 +108,7 @@ func (m *forceToolMachine) Send(ctx context.Context, _, _, command string, paylo
 	m.mu.Lock()
 	m.commands = append(m.commands, command)
 	m.mu.Unlock()
-	if command != "worktree.create" {
+	if command != "worktree.create" && command != "repo.discover" {
 		return nil, fmt.Errorf("unexpected command %s", command)
 	}
 	return DefaultRegistry().Handle(ctx, command, payload)

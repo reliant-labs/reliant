@@ -9,6 +9,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -218,8 +219,8 @@ func (e *RemoteExecutor) ExecuteTool(ctx context.Context, req *ToolRequest) (*To
 	// the router, and server-placed ones (view, write, edit) reach the
 	// user's files through it. A caller that wants to hear about the wait
 	// (execute_tools, which shows the run as waiting for its machine) set
-	// its own observer already.
-	if reconnectWaitFrom(ctx) == nil {
+	// its own observer already, and one that does its own waiting opted out.
+	if !reconnectWaitChosen(ctx) {
 		ctx = WithDaemonReconnectWait(ctx, nil)
 	}
 
@@ -405,6 +406,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 		}
 		contextMap["worktree"] = worktree
 	}
+	if req.GroupFolder != "" {
+		contextMap[GroupFolderContextKey] = req.GroupFolder
+	}
 	if len(req.Repos) > 0 {
 		repos := make([]map[string]interface{}, 0, len(req.Repos))
 		for _, r := range req.Repos {
@@ -437,6 +441,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 	if req.CPUWeight > 0 {
 		contextMap[RunCPUWeightContextKey] = req.CPUWeight
 	}
+	if req.CPUTier != "" {
+		contextMap[RunCPUTierContextKey] = req.CPUTier
+	}
 	// Server-built from the org's policy (refuseMCPByOrgPolicy,
 	// applyMachinePolicy), never from tool input; absent when no rule is
 	// enforced.
@@ -451,6 +458,12 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 // (rctx.ToolContext.RunWorkDir). Server-built, never from tool input; a daemon
 // older than the key ignores it and starts the command in the checkout.
 const RunWorkDirContextKey = "run_work_dir"
+
+// GroupFolderContextKey is the context-map key carrying a group chat's folder
+// (ToolRequest.GroupFolder) to the executing tool (rctx.ToolContext.GroupFolder).
+// Server-built, never from tool input; a daemon older than the key ignores it
+// and the call starts in the project's checkout, as it always did.
+const GroupFolderContextKey = "group_folder"
 
 // RunMachineContextKey is the context-map key carrying the run's daemon
 // selector (its id or name) to the executing tool (rctx.ToolContext.RunMachine),
@@ -474,6 +487,22 @@ const BoundParamsContextKey = "bound_params"
 // Server-built; a daemon older than the key ignores it, and its commands keep
 // the default weight.
 const RunCPUWeightContextKey = "run_cpu_weight"
+
+// RunCPUTierContextKey is the context-map key carrying ToolRequest.CPUTier to
+// the executing tool (rctx.ToolContext.CPUTier), which hands it to the daemon
+// with each command it runs (daemon.RunCommandRequest.CPUTier). Server-built;
+// a daemon older than the key ignores it, and its commands run without tiers.
+const RunCPUTierContextKey = "run_cpu_tier"
+
+// cpuTierFromContext reads RunCPUTierContextKey back; "" when absent or not a
+// valid tier name.
+func cpuTierFromContext(contextMap map[string]interface{}) string {
+	tier, _ := contextMap[RunCPUTierContextKey].(string)
+	if cputier.ValidName(tier) != nil {
+		return ""
+	}
+	return tier
+}
 
 // cpuWeightFromContext reads RunCPUWeightContextKey back, in process (an int)
 // or over JSON (a float64); 0 when absent or not a positive whole number.
@@ -636,11 +665,20 @@ type ToolRequestReattacher interface {
 	// ReattachToolRequest waits for the result of requestID on the daemon
 	// selector resolves to. attached is false when the daemon cannot vouch
 	// for the request — it has no record of it, its result is gone, or it is
-	// too old to be asked — and then nothing was waited for. err is set only
-	// for an attached wait that ended without the result (its deadline, a
-	// daemon that went away for good).
+	// too old to be asked — and then nothing was waited for. err is set for
+	// an attached wait that ended without the result (its deadline, a daemon
+	// that went away for good), and, wrapping ErrReattachUndetermined, when
+	// the daemon could not be asked at all: not attached, but not a "no"
+	// either — the request may still be running there.
 	ReattachToolRequest(ctx context.Context, userID, requestID string, selector *DaemonSelector) (resp *ToolExecutionResponse, attached bool, err error)
 }
+
+// ErrReattachUndetermined is a reattach that could not learn what became of
+// the request: its machine did not resolve or answer, or kept deferring its
+// answer, until the caller's deadline. Unlike a daemon that answered "unknown",
+// it says nothing about whether the request still runs, so a caller must not
+// read it as permission to send the request again.
+var ErrReattachUndetermined = errors.New("could not ask the machine what became of the request")
 
 // ReattachTool waits for the result of req, a daemon tool call an earlier
 // process sent under req.RequestID, WITHOUT sending it again: the retry of a
@@ -651,7 +689,9 @@ type ToolRequestReattacher interface {
 // cannot be reattached: no request id, a router that cannot ask, a daemon
 // that does not know the request (it restarted, or never got it) or no longer
 // holds its result, or a daemon too old to answer. The caller then decides
-// without the result, exactly as it would with no reattach at all.
+// without the result, exactly as it would with no reattach at all. A machine
+// that could not be asked is not attached either, and err wraps
+// ErrReattachUndetermined.
 func (e *RemoteExecutor) ReattachTool(ctx context.Context, req *ToolRequest) (result *ToolResult, attached bool, err error) {
 	if req == nil || !resultRequestIDPattern.MatchString(req.RequestID) {
 		return nil, false, nil
@@ -663,6 +703,9 @@ func (e *RemoteExecutor) ReattachTool(ctx context.Context, req *ToolRequest) (re
 	startTime := time.Now()
 	resp, attached, err := reattacher.ReattachToolRequest(ctx, req.UserID, req.RequestID, req.DaemonSelector)
 	if !attached {
+		if errors.Is(err, ErrReattachUndetermined) {
+			return nil, false, err
+		}
 		return nil, false, nil
 	}
 	if err != nil {

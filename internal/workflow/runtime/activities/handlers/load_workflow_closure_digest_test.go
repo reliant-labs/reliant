@@ -14,8 +14,12 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 const closureLeaf = "name: %s\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
@@ -34,8 +38,8 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	cicd := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -55,7 +59,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 		})
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: cicd, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)
@@ -64,13 +68,13 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 	push(root("v1"), step("v1"))
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
-	statuses := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(repo)))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
+	statuses := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, repo)))
 	start := func(ref, pin string) (*LoadWorkflowOutput, *db.RunWorkflowSource) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})
@@ -81,7 +85,7 @@ func TestLoadWorkflowActivity_RootLoadRecordsAClosureDigest(t *testing.T) {
 			WorkflowSource: out.WorkflowSource,
 		})
 		require.NoError(t, err)
-		recorded, err := repo.GetRunWorkflowSource(ctx, runID)
+		recorded, err := readRunSource(ctx, repo, runID)
 		require.NoError(t, err)
 		require.NotNil(t, recorded)
 		return out, recorded
@@ -170,12 +174,12 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	now := time.Now().UTC()
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run", State: db.ChatStateIdle,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -186,13 +190,13 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 			ID: uuid.NewString(), UserID: userID, Name: name, Slug: name, Version: 1, Definition: def,
 			Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now,
 		}
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, d))
+		require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, d))
 		return d
 	}
 	create("kid", child)
 	create("sync", parent)
 
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	digestOf := func() string {
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: "sync", Root: true})
 		require.NoError(t, err)
@@ -203,10 +207,10 @@ func TestLoadWorkflowActivity_AccountRootHasAClosureDigest(t *testing.T) {
 	require.True(t, strings.HasPrefix(before, closuredigest.Prefix))
 	assert.Equal(t, before, digestOf())
 
-	kid, err := repo.GetWorkflowDraftBySlug(ctx, userID, "kid")
+	kid, err := workflowdraftstest.New(t, repo).GetWorkflowDraftBySlug(ctx, userID, "kid")
 	require.NoError(t, err)
 	kid.Definition += "# edited\n"
-	require.NoError(t, repo.UpdateWorkflowDraft(ctx, kid))
+	require.NoError(t, workflowdraftstest.New(t, repo).UpdateWorkflowDraft(ctx, kid))
 	assert.NotEqual(t, before, digestOf(), "an edit to an account child changes the digest of the account root")
 }
 
@@ -224,8 +228,8 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 	userID := "user-" + uuid.NewString()
 	projectID := "project-" + uuid.NewString()
 	cicd := uuid.NewString()
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: cicd, UserID: userID}))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "labs", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
@@ -243,7 +247,7 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 		pj, err := config.EncodeCatalogJSON(presets)
 		require.NoError(t, err)
 		db.HoldProjectOnMachineForTest(t, repo, projectID, cicd)
-		_, err = repo.SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
 			ProjectID: projectID, DaemonID: cicd, ProjectWorkflowsJSON: wj, ProjectPresetsJSON: pj, PushedAt: time.Now().UTC(),
 		}, true, nil)
 		require.NoError(t, err)
@@ -254,12 +258,12 @@ func TestLoadWorkflowActivity_ClosureDigestCoversPinnedProjectPresets(t *testing
 	push(preset("impl", "a"))
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, ProjectID: projectID, Title: "run",
 		State: db.ChatStateIdle, ActiveDaemonID: &cicd,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	loads := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	loads := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo)).WithSources(store.NewWorkflowExtStore(repo.ORM()))
 	start := func(ref, pin string) (string, string) {
 		t.Helper()
 		out, err := loads.Execute(ctx, LoadWorkflowInput{ChatID: chatID, WorkflowName: ref, CatalogPin: pin, Root: true})

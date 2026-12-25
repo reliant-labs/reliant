@@ -1,6 +1,7 @@
 import { useState } from "react";
-import { ExternalLink, BookOpen, FileText, Shield, Globe, Terminal, Calendar, Github, Slack, WandSparkles } from "lucide-react";
+import { ExternalLink, Activity, BookOpen, FileText, Shield, Globe, Terminal, Calendar, Github, Slack, WandSparkles } from "lucide-react";
 import { useNavigate } from "@tanstack/react-router";
+import { BOOK_DEMO_URL } from "../../lib/bookDemoLink";
 import { toast } from "../../lib/toast-manager";
 import { UpdateSection } from "./UpdateSection";
 import { useTourStore } from "../../store/tourStore";
@@ -9,6 +10,7 @@ import { SettingsPageHeader } from "./SettingsPageHeader";
 import { BrandMark } from "../icons/BrandMark";
 import { VersionDetails } from "./VersionDetails";
 import { homePath } from "@/lib/paths";
+import { systemStatusLinks } from "@/services/controlPlane/systemStatus";
 
 type LinkItem = {
   icon: React.ComponentType<{ className?: string }>;
@@ -21,6 +23,7 @@ export function AboutSection() {
   const [isInstallingCLI, setIsInstallingCLI] = useState(false);
   const isElectron = !!window.electronAPI;
   const navigate = useNavigate();
+  const statusPageUrl = systemStatusLinks()?.pageUrl;
 
   const handleInstallCLI = async () => {
     if (!window.electronAPI?.installCLI) return;
@@ -46,6 +49,8 @@ export function AboutSection() {
       label: "Docs",
       href: "https://docs.reliantlabs.io/",
     },
+    // The managed service's status page, where there is one (services/controlPlane/systemStatus.ts).
+    ...(statusPageUrl ? [{ icon: Activity, label: "System status", href: statusPageUrl }] : []),
     {
       icon: Globe,
       label: "Website",
@@ -54,7 +59,7 @@ export function AboutSection() {
     {
       icon: Calendar,
       label: "Book a demo",
-      href: "https://cal.com/team/reliant/onboarding",
+      href: BOOK_DEMO_URL,
     },
     {
       icon: Github,

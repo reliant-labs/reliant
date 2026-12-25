@@ -511,11 +511,9 @@ export function MCPCustomServerModal({
                         variant="outline"
                         onClick={() => removeArg(arg.id)}
                         className="whitespace-nowrap"
+                        leftIcon={<Trash2 />}
                       >
-                        <span className="inline-flex items-center gap-1">
-                          <Trash2 className="w-4 h-4" />
-                          Remove
-                        </span>
+                        Remove
                       </Button>
                     </div>
                   ))}
@@ -525,11 +523,9 @@ export function MCPCustomServerModal({
                     variant="outline"
                     onClick={addArg}
                     className="whitespace-nowrap"
+                    leftIcon={<Plus />}
                   >
-                    <span className="inline-flex items-center gap-1">
-                      <Plus className="w-4 h-4" />
-                      Add Arg
-                    </span>
+                    Add Arg
                   </Button>
                 </div>
               </>
@@ -572,11 +568,9 @@ export function MCPCustomServerModal({
                     variant="outline"
                     onClick={() => removeEnvVar(envVar.id)}
                     className="whitespace-nowrap"
+                    leftIcon={<Trash2 />}
                   >
-                    <span className="inline-flex items-center gap-1">
-                      <Trash2 className="w-4 h-4" />
-                      Remove
-                    </span>
+                    Remove
                   </Button>
                 </div>
               ))}
@@ -586,11 +580,9 @@ export function MCPCustomServerModal({
                 variant="outline"
                 onClick={addEnvVar}
                 className="whitespace-nowrap"
+                leftIcon={<Plus />}
               >
-                <span className="inline-flex items-center gap-1">
-                  <Plus className="w-4 h-4" />
-                  Add Env Var
-                </span>
+                Add Env Var
               </Button>
             </div>
           </>
@@ -662,11 +654,9 @@ export function MCPCustomServerModal({
                 variant="outline"
                 onClick={() => removeHeader(header.id)}
                 className="whitespace-nowrap"
+                leftIcon={<Trash2 />}
               >
-                <span className="inline-flex items-center gap-1">
-                  <Trash2 className="w-4 h-4" />
-                  Remove
-                </span>
+                Remove
               </Button>
             </div>
           ))}
@@ -676,11 +666,9 @@ export function MCPCustomServerModal({
             variant="outline"
             onClick={addHeader}
             className="whitespace-nowrap"
+            leftIcon={<Plus />}
           >
-            <span className="inline-flex items-center gap-1">
-              <Plus className="w-4 h-4" />
-              Add Header
-            </span>
+            Add Header
           </Button>
         </div>
 
@@ -690,7 +678,7 @@ export function MCPCustomServerModal({
           showRememberChoice={true}
           rememberChoice={rememberScope}
           onRememberChoiceChange={setRememberScope}
-          label="Save configuration to"
+          label="Where it works"
           helpText="Choose where to store this custom MCP server configuration"
         />
 

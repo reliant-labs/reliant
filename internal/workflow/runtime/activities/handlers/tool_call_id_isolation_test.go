@@ -9,19 +9,20 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/local"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -55,7 +56,7 @@ func (c *isolationChats) chat(t *testing.T) string {
 	t.Helper()
 	ctx := context.Background()
 	chatID := uuid.New().String()
-	require.NoError(t, c.h.Repo().CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: c.projectID, UserID: c.userID}))
+	require.NoError(t, rowreads.Of(c.h.Repo()).CreateChat(ctx, &db.Chat{ID: chatID, ProjectID: c.projectID, UserID: c.userID}))
 	c.thread(t, chatID, chatID, nil)
 	return chatID
 }
@@ -63,9 +64,9 @@ func (c *isolationChats) chat(t *testing.T) string {
 func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *string) {
 	t.Helper()
 	ctx := context.Background()
-	_, err := c.h.Repo().CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
+	_, err := rowreads.Of(c.h.Repo()).CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, ParentThreadID: parent})
 	require.NoError(t, err)
-	_, err = c.h.Repo().CreateContextWindow(ctx, &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
+	_, err = store.InsertContextWindow(ctx, c.h.Repo().ORM(), &db.ContextWindow{ID: chatID + ":" + threadID + ":0", ThreadID: threadID})
 	require.NoError(t, err)
 }
 
@@ -74,11 +75,11 @@ func (c *isolationChats) thread(t *testing.T, chatID, threadID string, parent *s
 func (c *isolationChats) assistantMessage(t *testing.T, chatID, thread string) string {
 	t.Helper()
 	ctx := context.Background()
-	ordinal, seq, err := c.h.Repo().AllocateMessageOrder(ctx, thread, chatID)
+	ordinal, seq, err := messagewrite.Over(c.h.Repo()).AllocateMessageOrder(ctx, thread, chatID)
 	require.NoError(t, err)
 	id := uuid.New().String()
 	now := time.Now().UTC()
-	require.NoError(t, c.h.Repo().CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(c.h.Repo()).CreateMessage(ctx, &db.Message{
 		ID: id, ChatID: chatID, ThreadID: thread, Role: reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT,
 		Ordinal: ordinal, Seq: seq, ContextWindowID: chatID + ":" + thread + ":0", CreatedAt: now, UpdatedAt: now,
 	}))
@@ -125,7 +126,7 @@ func TestRepro_ToolCallWithAReusedIDIsNotAnsweredFromAnotherChat(t *testing.T) {
 		"chat B's bash call was not executed; it was answered with: %q", outB.ToolResults[0].GetContent())
 	require.Equal(t, "chat B's own output", outB.ToolResults[0].GetContent())
 
-	call, err := c.h.Repo().GetToolCall(ctx, "bash")
+	call, err := rowreads.Of(c.h.Repo()).GetToolCall(ctx, "bash")
 	require.NoError(t, err)
 	require.Equal(t, chatA, call.ChatID, "chat A's call record must stay chat A's")
 	require.JSONEq(t, `{"command":"cat /a/secret"}`, string(call.Input))
@@ -147,7 +148,7 @@ func TestRepro_ToolCallWithAReusedIDDoesNotOverwriteAnotherChatsRunningCall(t *t
 	chatA, chatB := c.chat(t), c.chat(t)
 
 	now := time.Now().UTC()
-	require.NoError(t, c.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, c.h.Repo().ORM(), &core.ToolCall{
 		ID: "shell-1", ChatID: chatA, ThreadID: &chatA, ToolName: "bash",
 		Input: []byte(`{"command":"sleep 600"}`), Status: core.ToolCallStatusExecuting,
 		RequestedAt: now, StartedAt: &now, CreatedAt: now, UpdatedAt: now,
@@ -156,7 +157,7 @@ func TestRepro_ToolCallWithAReusedIDDoesNotOverwriteAnotherChatsRunningCall(t *t
 	outB := c.runTool(t, chatB, chatB, "shell-1", `{"command":"ls /b"}`, executorAnswering("shell-1", "chat B's own output"))
 	require.Equal(t, "chat B's own output", outB.ToolResults[0].GetContent())
 
-	call, err := c.h.Repo().GetToolCall(ctx, "shell-1")
+	call, err := rowreads.Of(c.h.Repo()).GetToolCall(ctx, "shell-1")
 	require.NoError(t, err)
 	require.Equal(t, chatA, call.ChatID)
 	require.Equal(t, core.ToolCallStatusExecuting, call.Status, "chat A's call is still running; chat B finishing must not end it")
@@ -205,7 +206,7 @@ func TestToolCallIDIsolation_RedispatchInTheSameThreadIsStillNotReExecuted(t *te
 func (c *isolationChats) spawnReportFor(t *testing.T, chatID, child, parent, toolCallID, body string) error {
 	t.Helper()
 	var out EnqueueAgentMessageOutput
-	return c.h.ExecuteActivity(NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(c.h.Repo().ORM()), Announcer: c.h.Repo().UpdateWriter()})}).Execute, EnqueueAgentMessageInput{
+	return c.h.ExecuteActivity(NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(c.h.Repo().ORM()), Announcer: chatupdates.Over(c.h.Repo())})}).Execute, EnqueueAgentMessageInput{
 		ChatID: chatID, FromThreadID: child, ToThreadID: parent,
 		Kind: int32(core.AgentMessageKindCompletion), Body: body, ToolCallID: toolCallID,
 	}, &out)
@@ -280,11 +281,11 @@ func TestToolCallIDIsolation_HistoryRecoveryUsesOnlyThisCallsResult(t *testing.T
 
 	now := time.Now().UTC()
 	msgA := c.assistantMessage(t, chatA, chatA)
-	require.NoError(t, c.h.Repo().UpsertToolCall(ctx, &core.ToolCall{
+	require.NoError(t, store.UpsertToolCall(ctx, c.h.Repo().ORM(), &core.ToolCall{
 		ID: "call_0", ChatID: chatA, ThreadID: &chatA, MessageID: &msgA, ToolName: "bash",
 		Status: core.ToolCallStatusCompleted, RequestedAt: now, CompletedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
-	require.NoError(t, c.h.Repo().UpsertToolCallResult(ctx, chatA, &core.ToolCallResult{
+	require.NoError(t, store.UpsertToolCallResult(ctx, c.h.Repo().ORM(), chatA, &core.ToolCallResult{
 		ToolCallID: "call_0", Content: "chat A's private output", CreatedAt: now, UpdatedAt: now,
 	}))
 	historyB := []message.Message{userWithText("u-b", "go"), assistantWithToolCall(c.assistantMessage(t, chatB, chatB), "call_0", "bash")}

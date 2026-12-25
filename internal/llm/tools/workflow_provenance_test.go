@@ -43,3 +43,11 @@ func TestListWorkflowsShowsWhereProjectWorkflowsAreDefined(t *testing.T) {
 	assert.Contains(t, out, "⚠ machine laptop has uncommitted changes under control-plane/.reliant")
 	assert.NotContains(t, strings.Split(out, "laptop")[0], "⚠", "the clean copy on main carries no warning")
 }
+
+// The factory's store (WithChats) is what list_workflows asserts provenance
+// on: without it the tool still builds and lists no provenance at all.
+func TestFactoryStoreAnswersProvenance(t *testing.T) {
+	var store any = RepoWithChats{}
+	_, ok := store.(workflowProvenanceReader)
+	assert.True(t, ok, "RepoWithChats lost ProjectWorkflowProvenance: list_workflows would show no provenance")
+}

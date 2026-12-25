@@ -83,10 +83,19 @@ const (
 // thread waiting on the user's answer to an ask_user question stops waiting
 // for the user's own new input, and keeps waiting through an agent's. A
 // signal from before the field existed decodes as false.
+//
+// UserJWT is the chat owner's current session token when the owner is the
+// one whose input rang the doorbell (auth.OwnerSession), so a long run's
+// later activities act as the user with it instead of with the token the run
+// started with, which expires after an hour. The run keeps the owner's
+// session that lasts longer, and never another user's (auth.NewerJWT).
+// Empty for anyone else's input, an
+// agent's, and every signal from before the field existed. Never log it.
 type Signal struct {
 	Thread   string `json:"thread,omitempty"`
 	Reason   Reason `json:"reason,omitempty"`
 	FromUser bool   `json:"from_user,omitempty"`
+	UserJWT  string `json:"user_jwt,omitempty"`
 }
 
 // noYieldKey marks a context whose doorbells must not end a blocking

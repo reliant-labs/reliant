@@ -6,12 +6,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // The driver announces a provider retry before it sleeps; this is the wiring
@@ -26,7 +25,7 @@ func TestProcessStreamEvent_RetryWaitWritesAndClearsTheBackoffMarker(t *testing.
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	a := &CallLLMActivity{repo: rowreads.WithRepo(h.Repo()), backoff: providerbackofftest.New(t, h.Repo())}
+	a := &CallLLMActivity{repo: catalogpintest.Repo(t, h.Repo()), backoff: providerbackofftest.New(t, h.Repo())}
 	state := &streamProcessingState{blockStates: NewBlockStreamState()}
 
 	require.NoError(t, a.processStreamEvent(ctx, "chat-1", "thread-1", llm.DriverEvent{

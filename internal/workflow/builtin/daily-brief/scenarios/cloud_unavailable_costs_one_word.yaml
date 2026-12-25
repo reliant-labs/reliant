@@ -1,0 +1,41 @@
+name: cloud_unavailable_costs_one_word
+description: >-
+  A self-hosted Reliant, or a person with no access to Reliant Cloud in this organization: the environment read
+  is refused as not connected. Nothing else is read from Reliant Cloud and no code fact is looked up; the
+  section is one word on the Sources line and the runs still make a brief.
+inputs:
+  investigate: false
+  sections: [work, cloud]
+  synthesis: false
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-wait, title: "Migrate billing to v2", workflow: "builtin://agent", project_id: p1, state: running, waiting: "needs input", last_active_at: "2026-12-15T13:00:00Z"}
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: true, error_code: failed_precondition, content: "Reliant Cloud is not available: connect reliant_cloud first."}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
+expect:
+  outcome: completed
+  completed: [cloud_envs, cloud_scope, sources, facts, save_brief, notify]
+  skipped: [cloud_issues, cloud_alerts, cloud_users, cloud_env, code]
+  node_outputs:
+    cloud_scope: {state: not_connected, envs: []}
+    sources:
+      cloud: {errors: not_connected, alerts: not_connected, latency: not_connected, deploys: not_connected, coverage: not_connected, users: not_connected}
+    order: {keys: ["run:r-wait"]}
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "1. ⏳ Migrate billing to v2 · waiting on you"
+        - "Sources: Runs ok · GitHub off · Gmail off · Calendar off · Reliant Cloud not connected"
+      content_not_contains: ["**Production**", "Some sources could not be read"]

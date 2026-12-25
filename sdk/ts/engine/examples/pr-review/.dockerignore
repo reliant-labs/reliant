@@ -1,0 +1,7 @@
+# The image is built from *.ts and pr-review.yaml; nothing forge writes, so a
+# KCL-only change leaves the image's digest alone.
+deploy
+.forge
+secrets
+pr-review
+*.md

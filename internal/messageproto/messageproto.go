@@ -184,9 +184,9 @@ func contentBlockToProto(b *db.MessageContentBlock, opts *Options) *reliantv1.Co
 	}
 	if b.Content != nil {
 		proto.Content = b.Content
-		if db.ProviderOnlyContent(b.BlockType) {
+		if core.ProviderOnlyContent(b.BlockType) {
 			// Sealed provider ciphertext: the block is sent, its content
-			// never is (see db.ProviderOnlyContent).
+			// never is (see core.ProviderOnlyContent).
 			proto.Content = ptr.Of("")
 		} else if b.BlockType == reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TOOL_RESULT {
 			if preview, truncated := PreviewToolResult(resultToolName(b, opts), *b.Content); truncated {
@@ -274,7 +274,7 @@ func FromDB(m *db.Message, blocks []*db.MessageContentBlock, attachments []*db.A
 			blockValues[i] = *block
 		}
 	}
-	streamingState := db.ComputeStreamingState(blockValues)
+	streamingState := core.ComputeStreamingState(blockValues)
 
 	proto := &reliantv1.Message{
 		Id:             m.ID,
@@ -493,7 +493,7 @@ func Assemble(
 	return protoMessages
 }
 
-// streamingStateFromComputedString converts the string returned by db.ComputeStreamingState
+// streamingStateFromComputedString converts the string returned by core.ComputeStreamingState
 // ("streaming", "complete", "failed") to the proto enum.
 func streamingStateFromComputedString(s string) reliantv1.StreamingState {
 	switch s {

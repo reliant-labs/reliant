@@ -53,6 +53,12 @@ var responseFieldAllowList = map[string]bool{
 	"reliant.v1.IntegrationConnectionParam.default_value": true,
 	"reliant.v1.IntegrationConnectionParam.required":      true,
 
+	// Whether Reliant can mint an api_key itself: a flag, never the key.
+	"reliant.v1.IntegrationAuthMethod.reliant_mints": true,
+	// The connection's metadata, as CreateApiKeyConnection's: the minted
+	// token is sealed server-side and never returned.
+	"reliant.v1.CreateReliantTokenConnectionResponse.connection": true,
+
 	"reliant.v1.ListConnectionsResponse.connections":       true,
 	"reliant.v1.GetConnectionResponse.connection":          true,
 	"reliant.v1.CreateApiKeyConnectionResponse.connection": true,

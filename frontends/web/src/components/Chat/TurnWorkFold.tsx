@@ -1,5 +1,5 @@
 import { Fragment, memo, useCallback, useEffect, useMemo, useState } from "react";
-import { ListTree, Loader2, XCircle } from "lucide-react";
+import { ListTree, Loader2 } from "lucide-react";
 import { useCapability, useSurface } from "../../lib/surfaceContext";
 import { getProcessedMessage } from "../../lib/messageProcessor";
 import { isReadOnlyTool } from "../../lib/toolFormatters";
@@ -245,8 +245,6 @@ function TurnWorkFoldComponent({
         icon={
           live ? (
             <Loader2 className="size-3.5 animate-spin text-primary-ink" />
-          ) : summary.failed > 0 ? (
-            <XCircle className="size-4 text-destructive-ink" />
           ) : (
             <ListTree className="size-4" />
           )
@@ -276,11 +274,6 @@ function TurnWorkFoldComponent({
         detailTestId="turn-work-body"
         detail={
           <div className="flex flex-col gap-0.5">
-            {summary.failed > 0 && (
-              <p className="pb-1 text-ui text-muted-foreground">
-                {summary.failed} {summary.failed === 1 ? "step failed" : "steps failed"}. Expand the steps below to inspect their errors.
-              </p>
-            )}
             {renderEvents(0)}
             {work.parts.map((part, index) => (
               <Fragment key={`${part.message.id}-work`}>
@@ -297,7 +290,9 @@ function TurnWorkFoldComponent({
           {counts && <span className="text-muted-foreground/70"> · {counts}</span>}
         </span>
         {diffTotal && <DiffStatText stat={diffTotal} />}
-        {failedLabel && <span className="shrink-0 text-destructive-ink">{failedLabel}</span>}
+        {/* Tool failures are a count of what happened within the activity,
+            not the status of the conversation. */}
+        {failedLabel && <span className="shrink-0 text-meta text-muted-foreground">· {failedLabel}</span>}
       </QuietRow>
       {/* Nothing of the run renders outside the body: what must stay on
           screen (a question, an approval, a generated image, a deploy, a

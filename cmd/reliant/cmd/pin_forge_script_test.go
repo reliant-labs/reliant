@@ -100,3 +100,72 @@ if args and args[0]=='build' and os.environ.get('FAIL_BUILD')=='1': sys.exit(37)
 		})
 	}
 }
+
+// TestPinForgeAcceptsTheTagOfTheCommit: `go get forge@<sha>` records a tagged
+// commit as its tag (reliant#4742: 9953ed11 was v1.37.0), which is the pinned
+// commit, not a version MVS kept from the graph; a tag of another commit still
+// fails the pin.
+func TestPinForgeAcceptsTheTagOfTheCommit(t *testing.T) {
+	testkit.Slow(t, "executes pin script with hermetic git/go/task stubs")
+	script, err := os.ReadFile("../../../scripts/pin-forge.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	const sha = "9953ed11d3ec46624f1383f1858603907080b136"
+	for _, tc := range []struct {
+		name, target, tagged string
+		fail                 bool
+	}{
+		{name: "tag of the commit", target: sha, tagged: sha},
+		{name: "tag of another commit", target: sha, tagged: "629d4abedfa6adfc26f19b1dfcbdc806c6a306ef", fail: true},
+		{name: "tag of abbreviated commit", target: sha[:8], tagged: sha},
+		{name: "tag of another abbreviated commit", target: sha[:8], tagged: "629d4abedfa6adfc26f19b1dfcbdc806c6a306ef", fail: true},
+		{name: "tag sharing abbreviated prefix", target: sha[:8], tagged: sha[:8] + strings.Repeat("0", 32), fail: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := t.TempDir()
+			if err := os.Mkdir(filepath.Join(dir, "bin"), 0755); err != nil {
+				t.Fatal(err)
+			}
+			write := func(name, body string, mode os.FileMode) {
+				t.Helper()
+				if err := os.WriteFile(filepath.Join(dir, name), []byte(body), mode); err != nil {
+					t.Fatal(err)
+				}
+			}
+			write("pin.sh", string(script), 0755)
+			write("go.mod", "module fixture\nrequire (\n github.com/reliant-labs/forge v1.37.0\n)\n", 0644)
+			write("forge.yaml", "forge_version: old\n", 0644)
+			// ls-remote answers only the peeled tag the script asks for.
+			write("bin/git", "#!/bin/sh\ncase \"$1\" in rev-parse) printf '%s\\n' \"$FIXTURE\";; ls-remote) for r in \"$@\"; do [ \"$r\" = 'refs/tags/v1.37.0^{}' ] && printf '%s\\t%s\\n' \"$TAGGED\" \"$r\"; done; :;; status) :;; *) exit 19;; esac\n", 0755)
+			write("bin/go", `#!/bin/sh
+case "$1" in
+  env) echo -trimpath ;;
+  list) [ "$*" = "list -m -f {{.Origin.Hash}} github.com/reliant-labs/forge@$TARGET" ] || exit 20
+        printf '%s\n' "$RESOLVED" ;;
+  get) [ "$2" = "github.com/reliant-labs/forge@$RESOLVED" ] || exit 21 ;;
+esac
+exit 0
+`, 0755)
+			write("bin/task", "#!/bin/sh\nexit 0\n", 0755)
+			cmd := exec.Command("bash", filepath.Join(dir, "pin.sh"), tc.target)
+			for _, e := range os.Environ() {
+				if !strings.HasPrefix(e, "PIN_BUILD_PACKAGES=") && !strings.HasPrefix(e, "GOFLAGS=") {
+					cmd.Env = append(cmd.Env, e)
+				}
+			}
+			cmd.Env = append(cmd.Env, "PATH="+filepath.Join(dir, "bin")+":"+os.Getenv("PATH"), "FIXTURE="+dir, "TAGGED="+tc.tagged, "TARGET="+tc.target, "RESOLVED="+sha)
+			out, err := cmd.CombinedOutput()
+			if (err != nil) != tc.fail {
+				t.Fatalf("exit=%v want fail=%v output=%s", err, tc.fail, out)
+			}
+			yaml, err := os.ReadFile(filepath.Join(dir, "forge.yaml"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if pinned := strings.Contains(string(yaml), "forge_version: v1.37.0"); pinned == tc.fail {
+				t.Fatalf("forge.yaml=%q after fail=%v: output=%s", yaml, tc.fail, out)
+			}
+		})
+	}
+}

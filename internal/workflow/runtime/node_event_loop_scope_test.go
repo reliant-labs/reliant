@@ -9,6 +9,7 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
@@ -114,4 +115,32 @@ func TestNodeExecutionEvent_RootNodeHasNoLoopScope(t *testing.T) {
 		assert.Nil(t, ev.ParentNodeID)
 		assert.Nil(t, ev.Iteration)
 	}
+}
+
+// A step is recorded under the Temporal execution's workflow id, not the
+// workflow its RuntimeContext names: a spawned sub-agent runs inside its
+// chat's execution, so its steps are the chat's. A group chat's turn finds
+// what earlier turns stated about its folder by that id
+// (handlers.recordedWorkflowID).
+func TestStepExecutionIsRecordedUnderTheTemporalExecution(t *testing.T) {
+	t.Parallel()
+	repo := &wrapperTestRepo{}
+	var suite temporaltest.WorkflowTestSuite
+	env := suite.NewTestActivityEnvironment()
+	env.SetDataConverter(rtemporal.NewFlexibleDataConverter())
+	var execution string
+	registerWrapped(env, NewActivityRegistry(ActivityRegistryDeps{Store: repo, Workflows: repo}), "CallLLM",
+		func(ctx context.Context, _ types.ActivityInput) (map[string]interface{}, error) {
+			execution = activity.GetInfo(ctx).WorkflowExecution.ID
+			return map[string]interface{}{}, nil
+		})
+	_, err := env.ExecuteActivity("CallLLM", types.ActivityInput{
+		Runtime: types.RuntimeContext{ChatID: "chat-1", Thread: "sub-agent", WorkflowID: "sub-agent", StepID: "call_llm"},
+		Node:    &reliantv1.Node{Id: "call_llm", Type: model.NodeTypeCallLLM},
+	})
+	require.NoError(t, err)
+	rows := repo.stepRows()
+	require.Len(t, rows, 1)
+	assert.Equal(t, execution, rows[0].WorkflowID)
+	assert.NotEqual(t, "sub-agent", rows[0].WorkflowID)
 }

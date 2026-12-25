@@ -6,6 +6,8 @@ import (
 	"context"
 	"testing"
 
+	"github.com/stretchr/testify/require"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -238,4 +240,23 @@ func TestWithEndUserEmptyBindsNothing(t *testing.T) {
 	if _, ok := boundEndUser(WithEndUser(context.Background(), "")); ok {
 		t.Fatal("an empty end user bound the context")
 	}
+}
+
+// WithoutEndUser drops the binding for the Engine gate's one question (is the
+// app's service account a member of an org holding Engine) and nothing else:
+// the credential's org binding stays, and the context it came from still
+// refuses every org decision and every other end user's row.
+func TestWithoutEndUserAnswersOnlyTheAppsMembership(t *testing.T) {
+	bound := endUserCtx("eu-a")
+	require.ErrorIs(t, OrgMemberDenial(bound, "svc", "acme"), ErrDenied)
+
+	unbound := WithoutEndUser(bound)
+	require.NoError(t, OrgMemberDenial(unbound, "svc", "acme"), "the app's own membership")
+	require.ErrorIs(t, OrgMemberDenial(unbound, "svc", "globex"), ErrDenied, "the credential's org binding stays")
+
+	require.ErrorIs(t, OrgMemberDenial(bound, "svc", "acme"), ErrDenied, "the original context keeps its binding")
+	if _, ok := boundEndUser(bound); !ok {
+		t.Fatal("WithoutEndUser changed the context it was given")
+	}
+	require.Equal(t, context.Background(), WithoutEndUser(context.Background()), "an unbound context is returned as is")
 }

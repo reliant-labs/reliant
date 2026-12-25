@@ -101,10 +101,12 @@ import (
 type EventType string
 
 const (
-	// EventConnected and EventDisconnected are liveness: the gateway
-	// publishes them when a daemon's stream attaches and detaches, and the
-	// control plane consumes them.
-	//
+	// EventConnected is liveness: the gateway publishes it when a daemon's
+	// stream attaches, and the control plane consumes it.
+	EventConnected EventType = "connected"
+	// EventDisconnected is liveness: the gateway publishes it when a daemon's
+	// stream detaches, and the control plane consumes it.
+	EventDisconnected EventType = "disconnected"
 	// EventActivity means a person or an agent did something to the machine
 	// — an agent's tool call, terminal input, a command someone asked for —
 	// and Event.Reason says which. It is NOT "the stream carried traffic":
@@ -112,9 +114,7 @@ const (
 	// that keeps a cloud machine from idle-suspending, so a daemon's own
 	// replies, output and housekeeping must never produce one. The gateway's
 	// policy lives in internal/daemonactivity. Rate-limited at the publisher.
-	EventConnected    EventType = "connected"
-	EventDisconnected EventType = "disconnected"
-	EventActivity     EventType = "activity"
+	EventActivity EventType = "activity"
 
 	// EventLifecycle carries managed-machine lifecycle state from the control
 	// plane to Reliant's daemon registry. It travels the opposite way from the
@@ -214,6 +214,22 @@ type Event struct {
 	Type       EventType `json:"type"`
 	At         time.Time `json:"at"`
 	DaemonType string    `json:"daemon_type,omitempty"`
+
+	// Replica names the gateway process that published a liveness event
+	// (EventConnected, EventDisconnected, EventActivity, EventUpgrade): an
+	// opaque id, unique per process and meaningless anywhere else. It lets
+	// a replica tell another replica's connect from its own: a daemon that
+	// registers a stream on one replica while another still holds its
+	// previous, silent stream is told apart only by who published. Empty
+	// from a publisher that predates it and on every event the control
+	// plane publishes.
+	Replica string `json:"replica,omitempty"`
+
+	// RegisteredAt is the originating stream's registration time, on connected
+	// events only. Unlike At it does not advance when publication is delayed.
+	// Absent on older publishers: consumers must not use At as a fallback for
+	// stream ordering. Registration times assume synchronized gateway clocks.
+	RegisteredAt *time.Time `json:"registered_at,omitempty"`
 
 	// Reason is why an EventActivity counts as activity, in words an
 	// operator can read: "tool call shell", "terminal input",

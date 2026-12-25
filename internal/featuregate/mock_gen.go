@@ -96,6 +96,55 @@ func (m *MockGate) AllowedForUserCalls() []MockGateAllowedForUserCall {
 // Compile-time check.
 var _ Gate = (*MockGate)(nil)
 
+// forge:section MockOrgEntitlements
+// forge:hash=aaafb73a0ac1dfd4dc91a8a5782bea236686ae7392547e0211f1fd7a9f8e6152
+
+// MockOrgEntitlements is a test mock for the OrgEntitlements interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockOrgEntitlements.<Method>Func not set" error.
+type MockOrgEntitlements struct {
+	contractkit.Recorder
+	OrgEntitledFunc func(context.Context, Feature, string) (bool, error)
+}
+
+// OrgEntitled records the call and delegates to OrgEntitledFunc when set.
+func (m *MockOrgEntitlements) OrgEntitled(ctx context.Context, f Feature, orgID string) (bool, error) {
+	m.Recorder.Record("OrgEntitled", ctx, f, orgID)
+	if m.OrgEntitledFunc != nil {
+		return m.OrgEntitledFunc(ctx, f, orgID)
+	}
+	return false, contractkit.MockNotSet("MockOrgEntitlements", "OrgEntitled")
+}
+
+// MockOrgEntitlementsOrgEntitledCall is one recorded call of MockOrgEntitlements.OrgEntitled, one
+// field per parameter.
+type MockOrgEntitlementsOrgEntitledCall struct {
+	Ctx   context.Context
+	F     Feature
+	OrgID string
+}
+
+// OrgEntitledCalls returns every recorded OrgEntitled call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OrgEntitled").
+func (m *MockOrgEntitlements) OrgEntitledCalls() []MockOrgEntitlementsOrgEntitledCall {
+	var out []MockOrgEntitlementsOrgEntitledCall
+	for _, c := range m.Recorder.Calls("OrgEntitled") {
+		var r MockOrgEntitlementsOrgEntitledCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.F, _ = c.Args[1].(Feature)
+		r.OrgID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ OrgEntitlements = (*MockOrgEntitlements)(nil)
+
 // forge:section MockEntitledOrgs
 // forge:hash=e19113a8af075bab0ac09b59bb769d4296f8cd53e9b8112ba8cd89d72441105e
 

@@ -5,6 +5,7 @@ import (
 	"context"
 	"testing"
 
+	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -47,13 +48,57 @@ func TestActivateResolvesTheAppsChoices(t *testing.T) {
 }
 
 func TestActivateNeedsExactlyOnePlaceToRun(t *testing.T) {
-	_, err := (&activateFlags{workflow: "w", projectID: "p"}).resolve(context.Background(), newTriggerActivateCmd(), nil)
-	assert.ErrorContains(t, err, "exactly one of --machine or --no-machine")
-	_, err = (&activateFlags{workflow: "w", projectID: "p", machine: "m", noMachine: true}).resolve(context.Background(), newTriggerActivateCmd(), nil)
-	assert.ErrorContains(t, err, "exactly one of --machine or --no-machine")
+	const want = "exactly one of --machine, --machine-pool or --no-machine"
+	for name, f := range map[string]*activateFlags{
+		"none":                            {},
+		"--machine and --no-machine":      {machine: "m", noMachine: true},
+		"--machine-pool and --machine":    {machinePool: "gate", machine: "m"},
+		"--machine-pool and --no-machine": {machinePool: "gate", noMachine: true},
+	} {
+		f.workflow, f.projectID = "w", "p"
+		_, err := f.resolve(context.Background(), newTriggerActivateCmd(), nil)
+		assert.ErrorContains(t, err, want, name)
+	}
 	c, err := (&activateFlags{workflow: "w", projectID: "p", noMachine: true}).resolve(context.Background(), newTriggerActivateCmd(), nil)
 	require.NoError(t, err)
 	assert.True(t, c.noMachine)
+}
+
+// --machine-pool resolves a pool's name (or id) and sends its id as
+// EnableWorkflowRequest.machine_pool_id, the request's only placement, so
+// activating an existing activation with it rebinds that activation to the pool.
+func TestActivateOnAMachinePool(t *testing.T) {
+	pools := fakePoolLister{
+		{Id: "pool-1", Spec: &reliantv1.MachinePoolSpec{Name: "gate"}},
+		{Id: "pool-2", Spec: &reliantv1.MachinePoolSpec{Name: "builds"}},
+	}
+	for _, value := range []string{"gate", "pool-1"} {
+		f := &activateFlags{workflow: "main-gate", projectID: "p", triggers: []string{"main-push"}, machinePool: value, poolLister: pools}
+		c, err := f.resolve(context.Background(), newTriggerActivateCmd(), nil)
+		require.NoError(t, err, value)
+		req := f.enableRequest(c)
+		assert.Equal(t, "pool-1", req.GetMachinePoolId(), value)
+		assert.Empty(t, req.GetDaemonId())
+		assert.False(t, req.GetNoMachine())
+		assert.Equal(t, []string{"main-push"}, req.GetTriggers())
+	}
+
+	_, err := (&activateFlags{workflow: "w", projectID: "p", machinePool: "nope", poolLister: pools}).resolve(context.Background(), newTriggerActivateCmd(), nil)
+	assert.ErrorContains(t, err, `no machine pool with name or id "nope"`)
+	assert.ErrorContains(t, err, "gate (pool-1)", "an unknown pool lists the ones there are")
+	assert.ErrorContains(t, err, "builds (pool-2)")
+
+	_, err = (&activateFlags{workflow: "w", projectID: "p", machinePool: "gate", poolLister: fakePoolLister{}}).resolve(context.Background(), newTriggerActivateCmd(), nil)
+	assert.ErrorContains(t, err, "you have no machine pools")
+}
+
+type fakePoolLister []*reliantv1.MachinePool
+
+func (l fakePoolLister) ListMachinePools(
+	_ context.Context,
+	_ *connect.Request[reliantv1.ListMachinePoolsRequest],
+) (*connect.Response[reliantv1.ListMachinePoolsResponse], error) {
+	return connect.NewResponse(&reliantv1.ListMachinePoolsResponse{Pools: l}), nil
 }
 
 func TestActivateRejectsMalformedFlags(t *testing.T) {

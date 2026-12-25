@@ -93,7 +93,7 @@ func TestRunScenarioTool_ExecutesOnTheRuntime(t *testing.T) {
 		Definition: deniedLoopWorkflow, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, draft))
 	stored := &db.WorkflowScenario{
 		ID:              uuid.NewString(),
 		WorkflowDraftID: ptr.Of(draft.ID),
@@ -103,9 +103,9 @@ func TestRunScenarioTool_ExecutesOnTheRuntime(t *testing.T) {
 		CreatedAt:       now,
 		UpdatedAt:       now,
 	}
-	require.NoError(t, repo.CreateWorkflowScenario(ctx, stored))
+	require.NoError(t, store.NewWorkflowScenarioExtStore(repo.ORM()).InsertWorkflowScenario(ctx, stored))
 
-	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo, Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), WorkflowDrafts: workflowdraftstest.New(t, repo), ScenarioRunner: RunScenario})
+	factory := tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM(), Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), WorkflowDrafts: workflowdraftstest.New(t, repo), ScenarioRunner: RunScenario})
 	resp, err := factory.RunScenario().Run(rctx.NewToolContext(ctx, "", "", nil, nil), tools.ToolCall{
 		ID:    "c1",
 		Input: `{"id":"` + draft.ID + `","name":"denied_once"}`,
@@ -114,7 +114,7 @@ func TestRunScenarioTool_ExecutesOnTheRuntime(t *testing.T) {
 	assert.Contains(t, resp.Content, `scenario exhausted its mocks for node "agent_loop.call_llm"`,
 		"the runtime re-enters the loop after a denial; the retired simulator did not")
 
-	after, err := repo.GetWorkflowScenario(ctx, stored.ID)
+	after, err := store.NewWorkflowScenarioExtStore(repo.ORM()).FindWorkflowScenario(ctx, stored.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "failed", ptr.From(after.LastRunStatus), "the tool persists the runtime's verdict")
 }
@@ -133,9 +133,9 @@ func TestRunScenarioTool_WithoutRunnerIsUnavailable(t *testing.T) {
 		Definition: deniedLoopWorkflow, Status: db.WorkflowDraftStatusComplete,
 		CreatedAt: now, UpdatedAt: now,
 	}
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, draft))
+	require.NoError(t, workflowdraftstest.New(t, repo).CreateWorkflowDraft(ctx, draft))
 
-	resp, err := tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo, Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), WorkflowDrafts: workflowdraftstest.New(t, repo)}).RunScenario().Run(
+	resp, err := tools.NewToolsFactory(&tools.ToolsOptions{Repo: repo.ORM(), Scenarios: store.NewWorkflowScenarioExtStore(repo.ORM()), WorkflowDrafts: workflowdraftstest.New(t, repo)}).RunScenario().Run(
 		rctx.NewToolContext(ctx, "", "", nil, nil),
 		tools.ToolCall{ID: "c1", Input: `{"id":"` + draft.ID + `","name":"x"}`})
 	require.NoError(t, err)

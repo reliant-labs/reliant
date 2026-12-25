@@ -15,6 +15,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/viewertest"
 )
@@ -211,6 +212,39 @@ func TestChatMembers(t *testing.T) {
 	}
 }
 
+func TestViewGranteeLeavesOrgChat(t *testing.T) {
+	svc, _, f := membersFixture(t)
+	chat := f.PrivateChatID
+	_, err := setChat(svc, f.Owner, chat, org)
+	require.NoError(t, err)
+	l, err := listMembers(svc, f.Viewer, chat)
+	require.NoError(t, err)
+	assert.False(t, l.GetCallerHasGrant(), "org-wide access is not an explicit grant")
+	_, err = setMember(svc, f.Owner, chat, f.ViewerID, view)
+	require.NoError(t, err)
+	l, err = listMembers(svc, f.Viewer, chat)
+	require.NoError(t, err)
+	assert.True(t, l.GetCallerHasGrant())
+	assert.Equal(t, view, l.GetCallerRole())
+	assert.Empty(t, l.GetMembers(), "the self-grant signal reveals no member rows")
+
+	left, err := removeMember(svc, f.Viewer, chat, f.ViewerID)
+	require.NoError(t, err)
+	assert.True(t, left.GetChanged())
+	l, err = listMembers(svc, f.Viewer, chat)
+	require.NoError(t, err)
+	assert.False(t, l.GetCallerHasGrant())
+	assert.Zero(t, l.GetMemberCount())
+	access, err := readsAs(t, f, f.Viewer, f.ViewerID, chat)
+	require.NoError(t, err)
+	assert.Equal(t, authz.AccessViewer, access, "the org share still permits reading")
+
+	_, err = setChat(svc, f.Owner, chat, private)
+	require.NoError(t, err)
+	_, err = listMembers(svc, f.Viewer, chat)
+	requireRefusal(t, err, connect.CodeNotFound, "")
+}
+
 // beforeMemberLock deterministically commits a competing change immediately
 // before this request acquires its lock, without sleeps or scheduling races.
 type beforeMemberLock struct {
@@ -280,6 +314,10 @@ func TestChatMembersGate(t *testing.T) {
 	l, err := listMembers(off, f.Owner, chat)
 	require.NoError(t, err)
 	assert.Equal(t, map[string]pb.ChatMemberRole{f.ViewerID: reply}, listed(l))
+	assert.False(t, l.GetGrantsEnabled(), "the list says granting is off, so a client offers no grant")
+	l, err = listMembers(on, f.Owner, chat)
+	require.NoError(t, err)
+	assert.True(t, l.GetGrantsEnabled())
 	got, err := removeMember(off, f.Owner, chat, f.ViewerID)
 	require.NoError(t, err)
 	assert.True(t, got.Changed)
@@ -292,11 +330,11 @@ func TestChatMembersGate(t *testing.T) {
 func TestChatMembersNeedAnOrg(t *testing.T) {
 	svc, _, f := membersFixture(t)
 	at := time.Date(2026, 11, 24, 10, 0, 0, 0, time.UTC)
-	require.NoError(t, f.Repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(f.Repo).CreateProject(context.Background(), &db.Project{
 		ID: "no-org-project-" + f.OwnerID, UserID: f.OwnerID, Name: "No org", Path: "/home/owner/no-org",
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
-	require.NoError(t, f.Repo.CreateChat(context.Background(), &db.Chat{
+	require.NoError(t, rowreads.Of(f.Repo).CreateChat(context.Background(), &db.Chat{
 		ID: "no-org-" + f.OwnerID, UserID: f.OwnerID, ProjectID: "no-org-project-" + f.OwnerID, Title: "No org",
 		CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))

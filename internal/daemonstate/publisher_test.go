@@ -107,6 +107,11 @@ func TestPublisher_LifecycleAndRateLimit(t *testing.T) {
 		if e.At.IsZero() {
 			t.Errorf("event At zero")
 		}
+		// Every event names its publisher, so a replica can tell another
+		// replica's connect from its own (servergateway.ForeignConnectSubscriber).
+		if e.Replica == "" || e.Replica != p.Replica() {
+			t.Errorf("event replica = %q, want the publisher's %q", e.Replica, p.Replica())
+		}
 		// The window's first reason is the one that travels: it is what the
 		// control plane logs as having kept the machine awake.
 		if e.Type == daemonwire.EventActivity && e.Reason != "tool call shell" {

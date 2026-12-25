@@ -24,7 +24,7 @@ func TestWorkflowDraftsBySlug_AnswersAsTheSingleLookups(t *testing.T) {
 	draft := func(name string, status WorkflowDraftStatus, hidden bool, orgID *string) *WorkflowDraft {
 		d := newDraftForTest(userID)
 		d.Name, d.Slug, d.Status, d.IsHidden, d.OrgID = name, name+"-"+uuid.NewString()[:6], status, hidden, orgID
-		require.NoError(t, repo.CreateWorkflowDraft(ctx, d))
+		require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, d))
 		return d
 	}
 	drafts := []*WorkflowDraft{
@@ -38,22 +38,22 @@ func TestWorkflowDraftsBySlug_AnswersAsTheSingleLookups(t *testing.T) {
 	// Another user's workflow of a slug the caller asks for is not theirs.
 	other := newDraftForTest("user-drafts-other-" + uuid.NewString()[:8])
 	other.Slug, other.Status = "theirs-"+uuid.NewString()[:6], WorkflowDraftStatusComplete
-	require.NoError(t, repo.CreateWorkflowDraft(ctx, other))
+	require.NoError(t, testDrafts(t, repo).CreateWorkflowDraft(ctx, other))
 
 	slugs := []string{"nobody-has-this", other.Slug}
 	for _, d := range drafts {
 		slugs = append(slugs, d.Slug)
 	}
-	batch, err := repo.GetWorkflowDraftsBySlugs(ctx, userID, slugs)
+	batch, err := testDrafts(t, repo).GetWorkflowDraftsBySlugs(ctx, userID, slugs)
 	require.NoError(t, err)
 
 	for _, slug := range slugs {
-		wantDraft, wantErr := repo.GetWorkflowDraftBySlug(ctx, userID, slug)
+		wantDraft, wantErr := testDrafts(t, repo).GetWorkflowDraftBySlug(ctx, userID, slug)
 		gotDraft, gotErr := batch.Draft(ctx, slug)
 		require.Equal(t, wantErr, gotErr, "draft %s", slug)
 		require.Equal(t, wantDraft, gotDraft, "draft %s", slug)
 
-		wantUsable, wantErr := repo.GetUsableWorkflowBySlug(ctx, userID, slug)
+		wantUsable, wantErr := testDrafts(t, repo).GetUsableWorkflowBySlug(ctx, userID, slug)
 		gotUsable, gotErr := batch.Usable(ctx, slug)
 		require.Equal(t, wantErr, gotErr, "usable %s", slug)
 		require.Equal(t, wantUsable, gotUsable, "usable %s", slug)

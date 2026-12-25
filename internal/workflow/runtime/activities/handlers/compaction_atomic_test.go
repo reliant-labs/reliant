@@ -17,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -124,7 +125,7 @@ func TestCompactionAtomicSeams_SaveReloadThenSecondCompaction(t *testing.T) {
 			input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
 			for pass := range 2 {
 				d := &fitSummarizer{limit: 9000}
-				compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: rowreads.WithRepo(h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: d.resolver()})
+				compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}), DriverResolver: d.resolver()})
 				var out CompactOutput
 				require.NoError(t, h.ExecuteActivity(compact.Execute, input, &out))
 				after, err := LoadMessagesForLLM(ctx, rowreads.WithRepo(h.Repo()), toolCallsOf(h.Repo()), chatID, thread, nil)
@@ -136,7 +137,7 @@ func TestCompactionAtomicSeams_SaveReloadThenSecondCompaction(t *testing.T) {
 				} else {
 					assert.Contains(t, out.GetSkippedReason(), "compaction skipped")
 					assert.Equal(t, before, after, "an oversized indivisible previous handoff must not be fragmented")
-					seq, err := h.Repo().GetMaxSequenceForThread(ctx, thread)
+					seq, err := store.GetMaxSequenceForThread(ctx, h.Repo().ORM(), thread)
 					require.NoError(t, err)
 					assert.Equal(t, 1, seq, "second compaction must not save another window")
 				}

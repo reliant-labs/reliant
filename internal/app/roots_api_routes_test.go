@@ -39,11 +39,16 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/daemon"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/handlers/engine_run"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_usage"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint"
+	"github.com/reliant-labs/reliant/internal/handlers/engine_workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/file_system"
 	"github.com/reliant-labs/reliant/internal/handlers/forge"
 	"github.com/reliant-labs/reliant/internal/handlers/gtm"
 	"github.com/reliant-labs/reliant/internal/handlers/inbox"
+	"github.com/reliant-labs/reliant/internal/handlers/light_tool"
 	"github.com/reliant-labs/reliant/internal/handlers/mcp"
+	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
@@ -72,6 +77,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/tool_call"
 	"github.com/reliant-labs/reliant/internal/handlers/trigger"
 	"github.com/reliant-labs/reliant/internal/handlers/usage"
+	"github.com/reliant-labs/reliant/internal/handlers/wait"
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
@@ -105,6 +111,11 @@ var userServices = []string{
 	reliantv1connect.GtmServiceName, reliantv1connect.ProjectGroupServiceName,
 	enginev1connect.EngineRunServiceName, enginev1connect.EngineEndUserServiceName, enginev1connect.EngineApprovalServiceName,
 	reliantv1connect.SecretExecServiceName,
+	enginev1connect.EngineWorkflowServiceName, enginev1connect.EngineWebhookEndpointServiceName,
+	enginev1connect.EngineUsageServiceName,
+	reliantv1connect.WaitServiceName,
+	reliantv1connect.MemoryServiceName,
+	reliantv1connect.LightToolServiceName,
 }
 
 // testUserRoutes is the api's route set over services that are never called
@@ -126,17 +137,23 @@ func testUserRoutes(t *testing.T, opts MountOptions) *UserRoutes {
 		Workflow: &workflowhandler.Service{}, Usage: &usage.Service{}, WorktreeReclaim: &worktree_reclaim.Service{},
 		AutomationTakeover: &automation_takeover.Service{}, OrgProviderAccount: &org_provider_account.Service{},
 		OrgUsage: &org_usage.Service{}, OrgPolicyImpact: &org_policy_impact.Service{}, CoverageSource: &coverage_source.Service{},
-		PullRequestRecord: &pull_request_record.Service{},
-		ChatTrace:         &chat_trace.Service{},
-		Pipeline:          &pipeline.Service{},
-		SvcGtm:            &gtm.Service{},
-		ProjectGroup:      &project_group.Service{},
-		EngineRun:         &engine_run.Service{},
-		EngineEndUser:     &engine_end_user.Service{},
-		EngineApproval:    &engine_approval.Service{},
-		SecretExec:        &secret_exec.Service{},
-		Logger:            slog.Default(),
-		Options:           opts,
+		PullRequestRecord:     &pull_request_record.Service{},
+		ChatTrace:             &chat_trace.Service{},
+		Pipeline:              &pipeline.Service{},
+		SvcGtm:                &gtm.Service{},
+		ProjectGroup:          &project_group.Service{},
+		EngineRun:             &engine_run.Service{},
+		EngineEndUser:         &engine_end_user.Service{},
+		EngineApproval:        &engine_approval.Service{},
+		SecretExec:            &secret_exec.Service{},
+		Logger:                slog.Default(),
+		Options:               opts,
+		EngineWorkflow:        &engine_workflow.Service{},
+		EngineWebhookEndpoint: &engine_webhook_endpoint.Service{},
+		EngineUsage:           &engine_usage.Service{},
+		Wait:                  &wait.Service{},
+		Memories:              &memories.Service{},
+		LightTool:             &light_tool.Service{},
 	})
 	require.NoError(t, err)
 	return routes

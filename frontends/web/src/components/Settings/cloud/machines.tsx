@@ -122,6 +122,7 @@ import { machineUpdateNotice } from "@/lib/machineUpdate";
 import { MachineUpdateNotice } from "@/components/Machines/MachineUpdateNotice";
 import { machineCrashSummary } from "@/lib/machineMemory";
 import { degradedReason } from "@/lib/machineHealth";
+import { machineRestart, restartBackByDetail, type MachineRestart } from "@/lib/machineRestart";
 import { DiskGrowNotice, GrowDiskModal, type GrowStage } from "./GrowDiskModal";
 import { diskGrowStatus, isStorageDenied } from "./diskGrow";
 import { DaemonDiskState } from "@/gen/controlplane/controlplane/v1/shared_pb";
@@ -182,6 +183,28 @@ const statusDotVariant: Record<WsStatus, StatusDotVariant> = {
 };
 
 /** The dot for a status as presented: a capacity wait is a wait, not progress. */
+/**
+ * Under a connected machine's status: why it cannot work (lib/machineHealth),
+ * or when it is back from a restart (lib/machineRestart).
+ */
+function ConnectedMachineNote({ degraded, restart }: { degraded: string | null; restart: MachineRestart | null }) {
+  if (degraded) {
+    return (
+      <p className="mt-1 max-w-xs text-xs text-destructive-ink" data-testid="machine-degraded-reason">
+        {degraded}
+      </p>
+    );
+  }
+  if (restart) {
+    return (
+      <p className="mt-1 max-w-xs text-xs text-muted-foreground" data-testid="machine-restart-detail">
+        {restartBackByDetail(restart)}
+      </p>
+    );
+  }
+  return null;
+}
+
 function presentedDotVariant(status: WsStatus, presentation: { label?: string; waitingForCapacity?: boolean }): StatusDotVariant {
   if (presentation.waitingForCapacity) return "warning";
   return presentation.label ? "pending" : statusDotVariant[status];
@@ -725,17 +748,18 @@ function ManagedMachinesTable({
         // Connected but unable to start processes (lib/machineHealth): the
         // status alone would say it is fine while every command fails.
         const degraded = presentation.label ? null : degradedReason(d);
+        // Connected, but draining for a restart (lib/machineRestart): new
+        // tool calls wait until it is back.
+        const restart = presentation.label || degraded ? null : machineRestart(d);
         return (
           <>
             <StatusDot
-              variant={degraded ? "error" : presentedDotVariant(status, presentation)}
-              label={degraded ? "Degraded" : (presentation.label ?? statusBadge[status].label)}
+              variant={degraded ? "error" : restart ? "warning" : presentedDotVariant(status, presentation)}
+              label={
+                degraded ? "Degraded" : restart ? "Restarting" : (presentation.label ?? statusBadge[status].label)
+              }
             />
-            {degraded && (
-              <p className="mt-1 max-w-xs text-xs text-destructive-ink" data-testid="machine-degraded-reason">
-                {degraded}
-              </p>
-            )}
+            <ConnectedMachineNote degraded={degraded} restart={restart} />
             {presentation.progress && <p className="mt-1 max-w-xs text-xs text-muted-foreground">{presentation.progress}</p>}
             {failureReason && (
               // Destructive red for a machine that BROKE; muted for one that
@@ -799,8 +823,8 @@ function ManagedMachinesTable({
               size="md"
               disabled={busy}
               onClick={() => (isSuspended ? onResume(d.daemonId) : onSuspend(d.daemonId))}
+              leftIcon={isSuspended ? <Play /> : <Pause />}
             >
-              {isSuspended ? <Play className="h-4 w-4" /> : <Pause className="h-4 w-4" />}
               {isSuspended ? "Resume" : "Suspend"}
             </Button>
             {/* A suspended machine still holds its disk, and the disk is
@@ -928,7 +952,19 @@ function SelfHostedMachinesTable({
       header: "Status",
       render: (_, { d }) => {
         const status = daemonStatus(d);
-        return <StatusDot variant={statusDotVariant[status]} label={statusBadge[status].label} />;
+        // A self-hosted machine degrades and restarts like a managed one
+        // (ovh-build-1's owner restart, 2026-12-10, read "Active").
+        const degraded = degradedReason(d);
+        const restart = degraded ? null : machineRestart(d);
+        return (
+          <>
+            <StatusDot
+              variant={degraded ? "error" : restart ? "warning" : statusDotVariant[status]}
+              label={degraded ? "Degraded" : restart ? "Restarting" : statusBadge[status].label}
+            />
+            <ConnectedMachineNote degraded={degraded} restart={restart} />
+          </>
+        );
       },
     },
     { key: "platform", header: "Platform", className: "text-muted-foreground", render: (_, { d }) => d.platform || "—" },
@@ -2087,8 +2123,13 @@ function TokenRevealModal({ token, onClose, title }: { token: string | null; onC
         </div>
         <div className="flex items-center gap-2">
           <code className="flex-1 overflow-x-auto rounded-md border border-border/60 bg-background px-3 py-2 font-mono text-sm text-foreground">{token}</code>
-          <Button variant="outline" onClick={copy} size="xl">
-            {copied ? <><Check className="h-4 w-4 text-success-ink" /> Copied</> : <><Copy className="h-4 w-4" /> Copy</>}
+          <Button
+            variant="outline"
+            onClick={copy}
+            size="xl"
+            leftIcon={copied ? <Check className="text-success-ink" /> : <Copy />}
+          >
+            {copied ? "Copied" : "Copy"}
           </Button>
         </div>
         <div className="flex justify-end">

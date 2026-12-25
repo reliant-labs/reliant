@@ -14,19 +14,20 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/triggertest"
 	"github.com/reliant-labs/reliant/internal/triggerowner"
 )
 
 // takeoverTrigger is a schedule trigger of creator in acme.
-func takeoverTrigger(t *testing.T, repo *db.Repo, creator string) *core.Trigger {
+func takeoverTrigger(t *testing.T, repo *db.TestDB, creator string) *core.Trigger {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Date(2026, 11, 12, 9, 0, 0, 0, time.UTC)
 	acme := "acme"
 	project := &db.Project{ID: uuid.NewString(), UserID: creator, OrgID: &acme, Name: "p", Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, repo.CreateProject(ctx, project))
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, project))
 	trig := &core.Trigger{
 		ID: uuid.NewString(), UserID: creator, OrgID: &acme, ProjectID: project.ID, Name: "nightly",
 		Kind: core.TriggerKindSchedule, Enabled: false, Workflow: "builtin://agent", Message: "go", NoMachine: true,
@@ -95,7 +96,7 @@ func TestCreateTriggerOffer_RefusedOnceTheOwnerChanged(t *testing.T) {
 	assert.Empty(t, pending)
 }
 
-func ownerOf(t *testing.T, repo *db.Repo) triggerowner.Service {
+func ownerOf(t *testing.T, repo *db.TestDB) triggerowner.Service {
 	t.Helper()
 	owned, trigs := store.NewTriggerOwnerExtStore(repo.ORM()), store.NewTriggerExtStore(repo.ORM())
 	svc, err := triggerowner.New(triggerowner.Deps{Tx: repo.ORM(), Locks: owned, Triggers: trigs, Adoptions: owned, Offers: owned, OrgReads: owned})

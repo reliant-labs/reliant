@@ -159,10 +159,11 @@ For an organization on pay-as-you-go app hosting, that ceiling is 2,000m of CPU 
 
 ## Limits and what it does not do
 
-- **No hosted cron-kind workloads.** A `kind = "cron"` workload fails the render on hosted, because scheduled pods aren't metered yet. A worker that runs its own schedule (`forge scaffold worker <name> --kind cron`) is an ordinary worker and runs hosted.
+- **Cron-kind workloads run within bounds.** A `kind = "cron"` workload runs as a scheduled job in the environment's namespace, each run a sandboxed pod billed per second it runs. The platform holds it to UTC unless `timeZone` is set, at most one run a minute, no overlapping runs, and a 1-hour run limit by default (24 hours at most).
 - **No operators, CRDs or RBAC.** There is no Kubernetes API access on shared machines.
 - **Outbound is TCP 80 and 443 to public addresses only.** Private addresses and other ports are blocked. An unclaimed service has no outbound internet at all.
 - **The database is reachable only from inside the environment.** You can't connect to it from a laptop with a connection string; use `forge db query`.
+- **Hosted URLs are public.** The platform proxy runs no authentication on a deployment's request path, so every environment's URL, previews included, is served to anyone who has it. Access protection for deployments is coming, and a protection setting you declare is not enforced yet. Sign people in inside your app, or bind the environment to a cluster you run behind your own access proxy ([Who can open a preview](/hosting/preview-environments#who-can-open-a-preview)).
 - **One API workload.** Every service and worker runs in the one `api` workload, reached at `/_api` on the site's host. A service split out on its own gets no origin the frontend can reach ([what gets hosted](/hosting/overview#what-gets-hosted)).
 - **Deleting an environment doesn't delete the project.** `forge env delete <env> --yes` removes the environment, its workloads, URLs and databases (unless `--keep-data`). The project's release images stay in the registry, and there is no command that deletes a hosted project.
 - **Static responses can't set cookies, cache policy or HSTS.** The platform owns those headers. HSTS `includeSubDomains` is set per custom domain, with [`forge cloud domain add --hsts-include-subdomains`](/reference/cli#reliant-forge-domain-add).

@@ -7,13 +7,15 @@ import (
 	"sync"
 	"testing"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // launchConcurrently runs one launch per (user, project) pair at once and
@@ -68,7 +70,9 @@ func TestSixteenConcurrentStartChatsAllSucceedFirstTime(t *testing.T) {
 			t.Parallel()
 			repo, cleanup := db.SetupTestDB(t)
 			t.Cleanup(cleanup)
-			launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+			pinned := catalogpintest.Repo(t, repo)
+			attempts := dbtest.CountTx(pinned)
+			launcher, _ := newTestLauncher(t, countedLaunchStore{Repo: pinned, tx: attempts}, &fakeStarter{})
 
 			userIDs := make([]string, launches)
 			projectIDs := make([]string, launches)
@@ -81,14 +85,25 @@ func TestSixteenConcurrentStartChatsAllSucceedFirstTime(t *testing.T) {
 				projectIDs[i] = seedLaunchUser(t, repo, userIDs[i])
 			}
 
-			retries := db.RecordRetryBackoffs(repo)
 			errs := launchConcurrently(t, launcher, userIDs, projectIDs)
 			for i, err := range errs {
 				require.NoError(t, err, "launch %d of %d (user %s)", i+1, launches, userIDs[i])
 			}
-			assert.Zero(t, retries.Len(), "no launch transaction conflicted and had to be retried")
+			assert.GreaterOrEqual(t, attempts.Transactions(), launches, "every launch opened its transaction through the counter")
+			assert.Zero(t, attempts.Retries(), "no launch transaction conflicted and had to be retried")
 		})
 	}
+}
+
+// countedLaunchStore is the pinned repository whose transactions a TxCounter
+// opens; every other method is the repository's own.
+type countedLaunchStore struct {
+	catalogpin.Repo
+	tx *dbtest.TxCounter
+}
+
+func (s countedLaunchStore) RunTx(ctx context.Context, policy orm.TxPolicy, f func(context.Context) error) error {
+	return s.tx.RunTx(ctx, policy, f)
 }
 
 // A launch takes no predicate (SIREAD) locks, which is what makes the test
@@ -106,7 +121,7 @@ func TestConcurrentStartChatsTakeNoPredicateLocks(t *testing.T) {
 
 	repo, raw, cleanup := db.SetupTestDBWithRawDB(t)
 	t.Cleanup(cleanup)
-	launcher, _ := newTestLauncher(t, rowreads.WithRepo(repo), &fakeStarter{})
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), &fakeStarter{})
 	ctx := context.Background()
 	userID := "siread-user-" + uuid.NewString()[:8]
 	projectID := seedLaunchUser(t, repo, userID)

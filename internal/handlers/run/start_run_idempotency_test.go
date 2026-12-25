@@ -369,6 +369,33 @@ func TestStartRun_FailedCompleteRecoversOriginalRun(t *testing.T) {
 	require.Equal(t, starts[0].Req.Msg.GetClientMessageId(), starts[1].Req.Msg.GetClientMessageId())
 }
 
+// A seedless start (Reliant Engine's StartRun carries no message) keeps its
+// start identity too: a retry after a lost completion delegates with the same
+// client_message_id, so the launcher dedupes it to the original chat.
+func TestStartRun_NoMessagesFailedCompleteKeepsStartIdentity(t *testing.T) {
+	t.Parallel()
+	f := newStartFixture(t, proceedUnder("g1"), nil, nil)
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) {
+		return false, errors.New("connection lost")
+	}
+	f.chats.StartWorkflowFunc = func(context.Context, *connect.Request[pb.StartChatRequest]) (*connect.Response[pb.StartChatResponse], error) {
+		return connect.NewResponse(&pb.StartChatResponse{WorkflowId: "run-1"}), nil
+	}
+	request := keyedStart("empty-start")
+	request.Messages = nil
+	_, err := f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(request))
+	require.NoError(t, err)
+	f.keys.CompleteRunStartKeyFunc = func(context.Context, string, string, string, string) (bool, error) { return true, nil }
+	_, err = f.svc.StartRun(run.AuthedContext(t), connect.NewRequest(request))
+	require.NoError(t, err)
+	require.Empty(t, f.chats.StartChatCalls())
+	starts := f.chats.StartWorkflowCalls()
+	require.Len(t, starts, 2)
+	require.Empty(t, starts[0].Req.Msg.Messages)
+	require.NotEmpty(t, starts[0].Req.Msg.GetClientMessageId())
+	require.Equal(t, starts[0].Req.Msg.GetClientMessageId(), starts[1].Req.Msg.GetClientMessageId())
+}
+
 func TestStartRun_SessionAdvancesAfterSend(t *testing.T) {
 	t.Parallel()
 	f := newStartFixture(t, proceedUnder("g1"), nil, nil)

@@ -14,7 +14,7 @@ import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
 import { consolePageOf, consolePath, orgPageOf } from "../../../Forge/Console/paths";
-import { activeArea, disabledReason, hrefOf, hybridNav, type NavConfig, type NavCtx, type NavItem, type NavRow } from "../navConfig";
+import { activeArea, disabledReason, hrefOf, hybridNav, type NavConfig, type NavCtx, type NavGroup, type NavItem, type NavRow } from "../navConfig";
 import { NavRenderer } from "../NavRenderer";
 
 vi.mock("@/lib/changesFeature", () => ({ changesUIEnabled: () => false }));
@@ -171,15 +171,20 @@ describe("a config's disabled items", () => {
 
 describe("a row's page", () => {
   /** Every row of a config, in every group and area, at `ctx`. */
-  const rowsOf = (list: readonly NavItem[], ctx: NavCtx): NavRow[] =>
-    list.flatMap((item) =>
-      item.kind === "row" ? [item] : item.kind === "group" || item.kind === "area" ? rowsOf(typeof item.children === "function" ? item.children(ctx) : item.children, ctx) : [],
+  // Rows, and the groups with a page of their own (Services, Observability), which name it too.
+  const rowsOf = (list: readonly NavItem[], ctx: NavCtx): (NavRow | NavGroup)[] =>
+    list.flatMap((item): (NavRow | NavGroup)[] =>
+      item.kind === "row"
+        ? [item]
+        : item.kind === "group" || item.kind === "area"
+          ? [...(item.kind === "group" ? [item] : []), ...rowsOf(typeof item.children === "function" ? item.children(ctx) : item.children, ctx)]
+          : [],
     );
 
   it("is the kind of console page the row opens (what `disabled.pages` names)", () => {
     const ctx = ctxAt(consolePath("shopfront", { kind: "overview" }));
     const tagged = rowsOf([...hybridNav.items, ...hybridNav.footer], ctx).filter((item) => item.page);
-    expect(tagged.map((item) => item.id)).toEqual(expect.arrayContaining(["services", "project-usage", "site-insights", "previews", "auth"]));
+    expect(tagged.map((item) => item.id)).toEqual(expect.arrayContaining(["services", "observability", "project-usage", "site-insights", "previews", "auth"]));
     for (const item of tagged) {
       const href = hrefOf(item, ctx)!;
       expect(consolePageOf(href.split("?")[0])?.page.kind, item.id).toBe(item.page);

@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/planningtest"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -64,7 +65,7 @@ func TestPlanQueries(t *testing.T) {
 	if older.UpdatedAt.IsZero() || !older.CreatedAt.Equal(base) {
 		t.Fatalf("InsertPlan stamps = {Created %v, Updated %v}, want {%v, set}", older.CreatedAt, older.UpdatedAt, base)
 	}
-	twin, err := env.Repo.GetPlan(ctx, "plan-older")
+	twin, err := planningtest.New(t, env.Repo).GetPlan(ctx, "plan-older")
 	if err != nil {
 		t.Fatalf("Repo.GetPlan: %v", err)
 	}
@@ -75,7 +76,7 @@ func TestPlanQueries(t *testing.T) {
 	// Written by the Repository, read by the store. The zero status is
 	// written as is, never the column DEFAULT (1).
 	newer := &core.Plan{ID: "plan-newer", ThreadID: "thread-plans", Title: "newer", Status: 0, CreatedAt: base.Add(time.Minute), UpdatedAt: base.Add(time.Minute)}
-	if err := env.Repo.CreatePlan(ctx, newer); err != nil {
+	if err := planningtest.New(t, env.Repo).CreatePlan(ctx, newer); err != nil {
 		t.Fatalf("Repo.CreatePlan: %v", err)
 	}
 	got, err := store.GetPlan(ctx, env.ORM, "plan-newer")
@@ -129,7 +130,7 @@ func TestPlanQueries(t *testing.T) {
 		t.Fatalf("Repo.ListPlansByThread: %v", err)
 	}
 	wantIDs(t, "Repo.ListPlansByThread", twinThread, "plan-newer", "plan-older")
-	twinChat, err := env.Repo.ListPlansByChatID(ctx, "chat-plans")
+	twinChat, err := planningtest.New(t, env.Repo).ListPlansByChatID(ctx, "chat-plans")
 	if err != nil {
 		t.Fatalf("Repo.ListPlansByChatID: %v", err)
 	}
@@ -141,7 +142,7 @@ func TestPlanQueries(t *testing.T) {
 	if err := store.ReplacePlan(ctx, env.ORM, replace); err != nil {
 		t.Fatalf("ReplacePlan: %v", err)
 	}
-	twin, err = env.Repo.GetPlan(ctx, "plan-older")
+	twin, err = planningtest.New(t, env.Repo).GetPlan(ctx, "plan-older")
 	if err != nil {
 		t.Fatalf("Repo.GetPlan after ReplacePlan: %v", err)
 	}
@@ -159,7 +160,7 @@ func TestPlanQueries(t *testing.T) {
 	if err := store.RemovePlan(ctx, env.ORM, "plan-newer"); err != nil {
 		t.Fatalf("RemovePlan(again) = %v, want nil: a missing plan is not an error", err)
 	}
-	if _, err := env.Repo.GetPlan(ctx, "plan-newer"); err == nil {
+	if _, err := planningtest.New(t, env.Repo).GetPlan(ctx, "plan-newer"); err == nil {
 		t.Fatalf("Repo.GetPlan after RemovePlan: want not found")
 	}
 }
@@ -183,7 +184,7 @@ func TestTaskQueries(t *testing.T) {
 		t.Fatalf("InsertTask: %v", err)
 	}
 	first := &core.Task{ID: "task-1", PlanID: "plan-t", ParentTaskID: strp("task-2"), Title: "first", Status: 0, Position: 0, CreatedAt: base, UpdatedAt: base}
-	if err := env.Repo.CreateTask(ctx, first); err != nil {
+	if err := planningtest.New(t, env.Repo).CreateTask(ctx, first); err != nil {
 		t.Fatalf("Repo.CreateTask: %v", err)
 	}
 
@@ -194,7 +195,7 @@ func TestTaskQueries(t *testing.T) {
 	if got.Title != "first" || got.Status != 0 || *got.ParentTaskID != "task-2" || got.Metadata != nil {
 		t.Fatalf("GetTask = %+v, want the Repository's write with status 0", got)
 	}
-	twin, err := env.Repo.GetTask(ctx, "task-2")
+	twin, err := planningtest.New(t, env.Repo).GetTask(ctx, "task-2")
 	if err != nil {
 		t.Fatalf("Repo.GetTask: %v", err)
 	}
@@ -209,7 +210,7 @@ func TestTaskQueries(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ListTasksByPlan: %v", err)
 	}
-	twinListed, err := env.Repo.ListTasksByPlan(ctx, "plan-t")
+	twinListed, err := planningtest.New(t, env.Repo).ListTasksByPlan(ctx, "plan-t")
 	if err != nil {
 		t.Fatalf("Repo.ListTasksByPlan: %v", err)
 	}
@@ -222,7 +223,7 @@ func TestTaskQueries(t *testing.T) {
 	if err := store.ReplaceTask(ctx, env.ORM, replace); err != nil {
 		t.Fatalf("ReplaceTask: %v", err)
 	}
-	twin, err = env.Repo.GetTask(ctx, "task-2")
+	twin, err = planningtest.New(t, env.Repo).GetTask(ctx, "task-2")
 	if err != nil {
 		t.Fatalf("Repo.GetTask after ReplaceTask: %v", err)
 	}
@@ -237,7 +238,7 @@ func TestTaskQueries(t *testing.T) {
 	if err := store.RemoveTask(ctx, env.ORM, "task-1"); err != nil {
 		t.Fatalf("RemoveTask(again) = %v, want nil", err)
 	}
-	if _, err := env.Repo.GetTask(ctx, "task-1"); err == nil {
+	if _, err := planningtest.New(t, env.Repo).GetTask(ctx, "task-1"); err == nil {
 		t.Fatalf("Repo.GetTask after RemoveTask: want not found")
 	}
 }

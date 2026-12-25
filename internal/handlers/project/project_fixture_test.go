@@ -26,36 +26,36 @@ func newProjectService(t *testing.T, repo Repository, router Router) *Service {
 // withStores wires the stores over d.Repo's database when it has one, as the
 // composition root does; a fake repository leaves the roles as mocks.
 func withStores(d Deps) Deps {
-	r, ok := d.Repo.(interface{ ORM() *orm.Client })
+	r, ok := d.Repo.(orm.Context)
 	if !ok {
 		return d
 	}
 	if d.ProjectRows == nil {
-		d.ProjectRows = store.NewProjectExtStore(r.ORM())
+		d.ProjectRows = store.NewProjectExtStore(r)
 	}
 	if d.Machines == nil {
-		d.Machines = store.NewDaemonExtStore(r.ORM())
+		d.Machines = store.NewDaemonExtStore(r)
 	}
 	if d.Repos == nil {
-		d.Repos = store.NewRepoExtStore(r.ORM())
+		d.Repos = store.NewRepoExtStore(r)
 	}
 	if d.Detachments == nil {
-		d.Detachments = store.NewProjectDaemonDetachmentExtStore(r.ORM())
+		d.Detachments = store.NewProjectDaemonDetachmentExtStore(r)
 	}
 	if d.Lookups == nil {
-		d.Lookups = store.NewProjectExtStore(r.ORM())
+		d.Lookups = store.NewProjectExtStore(r)
 	}
 	if d.Installs == nil {
-		d.Installs = store.NewProjectDaemonExtStore(r.ORM())
+		d.Installs = store.NewProjectDaemonExtStore(r)
 	}
 	if d.Tags == nil {
-		d.Tags = store.NewProjectExtStore(r.ORM())
+		d.Tags = store.NewProjectExtStore(r)
 	}
 	if d.AppLinks == nil {
-		d.AppLinks = store.NewProjectHostedAppLinkExtStore(r.ORM())
+		d.AppLinks = store.NewProjectHostedAppLinkExtStore(r)
 	}
 	if d.TagCounts == nil {
-		d.TagCounts = projectgroups.Resolver{ByID: store.NewProjectExtStore(r.ORM()), Tagged: store.NewShareEventExtStore(r.ORM())}
+		d.TagCounts = projectgroups.Resolver{ByID: store.NewProjectExtStore(r), Tagged: store.NewShareEventExtStore(r)}
 	}
 	return d
 }

@@ -11,6 +11,7 @@ import (
 
 	"github.com/spf13/cobra"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -214,7 +215,7 @@ func runWorkflowPs(cmd *cobra.Command, jsonOut bool, dbURL string) error {
 	// completely.
 	var workflows []*db.Workflow
 	for _, status := range []db.WorkflowStatus{db.Active(), db.Paused()} {
-		batch, listErr := store.ListWorkflowsByStatus(ctx, repo.ORM(), status)
+		batch, listErr := store.ListWorkflowsByStatus(ctx, repo, status)
 		if listErr != nil {
 			return fmt.Errorf("listing %s workflows: %w", wfaWorkflowStatus(status), listErr)
 		}
@@ -248,7 +249,7 @@ func runWorkflowPs(cmd *cobra.Command, jsonOut bool, dbURL string) error {
 // edge for one chat in five queries. Errors are returned, never swallowed: a
 // failed marker query would make a gated run look like it is running, which is
 // the exact falsehood this command exists to remove.
-func loadPsChatMarkers(ctx context.Context, repo *db.Repo, chatID string) (psChatMarkers, error) {
+func loadPsChatMarkers(ctx context.Context, repo *orm.Client, chatID string) (psChatMarkers, error) {
 	m := psChatMarkers{
 		questionByThread: map[string]*db.Question{},
 		approvalsByExec:  map[string][]*db.Approval{},
@@ -258,13 +259,13 @@ func loadPsChatMarkers(ctx context.Context, repo *db.Repo, chatID string) (psCha
 		backoffByThread:  map[string]core.ProviderBackoff{},
 	}
 
-	questions, err := store.NewQuestionExtStore(repo.ORM()).PendingQuestionsByThread(ctx, chatID)
+	questions, err := store.NewQuestionExtStore(repo).PendingQuestionsByThread(ctx, chatID)
 	if err != nil {
 		return m, fmt.Errorf("reading questions for chat %s: %w", chatID, err)
 	}
 	m.questionByThread = questions
 
-	approvals, err := store.ListPendingApprovalsByChat(ctx, repo.ORM(), chatID)
+	approvals, err := store.ListPendingApprovalsByChat(ctx, repo, chatID)
 	if err != nil {
 		return m, fmt.Errorf("reading approvals for chat %s: %w", chatID, err)
 	}
@@ -272,13 +273,13 @@ func loadPsChatMarkers(ctx context.Context, repo *db.Repo, chatID string) (psCha
 		m.approvalsByExec[a.TemporalWorkflowID] = append(m.approvalsByExec[a.TemporalWorkflowID], a)
 	}
 
-	activity, err := store.LastThreadActivityByChat(ctx, repo.ORM(), chatID)
+	activity, err := store.LastThreadActivityByChat(ctx, repo, chatID)
 	if err != nil {
 		return m, fmt.Errorf("reading thread activity for chat %s: %w", chatID, err)
 	}
 	m.lastActivity = activity
 
-	backoff, err := store.ListChatProviderBackoff(ctx, repo.ORM(), chatID)
+	backoff, err := store.ListChatProviderBackoff(ctx, repo, chatID)
 	if err != nil {
 		return m, fmt.Errorf("reading provider backoff for chat %s: %w", chatID, err)
 	}
@@ -286,7 +287,7 @@ func loadPsChatMarkers(ctx context.Context, repo *db.Repo, chatID string) (psCha
 
 	// threads.parent_thread_id is the spawn tree. workflows.parent_id is NOT:
 	// see psThreadChildren.
-	threadRows, err := store.ListThreadsByConversation(ctx, repo.ORM(), chatID)
+	threadRows, err := store.ListThreadsByConversation(ctx, repo, chatID)
 	if err != nil {
 		return m, fmt.Errorf("reading threads for chat %s: %w", chatID, err)
 	}
@@ -706,8 +707,8 @@ func resolvePsSubtreeState(id string, own map[string]psOwnState, children map[st
 // checkpoint (last top-level node entered), with the loop iteration appended for
 // loop nodes. Empty when no checkpoint exists yet (run hasn't entered a node, or
 // it is a spawned child — checkpoints are written for the root run only).
-func psNode(ctx context.Context, repo *db.Repo, wf *db.Workflow) string {
-	cp, err := store.LoadWorkflowCheckpoint(ctx, repo.ORM(), wf.ID)
+func psNode(ctx context.Context, repo *orm.Client, wf *db.Workflow) string {
+	cp, err := store.LoadWorkflowCheckpoint(ctx, repo, wf.ID)
 	if err != nil || cp == nil || cp.NodeID == "" {
 		return ""
 	}

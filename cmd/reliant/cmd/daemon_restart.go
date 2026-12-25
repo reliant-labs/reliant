@@ -2,6 +2,7 @@
 package cmd
 
 import (
+	"bufio"
 	"context"
 	"crypto/rand"
 	"encoding/hex"
@@ -15,6 +16,7 @@ import (
 	"time"
 
 	"github.com/spf13/cobra"
+	"golang.org/x/term"
 
 	"github.com/reliant-labs/reliant/internal/stopcause"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonruntime"
@@ -86,6 +88,15 @@ var defaultRestartWaits = restartWaits{
 type restartRequest struct {
 	drain   bool
 	timeout time.Duration // 0: the daemon's own limit
+	// interruptChats accepts pausing other chats' running tool calls
+	// (--interrupting-chats); fromChat is the chat this command runs in
+	// (RELIANT_CHAT_ID), whose own calls do not count.
+	interruptChats bool
+	fromChat       string
+	// confirm asks the person at the terminal whether to pause the chats a
+	// guarding daemon named; nil where there is no one to ask (no terminal,
+	// or inside a chat, where an agent must pass --interrupting-chats).
+	confirm func(chats []daemonstate.ChatCalls) bool
 }
 
 // restartDaemonProcess asks the daemon in state (read from dataDir) to restart
@@ -110,15 +121,23 @@ func restartDaemonProcess(ctx context.Context, w io.Writer, pc processControl, d
 			pid, daemonstate.SupervisorEnv)
 	}
 
+	if !state.RestartGuard && !req.interruptChats {
+		return fmt.Errorf("refusing to restart daemon PID %d: it predates the check for other chats' running tool calls, "+
+			"so this cannot tell whose work a restart would pause. Nothing was stopped. "+
+			"Run it again with --interrupting-chats to restart it anyway", pid)
+	}
+
 	id, err := newRestartRequestID()
 	if err != nil {
 		return err
 	}
 	if err := daemonstate.WriteRestartRequest(dataDir, daemonstate.RestartRequest{
-		ID:          id,
-		Drain:       req.drain,
-		TimeoutMs:   req.timeout.Milliseconds(),
-		RequestedAt: time.Now().UTC(),
+		ID:             id,
+		Drain:          req.drain,
+		TimeoutMs:      req.timeout.Milliseconds(),
+		RequestedAt:    time.Now().UTC(),
+		InterruptChats: req.interruptChats,
+		FromChat:       req.fromChat,
 	}); err != nil {
 		return fmt.Errorf("writing the restart request into %s: %w (run this as the user the daemon runs as)", dataDir, err)
 	}
@@ -126,14 +145,21 @@ func restartDaemonProcess(ctx context.Context, w io.Writer, pc processControl, d
 		_ = daemonstate.RemoveRestartRequest(dataDir)
 		return fmt.Errorf("signalling daemon PID %d: %w. Nothing was stopped", pid, err)
 	}
-	if req.drain {
-		window := maxRestartDrain
-		if req.timeout > 0 {
-			window = req.timeout
+	announced := false
+	announce := func() {
+		if announced {
+			return
 		}
-		fmt.Fprintf(w, "Asked daemon PID %d to restart once its running tool calls and commands finish (at most %s)...\n", pid, window)
-	} else {
-		fmt.Fprintf(w, "Asked daemon PID %d to restart now...\n", pid)
+		announced = true
+		if req.drain {
+			window := maxRestartDrain
+			if req.timeout > 0 {
+				window = req.timeout
+			}
+			fmt.Fprintf(w, "Asked daemon PID %d to restart once its running tool calls and commands finish (at most %s)...\n", pid, window)
+		} else {
+			fmt.Fprintf(w, "Asked daemon PID %d to restart now...\n", pid)
+		}
 	}
 
 	// The acknowledgement: the request's id in the record, or a daemon that
@@ -164,6 +190,18 @@ func restartDaemonProcess(ctx context.Context, w io.Writer, pc processControl, d
 			return fmt.Errorf("stopped waiting before daemon PID %d acknowledged the request: %w", pid, err)
 		}
 	}
+	// Refused: other chats have calls running, and the request did not
+	// accept pausing them. The daemon keeps serving untouched.
+	if last != nil && last.State == daemonstate.UpgradeRefused {
+		if req.confirm != nil && req.confirm(last.Chats) {
+			req.interruptChats, req.confirm = true, nil
+			return restartDaemonProcess(ctx, w, pc, dataDir, state, req, waits)
+		}
+		return fmt.Errorf("refusing to restart daemon PID %d: %s.\n%sNothing was stopped. "+
+			"A restart pauses these chats' tool calls until the daemon is back (up to the drain's limit); "+
+			"to do that anyway, run it again with --interrupting-chats", pid, otherChatsSummary(last.Chats), otherChatsList(last.Chats))
+	}
+	announce()
 	if last != nil {
 		printRestartProgress(w, last)
 	}
@@ -223,6 +261,39 @@ func restartDaemonProcess(ctx context.Context, w io.Writer, pc processControl, d
 		if err := sleepCtx(ctx, waits.poll); err != nil {
 			return fmt.Errorf("stopped waiting for the new daemon (`reliant daemon status` shows it): %w", err)
 		}
+	}
+}
+
+// otherChatsSummary is "3 other chats have 15 tool calls running here".
+func otherChatsSummary(chats []daemonstate.ChatCalls) string {
+	calls := 0
+	for _, c := range chats {
+		calls += c.Calls
+	}
+	return fmt.Sprintf("%d other chat(s) have %d tool call(s) running here", len(chats), calls)
+}
+
+// otherChatsList is one line per chat, for the refusal and the prompt.
+func otherChatsList(chats []daemonstate.ChatCalls) string {
+	var b strings.Builder
+	for _, c := range chats {
+		fmt.Fprintf(&b, "  chat %s: %d tool call(s)\n", c.ChatID, c.Calls)
+	}
+	return b.String()
+}
+
+// confirmInterruptingChats asks the person at the terminal whether to pause
+// the chats a guarding daemon named. Anything but yes is no.
+func confirmInterruptingChats(in io.Reader, w io.Writer) func([]daemonstate.ChatCalls) bool {
+	return func(chats []daemonstate.ChatCalls) bool {
+		fmt.Fprintf(w, "%s:\n%sA restart pauses their tool calls until the daemon is back. Restart anyway? [y/N] ",
+			otherChatsSummary(chats), otherChatsList(chats))
+		line, _ := bufio.NewReader(in).ReadString('\n')
+		switch strings.ToLower(strings.TrimSpace(line)) {
+		case "y", "yes":
+			return true
+		}
+		return false
 	}
 }
 
@@ -313,8 +384,9 @@ func restartSupervisor() string {
 
 func newDaemonRestartCmd() *cobra.Command {
 	var (
-		drain   bool
-		timeout time.Duration
+		drain          bool
+		timeout        time.Duration
+		interruptChats bool
 	)
 
 	cmd := &cobra.Command{
@@ -336,6 +408,13 @@ nohup — and stops nothing; stop and start that one yourself. A daemon whose
 supervisor is something else (runit, a container restart policy) can declare it
 with RELIANT_SUPERVISOR=<name> in its environment.
 
+Restart refuses, and stops nothing, while other chats have tool calls running
+on the daemon: a restart pauses each of them until it is back, up to the
+drain's limit. It lists those chats; --interrupting-chats restarts anyway. At a
+terminal it asks instead. Inside a Reliant chat it never asks, and the chat's
+own calls do not count. The daemon makes this check, so it holds however the
+request reaches it (sudo, systemd-run, a bare SIGUSR2).
+
 Like stop, restart refuses the daemon this command runs inside and a managed
 (cloud) daemon. A daemon from before this command is refused too, with nothing
 stopped. Run it as the user the daemon runs as (it writes the request into that
@@ -347,7 +426,8 @@ Exit status:
   3  the daemon exited for the restart, but no new daemon started within a minute
   4  the daemon did not exit by its drain deadline`,
 		Example: `  reliant update && reliant daemon restart --drain
-  reliant daemon restart --drain --timeout 2m`,
+  reliant daemon restart --drain --timeout 2m
+  reliant daemon restart --drain --interrupting-chats`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if timeout < 0 || timeout > maxRestartDrain {
 				return fmt.Errorf("--timeout must be between 0 and %s", maxRestartDrain)
@@ -384,15 +464,26 @@ Exit status:
 				return err
 			}
 
+			req := restartRequest{
+				drain: drain, timeout: timeout,
+				interruptChats: interruptChats,
+				// The chat this command runs in, if any: its own calls do not
+				// count, and an agent is never prompted (it would answer).
+				fromChat: os.Getenv(daemonstate.ChatIDEnv), //nolint:forbidigo // the chat the shell command runs for, set on every chat command (llm/tools.ChatIDEnv), not configuration
+			}
+			if req.fromChat == "" && term.IsTerminal(int(os.Stdin.Fd())) {
+				req.confirm = confirmInterruptingChats(cmd.InOrStdin(), cmd.OutOrStdout())
+			}
 			ctx, cancel := signal.NotifyContext(cmd.Context(), syscall.SIGINT, syscall.SIGTERM)
 			defer cancel()
-			return restartDaemonProcess(ctx, cmd.OutOrStdout(), realProcessControl(), dataDir, state,
-				restartRequest{drain: drain, timeout: timeout}, defaultRestartWaits)
+			return restartDaemonProcess(ctx, cmd.OutOrStdout(), realProcessControl(), dataDir, state, req, defaultRestartWaits)
 		},
 	}
 
 	cmd.Flags().BoolVar(&drain, "drain", false, "Let running tool calls and commands finish first (new ones are refused and sent again after the restart)")
 	cmd.Flags().DurationVar(&timeout, "timeout", 0, "With --drain, the longest to wait for running work (default and maximum 10m)")
+	cmd.Flags().BoolVar(&interruptChats, "interrupting-chats", false,
+		"Restart even though other chats have tool calls running on this daemon, pausing them until it is back")
 	// --data-dir, --account, --workspace: proto/reliant/config/v1 DaemonRestartConfig.
 	config.RegisterDaemonRestartConfigFlags(cmd)
 

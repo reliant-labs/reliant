@@ -48,6 +48,11 @@ type GoPlan struct {
 	// this, they are selected too and Reach is "all"; above it they stay
 	// Deferred. 0: no budget, "direct" is direct.
 	ReachCap int `json:"reach_cap,omitempty"`
+	// Run are the selected packages that run only the tests a -run
+	// pattern names (package -> pattern): a tree walker that nothing but
+	// walking selected runs the tests that walk the tree, not its whole
+	// suite (Graph.WalkerRun). Each is in Packages too.
+	Run map[string]string `json:"run,omitempty"`
 	// Build are the packages whose own build (not their tests') contains a
 	// changed package, at every reach: the merge gate's build phase
 	// compiles exactly these. Every other package is unchanged and already
@@ -245,6 +250,7 @@ type classifier struct {
 	code     *reasons // package whose built code changed: fans out to importers' tests
 	embed    *reasons // package whose embedded file changed: fans out like code
 	testOnly *reasons // package whose own tests must run
+	walk     *reasons // package whose tree-walking tests must run (Graph.Walkers)
 	anyGo    bool
 	dbFan    bool
 	dbSel    *reasons // package selected only because a migration changed
@@ -295,7 +301,7 @@ func ClassifyReachCap(changes []Change, g *Graph, reachMode string, goCap int) *
 		g:         g,
 		pl:        &Plan{},
 		full:      map[lane][]string{},
-		code:      newReasons(), embed: newReasons(), testOnly: newReasons(), dbSel: newReasons(),
+		code:      newReasons(), embed: newReasons(), testOnly: newReasons(), walk: newReasons(), dbSel: newReasons(),
 		web: newReasons(), webNear: newReasons(), webDirect: newReasons(), webDeferred: map[string]bool{},
 		docGenDeps:  generatorDeps(g, func(dir string) bool { return strings.HasPrefix(dir+"/", docGenDir) }),
 		hookGenDeps: generatorDeps(g, func(dir string) bool { return slices.Contains(forgeHookGenerators, dir) }),
@@ -726,7 +732,7 @@ func (c *classifier) selectGo() {
 	}
 	if c.anyGo {
 		for _, w := range sortedKeys(g.Walkers) {
-			c.testOnly.add(w, "walks every Go file of the module")
+			c.walk.add(w, "walks every Go file of the module")
 		}
 	}
 	if c.dbFan {
@@ -736,7 +742,7 @@ func (c *classifier) selectGo() {
 	}
 	gp := &c.pl.Go
 	gp.Why = map[string]string{}
-	sel, deferred := map[string]string{}, []string{}
+	sel, deferred, guards := map[string]string{}, []string{}, map[string]string{}
 	for _, p := range sortedKeys(g.TestDeps) {
 		if c.testOnly.has(p) {
 			sel[p] = c.testOnly.why(p)
@@ -752,6 +758,19 @@ func (c *classifier) selectGo() {
 			}
 		} else if c.dbSel.has(p) {
 			sel[p] = c.dbSel.why(p)
+		}
+		if c.walk.has(p) {
+			// A walker some other rule selected runs whole; one selected
+			// only for walking runs its walking tests (internal/db's two
+			// guards, not its 109-247s suite).
+			if why, ok := sel[p]; ok {
+				sel[p] = why + "; " + c.walk.why(p)
+			} else {
+				sel[p] = c.walk.why(p)
+				if run := g.WalkerRun[p]; run != "" {
+					guards[p] = run
+				}
+			}
 		}
 	}
 	dot := func(p string) string {
@@ -774,8 +793,15 @@ func (c *classifier) selectGo() {
 			gp.Reach = ReachAll
 			for _, p := range deferred {
 				rp := dot(p)
+				why := reach(g.TestDeps[p], c.code, c.embed) + fmt.Sprintf(", transitively (within the %d-package budget)", c.reachCap)
+				if _, walker := sel[p]; walker {
+					// Selected for walking already: reached, it runs whole.
+					gp.Why[rp] = why + "; " + gp.Why[rp]
+					delete(guards, p)
+					continue
+				}
 				gp.Packages = append(gp.Packages, rp)
-				gp.Why[rp] = reach(g.TestDeps[p], c.code, c.embed) + fmt.Sprintf(", transitively (within the %d-package budget)", c.reachCap)
+				gp.Why[rp] = why
 			}
 			slices.Sort(gp.Packages)
 			deferred = nil
@@ -783,6 +809,12 @@ func (c *classifier) selectGo() {
 		for _, p := range deferred {
 			gp.Deferred = append(gp.Deferred, dot(p))
 		}
+	}
+	for p, run := range guards {
+		if gp.Run == nil {
+			gp.Run = map[string]string{}
+		}
+		gp.Run[dot(p)] = run
 	}
 	gp.LaneFull = laneFull(c.full[laneGo])
 	if !gp.Full {

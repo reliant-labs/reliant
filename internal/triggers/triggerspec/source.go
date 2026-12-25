@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -187,6 +188,14 @@ func WebhookConfigFromProto(src *reliantv1.WebhookSource) (core.WebhookConfig, e
 	default:
 		return cfg, &ConfigError{Field: "webhook.source", Reason: `must be empty (a sender you configure) or "alerting", got ` + src.Source}
 	}
+	severities, err := alertSeverities(src.Severities)
+	if err != nil {
+		return cfg, err
+	}
+	if len(severities) > 0 && cfg.Source != core.WebhookSourceAlerting {
+		return cfg, &ConfigError{Field: "webhook.severities", Reason: `chooses which alerts a source: "alerting" webhook receives; set source: "alerting" or remove it`}
+	}
+	cfg.Severities = severities
 	if src.Hmac == nil {
 		return cfg, nil
 	}
@@ -217,6 +226,40 @@ func WebhookConfigFromProto(src *reliantv1.WebhookSource) (core.WebhookConfig, e
 	}
 	cfg.HMAC = &h
 	return cfg, nil
+}
+
+// AllAlertSeverities, alone, is every alert severity.
+const AllAlertSeverities = "*"
+
+// maxAlertSeverities bounds WebhookSource.severities; the control plane
+// takes up to 50, and no alerting setup has a tenth of that.
+const maxAlertSeverities = 10
+
+// alertSeverityRe is one severity label value, lowercased.
+var alertSeverityRe = regexp.MustCompile(`^[a-z0-9_-]{1,32}$`)
+
+// alertSeverities validates WebhookSource.severities: trimmed, lowercased,
+// unique and sorted, so two spellings of one list store the same config.
+func alertSeverities(in []string) ([]string, error) {
+	var out []string
+	for _, v := range in {
+		v = strings.ToLower(strings.TrimSpace(v))
+		if v == "" || slices.Contains(out, v) {
+			continue
+		}
+		if v != AllAlertSeverities && !alertSeverityRe.MatchString(v) {
+			return nil, &ConfigError{Field: "webhook.severities", Reason: fmt.Sprintf(`%q is not a severity: use letters, digits, "_" and "-", at most 32, or "*" alone for every severity`, v)}
+		}
+		out = append(out, v)
+	}
+	if len(out) > maxAlertSeverities {
+		return nil, &ConfigError{Field: "webhook.severities", Reason: fmt.Sprintf("at most %d severities", maxAlertSeverities)}
+	}
+	if len(out) > 1 && slices.Contains(out, AllAlertSeverities) {
+		return nil, &ConfigError{Field: "webhook.severities", Reason: `"*" stands alone: it already means every severity`}
+	}
+	slices.Sort(out)
+	return out, nil
 }
 
 // IntegrationConfigFromProto validates an IntegrationSource's shape. Whether

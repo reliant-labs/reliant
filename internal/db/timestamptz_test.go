@@ -89,7 +89,7 @@ func TestLocalTimeRoundTripsAsTheSameInstant(t *testing.T) {
 		Success:      ptr.Of(true),
 		CreatedAt:    written,
 	}
-	if err := repo.CreateStepExecution(ctx, exec); err != nil {
+	if err := store.InsertStepExecution(ctx, repo.ORM(), exec); err != nil {
 		t.Fatalf("CreateStepExecution: %v", err)
 	}
 

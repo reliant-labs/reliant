@@ -26,6 +26,11 @@ func (s *Service) GetCatalogEntry(ctx context.Context, req *connect.Request[reli
 		return nil, svcerr.InvalidArgument("ref is required")
 	}
 	e, connected, err := s.deps.Search.Get(ctx, userID, req.Msg.GetRef())
+	if err == nil && !e.VisibleTo(s.entitledFeature(ctx)) {
+		// An integration gated behind a feature the caller is not entitled
+		// to does not exist for them.
+		err = catalogindex.ErrNotFound
+	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("catalog search failed"))
 	}
@@ -82,12 +87,25 @@ func CatalogEntryToProto(e *catalogindex.Entry, connected bool) (*reliantv1.Cata
 // on this deployment; otherwise every declared method is listed as available.
 func catalogConnectionToProto(e *catalogindex.Entry, methods *connections.Integration) *reliantv1.CatalogConnectionRequirement {
 	out := &reliantv1.CatalogConnectionRequirement{Required: e.ConnectionRequired}
+	toProto := func(m connections.MethodStatus) *reliantv1.IntegrationAuthMethod {
+		return &reliantv1.IntegrationAuthMethod{
+			Kind: connectionrpc.AuthKind(m.Kind), Available: m.Available,
+			UnavailableReason: m.Reason, FieldLabels: m.FieldLabels, ReliantMints: m.ReliantMints,
+		}
+	}
 	if methods != nil {
 		for _, m := range methods.Methods {
-			out.Methods = append(out.Methods, &reliantv1.IntegrationAuthMethod{
-				Kind: connectionrpc.AuthKind(m.Kind), Available: m.Available,
-				UnavailableReason: m.Reason, FieldLabels: m.FieldLabels,
-			})
+			out.Methods = append(out.Methods, toProto(m))
+		}
+		// A scoped delegated authority (Reliant Cloud's reads) is listed only
+		// on an action it serves: a trigger, a type and every other action
+		// show the integration's connect methods exactly as without it.
+		if e.Kind == catalogindex.KindAction {
+			for _, a := range methods.ActionAuthorities {
+				if a.Serves(e.Action.GetRequiredScopes()) {
+					out.Methods = append(out.Methods, toProto(a.Status))
+				}
+			}
 		}
 	} else {
 		for _, k := range e.AuthKinds {

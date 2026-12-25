@@ -1,0 +1,200 @@
+syntax = "proto3";
+
+package controlplane.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/slo/v1;slov1";
+
+// === SloService ===
+//
+// An environment's service level objectives (forge.Slo on its workloads, as
+// the release it runs records them in its shape: forge pkg/release
+// ShapeSlo) with their error budgets, as the control plane records them.
+//
+// RECORDED, NEVER COMPUTED ON READ. A leased recorder (internal/slo,
+// workers/slo_recorder) counts every SLO of every persistent environment
+// from the env's rpc.server.* metrics with forge's own SLO statement
+// (pkg/obsquery SloCountsQuery): each sealed hour once into a rollup, and
+// the open hour plus the 1h and 6h burn windows on every pass. Its result is
+// the env's slo_status snapshot, which these reads and the promote-time
+// error-budget gate read. A read never touches ClickHouse, so it costs no
+// query quota, and `computed_at` says how fresh it is.
+//
+// SCOPE. Every rpc names one environment. A person must be a member of its
+// org; a token needs obs:read or deploy:read (an environment-bound token,
+// that environment). Another org's environment is NotFound, never
+// PermissionDenied.
+//
+// ERRORS: InvalidArgument (a malformed id or key), NotFound (no such
+// environment, or no such SLO there), Unavailable (this server has no
+// database).
+service SloService {
+  option (forge.v1.service) = {
+    name: "SloService"
+    version: "1.0.0"
+    description: "An environment's SLOs and error budgets, as the control plane records them"
+    // Served as read-only MCP tools on /mcp: every rpc is NO_SIDE_EFFECTS.
+    mcp: true
+  };
+
+  // ListSlos returns every SLO the environment's running release declares,
+  // with its recorded budget, ordered by workload then name. An SLO the
+  // recorder has not reached yet is listed with state UNSPECIFIED and no
+  // computed_at.
+  rpc ListSlos(ListSlosRequest) returns (ListSlosResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // GetSlo returns one SLO's status with the releases that served its
+  // window: each one's requests and bad requests, the most bad first (which
+  // releases spent the budget).
+  rpc GetSlo(GetSloRequest) returns (GetSloResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+}
+
+// SloState is an SLO's judgement, forge's (`forge obs slo`) word for word.
+enum SloState {
+  // The recorder has not judged the SLO yet.
+  SLO_STATE_UNSPECIFIED = 0;
+  // Budget left and no burn-rate alert of the SLO firing.
+  SLO_STATE_OK = 1;
+  // One of the SLO's burn-rate alerts (forge's SloBurn_* rules) is firing.
+  SLO_STATE_BURNING = 2;
+  // The window's bad requests spent the whole budget (budget_remaining <= 0).
+  SLO_STATE_EXHAUSTED = 3;
+  // Fewer eligible requests in the window than the SLO's min_requests: not
+  // judged.
+  SLO_STATE_THIN = 4;
+}
+
+// SloCounts is one window's eligible and bad requests.
+message SloCounts {
+  // The window, ending at the status's computed_at, in seconds.
+  int64 window_seconds = 1;
+  double total = 2;
+  double bad = 3;
+}
+
+// SloStatus is one SLO and its recorded error budget.
+message SloStatus {
+  string environment_id = 1;
+  // "<workload>/<name>", forge's ShapeSlo.Key.
+  string key = 2;
+  string workload = 3;
+  string name = 4;
+  // The service.name its metrics carry.
+  string service = 5;
+  // "availability" or "latency".
+  string kind = 6;
+  // The fraction of eligible requests that must be good, in [0.9, 1).
+  double target = 7;
+  // The rolling window in days: 7, 14, 28 or 30.
+  int32 window_days = 8;
+  // A latency SLO's bound ("250ms"); empty for availability.
+  string latency_threshold = 9;
+  // The rpcs counted (/pkg.Service/Method or /pkg.Service/*); empty is every
+  // rpc of the service. exclude_procedures take rpcs back out.
+  repeated string procedures = 10;
+  repeated string exclude_procedures = 11;
+  int32 min_requests = 12;
+  string description = 13;
+
+  SloState state = 14;
+  // When the state last changed.
+  google.protobuf.Timestamp state_since = 15;
+  // When the recorder last judged the SLO; unset before its first pass. The
+  // promote-time gate treats a status older than ten minutes as stale.
+  google.protobuf.Timestamp computed_at = 16;
+  // The window's eligible and bad requests.
+  double requests = 17;
+  double bad = 18;
+  // The good fraction over the window; unset with no request.
+  optional double sli = 19;
+  // The fraction of the window's error budget left: 1 untouched, 0 spent,
+  // below 0 overspent. Unset with no request.
+  optional double budget_remaining = 20;
+  // The rate the budget burns at over the last hour and six hours (1 spends
+  // exactly the budget over the window); unset with no request there.
+  optional double burn_rate_1h = 21;
+  optional double burn_rate_6h = 22;
+  // The severities of the SLO's burn-rate alerts firing now.
+  repeated string burning_severities = 23;
+  // The counts behind the figures: the SLO's window, 1h and 6h.
+  repeated SloCounts counts = 24;
+  // The first moment the window's counts cover. Later than the window's
+  // start while the recorder is still filling a new SLO's history from the
+  // env's metrics (bounded by their retention).
+  google.protobuf.Timestamp covered_from = 25;
+  // Why the last pass could not judge the SLO, when it could not (the
+  // figures are then the previous pass's).
+  string error = 26;
+  // The promotion gate the environment's delivery_policy.error_budget
+  // records this SLO under (@forge/slo/<workload>/<name>); empty when its
+  // policy does not select it, or declares none.
+  string gate_name = 27;
+}
+
+message ListSlosRequest {
+  // The environment's id (deploy_environments.id, e.g. from forge env list
+  // --json); required.
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // Only this workload's SLOs (its forge workload name, e.g. "api"); unset
+  // lists every workload's.
+  optional string workload = 2 [(buf.validate.field).string.max_len = 63];
+}
+
+message ListSlosResponse {
+  repeated SloStatus slos = 1;
+  // The environment's delivery_policy.error_budget mode: "off", "audit" or
+  // "enforce"; empty when it declares none.
+  string error_budget_mode = 2;
+  // The server's clock, against which computed_at is fresh or stale.
+  google.protobuf.Timestamp now = 3;
+}
+
+message GetSloRequest {
+  // The environment's id (deploy_environments.id); required.
+  string environment_id = 1 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 128
+  }];
+  // The SLO's key, "<workload>/<name>" (e.g. "api/availability"), as
+  // ListSlos returns it; required.
+  string key = 2 [(buf.validate.field).string = {
+    min_len: 3
+    max_len: 128
+  }];
+}
+
+// SloRelease is one release's share of an SLO's window.
+message SloRelease {
+  // The service.version that served the requests; empty when unversioned.
+  string version = 1;
+  double requests = 2;
+  double bad = 3;
+  // Its fraction of the window's bad requests.
+  double bad_share = 4;
+}
+
+message GetSloResponse {
+  SloStatus slo = 1;
+  // The releases that served the recorded hours of the window, the most bad
+  // first. The open hour (since the last sealed one) is not attributed.
+  repeated SloRelease releases = 2;
+  google.protobuf.Timestamp now = 3;
+}

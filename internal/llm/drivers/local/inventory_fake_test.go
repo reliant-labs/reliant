@@ -25,7 +25,6 @@ func (f fakeRepoSource) ListDaemonLocalModels(context.Context, string) (map[stri
 func (f fakeRepoSource) ListDaemonsByUserID(context.Context, string) ([]*db.Daemon, error) {
 	var out []*db.Daemon
 	for id, host := range f.hostnames {
-		host := host
 		out = append(out, &db.Daemon{ID: id, Hostname: &host})
 	}
 	return out, nil

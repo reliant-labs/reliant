@@ -30,6 +30,8 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	userconfig "github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -85,7 +87,7 @@ func e2eStartNATS(t *testing.T) *nats.Conn {
 // e2eAPI serves DaemonRegistryService and CatalogService, with the caller's
 // user id taken from the X-Test-User header (the real API derives it from the
 // session JWT; that layer is not under test here).
-func e2eAPI(t *testing.T, repo *db.Repo, router toolexec.DaemonRouter) (reliantv1connect.DaemonRegistryServiceClient, reliantv1connect.CatalogServiceClient) {
+func e2eAPI(t *testing.T, repo *db.TestDB, router toolexec.DaemonRouter) (reliantv1connect.DaemonRegistryServiceClient, reliantv1connect.CatalogServiceClient) {
 	t.Helper()
 	asUser := connect.WithInterceptors(connect.UnaryInterceptorFunc(func(next connect.UnaryFunc) connect.UnaryFunc {
 		return func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
@@ -110,7 +112,7 @@ func e2eAPI(t *testing.T, repo *db.Repo, router toolexec.DaemonRouter) (reliantv
 	catalogService, err := catalog.New(catalog.Deps{
 		Logger:      slog.Default(),
 		Config:      &typedconfig.Config{},
-		LocalModels: local.NewRepoDirectory(repo, nil),
+		LocalModels: local.NewRepoDirectory(rowreads.Of(repo), nil),
 	})
 	require.NoError(t, err)
 	p2, h2 := reliantv1connect.NewCatalogServiceHandler(catalogService, asUser)
@@ -167,6 +169,8 @@ func TestLocalModelE2E(t *testing.T) {
 	cfgDir := t.TempDir()
 	userconfig.UseUserConfigDirForTest(t, cfgDir)
 	t.Setenv("HOME", t.TempDir())
+	prevDataDir := daemonpolicy.DaemonDataDir() // the daemon runtime sets it for the process
+	t.Cleanup(func() { daemonpolicy.SetDaemonDataDir(prevDataDir) })
 
 	repo, cleanupDB := db.SetupTestDB(t)
 	t.Cleanup(cleanupDB)
@@ -174,7 +178,7 @@ func TestLocalModelE2E(t *testing.T) {
 
 	// ── gateway: real ToolsDaemonService + NATS bridge + daemon server ──
 	authority := tokenauthority.NewMemory()
-	toolsSvc, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil), Logger: slog.Default(), Config: &typedconfig.Config{}, Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()), Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo), Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM())})
+	toolsSvc, err := tools_daemon.New(tools_daemon.Deps{Refetch: chatupdates.NewFromORM(repo.ORM(), repo, nil), Logger: slog.Default(), Config: &typedconfig.Config{}, Projects: store.NewProjectExtStore(repo.ORM()), Access: projectaccess.NewFromORM(repo.ORM()), Installs: store.NewProjectDaemonExtStore(repo.ORM()), Catalogs: machinecatalog.NewFromORM(repo.ORM(), repo), Attachments: store.NewDaemonAttachmentExtStore(repo.ORM()), LocalModels: store.NewDaemonExtStore(repo.ORM()), Repo: rowreads.WithRepo(repo), Checkouts: store.NewProjectDaemonDetachmentExtStore(repo.ORM()), Pools: store.NewMachinePoolExtStore(repo.ORM())})
 	require.NoError(t, err)
 	bridge := toolexec.NewNATSToolBridge(nc, nil, toolsSvc)
 	toolsSvc.AddConnectionListener(bridge)
@@ -191,7 +195,7 @@ func TestLocalModelE2E(t *testing.T) {
 	}
 
 	// ── worker/API side: the real router ──
-	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(repo))
+	router := toolexec.NewNATSDaemonRouter(nc, toolexec.WithDatabase(rowreads.Of(repo)))
 	registry, catalog := e2eAPI(t, repo, router)
 
 	// ── the real daemon runtime, dialing the gateway with a minted rlat_ ──
@@ -233,7 +237,7 @@ func TestLocalModelE2E(t *testing.T) {
 		}, 60*time.Second, 500*time.Millisecond, "daemon never published an inventory containing %s", e2eChatModel)
 
 		// stored in daemons.local_models (raw column through the repo API)
-		stored, err := repo.ListDaemonLocalModels(context.Background(), e2eUserA)
+		stored, err := rowreads.Of(repo).ListDaemonLocalModels(context.Background(), e2eUserA)
 		require.NoError(t, err)
 		require.Contains(t, stored, daemonID)
 		t.Logf("daemons.local_models[%s] = %.400s", daemonID, stored[daemonID])
@@ -284,7 +288,7 @@ func TestLocalModelE2E(t *testing.T) {
 	})
 
 	localSpec := &handlers.LocalModelSpec{
-		Directory: local.NewRepoDirectory(repo, nil),
+		Directory: local.NewRepoDirectory(rowreads.Of(repo), nil),
 		Transport: func(userID, daemon, endpoint string) http.RoundTripper {
 			return toolexec.NewLocalModelTransport(router, userID, daemon, endpoint)
 		},

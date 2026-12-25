@@ -21,6 +21,7 @@ import { gtmPath } from "@/lib/paths";
 import { blogErrorText } from "../Settings/BlogSettings";
 import { useGtmOrgId } from "./GtmShell";
 import { ItemSavedContext } from "./itemSaved";
+import { isUnfinished } from "./lifecycle";
 import { PersonOnlyTag } from "./PersonAction";
 import { formatWhen, OutboundLink } from "./ui";
 import { useGtmWriteError } from "./writes";
@@ -89,7 +90,13 @@ export function HostedBlogStep({ item }: { item: GtmItem }) {
           </p>
         )}
         <div className="mt-3">
-          <Button variant="primary" size="sm" loading={publish.isPending} onClick={() => publish.mutate({ orgId, id: item.id, expectedRevision: item.revision })}>
+          <Button
+            variant="primary"
+            size="sm"
+            loading={publish.isPending}
+            disabled={isUnfinished(item)}
+            onClick={() => publish.mutate({ orgId, id: item.id, expectedRevision: item.revision })}
+          >
             Publish to blog
           </Button>
         </div>

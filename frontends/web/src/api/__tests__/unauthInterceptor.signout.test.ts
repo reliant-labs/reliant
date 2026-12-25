@@ -26,13 +26,14 @@
  *   - a 401 on a request that DID present one still must.
  */
 import { beforeAll, beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
-import { ConnectError, Code } from '@connectrpc/connect'
+import { ConnectError, Code, createContextValues } from '@connectrpc/connect'
 
 const mocks = vi.hoisted(() => ({
   getToken: vi.fn(),
   hasSession: vi.fn(),
   refresh: vi.fn(),
   isApiKey: vi.fn(() => false),
+  probe: vi.fn(async (): Promise<'live' | 'rejected' | 'unknown'> => 'rejected'),
   signOut: vi.fn(async () => undefined),
   logger: {
     info: vi.fn(),
@@ -81,6 +82,7 @@ function buildRequest(headers: Record<string, string> = {}) {
     service: { typeName: 'reliant.v1.PresetService' },
     header: new Headers(headers),
     signal: new AbortController().signal,
+    contextValues: createContextValues(),
   }
 }
 
@@ -93,7 +95,8 @@ function buildRequest(headers: Record<string, string> = {}) {
 type LooseInterceptor = (next: (req: any) => Promise<unknown>) => (req: unknown) => Promise<unknown>
 
 async function loadUnauthInterceptor(): Promise<LooseInterceptor> {
-  const { buildInterceptors } = await import('../transport')
+  const { buildInterceptors, setCredentialProbeForTests } = await import('../transport')
+  setCredentialProbeForTests(mocks.probe)
   const chain = buildInterceptors({ withAuth: true })
   // unauthInterceptor sits just outside writeOwnerInterceptor; that, the
   // request-sent observer and the sensitive-secret error sanitizer run inside it.
@@ -197,23 +200,52 @@ describe('unauthInterceptor — 401 sign-out discrimination', () => {
 
   // #1831: an API key (an agent's CLI login, a self-host key) cannot be
   // refreshed, so a 401 used to sign it out — including the 401 a person-only
-  // RPC returns for a machine credential, which every page that asks who "me"
-  // is triggered.
-  it('keeps an API key session when a person-only RPC refuses it', async () => {
+  // RPC returns for a valid key, which every page that asks who "me" is, and
+  // Settings › Billing, triggered. Whether the KEY was rejected is now asked
+  // of the api-server (the probe), never read off the failing RPC's message.
+  it('keeps an API key session when a person-only RPC refuses a key the api-server still accepts', async () => {
     mocks.isApiKey.mockReturnValue(true)
+    mocks.probe.mockResolvedValue('live')
     const interceptor = await loadUnauthInterceptor()
-    const req = buildRequest({ Authorization: 'Bearer rlat_key' })
+    for (const message of ['no user ID in context', 'a signed-in person is required', 'some wording no client has seen']) {
+      const req = buildRequest({ Authorization: `Bearer rlat_key_${message.length}` })
+      const next = vi.fn(async () => {
+        throw new ConnectError(message, Code.Unauthenticated)
+      })
+
+      // The page still gets the refusal, to show it.
+      await expect(interceptor(next)(req)).rejects.toThrow(message)
+    }
+
+    expect(mocks.signOut).not.toHaveBeenCalled()
+    expect(mocks.refresh).toHaveBeenCalled()
+  })
+
+  // Settings › Billing on an API key: control-plane's billing refuses it with
+  // exactly this 401, which the old allowlist of wordings did not know, so the
+  // page signed the key out.
+  it('keeps an API key on Settings › Billing (control-plane: "a signed-in person is required")', async () => {
+    mocks.isApiKey.mockReturnValue(true)
+    mocks.probe.mockResolvedValue('live')
+    const interceptor = await loadUnauthInterceptor()
+    const req = {
+      ...buildRequest({ Authorization: 'Bearer rlat_key' }),
+      method: { name: 'GetCurrentUserComputeSubscription' },
+      service: { typeName: 'controlplane.v1.BillingService' },
+    }
     const next = vi.fn(async () => {
-      throw new ConnectError('no user ID in context', Code.Unauthenticated)
+      throw new ConnectError('[unauthenticated] a signed-in person is required', Code.Unauthenticated)
     })
 
-    await expect(interceptor(next)(req)).rejects.toThrow('no user ID in context')
+    await expect(interceptor(next)(req)).rejects.toThrow('a signed-in person is required')
 
+    expect(mocks.probe).toHaveBeenCalledTimes(1)
     expect(mocks.signOut).not.toHaveBeenCalled()
   })
 
-  it('signs an API key out when the backend rejects the key itself', async () => {
+  it('signs an API key out when the api-server rejects the key itself', async () => {
     mocks.isApiKey.mockReturnValue(true)
+    mocks.probe.mockResolvedValue('rejected')
     const interceptor = await loadUnauthInterceptor()
     const req = buildRequest({ Authorization: 'Bearer rlat_revoked' })
     const next = vi.fn(async () => {
@@ -222,17 +254,19 @@ describe('unauthInterceptor — 401 sign-out discrimination', () => {
 
     await expect(interceptor(next)(req)).rejects.toThrow()
 
+    expect(mocks.probe).toHaveBeenCalledTimes(1)
     expect(mocks.signOut).toHaveBeenCalledTimes(1)
   })
 
-  // Fail closed: only a known person-only refusal keeps an API key. Any other
-  // 401, including wordings this client has never seen, signs it out.
-  it('signs an API key out on a 401 it does not recognise', async () => {
+  // Whatever the failing RPC said, a key the api-server rejects is signed out:
+  // the message never keeps a dead key.
+  it('signs an API key out on a person-only wording when the key is in fact dead', async () => {
     mocks.isApiKey.mockReturnValue(true)
+    mocks.probe.mockResolvedValue('rejected')
     const interceptor = await loadUnauthInterceptor()
     const req = buildRequest({ Authorization: 'Bearer rlat_revoked' })
     const next = vi.fn(async () => {
-      throw new ConnectError('missing authorization token', Code.Unauthenticated)
+      throw new ConnectError('no user ID in context', Code.Unauthenticated)
     })
 
     await expect(interceptor(next)(req)).rejects.toThrow()
@@ -240,30 +274,68 @@ describe('unauthInterceptor — 401 sign-out discrimination', () => {
     expect(mocks.signOut).toHaveBeenCalledTimes(1)
   })
 
-  it('keeps an API key only for a person-only refusal', async () => {
-    const { refusesMachineCredential } = await import('../transport')
-    for (const msg of [
-      'no user ID in context',
-      'user ID not found in context',
-      'no authenticated user',
-      'user not authenticated',
-    ]) {
-      expect(refusesMachineCredential(new ConnectError(msg, Code.Unauthenticated)), msg).toBe(true)
+  // No verdict (offline, the api-server or its token store down) is no reason
+  // to sign anyone out: the next 401 asks again.
+  it('keeps an API key when the api-server cannot say whether it accepts it', async () => {
+    mocks.isApiKey.mockReturnValue(true)
+    mocks.probe.mockResolvedValue('unknown')
+    const interceptor = await loadUnauthInterceptor()
+    const req = buildRequest({ Authorization: 'Bearer rlat_key' })
+    const next = vi.fn(async () => {
+      throw new ConnectError(REJECTED, Code.Unauthenticated)
+    })
+
+    await expect(interceptor(next)(req)).rejects.toThrow()
+
+    expect(mocks.signOut).not.toHaveBeenCalled()
+  })
+
+  // The probe's own request goes through this same chain: its 401 is the
+  // verdict, so it must not start (or join, and so wait on) a recovery.
+  it('passes the probe\'s own 401 straight back to it', async () => {
+    mocks.isApiKey.mockReturnValue(true)
+    const interceptor = await loadUnauthInterceptor()
+    const { credentialProbeContextForTests } = await import('../transport')
+    const req = { ...buildRequest({ Authorization: 'Bearer rlat_revoked' }), contextValues: credentialProbeContextForTests() }
+    const next = vi.fn(async () => {
+      throw new ConnectError(REJECTED, Code.Unauthenticated)
+    })
+
+    await expect(interceptor(next)(req)).rejects.toThrow()
+
+    expect(mocks.probe).not.toHaveBeenCalled()
+    expect(mocks.refresh).not.toHaveBeenCalled()
+    expect(mocks.signOut).not.toHaveBeenCalled()
+  })
+
+  // A scope refusal is PermissionDenied, never a 401 (the api-server's one
+  // admission check, procedure_scopes.go): the page shows it, and nothing
+  // about the session changes.
+  it('never signs out on a scope refusal', async () => {
+    mocks.isApiKey.mockReturnValue(true)
+    const interceptor = await loadUnauthInterceptor()
+    const req = buildRequest({ Authorization: 'Bearer rlat_narrow' })
+    const next = vi.fn(async () => {
+      throw new ConnectError('this credential lacks the reliant:api scope', Code.PermissionDenied)
+    })
+
+    await expect(interceptor(next)(req)).rejects.toThrow('lacks the reliant:api scope')
+
+    expect(mocks.probe).not.toHaveBeenCalled()
+    expect(mocks.signOut).not.toHaveBeenCalled()
+  })
+
+  it('reads the probe\'s answer as a verdict on the credential', async () => {
+    const { verdictOf } = await import('../transport')
+    expect(verdictOf(new ConnectError(REJECTED, Code.Unauthenticated))).toBe('rejected')
+    for (const code of [Code.PermissionDenied, Code.NotFound, Code.FailedPrecondition, Code.InvalidArgument]) {
+      // Past authentication: the key was accepted.
+      expect(verdictOf(new ConnectError('x', code)), Code[code]).toBe('live')
     }
-    for (const msg of [
-      'invalid or expired token',
-      'invalid authorization header format',
-      'invalid token: signature is invalid',
-      'invalid API key: not found',
-      'authentication failed: provide a valid Bearer token or API key',
-      'missing authorization token',
-      'this Reliant credential is no longer valid; sign in to Reliant again',
-      'unauthenticated',
-      'some other auth middleware said no',
-      'no user ID in context; also the key is revoked',
-    ]) {
-      expect(refusesMachineCredential(new ConnectError(msg, Code.Unauthenticated)), msg).toBe(false)
+    for (const code of [Code.Unavailable, Code.DeadlineExceeded, Code.Canceled, Code.Unknown, Code.Internal]) {
+      expect(verdictOf(new ConnectError('x', code)), Code[code]).toBe('unknown')
     }
+    expect(verdictOf(new TypeError('Failed to fetch'))).toBe('unknown')
   })
 
   it('does not sign out when there is no session at all', async () => {

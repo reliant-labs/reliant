@@ -18,7 +18,9 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/dblock"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
@@ -35,7 +37,7 @@ func TestSweep_UnarchiveBetweenPhasesNeverRemoves(t *testing.T) {
 	e.sweeper = New(stores(e.repo), senderFunc(func(ctx context.Context, u, d, cmd string, payload []byte, to int32) ([]byte, error) {
 		out, err := e.sender.SendDaemonCommandToDaemon(ctx, u, d, cmd, payload, to)
 		if phases.Add(1) == 1 {
-			require.NoError(t, e.repo.UnarchiveWorktree(e.ctx, wt.ID)) // the user clicks Restore
+			require.NoError(t, rowreads.Of(e.repo).UnarchiveWorktree(e.ctx, wt.ID)) // the user clicks Restore
 		}
 		return out, err
 	}))
@@ -91,7 +93,7 @@ func TestSweep_SharedPathWithALiveRowIsNeverRemoved(t *testing.T) {
 	now := time.Now().UTC()
 	live := &db.Worktree{ID: "live-" + arch.ID, Name: "imported", Path: path, Branch: "b", BaseBranch: "main", ProjectID: e.project.ID,
 		DaemonID: &e.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}
-	require.NoError(t, e.repo.CreateWorktree(e.ctx, live))
+	require.NoError(t, rowreads.Of(e.repo).CreateWorktree(e.ctx, live))
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	assert.True(t, exists(path))
 	meta := e.get(t, arch.ID).CleanupMetadata
@@ -131,7 +133,11 @@ func TestSweepAsLeader_OnlyOneReplicaSweeps(t *testing.T) {
 
 	e := newEnv(t)
 	_, path := e.worktree(t, "leader", true)
-	release, ok, err := e.repo.TryAdvisoryLock(e.ctx, sweepLockKey)
+	locks, err := dblock.New(dblock.Deps{Sessions: e.repo.DB()})
+	require.NoError(t, err)
+	e.sweeper.WithLeaderLock(locks)
+	// Another replica holds the lock, on a session of its own.
+	release, ok, err := locks.TryLock(e.ctx, dblock.WorktreeSweep)
 	require.NoError(t, err)
 	require.True(t, ok)
 	require.NoError(t, e.sweeper.SweepAsLeader(e.ctx))
@@ -225,7 +231,7 @@ func TestStorageView_DiskAlertIsTheVolumeUnderPressure(t *testing.T) {
 	store := func(rep *reliantv1.DiskReport) {
 		raw, err := diskwatch.Encode(diskwatch.Stamp(rep, nil, time.Now()))
 		require.NoError(t, err)
-		require.NoError(t, e.repo.SetDaemonStorageState(e.ctx, e.daemon, raw))
+		require.NoError(t, rowreads.Of(e.repo).SetDaemonStorageState(e.ctx, e.daemon, raw))
 	}
 	put := func(cacheFree uint64, pressure bool) {
 		store(&reliantv1.DiskReport{Volumes: []*reliantv1.DiskVolume{
@@ -259,7 +265,7 @@ func TestStorageView_DiskAlertIsTheVolumeUnderPressure(t *testing.T) {
 	assert.Equal(t, diskwatch.SeverityFailing, view[0].Severity)
 
 	// The pre-report shape measured the worktree root; it is not a report.
-	require.NoError(t, e.repo.SetDaemonStorageState(e.ctx, e.daemon,
+	require.NoError(t, rowreads.Of(e.repo).SetDaemonStorageState(e.ctx, e.daemon,
 		`{"free_bytes":1,"total_bytes":`+itoa(100*gib)+`,"reported_at":"`+time.Now().UTC().Format(time.RFC3339)+`"}`))
 	view, err = StorageView(e.ctx, stores(e.repo), e.userID)
 	require.NoError(t, err)
@@ -376,7 +382,7 @@ func TestCleaning_ExpiresWhenItsOwnerDies(t *testing.T) {
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 
 	dead := time.Now().Add(-time.Minute).UTC()
-	require.NoError(t, e.repo.MergeWorktreeCleanupMetadata(e.ctx, wt.ID, func(m *core.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(e.repo).MergeWorktreeCleanupMetadata(e.ctx, wt.ID, func(m *core.CleanupMetadata, _ bool) bool {
 		m.Cleaning, m.CleaningBy, m.CleaningUntil = true, "a-process-that-died", &dead
 		return true
 	}))
@@ -456,7 +462,7 @@ func TestListLiveWorktreePathsForUser_IsScopedToTheUser(t *testing.T) {
 	// A tenant with an identical path does not keep my archived row alive.
 	arch, archPath := e.worktree(t, "arch", true)
 	now := time.Now().UTC()
-	require.NoError(t, other.repo.CreateWorktree(other.ctx, &db.Worktree{ID: "x-" + arch.ID, Name: "same", Path: archPath, Branch: "b", BaseBranch: "main",
+	require.NoError(t, rowreads.Of(other.repo).CreateWorktree(other.ctx, &db.Worktree{ID: "x-" + arch.ID, Name: "same", Path: archPath, Branch: "b", BaseBranch: "main",
 		ProjectID: other.project.ID, DaemonID: &other.daemon, Status: 1, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, e.sweeper.Sweep(e.ctx))
 	assert.False(t, exists(archPath), "only MY live rows decide whether my archived directory may go")
@@ -480,8 +486,8 @@ func TestSweep_DeliversAPendingFenceRetirement(t *testing.T) {
 
 	// The user restores while the machine is unreachable: the row flips with a
 	// pending retirement.
-	require.NoError(t, e.repo.UnarchiveWorktree(e.ctx, wt.ID))
-	require.NoError(t, e.repo.MergeWorktreeCleanupMetadata(e.ctx, wt.ID, func(m *core.CleanupMetadata, _ bool) bool {
+	require.NoError(t, rowreads.Of(e.repo).UnarchiveWorktree(e.ctx, wt.ID))
+	require.NoError(t, rowreads.Of(e.repo).MergeWorktreeCleanupMetadata(e.ctx, wt.ID, func(m *core.CleanupMetadata, _ bool) bool {
 		m.RetireFence = fence
 		return true
 	}))

@@ -41,8 +41,9 @@ import (
 // out of order with whatever the agent did next, and its answer has nobody to
 // go to.
 
-// DaemonReconnectGrace is how long after a daemon was last heard from a tool
-// call still waits for it to reconnect. A call never waits past last seen +
+// DaemonReconnectGrace is how long after a daemon was last heard from — or,
+// when later, after a gateway was heard dropping its stream (streamDrops) — a
+// tool call still waits for it to reconnect. A call never waits past that +
 // DaemonReconnectGrace, nor past its own deadline; a daemon away longer than
 // this (a laptop closed an hour ago) fails as fast as it always did, so the
 // workflow's daemon-offline pause (runtime.DaemonOfflinePauseGrace, 2m) and
@@ -57,6 +58,30 @@ import (
 // under the offline pause's 2m, so a daemon that really is gone still pauses
 // the run on the same schedule.
 const DaemonReconnectGrace = 90 * time.Second
+
+// InFlightReconnectGrace is how long a call whose request was IN FLIGHT when
+// its daemon's stream dropped waits for that daemon to come back and deliver
+// the result (awaitRedelivery, ReattachToolRequest). It is longer than
+// DaemonReconnectGrace because the evidence is different: a request in flight
+// on a live stream a moment ago is running on a daemon that holds its result
+// until a gateway acknowledges it (daemonruntime.resultHoldTTL, 30m), so
+// giving up early throws a real result away, and only waiting can recover it.
+//
+// 90s was sized for a gateway rollout, where the daemon is healthy and redials
+// within a minute. A daemon on a machine that runs out of memory freezes with
+// everything else on it until the kernel's reclaim lets go — on ovh-build-1,
+// 2026-12-15, for 2–5.5 minutes at a time, then ~2 minutes more before its
+// own liveness check noticed — and every in-flight call gave up ~30s before
+// the daemon came back with the results, each run step failed "outcome
+// unknown", and 13 chats paused for a person to resume them.
+//
+// A daemon that is gone for good (a laptop closed mid-command) costs a call
+// this long instead of 90s, bounded by the call's own deadline; the chat
+// shows its machine as away meanwhile, and would wait for it either way.
+const InFlightReconnectGrace = 10 * time.Minute
+
+// inFlightReconnectGrace is InFlightReconnectGrace; tests shrink it.
+var inFlightReconnectGrace = InFlightReconnectGrace
 
 // reconnectProbeInterval is how often a waiting call asks whether its daemon
 // answers again. The gateway's connect event wakes it at once; this is the
@@ -96,9 +121,18 @@ func WithDaemonReconnectWait(ctx context.Context, observe DaemonWaitObserver) co
 // WithoutDaemonReconnectWait undoes WithDaemonReconnectWait for the round
 // trips made with ctx: a call that has somewhere else to run (a
 // PlacementPreferDaemon tool) fails over at once instead of waiting out the
-// daemon's grace period.
+// daemon's grace period, and a caller with a longer wait of its own (the
+// requirements preflight, on a workflow timer) hears at once that the machine
+// is away. RemoteExecutor.ExecuteTool leaves the choice as it finds it.
 func WithoutDaemonReconnectWait(ctx context.Context) context.Context {
 	return context.WithValue(ctx, reconnectWaitKey{}, (*reconnectWait)(nil))
+}
+
+// reconnectWaitChosen reports whether ctx's caller already decided about
+// waiting, either way.
+func reconnectWaitChosen(ctx context.Context) bool {
+	_, ok := ctx.Value(reconnectWaitKey{}).(*reconnectWait)
+	return ok
 }
 
 func reconnectWaitFrom(ctx context.Context) *reconnectWait {
@@ -190,6 +224,11 @@ func (r *NATSDaemonRouter) rideOutDisconnect(
 			seen := time.Now()
 			if outcome == dispatchUndelivered && !IsDaemonUpdating(err) {
 				seen = r.daemonLastSeen(ctx, userID, daemonID)
+				// A gateway notices a silent daemon only a sweep after its
+				// last word, so a drop heard since then restarts the grace.
+				if dropped := r.drops.droppedAt(daemonID); dropped.After(seen) {
+					seen = dropped
+				}
 			}
 			// A daemon draining for a restart is away for longer than a
 			// reconnect, by design: wait out its drain and restart
@@ -370,6 +409,7 @@ var reissuableDaemonCommands = map[string]bool{
 	"fs.list_dir":         true,
 	"fs.glob":             true,
 	"fs.search":           true,
+	"fs.list_files":       true,
 	"exec.bg_output":      true,
 	"exec.bg_list":        true,
 	// Touching twice is touching once.

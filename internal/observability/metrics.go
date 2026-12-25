@@ -11,8 +11,6 @@ package observability
 import (
 	"github.com/prometheus/client_golang/prometheus"
 	"github.com/prometheus/client_golang/prometheus/collectors"
-
-	"github.com/reliant-labs/reliant/internal/auth/authmetrics"
 )
 
 // ─── Egress limiter ─────────────────────────────────────────────────────────
@@ -28,6 +26,19 @@ var (
 			Help:      "Egress tool calls refused by the egress limiter, by tool and limit scope.",
 		},
 		[]string{"tool", "scope"},
+	)
+
+	// WebSearchRequestsTotal counts websearch calls that reached for the
+	// search provider, by outcome: ok, empty (answered with no results),
+	// blocked (the provider refused us as a bot or for our rate) or error.
+	WebSearchRequestsTotal = newCounterVec(
+		prometheus.CounterOpts{
+			Namespace: "reliant",
+			Subsystem: "websearch",
+			Name:      "requests_total",
+			Help:      "Web searches sent to the search provider, by provider and outcome (ok, empty, blocked, error).",
+		},
+		[]string{"provider", "outcome"},
 	)
 )
 
@@ -605,8 +616,9 @@ func initMetrics() {
 		NATSSubscriptionRefusalsTotal,
 		// Egress
 		EgressLimitedTotal,
-		// Authentication
-		authmetrics.CredentialsTotal,
+		WebSearchRequestsTotal,
+		// Authentication: reliant_auth_credentials_total is an OTel instrument
+		// (internal/auth/authmetrics), served here through gatherOTelMetrics.
 		// Client versions
 		ClientVersionTotal,
 		// Daemon link liveness
@@ -642,5 +654,18 @@ func initMetrics() {
 		TemporalActivityDuration,
 		// Pipeline server actions
 		PipelineGitHubWrites,
+		// Waits (wait_for)
+		WaitsOpen,
+		WaitsRegistered,
+		WaitsResolved,
+		WaitDetectLatency,
+		WaitDeliverLatency,
+		WaitPolls,
+		WaitDeliveryRetries,
+		WaitNudges,
+		WaitRateLimited,
+		// Trigger inbox
+		TriggerDeliveryOutcomes,
+		TriggerDeliveryRejections,
 	)
 }

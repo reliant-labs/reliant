@@ -134,7 +134,7 @@ You will add `digest`, a scheduled job that counts the active products in `shop`
 
 ## What this does not do
 
-- **No hosted cron-kind workloads.** A workload declared with `kind = "cron"` in `deploy/kcl` becomes a Kubernetes CronJob, and Reliant Cloud does not run those yet. Binding one to `forge.OnHosted` fails the render with `cron is not available on hosted until metering covers it`. Bind it to a cluster you run, or use a cron worker as in this guide, which runs hosted.
+- **It is not a cron-kind workload.** A workload declared with `kind = "cron"` in `deploy/kcl` is a different thing: each run is a pod of its own, started on schedule and billed per second it runs, with nothing running between runs. Reliant Cloud runs those too, within bounds: UTC unless the workload sets `timeZone`, at most one run a minute, no overlapping runs, and a run limit of 1 hour by default and 24 hours at most. Pick a cron-kind workload for heavy, infrequent work that needs its own CPU and memory; pick this cron worker for light, frequent work beside your API. A no-account `--claimable` deploy runs only the cron worker.
 - **No catch-up.** Each tick runs at most once. If the replica that claimed a tick crashes mid-run, that tick is lost, and ticks missed while the app was down are not replayed.
 - **No overlap guard across replicas.** Ticks on one replica never overlap, but a slow tick on one replica can still be running when the next tick starts on another. If `Run` must never overlap itself, hold a `pkg/lease` lease inside it (`reliant forge project libraries lease`).
 - **No database, no claims.** Without a database every replica fires every tick, and the worker logs a warning at start.
@@ -146,7 +146,7 @@ You will add `digest`, a scheduled job that counts the active products in `shop`
     The worker got no database: the project has no `db/migrations`, or the process started without `DATABASE_URL`. Give it one, or set `PerReplica = true` if every replica should run each tick.
   </Accordion>
   <Accordion title="workload 'digest' cannot run on the hosted runtime: schedule: cron is not available on hosted until metering covers it">
-    A `kind = "cron"` workload is bound to `forge.OnHosted` in an env's `main.k`. Remove that workload and use the scaffolded cron worker, or bind the workload to a cluster you run.
+    Your forge is older than the hosted cron release, or the control plane you deploy to has not switched hosted cron on. Upgrade forge (`forge upgrade`) and deploy again; Reliant Cloud runs cron-kind workloads. Against a control plane without hosted cron, use the scaffolded cron worker, or bind the workload to a cluster you run.
   </Accordion>
 </AccordionGroup>
 

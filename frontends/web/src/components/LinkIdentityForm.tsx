@@ -1,12 +1,13 @@
 import { useState } from 'react'
 import { useAuthStore, type LinkableProvider } from '@/store/authStore'
 import { isSafeReturnTo } from '@/lib/returnTo'
-import { describeAuthError, isRateLimitError } from '@/lib/authErrors'
+import { describeAuthError, isEmailTakenError, isRateLimitError } from '@/lib/authErrors'
 import { validatePassword } from '../utils/passwordValidation'
 import { OAuthButton } from './OAuthButton'
 import { PasswordInput, ConfirmPasswordInput } from './PasswordInput'
 import { AuthError, AuthDivider, AuthLegalLinks } from './AuthLayout'
 import { CheckSpamNote } from './CheckSpamNote'
+import { SIGN_IN_ELSEWHERE_COPY, SignInToAnotherAccountDialog } from './SignInToAnotherAccount'
 
 /**
  * Every way to attach a real identity to an EXISTING anonymous account.
@@ -62,6 +63,14 @@ export interface LinkIdentityFormProps {
   /** Label for the email submit button. */
   submitLabel?: string
   autoFocus?: boolean
+  /**
+   * Offer "Already have an account? Sign in", and the same action when the
+   * email belongs to another account. It leaves this account (after a
+   * confirmation that says its work stays behind) and returns to `returnTo`'s
+   * page once signed in. Off where the caller has its own way to an existing
+   * account (a claim's "Already on Reliant?").
+   */
+  offerSignIn?: boolean
 }
 
 export function LinkIdentityForm({
@@ -70,6 +79,7 @@ export function LinkIdentityForm({
   onVerificationRequired,
   submitLabel = 'Save my account',
   autoFocus = true,
+  offerSignIn = false,
 }: LinkIdentityFormProps) {
   const {
     user,
@@ -89,6 +99,9 @@ export function LinkIdentityForm({
   const [password, setPassword] = useState('')
   const [confirmPassword, setConfirmPassword] = useState('')
   const [error, setError] = useState<string | null>(null)
+  // The address is another account's: the error then offers signing in to it.
+  const [emailTaken, setEmailTaken] = useState(false)
+  const [confirmingSignIn, setConfirmingSignIn] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   // Which provider's link is starting, or null. Cleared only on failure — a
   // success takes the window to the provider.
@@ -141,6 +154,7 @@ export function LinkIdentityForm({
   const handleEmailSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
     setError(null)
+    setEmailTaken(false)
 
     const passwordValidation = validatePassword(password)
     if (!passwordValidation.valid) {
@@ -195,6 +209,7 @@ export function LinkIdentityForm({
         return
       }
       setError(describeAuthError(err, 'Failed to save account'))
+      setEmailTaken(isEmailTakenError(err))
       setSubmitting(false)
     }
   }
@@ -331,81 +346,116 @@ export function LinkIdentityForm({
   }
 
   return (
-    <form className="space-y-5" onSubmit={handleEmailSubmit} autoComplete="on">
-      {error && <AuthError message={error} />}
+    <>
+      <form className="space-y-5" onSubmit={handleEmailSubmit} autoComplete="on">
+        {error && <AuthError message={error} />}
+        {error && emailTaken && offerSignIn && (
+          <button
+            type="button"
+            onClick={() => setConfirmingSignIn(true)}
+            className="text-sm font-medium text-primary-ink hover:underline"
+          >
+            {SIGN_IN_ELSEWHERE_COPY.emailTaken}
+          </button>
+        )}
 
-      <div className="space-y-4">
-        <div>
-          <label htmlFor="link-identity-email" className="block text-sm font-medium mb-1.5">
-            Email address
-          </label>
-          <input
-            id="link-identity-email"
-            name="email"
-            type="email"
-            autoComplete="username email"
-            autoFocus={autoFocus}
+        <div className="space-y-4">
+          <div>
+            <label htmlFor="link-identity-email" className="block text-sm font-medium mb-1.5">
+              Email address
+            </label>
+            <input
+              id="link-identity-email"
+              name="email"
+              type="email"
+              autoComplete="username email"
+              autoFocus={autoFocus}
+              required
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+              disabled={submitting}
+              className="block w-full px-3 py-2.5 border border-border rounded-lg bg-transparent focus:outline-none focus:ring-2 focus:ring-ring focus:border-primary transition-colors"
+              placeholder="you@example.com"
+            />
+          </div>
+
+          <PasswordInput
+            id="link-identity-password"
+            name="password"
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            autoComplete="new-password"
             required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
             disabled={submitting}
-            className="block w-full px-3 py-2.5 border border-border rounded-lg bg-transparent focus:outline-none focus:ring-2 focus:ring-ring focus:border-primary transition-colors"
-            placeholder="you@example.com"
+            showStrengthIndicator
+            showRequirements
+          />
+
+          <ConfirmPasswordInput
+            id="link-identity-confirm-password"
+            name="confirmPassword"
+            label="Confirm Password"
+            value={confirmPassword}
+            password={password}
+            onChange={setConfirmPassword}
+            autoComplete="new-password"
+            required
+            disabled={submitting}
           />
         </div>
 
-        <PasswordInput
-          id="link-identity-password"
-          name="password"
-          label="Password"
-          value={password}
-          onChange={setPassword}
-          autoComplete="new-password"
-          required
+        <button
+          type="submit"
           disabled={submitting}
-          showStrengthIndicator
-          showRequirements
+          className="w-full flex justify-center py-2.5 px-4 border border-border rounded-lg text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+        >
+          {submitting ? 'Processing...' : submitLabel}
+        </button>
+
+        <AuthDivider label="Or attach a provider" />
+
+        <div className="space-y-3">
+          <OAuthButton
+            provider="github"
+            onClick={() => void handleLink('github')}
+            loading={pendingProvider === 'github'}
+            disabled={submitting}
+          />
+          <OAuthButton
+            provider="google"
+            onClick={() => void handleLink('google')}
+            loading={pendingProvider === 'google'}
+            disabled={submitting}
+          />
+        </div>
+
+        {offerSignIn && (
+          <p className="text-center text-sm text-muted-foreground">
+            {SIGN_IN_ELSEWHERE_COPY.prompt}{' '}
+            <button
+              type="button"
+              onClick={() => setConfirmingSignIn(true)}
+              disabled={submitting}
+              className="font-medium text-primary-ink hover:underline disabled:opacity-50"
+            >
+              {SIGN_IN_ELSEWHERE_COPY.link}
+            </button>
+          </p>
+        )}
+
+        <AuthLegalLinks />
+      </form>
+
+      {/* Outside the form: the dialog portals to <body>, but React still
+          bubbles its events through here, and none of them is this form's. */}
+      {offerSignIn && (
+        <SignInToAnotherAccountDialog
+          open={confirmingSignIn}
+          onCancel={() => setConfirmingSignIn(false)}
+          returnTo={returnTo}
         />
-
-        <ConfirmPasswordInput
-          id="link-identity-confirm-password"
-          name="confirmPassword"
-          label="Confirm Password"
-          value={confirmPassword}
-          password={password}
-          onChange={setConfirmPassword}
-          autoComplete="new-password"
-          required
-          disabled={submitting}
-        />
-      </div>
-
-      <button
-        type="submit"
-        disabled={submitting}
-        className="w-full flex justify-center py-2.5 px-4 border border-border rounded-lg text-sm font-medium text-primary-foreground bg-primary hover:bg-primary/90 focus:outline-none focus:ring-2 focus:ring-ring disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
-      >
-        {submitting ? 'Processing...' : submitLabel}
-      </button>
-
-      <AuthDivider label="Or attach a provider" />
-
-      <div className="space-y-3">
-        <OAuthButton
-          provider="github"
-          onClick={() => void handleLink('github')}
-          loading={pendingProvider === 'github'}
-          disabled={submitting}
-        />
-        <OAuthButton
-          provider="google"
-          onClick={() => void handleLink('google')}
-          loading={pendingProvider === 'google'}
-          disabled={submitting}
-        />
-      </div>
-
-      <AuthLegalLinks />
-    </form>
+      )}
+    </>
   )
 }

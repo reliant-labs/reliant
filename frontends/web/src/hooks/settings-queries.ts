@@ -697,24 +697,33 @@ export function useToggleHiddenItem() {
   }, [qc, mutateAsync]);
 }
 
-// --- Browser: default page, bookmarks (in `additional`) ---
+// --- Browser: default page, where dev links open, bookmarks (in `additional`) ---
 //
-// Where a clicked link opens is not a preference: dev URLs open in the
-// embedded browser and everything else in the default browser (lib/open-link).
+// Links other than dev URLs always open in the default browser; dev URLs open
+// in the embedded browser unless the user turned that off (lib/open-link).
 
 export const BROWSER_DEFAULT_PAGE = "browserDefaultPage";
+const BROWSER_LINK_TARGET = "browserLinkTarget";
 const BROWSER_BOOKMARKS = "browserBookmarks";
 
 export const FALLBACK_BROWSER_PAGE = "https://www.google.com";
 
+/**
+ * Where a clicked dev link opens: Reliant's built-in browser, or the system's
+ * default browser. Stored as the string itself; unset is "builtin".
+ */
+export type BrowserLinkTarget = "builtin" | "system";
+
 export interface BrowserPreferences {
   /** The page a new tab opens; empty when the user set none. */
   defaultPage: string;
+  linkTarget: BrowserLinkTarget;
 }
 
 function browserPreferencesOf(response: GetPreferencesResponse | undefined): BrowserPreferences {
   return {
     defaultPage: response?.additional[BROWSER_DEFAULT_PAGE] ?? "",
+    linkTarget: response?.additional[BROWSER_LINK_TARGET] === "system" ? "system" : "builtin",
   };
 }
 
@@ -742,6 +751,7 @@ export function useUpdateBrowserPreferences() {
     () => (prefs: Partial<BrowserPreferences>) => {
       const additional: Record<string, string> = {};
       if (prefs.defaultPage !== undefined) additional[BROWSER_DEFAULT_PAGE] = prefs.defaultPage;
+      if (prefs.linkTarget !== undefined) additional[BROWSER_LINK_TARGET] = prefs.linkTarget;
       return mutateAsync({ additional }).then(() => undefined);
     },
     [mutateAsync],

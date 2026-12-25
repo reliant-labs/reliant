@@ -155,13 +155,30 @@ export function ExperimentsPage() {
 /** A link inside a row whose name is stretched over it: lifted above the stretch so it opens its own page. */
 const ROW_LINK = "relative z-10 text-ink underline decoration-ink-subtle underline-offset-2 hover:decoration-ink";
 
-function ChangeTable({ changes, showEnv, envNameById, href, linksOf }: { changes: Change[]; showEnv: boolean; envNameById: Map<string, string>; href: (c: Change) => string; linksOf: (c: Change) => ChangeLinks }) {
-  const rows = [...changes].sort((a, b) => a.key.localeCompare(b.key) || (envNameById.get(a.environmentId) ?? "").localeCompare(envNameById.get(b.environmentId) ?? ""));
+export interface ChangeTableProps {
+  changes: readonly Change[];
+  showEnv: boolean;
+  envNameById: ReadonlyMap<string, string>;
+  href: (c: Change) => string;
+  linksOf: (c: Change) => ChangeLinks;
+  /** Each change's app, on a page across several apps: an App column leads, and the rows sort by key, app, environment. */
+  app?: { tag: (c: Change) => ReactNode; key: (c: Change) => string };
+}
+
+/** The changes, by key then environment, each row opening its change. */
+export function ChangeTable({ changes, showEnv, envNameById, href, linksOf, app }: ChangeTableProps) {
+  const rows = [...changes].sort(
+    (a, b) =>
+      a.key.localeCompare(b.key) ||
+      (app ? app.key(a).localeCompare(app.key(b)) : 0) ||
+      (envNameById.get(a.environmentId) ?? "").localeCompare(envNameById.get(b.environmentId) ?? "")
+  );
   return (
     <Card padding="none">
       <table className="w-full text-left text-ui" aria-label="Changes">
-        <thead className="text-ui text-ink-muted">
+        <thead className="whitespace-nowrap text-ui text-ink-muted">
           <tr className="border-b border-border">
+            {app && <th scope="col" className="px-4 py-2.5 font-medium">App</th>}
             <th scope="col" className="px-4 py-2.5 font-medium">Change</th>
             {showEnv && <th scope="col" className="px-4 py-2.5 font-medium">Environment</th>}
             <th scope="col" className="px-4 py-2.5 font-medium">Mode</th>
@@ -177,7 +194,12 @@ function ChangeTable({ changes, showEnv, envNameById, href, linksOf }: { changes
             return (
               // The change's name is the row's one link to it, stretched over the row (the cell's ::after);
               // the environment and release links sit above it.
-              <tr key={change.id} className="relative border-b border-border-subtle align-top last:border-0 hover:bg-ink/5" data-testid={`change-row-${change.key}`}>
+              <tr
+                key={change.id}
+                className="relative border-b border-border-subtle align-top last:border-0 hover:bg-ink/5"
+                data-testid={app ? `change-row-${app.key(change)}-${change.key}` : `change-row-${change.key}`}
+              >
+                {app && <td className="relative z-10 px-4 py-3">{app.tag(change)}</td>}
                 <td className="max-w-md px-4 py-3">
                   <Link
                     href={href(change)}

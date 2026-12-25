@@ -2,6 +2,7 @@
 package runner
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/workflow/scenario"
@@ -88,7 +89,13 @@ func runYAMLScenario(t *testing.T, yamlStr string, sc *scenario.Scenario) *Resul
 	t.Helper()
 	wf, err := wfyaml.ParseWorkflow([]byte(yamlStr))
 	require.NoError(t, err)
-	return NewRunner(wf).Run(sc)
+	res := NewRunner(wf).Run(sc)
+	// A budget the host's load ran out says so in the test's own output, whatever the
+	// caller asserts next: release-gate.sh reruns such a package (HostTimeBudgetMarker).
+	if res.Execution.Error != nil && strings.Contains(res.Execution.Error.Message, HostTimeBudgetMarker) {
+		t.Log(res.Execution.Error.Message)
+	}
+	return res
 }
 
 // TestApproval_AtTopLevel_IsReached: a top-level approval node is dispatched

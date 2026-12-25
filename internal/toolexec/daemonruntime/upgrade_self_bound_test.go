@@ -2,6 +2,7 @@
 package daemonruntime
 
 import (
+	"context"
 	"fmt"
 	"testing"
 	"time"
@@ -51,7 +52,7 @@ func TestAutoUpdateBusyDaemonInstallsWithinTheBound(t *testing.T) {
 	assert.Equal(t, selfEpoch.Add(testWithin+selfOverdueDrain).UnixMilli(), updating.GetDeadlineUnixMs(),
 		"the drain runs to the overdue bound, which the router waits out")
 	assert.True(t, s.d.upgrade.refusing(), "new tool calls are refused, to be sent again after the restart")
-	assert.False(t, s.d.upgrade.beginCommand(), "new daemon commands too")
+	assert.False(t, s.d.upgrade.beginCommand("exec.run"), "new daemon commands that start work too")
 
 	// The running command is never cut off: nothing stops while it runs.
 	s.probe.waitForPolls(t, 5)
@@ -204,4 +205,106 @@ func TestAutoUpdateOverdueDrainYieldsToTerminalUse(t *testing.T) {
 	s.clock.advance(selfQuietIdle)
 	s.waitInstalled(t)
 	assert.EqualValues(t, 2, s.su.applies.Load())
+}
+
+// An open tab connects its terminals by itself — on a page load, a wake, a
+// reconnect: a create, an attach, a resize, and xterm's answers to the
+// shell's queries. None of it is anyone using the machine, so it neither
+// declines a drain nor holds an overdue install back. (On a shared build box
+// 25 of 26 "a terminal was used" declines were such a connect, 2026-12-24.)
+func TestAutoUpdateOverdueDrainIgnoresATabReconnecting(t *testing.T) {
+	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.results.start("build-1")
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.reconnectTab(t)
+	s.clock.advance(testWithin)
+	s.reconnectTab(t) // moments before the bound: it does not hold the install back
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING)
+
+	s.reconnectTab(t)
+	s.probe.waitForPolls(t, 5)
+	assert.True(t, s.d.upgrade.refusing(), "a tab reconnecting declined the drain")
+
+	s.d.results.hold("build-1", s.d.toolResponse("build-1", finished("done")), nil)
+	s.waitInstalled(t)
+	assert.EqualValues(t, 1, s.su.applies.Load(), "installed by the first drain")
+}
+
+// Typing does decline the drain, through the same dispatch.
+func TestAutoUpdateOverdueDrainDeclinedByTyping(t *testing.T) {
+	s := boundedDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.d.results.start("build-1")
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.clock.advance(testWithin)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_UPDATING)
+
+	s.receive(t, terminalInputMessage("ls\r"))
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	assert.False(t, s.stopped.Load())
+}
+
+// Nor does a tab's reconnect, or any other command that is not work, restart
+// the wait for a quiet moment when it ends.
+func TestAutoUpdateQuietMomentIgnoresATabReconnecting(t *testing.T) {
+	s := newSelfUpdatingDaemon(t, &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"})
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.clock.advance(selfQuietIdle - time.Second)
+	s.reconnectTab(t)
+	s.probe.waitForPolls(t, 5)
+	assert.Zero(t, s.su.applies.Load())
+	s.clock.advance(time.Second)
+	s.waitInstalled(t)
+}
+
+// receive hands msg to the daemon as its stream does.
+func (s *selfUpdatingDaemon) receive(t *testing.T, msg *reliantv1.ServerMessage) {
+	t.Helper()
+	require.NoError(t, s.d.handleServerMessage(context.Background(), &gatewaySession{}, msg))
+}
+
+// reconnectTab is what an open terminal tab sends when it connects, with
+// nobody at the keyboard.
+func (s *selfUpdatingDaemon) reconnectTab(t *testing.T) {
+	t.Helper()
+	s.receive(t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalOutputSubscribe{
+		TerminalOutputSubscribe: &reliantv1.TerminalOutputSubscribeMessage{SessionId: "s"},
+	}})
+	s.receive(t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalResize{
+		TerminalResize: &reliantv1.TerminalResizeMessage{SessionId: "s", Cols: 80, Rows: 24},
+	}})
+	s.receive(t, terminalInputMessage("\x1b[?1;2c"))
+	// The create itself, run to its end as the dispatcher does.
+	if s.d.upgrade.beginCommand("terminal.create") {
+		s.d.upgrade.endCommand("terminal.create")
+	}
+}
+
+// A machine whose commands outlast every drain is not drained over and over:
+// each declined drain doubles the time it serves before the next, up to
+// selfOverdueRetryMax. The command is never cut off, so while it runs the
+// release is not installed either.
+func TestAutoUpdateDeclinedOverdueDrainsBackOff(t *testing.T) {
+	su := &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"}
+	s := boundedDaemon(t, su)
+	s.d.results.start("suite-1") // never finishes
+	su.beforeDrain = func() { s.clock.advance(selfOverdueDrain) }
+	s.start(t)
+	waitForUpgradeState(t, s.d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_STAGED)
+	s.clock.advance(testWithin)
+
+	for i, wait := range []time.Duration{5 * time.Minute, 10 * time.Minute, 20 * time.Minute, 30 * time.Minute, 30 * time.Minute} {
+		drains := int64(i + 1)
+		require.Eventually(t, func() bool { return su.applies.Load() == drains && !s.d.upgrade.refusing() }, 5*time.Second, time.Millisecond)
+		s.probe.waitForPolls(t, 5)
+		s.clock.advance(wait - time.Second)
+		s.probe.waitForPolls(t, 5)
+		require.EqualValues(t, drains, su.applies.Load(), "drained again within %s of decline %d", wait, drains)
+		s.clock.advance(time.Second)
+	}
+	assert.False(t, s.stopped.Load())
+	assert.False(t, s.d.upgrade.exitRequested(), "installed over a running command")
+	assert.Equal(t, 1, s.d.results.runningCount(), "the running command was not touched")
 }

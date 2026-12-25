@@ -12,7 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
 
-const echo = "reliant/test.echo@1"
+const echo = "reliant/pr.echo@1"
 
 func testCatalog(t *testing.T) *Catalog {
 	t.Helper()
@@ -21,7 +21,7 @@ func testCatalog(t *testing.T) *Catalog {
 			"type": "object", "required": []any{"text"}, "additionalProperties": false,
 			"properties": map[string]any{"text": map[string]any{"type": "string"}, "n": map[string]any{"type": "integer"}},
 		}},
-		Spec{Name: "reliant/test.unbound@1", Description: "declared, never bound"},
+		Spec{Name: "reliant/pr.unbound@1", Description: "declared, never bound"},
 	)
 	require.NoError(t, err)
 	return c
@@ -126,9 +126,9 @@ func TestDispatchRefusals(t *testing.T) {
 		code   string
 		says   string
 	}{
-		{"unknown", func(c *Call) { c.Uses = "reliant/test.nope@1" }, CodeInvalidArgument, "unknown server action"},
-		{"malformed", func(c *Call) { c.Uses = "reliant/Test.echo@1" }, CodeInvalidArgument, "lowercase"},
-		{"declared but not bound here", func(c *Call) { c.Uses = "reliant/test.unbound@1" }, CodeFailedPrecondition, "not available on this server"},
+		{"unknown", func(c *Call) { c.Uses = "reliant/pr.nope@1" }, CodeInvalidArgument, "unknown server action"},
+		{"malformed", func(c *Call) { c.Uses = "reliant/Pr.echo@1" }, CodeInvalidArgument, "lowercase"},
+		{"declared but not bound here", func(c *Call) { c.Uses = "reliant/pr.unbound@1" }, CodeFailedPrecondition, "not available on this server"},
 		{"missing param", func(c *Call) { c.Params = nil }, CodeInvalidArgument, "text"},
 		{"unknown param", func(c *Call) { c.Params["bogus"] = 1 }, CodeInvalidArgument, "bogus"},
 		{"wrong type", func(c *Call) { c.Params["n"] = "seven" }, CodeInvalidArgument, "n"},
@@ -205,7 +205,7 @@ func TestDispatchRefusesARunWithNoOwner(t *testing.T) {
 
 func TestNewDispatcherRefusesHandlersForUndeclaredActions(t *testing.T) {
 	h := HandlerFunc(func(context.Context, *Request) (*Result, error) { return nil, nil })
-	_, err := NewDispatcher(Config{Catalog: testCatalog(t), Handlers: map[string]Handler{"reliant/test.nope@1": h}})
+	_, err := NewDispatcher(Config{Catalog: testCatalog(t), Handlers: map[string]Handler{"reliant/pr.nope@1": h}})
 	assert.ErrorIs(t, err, ErrUnknown)
 	_, err = NewDispatcher(Config{Catalog: testCatalog(t), Handlers: map[string]Handler{echo: nil}})
 	assert.Error(t, err)

@@ -18,7 +18,7 @@ type Machine interface {
 	Send(ctx context.Context, commandType string, payload, resp any, timeoutMs int32) error
 }
 
-// Store records a teardown's outcome (*db.Repo).
+// Store records a teardown's outcome (rowreads.Repo).
 type Store interface {
 	SettleCheckoutTeardown(ctx context.Context, id, state, detail string) (*db.CheckoutTeardown, error)
 }

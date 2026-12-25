@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 )
 
 // The routing guide reaches every turn, whatever the project carries on disk:
@@ -66,6 +67,10 @@ func TestReliantCapabilities_PinsRoutingFacts(t *testing.T) {
 		"Report \"not proven good\"",
 		"reliant forge db query <env>",
 		"reliant forge agent skill load observability/query",
+		// An agent asked for a site's "speed insights" ran Lighthouse:
+		// forge already holds the real-user Core Web Vitals.
+		"not Lighthouse",
+		"reliant forge agent skill search \"site speed\"",
 	} {
 		assert.Contains(t, g, want)
 	}
@@ -150,7 +155,7 @@ func readScaffoldedV1(t *testing.T) string {
 // it is told it "must adhere" to, frames a static site as a forge footnote.
 func TestFormatStoredMemories_DropsStaleScaffoldedCapabilities(t *testing.T) {
 	old := readScaffoldedV1(t)
-	require.Contains(t, old, scaffoldedCapabilitiesHeading, "fixture must be the old scaffolded file")
+	require.Contains(t, old, rulefiles.CapabilitiesHeading, "fixture must be the old scaffolded file")
 
 	got := formatStoredMemories(&config.Config{ProjectMemoryMD: old})
 
@@ -188,7 +193,7 @@ func TestWithoutScaffoldedCapabilities(t *testing.T) {
 	}
 	for name, tc := range cases {
 		t.Run(name, func(t *testing.T) {
-			assert.Equal(t, tc.want, withoutScaffoldedCapabilities(tc.in))
+			assert.Equal(t, tc.want, rulefiles.WithoutCapabilities(tc.in))
 		})
 	}
 }
