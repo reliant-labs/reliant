@@ -5,6 +5,7 @@ package terminal
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -14,6 +15,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"syscall"
 	"testing"
 	"time"
@@ -163,7 +165,7 @@ func spoiled(work string) hotswap.Process {
 	m := NewManager()
 	s, err := m.CreateSession(work, "")
 	must(err)
-	p, ok, err := s.freeze()
+	p, ok, err := s.freeze(context.Background())
 	if !ok {
 		must(errors.New("the spoiled session was over"))
 	}
@@ -417,6 +419,63 @@ func TestSessionsTheNextImageDoesNotTakeAreClosed(t *testing.T) {
 	takeBack()
 	_, err = m.CreateSession(t.TempDir(), "")
 	require.NoError(t, err)
+}
+
+// A session whose start is stuck does not hold up a handoff. It is refused when
+// it gets there after all.
+func TestAStuckStartDoesNotHoldUpAHandOff(t *testing.T) {
+	wait := startingWait
+	startingWait = 50 * time.Millisecond
+	t.Cleanup(func() { startingWait = wait })
+	m, open := startSession(t)
+	m.createMu.Lock() // a start that is stuck
+
+	handed := make(chan func(), 1)
+	go func() {
+		procs, takeBack := m.HandOff(true)
+		assert.Len(t, procs, 1)
+		handed <- takeBack
+	}()
+	takeBack := testkit.Receive(t, "the handoff", handed)
+	refused := make(chan error, 1)
+	go func() {
+		_, err := m.CreateSession(t.TempDir(), "")
+		refused <- err
+	}()
+	m.createMu.Unlock()
+	require.ErrorIs(t, testkit.Receive(t, "the late start", refused), ErrRestartingForUpdate)
+	require.Equal(t, []*Session{open}, m.ListSessions())
+	takeBack()
+	_, err := m.CreateSession(t.TempDir(), "")
+	require.NoError(t, err)
+}
+
+// Nor does a reader whose stream does not take what it sends: its session is
+// closed.
+func TestAStuckReaderDoesNotHoldUpAHandOff(t *testing.T) {
+	wait := readersWait
+	readersWait = 200 * time.Millisecond
+	t.Cleanup(func() { readersWait = wait })
+	m, s := startSession(t)
+	sending, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var once sync.Once
+	_, err := m.Subscribe(s.ID, func([]byte) error {
+		once.Do(func() { close(sending) })
+		<-release
+		return errors.New("the stream is gone")
+	}, func(*Session, error) {})
+	require.NoError(t, err)
+	typeLine(t, m, s, "echo hello")
+	testkit.Receive(t, "the reader to be sending", sending)
+
+	handed := make(chan int, 1)
+	go func() {
+		procs, _ := m.HandOff(true)
+		handed <- len(procs)
+	}()
+	require.Zero(t, testkit.Receive(t, "the handoff", handed))
+	require.Empty(t, m.ListSessions())
 }
 
 // CloseUnclaimed closes exactly the sessions that crossed a swap and have had

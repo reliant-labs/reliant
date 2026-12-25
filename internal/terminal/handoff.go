@@ -3,6 +3,7 @@
 package terminal
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -45,19 +46,41 @@ func (s *Session) SurvivesSelfUpdate() bool {
 	return stoppableReads && hotswap.CanHandOver(s.Process().Pid)
 }
 
+// How long a handoff waits for a session that is just starting, whose shell may
+// be stuck in the kernel, and for the readers it stops: one may be sending on a
+// stream that died, which takes 90 seconds to notice. Variables for the tests.
+var (
+	startingWait = 10 * time.Second
+	readersWait  = 2 * time.Minute
+)
+
+// refuseSessions lets no further session start, once the one that is starting
+// is among the sessions or startingWait has passed.
+func (m *Manager) refuseSessions() {
+	for deadline := time.Now().Add(startingWait); !m.createMu.TryLock(); time.Sleep(10 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			logging.Warn("[Terminal] A session is still starting; the update does not wait for it")
+			m.handingOff.Store(true)
+			return
+		}
+	}
+	defer m.createMu.Unlock()
+	m.handingOff.Store(true)
+}
+
 // HandOff is hotswap.Owner: it hands every session that can cross to the next
 // image and closes the others. New sessions are refused from here on
 // (ErrRestartingForUpdate).
 func (m *Manager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func()) {
 	m.adoptMu.Lock()
-	m.createMu.Lock()
-	m.handingOff = true
-	m.createMu.Unlock()
+	m.refuseSessions()
 
+	stopping, stopWaiting := context.WithTimeout(context.Background(), readersWait)
+	defer stopWaiting()
 	var frozen []*Session
 	for _, s := range m.ListSessions() {
 		if canTake && s.SurvivesSelfUpdate() {
-			p, ok, err := s.freeze()
+			p, ok, err := s.freeze(stopping)
 			if ok && err == nil {
 				procs, frozen = append(procs, p), append(frozen, s)
 				continue
@@ -76,16 +99,15 @@ func (m *Manager) HandOff(canTake bool) (procs []hotswap.Process, takeBack func(
 		for _, s := range frozen {
 			s.thaw()
 		}
-		m.createMu.Lock()
-		m.handingOff = false
-		m.createMu.Unlock()
+		m.handingOff.Store(false)
 		m.adoptMu.Unlock()
 	}
 }
 
 // freeze stops this image reading the session and collecting its shell, and
-// describes it for the next. ok is false when the session is ending.
-func (s *Session) freeze() (p hotswap.Process, ok bool, err error) {
+// describes it for the next. ok is false when the session is ending. It fails
+// when its reader does not stop before ctx ends.
+func (s *Session) freeze(ctx context.Context) (p hotswap.Process, ok bool, err error) {
 	s.mu.Lock()
 	if s.reaping || s.closed() {
 		s.mu.Unlock()
@@ -96,7 +118,11 @@ func (s *Session) freeze() (p hotswap.Process, ok bool, err error) {
 	s.mu.Unlock()
 	if r != nil {
 		s.stopReader(r)
-		<-r.done // s.unsent is its last word
+		select {
+		case <-r.done: // s.unsent is its last word
+		case <-ctx.Done():
+			return p, true, errors.New("its reader did not stop")
+		}
 	}
 	master := s.dev.file()
 	id, known := osutil.IdentifyProcess(s.Process().Pid)
