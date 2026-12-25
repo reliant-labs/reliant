@@ -559,6 +559,12 @@ func (f *ToolsFactory) PresentImage() Tool {
 	return NewPresentImageTool(f.store())
 }
 
+// AttachFile stores a file from the machine as a chat attachment, for the
+// tools that take an attachment id.
+func (f *ToolsFactory) AttachFile() Tool {
+	return NewAttachFileTool(f.store())
+}
+
 func (f *ToolsFactory) Write() Tool {
 	return NewWriteTool()
 }

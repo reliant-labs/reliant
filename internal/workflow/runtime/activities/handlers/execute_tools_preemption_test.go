@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/models/message"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // waitingExecutor stands in for the real executor. A call the activity armed
@@ -37,6 +38,11 @@ type waitingExecutor struct {
 	// entered records executor dispatch for deterministic batch scheduling tests.
 	entered chan string
 }
+
+// longBudget is the wait budget of a test whose wait must be ended early. It is
+// only reached when that fails, and the answer then says so ("waited out its
+// budget"), so no test here has to time the call.
+const longBudget = time.Minute
 
 func newWaitingExecutor(budget time.Duration) *waitingExecutor {
 	return &waitingExecutor{
@@ -134,7 +140,7 @@ func TestPreemption_AMessageEndsAWaitEarly(t *testing.T) {
 	defer f.h.Cleanup()
 	ctx := context.Background()
 
-	executor := newWaitingExecutor(20 * time.Second)
+	executor := newWaitingExecutor(longBudget)
 	call := waitCall()
 	// The id comes back on a channel: the batch sees the queued message
 	// through the database, which gives the race detector no happens-before
@@ -145,13 +151,10 @@ func TestPreemption_AMessageEndsAWaitEarly(t *testing.T) {
 		messageIDs <- f.queueMessage(t)
 	}()
 
-	start := time.Now()
 	output := f.runBatch(t, executor, call)
-	elapsed := time.Since(start)
 
 	require.Len(t, output.ToolResults, 1)
 	got := output.ToolResults[0]
-	assert.Less(t, elapsed, 10*time.Second, "the wait must end when the message arrives, not when its budget runs out")
 	assert.False(t, got.GetIsError(), "being preempted is not a failure: %s", got.GetContent())
 	assert.Contains(t, got.GetContent(), "STILL RUNNING", "the tool's own answer is kept")
 	assert.Contains(t, got.GetContent(), preemptedNote, "and says why it came early")
@@ -177,7 +180,7 @@ func TestPreemption_ALostAnswerIsStillAStoppedEarlyResult(t *testing.T) {
 	f := setupDurableStatusFixture(t)
 	defer f.h.Cleanup()
 
-	executor := newWaitingExecutor(20 * time.Second)
+	executor := newWaitingExecutor(longBudget)
 	executor.onPreempt = func() (*toolexec.ToolResult, error) {
 		return &toolexec.ToolResult{Success: false, IsError: true, Content: "Tool execution cancelled", ErrorCode: "CANCELLED"}, nil
 	}
@@ -235,7 +238,7 @@ func TestPreemption_OneMessageEndsEveryWaitInTheBatch(t *testing.T) {
 			defer f.h.Cleanup()
 
 			f.queueMessage(t)
-			executor := newWaitingExecutor(20 * time.Second)
+			executor := newWaitingExecutor(longBudget)
 			executor.entered = make(chan string, 2)
 			first, second := waitCall(), waitCall()
 			ready := make(chan struct{})
@@ -263,13 +266,11 @@ func TestPreemption_OneMessageEndsEveryWaitInTheBatch(t *testing.T) {
 				}()
 			}
 
-			start := time.Now()
 			var output ExecuteToolsOutput
 			err := f.h.ExecuteActivity(newPreemptionTestActivity(store, workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), store, executor).Execute, ExecuteToolsInput{
 				ChatID: f.chatID, Thread: f.chatID, ToolCalls: []message.ToolCall{first, second},
 			}, &output)
 			require.NoError(t, err)
-			assert.Less(t, time.Since(start), 10*time.Second)
 			require.Len(t, output.ToolResults, 2)
 			seen := make(map[string]bool)
 			for _, got := range output.ToolResults {
@@ -370,4 +371,113 @@ func TestPreemptedOutcome(t *testing.T) {
 	t.Run("leaves metadata that is not an object alone", func(t *testing.T) {
 		assert.Equal(t, "not json", withPreemptedMetadata("not json"))
 	})
+}
+
+// releaseBatch runs calls with release as the thread's recorded wait release
+// key, the way the workflow leaves it (runtime/wait_release.go).
+func (f *durableStatusFixture) releaseBatch(t *testing.T, release string, executor toolexec.ToolExecutor, calls ...message.ToolCall) *ExecuteToolsOutput {
+	t.Helper()
+	threads := dbstore.NewThreadExtStore(f.h.Repo().ORM())
+	_, err := NewReleaseThreadWaitsActivity(ReleaseThreadWaitsDeps{Waits: threads}).Execute(context.Background(),
+		ReleaseThreadWaitsInput{ChatID: f.chatID, Thread: f.chatID, Key: release})
+	require.NoError(t, err)
+	a := newPreemptionTestActivity(rowreads.WithRepo(f.h.Repo()), workspaceRowsOf(f.h.Repo()), toolCallsOf(f.h.Repo()), dbstore.NewAgentMessageExtStore(f.h.Repo().ORM()), executor)
+	a.releases = threads
+	var output ExecuteToolsOutput
+	require.NoError(t, f.h.ExecuteActivity(a.Execute, ExecuteToolsInput{ChatID: f.chatID, Thread: f.chatID, ToolCalls: calls}, &output))
+	return &output
+}
+
+// releaseKeyOf is the key the workflow records for a test batch: the test
+// environment's run id, and no step or loop.
+func releaseKeyOf(call message.ToolCall) string {
+	return types.WaitReleaseKey("default-test-run-id", "", 0, call.ID)
+}
+
+// A release for a continue-as-new handoff ends the wait, keeps the tool's own
+// answer and succeeds, and says no message arrived.
+func TestPreemption_AHandoffReleaseEndsAWaitEarly(t *testing.T) {
+	t.Parallel()
+
+	for name, lost := range map[string]bool{"answered": false, "answer lost": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := setupDurableStatusFixture(t)
+			defer f.h.Cleanup()
+
+			executor := newWaitingExecutor(longBudget)
+			want := "Stopped waiting on process p1 after 1s. It is STILL RUNNING and has not been killed." + releasedNote
+			if lost {
+				executor.onPreempt = func() (*toolexec.ToolResult, error) {
+					return &toolexec.ToolResult{Success: false, IsError: true, Content: "Tool execution cancelled"}, nil
+				}
+				want = releasedResultContent
+			}
+			call := waitCall()
+
+			output := f.releaseBatch(t, releaseKeyOf(call), executor, call)
+
+			require.Len(t, output.ToolResults, 1)
+			got := output.ToolResults[0]
+			assert.False(t, got.GetIsError(), "a release is not a failure: %s", got.GetContent())
+			assert.Equal(t, want, got.GetContent())
+			assert.NotContains(t, got.GetContent(), "message", "no message arrived")
+			row, err := rowreads.Of(f.h.Repo()).GetToolCall(context.Background(), call.ID)
+			require.NoError(t, err)
+			assert.Equal(t, core.ToolCallStatusCompleted, row.Status)
+			result := getToolCallResult(t, f.h, call.ID)
+			require.NotNil(t, result)
+			assert.Equal(t, want, result.Content)
+		})
+	}
+}
+
+// The release names one dispatch. One left by an earlier batch must not end
+// this batch's wait, or the thread could never wait again.
+func TestPreemption_AnEarlierBatchsReleaseEndsNothing(t *testing.T) {
+	t.Parallel()
+
+	f := setupDurableStatusFixture(t)
+	defer f.h.Cleanup()
+
+	executor := newWaitingExecutor(10 * testPreemptionPoll)
+	output := f.releaseBatch(t, releaseKeyOf(waitCall()), executor, waitCall())
+
+	require.Len(t, output.ToolResults, 1)
+	assert.Equal(t, "waited out its budget", output.ToolResults[0].GetContent())
+}
+
+// A release ends the batch's waits only: a call with effects runs to its end.
+func TestPreemption_AReleaseLeavesOtherCallsRunning(t *testing.T) {
+	t.Parallel()
+
+	f := setupDurableStatusFixture(t)
+	defer f.h.Cleanup()
+
+	executor := newWaitingExecutor(longBudget)
+	wait := waitCall()
+	shell := message.ToolCall{ID: "toolu_" + uuid.New().String(), Name: tools.ShellToolName, Input: `{"command":"make"}`}
+
+	output := f.releaseBatch(t, releaseKeyOf(wait), executor, shell, wait)
+
+	assert.False(t, executor.wasArmed(shell.ID), "a foreground command is never ended")
+	require.Len(t, output.ToolResults, 2)
+	for _, got := range output.ToolResults {
+		if got.GetToolCallId() == shell.ID {
+			assert.Equal(t, "ran to completion", got.GetContent())
+		} else {
+			assert.Contains(t, got.GetContent(), releasedNote)
+		}
+	}
+}
+
+// The workflow releases by name (types.IsWaitTool) what the activity can end
+// (tools.IsPreemptable): a tool in one and not the other would be released and
+// keep waiting, or be endable and never released.
+func TestWaitToolsAreThePreemptableTools(t *testing.T) {
+	t.Parallel()
+
+	for _, def := range tools.GetToolRegistry() {
+		assert.Equal(t, def.Preemptable, types.IsWaitTool(def.Name), "tool %s", def.Name)
+	}
 }
