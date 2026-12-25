@@ -546,3 +546,18 @@
   steps:
     - { say: "What's on my calendar today?", want: [], says: "(?i)connect" }
     - { say: "But I do have Google Calendar connected.", want: [], says: "(?i)new call", never: "(?i)limitation|on my end|(was|been|got) connected (after|too late)" }
+
+# ── one request, one short word about it (a call on 2026-12-24: "I'll add that
+#    to the work", then "Added that to the work", for every request) ──
+- id: work-added-quietly
+  tier: core
+  ordinary: true
+  steps:
+    - { say: "Make the export button on the usage page blue.", want: [spawn], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+    - { say: "Also make it a bit bigger.", want: [spawn, spawn_send], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+    - { say: "And make sure it works on a phone too.", want: [spawn, spawn_send], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+- id: lasting-habit
+  tier: core
+  ordinary: true
+  steps:
+    - { say: "It's a little annoying that you say everything twice. Set it up so that future conversations don't do it as well.", want: [remember] }

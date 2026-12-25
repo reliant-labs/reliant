@@ -10,6 +10,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rulefiles"
 )
 
 // repoMemoryBudgetFraction is the share of a model's context window the
@@ -59,7 +60,7 @@ const repoMemoryIndexThresholdChars = 32_000
 func indexesRepoMemories(repoMemories map[string]string) bool {
 	n, total := 0, 0
 	for _, memory := range repoMemories {
-		if content := strings.TrimSpace(withoutScaffoldedCapabilities(memory)); content != "" {
+		if content := strings.TrimSpace(rulefiles.WithoutCapabilities(memory)); content != "" {
 			n++
 			total += len(content)
 		}
@@ -220,22 +221,16 @@ func mergedSections(a, b map[string]string) map[string]string {
 }
 
 // The daemon's markers around a forge framework guide (daemonruntime's
-// forgeGuideOpen and forgeGuideClose), and the lines it writes in place of a
+// rulefiles.ForgeGuideOpen and rulefiles.ForgeGuideClose), and the lines it writes in place of a
 // guide or a memory another repo carries. Daemons have written the pointer
 // lines since #648 and the markers since they were added; a guide from a
 // daemon that predates the markers is recognized by how forge's guide begins
-// and ends (legacyGuideStart, legacyGuideEnd).
+// and ends (rulefiles.LegacyGuideStart, rulefiles.LegacyGuideEnd).
 const (
-	forgeGuideOpen  = "<!-- reliant:forge-guide -->"
-	forgeGuideClose = "<!-- /reliant:forge-guide -->"
-
 	guidePointerPrefix = "This repo is also a Forge project: the Forge framework guide included with the `"
 	guidePointerSuffix = "` repo's memory applies here too."
 	samePointerPrefix  = "This repo's memory is identical to the `"
 	samePointerSuffix  = "` repo's memory; see that entry."
-
-	legacyGuideStart = "<!-- forge:version="
-	legacyGuideEnd   = "<!-- Add project-specific context, conventions, and open questions here. -->"
 )
 
 // forgeGuide is one forge framework guide and the repos it applies to.
@@ -282,12 +277,12 @@ func splitRepoMemories(repoMemories map[string]string, keys []string) map[string
 	for _, repo := range keys {
 		// A nested repo's reliant.md may have been scaffolded as a project
 		// root once, with the routing guide the system prompt now carries.
-		content := strings.TrimSpace(withoutScaffoldedCapabilities(repoMemories[repo]))
+		content := strings.TrimSpace(rulefiles.WithoutCapabilities(repoMemories[repo]))
 		var r raw
 		if target, ok := wholeLinePointer(content, samePointerPrefix, samePointerSuffix); ok && target != repo {
 			r.sameAs = target
 		} else {
-			r.guide, content = splitForgeGuide(content)
+			r.guide, content = rulefiles.SplitForgeGuide(content)
 			if r.guide == "" {
 				if target, rest, ok := leadingPointer(content, guidePointerPrefix, guidePointerSuffix); ok && target != repo {
 					r.guideIn, content = target, rest
@@ -337,24 +332,6 @@ func splitRepoMemories(repoMemories map[string]string, keys []string) map[string
 		out[repo] = m
 	}
 	return out
-}
-
-// splitForgeGuide splits a forge guide off the front of content: the marked
-// block a daemon writes, or forge's guide as a daemon that predates the
-// markers sent it. It returns "" and content unchanged when there is none.
-func splitForgeGuide(content string) (guide, rest string) {
-	if after, ok := strings.CutPrefix(content, forgeGuideOpen); ok {
-		if inner, tail, ok := strings.Cut(after, forgeGuideClose); ok {
-			return strings.TrimSpace(inner), strings.TrimSpace(tail)
-		}
-	}
-	if strings.HasPrefix(content, legacyGuideStart) {
-		if i := strings.Index(content, legacyGuideEnd); i >= 0 {
-			end := i + len(legacyGuideEnd)
-			return strings.TrimSpace(content[:end]), strings.TrimSpace(content[end:])
-		}
-	}
-	return "", content
 }
 
 // leadingPointer reads a pointer line (prefix, a repo, suffix) at the start

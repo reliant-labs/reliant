@@ -217,7 +217,7 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
   }
 
   /** Takes a list as the tools offered from now on. */
-  function adopt(res: ListLightToolsResponse | null, shared: boolean): { definitions: AgentFunction[]; instructions: string } {
+  function adopt(res: ListLightToolsResponse | null, shared: boolean): { definitions: AgentFunction[]; instructions: string; context: string } {
     const usable = (res?.tools ?? []).flatMap((t) => {
       const runs = t.runner === LightToolRunner.SERVER || (t.runner === LightToolRunner.CLIENT && Object.hasOwn(opts.client, t.name));
       const tool = runs && !(shared && isPersonal(t) && t.name !== OWN_CHAT_TOOL) ? offered(t) : null;
@@ -230,7 +230,9 @@ export function createLightTools(opts: LightToolsOptions): ToolRunner {
     personal = new Set(usable.filter((u) => u.personal).map((u) => u.tool.name));
     notice = usable.length > 0 ? res!.untrustedNotice : "";
     for (const name of before) if (shared && !tools.has(name)) dropped.add(name);
-    return { definitions, instructions: usable.length > 0 ? res!.instructions : "" };
+    // The audience may have changed since the server listed this context.
+    const context = shared && res?.seenByOthers !== true ? "" : res?.context ?? "";
+    return { definitions, instructions: usable.length > 0 ? res!.instructions : "", context };
   }
 
   async function execute(tool: AgentFunction, argsJson: string): Promise<ToolResult> {
