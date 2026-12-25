@@ -1,0 +1,9 @@
+{
+  "name": "web",
+  "scripts": {
+    "build": "vite build"
+  },
+  "devDependencies": {
+    "vite": "^6"
+  }
+}
