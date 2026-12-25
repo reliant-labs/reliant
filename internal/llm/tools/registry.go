@@ -348,7 +348,9 @@ type ToolDefinition struct {
 
 	// Preemptable means a call may be cut short when a message arrives for
 	// the calling thread — from the user, a parent, or a sub-agent — so the
-	// agent reads it now instead of after the call finishes on its own.
+	// agent reads it now instead of after the call finishes on its own. The
+	// run also cuts it short when a continue-as-new handoff waits on it
+	// (workflow/runtime/wait_release.go, which lists these tools by name).
 	//
 	// It is for calls that WAIT, and it is a promise the tool makes: cutting
 	// the call short loses nothing. A preemptable tool must have no side
