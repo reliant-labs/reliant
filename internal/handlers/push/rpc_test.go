@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/session"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -19,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/push"
 	"github.com/reliant-labs/reliant/internal/notify"
 	"github.com/reliant-labs/reliant/internal/webpush"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 var at = time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
@@ -50,6 +52,7 @@ func newService(t *testing.T) (*push.Service, fakes) {
 		sessions: &push.MockSessions{},
 	}
 	return push.NewTestPush(t, push.WithPushDeps(push.Deps{
+		Logger: testkit.Logger(t), Config: &config.Config{},
 		Devices: f.devices, Sender: f.sender, Channel: f.channel, Sessions: f.sessions,
 		Now: func() time.Time { return at },
 	})), f
