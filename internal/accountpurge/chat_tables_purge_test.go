@@ -105,6 +105,28 @@ var chatKeyedTables = []chatKeyedTable{
 				VALUES ($1, 'nightly-1', 'hash', 'gen', $2 || '-run', $3)`, user, chat, chatTablesNow)
 		},
 	},
+	{
+		table: "notification_channels",
+		seed: func(t *testing.T, d *sql.DB, user, _, _, _ string) {
+			mustExec(t, d, `INSERT INTO notification_channels (user_id, channel, address, blocked, needs_you, automations, notices,
+				time_zone, quiet_enabled, quiet_start, quiet_end, quiet_allow_blocked, digest_minute, include_titles)
+				VALUES ($1, 'slack', 'U1', 'now', 'digest', 'digest', 'off', 'UTC', true, 1320, 480, false, 540, false)`, user)
+		},
+	},
+	{
+		table: "notification_messages",
+		seed: func(t *testing.T, d *sql.DB, user, _, _, _ string) {
+			mustExec(t, d, `INSERT INTO notification_messages (id, user_id, channel, org_id, reason, state, item_count, created_at)
+				VALUES ($1 || '-msg', $1, 'slack', 'acme', 'now', 'sent', 1, $2)`, user, chatTablesNow)
+		},
+	},
+	{
+		table: "notification_items",
+		seed: func(t *testing.T, d *sql.DB, user, _, chat, _ string) {
+			mustExec(t, d, `INSERT INTO notification_items (user_id, channel, item_id, state, first_seen_at, last_seen_at, state_at)
+				VALUES ($1, 'slack', 'approval:' || $2, 'sent', $3, $3, $3)`, user, chat, chatTablesNow)
+		},
+	},
 }
 
 // seedChatOwner writes a user with one project and one chat, and returns

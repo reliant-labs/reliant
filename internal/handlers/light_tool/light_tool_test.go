@@ -36,6 +36,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/integrations/reliantcloud"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
+	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/netguard"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/projectaccess"
@@ -220,9 +221,12 @@ func newEnv(t *testing.T) *env {
 	broker, err := reliantcloud.NewBroker(reliantcloud.BrokerDeps{Tokens: e.cp, ControlPlaneURL: cpSrv.URL, HTTPClient: cpSrv.Client()})
 	require.NoError(t, err)
 
+	mem, err := memory.New(memory.Deps{DB: repo.ORM()})
+	require.NoError(t, err)
 	e.svc, err = New(Deps{
 		Logger: slog.New(slog.NewTextHandler(io.Discard, nil)), Config: &config.Config{},
 		Chats: store.NewChatExtStore(repo.ORM()), Rows: rowreads.Of(repo.ORM()), Projects: projectaccess.NewFromORM(repo.ORM()), Orgs: e.f.Membership, ChatAudience: store.NewMemoryScopeExtStore(repo.ORM()),
+		RuleFiles: store.NewProjectConfigExtStore(repo.ORM()), Memory: mem,
 		Executor: executor, Connections: factory, Forge: mcpserver.NewForgeReader(broker),
 	})
 	require.NoError(t, err)

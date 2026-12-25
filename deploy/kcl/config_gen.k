@@ -31,8 +31,20 @@ schema ApiServerConfigChatCollaboration:
     # Let chat owners and managers grant people view, reply or manage on a chat
     enabled: bool = False
 
+# forge:section schema ApiServerConfigNotifications
+# forge:hash=b352b0e19e28eb0140850e88639717bb16198c6151891342bcb7ba7f75ca1d01
+# ApiServerConfigNotifications is the notifications block (NotificationsConfig) — author its values in config.k as `notifications.<field> = ...`.
+schema ApiServerConfigNotifications:
+    # Send people the Inbox notifications they turned on (default true; false sends none)
+    enabled: bool = True
+    # Origin of the web app that links in notifications open (https://<host>, no path)
+    app_url: str = "https://app.reliantlabs.io"
+
+    check:
+        app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
+
 # forge:section schema ApiServerConfig
-# forge:hash=897954105beb96f3e4682eb0f1a4279e5096728f45bd206cd2c2fe74f1993ff2
+# forge:hash=71d6243ab27daf5096704d45e1083b03be07f08c0b4e3f45859e422d927e8105
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -158,6 +170,8 @@ schema ApiServerConfig:
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
     chat_collaboration: ApiServerConfigChatCollaboration = ApiServerConfigChatCollaboration {}
+    # notifications config block (NotificationsConfig). Set its fields as `notifications.<field> = ...`.
+    notifications: ApiServerConfigNotifications = ApiServerConfigNotifications {}
 
     check:
         jwt_signing_method != "", "jwt_signing_method = \"\" cannot reach the process: an empty JWT_SIGNING_METHOD counts as unset, so it would load the default \"RS256\" — set a value, or pass --jwt-signing-method= in the workload's args to make it empty"
@@ -311,6 +325,11 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         # forge:section apiServerConfigEnvMap values chat_collaboration
         # forge:hash=9d5a48d18189f5ffa38880550f528bbddb25a42a614391c2accb388a02181435
         "RELIANT_CHAT_COLLABORATION_ENABLED" = "true" if c.chat_collaboration.enabled else "false"
+
+        # forge:section apiServerConfigEnvMap values notifications
+        # forge:hash=31c164c2bc882b0183d509bdc1d3fd833b2232569f02eda0f05ad61f81aaac54
+        "NOTIFICATIONS_ENABLED" = "true" if c.notifications.enabled else "false"
+        "NOTIFICATIONS_APP_URL" = c.notifications.app_url
 
         # forge:section apiServerConfigEnvMap values (root) #2
         # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
@@ -2589,6 +2608,11 @@ ROOTS: {str: Root} = {
             # forge:section root api env chat_collaboration
             # forge:hash=cbc82a94dea7cbff8d8b3de9ad7fb7a6194ab045a3e50a62e4a4fa13b35eabf7
             "RELIANT_CHAT_COLLABORATION_ENABLED",
+
+            # forge:section root api env notifications
+            # forge:hash=785dc1b124720140614f315f26b5495b85c7e68507249db0d26b0d8df5ea1c70
+            "NOTIFICATIONS_ENABLED",
+            "NOTIFICATIONS_APP_URL",
 
             # forge:section root api env (root) #2
             # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
