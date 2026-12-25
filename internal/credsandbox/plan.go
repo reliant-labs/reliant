@@ -33,7 +33,7 @@ import (
 //     on PATH the daemon's user can write. The command reads them as they are
 //     and writes to an overlay that is its own and is discarded when it
 //     exits, so a warm cache stays warm and nothing it writes reaches a later
-//     build;
+//     build. So is ~/.forge, which holds forge's release ledger;
 //   - sealed: a trusted file that does not exist yet (~/.gitconfig on a fresh
 //     machine) cannot be created for real, because its directory is rebuilt
 //     and anything new in it is gone when the command exits.
@@ -133,6 +133,9 @@ type planEnv struct {
 	executable   string
 	projectsDir  string
 	daemonBinDir string
+	// ledgerHome is where the daemon's own FORGE_LEDGER_HOME puts forge's
+	// release ledger ("" for ~/.forge/ledger).
+	ledgerHome string
 	// optIn are the directories the command declared it writes
 	// (Writable.Paths, absolute). What may be named is decided in one place,
 	// writableFor; anything else is Plan.Rejected.
@@ -185,6 +188,7 @@ func PlanFor(dir string, env []string, writable Writable) Plan {
 		home: home, cwd: dir, env: env, executable: self,
 		daemonEnv:   os.Environ(), //nolint:forbidigo // where the caches and config later commands use are; not configuration
 		projectsDir: managedProjectsDir, daemonBinDir: daemonBinDir, optIn: optIn,
+		ledgerHome:   os.Getenv("FORGE_LEDGER_HOME"), //nolint:forbidigo // where later forge commands keep their ledger; not configuration
 		handOffsOnly: writable.HandOffsOnly,
 	})
 }
@@ -418,6 +422,15 @@ func buildPlan(base Plan, in planEnv) Plan {
 		keep = append(keep, o)
 	}
 
+	// Also where the command's checkout holds it (a home that is a dotfiles
+	// repository): a step's work is never in there.
+	records := forgeRecordOverlays(home, in.ledgerHome)
+	for _, o := range records {
+		if _, o.Path = resolveLinks(o.Path); !under(o.Path, roAll...) {
+			keep = append(keep, o)
+		}
+	}
+
 	// What stays real inside a private cache root: the command's own
 	// checkouts and working directory, the hand-off directories its run node
 	// named (writable_checkouts), and the heavy-slot locks every command on
@@ -509,6 +522,9 @@ func buildPlan(base Plan, in planEnv) Plan {
 		for _, rel := range append(append([]string(nil), readOnlyReliantRel...), sealedHomeRel...) {
 			trusted = append(trusted, filepath.Join(home, rel))
 		}
+	}
+	for _, o := range records {
+		trusted = append(trusted, o.Path)
 	}
 	var linkParents []string
 	keepLink := func(link string) {
@@ -1054,6 +1070,32 @@ func firstWord(s string) string {
 		return s[:i]
 	}
 	return s
+}
+
+// forgeRecordOverlays are where forge keeps this user's records: ~/.forge (the
+// release ledger, the local identity provider's tokens) and the directory the
+// daemon's environment names for the ledger. A command reads them as they are.
+// Private rather than read-only, because forge takes a lock file in there to
+// read the ledger.
+func forgeRecordOverlays(home, ledgerHome string) []Overlay {
+	var paths []string
+	if home != "" {
+		dir := filepath.Join(home, ".forge")
+		paths = append(paths, dir)
+		// A link to another disk is not covered by its parent's overlay.
+		ledger := filepath.Join(dir, "ledger")
+		if links, _ := followLinks(ledger); len(links) > 0 {
+			paths = append(paths, ledger)
+		}
+	}
+	paths = append(paths, strings.TrimSpace(ledgerHome))
+	var out []Overlay
+	for _, p := range paths {
+		if filepath.IsAbs(p) {
+			out = append(out, Overlay{Path: filepath.Clean(p), Cache: true, Records: true})
+		}
+	}
+	return out
 }
 
 // cacheOverlays are the shared caches a later build trusts, where the command
