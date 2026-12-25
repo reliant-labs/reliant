@@ -142,11 +142,17 @@ function NewProjectForm({
     const current = useCurrentMachineStore.getState().daemonId;
     return daemons.some((d) => d.daemonId === current) ? current! : defaultMachineDaemon(daemons)!.daemonId;
   });
-  const machine = daemons.find((d) => d.daemonId === chosenId) ?? defaultMachineDaemon(daemons)!;
+  // A machine that leaves the list stays the chosen one, as it was last seen:
+  // the folder below is on its disk, so only the person moves to another.
+  const listed = daemons.find((d) => d.daemonId === chosenId);
+  const lastSeen = useRef(listed);
+  if (listed) lastSeen.current = listed;
+  const machine = listed ?? lastSeen.current!;
+  const gone = !listed;
   const daemonId = machine.daemonId;
   const machineName = machineDisplayName(machine);
   const cloud = isCloudDaemon(machine.daemonType);
-  const offline = machine.status === DaemonStatus.DISCONNECTED || machine.status === DaemonStatus.FAILED;
+  const offline = gone || machine.status === DaemonStatus.DISCONNECTED || machine.status === DaemonStatus.FAILED;
   const starting = machine.status === DaemonStatus.SUSPENDED || machine.status === DaemonStatus.PENDING;
 
   const [name, setName] = useState(initialName);
@@ -223,7 +229,9 @@ function NewProjectForm({
 
   const unreachable = !offline && (listingFailure ?? (cloud ? null : homeError));
   const problem =
-    machineProblem(machine, machineName, daemons.length > 1) ??
+    (gone
+      ? `${machineName} is no longer in your machines. Choose another machine for this project.`
+      : machineProblem(machine, machineName, daemons.length > 1)) ??
     (unreachable && !homeUnreadable
       ? starting
         ? `${machineName} is waking up. You can create the project once it answers.`
@@ -264,6 +272,7 @@ function NewProjectForm({
     setChosenParent(null);
     setTypedPath(null);
     setEditingPath(false);
+    setBrowsing(false);
     setRefused([]);
     setError("");
   };
@@ -295,11 +304,11 @@ function NewProjectForm({
           />
         </label>
 
-        {daemons.length > 1 && (
+        {(gone || daemons.length > 1) && (
           <MachineSelect
             id="new-project-machine"
             machines={daemons}
-            value={daemonId}
+            value={gone ? null : daemonId}
             onChange={switchMachine}
             localDaemonId={localDaemonId}
           />
@@ -313,7 +322,7 @@ function NewProjectForm({
 
         <div className="flex flex-wrap items-baseline gap-x-2 text-meta text-ink-muted">
           <p className="min-w-0 break-all" aria-live="polite" data-testid="new-project-location">
-            {path && !pathInvalid ? (
+            {path && !pathInvalid && !gone ? (
               <>
                 Will be created in <span className="font-mono">{collapseHomePath(path)}</span>
               </>
@@ -370,7 +379,7 @@ function NewProjectForm({
 
       {/* Outside the form: React bubbles the picker's own form submit through its portal. */}
       <DirectoryPicker
-        isOpen={browsing}
+        isOpen={browsing && !gone}
         daemonId={daemonId}
         machineSelectable={false}
         selectLabel="Create it in here"
