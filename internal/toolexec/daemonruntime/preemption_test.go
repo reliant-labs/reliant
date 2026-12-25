@@ -32,7 +32,6 @@ func newWaitingClient(t *testing.T) (*daemonClient, string) {
 
 	d := newTestDaemonClient("daemon-preempt", "user-preempt")
 	d.localExecutor = localExec
-	d.backgroundByReq = make(map[string]string)
 	useTestSession(d, 8)
 
 	processID, err := local.StartBackground(context.Background(), &daemon.RunCommandRequest{

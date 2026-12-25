@@ -152,7 +152,7 @@ message ChatModelCall {
   string id = 1;
   int32 attempt = 2;
   google.protobuf.Timestamp time = 3;
-  // chat, compaction, title or draft_automation.
+  // chat, compaction, title, draft_automation or voice.
   string purpose = 4;
   string provider = 5;
   string model = 6;

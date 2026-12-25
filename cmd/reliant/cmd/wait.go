@@ -2,6 +2,8 @@
 package cmd
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -196,7 +198,13 @@ func writeWaitJSON(out io.Writer, m proto.Message) error {
 	if err != nil {
 		return fmt.Errorf("encoding waits: %w", err)
 	}
-	_, err = fmt.Fprintln(out, string(data))
+	// protojson deliberately varies insignificant whitespace between builds.
+	// Compact it so the CLI's JSON output and its goldens stay reproducible.
+	var compact bytes.Buffer
+	if err := json.Compact(&compact, data); err != nil {
+		return fmt.Errorf("compacting waits: %w", err)
+	}
+	_, err = fmt.Fprintln(out, compact.String())
 	return err
 }
 

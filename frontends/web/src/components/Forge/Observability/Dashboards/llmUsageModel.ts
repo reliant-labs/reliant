@@ -31,16 +31,17 @@ export const AUTH_MODE_LABELS: Record<LLMAuthMode, string> = {
   local: "Local models",
 };
 
-export type LLMPurpose = "chat" | "compaction" | "title" | "draft_automation";
+export type LLMPurpose = "chat" | "compaction" | "title" | "draft_automation" | "voice";
 
 /** Bucket keys of group_by PURPOSE, in the order the dashboards list them. */
-export const PURPOSES: LLMPurpose[] = ["chat", "compaction", "title", "draft_automation"];
+export const PURPOSES: LLMPurpose[] = ["chat", "compaction", "title", "draft_automation", "voice"];
 
 export const PURPOSE_LABELS: Record<LLMPurpose, string> = {
   chat: "Chat",
   compaction: "Context compaction",
   title: "Chat titles",
   draft_automation: "Automation drafts",
+  voice: "Voice call replies",
 };
 
 export function purposeLabel(key: string): string {
