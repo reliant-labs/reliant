@@ -160,18 +160,22 @@ func PollForBackgroundDetach(ctx context.Context, opts DetachOptions) (CommandRe
 			logging.DebugContext(ctx, "[exec] Detached command into background process",
 				"processID", process.ID, "toolCallID", toolCallID)
 
-			out := fmt.Sprintf(
-				"Command detached into a background process.\nProcess ID: %s\nCommand: %s\nUse shell_output to read its output and shell_kill to stop it.",
-				process.ID, opts.Command)
-			resp := CommandResult{
-				Stdout:       out,
-				DurationMs:   time.Since(opts.StartTime).Milliseconds(),
-				ExitCode:     0,
-				Backgrounded: true,
-				ProcessID:    process.ID,
-			}
-			resp.Combined = CombineOutput(resp.Stdout, resp.Stderr)
-			return resp, true
+			return *detachedResult(process.ID, opts.Command, opts.StartTime), true
 		}
+	}
+}
+
+// detachedResult is the result of a command that went on as background process
+// processID.
+func detachedResult(processID, command string, started time.Time) *CommandResult {
+	out := fmt.Sprintf(
+		"Command detached into a background process.\nProcess ID: %s\nCommand: %s\nUse shell_output to read its output and shell_kill to stop it.",
+		processID, command)
+	return &CommandResult{
+		Stdout:       out,
+		Combined:     CombineOutput(out, ""),
+		DurationMs:   time.Since(started).Milliseconds(),
+		Backgrounded: true,
+		ProcessID:    processID,
 	}
 }
