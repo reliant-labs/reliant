@@ -226,14 +226,14 @@ func TestAnAdPressApprovesNoEmail(t *testing.T) {
 	f, calls, _ := adsFixture(t)
 	setCaps(t, f)
 	it := adItem(t, f, ItemReview)
-	ad, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
+	_, err := f.svc.SaveAdDraft(ctx(), agent, metaDraft(it.ID))
 	require.NoError(t, err)
 	_, err = f.svc.UpdateItem(ctx(), agent, UpdateItemInput{ID: it.ID, ExpectedRevision: it.Revision, Format: ptr(FormatEmail), EmailTo: &[]string{"a@example.com"}, EmailSubject: ptr("News")})
 	require.NoError(t, err)
 	list, err := f.svc.ListAds(ctx(), person, ListAdsInput{})
 	require.NoError(t, err)
 	require.Len(t, list.Ads, 1)
-	ad = list.Ads[0]
+	ad := list.Ads[0]
 	assert.Contains(t, ad.NextPress.BlockedReason, "no longer an ad")
 	_, err = f.svc.CreateAdPaused(ctx(), person, AdPressInput{AdID: ad.ID, ExpectedHash: ad.NextPress.Hash})
 	require.Error(t, err)
