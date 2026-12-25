@@ -527,8 +527,8 @@ export const NotificationService: GenService<{
    * UpdateNotificationSettings stores the caller's settings for one channel, all
    * of them. Turning a channel on looks the caller up in the connection, and is
    * FAILED_PRECONDITION when it cannot reach them, the problem its reason
-   * (not_connected, needs_reconnect, no_address, not_allowed). Turning one off always works. What was open before a
-   * channel was turned on is not sent.
+   * (not_connected, needs_reconnect, no_address, not_allowed). Turning one off
+   * always works. What was open before a channel was turned on is not sent.
    *
    * forge:custom — resolves the caller's own address before it stores
    *
