@@ -405,18 +405,15 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
   // observability/$view. A page's name is a slash path (`alerts/error-rate`), one segment per part,
   // hence the splat. The nav row is behind the web config's RUNBOOKS_UI; the routes are always
   // mounted, so an alert's runbook_url (`…/observability/runbooks?alert=<id>&env=<env>`) opens.
-  // The index and the page are children of one route: as siblings, the splat (which also matches
-  // an empty name) took the index's URL, and the index rendered nothing.
-  const runbooksRoute = createRoute({ getParentRoute: () => consoleRoute, path: 'observability/runbooks' })
-  const runbooksIndexRoute = createRoute({
-    getParentRoute: () => runbooksRoute,
-    path: '/',
+  const runbooksRoute = createRoute({
+    getParentRoute: () => consoleRoute,
+    path: 'observability/runbooks',
     validateSearch: forgeConsoleRunbooksSearchSchema,
     component: components.runbooks,
   })
   const runbookRoute = createRoute({
-    getParentRoute: () => runbooksRoute,
-    path: '$',
+    getParentRoute: () => consoleRoute,
+    path: 'observability/runbooks/$',
     validateSearch: forgeConsoleRunbookSearchSchema,
     component: components.runbook,
   })
@@ -717,7 +714,8 @@ export function createForgeConsoleRoutes<TParent extends AnyRoute>(
       observabilityViewRoute,
       dashboardsRoute,
       dashboardRoute,
-      runbooksRoute.addChildren([runbooksIndexRoute, runbookRoute]),
+      runbooksRoute,
+      runbookRoute,
       statusPageRoute,
       storageRoute,
       dataRoute,
