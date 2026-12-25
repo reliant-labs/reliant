@@ -5,9 +5,12 @@ import (
 	"context"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -85,38 +88,53 @@ func TestPushDevices(t *testing.T) {
 	require.Equal(t, []string{"d5"}, pushIDs(t, env, "alice", "key-2"))
 }
 
-// Registrations at the same moment take turns: together they fill the last
-// place once, and no more.
+// Registrations at the same moment take turns: one takes the last place, and
+// the others, which began before it was committed, count it.
 func TestSavePushDevice_AtOnceNeverPassTheLimit(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
 	ctx := context.Background()
-	const limit, atOnce = 20, 8
+	const limit, others = 20, 3
+	save := func(ctx context.Context, id string) (*core.PushDevice, error) {
+		return store.SavePushDevice(ctx, env.ORM, pushDevice(id, "alice", id), limit)
+	}
 	for i := range limit - 1 {
-		d, err := store.SavePushDevice(ctx, env.ORM, pushDevice(fmt.Sprintf("d%d", i), "alice", fmt.Sprintf("b%d", i)), limit)
+		d, err := save(ctx, fmt.Sprintf("d%d", i))
 		require.NoError(t, err)
 		require.NotNil(t, d)
 	}
-	saved := make([]*core.PushDevice, atOnce)
-	errs := make([]error, atOnce)
-	start := make(chan struct{})
+
+	saved := make([]*core.PushDevice, others)
+	errs := make([]error, others)
+	var finished atomic.Int32
 	var wg sync.WaitGroup
-	for i := range atOnce {
-		wg.Go(func() {
-			<-start
-			saved[i], errs[i] = store.SavePushDevice(ctx, env.ORM, pushDevice(fmt.Sprintf("new%d", i), "alice", fmt.Sprintf("new%d", i)), limit)
-		})
-	}
-	close(start)
-	wg.Wait()
-	accepted := 0
-	for i := range atOnce {
-		require.NoError(t, errs[i])
-		if saved[i] != nil {
-			accepted++
+	require.NoError(t, env.ORM.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+		last, err := save(tx, "last")
+		if err != nil || last == nil {
+			return fmt.Errorf("the last place was not taken: %w", err)
 		}
+		for i := range others {
+			wg.Go(func() {
+				defer finished.Add(1)
+				saved[i], errs[i] = save(ctx, fmt.Sprintf("other%d", i))
+			})
+		}
+		// Commit only once each of the others waits its turn, or did not have to.
+		testkit.Eventually(t, "the other registrations to wait", func() bool {
+			var waiting int32
+			if err := env.SQL.QueryRow(`SELECT count(*) FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+				return false
+			}
+			return waiting+finished.Load() >= others
+		})
+		return nil
+	}))
+	wg.Wait()
+	for i := range others {
+		require.NoError(t, errs[i])
+		require.Nil(t, saved[i])
 	}
-	require.Equal(t, 1, accepted)
 	require.Len(t, pushIDs(t, env, "alice", "key-1"), limit)
 }
 
