@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/waits/ghread"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -57,6 +58,7 @@ func TestWorkerToolsFactoryAnnouncesPlanWritesThroughUpdates(t *testing.T) {
 		Temporal:      &TemporalClient{Client: lazy, Namespace: "reliant"},
 		Logger:        slog.New(slog.DiscardHandler),
 		Config:        &config.Config{},
+		WaitGitHub:    &ghread.Reader{},
 	})
 	require.NoError(t, err)
 
