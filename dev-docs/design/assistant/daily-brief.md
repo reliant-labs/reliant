@@ -34,10 +34,11 @@ What it needed became features of every workflow:
 - A scheduled run of any workflow whose model nobody can pay for is skipped with one
   Inbox notice a week.
 - Its dated note and "less like this" are `routine_facts` like any workflow's state
-  (`never_expires` for a preference). Memory defines no tag of the brief's.
+  (`never_expires` for a preference). The `daily_note` it used before still works for
+  workflows people saved or forked (`internal/memory/daily_note_legacy.go`).
 
 `TestNoCodeKnowsTheDailyBrief` (`internal/architecture`) fails when server, proto or
-app code names it. If the brief needs something, add it for every workflow.
+app code names it, that one file aside. If the brief needs something, add it for every workflow.
 
 That choice has consequences worth stating up front. A user can turn the brief
 off, change its model, edit it or fork it, because it is not marked
