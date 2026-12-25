@@ -36,6 +36,7 @@ import { useProjectStore } from "@/store/projectStore";
 
 import { ConsoleLayout } from "../Console/ConsoleLayout";
 import { DashboardPage, DashboardsPage } from "../Observability/Dashboards/DashboardsPages";
+import { RunbookPage, RunbooksPage } from "../Observability/Runbooks/RunbooksPages";
 import { ActivityPage } from "../Console/ActivityPage";
 import { ServicePage, ServicesPage } from "../Services/ServicesPages";
 import { ProjectUsagePage } from "../Usage/ProjectUsagePage";
@@ -106,6 +107,8 @@ function buildRouter(path: string, Frame: ComponentType<{ children: ReactNode }>
     statusPage: StatusPagePage,
     dashboards: DashboardsPage,
     dashboard: DashboardPage,
+    runbooks: RunbooksPage,
+    runbook: RunbookPage,
     storage: StoragePage,
     data: DataPage,
     auth: AuthPage,

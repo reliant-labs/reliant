@@ -4,6 +4,7 @@ import ToggleSwitch from "../forge-ui/toggle_switch";
 import { useNotificationStore, getNotificationSoundOptions } from "../../store/notificationStore";
 import { showTestNotification } from "../../lib/notifications";
 import { SettingsPageHeader } from "./SettingsPageHeader";
+import { PushDevices } from "../Push/PushDevices";
 import { useInboxPreferences, useUpdateInboxPreferences, type InboxPreferences } from "../../hooks/settings-queries";
 import { toast } from "../../lib/toast-manager";
 
@@ -358,6 +359,7 @@ export function NotificationSettings() {
         </div>
 
         <div className="border-t border-border/30 pt-5 mt-5"></div>
+        <PushDevices className="rounded-lg border border-border bg-card p-4" />
         <InboxFilterSettings />
       </div>
     </div>

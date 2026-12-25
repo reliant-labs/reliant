@@ -19,6 +19,7 @@ import { useGtmOrgSwitch } from "@/components/Gtm/shared/orgEnablement";
 import { settingsPath } from "@/lib/paths";
 
 import { useGtmAccess } from "../../Gtm/shared/access";
+import { useGtmAttention } from "../../Gtm/shared/attention";
 import { consolePageOf, orgPageOf } from "../../Forge/Console/paths";
 import type { GroupedNavInput } from "../../Forge/Console/consoleNavModel";
 import { useConsoleNavModel, type ConsoleNavModel } from "../../Forge/Console/useConsoleNavModel";
@@ -97,7 +98,9 @@ const ScopedConsoleModel = memo(function ScopedConsoleModel({
 function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onBack, topLevel, appendix, console }: ShellNavBodyProps & { console: GroupedNavInput | null }) {
   // GTM is org-gated by the server (Gtm/shared/access.ts): asked only by a nav
   // that has the area, and hidden until the answer is yes.
-  const gtm = useGtmAccess({ ask: config.items.some((item) => item.id === "gtm") }).enabled;
+  const gtmAccess = useGtmAccess({ ask: config.items.some((item) => item.id === "gtm") });
+  const gtm = gtmAccess.enabled;
+  const gtmAttention = useGtmAttention(gtmAccess);
   // Settings › Engine apps is org-gated too (hooks/useEngineAppsAccess.ts):
   // asked only on a Settings page, where Settings' sections take the nav.
   const engineApps = useEngineAppsAccess({ ask: isAtOrBelow(pathname, settingsPath()) }).enabled;
@@ -116,8 +119,9 @@ function NavBody({ config, shell, pathname, search, slots, onNavigate, flat, onB
       page: consolePageOf(pathname)?.page ?? null,
       orgPage: orgPageOf(pathname),
       features: { gtm, engineApps, gtmSwitch },
+      gtmAttention,
     }),
-    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, engineApps, gtmSwitch],
+    [pathname, search, shell.mode, shell.projectId, shell.name, shell.app, console, gtm, gtmAttention, engineApps, gtmSwitch],
   );
   return <NavRenderer config={config} ctx={ctx} slots={slots} onNavigate={onNavigate} flat={flat} onBack={onBack} topLevel={topLevel} appendix={appendix} />;
 }
