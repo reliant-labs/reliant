@@ -413,16 +413,23 @@ type AdoptChildOptions struct {
 // AdoptChild makes a foreground command that runs as a hotswap.Child a
 // background process, which crosses a self-update like one started as such. On
 // an error the command is still the caller's, and its Child as it was.
-func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (*BackgroundProcess, error) {
+//
+// Otherwise the caller must call record, once: it journals the process, and
+// takes as long as the disk does. So not under a lock that a drain or a handoff
+// needs. A process the journal does not take is a background process all the
+// same; only a restarted daemon will not know it.
+func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (process *BackgroundProcess, record func(), err error) {
 	if !m.starts.admit() {
-		return nil, ErrRestartingForUpdate
+		return nil, nil, ErrRestartingForUpdate
 	}
-	defer m.starts.done()
+	// Held until record is through: a handoff waits for it, but not for ever
+	// (startGateWait), and has the process either way.
 	if _, ok := opts.Child.Freeze(); !ok {
-		return nil, errors.New("the command has just ended")
+		m.starts.done()
+		return nil, nil, errors.New("the command has just ended")
 	}
 	pid := opts.Child.PID()
-	process := &BackgroundProcess{
+	process = &BackgroundProcess{
 		ID:             uuid.New().String(),
 		Command:        opts.Command,
 		Status:         "running",
@@ -452,9 +459,14 @@ func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (*BackgroundProce
 	_, _ = process.outputs[0].Write(opts.Stdout.Bytes())
 	_, _ = process.outputs[1].Write(opts.Stderr.Bytes())
 	process.child = opts.Child.Thaw(process.outputs[0], process.outputs[1])
+	process.recording.Add(1)
 	m.register(process)
 	go m.waitForProcess(process, process.child.Wait)
-	return process, nil
+	return process, func() {
+		defer m.starts.done()
+		defer process.recording.Done()
+		m.recordAdopted(process)
+	}, nil
 }
 
 // resumeAdopted starts waiting for and journaling the processes taken over

@@ -1726,11 +1726,11 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
 	m.register(process)
+	m.recordAdopted(process)
 	return process, nil
 }
 
-// register records an adopted process that already runs: in the manager, its
-// journal and the event stream.
+// register makes an adopted process that already runs one of the manager's.
 func (m *BackgroundManager) register(process *BackgroundProcess) {
 	m.mu.Lock()
 	m.processes[process.ID] = process
@@ -1741,7 +1741,10 @@ func (m *BackgroundManager) register(process *BackgroundProcess) {
 		"workingDir", process.WorkingDir,
 		"pid", process.cmd.Process.Pid,
 		"chatID", process.ChatID)
+}
 
+// recordAdopted tells the journal and the event stream of a registered process.
+func (m *BackgroundManager) recordAdopted(process *BackgroundProcess) {
 	// Persist to database
 	m.persistCreate(process)
 
