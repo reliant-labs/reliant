@@ -16,6 +16,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/testkit"
 
+	"github.com/reliant-labs/reliant/internal/cgroupmem"
 	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
@@ -115,7 +116,7 @@ func delegatedCgroup(t *testing.T) string {
 	if err != nil || !ok || filepath.Dir(own) == "/" {
 		t.Skip("not on cgroup v2, or the test's cgroup has no delegated parent")
 	}
-	parent := filepath.Join(cgroupFS, filepath.Dir(own))
+	parent := filepath.Join(cgroupmem.DefaultRoot, filepath.Dir(own))
 	root := filepath.Join(parent, "memstall-test-"+strconv.Itoa(os.Getpid())+"-"+filepath.Base(t.Name()))
 	if err := os.Mkdir(root, 0o755); err != nil {
 		t.Skip("the parent of the test's cgroup is not delegated to this user: ", err)
