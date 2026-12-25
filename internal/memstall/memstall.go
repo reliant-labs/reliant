@@ -15,9 +15,8 @@
 // two minutes a command stuck at its limit has every task waiting for memory
 // 31-35% of the time, one that gets through 0.1% at most and one that only
 // rereads evicted files 2-4%, although all of them hit memory.high many times.
-// The merge gate's own share was not recorded; the whole machine's was 12%,
-// which its share is not below, as tasks of others count against the machine's.
-// Hence StuckFull. So the verdict is the cgroup's memory pressure
+// The merge gate's own share was not recorded, only the whole machine's: 12%,
+// with other programs running that lower it. Hence StuckFull. So the verdict is the cgroup's memory pressure
 // ("full") over Window, at its own limit. CPU use is no sign of progress: the
 // stuck compiles used one to two CPUs, nearly all of it in the kernel,
 // reclaiming. A stop therefore also asks that the kernel's time was at least
