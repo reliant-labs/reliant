@@ -3,6 +3,7 @@ package shell
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"os/exec"
@@ -231,6 +232,21 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 		}
 	}
 	m.killConcurrently(stop, updateStopNote, "Failed to stop background process before a self-update")
+
+	// One that has just ended may still be journaling its end, which the exec
+	// would cut off. Bounded: one that survived its kill never gets there.
+	ending, stopWaiting := context.WithTimeout(context.Background(), KillGraceTimeout)
+	defer stopWaiting()
+	for _, process := range candidates {
+		if process.StatusSafe() == "running" {
+			continue
+		}
+		select {
+		case <-process.done:
+		case <-ending.Done():
+			logging.Warn("A background process did not finish ending before a self-update", "id", process.ID)
+		}
+	}
 
 	var frozen []*BackgroundProcess
 	for _, process := range cross {
