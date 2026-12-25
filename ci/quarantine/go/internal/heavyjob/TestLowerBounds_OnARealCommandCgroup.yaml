@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/heavyjob
+test: TestLowerBounds_OnARealCommandCgroup
+issue: https://github.com/reliant-labs/reliant/issues/5155
+reason: failed, then passed on the same tree
+signature: d953b90319a3c19f
+quarantined_at: 2026-12-25T00:14:03Z
+expires_at: 2026-12-27T00:14:03Z
+commit: cc317e2ba693d418d6d66a86bd08ed79fda8a922
+run: tests-run-22622
