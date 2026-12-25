@@ -44,6 +44,15 @@ type SaveMessageRequest struct {
 	AgentName string `json:"agent_name,omitempty"`
 }
 
+// LiveTranscript is which parts of a reply will be saved to the transcript
+// whatever the reply turns out to be. The zero value declares nothing.
+type LiveTranscript struct {
+	// Text is the reply's text, as an ordinary message.
+	Text bool
+	// ToolCalls is the reply's tool calls. Never set without Text.
+	ToolCalls bool
+}
+
 // RunStepSaveMessageKey is the key a SaveMessageRequest rides under in the run
 // step's flat map input (the run step has no RuntimeContext). Same JSON name
 // as RuntimeContext.SaveMessage, so one lookup finds either.

@@ -1,7 +1,10 @@
 package github
 
 import (
+	"strconv"
 	"strings"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 const (
@@ -59,4 +62,16 @@ func IsOurBot(senderType string, id int64, login string) bool {
 		return id == ourBot.ID
 	}
 	return ourBot.Login != "" && strings.EqualFold(login, ourBot.Login)
+}
+
+// IsOurBotSender is IsOurBot for a recorded trigger.sender, which keeps the
+// account's numeric id and login but not its type.
+func IsOurBotSender(s *core.TriggerSender) bool {
+	if s == nil || s.Kind != core.TriggerSenderKindGitHub {
+		return false
+	}
+	if ourBot.ID > 0 {
+		return s.ID == strconv.FormatInt(ourBot.ID, 10)
+	}
+	return ourBot.Login != "" && strings.EqualFold(s.DisplayName, ourBot.Login)
 }

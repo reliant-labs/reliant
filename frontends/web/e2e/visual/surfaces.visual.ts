@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -769,6 +769,13 @@ const SURFACES: Surface[] = [
     path: '/gtm',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByTestId('gtm-overview-decisions').getByText('Explain roast dates in one post'),
+  },
+  {
+    // What the nav's number counts: posts and emails in review, and sends whose outcome is unknown.
+    name: 'gtm-review',
+    path: '/gtm/review',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-review-list').getByRole('button').first(),
   },
   {
     // Strategies opens on Proposed while proposals wait for a decision.

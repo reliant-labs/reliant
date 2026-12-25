@@ -5,6 +5,7 @@ package messageproto
 import (
 	"bytes"
 	"encoding/json"
+	"strconv"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -127,17 +128,20 @@ func elideBlockForViewer(b *reliantv1.ContentBlock, names map[string]string) {
 // block list either level holds is walked, and a result is known by every
 // name it and its calls carry, in either field spelling.
 //
-// It fails closed: a payload that may carry content blocks but cannot be
-// decoded is replaced by an empty object, never sent as it is.
+// A message the transcript leaves out (IsHidden) is sent as its place in the
+// order alone (transcriptPlaceholder), as every transcript read leaves it out.
+//
+// It fails closed: a payload that is not a JSON object is replaced by an empty
+// one, never sent as it is.
 func ViewerMessageUpdate(raw []byte) []byte {
-	if !mayHoldBlocks(raw) {
-		return raw
-	}
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	dec.UseNumber()
 	var payload map[string]any
 	if err := dec.Decode(&payload); err != nil {
 		return []byte(`{}`)
+	}
+	if outsideTranscript(payload) {
+		return transcriptPlaceholder(payload)
 	}
 	lists := blockLists(payload)
 	calls := viewerCallNames(lists)
@@ -174,6 +178,86 @@ func ViewerMessageUpdate(raw []byte) []byte {
 		return []byte(`{}`)
 	}
 	return out
+}
+
+// displayStyleKeys are the keys a client reads a message's display style
+// under (see blockListKeys).
+var displayStyleKeys = []string{"display_style", "displayStyle"}
+
+// outsideTranscript is IsHidden for a decoded message update: whether a
+// display style it carries, at the top level or under "message", in either
+// spelling, is HIDDEN or one this release cannot read. A message with no
+// style, or a null one, is an ordinary message.
+func outsideTranscript(payload map[string]any) bool {
+	levels := []map[string]any{payload}
+	if wrapped, ok := payload["message"].(map[string]any); ok {
+		levels = append(levels, wrapped)
+	}
+	for _, level := range levels {
+		for _, k := range displayStyleKeys {
+			if v := level[k]; v != nil && !namesTranscriptStyle(v) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// namesTranscriptStyle reports whether a decoded display style is one the
+// transcript shows: a known value other than HIDDEN, as a JSON number equal to
+// it (1, 1.0, 1e0), a string holding such a number, or its enum name.
+func namesTranscriptStyle(v any) bool {
+	var text string
+	switch t := v.(type) {
+	case json.Number:
+		text = string(t)
+	case string:
+		text = t
+	default:
+		return false
+	}
+	if n, ok := reliantv1.DisplayStyle_value[text]; ok {
+		return n != int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+	}
+	f, err := strconv.ParseFloat(text, 64)
+	if err != nil {
+		return false
+	}
+	for n := range reliantv1.DisplayStyle_name {
+		if f == float64(n) {
+			return n != int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+		}
+	}
+	return false
+}
+
+// placeholderKeys are the fields that place a message in its chat: which one
+// it is, whose turn, and where it sorts.
+var placeholderKeys = []string{"id", "chat_id", "role", "thread", "seq", "ordinal", "created_at", "updated_at"}
+
+// transcriptPlaceholder is a message update without the message: the
+// placeholderKeys that hold a string or a number, and display_style HIDDEN, by
+// which a client leaves it out of its timeline. It is not {}, which a client
+// decodes as a message with no id and gives a row of its own.
+func transcriptPlaceholder(payload map[string]any) []byte {
+	message, wrapped := payload["message"].(map[string]any)
+	if !wrapped {
+		message = payload
+	}
+	kept := map[string]any{
+		"update_type":   "message",
+		"display_style": int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
+	}
+	for _, k := range placeholderKeys {
+		switch v := message[k].(type) {
+		case string, json.Number:
+			kept[k] = v
+		}
+	}
+	if wrapped {
+		return []byte(marshalOrEmpty(map[string]any{"message": kept}))
+	}
+	return []byte(marshalOrEmpty(kept))
 }
 
 // The two spellings a client reads each of a block's fields by (protobuf-es

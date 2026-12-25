@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/internal/llm/tools/shell
+test: TestBackgroundTakeOverWithoutAJournal
+issue: https://github.com/reliant-labs/reliant/issues/5196
+reason: failed, then passed on the same tree
+signature: 3c1ddd592612c951
+quarantined_at: 2026-12-25T09:31:11Z
+expires_at: 2026-12-27T09:31:11Z
+commit: 868e45cfee34f2270faff79e16b499f11cef29fd
+run: tests-run-23287

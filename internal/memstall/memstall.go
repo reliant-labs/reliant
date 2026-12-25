@@ -126,7 +126,7 @@ func New(cfg Config) *Watcher {
 		cfg.Commands = liveCommands
 	}
 	if cfg.Memory == nil {
-		cfg.Memory = machineMemory
+		cfg.Memory = cgroupmem.MachineMemory
 	}
 	if cfg.Raise == nil {
 		cfg.Raise = heavyjob.RaiseMemoryHigh

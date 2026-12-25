@@ -91,11 +91,18 @@ const (
 // session that lasts longer, and never another user's (auth.NewerJWT).
 // Empty for anyone else's input, an
 // agent's, and every signal from before the field existed. Never log it.
+//
+// KeepsRunIdentity marks the result of a wait (wait_for) the run's automation
+// registered, with no person's turn in the chat since: a run continued for
+// nothing else keeps the acting identity it had, instead of the owner's
+// (runtime late_wake.go). It names no identity, so it cannot give a run one.
+// A signal from before the field existed decodes as false.
 type Signal struct {
-	Thread   string `json:"thread,omitempty"`
-	Reason   Reason `json:"reason,omitempty"`
-	FromUser bool   `json:"from_user,omitempty"`
-	UserJWT  string `json:"user_jwt,omitempty"`
+	Thread           string `json:"thread,omitempty"`
+	Reason           Reason `json:"reason,omitempty"`
+	FromUser         bool   `json:"from_user,omitempty"`
+	KeepsRunIdentity bool   `json:"keeps_run_identity,omitempty"`
+	UserJWT          string `json:"user_jwt,omitempty"`
 }
 
 // noYieldKey marks a context whose doorbells must not end a blocking
@@ -122,4 +129,22 @@ func WithoutQuestionYield(ctx context.Context) context.Context {
 func YieldsQuestions(ctx context.Context) bool {
 	noYield, _ := ctx.Value(noYieldKey{}).(bool)
 	return !noYield
+}
+
+// keepIdentityKey marks a context whose doorbells keep the run's acting
+// identity (WithRunIdentity).
+type keepIdentityKey struct{}
+
+// WithRunIdentity marks ctx so the doorbells rung under it say
+// KeepsRunIdentity. Only a wait's delivery may ask for it (chat
+// DeliverWaitResult), so, like WithoutQuestionYield, it is a context value no
+// client can set.
+func WithRunIdentity(ctx context.Context) context.Context {
+	return context.WithValue(ctx, keepIdentityKey{}, true)
+}
+
+// KeepsRunIdentity reports whether WithRunIdentity marked ctx.
+func KeepsRunIdentity(ctx context.Context) bool {
+	keep, _ := ctx.Value(keepIdentityKey{}).(bool)
+	return keep
 }
