@@ -271,7 +271,8 @@ func (c *Carry) HandOff() (p *hotswap.Process, ok bool) {
 	for name, buf := range map[string]*bytes.Buffer{fileReadStdout: f.stdout, fileReadStderr: f.stderr} {
 		stash, err := hotswap.Stash(buf.Bytes())
 		if err != nil {
-			logging.Warn("A command crosses the update without the output it already printed", "pid", frozen.PID, "error", err)
+			// The next image stops the command: its result would be wrong.
+			logging.Warn("The output a command already printed could not be kept for the next daemon image", "pid", frozen.PID, "stream", name, "error", err)
 			continue
 		}
 		frozen.Files[name] = stash
@@ -304,8 +305,9 @@ func (r *carriedRun) adopt(ctx context.Context, p *hotswap.Process, owner proctr
 		stash := p.Files[name]
 		delete(p.Files, name)
 		if stash == nil {
-			buf.WriteString("[reliant] What the command printed here before the daemon updated itself could not be kept.\n")
-			continue
+			// Never a result with a gap in it: a workflow reads it as data.
+			hotswap.Abandon(*p)
+			return nil, fmt.Errorf("the command's output so far (%s) was not handed over", name)
 		}
 		read, err := hotswap.ReadStash(stash)
 		if err != nil {
