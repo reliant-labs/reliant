@@ -732,6 +732,7 @@
         "WaitReader",
         "WaitScanner",
         "WebhookRelay",
+        "WebhookoutSender",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -29225,7 +29226,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding the defaults first."
+            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding defaults and refreshing still-seeded definitions first."
           },
           {
             "Name": "GetWorkflowTemplate",
@@ -29247,7 +29248,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "GetWorkflowTemplate returns one template by key, seeding as\nListWorkflowTemplates does."
+            "Description": "GetWorkflowTemplate returns one template by key, seeding and refreshing\nas ListWorkflowTemplates does."
           },
           {
             "Name": "UpsertWorkflowTemplate",
@@ -99032,7 +99033,7 @@
     {
       "consumer": "Catalog",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100156,7 +100157,7 @@
     {
       "consumer": "EngineEndUser",
       "field": "EndUsers",
-      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EndUsers",
       "methods": [],
       "candidates": [
         "Endusers"
@@ -100291,7 +100292,7 @@
     {
       "consumer": "EngineRun",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100356,7 +100357,7 @@
     {
       "consumer": "EngineWebhookEndpoint",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100396,7 +100397,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Catalog",
-      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Catalog",
       "methods": [],
       "candidates": [
         "Workflowcatalog"
@@ -100409,7 +100410,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -102033,7 +102034,7 @@
     {
       "consumer": "OrgProviderAccount",
       "field": "Seats",
-      "interface": "github.com/reliant-labs/reliant/internal/seatmatch.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/org_provider_account.Seats",
       "methods": [],
       "candidates": [
         "Seatmatch"
@@ -102876,7 +102877,7 @@
     {
       "consumer": "ProviderAccount",
       "field": "Chats",
-      "interface": "github.com/reliant-labs/reliant/internal/chataccess.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Chats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -104567,6 +104568,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "WebhookSender",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "methods": [],
+      "candidates": [
+        "WebhookoutSender"
+      ],
+      "providers": [
+        "WebhookoutSender"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "WriteLedger",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
       "methods": [],
@@ -105068,7 +105082,7 @@
     {
       "consumer": "Trigger",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",

@@ -1069,29 +1069,28 @@ type TemporalWorkerDeps struct {
 	// built for a test).
 	// forge:optional-dep
 	Vault vault.Service
+	// WebhookSender POSTs the webhook delivery activities' attempts through
+	// the SSRF guard http/request@1 uses (internal/webhookout/sender).
+	WebhookSender webhooksender.Service
 }
 
 // webhookDeliveryActivities are the webhook delivery workflow's activities:
 // the delivery log, the run event log and the endpoints' secrets, sending
-// through the SSRF guard http/request@1 uses (netguard.New: no private,
-// loopback, link-local or metadata destination, whatever the deployment's
-// allow_private_egress says, as for http/request@1).
+// through d.WebhookSender, the SSRF guard http/request@1 uses (netguard.New:
+// no private, loopback, link-local or metadata destination, whatever the
+// deployment's allow_private_egress says, as for http/request@1).
 func webhookDeliveryActivities(d TemporalWorkerDeps) (*webhookdelivery.Activities, error) {
-	if d.Vault == nil || d.DB == nil {
+	if d.Vault == nil || d.DB == nil || d.WebhookSender == nil {
 		return nil, nil
 	}
 	orm := d.DB
-	sender, err := webhooksender.NewInstrumented(webhooksender.Deps{Guard: netguard.New()})
-	if err != nil {
-		return nil, err
-	}
 	return webhookdelivery.NewActivities(webhookdelivery.ActivityDeps{
 		Endpoints:  store.NewWebhookEndpointExtStore(orm),
 		Secrets:    store.NewWebhookEndpointSecretExtStore(orm),
 		Deliveries: store.NewWebhookDeliveryExtStore(orm),
 		Events:     store.NewRunEventLogExtStore(orm),
 		Vault:      d.Vault,
-		Sender:     sender,
+		Sender:     d.WebhookSender,
 	})
 }
 
