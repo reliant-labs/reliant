@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/workflowservice/v1"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
@@ -26,7 +27,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
@@ -445,6 +448,61 @@ func TestDeliverWaitResult_SweptWhileRoutedStaysOwed(t *testing.T) {
 	require.NoError(t, err)
 	assert.Len(t, f.mailbox(t), 1)
 	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+}
+
+// deliveringTemporal is the reconciler's Temporal client: it answers the
+// first question about the run, then lets deliver run before the reconciler
+// acts on the answer.
+type deliveringTemporal struct {
+	*waitTemporalClient
+	once    sync.Once
+	deliver func()
+}
+
+func (c *deliveringTemporal) DescribeWorkflowExecution(ctx context.Context, workflowID, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	resp, err := c.waitTemporalClient.DescribeWorkflowExecution(ctx, workflowID, runID)
+	c.once.Do(c.deliver)
+	return resp, err
+}
+
+// The sweep sees the old run closed, and the whole delivery happens before it
+// marks anything. The wait is recorded delivered, so nothing would queue the
+// result again: the sweep must leave it for the run that was started.
+func TestDeliverWaitResult_SweepThatSawTheOldRunClosedLeavesTheResult(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	now := time.Now().UTC()
+	_, err := rowreads.StatusesOf(f.repo).UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusCompleted, &now)
+	require.NoError(t, err)
+	w := f.resolvedWait(t, botRun)
+	// The row a failed first attempt left, which is what the sweep finds.
+	queueWaitResultRow(t, f, w)
+
+	delivered := false
+	temporal := &deliveringTemporal{waitTemporalClient: f.temporal, deliver: func() {
+		delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, WaitStartedRun, delivery)
+		delivered = true
+	}}
+	orm := f.repo.ORM()
+	rec := reconciliation.New(reconciliation.Deps{
+		Store: catalogpintest.Repo(t, f.repo), Messages: messagewrite.Over(f.repo), PendingApprovals: store.NewApprovalExtStore(orm),
+		RunEvents: runevents.NewStore(orm), Chats: store.NewChatsWithActivityExtStore(orm), ToolCalls: store.NewToolCallExtStore(orm),
+		Workflows: store.NewWorkflowExtStore(orm), Daemons: store.NewDaemonExtStore(orm), Questions: store.NewQuestionExtStore(orm),
+		Temporal: temporal, Config: reconciliation.DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(orm), Announcer: chatupdates.Over(f.repo)}), Orphans: store.NewAgentMessageExtStore(orm),
+	})
+	rec.SetRunControlLocks(locks.NewFromORM(orm))
+
+	_, errs := rec.ReconcileRunningWorkflows(f.ctx)
+
+	require.Empty(t, errs)
+	require.True(t, delivered, "the sweep asked about the run")
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+	rows := f.mailbox(t)
+	require.Len(t, rows, 1, "the result is there for the run to read")
+	assert.Equal(t, waitResultMessageID(w.ID), rows[0].ID)
 }
 
 // A completed run still open in Temporal takes the result in its end-of-run
