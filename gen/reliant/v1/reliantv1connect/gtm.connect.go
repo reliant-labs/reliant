@@ -37,6 +37,9 @@ const (
 const (
 	// GtmServiceGetGtmAccessProcedure is the fully-qualified name of the GtmService's GetGtmAccess RPC.
 	GtmServiceGetGtmAccessProcedure = "/reliant.v1.GtmService/GetGtmAccess"
+	// GtmServiceGetGtmAttentionProcedure is the fully-qualified name of the GtmService's
+	// GetGtmAttention RPC.
+	GtmServiceGetGtmAttentionProcedure = "/reliant.v1.GtmService/GetGtmAttention"
 	// GtmServiceGetGtmOrgEnablementProcedure is the fully-qualified name of the GtmService's
 	// GetGtmOrgEnablement RPC.
 	GtmServiceGetGtmOrgEnablementProcedure = "/reliant.v1.GtmService/GetGtmOrgEnablement"
@@ -407,6 +410,11 @@ type GtmServiceClient interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmAttention counts the org's GTM work that waits on a person
+	// (gtm_attention.proto): what the web's nav badges show. It reads counts
+	// only, never a list.
+	// forge:custom — counts over items, strategies and signals, not CRUD.
+	GetGtmAttention(context.Context, *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error)
 	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
 	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
 	// org's owners or admins turned it on (enabled, with who and when), and
@@ -1131,6 +1139,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceGetGtmAccessProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getGtmAttention: connect.NewClient[v1.GetGtmAttentionRequest, v1.GetGtmAttentionResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmAttentionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmAttention")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -1995,6 +2010,7 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 // gtmServiceClient implements GtmServiceClient.
 type gtmServiceClient struct {
 	getGtmAccess               *connect.Client[v1.GetGtmAccessRequest, v1.GetGtmAccessResponse]
+	getGtmAttention            *connect.Client[v1.GetGtmAttentionRequest, v1.GetGtmAttentionResponse]
 	getGtmOrgEnablement        *connect.Client[v1.GetGtmOrgEnablementRequest, v1.GetGtmOrgEnablementResponse]
 	setGtmOrgEnabled           *connect.Client[v1.SetGtmOrgEnabledRequest, v1.SetGtmOrgEnabledResponse]
 	listStrategies             *connect.Client[v1.ListStrategiesRequest, v1.ListStrategiesResponse]
@@ -2134,6 +2150,11 @@ type gtmServiceClient struct {
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
 func (c *gtmServiceClient) GetGtmAccess(ctx context.Context, req *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return c.getGtmAccess.CallUnary(ctx, req)
+}
+
+// GetGtmAttention calls reliant.v1.GtmService.GetGtmAttention.
+func (c *gtmServiceClient) GetGtmAttention(ctx context.Context, req *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error) {
+	return c.getGtmAttention.CallUnary(ctx, req)
 }
 
 // GetGtmOrgEnablement calls reliant.v1.GtmService.GetGtmOrgEnablement.
@@ -2824,6 +2845,11 @@ type GtmServiceHandler interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmAttention counts the org's GTM work that waits on a person
+	// (gtm_attention.proto): what the web's nav badges show. It reads counts
+	// only, never a list.
+	// forge:custom — counts over items, strategies and signals, not CRUD.
+	GetGtmAttention(context.Context, *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error)
 	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
 	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
 	// org's owners or admins turned it on (enabled, with who and when), and
@@ -3544,6 +3570,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceGetGtmAccessProcedure,
 		svc.GetGtmAccess,
 		connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetGtmAttentionHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmAttentionProcedure,
+		svc.GetGtmAttention,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmAttention")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -4406,6 +4439,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
 			gtmServiceGetGtmAccessHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmAttentionProcedure:
+			gtmServiceGetGtmAttentionHandler.ServeHTTP(w, r)
 		case GtmServiceGetGtmOrgEnablementProcedure:
 			gtmServiceGetGtmOrgEnablementHandler.ServeHTTP(w, r)
 		case GtmServiceSetGtmOrgEnabledProcedure:
@@ -4685,6 +4720,10 @@ type UnimplementedGtmServiceHandler struct{}
 
 func (UnimplementedGtmServiceHandler) GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmAccess is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetGtmAttention(context.Context, *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmAttention is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error) {

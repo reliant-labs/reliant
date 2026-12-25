@@ -24,9 +24,6 @@ import { serve } from "../serve";
 export const GTM_ANSWERS = [
   "reliant.v1.GtmService/CreateStrategy",
   "reliant.v1.GtmService/UpdateStrategy",
-  // Channel reads seed defaults on the server; the fixture serves its seeded rows.
-  "reliant.v1.GtmService/ListChannels",
-  "reliant.v1.GtmService/GetChannel",
   "reliant.v1.GtmService/CreateChannel",
   "reliant.v1.GtmService/UpdateChannel",
   "reliant.v1.GtmService/CreateAssetUpload",
@@ -67,8 +64,6 @@ export const GTM_ANSWERS = [
   "reliant.v1.GtmService/ListWorkflowTemplates",
   "reliant.v1.GtmService/GetWorkflowTemplate",
   "reliant.v1.GtmService/UpsertWorkflowTemplate",
-  // Campaign template reads also seed defaults on the server.
-  "reliant.v1.GtmService/ListCampaignTemplates",
   "reliant.v1.GtmService/UpsertCampaignTemplate",
   "reliant.v1.GtmService/ApplyCampaignTemplate",
   "reliant.v1.GtmService/UpdateCampaignStep",

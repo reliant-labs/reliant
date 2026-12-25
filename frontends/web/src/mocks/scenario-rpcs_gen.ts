@@ -308,9 +308,10 @@ export type ScenarioRpcHandlers =
   }
 
   // forge:section reliant.v1.GtmService
-  // forge:hash=de87bcc3cafacd8eabe0243b49e1769473ac74f81ba3bfcce5fafb0c0423defd
+  // forge:hash=a395106d25c8c7fcc50489ee461b1a0bfcfd0595bb0c75878334d8e98f6bd578
   & {
     "reliant.v1.GtmService/GetGtmAccess"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmAccessRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmAccessResponseSchema>>;
+    "reliant.v1.GtmService/GetGtmAttention"?: (req: import("@/gen/reliant/v1/gtm_attention_pb").GetGtmAttentionRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_attention_pb").GetGtmAttentionResponseSchema>>;
     "reliant.v1.GtmService/GetGtmOrgEnablement"?: (req: import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").GetGtmOrgEnablementResponseSchema>>;
     "reliant.v1.GtmService/SetGtmOrgEnabled"?: (req: import("@/gen/reliant/v1/gtm_pb").SetGtmOrgEnabledRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").SetGtmOrgEnabledResponseSchema>>;
     "reliant.v1.GtmService/ListStrategies"?: (req: import("@/gen/reliant/v1/gtm_pb").ListStrategiesRequest) => UnaryReturn<MessageInitShape<typeof import("@/gen/reliant/v1/gtm_pb").ListStrategiesResponseSchema>>;

@@ -6,6 +6,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/stallwatch"
 )
 
 // RunMachine sends daemon commands to the machine a run's tools execute on.
@@ -98,6 +99,9 @@ func (m *RunMachine) MachineStatus(ctx context.Context, userID string) (tools.Ma
 		if reader, ok := m.router.(machineHealthReader); ok {
 			if h, err := reader.MachineHealth(ctx, userID, selector); err == nil && h.State == db.MachineHealthDegraded {
 				status.Degraded, status.HealthReason = true, h.Reason
+				// Any cause but a shortage of memory, one this server does not
+				// know included, is read as before: nothing can start.
+				status.NoNewProcesses = h.Code != stallwatch.CodeMemoryThrashing && h.Code != stallwatch.CodeCommandsMemoryLimit
 			}
 		}
 		return status, nil

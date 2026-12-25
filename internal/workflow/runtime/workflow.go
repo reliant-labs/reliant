@@ -5227,6 +5227,9 @@ func executeToolsWithSpawnSupport(
 		// person's input, each paused call replayed with its decision
 		// (mcp_input_flow.go).
 		regularToolsFuture = executeWithInputRequired(ctx, activityCtx, rtx, regularNode, IsUnattended(workflowInputs))
+		// A wait in the batch must not hold a continue-as-new handoff
+		// (wait_release.go).
+		releaseBatchWaits(ctx, rtx, split.regularToolCalls, regularToolsFuture)
 	}
 
 	// OPTIMIZATION: If only regular tools, return directly to avoid goroutine wrapper
@@ -6575,6 +6578,8 @@ func humanizeRetryError(stepID string, err error) string {
 
 	var hint string
 	switch {
+	case isFirstTokenTimeout(lower):
+		hint = firstTokenTimeoutSummary
 	case strings.Contains(lower, "no such host") || strings.Contains(lower, "dns"):
 		hint = "DNS resolution failed — check your internet connection and DNS settings"
 	case strings.Contains(lower, "429") || strings.Contains(lower, "rate limit") || strings.Contains(lower, "too many requests"):

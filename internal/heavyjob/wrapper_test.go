@@ -22,7 +22,7 @@ import (
 // TestMain lets this test binary stand in for the reliant binary: run with
 // WrapperArg first, it is the slot wrapper, exactly as cmd/reliant's main is.
 func TestMain(m *testing.M) {
-	Dispatch()
+	DispatchForTest()
 	os.Exit(m.Run())
 }
 

@@ -342,7 +342,8 @@ func (e *EventsReceiver) route(ctx context.Context, providerID string, events []
 	if len(events) == 0 {
 		return nil
 	}
-	ctx = chatupdates.WithInboxBudget(ctx)
+	ctx, done := chatupdates.WithInboxBudget(ctx)
+	defer done()
 	var (
 		routes       = verified
 		routesLoaded = verified != nil
