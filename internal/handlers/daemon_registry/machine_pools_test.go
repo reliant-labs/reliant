@@ -239,6 +239,9 @@ func TestPutMachinePoolReservedSlots(t *testing.T) {
 				if p.KeepReservedMinPriority {
 					copied.ReservedMinPriority = current.ReservedMinPriority
 				}
+				if p.KeepMemberLimits {
+					copied.MemberLimits = current.MemberLimits
+				}
 			}
 			if err := machinepool.ValidateReservation(&copied); err != nil {
 				return nil, err
@@ -285,6 +288,25 @@ func TestPutMachinePoolReservedSlots(t *testing.T) {
 	// One field alone keeps the other.
 	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12, ReservedMinPriority: proto.Int32(5)}); err != nil || reservation(got) != [2]int64{2, 5} {
 		t.Fatalf("put of reserved_min_priority alone = %v, %v", got, err)
+	}
+
+	// member_limits: absent keeps, present replaces, empty clears; members show theirs.
+	own := &pb.MachinePoolMemberLimits{ByMachine: map[string]*pb.MachinePoolMemberLimit{"d-1": {MaxRuns: 4, ReservedSlots: proto.Uint32(1)}}}
+	if got.GetMemberLimits() == nil || len(got.GetMemberLimits().GetByMachine()) != 0 {
+		t.Fatalf("no member limits = %v, want the field set and empty", got.GetMemberLimits())
+	}
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12, MemberLimits: own}); err != nil || !proto.Equal(got.GetMemberLimits(), own) {
+		t.Fatalf("put of member_limits = %v, %v", got, err)
+	}
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12}); err != nil || !proto.Equal(got.GetMemberLimits(), own) {
+		t.Fatalf("put without member_limits = %v, %v; want them kept", got, err)
+	}
+	listed, err := svc.ListMachinePools(personContext(t), connect.NewRequest(&pb.ListMachinePoolsRequest{}))
+	if err != nil || listed.Msg.GetPools()[0].GetMembers()[0].GetMaxRuns() != 4 || listed.Msg.GetPools()[0].GetMembers()[0].GetReservedSlots() != 1 {
+		t.Fatalf("listed = %v, %v; want d-1 at 4 runs with 1 reserved", listed, err)
+	}
+	if got, err = put(&pb.MachinePoolSpec{MaxRunsPerMember: 12, MemberLimits: &pb.MachinePoolMemberLimits{}}); err != nil || len(got.GetMemberLimits().GetByMachine()) != 0 {
+		t.Fatalf("put of empty member_limits = %v, %v; want them cleared", got, err)
 	}
 
 	for name, tc := range map[string]struct {
