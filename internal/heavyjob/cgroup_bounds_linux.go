@@ -315,6 +315,44 @@ func (c *cgroupBounds) release() {
 	c.lowered = nil
 }
 
+// RaiseMemoryHigh raises command cgroup dir's memory.high from from to to,
+// for a command stuck at it (internal/memstall). It fails when the limit is no
+// longer from. The holders' ledger, where this process can see it, learns the
+// new value, so the last release still puts back what the command had; without
+// it (a sandboxed command's is in its own /tmp) the raised limit stays until
+// the cgroup goes.
+func RaiseMemoryHigh(dir string, from, to uint64) error {
+	unlock, err := lockCgroup(dir)
+	if err != nil {
+		return err
+	}
+	defer unlock()
+	file := filepath.Join(dir, "memory.high")
+	was, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	if cur, ok := cgroupValue(strings.TrimSpace(string(was))); !ok || cur != from || to <= from {
+		return fmt.Errorf("memory.high is %s, not the %d to raise to %d", strings.TrimSpace(string(was)), from, to)
+	}
+	if err := writeCgroupFile(dir, "memory.high", strconv.FormatUint(to, 10)); err != nil {
+		return err
+	}
+	now, err := os.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	state, path, err := readBoundsState(dir)
+	if err != nil {
+		return nil //nolint:nilerr // raised; only the restore is lost
+	}
+	if v, ok := state.Files["memory.high"]; ok && v[1] == strings.TrimSpace(string(was)) {
+		state.Files["memory.high"] = [2]string{v[0], strings.TrimSpace(string(now))}
+		_ = writeBoundsState(path, state)
+	}
+	return nil
+}
+
 func restoreBounds(dir string, state boundsState) {
 	for name, values := range state.Files {
 		data, err := os.ReadFile(filepath.Join(dir, name))

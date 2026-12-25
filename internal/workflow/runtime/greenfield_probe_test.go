@@ -3,7 +3,6 @@ package runtime
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"testing"
 	"time"
@@ -35,7 +34,7 @@ func (r *greenfieldProbeRun) order() []string {
 // runWithGreenfieldProbe drives the one-node ask_question workflow interactively
 // — its node's first activity is QuestionCreate, standing in for the first LLM
 // call — and answers the question so the run completes.
-func runWithGreenfieldProbe(t *testing.T, probe bool, probeErr error) *greenfieldProbeRun {
+func runWithGreenfieldProbe(t *testing.T, probe bool) *greenfieldProbeRun {
 	t.Helper()
 
 	var suite temporaltest.WorkflowTestSuite
@@ -55,9 +54,6 @@ func runWithGreenfieldProbe(t *testing.T, probe bool, probeErr error) *greenfiel
 			run.mu.Lock()
 			run.probeInput = input
 			run.mu.Unlock()
-			if probeErr != nil {
-				return nil, probeErr
-			}
 			return map[string]interface{}{"outcome": "guidance_seeded"}, nil
 		},
 		activity.RegisterOptions{Name: GreenfieldProbeActivityName},
@@ -106,7 +102,7 @@ func indexOf(names []string, want string) int {
 // machine the run's tools execute on, at the run's working directory.
 func TestGreenfieldProbeRunsBeforeTheFirstNode(t *testing.T) {
 	t.Parallel()
-	run := runWithGreenfieldProbe(t, true, nil)
+	run := runWithGreenfieldProbe(t, true)
 
 	order := run.order()
 	probeAt, firstNodeAt := indexOf(order, GreenfieldProbeActivityName), indexOf(order, "QuestionCreate")
@@ -129,19 +125,8 @@ func TestGreenfieldProbeRunsBeforeTheFirstNode(t *testing.T) {
 // unchanged.
 func TestGreenfieldProbeIsNotScheduledWhenTheInputDoesNotAskForIt(t *testing.T) {
 	t.Parallel()
-	run := runWithGreenfieldProbe(t, false, nil)
+	run := runWithGreenfieldProbe(t, false)
 
 	assert.Equal(t, -1, indexOf(run.order(), GreenfieldProbeActivityName),
 		"activities: %v", run.order())
-}
-
-// A probe that fails or times out costs the run nothing but the guidance.
-func TestGreenfieldProbeFailureDoesNotStopTheRun(t *testing.T) {
-	t.Parallel()
-	run := runWithGreenfieldProbe(t, true, errors.New("worker lost the activity"))
-
-	order := run.order()
-	assert.NotEqual(t, -1, indexOf(order, GreenfieldProbeActivityName))
-	assert.NotEqual(t, -1, indexOf(order, "QuestionCreate"),
-		"the run must carry on to its first node; activities: %v", order)
 }

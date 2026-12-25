@@ -3,6 +3,7 @@ package handlers
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
@@ -146,6 +148,53 @@ func TestApprovalCreateActivity_EmitsApprovalUpdate(t *testing.T) {
 	).Scan(&data)
 	require.NoError(t, err)
 	assert.Contains(t, data, `"workflow_id":"default-test-workflow-id"`)
+}
+
+// TestApprovalCreateActivity_UpdateCarriesConnectionProposal: the live card
+// is built from the chat update alone, so without the proposal it would show
+// an Approve the server refuses instead of Connect.
+func TestApprovalCreateActivity_UpdateCarriesConnectionProposal(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+
+	ctx := context.Background()
+
+	userID := uuid.New().String()
+	projectID := uuid.New().String()
+	chatID := uuid.New().String()
+	workflowID := uuid.New().String()
+
+	h.CreateTestProject(ctx, projectID, userID)
+	h.CreateTestChat(ctx, chatID, projectID, userID)
+	h.CreateTestWorkflow(ctx, workflowID, chatID)
+
+	proposal := core.ConnectionProposal{IntegrationID: "slack", IntegrationName: "Slack", Scope: core.ConnectionProposalPersonal, Reason: "Post the report"}
+	input := ApprovalCreateInput{
+		ChatID:             chatID,
+		WorkflowID:         workflowID,
+		TemporalWorkflowID: workflowID,
+		StepID:             "agent_loop",
+		Title:              "The agent asks you to connect Slack.",
+		ToolCallID:         "call-1",
+		ToolName:           "propose_connection",
+		ConnectionProposal: &proposal,
+	}
+	var output ApprovalCreateOutput
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, input, &output))
+
+	var data string
+	require.NoError(t, h.DB().QueryRowContext(ctx,
+		`SELECT data FROM chat_updates WHERE chat_id = $1 AND update_type = $2`,
+		chatID, int32(db.UpdateTypeApproval),
+	).Scan(&data))
+	var update struct {
+		Proposal *core.ConnectionProposal `json:"connection_proposal"`
+	}
+	require.NoError(t, json.Unmarshal([]byte(data), &update))
+	require.NotNil(t, update.Proposal)
+	assert.Equal(t, proposal, *update.Proposal)
 }
 
 // TestApprovalCreateActivity_Idempotency verifies that calling ApprovalCreate with a

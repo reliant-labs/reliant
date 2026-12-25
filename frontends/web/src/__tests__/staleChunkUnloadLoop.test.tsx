@@ -168,7 +168,7 @@ describe("a stale route chunk while the workspace auto-save is mounted", () => {
     const { router } = renderAppAt("/", lazyRoute(staleChunk, "InboxPage"));
     await openInbox(router);
 
-    expect(await screen.findByText("Reliant was updated. Reloading…")).toBeInTheDocument();
+    expect(await screen.findByText("Reloading Reliant…")).toBeInTheDocument();
     await settle();
 
     expect(reloadCalls).toBe(1);
