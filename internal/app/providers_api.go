@@ -71,6 +71,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/machinewake"
@@ -1787,6 +1788,9 @@ type WorkflowReconcilerDeps struct {
 	// Runs is the run lifecycle the stall watchdog's enforce mode stops a
 	// stalled execution through (TerminateExecution).
 	Runs *runs.Service
+	// Locks holds the run-control lock the orphaned-mailbox sweep marks mail
+	// under.
+	Locks locks.Service
 }
 
 // ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
@@ -1862,6 +1866,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	})
 	r.SetResetGuard(d.ResetGuard)
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
+	r.SetRunControlLocks(d.Locks)
 	r.SetQueuedDelivery(d.Queued)
 	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {
