@@ -177,6 +177,9 @@ type CallLLMDeps struct {
 	// MemoryRepos records the repos whose memory a thread carries in full
 	// (fullMemoryRepos); nil reads them from the turn's history alone.
 	MemoryRepos ThreadMemoryRepos
+	// ThreadCache holds which prompt cache a thread is on (threadCacheTTL);
+	// nil leaves every thread on the 5-minute one.
+	ThreadCache ThreadCacheStore
 	// GroupFolders reads what the chat's earlier turns stated about its
 	// group folder (turnGroupFolder); nil remembers nothing.
 	GroupFolders GroupFolderStatements
@@ -200,6 +203,7 @@ type CallLLMActivity struct {
 	driverResolver drivers.DriverResolver
 	mcpBinder      toolexec.MCPContextBinder
 	memoryRepos    ThreadMemoryRepos
+	threadCache    ThreadCacheStore
 	groupFolders   GroupFolderStatements
 	// folderClock times the waits for a group chat's folder
 	// (sendGroupFolderEnsure); zero is the real clock. Only tests set it.
@@ -226,6 +230,9 @@ type CallLLMActivity struct {
 	// firstTokenNow is the first-token guard's clock; nil is time.Now. Tests
 	// set it to decide exactly when the deadline passes.
 	firstTokenNow func() time.Time
+	// cacheNow is threadCacheTTL's clock; nil is time.Now. Tests set it to
+	// decide a thread's gap.
+	cacheNow func() time.Time
 	// usage records each model request in the usage ledger; nil records
 	// nothing.
 	usage LLMUsageRecorder
@@ -344,6 +351,7 @@ func NewCallLLMActivity(deps CallLLMDeps) *CallLLMActivity {
 		driverResolver: deps.DriverResolver,
 		mcpBinder:      deps.MCPBinder,
 		memoryRepos:    deps.MemoryRepos,
+		threadCache:    deps.ThreadCache,
 		groupFolders:   deps.GroupFolders,
 		waits:          deps.Waits,
 		trackerFor:     analytics.ForUser,
@@ -1618,6 +1626,13 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		WorkingDir:          workingDir,
 		TagPrefsReader:      a.repo,
 		Local:               a.localModelSpec(worktreeDaemonID, chat.NoMachine),
+		CacheTTL: func(ctx context.Context, provider string) string {
+			now := time.Now
+			if a.cacheNow != nil {
+				now = a.cacheNow
+			}
+			return a.threadCacheTTL(ctx, chat.ID, thread, provider, now())
+		},
 	})
 	if err != nil {
 		return nil, err
@@ -2493,7 +2508,7 @@ streamLoop:
 		usageErr = nil
 	}
 	a.recordLLMCallUsage(ctx, chat, usageProvider(resolved, driver), resolvedModelID, resolved, llmLatencyMs, streamState.usage, streamState.upstreamRequestID, streamErr, streamInterrupted, streamState.retries)
-	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, shape, shapeDiff)
+	a.logLLMUsage(ctx, chat, driver, llmLatencyMs, streamState.usage, usageErr, resolved.CacheTTL, shape, shapeDiff)
 	a.trackLLMCallCompleted(ctx, chat, driver, rtx.WorkflowID, rtx.StepID, llmLatencyMs, streamState.usage, usageErr)
 
 	if streamState.upstreamRequestID != "" || streamState.upstreamProxymanID != "" {
@@ -3849,7 +3864,7 @@ func (a *CallLLMActivity) handleComplete(ctx context.Context, event llm.DriverEv
 }
 
 // logLLMUsage logs per-call usage next to the latency that produced it.
-func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, shape promptShape, diff shapeDiff) {
+func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver llm.Driver, latencyMs int64, usage llm.TokenUsage, streamErr error, cacheTTL string, shape promptShape, diff shapeDiff) {
 	model := driver.Model()
 
 	// Per-call usage, logged next to the latency that produced it. This is the
@@ -3887,6 +3902,11 @@ func (a *CallLLMActivity) logLLMUsage(ctx context.Context, chat *db.Chat, driver
 		"cacheCreationTokens", usage.CacheCreationInputTokens,
 		"cacheReadPct", cacheReadPct,
 		"totalTokens", usage.TokenCount,
+	}
+	// The TTL the request's cache breakpoints were sent with, on the providers
+	// that choose one (extendedCacheProviders).
+	if cacheTTL != "" {
+		usageFields = append(usageFields, "cacheTTL", cacheTTL)
 	}
 	logging.InfoContext(ctx, "[CallLLM] Usage", append(usageFields, shape.logFields(diff)...)...)
 }

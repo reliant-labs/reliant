@@ -32,6 +32,7 @@ import { seedChatDetail } from "../../hooks/chat-queries";
 import { currentSessionOwner, isCurrentSessionOwner } from "../../lib/auth/sessionOwner";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
 import { isElectron } from "../../lib/constants";
+import { isAppNavigation } from "../../lib/appNavigation";
 import { logger } from "../../lib/logger";
 import { getOrgScope } from "../../lib/orgScope";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
@@ -107,8 +108,8 @@ interface NavigateEventLike extends Event {
 
 /**
  * The browser's own "Leave this page?", for a reload or a closed tab. Not when
- * the app itself loads a page (a new build, signing in): `navigate` comes
- * before `beforeunload` then, and only then. A browser without that event is
+ * the app explicitly loads a page (a new build, signing in). Ownership is
+ * recorded at that call site, not inferred from `navigate`. A browser without that event is
  * not asked to tell them apart. Nor in the desktop app, where a window that is
  * asked may stay open without a word, or hold up an update.
  */
@@ -126,7 +127,7 @@ function askBeforeLeaving(): () => void {
     clear();
     const { destination, downloadRequest, navigationType, signal } = e as NavigateEventLike;
     // Going back is the person's, also when it leaves the app.
-    ours = !destination.sameDocument && downloadRequest === null && navigationType !== "traverse" && !signal.aborted;
+    ours = isAppNavigation() && !destination.sameDocument && downloadRequest === null && navigationType !== "traverse" && !signal.aborted;
     if (ours) {
       // A stopped request or a response that becomes a download need not unload.
       signal.addEventListener("abort", clear, { once: true });

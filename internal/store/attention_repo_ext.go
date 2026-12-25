@@ -68,6 +68,7 @@ WHERE user_id=$1 AND project_id=$2 AND incident_key=$3 FOR UPDATE`, userID, proj
 	if err != nil {
 		return result, err
 	}
+	before := row.AttentionIncident
 	var now time.Time
 	if err = db.QueryRow(ctx, `SELECT clock_timestamp()`).Scan(&now); err != nil {
 		return result, err
@@ -151,5 +152,7 @@ failure_class=$8,detail=$9,opened_at=$10,updated_at=$11,lease_until=$12,actor_ru
 owner_run_id=$15,notified=$16 WHERE user_id=$1 AND project_id=$2 AND incident_key=$3`,
 		userID, projectID, u.Key, row.EpisodeID, row.State, row.ChatID, row.TriggerID, row.FailureClass, row.Detail, row.OpenedAt, row.UpdatedAt, row.LeaseUntil,
 		row.RunID, row.StartedNS, row.OwnerRunID, row.Notified)
+	result.Moved = before.State != row.State || before.EpisodeID != row.EpisodeID || before.ChatID != row.ChatID ||
+		before.FailureClass != row.FailureClass || before.Detail != row.Detail
 	return result, err
 }

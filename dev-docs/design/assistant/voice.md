@@ -485,6 +485,22 @@ text chats.
   for text and the Phone page for phone (`hooks/phone-queries.ts`); search finds
   both. A server from before `kind` answers the Phone page with every chat: the
   page then says it can't list calls, and still calls.
+- **A phone chat is named by what is said in it** (`titlePhoneChat`,
+  `TitlePhoneChatWorkflow`), on the server, so also when the app is closed. The
+  person's first line, spoken or typed, starts one job for the chat. Once there
+  are two lines with 40 characters between them the model is asked for a title,
+  and may answer that there is no topic yet: a call often begins with small talk.
+  It is asked again when as much again has been said, and three minutes on by
+  whatever there is, since no one tells the server that a call ended. The next
+  line after that starts another job. One chat asks the model six times at most
+  (`MaxPhoneChatTitleAsks`), over all its calls and counting failures; the count
+  is kept with the chat's start. If no topic comes, "Voice call" and the date stay.
+  Only the person's own lines are used, with the model and the billing of any
+  other chat's title. The model is not told that it was a call, or it titles the
+  chat by that. The title replaces the exact one the app started the chat with
+  (recorded with the start) and no other, so a rename always stays, also one made
+  meanwhile, and a chat that changes topic keeps its first title. Chats started
+  before this was recorded keep their titles.
 - **`ListChats` pages** with `page_token`: from the most recently active chat to
   the least, then the chats active since the first page was read, oldest activity
   first. A chat that moves while the list is read is therefore never missed, and
@@ -696,6 +712,10 @@ that say something was saved, sent or started when no tool call did it. Run it
 when a name, description or instruction changes, and measure with nothing else:
 unrelated text in a request, such as its date, can turn a borderline answer
 (`tool_choice_eval_test.go` has the case). It is part of no gate.
+The dev gateway draws on prod's Google quota, so a run keeps to the limits in
+`eval_limits_test.go`: few conversations at once, one run at a time on a
+machine, a daily budget over all runs, and an end at repeated 429s. A
+conversation that was not run is reported as that, never as a miss.
 
 ### Spoken updates, driven by the chat's stream
 

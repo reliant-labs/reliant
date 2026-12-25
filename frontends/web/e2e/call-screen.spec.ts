@@ -330,6 +330,31 @@ for (const [name, theme, use] of SIZES) {
 
 test.describe('on a small phone', () => {
   test.use(SMALL_PHONE);
+  test('multiple large questions share a scroll budget beside an approval', async ({ page }) => {
+    await call(page, 'light');
+    await live(page);
+    await server(page, { type: 'tool_call', turn_id: 2, id: 'many', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Ask me multiple large questions.' }) });
+    await expect(page.getByTestId('call-question')).toHaveCount(3);
+    await server(page, { type: 'tool_call', turn_id: 3, id: 'approve', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Push it when it passes.' }) });
+    const approve = page.getByRole('button', { name: /^Approve/ }).first();
+    await expect(approve).toBeInViewport({ ratio: 1 });
+    await fits(page);
+    const region = page.getByTestId('call-questions');
+    expect(await region.evaluate((el) => el.scrollHeight > el.clientHeight)).toBe(true);
+    expect(await region.evaluate((el) => el.getBoundingClientRect().height)).toBeLessThanOrEqual(640 * 0.3 + 1);
+    for (let i = 0; i < 3; i++) {
+      const button = page.getByTestId('call-question').nth(i).getByText('Rule 12', { exact: true });
+      await button.scrollIntoViewIfNeeded();
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.click();
+      await expect(approve).toBeInViewport({ ratio: 1 });
+      await fits(page);
+    }
+    await approve.click();
+    await expect(page.getByTestId('permissions-panel')).toHaveCount(0);
+    await hangUp(page).click();
+  });
+
   test('an earlier call that is not saved has its row, and the call still fits', async ({ page }) => {
     const shot = async (state: string) => {
       await fits(page);
@@ -528,8 +553,14 @@ test('the call is on screen before the server has said what its chat is, and the
   await expect.poll(() => asked).toEqual(['beforeunload']);
   await expect(status(page), 'whoever stays is still on the call').toHaveText('Listening');
 
-  await Promise.all([page.waitForEvent('load'), page.evaluate(() => window.location.reload())]);
-  expect(asked, 'the app may reload itself').toHaveLength(1);
+  await page.reload({ waitUntil: 'commit' }).catch(() => undefined); // dismissed beforeunload cancels the reload
+  await expect.poll(() => asked).toEqual(['beforeunload', 'beforeunload']);
+  await expect(status(page)).toHaveText('Listening');
+
+  await hangUp(page).click();
+  await expect(hangUp(page)).toHaveCount(0);
+  await page.reload();
+  expect(asked, 'after hanging up a reload has nothing to lose').toHaveLength(2);
 
   await page.goto('/phone');
   await page.getByTestId('phone-call').click({ timeout: START_MS });
@@ -537,5 +568,5 @@ test('the call is on screen before the server has said what its chat is, and the
   await hangUp(page).click();
   await expect(hangUp(page)).toHaveCount(0);
   await Promise.all([page.waitForEvent('close'), page.close({ runBeforeUnload: true })]);
-  expect(asked, 'nor is there anything to lose after hanging up').toHaveLength(1);
+  expect(asked, 'nor is there anything to lose after hanging up').toHaveLength(2);
 });

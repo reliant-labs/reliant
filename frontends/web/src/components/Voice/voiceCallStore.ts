@@ -36,6 +36,7 @@ import type { ClientToolClients } from "./clientTools";
 import type { LightToolClient } from "./lightTools";
 import { currentSessionOwner, isCurrentSessionOwner, type SessionOwner } from "../../lib/auth/sessionOwner";
 import { onBeforeChatSend } from "../../lib/beforeChatSend";
+import { holdReloads } from "../../lib/lazyRoute";
 import { toast } from "../../lib/toast-manager";
 import { HAND_OFF_PREFIX } from "./handOff";
 import { clip } from "./untrusted";
@@ -578,6 +579,15 @@ export const useVoiceCallStore = create<VoiceCallState>((set, get) => {
       set({ arrived: true });
     },
   };
+});
+
+/** A reload would end the call, or lose its words that are not saved yet. */
+holdReloads({
+  held: () => {
+    const s = useVoiceCallStore.getState();
+    return callActive(s.phase) || s.saving || s.earlierUnsaved > 0 || !!current?.writer.pending();
+  },
+  subscribe: useVoiceCallStore.subscribe,
 });
 
 /** Tests: forget the current call and reset the store. */

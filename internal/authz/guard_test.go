@@ -21,6 +21,7 @@ import (
 // that compares a UserID field must ask this package, so the rule (and, from
 // phase 4, the org) lives in one place.
 var rawComparisonAllowed = map[string]string{
+	"internal/handlers/sharing/rpc_list_chat_members.go:ListChatMembers":               "display metadata: identifies the caller's own grant in the already-authorized member list, without deciding access or exposing other members",
 	"internal/triggers/origin.go:fromWrite":                                            "matches two rows' owners (an integration write and its trigger), no caller",
 	"internal/triggers/workflowevent/dispatch.go:candidate":                            "matches a run event to the triggers of the same user, no caller",
 	"internal/rowreads/daemons.go:UpsertDaemon":                                        "re-registration consistency: the same user re-registering the same daemon",

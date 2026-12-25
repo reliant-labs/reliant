@@ -16,6 +16,7 @@ import { getChatFromCache } from "../../../hooks/chat-queries";
 import { queryClient } from "../../../lib/query-client";
 import { resetSessionOwnerForTests, setSessionOwner } from "../../../lib/auth/sessionOwner";
 import { browserVoiceCallDeps } from "../voiceCallRuntime";
+import { withAppNavigation } from "../../../lib/appNavigation";
 
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -37,6 +38,7 @@ describe("before the page goes", () => {
     navigation.dispatchEvent(Object.assign(new Event("navigate"), { navigationType, downloadRequest, destination: { sameDocument }, signal: controller.signal }));
     return controller;
   };
+  const withAppNavigate = (type: string) => withAppNavigation(() => navigates(type));
   /** Whether the browser asks. */
   const asks = () => !window.dispatchEvent(new Event("beforeunload", { cancelable: true }));
   const hold = () => (release = browserVoiceCallDeps().askBeforeLeaving!());
@@ -51,31 +53,37 @@ describe("before the page goes", () => {
     expect(asks()).toBe(false);
   });
 
-  it("does not ask when the app itself loads a page, and asks again after", () => {
+  it.each(["reload", "push", "replace", "traverse"])("asks for a browser/user %s even when navigate fires", (type) => {
     hold();
-    navigates("reload");
+    navigates(type);
+    expect(asks()).toBe(true);
+  });
+
+  it.each(["reload", "push", "replace"])("does not ask for an explicitly app-initiated %s, and asks again after", (type) => {
+    hold();
+    withAppNavigation(() => navigates(type));
     expect(asks()).toBe(false);
     expect(asks()).toBe(true);
   });
 
   it("asks again after a navigation is stopped before unloading", () => {
     hold();
-    const pending = navigates("push");
+    const pending = withAppNavigate("push");
     pending.abort();
     expect(asks()).toBe(true);
   });
 
   it.each(["navigateerror", "navigatesuccess"])("asks again after %s without unloading", (event) => {
     hold();
-    navigates("push");
+    withAppNavigate("push");
     navigation.dispatchEvent(new Event(event));
     expect(asks()).toBe(true);
   });
 
   it("does not let an old navigation's cancellation clear a new exemption", () => {
     hold();
-    const previous = navigates("push");
-    navigates("reload");
+    const previous = withAppNavigate("push");
+    withAppNavigate("reload");
     previous.abort();
     expect(asks()).toBe(false);
     expect(asks()).toBe(true);

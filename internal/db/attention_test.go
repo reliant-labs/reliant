@@ -43,18 +43,24 @@ func TestAttentionEpisodesAndDurableReplay(t *testing.T) {
 	attentionChat(t, r, "attention-chat")
 	start := time.Now().UTC()
 	u := core.AttentionUpdate{ChatID: "attention-chat", RunID: "run-a", StartedAt: start, Phase: "start", Key: "pr:1"}
-	require.False(t, attentionApply(t, r, u).Notify)
+	started := attentionApply(t, r, u)
+	require.False(t, started.Notify)
+	require.False(t, started.Moved, "nothing the inbox shows changed")
 	require.Empty(t, attentionList(t, r), "no-transition start only establishes a fence")
 	u.Phase, u.State = "finish", "action_required"
 	u.FailureClass, u.Detail = "unsuccessful", "repair needed"
-	require.True(t, attentionApply(t, r, u).Notify)
+	opened := attentionApply(t, r, u)
+	require.True(t, opened.Notify)
+	require.True(t, opened.Moved)
 	items := attentionList(t, r)
 	require.Len(t, items, 1)
 	episode := items[0].EpisodeID
 	require.NotEmpty(t, episode)
 	require.Equal(t, "unsuccessful", items[0].FailureClass)
 	require.NoError(t, store.DismissInboxItems(context.Background(), r.ORM(), "test-user", []string{"automation_failing:incident:" + episode}, time.Now().UTC()))
-	require.False(t, attentionApply(t, r, u).Notify, "finish replay is idempotent")
+	replayed := attentionApply(t, r, u)
+	require.False(t, replayed.Notify, "finish replay is idempotent")
+	require.False(t, replayed.Moved)
 	// Newer observer's success does not resolve, but fences the old actor.
 	observer := core.AttentionUpdate{ChatID: u.ChatID, RunID: "run-b", StartedAt: start.Add(time.Second), Phase: "finish", Key: u.Key}
 	attentionApply(t, r, observer)

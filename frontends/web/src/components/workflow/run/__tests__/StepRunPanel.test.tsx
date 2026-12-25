@@ -167,7 +167,7 @@ describe("StepRunPanel", () => {
     expect(focusField).toHaveBeenCalledWith("post", "channel");
   });
 
-  it("links a \"no slack connection\" failure to Settings → Integrations", async () => {
+  it("links a \"no slack connection\" failure to Connectors", async () => {
     const message = "no slack connection";
     listStepExecutions.mockResolvedValue({
       truncated: false,
@@ -175,8 +175,8 @@ describe("StepRunPanel", () => {
     });
     renderWithRun(<StepRunPanel nodeId="post" />, runWith({ post: { status: "failed", error: message } }));
 
-    const link = await screen.findByRole("link", { name: "Connect Slack in Settings → Integrations" });
-    expect(link).toHaveAttribute("href", "/settings/integrations");
+    const link = await screen.findByRole("link", { name: "Connect Slack in Connectors" });
+    expect(link).toHaveAttribute("href", "/connectors");
   });
 
   it("offers no connection link for other failures", async () => {
@@ -184,7 +184,7 @@ describe("StepRunPanel", () => {
     renderWithRun(<StepRunPanel nodeId="post" />, runWith({ post: { status: "failed", error: "slack: rate limited" } }));
 
     await screen.findByText("Inputs (resolved)");
-    expect(screen.queryByRole("link", { name: /Settings → Integrations/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("link", { name: /in Connectors/ })).not.toBeInTheDocument();
   });
 
   it("lists the tool calls an Agent step made and the turns it ran", async () => {

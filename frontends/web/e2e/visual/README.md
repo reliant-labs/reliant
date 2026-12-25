@@ -47,7 +47,8 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `chat-image-scroll` | two long chats opened by URL, never listed: one where most turns carry an image (generated, presented, markdown) served slowly as real PNGs, and a text-only control. Used by `chat-image-scroll.measure.ts` only, not by a screenshot |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |
 | `sandboxes-dashboard` | the platform's Sandboxes dashboard, opened by URL, every panel answered |
-| `mcp-attention` | Connectors' MCP tab with postgres, linear and zen flagged as needing attention, beside context7 and shop-docs. No surface captures it yet |
+| `connectors`, `connectors-new` | Connectors for an admin of Acme: two GitHub accounts, Slack, a Gmail that needs signing in again, their automations and three MCP servers; in the second, the same catalog with nothing connected |
+| `mcp-attention` | Connectors with postgres, linear and zen flagged as needing attention, beside context7 and shop-docs. No surface captures it yet |
 | `pending:reliant.v1.ChatService/ListChats` | the harness's own self-test: the chat list never answers |
 
 A new surface gets its data the same way: from the pack, or from a named

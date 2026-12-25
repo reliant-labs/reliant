@@ -2,7 +2,7 @@
 
 /**
  * ConnectionService: the integrations catalog and Alex's saved connections,
- * for the Connectors page's Integrations tab. Metadata only, as the real
+ * for the Connectors page. Metadata only, as the real
  * service answers (a Connection has no field that could hold a credential).
  *
  * The GitHub connection is the one Nightly CI triage reads CI with, and it
@@ -22,7 +22,7 @@ import { serve } from "../serve";
 
 const method = (kind: ConnectionAuthKind, fieldLabels: Record<string, string> = {}) => ({ kind, available: true, unavailableReason: "", fieldLabels });
 
-/** The catalog, as the Connectors page lists it: GitHub, Slack, Gmail, Twilio and HTTP. */
+/** The catalog, as the Connectors page offers it: GitHub, Slack, Gmail, Twilio and HTTP. */
 const INTEGRATIONS = [
   { id: "github", displayName: "GitHub", methods: [method(ConnectionAuthKind.OAUTH2)], connectionParams: [] },
   { id: "slack", displayName: "Slack", methods: [method(ConnectionAuthKind.OAUTH2)], connectionParams: [] },
