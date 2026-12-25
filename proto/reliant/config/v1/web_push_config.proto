@@ -1,0 +1,39 @@
+syntax = "proto3";
+
+package reliant.config.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
+
+// WebPushConfig is the identity this deployment sends Web Push notifications
+// with (VAPID, RFC 8292). Unset, push notifications are unavailable: the app
+// says so and nothing is stored or sent. The rules every config here follows
+// are in config.proto's header.
+message WebPushConfig {
+  option (buf.validate.message).cel = {
+    id: "web_push_subject_with_key"
+    message: "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY requires RELIANT_WEB_PUSH_SUBJECT, an https: URL or a mailto: address"
+    expression: "this.vapid_private_key == '' || this.subject.startsWith('https://') || this.subject.startsWith('mailto:')"
+  };
+
+  // The P-256 private key, as the unpadded base64url of its 32 bytes (the form
+  // `npx web-push generate-vapid-keys` prints). The public key browsers
+  // subscribe with is derived from it, so the two cannot disagree. Replacing it
+  // ends every existing subscription: each browser subscribes again the next
+  // time its person turns notifications on.
+  string vapid_private_key = 1 [(forge.v1.config) = {
+    env_var: "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
+    sensitive: true
+    optional: true
+    description: "Web Push VAPID private key, base64url (unset: push notifications are unavailable)"
+  }];
+
+  // Who a push service contacts about this sender: an https: URL or a mailto:
+  // address. Sent to the push services with every message.
+  string subject = 2 [(forge.v1.config) = {
+    env_var: "RELIANT_WEB_PUSH_SUBJECT"
+    description: "Web Push contact given to push services: an https: URL or a mailto: address"
+  }];
+}

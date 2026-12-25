@@ -30,7 +30,7 @@ describe("degradedReason", () => {
   });
 
   it("falls back to a sentence of its own when the daemon gave none", () => {
-    expect(degradedReason(machine(DaemonStatus.ACTIVE, MachineHealthState.DEGRADED))).toMatch(/cannot start new processes/);
+    expect(degradedReason(machine(DaemonStatus.ACTIVE, MachineHealthState.DEGRADED))).toMatch(/may fail or run very slowly/);
   });
 
   it("is null for a healthy machine, an old daemon's machine and an unknown state", () => {

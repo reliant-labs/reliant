@@ -3781,7 +3781,7 @@ func (x *ApprovalArgs) GetWhenUnattended() *CelString {
 // Output fields accessible via nodes.<id>.*:
 //
 //	has_feedback, response; with async: true also question_id, status,
-//	answered_by, answered_at, selected
+//	answered_by, answered_at, selected, response_data, dismissed
 type AskQuestionArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Metadata is a JSON string containing the question definition.
@@ -9116,6 +9116,7 @@ type AskQuestionOutput struct {
 	AnsweredAt    string   `protobuf:"bytes,6,opt,name=answered_at,json=answeredAt,proto3" json:"answered_at,omitempty"`       // When it was answered or withdrawn, RFC 3339 ("" while pending)
 	Selected      []string `protobuf:"bytes,7,rep,name=selected,proto3" json:"selected,omitempty"`                             // The option labels the person picked, first question ("Continue" left out)
 	ResponseData  string   `protobuf:"bytes,8,opt,name=response_data,json=responseData,proto3" json:"response_data,omitempty"` // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
+	Dismissed     bool     `protobuf:"varint,9,opt,name=dismissed,proto3" json:"dismissed,omitempty"`                          // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9204,6 +9205,13 @@ func (x *AskQuestionOutput) GetResponseData() string {
 		return x.ResponseData
 	}
 	return ""
+}
+
+func (x *AskQuestionOutput) GetDismissed() bool {
+	if x != nil {
+		return x.Dismissed
+	}
+	return false
 }
 
 // SkippedOutput is the output for nodes skipped due to conditions.
@@ -11866,7 +11874,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12\x1c\n" +
 	"\treasoning\x18\x04 \x01(\tR\treasoning\x121\n" +
 	"\aoutputs\x18\x05 \x01(\v2\x17.google.protobuf.StructR\aoutputs\x12#\n" +
-	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\x8e\x02\n" +
+	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\xac\x02\n" +
 	"\x11AskQuestionOutput\x12!\n" +
 	"\fhas_feedback\x18\x01 \x01(\bR\vhasFeedback\x12\x1a\n" +
 	"\bresponse\x18\x02 \x01(\tR\bresponse\x12\x1f\n" +
@@ -11878,7 +11886,8 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\vanswered_at\x18\x06 \x01(\tR\n" +
 	"answeredAt\x12\x1a\n" +
 	"\bselected\x18\a \x03(\tR\bselected\x12#\n" +
-	"\rresponse_data\x18\b \x01(\tR\fresponseData\")\n" +
+	"\rresponse_data\x18\b \x01(\tR\fresponseData\x12\x1c\n" +
+	"\tdismissed\x18\t \x01(\bR\tdismissed\")\n" +
 	"\rSkippedOutput\x12\x18\n" +
 	"\askipped\x18\x01 \x01(\bR\askipped\"&\n" +
 	"\bPosition\x12\f\n" +

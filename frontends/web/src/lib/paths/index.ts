@@ -152,8 +152,8 @@ export function phonePath(ctx?: PathContext): string {
   return withOrg("/phone", ctx);
 }
 
-/** A GTM page (components/Gtm): Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
-export type GtmPage = "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
+/** A GTM page (components/Gtm): In review, Needs response, Strategies (with the strategy library), Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. */
+export type GtmPage = "review" | "inbox" | "strategy" | "campaigns" | "calendar" | "events" | "channels" | "positioning" | "signals" | "settings";
 
 /** The GTM area (`/gtm` is its Overview); `page` one of its pages. Gated per org (components/Gtm/shared/access.ts). */
 export function gtmPath(page?: GtmPage, ctx?: PathContext): string {

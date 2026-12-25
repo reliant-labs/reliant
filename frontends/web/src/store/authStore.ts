@@ -19,6 +19,7 @@ import {
 } from '@/lib/oauth-signin'
 import { isForgeAuth } from '@/lib/auth/forge-api'
 import { identityOf, sameIdentity, type AuthIdentity } from '@/lib/auth/identity'
+import { releaseDeviceOfOthers, releaseThisDevice, signOutThisDevice } from '@/lib/pushDevice'
 import { forgeSessionOf, forgeUserOf } from '@/lib/auth/forge-session'
 import {
   fetchIdentity as fetchForgeIdentity,
@@ -97,6 +98,10 @@ const clearUserScopedState = async (): Promise<void> => {
   resetUserCache()
   await queryClient.cancelQueries()
   queryClient.clear()
+
+  // This browser was their notification device; the next person must not see
+  // their notifications. Not awaited: it cannot fail this cleanup.
+  void releaseThisDevice()
 }
 
 // The principal whose chats, projects and cached answers this page may still
@@ -253,6 +258,8 @@ const commitIdentity = async (
   if (ticket !== adoptionSeq) return 'superseded'
   beforeInstall?.()
   scopedStatePrincipal = nextPrincipal
+  // Another person's session may have ended with no page open to notice.
+  if (nextUserId !== null) releaseDeviceOfOthers(nextUserId)
   const accountChanged = uiHiddenForTransition
   setSessionOwner(nextUserId)
   set({ user, session, ...(accountChanged ? { loading: false } : {}) })
@@ -838,6 +845,12 @@ export const useAuthStore = create<AuthState>()(withIdentity((set, get) => ({
     // Stop reader authority before any network/cleanup awaits, even if logout fails.
     set({ user: null, session: null, loading: true })
     try {
+      // First, while the credential still works.
+      await signOutThisDevice(async (deviceId, signal) => {
+        const { pushServiceMutations } = await import('@/hooks/push-service-hooks_gen')
+        await pushServiceMutations(queryClient).removePushDevice({ deviceId }, { signal })
+      })
+
       // Clear API key if present
       localStorage.removeItem('reliant-api-key')
 
