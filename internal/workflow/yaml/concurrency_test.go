@@ -124,6 +124,8 @@ func TestWorkflowConcurrencyCancelRunningRoundTrip(t *testing.T) {
 	}{
 		{"{max_running_per_key: 1, key: '{{ trigger.payload.data.pull_request.number }}', waiting: latest, cancel_running: on_new_head}",
 			reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD},
+		{"{max_running_per_key: 1, key: '{{ trigger.payload.data.pull_request.number }}', waiting: latest, cancel_running: on_author_push}",
+			reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH},
 		{"{max_running: 6, max_running_per_key: 1, key: '{{ trigger.payload.data.number }}', cancel_running: on_new_key_event}",
 			reliantv1.WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT},
 		// never needs no key: it cancels nothing.
