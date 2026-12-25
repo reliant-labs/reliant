@@ -103,6 +103,49 @@ func TestAttachFile_RefusesFilesOutsideTheWorkspaceAndScratch(t *testing.T) {
 	}
 }
 
+// A group chat's call that names no repo starts in its folder, so a file
+// written there, or reached through one of its project links, is in the
+// workspace. Another chat's folder is not.
+func TestAttachFile_AGroupChatAttachesFromItsFolder(t *testing.T) {
+	const folders = "/home/u/.reliant/group-workspaces/"
+	folder := folders + attachFileTestChat
+	files := map[string][]byte{
+		folder + "/report.md":              []byte("# Report\n"),
+		folder + "/reliant/docs/a.md":      []byte("a\n"),
+		folders + "another-chat/report.md": []byte("x"),
+		folder + "-suffix/report.md":       []byte("x"),
+	}
+	for _, tc := range []struct{ name, path, wantPath string }{
+		{name: "relative, with no project or repo named", path: "report.md", wantPath: folder + "/report.md"},
+		{name: "through a project link", path: folder + "/reliant/docs/a.md", wantPath: folder + "/reliant/docs/a.md"},
+		{name: "another chat's folder", path: folders + "another-chat/report.md"},
+		{name: "a folder whose name starts the same", path: folder + "-suffix/report.md"},
+		{name: "above the folder", path: "../another-chat/report.md"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			repo := &presentImageTestRepo{fakeAttachmentRepo: newFakeAttachmentRepo(), chat: &db.Chat{ID: attachFileTestChat, UserID: "chat-owner"}}
+			ctx := saveAttachmentCtx(t)
+			ctx.ChatID = attachFileTestChat
+			ctx.GroupFolder = folder
+			ctx = ctx.WithDaemon(&imageFileDaemon{files: files})
+			resp, err := (&attachFileTool{repo: repo}).Execute(ctx, AttachFileParams{Path: tc.path})
+			require.NoError(t, err)
+			if tc.wantPath == "" {
+				require.True(t, resp.IsError, resp.Content)
+				assert.Contains(t, resp.Content, "outside the workspace")
+				assert.Empty(t, repo.stored)
+				return
+			}
+			require.False(t, resp.IsError, resp.Content)
+			var out AttachFileOutput
+			require.NoError(t, json.Unmarshal([]byte(resp.Metadata), &out))
+			assert.Equal(t, tc.wantPath, out.Path)
+			require.NotNil(t, repo.stored[out.AttachmentID])
+			assert.Equal(t, files[tc.wantPath], repo.stored[out.AttachmentID].Content)
+		})
+	}
+}
+
 func TestAttachFile_SizeAndTypeLimits(t *testing.T) {
 	elf := append([]byte("\x7fELF\x02\x01\x01"), make([]byte, 64)...)
 	pe := make([]byte, 0x80)

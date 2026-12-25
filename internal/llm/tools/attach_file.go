@@ -195,11 +195,15 @@ func (t *attachFileTool) Execute(tc *rctx.ToolContext, params AttachFileParams) 
 }
 
 // attachFileRoots are the directories attach_file reads from: the workspace
-// (the worktree, and the project checkout it was made from, under which every
-// repo of the chat lives) and the chat's scratch directory, which the prompt
-// names as ~/.reliant/scratch/<chat>/ (scratchDirGuidance).
+// (a group chat's folder, where its calls start and which links each of its
+// projects; the worktree, and the project checkout it was made from, under
+// which every repo of the chat lives) and the chat's scratch directory, which
+// the prompt names as ~/.reliant/scratch/<chat>/ (scratchDirGuidance).
 func attachFileRoots(tc *rctx.ToolContext) []string {
 	var roots []string
+	if tc.GroupFolder != "" {
+		roots = append(roots, filepath.Clean(tc.GroupFolder))
+	}
 	if tc.Worktree != nil && tc.Worktree.Path != "" {
 		roots = append(roots, filepath.Clean(tc.Worktree.Path))
 	}
