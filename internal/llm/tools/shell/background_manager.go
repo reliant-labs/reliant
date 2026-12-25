@@ -775,6 +775,16 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	}()
 	process.recording.Wait()
 
+	// Before the lock, which a handoff needs: it looks at the disk, and a disk
+	// can hang.
+	noSpace := ""
+	if _, ok := err.(*exec.ExitError); ok {
+		process.outputMu.RLock()
+		tail := bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)
+		process.outputMu.RUnlock()
+		noSpace = diskwatch.Default().ExplainNoSpace(tail)
+	}
+
 	process.outputMu.Lock()
 
 	endTime := time.Now()
@@ -817,14 +827,14 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			}
 			// A process that failed for want of disk says which volume is full
 			// and what is using it, the same way exec.run results do.
-			if note := diskwatch.Default().ExplainNoSpace(bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)); note != "" {
+			if noSpace != "" {
 				process.outputSeq++
 				process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{
 					Type:     "stderr",
-					Text:     note,
+					Text:     noSpace,
 					Sequence: process.outputSeq,
 				})
-				process.stderr.WriteString(note + "\n")
+				process.stderr.WriteString(noSpace + "\n")
 			}
 		} else {
 			// No exit status means the process never ran to completion, so
