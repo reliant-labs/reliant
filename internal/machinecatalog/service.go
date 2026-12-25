@@ -12,7 +12,6 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
-	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -201,17 +200,17 @@ func (s *service) SyncProjectConfigSnapshot(ctx context.Context, record *core.Pr
 // this machine: now when they differ from the ones it synced before (prev, its
 // row) or it had synced none, else when those did. A row with no such time was
 // last written by a release that did not keep it; its files are at least as
-// old as its last push. "Differ" is machinepool.CatalogDigest's, which is how a
+// old as its last push. "Differ" is config.CatalogDigest's, which is how a
 // pool compares its members.
 func catalogChangedAt(prev *store.ProjectMachineCatalog, record *core.ProjectConfigRecord, now time.Time) (time.Time, error) {
 	if prev == nil {
 		return now, nil
 	}
-	before, err := machinepool.CatalogDigest(prev.WorkflowsJSON, prev.PresetsJSON)
+	before, err := config.CatalogDigest(prev.WorkflowsJSON, prev.PresetsJSON)
 	if err != nil {
 		return time.Time{}, err
 	}
-	after, err := machinepool.CatalogDigest(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON)
+	after, err := config.CatalogDigest(record.ProjectWorkflowsJSON, record.ProjectPresetsJSON)
 	if err != nil {
 		return time.Time{}, err
 	}

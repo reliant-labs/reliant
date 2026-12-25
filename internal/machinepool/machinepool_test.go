@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -323,7 +324,7 @@ func TestAgreedCatalog_Ties(t *testing.T) {
 			for _, r := range tc.rows {
 				byID[r.DaemonID] = r
 			}
-			want, err := CatalogDigest(byID[tc.want].WorkflowsJSON, nil)
+			want, err := config.CatalogDigest(byID[tc.want].WorkflowsJSON, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -474,7 +475,7 @@ func TestAgreedCatalog_MajorityMemberEvenWhenANewerCatalogExists(t *testing.T) {
 		{DaemonID: "d-d", Name: "d", Phase: "suspended", Installed: true, WorkflowsJSON: &a, CatalogPushedAt: &old},
 	}}
 	daemon, digest, err := AgreedCatalog(context.Background(), r, "u", "p", "proj")
-	wantDigest, _ := CatalogDigest(&a, nil)
+	wantDigest, _ := config.CatalogDigest(&a, nil)
 	if err != nil || digest != wantDigest || daemon != "d-b" {
 		t.Fatalf("got %s %s %v, want d-b (first usable member on A; a failed)", daemon, digest, err)
 	}
@@ -493,30 +494,5 @@ func TestMatches(t *testing.T) {
 	}
 	if Matches(map[string]string{"pool": "cicd"}, nil) {
 		t.Fatal("an empty selector must match nothing")
-	}
-}
-
-func TestCatalogDigest_IgnoresOrderAndIsContentSensitive(t *testing.T) {
-	a := `[{"slug":"pr-review","relative_path":"control-plane/.reliant/workflows/pr-review.yaml","yaml_content":"x","content_hash":"h1"},{"slug":"cp-merge","yaml_content":"y","content_hash":"h2"}]`
-	b := `[{"slug":"cp-merge","yaml_content":"y","content_hash":"h2"},{"slug":"pr-review","relative_path":"control-plane/.reliant/workflows/pr-review.yaml","yaml_content":"x","content_hash":"h1"}]`
-	c := `[{"slug":"cp-merge","yaml_content":"y","content_hash":"h3"},{"slug":"pr-review","relative_path":"control-plane/.reliant/workflows/pr-review.yaml","yaml_content":"x","content_hash":"h1"}]`
-	da, err := CatalogDigest(&a, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	db, _ := CatalogDigest(&b, nil)
-	dc, _ := CatalogDigest(&c, nil)
-	if da != db {
-		t.Fatal("order changed the digest")
-	}
-	if da == dc {
-		t.Fatal("a content change did not change the digest")
-	}
-	if d, _ := CatalogDigest(nil, nil); d != "" {
-		t.Fatalf("no catalog = %q, want empty", d)
-	}
-	bad := "{"
-	if _, err := CatalogDigest(&bad, nil); err == nil {
-		t.Fatal("malformed JSON accepted")
 	}
 }

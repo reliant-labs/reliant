@@ -87,7 +87,7 @@ type Member struct {
 	// update), so it refuses new work until it is back, or until its daemon
 	// gives the update up and serves again.
 	Restarting bool
-	// CatalogDigest is CatalogDigest of the project catalog this machine last
+	// CatalogDigest is config.CatalogDigest of the project catalog this machine last
 	// synced; "" when it has synced none.
 	CatalogDigest string
 	// CatalogChangedAt is when that catalog's files last changed on this

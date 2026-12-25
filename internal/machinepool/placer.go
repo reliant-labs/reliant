@@ -275,7 +275,7 @@ func PoolFromCore(row *core.MachinePool) Pool {
 }
 
 func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
-	digest, err := CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
+	digest, err := config.CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
 	if err != nil {
 		return Member{}, fmt.Errorf("machine %s: %w", r.DaemonID, err)
 	}
