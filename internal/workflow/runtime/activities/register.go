@@ -194,6 +194,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var questionWriter handlers.QuestionWriter
 	var asyncQuestions handlers.AsyncQuestionReader
 	var asyncQuestionWriter handlers.AsyncQuestionWriter
+	var inboxDismissals handlers.InboxDismissalReader
 	var workspaceRows handlers.WorkspaceRows
 	// updates tells clients what the activities changed; it publishes through
 	// deps.Publisher.
@@ -207,6 +208,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 		questionWriter = questions.Publishing(deps.Repo, deps.Publisher)
 		asyncQuestions = store.NewQuestionExtStore(deps.Repo)
 		asyncQuestionWriter = questions.Publishing(deps.Repo, deps.Publisher)
+		inboxDismissals = store.NewInboxDismissalExtStore(deps.Repo)
 	}
 
 	// ========================================================================
@@ -354,10 +356,11 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	v2.RegisterActivity(registry, handlers.NewQuestionCreateActivity(repoRows, questionWriter, questionsByStep, runEvents).WithUpdates(userRefetcher(updates)))
 	v2.RegisterActivity(registry, handlers.NewQuestionResolveActivity(repoRows, questionWriter))
 	v2.RegisterActivity(registry, handlers.NewQuestionAsyncActivity(handlers.QuestionAsyncDeps{
-		Store:     repoRows,
-		Writer:    asyncQuestionWriter,
-		Questions: asyncQuestions,
-		Updates:   userRefetcher(updates),
+		Store:      repoRows,
+		Writer:     asyncQuestionWriter,
+		Questions:  asyncQuestions,
+		Dismissals: inboxDismissals,
+		Updates:    userRefetcher(updates),
 	}))
 
 	// ========================================================================

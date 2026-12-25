@@ -9848,6 +9848,55 @@ func (m *MockAsyncQuestionReader) GetQuestionCalls() []MockAsyncQuestionReaderGe
 // Compile-time check.
 var _ AsyncQuestionReader = (*MockAsyncQuestionReader)(nil)
 
+// forge:section MockInboxDismissalReader
+// forge:hash=5508758d3013136dc0f6600c0976d06bc2c4af55185ca03c90b67d0dd826bce0
+
+// MockInboxDismissalReader is a test mock for the InboxDismissalReader interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockInboxDismissalReader.<Method>Func not set" error.
+type MockInboxDismissalReader struct {
+	contractkit.Recorder
+	ListDismissedInboxItemIDsFunc func(context.Context, string, []string) (map[string]bool, error)
+}
+
+// ListDismissedInboxItemIDs records the call and delegates to ListDismissedInboxItemIDsFunc when set.
+func (m *MockInboxDismissalReader) ListDismissedInboxItemIDs(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error) {
+	m.Recorder.Record("ListDismissedInboxItemIDs", ctx, userID, itemIDs)
+	if m.ListDismissedInboxItemIDsFunc != nil {
+		return m.ListDismissedInboxItemIDsFunc(ctx, userID, itemIDs)
+	}
+	return nil, contractkit.MockNotSet("MockInboxDismissalReader", "ListDismissedInboxItemIDs")
+}
+
+// MockInboxDismissalReaderListDismissedInboxItemIDsCall is one recorded call of MockInboxDismissalReader.ListDismissedInboxItemIDs, one
+// field per parameter.
+type MockInboxDismissalReaderListDismissedInboxItemIDsCall struct {
+	Ctx     context.Context
+	UserID  string
+	ItemIDs []string
+}
+
+// ListDismissedInboxItemIDsCalls returns every recorded ListDismissedInboxItemIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListDismissedInboxItemIDs").
+func (m *MockInboxDismissalReader) ListDismissedInboxItemIDsCalls() []MockInboxDismissalReaderListDismissedInboxItemIDsCall {
+	var out []MockInboxDismissalReaderListDismissedInboxItemIDsCall
+	for _, c := range m.Recorder.Calls("ListDismissedInboxItemIDs") {
+		var r MockInboxDismissalReaderListDismissedInboxItemIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ItemIDs, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ InboxDismissalReader = (*MockInboxDismissalReader)(nil)
+
 // forge:section MockQuestionResolveStore
 // forge:hash=5a5b1e7f9c1006b634c9b365fdb51078145fcf706d7d76f35268f33e77293e6c
 
