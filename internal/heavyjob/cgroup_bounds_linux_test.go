@@ -213,6 +213,42 @@ func TestLowerBounds_KeepsARaisedRunWeight(t *testing.T) {
 	}
 }
 
+// A command stuck at its bound gets more (internal/memstall): the raise holds
+// while any holder is left, and the last release still puts back what the
+// command had before the first.
+func TestRaiseMemoryHigh_LastsUntilTheLastRelease(t *testing.T) {
+	root := t.TempDir()
+	dir := boundsCgroup(t, root, cmdCgroup, "100", "max")
+	high := filepath.Join(dir, "memory.high")
+	first := lowerBoundsAt(selfIn(t, cmdCgroup), root, bounds{weight: 25, memoryHigh: 12 << 30})
+	second := lowerBoundsAt(selfIn(t, cmdCgroup), root, bounds{weight: 25, memoryHigh: 12 << 30})
+	if err := RaiseMemoryHigh(dir, 12<<30, 18<<30); err != nil {
+		t.Fatal(err)
+	}
+	second.release()
+	if got := readTrim(t, high); got != "19327352832" {
+		t.Errorf("memory.high %q with a holder left, want the 18 GiB raised to", got)
+	}
+	first.release()
+	if got := readTrim(t, high); got != "max" {
+		t.Errorf("memory.high %q after the last release, want max back", got)
+	}
+}
+
+// A limit that is not the one the caller read, or would not go up, is left as
+// it is.
+func TestRaiseMemoryHigh_OnlyFromTheValueRead(t *testing.T) {
+	dir := boundsCgroup(t, t.TempDir(), cmdCgroup, "100", "4294967296")
+	for _, tc := range [][2]uint64{{12 << 30, 18 << 30}, {4 << 30, 2 << 30}} {
+		if err := RaiseMemoryHigh(dir, tc[0], tc[1]); err == nil {
+			t.Errorf("raised a limit of 4 GiB from %d to %d", tc[0], tc[1])
+		}
+	}
+	if got := readTrim(t, filepath.Join(dir, "memory.high")); got != "4294967296" {
+		t.Errorf("memory.high %q, want it unchanged", got)
+	}
+}
+
 // A value something else changed while the command ran is its to keep:
 // release does not overwrite it with what it found.
 func TestLowerBounds_ReleaseKeepsAValueChangedSince(t *testing.T) {

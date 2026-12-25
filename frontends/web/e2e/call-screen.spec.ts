@@ -333,8 +333,10 @@ test.describe('on a small phone', () => {
   test('multiple large questions share a scroll budget beside an approval', async ({ page }) => {
     await call(page, 'light');
     await live(page);
+    await says(page, 2, 'Ask me multiple large questions.');
     await server(page, { type: 'tool_call', turn_id: 2, id: 'many', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Ask me multiple large questions.' }) });
     await expect(page.getByTestId('call-question')).toHaveCount(3);
+    await says(page, 3, 'Push it when it passes.');
     await server(page, { type: 'tool_call', turn_id: 3, id: 'approve', name: 'spawn_send', arguments: JSON.stringify({ agent_id: 'th-voice-agent', message: 'Push it when it passes.' }) });
     const approve = page.getByRole('button', { name: /^Approve/ }).first();
     await expect(approve).toBeInViewport({ ratio: 1 });
@@ -553,7 +555,8 @@ test('the call is on screen before the server has said what its chat is, and the
   await expect.poll(() => asked).toEqual(['beforeunload']);
   await expect(status(page), 'whoever stays is still on the call').toHaveText('Listening');
 
-  await page.reload({ waitUntil: 'commit' }).catch(() => undefined); // dismissed beforeunload cancels the reload
+  // A dismissed reload never commits: do not wait for a navigation that must not happen.
+  await page.evaluate(() => window.location.reload());
   await expect.poll(() => asked).toEqual(['beforeunload', 'beforeunload']);
   await expect(status(page)).toHaveText('Listening');
 
