@@ -51,8 +51,9 @@
 // narrow — scope does not bound how long it runs (a chain of scoped test runs
 // held an express slot for 39 minutes), and nothing is blocked on it. A
 // FORGE_SLOT_LANE the command's environment already names is kept, whichever
-// lane this would have picked. A forge without lanes ignores the variable, and
-// the command queues as before.
+// lane this would have picked; one set for the daemon reaches every command
+// that inherits its environment. A forge without lanes ignores the variable,
+// and the command queues as before.
 //
 // A slot bounds how many heavy commands run, not how wide each one runs, and
 // left alone every one assumes the whole machine: a Go build or test run under

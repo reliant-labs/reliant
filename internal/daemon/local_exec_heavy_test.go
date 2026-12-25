@@ -296,6 +296,14 @@ func TestStartBackground_ScopedCommandDoesNotTakeTheExpressLane(t *testing.T) {
 	if !strings.Contains(output, "LANE=[]") {
 		t.Fatalf("background: output %q, want no lane (bulk)", output)
 	}
+
+	// A lane set for the daemon itself reaches the commands that inherit its
+	// environment, and wins over the rule.
+	t.Setenv("FORGE_SLOT_LANE", "bulk")
+	res, err = c.RunCommand(context.Background(), &RunCommandRequest{Command: command, TimeoutMs: 30_000})
+	if err != nil || !strings.Contains(res.Stdout, "LANE=[bulk]") {
+		t.Fatalf("foreground under a daemon-wide lane: err %v, result %+v", err, res)
+	}
 }
 
 // refuser is an Admission that refuses every heavy command, as the disk guard
