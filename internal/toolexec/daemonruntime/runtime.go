@@ -2437,6 +2437,8 @@ func (d *daemonClient) prepareToolRequest(s *gatewaySession, req *reliantv1.Tool
 	}
 	return func() {
 		defer end()
+		d.results.mu.Lock()
+		d.results.unlock() // for begin, now that the upgrade's lock is released
 		d.runCall(call)
 	}
 }

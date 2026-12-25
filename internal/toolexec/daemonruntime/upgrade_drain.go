@@ -120,6 +120,10 @@ type upgradeDrain struct {
 	stopRuntime func()
 	// record mirrors the status into the daemon-state record; nil skips it.
 	record func(*daemonstate.Upgrade)
+	// toRecord is the newest status record has not been given yet, and recorded
+	// closes once there is none; nil while nothing is being written.
+	toRecord *daemonstate.Upgrade
+	recorded chan struct{}
 	// exit force-exits the process when the upgrade exit's teardown does not
 	// finish (upgradeExitBackstop); nil never does.
 	exit func(int)
@@ -277,14 +281,19 @@ func (u *upgradeDrain) publish(st *reliantv1.DaemonUpgradeStatus) {
 	u.publishStatus(st, false)
 }
 
+// upgradeRecordWait bounds how long a status waits to be in the daemon-state
+// record: a drain that waited on a disk that hangs would refuse new calls for as
+// long. A variable for the tests.
+var upgradeRecordWait = 5 * time.Second
+
 func (u *upgradeDrain) publishStatus(st *reliantv1.DaemonUpgradeStatus, self bool) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	if self && (u.ownerDraining || u.exited) {
+		u.mu.Unlock()
 		return
 	}
 	u.status = st
-	record, requestID := u.record, u.ownerRequest
+	requestID := u.ownerRequest
 	if u.changed == nil {
 		u.changed = make(chan struct{}, 1)
 	}
@@ -294,20 +303,63 @@ func (u *upgradeDrain) publishStatus(st *reliantv1.DaemonUpgradeStatus, self boo
 	case changed <- struct{}{}:
 	default:
 	}
-	if record != nil {
-		var deadline time.Time
-		if ms := st.GetDeadlineUnixMs(); ms > 0 {
-			deadline = time.UnixMilli(ms).UTC()
+	if u.record == nil {
+		u.mu.Unlock()
+		return
+	}
+	var deadline time.Time
+	if ms := st.GetDeadlineUnixMs(); ms > 0 {
+		deadline = time.UnixMilli(ms).UTC()
+	}
+	written := u.recordLocked(&daemonstate.Upgrade{
+		State:         upgradeStateName(st.GetState()),
+		Deadline:      deadline,
+		TargetVersion: st.GetTargetVersion(),
+		RolloutID:     st.GetRolloutId(),
+		Detail:        st.GetDetail(),
+		RequestID:     requestID,
+		Running:       int(st.GetToolCallsRunning()),
+	})
+	u.mu.Unlock()
+	awaitRecord(written)
+}
+
+// recordLocked has up written to the daemon-state record. written closes once
+// it, or a newer one, is. Must hold u.mu, and u.record must be set.
+func (u *upgradeDrain) recordLocked(up *daemonstate.Upgrade) (written <-chan struct{}) {
+	u.toRecord = up
+	if u.recorded == nil {
+		u.recorded = make(chan struct{})
+		go u.writeRecords(u.record)
+	}
+	return u.recorded
+}
+
+func awaitRecord(written <-chan struct{}) {
+	timeout := time.NewTimer(upgradeRecordWait)
+	defer timeout.Stop()
+	select {
+	case <-written:
+	case <-timeout.C:
+		logging.Warn(logPrefix + " The upgrade state is not on disk yet; going on without waiting for it")
+	}
+}
+
+// writeRecords gives record what is to be recorded, one at a time and always
+// the newest, until nothing is left.
+func (u *upgradeDrain) writeRecords(record func(*daemonstate.Upgrade)) {
+	for {
+		u.mu.Lock()
+		up := u.toRecord
+		u.toRecord = nil
+		if up == nil {
+			close(u.recorded)
+			u.recorded = nil
+			u.mu.Unlock()
+			return
 		}
-		record(&daemonstate.Upgrade{
-			State:         upgradeStateName(st.GetState()),
-			Deadline:      deadline,
-			TargetVersion: st.GetTargetVersion(),
-			RolloutID:     st.GetRolloutId(),
-			Detail:        st.GetDetail(),
-			RequestID:     requestID,
-			Running:       int(st.GetToolCallsRunning()),
-		})
+		u.mu.Unlock()
+		record(up)
 	}
 }
 

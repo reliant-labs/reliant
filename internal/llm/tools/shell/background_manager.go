@@ -775,6 +775,16 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	}()
 	process.recording.Wait()
 
+	// Before the lock, which a handoff needs: it looks at the disk, and a disk
+	// can hang.
+	noSpace := ""
+	if _, ok := err.(*exec.ExitError); ok {
+		process.outputMu.RLock()
+		tail := bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)
+		process.outputMu.RUnlock()
+		noSpace = diskwatch.Default().ExplainNoSpace(tail)
+	}
+
 	process.outputMu.Lock()
 
 	endTime := time.Now()
@@ -817,14 +827,14 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			}
 			// A process that failed for want of disk says which volume is full
 			// and what is using it, the same way exec.run results do.
-			if note := diskwatch.Default().ExplainNoSpace(bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)); note != "" {
+			if noSpace != "" {
 				process.outputSeq++
 				process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{
 					Type:     "stderr",
-					Text:     note,
+					Text:     noSpace,
 					Sequence: process.outputSeq,
 				})
-				process.stderr.WriteString(note + "\n")
+				process.stderr.WriteString(noSpace + "\n")
 			}
 		} else {
 			// No exit status means the process never ran to completion, so
@@ -1726,11 +1736,11 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
 	m.register(process)
+	m.recordAdopted(process)
 	return process, nil
 }
 
-// register records an adopted process that already runs: in the manager, its
-// journal and the event stream.
+// register makes an adopted process that already runs one of the manager's.
 func (m *BackgroundManager) register(process *BackgroundProcess) {
 	m.mu.Lock()
 	m.processes[process.ID] = process
@@ -1741,7 +1751,10 @@ func (m *BackgroundManager) register(process *BackgroundProcess) {
 		"workingDir", process.WorkingDir,
 		"pid", process.cmd.Process.Pid,
 		"chatID", process.ChatID)
+}
 
+// recordAdopted tells the journal and the event stream of a registered process.
+func (m *BackgroundManager) recordAdopted(process *BackgroundProcess) {
 	// Persist to database
 	m.persistCreate(process)
 

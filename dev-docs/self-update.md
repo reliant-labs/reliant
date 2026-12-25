@@ -258,6 +258,15 @@ first run started it.
   `exec.run` is not a tool call: its caller waits on one gateway connection, so
   after a reconnect its answer has nowhere to go. Agents' `shell` calls do not
   use it; `run_with_secrets` and the MCP connector's `run_command` do.
+- **Moved to the background while the journal hangs**: the command is registered
+  under `Carry`'s lock and journaled after it, so the drain still ends at its
+  deadline: an overdue update gives up, and new calls are taken again. A forced
+  one gets as far as the `exec`. Linux ends every other thread first and waits
+  for one stuck in the disk, so the daemon serves again only once the disk
+  answers. That holds for any thread stuck so, at any update.
+- **No lock during disk work**: a lock that the drain or the handoff needs
+  (`Carry`'s, the outbox's, the upgrade's) is never held while a file is read
+  or written. A status waits for its record on disk for `upgradeRecordWait`.
 - **Revert**: the calls go back the same way. A previous binary that takes no
   calls answers them as interrupted, and their commands are stopped. One that
   comes while the new image starts misses none: taking the calls and becoming
