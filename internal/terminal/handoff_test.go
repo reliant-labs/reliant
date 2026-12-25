@@ -163,10 +163,10 @@ func spoiled(work string) hotswap.Process {
 	m := NewManager()
 	s, err := m.CreateSession(work, "")
 	must(err)
-	p, ok, err := s.freeze(context.Background())
-	if !ok {
+	if !s.freeze() {
 		must(errors.New("the spoiled session was over"))
 	}
+	p, err := s.describe(context.Background())
 	must(err)
 	p.ID, p.Meta = "spoiled", json.RawMessage(`"from a release this one has never seen"`)
 	return p
@@ -429,6 +429,57 @@ func TestAStuckReaderDoesNotHoldUpAHandOff(t *testing.T) {
 	}()
 	require.Zero(t, testkit.Receive(t, "the handoff", handed))
 	require.Empty(t, m.ListSessions())
+}
+
+// Nor does it cost the other sessions anything: their readers are stopped while
+// it is waited for, and they are handed over though the time is up by then.
+func TestAStuckReaderDoesNotCostTheOtherSessions(t *testing.T) {
+	m, stuck := startSession(t)
+	sending, release := make(chan struct{}), make(chan struct{})
+	t.Cleanup(func() { close(release) })
+	var once sync.Once
+	_, err := m.Subscribe(stuck.ID, func([]byte) error {
+		once.Do(func() { close(sending) })
+		<-release
+		return errors.New("the stream is gone")
+	}, func(*Session, error) {})
+	require.NoError(t, err)
+	typeLine(t, m, stuck, "echo hello")
+	testkit.Receive(t, "the reader to be sending", sending)
+	var healthy []*Session
+	for range 6 {
+		s, err := m.CreateSession(t.TempDir(), "")
+		require.NoError(t, err)
+		subscribe(t, m, s, newScreen())
+		healthy = append(healthy, s)
+	}
+
+	ctx, timeIsUp := context.WithCancel(context.Background())
+	defer timeIsUp()
+	type result struct {
+		procs          []hotswap.Process
+		frozen, failed []*Session
+	}
+	done := make(chan result, 1)
+	go func() {
+		var r result
+		r.procs, r.frozen, r.failed = freezeAll(ctx, append([]*Session{stuck}, healthy...)) // the stuck one first
+		done <- r
+	}()
+	for _, s := range healthy {
+		s.mu.Lock()
+		r := s.reader
+		s.mu.Unlock()
+		testkit.Receive(t, "a healthy session's reader to stop meanwhile", r.done)
+	}
+	timeIsUp()
+	r := testkit.Receive(t, "the sessions to be frozen", done)
+	require.Equal(t, []*Session{stuck}, r.failed)
+	require.Equal(t, healthy, r.frozen)
+	require.Len(t, r.procs, len(healthy))
+	for _, s := range healthy {
+		s.thaw() // for the cleanup
+	}
 }
 
 // CloseUnclaimed closes exactly the sessions that crossed a swap and have had
