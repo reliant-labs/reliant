@@ -1,10 +1,17 @@
 import { Toaster as SonnerToaster } from 'sonner';
+import { useToastClearance } from '../components/Onboarding/guideClearance';
+import { useSurface } from './surfaceContext';
 
 // Export the Toaster component for use in App.tsx
 export function Toaster() {
+  // A phone's call has its row at the top, where toasts come in.
+  const top = useToastClearance(useSurface() === 'mobile');
+  const offset = top ? { top } : undefined;
   return (
     <SonnerToaster
       position="top-center"
+      offset={offset}
+      mobileOffset={offset}
       expand={false}
       richColors
       theme="dark"

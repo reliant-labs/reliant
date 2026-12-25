@@ -157,7 +157,11 @@ export function UpgradeRequiredModal({
               <CheckCircle2 className="mt-0.5 h-4 w-4 text-emerald-500" aria-hidden="true" />
               <p className="text-sm text-foreground">
                 {data.reason === "reliant_credit_exhausted" ? "Credit added." : "Your plan is active."}{" "}
-                {data.retry ? "Nothing was retried yet." : ""}
+                {data.retry
+                  ? "Nothing was retried yet."
+                  : data.reason === "reliant_credit_exhausted"
+                    ? "Your chats that ran out of credit will continue."
+                    : ""}
               </p>
             </div>
             {retryError && <p className="text-xs text-destructive-ink">{retryError}</p>}

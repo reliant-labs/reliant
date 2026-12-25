@@ -26,6 +26,7 @@ import Button from "../forge-ui/button";
 import Input from "../forge-ui/input";
 import Modal from "../forge-ui/modal";
 import { cn } from "../../lib/utils";
+import { useGuideClearance } from "../Onboarding/guideClearance";
 import { useAddProjectDialogStore } from "../../store/addProjectDialogStore";
 import { AddProjectOptions } from "./AddProjectOptions";
 import { CloneTargetPicker } from "./CloneTargetPicker";
@@ -103,6 +104,8 @@ export function AddProjectDialog() {
       setIsBrowsingFolders(true);
     },
   });
+
+  const statusBottom = useGuideClearance(!!cloneStatus, { width: Infinity });
 
   // No machine at all (and the list has answered): both methods are blocked,
   // and the way forward is connecting one.
@@ -227,9 +230,10 @@ export function AddProjectDialog() {
         <div
           role="status"
           className={cn(
-            "fixed bottom-4 left-1/2 z-50 flex -translate-x-1/2 items-center gap-2",
+            "fixed left-1/2 z-50 flex -translate-x-1/2 items-center gap-2",
             "rounded-lg border border-border bg-card px-3 py-2 text-sm text-foreground shadow-lg",
           )}
+          style={{ bottom: statusBottom }}
         >
           <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
           {cloneStatus}

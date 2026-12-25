@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/ghshim"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/proctree"
@@ -149,12 +150,19 @@ type BackgroundProcess struct {
 	subscribers   map[string]chan OutputLineWithSeq // subscriber ID -> channel
 	subscribersMu sync.RWMutex
 
-	// fileOut is a file-backed process's output, nil for a piped one;
-	// identity is its leader's at start, journaled to prove the pid later;
-	// handoff is its part in a self-update (background_survive.go).
-	fileOut  *fileOutput
+	// child is a process that can be handed to the next daemon image, with
+	// the writers its output goes to; nil when it cannot. identity is its
+	// leader's at start, journaled to prove the pid later
+	// (background_survive.go).
+	child    *hotswap.Child
+	crosses  bool // child is set; fixed at start, where child is replaced by a failed exec
+	outputs  [2]*outputLineWriter
 	identity osutil.ProcessIdentity
-	handoff  handoffState
+	// fileOut and handoff are the output and ownership of a process an older
+	// daemon image started, nil and unused for any other
+	// (background_legacy.go).
+	fileOut *fileOutput
+	handoff handoffState
 	// flushMu serializes journaling the output; flushedSeq is the last line
 	// journaled.
 	flushMu    sync.Mutex
@@ -198,7 +206,7 @@ type PersistenceCallback struct {
 	OnOutput func(processID string, lines []OutputLineWithSeq) error
 	// OnHandOff records a running file-backed process handed to the next
 	// daemon image, read on from offsets (stdout, stderr); see
-	// background_survive.go. Nil: no process is handed off.
+	// background_legacy.go. Nil: no such process is handed off.
 	OnHandOff func(processID string, offsets [2]int64) error
 }
 
@@ -227,12 +235,11 @@ type BackgroundManager struct {
 	// (refreshPortsGated).
 	portScan portScanGate
 
-	// fileOutDir is where processes write their output when they are to
-	// survive a self-update, "" for pipes; adopted are processes adopted
-	// from the previous image, not yet resumed. Both guarded by mu
-	// (background_survive.go).
-	fileOutDir string
-	adopted    []*BackgroundProcess
+	// handsOver makes the processes started from now on ones a self-update
+	// can hand over; adopted are processes taken over from the previous
+	// image, not yet resumed. Both guarded by mu (background_survive.go).
+	handsOver bool
+	adopted   []*BackgroundProcess
 
 	// starts gates new processes while the daemon hands its processes to
 	// the next image (startGate, background_survive.go); beforeRegister is
@@ -547,9 +554,8 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// itself returns only once the output has drained (to EOF, or for
 	// BackgroundWaitDelay after the exit), so completion is never reported
 	// ahead of the output it completes. Or, where the process is to survive
-	// a self-update, files it writes and the daemon tails
-	// (background_fileoutput.go).
-	pipes, outputStarted := m.attachOutput(process, cmd)
+	// a self-update, pipes hotswap.Child reads (background_survive.go).
+	pipes := m.attachOutput(process, cmd)
 
 	// Its own process group, so a kill reaches every child (e.g. npm run dev),
 	// and — where the machine allows — its own cgroup with a process limit,
@@ -565,8 +571,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// descriptors once Start returns.
 	err := process.tree.Start(cmdCtx, cmd)
 	credsandbox.Release(cmd)
-	outputStarted(err)
 	if err != nil {
+		if pipes != nil {
+			pipes.Close()
+		}
 		cancel()
 		return nil, fmt.Errorf("failed to start command: %w", err)
 	}
@@ -591,11 +599,11 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	}
 
 	// Start goroutine to wait for process completion
-	if process.fileOut != nil {
-		process.fileOut.startTailing()
-		m.watchFileProcess(process, cmd.Wait)
+	if pipes != nil {
+		process.crosses, process.child = true, pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
+		go m.waitForProcess(process, process.child.Wait)
 	} else {
-		go m.waitForProcess(process, pipes...)
+		go m.waitForProcess(process, cmd.Wait)
 	}
 
 	if m.beforeRegister != nil {
@@ -719,13 +727,18 @@ func (w *outputLineWriter) emit(raw []byte) {
 }
 
 // waitForProcess waits for a process to complete and updates its status.
-// cmd.Wait returns only after the output writers have stopped being written,
-// so flushing them first puts every line in place before the status changes.
-func (m *BackgroundManager) waitForProcess(process *BackgroundProcess, outputs ...*outputLineWriter) {
-	err := process.cmd.Wait()
+// wait (cmd.Wait, or its hotswap.Child's) returns only after the output
+// writers have stopped being written, so flushing them first puts every line
+// in place before the status changes. A process handed to the next daemon
+// image has not completed: that image waits for it.
+func (m *BackgroundManager) waitForProcess(process *BackgroundProcess, wait func() error) {
+	err := wait()
+	if errors.Is(err, hotswap.ErrFrozen) {
+		return
+	}
 	process.recordSurvivors()
 	process.tree.Release()
-	for _, output := range outputs {
+	for _, output := range process.outputs {
 		output.flush()
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
@@ -781,7 +794,7 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 				})
 				process.stderr.WriteString(msg + "\n")
 				logging.Warn("Background process OOM-killed", "id", process.ID, "exit_code", exitCode)
-			} else if note := signalExitNote(exitErr, process.stopping.Load()); note != "" {
+			} else if note := signalExitNote(exitErr, process.stopping.Load() || process.tree.Stopped()); note != "" {
 				// A signal this daemon did not send ended it: say so, or the
 				// agent sees "failed, exit code -1" and output that stops
 				// mid-run, with nothing to tell it the command was killed

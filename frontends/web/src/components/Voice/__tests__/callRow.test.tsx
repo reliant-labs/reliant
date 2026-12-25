@@ -6,6 +6,7 @@ import { act, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import { MARKED_SELECTOR } from "../../Onboarding/guideClearance";
 
 vi.mock("../AwayCallBar", () => ({ AwayCallBar: () => <p data-testid="row">call</p> }));
 const { PhoneCallRow, RootCallRow } = await import("../CallRow");
@@ -36,6 +37,14 @@ it("a phone has its shell's, and the root's over the page while the shell is not
   await act(async () => undefined);
   expect(screen.getAllByTestId("row")).toHaveLength(1);
   expect(screen.queryByTestId("voice-row-over-page")).toBeNull();
+});
+
+it("a phone's is marked for toasts to start under, over the page too", async () => {
+  const view = render(app("mobile", true));
+  expect(screen.getByTestId("row").closest(MARKED_SELECTOR)).not.toBeNull();
+  view.rerender(app("mobile", false));
+  await act(async () => undefined);
+  expect(screen.getByTestId("row").closest(MARKED_SELECTOR)).not.toBeNull();
 });
 
 it("a phone on its way to a desktop page has one, not two", async () => {

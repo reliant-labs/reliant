@@ -39,6 +39,9 @@ type Deps struct {
 	Orgs     Orgs
 	// ChatAudience says whether anyone but its owner can see the chat.
 	ChatAudience ChatAudience
+	// RuleFiles and Memory are what a call is told of the person.
+	RuleFiles RuleFiles
+	Memory    Memory
 	// Executor runs the integration tools and web search.
 	Executor Executor
 	// Connections says which apps are connected.
@@ -73,6 +76,12 @@ func (d Deps) validateDeps() error {
 	}
 	if d.ChatAudience == nil {
 		return fmt.Errorf("light_tool: Deps.ChatAudience is required")
+	}
+	if d.RuleFiles == nil {
+		return fmt.Errorf("light_tool: Deps.RuleFiles is required")
+	}
+	if d.Memory == nil {
+		return fmt.Errorf("light_tool: Deps.Memory is required")
 	}
 	if d.Executor == nil {
 		return fmt.Errorf("light_tool: Deps.Executor is required")
