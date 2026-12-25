@@ -74,6 +74,8 @@ type API struct {
 	// ConnectionEventRetention prunes connection audit rows past their
 	// retention period.
 	ConnectionEventRetention *ConnectionEventRetention
+	// Notifications tells people outside the app what waits in their Inbox.
+	Notifications *Notifications
 	// OrgCredentials deletes stale org-account grants and purges gone orgs'
 	// credentials; nil without a control plane.
 	OrgCredentials *OrgCredentialSweep

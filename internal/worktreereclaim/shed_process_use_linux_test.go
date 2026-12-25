@@ -106,3 +106,67 @@ func TestRemoveInventoriedOutput_ParkedInstallKeepsItsPackages(t *testing.T) {
 	require.ErrorContains(t, RemoveInventoriedOutput(context.Background(), dir, 0, time.Now().Add(time.Hour), free(t)), "protected descendant: data")
 	require.FileExists(t, filepath.Join(dir, "data", "only-copy.csv"))
 }
+
+// TypeScript's declarations in node_modules/.tmp/tsc mirror the source tree,
+// a source directory called data included: that is output, and shed with the
+// install. Anything there tsc does not write still holds.
+func TestInspectRegenerable_TypeScriptOutput(t *testing.T) {
+	requireOpenat2(t)
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		file  string
+		holds string
+	}{
+		"declarations below data":  {file: ".tmp/tsc/src/fixtures/shop/data/gtm.d.ts"},
+		"a declaration map":        {file: ".tmp/tsc/src/fixtures/shop/data/gtm.d.ts.map"},
+		"someone's file":           {file: ".tmp/tsc/src/data/only-copy.csv", holds: "protected descendant: .tmp/tsc/src/data/only-copy.csv"},
+		"an env file":              {file: ".tmp/tsc/src/.env", holds: "protected descendant: .tmp/tsc/src/.env"},
+		"beside the output":        {file: ".tmp/data/gtm.d.ts", holds: "protected descendant: .tmp/data"},
+		"tsc's name, another path": {file: "tsc/data/gtm.d.ts", holds: "protected descendant: tsc/data"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			dir := installedModules(t)
+			write(t, filepath.Join(dir, ".tmp", "tsconfig.app.tsbuildinfo"), "{}")
+			write(t, filepath.Join(dir, filepath.FromSlash(tc.file)), "x")
+			_, _, err := InspectRegenerable(context.Background(), dir)
+			if tc.holds != "" {
+				require.ErrorContains(t, err, tc.holds)
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, RemoveInventoriedOutput(context.Background(), dir, 0, time.Now().Add(time.Hour), Quarantine{
+				Trash: filepath.Join(t.TempDir(), "trash"), InUse: func(context.Context, []string) error { return nil },
+			}))
+			require.NoDirExists(t, dir)
+		})
+	}
+}
+
+// The same output judged when the whole checkout is retired, not only when its
+// node_modules is shed.
+func TestRetirementTree_TypeScriptOutput(t *testing.T) {
+	for name, tc := range map[string]struct {
+		file  string
+		holds bool
+	}{
+		"declarations below data": {file: "frontends/web/node_modules/.tmp/tsc/src/fixtures/shop/data/gtm.d.ts"},
+		"someone's file":          {file: "frontends/web/node_modules/.tmp/tsc/src/data/only-copy.csv", holds: true},
+		"outside node_modules":    {file: "frontends/web/.tmp/tsc/src/data/gtm.d.ts", holds: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			root := retirementFixture(t)
+			write(t, filepath.Join(root, filepath.FromSlash(tc.file)), "x")
+			tree, err := inspectRetirementTree(context.Background(), root)
+			if tree != nil {
+				defer tree.close()
+			}
+			if tc.holds {
+				require.ErrorContains(t, err, "protected descendant: ")
+				return
+			}
+			require.NoError(t, err)
+			require.NoError(t, tree.validate(context.Background()))
+		})
+	}
+}

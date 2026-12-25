@@ -982,7 +982,7 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
-		Read:     stallwatch.ReadProc("/proc"),
+		Read:     stallwatch.ReadProc("/proc", limiter.CommandsCgroup()),
 		OnStall:  client.recordStall,
 		OnHealth: client.stallHealthChanged,
 	})

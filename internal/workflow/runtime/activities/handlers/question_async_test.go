@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -18,9 +19,10 @@ import (
 
 func newQuestionAsyncActivity(h *IdempotencyTestHelper) *QuestionAsyncActivity {
 	return NewQuestionAsyncActivity(QuestionAsyncDeps{
-		Store:     rowreads.WithRepo(h.Repo()),
-		Writer:    questions.NewFromRepo(h.Repo()),
-		Questions: store.NewQuestionExtStore(h.Repo().ORM()),
+		Store:      rowreads.WithRepo(h.Repo()),
+		Writer:     questions.NewFromRepo(h.Repo()),
+		Questions:  store.NewQuestionExtStore(h.Repo().ORM()),
+		Dismissals: store.NewInboxDismissalExtStore(h.Repo().ORM()),
 	})
 }
 
@@ -111,6 +113,57 @@ func TestQuestionAsync_WithdrawThePendingKeyedQuestion(t *testing.T) {
 	assert.Equal(t, AsyncQuestionStatusWithdrawn, again.Status)
 }
 
+// The owner dismissing a pending question is reported beside its status, which
+// stays pending: it can still be answered, and then reads as any answer does.
+func TestQuestionAsync_ReportsTheOwnersDismissal(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	ctx := context.Background()
+	orm := f.h.Repo().ORM()
+	a := newQuestionAsyncActivity(f.h)
+	const key = "pr:reliant-labs/forge#5@abc:decision"
+	get := QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeGet}
+
+	asked := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key})
+	item := core.InboxQuestionItemPrefix + asked.QuestionID
+	assert.False(t, runQuestionAsync(t, f, a, f.chatID, get).Dismissed)
+
+	require.NoError(t, store.DismissInboxItems(ctx, orm, "someone-else", []string{item}, time.Now()))
+	assert.False(t, runQuestionAsync(t, f, a, f.chatID, get).Dismissed, "only the owner's dismissal counts")
+
+	require.NoError(t, store.DismissInboxItems(ctx, orm, f.userID, []string{item}, time.Now()))
+	want := QuestionAsyncOutput{QuestionID: asked.QuestionID, Status: AsyncQuestionStatusPending, Dismissed: true}
+	assert.Equal(t, want, runQuestionAsync(t, f, a, f.chatID, get))
+	assert.Equal(t, want, runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key}), "an ask that finds it says so too")
+
+	require.NoError(t, store.RestoreInboxItems(ctx, orm, f.userID, []string{item}))
+	assert.False(t, runQuestionAsync(t, f, a, f.chatID, get).Dismissed, "put back in the Inbox")
+
+	require.NoError(t, store.DismissInboxItems(ctx, orm, f.userID, []string{item}, time.Now()))
+	answer := `{"answers":[{"question":"?","selected":["Yes"],"freetext":""}]}`
+	ok, err := questions.NewFromRepo(f.h.Repo()).AnswerQuestion(ctx, asked.QuestionID, &answer, f.userID)
+	require.NoError(t, err)
+	require.True(t, ok)
+	got := runQuestionAsync(t, f, a, f.chatID, get)
+	assert.Equal(t, AsyncQuestionStatusAnswered, got.Status, "dismissed, then answered: answered")
+	assert.Equal(t, answer, got.ResponseData)
+	assert.False(t, got.Dismissed)
+}
+
+func TestQuestionAsync_AWithdrawnQuestionIsNotDismissed(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	a := newQuestionAsyncActivity(f.h)
+	const key = "pr:reliant-labs/forge#6@abc:decision"
+	asked := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key})
+	require.NoError(t, store.DismissInboxItems(context.Background(), f.h.Repo().ORM(), f.userID, []string{core.InboxQuestionItemPrefix + asked.QuestionID}, time.Now()))
+	out := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: key, Mode: AsyncQuestionModeWithdraw})
+	assert.Equal(t, AsyncQuestionStatusWithdrawn, out.Status)
+	assert.False(t, out.Dismissed)
+}
+
 // An unkeyed async ask is idempotent per step: a retried activity reports
 // the question the first attempt posted.
 func TestQuestionAsync_UnkeyedAskIsIdempotentPerStep(t *testing.T) {
@@ -172,9 +225,10 @@ func TestQuestionAsync_ConcurrentAsksWithOneKeyYieldOneQuestion(t *testing.T) {
 	winner := runQuestionAsync(t, f, newQuestionAsyncActivity(f.h), f.chatID, QuestionAsyncInput{Key: key})
 
 	loser := NewQuestionAsyncActivity(QuestionAsyncDeps{
-		Store:     rowreads.WithRepo(f.h.Repo()),
-		Writer:    questions.NewFromRepo(f.h.Repo()),
-		Questions: &blindFirstLookup{AsyncQuestionReader: store.NewQuestionExtStore(f.h.Repo().ORM())},
+		Store:      rowreads.WithRepo(f.h.Repo()),
+		Writer:     questions.NewFromRepo(f.h.Repo()),
+		Questions:  &blindFirstLookup{AsyncQuestionReader: store.NewQuestionExtStore(f.h.Repo().ORM())},
+		Dismissals: store.NewInboxDismissalExtStore(f.h.Repo().ORM()),
 	})
 	out := runQuestionAsync(t, f, loser, f.chatID, QuestionAsyncInput{Key: key, StepID: "ask-again"})
 	assert.Equal(t, winner.QuestionID, out.QuestionID)

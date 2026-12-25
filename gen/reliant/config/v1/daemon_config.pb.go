@@ -898,7 +898,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc1?\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xdc?\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -992,9 +992,9 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\x99\x02\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\x8c\x02\n" +
 	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xe1\x01How long an auto-updating daemon waits for a moment that interrupts nothing before it holds new tool calls to install a staged release, letting the running ones finish (0: install only at a quiet moment, with nothing running)R\x10autoUpdateWithin\x12\xf5\x01\n" +
 	"\x0eno_trace_relay\x18, \x01(\bB\xce\x01\x82\xce\x18\xc9\x01\n" +
-	"\x1dRELIANT_DAEMON_NO_TRACE_RELAY\x12\x0eno-trace-relay*\x97\x01Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)R\fnoTraceRelay\x12\xf3\x01\n" +
-	"\x11no_preview_tunnel\x18- \x01(\bB\xc6\x01\x82\xce\x18\xc1\x01\n" +
-	" RELIANT_DAEMON_NO_PREVIEW_TUNNEL\x12\x11no-preview-tunnel*\x89\x01Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway)R\x0fnoPreviewTunnel:\x1c\xca\xc1\x18\x18\n" +
+	"\x1dRELIANT_DAEMON_NO_TRACE_RELAY\x12\x0eno-trace-relay*\x97\x01Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)R\fnoTraceRelay\x12\x8e\x02\n" +
+	"\x11no_preview_tunnel\x18- \x01(\bB\xe1\x01\x82\xce\x18\xdc\x01\n" +
+	" RELIANT_DAEMON_NO_PREVIEW_TUNNEL\x12\x11no-preview-tunnel*\xa4\x01Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yetR\x0fnoPreviewTunnel:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +

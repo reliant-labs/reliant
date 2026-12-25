@@ -79,7 +79,8 @@ export function MobileInstallMenuItem() {
   );
 }
 
-function InstallSheet({ opener, onClose }: { opener: HTMLElement | null; onClose: () => void }) {
+/** The steps, for this phone first. Also opened where push notifications need the home screen (Push/PushDevices). */
+export function InstallSheet({ opener, onClose }: { opener: HTMLElement | null; onClose: () => void }) {
   const [platform, setPlatform] = useState(thisPlatform);
   const guide = GUIDES[platform];
 

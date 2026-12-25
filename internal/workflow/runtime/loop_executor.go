@@ -1420,6 +1420,22 @@ func (e *InlineLoopExecutor) syncIterationInputs(iterInputs map[string]interface
 	}
 }
 
+// waitReleaseDue says when the tool batches of this loop's iterations must end
+// their waits: only for a loop whose iteration boundary can park (spawn is set
+// on a background spawn's own loop) or hand off (a top-level loop). Nil for
+// every other loop (wait_release.go).
+func (e *InlineLoopExecutor) waitReleaseDue(spawn *toolBatchHandoff) func() bool {
+	switch {
+	case e.childTracker == nil:
+		return nil
+	case spawn != nil:
+		return e.childTracker.spawnWaitsDue
+	case e.continueAsNewCheck != nil:
+		return e.childTracker.rootWaitsDue
+	}
+	return nil
+}
+
 // executeIteration runs all nodes in the sub-workflow for a single iteration.
 // Returns the evaluated workflow outputs when complete.
 //
@@ -1486,7 +1502,8 @@ func (e *InlineLoopExecutor) executeIteration(askUserHandoff *toolBatchHandoff, 
 		WithMakeThreadPauseCtrl(e.makeThreadPauseCtrl).
 		WithThreadInterrupts(resolveThreadInterrupt(e.makeThreadInterrupt, e.threadInterrupt, e.GetThread())).
 		WithMakeThreadInterrupt(e.makeThreadInterrupt).
-		WithAskUserHandoff(askUserHandoff)
+		WithAskUserHandoff(askUserHandoff).
+		WithWaitReleaseDue(e.waitReleaseDue(askUserHandoff))
 
 	// Initialize with start event
 	events := []*core.WorkflowEvent{{

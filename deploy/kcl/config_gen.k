@@ -31,8 +31,20 @@ schema ApiServerConfigChatCollaboration:
     # Let chat owners and managers grant people view, reply or manage on a chat
     enabled: bool = False
 
+# forge:section schema ApiServerConfigNotifications
+# forge:hash=b352b0e19e28eb0140850e88639717bb16198c6151891342bcb7ba7f75ca1d01
+# ApiServerConfigNotifications is the notifications block (NotificationsConfig) — author its values in config.k as `notifications.<field> = ...`.
+schema ApiServerConfigNotifications:
+    # Send people the Inbox notifications they turned on (default true; false sends none)
+    enabled: bool = True
+    # Origin of the web app that links in notifications open (https://<host>, no path)
+    app_url: str = "https://app.reliantlabs.io"
+
+    check:
+        app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
+
 # forge:section schema ApiServerConfig
-# forge:hash=897954105beb96f3e4682eb0f1a4279e5096728f45bd206cd2c2fe74f1993ff2
+# forge:hash=71d6243ab27daf5096704d45e1083b03be07f08c0b4e3f45859e422d927e8105
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -158,6 +170,8 @@ schema ApiServerConfig:
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
     chat_collaboration: ApiServerConfigChatCollaboration = ApiServerConfigChatCollaboration {}
+    # notifications config block (NotificationsConfig). Set its fields as `notifications.<field> = ...`.
+    notifications: ApiServerConfigNotifications = ApiServerConfigNotifications {}
 
     check:
         jwt_signing_method != "", "jwt_signing_method = \"\" cannot reach the process: an empty JWT_SIGNING_METHOD counts as unset, so it would load the default \"RS256\" — set a value, or pass --jwt-signing-method= in the workload's args to make it empty"
@@ -311,6 +325,11 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         # forge:section apiServerConfigEnvMap values chat_collaboration
         # forge:hash=9d5a48d18189f5ffa38880550f528bbddb25a42a614391c2accb388a02181435
         "RELIANT_CHAT_COLLABORATION_ENABLED" = "true" if c.chat_collaboration.enabled else "false"
+
+        # forge:section apiServerConfigEnvMap values notifications
+        # forge:hash=31c164c2bc882b0183d509bdc1d3fd833b2232569f02eda0f05ad61f81aaac54
+        "NOTIFICATIONS_ENABLED" = "true" if c.notifications.enabled else "false"
+        "NOTIFICATIONS_APP_URL" = c.notifications.app_url
 
         # forge:section apiServerConfigEnvMap values (root) #2
         # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
@@ -732,7 +751,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=991dbc45efdfc43827e03b1002e81042d0fbeadf1611474b2cbb30646a03ae72
+# forge:hash=9f56dccde754a3cdb032b38bdd377d4085e12b9bed614cff5b0c60709d38b1df
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -816,7 +835,7 @@ schema DaemonConfig:
     auto_update_within: str = "30m"
     # Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)
     no_trace_relay: bool = False
-    # Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway)
+    # Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yet
     no_preview_tunnel: bool = False
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
@@ -1837,8 +1856,17 @@ schema ServerProcessConfigGtmAssets:
     check:
         backend != "", "backend = \"\" cannot reach the process: an empty GTM_ASSETS_BACKEND counts as unset, so it would load the default \"s3\" — set a value, or change its default in the proto"
 
+# forge:section schema ServerProcessConfigWebPush
+# forge:hash=3d1fed6b12e920c246d438e46485a5faed743c88e008c97899525f5e05bef512
+# ServerProcessConfigWebPush is the web_push block (WebPushConfig) — author its values in config.k as `web_push.<field> = ...`.
+schema ServerProcessConfigWebPush:
+    # Web Push VAPID private key, base64url (unset: push notifications are unavailable)
+    vapid_private_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "reliant_web_push_vapid_private_key" }
+    # Web Push contact given to push services: an https: URL or a mailto: address
+    subject: str = ""
+
 # forge:section schema ServerProcessConfig
-# forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
+# forge:hash=e982c0d68fa0a3d35329486fa0a1cde01c5027720467ee5595e1308f1ac8f39a
 schema ServerProcessConfig:
     # Data directory for logs and certs
     data_dir: str = "./data"
@@ -1876,6 +1904,8 @@ schema ServerProcessConfig:
     gtm: ServerProcessConfigGtm = ServerProcessConfigGtm {}
     # gtm_assets config block (GtmAssetsConfig). Set its fields as `gtm_assets.<field> = ...`.
     gtm_assets: ServerProcessConfigGtmAssets = ServerProcessConfigGtmAssets {}
+    # web_push config block (WebPushConfig). Set its fields as `web_push.<field> = ...`.
+    web_push: ServerProcessConfigWebPush = ServerProcessConfigWebPush {}
 
     check:
         data_dir != "", "data_dir = \"\" cannot reach the process: an empty DATA_DIR counts as unset, so it would load the default \"./data\" — set a value, or pass --data-dir= in the workload's args to make it empty"
@@ -1920,6 +1950,10 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     "GTM_ASSETS_ACCESS_KEY_ID"
     "GTM_ASSETS_SECRET_ACCESS_KEY"
 
+    # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV web_push
+    # forge:hash=f54dc55e53a699fce2f4df895d508b03e928fa36c38421299875dad2b46685dc
+    "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
+
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV (root)
     # forge:hash=fa807b1957f7aadf24512d851ee31f0a3cce8a592088aa1c8c31993baf88d46c
     "RELIANT_OAUTH_<KEY>_CLIENT_SECRET"
@@ -1963,6 +1997,10 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:hash=abb328fde80908a32fd07c053b7f092c8cc66fa7299339a1567e228bc455ba45
     "GTM_ASSETS_ACCESS_KEY_ID"
     "GTM_ASSETS_SECRET_ACCESS_KEY"
+
+    # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV web_push
+    # forge:hash=e0d504a5e6ddf215bdfc2513bafa75f13dc2eb624e0bfb77ac2e86abd17be46c
+    "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV (root)
     # forge:hash=ba93ebc6a133877e7d793fafefbd1983453237ac12c4626f0f9d7b18d2613c3f
@@ -2018,6 +2056,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:hash=ffd7fb8597bd133f210554cdc98cdf46703f6f69076b5697006534d9a29275e1
         "GTM_ASSETS_ACCESS_KEY_ID" = forge.SecretRef {name = c.gtm_assets.access_key_id.name, key = c.gtm_assets.access_key_id.key, store_key = "GTM_ASSETS_ACCESS_KEY_ID", optional = True}
         "GTM_ASSETS_SECRET_ACCESS_KEY" = forge.SecretRef {name = c.gtm_assets.secret_access_key.name, key = c.gtm_assets.secret_access_key.key, store_key = "GTM_ASSETS_SECRET_ACCESS_KEY", optional = True}
+
+        # forge:section serverProcessConfigEnvMap secrets web_push
+        # forge:hash=ab59488427d238f1a7102c7c437ba716b8df6b833ab0d6c441f66fb8337a5bce
+        "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY" = forge.SecretRef {name = c.web_push.vapid_private_key.name, key = c.web_push.vapid_private_key.key, store_key = "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets (end)
         # forge:hash=efede3d8161a204eb8a0d16899c8d3af3adbc86ab32cabf0dd06f8ee1f72642c
@@ -2155,6 +2197,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "GTM_ASSETS_BUCKET" = c.gtm_assets.bucket
         "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
         "GTM_ASSETS_BACKEND" = c.gtm_assets.backend
+
+        # forge:section serverProcessConfigEnvMap values web_push
+        # forge:hash=6f78eac4b2d88c7b75e822994895cc5110f4b88aa26228884b4d451de083ff96
+        "RELIANT_WEB_PUSH_SUBJECT" = c.web_push.subject
 
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
@@ -2590,6 +2636,11 @@ ROOTS: {str: Root} = {
             # forge:hash=cbc82a94dea7cbff8d8b3de9ad7fb7a6194ab045a3e50a62e4a4fa13b35eabf7
             "RELIANT_CHAT_COLLABORATION_ENABLED",
 
+            # forge:section root api env notifications
+            # forge:hash=785dc1b124720140614f315f26b5495b85c7e68507249db0d26b0d8df5ea1c70
+            "NOTIFICATIONS_ENABLED",
+            "NOTIFICATIONS_APP_URL",
+
             # forge:section root api env (root) #2
             # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
@@ -2731,6 +2782,10 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_PATH_STYLE",
             "GTM_ASSETS_BACKEND",
 
+            # forge:section root api env web_push
+            # forge:hash=94c0889a812852b806b94f6047a0775bf21ae74025340afa88f182f07fd23b69
+            "RELIANT_WEB_PUSH_SUBJECT",
+
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
         ]
@@ -2771,6 +2826,10 @@ ROOTS: {str: Root} = {
             # forge:hash=22fe72bbecf20bae01492c2ccdfb3a75139bb8a34bf0ca1d2bcc8781a87cbeed
             "GTM_ASSETS_ACCESS_KEY_ID",
             "GTM_ASSETS_SECRET_ACCESS_KEY",
+
+            # forge:section root api secrets web_push
+            # forge:hash=af96a580c233f69fb63909d342a2ad40bfda6e3a1fcb904d39005d0a0800cd1c
+            "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY",
 
             # forge:section root api secrets (end)
             # forge:hash=51508a9c3d2d78952b193ba57b93e4722f3b40806cc9fe70a9e5e1a9d74571e5
