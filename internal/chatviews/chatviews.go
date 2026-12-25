@@ -82,6 +82,16 @@ func PersonTurnAt(ctx context.Context, db orm.Context, chatID string) (*time.Tim
 	return store.NewChatExtStore(db).ChatPersonTurnAt(ctx, chatID)
 }
 
+// LatestHumanTurnAuthor is who wrote the chat's latest message the send path
+// stamped: a chat member's id, or "" for the owner's own and for a chat with
+// none (store.LatestHumanTurnAuthor), or an error when db is nil.
+func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (string, error) {
+	if noHandle(db) {
+		return "", ErrNoChatReads
+	}
+	return store.LatestHumanTurnAuthor(ctx, db, chatID)
+}
+
 // AmbientMemory latches a thread's ambient-memory exclusion: through s itself
 // when it latches one (a fake), else AmbientMemoryOver the database handle s
 // is (an orm.Context), else a latch that fails every call.

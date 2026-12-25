@@ -230,6 +230,12 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 				msg.SenderSubject = &origin.Subject
 			}
 		}
+		// A human message names its author when the send path put one on
+		// ctx (core.WithMessageAuthor): a chat member's id and name, or the
+		// owner's name alone (chat-collaboration.md §6.1).
+		if reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER {
+			msg.AuthorUserID, msg.AuthorName = core.AuthorColumns(ctx)
+		}
 
 		if once {
 			// Under SERIALIZABLE a repeat whose twin committed after this
