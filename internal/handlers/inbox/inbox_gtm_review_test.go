@@ -106,6 +106,11 @@ func TestListInbox_GtmReviewWithNoSession(t *testing.T) {
 	require.Len(t, got, 1)
 	assert.Equal(t, id, got[0].ItemId, "fewer waiting is the same item")
 
+	open, err := e.svc.OpenItems(t.Context(), "user-1")
+	require.NoError(t, err)
+	assert.Equal(t, map[string]string{id: "acme"}, openItemIDs(open), "told outside the app too, as acme's")
+	assert.False(t, open[0].Blocks)
+
 	_, _ = e.list(t, sessionCtx(), &reliantv1.ListInboxRequest{}, "session-jwt")
 	assert.Equal(t, []string{"acme", "beta"}, e.asked, "a session names the caller's other orgs")
 }
