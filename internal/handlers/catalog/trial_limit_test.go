@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/accesstokenclient"
@@ -19,6 +20,7 @@ import (
 	llmdrivers "github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 type trialOrgPolicy struct{}
@@ -46,7 +48,7 @@ func TestListModels_FreeTrialLimit(t *testing.T) {
 	llmdrivers.InitializeOrgMembership(trialMember{})
 	t.Cleanup(func() { llmdrivers.InitializeOrgMembership(nil) })
 
-	svc := NewTestCatalog(t, WithCatalogDeps(Deps{Orgs: &memberOf{}, LocalModels: localPickerDaemons{}}))
+	svc := NewTestCatalog(t, WithCatalogDeps(Deps{Logger: testkit.Logger(t), Config: &config.Config{}, Orgs: &memberOf{}, LocalModels: localPickerDaemons{}}))
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "trial-user")
 	ctx = orgpolicy.WithResolver(ctx, orgpolicy.New(trialOrgPolicy{}))
 
