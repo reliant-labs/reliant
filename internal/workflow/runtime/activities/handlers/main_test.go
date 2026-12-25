@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"testing"
+	"time"
 
 	"github.com/reliant-labs/reliant/internal/db"
 )
@@ -13,6 +14,8 @@ import (
 // test runs, so the first DB-backed serial test is not timed with the
 // process's one-time setup (the parallel ones wait for the serial ones).
 func TestMain(m *testing.M) {
+	// A busy machine must not turn a slow read into the 5-minute cache.
+	threadCacheTimeout = time.Minute
 	release, err := db.PrepareTestDatabases()
 	if err != nil {
 		// The DB-backed tests fail with the same error, naming themselves;

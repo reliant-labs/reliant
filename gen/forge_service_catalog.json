@@ -48641,6 +48641,11 @@
               "Name": "habitual_count",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "other_projects_blocking_count",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "ReclaimMarkedWorktreeNowRequest": [
@@ -49660,6 +49665,10 @@
             {
               "name": "habitual_count",
               "kind": "int32"
+            },
+            {
+              "name": "other_projects_blocking_count",
+              "kind": "int32"
             }
           ],
           "reliant.v1.ProcessReport": [
@@ -50346,6 +50355,11 @@
               "Name": "seen_by_others",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "context",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "RunLightToolRequest": [
@@ -50459,6 +50473,10 @@
             {
               "name": "seen_by_others",
               "kind": "bool"
+            },
+            {
+              "name": "context",
+              "kind": "string"
             }
           ],
           "reliant.v1.RunLightToolRequest": [
@@ -51397,6 +51415,11 @@
               "name": "attention",
               "kind": "message",
               "type_name": "reliant.v1.MCPServerAttention",
+              "optional": true
+            },
+            {
+              "name": "daemon_id",
+              "kind": "string",
               "optional": true
             }
           ],
@@ -74700,6 +74723,16 @@
               "Name": "caller_role",
               "ProtoType": "enum",
               "IsOptional": false
+            },
+            {
+              "Name": "grants_enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caller_has_grant",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListSharedChatsRequest": [
@@ -75179,6 +75212,14 @@
               "name": "caller_role",
               "kind": "enum",
               "type_name": "reliant.v1.ChatMemberRole"
+            },
+            {
+              "name": "grants_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "caller_has_grant",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListSharedChatsRequest": [
@@ -100183,7 +100224,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100205,7 +100247,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100542,6 +100585,19 @@
     },
     {
       "consumer": "LightTool",
+      "field": "Memory",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Memory",
+      "methods": [],
+      "candidates": [
+        "Memory"
+      ],
+      "providers": [
+        "Memory"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
       "field": "Orgs",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Orgs",
       "methods": [],
@@ -100570,6 +100626,17 @@
       "consumer": "LightTool",
       "field": "Rows",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.Rows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LightTool",
+      "field": "RuleFiles",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.RuleFiles",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -104443,7 +104510,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -104454,7 +104522,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -105674,7 +105743,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -106000,7 +106070,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },

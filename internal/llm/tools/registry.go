@@ -1064,6 +1064,17 @@ func GetToolRegistry() []ToolDefinition {
 		// sub-agents that might (capabilities.go, structural tools).
 		{ToolListPendingQuestions, (*ToolsFactory).ListPendingQuestions, []ToolTag{TagReadOnly}, PlacementServer, false},
 		{ToolWithdrawQuestion, (*ToolsFactory).WithdrawQuestion, nil, PlacementServer, false},
+		// wait_for parks the chat on a condition outside it and resumes it
+		// with the result (wait_tools.go). Preloaded for the coding agent
+		// (owner, 2026-12-16): its point is to stop polling, and a model
+		// that must first discover a tool keeps polling instead. It is
+		// feature-gated (featuregate.Wait), so the tag reaches it only for
+		// an entitled caller. list_waits and cancel_wait have no bundle
+		// tag: they are handed to whoever is offered wait_for
+		// (capabilities.go, structural tools).
+		{ToolWaitFor, (*ToolsFactory).WaitFor, []ToolTag{TagCodingDefault, TagCodingCore}, PlacementServer, false},
+		{ToolListWaits, (*ToolsFactory).ListWaits, []ToolTag{TagReadOnly}, PlacementServer, false},
+		{ToolCancelWait, (*ToolsFactory).CancelWait, nil, PlacementServer, false},
 		// request_machine has no tags: a run with no machine is handed it
 		// directly (handlers/no_machine.go), and the capability resolver
 		// excludes it from every other run however a filter names it. See

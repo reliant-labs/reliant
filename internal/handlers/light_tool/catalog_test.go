@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	integrations "github.com/reliant-labs/reliant/internal/integrations/catalog"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/mcpserver"
 )
@@ -208,13 +209,59 @@ func TestSlackMessages(t *testing.T) {
 	assert.Equal(t, []string{"eng-releases"}, near)
 }
 
-func TestInstructionsNameWhatIsNotConnected(t *testing.T) {
-	all := map[string]bool{}
-	for _, app := range connectedApps {
-		all[app] = true
+// The voice is told of each app it cannot use why, and only "not connected" of
+// one that is not: told that of an app the person sees connected, it argues, or
+// makes up a limitation of its own.
+func TestInstructionsSayWhyAnAppCannotBeUsed(t *testing.T) {
+	with := func(app string, why httpaction.Access) map[string]httpaction.Access {
+		access := offeredFor(connectedApps)
+		access[app] = why
+		return access
 	}
-	assert.NotContains(t, instructionsFor(all, scope{}), "ot connected")
-	delete(all, appSlack)
-	assert.Contains(t, instructionsFor(all, scope{}), "cannot see: the user's Slack channels. Not connected.")
-	assert.True(t, slices.Contains(connectedApps, appSlack))
+	const notConnected, wrote = "Not connected", "Whether a person wrote"
+	connected := instructionsFor(offeredFor(connectedApps), scope{})
+	assert.NotContains(t, connected, notConnected)
+	assert.NotContains(t, connected, "cannot see")
+	for _, app := range connectedApps {
+		none := instructionsFor(with(app, httpaction.AccessNotConnected), scope{})
+		assert.Contains(t, none, "cannot see: the user's "+spokenApps[app]+". Not connected.")
+		assert.Equal(t, app == appGmail, strings.Contains(none, wrote), app)
+		for why, words := range map[httpaction.Access]string{
+			httpaction.AccessNeedsReconnect: "reconnect it in Settings",
+			httpaction.AccessNotAllowed:     "organization does not allow",
+			httpaction.AccessUnknown:        "could not check its connection",
+		} {
+			got := instructionsFor(with(app, why), scope{})
+			assert.Contains(t, got, "cannot see on this call: "+spokenApps[app]+": "+spokenAccess[why]+".")
+			assert.Contains(t, got, words)
+			assert.NotContains(t, got, notConnected, "%s: %q", app, why)
+			assert.Equal(t, app == appGmail, strings.Contains(got, wrote), app)
+		}
+	}
+
+	mixed := with(appCalendar, httpaction.AccessNeedsReconnect)
+	mixed[appSlack] = httpaction.AccessNotConnected
+	got := instructionsFor(mixed, scope{})
+	assert.Contains(t, got, "the user's Slack channels. Not connected")
+	assert.Contains(t, got, "on this call: calendar (Google Calendar): connected, but")
+
+	// In a chat others see, that is the reason, whatever the connection is.
+	shared := instructionsFor(with(appCalendar, httpaction.AccessNeedsReconnect), scope{shared: true})
+	assert.Contains(t, shared, "Other people can see this chat")
+	assert.NotContains(t, shared, "reconnect")
+	unknown := instructionsFor(offeredFor(connectedApps), scope{shared: true, audienceUnknown: true})
+	assert.Contains(t, unknown, "could not check who else can see this chat")
+	assert.NotContains(t, unknown, "Other people can see")
+}
+
+// offeredFor is what the list is built from with only the named apps usable.
+func offeredFor(apps []string) map[string]httpaction.Access {
+	access := map[string]httpaction.Access{"": httpaction.AccessUsable}
+	for _, app := range connectedApps {
+		access[app] = httpaction.AccessNotConnected
+	}
+	for _, app := range apps {
+		access[app] = httpaction.AccessUsable
+	}
+	return access
 }

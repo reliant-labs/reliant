@@ -117,6 +117,13 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"cancel_wait": {
+		Bindable: map[string]struct{}{
+			"reason":  {},
+			"wait_id": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"cel_eval": {
 		Bindable: map[string]struct{}{
 			"activation_params": {},
@@ -5052,6 +5059,12 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"list_waits": {
+		Bindable: map[string]struct{}{
+			"state": {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"list_workflows": {
 		Bindable:   map[string]struct{}{},
 		Unbindable: map[string]string{},
@@ -5996,6 +6009,16 @@ var generatedToolParams = map[string]ToolParams{
 		},
 		Unbindable: map[string]string{},
 	},
+	"wait_for": {
+		Bindable: map[string]struct{}{
+			"conditions":  {},
+			"mode":        {},
+			"resume_note": {},
+			"timeout":     {},
+			"title":       {},
+		},
+		Unbindable: map[string]string{},
+	},
 	"wait_for_machine": {
 		Bindable: map[string]struct{}{
 			"timeout_seconds": {},
@@ -6089,6 +6112,7 @@ var generatedKnownTags = []string{
 var generatedFeatureGated = map[string]string{
 	"ack_gtm_crm_sync":                                           "gtm",
 	"attach_gtm_asset":                                           "gtm",
+	"cancel_wait":                                                "wait",
 	"check_gtm_claims":                                           "gtm",
 	"claim_gtm_work":                                             "gtm",
 	"cogny__browse_targeting":                                    "gtm",
@@ -6360,6 +6384,7 @@ var generatedFeatureGated = map[string]string{
 	"list_gtm_signals":                                           "gtm",
 	"list_gtm_strategies":                                        "gtm",
 	"list_gtm_strategy_library":                                  "gtm",
+	"list_waits":                                                 "wait",
 	"mark_gtm_signals_digested":                                  "gtm",
 	"parse_gtm_event_feed":                                       "gtm",
 	"plan_gtm_crm_setup":                                         "gtm",
@@ -6387,6 +6412,7 @@ var generatedFeatureGated = map[string]string{
 	"set_gtm_prospect_status":                                    "gtm",
 	"sync_gtm_ad_results":                                        "gtm",
 	"update_gtm_campaign_step":                                   "gtm",
+	"wait_for":                                                   "wait",
 }
 
 // generatedFeatureGatedTags are the tags every carrier of which is

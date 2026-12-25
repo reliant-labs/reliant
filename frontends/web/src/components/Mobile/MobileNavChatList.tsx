@@ -20,11 +20,13 @@ import { useParams } from "@tanstack/react-router";
 
 import { ChatState } from "../../gen/reliant/v1/chat_pb";
 import { useChatListWithWorkspaces } from "../../hooks/chat-queries";
+import { useProjectGroups } from "../../hooks/project-group-queries";
 import { useProjects } from "../../hooks/project-queries";
 import { chatListFailed } from "../../lib/chatListRecovery";
 import { sortChats } from "../../lib/chatListOrder";
 import { workspaceOfChat } from "../../lib/chatWorkspace";
 import { chatListRows } from "../../lib/sidebarChatList";
+import { scopeListsGroupChat } from "../../lib/sidebarGroups";
 import { cn } from "../../lib/utils";
 import { activityToDotState, ChatActivity, useActivityStore } from "../../store/activityStore";
 import { useSortOrder } from "../../store/chatListPreferencesStore";
@@ -32,7 +34,7 @@ import { mobileChatPath } from "@/lib/paths";
 import { ChatListFailed } from "../Layout/ChatListFailed";
 import { ChatItem, chatNeedsAttention, type ChatWithActivity } from "../Layout/sidebar/ChatItem";
 import type { SlotLayout } from "../Layout/sidebar/NavRenderer";
-import { useMobileChatScope } from "./mobileScope";
+import { groupSectionsOfScope, useMobileChatScope } from "./mobileScope";
 
 export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpen: (href: string) => void }) {
   const scope = useMobileChatScope();
@@ -43,11 +45,16 @@ export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpe
   const sortOrder = useSortOrder();
   const activities = useActivityStore((state) => state.activities);
   const workingThreads = useActivityStore((state) => state.workingThreads);
+  const { groups: projectGroups } = useProjectGroups();
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
 
   const chats = useMemo((): ChatWithActivity[] => {
-    const rows = chatListRows(chatList?.chats ?? []).filter((chat) => chat.state !== ChatState.ARCHIVED);
+    // A project group's chat is not its primary project's: one project's list leaves it out, as MobileChatList does.
+    const sections = groupSectionsOfScope(scope);
+    const rows = chatListRows(chatList?.chats ?? []).filter(
+      (chat) => chat.state !== ChatState.ARCHIVED && scopeListsGroupChat(chat, projectGroups, sections),
+    );
     const withActivity = rows.map((chat) => {
       const liveActivity = activities.get(chat.id) ?? ChatActivity.IDLE;
       return {
@@ -60,7 +67,7 @@ export function MobileNavChatList({ place, depth, onOpen }: SlotLayout & { onOpe
       };
     });
     return sortChats(withActivity, sortOrder, chatNeedsAttention);
-  }, [chatList?.chats, activities, workingThreads, sortOrder]);
+  }, [chatList?.chats, activities, workingThreads, sortOrder, scope, projectGroups]);
 
   // One project's list names no project on its rows; across several, each row names its own (as the app's nav does).
   const oneProject = new Set(chats.map((chat) => chat.projectId)).size <= 1;

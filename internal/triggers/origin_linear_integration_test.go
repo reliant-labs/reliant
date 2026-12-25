@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/linearissue"
 	"github.com/reliant-labs/reliant/internal/integrations/provenance"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook/linear"
 	"github.com/reliant-labs/reliant/internal/rowreads"
@@ -73,7 +74,7 @@ func (r linearRunner) RunAuthenticated(_ context.Context, _ *reliantv1.Integrati
 	if a.GetId() == "issue.get" {
 		return &httpaction.Result{StatusCode: 200, Data: map[string]any{"id": linIssueUUID}}, nil
 	}
-	if params["issue_id"] != linIssueUUID {
+	if a.GetId() != "issue.create" && params["issue_id"] != linIssueUUID {
 		return nil, fmt.Errorf("write did not use the resolved issue UUID: %v", params["issue_id"])
 	}
 	if r.during != nil {
@@ -100,7 +101,9 @@ func (s *scenario) writeLinear(t *testing.T, workflow, action string, params, re
 		}))
 	}
 	runner := linearRunner{result: &httpaction.Result{StatusCode: 200, Data: result}, during: during}
-	_, err := s.recorder.Wrap(runner).RunAuthenticated(ctx, &reliantv1.IntegrationManifest{Id: "linear", Actions: []*reliantv1.ActionSpec{{Id: "issue.get"}}}, mutatingAction(action), params, nil, httpaction.CallSite{RunID: chatID})
+	site := httpaction.CallSite{RunID: chatID, ExecutionKey: s.nextExecutionKey}
+	s.nextExecutionKey = ""
+	_, err := s.recorder.Wrap(runner).RunAuthenticated(ctx, &reliantv1.IntegrationManifest{Id: "linear", Actions: []*reliantv1.ActionSpec{{Id: "issue.get"}}}, mutatingAction(action), params, nil, site)
 	require.NoError(t, err)
 	return chatID
 }
@@ -257,8 +260,8 @@ func TestLinearLegacyIdentifierIntentNeverMatchesAcrossWorkspaces(t *testing.T) 
 // One update that adds a label and moves the state is several events, each
 // judged on its own: what the run set is skipped, what a person set in the
 // same update fires. A person's other change to the same issue, the same
-// change to another issue, and an issue.updated or issue.created (which no
-// native Linear write makes) all fire.
+// change to another issue, and an issue.updated or issue.created (which an
+// issue.update never causes) all fire.
 func TestLinearIssueUpdateEchoesAreJudgedOneByOne(t *testing.T) {
 	s := newLinearScenario(t, linearCommentWorkflow)
 	run := s.writeLinear(t, scenarioWorkflow, "issue.update",
@@ -298,11 +301,63 @@ func TestLinearIssueUpdateEchoesAreJudgedOneByOne(t *testing.T) {
 	})["issue.state_changed"]
 	assert.Equal(t, core.TriggerEventPending, elsewhere.Outcome)
 
-	// issue.updated and issue.created are never a native write's echo.
+	// issue.updated and issue.created are never an update's echo.
 	updated := s.deliverLinear(t, "Issue.update.fields", "d-fields", nil)["issue.updated"]
 	assert.Equal(t, core.TriggerEventPending, updated.Outcome)
 	created := s.deliverLinear(t, "Issue.create", "d-created", nil)["issue.created"]
 	assert.Equal(t, core.TriggerEventPending, created.Outcome)
+}
+
+// A workflow on issue.created that creates an issue runs once: the issue it
+// made comes back as issue.created, and issue.labeled for each label it was
+// created with, and none of them restarts it, whether they arrive while the
+// call is in flight or long after. An issue a person creates still does.
+func TestALinearWorkflowThatCreatesAnIssueIsNotRestartedByIt(t *testing.T) {
+	const executionKey = "run-1:create/temporal-run/7"
+	ours := linearissue.ID(executionKey)
+	// ourIssue makes the Issue.create fixture the echo of the created issue.
+	ourIssue := func(_, data map[string]any) { data["id"], data["identifier"] = ours, "ENG-99" }
+	create := func(s *scenario, during func()) string {
+		s.nextExecutionKey = executionKey
+		return s.writeLinear(t, scenarioWorkflow, "issue.create",
+			map[string]any{"team_id": "22222222-2222-4222-8222-222222222222", "title": "Checkout page times out", "label_ids": []any{linReady}},
+			map[string]any{"id": ours, "identifier": "ENG-99", "url": "https://linear.app/example/issue/ENG-99"}, during)
+	}
+	const bug = "issue.labeled:bug"
+
+	t.Run("echo arrives before the response", func(t *testing.T) {
+		s := newLinearScenario(t, linearCommentWorkflow)
+		var got map[string]*AcceptResult
+		run := create(s, func() { got = s.deliverLinear(t, "Issue.create", "d-race", ourIssue) })
+		for _, event := range []string{"issue.created", "issue.labeled:agent:ready"} {
+			assert.Equal(t, core.TriggerEventSkipped, got[event].Outcome, "%s: %s", event, got[event].Detail)
+			assert.Contains(t, got[event].Detail, "caused by run "+run+" of this workflow (intent match)", event)
+		}
+		assert.Equal(t, core.TriggerEventPending, got[bug].Outcome, "a label the run did not set (Linear's automation) fires")
+	})
+
+	t.Run("echo arrives after the window", func(t *testing.T) {
+		s := newLinearScenario(t, linearCommentWorkflow)
+		run := create(s, nil)
+		_, err := s.repo.SQLConn(context.Background()).ExecContext(context.Background(),
+			`UPDATE integration_writes SET created_at = created_at - interval '11 minutes' WHERE integration = 'linear'`)
+		require.NoError(t, err)
+		got := s.deliverLinear(t, "Issue.create", "d-late", ourIssue)["issue.created"]
+		assert.Equal(t, core.TriggerEventSkipped, got.Outcome, got.Detail)
+		assert.Contains(t, got.Detail, "caused by run "+run+" of this workflow (exact match)")
+	})
+
+	t.Run("a person's issue still fires", func(t *testing.T) {
+		s := newLinearScenario(t, linearCommentWorkflow)
+		var during map[string]*AcceptResult
+		create(s, func() { during = s.deliverLinear(t, "Issue.create", "d-person-race", nil) })
+		assert.Equal(t, core.TriggerEventPending, during["issue.created"].Outcome, "while ours is in flight")
+		assert.Equal(t, core.TriggerEventPending, during["issue.labeled:agent:ready"].Outcome)
+		after := s.deliverLinear(t, "Issue.create", "d-person", func(_, data map[string]any) {
+			data["id"], data["identifier"] = "99999999-9999-4999-8999-000000000044", "ENG-44"
+		})["issue.created"]
+		assert.Equal(t, core.TriggerEventPending, after.Outcome, after.Detail)
+	})
 }
 
 // After the window, a person making the identical change fires: the intent

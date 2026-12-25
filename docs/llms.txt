@@ -50,7 +50,7 @@ Every page below is markdown: each link ends in `.md`, and appending `.md` to an
 - [Autopilot](https://docs.reliantlabs.io/guides/autopilot.md): Reliant Autopilot: seven built-in workflows that review and security-review pull requests, work issues, answer review feedback, triage alerts and keep runbooks current. None merge.
 - [Create a Workflow](https://docs.reliantlabs.io/guides/create-a-workflow.md): Describe what you want to automate and let Reliant scope, build and test the workflow with you
 - [Import from Claude Code / Cursor](https://docs.reliantlabs.io/guides/import.md): Bring instructions, MCP servers, rules and commands from another coding tool into Reliant
-- [Connectors: integrations and MCP servers](https://docs.reliantlabs.io/integrations/connectors.md): One place for the outside services your agents use: integrations such as GitHub and Slack that run on Reliant's servers, and MCP servers that run on your agent sandbox.
+- [Connectors: integrations and MCP servers](https://docs.reliantlabs.io/integrations/connectors.md): One page for the accounts and tools your agents use: accounts such as GitHub and Slack that work without a machine, and MCP servers that your machine connects to.
 - [Machines](https://docs.reliantlabs.io/machines/overview.md): Where your code lives and your commands run: your own computer or a Reliant cloud machine
 - [Your own computer](https://docs.reliantlabs.io/machines/your-computer.md): Run a Reliant daemon on your own computer or server with reliant daemon start: device pairing, CI and unattended setups, flags and one daemon per workspace.
 - [Cloud machines & plans](https://docs.reliantlabs.io/machines/cloud.md): Compute sizes, included hours, and how cloud machines wake and suspend

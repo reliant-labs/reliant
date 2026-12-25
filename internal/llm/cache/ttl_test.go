@@ -1,7 +1,10 @@
 // Copyright (c) 2025 Reliant Labs
 package cache
 
-import "testing"
+import (
+	"testing"
+	"time"
+)
 
 func TestSupportsOpenAIExtendedRetention(t *testing.T) {
 	tests := []struct {
@@ -36,6 +39,21 @@ func TestSupportsOpenAIExtendedRetention(t *testing.T) {
 	for _, tt := range tests {
 		if got := SupportsOpenAIExtendedRetention(tt.apiModel); got != tt.want {
 			t.Errorf("SupportsOpenAIExtendedRetention(%q) = %v, want %v", tt.apiModel, got, tt.want)
+		}
+	}
+}
+
+func TestUpgradesAfter(t *testing.T) {
+	for gap, want := range map[time.Duration]bool{
+		-time.Second:                   false,
+		4*time.Minute + 59*time.Second: false,
+		5 * time.Minute:                false,
+		5*time.Minute + time.Second:    true,
+		60 * time.Minute:               true,
+		61 * time.Minute:               false,
+	} {
+		if got := UpgradesAfter(gap); got != want {
+			t.Errorf("UpgradesAfter(%s) = %v, want %v", gap, got, want)
 		}
 	}
 }

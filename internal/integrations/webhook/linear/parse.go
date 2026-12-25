@@ -352,7 +352,11 @@ func (p *parser) issue() error {
 	}
 
 	if p.env.Action == "create" {
-		p.emit("issue.created", teamID, "", base, with(nil), echo("issue.created"))
+		// Only the creation names the issue as its object: a write that
+		// created it is matched by that id, and no later change is.
+		created := echo("issue.created")
+		created.ObjectID = is.ID
+		p.emit("issue.created", teamID, "", base, with(nil), created)
 		for _, id := range capLabels(dedupe(is.LabelIDs)) {
 			labelEvent(id)
 		}

@@ -38,20 +38,20 @@ interface ScopeOption {
 const SCOPE_OPTIONS: ScopeOption[] = [
   {
     value: ConfigScope.GLOBAL,
-    label: "Global",
-    description: "Available in all projects",
+    label: "All projects on this machine",
+    description: "Not on your other machines.",
     icon: Globe,
   },
   {
     value: ConfigScope.PROJECT,
-    label: "Project",
-    description: "Shared with team (committed to git)",
+    label: "This project, for the team",
+    description: "Saved in the repository, so teammates get it once it is committed.",
     icon: FolderGit,
   },
   {
     value: ConfigScope.PROJECT_LOCAL,
-    label: "Project (Local)",
-    description: "Personal config (gitignored)",
+    label: "This project, just for you",
+    description: "Saved on the machine and not shared.",
     icon: FolderLock,
   },
 ];
@@ -171,7 +171,7 @@ export function ConfigScopeSelector({
  */
 export function getScopeLabel(scope: ConfigScope): string {
   const option = SCOPE_OPTIONS.find((o) => o.value === scope);
-  return option?.label ?? "Project";
+  return option?.label ?? "This project, for the team";
 }
 
 /**
