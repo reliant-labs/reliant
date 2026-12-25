@@ -1254,9 +1254,18 @@ type ListChatMembersResponse struct {
 	// The level the caller reads the chat at: VIEW for a viewer (a VIEW grant,
 	// or any member of the organization a chat is shared with), REPLY or
 	// MANAGE for a member holding that grant, UNSPECIFIED for the owner.
-	CallerRole    ChatMemberRole `protobuf:"varint,4,opt,name=caller_role,json=callerRole,proto3,enum=reliant.v1.ChatMemberRole" json:"caller_role,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	CallerRole ChatMemberRole `protobuf:"varint,4,opt,name=caller_role,json=callerRole,proto3,enum=reliant.v1.ChatMemberRole" json:"caller_role,omitempty"`
+	// Whether this deployment lets anyone grant access to a chat
+	// (ApiServerConfig chat_collaboration.enabled), so a client offers
+	// SetChatMember only when it would be accepted. False from a server that
+	// predates it, which is the same answer: granting is off.
+	GrantsEnabled bool `protobuf:"varint,5,opt,name=grants_enabled,json=grantsEnabled,proto3" json:"grants_enabled,omitempty"`
+	// Whether the caller holds an explicit grant, even if the chat is also
+	// shared with the organization. Lets viewers remove their own access
+	// without revealing any other member's identity.
+	CallerHasGrant bool `protobuf:"varint,6,opt,name=caller_has_grant,json=callerHasGrant,proto3" json:"caller_has_grant,omitempty"`
+	unknownFields  protoimpl.UnknownFields
+	sizeCache      protoimpl.SizeCache
 }
 
 func (x *ListChatMembersResponse) Reset() {
@@ -1315,6 +1324,20 @@ func (x *ListChatMembersResponse) GetCallerRole() ChatMemberRole {
 		return x.CallerRole
 	}
 	return ChatMemberRole_CHAT_MEMBER_ROLE_UNSPECIFIED
+}
+
+func (x *ListChatMembersResponse) GetGrantsEnabled() bool {
+	if x != nil {
+		return x.GrantsEnabled
+	}
+	return false
+}
+
+func (x *ListChatMembersResponse) GetCallerHasGrant() bool {
+	if x != nil {
+		return x.CallerHasGrant
+	}
+	return false
 }
 
 var File_reliant_v1_sharing_proto protoreflect.FileDescriptor
@@ -1423,13 +1446,15 @@ const file_reliant_v1_sharing_proto_rawDesc = "" +
 	"\x18RemoveChatMemberResponse\x12\x18\n" +
 	"\achanged\x18\x01 \x01(\bR\achanged\":\n" +
 	"\x16ListChatMembersRequest\x12 \n" +
-	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"\xcf\x01\n" +
+	"\achat_id\x18\x01 \x01(\tB\a\xbaH\x04r\x02\x10\x01R\x06chatId\"\xa0\x02\n" +
 	"\x17ListChatMembersResponse\x12\"\n" +
 	"\rowner_user_id\x18\x01 \x01(\tR\vownerUserId\x120\n" +
 	"\amembers\x18\x02 \x03(\v2\x16.reliant.v1.ChatMemberR\amembers\x12!\n" +
 	"\fmember_count\x18\x03 \x01(\x05R\vmemberCount\x12;\n" +
 	"\vcaller_role\x18\x04 \x01(\x0e2\x1a.reliant.v1.ChatMemberRoleR\n" +
-	"callerRole*\x86\x01\n" +
+	"callerRole\x12%\n" +
+	"\x0egrants_enabled\x18\x05 \x01(\bR\rgrantsEnabled\x12(\n" +
+	"\x10caller_has_grant\x18\x06 \x01(\bR\x0ecallerHasGrant*\x86\x01\n" +
 	"\x0eChatMemberRole\x12 \n" +
 	"\x1cCHAT_MEMBER_ROLE_UNSPECIFIED\x10\x00\x12\x19\n" +
 	"\x15CHAT_MEMBER_ROLE_VIEW\x10\x01\x12\x1a\n" +

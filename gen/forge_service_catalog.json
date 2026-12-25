@@ -48790,6 +48790,11 @@
               "Name": "habitual_count",
               "ProtoType": "int32",
               "IsOptional": false
+            },
+            {
+              "Name": "other_projects_blocking_count",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "ReclaimMarkedWorktreeNowRequest": [
@@ -49808,6 +49813,10 @@
             },
             {
               "name": "habitual_count",
+              "kind": "int32"
+            },
+            {
+              "name": "other_projects_blocking_count",
               "kind": "int32"
             }
           ],
@@ -74854,6 +74863,16 @@
               "Name": "caller_role",
               "ProtoType": "enum",
               "IsOptional": false
+            },
+            {
+              "Name": "grants_enabled",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "caller_has_grant",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListSharedChatsRequest": [
@@ -75333,6 +75352,14 @@
               "name": "caller_role",
               "kind": "enum",
               "type_name": "reliant.v1.ChatMemberRole"
+            },
+            {
+              "name": "grants_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "caller_has_grant",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListSharedChatsRequest": [
@@ -100337,7 +100364,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -100359,7 +100387,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -104597,7 +104626,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -104608,7 +104638,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -105828,7 +105859,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },
@@ -106154,7 +106186,8 @@
       "methods": [],
       "candidates": [],
       "providers": [
-        "ORM"
+        "ORM",
+        "UpdatePublisher"
       ],
       "resolution": "composition_expression"
     },

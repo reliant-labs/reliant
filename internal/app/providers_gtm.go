@@ -31,7 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/gtm/email"
 	"github.com/reliant-labs/reliant/internal/gtm/evidence"
 	"github.com/reliant-labs/reliant/internal/gtm/sharepage"
-	"github.com/reliant-labs/reliant/internal/integrations/credwire"
+	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/writeledger"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -139,9 +139,9 @@ type GtmDomainDeps struct {
 	// Gtm is ServerProcessConfig.gtm: whether a person may set a send-as
 	// alias (send_as_alias_enabled).
 	Gtm *configv1.GtmConfig
-	// Connections and ControlPlane build the credential source
-	// ListGmailSendAs reads the caller's own Gmail connection with (as
-	// NewInputOptions does); without Connections it is unavailable.
+	// Connections builds the credential source ListGmailSendAs reads a Gmail
+	// connection with; without it the list is unavailable. ControlPlane is
+	// what the hosted blog's host is read from.
 	Connections  *APIConnections
 	ControlPlane *configv1.ControlPlaneConfig
 	// WorkflowDrafts stamps an org-less workflow's org when GTM links it.
@@ -202,19 +202,15 @@ func gtmEvidence(network *configv1.NetworkConfig) gtmsvc.EvidenceChecker {
 }
 
 // gtmGmailReaders are the readers of a person's Gmail send-as addresses
-// and of a sent email's thread, through the same credential rules a
-// picker's reads follow (credwire, ForUser: the caller's own connection
-// only), or nil (ListGmailSendAs unavailable, GetItemThread stored-only)
-// without the connection tokens.
+// and of a sent email's thread, through their own connection or one of
+// their org's (gmailReads), or nil (ListGmailSendAs unavailable,
+// GetItemThread stored-only) without the connection tokens.
 func gtmGmailReaders(d GtmDomainDeps) (gtmsvc.SendAs, gtmsvc.Threads, error) {
 	if d.Connections == nil || d.Connections.Tokens == nil || d.DB == nil {
 		return nil, nil, nil
 	}
 	repo := d.DB
-	creds, err := credwire.New(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}), d.ControlPlane)
-	if err != nil {
-		return nil, nil, err
-	}
+	creds := gmailReads(connections.NewResolver(connections.ResolverDeps{Owners: connections.NewOwners(repo), Runs: store.NewWorkflowExtStore(repo), Store: d.ConnectionVault, Tokens: d.Connections.Tokens}))
 	runner := httpaction.NewRunner(netguard.New())
 	sendAs, err := email.NewSendAsReader(email.SendAsDeps{Runner: runner, Credentials: creds})
 	if err != nil {
@@ -225,6 +221,15 @@ func gtmGmailReaders(d GtmDomainDeps) (gtmsvc.SendAs, gtmsvc.Threads, error) {
 		return nil, nil, err
 	}
 	return sendAs, threads, nil
+}
+
+// gmailReads reads Gmail as a member of the acting org: the connections an
+// approved email may go out on (connauth.NewMemberReads), so an org's mailbox
+// a send used is read back too.
+func gmailReads(resolver *connections.Resolver) email.MemberReads {
+	return func(userID, orgID string) httpaction.CredentialSource {
+		return connauth.NewMemberReads(resolver, userID, orgID)
+	}
 }
 
 // WorkerGtmDomain is the worker's GTM domain, which the agent's GTM tools
@@ -314,20 +319,14 @@ func gtmWorkerAdCalls(creds *WorkerIntegrationCredentials, ledger writeledger.Se
 }
 
 // gtmWorkerThreads is the reader of a sent email's Gmail thread on the
-// worker, over the worker's credential source as a user's own (ForUser: the
-// user's own connection only), or nil (record_gtm_reply unavailable) when
-// the source cannot resolve a user's own connection.
+// worker, over the resolver under the worker's credential source
+// (gmailReads), or nil (record_gtm_reply unavailable) without one.
 func gtmWorkerThreads(creds *WorkerIntegrationCredentials, log *slog.Logger) gtmsvc.Threads {
-	if creds == nil {
+	if creds == nil || creds.Runs == nil {
 		log.Warn("gtm: reading Gmail threads unavailable: no integration credentials")
 		return nil
 	}
-	users, ok := creds.Source.(email.UserCredentials)
-	if !ok {
-		log.Warn("gtm: reading Gmail threads unavailable: the credential source cannot read a user's own connection")
-		return nil
-	}
-	threads, err := email.NewThreadReader(email.ThreadDeps{Runner: httpaction.NewRunner(netguard.New()), Credentials: users})
+	threads, err := email.NewThreadReader(email.ThreadDeps{Runner: httpaction.NewRunner(netguard.New()), Credentials: gmailReads(creds.Runs)})
 	if err != nil {
 		log.Error("gtm: reading Gmail threads unavailable", "error", err)
 		return nil

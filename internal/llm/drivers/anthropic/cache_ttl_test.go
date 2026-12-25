@@ -3,6 +3,8 @@ package anthropic
 
 import (
 	"encoding/json"
+	"regexp"
+	"strings"
 	"testing"
 
 	"github.com/anthropics/anthropic-sdk-go"
@@ -95,11 +97,13 @@ func requireTTLOrdering(t *testing.T, ccs []wireCacheControl) {
 
 // TestCacheControlTTL_AnthropicAPI pins every breakpoint the direct Anthropic
 // client emits (last tool, cached system prompts, last message) at a bare
-// {type:"ephemeral"}: the API's 5m default, no ttl.
+// {type:"ephemeral"}: the API's 5m default, no ttl. Asked for the 1h cache it
+// is still bare: a 1h write on an API key would be priced at the 5m rate.
 func TestCacheControlTTL_AnthropicAPI(t *testing.T) {
 	client := NewAnthropicClient(llm.DriverOptions{
-		Model:     models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"},
-		MaxTokens: 1024,
+		Model:         models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4-5"},
+		MaxTokens:     1024,
+		ExtendedCache: true,
 	})
 	prompts, msgs, tools := ttlTestConversation()
 
@@ -144,11 +148,13 @@ func TestCacheControlTTL_ClaudeCode(t *testing.T) {
 }
 
 // TestCacheControlTTL_ForeignHostIsBare pins clients built via
-// NewAnthropicClientWithOptions (Copilot) at a bare {type:"ephemeral"}.
+// NewAnthropicClientWithOptions (Copilot) at a bare {type:"ephemeral"}, even
+// when asked for the 1h cache.
 func TestCacheControlTTL_ForeignHostIsBare(t *testing.T) {
 	client := NewAnthropicClientWithOptions(llm.DriverOptions{
-		Model:     models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4.5"},
-		MaxTokens: 1024,
+		Model:         models.Model{ID: models.Claude45Sonnet, APIModel: "claude-sonnet-4.5"},
+		MaxTokens:     1024,
+		ExtendedCache: true,
 	})
 	prompts, msgs, tools := ttlTestConversation()
 
@@ -161,4 +167,69 @@ func TestCacheControlTTL_ForeignHostIsBare(t *testing.T) {
 		require.Empty(t, cc.TTL, "breakpoint %d must not carry a ttl", i)
 	}
 	requireTTLOrdering(t, ccs)
+}
+
+// bareCacheControl and extendedCacheControl are a breakpoint's exact bytes on
+// each cache.
+const (
+	bareCacheControl     = `"cache_control":{"type":"ephemeral"}`
+	extendedCacheControl = `"cache_control":{"ttl":"1h","type":"ephemeral"}`
+)
+
+// perRequestHash is the claude driver's billing-header hash, random per request.
+var perRequestHash = regexp.MustCompile(`cch=[0-9a-f]{5};`)
+
+// wireBody is params as sent, with the fields in one order and without what
+// differs between any two requests.
+func wireBody(t *testing.T, params anthropic.MessageNewParams) string {
+	t.Helper()
+	raw, err := json.Marshal(params)
+	require.NoError(t, err)
+	var body map[string]any
+	require.NoError(t, json.Unmarshal(raw, &body))
+	delete(body, "metadata") // carries per-client ids
+	raw, err = json.Marshal(body)
+	require.NoError(t, err)
+	return perRequestHash.ReplaceAllString(string(raw), "cch=;")
+}
+
+// TestCacheControlTTL_ExtendedCache pins a subscription request of a thread on
+// the 1h cache: every breakpoint carries ttl "1h", and nothing else about the
+// request differs from the 5m one.
+func TestCacheControlTTL_ExtendedCache(t *testing.T) {
+	prompts, msgs, tools := ttlTestConversation()
+	session := "session"
+	prepare := func(extended bool) anthropic.MessageNewParams {
+		c := NewClaudeCodeClient(llm.DriverOptions{
+			ApiKey: "sk-ant-oat01-test", SessionID: &session, MaxTokens: 1024, ExtendedCache: extended,
+			Model: models.Model{ID: models.Claude45Haiku, APIModel: "claude-haiku-4-5-20251001"},
+		})
+		return c.preparedMessages(prompts, c.convertMessages(msgs), c.convertTools(tools))
+	}
+	bare, extended := prepare(false), prepare(true)
+
+	ccs := collectCacheControls(t, extended)
+	require.Len(t, ccs, 4, "breakpoints: %+v", ccs)
+	for i, cc := range ccs {
+		require.Equal(t, wireCacheControl{Type: "ephemeral", TTL: "1h"}, cc, "breakpoint %d", i)
+	}
+	requireTTLOrdering(t, ccs)
+
+	bareBody, extendedBody := wireBody(t, bare), wireBody(t, extended)
+	require.Equal(t, 2, strings.Count(bareBody, bareCacheControl), "the caller's; the two base blocks are 1h either way")
+	require.Zero(t, strings.Count(extendedBody, bareCacheControl))
+	require.True(t, strings.ReplaceAll(bareBody, bareCacheControl, extendedCacheControl) == extendedBody,
+		"only the breakpoints' ttl may differ")
+}
+
+// TestCacheControlTTL_DisableCacheWinsOverExtended pins that caching off
+// leaves no breakpoint, whichever cache the thread is on.
+func TestCacheControlTTL_DisableCacheWinsOverExtended(t *testing.T) {
+	client := NewClaudeCodeClient(llm.DriverOptions{
+		Model:     models.Model{ID: models.Claude45Haiku, APIModel: "claude-haiku-4-5-20251001"},
+		MaxTokens: 1024, DisableCache: true, ExtendedCache: true,
+	})
+	prompts, msgs, tools := ttlTestConversation()
+	params := client.preparedMessages(prompts, client.convertMessages(msgs), client.convertTools(tools))
+	require.Empty(t, collectCacheControls(t, params))
 }
