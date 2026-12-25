@@ -17,8 +17,9 @@ import (
 // for someone who reads the chat without owning it (authz.Access.Viewer):
 // the conditions, their met ticks, the deadline and the outcome, which the
 // transcript already shows, without what only the owner acts on: the
-// evidence and errors of each check, and why checking is impaired (a
-// GitHub account of the owner's to reconnect).
+// evidence and errors of each check, why checking is impaired (a GitHub
+// account of the owner's to reconnect), and why the wait failed (the error
+// of its last check). A cancel's reason is someone's own words, so it stays.
 func waitToProto(w *core.Wait, forViewer bool) (*pb.Wait, error) {
 	leaves, err := conditions.UnmarshalConditions(w.Conditions)
 	if err != nil {
@@ -80,6 +81,9 @@ func waitToProto(w *core.Wait, forViewer bool) (*pb.Wait, error) {
 	if forViewer {
 		out.LastError = ""
 		out.Degraded = ""
+		if w.Outcome == core.WaitOutcomeFailed {
+			out.OutcomeReason = ""
+		}
 	}
 	return out, nil
 }

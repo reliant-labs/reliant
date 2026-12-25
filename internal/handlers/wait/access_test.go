@@ -2,6 +2,7 @@ package wait
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -135,6 +136,53 @@ func TestGetAndListWaitsFollowTheChat(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 	_, err = list(f.Viewer, &reliantv1.ListWaitsRequest{ChatId: &f.PrivateChatID})
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
+}
+
+// Why a wait failed is the error of the owner's own check, so only the owner
+// reads it, by GetWait and by ListWaits, before and after the result is
+// delivered. A viewer and a reply member see that it failed.
+func TestFailureReasonIsTheOwners(t *testing.T) {
+	f := newWaitFixture(t)
+	ctx := context.Background()
+	require.NoError(t, store.UpsertChatMember(ctx, f.Repo.ORM(), &store.ChatMember{
+		ChatID: f.PrivateChatID, UserID: f.ViewerID, Role: string(core.ChatMemberReply), GrantedBy: f.OwnerID,
+	}))
+	const reason = "conditions[0] could not be read 5 times in a row: github said no"
+	for name, chatID := range map[string]string{"viewer": f.ChatID, "reply member": f.PrivateChatID} {
+		t.Run(name, func(t *testing.T) {
+			w := f.seedWait(t, chatID)
+			resolved, err := store.ResolveWait(ctx, f.Repo.ORM(), w.ID, core.WaitOutcomeFailed, json.RawMessage(`{"reason":"`+reason+`","met":[]}`))
+			require.NoError(t, err)
+			require.NotNil(t, resolved)
+
+			check := func(state reliantv1.WaitState) {
+				t.Helper()
+				for _, reader := range []struct {
+					who  string
+					ctx  context.Context
+					want string
+				}{{"owner", f.Owner, reason}, {name, f.Viewer, ""}} {
+					got, err := f.svc.GetWait(reader.ctx, connect.NewRequest(&reliantv1.GetWaitRequest{WaitId: w.ID}))
+					require.NoError(t, err)
+					list, err := f.svc.ListWaits(reader.ctx, connect.NewRequest(&reliantv1.ListWaitsRequest{
+						ChatId: &chatID, States: []reliantv1.WaitState{state},
+					}))
+					require.NoError(t, err)
+					require.Len(t, list.Msg.GetWaits(), 1)
+					for rpc, wait := range map[string]*reliantv1.Wait{"GetWait": got.Msg.GetWait(), "ListWaits": list.Msg.GetWaits()[0]} {
+						assert.Equal(t, state, wait.GetState(), "%s, %s", reader.who, rpc)
+						assert.Equal(t, reliantv1.WaitOutcome_WAIT_OUTCOME_FAILED, wait.GetOutcome(), "%s, %s", reader.who, rpc)
+						assert.Equal(t, reader.want, wait.GetOutcomeReason(), "%s, %s", reader.who, rpc)
+					}
+				}
+			}
+			check(reliantv1.WaitState_WAIT_STATE_RESOLVED)
+			ok, err := store.MarkWaitDelivered(ctx, f.Repo.ORM(), w.ID, "")
+			require.NoError(t, err)
+			require.True(t, ok)
+			check(reliantv1.WaitState_WAIT_STATE_DELIVERED)
+		})
+	}
 }
 
 // Only the chat's owner and its reply or manage members cancel a wait. A
