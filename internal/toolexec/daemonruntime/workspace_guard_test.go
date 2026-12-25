@@ -91,7 +91,6 @@ func newGuardedClient(t *testing.T, home string, managed bool, spy *guardSpy) *d
 
 	d := newTestDaemonClient("daemon-guard", "user-guard")
 	d.localExecutor = localExec
-	d.backgroundByReq = make(map[string]string)
 	useTestSession(d, 8)
 
 	guard, err := newWorkspaceGuard(home, managed, rootwatch.Options{})

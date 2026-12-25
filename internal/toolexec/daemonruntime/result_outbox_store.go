@@ -210,8 +210,9 @@ type outboxLoadReport struct {
 // load reads the directory back at startup. It returns every result the
 // outbox should hold, including one standing in for each call that was
 // running; every retained result still inside resultRetainTTL, its heldAt the
-// acknowledgement; and a report. It removes what it cannot use.
-func (s *outboxStore) load(now time.Time, ttl time.Duration, budget int) (held, retained []*heldResult, report outboxLoadReport) {
+// acknowledgement; and a report. It removes what it cannot use. The calls in
+// live are still running, in this process: their markers stay.
+func (s *outboxStore) load(now time.Time, ttl time.Duration, budget int, live map[string]struct{}) (held, retained []*heldResult, report outboxLoadReport) {
 	entries, err := os.ReadDir(s.dir)
 	if err != nil {
 		logging.Warn(logPrefix+" Could not read the tool result outbox; starting with it empty", "error", err)
@@ -271,7 +272,7 @@ func (s *outboxStore) load(now time.Time, ttl time.Duration, budget int) (held, 
 			retained = append(retained, h)
 		case strings.HasSuffix(name, runningFileExt):
 			id := strings.TrimSuffix(name, runningFileExt)
-			if !requestIDFile.MatchString(id) {
+			if _, running := live[id]; running || !requestIDFile.MatchString(id) {
 				continue
 			}
 			info, err := e.Info()

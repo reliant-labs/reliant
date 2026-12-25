@@ -50,3 +50,21 @@ func TestSwapOffersOnlyWhatTheNextImageTakes(t *testing.T) {
 		})
 	}
 }
+
+// Taking the inherited processes and becoming their owner is one step for a
+// swap: it cannot start in between, and then finds each of them once.
+func TestTakingOverIsOneStepForASwap(t *testing.T) {
+	inherited.handoff = &Handoff{Processes: []Process{{Kind: KindCall, ID: "mine"}, {Kind: KindBackground, ID: "not mine"}}}
+	t.Cleanup(func() { inherited.handoff, owners.byKind = nil, nil })
+	o := &fakeOwner{}
+	TakeAs(KindCall, o, func(procs []Process) {
+		require.Equal(t, []Process{{Kind: KindCall, ID: "mine"}}, procs)
+		if owners.mu.TryLock() {
+			owners.mu.Unlock()
+			t.Error("a swap could start while the processes are with nobody")
+		}
+	})
+	require.Equal(t, []Process{{Kind: KindBackground, ID: "not mine"}}, Remaining())
+	require.ErrorIs(t, RevertExec("/nonexistent/reliant", []string{"reliant"}, nil), os.ErrNotExist)
+	require.Len(t, o.canTake, 1, "the new owner is asked")
+}
