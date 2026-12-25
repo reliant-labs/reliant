@@ -344,6 +344,7 @@ type ExecuteToolsActivity struct {
 	triggers     AttendanceTriggers
 	updates      UserRefetcher
 	preemption   MailboxPreempter
+	releases     WaitReleaseReader
 	rows         WorkspaceRows
 	toolCalls    ToolCalls
 	toolExecutor toolexec.ToolExecutor
@@ -472,6 +473,7 @@ func NewExecuteToolsActivityWithDeps(deps ExecuteToolsDeps) *ExecuteToolsActivit
 		rows:         deps.Rows,
 		toolCalls:    deps.ToolCalls,
 		preemption:   deps.Preemption,
+		releases:     deps.Releases,
 		toolExecutor: deps.ToolExecutor,
 	}
 }
@@ -612,9 +614,14 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// chat's folder of its projects instead (callGroupFolder).
 	ctx = withBatchGroupFolder(ctx, workspace.groupFolder)
 
-	// Mail for the thread ends the batch's waits early; see
-	// execute_tools_preemption.go.
-	ctx = withBatchPreemption(ctx, newBatchPreemption(a.preemption, rtx.Thread, a.preemptionPoll))
+	// Mail for the thread, or a continue-as-new handoff waiting on this batch,
+	// ends the batch's waits early; see execute_tools_preemption.go.
+	preemption := newBatchPreemption(a.preemption, rtx.Thread, a.preemptionPoll)
+	if wait := firstWaitCall(resolvedToolCalls); wait != "" {
+		preemption = preemption.releasable(a.releases, rtx.ChatID,
+			types.WaitReleaseKey(workflowRunID, rtx.StepID, rtx.LoopIteration, wait))
+	}
+	ctx = withBatchPreemption(ctx, preemption)
 
 	// Each call's row in the tool usage ledger (tool_usage_record.go).
 	meter := newToolUsageMeter(a.usage, a.repo, rtx.ChatID, rtx.Thread)
@@ -1339,12 +1346,12 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 		// mail first). Starting it now would only race a stop the daemon may
 		// not yet know how to deliver, for a call with nothing to lose by
 		// not running.
-		execResult = preemptedOutcome(nil, nil)
+		execResult = batch.outcome(nil, nil)
 	case batch != nil && tools.IsPreemptable(toolName):
 		armedCtx, release := batch.arm(execCtx)
 		execResult, execErr = a.toolExecutor.ExecuteTool(armedCtx, tec.buildToolRequest())
 		if release() {
-			execResult, execErr = preemptedOutcome(execResult, execErr), nil
+			execResult, execErr = batch.outcome(execResult, execErr), nil
 		}
 	default:
 		execResult, execErr = a.toolExecutor.ExecuteTool(execCtx, tec.buildToolRequest())

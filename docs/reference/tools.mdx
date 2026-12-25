@@ -42,7 +42,7 @@ Tools are organized by tags for filtering:
 ## Categories
 
 - [Planning & Task Management](#planning--task-management) (10 tools)
-- [File Operations](#file-operations) (9 tools)
+- [File Operations](#file-operations) (10 tools)
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
@@ -413,6 +413,7 @@ _Tools for reading, writing, and modifying files._
 
 | Tool | Tags | Description |
 |------|------|-------------|
+| [`attach_file`](#attach_file) | file, readonly, coding:plan, coding:default | Turn a file on the machine into a chat attachment, and get its attachment id. |
 | [`edit`](#edit) | file, coding:default, coding:core | Make a precise text replacement in a single file, or create/delete file content. One edit per call. |
 | [`find_replace`](#find_replace) | file | Performs find and replace operations across multiple files matching a glob pattern. |
 | [`move_code`](#move_code) | file | Move or copy a block of code from one location to another, within the same file or across files. |
@@ -422,6 +423,38 @@ _Tools for reading, writing, and modifying files._
 | [`save_attachment`](#save_attachment) | file, coding:default | Write an already-stored attachment to a file on disk. |
 | [`view`](#view) | file, readonly, coding:plan, coding:default, coding:core | Read a file with line numbers: source code, configs, logs, text data, images and PDFs. |
 | [`write`](#write) | file, coding:default, coding:core | Create a file, or replace a whole file, with the content given. Parent directories are created au... |
+
+### attach_file
+
+**Tags:** `file`, `readonly`, `coding:plan`, `coding:default`
+
+Turn a file on the machine into a chat attachment, and get its attachment id.
+
+WHEN TO USE:
+- A tool takes an attachment_id and the file is one you wrote or found: a
+  report to email (gmail__send_message, gmail__create_draft, gmail__reply and
+  gmail__forward take attachments[].attachment_id), a PDF or CSV to send on.
+- You would otherwise tell the user you "can't attach files". You can: attach
+  it here, then pass the id.
+
+HOW IT WORKS:
+- The file's bytes go from the machine to Reliant's attachment store; they
+  never pass through the conversation, so attaching a large or binary file
+  costs no context. The result is the id, the name, the type and the size.
+- The tool that takes the id reads the bytes server-side when it runs.
+
+LIMITS:
+- The file must be inside the workspace (the working directory and its
+  repos) or this chat's scratch directory. Copy a file from elsewhere there
+  first.
+- Up to 25MB, not empty, not a directory, and not a native executable.
+
+THIS IS NOT present_image or save_attachment:
+- present_image shows an image to the user in the chat; save_attachment
+  writes an attachment back to a file. This only stores the file and hands
+  you its id.
+
+---
 
 ### edit
 

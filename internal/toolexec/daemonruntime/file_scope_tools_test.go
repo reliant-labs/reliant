@@ -102,7 +102,10 @@ func TestFileScope_ProveTest(t *testing.T) {
 	gitIn(t, f.worktree, "add", "a.go")
 	gitIn(t, f.worktree, "commit", "-qm", "old")
 	require.NoError(t, os.WriteFile(filepath.Join(f.worktree, "a.go"), []byte("new\n"), 0o600))
-	scope := &daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1", WritableCheckouts: []string{f.other}}
+	// A declared hand-off must be under the cache, just as for real scoped commands.
+	handoff := filepath.Join(filepath.Dir(f.home), "cache", "proof-handoff")
+	require.NoError(t, os.MkdirAll(handoff, 0o755))
+	scope := &daemonpolicy.FileScope{Dir: f.worktree, ChatID: "chat-1", WritableCheckouts: []string{handoff}}
 	prove := func(file string, scope *daemonpolicy.FileScope) (*recordingClient, string) {
 		c := &recordingClient{Client: daemon.NewLocalClient()}
 		_, why := refused(f.runTool(t, tools.NewProveTestTool(), f.worktree, c, scope,

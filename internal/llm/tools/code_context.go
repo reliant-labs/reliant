@@ -318,7 +318,7 @@ func (t *codeContextTool) Execute(tc *rctx.ToolContext, params CodeContextParams
 		previewLoc.EndLine = graph.DefinitionEndLine
 		if credsandbox.CheckFileRead(tc.Context, previewLoc.Path) != nil {
 			out.WriteString("\n  (source not shown: this agent may not read the file)\n")
-		} else if body, ok := readSourcePreview(previewLoc, codeContextSourceLines); ok {
+		} else if body, ok := readScopedSourcePreview(tc.Context, previewLoc, codeContextSourceLines); ok {
 			out.WriteString("\n")
 			out.WriteString(body)
 		}

@@ -419,6 +419,9 @@ func (t *WriteTarget) open(flag int) (*os.File, error) {
 	if err == nil && !fi.Mode().IsRegular() {
 		err = fmt.Errorf("%s is not a regular file", t.path)
 	}
+	if err == nil && hasOtherLinks(fi) {
+		err = fmt.Errorf("%w: %s may have other hard links", ErrFileScope, t.path)
+	}
 	if err == nil {
 		var real string
 		if real, err = openedPath(f, t.path); err == nil && t.rules.writableRoot(chainOf(real)) == "" {
@@ -452,6 +455,14 @@ func WrapForFileScope(ctx context.Context, cmd *exec.Cmd) error {
 		return errors.New(refusal)
 	}
 	return nil
+}
+
+// OpenFileRead returns the authorized handle, never a path to reopen.
+func OpenFileRead(ctx context.Context, path string) (*os.File, error) {
+	if s := daemonpolicy.FileScopeFromContext(ctx); s != nil {
+		return FileRulesFor(ctx, s).OpenRead(path)
+	}
+	return os.Open(path)
 }
 
 // CheckFileRead is CheckRead under the scope on ctx, for a tool that opens

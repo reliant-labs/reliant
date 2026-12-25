@@ -209,6 +209,22 @@ func TestFileRules_ASwappedLinkIsNotRead(t *testing.T) {
 	assert.True(t, err != nil || r.hides(chainOf(real)), "got %s", real)
 }
 
+func TestFileRules_WriteTargetRefusesHardLinks(t *testing.T) {
+	m := newFilesMachine(t)
+	r := m.rules(t, daemonpolicy.FileScope{Dir: m.worktree, ChatID: "chat-1"})
+	outside := filepath.Join(m.shared, "main.go")
+	inside := filepath.Join(m.worktree, "linked.go")
+	require.NoError(t, os.Link(outside, inside))
+	w, err := r.Target(inside)
+	require.NoError(t, err)
+	defer w.Close()
+	_, err = w.Open()
+	require.ErrorIs(t, err, ErrFileScope)
+	data, err := os.ReadFile(outside)
+	require.NoError(t, err)
+	assert.Equal(t, "package main", string(data))
+}
+
 func TestFileRules_WriteTarget(t *testing.T) {
 	m := newFilesMachine(t)
 	r := m.rules(t, daemonpolicy.FileScope{Dir: m.worktree, ChatID: "chat-1"})
