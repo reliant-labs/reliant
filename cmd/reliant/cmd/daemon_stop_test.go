@@ -12,6 +12,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"testing/synctest"
@@ -366,6 +367,53 @@ func TestShutdownForceExitsWhenGracefulShutdownDoesNotFinish(t *testing.T) {
 			t.Fatal("the background commands were not ended before the exit")
 		}
 	})
+}
+
+// A process that was held up for seconds finds both times over, and select takes
+// either first. The exit still waits for the end of the commands, up to a second
+// after that began. On time that is long past, and the exit adds no wait.
+func TestShutdownExitWaitsForTheEndOfTheCommands(t *testing.T) {
+	for name, tc := range map[string]struct {
+		heldUp     bool
+		ending     time.Duration // how long ending the commands takes
+		exitsAfter time.Duration
+		ended      int32 // how often they had been ended at the exit
+	}{
+		"held up":                      {heldUp: true, ending: 200 * time.Millisecond, exitsAfter: 200 * time.Millisecond, ended: 1},
+		"held up, and the end hangs":   {heldUp: true, ending: time.Hour, exitsAfter: time.Second},
+		"in time, but the end hangs":   {ending: time.Hour, exitsAfter: daemonShutdownGrace},
+		"in time, and the end is done": {ending: time.Second, exitsAfter: daemonShutdownGrace, ended: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			for range 50 {
+				synctest.Test(t, func(t *testing.T) {
+					defer time.Sleep(tc.ending) // the clock stops with this function
+					var endTimer, graceTimer chan time.Time
+					if tc.heldUp {
+						endTimer, graceTimer = make(chan time.Time, 1), make(chan time.Time, 1)
+						endTimer <- time.Time{}
+						graceTimer <- time.Time{}
+					}
+					sigCh := make(chan os.Signal, 2)
+					var began, ended atomic.Int32
+					endedAtExit := make(chan int32, 1)
+					var out lockedBuffer
+					start := time.Now()
+					go watchShutdownSignals(sigCh, &out, shutdownWatch{
+						cancel: func() {}, exit: func(int) { endedAtExit <- ended.Load() },
+						grace: daemonShutdownGrace, endAfter: daemonEndCommandsAfter,
+						endTimer: endTimer, graceTimer: graceTimer,
+						endCommands: func() { began.Add(1); time.Sleep(tc.ending); ended.Add(1) },
+						notEnded:    func() int { return 0 },
+					})
+					sigCh <- syscall.SIGTERM
+					require.Equal(t, tc.ended, <-endedAtExit, "how often the commands had been ended at the exit")
+					require.Equal(t, tc.exitsAfter, time.Since(start), "when the exit came")
+					require.EqualValues(t, 1, began.Load(), "the commands are ended once")
+				})
+			}
+		})
+	}
 }
 
 // Counting what was not ended may hang on the lock that holds the shutdown up,
