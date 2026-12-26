@@ -8,7 +8,7 @@
 -- written on every user update, and scanned 4 times since 2026-09-02.
 --
 -- CONCURRENTLY, alone in its file and IF EXISTS, for the reasons in
--- 20261226110329_drop_user_updates_poll_index.
+-- 20261226132225_drop_user_updates_poll_index.
 --
 -- Undo by recreating the index CONCURRENTLY in a new migration, as
 -- dev-docs/redundant-index-drop-rollout.md describes.
