@@ -2,6 +2,7 @@
 package chat
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"time"
@@ -259,6 +260,7 @@ func (s *Service) startChat(
 		defer s.runs.LockRunControl(ctx, chatID)()
 	}
 
+	ctx = s.withStartAuthor(ctx, userID, msg.GetChatId(), cmp.Or(spec.OrgID, spec.DefaultOrgID), eventKind)
 	result, err := s.launcher().Launch(ctx, event, spec)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start chat"))

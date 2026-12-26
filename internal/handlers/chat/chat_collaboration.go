@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/errreason"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
+	"github.com/reliant-labs/reliant/internal/runstart"
 )
 
 // A chat's reply and manage members may send into it (control-plane
@@ -239,6 +240,10 @@ func (s *Service) displayName(ctx context.Context, chat *db.Chat, userID string)
 // tell that the owner spoke after a member (store.LatestHumanTurnAuthor). A
 // chat with no org has no members, and its owner's messages stay unstamped.
 //
+// A message sent with a machine's own credential stays unstamped too: an
+// agent's shell holds one, so it does not show that the owner spoke, and it
+// must not end a member's span.
+//
 // The owner's name is read only with collaboration on; with it off their
 // rows carry authortag's neutral fallback, which is what they render as
 // anyway.
@@ -249,6 +254,9 @@ func (s *Service) sendAuthor(ctx context.Context, chat *db.Chat, sender string) 
 	if !authz.IsChatOwner(sender, chat) {
 		return db.MessageAuthor{UserID: sender, Name: s.displayName(ctx, chat, sender)}
 	}
+	if auth.RequireNotMachineBound(ctx, "speak for the chat's owner") != nil {
+		return db.MessageAuthor{}
+	}
 	name := ""
 	if s.collaborationOn() {
 		name = s.displayName(ctx, chat, sender)
@@ -257,6 +265,32 @@ func (s *Service) sendAuthor(ctx context.Context, chat *db.Chat, sender string) 
 		name = authortag.FallbackOwnerName
 	}
 	return db.MessageAuthor{Name: name}
+}
+
+// withStartAuthor records a chat's first message as its owner's (sendAuthor),
+// so the worker can tell the owner prompted the first turn too. Only a start
+// a person makes is: a command-line or agent-started run, and a Reliant Engine
+// end user's, stay unstamped.
+func (s *Service) withStartAuthor(ctx context.Context, userID, chatID, orgID string, kind core.TriggerEventKind) context.Context {
+	switch kind {
+	case core.TriggerEventKindChatStart, core.TriggerEventKindBuilderTest, core.TriggerEventKindManualRun:
+	default:
+		return ctx
+	}
+	if _, ok := runstart.EndUserFrom(ctx); ok {
+		return ctx
+	}
+	chat := &db.Chat{UserID: userID, OrgID: &orgID}
+	if chatID != "" {
+		// A branch's first send: the branch has its own org. The launcher
+		// refuses one the caller cannot start.
+		branch, err := s.getChatForUser(ctx, chatID, userID)
+		if err != nil || branch == nil || branch.EndUserID != nil {
+			return ctx
+		}
+		chat = branch
+	}
+	return db.WithMessageAuthor(ctx, s.sendAuthor(ctx, chat, userID))
 }
 
 // ownerLabel is how a refusal names the chat's owner to a member.

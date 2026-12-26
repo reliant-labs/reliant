@@ -9,14 +9,17 @@ import (
 
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 )
 
 // ApprovalSettingKey is the setting that says when an agent's change to a
 // trigger activation needs the owner's approval card. Under ApprovalNever an
 // agent in a chat also starts, resizes and labels machines and changes machine
-// pools without one (llm/tools' manage_machine, manage_machine_pool). A row with no project is
-// the owner's account-wide choice; a row for a project overrides it there.
+// pools without one (llm/tools' manage_machine, manage_machine_pool); under
+// ApprovalSkipAll the calls StandingApprovalFor names run on a standing
+// approval too. A row with no project is the owner's account-wide choice; a row
+// for a project overrides it there.
 const ApprovalSettingKey = "automation.approvals"
 
 // ApprovalMode is the value of ApprovalSettingKey.
@@ -31,6 +34,11 @@ const (
 	ApprovalOnCapabilityChange ApprovalMode = "on_capability_change"
 	// ApprovalNever applies every change without a card and records it.
 	ApprovalNever ApprovalMode = "never"
+	// ApprovalSkipAll is ApprovalNever, and in a chat its owner prompted it
+	// also approves, ahead of time, the calls that otherwise always ask
+	// (StandingApprovalFor). Each is recorded as an approval that names this
+	// setting.
+	ApprovalSkipAll ApprovalMode = "skip_all"
 )
 
 // DefaultApprovalMode applies when neither the project nor the account sets one.
@@ -40,7 +48,7 @@ const DefaultApprovalMode = ApprovalOnCapabilityChange
 // fails closed to ApprovalAlways: a typo must not be read as "never".
 func ParseApprovalMode(value string) ApprovalMode {
 	switch mode := ApprovalMode(strings.TrimSpace(value)); mode {
-	case ApprovalAlways, ApprovalOnCapabilityChange, ApprovalNever:
+	case ApprovalAlways, ApprovalOnCapabilityChange, ApprovalNever, ApprovalSkipAll:
 		return mode
 	case "":
 		return DefaultApprovalMode
@@ -129,13 +137,43 @@ func WithOrgFloor(ctx context.Context, mode ApprovalMode, orgIDs ...string) Appr
 // strictness orders modes so the stricter of two can be chosen.
 func (m ApprovalMode) strictness() int {
 	switch m {
-	case ApprovalNever:
+	case ApprovalSkipAll:
 		return 0
-	case ApprovalOnCapabilityChange:
+	case ApprovalNever:
 		return 1
-	default:
+	case ApprovalOnCapabilityChange:
 		return 2
+	default:
+		return 3
 	}
+}
+
+// AppliesWithoutCard reports whether m applies an agent's change to an
+// activation, a machine or a machine pool without a card: ApprovalNever and
+// ApprovalSkipAll.
+func (m ApprovalMode) AppliesWithoutCard() bool {
+	return m == ApprovalNever || m == ApprovalSkipAll
+}
+
+// standingApprovalTools are the tools whose cards ApprovalSkipAll answers:
+// each asks in every other mode. propose_connection is not one, because
+// connecting an account always needs the person.
+var standingApprovalTools = map[string]bool{
+	names.ToolRunWithSecrets: true,
+	names.ToolCreateWorkflow: true,
+	names.ToolEditWorkflow:   true,
+	names.ToolWriteWorkflow:  true,
+	names.ToolSendGtmEmail:   true,
+	names.ToolManageChange:   true,
+	names.ToolDeleteTrigger:  true,
+}
+
+// StandingApprovalFor reports whether m approves a call of tool that needs a
+// card. It is the setting's answer alone: the caller also checks that the run
+// is attended and that the chat's owner prompted it
+// (activities/handlers.AutomationApprovalActivity).
+func (m ApprovalMode) StandingApprovalFor(tool string) bool {
+	return m == ApprovalSkipAll && standingApprovalTools[tool]
 }
 
 // Stricter is whichever of m and other asks for a card more often.
@@ -163,7 +201,7 @@ func (m ApprovalMode) Stricter(other ApprovalMode) ApprovalMode {
 //     engine can read one from a fixed command
 //   - approvals:decide (no colon-suffix): a step that calls Reliant's
 //     ApprovalService to approve or deny. Gaining it always needs a card, even
-//     under ApprovalNever, because an automation that can decide approvals can
+//     under ApprovalNever and ApprovalSkipAll, because an automation that can decide approvals can
 //     decide the ones that gate itself.
 type Capabilities map[string]bool
 
@@ -211,7 +249,9 @@ const (
 	OperationEnable
 	OperationPause
 	// OperationDelete removes the activation, its schedule and its
-	// configuration history. It cannot be undone, so it always needs a card.
+	// configuration history. It cannot be undone, so it needs an approval in
+	// every mode; ApprovalSkipAll gives it as a standing one
+	// (StandingApprovalFor), so only in a chat its owner prompted.
 	OperationDelete
 )
 
@@ -232,7 +272,8 @@ type ApprovalDecision struct {
 // activation whose current configuration could not be resolved), which
 // ApprovalOnCapabilityChange treats as widening. Pausing only reduces power,
 // so it never needs a card, whatever the mode. Deleting cannot be undone, so
-// it always needs one, whatever the mode.
+// it always needs an approval, which ApprovalSkipAll gives without a card
+// (StandingApprovalFor).
 func Decide(mode ApprovalMode, op Operation, base, next Capabilities) ApprovalDecision {
 	d := ApprovalDecision{Mode: mode}
 	if next != nil {
@@ -246,12 +287,14 @@ func Decide(mode ApprovalMode, op Operation, base, next Capabilities) ApprovalDe
 		d.Reason = "Pausing only reduces an activation's power; applied without a card and recorded."
 	case op == OperationDelete:
 		d.CardRequired = true
-		d.Reason = "Deleting an activation removes it, its schedule and its configuration history, and cannot be undone: it always needs a card, whatever automation approvals are set to."
-	case mode == ApprovalNever && slices.Contains(d.Added, CapabilityApprovalsDecide):
+		d.Reason = "Deleting an activation removes it, its schedule and its configuration history, and cannot be undone: it needs a card unless automation approvals are set to skip all."
+	case mode.AppliesWithoutCard() && slices.Contains(d.Added, CapabilityApprovalsDecide):
 		d.CardRequired = true
 		d.Reason = "This change lets the activation approve or deny requests (" + CapabilityApprovalsDecide + "); that always needs a card, whatever automation approvals are set to."
 	case mode == ApprovalNever:
 		d.Reason = "Automation approvals are set to never; applied without a card and recorded."
+	case mode == ApprovalSkipAll:
+		d.Reason = "Automation approvals are set to skip all; applied without a card and recorded."
 	case mode == ApprovalAlways:
 		d.CardRequired = true
 		d.Reason = "Automation approvals are set to always: every activation change needs a card."

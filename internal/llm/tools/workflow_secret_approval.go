@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
@@ -126,6 +127,22 @@ func (c workflowChange) holdsSecrets() bool {
 	return (c.Before.Unparsed && strings.Contains(c.OldDef, "ref")) || (c.After.Unparsed && strings.Contains(c.NewDef, "ref"))
 }
 
+// gainsApprovalsDecide reports whether the change lets the workflow approve
+// or deny requests when it could not before: by declaring the permission, or
+// with a step that targets ApprovalService. Its card is always shown
+// (automationpolicy.CapabilityApprovalsDecide).
+func (c workflowChange) gainsApprovalsDecide() bool {
+	return decidesApprovals(c.NewDef) && !decidesApprovals(c.OldDef)
+}
+
+func decidesApprovals(def string) bool {
+	if strings.Contains(def, model.PermissionApprovalsDecide) || model.TargetsApprovalDecision(def) {
+		return true
+	}
+	wf, err := wfyaml.ParseDraftWorkflow([]byte(def))
+	return err == nil && model.DeclaresPermission(wf, model.PermissionApprovalsDecide)
+}
+
 // hash binds an approval to exactly this change.
 func (c workflowChange) hash() string {
 	b, _ := json.Marshal(c)
@@ -177,7 +194,7 @@ func prepareWorkflowChange(ctx *rctx.ToolContext, repo runCallerStore, call Tool
 	if err != nil {
 		return ActivationPreview{}, false, RefuseActivation(err.Error(), err)
 	}
-	return ActivationPreview{Title: title, Hash: change.hash()}, true, nil
+	return ActivationPreview{Title: title, Hash: change.hash(), AlwaysAsk: change.gainsApprovalsDecide()}, true, nil
 }
 
 // decodeWorkflowCall reads a call's input as the tool's execution will,

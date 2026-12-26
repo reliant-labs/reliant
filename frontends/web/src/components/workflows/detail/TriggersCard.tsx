@@ -621,6 +621,8 @@ export function approvalLabel(approval: string): string {
       return "pause, no approval needed";
     case "auto:never":
       return "auto-approved (approvals: never)";
+    case "auto:skip_all":
+      return "auto-approved (approvals: skip all)";
     case "auto:on_capability_change":
       return "auto-approved (did not widen its power)";
     default:

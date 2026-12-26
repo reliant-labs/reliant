@@ -11,21 +11,29 @@ import { SettingsPageHeader } from "./SettingsPageHeader";
 /**
  * Settings → Automations: when an agent's change to a trigger activation needs
  * your approval card. "never" also covers an agent's machine and machine pool
- * changes in a chat (internal/llm/tools/machine_tools.go). The server reads `automation.approvals` (account-wide,
- * or a project's own row, which wins there) and decides each change with it:
- * internal/automationpolicy/approvals.go. Pausing never needs a card.
+ * changes in a chat (internal/llm/tools/machine_tools.go), and "skip_all" the
+ * cards every other mode shows (standingApprovalTools in
+ * internal/automationpolicy/approvals.go). The server reads
+ * `automation.approvals` (account-wide, or a project's own row, which wins
+ * there) and decides each call with it. Pausing never needs a card.
  */
 export const AUTOMATION_APPROVALS_KEY = "automation.approvals";
 
-export type AutomationApprovalMode = "always" | "on_capability_change" | "never";
+export type AutomationApprovalMode = "always" | "on_capability_change" | "never" | "skip_all";
 
 export const DEFAULT_AUTOMATION_APPROVAL_MODE: AutomationApprovalMode = "on_capability_change";
 
-export const AUTOMATION_APPROVAL_OPTIONS: ReadonlyArray<{
+interface ApprovalOption {
   value: AutomationApprovalMode;
   label: string;
   description: string;
-}> = [
+  /** Lists shown under the description, each with its own lead-in. */
+  details?: ReadonlyArray<{ lead: string; items: readonly string[] }>;
+  /** A last line under the lists. */
+  note?: string;
+}
+
+export const AUTOMATION_APPROVAL_OPTIONS: readonly ApprovalOption[] = [
   {
     value: "on_capability_change",
     label: "When a change widens its power (default)",
@@ -37,6 +45,34 @@ export const AUTOMATION_APPROVAL_OPTIONS: ReadonlyArray<{
     label: "Never",
     description:
       "Every change an agent makes applies without a card, from interactive and unattended runs alike, and is recorded in the activation's history with what it added and removed. In a chat, agents also start, resize and label your machines and change machine pools without a card. Starting or resizing a machine can cost money.",
+  },
+  {
+    value: "skip_all",
+    label: "Skip all approvals",
+    description:
+      "Everything under Never. In a chat, when you wrote the latest message, agents also do the following without asking you:",
+    details: [
+      {
+        lead: "Skipped",
+        items: [
+          "Run commands with your stored secrets",
+          "Create and change workflows that use secrets, including where those secrets are sent",
+          "Send approved prospect emails from your Gmail",
+          "Launch, ramp up and roll out Forge Changes",
+          "Delete automations, which cannot be undone",
+        ],
+      },
+      {
+        lead: "You are still asked",
+        items: [
+          "To connect a new account or credential",
+          "Before an automation can approve or deny requests itself",
+          "For a Forge Change in a protected environment, such as production, because it needs a person's own approval",
+          "When a command uses reliant secret exec",
+        ],
+      },
+    ],
+    note: "If someone you share a chat with wrote the latest message, you still get the card. Runs with nobody in the chat are still refused these actions. Your organization can require cards whatever you choose here. Each skipped card is recorded as approved by this setting.",
   },
   {
     value: "always",
@@ -54,42 +90,64 @@ function ModeChoices({
   onChange,
   disabled,
   inherit,
+  label,
 }: {
   value: AutomationApprovalMode | "inherit";
   onChange: (value: AutomationApprovalMode | "inherit") => void;
   disabled?: boolean;
   /** When set, offers "use the account setting", naming what it currently is. */
   inherit?: string;
+  /** The group's accessible name. */
+  label: string;
 }) {
   const name = useId();
-  const choices: Array<{ value: AutomationApprovalMode | "inherit"; label: string; description: string }> = [
+  const choices: Array<Omit<ApprovalOption, "value"> & { value: AutomationApprovalMode | "inherit" }> = [
     ...(inherit ? [{ value: "inherit" as const, label: "Use the account setting", description: inherit }] : []),
     ...AUTOMATION_APPROVAL_OPTIONS,
   ];
   return (
-    <div role="radiogroup" className="divide-y divide-border rounded-lg border border-border bg-card">
-      {choices.map((choice) => (
-        <label
-          key={choice.value}
-          className={cn(
-            "flex cursor-pointer items-start gap-3 px-4 py-3",
-            disabled && "cursor-not-allowed opacity-60",
-          )}
-        >
-          <input
-            type="radio"
-            name={name}
-            className="mt-1"
-            checked={value === choice.value}
-            disabled={disabled}
-            onChange={() => onChange(choice.value)}
-          />
-          <span className="space-y-1">
-            <span className="block text-sm font-medium">{choice.label}</span>
-            <span className="block text-xs text-muted-foreground">{choice.description}</span>
-          </span>
-        </label>
-      ))}
+    <div role="radiogroup" aria-label={label} className="divide-y divide-border rounded-lg border border-border bg-card">
+      {choices.map((choice) => {
+        const id = `${name}-${choice.value}`;
+        return (
+          <label
+            key={choice.value}
+            className={cn(
+              "flex cursor-pointer items-start gap-3 px-4 py-3",
+              disabled && "cursor-not-allowed opacity-60",
+            )}
+          >
+            <input
+              type="radio"
+              name={name}
+              className="mt-1"
+              aria-labelledby={`${id}-label`}
+              aria-describedby={`${id}-description`}
+              checked={value === choice.value}
+              disabled={disabled}
+              onChange={() => onChange(choice.value)}
+            />
+            <span className="min-w-0 space-y-1">
+              <span id={`${id}-label`} className="block text-sm font-medium">{choice.label}</span>
+              <span id={`${id}-description`} className="block space-y-2 text-xs text-muted-foreground">
+                <span className="block">{choice.description}</span>
+                {choice.details?.map((detail) => (
+                  <span key={detail.lead} className="block">
+                    <span className="block font-medium text-foreground">{detail.lead}</span>
+                    {detail.items.map((item) => (
+                      <span key={item} className="flex gap-2">
+                        <span aria-hidden="true">•</span>
+                        <span className="min-w-0">{item}</span>
+                      </span>
+                    ))}
+                  </span>
+                ))}
+                {choice.note && <span className="block">{choice.note}</span>}
+              </span>
+            </span>
+          </label>
+        );
+      })}
     </div>
   );
 }
@@ -128,16 +186,17 @@ export function AutomationSettings() {
           <h3 className="text-sm font-semibold">Automation approvals</h3>
           <p className="text-xs text-muted-foreground">For every project, unless the project sets its own below.</p>
         </div>
-        <ModeChoices value={accountMode} disabled={busy || account.isLoading} onChange={(mode) => mode !== "inherit" && save(mode)} />
+        <ModeChoices label="Automation approvals" value={accountMode} disabled={busy || account.isLoading} onChange={(mode) => mode !== "inherit" && save(mode)} />
       </section>
 
       {projectId && (
         <section className="space-y-3">
           <div>
             <h3 className="text-sm font-semibold">This project: {currentProject?.name ?? projectId}</h3>
-            <p className="text-xs text-muted-foreground">Overrides the account setting for activations in this project.</p>
+            <p className="text-xs text-muted-foreground">Overrides the account setting for chats and activations in this project.</p>
           </div>
           <ModeChoices
+            label="Automation approvals for this project"
             value={projectMode ?? "inherit"}
             disabled={busy || project.isLoading}
             inherit={`Currently: ${labelOf(accountMode)}`}

@@ -77,6 +77,11 @@ type ApprovalCreateInput struct {
 	// needs a person's approval: the action the Reliant app asks the control
 	// plane to grant before approving. Recorded in the approval's metadata.
 	ChangeApproval *core.ChangeApprovalCard `json:"change_approval,omitempty" reliant:"-"`
+	// StandingApproval is set for a call the owner's approvals setting
+	// already approves (automationpolicy.ApprovalSkipAll): the approval is
+	// recorded as approved, by that person through that setting, and never
+	// shown as a card.
+	StandingApproval *core.StandingApproval `json:"standing_approval,omitempty" reliant:"-"`
 	// Options and BodyMarkdown are set for the card of a tool call that
 	// paused for a person's input (toolinput.ApprovalMetadata): the choices
 	// it offers and the markdown it shows. They are recorded in the
@@ -239,6 +244,9 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 	if input.ChangeApproval != nil {
 		metadata[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
 	}
+	if input.StandingApproval != nil {
+		metadata[core.ApprovalMetadataStandingApproval] = input.StandingApproval
+	}
 	// An input card's choices and body (design §5.4): no column of their
 	// own, the approval's JSON metadata holds them.
 	if len(input.Options) > 0 {
@@ -299,6 +307,10 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		ThreadID:           threadID,
 		BatchID:            batchID,
 		MinRole:            &minRole,
+	}
+
+	if input.StandingApproval != nil {
+		return a.recordStanding(ctx, approval, input.StandingApproval)
 	}
 
 	// Dual-write: create approval record + chat_update + mark chat unread atomically.
