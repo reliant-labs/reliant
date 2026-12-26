@@ -160,6 +160,11 @@ func TestBranchChatWithNoMachineCarriesTheConversationAndNoMachine(t *testing.T)
 	})
 	require.NoError(t, err)
 	sourceID := resp.Msg.GetChat().GetId()
+	// The question is answered, so the branch waits for a message of its own
+	// (chat_branch_continue_test.go covers one nothing answered).
+	_, err = e.svc.deps.Writer.SaveMessageToThread(e.ctx, sourceID, sourceID,
+		int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), "hi", &sourceID, nil, nil)
+	require.NoError(t, err)
 	wakesBefore := len(e.router.selectors)
 
 	branched, err := e.branch(t, sourceID, func(r *reliantv1.BranchChatRequest) { r.NoMachine = boolPtr(true) })

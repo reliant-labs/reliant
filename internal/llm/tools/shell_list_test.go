@@ -130,15 +130,17 @@ func TestShellList_IsBoundedRunningFirstAndPages(t *testing.T) {
 }
 
 // One with no known directory is listed for the chat that started it only, and
-// an agent without credentials is listed its own chat's only, whatever a
+// an agent without credentials is listed its own run's only, whatever a
 // daemon older than the scope answers with.
 func TestShellList_OwnersOnly(t *testing.T) {
 	workspace := filepath.FromSlash("/work/app")
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
 	d := &listingDaemon{processes: []*daemon.ProcessInfo{
-		{ID: "p-mine", Command: "a", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1"},
-		{ID: "p-mine-nowhere", Command: "b", Status: "running", StartTime: now, ChatID: "chat-1"},
-		{ID: "p-mine-elsewhere", Command: "e", Status: "running", StartTime: now, WorkingDir: workspace + "-other", ChatID: "chat-1"},
+		{ID: "p-mine", Command: "a", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1", ThreadID: "run-1"},
+		{ID: "p-mine-nowhere", Command: "b", Status: "running", StartTime: now, ChatID: "chat-1", ThreadID: "run-1"},
+		{ID: "p-mine-elsewhere", Command: "e", Status: "running", StartTime: now, WorkingDir: workspace + "-other", ChatID: "chat-1", ThreadID: "run-1"},
+		{ID: "p-other-run", Command: "g", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1", ThreadID: "run-2"},
+		{ID: "p-unknown-run", Command: "h", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1"},
 		{ID: "p-other-elsewhere", Command: "f", Status: "running", StartTime: now, WorkingDir: workspace + "-other", ChatID: "chat-2"},
 		{ID: "p-neighbour", Command: "c", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-2"},
 		{ID: "p-other-nowhere", Command: "d", Status: "running", StartTime: now, ChatID: "chat-2"},
@@ -148,16 +150,24 @@ func TestShellList_OwnersOnly(t *testing.T) {
 		scope *daemonpolicy.ProcessScope
 		want  string
 	}{
-		{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, "p-mine,p-mine-nowhere,p-mine-elsewhere,p-neighbour"},
-		{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}, OwnOnly: true}, "p-mine,p-mine-nowhere,p-mine-elsewhere"},
+		{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, "p-mine,p-mine-nowhere,p-mine-elsewhere,p-other-run,p-unknown-run,p-neighbour"},
+		{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "run-1", Dirs: []string{workspace}, OwnOnly: true}, "p-mine,p-mine-nowhere,p-mine-elsewhere"},
+		{"an agent without a thread", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}, OwnOnly: true}, ""},
 	} {
 		d.touched = nil
 		tc := &rctx.ToolContext{Context: daemonpolicy.WithProcessScope(context.Background(), c.scope), ChatID: "chat-1", Daemon: d, Worktree: &rctx.WorktreeInfo{Path: workspace}}
-		if _, err := (&shellListTool{clock: func() time.Time { return now }}).Execute(tc, ShellListParams{}); err != nil {
+		resp, err := (&shellListTool{clock: func() time.Time { return now }}).Execute(tc, ShellListParams{})
+		if err != nil {
 			t.Fatal(err)
 		}
+		for _, p := range d.processes {
+			want := strings.Contains(","+c.want+",", ","+p.ID+",")
+			if got := strings.Contains(resp.Content, "Process ID: "+p.ID+"\n"); got != want {
+				t.Errorf("%s: listed %s = %v, want %v", c.name, p.ID, got, want)
+			}
+		}
 		if got := strings.Join(d.touched, ","); got != c.want {
-			t.Errorf("%s: listed %q, want %q", c.name, got, c.want)
+			t.Errorf("%s: touched %q, want %q", c.name, got, c.want)
 		}
 	}
 }

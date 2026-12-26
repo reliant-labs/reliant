@@ -13,6 +13,7 @@ import { useState } from "react";
 import { CloudOff } from "lucide-react";
 import { toast } from "sonner";
 import { useChatStore } from "@/store/chatStore";
+import { chatNeedsStart } from "@/lib/workflowLifecycle";
 import { NO_MACHINE_COMPOSER_HINT, NO_MACHINE_EXPLAINER, NO_MACHINE_PILL } from "@/lib/chatMachine";
 import Tooltip from "../forge-ui/tooltip";
 import { ConnectMachineDialog } from "./ConnectMachineDialog";
@@ -68,8 +69,9 @@ export function NoMachineComposerHint({ chatId }: { chatId: string }) {
 
 /**
  * "Continue without machine": branch this chat into one with no machine, at
- * its latest message, and go there. The original chat is left as it is, so the
- * user can come back to it when the machine is up.
+ * its latest message, and go there. When that leaves a message unanswered the
+ * server has the new chat answer it; otherwise the new chat waits for one. If
+ * the new chat cannot start, the user stays here and can ask again.
  */
 export function ContinueWithoutMachineButton({
   chatId,
@@ -86,9 +88,18 @@ export function ContinueWithoutMachineButton({
   const branch = async () => {
     setBusy(true);
     try {
-      await useChatStore.getState().branchChatWithoutMachine(chatId, messageId);
+      const { chat, startError } = await useChatStore.getState().branchChatWithoutMachine(chatId, messageId);
+      if (startError) {
+        toast.error("The new chat could not start", {
+          description: `${startError.replace(/\.+$/, "")}. Your message is still here: choose Continue without machine to try again.`,
+          duration: 12_000,
+        });
+        return;
+      }
       toast.success("Continuing without a machine", {
-        description: "A new branch carries the conversation. It can use the web and your integrations.",
+        description: chatNeedsStart(chat)
+          ? "A new branch carries the conversation. Send a message to carry on; it can use the web and your integrations."
+          : "A new branch has taken up your last message. It can use the web and your integrations.",
       });
     } catch (err) {
       toast.error("Could not continue without a machine", {

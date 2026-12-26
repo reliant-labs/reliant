@@ -649,7 +649,7 @@ func handleExecBGList(_ context.Context, payload []byte) ([]byte, error) {
 
 	result := make([]*daemon.ProcessInfo, 0, len(processes))
 	for _, p := range processes {
-		if !req.Scope.Allows(p.ChatID, p.WorkingDir) {
+		if !req.Scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
 			continue
 		}
 		live := p.Live()

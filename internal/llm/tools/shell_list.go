@@ -127,7 +127,7 @@ func (b *shellListTool) Execute(rctx *rctx.ToolContext, params ShellListParams) 
 	var filteredProcesses []*filteredProcess
 	runningCount := 0
 	for _, p := range processes {
-		if !scope.Allows(p.ChatID, p.WorkingDir) {
+		if !scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
 			continue
 		}
 		// Its own chat's wherever they run. Another's only in this workspace,

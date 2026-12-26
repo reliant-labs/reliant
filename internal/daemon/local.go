@@ -1186,7 +1186,7 @@ func (c *LocalClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error)
 
 	result := make([]*ProcessInfo, 0, len(all))
 	for _, p := range all {
-		if !scope.Allows(p.ChatID, p.WorkingDir) {
+		if !scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
 			continue
 		}
 		live := p.Live()
