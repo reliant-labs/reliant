@@ -106,6 +106,11 @@ type MessageExtStore interface {
 	// ROOT run only), so this is how a quiet thread is told from a working one.
 	LastThreadActivityByChat(ctx context.Context, chatID string) (map[string]time.Time, error)
 
+	// LatestHumanTurn is LatestHumanTurnAuthor with the time the turn is placed
+	// at: created_at for a member's message, sent_at for the owner's, resolved_at
+	// for a member's answer. at is zero when stamped is false.
+	LatestHumanTurn(ctx context.Context, chatID string) (author string, at time.Time, stamped bool, err error)
+
 	// LatestHumanTurnAuthor is who took chatID's latest human turn
 	// (control-plane docs/design/chat-collaboration.md §5.3), and whether anyone
 	// has. Each kind of turn is placed at the time that keeps a chat member's
@@ -312,6 +317,10 @@ func (s messageExtStore) InsertMessageOnce(ctx context.Context, msg *core.Messag
 
 func (s messageExtStore) LastThreadActivityByChat(ctx context.Context, chatID string) (map[string]time.Time, error) {
 	return LastThreadActivityByChat(ctx, s.db, chatID)
+}
+
+func (s messageExtStore) LatestHumanTurn(ctx context.Context, chatID string) (author string, at time.Time, stamped bool, err error) {
+	return LatestHumanTurn(ctx, s.db, chatID)
 }
 
 func (s messageExtStore) LatestHumanTurnAuthor(ctx context.Context, chatID string) (author string, stamped bool, err error) {

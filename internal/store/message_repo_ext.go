@@ -874,11 +874,19 @@ type MessageExtra struct {
 // predicates the message branches repeat, and one of the chat's questions
 // (idx_questions_chat_id).
 func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (author string, stamped bool, err error) {
+	author, _, stamped, err = LatestHumanTurn(ctx, db, chatID)
+	return author, stamped, err
+}
+
+// LatestHumanTurn is LatestHumanTurnAuthor with the time the turn is placed
+// at: created_at for a member's message, sent_at for the owner's, resolved_at
+// for a member's answer. at is zero when stamped is false.
+func LatestHumanTurn(ctx context.Context, db orm.Context, chatID string) (author string, at time.Time, stamped bool, err error) {
 	if chatID == "" {
-		return "", false, fmt.Errorf("chat ID cannot be empty")
+		return "", time.Time{}, false, fmt.Errorf("chat ID cannot be empty")
 	}
 	var by sql.NullString
-	err = db.QueryRow(ctx, `SELECT author_user_id FROM (
+	err = db.QueryRow(ctx, `SELECT author_user_id, at FROM (
 	(SELECT author_user_id, created_at AS at FROM messages
 	 WHERE chat_id = $1 AND author_user_id IS NOT NULL
 	 ORDER BY created_at DESC LIMIT 1)
@@ -891,14 +899,14 @@ func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (
 	 WHERE chat_id = $1 AND answered_by IS NOT NULL AND resolved_at IS NOT NULL
 	 ORDER BY resolved_at DESC LIMIT 1)
 ) turns
-ORDER BY at DESC, (author_user_id IS NULL) ASC LIMIT 1`, chatID).Scan(&by)
+ORDER BY at DESC, (author_user_id IS NULL) ASC LIMIT 1`, chatID).Scan(&by, &at)
 	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, orm.ErrNoRows) {
-		return "", false, nil
+		return "", time.Time{}, false, nil
 	}
 	if err != nil {
-		return "", false, fmt.Errorf("read the chat's latest human turn: %w", err)
+		return "", time.Time{}, false, fmt.Errorf("read the chat's latest human turn: %w", err)
 	}
-	return by.String, true, nil
+	return by.String, at, true, nil
 }
 
 // OwnerPromptedLast reports whether chatID's owner, checked by the send path
