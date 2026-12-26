@@ -1152,6 +1152,7 @@ func runWorkflowValidateTree(cmd *cobra.Command, ref, workflowDir, presetDir str
 		Authoring:            true,
 	}
 	staticResult := validation.StaticAnalysisWithOptions(wf, opts)
+	runtime.AddStartFindings(wf, staticResult)
 
 	result := validateResult{
 		File:  displayName,
