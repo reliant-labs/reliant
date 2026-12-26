@@ -965,18 +965,19 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 		go func() { waitCh <- cmd.Wait() }()
 
 		bgResp, backgrounded := PollForBackgroundDetach(ctx, DetachOptions{
-			Cmd:        cmd,
-			Command:    req.Command,
-			WorkingDir: req.WorkingDir,
-			StartTime:  start,
-			StdoutBuf:  &stdoutBuf,
-			StderrBuf:  &stderrBuf,
-			WaitErrCh:  waitCh,
-			Tree:       tree,
-			ChatID:     req.ChatID,
-			ThreadID:   req.ThreadID,
-			KeepAlive:  req.KeepAlive,
-			Activity:   activity,
+			Cmd:         cmd,
+			Command:     req.Command,
+			WorkingDir:  req.WorkingDir,
+			StartTime:   start,
+			StdoutBuf:   &stdoutBuf,
+			StderrBuf:   &stderrBuf,
+			WaitErrCh:   waitCh,
+			Tree:        tree,
+			ChatID:      req.ChatID,
+			ThreadID:    req.ThreadID,
+			Credentials: credentials,
+			KeepAlive:   req.KeepAlive,
+			Activity:    activity,
 		})
 		if backgrounded {
 			// Adopted: the background manager owns the command now. Release
@@ -1186,7 +1187,7 @@ func (c *LocalClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error)
 
 	result := make([]*ProcessInfo, 0, len(all))
 	for _, p := range all {
-		if !scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
+		if !scope.Allows(p.Owner()) {
 			continue
 		}
 		live := p.Live()
@@ -1214,6 +1215,7 @@ func (c *LocalClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error)
 // started it, how long it has been idle, and when the reaper would stop it.
 func StampReapOutlook(info *ProcessInfo, bgm *shell.BackgroundManager, p *shell.BackgroundProcess) {
 	info.ChatID, info.ThreadID, info.KeepAlive = p.ChatID, p.ThreadID, p.KeepAlive
+	info.Credentials = p.Credentials
 	outlook := bgm.ReapOutlook(p)
 	info.LastActive = outlook.LastActive
 	info.ChatRunning = outlook.ChatRunning

@@ -259,18 +259,19 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 			err = <-waitCh
 			tree.Release()
 		} else if bgResp, backgrounded := daemon.PollForBackgroundDetach(ctx, daemon.DetachOptions{
-			Cmd:        cmd,
-			Command:    req.Command,
-			WorkingDir: req.WorkingDir,
-			StartTime:  start,
-			StdoutBuf:  &stdoutBuf,
-			StderrBuf:  &stderrBuf,
-			WaitErrCh:  waitCh,
-			Tree:       tree,
-			ChatID:     req.ChatID,
-			ThreadID:   req.ThreadID,
-			KeepAlive:  req.KeepAlive,
-			Activity:   activity,
+			Cmd:         cmd,
+			Command:     req.Command,
+			WorkingDir:  req.WorkingDir,
+			StartTime:   start,
+			StdoutBuf:   &stdoutBuf,
+			StderrBuf:   &stderrBuf,
+			WaitErrCh:   waitCh,
+			Tree:        tree,
+			ChatID:      req.ChatID,
+			ThreadID:    req.ThreadID,
+			Credentials: credentials,
+			KeepAlive:   req.KeepAlive,
+			Activity:    activity,
 		}); backgrounded {
 			// Adopted: the background manager owns the command now. Release
 			// the foreground deadline so neither the timeout nor this return
@@ -649,7 +650,7 @@ func handleExecBGList(_ context.Context, payload []byte) ([]byte, error) {
 
 	result := make([]*daemon.ProcessInfo, 0, len(processes))
 	for _, p := range processes {
-		if !req.Scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
+		if !req.Scope.Allows(p.Owner()) {
 			continue
 		}
 		live := p.Live()

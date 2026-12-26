@@ -98,6 +98,9 @@ type BackgroundProcess struct {
 	ChatID         string `json:"chat_id,omitempty"`
 	// ThreadID is the agent thread of ChatID whose tool call started it.
 	ThreadID string `json:"thread_id,omitempty"`
+	// Credentials is the mode it was started with: daemonpolicy.CredentialsNone,
+	// or "" for the daemon's own.
+	Credentials string `json:"credentials,omitempty"`
 	// KeepAlive exempts the process from the idle reaper: an intentional
 	// long-lived server (background_reaper.go).
 	KeepAlive bool `json:"keep_alive,omitempty"`
@@ -538,6 +541,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		SessionID:      opts.SessionID,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		GrantID:        opts.GrantID,
 		activity:       NewOutputActivity(m.now),
@@ -966,7 +970,12 @@ func (m *BackgroundManager) GetProcessFor(processID, grantID string, scope *daem
 // reachable reports whether a caller with grantID and scope may use p. What it
 // reads is set before p is registered and never changes.
 func (p *BackgroundProcess) reachable(grantID string, scope *daemonpolicy.ProcessScope) bool {
-	return (grantID == "" || p.GrantID == grantID) && scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir)
+	return (grantID == "" || p.GrantID == grantID) && scope.Allows(p.Owner())
+}
+
+// Owner is what an agent's scope judges p by.
+func (p *BackgroundProcess) Owner() daemonpolicy.ProcessOwner {
+	return daemonpolicy.ProcessOwner{ChatID: p.ChatID, ThreadID: p.ThreadID, Credentials: p.Credentials, Dir: p.WorkingDir}
 }
 
 // StatusSafe returns the process status under the lock that guards it.
@@ -1637,11 +1646,13 @@ type AdoptRunningProcessOptions struct {
 	SessionID  string
 	ChatID     string
 	ThreadID   string
-	KeepAlive  bool
-	StartTime  time.Time
-	StdoutBuf  *bytes.Buffer // Existing stdout buffer
-	StderrBuf  *bytes.Buffer // Existing stderr buffer
-	WaitErrCh  <-chan error  // Channel that receives cmd.Wait() result from caller (REQUIRED to avoid double-wait)
+	// Credentials: see BackgroundProcess.
+	Credentials string
+	KeepAlive   bool
+	StartTime   time.Time
+	StdoutBuf   *bytes.Buffer // Existing stdout buffer
+	StderrBuf   *bytes.Buffer // Existing stderr buffer
+	WaitErrCh   <-chan error  // Channel that receives cmd.Wait() result from caller (REQUIRED to avoid double-wait)
 	// Tree is the command's process tree (proctree), which the background
 	// manager takes over: it releases it, and a kill reaches all of it.
 	Tree *proctree.Tree
@@ -1714,6 +1725,7 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 		SessionID:      opts.SessionID,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		activity:       activity,
 		cmd:            opts.Cmd,
