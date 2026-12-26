@@ -13,8 +13,9 @@ import { useCommitLaunchPlan } from "../useCommitLaunchPlan";
 import type { StepProps } from "../types";
 
 /**
- * Terminal step for local compute. There is nothing to ask: the user's own
- * machine is the workspace, so it lands on their existing project or a default
+ * Terminal step for local compute, and for a free sandbox trial (isTrialStart).
+ * There is nothing to ask: the user's own machine, or the trial's sandbox, is
+ * the workspace, so it lands on their existing project or a default
  * one (see `ensureProject`), then completes, commits and shows the
  * provisioning gate — the same sequence the cloud terminal steps run.
  *

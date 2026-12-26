@@ -33,7 +33,7 @@ import (
 //     on PATH the daemon's user can write. The command reads them as they are
 //     and writes to an overlay that is its own and is discarded when it
 //     exits, so a warm cache stays warm and nothing it writes reaches a later
-//     build;
+//     build. So is ~/.forge, which holds forge's release ledger;
 //   - sealed: a trusted file that does not exist yet (~/.gitconfig on a fresh
 //     machine) cannot be created for real, because its directory is rebuilt
 //     and anything new in it is gone when the command exits.
@@ -133,6 +133,10 @@ type planEnv struct {
 	executable   string
 	projectsDir  string
 	daemonBinDir string
+	// ledgerHome is where the daemon's own FORGE_LEDGER_HOME puts forge's
+	// release ledger ("" for ~/.forge/ledger).
+	ledgerHome string
+	daemonCwd  string // base for the daemon's relative ledger home
 	// optIn are the directories the command declared it writes
 	// (Writable.Paths, absolute). What may be named is decided in one place,
 	// writableFor; anything else is Plan.Rejected.
@@ -179,13 +183,15 @@ func PlanFor(dir string, env []string, writable Writable) Plan {
 		}
 		optIn = append(optIn, w)
 	}
+	daemonCwd, _ := os.Getwd()
 	base := DefaultPlan()
 	base.Hide = cleanAbs(append(base.Hide, runtimeHidden(runtimeRoot)...))
 	return buildPlan(base, planEnv{
 		home: home, cwd: dir, env: env, executable: self,
 		daemonEnv:   os.Environ(), //nolint:forbidigo // where the caches and config later commands use are; not configuration
 		projectsDir: managedProjectsDir, daemonBinDir: daemonBinDir, optIn: optIn,
-		handOffsOnly: writable.HandOffsOnly,
+		ledgerHome: os.Getenv("FORGE_LEDGER_HOME"), //nolint:forbidigo // where later forge commands keep their ledger; not configuration
+		daemonCwd:  daemonCwd, handOffsOnly: writable.HandOffsOnly,
 	})
 }
 
@@ -351,6 +357,22 @@ func buildPlan(base Plan, in planEnv) Plan {
 			set[i].Path = path
 		}
 	}
+	// Records are never a writable hand-off, even in the command's own tree.
+	// Keep their lexical paths for link protection and classify by real paths.
+	records := forgeRecordOverlays(home, in.ledgerHome, cwd, in.daemonCwd)
+	var recordPaths []string
+	for _, o := range records {
+		_, path := resolveLinks(o.Path)
+		recordPaths = append(recordPaths, path)
+	}
+	overlapsRecords := func(w string) bool {
+		for _, path := range recordPaths {
+			if under(w, path) || under(path, w) {
+				return true
+			}
+		}
+		return false
+	}
 	// The working directory is the command's own unless it is the home or
 	// above it: a command started in ~ does not own ~/.cache.
 	cwdOwn := cwd != "" && (home == "" || !under(home, cwd))
@@ -365,6 +387,10 @@ func buildPlan(base Plan, in planEnv) Plan {
 	ownBefore := append([]string(nil), own...)
 	for _, w := range in.optIn {
 		w = canonicalDir(w)
+		if overlapsRecords(w) {
+			rejected = append(rejected, w)
+			continue
+		}
 		switch writableFor(w, in.handOffsOnly, ownBefore, shared, cwd, cwdOwn, roots, tools) {
 		case optInSharedCheckout:
 			own = append(own, w)
@@ -418,6 +444,15 @@ func buildPlan(base Plan, in planEnv) Plan {
 		keep = append(keep, o)
 	}
 
+	// Also where the command's checkout holds it (a home that is a dotfiles
+	// repository): a step's work is never in there.
+	for _, o := range records {
+		_, o.Path = resolveLinks(o.Path)
+		// A read-only ancestor may have writable checkout carve-outs. Records
+		// need their own protection after those, just as after passthroughs.
+		keep = append(keep, o)
+	}
+
 	// What stays real inside a private cache root: the command's own
 	// checkouts and working directory, the hand-off directories its run node
 	// named (writable_checkouts), and the heavy-slot locks every command on
@@ -441,6 +476,9 @@ func buildPlan(base Plan, in planEnv) Plan {
 	}
 	var passthrough []string
 	for _, w := range cleanAbs(pass) {
+		if under(w, recordPaths...) {
+			continue // never bind real records back over their protection
+		}
 		for _, r := range keptRoots {
 			if w != r && under(w, r) {
 				passthrough = append(passthrough, w)
@@ -509,6 +547,9 @@ func buildPlan(base Plan, in planEnv) Plan {
 		for _, rel := range append(append([]string(nil), readOnlyReliantRel...), sealedHomeRel...) {
 			trusted = append(trusted, filepath.Join(home, rel))
 		}
+	}
+	for _, o := range records {
+		trusted = append(trusted, o.Path)
 	}
 	var linkParents []string
 	keepLink := func(link string) {
@@ -1056,6 +1097,58 @@ func firstWord(s string) string {
 	return s
 }
 
+// forgeRecordOverlays are where forge keeps this user's records: ~/.forge (the
+// release ledger, the local identity provider's tokens) and the directory the
+// daemon's environment names for the ledger. A command reads them as they are.
+// Private rather than read-only, because forge takes a lock file in there to
+// read the ledger.
+func forgeRecordOverlays(home, ledgerHome string, bases ...string) []Overlay {
+	var paths, ledgers []string
+	if home != "" {
+		dir := filepath.Join(home, ".forge")
+		paths = append(paths, dir)
+		ledger := filepath.Join(dir, "ledger")
+		ledgers = append(ledgers, ledger)
+		// A link to another disk is not covered by its parent's overlay.
+		if links, _ := followLinks(ledger); len(links) > 0 {
+			paths = append(paths, ledger)
+		}
+	}
+	if ledgerHome != "" {
+		if filepath.IsAbs(ledgerHome) {
+			ledgers = append(ledgers, ledgerHome)
+			paths = append(paths, ledgerHome)
+		} else {
+			// Forge uses relative homes unchanged. Protect both the daemon's
+			// directory and the command's: either can run a credentialed forge.
+			for _, base := range bases {
+				if filepath.IsAbs(base) {
+					ledger := filepath.Join(base, ledgerHome)
+					ledgers = append(ledgers, ledger)
+					paths = append(paths, ledger)
+				}
+			}
+		}
+	}
+	for _, ledger := range dedupe(ledgers) {
+		// Forge supports project directories linked outside the ledger home.
+		// Preserve those links and overlay their resolved targets as well.
+		entries, _ := os.ReadDir(ledger)
+		for _, e := range entries {
+			if e.Type()&os.ModeSymlink != 0 {
+				paths = append(paths, filepath.Join(ledger, e.Name()))
+			}
+		}
+	}
+	var out []Overlay
+	for _, p := range dedupe(paths) {
+		if filepath.IsAbs(p) {
+			out = append(out, Overlay{Path: filepath.Clean(p), Cache: true, Records: true})
+		}
+	}
+	return out
+}
+
 // cacheOverlays are the shared caches a later build trusts, where the command
 // would otherwise write: Go's build and module caches, golangci-lint's, the
 // pinned-forge cache, forge's tool cache and pnpm's stores (pnpmStores).
@@ -1379,6 +1472,7 @@ func dedupeOverlays(in []Overlay) []Overlay {
 		}
 		if i, ok := seen[o.Path]; ok {
 			out[i].Tool = out[i].Tool || o.Tool
+			out[i].Records = out[i].Records || o.Records
 			continue
 		}
 		seen[o.Path] = len(out)

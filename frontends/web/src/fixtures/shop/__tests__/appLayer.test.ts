@@ -101,7 +101,7 @@ const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`
 const CONTROL_PLANE_KEYS = [
   ...["GetCurrentUserBillingEmail", "GetCurrentUserComputeEligibility", "GetCurrentUserComputeSubscription", "GetCurrentUserComputeUsage",
     "GetCurrentUserReliantOverview", "GetCurrentUserSubscription", "GetCurrentUserUsageBilling", "GetCurrentUserWalletAutoRecharge", "GetCurrentUserWalletOverview",
-    "GetProjectCost", "GetStorageUsage", "ListCurrentUserInvoices", "ListOrganizationUsage", "ListPlans"].map((m) => `controlplane.v1.BillingService/${m}`),
+    "GetProjectCost", "GetSandboxTrialStatus", "GetStorageUsage", "ListCurrentUserInvoices", "ListOrganizationUsage", "ListPlans"].map((m) => `controlplane.v1.BillingService/${m}`),
   "controlplane.v1.UserService/GetCurrentUser",
   "controlplane.v1.OrganizationService/ListMembers",
   "controlplane.v1.LLMGatewayService/GetLLMSpend",

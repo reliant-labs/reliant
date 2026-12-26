@@ -204,8 +204,11 @@ var purgeSteps = []step{
 	// the chat's owner wrote them. Only the display name they were written
 	// under is personal, and goes: the transcript names them "a member" from
 	// here on. questions.answered_by and approvals.decided_by hold an id and
-	// nothing else, and stay for the same reason. Rows in the user's own
-	// chats are deleted below with the chats.
+	// nothing else, and stay for the same reason; so does an async answer's
+	// claim (questions.answer_claimed_by, with answer_claim_response, the
+	// claimed copy of the answer response_data will hold), which lives only
+	// until its question is resolved or the claim released. Rows in the
+	// user's own chats are deleted below with the chats.
 	{"messages_author_name", `
 		UPDATE messages SET author_name = NULL
 		WHERE author_user_id = $1 AND author_user_id IS NOT NULL AND author_name IS NOT NULL`},

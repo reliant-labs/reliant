@@ -8,6 +8,7 @@
  * action, so they must not each invent their own copy for the same refusal.
  */
 
+import { trialErrorSentence } from "@/components/SandboxTrial/trialCopy";
 import { ENTITLEMENT_REASONS, hasErrorReason } from "./errorReasons";
 
 /**
@@ -30,6 +31,8 @@ export function isQuotaResumeError(error: unknown): boolean {
  * tier compute limit reached") named a tier that does not exist.
  */
 export function formatResumeError(error: unknown): string {
+  const trial = trialErrorSentence(error);
+  if (trial) return trial;
   if (isQuotaResumeError(error)) {
     return "You've used the compute included with your account. Upgrade or redeem a coupon to resume this environment.";
   }
