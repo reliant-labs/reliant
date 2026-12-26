@@ -14,9 +14,9 @@ import (
 	"sync"
 	"syscall"
 	"testing"
+	"testing/synctest"
 	"time"
 
-	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
@@ -322,46 +322,50 @@ func TestForceStopStillVerifiesTheProcessIsGone(t *testing.T) {
 // the process exits rather than lingering with its gateway registration held.
 // It exits 0, as the stop was asked for, although ending the commands hangs too.
 func TestShutdownForceExitsWhenGracefulShutdownDoesNotFinish(t *testing.T) {
-	sigCh := make(chan os.Signal, 2)
-	canceled := make(chan struct{})
-	exited := make(chan int, 1)
-	ending, hang := make(chan struct{}), make(chan struct{})
-	endTimer, graceTimer := make(chan time.Time, 1), make(chan time.Time, 1)
-	defer close(hang)
-	var out lockedBuffer
+	// On synctest's clock, which stands still while anything runs: the limit on
+	// the count is over only when the count hangs, however slow the machine is.
+	synctest.Test(t, func(t *testing.T) {
+		sigCh := make(chan os.Signal, 2)
+		canceled := make(chan struct{})
+		exited := make(chan int, 1)
+		ending, hang := make(chan struct{}), make(chan struct{})
+		endTimer, graceTimer := make(chan time.Time, 1), make(chan time.Time, 1)
+		defer close(hang)
+		var out lockedBuffer
 
-	go watchShutdownSignals(sigCh, &out, shutdownWatch{
-		cancel: func() { close(canceled) }, exit: func(code int) { exited <- code },
-		grace: daemonShutdownGrace, endAfter: daemonEndCommandsAfter,
-		endTimer: endTimer, graceTimer: graceTimer,
-		endCommands: func() { close(ending); <-hang },
-		notEnded:    func() int { return 2 },
+		go watchShutdownSignals(sigCh, &out, shutdownWatch{
+			cancel: func() { close(canceled) }, exit: func(code int) { exited <- code },
+			grace: daemonShutdownGrace, endAfter: daemonEndCommandsAfter,
+			endTimer: endTimer, graceTimer: graceTimer,
+			endCommands: func() { close(ending); <-hang },
+			notEnded:    func() int { return 2 },
+		})
+
+		sigCh <- syscall.SIGTERM
+		select {
+		case <-canceled:
+		case <-time.After(5 * time.Second):
+			t.Fatal("the first signal must start a graceful shutdown")
+		}
+
+		endTimer <- time.Time{}
+		<-ending
+		graceTimer <- time.Time{}
+
+		select {
+		case code := <-exited:
+			require.Equal(t, 0, code)
+		case <-time.After(5 * time.Second):
+			t.Fatal("a graceful shutdown that never finishes must still end the process")
+		}
+		require.Contains(t, out.String(), "did not finish within")
+		require.Contains(t, out.String(), "not ended in time: 2")
+		select {
+		case <-ending:
+		default:
+			t.Fatal("the background commands were not ended before the exit")
+		}
 	})
-
-	sigCh <- syscall.SIGTERM
-	select {
-	case <-canceled:
-	case <-time.After(5 * time.Second):
-		t.Fatal("the first signal must start a graceful shutdown")
-	}
-
-	endTimer <- time.Time{}
-	testkit.Receive(t, "ending the background commands", ending)
-	graceTimer <- time.Time{}
-
-	select {
-	case code := <-exited:
-		require.Equal(t, 0, code)
-	case <-time.After(5 * time.Second):
-		t.Fatal("a graceful shutdown that never finishes must still end the process")
-	}
-	require.Contains(t, out.String(), "did not finish within")
-	require.Contains(t, out.String(), "not ended in time: 2")
-	select {
-	case <-ending:
-	default:
-		t.Fatal("the background commands were not ended before the exit")
-	}
 }
 
 // Counting what was not ended may hang on the lock that holds the shutdown up,
@@ -411,19 +415,22 @@ func TestShutdownForceExitClearsItsOwnRecord(t *testing.T) {
 			require.NoError(t, err)
 			require.NoError(t, os.WriteFile(daemonstate.Path(dir), raw, 0o600))
 
-			sigCh := make(chan os.Signal, 2)
-			recordAtExit := make(chan error, 1)
-			graceTimer := make(chan time.Time, 1)
-			var out lockedBuffer
-			go watchShutdownSignals(sigCh, &out, shutdownWatch{
-				cancel: func() {}, grace: daemonShutdownGrace,
-				endTimer: make(chan time.Time), graceTimer: graceTimer,
-				notEnded: func() int { return 0 }, clearRecord: func() { clearOwnRecord(dir) },
-				exit: func(int) { _, err := daemonstate.Read(dir); recordAtExit <- err },
+			// As above: the limit on the disk does not run while the disk works.
+			synctest.Test(t, func(t *testing.T) {
+				sigCh := make(chan os.Signal, 2)
+				recordAtExit := make(chan error, 1)
+				graceTimer := make(chan time.Time, 1)
+				var out lockedBuffer
+				go watchShutdownSignals(sigCh, &out, shutdownWatch{
+					cancel: func() {}, grace: daemonShutdownGrace,
+					endTimer: make(chan time.Time), graceTimer: graceTimer,
+					notEnded: func() int { return 0 }, clearRecord: func() { clearOwnRecord(dir) },
+					exit: func(int) { _, err := daemonstate.Read(dir); recordAtExit <- err },
+				})
+				sigCh <- syscall.SIGTERM
+				graceTimer <- time.Time{}
+				require.ErrorIs(t, <-recordAtExit, tc.want)
 			})
-			sigCh <- syscall.SIGTERM
-			graceTimer <- time.Time{}
-			require.ErrorIs(t, testkit.Receive(t, "the exit", recordAtExit), tc.want)
 		})
 	}
 }
