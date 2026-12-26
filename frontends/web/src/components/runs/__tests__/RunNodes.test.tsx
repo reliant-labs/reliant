@@ -29,6 +29,23 @@ describe("run node diagnostics", () => {
   expect(screen.getAllByText("gate")).toHaveLength(2);
   expect(screen.getByText(/Older node attempts omitted/)).toBeInTheDocument();
  });
+ it("shows what a step's and the run's commands used, and what is not counted", () => {
+  const usage = { $typeName: "reliant.v1.CommandUsage", cpuMs: 185000n, peakMemoryBytes: 2_100_000_000n, writtenBytes: 53_000_000_000n };
+  query.data = { run: { state: 3 }, nodesTruncated: false, usage, nodes: [
+   create(RunNodeExecutionSchema, { id: "a", nodeId: "gate", status: "completed", usage: { cpuMs: 400n } }),
+   create(RunNodeExecutionSchema, { id: "b", nodeId: "review", status: "completed" }),
+  ] };
+  render(<RunNodes workflowId="root" />);
+  const total = screen.getByTestId("run-command-usage");
+  expect(total).toHaveTextContent("Commands used 3m 5s CPU · 2.1 GB peak memory · 53 GB written");
+  expect(total).toHaveTextContent("Processes that kept running after their command ended, and containers, are not counted");
+  expect(total).toHaveTextContent("including files it had cached");
+  expect(total).toHaveTextContent("Background commands count in this total once they end, not under a step");
+  // A figure the machine did not give is left out, never shown as 0.
+  expect(screen.getByText("0.4s CPU").closest("summary")).toHaveTextContent("gate");
+  expect(screen.getAllByText(/ CPU/)).toHaveLength(2);
+  query.data = undefined;
+ });
  it("has an honest empty state", () => {
   render(<RunNodeList truncated={false} nodes={[]} />);
   expect(screen.getByText("No recorded node executions yet.")).toBeInTheDocument();

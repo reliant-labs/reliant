@@ -155,6 +155,10 @@ Agents' tool calls (running a command, reading a file, calling an integration) a
 
 **How long we keep it:** each record is deleted **90 days** after the call. Deleting a project deletes its chats' records; deleting your account deletes all of yours.
 
+### What commands used of the machine
+
+When a command an agent or a workflow ran ends, the daemon also sends how much CPU time it used, the most memory it held and how many bytes it wrote to disk. We keep these three numbers with the step that ran the command or, for a background command, with its tool call, and show them on the run's page. They are deleted with the chat at the latest. They never say what the command was, or which files it wrote.
+
 ## Insights daily totals
 
 So that agent insights can cover more than the 90 days the records above are kept, we also keep **daily totals** of model and tool calls, added up as each call is recorded. They hold only what the records above already hold, summed per day, with no chat or run IDs:

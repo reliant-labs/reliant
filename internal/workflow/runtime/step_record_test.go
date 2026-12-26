@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/ptr"
 
 	"github.com/stretchr/testify/assert"
@@ -43,7 +44,12 @@ func TestBuildStepExecution_RecordsWhatTheStepWasGivenAndHowItEnded(t *testing.T
 		Args:         recordedArgs(input),
 		Err:          errors.New("provider returned 400: model not found"),
 		DurationMs:   120,
+		Usage:        commandusage.Usage{CPUMs: ptr.Of(int64(12)), WrittenBytes: ptr.Of(int64(34))},
 	})
+
+	assert.Equal(t, ptr.Of(int64(12)), row.CPUMs)
+	assert.Equal(t, ptr.Of(int64(34)), row.WrittenBytes)
+	assert.Nil(t, row.PeakMemoryBytes, "a figure the machine did not give stays unknown")
 
 	require.NotNil(t, row.InputJSON, "the resolved args are recorded")
 	var args map[string]interface{}

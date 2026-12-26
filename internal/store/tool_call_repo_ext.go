@@ -44,9 +44,9 @@ INSERT INTO tool_calls (
     id, chat_id, thread_id, message_id, tool_name, input, status,
     error_message, child_workflow_id, background_process_id,
     requested_at, started_at, completed_at, created_at, updated_at,
-    daemon_id
+    daemon_id, cpu_ms, peak_memory_bytes, written_bytes
 ) VALUES (
-    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
 )
 ON CONFLICT (id) DO UPDATE SET
     thread_id = EXCLUDED.thread_id,
@@ -58,6 +58,9 @@ ON CONFLICT (id) DO UPDATE SET
     child_workflow_id = EXCLUDED.child_workflow_id,
     background_process_id = EXCLUDED.background_process_id,
     daemon_id = EXCLUDED.daemon_id,
+    cpu_ms = EXCLUDED.cpu_ms,
+    peak_memory_bytes = EXCLUDED.peak_memory_bytes,
+    written_bytes = EXCLUDED.written_bytes,
     started_at = EXCLUDED.started_at,
     completed_at = EXCLUDED.completed_at,
     updated_at = EXCLUDED.updated_at
@@ -93,7 +96,7 @@ func UpsertToolCall(ctx context.Context, db orm.Context, call *core.ToolCall) er
 		call.ID, call.ChatID, call.ThreadID, call.MessageID, call.ToolName, jsonbArg(call.Input), int32(call.Status),
 		validUTF8Ptr(call.ErrorMessage), call.ChildWorkflowID, call.BackgroundProcessID,
 		call.RequestedAt, call.StartedAt, call.CompletedAt, call.CreatedAt, call.UpdatedAt,
-		call.DaemonID,
+		call.DaemonID, call.CPUMs, call.PeakMemoryBytes, call.WrittenBytes,
 	)
 	if err != nil {
 		return err
@@ -849,6 +852,9 @@ func toolCallFromRow(row *ToolCall) *core.ToolCall {
 		CompletedAt:         row.CompletedAt,
 		CreatedAt:           row.CreatedAt,
 		UpdatedAt:           row.UpdatedAt,
+		CPUMs:               row.CPUMs,
+		PeakMemoryBytes:     row.PeakMemoryBytes,
+		WrittenBytes:        row.WrittenBytes,
 	}
 }
 

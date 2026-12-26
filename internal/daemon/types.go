@@ -3,6 +3,7 @@ package daemon
 import (
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
@@ -339,6 +340,9 @@ type CommandResult struct {
 	// ProcessID identifies the background process a detached command became,
 	// for shell_output / shell_kill and for the durable tool_calls row.
 	ProcessID string `json:"process_id,omitempty"`
+	// Usage is the CPU time, memory and disk writes of a finished command;
+	// nil when it did not run or was backgrounded, and from an older daemon.
+	Usage *commandusage.Usage `json:"usage,omitempty"`
 }
 
 // OutputOpts controls how background process output is retrieved.
@@ -514,4 +518,7 @@ type ProcessStatusInfo struct {
 	Status   string     `json:"status"`
 	ExitCode *int       `json:"exit_code,omitempty"`
 	EndTime  *time.Time `json:"end_time,omitempty"`
+	// Usage is what an ended process used; nil when that is not known, and
+	// from an older daemon.
+	Usage *commandusage.Usage `json:"usage,omitempty"`
 }

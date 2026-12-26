@@ -438,6 +438,23 @@ message GetRunResponse {
   // ids, cursors, counters and decisions. Unset for a run that saved none
   // (its workflow declares no carry, or no activation started it).
   RunCarry carry = 4;
+  // What the run's finished commands used together, nested workflows and
+  // background commands included. It counts every attempt, those nodes leaves
+  // out too. Unset when no figure is known.
+  CommandUsage usage = 5;
+}
+
+// CommandUsage is what finished commands used of the machine they ran on, as
+// its daemon measured them. A figure that is not known is unset, never 0.
+message CommandUsage {
+  // CPU time, in the commands' own code and in the kernel, summed.
+  optional int64 cpu_ms = 1;
+  // The most memory one command held at once, files it had cached included.
+  optional int64 peak_memory_bytes = 2;
+  // Bytes written to files on disk, summed. A process that outlived its
+  // command, or that nothing waited for, is not in it, and nor is work handed
+  // to another service (docker).
+  optional int64 written_bytes = 3;
 }
 
 // RunCarry is one run's activation carry: what it read when it started and
@@ -504,6 +521,10 @@ message RunNodeExecution {
   int32 attempt = 14;
   string loop_node_id = 15;
   optional int32 loop_iteration = 16;
+  // What the commands this attempt waited for used. Unset when it ran none, or
+  // the machine did not say. A background command is only in the run's total
+  // (GetRunResponse.usage).
+  CommandUsage usage = 17;
 }
 
 message ListRunsRequest {
