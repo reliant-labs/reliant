@@ -1,0 +1,98 @@
+### failures: each one's own output, from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/2e26280dbf56.20261226T003129Z/web.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-2e26280dbf56.20261226T005311Z.web.Z8YLFu/integration.log
+=== FAIL go TestAssetStoreOnMinIO (integration.log)
+--- FAIL: TestAssetStoreOnMinIO (179.88s)
+    minio_integration_test.go:108: minio never became ready: Your previous request to create the named bucket succeeded and you already own it.
+        Time: 01:09:43 UTC 12/26/2026
+        Error: unable to rename (/data/.minio.sys/tmp -> /data/.minio.sys/tmp-old/bb119f95-3f26-4646-9d6b-25b848910836) Rename across devices not allowed, please fix your backend configuration (/data/.minio.sys/tmp)->(/data/.minio.sys/tmp-old/bb119f95-3f26-4646-9d6b-25b848910836), drive may be faulty, please investigate (*fmt.wrapError)
+               7: github.com/chainguard-forks/minio/internal/logger/logger.go:271:logger.LogIf()
+               6: github.com/chainguard-forks/minio/cmd/logging.go:160:cmd.storageLogIf()
+               5: github.com/chainguard-forks/minio/cmd/prepare-storage.go:89:cmd.bgFormatErasureCleanupTmp()
+               4: github.com/chainguard-forks/minio/cmd/xl-storage.go:272:cmd.newXLStorage()
+               3: github.com/chainguard-forks/minio/cmd/object-api-common.go:63:cmd.newStorageAPI()
+               2: github.com/chainguard-forks/minio/cmd/format-erasure.go:568:cmd.initStorageDisksWithErrors.func1()
+               1: github.com/minio/pkg/v3@v3.1.3/sync/errgroup/errgroup.go:123:errgroup.(*Group).Go.func1()
+        INFO: Formatting 1st pool, 1 set(s), 1 drives per set.
+        INFO: WARNING: Host local has more than 0 drives of set. A host failure will result in data becoming unavailable.
+        MinIO Object Storage Server
+        Copyright: 2015-2026 MinIO, Inc.
+        License: GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html
+        Version: RELEASE.2026-10-23T20-06-51Z (go1.27.3 linux/amd64)
+        
+        API: http://172.17.0.3:9000  http://127.0.0.1:9000 
+        WebUI: http://172.17.0.3:39577 http://127.0.0.1:39577  
+        
+        Docs: https://docs.min.io
+### /home/workspace/.cache/main-gate/reliant/rl-gate/logs/2e26280dbf56.20261226T003129Z/web.log: its last bytes
+release-gate: 2e26280db feat(approvals): "never" also covers an agent's machine and pool changes in a chat (#5237)
+release-gate: private checkout /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap, logs /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-2e26280dbf56.20261226T005311Z.web.Z8YLFu (queued 0s for a heavy slot)
+release-gate: quarantined (go test -skip): ^(TestBackgroundTakeOverWithoutAJournal|TestShellWaitKeepsItsDeadlineAcrossASwap|TestToolPairing_CrashBetweenAssistantAndResults)$
+release-gate: steps record into /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01MAQXCR4X99Q6AD9CC0N793BS
+release-gate: [00:53:14Z] npm ...
+release-gate: npm PASS in 1s
+release-gate: [00:53:15Z] test-web ...
+release-gate: test-web PASS in 769s
+release-gate: [01:06:05Z] test-electron ...
+release-gate: test-electron PASS in 8s
+release-gate: [01:06:13Z] integration ...
+release-gate: integration FAIL (rc 1; /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-2e26280dbf56.20261226T005311Z.web.Z8YLFu/integration.log) in 334s
+  --- FAIL: TestAssetStoreOnMinIO (179.88s)
+  coverage: 84.7% of statements
+  FAIL	github.com/reliant-labs/reliant/internal/gtm/assetstore	214.708s
+release-gate: [01:11:47Z] e2e ...
+release-gate: e2e PASS in 72s
+
+### release-gate: 2e26280db FAILED
+
+| step | result | seconds |
+|---|---|---|
+| npm | PASS | 1 |
+| test-web | PASS | 769 |
+| test-electron | PASS | 8 |
+| integration | FAIL | 334 |
+| e2e | PASS | 72 |
+
+quarantined (go test -skip): ^(TestBackgroundTakeOverWithoutAJournal|TestShellWaitKeepsItsDeadlineAcrossASwap|TestToolPairing_CrashBetweenAssistantAndResults)$
+
+wall: 1189s after 0s queued for a heavy slot; forge v1.56.0
+release-gate: part record /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/2e26280dbf5602e4373b24b6795db48312982f7e.part-web.json (not a release record: `scripts/release-gate.sh assemble` composes the parts)
+release-gate: Go cover profile /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/2e26280dbf5602e4373b24b6795db48312982f7e.part-web.cover.out (2 lane(s))
+rl-gate: reaped 1 leftover process(es) of rlg-3130445-1798245089-web
+
+### /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-2e26280dbf56.20261226T005311Z.web.Z8YLFu/integration.log: its last bytes
+[32mtask: [test:integration] pkgs=""
+[ -n "$pkgs" ] || pkgs=$(./scripts/integration-packages.sh | tr '\n' ' ')
+if [ -z "$pkgs" ]; then echo "test:integration: no integration-tagged test files; nothing to run"; exit 0; fi
+reliant forge machine slot run --class heavy -- ./scripts/test-capture.sh go integration  -race -tags=integration -timeout=10m $pkgs
+
+[0mcoverage: 88.6% of statements
+ok  	github.com/reliant-labs/reliant/internal/credsandbox/gate	(cached)	coverage: 88.6% of statements
+--- FAIL: TestAssetStoreOnMinIO (179.88s)
+    minio_integration_test.go:108: minio never became ready: Your previous request to create the named bucket succeeded and you already own it.
+        Time: 01:09:43 UTC 12/26/2026
+        Error: unable to rename (/data/.minio.sys/tmp -> /data/.minio.sys/tmp-old/bb119f95-3f26-4646-9d6b-25b848910836) Rename across devices not allowed, please fix your backend configuration (/data/.minio.sys/tmp)->(/data/.minio.sys/tmp-old/bb119f95-3f26-4646-9d6b-25b848910836), drive may be faulty, please investigate (*fmt.wrapError)
+               7: github.com/chainguard-forks/minio/internal/logger/logger.go:271:logger.LogIf()
+               6: github.com/chainguard-forks/minio/cmd/logging.go:160:cmd.storageLogIf()
+               5: github.com/chainguard-forks/minio/cmd/prepare-storage.go:89:cmd.bgFormatErasureCleanupTmp()
+               4: github.com/chainguard-forks/minio/cmd/xl-storage.go:272:cmd.newXLStorage()
+               3: github.com/chainguard-forks/minio/cmd/object-api-common.go:63:cmd.newStorageAPI()
+               2: github.com/chainguard-forks/minio/cmd/format-erasure.go:568:cmd.initStorageDisksWithErrors.func1()
+               1: github.com/minio/pkg/v3@v3.1.3/sync/errgroup/errgroup.go:123:errgroup.(*Group).Go.func1()
+        INFO: Formatting 1st pool, 1 set(s), 1 drives per set.
+        INFO: WARNING: Host local has more than 0 drives of set. A host failure will result in data becoming unavailable.
+        MinIO Object Storage Server
+        Copyright: 2015-2026 MinIO, Inc.
+        License: GNU AGPLv3 - https://www.gnu.org/licenses/agpl-3.0.html
+        Version: RELEASE.2026-10-23T20-06-51Z (go1.27.3 linux/amd64)
+        
+        API: http://172.17.0.3:9000  http://127.0.0.1:9000 
+        WebUI: http://172.17.0.3:39577 http://127.0.0.1:39577  
+        
+        Docs: https://docs.min.io
+FAIL
+coverage: 84.7% of statements
+FAIL	github.com/reliant-labs/reliant/internal/gtm/assetstore	214.708s
+skipped: 4 tests. Add -v to see which and why.
+forge test capture: lane integration: /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/scripts/go-test.sh exited with status 1 (recorded in /home/workspace/.cache/main-gate/reliant/rl-gate/web/snap/.forge/tests/runs/01MAQXCR4X99Q6AD9CC0N793BS/integration)
+./scripts/test-capture.sh exited with status 1
+[31mtask: Failed to run task "test:integration": exit status 1
+[0m
