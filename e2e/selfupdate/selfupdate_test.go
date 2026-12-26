@@ -397,8 +397,10 @@ func (c counter) sandboxedCounter() string {
 // timed without them.
 func (d *daemon) sandboxReady() {
 	d.t.Helper()
-	id := d.tool(tools.ShellToolName, map[string]any{"command": "true", "credentials": "none"}, toolOpts{})
-	if out := shellOutput(d.t, d.result(id, 2*kernelWait)); out.ExitCode != 0 {
+	const limit = 2 * kernelWait // the shell tool's own default is shorter
+	call := map[string]any{"command": "true", "credentials": "none", "timeout": limit.Milliseconds()}
+	id := d.tool(tools.ShellToolName, call, toolOpts{timeout: limit})
+	if out := shellOutput(d.t, d.result(id, limit)); out.ExitCode != 0 {
 		d.t.Fatalf("a credentials-none command that does nothing ended %+v", out)
 	}
 }
@@ -551,17 +553,21 @@ func shellOutput(t *testing.T, r *reliantv1.ToolResponse) tools.ShellOutput {
 	return out
 }
 
+// foregroundLimit is a foreground command's own time limit. It outlasts a swap
+// and the command's end (swapWait, kernelWait), so it cuts neither off.
+const foregroundLimit = 10 * time.Minute
+
 // foreground starts c in the foreground with input added to the call, and
 // returns the request, and what runs it, once the command runs.
 func (c counter) foreground(input map[string]any) (id string, child journaled) {
 	d := c.d
 	d.t.Helper()
 	started := filepath.Join(d.work, filepath.Base(c.file)+".started")
-	call := map[string]any{"command": "touch '" + started + "'; " + c.command(), "timeout": 300_000}
+	call := map[string]any{"command": "touch '" + started + "'; " + c.command(), "timeout": foregroundLimit.Milliseconds()}
 	for k, v := range input {
 		call[k] = v
 	}
-	id = d.tool(tools.ShellToolName, call, toolOpts{})
+	id = d.tool(tools.ShellToolName, call, toolOpts{timeout: foregroundLimit})
 	testkit.Eventually(d.t, "the command runs", func() bool {
 		_, err := os.Stat(started)
 		return err == nil
