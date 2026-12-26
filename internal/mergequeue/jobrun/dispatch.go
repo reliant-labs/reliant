@@ -165,7 +165,7 @@ func (d *dispatcher) run(ctx context.Context, t target, start buildjob.StartRequ
 	if err := start.Validate(); err != nil {
 		return buildjob.StatusReply{}, "", fmt.Errorf("%w: %w", ErrInvalidRequest, err)
 	}
-	members, maxPer, err := gaterun.PoolMembers(ctx, d.deps.Pools, t.repo, t.pool)
+	members, pool, err := gaterun.PoolMembers(ctx, d.deps.Pools, t.repo, t.pool)
 	if err != nil {
 		if errors.Is(err, gaterun.ErrNoGateMember) {
 			return buildjob.StatusReply{}, "", fmt.Errorf("%w: %w", ErrNoMember, err)
@@ -177,14 +177,14 @@ func (d *dispatcher) run(ctx context.Context, t target, start buildjob.StartRequ
 		return buildjob.StatusReply{}, "", fmt.Errorf("%w: every connected member of pool %s was tried", ErrNoMember, t.pool)
 	}
 	members = gaterun.PreferMember(members, prefer)
-	start.MaxConcurrent = maxPer
-	payload, err := json.Marshal(start)
-	if err != nil {
-		return buildjob.StatusReply{}, "", fmt.Errorf("jobrun: marshal the job: %w", err)
-	}
 	owner := t.repo.OwnerUserID
 	var refused, busy, failed []string
 	for _, m := range members {
+		start.MaxConcurrent = gaterun.MaxConcurrent(pool, m)
+		payload, err := json.Marshal(start)
+		if err != nil {
+			return buildjob.StatusReply{}, "", fmt.Errorf("jobrun: marshal the job: %w", err)
+		}
 		var reply buildjob.StartReply
 		if err := d.send(ctx, owner, m.DaemonID, buildjob.CommandStart, payload, startTimeout, &reply); err != nil {
 			if ctx.Err() != nil {

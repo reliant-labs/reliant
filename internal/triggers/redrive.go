@@ -85,7 +85,11 @@ func NewRedriver(repo EventFireRepo, starter RedriveStarter, taskQueue string) *
 // RedriveOnce runs one pass. Every replica may run it concurrently: a start
 // names the event's fire id, so racing starts collapse into one execution.
 func (r *Redriver) RedriveOnce(ctx context.Context) error {
-	ctx = chatupdates.WithInboxBudget(ctx)
+	// The pass holds no lock and no transaction while it announces. The budget
+	// is half of redriveInterval: stuck announcements delay this pass's starts,
+	// but do not by themselves cost the next pass its tick.
+	ctx, done := chatupdates.WithInboxPassBudget(ctx)
+	defer done()
 	now := r.now()
 	var errs []error
 	// Every event this pass settles is a trigger.fire span of its own,

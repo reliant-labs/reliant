@@ -547,6 +547,7 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant forge project checkouts`](#reliant-forge-project-checkouts) | List origin/main plus every git worktree — the Preview picker's source |
 | [`reliant forge project delete`](#reliant-forge-project-delete) | Delete (retire) a service from the project — the inverse of `forge scaffold service` |
 | [`reliant forge project delete service`](#reliant-forge-project-delete-service) | Retire a service (inverse of `forge scaffold service`) |
+| [`reliant forge project detect`](#reliant-forge-project-detect) | Name each build unit of a repo: its framework, the build forge suggests and how it runs (read-only, no forge.yaml needed) |
 | [`reliant forge project disown`](#reliant-forge-project-disown) | Permanently transfer a forge-generated file to user ownership (one-way), or decline a scaffold (--absent) |
 | [`reliant forge project doctor`](#reliant-forge-project-doctor) | Check that the PROJECT is well-formed (deployability, payload caps, tooling, cluster capability) |
 | [`reliant forge project doctor parity`](#reliant-forge-project-doctor-parity) | Diff a service's host-mode vs cluster-mode env+config |
@@ -786,6 +787,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant trigger update`](#reliant-trigger-update) | Replace a trigger's definition |
 | [`reliant update`](#reliant-update) | Update this reliant to the newest signed release |
 | [`reliant version`](#reliant-version) | Print version information |
+| [`reliant wait`](#reliant-wait) | List, show and cancel the waits your chats' agents are parked on |
+| [`reliant wait cancel`](#reliant-wait-cancel) | Cancel an open wait; its chat does not resume for it |
+| [`reliant wait list`](#reliant-wait-list) | List open waits, newest first: yours, or one chat's |
+| [`reliant wait show`](#reliant-wait-show) | Show one wait: its conditions, deadline and outcome |
 | [`reliant workflow`](#reliant-workflow) | Manage and validate workflows |
 | [`reliant workflow answer`](#reliant-workflow-answer) | Answer a pending question on a workflow execution |
 | [`reliant workflow eval`](#reliant-workflow-eval) | Evaluate a CEL expression or {{ }} template against a sample context |
@@ -1400,8 +1405,7 @@ RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 releases by itself: it stages each one in the background and installs it at a
 quiet moment (no tool call running and no activity for ten minutes),
 restarting in place. Background processes keep running across the restart,
-and the new daemon goes on tracking them; it waits only for a credentials-none
-one, which cannot outlive the old daemon. Only a reliant nothing else owns does: one
+and the new daemon goes on tracking them. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.
@@ -1430,7 +1434,7 @@ reliant daemon start [flags]
 | `--label` | `key=value` | - | Durable machine label key=value, merged into this machine's labels on every connect (repeatable, or comma-separated; replaces RELIANT_DAEMON_LABELS). pool=<name> joins that machine pool |
 | `--listen-port` | `int32` | `9190` | Port to listen on in server mode [env: DAEMON_LISTEN_PORT] |
 | `--name` | `string` | - | Human-friendly daemon name (default: <instance-id>@<hostname>) |
-| `--no-preview-tunnel` | `bool` | - | Open no preview tunnel: preview links do not reach this machine's local servers (a self-hosted daemon otherwise opens one to the gateway) [env: RELIANT_DAEMON_NO_PREVIEW_TUNNEL] |
+| `--no-preview-tunnel` | `bool` | - | Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yet [env: RELIANT_DAEMON_NO_PREVIEW_TUNNEL] |
 | `--no-trace-relay` | `bool` | - | Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only) [env: RELIANT_DAEMON_NO_TRACE_RELAY] |
 | `--non-interactive` | `bool` | - | Never open a browser or run interactive login; idle and wait for credentials to appear on disk instead [env: RELIANT_DAEMON_NON_INTERACTIVE] |
 | `--port` | `int32` | `9190` | Port of the local daemon gateway, dialled when no gateway URL is known [env: TOOLS_DAEMON_PORT] |
@@ -6231,7 +6235,14 @@ The connection follows the workload (`--workload`, default "api"):
                       a port-forward to that Service with your kube context.
                       Reachable on a real env too (declaring it is the
                       opt-in); --database <name> picks it, no --workload
-                      needed
+                      needed. One that declares query_via = "control_plane"
+                      is queried by the env's control plane instead, as for
+                      OnHosted: it checks the db:query grant, --confirm-env
+                      and --reason and keeps the audit log, and you need no
+                      kube access. forge never falls back to the port-forward
+Where forge reads a real env itself (no server query route), one line on stderr
+says so: the grant is not checked there and the audit record is local.
+
 A ManagedDatabase of a real (not scratch) cluster env is not reachable from
 forge yet (exit 2), unless you bring your own route: --addr.
 
@@ -6243,8 +6254,9 @@ its Secret through your kube context, an OnHost / OnCompose workload keeps its
 DATABASE_URL with the host and port replaced. TLS is sslmode=verify-full against
 the cluster CA (<database>-ca) with server name <database>-rw.<namespace>.svc, a
 name CloudNativePG's certificate carries, so it verifies through a tunnel to
-localhost; --sslmode require|disable overrides it. A hosted env refuses --addr:
-the control plane executes its queries.
+localhost; --sslmode require|disable overrides it. A hosted env, and an external
+database with query_via = "control_plane", refuse --addr: the control plane
+executes their queries.
 
 The env's data_access policy (forge.DataAccess) decides who may query:
 open (the default of a local or ephemeral env), audited (the default of any
@@ -8750,12 +8762,22 @@ project. `forge ledger where <env>` says which, and why.
 EVERY DEPLOY IS A NEW ENTRY, NOT AN EDIT. Re-deploying the release an env
 already runs appends nothing and still applies and waits; a CI retry is safe.
 
-THERE IS NO ROLLBACK. Recovery is ROLL FORWARD: cut a release with the fix and
-deploy it. Binding an env to an OLDER release is still possible — it is an
-ordinary deploy — but it cannot undo the newer release: that release's
-migrations stay applied and the data it wrote stays written, so the older code
-runs against a schema it was never tested on. The plan labels such a move
-`direction: BEHIND` and says so; read it before you write it.
+ROLLING BACK IS DEPLOYING AN EARLIER RELEASE: `forge env deploy <env> <older-version>`.
+It is an ordinary deploy — planned, confirmed, compare-and-set, recorded — and
+the plan labels it `direction: BEHIND`. How far back an env may go is its
+ROLLBACK FLOOR: a release below an active floor is refused
+(below_rollback_floor) before anything is built or written, by the control
+plane and by the machine ledger alike. Floors are raised automatically when
+the env is promoted to a release that declares it breaks rollback (a
+`-- forge:breaks-rollback` migration, or deploy/rollback-floors/<id>.yaml), or
+set by hand (`forge env floor set`, deploy --floor); lifting one is its own
+recorded act (`forge env floor lift|lower`), never a deploy flag.
+
+Going back does not undo the newer release: there are no down migrations, so
+its migrations stay applied and the data it wrote stays written, and the older
+code runs against that schema. Nothing is rolled back automatically either: a
+failed deploy is not reverted. Cutting a release with the fix and deploying it
+(rolling forward) is the other recovery; read the BEHIND plan before you pick.
 
 SEE THE CHANGE BEFORE IT IS WRITTEN. --plan computes the ENTIRE change set and
 writes nothing: the release the env runs now versus the one it would move to,
@@ -11615,7 +11637,7 @@ organization's own deploy is held to the hosted shape band (4 GiB per vCPU,
 exactly). An anonymous deploy (`cli forge env deploy <env> --claimable`) is not
 billed, so the band does not apply; it is held to the claimable plan's caps
 instead: one service (at most the CPU and memory its control plane publishes in
-GetClaimableAvailability, request and limit; 125m / 128 MiB as of this forge,
+GetClaimableAvailability, request and limit; 125m / 256 MiB as of this forge,
 the copy used offline) with its migration job, one database, one static site. --claimable judges the env that
 way, and so does an env that declares
 `control_plane = forge.ControlPlane {claimable = True}`.
@@ -19472,7 +19494,13 @@ The app's platform and app id come from the env's declaration:
   }
 
 or, for an env with no declaration to read (a monitoring-only env), from
---platform and --app-id. Minting needs an admin of the organization (or a
+--platform and --app-id.
+
+A declared forge.ClientApp.attestation (audit or enforce) is sent with the
+key: the app then proves, once per install, that it is your genuine build
+(App Attest, Play Integrity) and sends the session it gets on every batch.
+A control plane that does not verify attestation (no
+verifies-client-attestation) is refused it, exit 2, before a key is minted. Minting needs an admin of the organization (or a
 machine credential with deploy:write).
 
   cli forge obs client-key prod corewake-ios
@@ -26171,6 +26199,7 @@ reliant forge project [flags]
 | [`capabilities`](#reliant-forge-project-capabilities) | List everything forge can do — every command, analyzer, and marker, in one call |
 | [`checkouts`](#reliant-forge-project-checkouts) | List origin/main plus every git worktree — the Preview picker's source |
 | [`delete`](#reliant-forge-project-delete) | Delete (retire) a service from the project — the inverse of `forge scaffold service` |
+| [`detect`](#reliant-forge-project-detect) | Name each build unit of a repo: its framework, the build forge suggests and how it runs (read-only, no forge.yaml needed) |
 | [`disown`](#reliant-forge-project-disown) | Permanently transfer a forge-generated file to user ownership (one-way), or decline a scaffold (--absent) |
 | [`doctor`](#reliant-forge-project-doctor) | Check that the PROJECT is well-formed (deployability, payload caps, tooling, cluster capability) |
 | [`features`](#reliant-forge-project-features) | Print the resolved feature graph (on/off, why, dependencies) |
@@ -26476,6 +26505,63 @@ reliant forge project delete service <name> [flags]
 | `--dry-run` | `bool` | - | Print what would change without touching any files |
 | `--keep-types` | `bool` | `true` | Leave a types-only tombstone in pkg/app/services.go so proto types + Connect client keep generating (default; --keep-types=false to fully unlist) |
 | `--yes` | `bool` | - | Skip the confirmation prompt |
+
+---
+
+#### reliant forge project detect
+
+Name each build unit of a repo: its framework, the build forge suggests and how it runs (read-only, no forge.yaml needed)
+
+Name each build unit of a repo — a Next.js, Astro, Vite, SvelteKit, Remix, Nuxt,
+Eleventy, Hugo or plain HTML site, a Node, Django, FastAPI, Flask, Rails, Ruby, Go
+or Rust service, anything with a Dockerfile, and the Supabase, Apple, Gradle and
+Deno units --kind any records — with the build forge suggests for it and how it
+runs: static site, service, worker, tool or functions.
+
+A unit is the directory (default: the current one, or --project-dir) or a
+top-level directory of it. A Dockerfile wins; otherwise the first manifest that
+matches. Detection reads file names and small manifests: it runs no tool and
+never emulates a build tool.
+
+Ports and start commands that come from nothing in the repo are guesses, and
+say so (port_source "framework_default_guess"). "hosted" is whether Reliant
+Cloud runs the unit with no further configuration TODAY: a Dockerfile, a Next.js
+static export, a Vite app. Anything else says what is missing.
+
+  forge project detect                 one block per unit
+  forge project detect ./web --json    the forge.detect/v1 document, for machines
+
+A server with no Dockerfile (Next.js, Remix, SvelteKit, Nuxt, Astro on Node,
+Express/Fastify/Koa/Hono/Nest, Django, FastAPI, Flask, Rails, Rack, Go, Rust)
+builds from the Dockerfile forge maintains for its stack: build kind
+"template". A workload declares it with forge.DockerBuild {stack = "<stack>"},
+and forge renders it from the code at every build, writing nothing into the
+repository.
+
+  forge project detect --dockerfile          print each such unit's Dockerfile
+  forge project detect --write-dockerfile    write it (and a .dockerignore)
+                                             into the unit's directory, to own
+                                             and edit (--force replaces one)
+
+A monorepo's workspace members (package.json workspaces, pnpm-workspace.yaml,
+Cargo [workspace], go.work, Nx, Lerna) are units too, at any depth.
+
+Next, 'forge project new --in-place --kind any --dry-run' declares each unit
+record-only, and 'forge skill load adopt/any-stack' is the playbook.
+
+```
+reliant forge project detect [dir] [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--dockerfile` | `bool` | - | Print the Dockerfile forge maintains for each unit that has none (build kind "template"), as a deploy builds it |
+| `--force` | `bool` | - | With --write-dockerfile: replace a Dockerfile or .dockerignore already there |
+| `--json` | `bool` | - | Print the forge.detect/v1 document instead |
+| `--write-dockerfile` | `bool` | - | Write that Dockerfile and a .dockerignore into each such unit's directory, to own and edit; declare it with forge.DockerBuild {dockerfile = ...} afterwards |
 
 ---
 
@@ -27185,7 +27271,7 @@ reliant forge project new [project-name] --mod [module-path] [flags]
 | `--beside` | `string` | - | With --kind service: the strangler path. A legacy app the new Go project does not replace yet, as a directory inside the project (e.g. legacy). Its Dockerfile or compose workloads, read as --kind app reads them, are declared in deploy/kcl/workloads.k and bound in every env beside the Go API: hosted on Reliant Cloud with the env's managed database, and in dev on the host or through its compose file. Not the project root (the Go image builds from ./Dockerfile) and not outside it (an image builds from a context inside the project) |
 | `--binary` | `string` | `per-service` | Binary packaging: 'per-service' (default — canonical cmd/server.go cobra root, one Application per service) or 'shared' (one Go binary, cobra subcommand per service, KCL MultiServiceApplication for deploy) |
 | `--buf-plugins` | `string` | `local` | Default proto plugin source: 'local' (resolved from PATH; no BSR auth needed) or 'remote' (BSR-hosted, requires login under load) |
-| `--claimable` | `bool` | - | Scaffold prod for an ANONYMOUS deploy: forge env deploy prod --claimable then publishes with no account and prints a claim link. prod declares control_plane = forge.ControlPlane {claimable = True} and sizes its hosted services and jobs to the claimable plan (125m / 128 MiB, request and limit) instead of the billed shape band. A static site needs nothing extra |
+| `--claimable` | `bool` | - | Scaffold prod for an ANONYMOUS deploy: forge env deploy prod --claimable then publishes with no account and prints a claim link. prod declares control_plane = forge.ControlPlane {claimable = True} and sizes its hosted services and jobs to the claimable plan (125m / 256 MiB, request and limit) instead of the billed shape band. A static site needs nothing extra |
 | `--connect` | `string` | - | connect-go major of a service project: v2 (default; connectrpc.com/connect/v2) or v1 (connectrpc.com/connect). Chooses what go.mod requires; from then on forge generate reads the major from go.mod (a direct require of connectrpc.com/connect/v2 is v2). With --in-place and no --connect, the existing go.mod's major is kept |
 | `--disable` | `stringSlice` | `[]` | Features to leave out of the scaffold (comma-separated): orm, codegen, migrations, ci, build, deploy, contracts, frontend, observability, hot_reload, sign_in, runbooks. Each is pinned off in forge.yaml's features: block (orm, which has no key, only steers this scaffold). |
 | `--dry-run` | `bool` | - | Print the plan and write nothing. --kind app, site, observe and any print what was detected and every file with its content; a service, cli or library project lists every file it would write, keep or (--force) replace, and the steps a real run takes after |
@@ -27209,6 +27295,7 @@ reliant forge project new [project-name] --mod [module-path] [flags]
 | `--skip-tools` | `bool` | - | Skip auto-installing protoc-gen-go / protoc-gen-connect-go (run 'forge tools install' later) |
 | `--verbose`, `-v` | `bool` | - | Stream every step's raw output — the package manager's install, the bootstrap generate, go mod tidy, git — instead of one line per step with the output kept in .forge/logs/project-new.log (also: git's explanation when the initial commit is skipped for want of a git identity) |
 | `--verify` | `bool` | - | Compile the scaffold before returning: the bootstrap generate then ends with its go build check and a render of every deploy env (adds ~1s warm, ~40s on a cold build cache, and saturates the CPU while it runs). Off by default: the scaffold is deterministic and forge's own e2e corpus compiles it, and your first go build or forge generate pays for the same compile |
+| `--write-dockerfile` | `bool` | - | With --kind app: an app with no Dockerfile (Next.js, Remix, SvelteKit, Nuxt, Astro, Node, Django, FastAPI, Flask, Rails, Rack, Go, Rust) gets forge's Dockerfile for its stack written into its directory, to own and edit. Without it the workload declares forge.DockerBuild {stack = ...} and forge renders that Dockerfile at every build, writing nothing into the repository |
 
 ---
 
@@ -31883,10 +31970,11 @@ commit), then classifies every failure:
   unattributed  no test owns the failure (a build failure, TestMain)
 
 The source is a GitHub Actions run (--run, read with `gh run view --log-failed`
-and its gate-logs / test-short-* artifacts; Windows and macOS jobs are
-ignored), a local gate's log directory (--logs: its *.log files and go test
--json *.json streams), or a results file (--from: go test -json, JUnit or
-Vitest; a lane of .forge/tests/runs/ keeps its run's commit and tree).
+and its gate-logs / test-short-* artifacts; the failing tests of Windows and
+macOS jobs are named, never rerun), a local gate's log directory (--logs: its
+*.log files and go test -json *.json streams), or a results file (--from: go
+test -json, JUnit or Vitest; a lane of .forge/tests/runs/ keeps its run's
+commit and tree).
 
 At most --max (15) distinct tests are rerun. The reruns are recorded as lane
 confirm of a new run, with every verdict in confirm/confirm.json, so
@@ -33342,6 +33430,12 @@ on any infrastructure. Works anywhere: it reads nothing from the directory.
   forge why --verbose        also each thesis and the claim of every benefit it cites
   forge why <reason>         one reason in full (ids: forge why --json | jq '.reasons[].id')
   forge why --json           for machines (the MCP why tool); always the full text
+  forge why --cloud          the adoption ladder: what each rung you climb on Reliant
+                             unlocks, from monitoring an app forge never built to
+                             forge-native (docs/hosted/capability-tiers.md, rendered)
+  forge why --cloud --at 4   where a user on rung 4 (or its id, host) is, and what
+                             the next rung adds: tell your user after a deploy
+  forge why --cloud --json   forge.why.cloud/v1, for anything that renders the ladder
 
 Next, 'forge project benefits --all': every benefit, one layer at a time.
 
@@ -33354,6 +33448,8 @@ reliant forge why [reason] [flags]
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
 | `--allow-version-skew` | `bool` | - | Run even though this forge is not the forge_version forge.yaml pins (also FORGE_ALLOW_VERSION_SKEW=1) |
+| `--at` | `string` | - | With --cloud: the rung the user is on (a number or an id, e.g. 4 or host): what they have, and what the next rung adds |
+| `--cloud` | `bool` | - | Print the adoption ladder: what each rung on Reliant unlocks, and its status (forge.why.cloud/v1 with --json) |
 | `--json` | `bool` | - | Print the reasons as JSON (forge.why/v1) |
 | `--verbose` | `bool` | - | Print each thesis and the claim of every benefit a reason cites |
 
@@ -33804,9 +33900,9 @@ the flags you pass change; the rest keep their current values.
 
 --selector is the labels a member's labels must contain (repeatable, or
 comma-separated key=value); without one a new pool selects pool=<name>.
---max-runs-per-member uniformly bounds the live runs this pool places on
-one member, regardless of CPU size or unrelated runs (0:
-no bound). --min-members is advisory (warned about when unmet);
+--max-runs-per-member bounds the live runs this pool places on one member,
+regardless of CPU size or unrelated runs (0: no bound).
+--min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
 before it sleeps (1m-4h; default 10m). --reserved holds that many of each
@@ -33814,8 +33910,15 @@ member's --max-runs-per-member slots back for runs of placement priority at
 least --reserved-min-priority (a workflow's placement.priority, or an
 activation's --placement-priority); 0 reserves none.
 
+--member-limit <machine>=<runs>[:<reserved>] gives one machine, by name or id,
+a limit of its own in place of --max-runs-per-member (and, after the colon, its
+own reserved slots in place of --reserved): for a member smaller or larger than
+the rest. Repeatable; machines you do not name keep theirs, and <machine>=none
+takes one away.
+
   reliant machine pool put pipeline --max-runs-per-member 2
   reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
+  reliant machine pool put pipeline --member-limit small-box=2:0
   reliant machine pool put gate --selector pool=pipeline,gate=yes
 
 ```
@@ -33829,6 +33932,7 @@ reliant machine pool put <name> [flags]
 | `--max-members` | `uint32` | `0` | Most members a scale-up may grow the pool to (0: it never grows) |
 | `--max-runs-per-member` | `uint32` | `0` | Most live runs the pool places on one member (0: no bound) |
 | `--member-idle-timeout` | `string` | - | How long a member may sit idle before it sleeps, 1m-4h (default 10m) |
+| `--member-limit` | `stringArray` | `[]` | One machine's own limit, <machine>=<runs>[:<reserved>]; <machine>=none takes it away (repeatable) |
 | `--member-size` | `string` | - | Machine size a scale-up creates (s1, s2, m, l, xl, 2xl, 3xl) |
 | `--min-members` | `uint32` | `0` | Fewest members the pool should have (advisory: warned about when unmet) |
 | `--reserved` | `uint32` | `0` | Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member) |
@@ -35389,6 +35493,105 @@ reliant version [flags]
 |------|------|---------|-------------|
 | `--json` | `bool` | - | Output in JSON format |
 | `--short` | `bool` | - | Print only the version number |
+
+---
+
+## reliant wait
+
+List, show and cancel the waits your chats' agents are parked on
+
+List, show and cancel waits.
+
+An agent's wait_for tool parks its chat until a condition holds (a pull request
+merged, a tag pushed, checks completed, a time reached) or its deadline passes;
+the chat then resumes with the result. Conditions are only ever read, as the
+chat's owner. Agents create waits; these commands read and cancel them.
+
+--json writes the rpc's response as protobuf JSON, with snake_case field names
+and every field present: list writes reliant.v1.ListWaitsResponse
+({"waits": [...], "next_page_token": ""}), show reliant.v1.GetWaitResponse
+({"wait": {...}}), cancel reliant.v1.CancelWaitResponse ({"wait": {...}}). The
+shape is stable: fields are added, never renamed or removed.
+
+```
+reliant wait
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`cancel`](#reliant-wait-cancel) | Cancel an open wait; its chat does not resume for it |
+| [`list`](#reliant-wait-list) | List open waits, newest first: yours, or one chat's |
+| [`show`](#reliant-wait-show) | Show one wait: its conditions, deadline and outcome |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--gateway` | `string` | `https://gateway.reliantapi.com` | Daemon gateway URL (a non-default server derives its own gateway unless this is set) [env: RELIANT_GATEWAY_URL] |
+| `--server` | `string` | `https://api.reliantapi.com` | Reliant API server URL [env: RELIANT_SERVER_URL] |
+
+---
+
+### reliant wait cancel
+
+Cancel an open wait; its chat does not resume for it
+
+Cancel an open wait of a chat you own or can reply in. Nothing is delivered
+into the chat: write to its agent yourself if it should carry on.
+
+An agent's shell cannot run this: an agent cancels its own chat's waits with
+its cancel_wait tool.
+
+```
+reliant wait cancel <wait-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--json` | `bool` | - | Write reliant.v1.CancelWaitResponse as protobuf JSON (snake_case fields) |
+| `--reason` | `string` | - | Why, kept on the wait |
+
+---
+
+### reliant wait list
+
+List open waits, newest first: yours, or one chat's
+
+List waits newest first. Without --chat, the waits of your own chats; with
+--chat, that chat's (any chat you can read). Open waits only, unless --all also
+lists resolved, delivered and cancelled ones.
+
+```
+reliant wait list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | `bool` | - | Also list waits that are no longer open |
+| `--chat` | `string` | - | List one chat's waits (a chat id) |
+| `--json` | `bool` | - | Write reliant.v1.ListWaitsResponse as protobuf JSON (snake_case fields) |
+
+---
+
+### reliant wait show
+
+Show one wait: its conditions, deadline and outcome
+
+```
+reliant wait show <wait-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--json` | `bool` | - | Write reliant.v1.GetWaitResponse as protobuf JSON (snake_case fields) |
 
 ---
 

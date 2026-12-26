@@ -5,6 +5,7 @@ package reliant.config.v1;
 import "buf/validate/validate.proto";
 import "forge/v1/forge.proto";
 import "google/protobuf/duration.proto";
+import "reliant/config/v1/notifications_config.proto";
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
 
@@ -524,6 +525,9 @@ message ApiServerConfig {
 
   // Chat collaboration (per-person grants on a chat) while it rolls out.
   ChatCollaborationConfig chat_collaboration = 98;
+
+  // Inbox notifications outside the app, which this server sends.
+  NotificationsConfig notifications = 119;
 
   // Run-start limits of service-account keys (internal/runlimit,
   // dev-docs/design/reliant-engine.md §8.3): how many runs one key, and one

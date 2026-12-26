@@ -171,7 +171,7 @@ func memoryScopePredicate(s memscope.ReadScope, q *memQ) string {
 }
 
 // memoryLiveAndUnexpired keeps ended facts as they are and drops a live fact
-// whose expiry has passed, before the daily brief's consolidation step retires
+// whose expiry has passed, before a workflow's consolidation step retires
 // it (§9 PR1).
 const memoryLiveAndUnexpired = "(m.status NOT IN ('candidate', 'active') OR m.expires_at IS NULL OR m.expires_at > now())"
 
@@ -995,7 +995,7 @@ DELETE FROM memory_items WHERE owner_user_id = $2 AND id IN (SELECT id FROM back
 }
 
 // ExpireDueMemoryItems retires the scope owner's live facts whose expiry has
-// passed. It takes an owner scope (OwnedOnly): the daily brief's consolidation
+// passed. It takes an owner scope (OwnedOnly): a workflow's consolidation
 // step acts for one person at a time.
 func ExpireDueMemoryItems(ctx context.Context, db orm.Context, scope memscope.ReadScope) (int64, error) {
 	if err := scope.Check(); err != nil {
@@ -1303,7 +1303,7 @@ func CountMemoryNamespaces(ctx context.Context, db orm.Context, scope memscope.R
 
 // ListMemoryItemsLearnedInChat returns the live facts the scope may read that
 // were learned in chatID: any source of that chat but a review decision made
-// there (the brief's chat decides about facts it did not teach). Oldest
+// there (a digest's chat decides about facts it did not teach). Oldest
 // first, at most 500. Pass the last row's created_at and id to advance, even
 // when rows in that page were kept rather than retired. An empty afterID starts
 // at the beginning.

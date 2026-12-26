@@ -52,6 +52,15 @@
  * on <machine>": it is cloned there first (reliant#3420's set-up, in the
  * folder `setUpPathOn` picks), and the chat waits on that machine for it.
  *
+ * ## On a project group
+ *
+ * With a group as the chat list's scope, or picked in the same row
+ * (`?chatGroup=`), the chat starts on the group, as the desktop composer's
+ * does (Chat/NewChatView): on one machine, where the group's missing projects
+ * are cloned first (Chat/useGroupChatStart), and with no workspace to pick (it
+ * makes branches per project as it works). The draft stays the current
+ * project's.
+ *
  * ## Why the workflow picker is a single row, not 23 full-bleed ones
  *
  * The previous shape rendered every workflow as its own row — on this
@@ -96,6 +105,11 @@ import { useComposeMode } from "@/lib/composeMode";
 import { cn } from "@/lib/utils";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { createProjectFromRepo, useProjectDaemonInstalls, useProjects, type Project } from "@/hooks/project-queries";
+import { useProjectGroups } from "@/hooks/project-group-queries";
+import { groupMemberCheckout, groupMembers, listOfNames, type ScopeMember } from "@/lib/chatScope";
+import { projectCheckoutMissing } from "@/lib/daemon-errors";
+import { scopeGroupRows } from "../Chat/NewChatScopeChip";
+import { groupStartBlock, missingMemberMessage, useGroupChatStart } from "../Chat/useGroupChatStart";
 import { useCapability } from "@/lib/surfaceContext";
 import {
   DEFAULT_MACHINE,
@@ -136,7 +150,7 @@ import { mobileChatPath, mobileChatsPath, mobileNewChatPath } from "@/lib/paths"
 import { scopeOfSearch } from "@/lib/urlState/shellScope";
 import type { SearchRecord } from "@/lib/urlState/searchParams";
 import { newChatProjectChoices } from "./newChatProjectChoices";
-import { newChatProjectOf, newChatProjectParam } from "./mobileScope";
+import { newChatGroupOf, newChatProjectOf, newChatProjectParam } from "./mobileScope";
 
 // Workflow refs arrive in two shapes — bare names from ListWorkflows ("agent")
 // and URIs from preferences ("builtin://agent"). Every comparison has to
@@ -173,6 +187,9 @@ export function workspaceOptions(worktrees: Worktree[]): MobileSettingOption[] {
           : w.branch,
   }));
 }
+
+/** Marks a group among the Project row's options, whose other values are project ids. */
+const GROUP_CHOICE = "group:";
 
 /** How many workspaces the canvas lists before "Show all". */
 export const INLINE_WORKSPACE_LIMIT = 4;
@@ -216,6 +233,8 @@ export function MobileNewChat() {
     contextProjectId: contextProject?.id,
     listed,
   });
+  const { groups } = useProjectGroups();
+  const groupId = newChatGroupOf(search, groups);
   const project = projects.find((p) => p.id === projectId) ?? (contextProject?.id === projectId ? contextProject : undefined);
   if (isGeneralChatIntent(search)) return <GeneralChatComposer mobile />;
   if (!projectId) return (
@@ -240,7 +259,14 @@ export function MobileNewChat() {
   const chooseProject = (picked: Project, daemonId?: string) => {
     void navigate({
       to: mobileNewChatPath(),
-      search: ((prev: SearchRecord) => ({ ...prev, project: picked.id, machine: daemonId, worktreeId: undefined })) as never,
+      search: ((prev: SearchRecord) => ({ ...prev, project: picked.id, chatGroup: undefined, machine: daemonId, worktreeId: undefined })) as never,
+    });
+  };
+  // The project stays named, so the draft does too.
+  const chooseGroup = (picked: string, daemonId?: string) => {
+    void navigate({
+      to: mobileNewChatPath(),
+      search: ((prev: SearchRecord) => ({ ...prev, project: project.id, chatGroup: picked, machine: daemonId, worktreeId: undefined })) as never,
     });
   };
   const machineParam = typeof search.machine === "number" ? String(search.machine) : search.machine;
@@ -249,7 +275,9 @@ export function MobileNewChat() {
       <MobileNewChatDraft
         project={project}
         initialMachine={typeof machineParam === "string" && machineParam ? machineParam : null}
+        groupId={groupId}
         onChooseProject={chooseProject}
+        onChooseGroup={chooseGroup}
       />
     </NewChatDraftBoundary>
   );
@@ -258,7 +286,9 @@ export function MobileNewChat() {
 function MobileNewChatDraft({
   project: currentProject,
   initialMachine,
+  groupId,
   onChooseProject,
+  onChooseGroup,
 }: {
   /** The project the chat starts in (the URL's). */
   project: Project;
@@ -266,6 +296,10 @@ function MobileNewChatDraft({
   initialMachine: string | null;
   /** Makes `project` the new chat's project and carries its target machine across the draft reset. */
   onChooseProject: (project: Project, daemonId?: string) => void;
+  /** The project group the chat starts on instead of `project`, whose draft it still is. */
+  groupId: string | null;
+  /** Makes the chat start on a group, on the machine its row was labelled for. */
+  onChooseGroup: (groupId: string, daemonId?: string) => void;
 }) {
   const navigate = useNavigate();
   // `strict: false` — nested under `_authenticated` → `_mobile`, same as
@@ -331,6 +365,14 @@ function MobileNewChatDraft({
 
   const effectiveWorkflow = selectedWorkflow || userDefaultWorkflow;
 
+  const { projects, isLoading: projectsLoading } = useProjects();
+  const { groups } = useProjectGroups();
+  const onGroup = groupId !== null;
+  const group = groupId ? groups?.find((g) => g.id === groupId) : undefined;
+  // A project shared to read cannot hold a chat; a group never widens access.
+  const workableProjects = useMemo(() => projects.filter((p) => !p.viewer_access), [projects]);
+  const groupProjects = useMemo(() => (group ? groupMembers(group, workableProjects) : []), [group, workableProjects]);
+
   const canPickMachine = useCapability("chatDaemonSelection");
   const { data: daemons = [], isLoading: daemonsLoading } = useDaemonList();
   // Re-read while a clone onto one of the machines is landing (as desktop).
@@ -347,12 +389,12 @@ function MobileNewChatDraft({
   // A branch workspace is a checkout on one machine: picking it picks its
   // machine, and a machine offers only its own workspaces (lib/workspaceMachine.ts).
   // A project with no checkout runs its chats with no machine only.
-  const projectNoCheckout = Boolean(currentProject?.no_checkout);
+  const projectNoCheckout = !onGroup && Boolean(currentProject?.no_checkout);
   const effectiveChoice = projectNoCheckout ? NO_MACHINE : canPickMachine ? selectedMachine : null;
   const resolvedMachine = resolveChatMachine({
     choice: effectiveChoice,
     fallback: defaultChatMachine({ daemons, loading: daemonsLoading, surface: "mobile", noCheckout: projectNoCheckout }) ?? DEFAULT_MACHINE,
-    workspaceDaemonId: workspaceMachine(targetWorktree, new Set(daemons.map((d) => d.daemonId))),
+    workspaceDaemonId: onGroup ? undefined : workspaceMachine(targetWorktree, new Set(daemons.map((d) => d.daemonId))),
   });
   const machine = resolvedMachine.value;
   const noMachine = machine === NO_MACHINE;
@@ -370,13 +412,15 @@ function MobileNewChatDraft({
     if (choiceLeavesWorkspace(next, resolvedMachine.lockedBy)) setPickedWorktreeId(mainWorktree?.id ?? null);
   };
   // DEFAULT_MACHINE sends no daemon (the server picks); show the machine it
-  // will land on — an awake one, or one still starting.
-  const machineRowValue = machine === DEFAULT_MACHINE ? (defaultMachineDaemon(daemons, preferredDaemonIds(installRows, currentProject?.id))?.daemonId ?? "") : machine;
+  // will land on — an awake one, or one still starting. On a group, its first
+  // project (the server's primary) decides.
+  const machineRowValue = machine === DEFAULT_MACHINE ? (defaultMachineDaemon(daemons, preferredDaemonIds(installRows, onGroup ? groupProjects[0]?.id : currentProject?.id))?.daemonId ?? "") : machine;
   // The project's machines first, each saying whether it has the project
   // (lib/projectPlacement.ts); the rest say they are not set up, and picking
   // one offers the set-up below instead of a send that fails.
   const machineOptions = chatMachineOptions(daemons);
-  const sections = placement.known
+  const showsPlacement = placement.known && !onGroup;
+  const sections = showsPlacement
     ? sectionMachines(machineOptions, (o) => o.value, placement)
     : { ready: machineOptions, notSetUp: [] };
   const placementWords: Record<PlacementState, string> = {
@@ -391,14 +435,14 @@ function MobileNewChatDraft({
       return {
         value: option.value,
         label: option.label,
-        description: placement.known ? `${placementWords[placement.stateOn(option.value)]} · ${status}` : status,
+        description: showsPlacement ? `${placementWords[placement.stateOn(option.value)]} · ${status}` : status,
       };
     }),
     { value: NO_MACHINE, label: "No machine", description: "Web & integrations · can't read or change files" },
   ];
   const runsOnDaemonId = noMachine || resolvedMachine.lockedBy ? undefined : machineRowValue || undefined;
   const placementBlock =
-    canPickMachine && currentProject
+    !onGroup && canPickMachine && currentProject
       ? startBlockedReason({
           placement,
           daemonId: runsOnDaemonId,
@@ -408,6 +452,7 @@ function MobileNewChatDraft({
         })
       : null;
   const canSetUpHere =
+    !onGroup &&
     Boolean(runsOnDaemonId) &&
     canSetUpElsewhere(currentProject) &&
     ["absent", "failed"].includes(placement.stateOn(runsOnDaemonId ?? ""));
@@ -439,7 +484,6 @@ function MobileNewChatDraft({
 
   // The Project row. A set-up clones onto the machine this chat would run on,
   // else the machine a chat would default to.
-  const { projects } = useProjects();
   const chatDaemonId = noMachine ? undefined : (resolvedMachine.lockedBy ?? (machineRowValue || undefined));
   const setUpDaemonId = chatDaemonId ?? defaultMachineDaemon(daemons.filter(isUsableMachineForChat))?.daemonId;
   const setUpTarget = setUpDaemonId
@@ -454,7 +498,30 @@ function MobileNewChatDraft({
   });
   const currentChoice = projectChoices.find((choice) => choice.project.id === currentProject?.id);
   const [settingUpProject, setSettingUpProject] = useState<{ name: string; machine: string } | null>(null);
+  const machineName = (daemonId: string) => daemonLabel(daemons.find((d) => d.daemonId === daemonId), daemonId);
+  const membersOnMachine: ScopeMember[] = groupProjects.map((p) => ({ ...p, checkout: groupMemberCheckout(installRows, p, runsOnDaemonId) }));
+  // Until the groups and projects are read, which ones to clone is not known.
+  const groupLoading = onGroup && (!group || projectsLoading);
+  const groupBlock = onGroup && !groupLoading ? groupStartBlock({ group, members: membersOnMachine, noMachine }) : null;
+  const { settingUpMembers, startOnGroup } = useGroupChatStart({ projects: groupProjects, installs, machineName, platformOf });
+  const groupRows = scopeGroupRows({ groups: groups ?? [], projects: workableProjects, installs: installRows, daemonId: chatDaemonId, noMachine });
+  const groupChoices = groupRows.map(({ group: { id, name }, members, label }) => ({
+    value: `${GROUP_CHOICE}${id}`,
+    label: name,
+    description: ["Group", members.map((m) => m.name).join(", "), label.text].filter(Boolean).join(" · "),
+    disabled: label.blocked && id !== groupId,
+  }));
+  const pickScope = (value: string) => {
+    if (!value.startsWith(GROUP_CHOICE)) return void pickProject(value);
+    const picked = value.slice(GROUP_CHOICE.length);
+    if (picked === groupId || settingUpProject) return;
+    // The machine its row was labelled for, not the group's own default.
+    setSelectedMachine(chatDaemonId ?? null);
+    onChooseGroup(picked, chatDaemonId);
+  };
   const pickProject = async (projectId: string) => {
+    // Off a group, back to the draft's own project: the composer then says what that one needs.
+    if (onGroup && projectId === currentProject.id) return onChooseProject(currentProject, chatDaemonId);
     const choice = projectChoices.find((c) => c.project.id === projectId);
     if (!choice || projectId === currentProject?.id || choice.kind === "unavailable" || settingUpProject) return;
     if (choice.kind !== "set-up" || !setUpTarget) {
@@ -514,15 +581,19 @@ function MobileNewChatDraft({
       trackSendBlocked("project_not_on_machine");
       throw new Error(placementBlock);
     }
+    if (groupBlock || groupLoading) throw new Error(groupBlock ?? "The group is still loading");
     creatingRef.current = true;
     setIsCreating(true);
     setError("");
     try {
-      const { daemon_id: daemonId, no_machine: startNoMachine } = startOptionsForMachine(startChoice(resolvedMachine));
+      const { daemon_id: chosenDaemonId, no_machine: startNoMachine } = startOptionsForMachine(startChoice(resolvedMachine));
+      // A group chat names the machine its projects were checked against, so it lands where they are.
+      const daemonId = chosenDaemonId ?? (onGroup ? runsOnDaemonId : undefined);
       // A chat with no machine runs in the main checkout: a branch workspace
-      // is a checkout on one machine.
-      const worktreeId = noMachine ? mainWorktree?.id : targetWorktree?.id;
-      const chat = await useChatStore
+      // is a checkout on one machine. A group chat runs in its primary's, and
+      // the server picks the primary.
+      const worktreeId = onGroup ? undefined : noMachine ? mainWorktree?.id : targetWorktree?.id;
+      const start = () => useChatStore
         .getState()
         .startChat(
           worktreeId,
@@ -533,8 +604,9 @@ function MobileNewChatDraft({
           presets ? Object.fromEntries(Object.entries(presets).filter((entry): entry is [string, string] => entry[1] !== null)) : undefined,
           daemonId || startNoMachine ? { daemonId, noMachine: startNoMachine } : undefined,
           // The URL's project, not the store's, which follows it a beat later.
-          { projectId: currentProject.id },
+          groupId ? { projectGroupId: groupId } : { projectId: currentProject.id },
         );
+      const chat = onGroup ? await startOnGroup(daemonId, membersOnMachine, start) : await start();
 
       trackEvent("chat_created", {
         has_attachments: !!attachmentIds?.length,
@@ -556,8 +628,23 @@ function MobileNewChatDraft({
     } catch (err) {
       // Stay on the screen with the text intact — retyping a prompt on a
       // phone is the worst possible recovery.
+      const missing = onGroup ? projectCheckoutMissing(err) : null;
+      const member = groupProjects.find((p) => p.id === missing?.projectId);
+      const switchTo = missing?.availableDaemonIds.find((id) => id !== missing.daemonId && daemons.some((d) => d.daemonId === id));
       setError(
-        err instanceof Error ? err.message : "Could not start the chat",
+        missing && member
+          ? missingMemberMessage({
+              name: member.name,
+              machine: machineName(missing.daemonId),
+              state: missing.state,
+              installError: missing.installError,
+              canClone: Boolean(member.remote_url || missing.remoteUrl),
+              switchTo: switchTo ? machineName(switchTo) : undefined,
+              inGroup: true,
+            })
+          : err instanceof Error
+            ? err.message
+            : "Could not start the chat",
       );
       if (err instanceof Error && isMissingProviderKeyError(err.message)) {
         useModalStore.getState().openModal("api-key-setup");
@@ -571,7 +658,8 @@ function MobileNewChatDraft({
   // No workspace group without a machine: a branch workspace is a checkout on
   // one machine and a machineless chat always runs in main. With main as the
   // only choice and nothing to create, the group is one read-only line.
-  const showWorkspaces = !noMachine && rankedWorkspaces.length > 0;
+  // A group chat has none to pick either.
+  const showWorkspaces = !onGroup && !noMachine && rankedWorkspaces.length > 0;
   const workspacesReadOnly = rankedWorkspaces.length === 1 && !canCreateWorkspace;
   const listedWorkspaces = inlineWorkspaces(rankedWorkspaces, targetWorktree?.id);
   const canShowAllWorkspaces = hasMore || rankedWorkspaces.length > listedWorkspaces.length;
@@ -586,7 +674,7 @@ function MobileNewChatDraft({
   const composeMode = useComposeMode();
   const canvasRef = useRef<HTMLDivElement>(null);
   const summary = [
-    (noMachine ? mainWorktree : targetWorktree)?.name,
+    onGroup ? group?.name : (noMachine ? mainWorktree : targetWorktree)?.name,
     noMachine
       ? "No machine"
       : canPickMachine && !daemonsLoading
@@ -606,7 +694,7 @@ function MobileNewChatDraft({
     <div className="flex h-full min-h-0 flex-col">
       <MobileScreenHeader
         title="New chat"
-        subtitle={currentProject?.name ?? "No project"}
+        subtitle={onGroup ? group?.name : (currentProject?.name ?? "No project")}
         leading={
           <Link
             to={mobileChatsPath()}
@@ -639,18 +727,22 @@ function MobileNewChatDraft({
           <div data-testid="mobile-new-chat-project">
           <MobileCardGroup>
             <MobileSelectRow
-              label="Project"
-              description={currentChoice?.description}
-              value={currentProject.id}
-              placeholder={currentProject.name}
-              sheetTitle="Which project"
-              options={projectChoices.map((choice) => ({
+              label={onGroup ? "Group" : "Project"}
+              description={
+                onGroup
+                  ? groupChoices.find((choice) => choice.value === `${GROUP_CHOICE}${groupId}`)?.description.replace(/^Group · /, "")
+                  : currentChoice?.description
+              }
+              value={onGroup ? (group ? `${GROUP_CHOICE}${group.id}` : "") : currentProject.id}
+              placeholder={onGroup ? "Loading…" : currentProject.name}
+              sheetTitle={groupChoices.length > 0 ? "Where to start this chat" : "Which project"}
+              options={[...groupChoices, ...projectChoices.map((choice) => ({
                 value: choice.project.id,
                 label: choice.project.name,
                 description: choice.description,
                 disabled: choice.kind === "unavailable" && choice.project.id !== currentProject.id,
-              }))}
-              onChange={(id) => void pickProject(id)}
+              }))]}
+              onChange={pickScope}
             />
           </MobileCardGroup>
           </div>
@@ -782,6 +874,19 @@ function MobileNewChatDraft({
               )}
             </StatusLine>
           )}
+          {groupBlock && (
+            <StatusLine data-testid="mobile-new-chat-group-block">
+              <p role="status">{groupBlock}</p>
+            </StatusLine>
+          )}
+          {settingUpMembers && runsOnDaemonId && (
+            <StatusLine data-testid="mobile-new-chat-members-setup">
+              <p role="status" className="flex items-center gap-2">
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+                Cloning {listOfNames(settingUpMembers)} onto {machineName(runsOnDaemonId)}, then starting the chat…
+              </p>
+            </StatusLine>
+          )}
           {settingUpProject && (
             <StatusLine data-testid="mobile-new-chat-project-setup">
               <p role="status" className="flex items-center gap-2">
@@ -805,7 +910,7 @@ function MobileNewChatDraft({
               </Link>
             </StatusLine>
           )}
-          <ChatInput attachmentDraftId={newChatAttachmentDraftId(currentProject!.id)} onSend={handleSend} disabled={isCreating || !currentProject || !!placementBlock || !!settingUpProject} placeholder="What do you want to do?" />
+          <ChatInput attachmentDraftId={newChatAttachmentDraftId(currentProject!.id)} onSend={handleSend} disabled={isCreating || !currentProject || !!placementBlock || !!groupBlock || groupLoading || !!settingUpProject} placeholder="What do you want to do?" />
         </div>
       </div>
 

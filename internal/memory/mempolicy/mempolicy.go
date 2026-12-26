@@ -45,7 +45,7 @@ type BuiltinNamespace struct {
 // BuiltinNamespaces is the registry, in the order the Memory page lists them.
 var BuiltinNamespaces = []BuiltinNamespace{
 	{NamespaceGeneral, "General", "What every chat may draw on: preferences, project and repo facts, decisions."},
-	{NamespaceRoutine, "Daily routine", "The daily brief and routine workflows: notes, what to surface, review pauses."},
+	{NamespaceRoutine, "Daily routine", "Routine workflows, such as a morning digest: notes, what to surface, review pauses."},
 	{NamespacePRReview, "PR review", "Review workflows: what reviewers here insist on, recurring findings."},
 	{NamespaceGTM, "GTM", "Go-to-market workflows: tone, audience, positioning choices."},
 	{NamespaceSEO, "SEO", "SEO work: keywords, pages, what was tried."},

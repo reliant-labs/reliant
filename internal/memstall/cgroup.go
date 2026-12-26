@@ -14,9 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
 )
 
-// cgroupFS is where cgroup v2 is mounted.
-const cgroupFS = "/sys/fs/cgroup"
-
 // sample is one reading of a command's cgroup.
 type sample struct {
 	at time.Time
@@ -97,38 +94,6 @@ func share(a, b sample) float64 {
 		return 0
 	}
 	return min(float64(b.full-a.full)/float64(d), 1)
-}
-
-// machineMemory is the memory the daemon can see and how much of it is
-// available: the machine's, or in a container its limit where that is less.
-func machineMemory() (total, available uint64, ok bool) {
-	return memoryFrom("/proc/meminfo", cgroupFS, "/proc/self/cgroup")
-}
-
-func memoryFrom(meminfo, fsRoot, selfCgroup string) (total, available uint64, ok bool) {
-	t, okT := readKey(meminfo, "MemTotal:")
-	a, okA := readKey(meminfo, "MemAvailable:")
-	if !okT || !okA {
-		return 0, 0, false
-	}
-	total, available = t<<10, a<<10
-	own := "/"
-	data, _ := os.ReadFile(selfCgroup)
-	for _, line := range strings.Split(string(data), "\n") {
-		if p, found := strings.CutPrefix(line, "0::"); found {
-			own = filepath.Clean("/" + p)
-		}
-	}
-	for {
-		if st, found := cgroupmem.NewReader(filepath.Join(fsRoot, own)).Stats(); found && st.LimitBytes > 0 {
-			total = min(total, st.LimitBytes)
-			available = min(available, st.LimitBytes-min(st.UnreclaimableBytes, st.LimitBytes))
-		}
-		if own == "/" {
-			return total, available, true
-		}
-		own = filepath.Dir(own)
-	}
 }
 
 // describePrograms names the programs in dir's cgroup that hold the most

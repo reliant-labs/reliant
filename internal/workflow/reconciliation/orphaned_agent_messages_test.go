@@ -13,6 +13,33 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
+// sweepLocks is the run-control lock. onLock runs as it is taken: what another
+// holder did while the sweep waited for it.
+type sweepLocks struct {
+	err    error
+	onLock func()
+}
+
+func (l sweepLocks) LockChatRunControl(context.Context, string) (func(), error) {
+	if l.err != nil {
+		return nil, l.err
+	}
+	if l.onLock != nil {
+		l.onLock()
+	}
+	return func() {}, nil
+}
+
+// lockSweep gives the sweep a free lock, and every thread it lists a row.
+func lockSweep(r *Reconciler, repo *mockRepo) {
+	for _, id := range repo.orphanedMailboxThreads {
+		if repo.threads[id] == nil {
+			repo.threads[id] = &db.Thread{ID: id, ChatID: "chat-1"}
+		}
+	}
+	r.SetRunControlLocks(sweepLocks{})
+}
+
 // TestResolveOrphanedAgentMessages_ResolvesTerminalThreadBacklog covers the
 // sweep's reason for existing: rows queued for a thread whose loop had
 // already exited before the live resolution path existed. They are
@@ -25,6 +52,7 @@ func TestResolveOrphanedAgentMessages_ResolvesTerminalThreadBacklog(t *testing.T
 	repo.orphanedMailboxThreads = []string{"dead-thread-1"}
 	repo.orphanedMailboxRows = map[string]int64{"dead-thread-1": 2}
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err)
@@ -52,6 +80,7 @@ func TestResolveOrphanedAgentMessages_LeavesLiveThreadsAlone(t *testing.T) {
 	// simply absent from it.
 	repo.orphanedMailboxThreads = nil
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err)
@@ -72,6 +101,7 @@ func TestResolveOrphanedAgentMessages_IdempotentAcrossPasses(t *testing.T) {
 	repo.orphanedMailboxThreads = []string{"dead-thread-1"}
 	repo.orphanedMailboxRows = map[string]int64{"dead-thread-1": 0}
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err)
@@ -88,6 +118,7 @@ func TestResolveOrphanedAgentMessages_ContinuesPastPerThreadFailure(t *testing.T
 	repo.orphanedMailboxThreads = []string{"dead-thread-1", "dead-thread-2"}
 	repo.orphanedMailboxResolveErr = errors.New("update failed")
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err, "a per-thread failure is logged and skipped, not surfaced as a pass error")
@@ -108,6 +139,7 @@ func TestResolveOrphanedAgentMessages_LeavesAThreadWhoseRunIsStillOpen(t *testin
 		"main-thread": {resp: makeRunningDescribeResp("run-successor")},
 	}}
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: temporal, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err)
@@ -136,6 +168,7 @@ func TestResolveOrphanedAgentMessages_AsksAboutTheOwningWorkflowAndFailsClosed(t
 		owner: {resp: makeRunningDescribeResp("run-1")},
 	}}
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: temporal, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err)
@@ -155,6 +188,7 @@ func TestResolveOrphanedAgentMessages_SurfacesListFailure(t *testing.T) {
 	repo := newMockRepo()
 	repo.orphanedMailboxErr = errors.New("query failed")
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	_, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.Error(t, err)
@@ -170,6 +204,7 @@ func TestReconcileRunningWorkflows_RunsOrphanedMailboxSweep(t *testing.T) {
 	repo.orphanedMailboxThreads = []string{"dead-thread-1"}
 	repo.orphanedMailboxRows = map[string]int64{"dead-thread-1": 1}
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	_, errs := reconciler.ReconcileRunningWorkflows(context.Background())
 	assert.Empty(t, errs)
@@ -201,10 +236,54 @@ func TestResolveOrphanedAgentMessages_LeavesAStoppedSubAgentsMailForItsResume(t 
 	repo.orphanedMailboxRows = map[string]int64{"orphan": 1, "stopped": 1, "stopped-under-stopped": 1}
 	// Temporal knows none of the spawn rows: they are not executions.
 	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{describeResponses: map[string]mockDescribeResponse{}}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
 
 	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
 	require.NoError(t, err)
 	assert.Equal(t, 1, resolved)
 	assert.Equal(t, []string{"orphan"}, repo.resolvedMailboxThreads,
 		"a stopped sub-agent's queued message is held for the run that resumes it")
+}
+
+// A run that starts for the thread while the sweep waits for the chat's
+// run-control lock reads the thread's mail, so the sweep asks again once it
+// has the lock.
+func TestResolveOrphanedAgentMessages_LeavesMailForARunStartedBeforeTheLock(t *testing.T) {
+	repo := newMockRepo()
+	repo.orphanedMailboxThreads = []string{"main-thread"}
+	repo.orphanedMailboxRows = map[string]int64{"main-thread": 1}
+	temporal := &mockReconcilerTemporalClient{describeResponses: map[string]mockDescribeResponse{
+		"main-thread": {resp: makeTerminalDescribeResp(enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)},
+	}}
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: temporal, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
+	reconciler.SetRunControlLocks(sweepLocks{onLock: func() {
+		temporal.describeResponses["main-thread"] = mockDescribeResponse{resp: makeRunningDescribeResp("run-started")}
+	}})
+
+	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
+	require.NoError(t, err)
+	assert.Zero(t, resolved)
+	assert.Empty(t, repo.resolvedMailboxThreads)
+}
+
+// Without the lock the sweep cannot know a run is not being started, so it
+// marks nothing; the next pass that gets the lock does.
+func TestResolveOrphanedAgentMessages_MarksNothingWithoutTheLock(t *testing.T) {
+	repo := newMockRepo()
+	repo.orphanedMailboxThreads = []string{"dead-thread-1"}
+	repo.orphanedMailboxRows = map[string]int64{"dead-thread-1": 1}
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	lockSweep(reconciler, repo)
+	reconciler.SetRunControlLocks(sweepLocks{err: errors.New("lock timeout")})
+
+	resolved, err := reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
+	require.NoError(t, err)
+	assert.Zero(t, resolved)
+	assert.Empty(t, repo.resolvedMailboxThreads)
+
+	reconciler.SetRunControlLocks(sweepLocks{})
+	resolved, err = reconciler.resolveOrphanedAgentMessages(context.Background(), &passStats{})
+	require.NoError(t, err)
+	assert.Equal(t, 1, resolved)
 }

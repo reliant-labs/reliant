@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
@@ -558,4 +559,41 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	require.NoError(t, m.KillProcess(proc.ID))
 	status, _ := waitDone(t, proc)
 	require.Equal(t, "killed", status)
+}
+
+// A start whose record the journal never takes does not hold up the handoff:
+// its process runs already, and is handed over with the rest.
+func TestBackgroundHandOffDoesNotWaitForAStartStuckInTheJournal(t *testing.T) {
+	grace, gateWait := KillGraceTimeout, startGateWait
+	KillGraceTimeout, startGateWait = 200*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { KillGraceTimeout, startGateWait = grace, gateWait })
+	m, creating, release := newTestBGManager(), make(chan string, 1), make(chan struct{})
+	m.SetPersistenceCallback(&PersistenceCallback{OnCreate: func(p *BackgroundProcess) error {
+		creating <- p.ID
+		<-release
+		return nil
+	}})
+	m.EnableHandOver()
+	started, gate := make(chan struct{}), newFIFO(t, "gate")
+	go func() {
+		defer close(started)
+		_, _ = m.StartProcess(context.Background(), StartProcessOptions{Command: "read _ < " + string(gate), WorkingDir: t.TempDir()})
+	}()
+	t.Cleanup(func() { close(release); <-started })
+	id := testkit.Receive(t, "the start to reach the journal", creating)
+
+	handed := make(chan []hotswap.Process, 1)
+	go func() {
+		procs, _ := m.HandOff(true) // the exec follows
+		handed <- procs
+	}()
+	procs := testkit.Receive(t, "the handoff", handed)
+	require.Len(t, procs, 1)
+	require.Equal(t, id, procs[0].ID)
+	after := imageWith(t, filepath.Join(t.TempDir(), "journal"), procs)
+	taken, err := after.GetProcess(id)
+	require.NoError(t, err)
+	gate.open(t)
+	status, _ := waitDone(t, taken)
+	require.Equal(t, "completed", status)
 }

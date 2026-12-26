@@ -170,10 +170,10 @@ describe("Connectors: the active org's accounts", () => {
     rpc.createKey.mockRejectedValue(disabled());
     renderPage();
     const dialog = await addTwilioForAcme();
-    expect(await within(dialog).findByText("Adding connections for Acme isn't enabled on this deployment yet.")).toBeInTheDocument();
+    expect(await within(dialog).findByText("Adding connections for Acme isn't available yet.")).toBeInTheDocument();
     await userEvent.click(within(dialog).getByRole("button", { name: "Cancel" }));
 
-    expect(screen.getByTestId("org-connections-disabled")).toHaveTextContent("isn’t enabled on this deployment yet");
+    expect(screen.getByTestId("org-connections-disabled")).toHaveTextContent("isn’t available yet");
     await userEvent.click(screen.getByRole("button", { name: "Connect Twilio" }));
     expect(screen.queryByRole("radio", { name: /Everyone at Acme/ })).not.toBeInTheDocument();
     await userEvent.keyboard("{Escape}");

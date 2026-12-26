@@ -1146,21 +1146,29 @@ func (*GitHubTagContainsCondition_Commit) isGitHubTagContainsCondition_Target() 
 
 func (*GitHubTagContainsCondition_PullNumber) isGitHubTagContainsCondition_Target() {}
 
-// ReleaseContainsCondition holds when an app's current release in an
-// environment contains a commit. Not supported yet: a wait naming it is
-// refused at registration until the control plane's release read ships.
+// ReleaseContainsCondition holds when the release an app's environment runs
+// now, in the wait's organization, contains a commit: the commit the
+// release recorded for the component built from repository has the target
+// as an ancestor (or is it). The release is read from the hosted control
+// plane (DeployInternalService.GetCurrentRelease), polled; a release whose
+// commit is dirty or unrecorded never meets it.
 type ReleaseContainsCondition struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	App   string                 `protobuf:"bytes,1,opt,name=app,proto3" json:"app,omitempty"`
-	Env   string                 `protobuf:"bytes,2,opt,name=env,proto3" json:"env,omitempty"`
+	// The app: the forge project the environment belongs to.
+	App string `protobuf:"bytes,1,opt,name=app,proto3" json:"app,omitempty"`
+	Env string `protobuf:"bytes,2,opt,name=env,proto3" json:"env,omitempty"`
 	// Types that are valid to be assigned to Target:
 	//
 	//	*ReleaseContainsCondition_Commit
 	//	*ReleaseContainsCondition_PullNumber
 	Target isReleaseContainsCondition_Target `protobuf_oneof:"target"`
 	// owner/name, for pull_number and the containment check.
-	Repository    string `protobuf:"bytes,5,opt,name=repository,proto3" json:"repository,omitempty"`
-	RepositoryId  string `protobuf:"bytes,6,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	Repository   string `protobuf:"bytes,5,opt,name=repository,proto3" json:"repository,omitempty"`
+	RepositoryId string `protobuf:"bytes,6,opt,name=repository_id,json=repositoryId,proto3" json:"repository_id,omitempty"`
+	// The release component whose commit is compared: "head" (the app's own
+	// repository), "forge", or a source-pinned artifact's name
+	// ("reliant-web"). Empty picks the one component built from repository.
+	Component     string `protobuf:"bytes,7,opt,name=component,proto3" json:"component,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1244,6 +1252,13 @@ func (x *ReleaseContainsCondition) GetRepository() string {
 func (x *ReleaseContainsCondition) GetRepositoryId() string {
 	if x != nil {
 		return x.RepositoryId
+	}
+	return ""
+}
+
+func (x *ReleaseContainsCondition) GetComponent() string {
+	if x != nil {
+		return x.Component
 	}
 	return ""
 }
@@ -1806,7 +1821,7 @@ const file_reliant_v1_wait_proto_rawDesc = "" +
 	"\vpull_number\x18\x04 \x01(\x05H\x00R\n" +
 	"pullNumber\x12\x10\n" +
 	"\x03tag\x18\x05 \x01(\tR\x03tagB\b\n" +
-	"\x06target\"\xca\x01\n" +
+	"\x06target\"\xe8\x01\n" +
 	"\x18ReleaseContainsCondition\x12\x10\n" +
 	"\x03app\x18\x01 \x01(\tR\x03app\x12\x10\n" +
 	"\x03env\x18\x02 \x01(\tR\x03env\x12\x18\n" +
@@ -1816,7 +1831,8 @@ const file_reliant_v1_wait_proto_rawDesc = "" +
 	"\n" +
 	"repository\x18\x05 \x01(\tR\n" +
 	"repository\x12#\n" +
-	"\rrepository_id\x18\x06 \x01(\tR\frepositoryIdB\b\n" +
+	"\rrepository_id\x18\x06 \x01(\tR\frepositoryId\x12\x1c\n" +
+	"\tcomponent\x18\a \x01(\tR\tcomponentB\b\n" +
 	"\x06target\"=\n" +
 	"\x0fTimeAtCondition\x12*\n" +
 	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\"\x95\x02\n" +

@@ -46,6 +46,21 @@ var knownErrorPatterns = []struct {
 	{"timeout", "Request to the AI provider timed out"},
 }
 
+// firstTokenTimeoutSummary is what we tell a user whose turn Reliant cut
+// because the model had shown no output for too long
+// (llm.ErrStreamFirstTokenTimeout). The limit is ours and the model may well
+// have been thinking, so the text says who stopped the call and blames no
+// provider. It names no duration: the cut comes at 3 minutes, or later when
+// the turn was held. What happens next is added by the row that shows it.
+const firstTokenTimeoutSummary = "Reliant stopped this model call because no output appeared for several minutes. " +
+	"If this keeps happening, choose a lower thinking level or another model"
+
+// isFirstTokenTimeout reports whether Reliant's own first-token limit ended
+// the call.
+func isFirstTokenTimeout(errLower string) bool {
+	return strings.Contains(errLower, drivererrors.StreamNoOutputTimeoutText)
+}
+
 // networkFailureSummary is what we tell a user whose transport never reached the
 // provider. It deliberately names no provider and proposes no re-authentication:
 // the credentials were never presented, so nothing about them is known.
@@ -434,6 +449,12 @@ func extractActivityErrorSummary(activityType, errMsg string) string {
 	}
 
 	errLower := strings.ToLower(errMsg)
+
+	// Our own limit, not the provider's: matched on "timeout" below it read
+	// as "Request to the AI provider timed out".
+	if isFirstTokenTimeout(errLower) {
+		return firstTokenTimeoutSummary
+	}
 
 	// Infrastructure failures first. They are not provider errors at all, and
 	// the provider-shaped patterns below would mis-describe them — a 40001

@@ -1,0 +1,47 @@
+name: many_open_pull_requests_are_one_line
+description: >-
+  Automations open pull requests under the person's name: 187 are open. They are one line, not a list of red
+  checks, and a review somebody asked for still shows.
+inputs:
+  investigate: false
+  sections: [prs]
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        total_count: 187
+        items:
+          - {number: 7, title: "Add coupon stacking", state: open, html_url: "https://github.com/acme/app/pull/7", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T18:00:00Z"}
+  - node: prs_review
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        items:
+          - {number: 12, title: "Rate limit the search API", state: open, html_url: "https://github.com/acme/api/pull/12", repository_url: "https://api.github.com/repos/acme/api", is_pull_request: true, created_at: "2026-12-14T09:00:00Z"}
+  - node: pr_checks.pr
+    output:
+      uses: github/pr.get@1
+      is_error: false
+      data: {number: 7, mergeable_state: unstable, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49", ref: coupons}}
+  - node: pr_checks.checks
+    output:
+      uses: github/check_run.list@1
+      is_error: false
+      data: {items: [{name: "go test", status: completed, conclusion: failure}]}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    order: {keys: ["pr:acme/api#12", "pr:open"]}
+  messages:
+    save_brief:
+      content_contains: ["187 open pull requests are yours", "1 of the 1 updated last have a failing check", "Rate limit the search API"]
+      content_not_contains: ["Add coupon stacking"]
