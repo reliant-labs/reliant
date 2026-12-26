@@ -40,6 +40,9 @@ var howKindsAreAnnounced = map[reliantv1.InboxItemKind]string{
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED: announced,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY:        announced, // worktreesweep.InboxRecoveries
 
+	// Opened and over (machinemonitor.Monitor). Leaving the list a day later
+	// is silent.
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT: announced,
 	// To an item's reviewer, when one arrives, is dealt with or changes hands
 	// (gtm tellReviewer). The org's owners and admins are not told of those
 	// with no reviewer, nor anyone when a send comes to be in doubt.

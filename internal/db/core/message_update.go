@@ -53,6 +53,13 @@ type MessageUpdateData struct {
 	// Sender attributes a message another agent wrote. It is parsed straight
 	// into reliantv1.Message.sender on the client, hence the proto JSON names.
 	Sender *MessageSenderPayload `json:"sender,omitempty"`
+	// AuthorUserID and AuthorName are a human message's author, as
+	// reliantv1.Message.author_user_id / author_name (authortag.Wire): a chat
+	// member's id, and the display name recorded at send time. Both omitted
+	// for the owner's own message without a recorded name, and for every
+	// model, tool and agent message.
+	AuthorUserID *string `json:"author_user_id,omitempty"`
+	AuthorName   *string `json:"author_name,omitempty"`
 }
 
 // MessageSenderPayload is the JSON form of reliantv1.MessageSender.

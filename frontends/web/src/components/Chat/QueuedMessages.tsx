@@ -321,6 +321,12 @@ export function QueuedMessages({
                   isLong && isExpanded && "max-h-[40vh] overflow-y-auto overscroll-contain",
                 )}
               >
+                {message.author_user_id && (
+                  // A chat member's message, in the owner's queue.
+                  <span className="font-medium text-foreground" data-testid="queued-message-author">
+                    {message.author_name || "A member"}:{" "}
+                  </span>
+                )}
                 {message.body}
               </p>
               {isLong && (

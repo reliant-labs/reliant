@@ -2301,6 +2301,53 @@ func (m *MockAttachments) SetDaemonAttachmentResourcesCalls() []MockAttachmentsS
 // Compile-time check.
 var _ Attachments = (*MockAttachments)(nil)
 
+// forge:section MockMachineSamples
+// forge:hash=dabad4e25e5686c986b5341dc62f714ef82b5ce479f7039323db46939c9cae4f
+
+// MockMachineSamples is a test mock for the MachineSamples interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineSamples.<Method>Func not set" error.
+type MockMachineSamples struct {
+	contractkit.Recorder
+	RecordMachineSampleFunc func(context.Context, core.MachineSample) error
+}
+
+// RecordMachineSample records the call and delegates to RecordMachineSampleFunc when set.
+func (m *MockMachineSamples) RecordMachineSample(ctx context.Context, p1 core.MachineSample) error {
+	m.Recorder.Record("RecordMachineSample", ctx, p1)
+	if m.RecordMachineSampleFunc != nil {
+		return m.RecordMachineSampleFunc(ctx, p1)
+	}
+	return contractkit.MockNotSet("MockMachineSamples", "RecordMachineSample")
+}
+
+// MockMachineSamplesRecordMachineSampleCall is one recorded call of MockMachineSamples.RecordMachineSample, one
+// field per parameter.
+type MockMachineSamplesRecordMachineSampleCall struct {
+	Ctx context.Context
+	M   core.MachineSample
+}
+
+// RecordMachineSampleCalls returns every recorded RecordMachineSample call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordMachineSample").
+func (m *MockMachineSamples) RecordMachineSampleCalls() []MockMachineSamplesRecordMachineSampleCall {
+	var out []MockMachineSamplesRecordMachineSampleCall
+	for _, c := range m.Recorder.Calls("RecordMachineSample") {
+		var r MockMachineSamplesRecordMachineSampleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.M, _ = c.Args[1].(core.MachineSample)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineSamples = (*MockMachineSamples)(nil)
+
 // forge:section MockLocalModels
 // forge:hash=2c88a6818f81b9d2ead839631467f3786ee4863faceca3c08f5661a762d00fc0
 

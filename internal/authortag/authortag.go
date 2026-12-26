@@ -162,3 +162,25 @@ func (n *namer) name(key, base string) string {
 	n.byAuthor[key] = name
 	return name
 }
+
+// Wire is a message's stored author as a client is sent it
+// (Message.author_user_id / author_name, and their twins on a queued
+// message and a live message update): the member's id as stored, and the
+// display name as stored, except the owner's placeholder (FallbackOwnerName,
+// what the send path records when it has no name for the owner), which is
+// not a name and is left unset so the client names the owner from the
+// roster. Empty values are unset.
+func Wire(userID, name *string) (*string, *string) {
+	var outID, outName *string
+	if userID != nil && strings.TrimSpace(*userID) != "" {
+		id := *userID
+		outID = &id
+	}
+	if name != nil {
+		n := strings.TrimSpace(*name)
+		if n != "" && (outID != nil || n != FallbackOwnerName) {
+			outName = &n
+		}
+	}
+	return outID, outName
+}

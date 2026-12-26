@@ -136,6 +136,10 @@ func (a *ActionActivity) Category() schema.ActivityCategory { return schema.Cate
 // activity: the graph decides what an error means, and returning one here
 // would burn Temporal retries on something the manifest may have classified as
 // permanent. The output's retryable flag carries the manifest's verdict.
+//
+// Two transient failures are tried again first, by failing the attempt: a
+// rate limit (action_rate_limit.go) and a read's first attempt
+// (action_read_retry.go).
 func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*reliantv1.ActionOutput, error) {
 	rtx := input.Runtime
 	args := input.Node.GetAction()
@@ -237,6 +241,13 @@ func (a *ActionActivity) Execute(ctx context.Context, input ActivityInput) (*rel
 		activity.GetLogger(ctx).Info("[Action] Rate limited; retrying after the wait", "stepID", rtx.StepID, "uses", uses,
 			"status", limited.Status, "reason", limited.Reason, "attempt", limited.Attempt, "retryDelay", delay)
 		return nil, limited
+	}
+	// A read that failed for a transient reason is tried once more
+	// (action_read_retry.go).
+	if retry := readRetry(ctx, resolved.Spec, result); retry != nil {
+		activity.GetLogger(ctx).Info("[Action] Read failed; trying once more", "stepID", rtx.StepID, "uses", uses,
+			"status", retry.status)
+		return nil, retry
 	}
 	out := &reliantv1.ActionOutput{Uses: uses}
 	if runErr != nil {

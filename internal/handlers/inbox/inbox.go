@@ -116,6 +116,9 @@ type inboxReads struct {
 	automationNotices []*reliantv1.InboxItem
 	// notices are what workflows sent the caller (notify).
 	notices []*reliantv1.InboxItem
+	// machineAlerts are what is wrong with the caller's machines
+	// (inbox_machine_alerts.go).
+	machineAlerts []*reliantv1.InboxItem
 	// mlRemediations are the ML remediation proposals of the caller's orgs
 	// (inbox_ml_remediation.go).
 	mlRemediations []*reliantv1.InboxItem

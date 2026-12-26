@@ -137,6 +137,8 @@ func seedUser(t *testing.T, rawDB *sql.DB, userID string) {
 	exec(`INSERT INTO user_app_sessions (user_id, first_session_at) VALUES ($1,$2)`, userID, now)
 	exec(`INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, vapid_public_key, label)
 	      VALUES ($1,$2,$3,'p','a','v','Chrome on Android')`, id("push"), userID, "https://push.example/"+userID)
+	exec(`INSERT INTO machine_samples (daemon_id, sampled_at, user_id) VALUES ($1,$2,$3)`, id("daemon"), now, userID)
+	exec(`INSERT INTO machine_alerts (id, user_id, daemon_id, kind, started_at, updated_at) VALUES ($1,$2,$3,'disk_full',$4,$4)`, id("alert"), userID, id("daemon"), now)
 	exec(`INSERT INTO insights_model_calls_member_daily (user_id, day, provider, model, auth_mode, purpose, outcome, calls, latency_ms_hist, ttft_ms_hist)
 	      VALUES ($1,$2,'anthropic','m','byok','chat','success',1,array_fill(0::bigint, ARRAY[48]),array_fill(0::bigint, ARRAY[48]))`, userID, now)
 	exec(`INSERT INTO insights_tool_calls_member_daily (user_id, day, tool_name, tool_kind, location, outcome, calls, duration_ms_hist)
@@ -157,6 +159,8 @@ var ownershipCount = map[string]string{
 	"llm_call_usage_daily":              `SELECT COUNT(*) FROM llm_call_usage_daily WHERE user_id = $1`,
 	"tool_call_usage":                   `SELECT COUNT(*) FROM tool_call_usage WHERE user_id = $1`,
 	"push_subscriptions":                `SELECT COUNT(*) FROM push_subscriptions WHERE user_id = $1`,
+	"machine_samples":                   `SELECT COUNT(*) FROM machine_samples WHERE user_id = $1`,
+	"machine_alerts":                    `SELECT COUNT(*) FROM machine_alerts WHERE user_id = $1`,
 	"user_app_sessions":                 `SELECT COUNT(*) FROM user_app_sessions WHERE user_id = $1`,
 	"insights_model_calls_member_daily": `SELECT COUNT(*) FROM insights_model_calls_member_daily WHERE user_id = $1`,
 	"insights_tool_calls_member_daily":  `SELECT COUNT(*) FROM insights_tool_calls_member_daily WHERE user_id = $1`,
@@ -221,7 +225,7 @@ func TestPurge_RemovesEverythingForUser(t *testing.T) {
 	// worktrees) — the ones a user_id-only purge would silently orphan.
 	for _, table := range append([]string{
 		"projects", "chats", "worktrees", "settings", "project_path_dismissals", "project_app_deletions", "llm_call_usage", "llm_call_usage_daily", "tool_call_usage",
-		"user_app_sessions", "push_subscriptions", "messages", "threads", "tool_calls",
+		"user_app_sessions", "push_subscriptions", "machine_samples", "machine_alerts", "messages", "threads", "tool_calls",
 		"insights_model_calls_member_daily", "insights_tool_calls_member_daily",
 		"provider_account_limits", "thread_provider_accounts",
 		"chat_updates", "chat_update_heads", "node_observations",
