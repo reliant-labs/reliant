@@ -7,11 +7,13 @@ import {
   useListSettings,
 } from "../../hooks/settings-service-hooks_gen";
 import { SettingsPageHeader } from "./SettingsPageHeader";
+import { TimeZoneSetting } from "./TimeZoneSetting";
 
 /**
- * Settings → Automations: when an agent's change to a trigger activation needs
- * your approval card. "never" also covers an agent's machine and machine pool
- * changes in a chat (internal/llm/tools/machine_tools.go). The server reads `automation.approvals` (account-wide,
+ * Settings → Automations: your time zone (TimeZoneSetting), and when an
+ * agent's change to a trigger activation needs your approval card. "never" also
+ * covers an agent's machine and machine pool changes in a chat
+ * (internal/llm/tools/machine_tools.go). The server reads `automation.approvals` (account-wide,
  * or a project's own row, which wins there) and decides each change with it:
  * internal/automationpolicy/approvals.go. Pausing never needs a card.
  */
@@ -120,13 +122,19 @@ export function AutomationSettings() {
     <div className="space-y-8">
       <SettingsPageHeader
         title="Automations"
-        description="When an agent creates, edits or resumes one of your trigger activations, this decides whether it needs your approval card. Pausing never does. Every change is recorded in the activation's history either way."
+        description="When your schedules run, and what an agent may change about your automations without asking you."
       />
+
+      <TimeZoneSetting />
 
       <section className="space-y-3">
         <div>
           <h3 className="text-sm font-semibold">Automation approvals</h3>
-          <p className="text-xs text-muted-foreground">For every project, unless the project sets its own below.</p>
+          <p className="text-xs text-muted-foreground">
+            When an agent creates, edits or resumes one of your trigger activations, this decides whether it needs your
+            approval card. Pausing never does, and every change is recorded in the activation's history either way. For
+            every project, unless the project sets its own below.
+          </p>
         </div>
         <ModeChoices value={accountMode} disabled={busy || account.isLoading} onChange={(mode) => mode !== "inherit" && save(mode)} />
       </section>

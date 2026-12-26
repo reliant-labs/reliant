@@ -10,6 +10,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -156,6 +157,50 @@ func TestMachineControllerListsPoolsAndLabels(t *testing.T) {
 	require.Equal(t, map[string]string{"pool": "cicd"}, list[0].Labels)
 	require.Equal(t, []string{"cicd"}, list[0].Pools)
 	require.Equal(t, 2, list[0].LiveRuns["cicd"])
+}
+
+// fakeLoads is the registry's ListDaemons; it answers no other rpc.
+type fakeLoads struct {
+	machinePoolAdmin
+	daemons []*pb.DaemonInfo
+	err     error
+	asUser  string
+}
+
+func (f *fakeLoads) ListDaemons(ctx context.Context, _ *connect.Request[pb.ListDaemonsRequest]) (*connect.Response[pb.ListDaemonsResponse], error) {
+	f.asUser, _ = auth.GetUserIDFromContext(ctx)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return connect.NewResponse(&pb.ListDaemonsResponse{Daemons: f.daemons}), nil
+}
+
+func TestMachineControllerListsEachConnectedMachinesLoad(t *testing.T) {
+	repo := &fakeMachineRegistry{daemons: map[string]*db.Daemon{
+		"cicd": {ID: "cicd", UserID: "u", Name: "cicd"},
+		"off":  {ID: "off", UserID: "u", Name: "off"},
+	}}
+	busy, disk := 0.98, &pb.DiskReport{Volumes: []*pb.DiskVolume{{TotalBytes: 100 << 30, FreeBytes: 40 << 30}}}
+	loads := &fakeLoads{daemons: []*pb.DaemonInfo{
+		{DaemonId: "cicd", Resources: &pb.DaemonResourceStats{Machine: &pb.MachineStats{CpuBusyRatio: &busy}}, Disk: disk},
+		{DaemonId: "off", Disk: disk},
+	}}
+	m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{}, Pools: loads})
+	byID := func() map[string]string {
+		list, err := m.ListMachines(context.Background(), "u")
+		require.NoError(t, err)
+		out := map[string]string{}
+		for _, s := range list {
+			out[s.ID] = s.Load
+		}
+		return out
+	}
+	require.Equal(t, map[string]string{"cicd": "CPU 98% busy, disk 40 GiB of 100 GiB free", "off": ""}, byID(),
+		"a machine that is not connected shows no load, though its last disk report is stored")
+	require.Equal(t, "u", loads.asUser)
+
+	loads.err = errors.New("registry down")
+	require.Equal(t, map[string]string{"cicd": "", "off": ""}, byID(), "a failed read of the load does not fail the list")
 }
 
 // The worker's label and pool writes reach the real registry rpcs with no

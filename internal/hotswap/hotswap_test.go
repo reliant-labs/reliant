@@ -33,9 +33,19 @@ func TestMain(m *testing.M) {
 		firstImage()
 	case "second":
 		secondImage()
+	case "inits":
+		dieIf(Receive())
+		Main(imageOf["inits"])
+	case "inits-next":
+		dieIf(Receive())
+		imageOf["inits-next"]()
+	default:
+		os.Exit(m.Run())
 	}
-	os.Exit(m.Run())
 }
+
+// imageOf are the images only some platforms have.
+var imageOf = map[string]func(){}
 
 const testDrain = 5 * time.Second
 

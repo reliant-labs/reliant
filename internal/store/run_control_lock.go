@@ -44,6 +44,13 @@ var ErrRunControlInTx = errors.New("run-control lock must not be taken inside a 
 // gone away no longer needs exclusion. While held, and while waiting, it
 // occupies one pooled connection.
 func LockChatRunControl(ctx context.Context, db orm.Context, chatID string) (release func(), err error) {
+	return lockDetached(ctx, db, "run-control", "run-control:"+chatID)
+}
+
+// lockDetached takes the advisory lock key on a transaction of its own and
+// returns the func that releases it (LockChatRunControl says why); name says
+// which kind of lock failed.
+func lockDetached(ctx context.Context, db orm.Context, name, key string) (release func(), err error) {
 	if db == nil {
 		return nil, errors.New("database connection not initialized")
 	}
@@ -55,15 +62,15 @@ func LockChatRunControl(ctx context.Context, db orm.Context, chatID string) (rel
 
 	tx, err := db.BeginDetached(ctx, orm.ReadCommitted)
 	if err != nil {
-		return nil, fmt.Errorf("begin run-control lock transaction: %w", err)
+		return nil, fmt.Errorf("begin %s lock transaction: %w", name, err)
 	}
 	if _, err := tx.Exec(ctx, `SET LOCAL lock_timeout = '`+runControlLockTimeout+`'`); err != nil {
 		_ = tx.Rollback()
-		return nil, fmt.Errorf("set run-control lock timeout: %w", err)
+		return nil, fmt.Errorf("set %s lock timeout: %w", name, err)
 	}
-	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, "run-control:"+chatID); err != nil {
+	if _, err := tx.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, key); err != nil {
 		_ = tx.Rollback()
-		return nil, fmt.Errorf("acquire run-control lock: %w", err)
+		return nil, fmt.Errorf("acquire %s lock: %w", name, err)
 	}
 
 	var once sync.Once

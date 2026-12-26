@@ -292,7 +292,7 @@ describe("ComputeStep — every size says what it gives you", () => {
     renderStep();
 
     const local = screen.getByRole("button", {
-      name: /your own computer/i,
+      name: /on your computer/i,
     });
     expect(local).toHaveTextContent(/runs on your machine/i);
     // Still on the same price axis as the paid rows — the property the
@@ -333,9 +333,9 @@ describe("ComputeStep — every size says what it gives you", () => {
    * machines was by construction the list the free option was not in.
    *
    * That makes this a structural assertion, not a styling one. The free row
-   * and the priced rows must be SIBLINGS in one list that the heading
-   * labels. Asserted by finding the group the heading names and requiring
-   * both rows inside it, so restyling is free but re-dividing the list is not.
+   * and the cloud row must be SIBLINGS in one list that the heading labels,
+   * with the sizes inside it too, under the cloud row. So restyling is free
+   * but re-dividing the list is not.
    */
   it("makes the free option a row in the machine list, under the heading", () => {
     renderStep();
@@ -343,12 +343,13 @@ describe("ComputeStep — every size says what it gives you", () => {
     const list = screen.getByRole("group", { name: /choose your machine/i });
 
     const rows = within(list);
-    const local = rows.getByRole("button", { name: /your own computer/i });
+    const local = rows.getByRole("button", { name: /on your computer/i });
+    const cloud = rows.getByTestId("compute-cloud-toggle");
     const small = rows.getByRole("button", { name: /^M / });
 
     // Siblings in the same list — not one nested inside a block that holds
     // the other, which is what every "move it closer" version produced.
-    expect(local.parentElement).toBe(small.parentElement);
+    expect(local.parentElement).toBe(cloud.parentElement);
     // Free leads.
     expect(
       local.compareDocumentPosition(small) & Node.DOCUMENT_POSITION_FOLLOWING,
@@ -366,7 +367,6 @@ describe("ComputeStep — every size says what it gives you", () => {
   it("does not head the hosted rows separately", () => {
     renderStep();
 
-    expect(screen.queryByText(/in the cloud/i)).toBeNull();
     expect(screen.queryByText(/^or use a machine we host$/i)).toBeNull();
     // ...and the step itself asks its question once. It used to stack a page
     // heading over a micro-heading saying the same thing at another size.
@@ -377,26 +377,23 @@ describe("ComputeStep — every size says what it gives you", () => {
    * One question, one selection.
    *
    * `selectedPlanId` falls back to the first plan so committing cloud always
-   * carries a size. In a list where the free row and the priced rows sit
-   * together, that default paints Small as selected beside an equally
-   * selected free row — the user sees two chosen machines and no way to tell
-   * which one they get.
+   * carries a size. Sizes beside a selected free row would paint two chosen
+   * machines, so none shows until the cloud is the answer.
    */
-  it("shows no machine selected while the user's own computer is chosen", () => {
+  it("shows no machine size while the user's own computer is chosen", () => {
     renderStep();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     );
-    fireEvent.click(screen.getByTestId("compute-cloud-toggle"));
 
     expect(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     ).toHaveAttribute("aria-pressed", "true");
     for (const size of ["M", "L", "XL", "2XL"]) {
       expect(
-        screen.getByRole("button", { name: new RegExp(`^${size} `) }),
-      ).toHaveAttribute("aria-pressed", "false");
+        screen.queryByRole("button", { name: new RegExp(`^${size} `) }),
+      ).toBeNull();
     }
   });
 
@@ -423,7 +420,7 @@ describe("ComputeStep — every size says what it gives you", () => {
     // act() scope, so `showLocal` never re-renders and the instructions this
     // test is looking for are legitimately absent.
     fireEvent.click(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     );
 
     const connect = screen.getByTestId("self-hosted-connect");
@@ -457,7 +454,7 @@ describe("ComputeStep — every size says what it gives you", () => {
     ).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     );
 
     expect(
@@ -477,7 +474,7 @@ describe("ComputeStep — every size says what it gives you", () => {
     renderStep();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     );
     fireEvent.click(screen.getByTestId("compute-cloud-toggle"));
     fireEvent.click(screen.getByRole("button", { name: /^L / }));
@@ -508,7 +505,7 @@ describe("ComputeStep — every size says what it gives you", () => {
     expect(screen.getByTestId("redeem-coupon")).toBeInTheDocument();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     );
 
     expect(screen.queryByTestId("redeem-coupon")).toBeNull();
@@ -518,7 +515,7 @@ describe("ComputeStep — every size says what it gives you", () => {
     renderStep();
 
     fireEvent.click(
-      screen.getByRole("button", { name: /your own computer/i }),
+      screen.getByRole("button", { name: /on your computer/i }),
     );
     fireEvent.click(screen.getByTestId("compute-cloud-toggle"));
     fireEvent.click(screen.getByRole("button", { name: /^L / }));

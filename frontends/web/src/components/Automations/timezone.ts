@@ -13,10 +13,12 @@
  * may type or a stored trigger may carry ("UTC", "US/Eastern").
  */
 
+import { isOwnerTimeZone } from "@/lib/timeZone";
+
 /** An error for the time-zone field, or null when the zone is valid. */
 export function validateTimezone(zone: string): string | null {
   const trimmed = zone.trim();
-  if (!trimmed) return null; // empty means UTC
+  if (!trimmed || isOwnerTimeZone(trimmed)) return null; // UTC, or the person's own
   try {
     new Intl.DateTimeFormat("en-US", { timeZone: trimmed });
     return null;

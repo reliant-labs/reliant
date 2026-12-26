@@ -188,7 +188,7 @@ func TestLinearReadyIssueFiresEndToEnd(t *testing.T) {
 	server := httptest.NewServer(mux)
 	defer server.Close()
 
-	svc := NewTestTrigger(t, WithTriggerDeps(Deps{
+	svc := NewTestTrigger(t, WithTriggerDeps(Deps{DefaultDecisions: &StubDefaultDecisions{},
 		Logger: testkit.Logger(t), Config: config.Defaults(),
 		Repo: catalogpintest.Repo(t, repo), Chats: store.NewChatExtStore(repo.ORM()), Owners: realOwners(t, repo),
 		Firings: store.NewTriggerEventExtStore(repo.ORM()), WebhookSecrets: store.NewTriggerExtStore(repo.ORM()),

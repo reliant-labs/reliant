@@ -64,7 +64,7 @@ func TestSettingsService_GetPreferences_ReturnsDefaultsWhenNothingIsStored(t *te
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	resp, err := svc.GetPreferences(ctx, connect.NewRequest(&reliantv1.GetPreferencesRequest{}))
@@ -87,7 +87,7 @@ func TestSettingsService_GetPreferences_ReturnsStoredValues(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, repo, "features.streaming_enabled", "false")
@@ -121,7 +121,7 @@ func TestSettingsService_GetPreferences_UnparseableValuesFallBackToDefaults(t *t
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, repo, "config.default_mcp_scope", "NOT_A_SCOPE")
@@ -148,7 +148,7 @@ func TestSettingsService_GetPreferences_AdditionalStripsPrefixAndExcludesDedicat
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, repo, "preference.theme", "dark")
@@ -172,7 +172,7 @@ func TestSettingsService_GetPreferences_IgnoresProjectScopedRows(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	projectID := "test-project"
@@ -194,7 +194,7 @@ func TestSettingsService_GetPreferences_ReadsSettingsInOneQuery(t *testing.T) {
 	defer cleanup()
 
 	repo := &countingSettingsRepo{Repository: rowreads.WithRepo(base)}
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: repo})
 	ctx := newSettingsServiceTestContext()
 
 	writeUserSetting(t, ctx, base, "features.streaming_enabled", "false")

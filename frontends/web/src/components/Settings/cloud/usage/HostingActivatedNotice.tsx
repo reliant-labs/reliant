@@ -16,6 +16,7 @@
 import { CheckCircle2 } from "lucide-react";
 
 import Button from "@/components/forge-ui/button";
+import type { WatchedDeploys } from "@/services/forge/queuedDeploys";
 import { useQueuedDeployStore } from "@/store/queuedDeployStore";
 
 const MARKER_PREFIX = "reliant.hostingCheckout.";
@@ -45,9 +46,16 @@ export function clearHostingCheckout(orgId: string): void {
   }
 }
 
+/** The deploys this session saw queued in `orgId`, each as "project · environment". */
+export function queuedDeployNames(watched: WatchedDeploys, orgId: string): string[] {
+  return Object.values(watched)
+    .filter((deploy) => deploy.orgId === orgId && deploy.queued)
+    .map((deploy) => `${deploy.forgeProject} · ${deploy.envName}`);
+}
+
 export function HostingActivatedNotice({ orgId, onDismiss }: { orgId: string; onDismiss: () => void }) {
   const watched = useQueuedDeployStore((state) => state.watched);
-  const queued = Object.values(watched).filter((deploy) => deploy.orgId === orgId && deploy.queued);
+  const queued = queuedDeployNames(watched, orgId);
 
   return (
     <div
@@ -63,10 +71,8 @@ export function HostingActivatedNotice({ orgId, onDismiss }: { orgId: string; on
             <>
               <p className="text-ui text-muted-foreground">These deploys were waiting on billing and now go out on their own. Nothing needs to be re-run:</p>
               <ul className="list-inside list-disc text-ui text-foreground" data-testid="hosting-activated-queued">
-                {queued.map((deploy) => (
-                  <li key={`${deploy.forgeProject}/${deploy.envId}`}>
-                    {deploy.forgeProject} · {deploy.envName}
-                  </li>
+                {queued.map((name) => (
+                  <li key={name}>{name}</li>
                 ))}
               </ul>
               <p className="text-meta text-muted-foreground">You&apos;ll get a notification when each one is live.</p>

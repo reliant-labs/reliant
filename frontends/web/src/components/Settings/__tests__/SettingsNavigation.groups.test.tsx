@@ -25,14 +25,14 @@ describe("SettingsNavigation grouping", () => {
     expect(labels("AI")).toEqual(["Personal accounts", "Organization accounts", "Models & tools", "Memory"]);
     expect(labels("Connections")).toEqual(["Integrations", "GitHub", "Organization GitHub", "Tools (MCP)"]);
     expect(labels("Sandboxes & projects")).toEqual(["Agent sandboxes", "Projects"]);
-    expect(labels("Preferences")).toEqual(["Appearance", "Navigation & scope", "Chat & editor", "Notifications", "Daily brief", "Keyboard shortcuts"]);
+    expect(labels("Preferences")).toEqual(["Appearance", "Navigation & scope", "Chat & editor", "Notifications", "Automations", "Keyboard shortcuts"]);
   });
 
   it("collapses Advanced by default: its heading shows, its sections do not", () => {
     renderNav("account");
     const toggle = within(group("Advanced")).getByRole("button", { name: "Advanced" });
     expect(toggle).toHaveAttribute("aria-expanded", "false");
-    for (const name of ["Prompts", "Presets", "Approve agent changes", "Workspaces", "Access tokens", "Built-in browser", "Developer"]) {
+    for (const name of ["Prompts", "Presets", "Workspaces", "Access tokens", "Built-in browser", "Developer"]) {
       expect(screen.queryByRole("button", { name })).not.toBeInTheDocument();
     }
   });
@@ -42,7 +42,7 @@ describe("SettingsNavigation grouping", () => {
     const toggle = within(group("Advanced")).getByRole("button", { name: "Advanced" });
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "true");
-    expect(labels("Advanced")).toEqual(["Advanced", "Prompts", "Presets", "Approve agent changes", "Workspaces", "Access tokens", "Built-in browser", "Developer"]);
+    expect(labels("Advanced")).toEqual(["Advanced", "Prompts", "Presets", "Workspaces", "Access tokens", "Built-in browser", "Developer"]);
     fireEvent.click(toggle);
     expect(toggle).toHaveAttribute("aria-expanded", "false");
     expect(screen.queryByRole("button", { name: "Prompts" })).not.toBeInTheDocument();
@@ -50,7 +50,6 @@ describe("SettingsNavigation grouping", () => {
 
   it.each<[SettingsSection, string]>([
     ["tokens", "Access tokens"],
-    ["automations", "Approve agent changes"],
     ["branches", "Workspaces"],
     ["prompts", "Prompts"],
   ])("opens Advanced by itself when %s is the active section", (section, label) => {
@@ -121,7 +120,7 @@ describe("SettingsNavigation grouping", () => {
 
   it("lists every section in the narrow rail, Advanced included, and keeps About", () => {
     renderNav("account", { isCollapsed: true });
-    for (const name of ["Account", "Tools (MCP)", "Access tokens", "Approve agent changes", "About"]) {
+    for (const name of ["Account", "Tools (MCP)", "Access tokens", "Automations", "About"]) {
       expect(screen.getByRole("button", { name })).toBeInTheDocument();
     }
     expect(screen.queryByRole("button", { name: "Advanced" })).not.toBeInTheDocument();
