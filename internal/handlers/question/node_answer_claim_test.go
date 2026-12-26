@@ -3,7 +3,6 @@ package question
 
 import (
 	"context"
-	"sync"
 	"testing"
 	"time"
 
@@ -62,33 +61,22 @@ func TestNodeAnswer_ItsSendCarriesNoAnswerFence(t *testing.T) {
 	assert.Equal(t, []bool{false}, claimed)
 }
 
-// An answer and a withdrawal at once: one wins, and a withdrawn question's
-// answer is told so and sends nothing.
-func TestNodeAnswer_AnswerAndWithdrawalHaveOneWinner(t *testing.T) {
+// A withdrawal that lands after an answer has read the question pending and
+// before it records itself wins: the answer is told so and sends nothing.
+func TestNodeAnswer_AWithdrawalBeforeTheRecordWins(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
-	for _, id := range []string{"q-w1", "q-w2", "q-w3", "q-w4"} {
-		f.askNodeContinue(t, id, "k-"+id)
-		before := len(f.messages.mainSends)
-		var answerErr error
-		var withdrawn bool
-		var wg sync.WaitGroup
-		wg.Go(func() { answerErr = f.answer(t, id, fixAnswer) })
-		wg.Go(func() { withdrawn = f.withdraw(t, id) })
-		wg.Wait()
+	f.askNodeContinue(t, "q-first", "k-first")
+	var withdrawn bool
+	f.messages.onRunID = func() { withdrawn = f.withdraw(t, "q-first") }
 
-		q := f.status(t, id)
-		require.Equal(t, db.QuestionStatusResolved, q.Status)
-		if withdrawn {
-			require.Error(t, answerErr)
-			assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(answerErr))
-			assert.Nil(t, q.ResponseData)
-			assert.Len(t, f.messages.mainSends, before)
-			continue
-		}
-		require.NoError(t, answerErr)
-		assert.Nil(t, q.WithdrawnReason)
-		assert.Len(t, f.messages.mainSends, before+1)
-	}
+	err := f.answer(t, "q-first", fixAnswer)
+
+	require.True(t, withdrawn)
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+	q := f.status(t, "q-first")
+	assert.Nil(t, q.ResponseData)
+	assert.NotNil(t, q.WithdrawnReason)
+	assert.Empty(t, f.messages.mainSends)
 }
 
 // A withdrawal while the recorded answer is being sent does nothing: the
