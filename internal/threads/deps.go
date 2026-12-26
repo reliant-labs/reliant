@@ -137,8 +137,10 @@ type Repository interface {
 	ListToolCallsByMessageIDs(ctx context.Context, messageIDs []string) ([]*db.ToolCall, error)
 	// UpsertToolCall / UpsertToolCallResult let a cancel record its outcome
 	// durably at the moment the user asks for it -- see cancelToolCalls.
+	// GetToolCall reads what the call recorded since it was listed.
 	UpsertToolCall(ctx context.Context, call *db.ToolCall) error
 	UpsertToolCallResult(ctx context.Context, chatID string, result *db.ToolCallResult) error
+	GetToolCall(ctx context.Context, id string) (*db.ToolCall, error)
 
 	// Attachment operations. GetChat reads the chat a user message's
 	// attachments are authorized against (chatattach.UsableInChat).

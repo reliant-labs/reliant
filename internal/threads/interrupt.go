@@ -181,29 +181,39 @@ const CancelledToolResultContent = "Tool execution cancelled by user. The tool w
 // context leaves the row EXECUTING forever -- the exact state this exists to
 // prevent.
 //
-// It returns the row it wrote, nil when it wrote none.
-func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall, reason string) *db.ToolCall {
+// call was read before the calls ahead of it in the batch were stopped. One
+// that has ended or moved to the background since keeps what it recorded, and
+// inFlight is false: there is nothing left to stop. recorded is the row as
+// written, nil when it could not be; it may name a machine that call does not.
+func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall, reason string) (recorded *db.ToolCall, inFlight bool) {
 	if s.repo == nil || call == nil {
-		return nil
+		return nil, true
 	}
 
 	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelRecordTimeout)
 	defer cancel()
 
 	now := time.Now().UTC()
-	errMsg := reason
-	updated := *call
-	updated.Status = core.ToolCallStatusCancelled
-	updated.CompletedAt = &now
-	updated.UpdatedAt = now
-	if errMsg != "" {
-		updated.ErrorMessage = &errMsg
-	}
-
 	if err := s.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
-		if err := s.repo.UpsertToolCall(txCtx, &updated); err != nil {
+		recorded, inFlight = nil, true
+		current, err := s.repo.GetToolCall(txCtx, call.ID)
+		if err != nil {
 			return err
 		}
+		if !toolCallInFlight(current) {
+			inFlight = false
+			return nil
+		}
+		current.Status = core.ToolCallStatusCancelled
+		current.CompletedAt = &now
+		current.UpdatedAt = now
+		if reason != "" {
+			current.ErrorMessage = &reason
+		}
+		if err := s.repo.UpsertToolCall(txCtx, current); err != nil {
+			return err
+		}
+		recorded = current
 		return s.repo.UpsertToolCallResult(txCtx, call.ChatID, &db.ToolCallResult{
 			ToolCallID: call.ID,
 			Content:    CancelledToolResultContent,
@@ -214,9 +224,9 @@ func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not record tool cancellation durably; the activity will write it when it unwinds",
 			"error", err, "toolCallID", call.ID)
-		return nil
+		return nil, true
 	}
-	return &updated
+	return recorded, inFlight
 }
 
 // recordStopUndelivered makes the row recordToolCallCancelled wrote say that
@@ -292,12 +302,17 @@ func (s *Service) inFlightToolCallsForChat(ctx context.Context, chatID string) (
 
 	var inFlight []*db.ToolCall
 	for _, call := range calls {
-		if call.Status != core.ToolCallStatusPending && call.Status != core.ToolCallStatusExecuting {
-			continue
+		if toolCallInFlight(call) {
+			inFlight = append(inFlight, call)
 		}
-		inFlight = append(inFlight, call)
 	}
 	return inFlight, nil
+}
+
+// toolCallInFlight reports whether a stop still has something to stop:
+// PENDING or EXECUTING (see inFlightToolCallsForThread).
+func toolCallInFlight(call *db.ToolCall) bool {
+	return call.Status == core.ToolCallStatusPending || call.Status == core.ToolCallStatusExecuting
 }
 
 // cancelOutcome is the shared result of pushing a cancel to a batch of tool
@@ -339,7 +354,13 @@ func (s *Service) cancelToolCalls(ctx context.Context, userID string, calls []*d
 		//
 		// The durable row is also the only carrier that works across processes:
 		// this runs in the API server, the guard reads in the worker.
-		cancelled := s.recordToolCallCancelled(ctx, call, reason)
+		cancelled, inFlight := s.recordToolCallCancelled(ctx, call, reason)
+		if !inFlight {
+			continue
+		}
+		if cancelled != nil {
+			call = cancelled
+		}
 
 		machine := ""
 		if call.DaemonID != nil {
