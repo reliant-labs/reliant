@@ -139,4 +139,13 @@ describe("NeedsResponseView", () => {
     fireEvent.click(screen.getByRole("button", { name: "Try again" }));
     await waitFor(() => expect(list.mock.calls.length).toBeGreaterThan(calls));
   });
+
+  it("shows no list when any page is not confirmed For me: its items are everyone's", async () => {
+    const list = (req: unknown) => ((req as ListItemsRequest).pageToken === "p2" ? { items: [newer], forMe: false } : { items: [older], nextPageToken: "p2" });
+    renderGtm(<NeedsResponseView />, { ...reads, "GtmService.ListItems": list }, { path: "/gtm/inbox" });
+    expect(await screen.findByTestId("gtm-for-me-unavailable")).toBeInTheDocument();
+    expect(screen.queryByRole("list", { name: "Emails that need a response" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Everyone" }));
+    expect(await screen.findByRole("button", { name: /Email newer/ })).toBeInTheDocument();
+  });
 });

@@ -28704,7 +28704,7 @@
               "TargetKind": "gtm_item",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateItem edits an item, its schedule or its status. Unset fields are\nleft alone. Who may make which change is the lifecycle on GtmItemStatus;\na change it does not allow is PermissionDenied (an agent) or\nFailedPrecondition (a transition no one may make). In short:\n\n  - An agent edits content and sets or clears scheduled_at only on a\n    DRAFT or REVIEW item, moves status only between DRAFT and REVIEW, and\n    never touches an item in any other status.\n  - A content edit by a person on an APPROVED or SCHEDULED item returns\n    it to REVIEW (it must be approved again).\n  - PUBLISHED on an item whose channel is MANUAL needs published_url, set\n    in the same UpdateItem or before (FailedPrecondition otherwise).\n  - SENT is never set here: only the approved email path writes it, and a\n    SENT item is not edited."
+            "Description": "UpdateItem edits an item, its schedule or its status. Unset fields are\nleft alone. Who may make which change is the lifecycle on GtmItemStatus;\na change it does not allow is PermissionDenied (an agent) or\nFailedPrecondition (a transition no one may make). In short:\n\n  - An agent edits content and sets or clears scheduled_at only on a\n    DRAFT or REVIEW item, moves status only between DRAFT and REVIEW, and\n    never touches an item in any other status.\n  - A content edit by a person on an APPROVED or SCHEDULED item returns\n    it to REVIEW (it must be approved again).\n  - PUBLISHED on an item whose channel is MANUAL needs published_url, set\n    in the same UpdateItem or before (FailedPrecondition otherwise).\n  - SENT is never set here: only the approved email path writes it, and a\n    SENT item is not edited.\n  - An email is APPROVED by its reviewer only (reviewer_user_id), already\n    so before this update (FailedPrecondition otherwise).\n  - An agent never makes the person it acts for the reviewer of an email\n    that was not theirs (PermissionDenied)."
           },
           {
             "Name": "ResolveItemSend",
@@ -28776,7 +28776,7 @@
               "TargetKind": "gtm_item",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition."
+            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition.\n  - Only its reviewer marks it (FailedPrecondition otherwise)."
           },
           {
             "Name": "GetPositioning",
@@ -31812,6 +31812,16 @@
               "Name": "utm_tagging",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_enforced",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -32652,6 +32662,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "caller",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemCaller"
             }
           ],
           "GetItemThreadRequest": [
@@ -33576,6 +33592,11 @@
               "Name": "send_in_doubt",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListItemsResponse": [
@@ -33588,6 +33609,11 @@
             {
               "Name": "next_page_token",
               "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
               "IsOptional": false
             }
           ],
@@ -35367,6 +35393,11 @@
             {
               "Name": "utm_tagging",
               "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
               "IsOptional": true
             }
           ],
@@ -37313,6 +37344,18 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "reviewer_enforced",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -38225,6 +38268,11 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "caller",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemCaller"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -41283,6 +41331,28 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmUnfinishedMarker",
               "repeated": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "reviewer_enforced",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmItemCaller": [
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "sends_from",
+              "kind": "string"
+            },
+            {
+              "name": "sends_from_problem",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -43409,6 +43479,10 @@
             {
               "name": "send_in_doubt",
               "kind": "bool"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -43421,6 +43495,10 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListMetricSnapshotsRequest": [
@@ -45519,6 +45597,14 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -47015,6 +47101,7 @@
           "reliant.v1.GtmFirstPartySources": "reliant/v1/gtm.proto",
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
