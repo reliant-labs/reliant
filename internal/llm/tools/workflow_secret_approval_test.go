@@ -441,10 +441,16 @@ func TestWorkflowChangeThatGainsApprovalsDecideAlwaysAsks(t *testing.T) {
 	t.Parallel()
 	f := newSecretToolsFixture(t)
 	const decide = "https://api.reliantlabs.io/reliant.v1.ApprovalService/Approve"
-	decider := f.named(t, "decider", func(name string) string {
+	// Only a complete workflow resolves as a ref.
+	complete := func(d *db.WorkflowDraft) *db.WorkflowDraft {
+		d.Status = db.WorkflowDraftStatusComplete
+		require.NoError(t, workflowdraftstest.New(t, f.repo).UpdateWorkflowDraft(context.Background(), d))
+		return d
+	}
+	decider := complete(f.named(t, "decider", func(name string) string {
 		return strings.Replace(plainWorkflowYAML(name), "https://api.example.com/hook", decide, 1)
-	})
-	harmless := f.named(t, "harmless", plainWorkflowYAML)
+	}))
+	harmless := complete(f.named(t, "harmless", plainWorkflowYAML))
 	runs := func(ref string) string { return "nodes:\n  - id: sub\n    type: workflow\n    ref: " + ref + "\n" }
 	for name, tc := range map[string]struct {
 		before   func(string) string

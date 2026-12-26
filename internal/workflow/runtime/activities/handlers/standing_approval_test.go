@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
@@ -185,7 +186,13 @@ func TestApprovalCreateRecordsAStandingApproval(t *testing.T) {
 	require.True(t, out.AlreadyResolved, "the run waits for nobody")
 	require.Equal(t, "approved", out.Status)
 	require.Equal(t, "skip_all", out.ActionTaken)
-	require.NoError(t, h.ExecuteActivityWithAttempt(act.Execute, in, 2, &again))
+	// A retry has the first attempt's activity id: a fresh environment numbers
+	// its activities from the start again.
+	retry := (&temporaltest.WorkflowTestSuite{}).NewTestActivityEnvironment()
+	retry.RegisterActivity(act.Execute)
+	val, err := retry.ExecuteActivity(act.Execute, in)
+	require.NoError(t, err)
+	require.NoError(t, val.Get(&again))
 	require.Equal(t, out, again, "a retry finds the row it wrote")
 
 	row, err := store.GetApproval(ctx, h.Repo().ORM(), out.ApprovalID)

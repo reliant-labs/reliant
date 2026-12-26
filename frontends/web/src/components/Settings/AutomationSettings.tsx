@@ -72,7 +72,7 @@ export const AUTOMATION_APPROVAL_OPTIONS: readonly ApprovalOption[] = [
         ],
       },
     ],
-    note: "If someone you share a chat with wrote the latest message, you still get the card. Runs with nobody in the chat are still refused these actions. Your organization can require cards whatever you choose here. Each skipped card is recorded as approved by this setting.",
+    note: "If someone you share a chat with wrote the latest message, you still get the card. Runs with nobody in the chat skip nothing extra: what they are refused today stays refused. Your organization can require cards whatever you choose here. Each skipped card is recorded as approved by this setting.",
   },
   {
     value: "always",
