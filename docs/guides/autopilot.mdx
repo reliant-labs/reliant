@@ -99,11 +99,20 @@ The workflow, not the model, writes the review: ONE comment, always a `COMMENT` 
 |---------|---------|--------------|
 | `model` | `flagship` | The authoring model |
 | `ready_label` | `agent:ready` | Labelling an issue with this opts it in |
+| `trusted_author_ids` | none | Set it to work only issues written by these accounts (`github.user`), by you or by the people in `trusted_ids`. Empty works an issue whoever wrote it, once it is opted in. These accounts cannot opt an issue in |
 | `working_label`, `in_review_label`, `blocked_label`, `punted_label`, `authored_label` | `agent:working`, `agent:in-review`, `agent:blocked`, `agent:punted`, `agent:authored` | The state labels (see [Labels](#labels)) |
 | `max_turns` | 120 | The most agent turns for one attempt. A retry after a failed gate gets half |
 | `lease_minutes` | 90 | How long a lease lasts if a run dies without releasing it |
 | `gate_command` | gofmt, then `task test:short` or `make test-short` on the changed Go packages | The fast check run, without credentials, before anything is pushed. It must exit 0. Replace it for other languages |
 | `allow_deploy_config` | off | Let the agent edit deploy configuration files (`deploy/`, KCL, Helm values, alert rules) instead of handing the issue back. It still never deploys and never touches secrets, access rules or CI. Turn it on only where a person reads every pull request it opens |
+
+An issue is worked as it was when it was opted in. The worker hands it back without starting when:
+
+- `trusted_author_ids` is set and another account wrote the issue;
+- its title or description changed after it was opted in, unless you, someone in `trusted_ids` or someone in `trusted_author_ids` wrote it;
+- its description is over 16 KB. The event that starts a run carries only the first 16 KB, so there is nothing complete to compare with.
+
+It then replaces `ready_label` with `punted_label`, comments why, and records the run as failed. Add `ready_label` again once that is settled.
 
 ### Review responder
 
@@ -183,7 +192,7 @@ Each workflow creates the labels it needs on first use, with a colour and a desc
 | `agent:authored` | A PR an agent wrote; the review responder acts on it | Issue worker |
 | `agent:respond` | Look after review feedback on this PR even though an agent did not write it | **You** |
 | `agent:blocked` | The agent tried and could not finish, or hit the round cap | The workflows |
-| `agent:punted` | The agent needs a human decision (unclear, too large, or it would touch CI, secrets or, unless `allow_deploy_config` is on, deploy configuration) | Issue worker |
+| `agent:punted` | The agent needs a human decision (unclear, too large, handed back before it started, or it would touch CI, secrets or, unless `allow_deploy_config` is on, deploy configuration) | Issue worker |
 | `skip-review` | Do not review this PR | **You** |
 | the labels in `require_labels` (e.g. `security-review`) | Security-review this PR; only when you set `require_labels` | **You** |
 | `agent:re-review` | Review this PR again | **You** |
