@@ -27,7 +27,7 @@ func newTestCompact(t *testing.T, h *IdempotencyTestHelper, resolver drivers.Dri
 		Store: catalogpintest.Repo(t, repo), Mailbox: store.NewAgentMessageExtStore(repo.ORM()), Threads: newThreadsFor(h),
 		Spawns: store.NewToolCallExtStore(repo.ORM()), ToolResults: toolCallsOf(repo), DriverResolver: resolver,
 		ConfigProvider: ambientConfigProvider{&cfgpkg.Config{}},
-		Turns: store.NewThreadRequestSnapshotExtStore(repo.ORM()),
+		Turns:          store.NewThreadRequestSnapshotExtStore(repo.ORM()),
 	}).WithUsageRecorder(llmusagetest.New(t, repo))
 	return NewCompactActivity(CompactDeps{Store: catalogpintest.Repo(t, repo), Threads: newThreadsFor(h), Requests: requests})
 }
