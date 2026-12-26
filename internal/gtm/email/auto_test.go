@@ -132,6 +132,15 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 		return gtm.ErrNotFound
 	}
 	st.RecordArrivalFunc = func(context.Context, string, string, string, time.Time) error { return nil }
+	st.ReviewQueuesFunc = func(context.Context, string, time.Time, time.Duration) (map[string]gtm.ReviewQueue, error) {
+		m.mu.Lock()
+		defer m.mu.Unlock()
+		reviewer := ""
+		if m.row.ReviewerUserID != nil {
+			reviewer = *m.row.ReviewerUserID
+		}
+		return map[string]gtm.ReviewQueue{reviewer: {Count: 1, Newest: m.row.CreatedAt}}, nil
+	}
 	st.AutoHoldItemSendFunc = func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()

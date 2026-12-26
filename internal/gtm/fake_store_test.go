@@ -247,7 +247,11 @@ func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time,
 		case r.OrgID != orgID:
 			continue
 		case r.Status == string(ItemReview):
-			q.Newest = r.CreatedAt
+			var ok bool
+			q.Newest, ok = f.arrivals[[3]string{orgID, r.ID, deref(r.ReviewerUserID)}]
+			if !ok {
+				q.Newest = r.CreatedAt
+			}
 		case heldSince(r, now.Add(-doubtAfter)):
 			q.Newest = r.UpdatedAt.Add(doubtAfter)
 		default:
@@ -265,7 +269,8 @@ func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time,
 
 func (f *fakeStore) RecordArrival(_ context.Context, orgID, itemID, reviewer string, at time.Time) error {
 	k := [3]string{orgID, itemID, reviewer}
-	if at.After(f.arrivals[k]) {
+	previous, ok := f.arrivals[k]
+	if !ok || at.After(previous) {
 		if f.arrivals == nil {
 			f.arrivals = map[[3]string]time.Time{}
 		}

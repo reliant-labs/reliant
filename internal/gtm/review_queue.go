@@ -86,7 +86,7 @@ func (s *service) inDoubtSince(row *store.GtmItem) time.Time {
 // requeue records, in the transaction of a write that turns was (nil for a
 // new item) into row, whose queue row leaves and enters, and tells them once
 // it commits. actor is who writes ("" for nobody in particular): an item a
-// person takes over themselves is no arrival, and counts from its creation.
+// person takes over themselves preserves their queue's existing identity.
 func (s *service) requeue(ctx context.Context, actor string, was, row *store.GtmItem) error {
 	after := deref(row.ReviewerUserID)
 	since, waits := s.waitsSince(row)
@@ -95,8 +95,18 @@ func (s *service) requeue(ctx context.Context, actor string, was, row *store.Gtm
 		var wasSince time.Time
 		before = deref(was.ReviewerUserID)
 		if wasSince, waited = s.waitsSince(was); waited {
-			// Noted as it leaves too: an item from before the table, and a
-			// send that came to be in doubt with no write.
+			queues, err := s.store.ReviewQueues(ctx, row.OrgID, s.now(), 2*s.sendTimeout)
+			if err != nil {
+				return err
+			}
+			// Preserve legacy arrivals as they leave, without replacing a
+			// self-takeover's recorded identity with its creation time.
+			if ItemStatus(was.Status) == ItemReview {
+				wasSince = queues[before].Newest
+			}
+			if after == actor && after != before {
+				since = queues[after].Newest
+			}
 			if err := s.store.RecordArrival(ctx, row.OrgID, row.ID, before, wasSince); err != nil {
 				return err
 			}

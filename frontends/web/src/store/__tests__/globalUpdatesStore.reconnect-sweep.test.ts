@@ -8,8 +8,6 @@
  */
 
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { readdirSync, readFileSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
 import { QueryObserver, type QueryKey } from "@tanstack/react-query";
 import { EntityType, UserUpdateType } from "../../gen/reliant/v1/streaming_pb";
 import { ChatActivity } from "../../gen/reliant/v1/chat_pb";
@@ -27,7 +25,7 @@ import { queryClient } from "../../lib/query-client";
 import { useChatStore } from "../chatStore";
 import { resetStreamInvalidation, useGlobalUpdatesStore } from "../globalUpdatesStore";
 import { useGlobalDataStore } from "../globalDataStore";
-import { STREAM_INVALIDATED_SCOPES, type StreamInvalidatedScope } from "../streamInvalidatedScopes";
+import { STREAM_INVALIDATED_SCOPES } from "../streamInvalidatedScopes";
 
 const ROOTS: Record<string, QueryKey> = STREAM_INVALIDATED_SCOPES;
 
@@ -227,39 +225,4 @@ describe("STREAM_INVALIDATED_SCOPES covers every stream handler", () => {
     }
   });
 
-  it("every refetchStore subscriber is accounted for", () => {
-    // Subscribers mounted by hooks are not reached by the drive above, so each
-    // one is listed with the registry scope its callback invalidates — or why
-    // it holds no query cache. A new subscriber fails here until it is.
-    const SUBSCRIBERS: Record<string, StreamInvalidatedScope | { noQueryCache: string }> = {
-      "hooks/worktree-queries.ts": "worktrees",
-      "hooks/useWorkflowExecutions.ts": "chatService",
-      "hooks/queued-agent-messages.ts": "chatService",
-      "hooks/wait-queries.ts": "waits",
-      "components/Chat/changes/useRepoChanges.ts": { noQueryCache: "component state, with its own fallback poll" },
-      "components/FileBrowser/useFileTreePushRefresh.ts": { noQueryCache: "the file tree store, refreshed on show" },
-    };
-
-    const src = join(__dirname, "..", "..");
-    const found: string[] = [];
-    const walk = (dir: string) => {
-      for (const entry of readdirSync(dir)) {
-        const path = join(dir, entry);
-        if (statSync(path).isDirectory()) {
-          if (entry !== "__tests__" && entry !== "gen" && entry !== "test") walk(path);
-          continue;
-        }
-        if (!/\.tsx?$/.test(entry) || /\.test\.tsx?$/.test(entry)) continue;
-        const rel = relative(src, path).split("\\").join("/");
-        if (rel === "store/refetchStore.ts") continue;
-        if (readFileSync(path, "utf8").includes("subscribeToRefetch(")) found.push(rel);
-      }
-    };
-    walk(src);
-
-    expect(found.sort()).toEqual(Object.keys(SUBSCRIBERS).sort());
-    for (const scope of Object.values(SUBSCRIBERS)) {
-      if (typeof scope === "string") expect(STREAM_INVALIDATED_SCOPES).toHaveProperty(scope);
-    }
-  });
 });

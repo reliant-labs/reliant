@@ -51,8 +51,10 @@ func (p pgStore) ListReviewers(ctx context.Context, orgID string) ([]string, err
 
 func (p pgStore) ReviewQueues(ctx context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error) {
 	rows, err := p.db.Query(ctx, `SELECT reviewer, sum(waits), max(at) FROM (
-			SELECT coalesce(reviewer_user_id, '') AS reviewer, 1 AS waits, created_at AS at
-				FROM gtm_items WHERE org_id = $1 AND status = $2
+			SELECT coalesce(i.reviewer_user_id, '') AS reviewer, 1 AS waits, coalesce(a.arrived_at, i.created_at) AS at
+				FROM gtm_items i LEFT JOIN gtm_review_arrivals a
+					ON a.org_id = i.org_id AND a.item_id = i.id AND a.reviewer_user_id = coalesce(i.reviewer_user_id, '')
+				WHERE i.org_id = $1 AND i.status = $2
 			UNION ALL SELECT coalesce(reviewer_user_id, ''), 1, updated_at + ($5::timestamptz - $4::timestamptz)
 				FROM gtm_items WHERE org_id = $1 AND status = $3 AND approval_hash <> '' AND updated_at <= $4
 			UNION ALL SELECT reviewer_user_id, 0, max(arrived_at)

@@ -406,7 +406,11 @@ func (s *service) SendItemEmail(ctx context.Context, actor Actor, in SendItemEma
 			}
 			if ItemStatus(row.Status) == ItemReview {
 				hold = s.store.AutoHoldItemSend
-				if err := s.store.RecordArrival(ctx, org, id, deref(row.ReviewerUserID), row.CreatedAt); err != nil {
+				queues, err := s.store.ReviewQueues(ctx, org, s.now(), 2*s.sendTimeout)
+				if err != nil {
+					return err
+				}
+				if err := s.store.RecordArrival(ctx, org, id, deref(row.ReviewerUserID), queues[deref(row.ReviewerUserID)].Newest); err != nil {
 					return err
 				}
 				s.tellReviewer(ctx, id, deref(row.ReviewerUserID))
