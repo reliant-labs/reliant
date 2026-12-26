@@ -275,3 +275,134 @@ func TestStartChatNewChatsFirstMessageStaysUnstamped(t *testing.T) {
 	_, stamped := e.latestTurn(t, chatID)
 	require.False(t, stamped)
 }
+
+// newOrgBranchEnv is newBranchContinueEnv with its chat in an org, so its
+// members' turns fund and its owner's sends are stamped.
+func newOrgBranchEnv(t *testing.T) *branchContinueEnv {
+	t.Helper()
+	e := newBranchContinueEnv(t)
+	resolver := orgs.New(moveOrgSource{})
+	e.svc.deps.Orgs = resolver
+	e.ctx = authz.WithMembership(e.ctx, resolver)
+	_, err := e.repo.ORM().Exec(e.ctx, `UPDATE projects SET org_id = $1 WHERE id = $2`, continueOrg, e.projectID)
+	require.NoError(t, err)
+	_, err = e.repo.ORM().Exec(e.ctx, `UPDATE chats SET org_id = $1 WHERE id = $2`, continueOrg, e.sourceID)
+	require.NoError(t, err)
+	e.waitForMachine(t)
+	return e
+}
+
+// idleBranchOnAMembersTurn is the branch "Continue without machine" leaves
+// idle because the last message is a member's.
+func (e *branchContinueEnv) idleBranchOnAMembersTurn(t *testing.T) string {
+	t.Helper()
+	e.say(t, e.ctx, pb.MessageRole_MESSAGE_ROLE_ASSISTANT, "hi")
+	last := e.say(t, e.asMember(), pb.MessageRole_MESSAGE_ROLE_USER, "from sam")
+	resp, err := e.continueWithoutMachine(e.ctx, last)
+	require.NoError(t, err)
+	require.Equal(t, pb.WorkflowState_WORKFLOW_STATE_PENDING, resp.GetChat().GetWorkflowState())
+	require.Empty(t, e.temporal.runsFor(resp.GetChat().GetId()))
+	return resp.GetChat().GetId()
+}
+
+// ownRows is the messages stored in the chat itself, without what it inherits.
+func (e *branchContinueEnv) ownRows(t *testing.T, chatID string) []*db.Message {
+	t.Helper()
+	var own []*db.Message
+	for _, m := range e.transcript(t, chatID) {
+		if m.ChatID == chatID {
+			own = append(own, m)
+		}
+	}
+	return own
+}
+
+// A branch left idle on a member's turn is started by the owner's first
+// message, through StartChat: that message is the owner's turn, and ends the
+// member's span where the branch holds a member's turn of its own.
+func TestStartChatInAnIdleBranchIsTheOwnersTurn(t *testing.T) {
+	for _, tc := range []struct {
+		name          string
+		turnInBranch  bool
+		authorBefore  string
+		stampedBefore bool
+	}{
+		{name: "the member's turn is inherited"}, // it stays the source chat's row
+		{name: "a member's turn is in the branch", turnInBranch: true, authorBefore: branchMember, stampedBefore: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := newOrgBranchEnv(t)
+			branchID := e.idleBranchOnAMembersTurn(t)
+			if tc.turnInBranch {
+				_, err := e.svc.deps.Writer.SaveMessageToThread(e.asMember(), branchID, branchID, int32(pb.MessageRole_MESSAGE_ROLE_USER), "from sam, here", &branchID, nil, nil)
+				require.NoError(t, err)
+			}
+			author, stamped, err := store.LatestHumanTurnAuthor(e.ctx, e.repo.ORM(), branchID)
+			require.NoError(t, err)
+			require.Equal(t, tc.stampedBefore, stamped)
+			require.Equal(t, tc.authorBefore, author)
+
+			_, err = e.start(t, func(r *pb.StartChatRequest) {
+				r.ChatId, r.ProjectId = &branchID, ""
+				r.Messages[0].Content = "carry on"
+			})
+			require.NoError(t, err)
+
+			require.Len(t, e.temporal.runsFor(branchID), 1)
+			own := e.ownRows(t, branchID)
+			sent := own[len(own)-1]
+			require.Nil(t, sent.AuthorUserID)
+			require.NotNil(t, sent.AuthorName, "the owner's first message is stamped as theirs")
+			require.NotNil(t, sent.SentAt)
+			author, stamped, err = store.LatestHumanTurnAuthor(e.ctx, e.repo.ORM(), branchID)
+			require.NoError(t, err)
+			require.True(t, stamped)
+			require.Empty(t, author, "and is the branch's latest turn")
+			texts := e.userTexts(t, branchID)
+			require.Contains(t, texts, "from sam")
+			require.Equal(t, "carry on", texts[len(texts)-1])
+		})
+	}
+}
+
+// A branch that starts by itself saves nothing and stamps nothing: nobody
+// typed, so it is no one's new turn.
+func TestStartOnHeldMessageStampsNothing(t *testing.T) {
+	t.Run("on the owner's unanswered message", func(t *testing.T) {
+		e := newOrgBranchEnv(t)
+		resp, err := e.continueWithoutMachine(e.ctx, e.lastMessageID(t))
+		require.NoError(t, err)
+		branchID := resp.GetChat().GetId()
+		require.Len(t, e.temporal.runsFor(branchID), 1, "it started by itself")
+		require.Equal(t, []string{"hello"}, e.userTexts(t, branchID))
+		for _, m := range e.ownRows(t, branchID) {
+			require.Nil(t, m.AuthorUserID)
+			require.Nil(t, m.AuthorName)
+			require.Nil(t, m.SentAt)
+		}
+		_, stamped, err := store.LatestHumanTurnAuthor(e.ctx, e.repo.ORM(), branchID)
+		require.NoError(t, err)
+		require.False(t, stamped)
+	})
+	// BranchChat no longer starts one on a member's turn; were it to, the
+	// start alone must not turn that into the owner's.
+	t.Run("called on a branch holding a member's turn", func(t *testing.T) {
+		e := newOrgBranchEnv(t)
+		branchID := e.idleBranchOnAMembersTurn(t)
+		_, err := e.svc.deps.Writer.SaveMessageToThread(e.asMember(), branchID, branchID, int32(pb.MessageRole_MESSAGE_ROLE_USER), "from sam, here", &branchID, nil, nil)
+		require.NoError(t, err)
+		before := e.ownRows(t, branchID)
+		branch, err := store.GetChat(e.ctx, e.repo.ORM(), branchID)
+		require.NoError(t, err)
+
+		_, err = e.svc.startOnHeldMessage(e.ctx, "test-user", branch)
+		require.NoError(t, err)
+
+		require.Len(t, e.temporal.runsFor(branchID), 1)
+		require.Equal(t, len(before), len(e.ownRows(t, branchID)), "no message is saved")
+		author, stamped, err := store.LatestHumanTurnAuthor(e.ctx, e.repo.ORM(), branchID)
+		require.NoError(t, err)
+		require.True(t, stamped)
+		require.Equal(t, branchMember, author, "the member's span stands")
+	})
+}
