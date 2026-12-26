@@ -75,6 +75,12 @@ inputs:
     description: >-
       Also return `links`: the web addresses the agent's tools returned. A caller that shows what the agent wrote
       can then keep only the links a tool really gave it, and drop one the model made up or was told to add.
+  collect_failed_calls:
+    type: boolean
+    default: false
+    description: >-
+      Also return `failed_calls`: the tool calls that failed and did not succeed when made again. A caller can then
+      say what the agent could not read, whether or not the agent said so.
 
 outputs:
   response: "{{ nodes.agent_loop.response }}"
@@ -88,6 +94,8 @@ outputs:
   turns: "{{ nodes.agent_loop._iterations }}"
   # With collect_links: every http(s) address in the tools' results, once each, at most 200.
   links: "{{ nodes.agent_loop.?links.orValue([]) }}"
+  # With collect_failed_calls: {name, key} of each failed call, at most 30; key tells two calls of one tool apart.
+  failed_calls: "{{ nodes.agent_loop.?failed_calls.orValue([]) }}"
 
 entry: [agent_loop]
 
@@ -106,6 +114,7 @@ nodes:
         stop_reason: "{{ has(nodes.call_llm) && has(nodes.call_llm.stop_reason) ? nodes.call_llm.stop_reason : 'done' }}"
         model: "{{ has(nodes.call_llm) && has(nodes.call_llm.model) ? nodes.call_llm.model : '' }}"
         links: "{{ nodes.?links.?seen.orValue([]) }}"
+        failed_calls: "{{ nodes.?failures.?calls.orValue([]) }}"
       nodes:
         - id: call_llm
           type: call_llm
@@ -147,6 +156,7 @@ nodes:
         # missed, and a step that still fails costs the links, never the agent's answer.
         - id: links
           type: compute
+          condition: "inputs.collect_links == true"
           tolerate_failure: true
           outputs:
             seen: >-
@@ -159,6 +169,23 @@ nodes:
                        us.slice(0, math.least(60, size(us)))))).flatten().filter(u, size(u) <= 400 && !(u in before)),
                  cel.bind(new, found.slice(0, math.least(200, size(found))).distinct(),
                    before + new.slice(0, math.least(math.greatest(0, 200 - size(before)), size(new))))))))) }}
+        # The calls still failing after this turn: one made again with the same input and answered is dropped.
+        - id: failures
+          type: compute
+          condition: "inputs.collect_failed_calls == true"
+          tolerate_failure: true
+          outputs:
+            calls: >-
+              {{ cel.bind(before, outputs.?failed_calls.orValue([]),
+                 cel.bind(rs, has(nodes.execute_tools) ? nodes.execute_tools.?tool_results.orValue([]) : [],
+                 cel.bind(asked, nodes.call_llm.?tool_calls.orValue([]),
+                 cel.bind(made, rs.filter(t, t.?name.orValue('') != inputs.response_tool_name).map(t, cel.bind(name, string(coalesce(t.?name.orValue(null), '')),
+                     cel.bind(call, asked.filter(c, c.?id.orValue('') == t.?tool_call_id.orValue('-')), {
+                       'name': name, 'bad': t.?is_error.orValue(false) == true,
+                       'key': sha256(name + '|' + (size(call) > 0 ? toJson(call[0].?input.orValue(null)) : '')).substring(0, 16)
+                     }))),
+                 cel.bind(open, before.filter(b, !made.exists(m, m.key == b.key)) + made.filter(m, m.bad).map(m, {'name': m.name, 'key': m.key}),
+                   open.slice(0, math.least(30, size(open)))))))) }}
         - id: compact
           type: compact
           timeout: 10m
@@ -184,13 +211,13 @@ nodes:
         - from: remind
           cases:
             - to: links
-              condition: inputs.collect_links == true
-              label: collect_links
+              condition: inputs.collect_links == true || inputs.collect_failed_calls == true
+              label: collect
         - from: execute_tools
           cases:
             - to: links
-              condition: inputs.collect_links == true
-              label: collect_links
+              condition: inputs.collect_links == true || inputs.collect_failed_calls == true
+              label: collect
             - to: compact
               condition: nodes.execute_tools.thread_token_count > nodes.call_llm.compaction_threshold
               label: compact
@@ -198,6 +225,8 @@ nodes:
               condition: inputs.finish_warning_turns > 0 && inputs.max_turns - iter.iteration - 1 == inputs.finish_warning_turns
               label: budget
         - from: links
+          default: failures
+        - from: failures
           cases:
             - to: compact
               condition: has(nodes.execute_tools) && nodes.execute_tools.thread_token_count > nodes.call_llm.compaction_threshold

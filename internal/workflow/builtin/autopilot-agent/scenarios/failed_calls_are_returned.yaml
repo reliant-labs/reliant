@@ -1,0 +1,55 @@
+name: failed_calls_are_returned
+description: >-
+  With collect_failed_calls, a call that failed and succeeded when made again with the same input is not returned; one
+  that was never answered is, whatever the agent says.
+inputs:
+  tools: [get_run, list_runs]
+  collect_failed_calls: true
+  max_turns: 6
+  finish_warning_turns: 0
+events:
+  - node: agent_loop.call_llm
+    output:
+      message: {role: assistant, text: ""}
+      stop_reason: tool_use
+      compaction_threshold: 100000
+      tool_calls:
+        - {id: c1, name: get_run, input: '{"run_id":"a"}'}
+        - {id: c2, name: get_run, input: '{"run_id":"b"}'}
+  - node: agent_loop.execute_tools
+    output:
+      tool_results:
+        - {tool_call_id: c1, name: get_run, content: "rate limited; retry after 2s", is_error: true}
+        - {tool_call_id: c2, name: get_run, content: "refused by policy", is_error: true}
+      response_data: {}
+      thread_token_count: 10
+  - node: agent_loop.call_llm
+    output:
+      message: {role: assistant, text: ""}
+      stop_reason: tool_use
+      compaction_threshold: 100000
+      tool_calls:
+        - {id: c3, name: get_run, input: '{"run_id":"a"}'}
+  - node: agent_loop.execute_tools
+    output:
+      tool_results: [{tool_call_id: c3, name: get_run, content: "ok"}]
+      response_data: {}
+      thread_token_count: 10
+  - node: agent_loop.call_llm
+    output:
+      message: {role: assistant, text: ""}
+      stop_reason: tool_use
+      compaction_threshold: 100000
+      tool_calls:
+        - {id: c4, name: submit_result, input: '{"summary":"s"}'}
+  - node: agent_loop.execute_tools
+    output:
+      tool_results: [{tool_call_id: c4, name: submit_result, content: ok}]
+      response_data: {submit_result: {summary: s}}
+      thread_token_count: 10
+expect:
+  outcome: completed
+  outputs:
+    completed: true
+    links: []
+    failed_calls: [{name: get_run, key: "0da06104ed89f8d3"}]
