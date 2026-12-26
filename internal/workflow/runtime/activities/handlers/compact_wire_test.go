@@ -301,23 +301,48 @@ func TestCompaction_EmptySummaryIsAnError(t *testing.T) {
 
 var wireOverflow = wireReply{status: http.StatusBadRequest, body: `{"type":"error","error":{"type":"invalid_request_error","message":"prompt is too long: 210000 tokens > 200000 maximum"}}`}
 
-func TestCompaction_ShrinksARefusedRequest(t *testing.T) {
+func TestCompaction_RetainsUnabridgedToolResults(t *testing.T) {
 	t.Parallel()
-	// The turn itself only fitted once trimmed, so its compaction, which
-	// starts from the whole history, is refused first too.
-	w := newWireThread(t, "shrinks")
-	w.toolTurn("toolu_1", strings.Repeat("log line\n", 40_000))
-	w.reply(wireOverflow, wireReply{text: "turn"})
-	w.turn(w.turnInput())
-	w.reply(wireOverflow, wireReply{text: "the handoff"})
-	out, err := w.compact()
-	require.NoError(t, err)
-	assert.Contains(t, out.GetMessage().GetText(), "the handoff")
-	reqs := w.requests()
-	require.Len(t, reqs, 4)
-	assert.Less(t, len(reqs[3].raw), len(reqs[2].raw))
-	msgs := reqs[3].messages()
-	assert.Equal(t, strings.TrimSpace(compactionMsg), strings.TrimSpace(endingText(msgs)))
+	for _, initialFit := range []bool{true, false} {
+		t.Run(fmt.Sprintf("initial-fit-%t", initialFit), func(t *testing.T) {
+			t.Parallel()
+			w := newWireThread(t, fmt.Sprintf("retains-%t", initialFit))
+			w.turn(w.turnInput())
+			const fact = "Required deployment region: antarctica-7"
+			padding := strings.Repeat("log line\n", 20_000)
+			if initialFit {
+				padding = strings.Repeat("log line\n", 200_000)
+			}
+			original := padding + fact + "\n" + padding
+			w.toolTurn("toolu_essential", original)
+			if !initialFit {
+				w.reply(wireOverflow, wireReply{text: "an incomplete handoff"})
+			}
+			out, err := w.compact()
+			require.NoError(t, err)
+			assert.Contains(t, out.GetSkippedReason(), "original context retained")
+			assert.Nil(t, out.GetMessage())
+			assert.Zero(t, w.windows())
+			if initialFit {
+				assert.Len(t, w.requests(), 1, "do not send initially truncated history")
+			} else {
+				require.Len(t, w.requests(), 2, "do not resend truncated history after overflow")
+				assert.Contains(t, w.requests()[1].raw, fact)
+			}
+			// Reload through a new worker's normal history path after compaction.
+			history, err := w.callLLM().loadConversationHistory(context.Background(), w.chat.ID, w.thread, nil)
+			require.NoError(t, err)
+			var result string
+			for _, msg := range history {
+				for _, part := range msg.Parts {
+					if tool, ok := part.(message.ToolResult); ok && tool.ToolCallID == "toolu_essential" {
+						result = tool.Content
+					}
+				}
+			}
+			assert.Equal(t, original, result, "the required fact and all surrounding output survive save/reload")
+		})
+	}
 }
 
 func TestCompaction_SkipsAThreadThatNeverFits(t *testing.T) {

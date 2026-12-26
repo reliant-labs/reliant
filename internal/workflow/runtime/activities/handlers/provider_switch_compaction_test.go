@@ -2,6 +2,7 @@
 package handlers
 
 import (
+	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -35,6 +36,55 @@ func boundDrivers(disabled string, ids ...string) models.AvailableDrivers {
 		}
 	}
 	return out
+}
+
+func TestCompactionExplicitModel(t *testing.T) {
+	withAvailableDrivers(t, boundDrivers("", "anthropic"))
+	captured := &capturedDriverOptions{}
+	original := drivers.GetDriver
+	drivers.GetDriver = captureDriverOptionsResolver(captured)
+	t.Cleanup(func() { drivers.GetDriver = original })
+	const chosen = "claude-4.5-haiku@anthropic"
+	for _, selector := range []*reliantv1.ModelSelector{
+		{Id: chosen},
+		{Tags: []string{models.TagFast}, Providers: []string{"anthropic"}},
+	} {
+		turn := turnOn(&reliantv1.ModelSelector{Id: "claude-5.6-opus@anthropic"})
+		explicit := &reliantv1.CelModelSelector{Value: &reliantv1.CelModelSelector_Literal{Literal: selector}}
+		_, err := summarizeAfter(t, nil, &db.Chat{ID: "explicit", UserID: "u"}, "explicit", turn, RuntimeContext{}, explicit)
+		require.NoError(t, err)
+		require.NotEmpty(t, captured.Preferences)
+		want := chosen
+		if len(selector.Tags) > 0 {
+			want = firstOn(t, models.TagFast, "anthropic")
+		}
+		assert.Equal(t, want, string(captured.Preferences[0].ModelID))
+		assert.Equal(t, "claude-5.6-opus@anthropic", turn.Args.GetModel().GetLiteral().GetId(), "the recorded turn is unchanged")
+	}
+}
+
+func TestCompactionExplicitModelWithoutRecordedTurn(t *testing.T) {
+	withAvailableDrivers(t, boundDrivers("", "anthropic"))
+	captured := &capturedDriverOptions{}
+	original := drivers.GetDriver
+	drivers.GetDriver = captureDriverOptionsResolver(captured)
+	t.Cleanup(func() { drivers.GetDriver = original })
+	h := NewIdempotencyTestHelper(t)
+	t.Cleanup(h.Cleanup)
+	ctx := context.Background()
+	project := h.CreateTestProject(ctx, "explicit-project", "u")
+	chat := h.CreateTestChat(ctx, "explicit-chat", project.ID, project.UserID)
+	w := &wireThread{t: t, h: h, chat: chat, thread: chat.ID}
+	w.user("retain the deployment plan")
+	a := newTestCompact(t, h, nil)
+	input := CompactInput{ChatID: chat.ID, Thread: chat.ID}.V3()
+	input.Node.GetCompact().Force = &reliantv1.CelBool{Value: &reliantv1.CelBool_Literal{Literal: true}}
+	input.Node.GetCompact().Model = turnOn(&reliantv1.ModelSelector{Id: "claude-4.5-haiku@anthropic"}).Args.Model
+	var out CompactOutput
+	require.NoError(t, h.ExecuteActivity(a.Execute, input, &out))
+	require.Empty(t, out.SkippedReason)
+	require.NotEmpty(t, captured.Preferences)
+	assert.Equal(t, "claude-4.5-haiku@anthropic", string(captured.Preferences[0].ModelID))
 }
 
 func TestProviderSwitchCompaction(t *testing.T) {

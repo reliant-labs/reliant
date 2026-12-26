@@ -1166,14 +1166,13 @@ message CompactArgs {
     icon: "Minimize2"
   };
 
-  // Ignored. A compaction is the thread's own last model request with one
-  // summary instruction added, so it always runs on the model the thread runs
-  // on and reads the thread's prompt cache. Kept so existing workflows that
-  // set it stay valid.
+  // Deprecated: explicit selectors still choose the summarization model.
+  // Omit this to repeat the thread's own last model request with a summary
+  // instruction added, reusing the thread's model and prompt cache.
   CelModelSelector model = 2 [
     deprecated = true,
     (reliant) = {
-      description: "Deprecated: ignored. A compaction runs on the model the thread runs on"
+      description: "Deprecated: selects the summarization model when supplied. Omit to reuse the thread's model and prompt cache"
       label: "Model"
       example: "flagship"
       category: "Model"

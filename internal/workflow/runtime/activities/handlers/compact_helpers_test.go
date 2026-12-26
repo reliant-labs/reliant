@@ -50,7 +50,7 @@ func recordTurnOn(t *testing.T, h *IdempotencyTestHelper, thread, model string) 
 // summarizeAfter asks for the summary of a compaction of thread, in chat,
 // dispatched with live, where turn was the thread's last. Accounts are routed
 // by routing.
-func summarizeAfter(t *testing.T, routing *AccountRouting, chat *db.Chat, thread string, turn *turnSnapshot, live RuntimeContext) (string, error) {
+func summarizeAfter(t *testing.T, routing *AccountRouting, chat *db.Chat, thread string, turn *turnSnapshot, live RuntimeContext, selected ...*reliantv1.CelModelSelector) (string, error) {
 	t.Helper()
 	h := NewIdempotencyTestHelper(t)
 	t.Cleanup(h.Cleanup)
@@ -70,7 +70,7 @@ func summarizeAfter(t *testing.T, routing *AccountRouting, chat *db.Chat, thread
 	var err error
 	runInActivity(t, h, func(ctx context.Context) error {
 		history := []message.Message{{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: "hello"}}}}
-		summary, err = a.summarize(ctx, &inProject, thread, live, turn, history)
+		summary, err = a.summarize(ctx, &inProject, thread, live, turn, history, selected...)
 		return nil
 	})
 	return summary, err

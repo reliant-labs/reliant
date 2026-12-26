@@ -33,6 +33,14 @@ func (d *countingSummaryDriver) StreamResponse(ctx context.Context, prompts []st
 	return d.mockLLMDriverForIdempotency.StreamResponse(ctx, prompts, messages, tls)
 }
 
+func (d *countingSummaryDriver) Model() models.Model {
+	m := d.mockLLMDriverForIdempotency.Model()
+	// These fixtures record turns of up to 247k tokens. The summarizer must
+	// have room for their complete history, not the mock's zero-size window.
+	m.ContextWindow = 1_000_000
+	return m
+}
+
 func (d *countingSummaryDriver) resolver() drivers.DriverResolver {
 	return func(context.Context, string, models.Preferences, ...llm.DriverOption) (llm.Driver, error) {
 		return d, nil

@@ -15,7 +15,9 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
+	"google.golang.org/protobuf/proto"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm"
@@ -108,8 +110,8 @@ func (a *CompactActivity) Category() schema.ActivityCategory {
 	return schema.CategoryAgentic
 }
 
-// errCompactionOverflow is a thread its own model refuses as too long even
-// with its tool output trimmed.
+// errCompactionOverflow means the source cannot fit without loss, or the
+// provider refused it as too long. Compaction must leave the window intact.
 var errCompactionOverflow = errors.New("compaction skipped: the conversation does not fit its model's window; original context retained")
 
 // noTurnToRepeat is CompactOutput.skipped_reason for a thread with no recorded
@@ -172,6 +174,11 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	if err != nil {
 		return CompactOutput{}, err
 	}
+	selected := input.Node.GetCompact().GetModel() //nolint:staticcheck // SA1019: preserve existing workflow compact.model behavior.
+	if turn == nil && model.CelModelSelectorValue(selected) != nil {
+		// Legacy workflows could compact before request snapshots existed.
+		turn = &turnSnapshot{Args: &reliantv1.CallLLMArgs{}}
+	}
 	if turn == nil {
 		logging.InfoContext(ctx, "[COMPACTION] No recorded turn to repeat; retaining original context", "chatID", rtx.ChatID, "thread", thread)
 		return CompactOutput{SkippedReason: noTurnToRepeat}, nil
@@ -180,7 +187,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	// Emit thread update to show "Summarizing conversation" in the UI
 	a.emitThreadUpdate(ctx, rtx.ChatID, thread, "active", "Compact")
 
-	summary, err := a.summarize(ctx, chat, thread, rtx, turn, currentContextMessages)
+	summary, err := a.summarize(ctx, chat, thread, rtx, turn, currentContextMessages, selected)
 	if err != nil {
 		var noConsent *personalFundingRefused
 		if errors.As(err, &noConsent) {
@@ -259,8 +266,20 @@ const toolsUnavailable = "Tools are unavailable while this conversation is being
 // What follows the history (the instruction, and any refused tool calls) is
 // kept apart from it and only ever grows, so a resend extends the prefix the
 // request before it wrote.
-func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread string, live RuntimeContext, turn *turnSnapshot, history []message.Message) (string, error) {
+func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread string, live RuntimeContext, turn *turnSnapshot, history []message.Message, selected ...*reliantv1.CelModelSelector) (string, error) {
 	rtx, args := turn.forCompaction(live)
+	if len(selected) > 0 && model.CelModelSelectorValue(selected[0]) != nil {
+		logging.WarnContext(ctx, "[COMPACTION] compact.model is deprecated; honoring explicit summarization model; omit it to reuse the thread's model request")
+		args = proto.Clone(args).(*reliantv1.CallLLMArgs)
+		args.Model = selected[0]
+		// This is the workflow's explicit choice, not a descendant's default
+		// or a manual failover of the ordinary turn.
+		rtx.ChatModel = nil
+		rtx.ThreadModelChosen = true
+		rtx.PresetModelTags = nil
+		rtx.FallbackModel = ""
+		rtx.ManualFallback = false
+	}
 	ctx, rtx, err := a.requests.threadContext(ctx, chat, rtx, args)
 	if err != nil {
 		return "", err
@@ -269,9 +288,12 @@ func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread s
 	if err != nil {
 		return "", err
 	}
-	// The instruction is appended after the history is fitted to the window:
-	// the trim treats a tool message at the tail as the likeliest excess.
-	sent, overflow, err := req.prepare(ctx, chat.ID, thread, req.history)
+	// Ordinary turns may trim request-only tool output, but a summary replaces
+	// the persisted window. Never summarize source content the model cannot see.
+	if message.TrimMessagesToFitContextWindow(cloneMessagesForTrim(req.history), req.systemPrompts, wrapToolsForEstimation(req.tools), req.ceiling) {
+		return "", errCompactionOverflow
+	}
+	sent, _, err := req.prepare(ctx, chat.ID, thread, req.history)
 	if err != nil {
 		return "", err
 	}
@@ -281,22 +303,14 @@ func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread s
 	meter := newUsageMeter(a.requests.usage, chat.UserID, chat.ID, store.LLMPurposeCompaction).inProject(chat.ProjectID)
 	meter.prepared = true
 	callCtx := a.requests.routing.observe(ctx, chat.UserID, req.resolved.Account)
-	for shrinks, toolReplies := 0, 0; ; {
+	for toolReplies := 0; ; {
 		if err := ctx.Err(); err != nil {
 			return "", err
 		}
 		reply, err := meter.streamAndAccumulate(callCtx, req.resolved, req.systemPrompts, slices.Concat(sent, tail), req.tools)
 		if drivererrors.IsContextOverflow(err) {
-			refusal := markedOverflow(err)
-			next, targetTokens := overflow.shrink(shrinks, refusal, sent)
-			if next == nil {
-				return "", fmt.Errorf("%w: %w", errCompactionOverflow, overflow.exhausted(refusal, shrinks))
-			}
-			shrinks++
-			logging.WarnContext(ctx, "[COMPACTION] Provider refused the request as larger than the context window; resending with tool output trimmed further",
-				"chatID", chat.ID, "thread", thread, "resend", shrinks, "targetTokens", targetTokens, "error", refusal)
-			sent = next
-			continue
+			// A smaller resend would omit source content permanently after save.
+			return "", fmt.Errorf("%w: %w", errCompactionOverflow, err)
 		}
 		if err != nil {
 			return "", a.requests.routing.providerFailure(ctx, fmt.Errorf("failed to generate summary: %w", err), req.failedCall(chat, thread, rtx.Failover))
