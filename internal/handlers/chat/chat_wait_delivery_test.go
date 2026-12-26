@@ -412,6 +412,43 @@ func TestDeliverWaitResult_RetryAfterTheSweepQueuesTheResultAgain(t *testing.T) 
 	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
 }
 
+// failingQuestions fails the read delivery makes once the result is queued and
+// before the thread is revived for a run.
+type failingQuestions struct{ Questions }
+
+func (failingQuestions) PendingQuestionsByThread(context.Context, string) (map[string]*db.Question, error) {
+	return nil, assert.AnError
+}
+
+// A delivery that fails after queueing leaves the wait owed. The sweep may take
+// the row meanwhile, and the retry still gets it read, once.
+func TestDeliverWaitResult_FailureAfterQueueingIsRetried(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	w := f.resolvedWait(t, botRun)
+	questions := f.svc.deps.Questions
+	f.svc.deps.Questions = failingQuestions{Questions: questions}
+
+	_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+	require.ErrorIs(t, err, assert.AnError)
+	assert.Equal(t, core.WaitResolved, f.wait(t, w.ID).State)
+	assert.Empty(t, f.temporal.runsStarted())
+	swept, err := store.MarkQueuedAgentMessagesUndeliveredForThread(f.ctx, f.repo.ORM(), f.threadID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, swept)
+
+	f.svc.deps.Questions = questions
+	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, WaitStartedRun, delivery)
+	assert.Len(t, f.temporal.runsStarted(), 1)
+	assert.Len(t, f.mailbox(t), 1)
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+}
+
 // sweepingWaits marks the thread's queued mail undelivered as the wait is
 // routed: PersonTurns is read once the result is queued and before a run is
 // started for it.

@@ -323,21 +323,6 @@ func (s *Service) restartForWait(ctx context.Context, chat *db.Chat, root *db.Wo
 	return s.startAfterClosedRun(ctx, chat, root, s.waitResumeIdentity(ctx, wait), atCheckpoint)
 }
 
-// waitResumeKeepsRunIdentity is the one switch for what a wait's resumed run
-// acts as.
-//
-// true (the design's recommendation, docs: wait_for §5.3): the run that
-// registered the wait is continued as it was — its acting identity (the
-// GitHub App's bot), its automation and its unattended flag, read from the
-// wait row, which the server wrote from that run's own context and never from
-// model or client input. A resume can only restore what that run held.
-//
-// false: every resumed run acts as the chat's owner, as a person's reply does.
-//
-// PENDING the owner's decision (wait_for owner question Q1): flipping this
-// constant is the whole change.
-const waitResumeKeepsRunIdentity = true
-
 // runIdentity is who a run started for a chat acts as: the zero value is the
 // owner, attended — every run a person's message starts.
 type runIdentity struct {
@@ -364,13 +349,15 @@ func (id runIdentity) apply(inputs map[string]interface{}) {
 }
 
 // waitResumeIdentity is who the run that reads a wait's result acts as: the
-// run that registered it (waitIdentity), unless waitResumeKeepsRunIdentity is
-// off or a person has taken a turn in the chat since — a person present acts
-// as themselves, and their turn already left the identity behind. A person
-// turn that cannot be read resumes as the owner.
+// run that registered it (waitIdentity) — its acting identity (the GitHub
+// App's bot), its automation and its unattended flag, read from the wait row,
+// which the server wrote from that run's own context and never from model or
+// client input — unless a person has taken a turn in the chat since. A person
+// present acts as themselves, and their turn already left the identity
+// behind. A person turn that cannot be read resumes as the owner.
 func (s *Service) waitResumeIdentity(ctx context.Context, wait *core.Wait) runIdentity {
 	carried := waitIdentity(wait)
-	if !waitResumeKeepsRunIdentity || carried == (runIdentity{}) {
+	if carried == (runIdentity{}) {
 		return runIdentity{}
 	}
 	if s.deps.PersonTurns == nil {
