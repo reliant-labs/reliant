@@ -95,6 +95,9 @@ const (
 //   - the daemon row is gone → Cancelled. The owner went away;
 //   - the daemon is unreachable → left alone. Unknown is not ended.
 //
+// A call without a process id is left alone while its chat has a run in
+// progress: the id may still be on its way (awaitsProcessID).
+//
 // Rows from before daemon_id was recorded name no daemon. Those close only
 // when EVERY connected daemon of the user affirmatively does not know the
 // process (or the user has no daemon at all), and never on an error: closing a
@@ -195,8 +198,12 @@ func (r *Reconciler) settleOwnedProcesses(ctx context.Context, stats *passStats,
 	r.reassertHeldRunWork(ctx, userID, daemonID, daemonType, running)
 	// A recorded daemon but no process id: the backgrounding never reported
 	// one. The daemon is reachable, so it is up — but nothing addressable is
-	// left to ask about, and nothing will ever report for this call.
+	// left to ask about, and nothing will ever report for this call, unless
+	// its chat still runs (awaitsProcessID).
 	for _, call := range withoutProcess {
+		if awaitsProcessID(call) {
+			continue
+		}
 		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 			closed++
 		}
@@ -254,13 +261,26 @@ func (r *Reconciler) settleUnattributedProcesses(ctx context.Context, stats *pas
 		}
 	}
 	// No process id and no daemon: nothing names the process at all, and
-	// every daemon that could own it is reachable — nothing will ever report.
+	// every daemon that could own it is reachable — nothing will ever report,
+	// unless its chat still runs (awaitsProcessID).
 	for _, call := range withoutProcess {
+		if awaitsProcessID(call) {
+			continue
+		}
 		if r.closeBackgroundedCall(ctx, stats, call, core.ToolCallStatusCancelled, processGoneMessage, nil) {
 			closed++
 		}
 	}
 	return closed
+}
+
+// awaitsProcessID: call names no process, and may be about to.
+// ConvertToBackground marks a call BACKGROUNDED when it asks the daemon to move
+// the command to the background; the process id comes with the tool's result,
+// through the run of its chat. While that run goes on the command may be
+// running, and closing its call would report a live process as gone.
+func awaitsProcessID(call *db.BackgroundedProcessCall) bool {
+	return call.ChatRunning
 }
 
 // chatStates is the word on each process's chat that exec.bg_status carries to
