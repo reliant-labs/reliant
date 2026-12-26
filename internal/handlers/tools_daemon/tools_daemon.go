@@ -286,6 +286,9 @@ type daemonConnection struct {
 	// re-created lease, so the next heartbeat writes it again. Only the
 	// inbound state worker touches it.
 	resourcesWrittenAt time.Time
+	// machineSample gathers the next machine_samples row
+	// (recordMachineSample).
+	machineSample machineSampleState
 
 	// Local-model relay (see localmodel_gateway.go). Guarded by localModelMu.
 	localModelMu sync.Mutex

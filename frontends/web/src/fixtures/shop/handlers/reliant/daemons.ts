@@ -13,7 +13,8 @@ import { DaemonDiskMode, DaemonDiskState, DaemonLifecyclePhase, DaemonSize, Daem
 import { DaemonService } from "@/gen/controlplane/services/daemon/v1/daemon_pb";
 import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
 
-import { DAY, DEMO_ORG, HOUR } from "../../shopStory";
+import { machineHistory } from "../../machineHistory";
+import { DAY, DEMO_ORG, HOUR, demoNow } from "../../shopStory";
 import { APP_USER, DAEMON_IDS, DAEMON_NAMES, daemons, tsAgo } from "../../workspace";
 import { serve } from "../serve";
 
@@ -31,6 +32,7 @@ export function daemonHandlers() {
   return {
     ...serve(DaemonRegistryService, {
       listDaemons: () => ({ daemons: daemons() }),
+      getMachineHistory: (req) => machineHistory(Number(req.rangeSeconds) || 86_400, req.daemonId === DAEMON_IDS.cloud, demoNow()),
     }),
     ...serve(DaemonService, {
       getDaemon: (req) => {

@@ -46,6 +46,11 @@ type Deps struct {
 	// written, renewed or released: the in-memory routing alone.
 	// forge:optional-dep
 	Attachments Attachments
+	// Samples keeps what every connected machine reported over time
+	// (MachineSamples, deps.go). Without it no history is kept and no machine
+	// alert is raised.
+	// forge:optional-dep
+	Samples MachineSamples
 	// LocalModels stores the inventory a daemon publishes (LocalModels,
 	// deps.go). Without it inventories are not stored.
 	// forge:optional-dep

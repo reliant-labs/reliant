@@ -29,6 +29,12 @@ type Deps struct {
 	// shows in queue order. Nil shows no queue.
 	// forge:optional-dep
 	Queues PoolQueues
+	// Samples and Alerts are the machines' history and alerts
+	// (GetMachineHistory, Unavailable without them).
+	// forge:optional-dep
+	Samples MachineSamples
+	// forge:optional-dep
+	Alerts MachineAlerts
 	// Mirror writes a renamed machine's name onto its registry row.
 	Mirror Mirror
 	// Router reaches the caller's attached daemons. ListDaemons nudges it

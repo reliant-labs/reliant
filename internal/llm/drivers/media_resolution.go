@@ -3,8 +3,10 @@ package drivers
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -83,6 +85,13 @@ func checkMediaPolicy(ctx context.Context, scope Scope, available models.Availab
 	return err
 }
 
+// trialMediaMessage is what a generation the free trial's AI credit does not
+// cover answers, when no other account can make it.
+func trialMediaMessage(modality models.Modality) string {
+	noun := models.MediaNoun(modality)
+	return strings.ToUpper(noun[:1]) + noun[1:] + " generation is not included in the free trial's AI credit — add credit to use it, or add your own provider key"
+}
+
 func mediaBaseTag(modality models.Modality) string {
 	if modality == models.ModalityVideo {
 		return DefaultVideoGenTag
@@ -140,6 +149,12 @@ func resolveMediaFrom(ctx context.Context, userID string, scope Scope, funding R
 	}
 	if err == nil {
 		err = models.NewMediaUnavailableError(registry.WithAvailability(all.Availability), modality)
+	}
+	// "Add Reliant credits" would be wrong for someone on the free trial's:
+	// the credit they hold does not cover this.
+	var unavailable *models.MediaUnavailableError
+	if errors.As(err, &unavailable) && trialBlocksMedia(all, modality) {
+		err = &models.MediaUnavailableError{Modality: modality, Message: trialMediaMessage(modality)}
 	}
 	return nil, all, err
 }

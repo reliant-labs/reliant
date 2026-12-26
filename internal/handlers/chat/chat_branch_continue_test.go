@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -20,6 +21,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/machinewait"
@@ -484,6 +486,8 @@ func TestUnansweredForkPoints(t *testing.T) {
 	nudge.DisplayStyle = reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN.Enum()
 	agent := message("p", reliantv1.MessageRole_MESSAGE_ROLE_USER)
 	agent.SenderThreadID = ptr.Of("other-thread")
+	member := message("m", reliantv1.MessageRole_MESSAGE_ROLE_USER)
+	member.AuthorUserID = ptr.Of(branchMember)
 
 	for name, tc := range map[string]struct {
 		history []*db.Message
@@ -497,9 +501,127 @@ func TestUnansweredForkPoints(t *testing.T) {
 		"cut off mid-turn":                     {[]*db.Message{person, reply, tool}, tool, nil},
 		"written for the model by the server":  {[]*db.Message{reply, nudge}, nudge, nil},
 		"sent by another agent":                {[]*db.Message{reply, agent}, agent, nil},
+		"written by a chat member":             {[]*db.Message{reply, member}, member, nil},
 		"compacted away, so not known":         {[]*db.Message{note}, person, nil},
 		"a thread of notes has nothing to owe": {[]*db.Message{note}, note, nil},
 	} {
 		assert.Equal(t, tc.want, unansweredForkPoints(tc.history, tc.at), name)
+	}
+}
+
+// A chat member's turn is never the owner's to have answered: a branch the
+// owner makes starts by itself only on the owner's own turn, and never takes
+// a member's words as the owner's (chat-collaboration.md §5.3).
+
+const branchMember = "member-sam"
+
+// asMember is ctx with the chat member's author on it, as their sends carry.
+func (e *branchContinueEnv) asMember() context.Context {
+	return db.WithMessageAuthor(e.ctx, db.MessageAuthor{UserID: branchMember, Name: "Sam"})
+}
+
+func (e *branchContinueEnv) queueAs(t *testing.T, ctx context.Context, text string) {
+	t.Helper()
+	chat, err := store.GetChat(ctx, e.repo.ORM(), e.sourceID)
+	require.NoError(t, err)
+	_, err = e.svc.queueIncomingMessage(ctx, sendMessageRequest(t, e.sourceID, text), chat, "test-user", "", e.sourceID, e.sourceID, nil, text)
+	require.NoError(t, err)
+}
+
+func (e *branchContinueEnv) say(t *testing.T, ctx context.Context, role reliantv1.MessageRole, text string) string {
+	t.Helper()
+	m, err := e.svc.deps.Writer.SaveMessageToThread(ctx, e.sourceID, e.sourceID, int32(role), text, &e.sourceID, nil, nil)
+	require.NoError(t, err)
+	return m.ID
+}
+
+func TestContinueWithoutMachineLeavesAMembersQueuedMessage(t *testing.T) {
+	e := newBranchContinueEnv(t)
+	e.waitForMachine(t)
+	answered := e.say(t, e.ctx, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "hi")
+	e.queueAs(t, e.asMember(), "from sam")
+
+	resp, err := e.continueWithoutMachine(e.ctx, answered)
+	require.NoError(t, err)
+
+	branchID := resp.GetChat().GetId()
+	assert.Equal(t, []string{"hello"}, e.userTexts(t, branchID), "the member's words are not copied in as the owner's")
+	assert.Empty(t, e.temporal.runsFor(branchID), "nothing of the owner's is owed, so nothing starts")
+	queued := e.queuedInSource(t)
+	require.Len(t, queued, 1, "the member's message stays with the chat it was sent to")
+	assert.Equal(t, branchMember, *queued[0].AuthorUserID)
+}
+
+func TestContinueWithoutMachineCarriesOnlyTheOwnersQueuedMessages(t *testing.T) {
+	e := newBranchContinueEnv(t)
+	e.waitForMachine(t)
+	answered := e.say(t, e.ctx, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "hi")
+	e.queue(t, "and tomorrow?")
+	e.queueAs(t, e.asMember(), "from sam")
+
+	resp, err := e.continueWithoutMachine(e.ctx, answered)
+	require.NoError(t, err)
+
+	branchID := resp.GetChat().GetId()
+	assert.Equal(t, []string{"hello", "and tomorrow?"}, e.userTexts(t, branchID))
+	assert.Len(t, e.temporal.runsFor(branchID), 1, "the owner's queued message is the owner's turn")
+	queued := e.queuedInSource(t)
+	require.Len(t, queued, 1, "only the owner's message moved")
+	assert.Equal(t, "from sam", queued[0].Body)
+}
+
+func TestContinueWithoutMachineDoesNotAnswerAMembersLastMessage(t *testing.T) {
+	e := newBranchContinueEnv(t)
+	e.waitForMachine(t)
+	e.say(t, e.ctx, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "hi")
+	last := e.say(t, e.asMember(), reliantv1.MessageRole_MESSAGE_ROLE_USER, "can you check the logs?")
+
+	resp, err := e.continueWithoutMachine(e.ctx, last)
+	require.NoError(t, err)
+
+	branchID := resp.GetChat().GetId()
+	assert.Equal(t, reliantv1.WorkflowState_WORKFLOW_STATE_PENDING, resp.GetChat().GetWorkflowState(), "the owner answers it with a message of their own")
+	assert.Empty(t, e.temporal.runsFor(branchID))
+	assert.Equal(t, []string{"hello", "can you check the logs?"}, e.userTexts(t, branchID), "inherited once, as the member's")
+}
+
+// The owner queued a message, and a member's turn came after it: the latest
+// turn is the member's, so the branch does not start on the owner's account.
+func TestContinueWithoutMachineAfterAMembersLaterTurnLeavesTheBranchIdle(t *testing.T) {
+	for _, turn := range []string{"message", "answer"} {
+		t.Run(turn, func(t *testing.T) {
+			e := newBranchContinueEnv(t)
+			e.waitForMachine(t)
+			at := e.say(t, e.ctx, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT, "hi")
+			e.queue(t, "and tomorrow?")
+			switch turn {
+			case "message":
+				at = e.say(t, e.asMember(), reliantv1.MessageRole_MESSAGE_ROLE_USER, "me too")
+			case "answer":
+				// A member's bare Continue: an answer that saves no message.
+				qs := questions.NewFromRepo(e.repo)
+				id := uuid.NewString()
+				require.NoError(t, qs.CreateQuestion(e.ctx, &db.Question{
+					ID: id, ChatID: e.sourceID, WorkflowID: e.sourceID, ThreadID: e.sourceID, StepID: "ask",
+					Status: db.QuestionStatusPending, CreatedAt: time.Now().UTC(),
+				}))
+				ok, err := qs.AnswerQuestion(e.ctx, id, nil, branchMember)
+				require.NoError(t, err)
+				require.True(t, ok)
+			}
+
+			resp, err := e.continueWithoutMachine(e.ctx, at)
+			require.NoError(t, err)
+
+			branchID := resp.GetChat().GetId()
+			assert.Empty(t, e.temporal.runsFor(branchID), "the latest turn is the member's")
+			assert.Equal(t, reliantv1.WorkflowState_WORKFLOW_STATE_PENDING, resp.GetChat().GetWorkflowState())
+			assert.Contains(t, e.userTexts(t, branchID), "and tomorrow?", "the owner's message is there for the owner's next send")
+
+			again, err := e.continueWithoutMachine(e.ctx, at)
+			require.NoError(t, err)
+			assert.Equal(t, branchID, again.GetChat().GetId(), "a repeated request is the same branch")
+			assert.Empty(t, e.temporal.runsFor(branchID), "and still starts nothing")
+		})
 	}
 }
