@@ -105775,6 +105775,40 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Wait",
+      "field": "ChatRows",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/wait.ChatRows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Wait",
+      "field": "Refetch",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/wait.ChatRefetch",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM",
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Wait",
+      "field": "Waits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/wait.Waits",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "WaitReader",
       "field": "ConnectionVault",
       "interface": "github.com/reliant-labs/reliant/internal/credentials/connectionvault.Service",

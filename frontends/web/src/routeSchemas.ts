@@ -691,6 +691,9 @@ export type NewChatSearch = z.infer<typeof newChatSearchSchema>;
 export const mobileNewChatSearchSchema = z.object({
   general: idParam,
   project: idParam,
+  // The project group the chat starts on, picked on this screen. Its own param:
+  // `group` is the chat list's scope, which a pick here leaves alone.
+  chatGroup: idParam,
   machine: idParam,
   worktreeId: z.string().optional(),
 });

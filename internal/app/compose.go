@@ -3042,8 +3042,11 @@ func (g *Graph) newWorkflowcarryPgcarry() (pgcarry.Service, error) {
 // newWait constructs the wait handler (internal/handlers/wait).
 func (g *Graph) newWait() (*wait.Service, error) {
 	return wait.New(wait.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Waits:    store.NewWaitExtStore(g.ORM()),
+		ChatRows: store.NewChatExtStore(g.ORM()),
+		Refetch:  chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 }
 
