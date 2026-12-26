@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -155,6 +156,55 @@ func TestMergeGateRunsGenerateAloneOnASmallHost(t *testing.T) {
 	}
 }
 
+// The daemon bounds a slotted gate with memory.high on a cgroup above it (12 GiB
+// on a 126 GiB machine): that is the memory the gate has, not the machine's.
+func TestMergeGateSizesToItsOwnCgroupsMemoryLimit(t *testing.T) {
+	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts", "merge-gate.sh"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	start, end := strings.Index(string(b), "cg_max=$(cat"), strings.Index(string(b), "# ── the gate's CPU budget")
+	if start < 0 || end <= start {
+		t.Fatal("merge-gate has no memory budget section")
+	}
+	const gib = 1 << 30
+	for _, tc := range []struct {
+		name, leafHigh, leafMax, cmdHigh, allHigh, env string
+		want                                           string // mem_gib cmd_gib gate_gib gen_alone
+	}{
+		{"no limit", "max", "max", "max", "max", "", "126 0 126 0"},
+		{"the limit all commands share", "max", "max", "max", fmt.Sprint(106 * gib), "", "106 0 106 0"},
+		{"files unreadable", "", "", "", "", "", "126 0 126 0"},
+		{"the command's memory.high", "max", "max", fmt.Sprint(12 * gib), "max", "", "126 12 12 1"},
+		{"the tightest on the path", "max", fmt.Sprint(8 * gib), fmt.Sprint(12 * gib), "max", "", "126 8 8 1"},
+		{"a wide limit keeps generate concurrent", "max", "max", fmt.Sprint(64 * gib), "max", "", "126 64 64 0"},
+		{"above the machine", "max", "max", fmt.Sprint(500 * gib), "max", "", "126 500 126 0"},
+		{"under a GiB is a limit still", "max", fmt.Sprint(gib / 2), "max", "max", "", "126 1 1 1"},
+		{"not a size", "lots", "max", "max", "max", "", "126 0 126 0"},
+		{"both", "max", "max", fmt.Sprint(12 * gib), fmt.Sprint(106 * gib), "", "106 12 12 1"},
+		{"MG_MEM_GIB wins", "max", "max", fmt.Sprint(12 * gib), "max", "MG_MEM_GIB=64", "64 0 64 0"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			root := t.TempDir()
+			for path, v := range map[string]string{"commands/cmd-7-1/heavy/memory.high": tc.leafHigh, "commands/cmd-7-1/heavy/memory.max": tc.leafMax, "commands/cmd-7-1/memory.high": tc.cmdHigh, "commands/memory.high": tc.allHigh} {
+				if v != "" {
+					putFixture(t, root, path, v+"\n", 0o644)
+				}
+			}
+			section := strings.ReplaceAll(string(b[start:end]), "/sys/fs/cgroup", root)
+			section = strings.ReplaceAll(section, "$(sed -n 's/^0:://p' /proc/self/cgroup 2>/dev/null)", "/commands/cmd-7-1/heavy")
+			cmd := exec.Command("bash", "-c", "set -uo pipefail; unset MG_MEM_GIB MG_GEN_ALONE_GIB; export "+tc.env+" _=; mem_kib=$((126 * 1048576))\n"+section+"\necho $mem_gib $cmd_gib $gate_gib $gen_alone")
+			out, err := cmd.CombinedOutput()
+			if err != nil {
+				t.Fatalf("%v\n%s", err, out)
+			}
+			if got := strings.TrimSpace(string(out)); got != tc.want {
+				t.Errorf("mem_gib cmd_gib gate_gib gen_alone = %q, want %q", got, tc.want)
+			}
+		})
+	}
+}
+
 // The queue's 16 GiB runner ran out of memory with vite builds (the renderer's
 // release build alone peaked at 11.8 GB RSS) beside test, tsc -b and lint
 // (#2935 and #3009, two entries each). On a small host the gate defers the
@@ -214,7 +264,7 @@ func TestMergeGateRunBundlesRunsEachSelectedBuildInTurn(t *testing.T) {
 			calls := filepath.Join(t.TempDir(), "calls")
 			script := fn + "\n}\n" + `phase() { printf '%s ' "$1" >>"$CALLS"; [ "$1" != "$FAIL" ]; }` + "\nrun_bundles"
 			cmd := exec.Command("bash", "-c", script)
-			cmd.Env = append(os.Environ(), "CALLS="+calls, "FAIL="+tc.fail, "webbuild="+tc.web, "mem_gib=15")
+			cmd.Env = append(os.Environ(), "CALLS="+calls, "FAIL="+tc.fail, "webbuild="+tc.web, "gate_gib=15")
 			out, err := cmd.CombinedOutput()
 			rc := 0
 			if ee, ok := err.(*exec.ExitError); ok {
