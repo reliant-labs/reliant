@@ -218,8 +218,7 @@ func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
 		return &db.Workflow{ID: id, RunOutcome: &outcome}, nil
 	}}
 	get := func() string {
-		resp, err := (&getRunTool{repo: repo, workflows: workflows, threads: threads.New(threads.Deps{Repo: repo})}).Execute(callerRC("caller", "tc"), GetRunParams{RunID: "target"})
-		require.NoError(t, err)
+		resp := callRunTool(t, NewGetRunTool(repo, workflows), callerRC("caller", "tc"), GetRunToolName, GetRunParams{RunID: "target"})
 		require.False(t, resp.IsError, resp.Content)
 		return resp.Content
 	}
