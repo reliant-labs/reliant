@@ -32,8 +32,8 @@ import (
 
 // Available reports why this machine cannot run the sandbox, or nil. The answer
 // is cached for the life of the process. It waits for the probe that finds it
-// out, at most probeLimit; errProbeUnfinished is no answer, and a later call
-// asks again.
+// out, at most probeLimit; a noAnswer error is none, and a later call asks
+// again.
 func Available(self string) error {
 	p := startProbe(self)
 	<-p.answered
@@ -60,7 +60,7 @@ func inForce(self string, selfErr error) bool {
 			return true
 		}
 	}
-	return p.err == nil || errors.Is(p.err, errProbeUnfinished)
+	return p.err == nil || noAnswer(p.err)
 }
 
 // StartProbe starts finding out, in the background, whether this machine allows
@@ -319,11 +319,13 @@ type spec struct {
 }
 
 // probeSlow is how long a probe takes before the log says which step it is at,
-// and probeLimit how long before the commands waiting for it are refused.
+// probeLimit how long before the commands waiting for it are refused, and
+// probePause how long after one that could not run the next may start.
 // Variables for the tests, as are the functions.
 var (
 	probeSlow      = 5 * time.Second
 	probeLimit     = 2 * time.Minute
+	probePause     = 5 * time.Second
 	helperProbe    = runHelperProbe
 	removeProbeDir = removeTree
 	probeAfterFunc = func(d time.Duration, f func()) probeTimer { return time.AfterFunc(d, f) }
@@ -338,6 +340,8 @@ var (
 	probeMu       sync.Mutex // guards lastProbe
 	lastProbe     *hostProbe
 	overlayResult error
+	// probeCauses holds why probes could not run, each logged once.
+	probeCauses sync.Map
 )
 
 // The steps of a probe, as the log names them.
@@ -351,10 +355,11 @@ const (
 // hostProbe is one run of the helper to learn whether this machine allows the
 // sandbox.
 type hostProbe struct {
-	// answered is closed once err is set: the machine's answer, or
-	// errProbeUnfinished.
+	// answered is closed once err and retryAt are set: the machine's answer,
+	// or a noAnswer error and when the next probe may start.
 	answered chan struct{}
 	err      error
+	retryAt  time.Time
 	ended    chan struct{} // closed once its helper is gone
 	removed  chan struct{} // closed once its directory is gone too
 
@@ -366,7 +371,7 @@ type hostProbe struct {
 }
 
 // startProbe returns the probe whose answer holds for this process: the last
-// one, or a new one when there is none or the last ran out of time. A helper
+// one, or a new one when there is none or the last got no answer. A helper
 // that outlives its kill (stuck in the kernel) is never joined by a second.
 func startProbe(self string) *hostProbe {
 	probeMu.Lock()
@@ -379,7 +384,7 @@ func startProbe(self string) *hostProbe {
 	return lastProbe
 }
 
-// over reports whether p ran out of time and its helper is gone.
+// over reports whether p got no answer, its helper is gone and another may start.
 func (p *hostProbe) over() bool {
 	select {
 	case <-p.ended:
@@ -388,7 +393,7 @@ func (p *hostProbe) over() bool {
 	}
 	select {
 	case <-p.answered:
-		return errors.Is(p.err, errProbeUnfinished)
+		return noAnswer(p.err) && !time.Now().Before(p.retryAt)
 	default:
 		return false
 	}
@@ -407,9 +412,11 @@ func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
 		defer close(p.removed)
 		p.enter(probeMakesDir, 0)
 		dir, dirErr := os.MkdirTemp("", "reliant-credsandbox-probe-")
-		overlay, err := helperProbe(ctx, self, dir, p)
+		var overlay, err error
 		if dirErr != nil {
-			overlay = dirErr
+			err = notRun(probeMakesDir, dirErr)
+		} else {
+			overlay, err = helperProbe(ctx, self, dir, p)
 		}
 		p.enter(probeRemoves, 0)
 		answers <- answer{overlay, err}
@@ -435,8 +442,17 @@ func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
 		a.err = unfinished(probeWaits) // the kill's doing, not the machine's answer
 	}
 	p.err, overlayResult = a.err, a.overlay
+	var failed *probeFailure
+	if errors.As(a.err, &failed) {
+		p.retryAt = time.Now().Add(probePause)
+	}
 	close(p.answered)
 	switch {
+	case failed != nil:
+		if _, logged := probeCauses.LoadOrStore(failed.cause(), true); !logged {
+			logging.Warn("credsandbox: the sandbox probe could not run; credentials-none commands are refused until one does, "+
+				"and the next command starts another after a short pause. The same cause is not logged again", "reason", a.err.Error())
+		}
 	case errors.Is(a.err, errProbeUnfinished):
 		logging.Warn("credsandbox: the sandbox probe ran out of time; credentials-none commands are refused until one finishes, "+
 			"and the next command starts another once this one's helper is gone", "reason", a.err.Error())
@@ -507,6 +523,89 @@ func overlayAvailable() error { return overlayResult }
 // overlayProbeOK is the probe's output when its overlay mount worked.
 const overlayProbeOK = "overlay: ok"
 
+// probeFailure is why a probe could not run: an errProbeNotRun.
+type probeFailure struct {
+	step string
+	err  error
+}
+
+func notRun(step string, err error) error { return &probeFailure{step, err} }
+
+func (f *probeFailure) Error() string {
+	return fmt.Sprintf("%v, at %s: %v", errProbeNotRun, f.step, f.err)
+}
+
+func (f *probeFailure) Unwrap() []error { return []error{errProbeNotRun, f.err} }
+
+// cause names the failure without what differs each time, as the name of the
+// probe directory does.
+func (f *probeFailure) cause() string {
+	var errno syscall.Errno
+	if errors.As(f.err, &errno) {
+		return f.step + ": " + errno.Error()
+	}
+	return f.step + ": " + f.err.Error()
+}
+
+// willPass reports whether err is the machine being short of processes, memory
+// or descriptors.
+func willPass(err error) bool {
+	return errors.Is(err, unix.EAGAIN) || errors.Is(err, unix.ENOMEM) || errors.Is(err, unix.EMFILE) || errors.Is(err, unix.ENFILE)
+}
+
+// startWillPass is willPass for the helper's start. There the binary may also
+// just be replaced (ENOENT, ETXTBSY), and ENOSPC is a limit on the number of
+// namespaces, which passes unless the limit allows none.
+func startWillPass(err error) bool {
+	return willPass(err) || errors.Is(err, unix.ENOENT) || errors.Is(err, unix.ETXTBSY) ||
+		errors.Is(err, unix.ENOSPC) && !namespacesForbidden()
+}
+
+// userLimits is where the kernel shows this user namespace's limits. A
+// variable for the tests.
+var userLimits = "/proc/sys/user"
+
+// namespacesForbidden reports whether a limit allows no namespace of a kind
+// the sandbox needs. A limit that cannot be read, or that is an outer
+// namespace's, is not known to.
+func namespacesForbidden() bool {
+	for _, kind := range []string{"user", "mnt", "pid"} {
+		if raw, err := os.ReadFile(filepath.Join(userLimits, "max_"+kind+"_namespaces")); err == nil && strings.TrimSpace(string(raw)) == "0" {
+			return true
+		}
+	}
+	return false
+}
+
+// probeCutShortExitCode is the helper's exit status, in the probe only, when it
+// failed at something that will pass (EX_TEMPFAIL).
+const probeCutShortExitCode = 75
+
+// helperWasCutShort reports whether err, from waiting for the probe's helper,
+// is no refusal of the machine's: the helper said so, was killed (the kernel
+// does it when memory runs out), or its Go runtime gave up (exit status 2),
+// which it does without memory or a thread.
+func helperWasCutShort(err error) bool {
+	var exit *exec.ExitError
+	if !errors.As(err, &exit) {
+		return false
+	}
+	status, ok := exit.Sys().(syscall.WaitStatus)
+	return ok && (status.Signaled() && status.Signal() == syscall.SIGKILL ||
+		status.Exited() && (status.ExitStatus() == probeCutShortExitCode || status.ExitStatus() == 2))
+}
+
+// helperExitCode is the helper's exit status after a step failed with one of
+// a's errors.
+func helperExitCode(probe bool, a []any) int {
+	for _, v := range a {
+		if err, ok := v.(error); ok && probe && (willPass(err) || errors.Is(err, unix.ENOSPC)) {
+			return probeCutShortExitCode
+		}
+	}
+	return RefusedExitCode
+}
+
 // runHelperProbe runs the helper once on /bin/true with an empty plan, to learn
 // whether this machine allows the namespaces at all, and whether it allows an
 // overlay mount inside them (the private caches; see withoutOverlays).
@@ -516,7 +615,7 @@ func runHelperProbe(ctx context.Context, self, probeDir string, p *hostProbe) (o
 	payload, _ := json.Marshal(spec{Path: "/bin/true", Argv: []string{"true"}, Dir: "/", ProbeOverlay: probeDir})
 	r, w, err := os.Pipe()
 	if err != nil {
-		return nil, err
+		return nil, notRun(probeStarts, err)
 	}
 	_, _ = w.Write(payload)
 	_ = w.Close()
@@ -538,8 +637,17 @@ func runHelperProbe(ctx context.Context, self, probeDir string, p *hostProbe) (o
 	if err = cmd.Start(); err == nil {
 		p.enter(probeWaits, cmd.Process.Pid)
 		err = cmd.Wait()
+	} else if startWillPass(err) {
+		err = notRun(probeStarts, err)
 	}
 	_ = r.Close()
+	if noAnswer(err) {
+		return nil, err
+	}
+	if helperWasCutShort(err) {
+		reason, _, _ := strings.Cut(strings.TrimSpace(errOut.String()), "\n")
+		return nil, notRun(probeWaits, fmt.Errorf("%w: %s", err, reason))
+	}
 	if err != nil {
 		msg := strings.TrimSpace(errOut.String() + "\n" + out.String())
 		if msg == "" {
@@ -576,9 +684,10 @@ func runHelper() int {
 	// the fork, stay on this one.
 	runtime.LockOSThread()
 
+	var s spec
 	fail := func(format string, a ...any) int {
 		fmt.Fprintf(os.Stderr, "credsandbox: "+format+"\n", a...)
-		return RefusedExitCode
+		return helperExitCode(s.ProbeOverlay != "", a)
 	}
 	// First, before anything this init sets up could outlive its starter.
 	if err := dieWithParent(); err != nil {
@@ -595,7 +704,6 @@ func runHelper() int {
 	if err != nil {
 		return fail("reading spec: %v", err)
 	}
-	var s spec
 	if err := json.Unmarshal(raw, &s); err != nil {
 		return fail("decoding spec: %v", err)
 	}
@@ -1504,10 +1612,11 @@ func makeReadOnly(path string) error {
 	// sandbox rebuilt to hide an entry (~/.config/forge without its
 	// credentials file) is a tmpfs holding a bind mount per entry, and a bind
 	// is read-only only when it is remounted so itself. The last entry for a
-	// mount point is the one on top, which the remount reaches.
+	// mount point is the one on top, which the remount reaches. Not a covered
+	// one: no path reaches it (uncovered).
 	options := map[string]string{}
 	var points []string
-	for _, m := range mounts {
+	for _, m := range uncovered(mounts) {
 		if !under(m.mountPoint, path) {
 			continue
 		}
@@ -1581,6 +1690,49 @@ func parseMounts(raw string) []mountInfo {
 			mountPoint: unescapeMount(f[4]),
 			options:    f[5],
 		})
+	}
+	return out
+}
+
+// uncovered is mounts, in order, less the ones the table proves covered: a
+// later mount took over a directory above the mount point, or above one of the
+// mounts it is inside, on the mount that directory is on. A path lookup turns
+// off there, so the covered mount stays in the table while its mount point
+// names whatever the covering mount has, and remounting that path fails or
+// reaches something else. A sandbox started inside another sees them where the
+// outer one put an overlay over directories it had already mounted in.
+//
+// Another mount on the very same point covers nothing here: the one path names
+// both and reaches the top one. Nor does a mount on "/": lookups start below it.
+func uncovered(mounts []mountInfo) []mountInfo {
+	byID := make(map[string]mountInfo, len(mounts))
+	on := make(map[[2]string]bool, len(mounts)) // parent ID and mount point
+	for _, m := range mounts {
+		byID[m.id] = m
+		on[[2]string{m.parent, m.mountPoint}] = true
+	}
+	covered := func(m mountInfo) bool {
+		// m, then each mount it is inside; the bound is for a table that
+		// names a mount its own ancestor.
+		for range mounts {
+			for d := filepath.Dir(m.mountPoint); d != "/" && d != "."; d = filepath.Dir(d) {
+				if on[[2]string{m.parent, d}] {
+					return true
+				}
+			}
+			parent, listed := byID[m.parent]
+			if !listed {
+				return false
+			}
+			m = parent
+		}
+		return false
+	}
+	var out []mountInfo
+	for _, m := range mounts {
+		if !covered(m) {
+			out = append(out, m)
+		}
 	}
 	return out
 }

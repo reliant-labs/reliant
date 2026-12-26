@@ -75,7 +75,7 @@ func startSleeper(t *testing.T) *shell.BackgroundProcess {
 	t.Helper()
 	mgr := shell.GetBackgroundManager()
 	process, err := mgr.StartProcess(context.Background(), shell.StartProcessOptions{
-		Command:    "exec sleep 600",
+		Command:    "exec sleep 300",
 		WorkingDir: t.TempDir(),
 		ChatID:     "chat-1",
 	})

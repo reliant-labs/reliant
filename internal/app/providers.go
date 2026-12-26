@@ -641,6 +641,7 @@ type StreamingHub struct{ Hub streaming.StreamingHub }
 // StreamingHubDeps is the hub's transport. NATS orders it after the
 // process's connection, whose first connect waits for the server.
 type StreamingHubDeps struct {
+	Ctx    context.Context
 	NATS   *NATSConn
 	Server *configv1.NatsConfig
 	Driver string
@@ -652,7 +653,7 @@ func NewStreamingHub(d StreamingHubDeps) (*StreamingHub, error) {
 	if err != nil {
 		return nil, fmt.Errorf("invalid STREAMING_DRIVER %q: %w", d.Driver, err)
 	}
-	hub, err := streaming.NewStreamingHub(streaming.StreamingConfig{Driver: driver, NATS: NATSEndpoint(d.Server)})
+	hub, err := streaming.NewStreamingHub(d.Ctx, streaming.StreamingConfig{Driver: driver, NATS: NATSEndpoint(d.Server)})
 	if err != nil {
 		return nil, fmt.Errorf("failed to create streaming hub: %w", err)
 	}
