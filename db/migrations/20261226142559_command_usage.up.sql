@@ -1,7 +1,7 @@
 -- forge:backward-compatible — nullable columns with no default; the previous release never names them, and its inserts and updates name their columns.
 
 -- Migration: command_usage
--- Created: 2026-12-26T07:57:31Z, re-versioned 2026-12-26T09:50:06Z
+-- Created: 2026-12-26T07:57:31Z, re-versioned 2026-12-26T14:25:59Z
 --
 -- What commands used of the machine they ran on (internal/commandusage), as
 -- the machine's daemon measured each one when it ended.

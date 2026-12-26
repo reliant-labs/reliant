@@ -1,7 +1,7 @@
 -- forge:backward-compatible — additive partial index; the previous release reads and writes tool_calls exactly as before.
 
 -- Migration: tool_calls_command_usage_index
--- Created: 2026-12-26T07:57:33Z, re-versioned 2026-12-26T09:50:08Z
+-- Created: 2026-12-26T07:57:33Z, re-versioned 2026-12-26T14:26:01Z
 --
 -- The background commands of a run, for the same sum as
 -- idx_step_executions_command_usage (store.SumRunCommandUsage). Only a closed

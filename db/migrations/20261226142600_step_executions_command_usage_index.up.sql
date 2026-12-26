@@ -1,7 +1,7 @@
 -- forge:backward-compatible — additive partial index; the previous release reads and writes step_executions exactly as before.
 
 -- Migration: step_executions_command_usage_index
--- Created: 2026-12-26T07:57:32Z, re-versioned 2026-12-26T09:50:07Z
+-- Created: 2026-12-26T07:57:32Z, re-versioned 2026-12-26T14:26:00Z
 --
 -- A run's page sums its attempts' command figures every few seconds while the
 -- run is going (store.SumRunCommandUsage). A root run can hold tens of
