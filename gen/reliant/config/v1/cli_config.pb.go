@@ -307,13 +307,13 @@ var File_reliant_config_v1_cli_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_cli_config_proto_rawDesc = "" +
 	"\n" +
-	"\"reliant/config/v1/cli_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\x82\x03\n" +
+	"\"reliant/config/v1/cli_config.proto\x12\x11reliant.config.v1\x1a\x14forge/v1/forge.proto\"\x8a\x03\n" +
 	"\tCLIConfig\x12F\n" +
 	"\n" +
 	"connection\x18\x01 \x01(\v2&.reliant.config.v1.CLIConnectionConfigR\n" +
 	"connection\x121\n" +
 	"\x03web\x18\x02 \x01(\v2\x1f.reliant.config.v1.CLIWebConfigR\x03web\x12=\n" +
-	"\amachine\x18\x03 \x01(\v2#.reliant.config.v1.CLIMachineConfigR\amachine:\xba\x01\xca\xc1\x18\xb5\x01\n" +
+	"\amachine\x18\x03 \x01(\v2#.reliant.config.v1.CLIMachineConfigR\amachine:\xc2\x01\xca\xc1\x18\xbd\x01\n" +
 	"\areliant\x1a\x06\n" +
 	"\x04auth\x1a\x06\n" +
 	"\x04chat\x1a\b\n" +
@@ -329,7 +329,8 @@ const file_reliant_config_v1_cli_config_proto_rawDesc = "" +
 	"\aproject\x1a\v\n" +
 	"\tproviders\x1a\b\n" +
 	"\x06secret\x1a\t\n" +
-	"\atrigger\x1a\n" +
+	"\atrigger\x1a\x06\n" +
+	"\x04wait\x1a\n" +
 	"\n" +
 	"\bworkflow\x1a\n" +
 	"\n" +
