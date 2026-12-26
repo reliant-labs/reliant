@@ -146,14 +146,34 @@ func TestNodeAnswer_AClaimAnOlderServerLeftIsSettled(t *testing.T) {
 
 	t.Run("its message was never written", func(t *testing.T) {
 		f := claimedByOlder(t)
+		var statusAtSend []int
+		f.messages.onMain = func(context.Context, *reliantv1.SendMessageRequest) error {
+			statusAtSend = append(statusAtSend, f.status(t, "q-old").Status)
+			return nil
+		}
 
 		require.NoError(t, f.answer(t, "q-old", fixAnswer))
+
+		assert.Equal(t, []int{db.QuestionStatusResolved}, statusAtSend, "recorded before the chat is told")
 
 		q := f.status(t, "q-old")
 		assert.Equal(t, db.QuestionStatusResolved, q.Status)
 		assert.Equal(t, fixAnswer, *q.ResponseData)
 		assert.Len(t, f.messages.mainSends, 1)
 		assert.False(t, f.claimed(t, "q-old"))
+	})
+
+	t.Run("its request is still delivering", func(t *testing.T) {
+		f := claimedByOlder(t)
+		release, err := questions.NewFromRepo(f.repo).LockAsyncAnswer(context.Background(), "q-old")
+		require.NoError(t, err)
+		defer release()
+
+		err = f.answer(t, "q-old", fixAnswer)
+
+		assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err), "%v", err)
+		assert.True(t, f.claimed(t, "q-old"), "its claim is left to it")
+		assert.Empty(t, f.messages.mainSends)
 	})
 
 	t.Run("its message was written", func(t *testing.T) {
