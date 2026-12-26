@@ -26,6 +26,7 @@ package retention
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"time"
 
@@ -54,6 +55,9 @@ const (
 	// observationRetentionCursorName is the observation prune's
 	// ledger_retention_cursors row.
 	observationRetentionCursorName = "node_observations"
+	// deferredCursorSuffix names the cursor row of a prune's walk over the
+	// runs it deferred, after the prune's own.
+	deferredCursorSuffix = "/deferred"
 )
 
 // Pause is the fixed pause between two batches of a run retention pass.
@@ -165,7 +169,7 @@ func (s *service) CompactChatUpdates(ctx context.Context, cutoff time.Time, pace
 	after := ""
 	for {
 		var due []store.ChatCompactionDue
-		if err := pace.batch(ctx, func() (int64, error) {
+		if err := pace.batch(ctx, func(ctx context.Context) (int64, error) {
 			var err error
 			due, err = s.deps.ChatUpdates.ChatsDueForCompaction(ctx, cutoff, after, chatCompactionPage)
 			return 0, err
@@ -175,7 +179,7 @@ func (s *service) CompactChatUpdates(ctx context.Context, cutoff time.Time, pace
 		for _, chat := range due {
 			through, done := chat.Done, false
 			for !done {
-				if err := pace.batch(ctx, func() (int64, error) {
+				if err := pace.batch(ctx, func(ctx context.Context) (int64, error) {
 					batch, err := s.deps.ChatUpdates.CompactChatUpdates(ctx, chat.ChatID, through, cutoff, chatCompactionBatch)
 					res.Examined += int64(batch.Examined)
 					res.Deleted += batch.Deleted
@@ -251,56 +255,92 @@ type runPrune struct {
 
 // pruneRuns is a root-run prune's walk: the runs p.deferred reads, then the
 // finished root runs after the cursor row named cursor, each pruned and
-// recorded before the cursor passes it.
+// recorded before its cursor passes it.
+//
+// Each half has its own cursor, and the deferred one ends after half of the
+// pass's time (Pace.Until), so a backlog in one never keeps the other waiting:
+// a run that stays deferred for good stays in the list, and passes that began
+// it from the start could each spend all their time on the same runs.
 func (s *service) pruneRuns(ctx context.Context, cutoff time.Time, pace Pace, cursor string, p runPrune) (StepRetentionResult, error) {
 	var res StepRetentionResult
 	ctx = orm.Detached(ctx)
-
-	after := ""
-	for {
-		var roots []string
-		if err := pace.batch(ctx, func() (int64, error) {
-			var err error
-			roots, err = p.deferred(ctx, after, stepRetentionPage)
-			return 0, err
-		}); err != nil {
-			return res, err
-		}
-		for _, root := range roots {
-			if err := s.pruneRun(ctx, root, cutoff, pace, p, &res); err != nil {
-				return res, err
-			}
-			after = root
-		}
-		if len(roots) < stepRetentionPage {
-			break
-		}
+	deferredErr := s.pruneDeferredRuns(ctx, cutoff, pace.firstHalf(), cursor+deferredCursorSuffix, p, &res)
+	if deferredErr != nil && !errors.Is(deferredErr, ErrPassOver) {
+		return res, deferredErr
 	}
+	if err := s.pruneNewRuns(ctx, cutoff, pace, cursor, p, &res); err != nil {
+		return res, err
+	}
+	return res, deferredErr
+}
 
+// pruneNewRuns walks the finished root runs after the cursor.
+func (s *service) pruneNewRuns(ctx context.Context, cutoff time.Time, pace Pace, cursor string, p runPrune, res *StepRetentionResult) error {
 	at, id, err := s.deps.Cursors.ReadLedgerRetentionCursor(ctx, cursor)
 	if err != nil {
-		return res, err
+		return err
 	}
 	for {
 		var roots []store.StepRetentionRoot
-		if err := pace.batch(ctx, func() (int64, error) {
+		if err := pace.batch(ctx, func(ctx context.Context) (int64, error) {
 			var err error
 			roots, err = s.deps.Steps.StepRetentionRoots(ctx, cutoff, at, id, stepRetentionPage)
 			return 0, err
 		}); err != nil {
-			return res, err
+			return err
 		}
 		for _, root := range roots {
-			if err := s.pruneRun(ctx, root.ID, cutoff, pace, p, &res); err != nil {
-				return res, err
+			if err := s.pruneRun(ctx, root.ID, cutoff, pace, p, res); err != nil {
+				return err
 			}
 			if err := s.deps.Cursors.AdvanceLedgerRetentionCursor(ctx, cursor, root.CompletedAt, root.ID); err != nil {
-				return res, err
+				return err
 			}
 			at, id = root.CompletedAt, root.ID
 		}
 		if len(roots) < stepRetentionPage {
-			return res, nil
+			return nil
+		}
+	}
+}
+
+// pruneDeferredRuns walks the runs earlier passes deferred once round: from
+// where the last pass stopped to the end, then from the start to the first
+// run it has seen.
+func (s *service) pruneDeferredRuns(ctx context.Context, cutoff time.Time, pace Pace, cursor string, p runPrune, res *StepRetentionResult) error {
+	_, after, err := s.deps.Cursors.ReadLedgerRetentionCursor(ctx, cursor)
+	if err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for wrapped := after == ""; ; {
+		var roots []string
+		if err := pace.batch(ctx, func(ctx context.Context) (int64, error) {
+			var err error
+			roots, err = p.deferred(ctx, after, stepRetentionPage)
+			return 0, err
+		}); err != nil {
+			return err
+		}
+		for _, root := range roots {
+			if seen[root] {
+				return nil
+			}
+			seen[root] = true
+			if err := s.pruneRun(ctx, root, cutoff, pace, p, res); err != nil {
+				return err
+			}
+			if err := s.deps.Cursors.SetLedgerRetentionCursor(ctx, cursor, root); err != nil {
+				return err
+			}
+			after = root
+		}
+		switch {
+		case len(roots) == stepRetentionPage:
+		case wrapped:
+			return nil
+		default:
+			after, wrapped = "", true
 		}
 	}
 }
@@ -311,7 +351,7 @@ func (s *service) pruneRuns(ctx context.Context, cutoff time.Time, pace Pace, cu
 // for like any other batch.
 func (s *service) pruneRun(ctx context.Context, rootID string, cutoff time.Time, pace Pace, p runPrune, res *StepRetentionResult) error {
 	for done := false; !done; {
-		if err := pace.batch(ctx, func() (int64, error) {
+		if err := pace.batch(ctx, func(ctx context.Context) (int64, error) {
 			n, err := p.prune(ctx, rootID)
 			res.Deleted += n
 			if err != nil {

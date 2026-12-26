@@ -3,6 +3,8 @@ package retention_test
 import (
 	"context"
 	"errors"
+	"fmt"
+	"slices"
 	"testing"
 	"time"
 
@@ -139,5 +141,161 @@ func TestPace_UntilEndsThePass(t *testing.T) {
 	res, ran, err := compactChats(t, c, pace, 10, 0)
 	if !errors.Is(err, retention.ErrPassOver) || ran != 3 || res.Examined != 3000 {
 		t.Fatalf("pass = %+v after %d batches, %v; want three batches and ErrPassOver", res, ran, err)
+	}
+}
+
+// The limit counts from before the turn is renewed, so a renewal the database
+// answered slowly leaves the batch less time, never the turn.
+func TestPace_ASlowRenewalCountsTowardsTheBatchLimit(t *testing.T) {
+	t.Parallel()
+	pace := (&paceClock{}).pace()
+	pace.BatchLimit = time.Minute
+	var renewal time.Time
+	pace.Held = func(ctx context.Context) error {
+		renewal, _ = ctx.Deadline()
+		return nil
+	}
+	svc, err := retention.New(retention.Deps{
+		ChatUpdates: &retention.MockChatUpdates{
+			ChatsDueForCompactionFunc: func(ctx context.Context, _ time.Time, _ string, _ int) ([]store.ChatCompactionDue, error) {
+				if batch, ok := ctx.Deadline(); !ok || !batch.Equal(renewal) {
+					t.Errorf("the batch ends at %v, its renewal at %v; want one limit over both", batch, renewal)
+				}
+				return nil, nil
+			},
+		},
+		Steps: &retention.MockSteps{}, Observations: &retention.MockObservations{}, Cursors: &retention.MockCursors{},
+		RunLogs: &retention.MockRunLogs{}, StartKeys: &retention.MockStartKeys{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := svc.CompactChatUpdates(context.Background(), time.Now(), pace); err != nil {
+		t.Fatal(err)
+	}
+	if renewal.IsZero() {
+		t.Fatal("the renewal had no limit")
+	}
+}
+
+// deferredWorld is a step prune over root runs in memory: deferred ones whose
+// tree never becomes prunable, and new ones after the cursor.
+type deferredWorld struct {
+	deferred, fresh []string
+	visited         []string
+	cursors         map[string]string
+}
+
+func (w *deferredWorld) service(t *testing.T) retention.Service {
+	t.Helper()
+	at := time.Date(2025, 1, 1, 0, 0, 0, 0, time.UTC)
+	after := func(all []string, id string, limit int) []string {
+		var out []string
+		for _, r := range all {
+			if r > id && len(out) < limit {
+				out = append(out, r)
+			}
+		}
+		return out
+	}
+	svc, err := retention.New(retention.Deps{
+		Steps: &retention.MockSteps{
+			DeferredStepRetentionRootsFunc: func(_ context.Context, id string, limit int) ([]string, error) {
+				return after(w.deferred, id, limit), nil
+			},
+			StepRetentionRootsFunc: func(_ context.Context, _, _ time.Time, id string, limit int) ([]store.StepRetentionRoot, error) {
+				var out []store.StepRetentionRoot
+				for _, r := range after(w.fresh, id, limit) {
+					out = append(out, store.StepRetentionRoot{ID: r, CompletedAt: at})
+				}
+				return out, nil
+			},
+			PruneRunStepsFunc: func(_ context.Context, id string, _ time.Time, _ int) (int64, error) {
+				w.visited = append(w.visited, id)
+				return 0, nil
+			},
+			RunStepsLeftFunc:              func(context.Context, string, time.Time) (bool, error) { return false, nil },
+			RunHasUnprunableWorkflowsFunc: func(_ context.Context, id string, _ time.Time) (bool, error) { return id < "new", nil },
+			DeferStepRetentionRootFunc:    func(context.Context, string) error { return nil },
+			ClearStepRetentionRootFunc:    func(context.Context, string) error { return nil },
+		},
+		Cursors: &retention.MockCursors{
+			ReadLedgerRetentionCursorFunc: func(_ context.Context, name string) (time.Time, string, error) {
+				return at, w.cursors[name], nil
+			},
+			AdvanceLedgerRetentionCursorFunc: func(_ context.Context, name string, _ time.Time, id string) error {
+				w.cursors[name] = id
+				return nil
+			},
+			SetLedgerRetentionCursorFunc: func(_ context.Context, name, id string) error {
+				w.cursors[name] = id
+				return nil
+			},
+		},
+		ChatUpdates: &retention.MockChatUpdates{}, Observations: &retention.MockObservations{},
+		RunLogs: &retention.MockRunLogs{}, StartKeys: &retention.MockStartKeys{},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return svc
+}
+
+// Runs that stay deferred for good fill more than one pass. Every pass still
+// gets to new runs, and the next pass goes on with the deferred ones where
+// this one stopped, so all of both are reached.
+func TestPruneStepExecutions_ADeferredBacklogStarvesNobody(t *testing.T) {
+	t.Parallel()
+	w := &deferredWorld{cursors: map[string]string{}}
+	for i := range 250 {
+		w.deferred = append(w.deferred, fmt.Sprintf("deferred-%03d", i))
+		w.fresh = append(w.fresh, fmt.Sprintf("new-%03d", i))
+	}
+	svc := w.service(t)
+	c := &paceClock{at: time.Date(2025, 6, 1, 0, 0, 0, 0, time.UTC)}
+	seen := map[string]bool{}
+	passes := 0
+	for ; len(seen) < 500; passes++ {
+		if passes == 10 {
+			t.Fatalf("after 10 passes only %d of 500 runs were reached", len(seen))
+		}
+		w.visited = nil
+		pace := c.pace()
+		pace.Busy, pace.Until = true, c.at.Add(2*time.Second) // 100 batches of 20ms
+		if _, err := svc.PruneStepExecutions(context.Background(), c.at, pace); err != nil && !errors.Is(err, retention.ErrPassOver) {
+			t.Fatal(err)
+		}
+		fresh := 0
+		for _, id := range w.visited {
+			seen[id] = true
+			if id >= "new" {
+				fresh++
+			}
+		}
+		if passes < 5 && fresh < 40 {
+			t.Fatalf("pass %d reached %d new runs, want about half of its 100 batches", passes, fresh)
+		}
+	}
+	if passes < 5 {
+		t.Fatalf("everything took %d passes: the backlog did not outlast one", passes)
+	}
+}
+
+// A pass with time for all visits each deferred run once, wherever the last
+// one stopped.
+func TestPruneStepExecutions_VisitsEachDeferredRunOnce(t *testing.T) {
+	t.Parallel()
+	for _, from := range []string{"", "deferred-000", "deferred-120", "deferred-249", "deferred-gone"} {
+		w := &deferredWorld{cursors: map[string]string{"step_executions/deferred": from}}
+		for i := range 250 {
+			w.deferred = append(w.deferred, fmt.Sprintf("deferred-%03d", i))
+		}
+		if _, err := w.service(t).PruneStepExecutions(context.Background(), time.Now(), retention.Pace{}); err != nil {
+			t.Fatal(err)
+		}
+		slices.Sort(w.visited)
+		if !slices.Equal(w.visited, w.deferred) {
+			t.Errorf("from %q: %d visits, want each of 250 once", from, len(w.visited))
+		}
 	}
 }

@@ -1782,6 +1782,10 @@ const (
 	// worker that died is replaced after it. A worker that may not have the
 	// turn asks again as often.
 	ledgerRetentionLease = 5 * time.Minute
+	// ledgerRetentionBatchLimit is the longest one batch may take. Well inside
+	// the lease, which is renewed before the batch: however slow the database,
+	// a batch is over before another worker can have the turn.
+	ledgerRetentionBatchLimit = 2 * time.Minute
 )
 
 // runRetentionPause paces a run retention pass's batches (retention.Pause).
@@ -1797,6 +1801,7 @@ type LedgerRetention struct {
 	turns        store.LedgerRetentionTurnExtStore
 	holder       string
 	rowsPerHour  int
+	batchLimit   time.Duration
 	chatUpdates  time.Duration
 	steps        time.Duration
 	observations time.Duration
@@ -1839,7 +1844,7 @@ func NewLedgerRetention(d LedgerRetentionDeps) (*LedgerRetention, error) {
 		host = "unknown-host"
 	}
 	l := &LedgerRetention{
-		passes: d.Retention, turns: d.Turns, holder: host + "/" + uuid.NewString(), rowsPerHour: d.RowsPerHour,
+		passes: d.Retention, turns: d.Turns, holder: host + "/" + uuid.NewString(), rowsPerHour: d.RowsPerHour, batchLimit: ledgerRetentionBatchLimit,
 		chatUpdates: d.ChatUpdateRetention, steps: d.StepExecutionRetention,
 		observations: d.ObservationRetention, startDelay: d.StartDelay, deleted: deleted, after: time.After,
 	}
@@ -1920,7 +1925,8 @@ func (l *LedgerRetention) pass(ctx context.Context, now time.Time) time.Duration
 		}
 		cutoff := now.Add(-t.period)
 		pace := retention.Pace{
-			RowsPerHour: l.rowsPerHour, Busy: true, Held: l.turn, Until: time.Now().Add(ledgerRetentionShare),
+			RowsPerHour: l.rowsPerHour, Busy: true, Held: l.turn, BatchLimit: l.batchLimit,
+			Until: time.Now().Add(ledgerRetentionShare),
 		}
 		var res ledgerPassResult
 		var ended error // how the pass ended early without failing

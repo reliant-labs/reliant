@@ -117,7 +117,9 @@ its internal ones after 30 days.
   over five minutes after the last renewal). It covers at most
   `RELIANT_WORKER_LEDGER_RETENTION_ROWS_PER_HOUR` rows an hour (500,000), over
   all tables, and waits four times as long as each batch took, so a slow
-  database gets fewer. It goes on to the next table after 20 minutes.
+  database gets fewer. A batch that takes two minutes is cancelled, well before
+  the turn runs out. It goes on to the next table after 20 minutes, and spends
+  at most half of those on runs it deferred before.
   `reliant db retention stop --reason "…"`, run in an api-server pod, stops it
   on every worker before the next batch and without a deploy; `start` lets it
   go on where it was, `status` shows which.

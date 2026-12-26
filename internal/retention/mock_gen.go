@@ -705,7 +705,7 @@ func (m *MockObservations) ClearObservationRetentionRootCalls() []MockObservatio
 var _ Observations = (*MockObservations)(nil)
 
 // forge:section MockCursors
-// forge:hash=65ad70da48373c257842ba8319223840296f302a662919ec1469090ccd72b21a
+// forge:hash=808ab9ab4b76c380dae2ee6f60f59e48642da8105c99a3a338dad66e56aa1319
 
 // MockCursors is a test mock for the Cursors interface.
 //
@@ -718,6 +718,7 @@ type MockCursors struct {
 	contractkit.Recorder
 	ReadLedgerRetentionCursorFunc    func(context.Context, string) (time.Time, string, error)
 	AdvanceLedgerRetentionCursorFunc func(context.Context, string, time.Time, string) error
+	SetLedgerRetentionCursorFunc     func(context.Context, string, string) error
 }
 
 // ReadLedgerRetentionCursor records the call and delegates to ReadLedgerRetentionCursorFunc when set.
@@ -736,6 +737,15 @@ func (m *MockCursors) AdvanceLedgerRetentionCursor(ctx context.Context, name str
 		return m.AdvanceLedgerRetentionCursorFunc(ctx, name, at, id)
 	}
 	return contractkit.MockNotSet("MockCursors", "AdvanceLedgerRetentionCursor")
+}
+
+// SetLedgerRetentionCursor records the call and delegates to SetLedgerRetentionCursorFunc when set.
+func (m *MockCursors) SetLedgerRetentionCursor(ctx context.Context, name string, id string) error {
+	m.Recorder.Record("SetLedgerRetentionCursor", ctx, name, id)
+	if m.SetLedgerRetentionCursorFunc != nil {
+		return m.SetLedgerRetentionCursorFunc(ctx, name, id)
+	}
+	return contractkit.MockNotSet("MockCursors", "SetLedgerRetentionCursor")
 }
 
 // MockCursorsReadLedgerRetentionCursorCall is one recorded call of MockCursors.ReadLedgerRetentionCursor, one
@@ -777,6 +787,28 @@ func (m *MockCursors) AdvanceLedgerRetentionCursorCalls() []MockCursorsAdvanceLe
 		r.Name, _ = c.Args[1].(string)
 		r.At, _ = c.Args[2].(time.Time)
 		r.ID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCursorsSetLedgerRetentionCursorCall is one recorded call of MockCursors.SetLedgerRetentionCursor, one
+// field per parameter.
+type MockCursorsSetLedgerRetentionCursorCall struct {
+	Ctx  context.Context
+	Name string
+	ID   string
+}
+
+// SetLedgerRetentionCursorCalls returns every recorded SetLedgerRetentionCursor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SetLedgerRetentionCursor").
+func (m *MockCursors) SetLedgerRetentionCursorCalls() []MockCursorsSetLedgerRetentionCursorCall {
+	var out []MockCursorsSetLedgerRetentionCursorCall
+	for _, c := range m.Recorder.Calls("SetLedgerRetentionCursor") {
+		var r MockCursorsSetLedgerRetentionCursorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Name, _ = c.Args[1].(string)
+		r.ID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

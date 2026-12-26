@@ -38,6 +38,11 @@ type Pace struct {
 	// wait; an error ends the pass, which returns it wrapped. It is how a worker stops that lost its turn or was told to.
 	// Nil is always held.
 	Held func(ctx context.Context) error
+	// BatchLimit is the longest one batch may take, with the Held before it:
+	// past it the statement is cancelled and the pass ends with the error. A
+	// turn Held takes for longer than that is never outlived by its batch,
+	// however slow Held itself was. 0 is no limit.
+	BatchLimit time.Duration
 	// Until ends the pass with ErrPassOver before the first batch past it.
 	// Zero is no end.
 	Until time.Time
@@ -54,20 +59,36 @@ func (p Pace) now() time.Time {
 	return time.Now()
 }
 
-// batch runs do, one batch that covers the number of rows it returns, and
-// waits out what it cost. An error of do is returned at once.
-func (p Pace) batch(ctx context.Context, do func() (rows int64, err error)) error {
+// firstHalf is p for the first half of the time p has left.
+func (p Pace) firstHalf() Pace {
+	if !p.Until.IsZero() {
+		now := p.now()
+		p.Until = now.Add(p.Until.Sub(now) / 2)
+	}
+	return p
+}
+
+// batch runs do, one batch that covers the number of rows it returns, for at
+// most BatchLimit, and waits out what it cost. An error of do is returned at
+// once.
+func (p Pace) batch(ctx context.Context, do func(ctx context.Context) (rows int64, err error)) error {
 	if err := ctx.Err(); err != nil {
 		return err
 	}
 	if !p.Until.IsZero() && !p.now().Before(p.Until) {
 		return ErrPassOver
 	}
-	if err := p.held(ctx); err != nil {
+	batchCtx := ctx
+	if p.BatchLimit > 0 {
+		var cancel context.CancelFunc
+		batchCtx, cancel = context.WithTimeout(ctx, p.BatchLimit)
+		defer cancel()
+	}
+	if err := p.held(batchCtx); err != nil {
 		return err
 	}
 	start := p.now()
-	rows, err := do()
+	rows, err := do(batchCtx)
 	if err != nil {
 		return err
 	}

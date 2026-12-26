@@ -45,6 +45,7 @@ type Observations interface {
 type Cursors interface {
 	ReadLedgerRetentionCursor(ctx context.Context, name string) (at time.Time, id string, err error)
 	AdvanceLedgerRetentionCursor(ctx context.Context, name string, at time.Time, id string) error
+	SetLedgerRetentionCursor(ctx context.Context, name string, id string) error
 }
 
 // RunLogs judges which runs' event logs are due and deletes them.

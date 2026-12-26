@@ -114,3 +114,46 @@ func TestLedgerRetention_OffTakesNoTurn(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, turn.Holder)
 }
+
+// A batch the database does not answer is cancelled while the worker still has
+// the turn, so another worker never runs beside it.
+func TestLedgerRetention_AStuckBatchEndsBeforeTheTurnDoes(t *testing.T) {
+	t.Parallel()
+	require.Less(t, ledgerRetentionBatchLimit+time.Minute, ledgerRetentionLease)
+	env, ctx := storetest.New(t), context.Background()
+	secondRan := false
+	second := retentionWorker(t, env, endlessChats(t, func(int) { secondRan = true }))
+
+	svc, err := retention.New(retention.Deps{
+		ChatUpdates: &retention.MockChatUpdates{
+			ChatsDueForCompactionFunc: func(context.Context, time.Time, string, int) ([]store.ChatCompactionDue, error) {
+				return []store.ChatCompactionDue{{ChatID: "chat-stuck"}}, nil
+			},
+			CompactChatUpdatesFunc: func(batch context.Context, _ string, _ int64, _ time.Time, _ int) (store.ChatCompactionBatch, error) {
+				until, ok := batch.Deadline()
+				require.True(t, ok, "the batch has no limit")
+				turn, err := store.ReadLedgerRetentionTurn(ctx, env.ORM)
+				require.NoError(t, err)
+				require.True(t, until.Before(turn.HeldUntil), "the batch may run until %v, past the turn's end %v", until, turn.HeldUntil)
+				require.Equal(t, ledgerRetentionLease, second.pass(ctx, time.Now()))
+				// A real statement that would run far longer than the limit.
+				_, err = env.ORM.Exec(batch, `SELECT pg_sleep(600)`)
+				return store.ChatCompactionBatch{}, err
+			},
+		},
+		Steps: &retention.MockSteps{}, Observations: &retention.MockObservations{}, Cursors: &retention.MockCursors{},
+		RunLogs: &retention.MockRunLogs{}, StartKeys: &retention.MockStartKeys{},
+	})
+	require.NoError(t, err)
+	first := retentionWorker(t, env, svc)
+	first.batchLimit = 300 * time.Millisecond
+	require.Equal(t, ledgerRetentionInterval, first.pass(ctx, time.Now()))
+	require.False(t, secondRan)
+
+	// Postgres itself stopped the statement, not only the worker's wait for it.
+	require.Eventually(t, func() bool {
+		var n int
+		err := env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state = 'active' AND query LIKE '%pg_sleep(600)%' AND pid <> pg_backend_pid()`).Scan(&n)
+		return err == nil && n == 0
+	}, 10*time.Second, 20*time.Millisecond)
+}
