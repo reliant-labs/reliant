@@ -14,7 +14,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/ptr"
-	"github.com/reliant-labs/reliant/internal/threads"
 )
 
 // getRunWithNodes is get_run on an ended run whose node attempts are read by
@@ -36,7 +35,7 @@ func getRunWithNodes(status db.WorkflowStatus, wf db.Workflow, nodes func(contex
 		ListRunNodeExecutionsFunc: func(ctx context.Context, _ string, _ int) ([]*db.StepExecution, error) { return nodes(ctx) },
 	}
 	workflows := &MockRunWorkflows{LoadWorkflowFunc: func(context.Context, string) (*db.Workflow, error) { return &wf, nil }}
-	return &getRunTool{repo: repo, workflows: workflows, threads: threads.New(threads.Deps{Repo: repo})}
+	return NewGetRunTool(repo, workflows).(*ToolWrapper[GetRunParams, ToolResponse]).tool.(*getRunTool)
 }
 
 // blockedNodes never answers: it returns once its context is done.
