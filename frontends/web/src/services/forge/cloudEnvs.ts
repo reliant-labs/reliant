@@ -36,6 +36,7 @@ import { Code, ConnectError, type Transport } from "@connectrpc/connect";
 import { timestampDate, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import {
+  DeployHoldKind,
   DeployObservedState,
   DeploySuspendReason,
   DeployRunState,
@@ -87,6 +88,11 @@ export interface CloudEnv {
   project: string;
   kind: CloudEnvKind;
   createdAt?: string;
+  /** Its current deploy was accepted and waits for billing (DeployEnvironment.holds). */
+  waitingOnBilling?: {
+    /** The control plane's answer: the caller may turn billing on. */
+    callerCanResolve: boolean;
+  };
 }
 
 /** One artifact a promotion froze. Digest for an image; empty for a source pin. */
@@ -192,12 +198,14 @@ function toISO(ts: Timestamp | undefined): string | undefined {
 }
 
 export function toCloudEnv(msg: DeployEnvironment): CloudEnv {
+  const billing = (msg.holds ?? []).filter((hold) => hold.kind === DeployHoldKind.BILLING);
   return {
     id: msg.id,
     name: msg.name,
     project: msg.project ?? "",
     kind: environmentKindOf(msg),
     createdAt: toISO(msg.createdAt),
+    ...(billing.length > 0 ? { waitingOnBilling: { callerCanResolve: billing.some((hold) => hold.callerCanResolve) } } : {}),
   };
 }
 

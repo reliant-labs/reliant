@@ -16,6 +16,8 @@ func Stash([]byte) (*os.File, error) { return nil, ErrUnsupported }
 // reaping it.
 func WaitExited(int) error { return ErrUnsupported }
 
+func onMainThread() bool { return false }
+
 func execKeeping([]int, string, []string, []string) error { return ErrUnsupported }
 func execPlain(string, []string, []string) error          { return ErrUnsupported }
 func adopt(fd int, name string) *os.File                  { return os.NewFile(uintptr(fd), name) }

@@ -33,7 +33,7 @@ By the end of this guide you can manage your Reliant cloud machines from a termi
     reliant machine list
     ```
 
-    The output is a table with the columns `NAME`, `ID`, `TYPE`, `STATUS` and `SIZE`. `TYPE` is `managed` for a cloud machine and `connected` for a computer you connected yourself. `STATUS` is `active`, `suspended`, `pending`, `disconnected` or `failed`. Every other verb takes a machine's name or its id. When two machines share a name, pass the id.
+    The output is a table with the columns `NAME`, `ID`, `TYPE`, `STATUS`, `SIZE` and `NOW`. `TYPE` is `managed` for a cloud machine and `connected` for a computer you connected yourself. `STATUS` is `active`, `suspended`, `pending`, `disconnected` or `failed`. `NOW` is how busy a connected machine is: CPU, load, free memory and disk, and the age of the reading. It is `-` for a machine that reported nothing. Every other verb takes a machine's name or its id. When two machines share a name, pass the id.
   </Step>
 
   <Step title="Stop a machine">

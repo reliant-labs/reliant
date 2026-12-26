@@ -18,7 +18,8 @@ var inherited struct {
 // Receive restores the handoff of the previous image, if there is one, and
 // keeps it for Take. main calls it before anything can start a process. An
 // error is a handoff this image cannot read: nothing is taken over, and the
-// background journal says what was lost.
+// background journal says what was lost. It also takes over the sandbox inits,
+// and ends those that were handed over by nobody.
 func Receive() error {
 	h, err := Restore()
 	if h == nil {
@@ -27,6 +28,7 @@ func Receive() error {
 	inherited.mu.Lock()
 	defer inherited.mu.Unlock()
 	inherited.handoff, inherited.version, inherited.kinds = h, h.Version, h.Kinds
+	adoptInits(h)
 	return nil
 }
 

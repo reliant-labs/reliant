@@ -92,7 +92,7 @@ func TestTriggerFiresEndToEnd(t *testing.T) {
 
 	// The real service, over the real schedule and workflow clients.
 	backend := triggers.NewBackend(temporalClient.ScheduleClient(), temporalClient, triggers.NewStores(repo), taskQueue)
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend})))
+	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{DefaultDecisions: store.NewSettingExtStore(repo.ORM()), Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend})))
 
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
@@ -255,7 +255,7 @@ func TestCronTriggerFiresEndToEnd(t *testing.T) {
 	defer w.Stop()
 
 	backend := triggers.NewBackend(temporalClient.ScheduleClient(), temporalClient, triggers.NewStores(repo), taskQueue)
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend})))
+	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{DefaultDecisions: store.NewSettingExtStore(repo.ORM()), Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend})))
 
 	userID := uuid.NewString()
 	projectID := uuid.NewString()
@@ -344,7 +344,7 @@ func TestManualFireEndToEnd(t *testing.T) {
 	defer w.Stop()
 
 	backend := triggers.NewBackend(temporalClient.ScheduleClient(), temporalClient, triggers.NewStores(repo), taskQueue)
-	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend})))
+	svc := NewTestTrigger(t, WithTriggerDeps(realStores(repo, Deps{DefaultDecisions: store.NewSettingExtStore(repo.ORM()), Repo: catalogpintest.Repo(t, repo), Triggers: store.NewTriggerExtStore(repo.ORM()), FiringReads: store.NewTriggerEventExtStore(repo.ORM()), Registrations: store.NewTriggerRegistrationExtStore(repo.ORM()), Projects: projectaccesstest.For(repo), Syncer: backend, Fires: backend})))
 
 	userID := uuid.NewString()
 	projectID := uuid.NewString()

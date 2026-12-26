@@ -210,8 +210,6 @@ func TestMemoryActionParams(t *testing.T) {
 			"decisions": []any{map[string]any{"op": "add", "fact": map[string]any{
 				"kind": "preference", "subject": "Tabs", "body": "Prefers tabs", "user_quote": "I prefer tabs"}}},
 		}},
-		"daily_note": map[string]any{"local_date": "2026-12-17", "subject": "Brief 2026-12-17", "body": "top: pr:a#1@abc",
-			"tags": []any{"brief:daily"}},
 		"routine_facts": []any{map[string]any{"kind": "preference", "subject": "Snooze pr:a#1", "body": "snoozed",
 			"tags": []any{"brief:snooze", "brief-item:pr:a#1"}, "expires_at": "2026-12-24T09:00:00Z"}},
 	})
@@ -221,5 +219,6 @@ func TestMemoryActionParams(t *testing.T) {
 		map[string]any{"op": "merge_everything"}}}}})
 	bad(MemoryApplyConsolidation, map[string]any{"routine_facts": []any{map[string]any{"kind": "fact", "subject": "s", "body": "b"}}})
 	bad(MemoryApplyConsolidation, map[string]any{"daily_note": map[string]any{"subject": "s", "body": "b"}})
+	ok(MemoryApplyConsolidation, map[string]any{"routine_facts": []any{map[string]any{"kind": "preference", "subject": "s", "body": "b", "never_expires": true}}})
 	bad(MemoryApplyConsolidation, map[string]any{"model_cost_usd": -1})
 }

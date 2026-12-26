@@ -12,7 +12,6 @@ import (
 
 	"github.com/google/uuid"
 
-	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
@@ -29,7 +28,8 @@ import (
 //  1. Hand off (HandOff, inside the exec itself): this image stops reading
 //     and waiting for it, and journals the lines it read. Its pipes, pid and
 //     unterminated last lines go into the handoff. What cannot cross is
-//     stopped, as at any restart: a credentials-none command.
+//     stopped, as at any restart: a credentials-none command when the next
+//     image cannot keep its sandbox alive (hotswap.CanHandOver).
 //  2. Take over (BackgroundJournal.Install, in the next image): it keeps its
 //     id, output and sequence numbers, is read on from the same pipes, reaped
 //     for its real exit status, and can be killed.
@@ -60,9 +60,7 @@ func (m *BackgroundManager) attachOutput(process *BackgroundProcess, cmd *exec.C
 	m.mu.RLock()
 	handsOver := m.handsOver
 	m.mu.RUnlock()
-	// A credentials-none command dies with the daemon image whatever its
-	// output is (credsandbox's init watches a pipe the exec closes).
-	if handsOver && !credsandbox.IsInit(cmd) {
+	if handsOver {
 		pipes, err := hotswap.Attach(cmd)
 		if err == nil {
 			return pipes
@@ -233,7 +231,7 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	for _, process := range candidates {
 		switch {
 		case process.StatusSafe() != "running":
-		case process.child != nil && canTake:
+		case process.child != nil && canTake && hotswap.CanHandOver(process.GetPID()):
 			cross = append(cross, process)
 		case process.fileOut != nil && cb != nil && cb.OnHandOff != nil:
 			legacy = append(legacy, process)
@@ -383,7 +381,7 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	if err != nil {
 		return nil, err
 	}
-	process.child, process.crosses = child, true
+	process.child, process.crosses = child, hotswap.CanHandOver(p.PID)
 	process.cmd = &exec.Cmd{Process: child.Process()}
 	process.cancelFunc = func() { _ = child.Process().Kill() }
 	process.identity = osutil.ProcessIdentity{PGID: meta.Record.PGID, Start: p.Start}
@@ -451,7 +449,7 @@ func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (process *Backgro
 				_ = opts.Child.Process().Kill()
 			}
 		},
-		crosses: true,
+		crosses: hotswap.CanHandOver(pid),
 	}
 	process.oomSnap = bgMemReader.SnapshotOOMKills()
 	process.identity, _ = osutil.IdentifyProcess(pid)

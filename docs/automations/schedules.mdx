@@ -20,7 +20,7 @@ triggers:
 |-------|---------|
 | `cron` | One or more 5-field cron expressions. Several are a union: it fires whenever any of them matches |
 | `interval` | Fire every interval, as a duration like `30m` or `1h`; at least one minute. Combined with `cron` as a union |
-| `timezone` | IANA zone the cron expressions are read in. Empty means UTC |
+| `timezone` | IANA zone the cron expressions are read in. Empty means UTC. `owner` means the time zone of the person whose automation it is (**Settings**), and follows it when they change it: use it in a workflow you share, so "08:00" is 08:00 where each person is |
 | `overlap` | What to do if the previous run is still going: `skip` (default) or `allow` |
 | `catchup_window` | How late a fire missed during an outage may still run. Default 10 minutes |
 

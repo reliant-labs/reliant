@@ -149,12 +149,13 @@ func (s *Service) triggerFromDefinition(
 	// An activation's source, filter and inputs come from the workflow's
 	// declaration; an ad hoc trigger writes its source inline.
 	var (
-		src  *triggers.Source
-		decl *triggers.Declaration
-		err  error
+		src      *triggers.Source
+		decl     *triggers.Declaration
+		declared *reliantv1.WorkflowTrigger
+		err      error
 	)
 	if name := def.GetWorkflowTrigger(); name != "" {
-		decl, err = s.resolveActivation(ctx, userID, def, name)
+		decl, declared, err = s.resolveActivation(ctx, userID, def, name)
 		if err != nil {
 			return nil, err
 		}
@@ -187,7 +188,7 @@ func (s *Service) triggerFromDefinition(
 		return nil, svcerr.InvalidArgument("filter: a schedule fires on time, not on an event, so there is nothing to filter")
 	}
 
-	identity, err := s.actingIdentityFor(def, existing, src)
+	identity, err := s.actingIdentityFor(def, existing, src, declared.GetActingIdentity())
 	if err != nil {
 		return nil, err
 	}
@@ -250,31 +251,25 @@ func (s *Service) triggerFromDefinition(
 
 // actingIdentityFor decides who a trigger's integration writes speak as.
 //
-// Unspecified means app (the Reliant GitHub bot) for every new activation
-// but the daily brief's, whatever its source: an automation's GitHub writes are the bot's unless its
-// owner explicitly chooses owner. On update it means "unchanged": never
-// reinterpret a stored identity using the creation default.
-//
-// The exception is the daily brief (BriefWorkflow): a new one defaults to
-// the owner, however it is created (onboarding, the server's one-time
-// default, Settings, or activating the workflow's declared trigger). It makes
-// no GitHub writes, so the bot buys it nothing, and its memory step
-// (internal/memory) consolidates only in an owner-private run, which a run
-// acting as the app is not. An explicit choice of app is still honoured.
+// An explicit choice wins. Unspecified on update means "unchanged": never
+// reinterpret a stored identity using a creation default. On a new activation
+// it is the declaration's acting_identity (declared); without one, app (the
+// Reliant GitHub bot), whatever the source: an automation's GitHub writes are
+// the bot's unless its owner or its author chooses owner.
 //
 // A deployment with no control plane has no bot. There a new GitHub
 // integration trigger is refused (its source says it acts on GitHub, so the
 // bot is what it would have meant), while other sources default to the owner.
 // Missing bot infrastructure never silently turns a chosen bot into the owner.
-func (s *Service) actingIdentityFor(def *reliantv1.TriggerDefinition, existing *core.Trigger, src *triggers.Source) (core.ActingIdentity, error) {
+func (s *Service) actingIdentityFor(def *reliantv1.TriggerDefinition, existing *core.Trigger, src *triggers.Source, declared reliantv1.ActingIdentity) (core.ActingIdentity, error) {
 	identity, chosen := triggers.ActingIdentityFromProto(def.ActingIdentity)
 	if !chosen {
 		if existing != nil {
 			return existing.ActingIdentity.OrOwner(), nil
 		}
-		if def.GetWorkflow() == BriefWorkflow {
-			return core.ActingIdentityOwner, nil
-		}
+		identity, chosen = triggers.ActingIdentityFromProto(declared)
+	}
+	if !chosen {
 		identity = core.ActingIdentityApp
 		if s.deps.ControlPlane == nil && (src.Kind != core.TriggerKindIntegration || src.Integration != "github") {
 			identity = core.ActingIdentityOwner
@@ -290,13 +285,14 @@ func (s *Service) actingIdentityFor(def *reliantv1.TriggerDefinition, existing *
 
 // resolveActivation reads the declaration a definition activates and checks
 // what the activation itself may set. The returned declaration's source is
-// then validated and stored like an inline one.
-func (s *Service) resolveActivation(ctx context.Context, userID string, def *reliantv1.TriggerDefinition, name string) (*triggers.Declaration, error) {
+// then validated and stored like an inline one; the trigger beside it is the
+// declaration as the workflow wrote it.
+func (s *Service) resolveActivation(ctx context.Context, userID string, def *reliantv1.TriggerDefinition, name string) (*triggers.Declaration, *reliantv1.WorkflowTrigger, error) {
 	if strings.TrimSpace(def.Workflow) == "" {
-		return nil, svcerr.InvalidArgument("workflow is required: a declared trigger is activated from the workflow that declares it")
+		return nil, nil, svcerr.InvalidArgument("workflow is required: a declared trigger is activated from the workflow that declares it")
 	}
 	if strings.TrimSpace(def.Filter) != "" {
-		return nil, svcerr.InvalidArgument("filter: an activation's filter is its declaration's; edit the workflow's triggers: block to change it")
+		return nil, nil, svcerr.InvalidArgument("filter: an activation's filter is its declaration's; edit the workflow's triggers: block to change it")
 	}
 	// On the machine the activation targets: its runs execute there, so a
 	// workflow only another machine provides is refused here, naming both.
@@ -314,25 +310,25 @@ func (s *Service) resolveActivation(ctx context.Context, userID string, def *rel
 	if err != nil {
 		var lookup *launch.WorkflowLookupError
 		if errors.As(err, &lookup) {
-			return nil, triggerDBError("resolve workflow", err)
+			return nil, nil, triggerDBError("resolve workflow", err)
 		}
-		return nil, tools.RefuseActivation("workflow not found on the trigger's machine, or it does not validate", unresolvedWorkflow(def.Workflow, err))
+		return nil, nil, tools.RefuseActivation("workflow not found on the trigger's machine, or it does not validate", unresolvedWorkflow(def.Workflow, err))
 	}
 	declared := triggers.FindDeclaredTrigger(wf, name)
 	if declared == nil {
-		declared := triggers.DeclaredTriggerNames(wf)
+		names := triggers.DeclaredTriggerNames(wf)
 		msg := fmt.Sprintf("workflow %q does not declare a trigger named %q", def.Workflow, name)
-		if len(declared) > 0 {
-			msg += " (it declares: " + strings.Join(declared, ", ") + ")"
+		if len(names) > 0 {
+			msg += " (it declares: " + strings.Join(names, ", ") + ")"
 		}
-		return nil, tools.RefuseActivation(msg, svcerr.WithMessage(svcerr.ErrNotFound, msg))
+		return nil, nil, tools.RefuseActivation(msg, svcerr.WithMessage(svcerr.ErrNotFound, msg))
 	}
 	// The activation's message overrides the declaration's prompt template;
 	// with neither, an agent would start with nothing to do. A workflow that
 	// runs no agent needs no prompt: its runs start from
 	// triggers.DefaultSeedPrompt.
 	if strings.TrimSpace(def.Message) == "" && strings.TrimSpace(declared.GetPrompt()) == "" && triggers.WorkflowRunsAgent(wf) {
-		return nil, svcerr.InvalidArgument(fmt.Sprintf(
+		return nil, nil, svcerr.InvalidArgument(fmt.Sprintf(
 			"message is required: the declared trigger %q has no prompt and the workflow runs an agent, so the activation must write one", name))
 	}
 	// Activation has no previous kind to hold the declaration to.
@@ -340,16 +336,16 @@ func (s *Service) resolveActivation(ctx context.Context, userID string, def *rel
 	if err != nil {
 		var declErr *triggers.DeclarationError
 		if errors.As(err, &declErr) {
-			return nil, svcerr.FailedPrecondition(declErr.Error())
+			return nil, nil, svcerr.FailedPrecondition(declErr.Error())
 		}
-		return nil, svcerr.WrapOr(err, svcerr.Internal("could not read the declared trigger"))
+		return nil, nil, svcerr.WrapOr(err, svcerr.Internal("could not read the declared trigger"))
 	}
 	// A param the declaration's inputs also set would be silently replaced
 	// by the event's value at every fire; refuse it rather than store a
 	// setting that does nothing.
 	for input := range decl.Inputs {
 		if _, ok := def.Params[input]; ok {
-			return nil, tools.RefuseActivation("params."+input+" is set by the declared trigger from each event; remove it", svcerr.InvalidArgument(fmt.Sprintf(
+			return nil, nil, tools.RefuseActivation("params."+input+" is set by the declared trigger from each event; remove it", svcerr.InvalidArgument(fmt.Sprintf(
 				"params.%s: the declared trigger %q sets this input from each event; remove it from params", input, name)))
 		}
 	}
@@ -362,23 +358,23 @@ func (s *Service) resolveActivation(ctx context.Context, userID string, def *rel
 		for i, issue := range issues {
 			names[i] = issue.Input
 		}
-		return nil, tools.RefuseActivation("params invalid: "+strings.Join(names, ", "), svcerr.InvalidArgument(fmt.Sprintf(
+		return nil, nil, tools.RefuseActivation("params invalid: "+strings.Join(names, ", "), svcerr.InvalidArgument(fmt.Sprintf(
 			"params: %s", joinIssues(issues))))
 	}
 	// A connection the workflow names for an agent must be one its runs can
 	// use: the owner's own, or one of the project's org's.
 	project, err := s.deps.Projects.GetProjectWithUserCheck(ctx, def.ProjectId, userID)
 	if err != nil {
-		return nil, triggerDBError("get project", err)
+		return nil, nil, triggerDBError("get project", err)
 	}
 	orgID := ""
 	if project != nil && project.OrgID != nil {
 		orgID = *project.OrgID
 	}
 	if err := s.checkNamedConnections(ctx, userID, orgID, wf, triggers.ParamsFromProto(def.Params)); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
-	return decl, nil
+	return decl, declared, nil
 }
 
 // validateTriggerDaemon checks that the daemon exists, is the caller's, and can

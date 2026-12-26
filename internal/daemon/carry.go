@@ -156,7 +156,7 @@ func (c *Carry) CanCross() bool {
 		return true
 	}
 	// A command being stopped is stopped by the image that began to.
-	return c.cmd != nil && c.cmd.deadline.Err() == nil
+	return c.cmd != nil && c.cmd.deadline.Err() == nil && hotswap.CanHandOver(c.cmd.child.PID())
 }
 
 // Ending reports whether this image is about to answer the call.

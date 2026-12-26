@@ -80,7 +80,7 @@ const AUTHOR_LABEL: Record<MemoryAuthorKind, string> = {
   [MemoryAuthorKind.UNSPECIFIED]: "Added",
   [MemoryAuthorKind.USER]: "Added by a person",
   [MemoryAuthorKind.AGENT]: "Added by an agent",
-  [MemoryAuthorKind.CONSOLIDATOR]: "Learned in a daily brief",
+  [MemoryAuthorKind.CONSOLIDATOR]: "Learned from your past chats",
   [MemoryAuthorKind.IMPORT]: "Imported from a file",
 };
 

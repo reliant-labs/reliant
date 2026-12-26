@@ -51,9 +51,6 @@ var stubRPCs = []string{
 	"TaskService/RemoveTaskDependency",
 	"ToolsDaemonService/ConnectGateway",
 	"ToolsDaemonService/ReportToolResult",
-	"WaitService/CancelWait",
-	"WaitService/GetWait",
-	"WaitService/ListWaits",
 }
 
 // The pinned forge's audit, run over this repository, recognizes exactly the

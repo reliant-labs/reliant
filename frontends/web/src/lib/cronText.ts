@@ -19,6 +19,7 @@
 
 import { sourceKindLabel, type TriggerSource } from "@/hooks/trigger-model";
 import { describeIntegrationEvents, RAW_EVENT_NAMING, type IntegrationEventNaming } from "./integrationEventNames";
+import { isOwnerTimeZone, ownerTimeZoneLabel } from "./timeZone";
 
 const WEEKDAY_NAMES = [
   "Sunday",
@@ -135,7 +136,8 @@ export function formatClockTime(hour: number, minute: number): string {
  * ("Germany Time") and the specific one is a bare offset that changes with the
  * season ("GMT+2"), so the IANA id itself is the clearest thing to show.
  */
-export function timezoneLabel(timezone?: string): string {
+export function timezoneLabel(timezone?: string, ownerZone?: string): string {
+  if (isOwnerTimeZone(timezone)) return ownerTimeZoneLabel(ownerZone);
   if (!timezone || timezone === "UTC" || timezone === "Etc/UTC") return "UTC";
   try {
     const part = new Intl.DateTimeFormat("en-US", {
@@ -233,16 +235,27 @@ function describeFields(fields: string[]): FieldDescription | null {
 }
 
 /**
+ * The zone as it ends a schedule sentence: " ET", or for `timezone: owner`
+ * " · Your time zone (America/Chicago)".
+ */
+export function zoneSuffix(timezone?: string, ownerZone?: string): string {
+  const label = timezoneLabel(timezone, ownerZone);
+  return isOwnerTimeZone(timezone) ? ` · ${label}` : ` ${label}`;
+}
+
+/**
  * Describe one 5-field cron expression, e.g. "Every weekday at 9:00 AM ET".
  * Unrecognised shapes come back as the raw expression with its zone.
  */
-export function describeCron(expression: string, timezone?: string): string {
+export function describeCron(expression: string, timezone?: string, ownerZone?: string): string {
   const trimmed = expression.trim();
   const fields = trimmed.split(/\s+/);
-  const zone = timezoneLabel(timezone);
   const described = fields.length === 5 ? describeFields(fields) : null;
-  if (!described) return `Cron ${trimmed} (${zone})`;
-  return described.zoned ? `${described.text} ${zone}` : described.text;
+  if (!described) {
+    const label = timezoneLabel(timezone, ownerZone);
+    return isOwnerTimeZone(timezone) ? `Cron ${trimmed} · ${label}` : `Cron ${trimmed} (${label})`;
+  }
+  return described.zoned ? `${described.text}${zoneSuffix(timezone, ownerZone)}` : described.text;
 }
 
 /**
@@ -278,10 +291,10 @@ export interface ScheduleText {
  * Describe a whole schedule. Cron entries and the interval are a UNION on the
  * server, so each is described and they are listed together.
  */
-export function describeSchedule(schedule: ScheduleText): string {
+export function describeSchedule(schedule: ScheduleText, ownerZone?: string): string {
   const parts = schedule.cron
     .filter((expression) => expression.trim() !== "")
-    .map((expression) => describeCron(expression, schedule.timezone));
+    .map((expression) => describeCron(expression, schedule.timezone, ownerZone));
   if (schedule.interval) parts.push(describeInterval(schedule.interval));
   return parts.length > 0 ? parts.join("; ") : "No schedule";
 }
@@ -291,9 +304,13 @@ export function describeSchedule(schedule: ScheduleText): string {
  * integration's events by their catalog names ("GitHub: Issue opened"), or
  * the kind of source when this client has no words for it yet.
  */
-export function describeTriggerSource(source: TriggerSource, naming: IntegrationEventNaming = RAW_EVENT_NAMING): string {
-  if (source.kind === "activation") return source.declared ? describeTriggerSource(source.declared, naming) : sourceKindLabel(source);
-  if (source.kind === "schedule") return describeSchedule(source.schedule);
+export function describeTriggerSource(
+  source: TriggerSource,
+  naming: IntegrationEventNaming = RAW_EVENT_NAMING,
+  ownerZone?: string,
+): string {
+  if (source.kind === "activation") return source.declared ? describeTriggerSource(source.declared, naming, ownerZone) : sourceKindLabel(source);
+  if (source.kind === "schedule") return describeSchedule(source.schedule, ownerZone);
   if (source.kind === "passthrough" && source.arm.case === "integration") {
     return describeIntegrationEvents(source.arm.value, naming);
   }

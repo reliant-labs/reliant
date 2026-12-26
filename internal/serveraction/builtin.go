@@ -18,7 +18,7 @@ func builtinSpecs() []Spec {
 // by Config.Groups, and is off unless it is (TestEveryBuiltinActionHasAGroup).
 var pipelineGroups = map[string]bool{"pipeline": true, "pr": true, "queue": true, "sweep": true}
 
-// GroupMemory is memory's actions (reliant/memory.*): the daily brief's
+// GroupMemory is memory's actions (reliant/memory.*): a workflow's
 // consolidation step, and any workflow step's own state (recall, remember).
 const GroupMemory = "memory"
 
@@ -31,8 +31,8 @@ func DefaultGroups() map[string]bool {
 }
 
 // The memory group's actions (internal/memory: PrepareConsolidation and
-// ApplyConsolidation; MEMORY_DESIGN.md §5.4). Consolidation is a step of the
-// owner's own daily brief run, never a Reliant job: prepare reads, the run's
+// ApplyConsolidation; MEMORY_DESIGN.md §5.4). Consolidation is a step of a
+// workflow run of the owner's, never a Reliant job: prepare reads, the run's
 // own model step extracts (on the owner's billing), apply writes.
 const (
 	MemoryPrepareConsolidation = "reliant/memory.prepare_consolidation@1"
@@ -55,7 +55,7 @@ func memorySpecs() []Spec {
 		return map[string]any{"type": "string", "minLength": minLen, "maxLength": maxLen, "description": what}
 	}
 	tags := map[string]any{"type": "array", "maxItems": 16, "items": str(1, 100, "A tag."),
-		"description": `Tags a workflow matches on: "brief:snooze", "brief:dismiss", "brief:less", "brief:acted", "brief-item:<key>", "brief-section:<id>".`}
+		"description": "Tags the workflow matches its own facts on; they mean what it says they mean."}
 	timestamp := func(what string) map[string]any {
 		return map[string]any{"type": "string", "format": "date-time", "description": what}
 	}
@@ -160,7 +160,7 @@ func memorySpecs() []Spec {
 			Name: MemoryApplyConsolidation,
 			Description: "Write what the run's model step learned from the owner's chats (as candidates unless corroborated), " +
 				"retire expired facts, flag near-duplicates for the weekly review, advance the watermark; and write the run's " +
-				"own memory: the review shown, the dated note, routine facts. Idempotent on the batch.",
+				"own memory: the review shown, routine facts. Idempotent on the batch.",
 			Params: map[string]any{
 				"type": "object", "additionalProperties": false,
 				"properties": map[string]any{
@@ -180,11 +180,13 @@ func memorySpecs() []Spec {
 					"routine_facts": map[string]any{"type": "array", "maxItems": 20, "items": map[string]any{
 						"type": "object", "additionalProperties": false, "required": []any{"kind", "subject", "body"},
 						"properties": map[string]any{
-							"kind":            map[string]any{"type": "string", "enum": []any{"note", "preference"}},
-							"subject":         str(1, 200, "The fact's subject."),
-							"body":            str(1, 2000, "The fact."),
-							"tags":            tags,
-							"expires_at":      timestamp("When it stops being served (a snooze's end); in the future."),
+							"kind":       map[string]any{"type": "string", "enum": []any{"note", "preference"}},
+							"subject":    str(1, 200, "The fact's subject."),
+							"body":       str(1, 2000, "The fact."),
+							"tags":       tags,
+							"expires_at": timestamp("When it stops being served (a snooze's end); in the future."),
+							"never_expires": map[string]any{"type": "boolean",
+								"description": "Keep a preference the person asked for past the usual 90 days; not with expires_at."},
 							"valid_from":      timestamp("Start of its validity window."),
 							"valid_to":        timestamp("End of its validity window."),
 							"idempotency_key": str(1, 200, "Written once per key."),

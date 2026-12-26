@@ -11,7 +11,7 @@ export function validateHostingBudget(value: string): { cents: bigint; error?: n
 
   const cents = BigInt(dollars[1]) * 100n + BigInt((dollars[2] ?? "").padEnd(2, "0"));
   if (cents <= 0n) return { error: "Enter a monthly budget above $0." };
-  if (cents > MAX_HOSTING_BUDGET_CENTS) return { error: `Enter a monthly hosting admission budget of ${HOSTING_BUDGET_MAX_LABEL} or less.` };
+  if (cents > MAX_HOSTING_BUDGET_CENTS) return { error: `Enter a monthly hosting budget of ${HOSTING_BUDGET_MAX_LABEL} or less.` };
   return { cents };
 }
 

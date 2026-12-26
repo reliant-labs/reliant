@@ -6,6 +6,9 @@ import { useWorktreeStore } from "../../store/worktreeStore";
 import { useProjectStore } from "../../store/projectStore";
 import { useAttachmentStore } from "../../store/attachmentStore";
 import { useApiKeySetupStore } from "../../store/apiKeySetupStore";
+import { useModalStore } from "../../store/modalStore";
+import { ConnectAiPrompt } from "../OnboardingFlow/PendingProviderBanner";
+import { isMissingProviderKeyError, trackSendBlocked } from "../../lib/sendBlocked";
 import { useChatParamsStore } from "../../store/chatParamsStore";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useDaemonWait } from "@/hooks/useDaemonWait";
@@ -569,16 +572,20 @@ export function NewChatView({
     workflowParams?: Record<string, unknown>
   ) => {
     if (!machineReady) {
+      trackSendBlocked("no_machine");
       toast.error("No machine connected", {
         description: "Start a machine to begin chatting, or continue without a machine.",
       });
       return;
     }
     if (placementBlock) {
+      trackSendBlocked("project_not_on_machine");
       toast.error("Not set up on that machine yet", { description: placementBlock });
       return;
     }
     if (groupBlock) {
+      // More projects than a group chat takes is not something missing.
+      if (groupProjects.length <= 11) trackSendBlocked(noMachine ? "no_machine" : "project_not_on_machine");
       toast.error("Can't start this group chat here", { description: groupBlock });
       return;
     }
@@ -649,6 +656,7 @@ export function NewChatView({
       // A clone already landing there needs no second one.
       const canAddOn = missingOn && missing?.state !== ProjectCheckoutState.CLONING ? missingOn : undefined;
       if (primaryMissing) void installs.refetch();
+      if (primaryMissing || missing) trackSendBlocked("project_not_on_machine");
       const missingAttached =
         missing && (onGroup || missing.projectId !== currentProject?.id)
           ? getCachedProjects().find((p) => p.id === missing.projectId)
@@ -703,6 +711,9 @@ export function NewChatView({
             }
           : {}),
       });
+      // Refused for want of an AI: the way out is the setup dialog, over the
+      // text just handed back.
+      if (isMissingProviderKeyError(errorMessage)) useModalStore.getState().openModal("api-key-setup");
       throw error;
     } finally {
       setIsCreating(false);
@@ -1159,6 +1170,7 @@ export function NewChatView({
           )}
         </>
       )}
+      <ConnectAiPrompt hidden={isCreating} />
       {noMachine && (
         <p
           role="note"

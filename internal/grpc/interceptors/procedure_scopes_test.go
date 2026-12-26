@@ -83,7 +83,6 @@ var runTriggerRows = []scopeRow{
 	// No narrow scope yet (forge's mapping): reliant:api only.
 	{reliantv1connect.TriggerServiceGetTriggerProcedure, ""},
 	// The caller's own daily brief choice: reliant:api, like their settings.
-	{reliantv1connect.TriggerServiceChooseDailyBriefProcedure, ""},
 	{reliantv1connect.TriggerServiceListTriggersProcedure, ""},
 	{reliantv1connect.TriggerServiceListTriggerEventsProcedure, ""},
 	{reliantv1connect.TriggerServiceGetLaunchEventProcedure, ""},
