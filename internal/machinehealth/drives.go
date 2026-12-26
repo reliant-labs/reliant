@@ -23,6 +23,10 @@ const (
 	// it may use sudo. A gateway that predates the setting never says.
 	driveSettingWait = 2 * time.Minute
 	driveTimeout     = 30 * time.Second
+	// driveSudoFresh is how long the owner's yes holds without being said
+	// again. The gateway says it on every heartbeat, so a daemon that lost its
+	// gateway stops using sudo.
+	driveSudoFresh = 5 * time.Minute
 	// nvmeDataUnit is the bytes of one NVMe "data unit".
 	nvmeDataUnit = 512 * 1000
 )
@@ -54,10 +58,15 @@ type Drives struct {
 	find               func(tool string) string
 	now                func() time.Time
 
-	mu     sync.Mutex
-	sudo   *bool
-	report *reliantv1.DriveReport
-	wake   chan struct{}
+	mu sync.Mutex
+	// sudoAt is when the gateway last said that the owner allows sudo; zero
+	// once it says otherwise, or says nothing.
+	sudoAt time.Time
+	// readWith is the setting the newest reading was made or asked for with;
+	// nil before the first.
+	readWith *bool
+	report   *reliantv1.DriveReport
+	wake     chan struct{}
 }
 
 // NewDrives reads the drives under sysRoot ("/sys") and the last trim under
@@ -76,15 +85,23 @@ func (d *Drives) Report() *reliantv1.DriveReport {
 	return d.report
 }
 
-// SetSudo is what the gateway says of the owner's setting: nil when it did not
-// say. A change reads the drives again at once.
+// SetSudo is what the gateway says of the owner's setting: nil when it does
+// not know it, or predates it, and that is a no. A setting other than the one
+// the drives were last read with reads them again at once; a nil does not, so
+// that a reconnect keeps the last reading.
 func (d *Drives) SetSudo(allowed *bool) {
-	if d == nil || allowed == nil {
+	if d == nil {
 		return
 	}
 	d.mu.Lock()
-	changed := d.sudo == nil || *d.sudo != *allowed
-	d.sudo = ptr(*allowed)
+	d.sudoAt = time.Time{}
+	if allowed != nil && *allowed {
+		d.sudoAt = d.now()
+	}
+	changed := allowed != nil && (d.readWith == nil || *d.readWith != *allowed)
+	if changed {
+		d.readWith = ptr(*allowed)
+	}
 	d.mu.Unlock()
 	if changed {
 		select {
@@ -117,7 +134,8 @@ func (d *Drives) Run(ctx context.Context) {
 // Read reads every drive now.
 func (d *Drives) Read(ctx context.Context) {
 	d.mu.Lock()
-	sudo := d.sudo != nil && *d.sudo
+	sudo := !d.sudoAt.IsZero() && d.now().Sub(d.sudoAt) < driveSudoFresh
+	d.readWith = &sudo
 	d.mu.Unlock()
 
 	rep := &reliantv1.DriveReport{ReadAtMs: d.now().UnixMilli(), SudoAllowed: sudo}

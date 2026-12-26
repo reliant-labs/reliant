@@ -102,7 +102,7 @@ func TestMachineHistory(t *testing.T) {
 	}
 	require.NoError(t, store.RecordMachineSample(ctx, env.ORM, core.MachineSample{DaemonID: "other", UserID: "ann", SampledAt: from, CPUBusy: f(1)}))
 
-	got, err := store.MachineHistory(ctx, env.ORM, "m", from, from.Add(time.Hour), 5*time.Minute)
+	got, err := store.MachineHistory(ctx, env.ORM, "ann", "m", from, from.Add(time.Hour), 5*time.Minute)
 	require.NoError(t, err)
 	require.Len(t, got, 3, "no point for a stretch without samples")
 	assert.True(t, got[0].At.Equal(from))
@@ -154,7 +154,7 @@ func TestMachineAlerts(t *testing.T) {
 	assert.Equal(t, map[string]string{"open-full": "cicd", "over-saturated": "host"},
 		names(store.ListInboxMachineAlerts(ctx, env.ORM, "ann", now.Add(-24*time.Hour))),
 		"theirs, open or over today, but no full disk that has room again and no removed machine")
-	assert.Len(t, names(store.ListMachineAlerts(ctx, env.ORM, "cicd", now.Add(-7*24*time.Hour), 10)), 2)
+	assert.Len(t, names(store.ListMachineAlerts(ctx, env.ORM, "ann", "cicd", now.Add(-7*24*time.Hour), 10)), 2)
 
 	// A second open alert of the same machine, kind and volume is refused.
 	require.Error(t, store.SaveMachineAlert(ctx, env.ORM, core.MachineAlert{
@@ -171,4 +171,46 @@ func TestMachineAlerts(t *testing.T) {
 	n, err := store.PruneMachineAlerts(ctx, env.ORM, now.Add(-24*time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
+}
+
+// A machine that is registered again under another owner starts anew: what it
+// reported, and what was wrong with it, stays the previous owner's.
+func TestMachineOfAnotherOwner(t *testing.T) {
+	t.Parallel()
+	env, ctx := storetest.New(t), context.Background()
+	now := time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)
+	full := 0.9
+	for i := range 5 {
+		require.NoError(t, store.RecordMachineSample(ctx, env.ORM, core.MachineSample{
+			DaemonID: "m", UserID: "ann", SampledAt: now.Add(-time.Duration(i+1) * time.Minute), IOFull: &full,
+		}))
+	}
+	alert := core.MachineAlert{ID: "anns", UserID: "ann", DaemonID: "m", Kind: core.MachineAlertDiskSaturated, StartedAt: now, UpdatedAt: now}
+	require.NoError(t, store.SaveMachineAlert(ctx, env.ORM, alert))
+	seedMachine(t, env, "m", "bob", "self_hosted", "m")
+	quiet := 0.01
+	require.NoError(t, store.RecordMachineSample(ctx, env.ORM, core.MachineSample{DaemonID: "m", UserID: "bob", SampledAt: now, IOFull: &quiet}))
+
+	points, err := store.MachineHistory(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), now.Add(time.Minute), time.Minute)
+	require.NoError(t, err)
+	assert.Len(t, points, 1)
+	alerts, err := store.ListMachineAlerts(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	assert.Empty(t, alerts)
+	readings, err := store.ListMachineReadings(ctx, env.ORM, now, now.Add(-time.Hour), 10*time.Minute, 5*time.Minute)
+	require.NoError(t, err)
+	require.Len(t, readings, 1)
+	assert.Equal(t, "bob", readings[0].UserID)
+	assert.Equal(t, 1, readings[0].IOFullSamples)
+	assert.InDelta(t, quiet, readings[0].IOFull, 1e-9)
+
+	// The previous owner's alert ends, which makes room for one of the new's.
+	require.NoError(t, store.EndAlertsOfRemovedMachines(ctx, env.ORM, now))
+	alert.ID, alert.UserID = "bobs", "bob"
+	require.NoError(t, store.SaveMachineAlert(ctx, env.ORM, alert))
+	require.NoError(t, store.EndAlertsOfRemovedMachines(ctx, env.ORM, now))
+	alerts, err = store.ListMachineAlerts(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	require.Len(t, alerts, 1)
+	assert.Nil(t, alerts[0].EndedAt)
 }

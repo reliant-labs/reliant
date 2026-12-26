@@ -59,13 +59,12 @@ func ListCurrentMachineAlerts(ctx context.Context, db orm.Context, endedSince ti
 	return machineAlertsToCore(rows), nil
 }
 
-// ListMachineAlerts is daemonID's alerts that were open at some time since
-// since, the newest first, at most limit. It checks no owner: the caller
-// decides whose machine it is.
-func ListMachineAlerts(ctx context.Context, db orm.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error) {
+// ListMachineAlerts is the alerts of daemonID, as userID's machine, that were
+// open at some time since since, the newest first, at most limit.
+func ListMachineAlerts(ctx context.Context, db orm.Context, userID, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error) {
 	var rows []MachineAlert
 	err := db.Bun().NewSelect().Model(&rows).
-		Where("daemon_id = ?", daemonID).
+		Where("daemon_id = ?", daemonID).Where("user_id = ?", userID).
 		Where("ended_at IS NULL OR ended_at > ?", since).
 		OrderExpr("started_at DESC, id").Limit(int64(limit)).Scan(ctx)
 	if err != nil {
@@ -108,11 +107,11 @@ LIMIT 50`, userID, endedSince).Scan(ctx, &rows)
 }
 
 // EndAlertsOfRemovedMachines ends, at now, the open alerts of machines that
-// were removed: nothing judges them any more.
+// were removed, or are another owner's now: nothing judges them any more.
 func EndAlertsOfRemovedMachines(ctx context.Context, db orm.Context, now time.Time) error {
 	if _, err := db.Exec(ctx, `
 UPDATE machine_alerts a SET ended_at = $1, updated_at = $1
-WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM daemons d WHERE d.id = a.daemon_id)`, now); err != nil {
+WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM daemons d WHERE d.id = a.daemon_id AND d.user_id = a.user_id)`, now); err != nil {
 		return fmt.Errorf("failed to end the alerts of removed machines: %w", err)
 	}
 	return nil

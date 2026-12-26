@@ -58,9 +58,11 @@ type Change struct {
 	Announce bool
 }
 
+// alertKey tells alerts apart. A machine that was registered again under
+// another owner has alerts of its own.
 type alertKey struct {
-	daemonID string
-	kind     core.MachineAlertKind
+	userID, daemonID string
+	kind             core.MachineAlertKind
 	// volume is what the alert is about, for a kind that a machine can have
 	// several of at once.
 	volume string
@@ -81,7 +83,7 @@ const (
 func Judge(readings []core.MachineReading, current []core.MachineAlert, now time.Time, newID func() string) []Change {
 	known := map[alertKey]core.MachineAlert{}
 	for _, a := range current {
-		k := alertKey{a.DaemonID, a.Kind, a.Volume}
+		k := alertKey{a.UserID, a.DaemonID, a.Kind, a.Volume}
 		// The open one, else the newest (current is newest first).
 		if prev, ok := known[k]; !ok || (prev.EndedAt != nil && a.EndedAt == nil) {
 			known[k] = a
@@ -93,7 +95,7 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 	for _, r := range readings {
 		// judge is what v, a verdict on kind with the reading value, changes.
 		judge := func(kind core.MachineAlertKind, volume string, v verdict, value float64) {
-			a, have := known[alertKey{r.DaemonID, kind, volume}]
+			a, have := known[alertKey{r.UserID, r.DaemonID, kind, volume}]
 			open := have && a.EndedAt == nil
 			switch {
 			case v == wrong && !open:
@@ -131,15 +133,15 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 		for _, d := range judged {
 			judge(d.kind, d.drive, d.verdict, d.value)
 		}
-		// A volume or drive that is gone, from a machine that reports others,
-		// has nothing wrong with it any more.
+		// A volume that is gone from a machine that reports others, or a drive
+		// that is not in its report, has nothing wrong with it any more.
 		for _, a := range current {
-			if a.DaemonID != r.DaemonID {
+			if a.DaemonID != r.DaemonID || a.UserID != r.UserID {
 				continue
 			}
 			gone := a.Kind == core.MachineAlertDiskFull && len(disks) > 0 &&
 				!slices.ContainsFunc(disks, func(d diskVerdict) bool { return d.volume == a.Volume }) ||
-				ofDrive(a.Kind) && len(drives) > 0 && !drives[a.Volume]
+				ofDrive(a.Kind) && drives != nil && !drives[a.Volume]
 			if gone {
 				judge(a.Kind, a.Volume, fine, 0)
 			}

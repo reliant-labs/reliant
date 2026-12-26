@@ -121,12 +121,49 @@ func TestDrivesNeverUseSudoUnasked(t *testing.T) {
 	assert.True(t, rep.SudoAllowed)
 	assert.Equal(t, uint32(80), rep.Drives[0].GetPercentageUsed())
 
-	d.SetSudo(nil) // a heartbeat that does not say changes nothing
-	read()
-	assert.Contains(t, strings.Join(*ran, "\n"), "sudo")
-	d.SetSudo(&refused)
-	read()
-	assert.NotContains(t, strings.Join(*ran, "\n"), "sudo")
+	// A yes ends with a no; with a gateway that does not say, as an older one
+	// after a rollback; and by itself when no gateway says anything.
+	clock := d.now()
+	d.now = func() time.Time { return clock }
+	for name, end := range map[string]func(){
+		"switched off":  func() { d.SetSudo(&refused) },
+		"not said":      func() { d.SetSudo(nil) },
+		"not connected": func() { clock = clock.Add(driveSudoFresh) },
+	} {
+		d.SetSudo(&allowed)
+		assert.True(t, read().SudoAllowed, name)
+		end()
+		assert.False(t, read().SudoAllowed, name)
+		assert.NotContains(t, strings.Join(*ran, "\n"), "sudo", name)
+	}
+}
+
+// TestDrivesKeepTheirReadingAcrossAReconnect: a new gateway does not know the
+// setting at first, which asks for no reading; one that differs from the last
+// reading's does.
+func TestDrivesKeepTheirReadingAcrossAReconnect(t *testing.T) {
+	t.Parallel()
+	d, _ := newTestDrives(t, func([]string) string { return smartWorn })
+	allowed := true
+	asked := func() bool {
+		select {
+		case <-d.wake:
+			return true
+		default:
+			return false
+		}
+	}
+	d.SetSudo(&allowed)
+	assert.True(t, asked())
+	d.Read(context.Background())
+	d.SetSudo(nil)
+	d.SetSudo(&allowed)
+	assert.False(t, asked())
+	d.SetSudo(nil)
+	d.Read(context.Background())
+	assert.False(t, d.Report().SudoAllowed)
+	d.SetSudo(&allowed)
+	assert.True(t, asked())
 }
 
 func TestDrivesSayWhyTheyCannotBeRead(t *testing.T) {
