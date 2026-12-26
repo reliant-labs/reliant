@@ -43,7 +43,7 @@ func compactOver(t *testing.T, h *IdempotencyTestHelper, linkFailures int) *Comp
 	return NewCompactActivity(CompactDeps{
 		ToolResults:    toolCallsOf(h.Repo()),
 		Store:          &failingLinkStore{CompactStore: catalogpintest.Repo(t, h.Repo()), failures: linkFailures},
-		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM())}),
+		Threads:        threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Chats: nil, Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM()), Signaler: nil, ToolCanceler: nil}),
 		DriverResolver: (&countingSummaryDriver{}).resolver(),
 	})
 }
