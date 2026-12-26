@@ -1906,12 +1906,25 @@ message BranchChatRequest {
   // worktree_id and workspace_context, which both name a machine's checkout.
   // A branch of a chat that already has no machine stays without one unless
   // it names a worktree.
+  //
+  // Branching a chat that has a machine also carries on: when the person has a
+  // message there that nothing answered (at the branch point, or queued behind
+  // it while the run waited for its machine), the new chat starts answering
+  // it, so nobody retypes it and the response's chat is no longer PENDING.
+  // Asking again for the same message returns that branch instead of making a
+  // second one. With nothing unanswered the branch is idle, as is every branch
+  // made without no_machine.
   optional bool no_machine = 8;
 }
 
 // BranchChatResponse returns the created branch chat
 message BranchChatResponse {
   Chat chat = 1; // The new branched chat
+  // Set when a no_machine branch had a message to answer and its run could not
+  // be started: why, in words fit to show the person. The branch exists and
+  // holds the message; its chat is still PENDING, so sending in it (StartChat)
+  // or asking for the same branch again starts it.
+  optional string start_error = 2;
 }
 
 // BranchInfo contains summary info about a branch

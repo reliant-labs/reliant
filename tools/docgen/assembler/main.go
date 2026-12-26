@@ -447,7 +447,7 @@ triggers:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
   - name: nightly
-    schedule: {cron: ["0 9 * * 1-5"], timezone: America/New_York}   # 5-field cron, or interval: 1h
+    schedule: {cron: ["0 9 * * 1-5"], timezone: America/New_York}   # 5-field cron, or interval: 1h. timezone: owner is each person's own zone
   - name: deploy-hook
     webhook: {}                     # POST <api>/hooks/<trigger id>; add hmac: {...} to verify signatures
   - name: alertmanager
@@ -548,7 +548,7 @@ What ` + bt + `trigger.payload` + bt + ` holds, by source:
 
 | Source | trigger.payload |
 |--------|-----------------|
-| schedule | ` + bt + `scheduled_for` + bt + `, ` + bt + `fired_at` + bt + `, ` + bt + `trigger_name` + bt + `, ` + bt + `manual` + bt + ` (also ` + bt + `trigger.scheduled_for` + bt + `) |
+| schedule | ` + bt + `scheduled_for` + bt + `, ` + bt + `fired_at` + bt + `, ` + bt + `trigger_name` + bt + `, ` + bt + `manual` + bt + `, ` + bt + `timezone` + bt + `, the IANA zone it fired in (also ` + bt + `trigger.scheduled_for` + bt + `) |
 | webhook | ` + bt + `body` + bt + ` (parsed JSON or text), ` + bt + `headers` + bt + `, ` + bt + `query` + bt + `, ` + bt + `content_type` + bt + ` |
 | integration | ` + bt + `integration` + bt + `, ` + bt + `event` + bt + `, ` + bt + `account` + bt + `, ` + bt + `delivery_id` + bt + `, ` + bt + `attributes` + bt + `, ` + bt + `data` + bt + ` (the provider's payload) |
 | workflow_event | ` + bt + `run_id` + bt + `, ` + bt + `chat_id` + bt + `, ` + bt + `workflow_name` + bt + `, ` + bt + `outcome` + bt + `, ` + bt + `summary` + bt + `, ` + bt + `error` + bt + ` |

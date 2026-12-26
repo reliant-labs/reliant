@@ -7,6 +7,8 @@ import {
 import type { Message } from "../../types/chat";
 import type { ChatUpdate } from "../../types/streaming";
 
+import { Code, ConnectError } from "@connectrpc/connect";
+
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { useChatStore } from "../chatStore";
@@ -16,6 +18,9 @@ import {
   getMessagesFromCache,
   setMessagesInCache,
 } from "../../hooks/message-queries";
+
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics", () => ({ trackEvent }));
 
 /** The fake StartChat: `start(request)` answers the chat it started. */
 const start = vi.fn();
@@ -116,3 +121,18 @@ describe("startExistingChat", () => {
     expect(getMessagesFromCache("branch-1")).toHaveLength(1);
   });
 });
+
+describe("a send refused for want of an AI", () => {
+  it("counts it once for a new chat", async () => {
+    trackEvent.mockClear();
+    start.mockRejectedValue(new ConnectError("no API keys configured - please add an API key in Settings", Code.InvalidArgument));
+    useProjectStore.setState({ currentProject: { id: "selected-project", name: "p", path: "/p" } } as never);
+
+    await expect(useChatStore.getState().startChat("w1", "hi")).rejects.toThrow("no API keys configured");
+
+    expect(trackEvent.mock.calls.filter(([name]) => name === "message_send_blocked")).toEqual([
+      ["message_send_blocked", { reason: "no_ai" }],
+    ]);
+  });
+});
+

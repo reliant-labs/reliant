@@ -80,9 +80,9 @@ describe("MobileBillingScreen app hosting", () => {
   it("offers an org owner the hosting checkout when the server enables it", async () => {
     renderScreen();
     const hosting = screen.getByRole("region", { name: "Reliant Cloud" });
-    fireEvent.change(await within(hosting).findByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "25.00" } });
+    fireEvent.change(await within(hosting).findByLabelText(/Monthly hosting budget/), { target: { value: "25.00" } });
     fireEvent.click(within(hosting).getByRole("checkbox"));
-    fireEvent.click(within(hosting).getByRole("button", { name: "Authorize and continue to checkout" }));
+    fireEvent.click(within(hosting).getByRole("button", { name: "Continue to payment" }));
 
     await waitFor(() => expect(mocks.checkout).toHaveBeenCalledWith(expect.objectContaining({ orgId: "org-a", policyVersion: "p1", infraBudgetCents: 2500n })));
     // It returns to the hosting tab, which a phone opens on this card.
@@ -98,7 +98,7 @@ describe("MobileBillingScreen app hosting", () => {
     renderScreen();
     const hosting = screen.getByRole("region", { name: "Reliant Cloud" });
     expect(await within(hosting).findByText("Reliant Cloud billing isn’t available yet.")).toBeInTheDocument();
-    expect(within(hosting).queryByRole("button", { name: /Authorize and continue/ })).not.toBeInTheDocument();
+    expect(within(hosting).queryByRole("button", { name: /Continue to payment/ })).not.toBeInTheDocument();
   });
 
   it("scrolls to the hosting card when opened for it", async () => {

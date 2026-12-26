@@ -113,7 +113,7 @@ events:
   - node: notify
     output: {tool: notify, is_error: false, data: {notice_id: n1, created: true}}
   - node: memory_note
-    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {daily_note_id: m-note}}
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
   - node: memory_review_shown
     output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {review_shown: true}}
   - node: memory_extract.learn.extract

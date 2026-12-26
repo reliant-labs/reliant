@@ -57,7 +57,7 @@ var nodeExposedTools = []NodeExposure{
 	{Tool: ToolGetRun, OutputType: reflect.TypeOf(RunDetail{})},
 	{Tool: ToolSendToRun, OutputType: reflect.TypeOf(SendToRunResponseMetadata{})},
 	// list_runs: "find my failed runs, and the ones waiting on me" is the
-	// first step of a digest (builtin://daily-brief), and the only way a
+	// first step of a digest, and the only way a
 	// graph can find the owner's runs: get_run needs an id. Read-only, the
 	// owner's own runs, exactly as in a chat.
 	{Tool: ToolListRuns, OutputType: reflect.TypeOf(ListRunsResponseMetadata{})},

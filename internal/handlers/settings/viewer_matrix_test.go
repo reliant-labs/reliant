@@ -16,6 +16,6 @@ func TestSettingsServiceViewerMatrix(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	t.Cleanup(cleanup)
 	f := viewertest.New(t, repo)
-	svc := NewTestSettings(t, WithSettingsDeps(Deps{Repo: rowreads.WithRepo(repo)}), WithPlaceholderDeps())
+	svc := NewTestSettings(t, WithSettingsDeps(Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)}), WithPlaceholderDeps())
 	viewertest.RunService(t, f, svc, "reliant.v1.SettingsService", nil)
 }

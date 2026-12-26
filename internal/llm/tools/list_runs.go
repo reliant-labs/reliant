@@ -14,7 +14,7 @@ type ListRunsParams struct {
 	ProjectID string `json:"project_id,omitempty" jsonschema:"description=Only runs in this project. Defaults to every project you own."`
 	State     string `json:"state,omitempty" jsonschema:"enum=pending,enum=running,enum=paused,enum=completed,enum=failed,enum=cancelled,description=Only runs whose root workflow is in this state."`
 	TriggerID string `json:"trigger_id,omitempty" jsonschema:"description=Only runs this automation (trigger) started: the trigger_id a run or the inbox lists."`
-	Workflow  string `json:"workflow,omitempty" jsonschema:"description=Only runs of this workflow, named exactly as runs list it (e.g. builtin://daily-brief)."`
+	Workflow  string `json:"workflow,omitempty" jsonschema:"description=Only runs of this workflow, named exactly as runs list it (e.g. builtin://agent)."`
 	Limit     int    `json:"limit,omitempty" jsonschema:"description=Maximum runs to return, most recently active first (default 20, max 100)."`
 }
 

@@ -346,6 +346,8 @@ An automation's GitHub writes (comments, reviews, labels, pull requests, issues,
 | You (`owner`) | You, through your own GitHub connection | The automation is you acting on a schedule |
 | Reliant bot (`app`, the default) | `reliant-labs[bot]` | A reviewer, triager or worker that should read as its own participant: you can approve and merge what it opens, and a branch rule that wants "someone other than the last pusher" works |
 
+A workflow can set the identity a new automation starts with, for whoever enables it without choosing: `acting_identity: owner` (or `app`) on the trigger. A workflow that reads or writes its owner's own memory needs `owner`.
+
 Everything a bot writes ends with a footer naming the automation and its owner, so nobody has to guess whose it is:
 
 > <sub>Posted by Reliant for pr-review, an automation of @alice.</sub>
