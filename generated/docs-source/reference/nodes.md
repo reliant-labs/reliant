@@ -207,6 +207,7 @@ Pause workflow execution to ask the user a question
 | `withdraw_reason` | string | No | - | With mode withdraw: why the question no longer needs an answer, shown on its card |
 | `timeout` | string | No | - | How long a waiting question waits for an answer before it completes with none (has_feedback false). Default 24h |
 | `when_unattended` | string | No | resolve | In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits (enum: resolve\|wait) |
+| `on_answer` | string | No | record | With async: record (default) keeps the answer on the question for a later mode: get; continue also delivers it to the asking chat as a message, which the run reads if it is still open, or a new run (workflow.continuation true) acts on. Set when the question is posted (enum: record\|continue) |
 
 ### Outputs
 
@@ -221,6 +222,7 @@ Pause workflow execution to ask the user a question
 | `selected` | array | - |
 | `response_data` | string | - |
 | `dismissed` | boolean | - |
+| `questions` | array | - |
 
 ---
 
