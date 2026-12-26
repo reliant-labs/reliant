@@ -43,6 +43,23 @@ func ParseCredentials(s string) (string, error) {
 	return "", fmt.Errorf("credentials must be \"none\" or \"inherit\", got %q", s)
 }
 
+// NetworkNone is the shell's `network: none` mode: the command has a network of
+// its own with loopback alone. It goes with `credentials: none`, and is refused
+// where it cannot be provided.
+const NetworkNone = "none"
+
+// ParseNetwork validates a `network` setting. "" and "inherit" are the default
+// (""); "none" is NetworkNone.
+func ParseNetwork(s string) (string, error) {
+	switch strings.ToLower(strings.TrimSpace(s)) {
+	case "", "inherit":
+		return "", nil
+	case NetworkNone:
+		return NetworkNone, nil
+	}
+	return "", fmt.Errorf("network must be \"none\" or \"inherit\", got %q", s)
+}
+
 // credentialEnvNames are variables that carry a credential or say where one
 // lives, removed whatever their value.
 var credentialEnvNames = map[string]bool{

@@ -111,13 +111,15 @@ A workflow can set `credentials: none` on a `run` node, or bind it on the `shell
 - The credential files and directories are absent from the command's view of the filesystem. These include `daemon.json`, the forge token cache and credentials, `~/.git-credentials`, `~/.ssh`, `~/.gnupg`, `~/.config/gh`, `~/.netrc`, `~/.npmrc`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.docker/config.json`, `~/.kube/config`, Claude and Codex logins, and the daemon's own data directory. Gemini CLI's, Cursor Agent's and Copilot CLI's sign-ins (`~/.gemini`, `~/.cursor`, `~/.config/cursor`, `~/.copilot`) are still readable in this release, with a one-line notice on the command's stderr when they exist, and are hidden from the next minor release.
 - Container engine sockets (Docker, containerd, Podman) are replaced with `/dev/null`, because whoever holds one can ask the engine for root.
 - Files that decide what a *later* run executes or believes are read-only: shell startup files, git config, the global memory file, skills, the daemon's binary and config, and every other project checkout. The command can't plant something for the next credentialed step to run.
-- `/tmp` and `/var/tmp` are private to the command.
+- `/tmp`, `/var/tmp` and `/dev/shm` are private to the command.
+- Directories that tools download to or install programs in (the Go, npm and pnpm caches, `~/.local/bin`) are readable, but what the command writes there is discarded when it exits. It is told when that was a program it installed.
+- Under `/run` the command sees only what name resolution, logging, lock files and devices need. `systemctl`, D-Bus and sockets such as `/run/postgresql` don't work from it.
 - The command sees only its own processes, so it can't read the daemon's environment or memory through `/proc`.
 - The command has no capabilities and can't gain any (`no_new_privs`).
 
 The sandbox fails closed. On a host that doesn't allow unprivileged user namespaces, such as a hardened kernel or a container whose seccomp profile blocks them, the command is not run, and the refusal says why (exit status 126). Every Reliant cloud machine is Linux, so a `credentials: none` command there always gets the sandbox or doesn't run at all.
 
-The sandbox keeps the network, because a `git fetch` or a package install has to work, so services on loopback stay reachable. The command can also write the checkout it was given. It is a boundary around your credentials, not around your code.
+The sandbox keeps the network, because a `git fetch` or a package install has to work, so services on loopback stay reachable. An agent's shell can also be set to `network: none`, which leaves the command only a loopback of its own; where that can't be provided, the command is refused. The command can also write the checkout it was given. It is a boundary around your credentials, not around your code.
 
 **The agent's file tools, on every operating system.** The daemon applies the limit itself, to the file it opened rather than the path it was given, so a symlink doesn't lead around it:
 
@@ -156,7 +158,7 @@ A cloud machine is different in one way. Its whole disk is on Reliant's infrastr
 
 - **On macOS and Windows, `credentials: none` only cleans the environment.** A command that goes looking can still read `~/.config/gh/hosts.yml`, `~/.git-credentials` or `~/.ssh` there. The file tools of an agent bound to `credentials: none` don't open them.
 - **A default shell has your whole user account.** Without `credentials: none`, an agent's command can read every file you can, `daemon.json` included. Use approval modes and `credentials: none` for runs that read untrusted text.
-- **The sandbox doesn't isolate the network or the workspace.** A sandboxed command can still make outbound requests, reach services on loopback and change or delete files in the checkout it was given.
+- **The sandbox doesn't isolate the workspace, or the network unless you ask.** Without `network: none`, a sandboxed command can still make outbound requests and reach services on loopback. It can always change or delete files in the checkout it was given.
 - **Revocation doesn't recall what was already exchanged.** A forge token exchanged from a daemon credential can stay usable until it expires, at most an hour after the parent is revoked ([Forge sign-in](/forge/sign-in)).
 - **Daemon credentials don't expire.** They last until you revoke them under **Settings → Access Tokens**, so revoke the token of a machine you've given away or lost.
 - **Output isn't filtered.** Secrets get no special handling once a command prints them. They are stored with the chat and sent to your model provider.

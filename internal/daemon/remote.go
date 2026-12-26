@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/base64"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -321,7 +322,14 @@ func (r *RemoteClient) DeletePath(ctx context.Context, path string) error {
 // Executor implementation
 // ---------------------------------------------------------------------------
 
+// errRemoteNoNetwork refuses network: none over the daemon wire, which does not
+// carry it.
+var errRemoteNoNetwork = errors.New("network: none is available only to the shell tool on the machine that runs it")
+
 func (r *RemoteClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*CommandResult, error) {
+	if req.NoNetwork {
+		return nil, errRemoteNoNetwork
+	}
 	var resp CommandResult
 	if err := r.send(ctx, "exec.run", req, &resp, timeoutExecRun); err != nil {
 		return nil, err
@@ -330,6 +338,9 @@ func (r *RemoteClient) RunCommand(ctx context.Context, req *RunCommandRequest) (
 }
 
 func (r *RemoteClient) StartBackground(ctx context.Context, req *RunCommandRequest) (string, error) {
+	if req.NoNetwork {
+		return "", errRemoteNoNetwork
+	}
 	var resp struct {
 		ProcessID string `json:"process_id"`
 	}

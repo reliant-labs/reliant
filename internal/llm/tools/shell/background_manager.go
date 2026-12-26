@@ -429,6 +429,9 @@ type StartProcessOptions struct {
 	// Credentials is daemonpolicy.CredentialsNone to start the process with no
 	// GitHub, git, ssh or cloud credentials.
 	Credentials string
+	// NoNetwork gives a credentials-none process no network but its own
+	// loopback (daemonpolicy.NetworkNone).
+	NoNetwork bool
 	// Writable is what a credentials-none process declared it writes
 	// (daemon.RunCommandRequest.SandboxWritable).
 	Writable credsandbox.Writable
@@ -516,7 +519,11 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// credentials: none runs where the daemon's credential files are absent; see
 	// credsandbox. Outside the heavy-slot rewrite above, so the slot wrapper
 	// runs inside it.
-	if refusal := credsandbox.Wrap(cmd, opts.Credentials, opts.Writable); refusal != "" {
+	wrap := credsandbox.Wrap
+	if opts.NoNetwork {
+		wrap = credsandbox.WrapNoNetwork
+	}
+	if refusal := wrap(cmd, opts.Credentials, opts.Writable); refusal != "" {
 		cancel()
 		return nil, errors.New(refusal)
 	}
