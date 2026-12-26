@@ -553,8 +553,9 @@ func shellOutput(t *testing.T, r *reliantv1.ToolResponse) tools.ShellOutput {
 	return out
 }
 
-// foregroundLimit is a foreground command's own time limit. It outlasts a swap
-// and the command's end (swapWait, kernelWait), so it cuts neither off.
+// foregroundLimit is a foreground command's own time limit, the most the shell
+// tool takes (tools.MaxShellTimeout). It covers a swap, its revert and the
+// command's end (twice swapWait, and kernelWait), so it cuts none of them off.
 const foregroundLimit = 10 * time.Minute
 
 // foreground starts c in the foreground with input added to the call, and
