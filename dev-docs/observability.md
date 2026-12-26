@@ -145,6 +145,15 @@ The host's pressure (`/proc/pressure`) and its disks' busy time
 (`/proc/diskstats`) are read by the daemon, so a machine on an older daemon, or
 on macOS or Windows, has none and never raises the overloaded-disk alert.
 
+What wrote to the disk is measured once a minute too
+(`internal/machinehealth/writers.go`), and sent only for a minute in which all
+work waited for the disk at least 5% of the time: the ten largest of the
+machine's services, containers and chats, kept in `machine_samples.writers`.
+`GetMachineHistory` adds them up over each overloaded-disk alert when it is read.
+Two figures are not alike: a service or container is its cgroup's `io.stat`; a
+chat is its running commands' `/proc/<pid>/io`, less the writes cancelled because
+a file was deleted first. A managed machine sends none.
+
 Drive wear and health are the same kind of data: the daemon reads each drive
 with `smartctl` once a day (`internal/machinehealth/drives.go`), the gateway
 keeps the newest report in `machine_drive_reports`, and `machinemonitor/drives.go`

@@ -271,7 +271,7 @@ func TestIssueGet(t *testing.T) {
 		"number": 42.0, "id": 1.0, "title": "Crash on save", "body": "Steps…",
 		"state": "open", "state_reason": nil, "locked": false, "comments": 3.0,
 		"html_url": "https://github.com/acme/app/issues/42",
-		"user":     "octocat", "labels": []any{"bug", "p1"}, "assignees": []any{"hubot"},
+		"user":     "octocat", "user_id": 9.0, "labels": []any{"bug", "p1"}, "assignees": []any{"hubot"},
 		"is_pull_request": false,
 		"created_at":      "2026-01-02T03:04:05Z", "updated_at": "2026-01-03T03:04:05Z", "closed_at": nil,
 	}, out)
@@ -1278,4 +1278,14 @@ func sortedQuery(raw string) string {
 	parts := strings.Split(raw, "&")
 	sort.Strings(parts)
 	return strings.Join(parts, "&")
+}
+
+// A login can be renamed, so a workflow that picks issues by author compares the
+// numeric id.
+func TestIssueGetReturnsTheAuthorsID(t *testing.T) {
+	f := newFake(t)
+	f.on("GET", "/repos/acme/app/issues/7", jsonReply(200,
+		`{"id":2,"number":7,"title":"T","body":"B","state":"open","html_url":"h","user":{"login":"octocat","id":583231},"labels":[],"assignees":[],"comments":0,"locked":false}`))
+	out := data(t, f.run("issue.get", map[string]any{"owner": "acme", "repo": "app", "issue_number": 7}))
+	assert.Equal(t, 583231.0, out["user_id"])
 }

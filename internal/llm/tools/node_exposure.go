@@ -179,6 +179,20 @@ var nodeExposedTools = []NodeExposure{
 	// change whose people opted in to Autopilot stopping it; the attribution
 	// is the graph's, from the telemetry, never a model's choice.
 	{Tool: ToolStopChangeArm, OutputType: reflect.TypeOf(StopChangeArmOutput{})},
+	// list_triggers, pause_trigger and update_trigger_activation: "find my
+	// own workflow's activation, then change its params or pause it" is how
+	// a workflow acts on what its owner chose, with no model holding the
+	// write. The list reads the owner's own triggers. Both writes go through
+	// ManageActivation, where the owner's automation-approvals setting
+	// decides as it does for an agent's call: a node shows no approval card,
+	// so a change that needs one is refused (by default, one that widens the
+	// activation's power), and every change is audit logged with the chat,
+	// thread and node that made it. Resuming, creating and deleting are not
+	// exposed. An unattended run's node may use them, as naming the tool is
+	// the author's explicit opt-in (unattended.go).
+	{Tool: ToolListTriggers, OutputType: reflect.TypeOf(ListTriggersNodeOutput{})},
+	{Tool: ToolPauseTrigger, OutputType: reflect.TypeOf(TriggerNodeOutput{})},
+	{Tool: ToolUpdateTriggerActivation, OutputType: reflect.TypeOf(TriggerNodeOutput{})},
 }
 
 // NodeExposedTools returns every tool that opted in to node exposure, ordered

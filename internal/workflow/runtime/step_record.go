@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"unicode/utf8"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/ptr"
 
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -29,6 +30,8 @@ type stepAttempt struct {
 	Output     interface{}
 	Err        error
 	DurationMs int64
+	// Usage is what the commands the attempt ran used of their machine.
+	Usage commandusage.Usage
 }
 
 const (

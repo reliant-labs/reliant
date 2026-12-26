@@ -13,6 +13,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/ptr"
 
 	"github.com/reliant-labs/reliant/internal/chatmarkers"
@@ -1083,13 +1084,14 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 	// work above. Don't start agent work after a stop (preflight could wake
 	// a machine). Lifecycle and reporting handlers keep their cleanup paths.
 	var result O
+	usedCtx, used := commandusage.Collect(ctx)
 	if cause := context.Cause(ctx); cause != nil && w.workKind == lifecycle.AgentWork {
 		if realStopInstruction(cause) {
 			return zeroOutput, cause
 		}
 		execErr = cause // Let the existing shutdown and heartbeat-RPC retry handling run.
 	} else {
-		result, execErr = w.activity(ctx, withLiveTranscript(input))
+		result, execErr = w.activity(usedCtx, withLiveTranscript(input))
 		execErr = markTextOnlyUserError(execErr)
 	}
 
@@ -1110,6 +1112,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 			Output:       output,
 			Err:          err,
 			DurationMs:   durationMs,
+			Usage:        used.Total(),
 		})
 	}
 
@@ -2223,6 +2226,10 @@ func buildStepExecution(attempt stepAttempt) *db.StepExecution {
 		Attempt:       attemptNumber,
 		NodePath:      nodePath,
 		RunID:         runID,
+
+		CPUMs:           attempt.Usage.CPUMs,
+		PeakMemoryBytes: attempt.Usage.PeakMemoryBytes,
+		WrittenBytes:    attempt.Usage.WrittenBytes,
 		// No .UTC(): created_at is timestamptz, so the offset is preserved and
 		// normalized on the way in and a local time stores the same instant.
 		// This site is where the two-basis bug was found — it wrote local time

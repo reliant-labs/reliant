@@ -89,6 +89,13 @@ type ToolCall struct {
 	CompletedAt *time.Time
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+	// CPUMs, PeakMemoryBytes and WrittenBytes are what a background command
+	// used of its machine (commandusage.Usage), written when its call is
+	// closed: its step's row was written long before. Nil when not known, and
+	// for every other call, whose figures are on its step.
+	CPUMs           *int64
+	PeakMemoryBytes *int64
+	WrittenBytes    *int64
 }
 
 // ToolCallResult is the result the tool produced, keyed by the call it

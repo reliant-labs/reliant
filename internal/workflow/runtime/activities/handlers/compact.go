@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatviews"
 
 	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 	"go.temporal.io/sdk/activity"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -147,6 +148,16 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	thread := rtx.Thread
 	if thread == "" {
 		return CompactOutput{}, fmt.Errorf("thread is required")
+	}
+
+	// The thread is the chat's own, as call_llm's is
+	// (ResolveThreadAmbientMemoryExclusion).
+	owner, err := a.repo.GetThread(ctx, thread)
+	if err != nil && !svcerr.IsNotFound(err) {
+		return CompactOutput{}, fmt.Errorf("failed to get thread: %w", err)
+	}
+	if err == nil && owner != nil && owner.ChatID != rtx.ChatID {
+		return CompactOutput{}, fmt.Errorf("thread %s not found in chat %s", thread, rtx.ChatID)
 	}
 
 	// Load conversation history (handles branching, DB repair, and in-memory repair)

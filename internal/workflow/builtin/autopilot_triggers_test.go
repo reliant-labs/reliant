@@ -3,7 +3,9 @@ package builtin_test
 
 import (
 	"encoding/json"
+	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -13,10 +15,13 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/webhook/github"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 	"github.com/reliant-labs/reliant/internal/workflow/builtin"
 	"github.com/reliant-labs/reliant/internal/workflow/celeval"
+	wfscenario "github.com/reliant-labs/reliant/internal/workflow/scenario"
+	"github.com/reliant-labs/reliant/internal/workflow/scenario/runner"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
 )
 
@@ -215,7 +220,8 @@ func labeledIssue(repo, label string) map[string]any {
 		"attributes": map[string]any{"repository": repo},
 		"data": map[string]any{
 			"label": label,
-			"issue": map[string]any{"number": 7, "state": "open", "labels": []any{label}, "is_pull_request": false},
+			"issue": map[string]any{"number": 7, "state": "open", "labels": []any{label}, "is_pull_request": false,
+				"title": "Panic on empty config", "body": "Crashes when config is empty."},
 		},
 	}
 }
@@ -244,6 +250,70 @@ func TestIssueWorkerTriggers_OnlyATrustedVerifiedLabelOpensAnIssue(t *testing.T)
 	assert.Equal(t, "acme/app", run.Inputs["repo"])
 	assert.EqualValues(t, 7, run.Inputs["issue_number"])
 	assert.Equal(t, "111", run.Inputs["owner_id"])
+	// So does the issue's text at that moment: the run compares it with what is there by then.
+	assert.Equal(t, "Panic on empty config", run.Inputs["opted_in_title"])
+	assert.Equal(t, "Crashes when config is empty.", run.Inputs["opted_in_body"])
+}
+
+// The event carries only the start of a long description, ending in the parser's own marker. The run reads
+// that marker, so this goes from a real delivery through the trigger to the verdict: a change to the cap or
+// its marker shows up here.
+func TestIssueWorker_ADescriptionTheEventShortenedIsHandedBack(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("Crashes when config is empty. ", 1000)
+	handedBack := []wfscenario.SimulatedEvent{
+		{Node: "handed_back_labels", BlackBox: true, Output: map[string]any{}},
+		{Node: "handed_back_comment", Output: map[string]any{"is_error": false}},
+	}
+	leaseHeld := []wfscenario.SimulatedEvent{
+		{Node: "lease", BlackBox: true, Output: map[string]any{"status": "held", "detail": "HELD", "lease_id": 0, "started_at": ""}},
+	}
+	for name, tc := range map[string]struct {
+		body    string
+		authors []any // trusted_author_ids; the issue's author is 333
+		status  string
+		then    []wfscenario.SimulatedEvent
+	}{
+		"shortened": {long, []any{"333"}, "text_too_long", handedBack},
+		"whole":     {"  Crashes when config is empty.\r\n\r\n- [ ] café\n", []any{}, "ready", leaseHeld},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			delivery, err := json.Marshal(map[string]any{
+				"action":       "labeled",
+				"installation": map[string]any{"id": 5},
+				"repository":   map[string]any{"id": 6, "full_name": "acme/app"},
+				"sender":       map[string]any{"id": 111, "login": "owner", "type": "User"},
+				"label":        map[string]any{"name": "agent:ready"},
+				"issue": map[string]any{"number": 7, "state": "open", "title": "Panic on empty config", "body": tc.body,
+					"user": map[string]any{"id": 333, "login": "reporter", "type": "User"}},
+			})
+			require.NoError(t, err)
+			parsed, err := github.Parse("issues", delivery, time.Date(2026, 12, 26, 0, 0, 0, 0, time.UTC))
+			require.NoError(t, err)
+			require.Len(t, parsed.Events, 1)
+
+			ev := map[string]any{"event": parsed.Events[0].Type, "attributes": map[string]any{"repository": "acme/app"}, "data": parsed.Events[0].Data}
+			inputs := map[string]any{"repos": []any{"acme/app"}, "trusted_author_ids": tc.authors}
+			run := fire(t, packWorkflow(t, "autopilot-issue-worker"), "ready-label", ev, sender("111", true), inputs)
+			require.Empty(t, run.Errors())
+
+			for k, v := range run.Inputs {
+				inputs[k] = v
+			}
+			wf, err := parseBuiltin("autopilot-issue-worker.yaml")
+			require.NoError(t, err)
+			res := runner.NewRunner(wf).Run(&wfscenario.Scenario{Name: name, Inputs: inputs, Events: append([]wfscenario.SimulatedEvent{
+				{Node: "labels", BlackBox: true, Output: map[string]any{}},
+				{Node: "issue", Output: map[string]any{"is_error": false, "data": map[string]any{"number": 7, "state": "open",
+					"title": "Panic on empty config", "body": tc.body, "is_pull_request": false, "user_id": 333}}},
+				{Node: "existing", Output: map[string]any{"is_error": false, "data": map[string]any{"items": []any{}}}},
+				{Node: "repo_info", Output: map[string]any{"is_error": false, "data": map[string]any{"default_branch": "main"}}},
+				{Node: "taken", Output: map[string]any{"is_error": false, "data": map[string]any{"exists": false}}},
+			}, tc.then...), Expect: &wfscenario.Expectation{NodeOutputs: map[string]map[string]any{"readiness": {"status": tc.status}}}})
+			require.Equal(t, wfscenario.StatusPassed, res.Status, "%v", res.Mismatches)
+		})
+	}
 }
 
 func TestIssueWorkerTriggers_PullRequestsAndClosedIssuesAreNotWorked(t *testing.T) {

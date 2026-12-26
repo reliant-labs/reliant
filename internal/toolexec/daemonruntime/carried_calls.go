@@ -133,8 +133,9 @@ func (d *daemonClient) blockingWork() int {
 // update can still be declined. The number is what each owner's HandOff would
 // stash, counted beside it (daemon.Carry.Stashes,
 // shell.BackgroundManager.HandOffStashes), not what the drain lets cross: a
-// change to blockingWork or backgroundRunning needs none here. Call it once
-// admission is sealed, so nothing can start after the count.
+// change to blockingWork or backgroundRunning needs none here. Call it while
+// the daemon drains, which refuses every call and command that could add to
+// the count (drain_commands.go).
 func (d *daemonClient) reserveStashes() error {
 	// The calls first: a command only ever moves from a call to the background,
 	// so one that moves between the two counts is in both, never in neither.

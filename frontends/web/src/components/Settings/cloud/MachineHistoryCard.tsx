@@ -16,12 +16,16 @@ import { lazy, Suspense, useState } from "react";
 import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Activity } from "lucide-react";
 
-import type { MachineAlert, MachineHistoryPoint } from "@/gen/reliant/v1/daemon_registry_pb";
+import type { MachineAlert, MachineAlertWriter, MachineHistoryPoint } from "@/gen/reliant/v1/daemon_registry_pb";
 import { MachineAlertKind } from "@/gen/reliant/v1/inbox_pb";
+import { DiskWriterKind } from "@/gen/reliant/v1/tools_daemon_pb";
+import Link from "@/components/forge-ui/link";
 import Tabs from "@/components/forge-ui/tabs";
 import type { ChartBand, ChartSeries } from "@/components/Forge/Observability/charts/UPlotChart";
 import { useGetMachineHistory } from "@/hooks/daemon-registry-service-hooks_gen";
+import { formatBytes } from "@/lib/formatBytes";
 import { machineAlertDetail, machineAlertTitle } from "@/lib/machineAlerts";
+import { chatPath } from "@/lib/paths";
 import { Card, CardContent, CardHeader, CardTitle } from "./ui";
 
 /** The chart library is loaded once there is something to draw. */
@@ -161,6 +165,44 @@ function AlertRow({ alert }: { alert: MachineAlert }) {
       <time dateTime={new Date(started).toISOString()} className="ml-auto text-xs tabular-nums text-muted-foreground">
         {new Date(started).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" })}
       </time>
+      {alert.writers.length > 0 && (
+        <div className="w-full text-muted-foreground">
+          <p>Wrote most to the disk, from five minutes before:</p>
+          <ul aria-label="What wrote most to the disk" className="mt-1 space-y-0.5">
+            {alert.writers.map((writer, i) => (
+              <li key={i} className="flex gap-3">
+                <span className="w-16 shrink-0 text-right tabular-nums text-foreground">{formatBytes(writer.bytes)}</span>
+                <span className="min-w-0 break-words">
+                  <Writer writer={writer} />
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
     </li>
   );
+}
+
+function Writer({ writer }: { writer: MachineAlertWriter }) {
+  switch (writer.kind) {
+    case DiskWriterKind.CHAT:
+      if (!writer.chatId) return <>Commands of a deleted chat</>;
+      return (
+        <>
+          Commands of{" "}
+          <Link href={chatPath(writer.chatId)} className="text-foreground underline underline-offset-2">
+            {writer.chatTitle || "an untitled chat"}
+          </Link>
+        </>
+      );
+    case DiskWriterKind.CONTAINER:
+      return <>Container {writer.name}</>;
+    case DiskWriterKind.SERVICE:
+      return <>Service {writer.name}</>;
+    case DiskWriterKind.RELIANT:
+      return <>Reliant itself, and commands that ended within a minute</>;
+    default:
+      return <>Something else</>;
+  }
 }

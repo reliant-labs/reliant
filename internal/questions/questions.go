@@ -76,6 +76,9 @@ type Service struct {
 	activity ChatActivity
 	updates  Updates
 	now      func() time.Time
+	// answers are the owed deliveries of recorded answers
+	// (answer_delivery.go); nil on a Service built with New alone.
+	answers answerDeliveries
 }
 
 // New returns a Service over s and chats that announces through activity and
@@ -94,7 +97,9 @@ func NewFromRepo(r chatupdates.Repository) *Service {
 // Publishing returns a Service over h's questions, whose activity and updates
 // publish through pub once they commit.
 func Publishing(h chatupdates.Handle, pub core.UpdatePublisher) *Service {
-	return New(store.NewQuestionExtStore(h), store.NewChatsWithActivityExtStore(h), chatactivity.NewFromORM(h, h, pub), chatupdates.NewFromORM(h, h, pub))
+	s := New(store.NewQuestionExtStore(h), store.NewChatsWithActivityExtStore(h), chatactivity.NewFromORM(h, h, pub), chatupdates.NewFromORM(h, h, pub))
+	s.answers = store.NewQuestionAnswerDeliveryExtStore(h)
+	return s
 }
 
 // CreateQuestion stores question, announces its chat's activity (which cannot

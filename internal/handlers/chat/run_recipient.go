@@ -74,6 +74,9 @@ func (s *Service) resolveRunRecipient(ctx context.Context, chat *db.Chat, workfl
 	if err != nil {
 		target := rootThread
 		if requested != "" {
+			if err := s.requireThreadInChat(ctx, chat.ID, requested); err != nil {
+				return runRecipient{}, err
+			}
 			target = requested
 		}
 		logging.InfoContext(ctx, "Run could not say which threads its agents read; delivering where input to a run always went",

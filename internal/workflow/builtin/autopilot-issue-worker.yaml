@@ -24,6 +24,15 @@ inputs:
       People who may opt an issue in, besides you. Stored as GitHub numeric user ids, never logins: a login can
       be renamed and claimed by someone else. Only their labels, @reliant mentions and comments ever reach
       the agent.
+  trusted_author_ids:
+    type: github.user
+    multi: true
+    default: []
+    description: >-
+      Set this to work only issues written by these accounts, by you, or by the people above. Stored as GitHub
+      numeric user ids. Empty works an issue whoever wrote it, once someone you trust opts it in. An issue one
+      of these accounts wrote may still be updated after it was opted in; anyone else's is handed back if its
+      text changed. It does not let these accounts opt an issue in.
   model:
     type: model
     description: The authoring model. The reviewer uses a different tag, so it can disagree.
@@ -106,6 +115,14 @@ inputs:
     type: string
     default: ""
     description: The GitHub id of whoever enabled this (set by the trigger)
+  opted_in_title:
+    type: string
+    default: ""
+    description: The issue's title when it was opted in (set by the trigger; empty compares nothing)
+  opted_in_body:
+    type: string
+    default: ""
+    description: The issue's text when it was opted in (set by the trigger). The event shortens a very long one.
   approved_investigation:
     type: string
     default: ""
@@ -136,6 +153,8 @@ triggers:
       issue_number: "{{ trigger.payload.data.issue.number }}"
       via: "label"
       owner_id: "{{ trigger.activation.owner.github_id }}"
+      opted_in_title: "{{ trigger.payload.data.issue.?title.orValue('') }}"
+      opted_in_body: "{{ trigger.payload.data.issue.?body.orValue('') }}"
     prompt: "Work issue #{{ trigger.payload.data.issue.number }} in {{ trigger.payload.attributes.repository }} (labelled by {{ trigger.sender.display_name }})."
   - name: mention
     description: A trusted person mentions @reliant in a comment on an open issue
@@ -156,13 +175,15 @@ triggers:
       issue_number: "{{ trigger.payload.data.issue.number }}"
       via: "@reliant mention"
       owner_id: "{{ trigger.activation.owner.github_id }}"
+      opted_in_title: "{{ trigger.payload.data.issue.?title.orValue('') }}"
+      opted_in_body: "{{ trigger.payload.data.issue.?body.orValue('') }}"
     prompt: "Work issue #{{ trigger.payload.data.issue.number }} in {{ trigger.payload.attributes.repository }} (@reliant mention by {{ trigger.sender.display_name }})."
 
 # What a workflow that starts this one by ref (autopilot-investigate-issue) routes on.
 outputs:
   # opened: the pull request is open (pr_url). punted / blocked: no pull request; the issue says what is missing.
   # pr_failed: the branch was pushed but the pull request could not be opened. not_run: the issue was not worked
-  # (invalid, not ready, or its lease is held).
+  # (invalid, not ready, handed back unread, or its lease is held).
   result: >-
     {{ nodes.?pr.?is_error.orValue(true) == false ? 'opened'
        : (has(nodes.pr) ? 'pr_failed' : string(nodes.?outcome.?kind.orValue('not_run'))) }}
@@ -237,6 +258,9 @@ nodes:
       repo: "{{ inputs.repo.split('/')[1] }}"
       branch: "{{ nodes.check.branch }}"
 
+  # author_not_listed, text_too_long and text_changed are handed back on the issue; the others need no word.
+  # The event ends a text it shortened with "… [truncated]" (maxTextBytes, internal/integrations/webhook/github),
+  # so there is nothing complete to compare the issue with.
   - id: readiness
     type: compute
     outputs:
@@ -244,7 +268,15 @@ nodes:
         {{ nodes.issue.is_error || nodes.repo_info.is_error ? 'unreadable'
            : (nodes.issue.data.is_pull_request ? 'is_pull_request'
            : (nodes.issue.data.state != 'open' ? 'closed'
-           : (!nodes.existing.is_error && size(nodes.existing.data.items) > 0 ? 'already_in_review' : 'ready'))) }}
+           : (!nodes.existing.is_error && size(nodes.existing.data.items) > 0 ? 'already_in_review'
+           : cel.bind(author, nodes.issue.data.?user_id.orValue(null) == null ? '' : string(nodes.issue.data.user_id),
+             cel.bind(listed, author != '' && (author == inputs.owner_id || author in inputs.trusted_ids || author in inputs.trusted_author_ids),
+             cel.bind(text, string(nodes.issue.data.?body.orValue(null) == null ? '' : nodes.issue.data.body),
+             !listed && size(inputs.trusted_author_ids) > 0 ? 'author_not_listed'
+             : (inputs.opted_in_body.endsWith('… [truncated]') && text != inputs.opted_in_body ? 'text_too_long'
+             : (!listed && inputs.opted_in_title != ''
+                && (nodes.issue.data.title != inputs.opted_in_title || text != inputs.opted_in_body) ? 'text_changed'
+             : 'ready')))))))) }}
       default_branch: "{{ nodes.repo_info.is_error ? '' : nodes.repo_info.data.default_branch }}"
       branch: >-
         {{ !nodes.taken.is_error && nodes.taken.data.exists ? nodes.check.branch + '-' + nodes.check.run8 : nodes.check.branch }}
@@ -255,6 +287,51 @@ nodes:
     args:
       role: assistant
       content: "issue-worker did nothing on {{ inputs.repo }}#{{ inputs.issue_number }}: {{ nodes.readiness.status }}{{ nodes.readiness.pr_url != '' ? ' (' + nodes.readiness.pr_url + ')' : '' }}"
+
+  # A trusted person opted the issue in, so say on the issue why it was not worked, and take the label off:
+  # adding it again is what starts the next attempt.
+  - id: refusal
+    type: compute
+    outputs:
+      reason: >-
+        {{ nodes.readiness.status == 'author_not_listed' ? 'the account that wrote it is not one this automation takes issues from'
+           : (nodes.readiness.status == 'text_too_long' ? 'its description was too long to check when it was opted in (the event that starts a run carries only the first 16 KB)'
+           : 'its title or description changed after it was opted in') }}
+      remedy: >-
+        {{ nodes.readiness.status == 'author_not_listed' ? 'Open an issue with the same request from an account it takes issues from, or add this account to `trusted_author_ids`.'
+           : (nodes.readiness.status == 'text_too_long' ? 'Shorten the description to under 16 KB.'
+           : 'Check that it still says what you want done.') }}
+
+  - id: handed_back_labels
+    type: workflow
+    ref: builtin://autopilot-set-labels
+    args:
+      repo: "{{ inputs.repo }}"
+      number: "{{ inputs.issue_number }}"
+      add: "{{ [inputs.punted_label] }}"
+      remove: "{{ [inputs.ready_label] }}"
+
+  - id: handed_back_comment
+    type: action
+    uses: github/issue.comment@1
+    with:
+      owner: "{{ inputs.repo.split('/')[0] }}"
+      repo: "{{ inputs.repo.split('/')[1] }}"
+      issue_number: "{{ inputs.issue_number }}"
+      body: |
+        <!-- autopilot -->
+        🤖 **Autopilot issue-worker** did not start on this issue: {{ nodes.refusal.reason }}.
+
+        {{ nodes.refusal.remedy }} Then add `{{ inputs.ready_label }}` to have Autopilot try again.
+
+  # Recorded FAILED, like a punted attempt, so it is not archived as a success.
+  - id: handed_back
+    type: save_message
+    outcome: failure
+    args:
+      role: assistant
+      display_style: warning
+      content: "issue-worker did not start on {{ inputs.repo }}#{{ inputs.issue_number }}: {{ nodes.refusal.reason }}."
 
   - id: lease
     type: workflow
@@ -648,9 +725,18 @@ edges:
       - to: [lease]
         condition: "nodes.readiness.status == 'ready'"
         label: ready
+      - to: [refusal]
+        condition: "nodes.readiness.status in ['author_not_listed', 'text_too_long', 'text_changed']"
+        label: handed_back
       - to: [not_ready]
         condition: "true"
         label: not_ready
+  - from: refusal
+    default: handed_back_labels
+  - from: handed_back_labels
+    default: handed_back_comment
+  - from: handed_back_comment
+    default: handed_back
   - from: lease
     cases:
       - to: [thread]
@@ -752,9 +838,12 @@ on_failure:
       type: compute
       outputs:
         valid: "{{ nodes.?check.valid.orValue(false) == true }}"
-        explained: "{{ nodes.?issue_comment_failed.is_error.orValue(true) == false }}"
+        explained: >-
+          {{ nodes.?issue_comment_failed.is_error.orValue(true) == false
+             || nodes.?handed_back_comment.is_error.orValue(true) == false }}
         error: >-
-          {{ failure.node_id == 'ended_failed' ? 'the attempt ended without a pull request' : failure.error }}
+          {{ failure.node_id == 'ended_failed' ? 'the attempt ended without a pull request'
+             : (failure.node_id == 'handed_back' ? 'the run did not start: ' + nodes.?refusal.?reason.orValue('') : failure.error) }}
     - id: note
       type: workflow
       condition: "nodes.why.valid == true && nodes.why.explained != true"

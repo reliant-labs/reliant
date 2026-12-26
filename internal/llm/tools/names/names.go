@@ -550,6 +550,7 @@ var NodeExposedToolNames = []string{
 	ToolGetRun, ToolListGtmCrmOutbox, ToolListGtmEvents, ToolListGtmSignalMonitors, ToolListGtmSignals, ToolListInbox, ToolListRuns, ToolMarkGtmSignalsDigested, ToolNotify,
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvent, ToolSaveGtmEvents, ToolSaveGtmSignals,
 	ToolSendToRun, ToolStartRun, ToolStopChangeArm, ToolSyncGtmAdResults,
+	ToolListTriggers, ToolPauseTrigger, ToolUpdateTriggerActivation,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

@@ -14,6 +14,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"os"
 	"os/exec"
 	"sync"
 	"sync/atomic"
@@ -21,6 +22,7 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -136,6 +138,9 @@ type BackgroundProcess struct {
 	// tree bounds the command's processes and reaches all of them on a kill
 	// (internal/proctree). Nil for a process recovered from the database.
 	tree *proctree.Tree
+	// usage is what the command used, nil until it ended and for one this
+	// image did not wait for. Guarded by outputMu.
+	usage *commandusage.Usage
 	// stopping is set once this daemon begins stopping the command
 	// (KillProcess), before any signal is sent, so its completion knows a
 	// signal that ends it was ours and is not to be explained as a stranger's
@@ -760,6 +765,7 @@ func (m *BackgroundManager) waitForProcess(process *BackgroundProcess, wait func
 	}
 	process.recordSurvivors()
 	process.tree.Release()
+	process.recordUsage()
 	for _, output := range process.outputs {
 		output.flush()
 	}
@@ -779,7 +785,24 @@ func (m *BackgroundManager) waitForProcessWithChannel(process *BackgroundProcess
 	err := <-waitErrCh
 	process.recordSurvivors()
 	process.tree.Release()
+	process.recordUsage()
 	m.handleProcessCompletion(process, err)
+}
+
+// recordUsage keeps what the command used, once it was waited for and its tree
+// released.
+func (p *BackgroundProcess) recordUsage() {
+	var state *os.ProcessState
+	switch {
+	case p.child != nil:
+		state = p.child.State()
+	case p.cmd != nil:
+		state = p.cmd.ProcessState
+	}
+	usage := p.tree.Usage(state)
+	p.outputMu.Lock()
+	p.usage = usage
+	p.outputMu.Unlock()
 }
 
 // handleProcessCompletion updates process status and emits completion event.
@@ -1980,6 +2003,8 @@ type ProcessOutcome struct {
 	Status   string
 	ExitCode *int
 	EndTime  *time.Time
+	// Usage is what an ended process used; nil when that is not known.
+	Usage *commandusage.Usage
 }
 
 // ProcessOutcomes reports the lifecycle state of the requested processes, and
@@ -2009,6 +2034,7 @@ func (m *BackgroundManager) ProcessOutcomes(processIDs []string) (map[string]Pro
 			Status:   process.Status,
 			ExitCode: process.ExitCode,
 			EndTime:  process.EndTime,
+			Usage:    process.usage,
 		}
 		process.outputMu.RUnlock()
 	}

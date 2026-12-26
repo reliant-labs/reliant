@@ -80,3 +80,36 @@ func TestAsyncAskQuestion_ScenarioMocksTheAnswer(t *testing.T) {
 		})
 	}
 }
+
+// The card is the node's own metadata unless the mock says otherwise.
+const asyncAskQuestionCardYAML = `
+name: async-ask-question-card
+entry: [ask]
+nodes:
+  - id: ask
+    type: ask_question
+    args:
+      async: true
+      key: k
+      on_answer: continue
+      metadata: '{"type":"ask_user","questions":[{"question":"Apply it?","options":[{"label":"Apply","preview":"line one\n  line two"}]}]}'
+  - id: seen
+    type: compute
+    outputs:
+      question: "{{ nodes.ask.questions[0].question }}"
+      preview: "{{ nodes.ask.questions[0].options[0].preview }}"
+      description: "{{ nodes.ask.questions[0].options[0].description }}"
+edges:
+  - from: ask
+    default: seen
+`
+
+func TestAsyncAskQuestion_ScenarioReportsTheCard(t *testing.T) {
+	res := runYAMLScenario(t, asyncAskQuestionCardYAML, &scenario.Scenario{Name: "card",
+		Events: []scenario.SimulatedEvent{{Node: "ask", Output: map[string]interface{}{"status": "pending"}}}})
+	require.Equal(t, "completed", res.Execution.Outcome, "%+v", res)
+	seen := res.Execution.NodeOutputs["seen"]
+	assert.Equal(t, "Apply it?", seen["question"])
+	assert.Equal(t, "line one\n  line two", seen["preview"])
+	assert.Equal(t, "", seen["description"])
+}

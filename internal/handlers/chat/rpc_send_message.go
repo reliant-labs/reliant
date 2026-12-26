@@ -440,6 +440,15 @@ func (s *Service) SendMessage(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
+	// The thread it names, if any, is one of that chat's. Trimmed once, here,
+	// so the thread checked is the thread every path below uses.
+	if req.Msg.TargetThread != nil {
+		target := strings.TrimSpace(*req.Msg.TargetThread)
+		req.Msg.TargetThread = &target
+	}
+	if err := s.requireThreadInChat(ctx, chat.ID, req.Msg.GetTargetThread()); err != nil {
+		return nil, err
+	}
 	runUser := chat.UserID
 	member := sender != runUser
 	if member {
@@ -587,7 +596,32 @@ func (s *Service) SendMessage(
 	// Check workflow status to decide: resume paused, send to running, or start
 	// new. The transaction below only reads; what keeps the decision from going
 	// stale is the run-control lock held above, not the transaction.
-	if workflowID := chat.MainThreadID(); workflowID != "" {
+	// A node question's answer (on_answer: continue) reaches an open run by
+	// its own routing: it must be acted on whatever the run's shape
+	// (chat_run_continuation.go). A run that is not open is handled below,
+	// like any message.
+	var answerRoute runContinuation
+	if threadwake.ContinuesRun(ctx) && chat.MainThreadID() != "" {
+		answerRoute, err = s.routeRunContinuation(ctx, req, chat, prior, sender, clientID, systemMessages, userContent)
+		if err != nil {
+			return nil, err
+		}
+		if answerRoute.response != nil {
+			return answerRoute.response, nil
+		}
+		if answerRoute.moved {
+			if prior, err = s.findPriorSend(ctx, chat, clientID, userContent, req.Msg.Attachments); err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to check for an earlier send"))
+			}
+		}
+		if answerRoute.startRun {
+			resumeMessagesSaved = true
+			resumePresavedMessageID = answerRoute.savedMessageID
+			lateRunThread = answerRoute.thread
+		}
+	}
+
+	if workflowID := chat.MainThreadID(); workflowID != "" && !answerRoute.startRun {
 		var existingWorkflow *db.Workflow
 
 		err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
@@ -1006,9 +1040,9 @@ func (s *Service) SendMessage(
 				// tool call with nothing read in between. Anything queued for
 				// the thread is delivered at its next call_llm, after the
 				// answer — as for an answer given while the run was live.
-				targetThread := existingWorkflow.Thread
-				if req.Msg.TargetThread != nil && *req.Msg.TargetThread != "" {
-					targetThread = *req.Msg.TargetThread
+				targetThread, err := s.sendThread(ctx, req.Msg, existingWorkflow.Thread)
+				if err != nil {
+					return nil, err
 				}
 				var pendingQuestion *db.Question
 				if inspection.Recoverable {
@@ -1068,6 +1102,9 @@ func (s *Service) SendMessage(
 						queuedThread = targetThread
 					}
 
+					if err := s.offerAnswer(ctx, workflowID); err != nil {
+						return nil, err
+					}
 					outcome, resumeErr := s.runs.ResumeInterrupted(ctx, req.Msg.ChatId, inputUpdate)
 					if resumeErr != nil {
 						return nil, svcerr.WrapOr(resumeErr, svcerr.Internal("failed to resume the interrupted run"))
@@ -1207,8 +1244,13 @@ func (s *Service) SendMessage(
 			targetThread = resumeThread
 		}
 	}
-	if req.Msg.TargetThread != nil && *req.Msg.TargetThread != "" {
-		targetThread = *req.Msg.TargetThread
+	// A late run serves the thread its message is already on, which is where
+	// the run that closed resolved the request's target to.
+	if lateRunThread == "" {
+		targetThread, err = s.sendThread(ctx, req.Msg, targetThread)
+		if err != nil {
+			return nil, err
+		}
 	}
 
 	// Build execution context for the workflow
@@ -1299,7 +1341,10 @@ func (s *Service) SendMessage(
 		GreenfieldProbe: greenfieldProbe,
 	}
 
-	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
+	if err := s.offerAnswer(ctx, workflowID); err != nil {
+		return nil, err
+	}
+	workflowRun, err := s.startChatRun(ctx, workflowOptions, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start workflow"))
 	}

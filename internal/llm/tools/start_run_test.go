@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"testing"
 	"time"
 
@@ -389,4 +390,60 @@ func TestStartRun_InheritsTheCallersOrg(t *testing.T) {
 	require.False(t, resp.IsError, resp.Content)
 	require.Len(t, starter.calls(), 1)
 	assert.Equal(t, "acme", starter.calls()[0].OrgID)
+}
+
+// A named start happens once per chat: a later call with the key, saying
+// anything else, returns the first run, even with the caps reached. Other
+// chats and the unnamed starts are unaffected.
+func TestStartRun_DedupeKeyStartsOncePerChat(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	caller := newCaller(t, repo)
+
+	starter := &fakeRunStarter{repo: repo}
+	params := StartRunParams{Workflow: "builtin://agent", Message: "fix the flake", DedupeKey: "fix:flake-12"}
+	first := startRunCall(t, repo, starter, caller, "toolu_1", params)
+	require.False(t, first.IsError, first.Content)
+	firstChat := startedChatID(t, first)
+	assert.NotContains(t, first.Metadata, "already_started")
+
+	for i := 1; i < MaxConcurrentAgentStartedRuns; i++ {
+		child := uuid.NewString()
+		seedRun(t, repo, runSeed{id: child, user: runTestUser, status: db.Active()})
+		recordAgentStart(t, repo, caller, child)
+	}
+	again := startRunCall(t, repo, starter, caller, "toolu_2", StartRunParams{Workflow: "builtin://other", Message: "something else", DedupeKey: " fix:flake-12 "})
+	require.False(t, again.IsError, again.Content)
+	assert.Equal(t, firstChat, startedChatID(t, again))
+	assert.Contains(t, again.Metadata, `"already_started":true`)
+	assert.Len(t, starter.calls(), 1)
+
+	other := newCaller(t, repo)
+	elsewhere := startRunCall(t, repo, &fakeRunStarter{repo: repo}, other, "toolu_1", params)
+	// The other chat's owner is at the cap too; its own key is not the first's.
+	require.True(t, elsewhere.IsError, "another chat's key is its own start: %s", elsewhere.Content)
+}
+
+// A key is bounded, and can never read as a tool call's identity.
+func TestStartRun_DedupeKeyIsBoundedAndItsOwnSpace(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	caller := newCaller(t, repo)
+
+	starter := &fakeRunStarter{repo: repo}
+	long := startRunCall(t, repo, starter, caller, "toolu_1", StartRunParams{Workflow: "builtin://agent", Message: "go", DedupeKey: strings.Repeat("k", maxStartRunDedupeKeyLen+1)})
+	assert.True(t, long.IsError)
+	assert.Empty(t, starter.calls())
+
+	atLimit := startRunCall(t, repo, starter, caller, "toolu_1", StartRunParams{Workflow: "builtin://agent", Message: "go", DedupeKey: strings.Repeat("é", maxStartRunDedupeKeyLen)})
+	require.False(t, atLimit.IsError, atLimit.Content)
+
+	// A key spelled like a call id does not attach to that call's run.
+	unnamed := startRunCall(t, repo, starter, caller, "toolu_2", StartRunParams{Workflow: "builtin://agent", Message: "go"})
+	named := startRunCall(t, repo, starter, caller, "toolu_3", StartRunParams{Workflow: "builtin://agent", Message: "go", DedupeKey: "toolu_2"})
+	require.False(t, unnamed.IsError, unnamed.Content)
+	require.False(t, named.IsError, named.Content)
+	assert.NotEqual(t, startedChatID(t, unnamed), startedChatID(t, named))
 }

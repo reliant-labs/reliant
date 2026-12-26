@@ -203,6 +203,7 @@ records it without checking that the schema is the one it builds.`,
 	config.RegisterDatabaseConfigFlags(migrateCmd)
 	dbCmd.AddCommand(migrateCmd)
 	dbCmd.AddCommand(newDBVaultCmd())
+	dbCmd.AddCommand(newDBRetentionCmd())
 	return dbCmd
 }
 

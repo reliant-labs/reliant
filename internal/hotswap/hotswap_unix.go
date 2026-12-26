@@ -39,12 +39,21 @@ func execKeeping(fds []int, path string, argv, env []string) error {
 			return os.NewSyscallError("fcntl", err)
 		}
 	}
-	return syscall.Exec(path, argv, env)
+	return execUnlessStopped(path, argv, env)
 }
 
 // execPlain execs path with nothing handed over.
 func execPlain(path string, argv, env []string) error {
-	return syscall.Exec(path, argv, withoutEnv(env, StateEnv))
+	return execUnlessStopped(path, argv, withoutEnv(env, StateEnv))
+}
+
+// execUnlessStopped looks for a stop at the last moment: one that comes after
+// it is lost with this image, microseconds later.
+func execUnlessStopped(path string, argv, env []string) error {
+	if StopAsked() {
+		return ErrStopping
+	}
+	return syscall.Exec(path, argv, env)
 }
 
 // adopt wraps an inherited descriptor: close-on-exec again, so no command the

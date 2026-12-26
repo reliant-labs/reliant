@@ -35,6 +35,7 @@ output:
      "comments": response.?comments.orValue(0),
      "html_url": response.html_url,
      "user": response.?user.?login.orValue(null),
+     "user_id": response.?user.?id.orValue(null),
      "labels": type(response.?labels.orValue(null)) == list ?
        response.labels.map(l, type(l) == string ? l : l.name) : [],
      "assignees": type(response.?assignees.orValue(null)) == list ?
@@ -56,6 +57,7 @@ output:
       comments: { type: integer }
       html_url: { type: string }
       user: { type: [string, "null"], description: The author's login (null for a deleted account). }
+      user_id: { type: [integer, "null"], description: The author's numeric user id, which is never reused. }
       labels: { type: array, items: { type: string } }
       assignees: { type: array, items: { type: string } }
       is_pull_request: { type: boolean }
