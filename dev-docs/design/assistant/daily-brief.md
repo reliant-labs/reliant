@@ -156,8 +156,9 @@ an answer too large to check costs that answer only. A document is at most 10,00
 characters. A link survives only when the assignment's facts held the address, or a
 tool of that agent returned it on a service its kind reads (`collect_links` on
 `autopilot-agent` lists them). An address in an email is its sender's, so of
-what the people agent saw only a Google Meet call, one Gmail message and one Google Calendar event count, and only when a
-tool returned that exact address: never a page filled in to write or add something. Every other address is broken and no image survives: the
+what the people agent saw only one Gmail message and one Google Calendar event count, and only when a tool returned that
+exact address: never a page filled in to write or add something. A Google Meet link counts only as the
+calendar event of that meeting has it, never as an email or a file does. Every other address is broken and no image survives: the
 chat loads remote images, so an image address could carry something out. The reads that failed
 and did not succeed when made again (`collect_failed_calls`) are named in the brief and under the document.
 

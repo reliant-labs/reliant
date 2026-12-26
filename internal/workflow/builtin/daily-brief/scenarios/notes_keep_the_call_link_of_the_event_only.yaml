@@ -1,9 +1,9 @@
-name: notes_keep_the_call_link_and_name_failed_reads
+name: notes_keep_the_call_link_of_the_event_only
 description: >-
-  The notes for a call hold its Meet link, its calendar event and a message, all returned by a tool, a Meet link
-  no tool returned, a stranger's page an email held, and pages filled in to write a mail or add an event. Only
-  the call, the event and the message stay links. Two reads were refused for good; the notes and the brief say
-  so.
+  The notes for a call hold the Meet link of its calendar event, the event and a message. An email carried a
+  different Meet link for the same call, a stranger's page, and pages filled in to write a mail or add an event;
+  a tool returned all of them, and none stays a link. Two reads were refused for good; the notes and the brief
+  say so.
 inputs:
   sections: [calendar]
   max_deep_dives: 1
@@ -16,18 +16,18 @@ events:
   - node: calendar
     output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
   - node: week
-    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: [{id: ev9, summary: "Acme renewal call", status: confirmed, start: {date_time: "2026-12-17T15:00:00Z"}, html_link: "https://www.google.com/calendar/event?eid=ev9", attendees: [{email: me@home.test}, {email: dana@acme.test}]}]}}
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: [{id: ev9, summary: "Acme renewal call", status: confirmed, start: {date_time: "2026-12-17T15:00:00Z"}, html_link: "https://www.google.com/calendar/event?eid=ev9", hangout_link: "https://meet.google.com/abc-defg-hij", attendees: [{email: me@home.test}, {email: dana@acme.test}]}]}}
   - node: plan.decide
     output: {response_data: {questions: [{kind: people, title: "The Acme call", assignment: "Prepare the call.", item_keys: ["cal:ev9"]}]}}
   - node: desks.dive
     black_box: true
     output:
       completed: true
-      links: ["https://meet.google.com/abc-defg-hij", "https://evil.test/collect?x=1", "https://docs.google.com/document/d/1/edit", "https://mail.google.com/mail/?view=cm&to=x", "https://calendar.google.com/calendar/render?action=TEMPLATE", "https://mail.google.com/mail/u/0/#inbox/aa11"]
+      links: ["https://meet.google.com/zzz-zzzz-zzz", "https://evil.test/collect?x=1", "https://docs.google.com/document/d/1/edit", "https://mail.google.com/mail/?view=cm&to=x", "https://calendar.google.com/calendar/render?action=TEMPLATE", "https://mail.google.com/mail/u/0/#inbox/aa11"]
       failed_calls: [{name: gmail__search_threads}, {name: gmail__search_threads}]
       response:
         findings: [{claim: "Dana leads the renewal.", source: "cal:ev9", status: checked}]
-        document: {title: "Notes for the Acme call", markdown: "Join: https://meet.google.com/abc-defg-hij\n\nEvent: https://www.google.com/calendar/event?eid=ev9\n\nNot returned: https://meet.google.com/zzz-zzzz-zzz\n\nTerms: [open](https://evil.test/collect?x=1) or https://docs.google.com/document/d/1/edit\n\nWrite: https://mail.google.com/mail/?view=cm&to=x\n\nAdd: https://calendar.google.com/calendar/render?action=TEMPLATE\n\nMail: https://mail.google.com/mail/u/0/#inbox/aa11"}
+        document: {title: "Notes for the Acme call", markdown: "Join: https://meet.google.com/abc-defg-hij\n\nEvent: https://www.google.com/calendar/event?eid=ev9\n\nFrom an email: https://meet.google.com/zzz-zzzz-zzz\n\nTerms: [open](https://evil.test/collect?x=1) or https://docs.google.com/document/d/1/edit\n\nWrite: https://mail.google.com/mail/?view=cm&to=x\n\nAdd: https://calendar.google.com/calendar/render?action=TEMPLATE\n\nMail: https://mail.google.com/mail/u/0/#inbox/aa11"}
   - node: synth.write
     output:
       response_data:
