@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -21,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 	"github.com/reliant-labs/reliant/internal/toolexec/toolexectest"
+	"github.com/reliant-labs/reliant/pkg/config"
 )
 
 // notConnected is the router's answer for a named machine that is away.
@@ -43,7 +45,14 @@ func runningCallOn(t *testing.T, daemonID *string, router *toolexectest.Recorder
 		ID: f.ToolCallID, ChatID: f.ChatID, ToolName: "bash", Status: core.ToolCallStatusExecuting,
 		DaemonID: daemonID, RequestedAt: now, StartedAt: &now, CreatedAt: now, UpdatedAt: now,
 	}))
-	svc := NewTestToolCall(t, WithToolCallDeps(Deps{Repo: rowreads.WithRepo(repo), Workflows: store.NewWorkflowExtStore(repo.ORM()), Chats: store.NewChatExtStore(repo.ORM()), Router: router}))
+	svc := NewTestToolCall(t, WithToolCallDeps(Deps{
+		Logger:    testkit.Logger(t),
+		Config:    &config.Config{},
+		Repo:      rowreads.WithRepo(repo),
+		Workflows: store.NewWorkflowExtStore(repo.ORM()),
+		Chats:     store.NewChatExtStore(repo.ORM()),
+		Router:    router,
+	}))
 	return ctx, svc, repo, f
 }
 

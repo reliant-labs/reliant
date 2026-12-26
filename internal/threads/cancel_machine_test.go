@@ -69,7 +69,14 @@ func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
 			onCI, unnamed := running("ci-box"), running("")
 			away := []string{running("laptop"), running("laptop"), running("laptop")}
 			canceler := &machineCanceler{away: "laptop"}
-			svc := New(Deps{Repo: rowreads.WithRepo(repo), Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
+			svc := New(Deps{
+				Repo:         rowreads.WithRepo(repo),
+				Chats:        chataccess.NewFromORM(repo.ORM()),
+				Messages:     store.NewMessageExtStore(repo.ORM()),
+				Senders:      store.NewThreadExtStore(repo.ORM()),
+				Signaler:     &recordingThreadInterruptSignaler{},
+				ToolCanceler: canceler,
+			})
 
 			result, err := stop(svc, fx)
 			require.NoError(t, err)
