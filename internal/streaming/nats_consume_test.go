@@ -39,7 +39,7 @@ func startJetStreamNATS(t *testing.T) string {
 
 func newTestHub(t *testing.T) *NATSHub {
 	t.Helper()
-	hub, err := NewNATSHub(natsutil.Endpoint{URL: startJetStreamNATS(t)})
+	hub, err := NewNATSHub(t.Context(), natsutil.Endpoint{URL: startJetStreamNATS(t)})
 	if err != nil {
 		t.Fatalf("NewNATSHub: %v", err)
 	}

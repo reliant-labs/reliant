@@ -105840,6 +105840,15 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "StreamingHub",
+      "field": "Ctx",
+      "interface": "context.Context",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
       "consumer": "SvcGtm",
       "field": "OrgFeatures",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/gtm.OrgFeatures",
@@ -109320,6 +109329,14 @@
       "source": {
         "path": "internal/handlers/sharing/service.go",
         "symbol": "New"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "StreamingHub.Ctx",
+      "source": {
+        "path": "internal/app/providers.go",
+        "symbol": "NewStreamingHub"
       }
     },
     {

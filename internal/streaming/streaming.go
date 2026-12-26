@@ -84,11 +84,12 @@ type Subscription interface {
 	Unsubscribe()
 }
 
-// NewStreamingHub creates a new streaming hub based on the config.
-func NewStreamingHub(cfg StreamingConfig) (StreamingHub, error) {
+// NewStreamingHub creates a new streaming hub based on the config. ctx bounds
+// its wait for the broker, not its life.
+func NewStreamingHub(ctx context.Context, cfg StreamingConfig) (StreamingHub, error) {
 	switch cfg.Driver {
 	case DriverNATS, "":
-		return NewNATSHub(cfg.NATS)
+		return NewNATSHub(ctx, cfg.NATS)
 	default:
 		return nil, fmt.Errorf("unknown streaming driver: %q", cfg.Driver)
 	}

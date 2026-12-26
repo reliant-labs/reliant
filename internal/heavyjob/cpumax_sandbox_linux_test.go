@@ -118,20 +118,38 @@ func subdirs(dir string) (names []string) {
 	return names
 }
 
-// commandCgroup makes a cgroup like the daemon's for one command, beside this
-// process's own. It skips where that is not possible: outside a daemon's
-// command, or without the cpu controller.
+// besideCommand is the cgroup that holds the daemon's command cgroup rel is in,
+// or is inside of; for a rel in none, it is rel's parent.
+//
+// Not rel's parent in every case: another heavy command of the same line may
+// have split the command cgroup and moved this process into its caller cgroup.
+// The command cgroup then has the cpu controller for its children only until
+// that command ends, at any moment.
+func besideCommand(rel string) string {
+	parent := filepath.Dir(rel)
+	for dir := rel; dir != "."; dir = filepath.Dir(dir) {
+		if isCommandCgroupName(filepath.Base(dir)) {
+			parent = filepath.Dir(dir)
+		}
+	}
+	return parent
+}
+
+// commandCgroup makes a cgroup like the daemon's for one command, beside the
+// one this process runs in. It skips where that is not possible: outside a
+// daemon's command, or without the cpu controller.
 func commandCgroup(t *testing.T) string {
 	t.Helper()
 	rel, why := ownCgroup("/proc/self/cgroup")
 	if why != "" {
 		t.Skip(why)
 	}
-	parent := filepath.Dir(filepath.Join(cgroupFS, rel))
+	beside := besideCommand(rel)
+	parent := filepath.Join(cgroupFS, beside)
 	if ctl, err := os.ReadFile(filepath.Join(parent, "cgroup.subtree_control")); err != nil || !hasWord(string(ctl), "cpu") {
 		t.Skipf("no cpu controller for the cgroups in %s (%v)", parent, err)
 	}
-	if inherited, capped := inheritedCPUs(cgroupFS, filepath.Dir(rel)); capped && inherited <= 1 {
+	if inherited, capped := inheritedCPUs(cgroupFS, beside); capped && inherited <= 1 {
 		t.Skip("capped at 1 CPU or less already")
 	}
 	dir, err := os.MkdirTemp(parent, fmt.Sprintf("%s%d-", commandCgroupPrefix, os.Getpid()))
@@ -149,6 +167,23 @@ func commandCgroup(t *testing.T) string {
 		})
 	})
 	return dir
+}
+
+// The tests' cgroups do not go into a command cgroup, whatever this process was
+// moved to inside it.
+func TestBesideCommand(t *testing.T) {
+	for rel, want := range map[string]string{
+		"d/commands/cmd-1-2":                              "d/commands",
+		"d/commands/batch/cmd-1-2":                        "d/commands/batch",
+		"d/commands/cmd-1-2/heavy-3-caller":               "d/commands",
+		"d/commands/cmd-1-2/heavy-3-command":              "d/commands",
+		"d/commands/cmd-1-2/heavy-3-command/cmd-4-5/deep": "d/commands",
+		"user.slice/session-1.scope":                      "user.slice",
+	} {
+		if got := besideCommand(rel); got != want {
+			t.Errorf("besideCommand(%q) = %q, want %q", rel, got, want)
+		}
+	}
 }
 
 // startIn makes cmd start in the cgroup dir.
