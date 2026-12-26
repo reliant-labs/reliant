@@ -20,7 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
-// listStructured runs list_workflows as userID in projectID and returns its
+// listStructured runs list_workflows for a node as userID in projectID and returns its
 // structured output by ref-or-name, with the raw metadata.
 func listStructured(t *testing.T, store listWorkflowsStore, drafts listWorkflowsDrafts, userID, projectID string) (ListWorkflowsResponseMetadata, string) {
 	t.Helper()
@@ -29,7 +29,7 @@ func listStructured(t *testing.T, store listWorkflowsStore, drafts listWorkflows
 	if projectID != "" {
 		project = &rctx.Project{ID: projectID}
 	}
-	resp, err := NewListWorkflowsTool(store, drafts).Run(rctx.NewToolContext(ctx, "chat", "chat", project, nil), ToolCall{
+	resp, err := NewListWorkflowsTool(store, drafts).Run(rctx.NewToolContext(WithNodeCall(ctx), "chat", "chat", project, nil), ToolCall{
 		ID: "list", Name: ListWorkflowsToolName, Input: "{}",
 	})
 	require.NoError(t, err)
@@ -159,6 +159,43 @@ func TestListWorkflowsStructuredOutput(t *testing.T) {
 		assert.NotContains(t, entry["description"], "\n", "%v", entry["name"])
 		assert.LessOrEqual(t, utf8.RuneCountInString(entry["description"].(string)), listWorkflowsDescriptionRunes)
 	}
+}
+
+// countingDrafts counts the lookups validating a workflow makes of its refs.
+type countingDrafts struct {
+	listTextDrafts
+	lookups *int
+}
+
+func (d countingDrafts) GetUsableWorkflowBySlug(context.Context, string, string) (*db.WorkflowDraft, error) {
+	*d.lookups++
+	return nil, errors.New("no such workflow")
+}
+
+func (d countingDrafts) GetWorkflowDraftBySlug(context.Context, string, string) (*db.WorkflowDraft, error) {
+	*d.lookups++
+	return nil, errors.New("no such workflow")
+}
+
+// An agent never sees the structured output, so its call pays for none of it:
+// no project workflow is validated.
+func TestListWorkflowsValidatesProjectWorkflowsOnlyForANode(t *testing.T) {
+	store := storedCatalog(t, storedWorkflow("caller",
+		"name: caller\nentry: [child]\nnodes:\n  - id: child\n    type: workflow\n    ref: another\n"))
+	lookups := 0
+	drafts := countingDrafts{lookups: &lookups}
+
+	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "test-user")
+	resp, err := NewListWorkflowsTool(store, drafts).Run(rctx.NewToolContext(ctx, "chat", "chat", &rctx.Project{ID: "p"}, nil), ToolCall{
+		ID: "list", Name: ListWorkflowsToolName, Input: "{}",
+	})
+	require.NoError(t, err)
+	assert.Contains(t, resp.Content, "`caller`")
+	assert.Empty(t, resp.Metadata)
+	assert.Zero(t, lookups)
+
+	listStructured(t, store, drafts, "test-user", "p")
+	assert.NotZero(t, lookups, "a node's call validates it")
 }
 
 // brokenProjectStore is a project whose workflows cannot be read.

@@ -59,7 +59,7 @@ func TestListedWorkflowRefsStart(t *testing.T) {
 
 	toolCtx := context.WithValue(ctx, auth.UserIDContextKey, launchTestUserID)
 	resp, err := tools.NewListWorkflowsTool(tools.WithChats(repo), workflowdraftstest.New(t, repo)).Run(
-		rctx.NewToolContext(toolCtx, "chat", "chat", &rctx.Project{ID: projectID}, nil),
+		rctx.NewToolContext(tools.WithNodeCall(toolCtx), "chat", "chat", &rctx.Project{ID: projectID}, nil),
 		tools.ToolCall{ID: "list", Name: tools.ListWorkflowsToolName, Input: "{}"})
 	require.NoError(t, err)
 	var meta tools.ListWorkflowsResponseMetadata

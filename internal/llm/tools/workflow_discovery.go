@@ -66,6 +66,9 @@ func (t *listWorkflowsTool) RequiresPermission(args ListWorkflowsParams) (bool, 
 
 func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsParams) (ToolResponse, error) {
 	source := "all"
+	// Only a node reads the structured output, so only its call pays for
+	// validating each project workflow.
+	structured := isNodeCall(ctx.Context)
 
 	type workflowInfo struct {
 		name        string
@@ -166,7 +169,7 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 					// structured output also asks whether it would start.
 					if entry.Problem == nil {
 						listing.ref = entry.Address
-						listing.valid = t.drafts == nil || !validateWorkflowForTool(ctx, t.repo, t.drafts, string(entry.Content)).hasErrors()
+						listing.valid = structured && (t.drafts == nil || !validateWorkflowForTool(ctx, t.repo, t.drafts, string(entry.Content)).hasErrors())
 					}
 
 					workflows = append(workflows, workflowInfo{
@@ -224,19 +227,25 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 		return workflows[i].name < workflows[j].name
 	})
 
-	listed := make([]listedWorkflow, len(workflows))
-	for i, wf := range workflows {
-		listed[i] = wf.listing
-		listed[i].source, listed[i].status = wf.source, wf.status
+	respond := func(text string) ToolResponse {
+		response := NewTextResponse(text)
+		if !structured {
+			return response
+		}
+		listed := make([]listedWorkflow, len(workflows))
+		for i, wf := range workflows {
+			listed[i] = wf.listing
+			listed[i].source, listed[i].status = wf.source, wf.status
+		}
+		return WithResponseMetadata(response, listWorkflowsMetadata(listed))
 	}
-	metadata := listWorkflowsMetadata(listed)
 
 	var sb strings.Builder
 	sb.WriteString("# Available Workflows\n\n")
 
 	if len(workflows) == 0 {
 		sb.WriteString("No workflows found.\n")
-		return WithResponseMetadata(NewTextResponse(sb.String()), metadata), nil
+		return respond(sb.String()), nil
 	}
 
 	sb.WriteString("| Workflow | ID | Source | Status | Valid | Description |\n")
@@ -266,7 +275,7 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 		"`id` accepts the Workflow name/slug above or the UUID; it is required.\n" +
 		"Builtin and project workflows are read-only — copy one with `create_workflow` to make an editable draft.\n")
 
-	return WithResponseMetadata(NewTextResponse(sb.String()), metadata), nil
+	return respond(sb.String()), nil
 }
 
 // =============================================================================
