@@ -19,6 +19,7 @@ import (
 	"github.com/uptrace/bun"
 	"github.com/uptrace/bun/dialect/pgdialect"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -26,22 +27,25 @@ import (
 // generated column, so whatever exec carries for it is not written.
 func InsertStepExecution(ctx context.Context, db orm.Context, exec *core.StepExecution) error {
 	return CreateStepExecution(ctx, db, &StepExecution{
-		ID:            exec.ID,
-		WorkflowID:    exec.WorkflowID,
-		StepID:        exec.StepID,
-		ActivityName:  exec.ActivityName,
-		OutputJSON:    jsonbStorable(exec.OutputJSON),
-		ExitCode:      exec.ExitCode,
-		Success:       successFlag(exec.Success),
-		DurationMs:    exec.DurationMs,
-		CreatedAt:     exec.CreatedAt,
-		LoopNodeID:    exec.LoopNodeID,
-		LoopIteration: exec.LoopIteration,
-		InputJSON:     jsonbStorable(exec.InputJSON),
-		ErrorMessage:  validUTF8Ptr(exec.ErrorMessage),
-		Attempt:       exec.Attempt,
-		NodePath:      exec.NodePath,
-		RunID:         exec.RunID,
+		ID:              exec.ID,
+		WorkflowID:      exec.WorkflowID,
+		StepID:          exec.StepID,
+		ActivityName:    exec.ActivityName,
+		OutputJSON:      jsonbStorable(exec.OutputJSON),
+		ExitCode:        exec.ExitCode,
+		Success:         successFlag(exec.Success),
+		DurationMs:      exec.DurationMs,
+		CreatedAt:       exec.CreatedAt,
+		LoopNodeID:      exec.LoopNodeID,
+		LoopIteration:   exec.LoopIteration,
+		InputJSON:       jsonbStorable(exec.InputJSON),
+		ErrorMessage:    validUTF8Ptr(exec.ErrorMessage),
+		Attempt:         exec.Attempt,
+		NodePath:        exec.NodePath,
+		RunID:           exec.RunID,
+		CPUMs:           exec.CPUMs,
+		PeakMemoryBytes: exec.PeakMemoryBytes,
+		WrittenBytes:    exec.WrittenBytes,
 	})
 }
 
@@ -194,6 +198,7 @@ func ListRunNodeExecutions(ctx context.Context, db orm.Context, workflowID strin
 SELECT se.id, se.workflow_id, se.step_id, se.activity_name,
        se.exit_code, se.success, se.duration_ms, se.created_at,
        se.loop_node_id, se.loop_iteration, se.attempt, se.node_path, se.run_id,
+       se.cpu_ms, se.peak_memory_bytes, se.written_bytes,
        CASE WHEN coalesce(octet_length(se.error_message), 0) = 0 THEN se.error_message
          WHEN octet_length(se.error_message) > 16384 OR se.scan_bytes > 131072
          THEN '[error omitted: safe diagnostic limit]' ELSE se.error_message END AS error_message,
@@ -213,6 +218,47 @@ ORDER BY se.created_at DESC, se.id DESC`, workflowID, limit).Scan(ctx, &rows)
 		return nil, err
 	}
 	return stepExecutionsToCore(rows), nil
+}
+
+// SumRunCommandUsageSQL sums the command figures of the workflow subtree
+// ListRunNodeExecutions reads (?0): every attempt's, and those of the
+// background commands started on the subtree's threads. A sub-workflow can
+// share its parent's thread, so a background command counts only when it was
+// started while a workflow of the subtree was going on that thread.
+// The runs of a chat that share a workflow id are summed together, as
+// ListRunNodeExecutions lists them together.
+const SumRunCommandUsageSQL = `WITH RECURSIVE tree AS (
+    SELECT id, chat_id, thread, created_at, completed_at FROM workflows WHERE id = ?0
+    UNION ALL SELECT w.id, w.chat_id, w.thread, w.created_at, w.completed_at
+    FROM workflows w JOIN tree t ON w.parent_id = t.id AND w.chat_id = t.chat_id
+), used AS (
+ SELECT se.cpu_ms, se.peak_memory_bytes, se.written_bytes
+ FROM step_executions se JOIN tree t ON t.id = se.workflow_id
+ WHERE se.cpu_ms IS NOT NULL
+ UNION ALL
+ SELECT tc.cpu_ms, tc.peak_memory_bytes, tc.written_bytes
+ FROM tool_calls tc
+ WHERE tc.cpu_ms IS NOT NULL
+   AND tc.thread_id IN (SELECT thread FROM tree)
+   AND EXISTS (SELECT 1 FROM tree t WHERE t.thread = tc.thread_id AND t.chat_id = tc.chat_id
+     AND tc.requested_at >= t.created_at AND (t.completed_at IS NULL OR tc.requested_at <= t.completed_at))
+)
+SELECT sum(cpu_ms)::bigint AS cpu_ms, max(peak_memory_bytes) AS peak_memory_bytes,
+       sum(written_bytes)::bigint AS written_bytes
+FROM used`
+
+// SumRunCommandUsage is what the finished commands of one workflow subtree
+// used together (SumRunCommandUsageSQL); empty when none has figures.
+func SumRunCommandUsage(ctx context.Context, db orm.Context, workflowID string) (commandusage.Usage, error) {
+	var row struct {
+		CPUMs           *int64 `bun:"cpu_ms"`
+		PeakMemoryBytes *int64 `bun:"peak_memory_bytes"`
+		WrittenBytes    *int64 `bun:"written_bytes"`
+	}
+	if err := db.Bun().NewRaw(SumRunCommandUsageSQL, workflowID).Scan(ctx, &row); err != nil {
+		return commandusage.Usage{}, fmt.Errorf("sum the command usage of run %s: %w", workflowID, err)
+	}
+	return commandusage.Usage{CPUMs: row.CPUMs, PeakMemoryBytes: row.PeakMemoryBytes, WrittenBytes: row.WrittenBytes}, nil
 }
 
 // GroupFolderStatementsSQL reads the group_folder of the newest CallLLM outputs
@@ -699,23 +745,26 @@ func stepExecutionsToCore(rows []*StepExecution) []*core.StepExecution {
 
 func stepExecutionToCore(row *StepExecution) *core.StepExecution {
 	return &core.StepExecution{
-		ID:             row.ID,
-		WorkflowID:     row.WorkflowID,
-		StepID:         row.StepID,
-		ActivityName:   row.ActivityName,
-		OutputJSON:     row.OutputJSON,
-		ExitCode:       row.ExitCode,
-		Success:        successBool(row.Success),
-		DurationMs:     row.DurationMs,
-		LoopNodeID:     row.LoopNodeID,
-		LoopIteration:  row.LoopIteration,
-		CreatedAt:      row.CreatedAt,
-		SavedMessageID: row.SavedMessageID,
-		InputJSON:      row.InputJSON,
-		ErrorMessage:   row.ErrorMessage,
-		Attempt:        row.Attempt,
-		NodePath:       row.NodePath,
-		RunID:          row.RunID,
+		ID:              row.ID,
+		WorkflowID:      row.WorkflowID,
+		StepID:          row.StepID,
+		ActivityName:    row.ActivityName,
+		OutputJSON:      row.OutputJSON,
+		ExitCode:        row.ExitCode,
+		Success:         successBool(row.Success),
+		DurationMs:      row.DurationMs,
+		LoopNodeID:      row.LoopNodeID,
+		LoopIteration:   row.LoopIteration,
+		CreatedAt:       row.CreatedAt,
+		SavedMessageID:  row.SavedMessageID,
+		InputJSON:       row.InputJSON,
+		ErrorMessage:    row.ErrorMessage,
+		Attempt:         row.Attempt,
+		NodePath:        row.NodePath,
+		RunID:           row.RunID,
+		CPUMs:           row.CPUMs,
+		PeakMemoryBytes: row.PeakMemoryBytes,
+		WrittenBytes:    row.WrittenBytes,
 	}
 }
 

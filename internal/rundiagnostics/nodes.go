@@ -16,6 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/ptr"
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -29,6 +30,14 @@ const (
 	// Matches the SQL read cap. Never parse a partial JSON/secret value.
 	ScanLimit = 16 << 10
 )
+
+// CommandUsage is u on the wire; nil when it has no figure.
+func CommandUsage(u commandusage.Usage) *pb.CommandUsage {
+	if !u.Known() {
+		return nil
+	}
+	return &pb.CommandUsage{CpuMs: u.CPUMs, PeakMemoryBytes: u.PeakMemoryBytes, WrittenBytes: u.WrittenBytes}
+}
 
 // Nodes preserves attempt and loop identities instead of collapsing a failed
 // iteration behind a later successful one. Rows arrive newest first. An action
@@ -51,6 +60,7 @@ func Nodes(rows []*core.StepExecution) []*pb.RunNodeExecution {
 			n.DurationMs = row.DurationMs
 			n.StartedAt = row.CreatedAt.Add(-time.Duration(*row.DurationMs) * time.Millisecond).Format(time.RFC3339Nano)
 		}
+		n.Usage = CommandUsage(commandusage.Usage{CPUMs: row.CPUMs, PeakMemoryBytes: row.PeakMemoryBytes, WrittenBytes: row.WrittenBytes})
 		if row.LoopNodeID != nil {
 			n.LoopNodeId = *row.LoopNodeID
 		}

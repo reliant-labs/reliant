@@ -3,6 +3,7 @@ package idlereclaim
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"testing"
@@ -146,6 +147,40 @@ func TestScratch_RefusedLeaseRemovesNothing(t *testing.T) {
 	e := h.entry(h.pass(), dir)
 	require.Equal(t, ActionHeld, e.Action)
 	require.True(t, exists(filepath.Join(dir, "app/node_modules/x/index.js")))
+}
+
+// A directory whose lease was refused is tried once more at the end of the
+// pass, after everything else, and reported once.
+func TestScratch_RefusedLeaseIsTriedAgainAtTheEndOfThePass(t *testing.T) {
+	t.Parallel()
+	requireSafeRemoval(t)
+	h := newHarness(t)
+	first, last := h.chat("a"), h.chat("z")
+	agent := filepath.Join(h.chat("busy"), "11111111-2222-3333-4444-555555555555")
+	write(t, agent, "notes.md", "x")
+	h.age(first, 30*day)
+	h.age(last, 30*day)
+	h.age(agent, 30*day)
+	write(t, filepath.Dir(agent), "now.md", "x") // the chat still works; its agent is done
+	asked := map[string]int{}
+	acquire := h.r.Acquire
+	h.r.Acquire = func(ctx context.Context, paths []string) (Lease, error) {
+		asked[paths[0]]++
+		again := asked[paths[0]] > 1 && asked[last] > 0
+		if paths[0] != last && !again {
+			return nil, errors.New("workspace has active daemon work")
+		}
+		return acquire(ctx, paths)
+	}
+
+	rep := h.pass()
+	for _, dir := range []string{first, agent, last} {
+		require.Equal(t, ActionRemoved, h.entry(rep, dir).Action, dir)
+		require.False(t, exists(dir))
+	}
+	require.Len(t, rep.Scratch, 4)
+	require.Equal(t, 3, rep.Totals.ScratchRemoved)
+	require.Equal(t, 2, asked[first])
 }
 
 // Dry-run reports what it would remove, with the bytes, and removes nothing.

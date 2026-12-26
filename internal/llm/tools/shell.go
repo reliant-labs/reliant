@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/invopop/jsonschema"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
@@ -167,6 +168,9 @@ type ShellResponseMetadata struct {
 	OutputSize        int   `json:"output_size,omitempty"`
 	Truncated         bool  `json:"truncated,omitempty"`
 	OriginalSize      int   `json:"original_size,omitempty"` // Size before truncation
+	// Usage is what the command used of its machine, recorded with the step
+	// that ran it.
+	Usage *commandusage.Usage `json:"usage,omitempty"`
 }
 
 // Thresholds for reporting a transport/command clock disagreement to the model.
@@ -664,6 +668,7 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		OutputSize:        len(stdout) + len(stderr),
 		Truncated:         wasTruncated,
 		OriginalSize:      originalStdoutSize + originalStderrSize,
+		Usage:             result.Usage,
 	}
 
 	output := ShellOutput{
