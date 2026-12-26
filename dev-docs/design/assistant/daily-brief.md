@@ -210,8 +210,14 @@ A reply run reads the card back with `mode: get`. `qa_picked` takes the picked o
 questions by label; `qa_start` starts exactly their workflow and message with `start_run`, under a
 `dedupe_key` of the question id and the option. No model and no message is read for this. The click is the
 approval, so it must be the owner's (`answered_by_owner`). An answer is acted on once: `qa_card_note`
-records it, and without that note an answer older than two days is ignored. A card that still reads as
-pending starts nothing.
+records it, and without that note an answer older than two days is ignored. Answering stores the answer
+before its message starts or wakes a run, so the card is never read too early, and a card that reads as
+pending is unanswered whatever a message says: it starts nothing.
+
+The same answer sent twice, or sent again after a failure, does nothing twice. The question service writes
+its message once. If a run does read the card again, `start_run` returns the chat its key started first, and
+`qa_change` compares with the settings and schedule the activation has now, so what is already so is not
+written.
 
 ### 2d. Settings by reply
 

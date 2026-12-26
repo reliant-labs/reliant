@@ -21,17 +21,20 @@ events:
         items:
           - {item_id: "gtm_review:org-acme@20261201T080000.000000", kind: gtm_review, chat_id: "", chat_title: "", waiting_since: "2026-12-01T08:00:00Z", title: "43 GTM items waiting for you", options: [], task: false, blocking: false}
           - {item_id: "question:q1", kind: question, chat_id: c1, chat_title: "ClickHouse timeouts", waiting_since: "2026-12-16T07:21:00Z", title: "How long may deleted data stay on disk?", options: [], task: false, blocking: false}
+  - node: desks.dive
+    black_box: true
+    output: {completed: true, links: [], response: {findings: []}}
   - node: runs_live
     output: {tool: list_runs, is_error: false, data: {runs: []}}
-  - node: probe
-    black_box: true
-    output: {completed: true, response: {findings: []}}
   - node: notify
     output: {tool: notify, is_error: false, data: {created: true}}
 expect:
   outcome: completed
   completed: [inbox, work, facts, render, save_brief]
   node_outputs:
+    probe_input:
+      items:
+        - {key: "ask:question-q1", section: needs_you, tier: A, kind: question, icon: "❓", title: "How long may deleted data stay on disk?", detail: "in ClickHouse timeouts", fp: waiting, snippet: "How long may deleted data stay on disk?", url: "https://app.reliantlabs.io/workflows/runs/c1", at: "2026-12-16T07:21:00Z", action: "", seed: ""}
     order:
       keys: ["ask:question-q1", "gtm:review"]
   messages:

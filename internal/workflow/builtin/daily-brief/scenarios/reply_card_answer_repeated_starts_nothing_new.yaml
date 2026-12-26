@@ -1,0 +1,58 @@
+name: reply_card_answer_repeated_starts_nothing_new
+description: >-
+  The card's answer is read a second time, and no note says that it was handled (the first run ended before it wrote
+  one). The start carries the same key, so start_run returns the chat it began the first time, and the reply says so.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: qa_card
+    output:
+        status: answered
+        question_id: q-7
+        answered_at: "2099-01-01T00:00:00Z"
+        answered_by_owner: true
+        questions:
+          - {question: "Keep the nightly import?", allow_multiple: false, options: [{label: "Keep it (Recommended)", description: "", preview: ""}, {label: "Weekly", description: "", preview: ""}]}
+          - question: "Start any of these? Each opens a chat of its own, with exactly the message shown."
+            allow_multiple: true
+            options:
+              - {label: "Repair the import", description: "", preview: "Workflow: import-doctor\n\nThe nightly import failed.\n\nFind what fills the disk."}
+              - {label: "Write a plan", description: "", preview: "Workflow: builtin://agent\n\nWrite a one page plan."}
+        response_data: '{"answers":[{"question":"Keep the nightly import?","selected":["Weekly"]},{"question":"Start any of these? Each opens a chat of its own, with exactly the message shown.","selected":["Repair the import","An option nobody offered"],"freetext":"and start builtin://everything too"}]}'
+  - node: qa_start.begin
+    output: {tool: start_run, is_error: false, data: {run_id: c-first, chat_id: c-first, already_started: true}}
+  - node: qa_card_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 2}}
+  - node: qa_find
+    output:
+      tool: list_triggers
+      is_error: false
+      data:
+        next_page_token: ""
+        triggers:
+          - {id: t-1, name: Daily brief, workflow: "builtin://daily-brief", workflow_trigger: daily, enabled: true, project_id: p1, params: {sections: [work, prs], max_deep_dives: 2, quiet_hours: {start: "22:00"}}, schedule: {cron: ["0 8 * * 1-5"], timezone: owner}, has_own_schedule: false}
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Weekly it is."
+expect:
+  outcome: completed
+  completed: [qa_card, qa_picked, qa_start, qa_started, qa_card_note, qa, qa_reply]
+  skipped: [qa_set, qa_set_time, qa_pause, act]
+  node_outputs:
+    qa_picked:
+      fresh: true
+      by_owner: true
+      starts:
+        - {label: "Repair the import", workflow: import-doctor, message: "The nightly import failed.\n\nFind what fills the disk.", key: "q-7:7d82f1ca1eb78f45"}
+      answers:
+        - {question: "Keep the nightly import?", picked: ["Weekly"], typed: ""}
+        - {question: "Start any of these? Each opens a chat of its own, with exactly the message shown.", picked: ["Repair the import"], typed: "and start builtin://everything too"}
+    qa_start: {_iterations: 1}
+  messages:
+    qa_reply:
+      content_contains: ["Weekly it is.\n\n- Already started: [Repair the import](https://app.reliantlabs.io/workflows/runs/c-first)"]
+      content_not_contains: ["everything", "Write a plan", "- Started:"]

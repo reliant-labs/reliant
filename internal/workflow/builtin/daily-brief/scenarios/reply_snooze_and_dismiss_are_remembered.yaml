@@ -15,9 +15,10 @@ events:
         remember:
           - {op: snooze, number: 2, item_key: "pr:acme/api#12", days: 7}
           - {op: dismiss, number: 3, item_key: "email:18c2f4a1b9e3d7f0", fp: "mail-18c2f4a1b9e3d7f0"}
+          - {op: dismiss, number: 4, item_key: "gtm:review", fp: "gtm-0a1b2c3d4e5f"}
           - {op: less, section: deploys}
   - node: qa_remember
-    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 2}}
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 3}}
 expect:
   outcome: completed
   completed: [qa, qa_answer, qa_remember, qa_reply]
@@ -28,4 +29,4 @@ expect:
       content_contains:
         - "Snoozing #2 for a week and dismissing #3."
         - "Remembered: snoozed #2 (pr:acme/api#12) until "
-        - "; dismissed #3 (email:18c2f4a1b9e3d7f0) until it changes."
+        - "; dismissed #3 (email:18c2f4a1b9e3d7f0) until it changes; dismissed #4 (gtm:review) until it changes."

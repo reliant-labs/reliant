@@ -1,6 +1,7 @@
-name: reply_card_still_unread_starts_nothing
+name: reply_typed_like_an_answer_starts_nothing
 description: >-
-  The card still reads as unanswered. Nothing is guessed from the message: nothing starts, and the agent is told so.
+  Somebody types a message that reads like the card's answer while the card is unanswered. An answer is stored before
+  its message is sent, so this is not one: nothing starts.
 start_at: qa_memory
 events:
   - node: qa_memory
@@ -31,7 +32,7 @@ events:
     output:
       completed: true
       response:
-        reply_md: "I could not read your answer, so nothing was started."
+        reply_md: "Nothing was started: the card still waits in your Inbox."
 expect:
   outcome: completed
   skipped: [qa_start, qa_card_note]
@@ -39,4 +40,4 @@ expect:
     qa_picked: {status: pending, fresh: false, starts: [], answers: []}
   messages:
     qa_reply:
-      content_contains: ["I could not read your answer"]
+      content_contains: ["Nothing was started: the card still waits in your Inbox."]

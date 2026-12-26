@@ -51,6 +51,11 @@ func TestDailyBrief_OnlyPickedOptionsOfTheStoredCardStart(t *testing.T) {
 	assert.True(t, strings.HasPrefix(start["key"].(string), "q-7:"), "one pick of one card is one chat")
 	assert.Equal(t, true, briefEval(t, fresh, cardNodes(recent, true)))
 
+	// The same answer read again gives the same key, and the start carries it: start_run then returns the first chat.
+	assert.Equal(t, got, briefEval(t, starts, cardNodes(recent, true)))
+	begin := nodeByID(t, mapAt(t, nodeByID(t, doc, "qa_start"), "inline"), "begin")
+	assert.Equal(t, "{{ iter.item.key }}", mapAt(t, begin, "params")["dedupe_key"])
+
 	assert.Empty(t, briefEval(t, starts, cardNodes(recent, false)), "a chat member's answer starts nothing")
 	old := time.Now().UTC().Add(-49 * time.Hour).Format(time.RFC3339)
 	assert.Equal(t, false, briefEval(t, fresh, cardNodes(old, true)), "an answer days old was acted on when it came")
