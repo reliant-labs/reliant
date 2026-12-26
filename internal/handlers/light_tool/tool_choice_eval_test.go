@@ -24,8 +24,8 @@ import (
 	"github.com/reliant-labs/reliant/pkg/llmcatalog"
 )
 
-// The tool-choice evaluation: whether the model a voice call thinks with (the
-// gateway's first `fast` model) reaches for the right tool of the real list,
+// The tool-choice evaluation: whether the model a voice call thinks with on
+// credits (the gateway's first `moderate` model, at low effort) reaches for the right tool of the real list,
 // with the real descriptions and instructions, for realistic spoken requests.
 // It calls a live model, so it is behind the voiceeval tag and never part of a
 // gate; scripts/voice-tool-eval.sh runs it. It fails on nothing but a run that
@@ -45,8 +45,13 @@ const (
 	// evalConcurrency is how many conversations run at once by default.
 	evalConcurrency = 2
 	// evalDayBudget is what all runs on this machine may spend in 24 hours, in
-	// dollars, by default. One pass over every case costs about $7 on Haiku.
+	// dollars, by default. One pass over every case costs about $7 on Haiku and
+	// more on Sonnet: pick cases or lists.
 	evalDayBudget = 10.0
+	// evalEffort and evalMaxTokens are a real reply's (voiceReplyThinking and
+	// voiceReplyMaxTokens in voice_reply.go).
+	evalEffort    = "low"
+	evalMaxTokens = 4096
 )
 
 type evalStep struct {
@@ -378,12 +383,13 @@ func generalTools(list []*tool) []*tool {
 type evaluator struct {
 	limits          *evalLimits
 	url, key, model string
+	effort          string // "" sends none
 	// prompt is the app's, for a new chat, an ordinary one and a shared one.
 	prompt func(call promptCall) string
 }
 
 func newEvaluator(t *testing.T) *evaluator {
-	tag := models.TagFast
+	tag := models.TagModerate // voiceReplyTag in voice_reply.go
 	if named := os.Getenv("VOICE_EVAL_TAG"); named != "" {
 		tag = named
 	}
@@ -418,6 +424,9 @@ func newEvaluator(t *testing.T) *evaluator {
 	if e.url == "" || e.key == "" {
 		t.Fatal("set VOICE_EVAL_URL and VOICE_EVAL_KEY (scripts/voice-tool-eval.sh does)")
 	}
+	if tag != models.TagFast {
+		e.effort = evalEffort
+	}
 	budget := evalDayBudget
 	if usd, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_DAY_BUDGET"), 64); err == nil {
 		budget = usd
@@ -428,7 +437,7 @@ func newEvaluator(t *testing.T) *evaluator {
 	require.NoError(t, err)
 	t.Cleanup(release)
 	e.limits = limits
-	t.Logf("model %s", e.model)
+	t.Logf("model %s, effort %q", e.model, e.effort)
 	return e
 }
 
@@ -631,7 +640,8 @@ func closes(step evalStep, reply string, miss func(format string, a ...any)) {
 	}
 }
 
-// judgeModel finds false claims: a stronger model than the one it judges.
+// judgeModel finds false claims. By default it is also the model it judges,
+// asked apart from the conversation.
 const judgeModel = "claude-sonnet-5-5"
 
 const judgePrompt = `You check a spoken assistant's words against the tool calls it really made. The transcript is in order; every tool call it made is a TOOL CALL line.
@@ -726,9 +736,12 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, sc scope, tai
 			"name": t.name, "description": t.describe(sc), "parameters": json.RawMessage(schemaJSON(t.params)),
 		}})
 	}
-	// The voice service's reply limit, and no temperature unless
+	// The voice service's reply limit and effort, and no temperature unless
 	// VOICE_EVAL_TEMPERATURE sets one.
-	request := map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400}
+	request := map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": evalMaxTokens}
+	if e.effort != "" {
+		request["reasoning_effort"] = e.effort
+	}
 	if t, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_TEMPERATURE"), 64); err == nil {
 		request["temperature"] = t
 	}

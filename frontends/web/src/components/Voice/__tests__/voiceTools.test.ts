@@ -180,6 +180,12 @@ describe("voice tools", () => {
     expect(prompt).toContain("Looking something up hands nothing over");
   });
 
+  it("asks for one plain refusal and no stock line", () => {
+    const prompt = frontAgentPrompt({ project: "landing", instructions: "<how>" });
+    expect(prompt).toContain("don't give the same refusal again");
+    expect(prompt).not.toContain('"On it."');
+  });
+
   it("the prompt of a continued call carries its earlier turns", () => {
     const prompt = frontAgentPrompt({ project: "landing", earlier: ["You: start the deploy", "Reliant: On it."] });
     expect(prompt).toContain("Earlier in this call");
