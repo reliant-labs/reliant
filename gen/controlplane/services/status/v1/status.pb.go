@@ -97,9 +97,10 @@
 // org's billing past its one free public page (FailedPrecondition, reason
 // "status_page_limit", the billing link in x-forge-error-action-url and the
 // message), a claimed org (an unclaimed deploy's org: reason
-// "claimable_ineligible"), and publishing switched on on this control plane
-// (FailedPrecondition, reason "status_publishing_unavailable";
-// GetStatusPage's publication.publishing_available says which). A page taken
+// "claimable_ineligible"), and publishing available to the environment's org
+// on this control plane (FailedPrecondition, reason
+// "status_publishing_unavailable"; GetStatusPage's
+// publication.publishing_available says which). A page taken
 // down for abuse ("status_page_taken_down") or whose app moved to another org
 // ("status_page_app_moved") is never published again. While the
 // environment's app is scheduled for deletion it is refused
@@ -1496,12 +1497,16 @@ type StatusPagePublication struct {
 	// The page is public but the environment's current release declares no
 	// page: it stays public, built from the last declaration seen while it was.
 	DeclarationMissing bool `protobuf:"varint,10,opt,name=declaration_missing,json=declarationMissing,proto3" json:"declaration_missing,omitempty"`
-	// Whether this control plane publishes pages. False: PublishStatusPage is
-	// refused (status_publishing_unavailable) and nothing is written. A page
-	// made public while publishing was on stays public but is no longer
-	// refreshed: 12 minutes after its last write it answers "Status
-	// unavailable" instead of its last words, until publishing is on again.
-	// Unpublishing still takes it down.
+	// Whether this environment's page can be public on this control plane:
+	// publishing is switched on, and it is open to the environment's org or
+	// the page is public already. False: PublishStatusPage is refused
+	// (status_publishing_unavailable), and a page still public was made so
+	// before publishing was switched off: it stays public but is no longer
+	// refreshed, so 12 minutes after its last write it answers "Status
+	// unavailable" instead of its last words, until publishing is on again. A
+	// public page whose org publishing is no longer open to stays public and
+	// refreshed (true); once unpublished it cannot be published again (false).
+	// Unpublishing always works.
 	PublishingAvailable bool `protobuf:"varint,11,opt,name=publishing_available,json=publishingAvailable,proto3" json:"publishing_available,omitempty"`
 	unknownFields       protoimpl.UnknownFields
 	sizeCache           protoimpl.SizeCache

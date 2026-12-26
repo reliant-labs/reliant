@@ -9,8 +9,8 @@
 //
 // See proto/controlplane/v1/README.md for stability/versioning policy.
 
-import type { GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
-import { fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
+import type { GenEnum, GenFile, GenMessage, GenService } from "@bufbuild/protobuf/codegenv2";
+import { enumDesc, fileDesc, messageDesc, serviceDesc } from "@bufbuild/protobuf/codegenv2";
 import type { User } from "../../../controlplane/v1/shared_pb";
 import { file_controlplane_v1_shared } from "../../../controlplane/v1/shared_pb";
 import { file_forge_v1_forge } from "../../../forge/v1/forge_pb";
@@ -21,7 +21,7 @@ import type { JsonObject, Message } from "@bufbuild/protobuf";
  * Describes the file services/user/v1/user.proto.
  */
 export const file_services_user_v1_user: GenFile = /*@__PURE__*/
-  fileDesc("ChtzZXJ2aWNlcy91c2VyL3YxL3VzZXIucHJvdG8SD2NvbnRyb2xwbGFuZS52MSIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QiPQoWR2V0Q3VycmVudFVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiOAoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRISCgphdmF0YXJfdXJsGAIgASgJIjwKFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiTQoZQ29tcGxldGVPbmJvYXJkaW5nUmVxdWVzdBIwCg9vbmJvYXJkaW5nX2RhdGEYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IhwKGkNvbXBsZXRlT25ib2FyZGluZ1Jlc3BvbnNlIjgKFkFjY291bnREZWxldGlvbkJsb2NrZXISDgoGcmVhc29uGAEgASgJEg4KBmRldGFpbBgCIAEoCSJXChdXYWxsZXRSZWZ1bmREZXN0aW5hdGlvbhISCgpjYXJkX2JyYW5kGAEgASgJEhIKCmNhcmRfbGFzdDQYAiABKAkSFAoMYW1vdW50X2NlbnRzGAMgASgDIssBChpBY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZRIUCgxyZWZ1bmRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhoKEnVucmVmdW5kYWJsZV9jZW50cxgDIAEoAxIdChVmb3JmZWl0ZWRfcHJvbW9fY2VudHMYBCABKAMSHAoUaW5jbHVkZXNfc2VydmljZV9mZWUYBiABKAgiswEKH0FjY291bnREZWxldGlvbldhbGxldFNldHRsZW1lbnQSFgoOcmVmdW5kZWRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhkKEXJlZnVuZF9vd2VkX2NlbnRzGAMgASgDEh0KFWZvcmZlaXRlZF9wcm9tb19jZW50cxgEIAEoAyIfCh1QcmV2aWV3QWNjb3VudERlbGV0aW9uUmVxdWVzdCKuAQoeUHJldmlld0FjY291bnREZWxldGlvblJlc3BvbnNlEjkKCGJsb2NrZXJzGAEgAygLMicuY29udHJvbHBsYW5lLnYxLkFjY291bnREZWxldGlvbkJsb2NrZXISFAoMZGFlbW9uX2NvdW50GAIgASgFEjsKBndhbGxldBgDIAEoCzIrLmNvbnRyb2xwbGFuZS52MS5BY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZSIaChhBY2NvdW50RGVsZXRpb25Db25maXJtZWQiIQofRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVxdWVzdCK3AQogRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVzcG9uc2USOQoIYmxvY2tlcnMYASADKAsyJy5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uQmxvY2tlchJACgZ3YWxsZXQYAiABKAsyMC5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uV2FsbGV0U2V0dGxlbWVudBIWCg5yZWZ1bmRfcGVuZGluZxgDIAEoCDK+BwoLVXNlclNlcnZpY2USaQoOR2V0Q3VycmVudFVzZXISJi5jb250cm9scGxhbmUudjEuR2V0Q3VycmVudFVzZXJSZXF1ZXN0GicuY29udHJvbHBsYW5lLnYxLkdldEN1cnJlbnRVc2VyUmVzcG9uc2UiBqK7GAIIARK7AQoNVXBkYXRlUHJvZmlsZRIlLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVQcm9maWxlUmVxdWVzdBomLmNvbnRyb2xwbGFuZS52MS5VcGRhdGVQcm9maWxlUmVzcG9uc2UiW6K7GFcIATpTOlFwZXJzb25hbCBhY2NvdW50IGFuZCBiaWxsaW5nIHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQSygEKEkNvbXBsZXRlT25ib2FyZGluZxIqLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZU9uYm9hcmRpbmdSZXF1ZXN0GisuY29udHJvbHBsYW5lLnYxLkNvbXBsZXRlT25ib2FyZGluZ1Jlc3BvbnNlIluiuxhXCAE6UzpRcGVyc29uYWwgYWNjb3VudCBhbmQgYmlsbGluZyBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EtkBChZQcmV2aWV3QWNjb3VudERlbGV0aW9uEi4uY29udHJvbHBsYW5lLnYxLlByZXZpZXdBY2NvdW50RGVsZXRpb25SZXF1ZXN0Gi8uY29udHJvbHBsYW5lLnYxLlByZXZpZXdBY2NvdW50RGVsZXRpb25SZXNwb25zZSJekAIBorsYVwgBOlM6UXBlcnNvbmFsIGFjY291bnQgYW5kIGJpbGxpbmcgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLcAQoYRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50EjAuY29udHJvbHBsYW5lLnYxLkRlbGV0ZUN1cnJlbnRVc2VyQWNjb3VudFJlcXVlc3QaMS5jb250cm9scGxhbmUudjEuRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVzcG9uc2UiW6K7GFcIATpTOlFwZXJzb25hbCBhY2NvdW50IGFuZCBiaWxsaW5nIHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXRCzwEKE2NvbS5jb250cm9scGxhbmUudjFCCVVzZXJQcm90b1ABWlBnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvdXNlci92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_controlplane_v1_shared, file_forge_v1_forge, file_google_protobuf_struct]);
+  fileDesc("ChtzZXJ2aWNlcy91c2VyL3YxL3VzZXIucHJvdG8SD2NvbnRyb2xwbGFuZS52MSIXChVHZXRDdXJyZW50VXNlclJlcXVlc3QiPQoWR2V0Q3VycmVudFVzZXJSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiOAoUVXBkYXRlUHJvZmlsZVJlcXVlc3QSDAoEbmFtZRgBIAEoCRISCgphdmF0YXJfdXJsGAIgASgJIjwKFVVwZGF0ZVByb2ZpbGVSZXNwb25zZRIjCgR1c2VyGAEgASgLMhUuY29udHJvbHBsYW5lLnYxLlVzZXIiTQoZQ29tcGxldGVPbmJvYXJkaW5nUmVxdWVzdBIwCg9vbmJvYXJkaW5nX2RhdGEYASABKAsyFy5nb29nbGUucHJvdG9idWYuU3RydWN0IhwKGkNvbXBsZXRlT25ib2FyZGluZ1Jlc3BvbnNlIjgKFkFjY291bnREZWxldGlvbkJsb2NrZXISDgoGcmVhc29uGAEgASgJEg4KBmRldGFpbBgCIAEoCSJXChdXYWxsZXRSZWZ1bmREZXN0aW5hdGlvbhISCgpjYXJkX2JyYW5kGAEgASgJEhIKCmNhcmRfbGFzdDQYAiABKAkSFAoMYW1vdW50X2NlbnRzGAMgASgDIssBChpBY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZRIUCgxyZWZ1bmRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhoKEnVucmVmdW5kYWJsZV9jZW50cxgDIAEoAxIdChVmb3JmZWl0ZWRfcHJvbW9fY2VudHMYBCABKAMSHAoUaW5jbHVkZXNfc2VydmljZV9mZWUYBiABKAgiswEKH0FjY291bnREZWxldGlvbldhbGxldFNldHRsZW1lbnQSFgoOcmVmdW5kZWRfY2VudHMYASABKAMSPgoMZGVzdGluYXRpb25zGAIgAygLMiguY29udHJvbHBsYW5lLnYxLldhbGxldFJlZnVuZERlc3RpbmF0aW9uEhkKEXJlZnVuZF9vd2VkX2NlbnRzGAMgASgDEh0KFWZvcmZlaXRlZF9wcm9tb19jZW50cxgEIAEoAyIfCh1QcmV2aWV3QWNjb3VudERlbGV0aW9uUmVxdWVzdCKuAQoeUHJldmlld0FjY291bnREZWxldGlvblJlc3BvbnNlEjkKCGJsb2NrZXJzGAEgAygLMicuY29udHJvbHBsYW5lLnYxLkFjY291bnREZWxldGlvbkJsb2NrZXISFAoMZGFlbW9uX2NvdW50GAIgASgFEjsKBndhbGxldBgDIAEoCzIrLmNvbnRyb2xwbGFuZS52MS5BY2NvdW50RGVsZXRpb25XYWxsZXRRdW90ZSIaChhBY2NvdW50RGVsZXRpb25Db25maXJtZWQiIQofRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVxdWVzdCK3AQogRGVsZXRlQ3VycmVudFVzZXJBY2NvdW50UmVzcG9uc2USOQoIYmxvY2tlcnMYASADKAsyJy5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uQmxvY2tlchJACgZ3YWxsZXQYAiABKAsyMC5jb250cm9scGxhbmUudjEuQWNjb3VudERlbGV0aW9uV2FsbGV0U2V0dGxlbWVudBIWCg5yZWZ1bmRfcGVuZGluZxgDIAEoCCKmAQoTU2VuZEZlZWRiYWNrUmVxdWVzdBIRCgljbGllbnRfaWQYASABKAkSDwoHbWVzc2FnZRgCIAEoCRIpCgNhcHAYAyABKA4yHC5jb250cm9scGxhbmUudjEuRmVlZGJhY2tBcHASEwoLYXBwX3ZlcnNpb24YBCABKAkSKwoEcGFnZRgFIAEoDjIdLmNvbnRyb2xwbGFuZS52MS5GZWVkYmFja1BhZ2UiFgoUU2VuZEZlZWRiYWNrUmVzcG9uc2UqWwoLRmVlZGJhY2tBcHASHAoYRkVFREJBQ0tfQVBQX1VOU1BFQ0lGSUVEEAASFAoQRkVFREJBQ0tfQVBQX1dFQhABEhgKFEZFRURCQUNLX0FQUF9ERVNLVE9QEAIqiQMKDEZlZWRiYWNrUGFnZRIdChlGRUVEQkFDS19QQUdFX1VOU1BFQ0lGSUVEEAASFgoSRkVFREJBQ0tfUEFHRV9IT01FEAESFgoSRkVFREJBQ0tfUEFHRV9DSEFUEAISGgoWRkVFREJBQ0tfUEFHRV9QUk9KRUNUUxADEhcKE0ZFRURCQUNLX1BBR0VfSU5CT1gQBBIbChdGRUVEQkFDS19QQUdFX1dPUktGTE9XUxAFEhsKF0ZFRURCQUNLX1BBR0VfU0FOREJPWEVTEAYSHAoYRkVFREJBQ0tfUEFHRV9DT05ORUNUT1JTEAcSFQoRRkVFREJBQ0tfUEFHRV9BUFAQCBIfChtGRUVEQkFDS19QQUdFX09CU0VSVkFCSUxJVFkQCRIVChFGRUVEQkFDS19QQUdFX0dUTRAKEhkKFUZFRURCQUNLX1BBR0VfQklMTElORxALEhoKFkZFRURCQUNLX1BBR0VfU0VUVElOR1MQDBIXChNGRUVEQkFDS19QQUdFX09USEVSEA0yiQkKC1VzZXJTZXJ2aWNlEmkKDkdldEN1cnJlbnRVc2VyEiYuY29udHJvbHBsYW5lLnYxLkdldEN1cnJlbnRVc2VyUmVxdWVzdBonLmNvbnRyb2xwbGFuZS52MS5HZXRDdXJyZW50VXNlclJlc3BvbnNlIgaiuxgCCAESuwEKDVVwZGF0ZVByb2ZpbGUSJS5jb250cm9scGxhbmUudjEuVXBkYXRlUHJvZmlsZVJlcXVlc3QaJi5jb250cm9scGxhbmUudjEuVXBkYXRlUHJvZmlsZVJlc3BvbnNlIluiuxhXCAE6UzpRcGVyc29uYWwgYWNjb3VudCBhbmQgYmlsbGluZyBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EsoBChJDb21wbGV0ZU9uYm9hcmRpbmcSKi5jb250cm9scGxhbmUudjEuQ29tcGxldGVPbmJvYXJkaW5nUmVxdWVzdBorLmNvbnRyb2xwbGFuZS52MS5Db21wbGV0ZU9uYm9hcmRpbmdSZXNwb25zZSJborsYVwgBOlM6UXBlcnNvbmFsIGFjY291bnQgYW5kIGJpbGxpbmcgc2VsZi1zZXJ2aWNlLCBub3Qgb3JnIGFjdGl2aXR5OyBhdWRpdF9sb2cgcmVjb3JkcyBpdBLZAQoWUHJldmlld0FjY291bnREZWxldGlvbhIuLmNvbnRyb2xwbGFuZS52MS5QcmV2aWV3QWNjb3VudERlbGV0aW9uUmVxdWVzdBovLmNvbnRyb2xwbGFuZS52MS5QcmV2aWV3QWNjb3VudERlbGV0aW9uUmVzcG9uc2UiXpACAaK7GFcIATpTOlFwZXJzb25hbCBhY2NvdW50IGFuZCBiaWxsaW5nIHNlbGYtc2VydmljZSwgbm90IG9yZyBhY3Rpdml0eTsgYXVkaXRfbG9nIHJlY29yZHMgaXQS3AEKGERlbGV0ZUN1cnJlbnRVc2VyQWNjb3VudBIwLmNvbnRyb2xwbGFuZS52MS5EZWxldGVDdXJyZW50VXNlckFjY291bnRSZXF1ZXN0GjEuY29udHJvbHBsYW5lLnYxLkRlbGV0ZUN1cnJlbnRVc2VyQWNjb3VudFJlc3BvbnNlIluiuxhXCAE6UzpRcGVyc29uYWwgYWNjb3VudCBhbmQgYmlsbGluZyBzZWxmLXNlcnZpY2UsIG5vdCBvcmcgYWN0aXZpdHk7IGF1ZGl0X2xvZyByZWNvcmRzIGl0EsgBCgxTZW5kRmVlZGJhY2sSJC5jb250cm9scGxhbmUudjEuU2VuZEZlZWRiYWNrUmVxdWVzdBolLmNvbnRyb2xwbGFuZS52MS5TZW5kRmVlZGJhY2tSZXNwb25zZSJrorsYZwgBOmM6YWEgcGVyc29uJ3Mgb3duIGZlZWRiYWNrIHRvIFJlbGlhbnQsIG5vdCBvcmcgYWN0aXZpdHk7IHRoZSBtZXNzYWdlIGlzIHBlcnNvbmFsIGFuZCBpcyBuZXZlciBsb2dnZWRCzwEKE2NvbS5jb250cm9scGxhbmUudjFCCVVzZXJQcm90b1ABWlBnaXRodWIuY29tL3JlbGlhbnQtbGFicy9yZWxpYW50L2dlbi9jb250cm9scGxhbmUvc2VydmljZXMvdXNlci92MTtjb250cm9scGxhbmV2MaICA0NYWKoCD0NvbnRyb2xwbGFuZS5WMcoCD0NvbnRyb2xwbGFuZVxWMeICG0NvbnRyb2xwbGFuZVxWMVxHUEJNZXRhZGF0YeoCEENvbnRyb2xwbGFuZTo6VjFiBnByb3RvMw", [file_controlplane_v1_shared, file_forge_v1_forge, file_google_protobuf_struct]);
 
 /**
  * @generated from message controlplane.v1.GetCurrentUserRequest
@@ -401,6 +401,209 @@ export const DeleteCurrentUserAccountResponseSchema: GenMessage<DeleteCurrentUse
   messageDesc(file_services_user_v1_user, 14);
 
 /**
+ * @generated from message controlplane.v1.SendFeedbackRequest
+ */
+export type SendFeedbackRequest = Message<"controlplane.v1.SendFeedbackRequest"> & {
+  /**
+   * A UUID the app makes once per message and sends again on Try again.
+   *
+   * @generated from field: string client_id = 1;
+   */
+  clientId: string;
+
+  /**
+   * 1 to 5000 characters once leading and trailing space is trimmed.
+   *
+   * @generated from field: string message = 2;
+   */
+  message: string;
+
+  /**
+   * Required.
+   *
+   * @generated from field: controlplane.v1.FeedbackApp app = 3;
+   */
+  app: FeedbackApp;
+
+  /**
+   * The app's version, e.g. "1.83.0": at most 64 characters of letters,
+   * digits and . - + _ (may be empty).
+   *
+   * @generated from field: string app_version = 4;
+   */
+  appVersion: string;
+
+  /**
+   * Required.
+   *
+   * @generated from field: controlplane.v1.FeedbackPage page = 5;
+   */
+  page: FeedbackPage;
+};
+
+/**
+ * Describes the message controlplane.v1.SendFeedbackRequest.
+ * Use `create(SendFeedbackRequestSchema)` to create a new message.
+ */
+export const SendFeedbackRequestSchema: GenMessage<SendFeedbackRequest> = /*@__PURE__*/
+  messageDesc(file_services_user_v1_user, 15);
+
+/**
+ * SendFeedbackResponse is empty: success means the message is stored.
+ *
+ * @generated from message controlplane.v1.SendFeedbackResponse
+ */
+export type SendFeedbackResponse = Message<"controlplane.v1.SendFeedbackResponse"> & {
+};
+
+/**
+ * Describes the message controlplane.v1.SendFeedbackResponse.
+ * Use `create(SendFeedbackResponseSchema)` to create a new message.
+ */
+export const SendFeedbackResponseSchema: GenMessage<SendFeedbackResponse> = /*@__PURE__*/
+  messageDesc(file_services_user_v1_user, 16);
+
+/**
+ * FeedbackApp is the app a feedback message was sent from.
+ *
+ * @generated from enum controlplane.v1.FeedbackApp
+ */
+export enum FeedbackApp {
+  /**
+   * @generated from enum value: FEEDBACK_APP_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * @generated from enum value: FEEDBACK_APP_WEB = 1;
+   */
+  WEB = 1,
+
+  /**
+   * @generated from enum value: FEEDBACK_APP_DESKTOP = 2;
+   */
+  DESKTOP = 2,
+}
+
+/**
+ * Describes the enum controlplane.v1.FeedbackApp.
+ */
+export const FeedbackAppSchema: GenEnum<FeedbackApp> = /*@__PURE__*/
+  enumDesc(file_services_user_v1_user, 0);
+
+/**
+ * FeedbackPage is the kind of page a feedback message was sent from: a fixed
+ * set, never a URL, title or id. The CRM sees it lower-case, without the
+ * prefix (FEEDBACK_PAGE_CHAT is "chat"). A value this server does not know
+ * is stored as "other".
+ *
+ * @generated from enum controlplane.v1.FeedbackPage
+ */
+export enum FeedbackPage {
+  /**
+   * @generated from enum value: FEEDBACK_PAGE_UNSPECIFIED = 0;
+   */
+  UNSPECIFIED = 0,
+
+  /**
+   * Home, the start page.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_HOME = 1;
+   */
+  HOME = 1,
+
+  /**
+   * A chat or one of its threads, and a new chat.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_CHAT = 2;
+   */
+  CHAT = 2,
+
+  /**
+   * The projects list and a project's pages.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_PROJECTS = 3;
+   */
+  PROJECTS = 3,
+
+  /**
+   * The inbox.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_INBOX = 4;
+   */
+  INBOX = 4,
+
+  /**
+   * Workflows: runs, the library, automations, the builder.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_WORKFLOWS = 5;
+   */
+  WORKFLOWS = 5,
+
+  /**
+   * Sandboxes (machines).
+   *
+   * @generated from enum value: FEEDBACK_PAGE_SANDBOXES = 6;
+   */
+  SANDBOXES = 6,
+
+  /**
+   * Connectors and MCP servers.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_CONNECTORS = 7;
+   */
+  CONNECTORS = 7,
+
+  /**
+   * An app's console: overview, services, data, auth, releases, settings.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_APP = 8;
+   */
+  APP = 8,
+
+  /**
+   * Observability: an app's or the org's issues, alerts, dashboards, views.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_OBSERVABILITY = 9;
+   */
+  OBSERVABILITY = 9,
+
+  /**
+   * GTM.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_GTM = 10;
+   */
+  GTM = 10,
+
+  /**
+   * Usage and billing.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_BILLING = 11;
+   */
+  BILLING = 11,
+
+  /**
+   * Settings.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_SETTINGS = 12;
+   */
+  SETTINGS = 12,
+
+  /**
+   * Anywhere else.
+   *
+   * @generated from enum value: FEEDBACK_PAGE_OTHER = 13;
+   */
+  OTHER = 13,
+}
+
+/**
+ * Describes the enum controlplane.v1.FeedbackPage.
+ */
+export const FeedbackPageSchema: GenEnum<FeedbackPage> = /*@__PURE__*/
+  enumDesc(file_services_user_v1_user, 1);
+
+/**
  * @generated from service controlplane.v1.UserService
  */
 export const UserService: GenService<{
@@ -465,6 +668,24 @@ export const UserService: GenService<{
     methodKind: "unary";
     input: typeof DeleteCurrentUserAccountRequestSchema;
     output: typeof DeleteCurrentUserAccountResponseSchema;
+  },
+  /**
+   * SendFeedback stores one message from the Help menu's "Send feedback" box
+   * (internal/feedback). Success means stored: it never waits on delivery,
+   * which a worker does later (to the CRM workflow at FEEDBACK_WEBHOOK_URL).
+   *
+   * The sender's email, name and id come from the caller's own account,
+   * never the request. A temporary (anonymous) account may send; it has no
+   * email. Sending the same client_id again (Try again) succeeds and stores
+   * nothing twice. RESOURCE_EXHAUSTED: more than 10 messages in an hour or 30
+   * in a day; a repeat of a stored client_id is never limited.
+   *
+   * @generated from rpc controlplane.v1.UserService.SendFeedback
+   */
+  sendFeedback: {
+    methodKind: "unary";
+    input: typeof SendFeedbackRequestSchema;
+    output: typeof SendFeedbackResponseSchema;
   },
 }> = /*@__PURE__*/
   serviceDesc(file_services_user_v1_user, 0);

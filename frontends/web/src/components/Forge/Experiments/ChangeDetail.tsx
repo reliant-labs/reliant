@@ -53,6 +53,7 @@ import { versionPreviewUrl, type ChangeLinks } from "./changeLinks";
 import { ageOf, changedFields, deliveryPhrase, isOff, stateLabel, valuesWorthShowing, variantAudience, variantValueText, type WhoGetsIt as Who } from "./changeModel";
 import type { NewChangeEnv } from "./NewChangeDialog";
 import { PreviewEditor } from "./PreviewEditor";
+import { useDeclarations } from "./declaredFlags";
 import { WhoGetsIt } from "./WhoGetsIt";
 
 interface PendingApproval {
@@ -82,6 +83,8 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
   const [approval, setApproval] = useState<PendingApproval | null>(null);
   const [stopping, setStopping] = useState(false);
   const change = query.data;
+  // GetChange names no declaration both when the release has none and when it couldn't be read: only the list tells them apart.
+  const declarations = useDeclarations(change && !change.declaration ? [{ id: change.environmentId, name: "" }] : []);
 
   const write = useCallback(
     async (label: string, run: (stepUpCode?: string) => Promise<ChangeReply>, stepUpCode?: string): Promise<Change | null> => {
@@ -137,6 +140,7 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
 
   const envName = envs.find((e) => e.id === change.environmentId)?.name ?? change.environmentId;
   const declaration = change.declaration;
+  const unreadable = !declaration && declarations.unreadable(change.environmentId);
   const sites = links?.sites ?? [];
   // Results are about comparing versions; a plain flag has none to show.
   const compares = change.mode === "experiment" || change.currentRun?.kind === "experiment" || !!change.metric;
@@ -204,7 +208,14 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
         }
       />
 
-      {!declaration && (
+      {unreadable && (
+        <AlertBanner
+          variant="warning"
+          title="Couldn't read the release"
+          message={`What the release running in ${envName} declares couldn't be read, so this flag's versions aren't shown and it can't be turned on from here yet. Turning it off still works.`}
+        />
+      )}
+      {!declaration && !unreadable && !declarations.loading && (
         <AlertBanner
           variant="info"
           title="Not declared yet"
@@ -256,7 +267,7 @@ export function ChangeDetail({ changeId, envs, backHref, links }: { changeId: st
 
       {error && <AlertBanner variant="error" message={error} role="alert" dismissible onDismiss={() => setError(null)} />}
 
-      <WhoGetsIt change={change} envName={envName} initialWho={initialWho} busy={busy} onWrite={onWrite} onTurnOff={() => setStopping(true)} />
+      <WhoGetsIt change={change} unreadable={unreadable} envName={envName} initialWho={initialWho} busy={busy} onWrite={onWrite} onTurnOff={() => setStopping(true)} />
       {compares && <ChangeResults change={change} eventsHref={links?.eventsHref} />}
       {declaration && <Versions change={change} declaration={declaration} envName={envName} links={links} />}
       <PreviewEditor change={change} busy={busy} onWrite={onWrite} />

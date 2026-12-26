@@ -69,6 +69,12 @@ const (
 	// AlertingServiceMarkNotificationsReadProcedure is the fully-qualified name of the
 	// AlertingService's MarkNotificationsRead RPC.
 	AlertingServiceMarkNotificationsReadProcedure = "/controlplane.v1.AlertingService/MarkNotificationsRead"
+	// AlertingServiceGetBuiltinAlertSettingsProcedure is the fully-qualified name of the
+	// AlertingService's GetBuiltinAlertSettings RPC.
+	AlertingServiceGetBuiltinAlertSettingsProcedure = "/controlplane.v1.AlertingService/GetBuiltinAlertSettings"
+	// AlertingServiceSetBuiltinAlertSettingsProcedure is the fully-qualified name of the
+	// AlertingService's SetBuiltinAlertSettings RPC.
+	AlertingServiceSetBuiltinAlertSettingsProcedure = "/controlplane.v1.AlertingService/SetBuiltinAlertSettings"
 )
 
 // AlertingServiceClient is a client for the controlplane.v1.AlertingService service.
@@ -104,6 +110,22 @@ type AlertingServiceClient interface {
 	// MarkNotificationsRead marks notifications read (all of the org's unread
 	// when ids is empty).
 	MarkNotificationsRead(context.Context, *connect.Request[v1.MarkNotificationsReadRequest]) (*connect.Response[v1.MarkNotificationsReadResponse], error)
+	// GetBuiltinAlertSettings returns which built-in alerts are off in one
+	// environment. NotFound when the org has no such live environment.
+	//
+	// forge:custom — one settings row joined to the fixed list of built-ins.
+	GetBuiltinAlertSettings(context.Context, *connect.Request[v1.GetBuiltinAlertSettingsRequest]) (*connect.Response[v1.GetBuiltinAlertSettingsResponse], error)
+	// SetBuiltinAlertSettings turns built-in alerts off, or back on, in an
+	// environment Reliant only monitors. It REPLACES the whole setting: an empty
+	// request turns everything back on. It lasts until it is set again (across
+	// syncs and further `forge obs init` runs) and applies on the next sync,
+	// within about a minute. Every call is audited (alerting.builtin_settings.set)
+	// before it answers; one that cannot be audited changes nothing and fails.
+	// InvalidArgument for an unknown alert name; FailedPrecondition when a deploy
+	// declares the environment, whose alerts are then set in its code.
+	//
+	// forge:custom — see GetBuiltinAlertSettings.
+	SetBuiltinAlertSettings(context.Context, *connect.Request[v1.SetBuiltinAlertSettingsRequest]) (*connect.Response[v1.SetBuiltinAlertSettingsResponse], error)
 }
 
 // NewAlertingServiceClient constructs a client for the controlplane.v1.AlertingService service. By
@@ -194,23 +216,38 @@ func NewAlertingServiceClient(httpClient connect.HTTPClient, baseURL string, opt
 			connect.WithSchema(alertingServiceMethods.ByName("MarkNotificationsRead")),
 			connect.WithClientOptions(opts...),
 		),
+		getBuiltinAlertSettings: connect.NewClient[v1.GetBuiltinAlertSettingsRequest, v1.GetBuiltinAlertSettingsResponse](
+			httpClient,
+			baseURL+AlertingServiceGetBuiltinAlertSettingsProcedure,
+			connect.WithSchema(alertingServiceMethods.ByName("GetBuiltinAlertSettings")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setBuiltinAlertSettings: connect.NewClient[v1.SetBuiltinAlertSettingsRequest, v1.SetBuiltinAlertSettingsResponse](
+			httpClient,
+			baseURL+AlertingServiceSetBuiltinAlertSettingsProcedure,
+			connect.WithSchema(alertingServiceMethods.ByName("SetBuiltinAlertSettings")),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
 // alertingServiceClient implements AlertingServiceClient.
 type alertingServiceClient struct {
-	listReceivers         *connect.Client[v1.ListReceiversRequest, v1.ListReceiversResponse]
-	createReceiver        *connect.Client[v1.CreateReceiverRequest, v1.CreateReceiverResponse]
-	updateReceiver        *connect.Client[v1.UpdateReceiverRequest, v1.UpdateReceiverResponse]
-	deleteReceiver        *connect.Client[v1.DeleteReceiverRequest, v1.DeleteReceiverResponse]
-	testReceiver          *connect.Client[v1.TestReceiverRequest, v1.TestReceiverResponse]
-	createSilence         *connect.Client[v1.CreateSilenceRequest, v1.CreateSilenceResponse]
-	listSilences          *connect.Client[v1.ListSilencesRequest, v1.ListSilencesResponse]
-	expireSilence         *connect.Client[v1.ExpireSilenceRequest, v1.ExpireSilenceResponse]
-	listAlerts            *connect.Client[v1.ListAlertsRequest, v1.ListAlertsResponse]
-	listAlertHistory      *connect.Client[v1.ListAlertHistoryRequest, v1.ListAlertHistoryResponse]
-	listNotifications     *connect.Client[v1.ListNotificationsRequest, v1.ListNotificationsResponse]
-	markNotificationsRead *connect.Client[v1.MarkNotificationsReadRequest, v1.MarkNotificationsReadResponse]
+	listReceivers           *connect.Client[v1.ListReceiversRequest, v1.ListReceiversResponse]
+	createReceiver          *connect.Client[v1.CreateReceiverRequest, v1.CreateReceiverResponse]
+	updateReceiver          *connect.Client[v1.UpdateReceiverRequest, v1.UpdateReceiverResponse]
+	deleteReceiver          *connect.Client[v1.DeleteReceiverRequest, v1.DeleteReceiverResponse]
+	testReceiver            *connect.Client[v1.TestReceiverRequest, v1.TestReceiverResponse]
+	createSilence           *connect.Client[v1.CreateSilenceRequest, v1.CreateSilenceResponse]
+	listSilences            *connect.Client[v1.ListSilencesRequest, v1.ListSilencesResponse]
+	expireSilence           *connect.Client[v1.ExpireSilenceRequest, v1.ExpireSilenceResponse]
+	listAlerts              *connect.Client[v1.ListAlertsRequest, v1.ListAlertsResponse]
+	listAlertHistory        *connect.Client[v1.ListAlertHistoryRequest, v1.ListAlertHistoryResponse]
+	listNotifications       *connect.Client[v1.ListNotificationsRequest, v1.ListNotificationsResponse]
+	markNotificationsRead   *connect.Client[v1.MarkNotificationsReadRequest, v1.MarkNotificationsReadResponse]
+	getBuiltinAlertSettings *connect.Client[v1.GetBuiltinAlertSettingsRequest, v1.GetBuiltinAlertSettingsResponse]
+	setBuiltinAlertSettings *connect.Client[v1.SetBuiltinAlertSettingsRequest, v1.SetBuiltinAlertSettingsResponse]
 }
 
 // ListReceivers calls controlplane.v1.AlertingService.ListReceivers.
@@ -273,6 +310,16 @@ func (c *alertingServiceClient) MarkNotificationsRead(ctx context.Context, req *
 	return c.markNotificationsRead.CallUnary(ctx, req)
 }
 
+// GetBuiltinAlertSettings calls controlplane.v1.AlertingService.GetBuiltinAlertSettings.
+func (c *alertingServiceClient) GetBuiltinAlertSettings(ctx context.Context, req *connect.Request[v1.GetBuiltinAlertSettingsRequest]) (*connect.Response[v1.GetBuiltinAlertSettingsResponse], error) {
+	return c.getBuiltinAlertSettings.CallUnary(ctx, req)
+}
+
+// SetBuiltinAlertSettings calls controlplane.v1.AlertingService.SetBuiltinAlertSettings.
+func (c *alertingServiceClient) SetBuiltinAlertSettings(ctx context.Context, req *connect.Request[v1.SetBuiltinAlertSettingsRequest]) (*connect.Response[v1.SetBuiltinAlertSettingsResponse], error) {
+	return c.setBuiltinAlertSettings.CallUnary(ctx, req)
+}
+
 // AlertingServiceHandler is an implementation of the controlplane.v1.AlertingService service.
 type AlertingServiceHandler interface {
 	// ListReceivers returns the org's receivers. Never a secret value.
@@ -306,6 +353,22 @@ type AlertingServiceHandler interface {
 	// MarkNotificationsRead marks notifications read (all of the org's unread
 	// when ids is empty).
 	MarkNotificationsRead(context.Context, *connect.Request[v1.MarkNotificationsReadRequest]) (*connect.Response[v1.MarkNotificationsReadResponse], error)
+	// GetBuiltinAlertSettings returns which built-in alerts are off in one
+	// environment. NotFound when the org has no such live environment.
+	//
+	// forge:custom — one settings row joined to the fixed list of built-ins.
+	GetBuiltinAlertSettings(context.Context, *connect.Request[v1.GetBuiltinAlertSettingsRequest]) (*connect.Response[v1.GetBuiltinAlertSettingsResponse], error)
+	// SetBuiltinAlertSettings turns built-in alerts off, or back on, in an
+	// environment Reliant only monitors. It REPLACES the whole setting: an empty
+	// request turns everything back on. It lasts until it is set again (across
+	// syncs and further `forge obs init` runs) and applies on the next sync,
+	// within about a minute. Every call is audited (alerting.builtin_settings.set)
+	// before it answers; one that cannot be audited changes nothing and fails.
+	// InvalidArgument for an unknown alert name; FailedPrecondition when a deploy
+	// declares the environment, whose alerts are then set in its code.
+	//
+	// forge:custom — see GetBuiltinAlertSettings.
+	SetBuiltinAlertSettings(context.Context, *connect.Request[v1.SetBuiltinAlertSettingsRequest]) (*connect.Response[v1.SetBuiltinAlertSettingsResponse], error)
 }
 
 // NewAlertingServiceHandler builds an HTTP handler from the service implementation. It returns the
@@ -392,6 +455,19 @@ func NewAlertingServiceHandler(svc AlertingServiceHandler, opts ...connect.Handl
 		connect.WithSchema(alertingServiceMethods.ByName("MarkNotificationsRead")),
 		connect.WithHandlerOptions(opts...),
 	)
+	alertingServiceGetBuiltinAlertSettingsHandler := connect.NewUnaryHandler(
+		AlertingServiceGetBuiltinAlertSettingsProcedure,
+		svc.GetBuiltinAlertSettings,
+		connect.WithSchema(alertingServiceMethods.ByName("GetBuiltinAlertSettings")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	alertingServiceSetBuiltinAlertSettingsHandler := connect.NewUnaryHandler(
+		AlertingServiceSetBuiltinAlertSettingsProcedure,
+		svc.SetBuiltinAlertSettings,
+		connect.WithSchema(alertingServiceMethods.ByName("SetBuiltinAlertSettings")),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.AlertingService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case AlertingServiceListReceiversProcedure:
@@ -418,6 +494,10 @@ func NewAlertingServiceHandler(svc AlertingServiceHandler, opts ...connect.Handl
 			alertingServiceListNotificationsHandler.ServeHTTP(w, r)
 		case AlertingServiceMarkNotificationsReadProcedure:
 			alertingServiceMarkNotificationsReadHandler.ServeHTTP(w, r)
+		case AlertingServiceGetBuiltinAlertSettingsProcedure:
+			alertingServiceGetBuiltinAlertSettingsHandler.ServeHTTP(w, r)
+		case AlertingServiceSetBuiltinAlertSettingsProcedure:
+			alertingServiceSetBuiltinAlertSettingsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -473,4 +553,12 @@ func (UnimplementedAlertingServiceHandler) ListNotifications(context.Context, *c
 
 func (UnimplementedAlertingServiceHandler) MarkNotificationsRead(context.Context, *connect.Request[v1.MarkNotificationsReadRequest]) (*connect.Response[v1.MarkNotificationsReadResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.AlertingService.MarkNotificationsRead is not implemented"))
+}
+
+func (UnimplementedAlertingServiceHandler) GetBuiltinAlertSettings(context.Context, *connect.Request[v1.GetBuiltinAlertSettingsRequest]) (*connect.Response[v1.GetBuiltinAlertSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.AlertingService.GetBuiltinAlertSettings is not implemented"))
+}
+
+func (UnimplementedAlertingServiceHandler) SetBuiltinAlertSettings(context.Context, *connect.Request[v1.SetBuiltinAlertSettingsRequest]) (*connect.Response[v1.SetBuiltinAlertSettingsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.AlertingService.SetBuiltinAlertSettings is not implemented"))
 }

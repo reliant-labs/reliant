@@ -9,7 +9,7 @@
 
 import { cleanup, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { changeOf } from "@/services/controlPlane/changes/changesWire";
 
@@ -25,7 +25,18 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
   deployedAppOf: () => null,
 }));
 
-const reads = vi.hoisted(() => ({ across: [] as string[][] }));
+const reads = vi.hoisted(() => ({ across: [] as string[][], declared: [] as string[][] }));
+
+/** What each app's prod release declares; a test sets its own. */
+const declarations = vi.hoisted(() => ({ data: [] as unknown[] }));
+const declaring = (changes: Record<string, string[]> = {}) =>
+  ["shop", "blog"].map((app) => ({
+    environmentId: `${app}-prod`,
+    project: app,
+    approvalRequired: false,
+    unreadable: false,
+    changes: (changes[app] ?? []).map((key) => ({ key, changeId: "", declaration: { type: "bool", defaultVariant: "off", variants: [], description: "" } })),
+  }));
 
 function change(project: string, id: string, key: string) {
   return changeOf({ id, orgId: "org-1", environmentId: `${project}-prod`, key, description: `${key} of ${project}`, mode: "CHANGE_MODE_OFF", unit: "CHANGE_UNIT_USER", revision: "1", project });
@@ -38,6 +49,13 @@ vi.mock("@/hooks/changes-queries", () => ({
   CHANGES_MAX_PROJECTS: 50,
   NO_REFETCH: { invalidate: false },
   useRememberChange: () => () => undefined,
+  useChangeWrites: () => ({}),
+  rememberChange: () => undefined,
+  refreshFlagLists: () => undefined,
+  useDeclaredChanges: (ids: readonly string[]) => {
+    reads.declared.push([...ids]);
+    return { data: declarations.data, error: null, isLoading: false };
+  },
   useChangesOrg: () => ({ orgId: "org-1", isLoading: false, error: null }),
   useChangesAcross: (_orgId: string | null, projects: readonly string[]) => {
     reads.across.push([...projects]);
@@ -52,6 +70,10 @@ vi.mock("@/hooks/changes-queries", () => ({
 
 const { renderBlended } = await import("../../Security/__tests__/blendTestHarness");
 const { ExperimentsBlendedPage } = await import("../ExperimentsBlendedPage");
+
+beforeEach(() => {
+  declarations.data = declaring();
+});
 
 afterEach(() => {
   cleanup();
@@ -74,6 +96,16 @@ describe("ExperimentsBlendedPage", () => {
     expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(new Set(reads.across.map((p) => [...p].sort().join(",")))).toEqual(new Set(["blog,shop"]));
     expect(screen.queryByText(/select one project/i)).toBeNull();
+  });
+
+  it("lists an app's declared flags nobody has created, tagged with that app", async () => {
+    declarations.data = declaring({ blog: ["comments"] });
+    renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments");
+    const row = await screen.findByTestId("change-row-blog-comments");
+    expect(within(row).getByTestId("app-tag-blog")).toBeInTheDocument();
+    expect(row).toHaveTextContent("Off");
+    expect(screen.queryByTestId("change-row-shop-comments")).toBeNull();
+    expect(reads.declared.at(-1)?.slice().sort()).toEqual(["blog-prod", "shop-prod"]);
   });
 
   it("narrows to one app with ?only=", async () => {

@@ -22,8 +22,9 @@
 // WHO MAY DO WHAT. Every rpc names its environment or change; a caller who is
 // not a member of the environment's org, or a credential of another org,
 // gets NotFound, so ids are no existence oracle.
-//   - reads (List/Get/ListChangeEvents/GetChangesDeliveryStatus): any org
-//     member; a token carrying changes:write, changes:launch or obs:read.
+//   - reads (ListChanges/ListDeclaredChanges/GetChange/ListChangeEvents/
+//     GetChangesDeliveryStatus): any org member; a token carrying
+//     changes:write, changes:launch or obs:read.
 //   - GetChangesSnapshot: a read, and also a token carrying changes:read
 //     (org-wide, or bound to that environment): the credential of an app
 //     not on Reliant Cloud, which fetches the snapshot it evaluates. That
@@ -103,6 +104,9 @@ const (
 	// ChangesServiceListChangesProcedure is the fully-qualified name of the ChangesService's
 	// ListChanges RPC.
 	ChangesServiceListChangesProcedure = "/controlplane.v1.ChangesService/ListChanges"
+	// ChangesServiceListDeclaredChangesProcedure is the fully-qualified name of the ChangesService's
+	// ListDeclaredChanges RPC.
+	ChangesServiceListDeclaredChangesProcedure = "/controlplane.v1.ChangesService/ListDeclaredChanges"
 	// ChangesServiceGetChangeProcedure is the fully-qualified name of the ChangesService's GetChange
 	// RPC.
 	ChangesServiceGetChangeProcedure = "/controlplane.v1.ChangesService/GetChange"
@@ -158,6 +162,21 @@ type ChangesServiceClient interface {
 	// forge:custom — membership- and scope-checked, with each change's release
 	// declaration joined in, not the CRUD of a table.
 	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error)
+	// ListDeclaredChanges lists, per environment, the keys its CURRENT release
+	// declares, each with its declaration and the id of its change when one
+	// exists. ListChanges lists change records, so a key nobody has drafted yet
+	// is only here: a client offers it as off, and CreateChange is what first
+	// records it.
+	//
+	// An environment the caller may not read, or that does not exist, is left
+	// out of the response, with nothing about it: an environment that is in the
+	// response with no changes declares none. A credential that may read none
+	// of the environments it named for want of a scope is refused
+	// (PermissionDenied, reason "scope_missing"), as the other reads are.
+	//
+	// forge:custom — a membership- and scope-checked read of the release shape
+	// joined to the changes table, not CRUD.
+	ListDeclaredChanges(context.Context, *connect.Request[v1.ListDeclaredChangesRequest]) (*connect.Response[v1.ListDeclaredChangesResponse], error)
 	// GetChange returns one change, its current run and its declaration.
 	//
 	// forge:custom — membership- and scope-checked read with the release
@@ -304,6 +323,13 @@ func NewChangesServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listDeclaredChanges: connect.NewClient[v1.ListDeclaredChangesRequest, v1.ListDeclaredChangesResponse](
+			httpClient,
+			baseURL+ChangesServiceListDeclaredChangesProcedure,
+			connect.WithSchema(changesServiceMethods.ByName("ListDeclaredChanges")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		getChange: connect.NewClient[v1.GetChangeRequest, v1.GetChangeResponse](
 			httpClient,
 			baseURL+ChangesServiceGetChangeProcedure,
@@ -405,6 +431,7 @@ func NewChangesServiceClient(httpClient connect.HTTPClient, baseURL string, opts
 // changesServiceClient implements ChangesServiceClient.
 type changesServiceClient struct {
 	listChanges              *connect.Client[v1.ListChangesRequest, v1.ListChangesResponse]
+	listDeclaredChanges      *connect.Client[v1.ListDeclaredChangesRequest, v1.ListDeclaredChangesResponse]
 	getChange                *connect.Client[v1.GetChangeRequest, v1.GetChangeResponse]
 	createChange             *connect.Client[v1.CreateChangeRequest, v1.CreateChangeResponse]
 	updateChangeDraft        *connect.Client[v1.UpdateChangeDraftRequest, v1.UpdateChangeDraftResponse]
@@ -425,6 +452,11 @@ type changesServiceClient struct {
 // ListChanges calls controlplane.v1.ChangesService.ListChanges.
 func (c *changesServiceClient) ListChanges(ctx context.Context, req *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error) {
 	return c.listChanges.CallUnary(ctx, req)
+}
+
+// ListDeclaredChanges calls controlplane.v1.ChangesService.ListDeclaredChanges.
+func (c *changesServiceClient) ListDeclaredChanges(ctx context.Context, req *connect.Request[v1.ListDeclaredChangesRequest]) (*connect.Response[v1.ListDeclaredChangesResponse], error) {
+	return c.listDeclaredChanges.CallUnary(ctx, req)
 }
 
 // GetChange calls controlplane.v1.ChangesService.GetChange.
@@ -510,6 +542,21 @@ type ChangesServiceHandler interface {
 	// forge:custom — membership- and scope-checked, with each change's release
 	// declaration joined in, not the CRUD of a table.
 	ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error)
+	// ListDeclaredChanges lists, per environment, the keys its CURRENT release
+	// declares, each with its declaration and the id of its change when one
+	// exists. ListChanges lists change records, so a key nobody has drafted yet
+	// is only here: a client offers it as off, and CreateChange is what first
+	// records it.
+	//
+	// An environment the caller may not read, or that does not exist, is left
+	// out of the response, with nothing about it: an environment that is in the
+	// response with no changes declares none. A credential that may read none
+	// of the environments it named for want of a scope is refused
+	// (PermissionDenied, reason "scope_missing"), as the other reads are.
+	//
+	// forge:custom — a membership- and scope-checked read of the release shape
+	// joined to the changes table, not CRUD.
+	ListDeclaredChanges(context.Context, *connect.Request[v1.ListDeclaredChangesRequest]) (*connect.Response[v1.ListDeclaredChangesResponse], error)
 	// GetChange returns one change, its current run and its declaration.
 	//
 	// forge:custom — membership- and scope-checked read with the release
@@ -652,6 +699,13 @@ func NewChangesServiceHandler(svc ChangesServiceHandler, opts ...connect.Handler
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	changesServiceListDeclaredChangesHandler := connect.NewUnaryHandler(
+		ChangesServiceListDeclaredChangesProcedure,
+		svc.ListDeclaredChanges,
+		connect.WithSchema(changesServiceMethods.ByName("ListDeclaredChanges")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	changesServiceGetChangeHandler := connect.NewUnaryHandler(
 		ChangesServiceGetChangeProcedure,
 		svc.GetChange,
@@ -751,6 +805,8 @@ func NewChangesServiceHandler(svc ChangesServiceHandler, opts ...connect.Handler
 		switch r.URL.Path {
 		case ChangesServiceListChangesProcedure:
 			changesServiceListChangesHandler.ServeHTTP(w, r)
+		case ChangesServiceListDeclaredChangesProcedure:
+			changesServiceListDeclaredChangesHandler.ServeHTTP(w, r)
 		case ChangesServiceGetChangeProcedure:
 			changesServiceGetChangeHandler.ServeHTTP(w, r)
 		case ChangesServiceCreateChangeProcedure:
@@ -792,6 +848,10 @@ type UnimplementedChangesServiceHandler struct{}
 
 func (UnimplementedChangesServiceHandler) ListChanges(context.Context, *connect.Request[v1.ListChangesRequest]) (*connect.Response[v1.ListChangesResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ChangesService.ListChanges is not implemented"))
+}
+
+func (UnimplementedChangesServiceHandler) ListDeclaredChanges(context.Context, *connect.Request[v1.ListDeclaredChangesRequest]) (*connect.Response[v1.ListDeclaredChangesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ChangesService.ListDeclaredChanges is not implemented"))
 }
 
 func (UnimplementedChangesServiceHandler) GetChange(context.Context, *connect.Request[v1.GetChangeRequest]) (*connect.Response[v1.GetChangeResponse], error) {

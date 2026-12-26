@@ -79,8 +79,10 @@ describe("Experiments on the demo", () => {
     const rows = within(table).getAllByRole("row").slice(1);
     const cells = (row: HTMLElement) => within(row).getAllByRole("cell");
     // The change's own link is its row's first; the environment links beside it.
-    expect(rows.map((row) => [within(row).getAllByRole("link")[0].textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
+    expect(rows.map((row) => [cells(row)[0].firstElementChild!.textContent, cells(row)[1].textContent, cells(row)[2].textContent])).toEqual([
       ["banner.free_shipping", "prod", "Off"],
+      // Declared by prod's release and never created: off, with what can be done to it (off on the demo).
+      ["checkout.gift_notes", "prod", "OffTurn onSet up"],
       ["checkout.payment_retry", "dev", "Preview only"],
       ["checkout.payment_retry", "prod", "On"],
       ["confirmation.order_status", "prod", "25%"],
@@ -91,6 +93,7 @@ describe("Experiments on the demo", () => {
     expect(within(screen.getByTestId("change-row-confirmation.order_status")).getByText("25% of users get on")).toBeInTheDocument();
     expect(screen.queryByText("Feature flags aren't available here yet")).toBeNull();
     expect(screen.getByRole("button", { name: /New flag/ })).toBeDisabled();
+    expect(screen.getByRole("button", { name: "Turn on checkout.gift_notes in prod" })).toBeDisabled();
   });
 
   it("opens the A/B test with its delivery, a readout the new version wins, and its history", async () => {

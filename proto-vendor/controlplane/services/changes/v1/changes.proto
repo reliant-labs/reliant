@@ -20,8 +20,9 @@ syntax = "proto3";
 // WHO MAY DO WHAT. Every rpc names its environment or change; a caller who is
 // not a member of the environment's org, or a credential of another org,
 // gets NotFound, so ids are no existence oracle.
-//   - reads (List/Get/ListChangeEvents/GetChangesDeliveryStatus): any org
-//     member; a token carrying changes:write, changes:launch or obs:read.
+//   - reads (ListChanges/ListDeclaredChanges/GetChange/ListChangeEvents/
+//     GetChangesDeliveryStatus): any org member; a token carrying
+//     changes:write, changes:launch or obs:read.
 //   - GetChangesSnapshot: a read, and also a token carrying changes:read
 //     (org-wide, or bound to that environment): the credential of an app
 //     not on Reliant Cloud, which fetches the snapshot it evaluates. That
@@ -89,6 +90,28 @@ service ChangesService {
   // forge:custom — membership- and scope-checked, with each change's release
   // declaration joined in, not the CRUD of a table.
   rpc ListChanges(ListChangesRequest) returns (ListChangesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+
+  // ListDeclaredChanges lists, per environment, the keys its CURRENT release
+  // declares, each with its declaration and the id of its change when one
+  // exists. ListChanges lists change records, so a key nobody has drafted yet
+  // is only here: a client offers it as off, and CreateChange is what first
+  // records it.
+  //
+  // An environment the caller may not read, or that does not exist, is left
+  // out of the response, with nothing about it: an environment that is in the
+  // response with no changes declares none. A credential that may read none
+  // of the environments it named for want of a scope is refused
+  // (PermissionDenied, reason "scope_missing"), as the other reads are.
+  //
+  // forge:custom — a membership- and scope-checked read of the release shape
+  // joined to the changes table, not CRUD.
+  rpc ListDeclaredChanges(ListDeclaredChangesRequest) returns (ListDeclaredChangesResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {
       auth_required: true
@@ -726,6 +749,50 @@ message ListChangesRequest {
 message ListChangesResponse {
   repeated Change changes = 1;
   string next_page_token = 2;
+}
+
+message ListDeclaredChangesRequest {
+  repeated string environment_ids = 1 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 100
+    unique: true
+    items: {
+      string: {
+        min_len: 1
+        max_len: 128
+      }
+    }
+  }];
+}
+
+// DeclaredChange is one key an environment's current release declares.
+message DeclaredChange {
+  string key = 1;
+  ChangeDeclaration declaration = 2;
+  // The environment's change for this key; "" when nobody has created one,
+  // so the key delivers nothing and every caller gets its code's default.
+  string change_id = 3;
+}
+
+// EnvironmentDeclaredChanges is what one environment's current release
+// declares.
+message EnvironmentDeclaredChanges {
+  string environment_id = 1;
+  // The environment's forge project (forge.yaml name); "" for a project-less
+  // environment.
+  string project = 2;
+  // Whether the environment needs a person's approval to launch or ramp up.
+  bool approval_required = 3;
+  // The release's declarations could not be read: changes is empty and says
+  // nothing about what the release declares.
+  bool unreadable = 4;
+  // Every declared key, ordered by key.
+  repeated DeclaredChange changes = 5;
+}
+
+message ListDeclaredChangesResponse {
+  // The named environments the caller may read, in the order named.
+  repeated EnvironmentDeclaredChanges environments = 1;
 }
 
 message GetChangeRequest {

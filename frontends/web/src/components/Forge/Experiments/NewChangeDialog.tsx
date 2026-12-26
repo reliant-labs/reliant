@@ -4,9 +4,10 @@
  * "New flag": the short form that creates a flag (a change) in one environment.
  *
  * The key comes from the project's changes.yaml. The keys this page already
- * knows a release declares are offered; any other key is accepted with a
- * note that it is not declared yet: it can be drafted and previewed now, and
- * turned on once a release that declares it is deployed.
+ * knows a release declares are offered. A key the chosen environment's
+ * release is known not to declare is accepted with a note saying so: it can be
+ * drafted and previewed now, and turned on once a release that declares it is
+ * deployed. When what the release declares is unknown, nothing is claimed.
  *
  * A new flag is always off. Who gets it (on, a percentage, or comparing
  * versions) is decided on the flag's page, which opens next.
@@ -37,10 +38,12 @@ export interface NewChangeDialogProps {
   defaultEnvId: string;
   /** Keys a release of this project is known to declare. */
   declaredKeys: string[];
+  /** Whether the environment's release declares the key; null when that could not be read. */
+  declares: (environmentId: string, key: string) => boolean | null;
   changeHref: (changeId: string) => string;
 }
 
-export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKeys, changeHref }: NewChangeDialogProps) {
+export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKeys, declares, changeHref }: NewChangeDialogProps) {
   const remember = useRememberChange();
   const navigate = useNavigate();
   const id = useId();
@@ -66,7 +69,7 @@ export function NewChangeDialog({ open, onClose, envs, defaultEnvId, declaredKey
 
   const trimmed = key.trim();
   const keyValid = CHANGE_KEY.test(trimmed);
-  const undeclared = trimmed !== "" && keyValid && !declaredKeys.includes(trimmed);
+  const undeclared = keyValid && declares(envId, trimmed) === false;
   const canSubmit = keyValid && !!envId && !create.isPending;
 
   return (

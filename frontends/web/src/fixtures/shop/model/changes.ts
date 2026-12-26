@@ -48,10 +48,12 @@ import {
   ChangeUnit,
   GetChangeReadoutResponseSchema,
   GetChangesDeliveryStatusResponseSchema,
+  ListDeclaredChangesResponseSchema,
   type Change,
   type ChangeEvent,
   type GetChangeReadoutResponse,
   type GetChangesDeliveryStatusResponse,
+  type ListDeclaredChangesResponse,
 } from "@/gen/controlplane/services/changes/v1/changes_pb";
 
 import { DEMO_PROJECT } from "../handlers/scope";
@@ -116,6 +118,10 @@ const HOME_HERO = {
   // ChangeDeclaration.preview_url (field 5); until then create() drops it.
   previewUrl: "https://shop.example.com/?hero={variant}",
 };
+
+/** In prod's release and not created yet: the list offers to turn it on. */
+const GIFT_NOTES = { type: "bool", defaultVariant: "off", variants: [bool("off", false), bool("on", true)], description: "Let a shopper add a gift note at checkout." };
+const UNDRAFTED = [{ environmentId: "env-prod", key: "checkout.gift_notes", declaration: GIFT_NOTES }];
 
 // ── The readouts' arithmetic (forge pkg/experimentstats) ────────────────────
 
@@ -475,6 +481,8 @@ export interface ShopChangesAnswers {
   /** The readout of a change's latest experiment run; undefined when it never ran one. */
   getChangeReadout: (changeId: string) => GetChangeReadoutResponse | undefined;
   getChangesDeliveryStatus: (environmentId: string) => GetChangesDeliveryStatusResponse;
+  /** What each environment's release declares, by key; an environment the story has none of declares nothing. */
+  listDeclaredChanges: (environmentIds: readonly string[]) => ListDeclaredChangesResponse;
 }
 
 /** ENV_ORDER: dev, staging, prod, as the console lists environments. */
@@ -501,5 +509,20 @@ export function shopChangesAnswers(now: number = demoNow(), orgId: string = DEMO
       return create(GetChangeReadoutResponseSchema, { changeId, key: entry.change.key, horizonNote: HORIZON_NOTE, ...entry.readout() });
     },
     getChangesDeliveryStatus: (environmentId) => deliveryStatus(environmentId, now),
+    listDeclaredChanges: (environmentIds) =>
+      create(ListDeclaredChangesResponseSchema, {
+        environments: environmentIds.map((environmentId) => {
+          const drafted = ordered
+            .filter(({ change }) => change.environmentId === environmentId && change.declaration)
+            .map(({ change }) => ({ key: change.key, declaration: change.declaration, changeId: change.id }));
+          const undrafted = UNDRAFTED.filter((flag) => flag.environmentId === environmentId).map(({ key, declaration }) => ({ key, declaration, changeId: "" }));
+          return {
+            environmentId,
+            project: ENV_ORDER.includes(environmentId) ? app : "",
+            approvalRequired: environmentId === "env-prod",
+            changes: [...drafted, ...undrafted].sort((a, b) => a.key.localeCompare(b.key)),
+          };
+        }),
+      }),
   };
 }
