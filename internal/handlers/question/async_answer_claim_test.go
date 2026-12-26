@@ -712,7 +712,7 @@ func TestAsyncAnswer_StalledSendAfterTakeover(t *testing.T) {
 		parked bool
 		lands  landing
 	}{
-		"mailbox":                           {asker: func(f *claimFixture) string { return f.mainID }},
+		"mailbox":                           {asker: func(f *claimFixture) string { return f.mainID }, lands: toMailbox},
 		"transcript":                        {asker: func(f *claimFixture) string { return f.mainID }, lands: toTranscript},
 		"sub-agent's mailbox":               {asker: func(f *claimFixture) string { return f.spawnID }},
 		"queued behind a blocking question": {asker: func(f *claimFixture) string { return f.spawnID }, parked: true},
