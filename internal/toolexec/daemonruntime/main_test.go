@@ -14,6 +14,7 @@ import (
 	fpin "github.com/reliant-labs/forge/pkg/forgepin"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/forgepin"
+	"github.com/reliant-labs/reliant/internal/gitutil"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
 )
 
@@ -53,6 +54,7 @@ func TestMain(m *testing.M) {
 	pinnedForge = forgepin.New(forgepin.Deps{Resolve: func(context.Context, string, string, io.Writer) (fpin.Forge, bool, error) {
 		return fpin.Forge{}, false, nil
 	}})
+	gitutil.InstallRunner()
 	os.Exit(runIsolated(m))
 }
 

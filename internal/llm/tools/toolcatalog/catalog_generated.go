@@ -5698,6 +5698,7 @@ var generatedToolParams = map[string]ToolParams{
 			"heavy":              {},
 			"keep_alive":         {},
 			"max_output":         {},
+			"network":            {},
 			"repo":               {},
 			"run_in_background":  {},
 			"tail_lines":         {},

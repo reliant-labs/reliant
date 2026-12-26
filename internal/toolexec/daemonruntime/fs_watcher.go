@@ -6,10 +6,11 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io/fs"
-	"os/exec"
 	"path/filepath"
 	"runtime"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/filetree"
@@ -78,8 +79,7 @@ func hashGitFileTree(ctx context.Context, projectPath string) (string, error) {
 	h := sha256.New()
 
 	// git ls-files: all tracked files (detects additions/deletions/renames)
-	lsCmd := exec.CommandContext(ctx, "git", "ls-files")
-	lsCmd.Dir = projectPath
+	lsCmd := gitutil.Command(ctx, projectPath, "ls-files")
 	lsOutput, err := lsCmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git ls-files: %w", err)
@@ -88,8 +88,7 @@ func hashGitFileTree(ctx context.Context, projectPath string) (string, error) {
 	h.Write([]byte("\n---\n"))
 
 	// git status --porcelain: modified/staged/untracked (detects content changes)
-	stCmd := exec.CommandContext(ctx, "git", "status", "--porcelain")
-	stCmd.Dir = projectPath
+	stCmd := gitutil.Command(ctx, projectPath, "status", "--porcelain")
 	stOutput, err := stCmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("git status: %w", err)

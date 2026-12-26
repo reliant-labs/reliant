@@ -52,9 +52,16 @@ func ownTmpDir(target, tmpRoot, cwd string) string {
 
 // privateTmpDirs are the shared scratch directories that are private to the
 // command, and the run directory's entry that stands in for each.
-var privateTmpDirs = []struct{ path, entry string }{
-	{"/tmp", "tmp"},
-	{"/var/tmp", "var-tmp"},
+var privateTmpDirs = []struct {
+	path, entry string
+	// memory: the stand-in is a tmpfs, as the directory it replaces is.
+	memory bool
+}{
+	{path: "/tmp", entry: "tmp"},
+	{path: "/var/tmp", entry: "var-tmp"},
+	{path: "/dev/shm", entry: "shm", memory: true},
+	// Usually a link to /dev/shm, and then covered already.
+	{path: "/run/shm", entry: "run-shm", memory: true},
 }
 
 // makePrivateTmpDirs makes the run directory's stand-ins, sticky and writable
@@ -102,6 +109,7 @@ func privateTmpPath(runDir, name string) (host, inSandbox string) {
 // path the directory has, links resolved, the directory itself first.
 type privateTmpTarget struct {
 	path, entry string
+	memory      bool
 	targets     []string
 }
 
@@ -120,14 +128,14 @@ func privateTmpTargets(mounts []mountInfo) []privateTmpTarget {
 			continue
 		}
 		seen[target] = true
-		out = append(out, privateTmpTarget{path: d.path, entry: d.entry,
+		out = append(out, privateTmpTarget{path: d.path, entry: d.entry, memory: d.memory,
 			targets: dedupe(append([]string{target}, aliasPaths([]string{target}, mounts)...))})
 	}
 	return out
 }
 
-// privateTmp mounts the run directory's stand-ins over /tmp and /var/tmp, and
-// over every other path the same directories have (mounts, the mount table as
+// privateTmp mounts the run directory's stand-ins over privateTmpDirs, and over
+// every other path the same directories have (mounts, the mount table as
 // it was before the sandbox changed it). Every source is opened before the
 // first mount covers it. cwd is the command's working directory and tmpRoot
 // the daemon's temp directory (ownTmpDir).
@@ -148,7 +156,15 @@ func privateTmp(runDir, cwd, tmpRoot string, mounts []mountInfo) error {
 		}
 	}()
 	for _, d := range privateTmpTargets(mounts) {
-		src, err := unix.Open(filepath.Join(runDir, d.entry), unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
+		standIn := filepath.Join(runDir, d.entry)
+		if d.memory {
+			if err := unix.Mount("tmpfs", standIn, "tmpfs", unix.MS_NOSUID|unix.MS_NODEV, "mode=1777"); err != nil {
+				return fmt.Errorf("making the private %s: %w", d.path, err)
+			}
+			// Gone from the run directory once the binds below hold it.
+			defer func() { _ = unix.Unmount(standIn, unix.MNT_DETACH) }()
+		}
+		src, err := unix.Open(standIn, unix.O_PATH|unix.O_DIRECTORY|unix.O_CLOEXEC, 0)
 		if err != nil {
 			return fmt.Errorf("opening the private %s: %w", d.path, err)
 		}
