@@ -60,6 +60,16 @@ so a new branch workspace for such a chat is created on the laptop too.
       with its record id instead of `ErrDaemonPending`/`ErrDaemonSuspended`
       (the id is known; the run's preflight waits, the attended wake resumes).
       Only "no machine at all" (`ErrNoDaemon`) leaves the chat unpinned.
+   A **new** chat is placed by `PlaceNewChat` instead (2026-12): the user's
+   explicit default machine when it has the project, else the least busy
+   machine that does (live runs over CPU share, `machinepool.LeastLoaded`, the
+   rule pools use), else 2 above. Before that, a user with three machines and
+   no default got nearly every chat on one. `ProjectDefaultDaemonID` and
+   `ProjectCheckout` stay stable on purpose: they are asked repeatedly about
+   one thing (the forge console, MCP servers, saving a workflow, a chat from
+   before pinning), and an answer that followed the load would move each
+   between machines from one click to the next. `GetNewChatMachine` previews
+   the placement, so the picker names the machine the start would choose.
 3. **Best-effort, never blocking a send.** A resolution or write failure is
    logged and the run starts unpinned (today's behaviour). Conversations always
    continue.

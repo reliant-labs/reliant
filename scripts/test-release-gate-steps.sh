@@ -51,8 +51,8 @@ git init -q -b main "$R"
 mkdir -p "$R/scripts"
 cp "$SRC/release-gate.sh" "$R/scripts/"
 # The gate's forge resolver: no machine slots; `lint` logged, the Go lint
-# (--skip-frontends) exiting RG_TEST_GOLINT_RC and the static-export one
-# RG_TEST_WEBLINT_RC.
+# (--skip-frontends) printing RG_TEST_GOLINT_OUT and exiting
+# RG_TEST_GOLINT_RC, and the static-export one RG_TEST_WEBLINT_RC.
 #
 # Recorded (FORGE_TESTS unset): `test begin` makes a run, `test capture
 # --help` offers --format none, and `test capture ... -- <cmd>` runs <cmd>
@@ -72,7 +72,7 @@ case "$1 ${2:-} ${3:-}" in
 esac
 echo "forge $*" >>"$RG_TEST_LOG"
 case " $* " in
-  *" --skip-frontends "*) exit "${RG_TEST_GOLINT_RC:-0}" ;;
+  *" --skip-frontends "*) echo "${RG_TEST_GOLINT_OUT:-}"; exit "${RG_TEST_GOLINT_RC:-0}" ;;
   *" --static-export "*) exit "${RG_TEST_WEBLINT_RC:-0}" ;;
 esac
 EOF
@@ -108,6 +108,9 @@ check "the Go lint ran" "$(ran golint 'forge lint --quiet --no-fix --skip-fronte
 check "the static-export and SEO lint ran after it" "$(ran golint 'forge lint --quiet --no-fix --static-export --seo')" 1
 check "a red static-export lint alone fails the run" "$(gate weblint lint RG_TEST_WEBLINT_RC=1)" 1
 check "and fails lint" "$(result weblint lint)" FAIL
+cut='   level=error msg="Timeout exceeded: try increasing it by passing --timeout option"'
+check "a Go lint out of time fails the run" "$(gate cutlint lint RG_TEST_GOLINT_RC=1 RG_TEST_GOLINT_OUT="$cut")" 1
+check "and says so" "$(result cutlint lint)" "FAIL: golangci-lint ran out of time (run.timeout in .golangci.yml): not every package was linted"
 check "both green pass" "$(gate lintok lint)$(result lintok lint)" 0PASS
 
 echo "-- npm: every frontend installs; the steps needing a failed one are UNJUDGED, the rest judge"

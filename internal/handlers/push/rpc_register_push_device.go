@@ -11,6 +11,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/notify"
 	"github.com/reliant-labs/reliant/internal/webpush"
 )
 
@@ -52,6 +53,11 @@ func (s *Service) RegisterPushDevice(
 	}
 	if d == nil {
 		return nil, svcerr.Wrap(svcerr.ResourceExhausted("you already get notifications on 20 devices; remove one first"))
+	}
+	// Push that is on and had nowhere to send need not wait for its next try.
+	// Registering never turns it on.
+	if err := s.deps.Settings.WakeNotificationChannel(ctx, userID, string(notify.ChannelPush), s.now().UTC()); err != nil {
+		s.deps.Logger.WarnContext(ctx, "could not wake a person's push notifications", "user_id", userID, "error", err)
 	}
 	return connect.NewResponse(&pb.RegisterPushDeviceResponse{Device: toProto(d)}), nil
 }

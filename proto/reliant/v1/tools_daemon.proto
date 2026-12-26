@@ -498,6 +498,27 @@ message MachineStats {
   // (/proc/sys/fs/file-nr). Unset when it could not be read.
   optional uint64 open_files = 13;
   optional uint64 open_files_limit = 14;
+  // The whole machine's pressure stall information (/proc/pressure): the
+  // share of the last minute, from 0 to 1, in which some task was stalled on
+  // the resource ("some") or every task was ("full"). Unlike
+  // DaemonCgroupStats, which sees only the daemon's own cgroup, it includes
+  // docker and every other process. Unset where the kernel reports none.
+  optional double cpu_some_avg60 = 15;
+  optional double memory_some_avg60 = 16;
+  optional double memory_full_avg60 = 17;
+  optional double io_some_avg60 = 18;
+  optional double io_full_avg60 = 19;
+  // The share of the time between the daemon's previous reading and this one
+  // in which the machine's busiest disk had IO in flight, from 0 to 1
+  // (/proc/diskstats). A disk that serves requests in parallel can be busy
+  // all the time and still keep up: io_full_avg60 says whether work waits.
+  // Unset on the first reading and when it could not be read.
+  optional double disk_busy_ratio = 20;
+  // The mean time a disk request took, queueing included, between those two
+  // readings, in milliseconds: of the disk with the longest one
+  // (/proc/diskstats). Unset like disk_busy_ratio, and when no request
+  // finished.
+  optional double disk_request_ms = 21;
 }
 
 // DaemonProcessStats is the daemon process itself at one moment: not the

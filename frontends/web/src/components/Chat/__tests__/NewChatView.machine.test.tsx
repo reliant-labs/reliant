@@ -27,6 +27,8 @@ const daemonState = vi.hoisted(() => ({
     answered?: boolean;
   },
 }));
+// The server's answer to where a new chat would run (hooks/useNewChatMachine).
+const preview = vi.hoisted(() => ({ current: undefined as import("@/lib/chatMachine").NewChatMachinePreview | undefined }));
 const startChat = vi.hoisted(() => vi.fn(async () => ({ id: "chat-new" })));
 // The app's current workspace (switching context moves it, as the real store
 // does) and the machine holding the "feature" checkout (undefined: none recorded).
@@ -57,6 +59,7 @@ function storeMock(state: () => any) {
 // (lib/chatMachine defaultMachineDaemon); these suites are not about that.
 // "Make default" in the machine picker writes through the query client;
 // these tests render no provider and never click it.
+vi.mock("@/hooks/useNewChatMachine", () => ({ useNewChatMachine: () => preview.current }));
 vi.mock("@/hooks/useMakeDefaultMachine", () => ({
   useMakeDefaultMachine: () => ({ makeDefault: vi.fn(), isPending: false }),
 }));
@@ -161,6 +164,7 @@ beforeEach(() => {
   startChat.mockClear();
   workspace.currentId = "w-feature";
   workspace.machine = undefined;
+  preview.current = undefined;
   daemonState.current = { activeDaemon: laptop, daemons: [laptop], loading: false };
 });
 
@@ -275,6 +279,45 @@ describe("NewChatView: where the chat runs", () => {
     render(<NewChatView tabId="t1" />);
     expect(screen.getByTestId("machine-picker")).toHaveTextContent("laptop");
     useNewChatMachineStore.setState({ pending: null });
+  });
+
+  describe("Automatic: the least busy machine", () => {
+    const gpu = { daemonId: "d-gpu", hostname: "gpu-box", status: 1 };
+    const send = async () => {
+      fireEvent.click(screen.getByRole("button", { name: "Send" }));
+      await waitFor(() => expect(startChat).toHaveBeenCalled());
+    };
+
+    beforeEach(() => {
+      daemonState.current = { activeDaemon: laptop, daemons: [laptop, gpu], loading: false };
+      preview.current = { daemonId: "d-gpu", automatic: true, leastBusyDaemonId: "d-gpu", machineCount: 2 };
+    });
+
+    it("is preselected for a user with no default machine, and leaves the choice to the server", async () => {
+      render(<NewChatView tabId="t1" />);
+      expect(screen.getByTestId("machine-picker")).toHaveAccessibleName("Runs on: Automatic · gpu-box");
+      await send();
+      expect(machineArg()).toEqual({});
+    });
+
+    it("is not preselected over the user's default, and passes over it once picked", async () => {
+      preview.current = { daemonId: "d-laptop", automatic: false, leastBusyDaemonId: "d-gpu", machineCount: 2 };
+      render(<NewChatView tabId="t1" />);
+      expect(screen.getByTestId("machine-picker")).toHaveAccessibleName("Runs on: laptop");
+      fireEvent.click(screen.getByTestId("machine-picker"));
+      fireEvent.click(screen.getByTestId("machine-option-automatic"));
+      expect(screen.getByTestId("machine-picker")).toHaveAccessibleName("Runs on: Automatic · gpu-box");
+      await send();
+      expect(machineArg()).toEqual({ leastBusy: true });
+    });
+
+    it("yields to a machine the user picks", async () => {
+      render(<NewChatView tabId="t1" />);
+      fireEvent.click(screen.getByTestId("machine-picker"));
+      fireEvent.click(screen.getByTestId("machine-option-d-laptop"));
+      await send();
+      expect(machineArg()).toEqual({ daemonId: "d-laptop" });
+    });
   });
 
   // The owner's report: with two machines, the page let a chat start in a

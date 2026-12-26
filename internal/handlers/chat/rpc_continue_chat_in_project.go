@@ -168,7 +168,7 @@ func (s *Service) ContinueChatInProject(ctx context.Context, req *connect.Reques
 				transcript := int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)
 				style = &transcript
 			}
-			if _, err := s.deps.Writer.SaveMessageToThread(tx, id, id, int32(m.Role), text.String(), &id, nil, style); err != nil {
+			if _, err := s.deps.Writer.SaveMessageToThread(copiedAuthor(tx, m), id, id, int32(m.Role), text.String(), &id, nil, style); err != nil {
 				return err
 			}
 		}
@@ -207,4 +207,23 @@ func (s *Service) continuationProject(ctx context.Context, userID, projectID str
 		return nil, svcerr.FailedPrecondition("choose a project to continue this chat")
 	}
 	return project, nil
+}
+
+// copiedAuthor is ctx for saving the copy of m: a chat member's message keeps
+// its author, so the member's words never read as the owner's in the new chat.
+// Every other copy carries none. Derived per message from the caller's ctx, so
+// one message's author cannot reach the next.
+//
+// A stamped copy is a member's turn as of the copy
+// (store.LatestHumanTurnAuthor). Nothing runs in the new chat until its owner
+// sends, and that first send is stamped as theirs (startChat), which ends it.
+func copiedAuthor(ctx context.Context, m *db.Message) context.Context {
+	if m.AuthorUserID == nil || *m.AuthorUserID == "" {
+		return db.WithoutMessageAuthor(ctx)
+	}
+	author := db.MessageAuthor{UserID: *m.AuthorUserID}
+	if m.AuthorName != nil {
+		author.Name = *m.AuthorName
+	}
+	return db.WithMessageAuthor(ctx, author)
 }

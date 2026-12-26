@@ -99,6 +99,10 @@ func readConfig(ctx context.Context, dir string, env, globals []string) ([]confi
 func readConfigByScope(ctx context.Context, dir string, env, globals []string) ([]configEntry, error) {
 	var entries []configEntry
 	for _, scope := range []string{"system", "global", "local", "worktree"} {
+		// git config --system reads the file git itself is told to leave out.
+		if scope == "system" && noSystemConfig(env) {
+			continue
+		}
 		// Without per-worktree config, --worktree reads the local file again.
 		if scope == "worktree" && !slices.ContainsFunc(entries, func(e configEntry) bool {
 			return e.scope == "local" && e.key == "extensions.worktreeconfig" && strings.EqualFold(e.value, "true")
@@ -121,6 +125,21 @@ func readConfigByScope(ctx context.Context, dir string, env, globals []string) (
 		}
 	}
 	return entries, nil
+}
+
+// noSystemConfig says whether env (nil: this process's) sets GIT_CONFIG_NOSYSTEM
+// to one of git's true values.
+func noSystemConfig(env []string) bool {
+	if env == nil {
+		env = os.Environ() //nolint:forbidigo // the environment git itself would get; not configuration
+	}
+	value := ""
+	for _, kv := range env {
+		if v, ok := strings.CutPrefix(kv, "GIT_CONFIG_NOSYSTEM="); ok {
+			value = v
+		}
+	}
+	return !slices.Contains([]string{"", "0", "false", "no", "off"}, strings.ToLower(value))
 }
 
 func configOutput(ctx context.Context, dir string, env, globals []string, args ...string) (string, error) {

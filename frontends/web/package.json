@@ -26,6 +26,7 @@
       "MemoryService",
       "MessageService",
       "ModelEndpointService",
+      "NotificationService",
       "OrgProviderAccountService",
       "OrgUsageService",
       "PackageCommandsService",

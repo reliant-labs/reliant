@@ -1189,7 +1189,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=f7d38eba2b776866eaa79656cb941b3ccacb36d26cef47441c3bef6682819a3e
+// forge:hash=31060afd77bb0e91c720a82ab5f9d87f34a171b51a6f4e84fc5345443f6cc66e
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1305,6 +1305,7 @@ type MockRepository struct {
 	ListProjectDaemonsForProjectFunc                         func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetWorktreeFunc                                          func(context.Context, string) (*db.Worktree, error)
 	PinChatDaemonIfUnsetFunc                                 func(context.Context, string, string) (string, error)
+	ListMachineLoadsFunc                                     func(context.Context, string, string, []string) ([]core.MachineLoadRow, error)
 	ListToolCallsByIDsFunc                                   func(context.Context, []string) ([]*db.ToolCall, error)
 }
 
@@ -2251,6 +2252,15 @@ func (m *MockRepository) PinChatDaemonIfUnset(ctx context.Context, chatID string
 		return m.PinChatDaemonIfUnsetFunc(ctx, chatID, daemonID)
 	}
 	return "", contractkit.MockNotSet("MockRepository", "PinChatDaemonIfUnset")
+}
+
+// ListMachineLoads records the call and delegates to ListMachineLoadsFunc when set.
+func (m *MockRepository) ListMachineLoads(ctx context.Context, userID string, projectID string, daemonIDs []string) ([]core.MachineLoadRow, error) {
+	m.Recorder.Record("ListMachineLoads", ctx, userID, projectID, daemonIDs)
+	if m.ListMachineLoadsFunc != nil {
+		return m.ListMachineLoadsFunc(ctx, userID, projectID, daemonIDs)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "ListMachineLoads")
 }
 
 // ListToolCallsByIDs records the call and delegates to ListToolCallsByIDsFunc when set.
@@ -4479,6 +4489,30 @@ func (m *MockRepository) PinChatDaemonIfUnsetCalls() []MockRepositoryPinChatDaem
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.DaemonID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryListMachineLoadsCall is one recorded call of MockRepository.ListMachineLoads, one
+// field per parameter.
+type MockRepositoryListMachineLoadsCall struct {
+	Ctx       context.Context
+	UserID    string
+	ProjectID string
+	DaemonIDs []string
+}
+
+// ListMachineLoadsCalls returns every recorded ListMachineLoads call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMachineLoads").
+func (m *MockRepository) ListMachineLoadsCalls() []MockRepositoryListMachineLoadsCall {
+	var out []MockRepositoryListMachineLoadsCall
+	for _, c := range m.Recorder.Calls("ListMachineLoads") {
+		var r MockRepositoryListMachineLoadsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(string)
+		r.DaemonIDs, _ = c.Args[3].([]string)
 		out = append(out, r)
 	}
 	return out

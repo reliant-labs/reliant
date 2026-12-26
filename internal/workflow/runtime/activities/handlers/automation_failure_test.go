@@ -255,3 +255,23 @@ func TestAutomationFailureDatesTheMessageFromTheNodeThatFailedTheRun(t *testing.
 		WorkflowStatusInput{ChatID: "c", WorkflowID: "root", Status: "failed"})
 	require.Equal(t, "Node build failed: boom", detail)
 }
+
+// A read that recovered on its retry is not why a run that later timed out
+// failed: the run's own error is what is recorded.
+func TestAutomationFailureDoesNotBlameARecoveredAttempt(t *testing.T) {
+	detail := ""
+	repo := withChatWorkflowStatus{GetChatFunc: func(context.Context, string) (*db.Chat, error) { return &db.Chat{ID: "c"}, nil }, MockWorkflowStatusStore: &MockWorkflowStatusStore{}}
+	repoWorkflows := &MockWorkflowRuns{ListRunNodeExecutionsFunc: func(context.Context, string, int) ([]*db.StepExecution, error) {
+		return []*db.StepExecution{
+			{ID: "second", StepID: "health", ActivityName: "Action", Success: ptr.Of(true)},
+			{ID: "first", StepID: "health", ActivityName: "Action", Success: ptr.Of(false),
+				ErrorMessage: ptr.Of("integration read failed with HTTP 503; trying once more")},
+		}, nil
+	}}
+	repoRuns := &MockRunRecords{
+		SetLaunchEventRunFailureDetailFunc: func(_ context.Context, _, s string) error { detail = s; return nil },
+	}
+	NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: repo, Triggers: &MockStatusTriggers{}, Runs: repoRuns, Workflows: repoWorkflows}).ensureAutomationFailureMessage(context.Background(),
+		WorkflowStatusInput{ChatID: "c", WorkflowID: "root", Status: "failed", Error: "workflow timed out"})
+	require.Equal(t, "workflow timed out", detail)
+}

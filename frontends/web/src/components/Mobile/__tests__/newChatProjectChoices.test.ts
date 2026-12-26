@@ -43,6 +43,8 @@ describe("newChatProjectChoices", () => {
       currentProjectId: undefined,
     });
     expect(choices.map((c) => c.description)).toEqual(["Setting up on laptop…", "On laptop and 2 more"]);
+    // Several can take it: the chat is placed as any other, not on the first listed.
+    expect(choices.map((c) => c.machineId)).toEqual(["d1", undefined]);
   });
 
   it("cannot set a project up with no machine to put it on", () => {

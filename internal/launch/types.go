@@ -164,6 +164,13 @@ type Spec struct {
 	// inputs.session_daemon_id. Empty leaves daemon selection to the runtime.
 	DaemonID string
 
+	// NewChatMachine is the machine the caller placed a new chat on because
+	// the request named none (daemonplacement.PlaceNewChat). Unlike DaemonID it
+	// is nobody's choice: it applies only while the chat is being created, so a
+	// retry never moves a chat an earlier attempt already placed. Empty leaves
+	// placement to the Pinner.
+	NewChatMachine string
+
 	// NoMachine launches a run that has no machine by design (research/
 	// DAEMONLESS_RUNS.md). It becomes the chat's NoMachine, which every
 	// activity reads: the run is offered only tools that run without the

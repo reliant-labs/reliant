@@ -55,8 +55,8 @@ type NotificationServiceClient interface {
 	// forge:custom — the caller's own rows joined with the connections they may use
 	GetNotificationSettings(context.Context, *connect.Request[v1.GetNotificationSettingsRequest]) (*connect.Response[v1.GetNotificationSettingsResponse], error)
 	// UpdateNotificationSettings stores the caller's settings for one channel, all
-	// of them. Turning a channel on looks the caller up in the connection, and is
-	// FAILED_PRECONDITION when it cannot reach them, the problem its reason
+	// of them. Turning a channel on looks the caller up in the connection, or for
+	// their devices, and is FAILED_PRECONDITION when it cannot reach them, the problem its reason
 	// (not_connected, needs_reconnect, no_address, not_allowed). Turning one off
 	// always works. What was open before a channel was turned on is not sent.
 	//
@@ -135,8 +135,8 @@ type NotificationServiceHandler interface {
 	// forge:custom — the caller's own rows joined with the connections they may use
 	GetNotificationSettings(context.Context, *connect.Request[v1.GetNotificationSettingsRequest]) (*connect.Response[v1.GetNotificationSettingsResponse], error)
 	// UpdateNotificationSettings stores the caller's settings for one channel, all
-	// of them. Turning a channel on looks the caller up in the connection, and is
-	// FAILED_PRECONDITION when it cannot reach them, the problem its reason
+	// of them. Turning a channel on looks the caller up in the connection, or for
+	// their devices, and is FAILED_PRECONDITION when it cannot reach them, the problem its reason
 	// (not_connected, needs_reconnect, no_address, not_allowed). Turning one off
 	// always works. What was open before a channel was turned on is not sent.
 	//

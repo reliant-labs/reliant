@@ -36,9 +36,9 @@ func deliveryToProto(d core.NotificationDelivery) pb.NotificationDelivery {
 
 // settingsFromProto is what the person chose, without what the server works out:
 // the connection and the address.
-func settingsFromProto(userID string, in *pb.NotificationSettings) *core.NotificationChannel {
+func settingsFromProto(userID string, channel notify.ChannelName, in *pb.NotificationSettings) *core.NotificationChannel {
 	return &core.NotificationChannel{
-		UserID: userID, Channel: string(notify.ChannelSlack), Enabled: in.GetEnabled(),
+		UserID: userID, Channel: string(channel), Enabled: in.GetEnabled(),
 		Blocked: deliveries[in.GetBlocked()], NeedsYou: deliveries[in.GetNeedsYou()],
 		Automations: deliveries[in.GetAutomations()], Notices: deliveries[in.GetNotices()],
 		TimeZone: in.GetTimeZone(), QuietEnabled: in.GetQuietHoursEnabled(),
@@ -48,20 +48,50 @@ func settingsFromProto(userID string, in *pb.NotificationSettings) *core.Notific
 	}
 }
 
+func settingsToProto(channel pb.NotificationChannel, c *core.NotificationChannel) *pb.NotificationSettings {
+	return &pb.NotificationSettings{
+		Channel: channel, Enabled: c.Enabled, ConnectionId: c.ConnectionID,
+		Blocked: deliveryToProto(c.Blocked), NeedsYou: deliveryToProto(c.NeedsYou),
+		Automations: deliveryToProto(c.Automations), Notices: deliveryToProto(c.Notices),
+		TimeZone: c.TimeZone, QuietHoursEnabled: c.QuietEnabled,
+		QuietStartMinute: int32(c.QuietStart), QuietEndMinute: int32(c.QuietEnd), QuietAllowBlocked: c.QuietAllowBlocked,
+		DigestMinute: int32(c.DigestMinute), IncludeChatTitles: c.IncludeTitles,
+	}
+}
+
+// showProblem puts on out why the channel cannot send: now, found just now, else
+// what its last message met.
+func showProblem(out *pb.NotificationChannelState, c *core.NotificationChannel, now notify.Problem) {
+	if !c.Enabled {
+		return
+	}
+	if now != "" {
+		out.Problem = problems[now]
+		return
+	}
+	out.Problem = problems[notify.Problem(c.Problem)]
+	if c.Problem != "" && c.ProblemAt != nil {
+		out.ProblemAt = timestamppb.New(*c.ProblemAt)
+	}
+}
+
+// pushState is the person's push channel as settings shows it. The devices
+// themselves are PushService's.
+func pushState(c *core.NotificationChannel, hasDevice bool) *pb.NotificationChannelState {
+	out := &pb.NotificationChannelState{Settings: settingsToProto(pb.NotificationChannel_NOTIFICATION_CHANNEL_PUSH, c)}
+	if !hasDevice {
+		showProblem(out, c, notify.ProblemNotConnected)
+		return out
+	}
+	showProblem(out, c, "")
+	return out
+}
+
 // slackState is the person's Slack channel as settings shows it. cs are the
 // connections they may use: a saved one that is not among them is a problem at
 // once, not at the next message.
 func slackState(c *core.NotificationChannel, cs []*core.Connection) *pb.NotificationChannelState {
-	out := &pb.NotificationChannelState{
-		Settings: &pb.NotificationSettings{
-			Channel: pb.NotificationChannel_NOTIFICATION_CHANNEL_SLACK, Enabled: c.Enabled, ConnectionId: c.ConnectionID,
-			Blocked: deliveryToProto(c.Blocked), NeedsYou: deliveryToProto(c.NeedsYou),
-			Automations: deliveryToProto(c.Automations), Notices: deliveryToProto(c.Notices),
-			TimeZone: c.TimeZone, QuietHoursEnabled: c.QuietEnabled,
-			QuietStartMinute: int32(c.QuietStart), QuietEndMinute: int32(c.QuietEnd), QuietAllowBlocked: c.QuietAllowBlocked,
-			DigestMinute: int32(c.DigestMinute), IncludeChatTitles: c.IncludeTitles,
-		},
-	}
+	out := &pb.NotificationChannelState{Settings: settingsToProto(pb.NotificationChannel_NOTIFICATION_CHANNEL_SLACK, c)}
 	saved := notify.ProblemNotConnected
 	for _, conn := range cs {
 		wire := &pb.NotificationConnection{Id: conn.ID, Name: conn.Name, NeedsReconnect: conn.Status != core.ConnectionStatusActive}
@@ -79,16 +109,6 @@ func slackState(c *core.NotificationChannel, cs []*core.Connection) *pb.Notifica
 			}
 		}
 	}
-	if !c.Enabled {
-		return out
-	}
-	if saved != "" {
-		out.Problem = problems[saved]
-		return out
-	}
-	out.Problem = problems[notify.Problem(c.Problem)]
-	if c.Problem != "" && c.ProblemAt != nil {
-		out.ProblemAt = timestamppb.New(*c.ProblemAt)
-	}
+	showProblem(out, c, saved)
 	return out
 }

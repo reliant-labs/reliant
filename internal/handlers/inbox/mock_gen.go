@@ -651,6 +651,55 @@ func (m *MockInboxNotices) ListInboxNoticesCalls() []MockInboxNoticesListInboxNo
 // Compile-time check.
 var _ InboxNotices = (*MockInboxNotices)(nil)
 
+// forge:section MockMachineAlerts
+// forge:hash=87c660f3fd61d00e05a58c247003c4396525442b71faacdc5f1755b5335bf6d7
+
+// MockMachineAlerts is a test mock for the MachineAlerts interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineAlerts.<Method>Func not set" error.
+type MockMachineAlerts struct {
+	contractkit.Recorder
+	ListInboxMachineAlertsFunc func(context.Context, string, time.Time) ([]core.MachineAlert, error)
+}
+
+// ListInboxMachineAlerts records the call and delegates to ListInboxMachineAlertsFunc when set.
+func (m *MockMachineAlerts) ListInboxMachineAlerts(ctx context.Context, userID string, endedSince time.Time) ([]core.MachineAlert, error) {
+	m.Recorder.Record("ListInboxMachineAlerts", ctx, userID, endedSince)
+	if m.ListInboxMachineAlertsFunc != nil {
+		return m.ListInboxMachineAlertsFunc(ctx, userID, endedSince)
+	}
+	return nil, contractkit.MockNotSet("MockMachineAlerts", "ListInboxMachineAlerts")
+}
+
+// MockMachineAlertsListInboxMachineAlertsCall is one recorded call of MockMachineAlerts.ListInboxMachineAlerts, one
+// field per parameter.
+type MockMachineAlertsListInboxMachineAlertsCall struct {
+	Ctx        context.Context
+	UserID     string
+	EndedSince time.Time
+}
+
+// ListInboxMachineAlertsCalls returns every recorded ListInboxMachineAlerts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListInboxMachineAlerts").
+func (m *MockMachineAlerts) ListInboxMachineAlertsCalls() []MockMachineAlertsListInboxMachineAlertsCall {
+	var out []MockMachineAlertsListInboxMachineAlertsCall
+	for _, c := range m.Recorder.Calls("ListInboxMachineAlerts") {
+		var r MockMachineAlertsListInboxMachineAlertsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.EndedSince, _ = c.Args[2].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineAlerts = (*MockMachineAlerts)(nil)
+
 // forge:section MockFirings
 // forge:hash=8af942dfa9b609b401fd77f416613abb323dbc2b243b688c5f6216b87d8fe4c2
 

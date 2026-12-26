@@ -9,9 +9,9 @@ import "os"
 // onMainThread is false: there are no sandbox inits to keep.
 func onMainThread() bool { return false }
 
-// Stash holds data in a file a handoff can carry. macOS has no memfd: it is a
-// 0600 file that is unlinked before anything is written to it.
-func Stash(data []byte) (*os.File, error) {
+// newStash makes an empty file with no name. macOS has no memfd: it is a 0600
+// file that is unlinked before anything is written to it.
+func newStash() (*os.File, error) {
 	f, err := os.CreateTemp("", "reliant-hotswap-*")
 	if err != nil {
 		return nil, err
@@ -20,5 +20,5 @@ func Stash(data []byte) (*os.File, error) {
 		_ = f.Close()
 		return nil, err
 	}
-	return fill(f, data)
+	return f, nil
 }

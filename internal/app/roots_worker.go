@@ -25,7 +25,7 @@ import (
 //     Ready ("polling") holds the process's readiness until it polls.
 //  2. workflow_event_relay, trigger_delivery_relay, record_due_scanner, wait_scanner, merge_queue,
 //     pipeline_config_refresh, workflow_check_syncer, account_usage_poller,
-//     write_ledger_prune, ledger_retention, run_retention, project_purge: the background
+//     write_ledger_prune, ledger_retention, run_retention, machine_monitor, project_purge: the background
 //     loops, which take no Temporal tasks; each ends with its context.
 //  3. account_recorder: after every loop, because the activities record into
 //     it; its Close flushes the rate-limit state they recorded. It is a
@@ -96,6 +96,9 @@ type Worker struct {
 	// RunRetention deletes finished runs' event logs and expired run-start
 	// idempotency keys (internal/retention).
 	RunRetention *RunRetention
+	// MachineMonitor judges the machines' alerts from what their daemons
+	// report (internal/machinemonitor).
+	MachineMonitor *MachineMonitor
 	// ProjectPurge purges deleted projects once their restore window ends.
 	ProjectPurge *ProjectPurge
 	// ProjectAppDeletions retries the hosted-app deletions of deleted

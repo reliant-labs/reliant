@@ -148,6 +148,8 @@ const PROBED_PROCEDURES: ReadonlySet<string> = new Set([
   "reliant.v1.ChatService/ListChatProjects",
   "reliant.v1.ChatService/AttachProjectToChat",
   "reliant.v1.ChatService/DetachProjectFromChat",
+  // The new chat's machine (hooks/useNewChatMachine): the picker then offers no Automatic.
+  "reliant.v1.ChatService/GetNewChatMachine",
 ]);
 
 /**

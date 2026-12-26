@@ -277,6 +277,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Installs:        store.NewProjectDaemonExtStore(g.ORM()),
 		Catalogs:        machinecatalog.NewFromORM(g.ORM(), g.ORM()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
+		Samples:         store.NewMachineSampleExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
@@ -919,6 +920,14 @@ func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 	})
 }
 
+func (g *Graph) newMachineMonitor() (*MachineMonitor, error) {
+	return NewMachineMonitor(MachineMonitorDeps{
+		DB:      g.ORM(),
+		Updates: g.UpdatePublisher(),
+		Locks:   g.DBLocks(),
+	})
+}
+
 func (g *Graph) newRunRetention() (*RunRetention, error) {
 	return NewRunRetention(RunRetentionDeps{
 		Retention:            g.Retention(),
@@ -1290,6 +1299,7 @@ func (g *Graph) newNotifications() (*Notifications, error) {
 		Inbox:  g.Inbox(),
 		Orgs:   g.OrgResolver(),
 		Slack:  g.NotifySlackchannel(),
+		Push:   g.NotifyPushchannel(),
 		Config: g.ApiServerConfig.GetNotifications(),
 	})
 }
@@ -1325,6 +1335,7 @@ func (g *Graph) newNotification() (*notification.Service, error) {
 		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
 		Connections:   g.APIConnections().Service,
 		Slack:         g.NotifySlackchannel(),
+		Push:          g.NotifyPushchannel(),
 		Notifications: g.ApiServerConfig.GetNotifications(),
 		Now:           nil, // optional — no provider
 	})
@@ -1712,6 +1723,8 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Repo:         rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
 		Pools:        store.NewMachinePoolExtStore(g.ORM()),
 		Queues:       store.NewMachinePoolWaiterExtStore(g.ORM()),
+		Samples:      store.NewMachineSampleExtStore(g.ORM()),
+		Alerts:       store.NewMachineAlertExtStore(g.ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -1762,6 +1775,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Firings:       store.NewTriggerEventExtStore(g.ORM()),
 		Notices:       store.NewTriggerExtStore(g.ORM()),
 		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),
+		MachineAlerts: store.NewMachineAlertExtStore(g.ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.ORM()),
 		Marks:         worktreesweep.NewInboxMarks(g.ORM(), g.UpdatePublisher()),
@@ -3222,13 +3236,15 @@ func (g *Graph) newNotifyPushchannel() (pushchannel.Service, error) {
 // newPush constructs the push handler (internal/handlers/push).
 func (g *Graph) newPush() (*push.Service, error) {
 	deps := push.Deps{
-		Logger:   g.Log,
-		Config:   g.Cfg,
-		Devices:  store.NewPushSubscriptionExtStore(g.ORM()),
-		Sender:   g.Webpush(),
-		Channel:  g.NotifyPushchannel(),
-		Sessions: nil, // optional — no provider
-		Now:      nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Devices:       store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:        g.Webpush(),
+		Channel:       g.NotifyPushchannel(),
+		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
+		Notifications: g.ApiServerConfig.GetNotifications(),
+		Sessions:      nil, // optional — no provider
+		Now:           nil, // optional — no provider
 	}
 	if sessions := g.SignInSessions(); sessions != nil {
 		// Assigned only when there is one: a nil pointer in the interface

@@ -3,6 +3,7 @@
 package notify_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"slices"
@@ -25,6 +26,7 @@ import (
 // fakeChannel records what it is given and answers with err.
 type fakeChannel struct {
 	mu   sync.Mutex
+	name notify.ChannelName // "" is Slack
 	sent []notify.Message
 	to   []notify.Recipient
 	err  error
@@ -32,7 +34,7 @@ type fakeChannel struct {
 	during func()
 }
 
-func (c *fakeChannel) Name() notify.ChannelName { return notify.ChannelSlack }
+func (c *fakeChannel) Name() notify.ChannelName { return cmp.Or(c.name, notify.ChannelSlack) }
 
 func (c *fakeChannel) Send(_ context.Context, to notify.Recipient, m notify.Message) error {
 	c.mu.Lock()
@@ -511,6 +513,115 @@ func TestPass_AnOrgThatRefusesHoldsUpNoOther(t *testing.T) {
 	assert.Equal(t, 1, w.pass(d, time.Hour), "asked again after an hour")
 	assert.Equal(t, "acme", w.channel.sent[2].OrgID)
 	assert.Empty(t, problem())
+}
+
+// A person with Slack and push on is told of an item once on each. What becomes
+// of it on one neither holds up nor repeats it on the other.
+func TestPass_TwoChannelsAreApart(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		err error
+		// later is what the failing channel sends once it works again: the item
+		// for a certain failure, a reminder for an uncertain one.
+		later notify.Reason
+	}{
+		"both work":    {nil, ""},
+		"refused":      {&notify.NotSent{Problem: notify.ProblemRejected}, notify.ReasonNow},
+		"no device":    {&notify.NotSent{Problem: notify.ProblemNotConnected}, notify.ReasonNow},
+		"rate limited": {&notify.NotSent{Problem: notify.ProblemRateLimited, RetryAfter: time.Hour}, notify.ReasonNow},
+		"uncertain":    {errors.New("timeout"), notify.ReasonReminder},
+	} {
+		for _, failing := range []notify.ChannelName{notify.ChannelSlack, notify.ChannelPush} {
+			t.Run(name+" on "+string(failing), func(t *testing.T) {
+				t.Parallel()
+				w := newWorld(t)
+				bad, good := &fakeChannel{name: failing}, &fakeChannel{name: notify.ChannelPush}
+				if failing == notify.ChannelPush {
+					good.name = notify.ChannelSlack
+				}
+				d := w.server(bad, good)
+				for _, c := range []notify.ChannelName{notify.ChannelSlack, notify.ChannelPush} {
+					s := w.settings()
+					s.Channel = string(c)
+					w.save(s)
+				}
+				w.pass(d, 0)
+				w.open = []notify.OpenItem{w.approval("1", "acme")}
+				bad.err = tc.err
+				w.pass(d, time.Minute)
+				w.pass(d, 3*time.Minute)
+				require.Len(t, good.sent, 1)
+				require.Len(t, bad.sent, 1)
+				assert.NotEqual(t, good.sent[0].ID, bad.sent[0].ID)
+
+				bad.err = nil
+				for range 5 {
+					w.pass(d, 2*time.Hour)
+				}
+				assert.Len(t, good.sent, 1, "never repeated")
+				if tc.later == "" {
+					assert.Len(t, bad.sent, 1)
+					return
+				}
+				require.Len(t, bad.sent, 2)
+				assert.Equal(t, tc.later, bad.sent[1].Reason)
+			})
+		}
+	}
+}
+
+// A server that lacks a channel (push, with no key) does nothing for a person
+// who has it on: no Inbox read, no record, no problem.
+func TestPass_AChannelThisServerLacks(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	s := w.settings()
+	s.Channel = string(notify.ChannelPush)
+	w.save(s)
+	d := w.server(w.channel)
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	for range 3 {
+		assert.Zero(t, w.pass(d, time.Hour))
+	}
+	assert.Zero(t, w.reads)
+	assert.Empty(t, w.channel.sent)
+	got, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", string(notify.ChannelPush))
+	require.NoError(t, err)
+	assert.Empty(t, got.Problem)
+	history, err := store.NotificationHistories(t.Context(), w.env.ORM, "ada", string(notify.ChannelPush))
+	require.NoError(t, err)
+	assert.Empty(t, history)
+}
+
+// A new device ends the wait of push that had none, and of nothing else.
+func TestWakeNotificationChannel(t *testing.T) {
+	t.Parallel()
+	for problem, wakes := range map[notify.Problem]bool{notify.ProblemNotConnected: true, notify.ProblemRateLimited: false} {
+		t.Run(string(problem), func(t *testing.T) {
+			t.Parallel()
+			w := newWorld(t)
+			d := w.on()
+			w.open = []notify.OpenItem{w.approval("1", "acme")}
+			w.channel.err = &notify.NotSent{Problem: problem, RetryAfter: time.Hour}
+			w.pass(d, time.Minute)
+			w.pass(d, 3*time.Minute)
+			require.Len(t, w.channel.sent, 1)
+			w.channel.err = nil
+			w.pass(d, 2*time.Minute)
+			require.Len(t, w.channel.sent, 1, "it waits")
+			require.NoError(t, store.WakeNotificationChannel(t.Context(), w.env.ORM, "ada", "slack", w.now))
+			w.pass(d, time.Second)
+			assert.Equal(t, wakes, len(w.channel.sent) == 2)
+
+			off := w.settings()
+			off.Enabled = false
+			w.save(off)
+			require.NoError(t, store.WakeNotificationChannel(t.Context(), w.env.ORM, "ada", "slack", w.now))
+			got, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", "slack")
+			require.NoError(t, err)
+			assert.False(t, got.Enabled, "it turns nothing on")
+		})
+	}
 }
 
 // policyChannel refuses an org's messages, as its integrations policy does.

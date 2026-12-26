@@ -19,7 +19,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=d6f9f832de1897541f856543f4f858dfc9d33e774bc6e768d2aca313cc6a8aee
+// forge:hash=2c926c5ce7cff26086113c46ec4c2e953b5e61446dcbed25df460b21219968e6
 
 // MockService is a test mock for the Service interface.
 //
@@ -31,6 +31,8 @@ import (
 type MockService struct {
 	contractkit.Recorder
 	NameFunc         func() notify.ChannelName
+	AvailableFunc    func() bool
+	HasDeviceFunc    func(context.Context, string) (bool, error)
 	SendFunc         func(context.Context, notify.Recipient, notify.Message) error
 	SendToDeviceFunc func(context.Context, *core.PushDevice, notify.Message) webpush.Result
 }
@@ -42,6 +44,24 @@ func (m *MockService) Name() notify.ChannelName {
 		return m.NameFunc()
 	}
 	return *new(notify.ChannelName)
+}
+
+// Available records the call and delegates to AvailableFunc when set.
+func (m *MockService) Available() bool {
+	m.Recorder.Record("Available")
+	if m.AvailableFunc != nil {
+		return m.AvailableFunc()
+	}
+	return false
+}
+
+// HasDevice records the call and delegates to HasDeviceFunc when set.
+func (m *MockService) HasDevice(ctx context.Context, userID string) (bool, error) {
+	m.Recorder.Record("HasDevice", ctx, userID)
+	if m.HasDeviceFunc != nil {
+		return m.HasDeviceFunc(ctx, userID)
+	}
+	return false, contractkit.MockNotSet("MockService", "HasDevice")
 }
 
 // Send records the call and delegates to SendFunc when set.
@@ -73,6 +93,42 @@ func (m *MockService) NameCalls() []MockServiceNameCall {
 	var out []MockServiceNameCall
 	for range m.Recorder.Calls("Name") {
 		var r MockServiceNameCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceAvailableCall is one recorded call of MockService.Available, one
+// field per parameter.
+type MockServiceAvailableCall struct {
+}
+
+// AvailableCalls returns every recorded Available call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Available").
+func (m *MockService) AvailableCalls() []MockServiceAvailableCall {
+	var out []MockServiceAvailableCall
+	for range m.Recorder.Calls("Available") {
+		var r MockServiceAvailableCall
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceHasDeviceCall is one recorded call of MockService.HasDevice, one
+// field per parameter.
+type MockServiceHasDeviceCall struct {
+	Ctx    context.Context
+	UserID string
+}
+
+// HasDeviceCalls returns every recorded HasDevice call, oldest first, with
+// its arguments typed. It reads the same log as Calls("HasDevice").
+func (m *MockService) HasDeviceCalls() []MockServiceHasDeviceCall {
+	var out []MockServiceHasDeviceCall
+	for _, c := range m.Recorder.Calls("HasDevice") {
+		var r MockServiceHasDeviceCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

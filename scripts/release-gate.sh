@@ -518,6 +518,9 @@ cmd_run() {
     [ "$rc" = 3 ] && [ -s "$L/$step.unjudged" ] && res=UNJUDGED reason=$(cat "$L/$step.unjudged")
     [ "$step" = test-go ] && [ -s "$L/go-failures" ] && reason="failed: $(go_failures_text <"$L/go-failures")"
     [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="${reason:+$reason; }timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
+    # Still FAIL: a lint cut short proves nothing. The findings it did reach are
+    # in the log.
+    [ "$step" = lint ] && [ "$res" = FAIL ] && grep 'Timeout exceeded: try increasing it by passing --timeout' "$L/lint.log" >/dev/null && reason="golangci-lint ran out of time (run.timeout in .golangci.yml): not every package was linted"
     [ "$res" = PASS ] || fail=1
     echo "release-gate: $step $([ "$res" = PASS ] && echo PASS || echo "$res (rc $rc; $L/$step.log)")${reason:+: $reason} in $((e - s))s"
     # forge's own lane timings (`⏱  lint took ...`, on stderr even under

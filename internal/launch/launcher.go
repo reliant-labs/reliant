@@ -455,6 +455,8 @@ func (l *Launcher) launchNew(ctx context.Context, ev Event, spec Spec, seed seed
 		chat.WorktreeID = worktreeID
 		if spec.DaemonID != "" {
 			chat.ActiveDaemonID = &spec.DaemonID
+		} else if spec.NewChatMachine != "" && !chat.NoMachine {
+			chat.ActiveDaemonID = &spec.NewChatMachine
 		} else if l.pinner != nil && !chat.NoMachine {
 			// No machine chosen: the chat still lands on exactly one, decided now
 			// and stored with the row, not left to default resolution on every

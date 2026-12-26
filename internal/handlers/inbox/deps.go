@@ -83,6 +83,13 @@ type InboxNotices interface {
 	ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error)
 }
 
+// MachineAlerts lists what is wrong with a person's machines: the open alerts,
+// and those that ended after endedSince. store.MachineAlertExtStore satisfies
+// it.
+type MachineAlerts interface {
+	ListInboxMachineAlerts(ctx context.Context, userID string, endedSince time.Time) ([]core.MachineAlert, error)
+}
+
 // Firings is what an automation's health is judged from. store.TriggerEventExtStore
 // satisfies it.
 type Firings interface {

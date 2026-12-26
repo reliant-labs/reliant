@@ -23,20 +23,28 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
+// shellingDaemon is a boundedDaemon that runs real shell calls, with its outbox
+// in dir.
+func shellingDaemon(t *testing.T, su *fakeSelfUpdate, dir string) *selfUpdatingDaemon {
+	t.Helper()
+	s := boundedDaemon(t, su)
+	exec := toolexec.NewLocalToolExecutor(newDaemonToolsFactory(Host{}))
+	exec.SetDaemonClient(daemon.NewLocalClient())
+	s.d.localExecutor = exec
+	s.d.bootCfg.DataDir = dir
+	s.d.takeCalls()
+	s.d.restoreResultOutbox()
+	return s
+}
+
 // moveWithAHungJournal is an auto-updating daemon with a shell call, req-1, that
 // the user has just moved to the background, and whose journal write does not
 // return until letGo.
 func moveWithAHungJournal(t *testing.T, su *fakeSelfUpdate) (s *selfUpdatingDaemon, letGo func()) {
 	t.Helper()
 	dir, data := t.TempDir(), t.TempDir()
-	s = boundedDaemon(t, su)
+	s = shellingDaemon(t, su, data)
 	d := s.d
-	exec := toolexec.NewLocalToolExecutor(newDaemonToolsFactory(Host{}))
-	exec.SetDaemonClient(daemon.NewLocalClient())
-	d.localExecutor = exec
-	d.bootCfg.DataDir = data
-	d.takeCalls()
-	d.restoreResultOutbox()
 
 	mgr := shell.GetBackgroundManager()
 	writing, release := make(chan string, 1), make(chan struct{})

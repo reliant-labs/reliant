@@ -189,12 +189,52 @@ func onlyReportedError(row *core.StepExecution) bool {
 	return json.Unmarshal([]byte(ptr.From(row.OutputJSON)), &output) == nil && output.IsError
 }
 
-// Cause is the newest attempt that can be why a run failed, or nil. It passes
-// over attempts that only reported is_error (onlyReportedError), so a run that
-// failed elsewhere is not blamed on an error it had already handled; they take
-// none of the text budget from the attempt that did fail it either.
+// nodeInstance is one execution of a node in one run, as
+// store.FirstHandledNodeFailure tells them apart. A row carries one loop level,
+// so under nested loops the same iteration of two outer ones is one instance.
+type nodeInstance struct {
+	runID, workflowID, node, loopNodeID string
+	loopIteration                       int64
+}
+
+func instanceOf(row *core.StepExecution) nodeInstance {
+	key := nodeInstance{runID: ptr.From(row.RunID), workflowID: row.WorkflowID,
+		node: ptr.From(row.NodePath), loopNodeID: ptr.From(row.LoopNodeID), loopIteration: -1}
+	if row.NodePath == nil {
+		key.node = row.StepID
+	}
+	if row.LoopIteration != nil {
+		key.loopIteration = *row.LoopIteration
+	}
+	return key
+}
+
+// lastAttempts drops each attempt that a newer one of the same node instance
+// superseded: a retry that recovered leaves its failed attempts recorded. Rows
+// arrive newest first. A skip is not an attempt, so it supersedes nothing.
+func lastAttempts(rows []*core.StepExecution) []*core.StepExecution {
+	seen := make(map[nodeInstance]bool, len(rows))
+	out := make([]*core.StepExecution, 0, len(rows))
+	for _, row := range rows {
+		key := instanceOf(row)
+		if seen[key] {
+			continue
+		}
+		seen[key] = row.ActivityName != "SkippedStep"
+		out = append(out, row)
+	}
+	return out
+}
+
+// Cause is the newest attempt that can be why a run failed, or nil. Only a node
+// instance's last attempt can be (lastAttempts). Of those it passes over one
+// that only reported is_error (onlyReportedError), so a run that failed
+// elsewhere is not blamed on an error it had already handled. What it passes
+// over takes none of the text budget from the attempt that did fail the run.
 func Cause(rows []*core.StepExecution) *pb.RunNodeExecution {
-	for _, node := range Nodes(slices.DeleteFunc(slices.Clone(rows), onlyReportedError)) {
+	// In this order: a last attempt that only reported is_error still
+	// supersedes the failed one before it.
+	for _, node := range Nodes(slices.DeleteFunc(lastAttempts(rows), onlyReportedError)) {
 		if node.Status == "failed" {
 			return node
 		}

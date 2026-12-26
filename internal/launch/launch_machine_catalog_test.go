@@ -104,6 +104,57 @@ func TestLaunchOnAMachineReadsThatMachinesCatalog(t *testing.T) {
 	assert.NotContains(t, inputs, "region", "the laptop's default is not cicd's")
 }
 
+type placementLoads []core.MachineLoadRow
+
+func (rows placementLoads) ListMachineLoads(context.Context, string, string, []string) ([]core.MachineLoadRow, error) {
+	return rows, nil
+}
+
+func TestPlacementAndStartRequireTheMachinesWholeWorkflowTree(t *testing.T) {
+	repo, ctx, projectID, _ := launchFixture(t)
+	idle, busy := uuid.NewString(), uuid.NewString()
+	root := config.StoredWorkflow{Slug: "deploy", Name: "deploy", RelativePath: ".reliant/workflows/deploy.yaml",
+		YAMLContent: "name: deploy\nentry: [child]\nnodes:\n  - {id: child, type: workflow, ref: 'project://child'}\n"}
+	child := config.StoredWorkflow{Slug: "child", Name: "child", RelativePath: ".reliant/workflows/child.yaml",
+		YAMLContent: "name: child\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"}
+	push := func(id string, workflows []config.StoredWorkflow) {
+		wj, err := config.EncodeCatalogJSON(workflows)
+		require.NoError(t, err)
+		_, err = machinecatalog.NewFromORM(repo.ORM(), repo).SyncProjectConfigSnapshot(ctx, &db.ProjectConfigRecord{
+			ProjectID: projectID, DaemonID: id, ProjectWorkflowsJSON: wj, PushedAt: time.Now().UTC(),
+		}, true, nil)
+		require.NoError(t, err)
+	}
+	for _, id := range []string{idle, busy} {
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{ID: id, UserID: launchTestUserID}))
+		db.HoldProjectOnMachineForTest(t, repo, projectID, id)
+	}
+	push(idle, []config.StoredWorkflow{root})
+	push(busy, []config.StoredWorkflow{root, child})
+	starter := &fakeStarter{}
+	launcher, _ := newTestLauncher(t, catalogpintest.Repo(t, repo), starter)
+	spec := Spec{OwnerUserID: launchTestUserID, ProjectID: projectID, Workflow: "project://deploy", Messages: userSeed("go")}
+	provides := launcher.ProvidesWorkflow(ctx, core.TriggerEventKindChatStart, spec)
+	loads := placementLoads{
+		{DaemonID: idle, Connected: true, Verified: true, CPUs: 4},
+		{DaemonID: busy, Connected: true, Verified: true, CPUs: 4, LiveRuns: 2},
+	}
+	placed, err := daemonplacement.PlaceNewChat(ctx, daemonplacement.NewRecords(repo.ORM()), loads, nil, daemonplacement.NewChat{
+		UserID: launchTestUserID, ProjectID: projectID, Provides: provides, LeastBusy: true,
+	})
+	require.NoError(t, err)
+	require.Equal(t, busy, placed.DaemonID, "the idle machine has the root but not its child")
+	require.True(t, placed.Automatic)
+	spec.DaemonID = placed.DaemonID
+	_, err = launcher.Launch(ctx, chatStartEvent(), spec)
+	require.NoError(t, err)
+	require.NotEmpty(t, starter.calls)
+
+	// Re-syncing the missing child invalidates the cached missing verdict.
+	push(idle, []config.StoredWorkflow{root, child})
+	require.True(t, launcher.ProvidesWorkflow(ctx, core.TriggerEventKindChatStart, spec)(ctx, idle))
+}
+
 // A selected preset only another machine synced is not this run's: the
 // launch is refused before anything is stored, rather than run on schema
 // defaults without the preset's tools, prompt and provider policy.

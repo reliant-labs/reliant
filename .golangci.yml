@@ -1,12 +1,14 @@
 version: "2"
 
 run:
-  # 20m, forge's scaffolded value: a cold run over the whole module (no analysis
-  # cache: a go.mod change, which every RC pin commit and forge bump is) took
-  # ~780s on a 48-CPU host and more on a GitHub runner, so 10m timed out
-  # loading packages (v1.46.0-rc.1's release gate, 2026-11-30). The release
-  # gate's lint part restores the cache across go.mod changes too (ci.yml).
-  timeout: 20m
+  # For a cold run over the whole module (no analysis cache: a go.mod change,
+  # which every RC pin commit and forge bump is). It took ~780s on an idle
+  # 48-CPU host, and passed 20m, forge's scaffolded value, beside other gates
+  # (v1.85.0-rc.3's release gate, 2026-12-26: no finding, red all the same).
+  # With a warm cache all runs of a gate took under 2m. It stays below the limits
+  # of what runs it (90m for a part on GitHub), and golangci-lint's own cache
+  # does not depend on it.
+  timeout: 40m
   tests: true
 
 formatters:

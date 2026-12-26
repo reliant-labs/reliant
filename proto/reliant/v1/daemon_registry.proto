@@ -5,6 +5,7 @@ package reliant.v1;
 
 import "forge/v1/forge.proto";
 import "google/protobuf/timestamp.proto";
+import "reliant/v1/inbox.proto"; // for MachineAlertKind
 import "reliant/v1/tools_daemon.proto"; // for DiscoveredProject, DaemonUpgradeStatus
 
 option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
@@ -19,6 +20,17 @@ service DaemonRegistryService {
 
   // GetDaemon fetches a specific daemon by ID.
   rpc GetDaemon(GetDaemonRequest) returns (GetDaemonResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // forge:custom — a time range of samples averaged into buckets, not a page
+  // of rows.
+  //
+  // GetMachineHistory returns what one of the caller's machines reported of
+  // its CPU, memory, load, disk space and pressure over a time range, with
+  // the alerts raised about it. Samples are kept for 7 days. NotFound for a
+  // machine the caller does not own.
+  rpc GetMachineHistory(GetMachineHistoryRequest) returns (GetMachineHistoryResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
   }
 
@@ -383,6 +395,60 @@ message GetDaemonResponse {
   DaemonInfo daemon = 1;
 }
 
+message GetMachineHistoryRequest {
+  string daemon_id = 1;
+  // How far back to read, in seconds, up to now. 0 is a day; at most 7 days.
+  int64 range_seconds = 2;
+}
+
+message GetMachineHistoryResponse {
+  // Oldest first. A stretch in which the machine reported nothing has no
+  // points.
+  repeated MachineHistoryPoint points = 1;
+  // The seconds one point averages.
+  int64 step_seconds = 2;
+  // The alerts that were open at some time in the range, newest first.
+  repeated MachineAlert alerts = 3;
+}
+
+// MachineHistoryPoint is a machine's readings over one step, averaged but for
+// the pressures and the disk's figures, which are the step's highest: a short
+// stall must not disappear in a mean. A reading the machine did not send is
+// unset, never zero. Ratios are from 0 to 1.
+message MachineHistoryPoint {
+  google.protobuf.Timestamp at = 1;
+  optional double cpu_busy_ratio = 2;
+  // The 1-minute load average over the CPU count.
+  optional double load_per_cpu = 3;
+  optional double memory_used_ratio = 4;
+  // The fullest volume's share in use.
+  optional double disk_used_ratio = 5;
+  // The share of time some task waited for the CPU, for memory and for the
+  // disk (MachineStats.*_some_avg60).
+  optional double cpu_pressure = 6;
+  optional double memory_pressure = 7;
+  optional double io_pressure = 8;
+  optional double disk_busy_ratio = 9;
+  // The share of time every task that could run waited for the disk
+  // (MachineStats.io_full_avg60).
+  optional double io_full_pressure = 10;
+  // Milliseconds a disk request took (MachineStats.disk_request_ms).
+  optional double disk_request_ms = 11;
+}
+
+// MachineAlert is one time something was wrong with a machine. The fields are
+// InboxMachineAlert's.
+message MachineAlert {
+  string id = 1;
+  MachineAlertKind kind = 2;
+  double value = 3;
+  double peak = 4;
+  string volume = 5;
+  google.protobuf.Timestamp started_at = 6;
+  // Unset while it lasts.
+  google.protobuf.Timestamp ended_at = 7;
+}
+
 message ResolveDaemonRequest {
   string daemon_id = 1; // Exact daemon ID (highest priority)
   string daemon_name = 2; // Match by name
@@ -561,9 +627,10 @@ message DaemonInfo {
   string forge_version = 27;
 
   // The machine the owner made their default (SetDefaultDaemon): where work
-  // that names no machine runs — a new chat on "Default", a worktree, a tool
-  // call with no selector — whatever state it is in. At most one of a user's
-  // machines carries it; with none, default resolution falls back to its
+  // that names no machine runs — a new chat, a worktree, a tool call with no
+  // selector — whatever state it is in. At most one of a user's machines
+  // carries it. With none, a new chat goes to the least busy machine that has
+  // its project (ChatService.GetNewChatMachine), and everything else to the
   // machine-state rule (a connected machine, a self-hosted one first).
   bool is_default = 28;
   // The machine's durable labels, set by its owner (SetMachineLabels). They

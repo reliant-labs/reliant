@@ -1,0 +1,132 @@
+// Copyright (c) 2026 Reliant Labs
+
+/**
+ * DEV-ONLY proving harness for machine alerts. NOT a product surface.
+ *
+ * The real Inbox rows (InboxItem) and the machine page's real History card,
+ * over the shop fixture pack plus a GetMachineHistory overlay: a build server
+ * whose disk stood still twice in one evening, one whose cache volume is
+ * nearly full, and one that stopped reporting. Mock data only.
+ *
+ *   /machine-monitor-preview              light
+ *   …?dark=1&scheme=pure-black            dark
+ */
+
+import { useEffect, useMemo } from "react";
+import { useSearch } from "@tanstack/react-router";
+import { create } from "@bufbuild/protobuf";
+import { timestampDate, timestampFromMs } from "@bufbuild/protobuf/wkt";
+
+import { DaemonRegistryService, GetMachineHistoryResponseSchema } from "@/gen/reliant/v1/daemon_registry_pb";
+import { InboxCategory, InboxItemKind, InboxItemSchema, MachineAlertKind, type InboxItem as InboxItemData } from "@/gen/reliant/v1/inbox_pb";
+import { MachineHistoryCard } from "@/components/Settings/cloud/MachineHistoryCard";
+import { answering } from "@/fixtures/overlay";
+import { FixturePreview } from "@/fixtures/preview";
+import { SHOP_SERVE, shopPack } from "@/fixtures/shop";
+import { machineHistory } from "@/fixtures/shop/machineHistory";
+
+import { InboxItem } from "../InboxItem";
+
+const SHOP = shopPack();
+const MINUTE = 60_000;
+const HOUR = 60 * MINUTE;
+
+/** The two times the build server's disk held everything up: how long ago, and how badly. */
+const STALLS = [
+  { ago: 8 * HOUR, peak: 0.28 },
+  { ago: 11 * HOUR, peak: 0.25 },
+];
+const STALL_MS = 7 * MINUTE;
+const FULL_AGO = 3 * HOUR;
+const CACHES = "build caches & docker";
+
+function overlay(now: number) {
+  const { getMachineHistory } = DaemonRegistryService.method;
+  return answering("machine-monitor", [getMachineHistory], (_method, request) => {
+    const range = Number((request as { rangeSeconds: bigint }).rangeSeconds) || 86_400;
+    const history = machineHistory(range, true, now);
+    const stepMs = Number(history.stepSeconds) * 1000;
+    const stalls = STALLS.filter((stall) => stall.ago < range * 1000);
+    for (const point of history.points) {
+      const at = timestampDate(point.at!).getTime();
+      point.diskUsedRatio = 0.93 - Math.max(0, now - at) / (400 * HOUR);
+      const stall = stalls.find((s) => at + stepMs > now - s.ago && at < now - s.ago + STALL_MS);
+      if (!stall) continue;
+      Object.assign(point, { ioFullPressure: stall.peak, ioPressure: stall.peak * 2.4, diskBusyRatio: 1, diskRequestMs: stall.peak * 900 });
+    }
+    return create(GetMachineHistoryResponseSchema, {
+      stepSeconds: history.stepSeconds,
+      points: history.points,
+      alerts: [
+        { id: "full", kind: MachineAlertKind.DISK_FULL, value: 0.93, peak: 0.93, volume: CACHES, startedAt: timestampFromMs(now - FULL_AGO) },
+        ...stalls.map((stall) => ({
+          id: `stall-${stall.ago}`,
+          kind: MachineAlertKind.DISK_SATURATED,
+          value: 0.06,
+          peak: stall.peak,
+          startedAt: timestampFromMs(now - stall.ago),
+          endedAt: timestampFromMs(now - stall.ago + STALL_MS),
+        })),
+      ],
+    });
+  });
+}
+
+function items(now: number): InboxItemData[] {
+  const iso = (ms: number) => new Date(ms).toISOString();
+  const alert = (id: string, since: number, value: Record<string, unknown>) =>
+    create(InboxItemSchema, {
+      kind: InboxItemKind.MACHINE_ALERT,
+      category: InboxCategory.ALERT,
+      itemId: `machine_alert:${id}`,
+      waitingSince: iso(since),
+      payload: { case: "machineAlert", value },
+    });
+  return [
+    alert("gone", now - 6 * MINUTE, { daemonId: "d-ns", daemonName: "ns5005941", kind: MachineAlertKind.DISCONNECTED }),
+    alert("full", now - FULL_AGO, { daemonId: "d-cicd", daemonName: "cicd", kind: MachineAlertKind.DISK_FULL, value: 0.93, peak: 0.93, volume: CACHES }),
+    alert("busy", now - STALLS[0]!.ago, {
+      daemonId: "d-cicd",
+      daemonName: "cicd",
+      kind: MachineAlertKind.DISK_SATURATED,
+      value: 0.06,
+      peak: STALLS[0]!.peak,
+      endedAt: iso(now - STALLS[0]!.ago + STALL_MS),
+    }),
+  ];
+}
+
+type PreviewSearch = { dark?: string; scheme?: string };
+
+export default function MachineMonitorPreview() {
+  const search = useSearch({ strict: false }) as PreviewSearch;
+  const dark = !!search.dark && search.dark !== "0";
+  const scheme = search.scheme ?? "reliant";
+  // One clock read per mount: the fixtures are relative to it.
+  const now = useMemo(() => Date.now(), []);
+  const fixtures = useMemo(() => overlay(now), [now]);
+  const rows = useMemo(() => items(now), [now]);
+
+  useEffect(() => {
+    document.documentElement.classList.toggle("dark", dark);
+    document.documentElement.setAttribute("data-color-scheme", scheme);
+  }, [dark, scheme]);
+
+  return (
+    <FixturePreview pack={SHOP} overlay={fixtures} serve={SHOP_SERVE}>
+      <div className="min-h-screen bg-background p-6 text-foreground">
+        <div className="mx-auto max-w-5xl">
+          <h1 className="mb-3 text-title">Inbox</h1>
+          <h2 className="mb-2 text-section">Machine problems</h2>
+          <ul className="divide-y divide-border-subtle" data-testid="machine-monitor-preview">
+            {rows.map((item) => (
+              <InboxItem key={item.itemId} item={item} showProject={false} onDismiss={() => {}} />
+            ))}
+          </ul>
+          <h1 className="mb-3 mt-10 text-title">cicd</h1>
+          <MachineHistoryCard daemonId="d-cicd" />
+        </div>
+      </div>
+    </FixturePreview>
+  );
+}

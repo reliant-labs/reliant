@@ -55,6 +55,8 @@ var (
 			"A workspace recovery needs you", "Workspace recovery needs you", "workspace recoveries need you"},
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE: {
 			"You have a new notice", "New notice", "new notices"},
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT: {
+			"One of your machines has a problem", "Machine problem", "machine problems"},
 	}
 )
 

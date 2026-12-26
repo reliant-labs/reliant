@@ -22,10 +22,11 @@ func (s *Service) UpdateNotificationSettings(
 		return nil, svcerr.Wrap(err)
 	}
 	in := req.Msg.GetSettings()
-	if in.GetChannel() != pb.NotificationChannel_NOTIFICATION_CHANNEL_SLACK {
-		return nil, svcerr.Wrap(svcerr.InvalidArgument("this server has no such notification channel"))
+	channel, err := channelOf(in.GetChannel())
+	if err != nil {
+		return nil, svcerr.Wrap(err)
 	}
-	next := settingsFromProto(userID, in)
+	next := settingsFromProto(userID, channel, in)
 	if next.TimeZone == "" && !next.Enabled {
 		next.TimeZone = "UTC"
 	}
@@ -35,6 +36,9 @@ func (s *Service) UpdateNotificationSettings(
 	saved, err := s.deps.Settings.GetNotificationChannelSettings(ctx, userID, next.Channel)
 	if err != nil {
 		return nil, svcerr.Wrap(err)
+	}
+	if channel == notify.ChannelPush {
+		return s.updatePush(ctx, next, saved)
 	}
 	savedOrg := ""
 	if saved != nil {
@@ -68,4 +72,26 @@ func (s *Service) UpdateNotificationSettings(
 		}
 	}
 	return connect.NewResponse(&pb.UpdateNotificationSettingsResponse{Channel: slackState(next, cs)}), nil
+}
+
+// updatePush stores the person's push settings. Turning push on needs a device
+// to send to; one that is on can still be changed after its last device went.
+func (s *Service) updatePush(ctx context.Context, next, saved *core.NotificationChannel) (*connect.Response[pb.UpdateNotificationSettingsResponse], error) {
+	if next.Enabled && !s.deps.Push.Available() {
+		return nil, svcerr.Wrap(noPush())
+	}
+	hasDevice, err := s.deps.Push.HasDevice(ctx, next.UserID)
+	if next.Enabled {
+		if err != nil {
+			return nil, svcerr.Wrap(err)
+		}
+		if !hasDevice && (saved == nil || !saved.Enabled) {
+			return nil, svcerr.Wrap(svcerr.WithReason(
+				svcerr.FailedPrecondition("turn push notifications on for a device first"), string(notify.ProblemNotConnected)))
+		}
+	}
+	if err := s.deps.Settings.SaveNotificationChannelSettings(ctx, next, s.now().UTC()); err != nil {
+		return nil, svcerr.Wrap(err)
+	}
+	return connect.NewResponse(&pb.UpdateNotificationSettingsResponse{Channel: pushState(next, hasDevice)}), nil
 }
