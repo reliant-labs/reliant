@@ -2563,8 +2563,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         case "run_output":
         case "node_execution":
         case "stream_finalized":
-        // Retires a member's pending send the drain just delivered (mergeMessages).
-        case "agent_messages_drained":
+        case "agent_messages_drained": // retires a member's pending send (mergeMessages)
           folded.push(u);
           break;
       }
