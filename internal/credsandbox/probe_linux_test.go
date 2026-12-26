@@ -41,10 +41,12 @@ func withProbe(t *testing.T, slow, limit time.Duration, helper helperFunc) {
 	settle()
 	known, overlay := lastProbe, overlayResult
 	savedSlow, savedLimit, savedHelper, savedRemove := probeSlow, probeLimit, helperProbe, removeProbeDir
+	savedAfterFunc := probeAfterFunc
 	probeSlow, probeLimit, helperProbe, lastProbe = slow, limit, helper, nil
 	t.Cleanup(func() {
 		settle()
 		probeSlow, probeLimit, helperProbe, removeProbeDir = savedSlow, savedLimit, savedHelper, savedRemove
+		probeAfterFunc = savedAfterFunc
 		lastProbe, overlayResult = known, overlay
 	})
 }
@@ -89,20 +91,42 @@ func captureProbeLog(t *testing.T) *probeLog {
 	return l
 }
 
+// manualProbeTimer fires only when the test calls the captured callback.
+// Reset and Stop need no work: there is no scheduled callback to change.
+type manualProbeTimer struct{}
+
+func (manualProbeTimer) Stop() bool               { return true }
+func (manualProbeTimer) Reset(time.Duration) bool { return true }
+
+func controlProbeTimer() <-chan func() {
+	callbacks := make(chan func(), 1)
+	probeAfterFunc = func(_ time.Duration, f func()) probeTimer {
+		callbacks <- f
+		return manualProbeTimer{}
+	}
+	return callbacks
+}
+
 // A slow probe says where it is while it is still there, so the next daemon
 // whose first command hangs shows why.
 func TestProbe_ASlowOneNamesItsStep(t *testing.T) {
 	log := captureProbeLog(t)
 	var release <-chan struct{}
-	withProbe(t, 20*time.Millisecond, time.Minute, func(_ context.Context, _, _ string, p *hostProbe) (error, error) {
+	waiting := make(chan struct{})
+	withProbe(t, 0, time.Minute, func(_ context.Context, _, _ string, p *hostProbe) (error, error) {
 		p.enter(probeStarts, 0)
 		p.enter(probeWaits, os.Getpid()) // this process stands in for the helper
+		close(waiting)
 		<-release
 		return nil, nil
 	})
+	callbacks := controlProbeTimer()
 	release, open := gate(t)
 	StartProbe()
-	testkit.Eventually(t, "the line that names the step", log.has(`step="waiting for the helper (pid `, "state ", "commands_wait_for_it=true"))
+	testkit.Receive(t, "the helper entering its waiting step", waiting)
+	fire := testkit.Receive(t, "the slow timer callback", callbacks)
+	fire()
+	require.True(t, log.has(`step="waiting for the helper (pid `, "state ", "commands_wait_for_it=true")())
 	open()
 	require.NoError(t, Available(selfPath(t)))
 	testkit.Eventually(t, "the line with the durations", log.has("the slow sandbox probe is over", "starting the helper ", "waiting for the helper "))
@@ -183,14 +207,20 @@ func TestProbe_ManyCommandsShareOne(t *testing.T) {
 
 func TestProbe_ASlowRemovalHoldsUpNoCommand(t *testing.T) {
 	log := captureProbeLog(t)
-	withProbe(t, 20*time.Millisecond, time.Minute, func(context.Context, string, string, *hostProbe) (error, error) { return nil, nil })
+	withProbe(t, 0, time.Minute, func(context.Context, string, string, *hostProbe) (error, error) { return nil, nil })
+	callbacks := controlProbeTimer()
 	release, open := gate(t)
+	removing := make(chan struct{})
 	removeProbeDir = func(dir string) error {
+		close(removing)
 		<-release
 		return removeTree(dir)
 	}
 	require.NoError(t, Available(selfPath(t)), "answered while the directory is still there")
-	testkit.Eventually(t, "the line that names the removal", log.has(`step="removing the probe directory"`, "commands_wait_for_it=false"))
+	testkit.Receive(t, "the directory removal starting", removing)
+	fire := testkit.Receive(t, "the slow timer callback", callbacks)
+	fire()
+	require.True(t, log.has(`step="removing the probe directory"`, "commands_wait_for_it=false")())
 	open()
 }
 

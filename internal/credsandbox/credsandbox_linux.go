@@ -270,13 +270,19 @@ type spec struct {
 
 // probeSlow is how long a probe takes before the log says which step it is at,
 // and probeLimit how long before the commands waiting for it are refused.
-// Variables for the tests, as are the two functions.
+// Variables for the tests, as are the functions.
 var (
 	probeSlow      = 5 * time.Second
 	probeLimit     = 2 * time.Minute
 	helperProbe    = runHelperProbe
 	removeProbeDir = removeTree
+	probeAfterFunc = func(d time.Duration, f func()) probeTimer { return time.AfterFunc(d, f) }
 )
+
+type probeTimer interface {
+	Stop() bool
+	Reset(time.Duration) bool
+}
 
 var (
 	probeMu       sync.Mutex // guards lastProbe
@@ -342,7 +348,7 @@ func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
 	began := time.Now()
 	ctx, cancel := context.WithTimeout(context.Background(), limit) // kills the helper
 	defer cancel()
-	slow := time.AfterFunc(slowAfter, p.reportSlow)
+	slow := probeAfterFunc(slowAfter, p.reportSlow)
 	defer slow.Stop()
 
 	type answer struct{ overlay, err error }
