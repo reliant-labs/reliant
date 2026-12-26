@@ -246,6 +246,36 @@ func TestReconcile_UnattributedBackgroundedCallsCloseOnlyOnProof(t *testing.T) {
 	})
 }
 
+// "Move to background" marks the call BACKGROUNDED before its machine has
+// reported the process id. A pass in between must not close it: the command is
+// running, and its chat, still going, gets the id with the call's result. Once
+// the chat has no run, nothing will report one any more, and the call closes.
+func TestReconcile_LeavesACallWithoutAProcessIDAloneWhileItsChatRuns(t *testing.T) {
+	for name, daemonID := range map[string]*string{"its machine is known": strp("d-1"), "its machine is not known": nil} {
+		t.Run(name, func(t *testing.T) {
+			repo := newMockRepo()
+			repo.daemons = map[string]bool{"d-1": true}
+			repo.seedBackgroundedCall("tc-converting", "u-1", nil, daemonID)
+			repo.backgroundedProcessCalls[0].ChatRunning = true
+			daemons := &fakeProcessDaemons{
+				connected: map[string][]string{"u-1": {"d-1"}},
+				processes: map[string]map[string]daemon.ProcessStatusInfo{"d-1": {}},
+			}
+			reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+			reconciler.SetBackgroundProcessDaemons(daemons)
+
+			_, err := reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+			require.NoError(t, err)
+			assert.Equal(t, core.ToolCallStatusBackgrounded, repo.toolCalls["tc-converting"].Status, "the chat still runs")
+
+			repo.backgroundedProcessCalls[0].ChatRunning = false
+			_, err = reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+			require.NoError(t, err)
+			assert.Equal(t, core.ToolCallStatusCancelled, repo.toolCalls["tc-converting"].Status, "the chat has no run any more")
+		})
+	}
+}
+
 // A call some other writer settled between the list and the close is never
 // overwritten. UpsertToolCallStatus allows terminal-to-terminal corrections,
 // so the sweep itself must only ever move a row OFF backgrounded: a user's

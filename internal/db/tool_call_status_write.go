@@ -207,10 +207,7 @@ func inheritToolCallFields(existing, call *core.ToolCall) {
 	if call.ChildWorkflowID == nil {
 		call.ChildWorkflowID = existing.ChildWorkflowID
 	}
-	if call.BackgroundProcessID == nil {
-		call.BackgroundProcessID = existing.BackgroundProcessID
-	}
-	if call.DaemonID == nil {
-		call.DaemonID = existing.DaemonID
-	}
+	// background_process_id and daemon_id are not carried over here: the upsert
+	// keeps the row's own (store.UpsertToolCall), which may be newer than
+	// existing.
 }
