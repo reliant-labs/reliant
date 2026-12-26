@@ -357,7 +357,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockResolver
-// forge:hash=4ac7e5325fc6eaa79873b4c96bba0e546fa460eb206554c72a3003de16b2d7c2
+// forge:hash=b46ec0a5cc6cbbc90a57af2737f0e70d6dfe9039279d84f18f19f66550362d5f
 
 // MockResolver is a test mock for the Resolver interface.
 //
@@ -368,15 +368,15 @@ var _ MessageWriter = (*MockMessageWriter)(nil)
 // canonical "MockResolver.<Method>Func not set" error.
 type MockResolver struct {
 	contractkit.Recorder
-	ResolveQuestionFunc         func(context.Context, string, *string) error
-	AnswerQuestionFunc          func(context.Context, string, *string, string) (bool, error)
-	LockAsyncAnswerFunc         func(context.Context, string) (func(), func(ctx context.Context, token string) (bool, error), error)
-	AsyncAnswerStateFunc        func(context.Context, string) (*store.AsyncAnswerState, error)
-	ClaimAsyncAnswerFunc        func(context.Context, string, string, *string) (string, error)
-	RenewAsyncAnswerClaimFunc   func(context.Context, string, string) (bool, error)
-	ReleaseAsyncAnswerClaimFunc func(context.Context, string, string) (bool, error)
-	ResolveAsyncAnswerClaimFunc func(context.Context, string, string, *string, string) (bool, error)
-	AsyncAnswerLandedFunc       func(context.Context, string, []string) (bool, error)
+	ResolveQuestionFunc             func(context.Context, string, *string) error
+	AnswerQuestionFunc              func(context.Context, string, *string, string) (bool, error)
+	LockAsyncAnswerFunc             func(context.Context, string) (func(), error)
+	AsyncAnswerStateFunc            func(context.Context, string) (*store.AsyncAnswerState, error)
+	ClaimAsyncAnswerFunc            func(context.Context, string, string, *string) (string, error)
+	ResolveAsyncAnswerClaimFunc     func(context.Context, string, string, *string, string) (bool, error)
+	SettleAsyncAnswerClaimFunc      func(context.Context, string, string, string, []string, bool, *string, string) (store.AsyncAnswerSettlement, error)
+	AsyncAnswerLandedIDsFunc        func(context.Context, string, []string) ([]string, error)
+	ClearUndeliveredAsyncAnswerFunc func(context.Context, string, []string) (int, error)
 }
 
 // ResolveQuestion records the call and delegates to ResolveQuestionFunc when set.
@@ -398,12 +398,12 @@ func (m *MockResolver) AnswerQuestion(ctx context.Context, id string, responseDa
 }
 
 // LockAsyncAnswer records the call and delegates to LockAsyncAnswerFunc when set.
-func (m *MockResolver) LockAsyncAnswer(p0 context.Context, id string) (func(), func(ctx context.Context, token string) (bool, error), error) {
-	m.Recorder.Record("LockAsyncAnswer", p0, id)
+func (m *MockResolver) LockAsyncAnswer(ctx context.Context, id string) (func(), error) {
+	m.Recorder.Record("LockAsyncAnswer", ctx, id)
 	if m.LockAsyncAnswerFunc != nil {
-		return m.LockAsyncAnswerFunc(p0, id)
+		return m.LockAsyncAnswerFunc(ctx, id)
 	}
-	return nil, nil, contractkit.MockNotSet("MockResolver", "LockAsyncAnswer")
+	return nil, contractkit.MockNotSet("MockResolver", "LockAsyncAnswer")
 }
 
 // AsyncAnswerState records the call and delegates to AsyncAnswerStateFunc when set.
@@ -424,24 +424,6 @@ func (m *MockResolver) ClaimAsyncAnswer(ctx context.Context, id string, claimedB
 	return "", contractkit.MockNotSet("MockResolver", "ClaimAsyncAnswer")
 }
 
-// RenewAsyncAnswerClaim records the call and delegates to RenewAsyncAnswerClaimFunc when set.
-func (m *MockResolver) RenewAsyncAnswerClaim(ctx context.Context, id string, token string) (bool, error) {
-	m.Recorder.Record("RenewAsyncAnswerClaim", ctx, id, token)
-	if m.RenewAsyncAnswerClaimFunc != nil {
-		return m.RenewAsyncAnswerClaimFunc(ctx, id, token)
-	}
-	return false, contractkit.MockNotSet("MockResolver", "RenewAsyncAnswerClaim")
-}
-
-// ReleaseAsyncAnswerClaim records the call and delegates to ReleaseAsyncAnswerClaimFunc when set.
-func (m *MockResolver) ReleaseAsyncAnswerClaim(ctx context.Context, id string, token string) (bool, error) {
-	m.Recorder.Record("ReleaseAsyncAnswerClaim", ctx, id, token)
-	if m.ReleaseAsyncAnswerClaimFunc != nil {
-		return m.ReleaseAsyncAnswerClaimFunc(ctx, id, token)
-	}
-	return false, contractkit.MockNotSet("MockResolver", "ReleaseAsyncAnswerClaim")
-}
-
 // ResolveAsyncAnswerClaim records the call and delegates to ResolveAsyncAnswerClaimFunc when set.
 func (m *MockResolver) ResolveAsyncAnswerClaim(ctx context.Context, id string, token string, responseData *string, answeredBy string) (bool, error) {
 	m.Recorder.Record("ResolveAsyncAnswerClaim", ctx, id, token, responseData, answeredBy)
@@ -451,13 +433,31 @@ func (m *MockResolver) ResolveAsyncAnswerClaim(ctx context.Context, id string, t
 	return false, contractkit.MockNotSet("MockResolver", "ResolveAsyncAnswerClaim")
 }
 
-// AsyncAnswerLanded records the call and delegates to AsyncAnswerLandedFunc when set.
-func (m *MockResolver) AsyncAnswerLanded(ctx context.Context, chatID string, ids []string) (bool, error) {
-	m.Recorder.Record("AsyncAnswerLanded", ctx, chatID, ids)
-	if m.AsyncAnswerLandedFunc != nil {
-		return m.AsyncAnswerLandedFunc(ctx, chatID, ids)
+// SettleAsyncAnswerClaim records the call and delegates to SettleAsyncAnswerClaimFunc when set.
+func (m *MockResolver) SettleAsyncAnswerClaim(ctx context.Context, id string, token string, chatID string, ids []string, resolveIfLanded bool, responseData *string, answeredBy string) (store.AsyncAnswerSettlement, error) {
+	m.Recorder.Record("SettleAsyncAnswerClaim", ctx, id, token, chatID, ids, resolveIfLanded, responseData, answeredBy)
+	if m.SettleAsyncAnswerClaimFunc != nil {
+		return m.SettleAsyncAnswerClaimFunc(ctx, id, token, chatID, ids, resolveIfLanded, responseData, answeredBy)
 	}
-	return false, contractkit.MockNotSet("MockResolver", "AsyncAnswerLanded")
+	return *new(store.AsyncAnswerSettlement), contractkit.MockNotSet("MockResolver", "SettleAsyncAnswerClaim")
+}
+
+// AsyncAnswerLandedIDs records the call and delegates to AsyncAnswerLandedIDsFunc when set.
+func (m *MockResolver) AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids []string) ([]string, error) {
+	m.Recorder.Record("AsyncAnswerLandedIDs", ctx, chatID, ids)
+	if m.AsyncAnswerLandedIDsFunc != nil {
+		return m.AsyncAnswerLandedIDsFunc(ctx, chatID, ids)
+	}
+	return nil, contractkit.MockNotSet("MockResolver", "AsyncAnswerLandedIDs")
+}
+
+// ClearUndeliveredAsyncAnswer records the call and delegates to ClearUndeliveredAsyncAnswerFunc when set.
+func (m *MockResolver) ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error) {
+	m.Recorder.Record("ClearUndeliveredAsyncAnswer", ctx, chatID, ids)
+	if m.ClearUndeliveredAsyncAnswerFunc != nil {
+		return m.ClearUndeliveredAsyncAnswerFunc(ctx, chatID, ids)
+	}
+	return 0, contractkit.MockNotSet("MockResolver", "ClearUndeliveredAsyncAnswer")
 }
 
 // MockResolverResolveQuestionCall is one recorded call of MockResolver.ResolveQuestion, one
@@ -570,50 +570,6 @@ func (m *MockResolver) ClaimAsyncAnswerCalls() []MockResolverClaimAsyncAnswerCal
 	return out
 }
 
-// MockResolverRenewAsyncAnswerClaimCall is one recorded call of MockResolver.RenewAsyncAnswerClaim, one
-// field per parameter.
-type MockResolverRenewAsyncAnswerClaimCall struct {
-	Ctx   context.Context
-	ID    string
-	Token string
-}
-
-// RenewAsyncAnswerClaimCalls returns every recorded RenewAsyncAnswerClaim call, oldest first, with
-// its arguments typed. It reads the same log as Calls("RenewAsyncAnswerClaim").
-func (m *MockResolver) RenewAsyncAnswerClaimCalls() []MockResolverRenewAsyncAnswerClaimCall {
-	var out []MockResolverRenewAsyncAnswerClaimCall
-	for _, c := range m.Recorder.Calls("RenewAsyncAnswerClaim") {
-		var r MockResolverRenewAsyncAnswerClaimCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Token, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockResolverReleaseAsyncAnswerClaimCall is one recorded call of MockResolver.ReleaseAsyncAnswerClaim, one
-// field per parameter.
-type MockResolverReleaseAsyncAnswerClaimCall struct {
-	Ctx   context.Context
-	ID    string
-	Token string
-}
-
-// ReleaseAsyncAnswerClaimCalls returns every recorded ReleaseAsyncAnswerClaim call, oldest first, with
-// its arguments typed. It reads the same log as Calls("ReleaseAsyncAnswerClaim").
-func (m *MockResolver) ReleaseAsyncAnswerClaimCalls() []MockResolverReleaseAsyncAnswerClaimCall {
-	var out []MockResolverReleaseAsyncAnswerClaimCall
-	for _, c := range m.Recorder.Calls("ReleaseAsyncAnswerClaim") {
-		var r MockResolverReleaseAsyncAnswerClaimCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Token, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockResolverResolveAsyncAnswerClaimCall is one recorded call of MockResolver.ResolveAsyncAnswerClaim, one
 // field per parameter.
 type MockResolverResolveAsyncAnswerClaimCall struct {
@@ -640,20 +596,74 @@ func (m *MockResolver) ResolveAsyncAnswerClaimCalls() []MockResolverResolveAsync
 	return out
 }
 
-// MockResolverAsyncAnswerLandedCall is one recorded call of MockResolver.AsyncAnswerLanded, one
+// MockResolverSettleAsyncAnswerClaimCall is one recorded call of MockResolver.SettleAsyncAnswerClaim, one
 // field per parameter.
-type MockResolverAsyncAnswerLandedCall struct {
+type MockResolverSettleAsyncAnswerClaimCall struct {
+	Ctx             context.Context
+	ID              string
+	Token           string
+	ChatID          string
+	Ids             []string
+	ResolveIfLanded bool
+	ResponseData    *string
+	AnsweredBy      string
+}
+
+// SettleAsyncAnswerClaimCalls returns every recorded SettleAsyncAnswerClaim call, oldest first, with
+// its arguments typed. It reads the same log as Calls("SettleAsyncAnswerClaim").
+func (m *MockResolver) SettleAsyncAnswerClaimCalls() []MockResolverSettleAsyncAnswerClaimCall {
+	var out []MockResolverSettleAsyncAnswerClaimCall
+	for _, c := range m.Recorder.Calls("SettleAsyncAnswerClaim") {
+		var r MockResolverSettleAsyncAnswerClaimCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.Token, _ = c.Args[2].(string)
+		r.ChatID, _ = c.Args[3].(string)
+		r.Ids, _ = c.Args[4].([]string)
+		r.ResolveIfLanded, _ = c.Args[5].(bool)
+		r.ResponseData, _ = c.Args[6].(*string)
+		r.AnsweredBy, _ = c.Args[7].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverAsyncAnswerLandedIDsCall is one recorded call of MockResolver.AsyncAnswerLandedIDs, one
+// field per parameter.
+type MockResolverAsyncAnswerLandedIDsCall struct {
 	Ctx    context.Context
 	ChatID string
 	Ids    []string
 }
 
-// AsyncAnswerLandedCalls returns every recorded AsyncAnswerLanded call, oldest first, with
-// its arguments typed. It reads the same log as Calls("AsyncAnswerLanded").
-func (m *MockResolver) AsyncAnswerLandedCalls() []MockResolverAsyncAnswerLandedCall {
-	var out []MockResolverAsyncAnswerLandedCall
-	for _, c := range m.Recorder.Calls("AsyncAnswerLanded") {
-		var r MockResolverAsyncAnswerLandedCall
+// AsyncAnswerLandedIDsCalls returns every recorded AsyncAnswerLandedIDs call, oldest first, with
+// its arguments typed. It reads the same log as Calls("AsyncAnswerLandedIDs").
+func (m *MockResolver) AsyncAnswerLandedIDsCalls() []MockResolverAsyncAnswerLandedIDsCall {
+	var out []MockResolverAsyncAnswerLandedIDsCall
+	for _, c := range m.Recorder.Calls("AsyncAnswerLandedIDs") {
+		var r MockResolverAsyncAnswerLandedIDsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverClearUndeliveredAsyncAnswerCall is one recorded call of MockResolver.ClearUndeliveredAsyncAnswer, one
+// field per parameter.
+type MockResolverClearUndeliveredAsyncAnswerCall struct {
+	Ctx    context.Context
+	ChatID string
+	Ids    []string
+}
+
+// ClearUndeliveredAsyncAnswerCalls returns every recorded ClearUndeliveredAsyncAnswer call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ClearUndeliveredAsyncAnswer").
+func (m *MockResolver) ClearUndeliveredAsyncAnswerCalls() []MockResolverClearUndeliveredAsyncAnswerCall {
+	var out []MockResolverClearUndeliveredAsyncAnswerCall
+	for _, c := range m.Recorder.Calls("ClearUndeliveredAsyncAnswer") {
+		var r MockResolverClearUndeliveredAsyncAnswerCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Ids, _ = c.Args[2].([]string)
