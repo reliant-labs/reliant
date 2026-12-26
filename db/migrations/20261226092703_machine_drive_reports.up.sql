@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one new table; the previous release never names it.
 
 -- Migration: machine_drive_reports
--- Created: 2026-12-26T07:15:00Z, re-versioned 2026-12-26T08:58:33Z
+-- Created: 2026-12-26T07:15:00Z, re-versioned 2026-12-26T09:27:03Z
 --
 -- What each machine's daemon last read of its drives' wear and health, and
 -- whether the machine's owner lets it use sudo to read them.
