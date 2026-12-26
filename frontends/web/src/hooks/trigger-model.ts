@@ -94,7 +94,8 @@ export type SourceArmCase = PassthroughSourceArm["case"];
  *     `workflowTrigger` (research/INTEGRATIONS_V1_BRIEF.md §3a). Its source,
  *     filter and inputs are the declaration's, re-read on every fire, so the
  *     write sends only the name — never an inline copy. `declared` is the
- *     declaration's source as of the last save, for display only.
+ *     declaration's source as of the last save, for display only, with the
+ *     activation's own schedule over it when it has one (Trigger.ownSchedule).
  */
 export type TriggerSource =
   | { kind: "schedule"; schedule: TriggerSchedule }
@@ -113,6 +114,9 @@ export interface TriggerSchedule {
   /** Go duration; unset means the server default (10m). */
   catchupWindow?: string;
 }
+
+/** When an activation runs in place of its workflow's declared schedule. */
+export type ActivationOwnSchedule = Pick<TriggerSchedule, "cron" | "interval" | "timezone">;
 
 /** A past event a workflow could be run against again. */
 export interface ReplayCandidate {
@@ -235,6 +239,14 @@ export interface Trigger {
   source: TriggerSource;
   /** The workflow-declared trigger this row activates, when it activates one. */
   workflowTrigger?: string;
+  /**
+   * An activation's own schedule, when the person changed it. `source` is
+   * then what it runs on, and declaredSchedule what the workflow declares.
+   */
+  ownSchedule?: ActivationOwnSchedule;
+  declaredSchedule?: TriggerSchedule;
+  /** The machine pool the runs are placed on, when they are on one. */
+  machinePoolId?: string;
   /** The connection an integration trigger listens through. */
   connectionId?: string;
   /**
@@ -298,6 +310,12 @@ export function sourceKindLabel(source: TriggerSource): string {
 export interface TriggerDefinitionInput {
   name: string;
   projectId: string;
+  /** Sets an activation's own schedule. Unset keeps the saved one. */
+  ownSchedule?: ActivationOwnSchedule;
+  /** Removes the activation's own schedule: it follows the workflow again. */
+  clearOwnSchedule?: boolean;
+  /** Replaced on update, so an edit of a pool-bound trigger sends it back. */
+  machinePoolId?: string;
   worktreeId?: string;
   /** Unset: true on create, unchanged on update. */
   enabled?: boolean;
@@ -470,6 +488,11 @@ export function triggerFromProto(proto: ProtoTrigger): Trigger {
     lastEvent: proto.lastEvent ? eventFromProto(proto.lastEvent) : undefined,
     source: sourceFromProto(proto.source, proto.workflowTrigger || undefined),
     workflowTrigger: proto.workflowTrigger || undefined,
+    ownSchedule: proto.ownSchedule
+      ? { cron: [...proto.ownSchedule.cron], interval: proto.ownSchedule.interval || undefined, timezone: proto.ownSchedule.timezone }
+      : undefined,
+    declaredSchedule: proto.declaredSchedule ? scheduleFromProto(proto.declaredSchedule) : undefined,
+    machinePoolId: proto.machinePoolId || undefined,
     connectionId: proto.connectionId || undefined,
     filter: proto.filter || undefined,
     webhookUrl: proto.webhookUrl || undefined,
@@ -499,6 +522,11 @@ export function definitionToProto(input: TriggerDefinitionInput): ProtoTriggerDe
     message: input.message,
     daemonId: input.noMachine ? "" : input.daemonId,
     noMachine: input.noMachine ?? false,
+    machinePoolId: input.machinePoolId ?? "",
+    ownSchedule: input.ownSchedule
+      ? { cron: input.ownSchedule.cron, interval: input.ownSchedule.interval || undefined, timezone: input.ownSchedule.timezone }
+      : undefined,
+    clearOwnSchedule: input.clearOwnSchedule ?? false,
     notifyOnComplete: input.notifyOnComplete,
     actingIdentity: actingIdentityToProto(input.actingIdentity),
     connectionId: input.connectionId || undefined,
@@ -603,6 +631,7 @@ export function definitionFromTrigger(trigger: Trigger): TriggerDefinitionInput 
     message: trigger.message,
     daemonId: trigger.daemonId,
     noMachine: trigger.noMachine,
+    machinePoolId: trigger.machinePoolId,
     notifyOnComplete: trigger.notifyOnComplete,
     actingIdentity: trigger.actingIdentity,
     source: trigger.source,

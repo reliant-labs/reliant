@@ -230,6 +230,9 @@ type Overlay struct {
 	// overlay, the directory is read-only instead and Env points at a private
 	// empty one.
 	Env string `json:",omitempty"`
+	// Records is a directory of forge's own records (forgeRecordOverlays):
+	// the command is told, as it exits, which ones it wrote were discarded.
+	Records bool `json:",omitempty"`
 	// Cache is a cache the daemon creates when it is missing, so that a
 	// command cannot be the one to create it.
 	Cache bool `json:",omitempty"`

@@ -3,7 +3,6 @@ package triggers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -437,13 +436,11 @@ func ScheduleFor(t *core.Trigger, ownerTimezone string) (*Schedule, error) {
 	return ParseScheduleConfig(cfg, ownerTimezone)
 }
 
-// scheduleConfig reads t's stored Config as a schedule's.
+// scheduleConfig is the schedule t runs on (core.Trigger.ScheduleConfig).
 func scheduleConfig(t *core.Trigger) (core.ScheduleConfig, error) {
-	var cfg core.ScheduleConfig
-	if len(t.Config) > 0 {
-		if err := json.Unmarshal(t.Config, &cfg); err != nil {
-			return cfg, &ConfigError{Reason: "config is not a schedule config: " + err.Error()}
-		}
+	cfg, err := t.ScheduleConfig()
+	if err != nil {
+		return cfg, &ConfigError{Reason: "config is not a schedule config: " + err.Error()}
 	}
 	return cfg, nil
 }
