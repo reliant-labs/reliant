@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 
@@ -27,8 +26,7 @@ func IsGitRepository(path string) bool {
 
 // GetCurrentBranch returns the current git branch name
 func GetCurrentBranch(ctx context.Context, path string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	cmd.Dir = path
+	cmd := Command(ctx, path, "rev-parse", "--abbrev-ref", "HEAD")
 	output, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("failed to get current branch: %w", err)
@@ -39,8 +37,7 @@ func GetCurrentBranch(ctx context.Context, path string) (string, error) {
 // GetDefaultBranch attempts to determine the default branch (main or master)
 func GetDefaultBranch(ctx context.Context, path string) string {
 	// Try to get the default branch from remote
-	cmd := exec.CommandContext(ctx, "git", "symbolic-ref", "refs/remotes/origin/HEAD")
-	cmd.Dir = path
+	cmd := Command(ctx, path, "symbolic-ref", "refs/remotes/origin/HEAD")
 	output, err := cmd.Output()
 	if err == nil {
 		branch := strings.TrimSpace(string(output))
@@ -51,15 +48,13 @@ func GetDefaultBranch(ctx context.Context, path string) string {
 	}
 
 	// Check if main exists
-	cmd = exec.CommandContext(ctx, "git", "rev-parse", "--verify", "main")
-	cmd.Dir = path
+	cmd = Command(ctx, path, "rev-parse", "--verify", "main")
 	if cmd.Run() == nil {
 		return "main"
 	}
 
 	// Check if master exists
-	cmd = exec.CommandContext(ctx, "git", "rev-parse", "--verify", "master")
-	cmd.Dir = path
+	cmd = Command(ctx, path, "rev-parse", "--verify", "master")
 	if cmd.Run() == nil {
 		return "master"
 	}
@@ -90,8 +85,7 @@ func ValidateBranchName(name string) error { return gitref.ValidateBranchName(na
 // repoHasCommits reports whether the repository at path has at least one
 // commit (i.e. HEAD resolves). An unborn HEAD (fresh `git init`) returns false.
 func repoHasCommits(ctx context.Context, path string) bool {
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "HEAD")
-	cmd.Dir = path
+	cmd := Command(ctx, path, "rev-parse", "--verify", "--quiet", "HEAD")
 	return cmd.Run() == nil
 }
 
@@ -106,8 +100,7 @@ func HasCommits(ctx context.Context, path string) bool {
 // gitConfigValue returns the effective value of a git config key at path
 // (consulting repo, global, and system config), or "" if unset.
 func gitConfigValue(ctx context.Context, path, key string) string {
-	cmd := exec.CommandContext(ctx, "git", "config", "--get", key)
-	cmd.Dir = path
+	cmd := Command(ctx, path, "config", "--get", key)
 	out, err := cmd.Output()
 	if err != nil {
 		return ""
@@ -216,15 +209,13 @@ func InitGitRepository(ctx context.Context, opts InitGitRepositoryOptions) error
 		hasCommits = repoHasCommits(ctx, opts.Path)
 		if !hasCommits {
 			// Unborn repo: point HEAD at the requested branch.
-			cmd := exec.CommandContext(ctx, "git", "symbolic-ref", "HEAD", "refs/heads/"+initialBranch)
-			cmd.Dir = opts.Path
+			cmd := Command(ctx, opts.Path, "symbolic-ref", "HEAD", "refs/heads/"+initialBranch)
 			if output, err := cmd.CombinedOutput(); err != nil {
 				return fmt.Errorf("failed to set initial branch on existing repository: %w, output: %s", err, string(output))
 			}
 		}
 	} else {
-		cmd := exec.CommandContext(ctx, "git", "init", "-b", initialBranch)
-		cmd.Dir = opts.Path
+		cmd := Command(ctx, opts.Path, "init", "-b", initialBranch)
 		if output, err := cmd.CombinedOutput(); err != nil {
 			return fmt.Errorf("failed to initialize git repository: %w, output: %s", err, string(output))
 		}

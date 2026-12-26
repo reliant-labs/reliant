@@ -38,6 +38,7 @@ var rawComparisonAllowed = map[string]string{
 	"internal/handlers/chat_trace/rpc_get_chat_trace.go:modelCalls":                    "spend, not access: a call's cost is shown only when the chat's owner made it, so another person's spend is never disclosed; the read was already authorized (ReadChatAccess)",
 	"internal/handlers/streaming/rpc_stream_org_updates.go:sendOrgUpdates":             "leaves the caller's own rows out of the org feed they may already read in full; not an access decision",
 	"internal/gtm/threads.go:refreshesAsSender":                                        "whose mailbox, not access: a refresh reads the caller's OWN Gmail (connauth ForUser), which holds the thread only for the email's sender; every member GTM admits already reads the stored thread",
+	"internal/gtm/reviewer.go:isActor":                                                 "a domain rule on top of access, not ownership: which member of the org reviews an email, and so approves it and sends it from their own mailbox; the item is the org's, and every member GTM admits already reads and edits it",
 	"internal/tokenauthority/localstore.go:MintForUser":                                "self-hosted orgs: the only org a user has is their own id",
 	"internal/tokenauthority/memory.go:MintForUser":                                    "self-hosted orgs: the only org a user has is their own id",
 	"internal/workflow/workflowlisttest/workflowlisttest.go:GetProjectWithUserCheck":   "test fake of the store's owner-filtered read",

@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -149,14 +150,60 @@ func waitMetadata(t *testing.T, r *reliantv1.ToolResponse) tools.ShellWaitRespon
 // requireFinishes ends c, running as process, and checks its exit code and all
 // of its output.
 func (c counter) requireFinishes(process string) {
+	c.d.t.Helper()
+	c.requireEnds(process, c.end(process))
+}
+
+// end has c, running as process, end by itself, and returns what ran it.
+func (c counter) end(process string) journaled {
+	c.d.t.Helper()
+	child := c.d.journaled(process)
+	if !child.running() {
+		c.d.t.Fatalf("%s is not running before its end: %+v", process, child)
+	}
+	c.stop()
+	return child
+}
+
+// requireEnds is requireFinishes for a counter told to end already.
+func (c counter) requireEnds(process string, child journaled) {
 	d := c.d
 	d.t.Helper()
-	c.stop()
-	if meta := d.shellWait(process); meta.ExitCode == nil || *meta.ExitCode != counterExit {
+	answered := false
+	defer func() {
+		if !answered {
+			d.reportEnd(process, child)
+		}
+	}()
+	// The kernel takes a sandbox's mounts down before anyone can see its exit,
+	// and on a busy machine that waits for work of the whole machine: 38s were
+	// measured. That is not the daemon's time, so its minute starts after it.
+	testkit.Eventually(d.t, process+"'s exit", child.exited, testkit.Within(swapWait))
+	meta := d.shellWait(process)
+	answered = true
+	if meta.ExitCode == nil || *meta.ExitCode != counterExit {
 		d.t.Fatalf("the process ended %+v, want exit code %d", meta, counterExit)
 	}
 	out, _ := d.output(process)
 	requireCounterOutput(d.t, out)
+}
+
+// reportEnd logs where the end of process, which ran as child, got to: not
+// finished by the kernel (a thread in another state than Z), not collected by
+// the daemon (Z, the daemon its parent), or collected and not reported (gone).
+func (d *daemon) reportEnd(process string, child journaled) {
+	d.t.Helper()
+	id, ok := osutil.IdentifyProcess(child.PID)
+	if ok && id.Same(child.StartTicks) {
+		d.t.Logf("%s is there, child of pid %d (the daemon is %d):\n%s", process, id.PPID, d.run.pid, threads(child.PID))
+	} else {
+		d.t.Logf("%s is gone: pid %d was collected", process, child.PID)
+	}
+	record, err := os.ReadFile(d.journalPath(process))
+	d.t.Logf("the daemon's record of it (%v): %s", err, record)
+	// Last: it asks the daemon, which may not answer either.
+	out, meta := d.output(process)
+	d.t.Logf("the daemon calls it %q, and its output ends:\n%s", meta.Status, tail(out, 3))
 }
 
 // journaled is a background process as the daemon's journal records it.
@@ -165,9 +212,13 @@ type journaled struct {
 	StartTicks uint64 `json:"start_ticks"`
 }
 
+func (d *daemon) journalPath(process string) string {
+	return filepath.Join(d.dataDir, "background-processes", process+".json")
+}
+
 func (d *daemon) journaled(process string) journaled {
 	d.t.Helper()
-	b, err := os.ReadFile(filepath.Join(d.dataDir, "background-processes", process+".json"))
+	b, err := os.ReadFile(d.journalPath(process))
 	if err != nil {
 		d.t.Fatal(err)
 	}
@@ -181,6 +232,45 @@ func (d *daemon) journaled(process string) journaled {
 func (j journaled) running() bool {
 	id, ok := osutil.IdentifyProcess(j.PID)
 	return ok && !id.Exited && id.Same(j.StartTicks)
+}
+
+// exited reports whether the kernel is done with the process: it is collected,
+// or a zombie with no other thread left, which would still hold its exit up.
+func (j journaled) exited() bool {
+	id, ok := osutil.IdentifyProcess(j.PID)
+	if !ok || !id.Same(j.StartTicks) {
+		return true
+	}
+	left, err := os.ReadDir(fmt.Sprintf("/proc/%d/task", j.PID))
+	return id.Exited && err == nil && len(left) == 1
+}
+
+// threads is what every thread of pid and of its children does: its state and
+// the kernel function it waits in. For a credentials-none command pid is the
+// sandbox's init.
+func threads(pid int) string {
+	var b strings.Builder
+	dirs, _ := filepath.Glob(fmt.Sprintf("/proc/%d/task/*", pid))
+	if len(dirs) == 0 {
+		return fmt.Sprintf("pid %d is gone\n", pid)
+	}
+	for _, dir := range dirs {
+		stat, err := os.ReadFile(filepath.Join(dir, "stat"))
+		if err != nil {
+			continue // ended since the listing
+		}
+		wchan, _ := os.ReadFile(filepath.Join(dir, "wchan"))
+		// "pid (name) state ...", and the name may hold anything.
+		end := strings.LastIndexByte(string(stat), ')')
+		fmt.Fprintf(&b, "%s state %.1s in %s\n", stat[:end+1], strings.TrimSpace(string(stat[end+1:])), wchan)
+		children, _ := os.ReadFile(filepath.Join(dir, "children"))
+		for _, child := range strings.Fields(string(children)) {
+			if c, err := strconv.Atoi(child); err == nil {
+				b.WriteString(threads(c))
+			}
+		}
+	}
+	return b.String()
 }
 
 // With no swap, the checks of the scenarios that are skipped below pass: what
@@ -341,7 +431,12 @@ func (d *daemon) requireSandboxedCross(during func()) {
 			d.t.Fatalf("the process was %+v and is %+v", r.child, after)
 		}
 		d.waitOutput(r.process, r.lines+20)
-		r.requireFinishes(r.process)
+	}
+	for _, r := range all {
+		r.end(r.process) // all at once, so the kernel's part passes once
+	}
+	for _, r := range all {
+		r.requireEnds(r.process, r.child)
 	}
 	d.requireDiesWithTheDaemon(silent)
 }

@@ -185,6 +185,22 @@ describe("OverviewView", () => {
     expect(screen.queryByText("Couldn't load the overview")).not.toBeInTheDocument();
   });
 
+  it("counts and lists nothing as the person's when a server does not confirm For me", async () => {
+    const replied = create(GtmItemSchema, { ...item("e1", GtmItemStatus.SENT), format: GtmItemFormat.EMAIL, title: "Beta invite", needsResponse: true, lastInboundAt: at(-1) });
+    const base = reads([]);
+    renderGtm(
+      <OverviewView />,
+      { ...base, "GtmService.ListItems": (req: unknown) => ({ ...((req as { status?: GtmItemStatus }).status === GtmItemStatus.SENT ? { items: [replied] } : base["GtmService.ListItems"](req)), forMe: false }) },
+      { path: "/gtm" },
+    );
+    const counts = await screen.findByTestId("gtm-overview-counts");
+    expect(within(counts).getByRole("link", { name: "In review: couldn't load" })).toBeInTheDocument();
+    expect(await within(counts).findByRole("link", { name: "Needs response: couldn't load" })).toBeInTheDocument();
+    const decisions = screen.getByTestId("gtm-overview-decisions");
+    expect(decisions).toHaveTextContent("Couldn't check everything that may be waiting for you.");
+    expect(within(decisions).queryByRole("button")).not.toBeInTheDocument();
+  });
+
   it("marks a count whose list stopped at its first page", async () => {
     renderGtm(
       <OverviewView />,
