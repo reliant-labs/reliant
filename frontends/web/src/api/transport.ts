@@ -148,10 +148,10 @@ const daemonLastSeenInterceptor: Interceptor = (next) => async (req) => {
 // same-file const).
 export const RELIANT_CLIENT_HEADER = "Reliant-Client";
 
-// Reliant-Time-Zone is the browser's IANA zone: what the server turns the
-// daily brief on at 08:00 in, once, for a person who never decided about it
-// (internal/briefdefault). Only reliant api-server transports, like
-// Reliant-Client, whose CORS allow-list names it.
+// Reliant-Time-Zone is the browser's IANA zone: how the server learns a
+// person's time zone when they have not set one (the `timezone` setting, which
+// a `timezone: owner` schedule runs in). Only reliant api-server transports,
+// like Reliant-Client, whose CORS allow-list names it.
 export const TIME_ZONE_HEADER = "Reliant-Time-Zone";
 
 function browserTimeZone(): string {

@@ -1620,6 +1620,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
+		Collaborator:        who.collaborator,
 		SessionID:           chat.ID,
 		ChatID:              chat.ID,
 		TurnStart:           historyStartsTurn(history),
@@ -1856,7 +1857,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// model here is the parameter execute_tools merges over its call. The
 	// tool instances bound above only shape the schema — the executor builds
 	// a fresh tool for every call.
-	caps.RecordBoundParams(toolbindings.Recorded(availableTools, bindingScopes))
+	caps.RecordBoundParams(toolbindings.WithShellLimits(toolbindings.Recorded(availableTools, bindingScopes), bindingScopes))
 
 	// Generate system prompts
 	// Always include base prompts for the driver (claude-code requires specific prompts for sk-ant-oat keys)
@@ -2598,7 +2599,7 @@ streamLoop:
 			return nil, malformed
 		}
 		failedCall := usageLimitContext{
-			Scope: llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource}.scope(), ThreadID: thread, Driver: models.DriverID(resolved.ProviderDriver),
+			Scope: llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource, Collaborator: who.collaborator}.scope(), ThreadID: thread, Driver: models.DriverID(resolved.ProviderDriver),
 			ModelID: definitionID(resolved.Definition), Account: resolved.Account, Policy: rtx.Failover,
 			ChatID: chat.ID, Plan: resolved.plan,
 		}

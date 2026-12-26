@@ -19,7 +19,9 @@ import (
 //     a self-host deployment's single shared key);
 //   - an agent's manage_machine / manage_machine_pool call a person
 //     approved on its card, which the tool marks once it has checked the
-//     approved hash covers exactly this change (auth.WithApprovedCard);
+//     approved hash covers exactly this change (auth.WithApprovedCard), or
+//     that the owner's approvals setting lets run without a card
+//     (auth.WithStandingApproval);
 //   - Deprecated: the user's own access token, the CLI login or an API token
 //     (personAccessToken). `reliant machine label` and `reliant machine pool
 //     put|rm` shipped in v1.23.0 writing with the CLI login, so v1 keeps that

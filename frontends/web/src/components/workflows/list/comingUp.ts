@@ -17,6 +17,7 @@
 
 import { triggerSchedule, type Trigger } from "@/hooks/trigger-model";
 import { nextFireTimes } from "@/lib/cronSchedule";
+import { resolveTimeZone } from "@/lib/timeZone";
 
 export const TIMELINE_WINDOW_MS = 24 * 60 * 60 * 1000;
 export const MAX_TIMELINE_LANES = 8;
@@ -25,7 +26,7 @@ export const MAX_TICKS_PER_LANE = 96;
 
 export interface TimelineLane {
   trigger: Trigger;
-  /** IANA zone the schedule is read in. */
+  /** The schedule's zone as stored: an IANA name, or `owner`. */
   timezone: string;
   /** Epoch ms, ascending, within (now, now + window]. */
   ticks: number[];
@@ -40,10 +41,11 @@ export interface TimelineModel {
 }
 
 /** The ticks for one trigger, anchored on the server's next fire. */
-export function laneTicks(trigger: Trigger, now: number, end: number): number[] {
+export function laneTicks(trigger: Trigger, now: number, end: number, ownerZone?: string): number[] {
   const schedule = triggerSchedule(trigger);
   if (!schedule) return [];
-  const computed = nextFireTimes(schedule, now, end, MAX_TICKS_PER_LANE);
+  const zoned = { ...schedule, timezone: resolveTimeZone(schedule.timezone, ownerZone) };
+  const computed = nextFireTimes(zoned, now, end, MAX_TICKS_PER_LANE);
 
   const serverNext = trigger.nextFireAt ? Date.parse(trigger.nextFireAt) : Number.NaN;
   if (Number.isNaN(serverNext)) return computed;
@@ -59,6 +61,7 @@ export function timelineModel(
   now: number,
   windowMs = TIMELINE_WINDOW_MS,
   maxLanes = MAX_TIMELINE_LANES,
+  ownerZone?: string,
 ): TimelineModel {
   const end = now + windowMs;
   const lanes = triggers
@@ -69,7 +72,7 @@ export function timelineModel(
     .map(({ trigger, schedule }) => ({
       trigger,
       timezone: schedule.timezone || "UTC",
-      ticks: laneTicks(trigger, now, end),
+      ticks: laneTicks(trigger, now, end, ownerZone),
     }))
     .sort(
       (a, b) =>

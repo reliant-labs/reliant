@@ -36,7 +36,7 @@ events:
         review: {due: false, skip_reason: not_due, items: [], totals: {}}
         routine: []
   - node: memory_note
-    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {daily_note_id: m-note}}
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
   - node: memory_apply
     output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {threads: 0, expired: 2}}
 expect:

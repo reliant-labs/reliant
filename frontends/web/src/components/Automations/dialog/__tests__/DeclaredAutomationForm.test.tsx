@@ -297,6 +297,20 @@ describe("DeclaredAutomationForm: set up", () => {
     expect(sentRequest().actingIdentity).toBe(chooseOwner ? ActingIdentity.OWNER : ActingIdentity.UNSPECIFIED);
   });
 
+  it("shows the identity the workflow declares for its new activations, and leaves it to the server", async () => {
+    const user = userEvent.setup();
+    enableWorkflow.mockResolvedValue(create(EnableWorkflowResponseSchema, { enabled: true }));
+    render([{ ...nightly, actingIdentity: ActingIdentity.OWNER } as DeclaredTrigger]);
+    await machineReady();
+    expect(screen.getByRole("radio", { name: /You/ })).toBeChecked();
+    expect(screen.getByText(/The workflow says who a new automation writes as/)).toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText("What should it do?"), { target: { value: "Triage" } });
+    fireEvent.change(await screen.findByLabelText("Label"), { target: { value: "bug" } });
+    await user.click(screen.getByRole("button", { name: "Turn on" }));
+    await waitFor(() => expect(enableWorkflow).toHaveBeenCalledTimes(1));
+    expect(sentRequest().actingIdentity).toBe(ActingIdentity.UNSPECIFIED);
+  });
+
   it("a schedule-only workflow still offers the GitHub identity, and choosing You sends OWNER", async () => {
     const user = userEvent.setup();
     enableWorkflow.mockResolvedValue(create(EnableWorkflowResponseSchema, { enabled: true }));

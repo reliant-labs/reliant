@@ -290,6 +290,7 @@ var shareGuard = struct {
 		"internal/handlers/task/handlers_crud.go":                      "ListTasks: the plan's tasks",
 		"internal/handlers/question/rpc_list_pending_questions.go":     "ListPendingQuestions for one chat: read-only cards",
 		"internal/handlers/question/rpc_list_async_questions.go":       "ListAsyncQuestions: read-only cards",
+		"internal/handlers/wait/access.go":                             "ListWaits / GetWait: read-only cards without evidence or errors (waitToProto); decides who may cancel a wait (cancelAccess)",
 		"internal/handlers/project/rpc_get_project.go":                 "GetProject (projectproto.ForViewer, no git check)",
 		"internal/handlers/project/rpc_list_projects_with_apps.go":     "ListProjectsWithApps: shared projects in the viewer's shape (projectproto.ForViewer), repos without remotes, no checkouts",
 		"internal/projectgroups/projectgroups.go":                      "a project group's members and an org's tag counts: each project decided once (ReadProjectAccess); its callers answer a viewer's member with projectproto.ForViewer and never work in it",

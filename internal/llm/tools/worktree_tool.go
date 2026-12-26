@@ -14,6 +14,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/copypath"
+	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -702,10 +704,21 @@ func (m *workspaceMachine) Send(ctx context.Context, commandType string, payload
 	if err != nil {
 		return fmt.Errorf("%s: marshal request: %w", commandType, err)
 	}
+	// What a workspace brings along (copy_files) is a read of the machine.
+	var scope *daemonpolicy.FileScope
+	if commandType == "worktree.copy_paths" {
+		scope = daemonpolicy.FileScopeFromContext(ctx)
+	}
+	if scope != nil {
+		if body, err = daemonpolicy.WithJSONKey(body, daemonpolicy.FileScopeKey, scope); err != nil {
+			return fmt.Errorf("%s: %w", commandType, err)
+		}
+	}
 	raw, err := m.RunMachine.Send(ctx, m.userID, m.daemonID, commandType, body, timeoutMs)
 	if err != nil {
 		return fmt.Errorf("%s: %w", commandType, err)
 	}
+	daemon.NoteFileScope(ctx, scope, commandType, raw)
 	if resp == nil {
 		return nil
 	}

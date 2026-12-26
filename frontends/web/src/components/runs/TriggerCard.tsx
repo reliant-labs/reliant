@@ -28,6 +28,8 @@ import { CardInset } from "../forge-ui/card";
 import { getWorkflowDisplayName } from "../workflow/useWorkflowInputs";
 import { formatClock, launchContextOf } from "./launchContext";
 import { useIntegrationEventNaming } from "@/hooks/catalog-queries";
+import { useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
+import { isOwnerTimeZone, ownerTimeZoneLabel, resolveTimeZone } from "@/lib/timeZone";
 import { LaunchKindIcon } from "./LaunchKindIcon";
 import { runPath } from "@/lib/paths";
 
@@ -58,9 +60,13 @@ const linkClass =
  * written against), else the viewer's. Assembled from parts so the order does
  * not depend on the locale's date pattern.
  */
-export function formatScheduleSlot(iso: string, timezone?: string): string {
+export function formatScheduleSlot(iso: string, timezone?: string, ownerZone?: string): string {
   const time = Date.parse(iso);
   if (Number.isNaN(time)) return iso;
+  // Until the person's zone is read, a `timezone: owner` slot shows on the viewer's clock.
+  const owner = isOwnerTimeZone(timezone);
+  if (owner && ownerZone === undefined) return formatScheduleSlot(iso);
+  const zone = owner ? resolveTimeZone(timezone, ownerZone) : timezone;
   let parts: Intl.DateTimeFormatPart[];
   try {
     parts = new Intl.DateTimeFormat(undefined, {
@@ -70,7 +76,7 @@ export function formatScheduleSlot(iso: string, timezone?: string): string {
       hour: "2-digit",
       minute: "2-digit",
       hourCycle: "h23",
-      timeZone: timezone,
+      timeZone: zone,
     }).formatToParts(new Date(time));
   } catch {
     // An unknown zone name: fall back to the viewer's clock, unlabelled.
@@ -78,6 +84,7 @@ export function formatScheduleSlot(iso: string, timezone?: string): string {
   }
   const part = (type: Intl.DateTimeFormatPartTypes) => parts.find((p) => p.type === type)?.value ?? "";
   const slot = `${part("weekday")} ${part("day")} ${part("month")}, ${part("hour")}:${part("minute")}`;
+  if (owner) return `${slot} · ${ownerTimeZoneLabel(ownerZone)}`;
   return timezone ? `${slot} (${timezone})` : slot;
 }
 
@@ -109,6 +116,7 @@ export function TriggerCard({
   const kind = launchKindDisplay(launchKind).kind;
   const [expanded, setExpanded] = useState(false);
   const naming = useIntegrationEventNaming();
+  const ownerZone = useOwnerTimeZone();
   const detailsId = useId();
 
   // A run a person started has nothing to explain. The marker keeps the
@@ -152,7 +160,7 @@ export function TriggerCard({
               <>
                 Scheduled for{" "}
                 <time dateTime={event.scheduledFor} className="font-medium">
-                  {formatScheduleSlot(event.scheduledFor, timezone)}
+                  {formatScheduleSlot(event.scheduledFor, timezone, ownerZone)}
                 </time>{" "}
                 by {automation}
               </>
