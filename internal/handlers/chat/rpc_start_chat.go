@@ -36,7 +36,7 @@ func (s *Service) StartChat(
 	eventKind := core.TriggerEventKindChatStart
 	msg := req.Msg
 	if msg.GetGeneralChat() {
-		if msg.GetProjectId() != "" || msg.GetWorktreeId() != "" || msg.GetChatId() != "" || msg.GetDaemonId() != "" || msg.GetBuilderTest() || msg.GetCliRun() || msg.GetAppName() != "" || msg.GetProjectGroupId() != "" || len(msg.GetAttachedProjectIds()) != 0 || (msg.GetWorkflow() != "" && msg.GetWorkflow() != "builtin://conversation") {
+		if msg.GetProjectId() != "" || msg.GetWorktreeId() != "" || msg.GetChatId() != "" || msg.GetDaemonId() != "" || msg.GetLeastBusyMachine() || msg.GetBuilderTest() || msg.GetCliRun() || msg.GetAppName() != "" || msg.GetProjectGroupId() != "" || len(msg.GetAttachedProjectIds()) != 0 || (msg.GetWorkflow() != "" && msg.GetWorkflow() != "builtin://conversation") {
 			return nil, svcerr.InvalidArgument("general_chat cannot name a project, workspace, machine, workflow, app, or existing chat")
 		}
 		msg = proto.Clone(msg).(*reliantv1.StartChatRequest)

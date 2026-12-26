@@ -88,6 +88,7 @@ func (s *Service) ListInbox(
 		// Nor is an org's ML fleet, nor an app environment's admin action.
 		return it.ProjectId == projectID || it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE ||
 			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT ||
 			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION ||
 			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL
 	}
@@ -155,7 +156,7 @@ func (r *inboxReads) items() []*reliantv1.InboxItem {
 		// a new launch failure or paused run habitual.
 		items = append(items, inboxItemFromPending(p))
 	}
-	for _, shared := range [][]*reliantv1.InboxItem{r.failing, r.storage, r.declarations, r.recovery, r.orgKeys, r.automationNotices, r.notices, r.mlRemediations, r.adminApprovals, r.connectionGrants} {
+	for _, shared := range [][]*reliantv1.InboxItem{r.failing, r.storage, r.declarations, r.recovery, r.orgKeys, r.automationNotices, r.notices, r.machineAlerts, r.mlRemediations, r.adminApprovals, r.connectionGrants} {
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}
@@ -319,6 +320,15 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 		// Advisory: a notice is informational, and the run that sent it
 		// keeps its result.
 		advisory("Failed to list the caller's notices for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.machineAlerts, err = s.machineAlertItems(gctx, userID)
+			return err
+		})
+		// Advisory: the machine's page shows them too.
+		advisory("Failed to list the alerts of the caller's machines for inbox", err)
 		return nil
 	})
 	g.Go(func() error {
