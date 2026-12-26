@@ -905,12 +905,12 @@ func printTriggerTable(out io.Writer, list []*reliantv1.Trigger) {
 	fmt.Fprintln(w, "NAME\tSTATE\tHEALTH\tSCHEDULE\tDAEMON\tWORKFLOW\tNEXT FIRE\tLAST")
 	for _, t := range list {
 		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n",
-			t.GetName(),
+			tableCell(t.GetName()),
 			triggerStateLabel(t),
 			triggerHealthLabel(t),
-			scheduleSummary(t.GetSchedule()),
+			tableCell(scheduleSummary(t.GetSchedule())),
 			orDash(t.GetDaemonId()),
-			orDash(t.GetWorkflow()),
+			orDash(tableCell(t.GetWorkflow())),
 			orDash(t.GetNextFireAt()),
 			lastEventSummary(t.GetLastEvent()),
 		)
@@ -1028,12 +1028,18 @@ func printTriggerEventTable(out io.Writer, events []*reliantv1.TriggerEvent) {
 			ev.GetOccurredAt(),
 			outcomeLabel(ev.GetOutcome()),
 			orDash(ev.GetChatId()),
-			orDash(ev.GetDefinition().GetSummary()),
-			orDash(ev.GetOutcomeDetail()),
+			orDash(tableCell(ev.GetDefinition().GetSummary())),
+			orDash(tableCell(ev.GetOutcomeDetail())),
 		)
 	}
 	_ = w.Flush()
 }
+
+// tableCell folds the line breaks and tabs of free text (a workflow error, a
+// name) to single spaces: a table has one line per row, which scripts count
+// on, and tabwriter reads a tab as the next column. `trigger get` keeps the
+// text as it is.
+func tableCell(s string) string { return strings.Join(strings.Fields(s), " ") }
 
 func triggerStateLabel(t *reliantv1.Trigger) string {
 	if t.GetEnabled() {

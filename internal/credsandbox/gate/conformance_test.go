@@ -366,8 +366,11 @@ func (f *hostFixture) engineClient(t *testing.T, docker string) string {
 func startHostCanary(t *testing.T) (pid int, canary string) {
 	t.Helper()
 	canary = randomToken("reliant-host-canary-")
-	cmd := exec.Command("sleep", "3600")
+	cmd := exec.Command("cat") // it ends when its input does, so also with a killed test binary
 	cmd.Env = []string{hostCanaryVar + "=" + canary, "PATH=/usr/bin:/bin"}
+	if _, err := cmd.StdinPipe(); err != nil {
+		t.Fatal(err)
+	}
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("starting the host canary process: %v", err)
 	}

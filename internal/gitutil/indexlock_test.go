@@ -3,7 +3,6 @@ package gitutil
 
 import (
 	"context"
-	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -12,7 +11,9 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+
 	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // These tests shell out to real git. A fake would be testing our model of
@@ -175,7 +176,7 @@ func TestEnsureIndexWritable_LeavesLiveLockAlone(t *testing.T) {
 	if err := os.WriteFile(filepath.Join(repo, ".gitattributes"), []byte("*.slow filter=slow\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	run(t, repo, "config", "filter.slow.clean", fmt.Sprintf("while [ ! -e '%s' ]; do sleep 0.05; done; cat", release))
+	run(t, repo, "config", "filter.slow.clean", testcmd.Until("[ -e '"+release+"' ]")+"; cat")
 	if err := os.WriteFile(filepath.Join(repo, "big.slow"), []byte("payload\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

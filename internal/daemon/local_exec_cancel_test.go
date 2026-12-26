@@ -10,6 +10,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // This file covers the cancellation half of the exec path, as
@@ -52,7 +54,7 @@ func TestRunCommand_CancelledCommandRunsCleanup(t *testing.T) {
 		res, err := NewLocalClient().RunCommand(ctx, &RunCommandRequest{
 			Command: `trap 'echo cleaned > ` + marker + `; exit 0' TERM
 			          : > ` + ready + `
-			          while true; do sleep 0.05; done`,
+			          ` + testcmd.Idle(),
 			WorkingDir: dir,
 			TimeoutMs:  60_000,
 		})
@@ -117,7 +119,7 @@ func TestRunCommand_CleanCancellationIsNotAFailure(t *testing.T) {
 		res, err := NewLocalClient().RunCommand(ctx, &RunCommandRequest{
 			// Exits 0 promptly on SIGTERM: a well-behaved process being
 			// cancelled, which is a success, not an error.
-			Command:    `trap 'exit 0' TERM; : > ` + ready + `; while true; do sleep 0.05; done`,
+			Command:    `trap 'exit 0' TERM; : > ` + ready + `; ` + testcmd.Idle(),
 			WorkingDir: dir,
 			TimeoutMs:  60_000,
 		})
@@ -168,7 +170,7 @@ func TestRunCommand_CleanCancellationIsNotAFailure(t *testing.T) {
 // downgraded to success.
 func TestRunCommand_TimeoutStillReportedAsTimeout(t *testing.T) {
 	res, err := NewLocalClient().RunCommand(context.Background(), &RunCommandRequest{
-		Command:    `trap 'exit 0' TERM; while true; do sleep 0.05; done`,
+		Command:    `trap 'exit 0' TERM; ` + testcmd.Idle(),
 		WorkingDir: t.TempDir(),
 		TimeoutMs:  700,
 	})

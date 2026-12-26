@@ -119,8 +119,8 @@ func TestLegacyBackgroundProcessSurvivesSelfUpdate(t *testing.T) {
 
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := startFileBacked(t, before, dir, StartProcessOptions{
-		Command: fmt.Sprintf(`echo before; echo err-before >&2; printf partial; echo > %s; read _ < %s; echo " tail"; echo after; exit 7`,
-			ready, gate),
+		Command: fmt.Sprintf(`echo before; echo err-before >&2; printf partial; %s; %s; echo " tail"; echo after; exit 7`,
+			ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 		ChatID:     "chat-1",
 	})
@@ -182,7 +182,7 @@ func TestLegacyBackgroundExitBetweenHandOffAndExecIsLeftToTheNextImage(t *testin
 	before := journaledManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := startFileBacked(t, before, dir, StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+		Command:    fmt.Sprintf(`echo one; %s; %s; echo two; exit 5`, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
@@ -226,7 +226,7 @@ func TestLegacyBackgroundHandOffUndoneWhenTheExecFails(t *testing.T) {
 			m := journaledManager(t, dir)
 			ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 			proc, err := startFileBacked(t, m, dir, StartProcessOptions{
-				Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 3`, ready, gate),
+				Command:    fmt.Sprintf(`echo one; %s; %s; echo two; exit 3`, ready.signal(), gate.wait()),
 				WorkingDir: t.TempDir(),
 			})
 			require.NoError(t, err)
@@ -259,7 +259,7 @@ func TestLegacyBackgroundHandOffUndoneWhenTheExecFails(t *testing.T) {
 func TestLegacyBackgroundHandOffNotAdoptedOnPidReuse(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
-	other := exec.Command("sleep", "600")
+	other := exec.Command("sleep", "300")
 	other.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	require.NoError(t, other.Start())
 	t.Cleanup(func() { _ = other.Process.Kill(); _ = other.Wait() })
@@ -294,7 +294,7 @@ func TestLegacyBackgroundHandOffNotAdoptedOnPidReuse(t *testing.T) {
 func TestLegacyBackgroundOrphanOfACrashIsStopped(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	require.NoError(t, os.MkdirAll(dir, 0o700))
-	orphan := exec.Command("sleep", "600")
+	orphan := exec.Command("sleep", "300")
 	orphan.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	require.NoError(t, orphan.Start())
 	waited := make(chan struct{})
@@ -341,7 +341,7 @@ func TestLegacyBackgroundFailedHandOffOfALiveProcessIsStoppedByItsOneReaper(t *t
 	m := journaledManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := startFileBacked(t, m, dir, StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s`, ready, gate),
+		Command:    fmt.Sprintf(`echo one; %s; %s`, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
@@ -375,7 +375,7 @@ func TestLegacyBackgroundFailedHandOffOfAProcessThatExitsInTheWindowIsReapedOnce
 	m := journaledManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := startFileBacked(t, m, dir, StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 3`, ready, gate),
+		Command:    fmt.Sprintf(`echo one; %s; %s; echo two; exit 3`, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)

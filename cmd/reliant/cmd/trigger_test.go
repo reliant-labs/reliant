@@ -139,6 +139,36 @@ func TestScheduleSummaryShowsCronAndIntervalTogether(t *testing.T) {
 	assert.Equal(t, "-", scheduleSummary(&reliantv1.ScheduleSource{}))
 }
 
+// Scripts read these tables line by line. A workflow error of several lines
+// once broke one firing over three of them.
+func TestTriggerTablesPrintOneLinePerRow(t *testing.T) {
+	const detail = "failed to resolve templates: ERROR: <input>:1:1:\n | item.?why\r\n | ^\tundeclared"
+	ev := &reliantv1.TriggerEvent{
+		OccurredAt:    "2026-12-26T09:57:44Z",
+		Outcome:       reliantv1.TriggerEventOutcome_TRIGGER_EVENT_OUTCOME_FAILED,
+		OutcomeDetail: detail,
+		Definition:    &reliantv1.TriggerEventDefinition{Summary: "a\tworkflow\non main"},
+	}
+
+	var events strings.Builder
+	printTriggerEventTable(&events, []*reliantv1.TriggerEvent{ev, {OccurredAt: "2026-12-26T09:41:08Z", OutcomeDetail: "\n"}})
+	lines := strings.Split(strings.TrimSuffix(events.String(), "\n"), "\n")
+	require.Len(t, lines, 3, events.String())
+	assert.Regexp(t, `^2026-12-26T09:57:44Z  failed +-  +a workflow on main  failed to resolve templates: ERROR: <input>:1:1: \| item\.\?why \| \^ undeclared$`, lines[1])
+	assert.Regexp(t, `^2026-12-26T09:41:08Z .* -$`, lines[2], "a detail of only a line break is no detail")
+
+	var list strings.Builder
+	trigger := &reliantv1.Trigger{Name: "nightly\nsweep\tb", Workflow: "a\nb", LastEvent: ev}
+	printTriggerTable(&list, []*reliantv1.Trigger{trigger})
+	lines = strings.Split(strings.TrimSuffix(list.String(), "\n"), "\n")
+	require.Len(t, lines, 2, list.String())
+	assert.Regexp(t, `^nightly sweep b  .*  a b  `, lines[1])
+
+	var get strings.Builder
+	printTriggerDetail(&get, trigger)
+	assert.Contains(t, get.String(), detail, "trigger get keeps the whole text")
+}
+
 // The create command must leave enabled UNSET unless the user said something,
 // because the server reads nil as "true on create, unchanged on update".
 // Whose name a trigger's GitHub writes carry is chosen per activation, so

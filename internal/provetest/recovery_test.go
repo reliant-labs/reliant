@@ -229,7 +229,7 @@ func TestProve_RecoversWhatAKilledProcessLeft(t *testing.T) {
 	want, err := os.Stat(filepath.Join(dir, "calc.go"))
 	require.NoError(t, err)
 
-	cmd := exec.Command(os.Args[0], "-test.run=^TestKilledRun$")
+	cmd := exec.Command(os.Args[0], "-test.run=^TestKilledRun$", "-test.timeout=5m")
 	cmd.Env = append(os.Environ(), killedRunDir+"="+dir)
 	stdout, err := cmd.StdoutPipe()
 	require.NoError(t, err)
