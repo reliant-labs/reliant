@@ -133,6 +133,9 @@ type (
 	DiskGuardState                           = sdk.DiskGuardState
 	DiskReport                               = sdk.DiskReport
 	DiskVolume                               = sdk.DiskVolume
+	DiskWriter                               = sdk.DiskWriter
+	DiskWriterKind                           = sdk.DiskWriterKind
+	DiskWriterReport                         = sdk.DiskWriterReport
 	DismissChatRequest                       = sdk.DismissChatRequest
 	DismissChatResponse                      = sdk.DismissChatResponse
 	DismissInboxItemRequest                  = sdk.DismissInboxItemRequest
@@ -644,6 +647,11 @@ const (
 	DiskGuardState_DISK_GUARD_STATE_RECLAIMING                                 = sdk.DiskGuardState_DISK_GUARD_STATE_RECLAIMING
 	DiskGuardState_DISK_GUARD_STATE_REFUSING_HEAVY                             = sdk.DiskGuardState_DISK_GUARD_STATE_REFUSING_HEAVY
 	DiskGuardState_DISK_GUARD_STATE_UNSPECIFIED                                = sdk.DiskGuardState_DISK_GUARD_STATE_UNSPECIFIED
+	DiskWriterKind_DISK_WRITER_KIND_CHAT                                       = sdk.DiskWriterKind_DISK_WRITER_KIND_CHAT
+	DiskWriterKind_DISK_WRITER_KIND_CONTAINER                                  = sdk.DiskWriterKind_DISK_WRITER_KIND_CONTAINER
+	DiskWriterKind_DISK_WRITER_KIND_RELIANT                                    = sdk.DiskWriterKind_DISK_WRITER_KIND_RELIANT
+	DiskWriterKind_DISK_WRITER_KIND_SERVICE                                    = sdk.DiskWriterKind_DISK_WRITER_KIND_SERVICE
+	DiskWriterKind_DISK_WRITER_KIND_UNSPECIFIED                                = sdk.DiskWriterKind_DISK_WRITER_KIND_UNSPECIFIED
 	DisplayStyle_DISPLAY_STYLE_HIDDEN                                          = sdk.DisplayStyle_DISPLAY_STYLE_HIDDEN
 	DisplayStyle_DISPLAY_STYLE_INFO                                            = sdk.DisplayStyle_DISPLAY_STYLE_INFO
 	DisplayStyle_DISPLAY_STYLE_SUCCESS                                         = sdk.DisplayStyle_DISPLAY_STYLE_SUCCESS
@@ -902,6 +910,8 @@ var (
 	DaemonUpgradeState_value             = sdk.DaemonUpgradeState_value
 	DiskGuardState_name                  = sdk.DiskGuardState_name
 	DiskGuardState_value                 = sdk.DiskGuardState_value
+	DiskWriterKind_name                  = sdk.DiskWriterKind_name
+	DiskWriterKind_value                 = sdk.DiskWriterKind_value
 	DisplayStyle_name                    = sdk.DisplayStyle_name
 	DisplayStyle_value                   = sdk.DisplayStyle_value
 	DriveReadStatus_name                 = sdk.DriveReadStatus_name

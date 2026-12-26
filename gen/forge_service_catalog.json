@@ -21494,6 +21494,35 @@
               "name": "ended_at",
               "kind": "message",
               "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "writers",
+              "kind": "message",
+              "type_name": "reliant.v1.MachineAlertWriter",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.MachineAlertWriter": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.DiskWriterKind"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "chat_title",
+              "kind": "string"
+            },
+            {
+              "name": "bytes",
+              "kind": "int64"
             }
           ],
           "reliant.v1.MachineHealth": [
@@ -22171,6 +22200,7 @@
           "reliant.v1.LocalModelInfo": "reliant/v1/tools_daemon.proto",
           "reliant.v1.LocalModelInventory": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachineAlert": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachineAlertWriter": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachineHealth": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachineHistoryPoint": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePool": "reliant/v1/daemon_registry.proto",
@@ -22236,6 +22266,13 @@
             "DISK_GUARD_STATE_RECLAIMING",
             "DISK_GUARD_STATE_REFUSING_HEAVY"
           ],
+          "reliant.v1.DiskWriterKind": [
+            "DISK_WRITER_KIND_UNSPECIFIED",
+            "DISK_WRITER_KIND_SERVICE",
+            "DISK_WRITER_KIND_CONTAINER",
+            "DISK_WRITER_KIND_CHAT",
+            "DISK_WRITER_KIND_RELIANT"
+          ],
           "reliant.v1.DriveReadStatus": [
             "DRIVE_READ_STATUS_UNSPECIFIED",
             "DRIVE_READ_STATUS_OK",
@@ -22294,6 +22331,13 @@
             1,
             2
           ],
+          "reliant.v1.DiskWriterKind": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.DriveReadStatus": [
             0,
             1,
@@ -22335,6 +22379,10 @@
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DiskGuardState"
+          },
+          "reliant.v1.DiskWriterKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "DiskWriterKind"
           },
           "reliant.v1.DriveReadStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -82470,6 +82518,11 @@
               "name": "drives",
               "kind": "message",
               "type_name": "reliant.v1.DriveReport"
+            },
+            {
+              "name": "disk_writers",
+              "kind": "message",
+              "type_name": "reliant.v1.DiskWriterReport"
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -82884,6 +82937,41 @@
             {
               "name": "used_bytes",
               "kind": "uint64"
+            }
+          ],
+          "reliant.v1.DiskWriter": [
+            {
+              "name": "kind",
+              "kind": "enum",
+              "type_name": "reliant.v1.DiskWriterKind"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "chat_id",
+              "kind": "string"
+            },
+            {
+              "name": "bytes",
+              "kind": "uint64"
+            }
+          ],
+          "reliant.v1.DiskWriterReport": [
+            {
+              "name": "from_ms",
+              "kind": "int64"
+            },
+            {
+              "name": "to_ms",
+              "kind": "int64"
+            },
+            {
+              "name": "writers",
+              "kind": "message",
+              "type_name": "reliant.v1.DiskWriter",
+              "repeated": true
             }
           ],
           "reliant.v1.DriveHealth": [
@@ -84341,6 +84429,8 @@
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskVolume": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DiskWriter": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DiskWriterReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DriveHealth": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DriveReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.FileMemory": "reliant/v1/tools_daemon.proto",
@@ -84416,6 +84506,13 @@
             "DISK_GUARD_STATE_RECLAIMING",
             "DISK_GUARD_STATE_REFUSING_HEAVY"
           ],
+          "reliant.v1.DiskWriterKind": [
+            "DISK_WRITER_KIND_UNSPECIFIED",
+            "DISK_WRITER_KIND_SERVICE",
+            "DISK_WRITER_KIND_CONTAINER",
+            "DISK_WRITER_KIND_CHAT",
+            "DISK_WRITER_KIND_RELIANT"
+          ],
           "reliant.v1.DriveReadStatus": [
             "DRIVE_READ_STATUS_UNSPECIFIED",
             "DRIVE_READ_STATUS_OK",
@@ -84469,6 +84566,13 @@
             1,
             2
           ],
+          "reliant.v1.DiskWriterKind": [
+            0,
+            1,
+            2,
+            3,
+            4
+          ],
           "reliant.v1.DriveReadStatus": [
             0,
             1,
@@ -84515,6 +84619,10 @@
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DiskGuardState"
+          },
+          "reliant.v1.DiskWriterKind": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "DiskWriterKind"
           },
           "reliant.v1.DriveReadStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",

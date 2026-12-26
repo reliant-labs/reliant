@@ -92,7 +92,7 @@ func TestWriters(t *testing.T) {
 	// wrote was deleted before it reached the disk.
 	now = now.Add(time.Minute)
 	running = append(running, Command{ChatID: "chat-b", Cgroup: h.cgroup(test)}, Command{ChatID: "chat-c"})
-	h.wrote(daemon, 9000, 0)
+	h.wrote(daemon, 8900, 0)
 	h.wrote("system.slice/docker-"+id+".scope", 3500, 200)
 	h.wrote("user.slice", 170, 0)
 	h.process(build, "11", 6400, 0)
@@ -110,7 +110,7 @@ func TestWriters(t *testing.T) {
 		"CHAT chat-a 6000",
 		"CONTAINER postgres 3200", // the mirror's write once, and the direct one
 		"CHAT chat-b 1000",
-		"RELIANT  1000",
+		"RELIANT  900", // what its commands do not account for
 		"SERVICE user.slice 100",
 	}, lines, "the idle service is left out")
 
