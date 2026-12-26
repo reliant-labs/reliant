@@ -121,6 +121,13 @@ type ToolRequest struct {
 	// a tool can tell a bound value from one the model wrote.
 	BoundParams []string
 
+	// FileScope limits the call's file access to what the agent's shell,
+	// bound to `credentials: none`, may do (daemonpolicy.FileScope). Only
+	// execute_tools sets it, from the turn's capability set; it travels in
+	// the server-built context map (daemonpolicy.FileScopeKey), never in
+	// ToolInput. nil for every other call.
+	FileScope *daemonpolicy.FileScope
+
 	// Repos lists every repo in the project. Tools with a `repo` param resolve
 	// it to workspaceRoot/repo.relative_path. Empty for legacy single-repo /
 	// projects.

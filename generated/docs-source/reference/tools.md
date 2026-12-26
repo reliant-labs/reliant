@@ -4339,10 +4339,10 @@ Once the user approves its card, a launch, ramp up or roll-out runs. In a protec
 
 Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Settings -> Machines does.
 
-- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it.
+- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never.
 - stop: suspend a running machine. No card. Never the machine this run executes on.
-- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card. To resize a running machine: stop, resize, then start.
-- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels. Use manage_machine_pool to define the pools themselves.
+- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
+- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never. Use manage_machine_pool to define the pools themselves.
 
 Unattended runs may only start the machine their trigger activation targets.
 
@@ -4355,7 +4355,7 @@ Define or delete one of the user's machine pools: a named set of their machines 
 - put: create the pool, or change its definition. Fields you omit keep the pool's current values; a new pool takes the defaults (selector {"pool": <name>}, member_idle_timeout 10m, no limits).
 - delete: remove the pool's definition. Its machines and their labels are untouched. Refused while an activation runs on the pool.
 
-Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it. Unattended runs cannot use this tool.
+Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never. Unattended runs cannot use this tool.
 
 ---
 

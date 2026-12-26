@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -51,12 +52,18 @@ type machinePoolReader interface {
 // does. The caller's id is on the ctx, as the auth middleware puts it. The
 // writes carry no request credential here, so the registry refuses them
 // unless the tool marked the ctx with the card a person approved for exactly
-// that write (auth.WithApprovedCard, which asUser keeps).
+// that write (auth.WithApprovedCard), or with the owner's standing approval
+// (auth.WithStandingApproval); asUser keeps both.
 type machinePoolAdmin interface {
 	SetMachineLabels(context.Context, *connect.Request[pb.SetMachineLabelsRequest]) (*connect.Response[pb.SetMachineLabelsResponse], error)
 	ListMachinePools(context.Context, *connect.Request[pb.ListMachinePoolsRequest]) (*connect.Response[pb.ListMachinePoolsResponse], error)
 	PutMachinePool(context.Context, *connect.Request[pb.PutMachinePoolRequest]) (*connect.Response[pb.PutMachinePoolResponse], error)
 	DeleteMachinePool(context.Context, *connect.Request[pb.DeleteMachinePoolRequest]) (*connect.Response[pb.DeleteMachinePoolResponse], error)
+}
+
+// settingsReader reads the owner's settings rows for a key.
+type settingsReader interface {
+	ListSettingsByKey(ctx context.Context, userID, keyPattern string) ([]*core.Setting, error)
 }
 
 // machineWaker wakes one machine; *toolexec.NATSDaemonRouter is it.
@@ -84,6 +91,9 @@ type Deps struct {
 	// Pools labels machines and defines pools; nil leaves those tools
 	// unavailable.
 	Pools machinePoolAdmin
+	// Settings reads the owner's approvals setting; nil asks for every card.
+	// forge:optional-dep
+	Settings settingsReader
 }
 
 // Controller is tools.MachineController for the worker.
@@ -100,6 +110,7 @@ type Controller struct {
 	waker    machineWaker
 	actions  machineActions
 	pools    machinePoolAdmin
+	settings settingsReader
 }
 
 var _ tools.MachineController = (*Controller)(nil)
@@ -107,7 +118,7 @@ var _ tools.MachineController = (*Controller)(nil)
 // New is the controller over d. It is never nil: a runtime with no control
 // plane (self-hosted) does not build one, and the tools say so.
 func New(d Deps) *Controller {
-	return &Controller{repo: d.Registry, poolRows: d.PoolRows, waker: d.Waker, actions: d.Actions, pools: d.Pools}
+	return &Controller{repo: d.Registry, poolRows: d.PoolRows, waker: d.Waker, actions: d.Actions, pools: d.Pools, settings: d.Settings}
 }
 
 func (m *Controller) ListMachines(ctx context.Context, userID string) ([]tools.MachineSummary, error) {
@@ -216,15 +227,25 @@ func (m *Controller) PutMachinePool(ctx context.Context, userID string, spec too
 	if m.pools == nil {
 		return tools.MachinePoolSummary{}, errNoPoolAdmin
 	}
+	limits := &pb.MachinePoolMemberLimits{ByMachine: make(map[string]*pb.MachinePoolMemberLimit, len(spec.MemberLimits))}
+	for id, own := range spec.MemberLimits {
+		l := &pb.MachinePoolMemberLimit{MaxRuns: uint32(max(own.MaxRuns, 0))}
+		if own.ReservedSlots != nil {
+			l.ReservedSlots = proto.Uint32(uint32(max(*own.ReservedSlots, 0)))
+		}
+		limits.ByMachine[id] = l
+	}
 	resp, err := m.pools.PutMachinePool(asUser(ctx, userID), connect.NewRequest(&pb.PutMachinePoolRequest{Pool: &pb.MachinePoolSpec{
 		Name: spec.Name, Selector: spec.Selector,
 		MinMembers: uint32(max(spec.MinMembers, 0)), MaxMembers: uint32(max(spec.MaxMembers, 0)),
 		MemberSize: spec.MemberSize, MaxRunsPerMember: uint32(max(spec.MaxRunsPerMember, 0)),
 		MemberIdleTimeout: spec.MemberIdleTimeout,
 		// The tool resolved the whole definition (current values for what the
-		// call omitted), so the reservation is always sent.
+		// call omitted), so the reservation and the member limits are always
+		// sent.
 		ReservedSlots:       proto.Uint32(uint32(max(spec.ReservedSlots, 0))),
 		ReservedMinPriority: proto.Int32(int32(min(max(spec.ReservedMinPriority, math.MinInt32), math.MaxInt32))),
+		MemberLimits:        limits,
 	}}))
 	if err != nil {
 		return tools.MachinePoolSummary{}, err
@@ -259,8 +280,20 @@ func poolSummary(p *pb.MachinePool) tools.MachinePoolSummary {
 		MemberIdleTimeout: spec.GetMemberIdleTimeout(),
 		ReservedSlots:     int(spec.GetReservedSlots()), ReservedMinPriority: int(spec.GetReservedMinPriority()),
 	}}
+	for id, l := range spec.GetMemberLimits().GetByMachine() {
+		own := core.MachinePoolMemberLimit{MaxRuns: int(l.GetMaxRuns())}
+		if l.ReservedSlots != nil {
+			reserved := int(l.GetReservedSlots())
+			own.ReservedSlots = &reserved
+		}
+		if out.Spec.MemberLimits == nil {
+			out.Spec.MemberLimits = map[string]core.MachinePoolMemberLimit{}
+		}
+		out.Spec.MemberLimits[id] = own
+	}
 	for _, mem := range p.GetMembers() {
-		out.Members = append(out.Members, tools.MachinePoolMember{ID: mem.GetDaemonId(), Name: mem.GetName(), State: mem.GetState(), LiveRuns: int(mem.GetLiveRuns())})
+		out.Members = append(out.Members, tools.MachinePoolMember{ID: mem.GetDaemonId(), Name: mem.GetName(), State: mem.GetState(), LiveRuns: int(mem.GetLiveRuns()),
+			MaxRuns: int(mem.GetMaxRuns()), ReservedSlots: int(mem.GetReservedSlots())})
 	}
 	return out
 }
@@ -286,6 +319,27 @@ func (m *Controller) ActivationMachine(ctx context.Context, chatID string) (stri
 		return *chat.ActiveDaemonID, nil
 	}
 	return trigger.DaemonID, nil
+}
+
+// ApprovalMode is the chat owner's approvals setting for the chat's project,
+// raised to the floor of the chat's organization. A chat with no organization
+// has a floor nobody can read, so it is an error, never "no floor".
+func (m *Controller) ApprovalMode(ctx context.Context, chat *db.Chat) (automationpolicy.ApprovalMode, error) {
+	if m.settings == nil {
+		return "", errors.New("the approvals setting is not available in this runtime")
+	}
+	settings, err := m.settings.ListSettingsByKey(ctx, chat.UserID, automationpolicy.ApprovalSettingKey)
+	if err != nil {
+		return "", err
+	}
+	mode := automationpolicy.ResolveApprovalMode(settings, chat.ProjectID)
+	if mode != automationpolicy.ApprovalNever {
+		return mode, nil
+	}
+	if deref(chat.OrgID) == "" {
+		return "", errors.New("the chat has no organization, so its approval floor is unknown")
+	}
+	return automationpolicy.WithOrgFloor(ctx, mode, *chat.OrgID), nil
 }
 
 // owned refuses a machine that is not the user's. The control plane checks

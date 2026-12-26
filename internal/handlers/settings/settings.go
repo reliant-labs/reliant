@@ -9,6 +9,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 
 	"github.com/reliant-labs/reliant/internal/db"
@@ -57,11 +58,16 @@ func validateSettingValue(key, value string) error {
 // org may spend their own AI accounts: it is the same consent as answering the
 // chat's question (ProviderAccountService.ResolvePersonalFundingChoice), so an
 // agent's or a script's credential may not set it, nor clear it, on any path.
+// The approvals setting decides what agents do without asking, so the
+// credential a machine's runs hold may not write it either.
 func guardSettingWrite(ctx context.Context, key string) error {
-	if key != orgfunding.SettingKey {
-		return nil
+	switch key {
+	case orgfunding.SettingKey:
+		return orgs.RequirePerson(ctx, "change who pays for your AI in an organization")
+	case automationpolicy.ApprovalSettingKey:
+		return auth.RequireNotMachineBound(ctx, "change when agents need your approval")
 	}
-	return orgs.RequirePerson(ctx, "change who pays for your AI in an organization")
+	return nil
 }
 
 // upsertSetting creates or updates a setting

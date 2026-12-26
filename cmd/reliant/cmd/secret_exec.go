@@ -439,7 +439,7 @@ func runSecretExecChild(ctx context.Context, spec secretExecSpec, prep secretexe
 	}
 	stdout, stderr := o.masker.Writer(stdio.out), o.masker.Writer(stdio.err)
 	child.Stdout, child.Stderr = stdout, stderr
-	runErr := child.Start()
+	runErr := credsandbox.Start(child)
 	credsandbox.Release(child)
 	if runErr == nil {
 		runErr = child.Wait()

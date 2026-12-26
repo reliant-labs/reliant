@@ -10,7 +10,8 @@ import { SettingsPageHeader } from "./SettingsPageHeader";
 
 /**
  * Settings → Automations: when an agent's change to a trigger activation needs
- * your approval card. The server reads `automation.approvals` (account-wide,
+ * your approval card. "never" also covers an agent's machine and machine pool
+ * changes in a chat (internal/llm/tools/machine_tools.go). The server reads `automation.approvals` (account-wide,
  * or a project's own row, which wins there) and decides each change with it:
  * internal/automationpolicy/approvals.go. Pausing never needs a card.
  */
@@ -35,7 +36,7 @@ export const AUTOMATION_APPROVAL_OPTIONS: ReadonlyArray<{
     value: "never",
     label: "Never",
     description:
-      "Every change an agent makes applies without a card, from interactive and unattended runs alike, and is recorded in the activation's history with what it added and removed.",
+      "Every change an agent makes applies without a card, from interactive and unattended runs alike, and is recorded in the activation's history with what it added and removed. In a chat, agents also start, resize and label your machines and change machine pools without a card. Starting or resizing a machine can cost money.",
   },
   {
     value: "always",
