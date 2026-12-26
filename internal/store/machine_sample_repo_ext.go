@@ -63,7 +63,7 @@ SELECT d.id, d.user_id, COALESCE(d.daemon_type, '') = 'self_hosted', last.sample
     COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0),
     COALESCE(drives.report, '')
 FROM daemons d
-LEFT JOIN machine_drives drives ON drives.daemon_id = d.id AND drives.user_id = d.user_id
+LEFT JOIN machine_drive_reports drives ON drives.daemon_id = d.id AND drives.user_id = d.user_id
 LEFT JOIN LATERAL (
     SELECT s.sampled_at, s.disk_total_bytes, s.disk_free_bytes, s.disk_volume
     FROM machine_samples s WHERE s.daemon_id = d.id AND s.sampled_at <= $1

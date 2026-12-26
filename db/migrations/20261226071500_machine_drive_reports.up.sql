@@ -1,7 +1,7 @@
 -- forge:backward-compatible — one new table; the previous release never names it.
 
--- Migration: machine_drives
--- Created: 2026-12-26T05:55:00Z
+-- Migration: machine_drive_reports
+-- Created: 2026-12-26T07:15:00Z
 --
 -- What each machine's daemon last read of its drives' wear and health, and
 -- whether the machine's owner lets it use sudo to read them.
@@ -16,7 +16,7 @@
 --
 -- Rollback: none needed. The previous release never names this table.
 
-CREATE TABLE machine_drives (
+CREATE TABLE machine_drive_reports (
     daemon_id text PRIMARY KEY CHECK (daemon_id <> ''),
     user_id text NOT NULL CHECK (user_id <> ''),
     report text NOT NULL DEFAULT '',
@@ -24,4 +24,4 @@ CREATE TABLE machine_drives (
     updated_at timestamptz NOT NULL DEFAULT now()
 );
 
-CREATE INDEX machine_drives_user_idx ON machine_drives (user_id);
+CREATE INDEX machine_drive_reports_user_idx ON machine_drive_reports (user_id);

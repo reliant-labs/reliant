@@ -82,7 +82,7 @@ type MachineHistoryPoint struct {
 	DiskBusy, DiskRequestMs                *float64
 }
 
-// MachineDrives is what is kept of a machine's drives (machine_drives).
+// MachineDrives is what is kept of a machine's drives (machine_drive_reports).
 type MachineDrives struct {
 	DaemonID, UserID string
 	// Report is its DriveReport as protojson; "" when it sent none.

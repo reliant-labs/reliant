@@ -55,7 +55,7 @@ type MachineAlerts interface {
 }
 
 // MachineDrives reads what is kept of a machine's drives, and sets whether its
-// daemon may use sudo to read them. store.MachineDriveExtStore satisfies it.
+// daemon may use sudo to read them. store.MachineDriveReportExtStore satisfies it.
 type MachineDrives interface {
 	GetMachineDrives(ctx context.Context, userID, daemonID string) (core.MachineDrives, error)
 	SetMachineDriveSudo(ctx context.Context, userID, daemonID string, allowed bool) error

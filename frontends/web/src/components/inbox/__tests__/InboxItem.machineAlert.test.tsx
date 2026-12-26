@@ -58,6 +58,18 @@ describe("the alert's words", () => {
     expect(machineAlertDetail({ ...full, volume: "" }, START, null)).toBe("93% used");
   });
 
+  it.each([
+    [MachineAlertKind.DRIVE_ERRORS, 1, "Drive errors", "nvme1n1: 1 read or write error"],
+    [MachineAlertKind.DRIVE_ERRORS, 12, "Drive errors", "nvme1n1: 12 read or write errors"],
+    [MachineAlertKind.DRIVE_FAULT, 0, "Drive failing", "nvme1n1 reports that it is failing"],
+    [MachineAlertKind.DRIVE_SPARE_LOW, 0.55, "Drive low on spare", "nvme1n1: 45% of its spare left"],
+    [MachineAlertKind.DRIVE_WORN, 0.9, "Drive nearly worn out", "nvme1n1: 90% of its rated life used"],
+    [MachineAlertKind.DRIVE_WORN_OUT, 1.04, "Drive worn out", "nvme1n1: 104% of its rated life used"],
+  ])("names the drive (kind %i at %d)", (kind, value, title, detail) => {
+    expect(machineAlertTitle(kind)).toBe(title);
+    expect(machineAlertDetail({ kind, value, peak: value, volume: "nvme1n1" }, START, null)).toBe(detail);
+  });
+
   it("has a title for a kind this build does not know", () => {
     expect(machineAlertTitle(99 as MachineAlertKind)).toBe("Machine problem");
   });
