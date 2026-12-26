@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -101,6 +102,20 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 				return nil
 			},
 			AnswerQuestionFunc: func(_ context.Context, _ string, _ *string, answeredBy string) (bool, error) {
+				calls.answered = append(calls.answered, answeredBy)
+				return wins, nil
+			},
+			// An async answer's claim (async_answer.go): the lock is free,
+			// the question unclaimed, and its resolve is recorded as an
+			// answer.
+			LockAsyncAnswerFunc:             func(context.Context, string) (func(), error) { return func() {}, nil },
+			AsyncAnswerLandedIDsFunc:        func(context.Context, string, []string) ([]string, error) { return nil, nil },
+			ClearUndeliveredAsyncAnswerFunc: func(context.Context, string, []string) (int, error) { return 0, nil },
+			AsyncAnswerStateFunc: func(context.Context, string) (*store.AsyncAnswerState, error) {
+				return &store.AsyncAnswerState{Status: int32(db.QuestionStatusPending)}, nil
+			},
+			ClaimAsyncAnswerFunc: func(context.Context, string, string, *string) (string, error) { return "claim", nil },
+			ResolveAsyncAnswerClaimFunc: func(_ context.Context, _, _ string, _ *string, answeredBy string) (bool, error) {
 				calls.answered = append(calls.answered, answeredBy)
 				return wins, nil
 			},

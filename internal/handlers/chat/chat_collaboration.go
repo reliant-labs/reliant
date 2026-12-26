@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -45,12 +44,6 @@ import (
 // someone else's chat, so a member cannot bury the owner's own follow-ups
 // (§7). The owner is never bounded.
 const maxQueuedPerMember = 20
-
-// memberClientIDSpace scopes a member's client message ids: the stored id of
-// a member's message is derived from (author, client id), so two people in
-// one chat never share an id space (§6.3). The owner's ids are stored as
-// sent.
-var memberClientIDSpace = uuid.MustParse("6f1d2a3c-8b4e-4d5f-9a60-c01ab0a7e510")
 
 // collaborationOn reports whether chat collaboration is on
 // (chat_collaboration.enabled): only then may anyone but a chat's owner send
@@ -117,12 +110,10 @@ func refuseMemberRequest(msg *reliantv1.SendMessageRequest, systemMessages []*re
 // memberMessageID is the id a member's message is stored under: derived from
 // the author and the id their client chose, so a member who learns the
 // owner's client id cannot take it, and a retry of the member's own send
-// still finds its message (§6.3). "" stays "".
+// still finds its message (§6.3). "" stays "". It is core.MemberMessageID,
+// which the question service also derives an answer's ids with.
 func memberMessageID(sender, clientID string) string {
-	if clientID == "" {
-		return ""
-	}
-	return uuid.NewSHA1(memberClientIDSpace, []byte(sender+"\x00"+clientID)).String()
+	return core.MemberMessageID(sender, clientID)
 }
 
 // lockMemberAdmission takes the chat's run-control lock for a member's send,
