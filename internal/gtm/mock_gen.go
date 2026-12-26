@@ -20,7 +20,7 @@ import (
 )
 
 // forge:section MockService
-// forge:hash=8112a7340525d3dfd78284780a662f224cf2a6f53754bb4ea872643e58152e5a
+// forge:hash=20d260cf774e90afd8fb305246341e1e58157bd9cb39c6a733aaf9b05c04bf63
 
 // MockService is a test mock for the Service interface.
 //
@@ -33,6 +33,7 @@ type MockService struct {
 	contractkit.Recorder
 	GetAccessFunc                  func(context.Context, Actor) (Access, error)
 	GetAttentionFunc               func(context.Context, Actor) (Attention, error)
+	GetReviewQueueFunc             func(context.Context, Actor, bool) (ReviewQueue, error)
 	ListCampaignsFunc              func(context.Context, Actor, ListCampaignsInput) (ListCampaignsResult, error)
 	GetCampaignFunc                func(context.Context, Actor, GetCampaignInput) (CampaignDetail, error)
 	CreateCampaignFunc             func(context.Context, Actor, CreateCampaignInput) (Campaign, error)
@@ -207,6 +208,15 @@ func (m *MockService) GetAttention(ctx context.Context, actor Actor) (Attention,
 		return m.GetAttentionFunc(ctx, actor)
 	}
 	return Attention{}, contractkit.MockNotSet("MockService", "GetAttention")
+}
+
+// GetReviewQueue records the call and delegates to GetReviewQueueFunc when set.
+func (m *MockService) GetReviewQueue(ctx context.Context, actor Actor, unowned bool) (ReviewQueue, error) {
+	m.Recorder.Record("GetReviewQueue", ctx, actor, unowned)
+	if m.GetReviewQueueFunc != nil {
+		return m.GetReviewQueueFunc(ctx, actor, unowned)
+	}
+	return ReviewQueue{}, contractkit.MockNotSet("MockService", "GetReviewQueue")
 }
 
 // ListCampaigns records the call and delegates to ListCampaignsFunc when set.
@@ -1648,6 +1658,28 @@ func (m *MockService) GetAttentionCalls() []MockServiceGetAttentionCall {
 		var r MockServiceGetAttentionCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceGetReviewQueueCall is one recorded call of MockService.GetReviewQueue, one
+// field per parameter.
+type MockServiceGetReviewQueueCall struct {
+	Ctx     context.Context
+	Actor   Actor
+	Unowned bool
+}
+
+// GetReviewQueueCalls returns every recorded GetReviewQueue call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetReviewQueue").
+func (m *MockService) GetReviewQueueCalls() []MockServiceGetReviewQueueCall {
+	var out []MockServiceGetReviewQueueCall
+	for _, c := range m.Recorder.Calls("GetReviewQueue") {
+		var r MockServiceGetReviewQueueCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(Actor)
+		r.Unowned, _ = c.Args[2].(bool)
 		out = append(out, r)
 	}
 	return out
@@ -5917,7 +5949,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=43aaa8b83ca41ac6783cf067822f3355b1308a09120034f72d3cf3f62a5adeba
+// forge:hash=6a867701da0589871e24ea32614c14941f9028486b7af9b0e3d76c0749fe3284
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5941,6 +5973,9 @@ type MockStore struct {
 	ListCampaignUTMKeysFunc           func(context.Context, string, string) ([]string, error)
 	ListItemsFunc                     func(context.Context, ItemFilter) ([]*store.GtmItem, error)
 	CountAttentionFunc                func(context.Context, string, time.Time, []string) (Attention, error)
+	ReviewQueuesFunc                  func(context.Context, string, time.Time, time.Duration) (map[string]ReviewQueue, error)
+	RecordArrivalFunc                 func(context.Context, string, string, string, time.Time) error
+	RecordTakeoverFunc                func(context.Context, string, string, string, time.Time) error
 	ListReviewersFunc                 func(context.Context, string) ([]string, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
@@ -6296,6 +6331,33 @@ func (m *MockStore) CountAttention(ctx context.Context, orgID string, heldBefore
 		return m.CountAttentionFunc(ctx, orgID, heldBefore, notReviewers)
 	}
 	return Attention{}, contractkit.MockNotSet("MockStore", "CountAttention")
+}
+
+// ReviewQueues records the call and delegates to ReviewQueuesFunc when set.
+func (m *MockStore) ReviewQueues(ctx context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error) {
+	m.Recorder.Record("ReviewQueues", ctx, orgID, now, doubtAfter)
+	if m.ReviewQueuesFunc != nil {
+		return m.ReviewQueuesFunc(ctx, orgID, now, doubtAfter)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "ReviewQueues")
+}
+
+// RecordArrival records the call and delegates to RecordArrivalFunc when set.
+func (m *MockStore) RecordArrival(ctx context.Context, orgID string, itemID string, reviewer string, at time.Time) error {
+	m.Recorder.Record("RecordArrival", ctx, orgID, itemID, reviewer, at)
+	if m.RecordArrivalFunc != nil {
+		return m.RecordArrivalFunc(ctx, orgID, itemID, reviewer, at)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordArrival")
+}
+
+// RecordTakeover records the call and delegates to RecordTakeoverFunc when set.
+func (m *MockStore) RecordTakeover(ctx context.Context, orgID string, itemID string, reviewer string, at time.Time) error {
+	m.Recorder.Record("RecordTakeover", ctx, orgID, itemID, reviewer, at)
+	if m.RecordTakeoverFunc != nil {
+		return m.RecordTakeoverFunc(ctx, orgID, itemID, reviewer, at)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordTakeover")
 }
 
 // ListReviewers records the call and delegates to ListReviewersFunc when set.
@@ -8719,6 +8781,82 @@ func (m *MockStore) CountAttentionCalls() []MockStoreCountAttentionCall {
 		r.OrgID, _ = c.Args[1].(string)
 		r.HeldBefore, _ = c.Args[2].(time.Time)
 		r.NotReviewers, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreReviewQueuesCall is one recorded call of MockStore.ReviewQueues, one
+// field per parameter.
+type MockStoreReviewQueuesCall struct {
+	Ctx        context.Context
+	OrgID      string
+	Now        time.Time
+	DoubtAfter time.Duration
+}
+
+// ReviewQueuesCalls returns every recorded ReviewQueues call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReviewQueues").
+func (m *MockStore) ReviewQueuesCalls() []MockStoreReviewQueuesCall {
+	var out []MockStoreReviewQueuesCall
+	for _, c := range m.Recorder.Calls("ReviewQueues") {
+		var r MockStoreReviewQueuesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.Now, _ = c.Args[2].(time.Time)
+		r.DoubtAfter, _ = c.Args[3].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordArrivalCall is one recorded call of MockStore.RecordArrival, one
+// field per parameter.
+type MockStoreRecordArrivalCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ItemID   string
+	Reviewer string
+	At       time.Time
+}
+
+// RecordArrivalCalls returns every recorded RecordArrival call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordArrival").
+func (m *MockStore) RecordArrivalCalls() []MockStoreRecordArrivalCall {
+	var out []MockStoreRecordArrivalCall
+	for _, c := range m.Recorder.Calls("RecordArrival") {
+		var r MockStoreRecordArrivalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ItemID, _ = c.Args[2].(string)
+		r.Reviewer, _ = c.Args[3].(string)
+		r.At, _ = c.Args[4].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordTakeoverCall is one recorded call of MockStore.RecordTakeover, one
+// field per parameter.
+type MockStoreRecordTakeoverCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ItemID   string
+	Reviewer string
+	At       time.Time
+}
+
+// RecordTakeoverCalls returns every recorded RecordTakeover call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordTakeover").
+func (m *MockStore) RecordTakeoverCalls() []MockStoreRecordTakeoverCall {
+	var out []MockStoreRecordTakeoverCall
+	for _, c := range m.Recorder.Calls("RecordTakeover") {
+		var r MockStoreRecordTakeoverCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ItemID, _ = c.Args[2].(string)
+		r.Reviewer, _ = c.Args[3].(string)
+		r.At, _ = c.Args[4].(time.Time)
 		out = append(out, r)
 	}
 	return out
