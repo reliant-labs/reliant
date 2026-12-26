@@ -470,7 +470,9 @@ export const useGlobalUpdatesStore = create<GlobalUpdatesState>((set, get) => ({
   },
 
   handleChatStreamUserUpdates: (updates) => {
-    routeUserUpdates(updates, set);
+    const { own, memberActivity } = splitMemberActivity(updates);
+    memberActivity.forEach(handleChatActivityChanged);
+    routeUserUpdates(own, set);
   },
 
   handleStatusChange: (status) => {
@@ -504,6 +506,20 @@ export const useGlobalUpdatesStore = create<GlobalUpdatesState>((set, get) => ({
     set({ chatConnectionStatus: status });
     if ((status === "error" || status === "disconnected") && chatStreamDisruptedAt === null) {
       chatStreamDisruptedAt = Date.now();
+      // The stream does not carry the reader's level on another person's
+      // chat; a demotion or a revoke ENDS it (chat-collaboration.md §11.1).
+      // Re-read the chat now, so the composer gives way to the read-only
+      // notice (or comes back) without a reload.
+      if (getChatFromCache(chatId)?.viewerAccess) {
+        try {
+          void queryClient.invalidateQueries({ queryKey: chatKeys.detail(chatId) });
+        } catch { /* bus not ready */ }
+        // A member's activity came from this stream alone: with it gone the
+        // run's state is unknown, not what it last said. The reopened stream
+        // starts with the state as it is (an activity frame), if the reader
+        // may still follow it.
+        useActivityStore.getState().removeActivity(chatId);
+      }
     }
     if (status === "connected" && chatStreamDisruptedAt !== null) {
       const stale = readBeforeDisruption(chatStreamDisruptedAt);
@@ -650,6 +666,24 @@ const cachedOrgs: OrgLookup = {
 
 // Route user updates to the stores and caches they patch. Shared by the user
 // stream and the chat stream's forwarded updates.
+/**
+ * The user updates a chat stream forwards, split by whose they are. On
+ * someone else's chat the stream sends a member at reply or manage that
+ * chat's activity and nothing else (the owner's user updates are theirs;
+ * handlers/streaming member_activity.go). It moves the chat's activity alone
+ * (memberActivity), never the reader's own lists, Inbox or notifications;
+ * anything else about such a chat is dropped. The rest are the reader's own.
+ */
+export function splitMemberActivity(updates: UserUpdate[]): { own: UserUpdate[]; memberActivity: UserUpdate[] } {
+  const own: UserUpdate[] = [];
+  const memberActivity: UserUpdate[] = [];
+  for (const update of updates) {
+    if (!update.chat_id || !getChatFromCache(update.chat_id)?.viewerAccess) own.push(update);
+    else if (update.update_type === UserUpdateType.CHAT_ACTIVITY_CHANGED) memberActivity.push(update);
+  }
+  return { own, memberActivity };
+}
+
 function routeUserUpdates(
   updates: UserUpdate[],
   set: StoreSet,
