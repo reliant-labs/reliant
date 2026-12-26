@@ -77,6 +77,10 @@ type Messages interface {
 	// first typed message ever) once, durably, and reports whether this call
 	// did (user_first_message).
 	ClaimUserActivation(ctx context.Context, userID, chatID, messageID string) (bool, error)
+	// LatestHumanTurn is who took the chat's latest human turn and when, by
+	// the funding span's rule (store.LatestHumanTurnAuthor): "Continue without
+	// machine" starts a branch by itself only on the owner's turn.
+	LatestHumanTurn(ctx context.Context, chatID string) (author string, at time.Time, stamped bool, err error)
 }
 
 // ToolBlocks reads tool-call and tool-result content blocks by tool call id.
@@ -235,6 +239,7 @@ type Repository interface {
 	daemonchoice.Reader
 	daemonplacement.WorktreeReader
 	daemonplacement.PinStore
+	daemonplacement.Loads
 	messageproto.ToolCallReader
 }
 
@@ -293,6 +298,9 @@ type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
 	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
+	// FindNoMachineBranches is the user's live branches with no machine forked
+	// at one of these messages, newest first.
+	FindNoMachineBranches(ctx context.Context, userID string, forkPointIDs []string) ([]string, error)
 }
 
 // ChatViews reads a chat with its computed state (activity, main thread, run).

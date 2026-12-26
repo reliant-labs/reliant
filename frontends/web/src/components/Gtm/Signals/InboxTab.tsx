@@ -281,6 +281,7 @@ function SignalRow({
     try {
       const res = await createItem.mutateAsync({
         orgId,
+        reviewerEnforced: true,
         format: GtmItemFormat.SHORT_POST,
         title: (signal.title.trim() || signal.url).slice(0, 300),
         bodyMd: `From a signal: ${signal.url}`,

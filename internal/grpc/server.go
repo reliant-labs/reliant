@@ -105,6 +105,9 @@ type APIHTTPRoutesDeps struct {
 	// org's org-key usage (OrgKeyUsagePath). Optional; no public auth
 	// fallback.
 	OrgKeyUsage http.Handler
+	// ChatCounts is control-plane's internally authenticated count of people's
+	// chats (ChatCountsPath). Optional; no public auth fallback.
+	ChatCounts http.Handler
 	// VoiceReply makes a live voice call's reply on the caller's own provider
 	// accounts, for control-plane (VoiceReplyPath). Optional; no public auth
 	// fallback.
@@ -201,6 +204,9 @@ func NewAPIHTTPRoutes(deps APIHTTPRoutesDeps) (*APIHTTPRoutes, error) {
 	}
 	if deps.OrgKeyUsage != nil {
 		handle(OrgKeyUsagePath, deps.OrgKeyUsage)
+	}
+	if deps.ChatCounts != nil {
+		handle(ChatCountsPath, deps.ChatCounts)
 	}
 	if deps.VoiceReply != nil {
 		handle(VoiceReplyPath, deps.VoiceReply)
@@ -320,8 +326,8 @@ var corsAllowedHeaders = []string{
 	// (ClientVersionPolicy). Missing here, a client that sends it fails CORS
 	// on every RPC.
 	"Reliant-Client",
-	// The browser's IANA time zone (frontends/web/src/api/transport.ts): the
-	// zone the daily brief is turned on at 08:00 in (internal/briefdefault).
+	// The browser's IANA time zone (frontends/web/src/api/transport.ts): a
+	// person's time zone setting when they have none (internal/signedin).
 	"Reliant-Time-Zone",
 	// forge's release handshake (serverkit.ReleaseInterceptor, in the user
 	// chain): the release the tab loaded and its sequence, which the forge web

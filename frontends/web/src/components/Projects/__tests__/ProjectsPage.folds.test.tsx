@@ -68,6 +68,7 @@ vi.mock("@/lib/auth/use-auth", () => ({ useAuthIdentity: () => null }));
 vi.mock("@/hooks/useOnboardingQueries", () => ({ useDaemonList: () => ({ data: [] }) }));
 vi.mock("../../Forge/Console/ProjectsOverview", () => ({ ProjectsOverview: () => null }));
 vi.mock("../../Layout/sidebar/shellProject", () => ({ useShellSeveral: () => ({ mode: null, rows: [] }) }));
+vi.mock("../../Apps/WaitingOnBillingCard", () => ({ WaitingOnBillingCard: () => null }));
 vi.mock("../MergeProjectsDialog", () => ({ MergeProjectsDialog: () => null }));
 // The dialog has its own tests (BulkDeleteDialog.test.tsx); here, what it is opened on.
 vi.mock("../BulkDeleteDialog", () => ({

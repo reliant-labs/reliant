@@ -80,6 +80,12 @@ func (s *Service) BatchUpsertSettings(ctx context.Context, req *connect.Request[
 		}
 	}
 
+	for _, write := range req.Msg.Settings {
+		if err := s.applyTimezone(ctx, userID, projectID, write.GetKey()); err != nil {
+			return nil, err
+		}
+	}
+
 	return connect.NewResponse(&reliantv1.BatchUpsertSettingsResponse{
 		Settings: written,
 	}), nil

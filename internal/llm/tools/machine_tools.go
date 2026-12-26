@@ -54,6 +54,9 @@ type MachineSummary struct {
 	Pools  []string          `json:"pools,omitempty"`
 	// LiveRuns is, per pool, the live runs that pool placed on this machine.
 	LiveRuns map[string]int `json:"pool_live_runs,omitempty"`
+	// Load is one line of what a connected machine's daemon last reported:
+	// CPU, load, memory, disk and the reading's age. "" when it reported none.
+	Load string `json:"load,omitempty"`
 }
 
 // MachineController reads and acts on the user's machines. internal/app
@@ -93,7 +96,7 @@ var machineSizes = []string{"s1", "s2", "m", "l", "xl", "2xl", "3xl"}
 
 type ListMachinesParams struct{}
 
-const listMachinesDescription = `List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels and the machine pools it is in; then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.`
+const listMachinesDescription = `List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels, the machine pools it is in and, for a connected one, how busy it is now (CPU, load, free memory and disk, as its daemon last reported them); then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.`
 
 type listMachinesTool struct {
 	repo       runCallerStore
@@ -140,6 +143,9 @@ func (l *listMachinesTool) Execute(ctx *rctx.ToolContext, _ ListMachinesParams) 
 			b.WriteString(" — this run executes on it")
 		}
 		b.WriteString("\n")
+		if m.Load != "" {
+			fmt.Fprintf(&b, "  now: %s\n", m.Load)
+		}
 		if len(m.Labels) > 0 || len(m.Pools) > 0 {
 			fmt.Fprintf(&b, "  labels: %s; pools: %s\n", orNone(formatLabels(m.Labels)), orNone(strings.Join(m.Pools, ", ")))
 		}

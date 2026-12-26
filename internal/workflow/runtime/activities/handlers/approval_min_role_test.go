@@ -64,3 +64,32 @@ func TestApprovalCreateActivity_StampsMinRole(t *testing.T) {
 		})
 	}
 }
+
+// A GTM email's card is its chat's owner's alone, whatever the run's
+// `approval.decider`; no other tool's is.
+func TestApprovalCreateActivity_OwnerOnlyForAGtmEmail(t *testing.T) {
+	t.Parallel()
+	for tool, want := range map[string]bool{tools.ToolSendGtmEmail: true, tools.ToolEnableTrigger: false} {
+		t.Run(tool, func(t *testing.T) {
+			t.Parallel()
+			h := NewIdempotencyTestHelper(t)
+			defer h.Cleanup()
+			ctx := context.Background()
+
+			userID, projectID, chatID, workflowID := uuid.New().String(), uuid.New().String(), uuid.New().String(), uuid.New().String()
+			h.CreateTestProject(ctx, projectID, userID)
+			h.CreateTestChat(ctx, chatID, projectID, userID)
+			h.CreateTestWorkflow(ctx, workflowID, chatID)
+
+			input := ApprovalCreateInput{
+				ChatID: chatID, WorkflowID: workflowID, TemporalWorkflowID: workflowID, StepID: "agent_loop",
+				Title: "Send it?", ToolCallID: "call-1", ToolName: tool,
+			}
+			var out ApprovalCreateOutput
+			require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, input, &out))
+			stored, err := store.GetApproval(ctx, h.Repo().ORM(), out.ApprovalID)
+			require.NoError(t, err)
+			require.Equal(t, want, stored.OwnerOnly())
+		})
+	}
+}

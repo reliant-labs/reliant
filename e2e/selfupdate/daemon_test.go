@@ -35,6 +35,12 @@ import (
 // 400 MB binary several times, on a disk other builds may be using.
 const swapWait = 3 * time.Minute
 
+// kernelWait bounds the kernel's part in the end of a credentials-none command.
+// It takes the sandbox's mounts down before anyone can see the exit, and on a
+// busy machine that waits for work of the whole machine: 38s were measured. That
+// is not the daemon's time, so what the daemon has to do is timed after it.
+const kernelWait = 3 * time.Minute
+
 // daemonOpts are what a scenario changes about the daemon it starts.
 type daemonOpts struct {
 	// confirmWithin is how long a swapped-in build has to register before it
@@ -249,11 +255,11 @@ func (d *daemon) cleanup() {
 	d.openRunDirs()
 }
 
-// openRunDirs makes what a killed sandbox leaves removable: the directories an
-// overlay works in have no permissions. The next daemon removes them
-// (credsandbox's sweepRunDirs); a test's daemon has none.
+// openRunDirs makes what a killed sandbox or probe leaves removable: the
+// directories an overlay works in have no permissions. The next daemon removes
+// the sandboxes' (credsandbox's sweepRunDirs); a test's daemon has none.
 func (d *daemon) openRunDirs() {
-	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-run-*"))
+	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
 	if err != nil {
 		d.t.Fatal(err)
 	}

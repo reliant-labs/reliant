@@ -47,12 +47,14 @@ import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
+import { chatCollabOverlay } from "./overlays/chatCollab";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { deployWaitingOverlay, firstRunOverlay, hostingBillingOffOverlay, noAiOverlay } from "./overlays/firstRun";
 import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
@@ -148,7 +150,7 @@ const pinsOverlay = (name: string) => defineFixturePack({ name, scenario: serve(
  * team, which the guide would detect and save).
  */
 function setupGuide(panel: "collapsed" | "expanded"): FixturePack {
-  const done = ["connect-machine", "add-api-key", "start-chat", "add-repo", "run-workflow", "deploy-app"];
+  const done = ["connect-machine", "add-api-key", "start-chat", "add-repo", "deploy-app", "add-domain"];
   const replace: Record<string, string> = { "onboarding.checklist.panel_state": panel, "onboarding.checklist.completed_items": JSON.stringify(done) };
   return defineFixturePack({
     name: `setup-guide-${panel}`,
@@ -323,6 +325,15 @@ export const PENDING_LIST_CHATS = "pending:reliant.v1.ChatService/ListChats";
 export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   /** Alex has no machine: the daemonless home and the no-sandbox agents page. */
   "no-daemons": () => defineFixturePack({ name: "no-daemons", scenario: serve(DaemonRegistryService, { listDaemons: () => ({ daemons: [] }) }) }),
+  /** Alex on day one, nothing made yet, without a computer and with one: the welcome (overlays/firstRun.ts). */
+  "first-run": () => firstRunOverlay(false),
+  "first-run-computer": () => firstRunOverlay(true),
+  /** shop's prod deploy waiting for billing: the prompt on Projects. */
+  "deploy-waiting": deployWaitingOverlay,
+  /** Reliant Cloud billing off, with its rates and launch credit on offer: the card that turns it on. */
+  "hosting-billing-off": hostingBillingOffOverlay,
+  /** No AI connected: the prompt above a new chat's composer. */
+  "no-ai": noAiOverlay,
   /** Alex's machines are there, but none has a working connection. */
   "daemons-offline": () =>
     defineFixturePack({
@@ -423,6 +434,20 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx), streamUserUpdates: (_req, ctx) => userStream(ctx) }),
     });
   },
+  /** A chat two people write in, opened by URL, as its owner sees it (overlays/chatCollab.ts). */
+  "chat-collab-owner": () => chatCollabOverlay("owner"),
+  /** The same chat, someone else's, with the reader at manage, reply, view, or at no level (an older server). */
+  "chat-collab-manage": () => chatCollabOverlay("manage"),
+  "chat-collab-reply": () => chatCollabOverlay("reply"),
+  "chat-collab-view": () => chatCollabOverlay("view"),
+  "chat-collab-unset": () => chatCollabOverlay("unset"),
+  /** The reader at reply while the agent waits on a question. */
+  "chat-collab-question": () => chatCollabOverlay("reply", { question: true }),
+  /** The reader at reply on a chat its owner put on their own AI account: a send is refused by name. */
+  "chat-collab-funded": () => chatCollabOverlay("reply", { funded: true }),
+  /** The reader at reply while their message waits for the organization's AI accounts; and the owner's view of the same wait. */
+  "chat-collab-waiting": () => chatCollabOverlay("reply", { waiting: true }),
+  "chat-collab-owner-waiting": () => chatCollabOverlay("owner", { waiting: true }),
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */
   "chat-waits-degraded": () =>
     defineFixturePack({

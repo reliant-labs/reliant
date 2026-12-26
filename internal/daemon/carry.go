@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -251,6 +252,25 @@ func (c *Carry) takeResume() *hotswap.Process {
 	return p
 }
 
+// Stashes is how many files HandOff would stash the call's output in now
+// (hotswap.ReserveStashes): its cases are HandOff's.
+func (c *Carry) Stashes() int {
+	if c == nil {
+		return 0
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	switch {
+	case c.settled || c.handed || c.cancelled():
+		return 0
+	case c.resume != nil: // running here by the time of the handoff, perhaps
+		return 2
+	case c.waiting || c.cmd == nil:
+		return 0
+	}
+	return 2 // stdout and stderr
+}
+
 // HandOff hands the call to the next image. ok is false when it cannot cross,
 // or is just ending here: this image answers it. p is its command, frozen, for
 // the caller to name; nil for a call that only waits.
@@ -437,6 +457,9 @@ func (r *carriedRun) detach(opts shell.AdoptChildOptions) (process *shell.Backgr
 	if r.carry.handed {
 		return nil, nil, hotswap.ErrFrozen
 	}
+	if r.carry.cancelled() { // since wait looked; Stashes counts on it staying here
+		return nil, nil, r.carry.ctx.Err()
+	}
 	opts.Child, opts.Cmd, opts.Tree = r.child, r.cmd, r.tree
 	opts.Stdout, opts.Stderr, opts.Activity, opts.StartTime = r.stdout, r.stderr, r.activity, r.meta.Start
 	process, record, err = shell.GetBackgroundManager().AdoptChild(opts)
@@ -493,8 +516,11 @@ func treeOwner(req *RunCommandRequest) proctree.Owner {
 }
 
 func detachOptions(req *RunCommandRequest) shell.AdoptChildOptions {
+	// The command runs, so its mode was parsed before: this only spells it as
+	// a process scope compares it.
+	credentials, _ := daemonpolicy.ParseCredentials(req.Credentials)
 	return shell.AdoptChildOptions{
 		Command: req.Command, WorkingDir: req.WorkingDir,
-		ChatID: req.ChatID, ThreadID: req.ThreadID, KeepAlive: req.KeepAlive,
+		ChatID: req.ChatID, ThreadID: req.ThreadID, Credentials: credentials, KeepAlive: req.KeepAlive,
 	}
 }

@@ -4,6 +4,7 @@ package daemonruntime
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"sync"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -125,6 +127,30 @@ func (d *daemonClient) blockingWork() int {
 		}
 	}
 	return max(n, 0)
+}
+
+// reserveStashes makes the files the handoff will keep output in, while the
+// update can still be declined. The number is what each owner's HandOff would
+// stash, counted beside it (daemon.Carry.Stashes,
+// shell.BackgroundManager.HandOffStashes), not what the drain lets cross: a
+// change to blockingWork or backgroundRunning needs none here. Call it while
+// the daemon drains, which refuses every call and command that could add to
+// the count (drain_commands.go).
+func (d *daemonClient) reserveStashes() error {
+	// The calls first: a command only ever moves from a call to the background,
+	// so one that moves between the two counts is in both, never in neither.
+	n := 0
+	for _, c := range d.calls.all() {
+		n += c.carry.Stashes()
+	}
+	if d.upgrade.onCallsCounted != nil {
+		d.upgrade.onCallsCounted()
+	}
+	n += shell.GetBackgroundManager().HandOffStashes()
+	if err := hotswap.ReserveStashes(n); err != nil {
+		return fmt.Errorf("%d for the output of what is running and 1 for the handoff itself: %w", n, err)
+	}
+	return nil
 }
 
 // callHandoff is a tool call as the next image gets it.

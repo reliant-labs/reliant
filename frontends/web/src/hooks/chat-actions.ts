@@ -231,6 +231,7 @@ export async function startChat(request: StartChatRequest & { builder_test?: boo
     worktreeId: request.worktree_id,
     daemonId: request.daemon_id || undefined,
     noMachine: request.no_machine || undefined,
+    leastBusyMachine: request.least_busy_machine || undefined,
     workflow: request.workflow,
     attachments: request.attachments || [],
     workflowParams: buildWorkflowParamsPayload(request.workflow_params),
@@ -369,7 +370,7 @@ export async function compactChat(chatId: string, threadId: string): Promise<{
 export async function branchChat(
   chatId: string,
   request: BranchChatRequest & { worktreeId?: string; noMachine?: boolean },
-): Promise<{ chat: Chat }> {
+): Promise<{ chat: Chat; startError?: string }> {
   if (!request.messageId) {
     throw new Error("messageId is required for branching");
   }
@@ -380,7 +381,7 @@ export async function branchChat(
     worktreeId: request.worktreeId,
     noMachine: request.noMachine || undefined,
   });
-  return { chat: chatOf(response) };
+  return { chat: chatOf(response), startError: response.startError };
 }
 
 /**

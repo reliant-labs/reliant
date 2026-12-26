@@ -70,24 +70,31 @@ func prepareOverlays(p Plan) (Plan, error) {
 	for _, o := range p.Overlay {
 		fi, err := os.Stat(o.Path)
 		if err != nil && o.Cache {
-			if mkErr := os.MkdirAll(o.Path, 0o755); mkErr != nil {
+			mode := os.FileMode(0o755)
+			if o.Records {
+				mode = 0o700 // as forge makes it
+			}
+			if mkErr := os.MkdirAll(o.Path, mode); mkErr != nil && !o.Optional {
 				return p, fmt.Errorf("making the cache %s the command reads privately: %w", o.Path, mkErr)
 			}
 			fi, err = os.Stat(o.Path)
 		}
 		switch {
-		case err != nil && o.Cache:
+		case err != nil && o.Cache && !o.Optional:
 			return p, fmt.Errorf("the cache %s: %w", o.Path, err)
+		case err != nil && o.Optional && !creatable(o.Path):
+			continue // another user's to make (/var/cache on a desktop): nor can the command
 		case err != nil:
-			// A PATH directory that does not exist yet, wherever it is: a
-			// command that made it could leave a program there that a later
-			// command runs. Sealed (checkSeals refuses one that cannot be).
+			// A PATH directory that does not exist yet, or an Optional one
+			// that could not be made, wherever it is: a command that made it
+			// could leave a program there that a later command runs. Sealed
+			// (checkSeals refuses one that cannot be).
 			p.Seal = append(p.Seal, o.Path)
 			continue
-		case !fi.IsDir() && o.Cache:
+		case !fi.IsDir() && o.Cache && !o.Optional:
 			return p, fmt.Errorf("the cache %s is not a directory", o.Path)
 		case !fi.IsDir():
-			// A PATH entry that is a file: read-only, so it cannot be replaced
+			// An entry that is a file: read-only, so it cannot be replaced
 			// by a directory of programs.
 			p.ReadOnly = append(p.ReadOnly, o.Path)
 			continue
@@ -143,6 +150,20 @@ func prepareOverlays(p Plan) (Plan, error) {
 	return p, nil
 }
 
+// creatable reports whether the daemon's user could make path, which does not
+// exist: the nearest thing above it is writable, or the user's to make so.
+func creatable(path string) bool {
+	d := filepath.Dir(path)
+	for d != "/" {
+		if _, err := os.Lstat(d); err == nil {
+			break
+		}
+		d = filepath.Dir(d)
+	}
+	var st unix.Stat_t
+	return unix.Access(d, unix.W_OK) == nil || unix.Stat(d, &st) != nil || int(st.Uid) == os.Geteuid()
+}
+
 // checkSeals refuses a plan with a path to seal that the sandbox could not
 // seal (hideAndSeal rebuilds the nearest directory above a missing one, but
 // never "/", a top-level directory or a shared scratch directory) while the
@@ -179,7 +200,7 @@ func checkLinkParents(dirs []string) error {
 		if under(d, "/tmp", "/var/tmp") || unix.Access(d, unix.W_OK) != nil || sealable(d) {
 			continue
 		}
-		return fmt.Errorf("%s holds a link to a file a credentialed git trusts, and it cannot be sealed: replace the link with the file it names", d)
+		return fmt.Errorf("%s holds a link to a path a later command trusts, and it cannot be sealed: replace the link with what it names", d)
 	}
 	return nil
 }

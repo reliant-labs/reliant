@@ -10,6 +10,7 @@ import sdk "github.com/reliant-labs/reliant/sdk/go/gen/reliant/v1"
 type (
 	ActingIdentity                           = sdk.ActingIdentity
 	ActivationCarry                          = sdk.ActivationCarry
+	ActivationSchedule                       = sdk.ActivationSchedule
 	AdoptChatRequest                         = sdk.AdoptChatRequest
 	AdoptChatResponse                        = sdk.AdoptChatResponse
 	AgentMessageKind                         = sdk.AgentMessageKind
@@ -53,8 +54,6 @@ type (
 	ChatSelection                            = sdk.ChatSelection
 	ChatState                                = sdk.ChatState
 	ChatUpdate                               = sdk.ChatUpdate
-	ChooseDailyBriefRequest                  = sdk.ChooseDailyBriefRequest
-	ChooseDailyBriefResponse                 = sdk.ChooseDailyBriefResponse
 	CleanupMetadata                          = sdk.CleanupMetadata
 	CleanupStorageOutcome                    = sdk.CleanupStorageOutcome
 	CleanupStorageRequest                    = sdk.CleanupStorageRequest
@@ -166,6 +165,8 @@ type (
 	GetContentBlockBodiesResponse            = sdk.GetContentBlockBodiesResponse
 	GetLaunchEventRequest                    = sdk.GetLaunchEventRequest
 	GetLaunchEventResponse                   = sdk.GetLaunchEventResponse
+	GetNewChatMachineRequest                 = sdk.GetNewChatMachineRequest
+	GetNewChatMachineResponse                = sdk.GetNewChatMachineResponse
 	GetRunRequest                            = sdk.GetRunRequest
 	GetRunResponse                           = sdk.GetRunResponse
 	GetThreadWorkflowInputsRequest           = sdk.GetThreadWorkflowInputsRequest
@@ -215,6 +216,7 @@ type (
 	InboxItem_AutomationRunPaused            = sdk.InboxItem_AutomationRunPaused
 	InboxItem_AutomationsOnPersonalAccounts  = sdk.InboxItem_AutomationsOnPersonalAccounts
 	InboxItem_ConnectionGrantRequest         = sdk.InboxItem_ConnectionGrantRequest
+	InboxItem_MachineAlert                   = sdk.InboxItem_MachineAlert
 	InboxItem_MlRemediation                  = sdk.InboxItem_MlRemediation
 	InboxItem_Notice                         = sdk.InboxItem_Notice
 	InboxItem_OrgProviderKeyRejected         = sdk.InboxItem_OrgProviderKeyRejected
@@ -225,6 +227,7 @@ type (
 	InboxItem_WaitingForMachine              = sdk.InboxItem_WaitingForMachine
 	InboxItem_WorktreeMarked                 = sdk.InboxItem_WorktreeMarked
 	InboxItem_WorktreeReclaim                = sdk.InboxItem_WorktreeReclaim
+	InboxMachineAlert                        = sdk.InboxMachineAlert
 	InboxMlRemediation                       = sdk.InboxMlRemediation
 	InboxNotice                              = sdk.InboxNotice
 	InboxOrgProviderKeyRejected              = sdk.InboxOrgProviderKeyRejected
@@ -298,6 +301,7 @@ type (
 	LocalModelInfo                           = sdk.LocalModelInfo
 	LocalModelInventory                      = sdk.LocalModelInventory
 	LocalModelRefresh                        = sdk.LocalModelRefresh
+	MachineAlertKind                         = sdk.MachineAlertKind
 	MachineHealth                            = sdk.MachineHealth
 	MachineHealthState                       = sdk.MachineHealthState
 	MachineStats                             = sdk.MachineStats
@@ -308,6 +312,7 @@ type (
 	MessageSender                            = sdk.MessageSender
 	MoveChatToProjectRequest                 = sdk.MoveChatToProjectRequest
 	MoveChatToProjectResponse                = sdk.MoveChatToProjectResponse
+	NewChatMachine                           = sdk.NewChatMachine
 	OutputStreamType                         = sdk.OutputStreamType
 	PauseChatRequest                         = sdk.PauseChatRequest
 	PauseChatResponse                        = sdk.PauseChatResponse
@@ -513,6 +518,7 @@ type (
 	UpdateWorkflowParamsResponse             = sdk.UpdateWorkflowParamsResponse
 	UpdateWorktreeRequest                    = sdk.UpdateWorktreeRequest
 	UpdateWorktreeResponse                   = sdk.UpdateWorktreeResponse
+	UsageLimitWaitReason                     = sdk.UsageLimitWaitReason
 	VoiceSpeaker                             = sdk.VoiceSpeaker
 	VoiceTranscriptTurn                      = sdk.VoiceTranscriptTurn
 	WatchProjectConfigsRequest               = sdk.WatchProjectConfigsRequest
@@ -668,6 +674,7 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT                    = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_NO_ORG_ACCOUNT
 	InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED                        = sdk.InboxItemKind_INBOX_ITEM_KIND_AUTOMATION_RUN_PAUSED
 	InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST                     = sdk.InboxItemKind_INBOX_ITEM_KIND_CONNECTION_GRANT_REQUEST
+	InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT                                = sdk.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT
 	InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION                               = sdk.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
 	InboxItemKind_INBOX_ITEM_KIND_NOTICE                                       = sdk.InboxItemKind_INBOX_ITEM_KIND_NOTICE
 	InboxItemKind_INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED                    = sdk.InboxItemKind_INBOX_ITEM_KIND_ORG_PROVIDER_KEY_REJECTED
@@ -681,6 +688,10 @@ const (
 	InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE                          = sdk.InboxItemKind_INBOX_ITEM_KIND_WAITING_FOR_MACHINE
 	InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED                              = sdk.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED
 	InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM                             = sdk.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM
+	MachineAlertKind_MACHINE_ALERT_KIND_DISCONNECTED                           = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DISCONNECTED
+	MachineAlertKind_MACHINE_ALERT_KIND_DISK_FULL                              = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DISK_FULL
+	MachineAlertKind_MACHINE_ALERT_KIND_DISK_SATURATED                         = sdk.MachineAlertKind_MACHINE_ALERT_KIND_DISK_SATURATED
+	MachineAlertKind_MACHINE_ALERT_KIND_UNSPECIFIED                            = sdk.MachineAlertKind_MACHINE_ALERT_KIND_UNSPECIFIED
 	MachineHealthState_MACHINE_HEALTH_STATE_DEGRADED                           = sdk.MachineHealthState_MACHINE_HEALTH_STATE_DEGRADED
 	MachineHealthState_MACHINE_HEALTH_STATE_OK                                 = sdk.MachineHealthState_MACHINE_HEALTH_STATE_OK
 	MachineHealthState_MACHINE_HEALTH_STATE_UNSPECIFIED                        = sdk.MachineHealthState_MACHINE_HEALTH_STATE_UNSPECIFIED
@@ -809,6 +820,8 @@ const (
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED      = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_FAILED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED     = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_SKIPPED
 	UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED = sdk.UnlaunchedTriggerEventOutcome_UNLAUNCHED_TRIGGER_EVENT_OUTCOME_UNSPECIFIED
+	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS     = sdk.UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS
+	UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED                   = sdk.UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_UNSPECIFIED
 	VoiceSpeaker_VOICE_SPEAKER_AGENT                                           = sdk.VoiceSpeaker_VOICE_SPEAKER_AGENT
 	VoiceSpeaker_VOICE_SPEAKER_PERSON                                          = sdk.VoiceSpeaker_VOICE_SPEAKER_PERSON
 	VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED                                     = sdk.VoiceSpeaker_VOICE_SPEAKER_UNSPECIFIED
@@ -896,6 +909,8 @@ var (
 	InboxCategory_value                  = sdk.InboxCategory_value
 	InboxItemKind_name                   = sdk.InboxItemKind_name
 	InboxItemKind_value                  = sdk.InboxItemKind_value
+	MachineAlertKind_name                = sdk.MachineAlertKind_name
+	MachineAlertKind_value               = sdk.MachineAlertKind_value
 	MachineHealthState_name              = sdk.MachineHealthState_name
 	MachineHealthState_value             = sdk.MachineHealthState_value
 	MessageRole_name                     = sdk.MessageRole_name
@@ -948,6 +963,8 @@ var (
 	UnattendedFunding_value              = sdk.UnattendedFunding_value
 	UnlaunchedTriggerEventOutcome_name   = sdk.UnlaunchedTriggerEventOutcome_name
 	UnlaunchedTriggerEventOutcome_value  = sdk.UnlaunchedTriggerEventOutcome_value
+	UsageLimitWaitReason_name            = sdk.UsageLimitWaitReason_name
+	UsageLimitWaitReason_value           = sdk.UsageLimitWaitReason_value
 	VoiceSpeaker_name                    = sdk.VoiceSpeaker_name
 	VoiceSpeaker_value                   = sdk.VoiceSpeaker_value
 	WorkflowExecutionView_name           = sdk.WorkflowExecutionView_name

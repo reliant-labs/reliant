@@ -13,7 +13,7 @@ import {
 } from "#gen/reliant/v1/chat_pb.js";
 import type { ActiveThreadUpdate, ErrorUpdate } from "./events.js";
 import { noopLogger, type Logger } from "./logger.js";
-import { FAILED_SEND_PREFIX, OPTIMISTIC_USER_PREFIX } from "./send-ids.js";
+import { FAILED_SEND_PREFIX, idOfMemberSend, MEMBER_SEND_PREFIX, OPTIMISTIC_USER_PREFIX } from "./send-ids.js";
 import type { ContentBlock, Message, ToolCallState, ToolExecutionStateUpdate } from "./types.js";
 
 // Resolve the streaming message a new batch of deltas should build on for a
@@ -444,6 +444,14 @@ export function snapshotReplacesMessages(
  *   placeholder (`optimistic-user-*`) once a real user message arrives.
  * A failed send (`optimistic-failed-*`, see lib/pendingSends.ts) survives both:
  * the server never got it, so nothing it sends describes it.
+ * A member's pending send (`optimistic-member-*`, see send-ids.ts) survives
+ * both too, until something names it: the saved message under its id, or
+ * `drained` (the queued-row ids of this batch's agent_messages_drained
+ * updates) listing it. Nothing else does, a snapshot included: it carries no
+ * drain announcement, and a message with the same author and words is no proof
+ * (short ones repeat, and nothing in a message says it was saved after this
+ * send). A drain the client missed leaves the bubble beside the saved message
+ * rather than risk a pending message vanishing.
  * Both keep the bodies the client holds: an incoming message whose blocks the
  * server sent elided (a toolBodies: "stub" read) keeps the full body of each
  * such block it already has — see keepHeldBodies.
@@ -454,11 +462,20 @@ export function mergeMessages(
   existing: Message[],
   incoming: Message[],
   isSnapshot: boolean,
+  drained: ReadonlySet<string> = NONE_DRAINED,
 ): Message[] {
+  const incomingIds = new Set(incoming.map((m) => m.id));
+  const memberSendDone = (m: Message): boolean => {
+    const id = idOfMemberSend(m.id);
+    return id !== null && (incomingIds.has(id) || drained.has(id));
+  };
+
   if (isSnapshot && snapshotReplacesMessages(existing, incoming)) {
     // Replacing the list must not take away the user's only copy of a message
-    // that was never sent, nor its Retry.
+    // that was never sent, nor its Retry; nor a member's message the run has
+    // queued, which no snapshot describes.
     const failed = existing.filter((m) => m.id.startsWith(FAILED_SEND_PREFIX));
+    const pending = existing.filter((m) => m.id.startsWith(MEMBER_SEND_PREFIX) && !memberSendDone(m));
     let replacement = incoming;
     if (incoming.some(hasElidedBlock)) {
       const held = new Map(existing.map((m) => [m.id, m]));
@@ -467,10 +484,10 @@ export function mergeMessages(
         return prior ? keepHeldBodies(prior, m) : m;
       });
     }
-    return [...replacement, ...failed];
+    return [...replacement, ...pending, ...failed];
   }
 
-  let next = [...existing];
+  let next = existing.filter((m) => !memberSendDone(m));
 
   const hasRealUserMessage = incoming.some(
     (m) =>
@@ -487,6 +504,8 @@ export function mergeMessages(
   }
   return next;
 }
+
+const NONE_DRAINED: ReadonlySet<string> = new Set();
 
 /** Whether the server left any of a message's block bodies out (ContentBlock.body_elided). */
 export function hasElidedBlock(message: Message): boolean {

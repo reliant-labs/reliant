@@ -24,7 +24,7 @@ import (
 func TestOrgFundingSettingIsPersonOnly(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	const user = "funding-guard"
 	as := func(c auth.Credential) context.Context {
 		return auth.WithCredential(context.WithValue(context.Background(), auth.UserIDContextKey, user), c)

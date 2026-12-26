@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/cliupdate"
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -70,7 +71,9 @@ import (
 //     while a terminal is open that the swap would end. After a declined drain on a
 //     busy machine the next comes no sooner than selfOverdueRetry later, twice
 //     that after the next decline, and so on up to selfOverdueRetryMax. Only a
-//     forced one interrupts work. Just before the drain the daemon stages
+//     forced one interrupts work. A drain that ends without the files to hand
+//     the running commands' output over in is declined too, and waits as long
+//     whatever the moment (errNoStashes). Just before the drain the daemon stages
 //     again, so it installs the channel's newest release, not the one it
 //     staged hours ago.
 //  6. DRAINED: the new binary is copied into place while the daemon stays
@@ -141,6 +144,11 @@ var (
 
 // errSelfDrainDeclined is the drain's refusal to cut work off.
 var errSelfDrainDeclined = errors.New("the drain declined the install")
+
+// errNoStashes declines a drain that ended without the files the handoff to the
+// next image needs (reserveStashes). A quiet moment is still quiet after it, so
+// an install at one waits out the backoff of a declined overdue drain as well.
+var errNoStashes = fmt.Errorf("%w: the files that carry running commands across it could not be made", errSelfDrainDeclined)
 
 // selfRequest is the RestartRequested the self-update has been sent: a
 // repeat can raise its urgency and bring its deadline forward, never the
@@ -459,6 +467,7 @@ func (u *upgradeDrain) markPending() {
 func (u *upgradeDrain) clearPending() {
 	u.mu.Lock()
 	u.pendingSince, u.overdueRetryAt, u.overdueDeclines = time.Time{}, time.Time{}, 0
+	u.quietRetryAt = time.Time{}
 	u.soakEnd, u.soakLogged = time.Time{}, ""
 	u.mu.Unlock()
 }
@@ -633,6 +642,7 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			u.restartMu.Unlock()
 			return true // the runtime is stopping for the swap
 		}
+		hotswap.ReleaseStashes() // the drain's; the binary could not be put in place
 		u.mu.Lock()
 		u.draining, u.sealed = false, false
 		u.mu.Unlock()
@@ -646,10 +656,14 @@ func (d *daemonClient) installWhenQuiet(ctx context.Context, version string) boo
 			d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED, version, why, 0)
 			return !d.selfSleep(ctx, retry)
 		}
-		if kind == installOverdue || kind == installReady {
+		noStashes := errors.Is(err, errNoStashes)
+		if kind == installOverdue || kind == installReady || noStashes {
 			u.mu.Lock()
 			u.overdueRetryAt = u.clock().Add(overdueBackoff(overdueRetry, u.overdueDeclines))
 			u.overdueDeclines++
+			if noStashes {
+				u.quietRetryAt = u.overdueRetryAt
+			}
 			u.mu.Unlock()
 		}
 		logging.InfoContext(ctx, logPrefix+" Auto-update waits for the next moment to install", "version", version, "reason", err.Error())
@@ -699,6 +713,14 @@ func (d *daemonClient) quiet(idle time.Duration) bool {
 	return d.runningWork() == 0 && d.backgroundRunning() == 0 && d.upgrade.idleFor() >= idle
 }
 
+// mayDrainQuiet reports whether the wait after errNoStashes is over.
+func (u *upgradeDrain) mayDrainQuiet() bool {
+	now := u.clock()
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return !now.Before(u.quietRetryAt)
+}
+
 // waitForQuiet returns at a quiet moment, when the install is overdue, or
 // when a security request's deadline passed first; ok is false on stop or
 // when staging must refresh.
@@ -719,7 +741,7 @@ func (d *daemonClient) waitForQuiet(ctx context.Context, idle time.Duration, ref
 			return installQuiet, false
 		default:
 		}
-		if d.quiet(idle) && !d.upgrade.soaking() {
+		if d.quiet(idle) && !d.upgrade.soaking() && d.upgrade.mayDrainQuiet() {
 			return installQuiet, true
 		}
 		if d.selfReq().forced(d.upgrade.clock()) {
@@ -767,6 +789,18 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 		if done || !d.upgrade.clock().Before(deadline) {
 			if !done && !forced {
 				return running, fmt.Errorf("%w: work was still running at the drain deadline (%d tool call(s), %d background process(es))", errSelfDrainDeclined, running, bg)
+			}
+			// Before DRAINED is published: a decline never follows it.
+			if err := d.reserveStashes(); err != nil {
+				if !forced {
+					hotswap.ReleaseStashes()
+					return running, fmt.Errorf("%w: %w", errNoStashes, err)
+				}
+				logging.WarnContext(ctx, logPrefix+" Auto-update: the forced install goes on without all the files its handoff needs; a running command may be lost", "error", err)
+			}
+			if err := ctx.Err(); err != nil { // the runtime stops, and swaps nothing
+				hotswap.ReleaseStashes()
+				return running, err
 			}
 			detail := "drained: installing " + version + " and restarting in place"
 			if running > 0 || bg > 0 {

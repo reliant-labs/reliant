@@ -42,6 +42,7 @@ function Harness({ onHeal, daemons }: { onHeal: () => void; daemons: ReturnType<
     userCreatedAtMs: USER_CREATED_MS,
     daemons,
     daemonsLoading: false,
+    aiProvider: true,
     isComplete: false,
     onHeal,
   });

@@ -13,12 +13,12 @@ import (
 // onMainThread reports whether the caller runs on the process's main thread.
 func onMainThread() bool { return unix.Gettid() == os.Getpid() }
 
-// Stash holds data in an anonymous file a handoff can carry: nothing on disk
-// to leave behind, or for another process to read.
-func Stash(data []byte) (*os.File, error) {
+// newStash makes an empty anonymous file: nothing on disk to leave behind, or
+// for another process to read.
+func newStash() (*os.File, error) {
 	fd, err := unix.MemfdCreate("reliant-hotswap", unix.MFD_CLOEXEC)
 	if err != nil {
 		return nil, os.NewSyscallError("memfd_create", err)
 	}
-	return fill(os.NewFile(uintptr(fd), "reliant-hotswap"), data)
+	return os.NewFile(uintptr(fd), "reliant-hotswap"), nil
 }

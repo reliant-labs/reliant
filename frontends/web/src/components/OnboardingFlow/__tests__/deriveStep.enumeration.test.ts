@@ -1,10 +1,10 @@
 /**
  * Exhaustive enumeration of the onboarding step machine.
  *
- * `deriveStep` reads four plan fields plus the two per-leg settlement flags,
+ * `deriveStep` reads three plan fields plus the two per-leg settlement flags,
  * each with a small closed domain, and the server facts. The whole reachable
- * space is 480 plan states × 4 settlement combinations × 5 fact combinations
- * = 9600. That is still small enough to enumerate in a loop, which is strictly
+ * space is 240 plan states × 4 settlement combinations × 5 fact combinations
+ * = 4800. That is still small enough to enumerate in a loop, which is strictly
  * better than hand-picking fixtures: a hand-written test only covers the states
  * someone thought of, and every onboarding regression so far lived in one
  * nobody did.
@@ -101,13 +101,6 @@ const INTENT_VALUES: (OnboardingIntent | undefined)[] = [
 const AUTO_SKIPPED_VALUES = [false, true];
 
 /**
- * The daily brief offer's answer. "off" derives exactly as "on" (the answer is
- * only acted on after completion, applyBriefChoice.ts), so one answered value
- * stands for both and the space doubles rather than triples.
- */
-const BRIEF_VALUES: (LaunchPlan["brief"] | undefined)[] = [undefined, "on"];
-
-/**
  * Every combination of the two per-leg settlements.
  *
  * This axis used to be a single `paid` boolean. Splitting it is what made F2
@@ -177,28 +170,25 @@ function allStates(): EnumeratedState[] {
     for (const modelProvider of MODEL_PROVIDER_VALUES) {
       for (const intent of INTENT_VALUES) {
         for (const computeAutoSkipped of AUTO_SKIPPED_VALUES) {
-          for (const brief of BRIEF_VALUES) {
-            for (const settled of SETTLED_VALUES) {
-              for (const facts of FACT_VALUES) {
-                const plan: Partial<LaunchPlan> = {};
-                if (compute) plan.compute = compute;
-                if (modelProvider) plan.modelProvider = modelProvider;
-                if (intent) plan.intent = intent;
-                if (computeAutoSkipped) plan.computeAutoSkipped = true;
-                if (brief) plan.brief = brief;
-                if (settled.computeSettled) plan.computeSettled = true;
-                if (settled.creditSettled) plan.creditSettled = true;
-                states.push({
-                  plan,
-                  facts,
-                  label:
-                    `compute=${compute} provider=${modelProvider} intent=${intent} ` +
-                    `autoSkipped=${computeAutoSkipped} brief=${brief} ` +
-                    `computeSettled=${settled.computeSettled} ` +
-                    `creditSettled=${settled.creditSettled} ` +
-                    `eligible=${facts.computeEligible} funded=${facts.walletFunded}`,
-                });
-              }
+          for (const settled of SETTLED_VALUES) {
+            for (const facts of FACT_VALUES) {
+              const plan: Partial<LaunchPlan> = {};
+              if (compute) plan.compute = compute;
+              if (modelProvider) plan.modelProvider = modelProvider;
+              if (intent) plan.intent = intent;
+              if (computeAutoSkipped) plan.computeAutoSkipped = true;
+              if (settled.computeSettled) plan.computeSettled = true;
+              if (settled.creditSettled) plan.creditSettled = true;
+              states.push({
+                plan,
+                facts,
+                label:
+                  `compute=${compute} provider=${modelProvider} intent=${intent} ` +
+                  `autoSkipped=${computeAutoSkipped} ` +
+                  `computeSettled=${settled.computeSettled} ` +
+                  `creditSettled=${settled.creditSettled} ` +
+                  `eligible=${facts.computeEligible} funded=${facts.walletFunded}`,
+              });
             }
           }
         }
@@ -211,7 +201,7 @@ function allStates(): EnumeratedState[] {
 const STATES = allStates();
 
 describe("onboarding state space", () => {
-  it("enumerates the full 9600-state render-relevant space", () => {
+  it("enumerates the full 4800-state render-relevant space", () => {
     // Pins the arithmetic in the header comment. If a field gains a value this
     // fails and forces the domain lists above to be revisited, rather than the
     // new value quietly going untested.
@@ -220,11 +210,10 @@ describe("onboarding state space", () => {
         MODEL_PROVIDER_VALUES.length *
         INTENT_VALUES.length *
         AUTO_SKIPPED_VALUES.length *
-        BRIEF_VALUES.length *
         SETTLED_VALUES.length *
         FACT_VALUES.length,
     );
-    expect(STATES).toHaveLength(9600);
+    expect(STATES).toHaveLength(4800);
   });
 });
 
@@ -247,7 +236,7 @@ describe("step registry drift", () => {
 });
 
 describe("invariant 1 — every state has a step the flow can render", () => {
-  it("derives a registered step for all 9600 states", () => {
+  it("derives a registered step for all 4800 states", () => {
     const offenders: string[] = [];
     for (const { plan, facts, label } of STATES) {
       const step = deriveStep(plan, facts);
@@ -346,7 +335,6 @@ describe("invariant 4 — no state strands the user", () => {
         plan.compute,
         plan.modelProvider,
         plan.intent,
-        plan.brief,
         plan.computeSettled,
         plan.creditSettled,
       ]);
@@ -376,13 +364,12 @@ describe("invariant 4 — no state strands the user", () => {
       for (const intent of INTENT_VALUES) {
         if (intent) queue.push({ ...plan, intent });
       }
-      queue.push({ ...plan, brief: "off" });
       queue.push({ ...plan, computeSettled: true, creditSettled: true });
     }
     return false;
   }
 
-  it("can reach a terminal step from all 9600 states", () => {
+  it("can reach a terminal step from all 4800 states", () => {
     const offenders: string[] = [];
     for (const { plan, facts, label } of STATES) {
       if (!reachesTerminal(plan, facts)) offenders.push(label);
@@ -400,7 +387,7 @@ describe("invariant 4 — no state strands the user", () => {
       const queue: Partial<LaunchPlan>[] = [plan];
       while (queue.length > 0) {
         const p = queue.shift()!;
-        const key = JSON.stringify([p.compute, p.modelProvider, p.intent, p.brief]);
+        const key = JSON.stringify([p.compute, p.modelProvider, p.intent]);
         if (seen.has(key)) continue;
         seen.add(key);
         if (TERMINAL_STEPS.includes(deriveStep(p, NEW_USER_FACTS))) return true;
@@ -410,7 +397,6 @@ describe("invariant 4 — no state strands the user", () => {
         for (const intent of INTENT_VALUES) {
           if (intent) queue.push({ ...p, intent });
         }
-        queue.push({ ...p, brief: "on" });
       }
       return false;
     }
@@ -571,7 +557,7 @@ describe("the checkout step appears exactly when money is owed", () => {
   it("skips checkout entirely once a coupon has granted entitlement", () => {
     expect(
       deriveStep(
-        { compute: "cloud_paid", modelProvider: "anthropic", brief: "on" },
+        { compute: "cloud_paid", modelProvider: "anthropic" },
         ENTITLED_FACTS,
       ),
     ).toBe("project-choice");
@@ -583,7 +569,7 @@ describe("the checkout step appears exactly when money is owed", () => {
   it("does not show checkout again once the compute leg is settled", () => {
     expect(
       deriveStep(
-        { compute: "cloud_paid", modelProvider: "anthropic", computeSettled: true, brief: "on" },
+        { compute: "cloud_paid", modelProvider: "anthropic", computeSettled: true },
         NEW_USER_FACTS,
       ),
     ).toBe("project-choice");
@@ -740,31 +726,20 @@ describe("cloud-ness is decided in one place", () => {
         compute,
         modelProvider: "anthropic",
         intent: "build_app",
-        brief: "on",
       };
       expect(deriveStep(plan, ENTITLED_FACTS)).toBe("project-choice");
     }
   });
 });
 
-describe("the daily brief offer", () => {
-  // Asked once both choices that can cost money are made and nothing is owed,
-  // before the terminal step that completes onboarding, on every compute path.
-  it("comes after payment and before the terminal step, on every path", () => {
+describe("after the choices that can cost money", () => {
+  // Nothing else is asked: the next step is the one that completes onboarding.
+  it("goes straight to the terminal step on every compute path", () => {
     for (const compute of COMPUTE_VALUES.filter((c): c is ComputeChoice => !!c)) {
       const plan: Partial<LaunchPlan> = { compute, modelProvider: "anthropic" };
-      expect(deriveStep(plan, ENTITLED_FACTS), compute).toBe("brief");
-      expect(TERMINAL_STEPS).toContain(deriveStep({ ...plan, brief: "off" }, ENTITLED_FACTS));
-      expect(TERMINAL_STEPS).toContain(deriveStep({ ...plan, brief: "on" }, ENTITLED_FACTS));
+      expect(TERMINAL_STEPS, compute).toContain(deriveStep(plan, ENTITLED_FACTS));
     }
-    expect(deriveStep({ compute: "cloud_paid", modelProvider: "anthropic" }, NEW_USER_FACTS)).toBe("checkout");
-  });
-
-  it("goes Back from a terminal step to the offer, and from the offer to the model step", () => {
-    const plan: Partial<LaunchPlan> = { compute: "local_daemon", modelProvider: "anthropic", brief: "on" };
-    expect(deriveStep(plan, ENTITLED_FACTS)).toBe("finish");
-    expect(BACK_CLEARS.finish).toEqual(["brief"]);
-    expect(BACK_CLEARS["project-choice"]).toEqual(["brief"]);
-    expect(BACK_CLEARS.brief).toEqual(["modelProvider"]);
+    expect(deriveStep({ compute: "local_daemon", modelProvider: "anthropic" }, ENTITLED_FACTS)).toBe("finish");
+    expect(deriveStep({ compute: "cloud_free_trial", modelProvider: "anthropic" }, ENTITLED_FACTS)).toBe("project-choice");
   });
 });

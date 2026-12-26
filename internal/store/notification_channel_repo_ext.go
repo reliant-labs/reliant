@@ -99,6 +99,20 @@ func SaveNotificationChannelSettings(ctx context.Context, db orm.Context, s *cor
 	return nil
 }
 
+// ClaimNotificationTest takes the right to send the person of s one test through
+// its channel: false when one was sent after since, or when they turned the
+// channel off or changed its settings since s was read.
+func ClaimNotificationTest(ctx context.Context, db orm.Context, s *core.NotificationChannel, since, now time.Time) (bool, error) {
+	var claimed []string
+	if err := db.Bun().NewRaw(`
+UPDATE notification_channels SET test_sent_at = ?4
+WHERE user_id = ?0 AND channel = ?1 AND enabled AND updated_at = ?2 AND (test_sent_at IS NULL OR test_sent_at <= ?3)
+RETURNING channel`, s.UserID, s.Channel, s.UpdatedAt, since, now).Scan(ctx, &claimed); err != nil {
+		return false, fmt.Errorf("failed to claim a notification test: %w", err)
+	}
+	return len(claimed) == 1, nil
+}
+
 // RecordNotificationProblem records why the channel could not send, and when to
 // try again; an empty problem says it works. It does nothing when the person
 // changed the settings since s was read.
@@ -109,6 +123,18 @@ SET problem = ?3, problem_at = CASE WHEN ?3 = '' THEN NULL ELSE ?4::timestamptz 
 WHERE user_id = ?0 AND channel = ?1 AND updated_at = ?2`, s.UserID, s.Channel, s.UpdatedAt, problem, now, checkAt).Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to record a notification channel's problem: %w", err)
+	}
+	return nil
+}
+
+// WakeNotificationChannel makes the person's channel due at once if it is on and
+// waits because it had nothing to send with. It turns nothing on.
+func WakeNotificationChannel(ctx context.Context, db orm.Context, userID, channel string, now time.Time) error {
+	_, err := db.Bun().NewRaw(`
+UPDATE notification_channels SET check_at = ?2, problem = '', problem_at = NULL
+WHERE user_id = ?0 AND channel = ?1 AND enabled AND problem = 'not_connected'`, userID, channel, now).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to wake a notification channel: %w", err)
 	}
 	return nil
 }

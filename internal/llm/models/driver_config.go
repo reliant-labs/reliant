@@ -210,6 +210,12 @@ type AvailableDrivers struct {
 	// of "connect a provider". Nil when the policy took nothing, which is
 	// every scope of no org and every policy in audit.
 	PolicyRefused map[DriverID]PolicyRefusal
+
+	// TrialExcluded are the managed driver's models (registry ids) that the
+	// free sandbox trial's AI credit does not include, where that credit is
+	// all that funds the managed key in this set. They are Disabled in
+	// Availability. Nil where there is no such limit, or it could not be read.
+	TrialExcluded map[string]bool
 }
 
 // PolicyRefusal is one driver the run's org policy took out of a set.

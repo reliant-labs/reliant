@@ -418,7 +418,7 @@ func (m *MockMessageWriter) SaveMessageToThreadOnceCalls() []MockMessageWriterSa
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockMessages
-// forge:hash=1d861693e6ecea09e4c6c0ccaa55bb8d181d64a80ae9461c90c12a784e5333ec
+// forge:hash=48d80d2708c385872fcefa2f5d4338b13c3d734c249e400e706551859dc09508
 
 // MockMessages is a test mock for the Messages interface.
 //
@@ -432,6 +432,7 @@ type MockMessages struct {
 	FindMessageFunc         func(context.Context, string) (*core.Message, error)
 	LatestTurnInThreadFunc  func(context.Context, string) (*core.Message, error)
 	ClaimUserActivationFunc func(context.Context, string, string, string) (bool, error)
+	LatestHumanTurnFunc     func(context.Context, string) (string, time.Time, bool, error)
 }
 
 // FindMessage records the call and delegates to FindMessageFunc when set.
@@ -459,6 +460,15 @@ func (m *MockMessages) ClaimUserActivation(ctx context.Context, userID string, c
 		return m.ClaimUserActivationFunc(ctx, userID, chatID, messageID)
 	}
 	return false, contractkit.MockNotSet("MockMessages", "ClaimUserActivation")
+}
+
+// LatestHumanTurn records the call and delegates to LatestHumanTurnFunc when set.
+func (m *MockMessages) LatestHumanTurn(ctx context.Context, chatID string) (string, time.Time, bool, error) {
+	m.Recorder.Record("LatestHumanTurn", ctx, chatID)
+	if m.LatestHumanTurnFunc != nil {
+		return m.LatestHumanTurnFunc(ctx, chatID)
+	}
+	return "", *new(time.Time), false, contractkit.MockNotSet("MockMessages", "LatestHumanTurn")
 }
 
 // MockMessagesFindMessageCall is one recorded call of MockMessages.FindMessage, one
@@ -520,6 +530,26 @@ func (m *MockMessages) ClaimUserActivationCalls() []MockMessagesClaimUserActivat
 		r.UserID, _ = c.Args[1].(string)
 		r.ChatID, _ = c.Args[2].(string)
 		r.MessageID, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMessagesLatestHumanTurnCall is one recorded call of MockMessages.LatestHumanTurn, one
+// field per parameter.
+type MockMessagesLatestHumanTurnCall struct {
+	Ctx    context.Context
+	ChatID string
+}
+
+// LatestHumanTurnCalls returns every recorded LatestHumanTurn call, oldest first, with
+// its arguments typed. It reads the same log as Calls("LatestHumanTurn").
+func (m *MockMessages) LatestHumanTurnCalls() []MockMessagesLatestHumanTurnCall {
+	var out []MockMessagesLatestHumanTurnCall
+	for _, c := range m.Recorder.Calls("LatestHumanTurn") {
+		var r MockMessagesLatestHumanTurnCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -1159,7 +1189,7 @@ func (m *MockLocks) LockUserOrgsSharedCalls() []MockLocksLockUserOrgsSharedCall 
 var _ Locks = (*MockLocks)(nil)
 
 // forge:section MockRepository
-// forge:hash=f7d38eba2b776866eaa79656cb941b3ccacb36d26cef47441c3bef6682819a3e
+// forge:hash=31060afd77bb0e91c720a82ab5f9d87f34a171b51a6f4e84fc5345443f6cc66e
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -1275,6 +1305,7 @@ type MockRepository struct {
 	ListProjectDaemonsForProjectFunc                         func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetWorktreeFunc                                          func(context.Context, string) (*db.Worktree, error)
 	PinChatDaemonIfUnsetFunc                                 func(context.Context, string, string) (string, error)
+	ListMachineLoadsFunc                                     func(context.Context, string, string, []string) ([]core.MachineLoadRow, error)
 	ListToolCallsByIDsFunc                                   func(context.Context, []string) ([]*db.ToolCall, error)
 }
 
@@ -2221,6 +2252,15 @@ func (m *MockRepository) PinChatDaemonIfUnset(ctx context.Context, chatID string
 		return m.PinChatDaemonIfUnsetFunc(ctx, chatID, daemonID)
 	}
 	return "", contractkit.MockNotSet("MockRepository", "PinChatDaemonIfUnset")
+}
+
+// ListMachineLoads records the call and delegates to ListMachineLoadsFunc when set.
+func (m *MockRepository) ListMachineLoads(ctx context.Context, userID string, projectID string, daemonIDs []string) ([]core.MachineLoadRow, error) {
+	m.Recorder.Record("ListMachineLoads", ctx, userID, projectID, daemonIDs)
+	if m.ListMachineLoadsFunc != nil {
+		return m.ListMachineLoadsFunc(ctx, userID, projectID, daemonIDs)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "ListMachineLoads")
 }
 
 // ListToolCallsByIDs records the call and delegates to ListToolCallsByIDsFunc when set.
@@ -4454,6 +4494,30 @@ func (m *MockRepository) PinChatDaemonIfUnsetCalls() []MockRepositoryPinChatDaem
 	return out
 }
 
+// MockRepositoryListMachineLoadsCall is one recorded call of MockRepository.ListMachineLoads, one
+// field per parameter.
+type MockRepositoryListMachineLoadsCall struct {
+	Ctx       context.Context
+	UserID    string
+	ProjectID string
+	DaemonIDs []string
+}
+
+// ListMachineLoadsCalls returns every recorded ListMachineLoads call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMachineLoads").
+func (m *MockRepository) ListMachineLoadsCalls() []MockRepositoryListMachineLoadsCall {
+	var out []MockRepositoryListMachineLoadsCall
+	for _, c := range m.Recorder.Calls("ListMachineLoads") {
+		var r MockRepositoryListMachineLoadsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(string)
+		r.DaemonIDs, _ = c.Args[3].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockRepositoryListToolCallsByIDsCall is one recorded call of MockRepository.ListToolCallsByIDs, one
 // field per parameter.
 type MockRepositoryListToolCallsByIDsCall struct {
@@ -4997,7 +5061,7 @@ func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTur
 var _ PersonTurns = (*MockPersonTurns)(nil)
 
 // forge:section MockChatRows
-// forge:hash=24345372ec837acc00b54f3f005fa0bdd373eac32e6bf0ecf99dfc3c3f04c1b6
+// forge:hash=9f348a370ef46a661dd726f767094fbe4b73e124855b6d22ec11d835cf682433
 
 // MockChatRows is a test mock for the ChatRows interface.
 //
@@ -5011,6 +5075,7 @@ type MockChatRows struct {
 	GetChatRowFunc              func(context.Context, string) (*db.ChatRow, error)
 	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
 	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
+	FindNoMachineBranchesFunc   func(context.Context, string, []string) ([]string, error)
 }
 
 // GetChatRow records the call and delegates to GetChatRowFunc when set.
@@ -5038,6 +5103,15 @@ func (m *MockChatRows) SetChatPausedForMachine(ctx context.Context, chatID strin
 		return m.SetChatPausedForMachineFunc(ctx, chatID, paused)
 	}
 	return false, contractkit.MockNotSet("MockChatRows", "SetChatPausedForMachine")
+}
+
+// FindNoMachineBranches records the call and delegates to FindNoMachineBranchesFunc when set.
+func (m *MockChatRows) FindNoMachineBranches(ctx context.Context, userID string, forkPointIDs []string) ([]string, error) {
+	m.Recorder.Record("FindNoMachineBranches", ctx, userID, forkPointIDs)
+	if m.FindNoMachineBranchesFunc != nil {
+		return m.FindNoMachineBranchesFunc(ctx, userID, forkPointIDs)
+	}
+	return nil, contractkit.MockNotSet("MockChatRows", "FindNoMachineBranches")
 }
 
 // MockChatRowsGetChatRowCall is one recorded call of MockChatRows.GetChatRow, one
@@ -5099,6 +5173,28 @@ func (m *MockChatRows) SetChatPausedForMachineCalls() []MockChatRowsSetChatPause
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Paused, _ = c.Args[2].(bool)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockChatRowsFindNoMachineBranchesCall is one recorded call of MockChatRows.FindNoMachineBranches, one
+// field per parameter.
+type MockChatRowsFindNoMachineBranchesCall struct {
+	Ctx          context.Context
+	UserID       string
+	ForkPointIDs []string
+}
+
+// FindNoMachineBranchesCalls returns every recorded FindNoMachineBranches call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindNoMachineBranches").
+func (m *MockChatRows) FindNoMachineBranchesCalls() []MockChatRowsFindNoMachineBranchesCall {
+	var out []MockChatRowsFindNoMachineBranchesCall
+	for _, c := range m.Recorder.Calls("FindNoMachineBranches") {
+		var r MockChatRowsFindNoMachineBranchesCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ForkPointIDs, _ = c.Args[2].([]string)
 		out = append(out, r)
 	}
 	return out

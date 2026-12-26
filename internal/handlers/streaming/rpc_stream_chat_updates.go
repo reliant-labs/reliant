@@ -138,10 +138,22 @@ func (s *Service) StreamChatUpdates(
 		defer userUpdateSub.Unsubscribe()
 		userUpdateCh = userUpdateSub.Events()
 	}
+	// A member at reply or manage follows the chat's activity, which is the
+	// owner's user-level update about it (member_activity.go). Subscribed
+	// before the activity read that follows the initial sync, so no change
+	// falls between the two.
+	memberFollows := s.followsActivityAsMember(access)
+	var memberActivityCh <-chan streaming.UpdateEvent[db.UserUpdate]
+	if memberFollows && s.deps.UserUpdates != nil {
+		ownerSub := s.deps.UserUpdates.Subscribe(ctx, chat.UserID)
+		defer ownerSub.Unsubscribe()
+		memberActivityCh = ownerSub.Events()
+	}
 
 	opts := chatSyncOptions{
 		toolBodies: messageproto.ResolveToolBodyMode(req.Msg.GetToolBodies(), s.deps.Config.GetTranscript().GetToolBodyStubs()),
 		skipTotal:  req.Msg.GetSkipTotal(),
+		messages:   int(req.Msg.GetSnapshotMessages()),
 	}
 	lastChatSeq, err := s.sendInitialChatSync(ctx, chat, sinceSeq, opts, out)
 	if err != nil {
@@ -158,6 +170,11 @@ func (s *Service) StreamChatUpdates(
 		},
 	}); err != nil {
 		return err
+	}
+	if memberFollows {
+		if err := s.sendMemberActivityNow(ctx, chatID, stream); err != nil {
+			return err
+		}
 	}
 	rpcSpan.AddEvent("chat_stream.caught_up", trace.WithAttributes(
 		attribute.Int64("chat.latest_sequence", lastChatSeq),
@@ -257,6 +274,19 @@ func (s *Service) StreamChatUpdates(
 				return err
 			}
 
+		case event, ok := <-memberActivityCh:
+			if !ok {
+				memberActivityCh = nil
+				continue
+			}
+			// Sent around viewerChatSender, which drops every user update:
+			// this frame is built for the member from an allow-list.
+			if frame, ok := memberActivityFrame(chatID, &event.Payload); ok {
+				if err := stream.Send(frame); err != nil {
+					return err
+				}
+			}
+
 		case <-reauthorizeTicker.C:
 			// The decision is made on the row as it is now, not the one
 			// the stream opened with: the backfill may have stamped its
@@ -299,6 +329,19 @@ type chatSyncOptions struct {
 	// skipTotal leaves the snapshot's total 0 instead of counting the chat's
 	// messages (StreamChatUpdatesRequest.skip_total).
 	skipTotal bool
+	// messages is the snapshot window the client asked for
+	// (StreamChatUpdatesRequest.snapshot_messages); see window.
+	messages int
+}
+
+// window is how many main-thread messages the snapshot carries: what the
+// client asked for, never more than snapshotMessageLimit, which is also what
+// a client that did not ask gets.
+func (o chatSyncOptions) window() int {
+	if o.messages <= 0 || o.messages > snapshotMessageLimit {
+		return snapshotMessageLimit
+	}
+	return o.messages
 }
 
 // sendInitialChatSync sends a snapshot for an initial load (sinceSeq 0),

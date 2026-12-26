@@ -175,6 +175,17 @@ Windows), the runtime:
    minute, or `selfOverdueDrain` when overdue. Work
    still running then declines the install unless it was forced. Nothing is
    swapped, nothing is stopped, and the daemon goes back to `STAGED`.
+   As its last step the drain makes the files the handoff will need, two for
+   each running command's output, one for each background process's and one for
+   the handoff itself (`hotswap.ReserveStashes`). When it cannot, usually
+   because the daemon has no descriptor left, it declines the install too, also
+   at a quiet moment, and drains again after `selfOverdueRetry`, doubling as
+   above. The log names the reason. So a daemon that never gets the files stays
+   on its version; nothing is cut off for it, however overdue. A forced install
+   goes on with what it got, and a revert, which has no drain, makes its files
+   as it needs them. Writing into a file can still fail (no memory left; on
+   macOS, a full disk). Then the next image stops that command and reports the
+   error.
 8. **`DRAINED`**, and the new binary is put in place **while the daemon stays
    connected** (2026-12-24): forge copies and hashes both binaries, which takes
    seconds, and all that time the daemon answers what a drain admits. If it

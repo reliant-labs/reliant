@@ -446,6 +446,110 @@ func (m *MockPoolQueues) ListMachinePoolWaitersCalls() []MockPoolQueuesListMachi
 // Compile-time check.
 var _ PoolQueues = (*MockPoolQueues)(nil)
 
+// forge:section MockMachineSamples
+// forge:hash=03e15ea6603e5f029c5b533a0e6cc28b76aee69b19458dd1e7069c19089d8453
+
+// MockMachineSamples is a test mock for the MachineSamples interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineSamples.<Method>Func not set" error.
+type MockMachineSamples struct {
+	contractkit.Recorder
+	MachineHistoryFunc func(context.Context, string, time.Time, time.Time, time.Duration) ([]core.MachineHistoryPoint, error)
+}
+
+// MachineHistory records the call and delegates to MachineHistoryFunc when set.
+func (m *MockMachineSamples) MachineHistory(ctx context.Context, daemonID string, from time.Time, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error) {
+	m.Recorder.Record("MachineHistory", ctx, daemonID, from, to, step)
+	if m.MachineHistoryFunc != nil {
+		return m.MachineHistoryFunc(ctx, daemonID, from, to, step)
+	}
+	return nil, contractkit.MockNotSet("MockMachineSamples", "MachineHistory")
+}
+
+// MockMachineSamplesMachineHistoryCall is one recorded call of MockMachineSamples.MachineHistory, one
+// field per parameter.
+type MockMachineSamplesMachineHistoryCall struct {
+	Ctx      context.Context
+	DaemonID string
+	From     time.Time
+	To       time.Time
+	Step     time.Duration
+}
+
+// MachineHistoryCalls returns every recorded MachineHistory call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MachineHistory").
+func (m *MockMachineSamples) MachineHistoryCalls() []MockMachineSamplesMachineHistoryCall {
+	var out []MockMachineSamplesMachineHistoryCall
+	for _, c := range m.Recorder.Calls("MachineHistory") {
+		var r MockMachineSamplesMachineHistoryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.From, _ = c.Args[2].(time.Time)
+		r.To, _ = c.Args[3].(time.Time)
+		r.Step, _ = c.Args[4].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineSamples = (*MockMachineSamples)(nil)
+
+// forge:section MockMachineAlerts
+// forge:hash=0b4f61675d190b8c9860bbcb35977bc1cd84aff2962cc220b300acdee34c4579
+
+// MockMachineAlerts is a test mock for the MachineAlerts interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineAlerts.<Method>Func not set" error.
+type MockMachineAlerts struct {
+	contractkit.Recorder
+	ListMachineAlertsFunc func(context.Context, string, time.Time, int) ([]core.MachineAlert, error)
+}
+
+// ListMachineAlerts records the call and delegates to ListMachineAlertsFunc when set.
+func (m *MockMachineAlerts) ListMachineAlerts(ctx context.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error) {
+	m.Recorder.Record("ListMachineAlerts", ctx, daemonID, since, limit)
+	if m.ListMachineAlertsFunc != nil {
+		return m.ListMachineAlertsFunc(ctx, daemonID, since, limit)
+	}
+	return nil, contractkit.MockNotSet("MockMachineAlerts", "ListMachineAlerts")
+}
+
+// MockMachineAlertsListMachineAlertsCall is one recorded call of MockMachineAlerts.ListMachineAlerts, one
+// field per parameter.
+type MockMachineAlertsListMachineAlertsCall struct {
+	Ctx      context.Context
+	DaemonID string
+	Since    time.Time
+	Limit    int
+}
+
+// ListMachineAlertsCalls returns every recorded ListMachineAlerts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMachineAlerts").
+func (m *MockMachineAlerts) ListMachineAlertsCalls() []MockMachineAlertsListMachineAlertsCall {
+	var out []MockMachineAlertsListMachineAlertsCall
+	for _, c := range m.Recorder.Calls("ListMachineAlerts") {
+		var r MockMachineAlertsListMachineAlertsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.Since, _ = c.Args[2].(time.Time)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineAlerts = (*MockMachineAlerts)(nil)
+
 // forge:section MockMirror
 // forge:hash=bbe3b8ba5c731dd54770301b9b6383c182c34355668abb8e9756aa5f4622d4a7
 

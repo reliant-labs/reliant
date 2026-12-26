@@ -66,7 +66,7 @@ type Config struct {
 	// groups (pipeline, pr, queue, sweep) on and off together.
 	Enabled bool
 	// Groups turns other groups on or off independently of pipeline.enabled,
-	// by namespace ("brief" for reliant/brief.*). It may not name a pipeline
+	// by namespace ("memory" for reliant/memory.*). It may not name a pipeline
 	// group: those follow pipeline.enabled alone.
 	Groups map[string]bool
 	// Catalog is what exists; nil means Builtin().

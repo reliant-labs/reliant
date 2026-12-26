@@ -341,7 +341,9 @@ func (d *standIn) output(id string) string {
 	d.t.Helper()
 	var out string
 	require.NoError(d.t, json.Unmarshal([]byte(d.ask("output %s", id)), &out))
-	return strings.TrimSuffix(out, coverageWarning)
+	// The init prints coverageWarning after the command's last line, but on
+	// stderr: a pipe of its own, whose reader can be ahead of stdout's.
+	return strings.Replace(out, coverageWarning, "", 1)
 }
 
 func (d *standIn) waitOutput(id, want string) {
@@ -537,7 +539,7 @@ func TestSandbox_NoDescriptorLeaksAcrossASwap(t *testing.T) {
 // Tree.Start, which does): a bare cmd.Start makes an init that dies at a swap.
 func TestEveryWrappedCommandStartsOnTheRightThread(t *testing.T) {
 	root := filepath.Join("..", "..")
-	wraps := regexp.MustCompile(`credsandbox\.(Wrap|WrapSecret|WrapTerminal|Apply)\(`)
+	wraps := regexp.MustCompile(`credsandbox\.(Wrap|WrapNoNetwork|WrapSecret|WrapTerminal|Apply)\(|= credsandbox\.(Wrap|WrapNoNetwork)\b`)
 	starts := regexp.MustCompile(`credsandbox\.Start\(|tree\.Start\(`)
 	found := 0
 	for _, dir := range []string{"cmd", "internal"} {

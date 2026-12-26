@@ -3,6 +3,7 @@ package tools
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/stretchr/testify/require"
@@ -53,7 +54,7 @@ func (f *fakeMachines) ListMachines(context.Context, string) ([]MachineSummary, 
 	}
 	return []MachineSummary{
 		{ID: "cicd-id", Name: "cicd", Type: "managed", State: "suspended", Size: "xl", Labels: f.labels["cicd-id"]},
-		{ID: "default-id", Name: "default", Type: "managed", State: "ready", Size: "xl", Labels: f.labels["default-id"]},
+		{ID: "default-id", Name: "default", Type: "managed", State: "ready", Size: "xl", Labels: f.labels["default-id"], Load: "CPU 98% busy"},
 	}, nil
 }
 func (f *fakeMachines) ListMachinePools(context.Context, string) ([]MachinePoolSummary, error) {
@@ -285,7 +286,8 @@ func TestListMachinesMarksTheRunsOwnMachine(t *testing.T) {
 	require.NoError(t, err)
 	require.False(t, resp.IsError, resp.Content)
 	require.Contains(t, resp.Content, "cicd (id cicd-id), managed, suspended, xl")
-	require.Contains(t, resp.Content, "default (id default-id), managed, ready, xl — this run executes on it")
+	require.Contains(t, resp.Content, "default (id default-id), managed, ready, xl — this run executes on it\n  now: CPU 98% busy\n")
+	require.Equal(t, 1, strings.Count(resp.Content, "now:"), "a machine that reported nothing has no line")
 }
 
 // A run whose workflow pins `daemon: cicd` executes there, whatever the

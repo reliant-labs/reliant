@@ -630,6 +630,10 @@ type GtmServiceClient interface {
 	//     in the same UpdateItem or before (FailedPrecondition otherwise).
 	//   - SENT is never set here: only the approved email path writes it, and a
 	//     SENT item is not edited.
+	//   - An email is APPROVED by its reviewer only (reviewer_user_id), already
+	//     so before this update (FailedPrecondition otherwise).
+	//   - An agent never makes the person it acts for the reviewer of an email
+	//     that was not theirs (PermissionDenied).
 	UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error)
 	// ResolveItemSend resolves a HELD email (GtmItem.approval_hash set while it
 	// is not SENT): one whose send started and whose outcome is unknown. A
@@ -683,6 +687,7 @@ type GtmServiceClient interface {
 	//     person opened in their mail app (Aborted otherwise).
 	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
 	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	//   - Only its reviewer marks it (FailedPrecondition otherwise).
 	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
@@ -3065,6 +3070,10 @@ type GtmServiceHandler interface {
 	//     in the same UpdateItem or before (FailedPrecondition otherwise).
 	//   - SENT is never set here: only the approved email path writes it, and a
 	//     SENT item is not edited.
+	//   - An email is APPROVED by its reviewer only (reviewer_user_id), already
+	//     so before this update (FailedPrecondition otherwise).
+	//   - An agent never makes the person it acts for the reviewer of an email
+	//     that was not theirs (PermissionDenied).
 	UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error)
 	// ResolveItemSend resolves a HELD email (GtmItem.approval_hash set while it
 	// is not SENT): one whose send started and whose outcome is unknown. A
@@ -3118,6 +3127,7 @@ type GtmServiceHandler interface {
 	//     person opened in their mail app (Aborted otherwise).
 	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
 	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	//   - Only its reviewer marks it (FailedPrecondition otherwise).
 	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.

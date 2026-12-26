@@ -83,7 +83,7 @@ type Grant struct {
 	Namespaces    []string
 	AllNamespaces bool
 	// OwnedOnly narrows every read to Actor's own facts plus the org
-	// proposals of AdminOrgs: the weekly review and the daily brief's
+	// proposals of AdminOrgs: the weekly review and a workflow's
 	// consolidation step, which act for one owner.
 	OwnedOnly bool
 }

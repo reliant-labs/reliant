@@ -14,6 +14,7 @@ import (
 	"go.temporal.io/sdk/testsuite"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
 // The syncer's contract is with the Temporal SERVER — create-vs-update,
@@ -522,4 +523,44 @@ func scheduleListed(t *testing.T, s *Syncer, id string) bool {
 		}
 	}
 	return false
+}
+
+// A schedule in its owner's zone is converged in that zone, and the next Sync
+// after they change it moves the Temporal schedule.
+func TestSyncFollowsTheOwnersTimezone(t *testing.T) {
+	s, repo := newSyncer(t)
+	ctx := context.Background()
+	trigger := testTrigger(t, func(_ *core.Trigger, cfg *core.ScheduleConfig) {
+		cfg.Cron = []string{"0 8 * * *"}
+		cfg.Timezone = triggerspec.OwnerTimezone
+	})
+	repo.triggers[trigger.ID] = trigger
+	cleanupSchedule(t, s, trigger.ID)
+
+	for _, zone := range []string{"", "Asia/Tokyo", "America/New_York"} {
+		want := "UTC"
+		if zone != "" {
+			repo.zones[trigger.UserID], want = zone, zone
+		}
+		if err := s.Sync(ctx, trigger.ID); err != nil {
+			t.Fatalf("Sync: %v", err)
+		}
+		desc, err := s.schedules.GetHandle(ctx, ScheduleID(trigger.ID)).Describe(ctx)
+		if err != nil {
+			t.Fatalf("Describe: %v", err)
+		}
+		if got := desc.Schedule.Spec.TimeZoneName; got != want {
+			t.Errorf("zone %q: TimeZoneName = %q, want %q", zone, got, want)
+		}
+		if len(desc.Info.NextActionTimes) == 0 {
+			t.Fatal("no next fire")
+		}
+		loc, err := time.LoadLocation(want)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := desc.Info.NextActionTimes[0].In(loc).Hour(); got != 8 {
+			t.Errorf("zone %q: next fire at %d:00 there, want 8:00", zone, got)
+		}
+	}
 }

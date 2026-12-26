@@ -119,6 +119,7 @@ func runSelfUpdating(dataDir string, start func() error, su selfUpdateExec) erro
 		if execErr == nil {
 			return err // only a stand-in exec returns
 		}
+		hotswap.ReleaseStashes() // the drain's; the exec may not have been reached
 		if errors.Is(execErr, hotswap.ErrStopping) {
 			logging.Info("Told to stop during an update: the next start runs the new version")
 			if err := daemonstate.Clear(dataDir); err != nil {

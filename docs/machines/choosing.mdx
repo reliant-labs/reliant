@@ -3,7 +3,7 @@ title: "Choosing a machine in workflows"
 description: "How Reliant decides which machine runs a chat or a workflow, and how to pin one with daemon:"
 ---
 
-A project can be installed on several machines, and each chat has its own machine: you pick it on the new-chat screen, or change it later with **Connect a machine**. A new chat is pinned to your [default machine](/machines/overview#your-default-machine) as it is then, and stays on it when another machine connects, until you move it or that machine is removed. A branched chat runs on the machine that holds its workspace. An automation picks its own machine when you enable it, and a `daemon:` in a workflow can send work somewhere else again.
+A project can be installed on several machines, and each chat has its own machine: you pick it on the new-chat screen, or change it later with **Connect a machine**. A new chat you pick no machine for goes to your [default machine](/machines/overview#your-default-machine) if you set one, otherwise to the [least busy](/machines/overview#automatic-the-least-busy-machine) of your machines that have the project. It stays there when another machine connects or becomes less busy, until you move it or that machine is removed. A branched chat runs on the machine that holds its workspace. An automation picks its own machine when you enable it, and a `daemon:` in a workflow can send work somewhere else again.
 
 When a workflow run has to choose, Reliant resolves it in a fixed order, from the most specific instruction to the least:
 

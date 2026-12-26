@@ -74,7 +74,7 @@ type Member struct {
 	PoolRuns int
 	// CPUs is the CPU count the member's daemon last reported, and PoolCPUs
 	// the largest any member of the pool reported (WithPoolCPUs); 0 when
-	// unknown. They weigh a member's load (loadOf), never its run limit.
+	// unknown. They weigh a member's load (Member.load), never its run limit.
 	CPUs     float64
 	PoolCPUs float64
 	// Installed: the project is installed on this machine.
@@ -338,11 +338,11 @@ func DecideTurn(pool Pool, members []Member, turn Turn) Decision {
 			}
 			connected = among(connected, left)
 		}
-		d.Kind, d.Member = Run, leastLoaded(pool, connected, turn.Key)
+		d.Kind, d.Member = Run, leastLoaded(connected, turn.Key)
 	case coming:
 		// A member is on its way up: wait for it rather than wake another.
 	case len(suspended) > 0:
-		d.Kind, d.Member = Wake, leastLoaded(pool, suspended, turn.Key)
+		d.Kind, d.Member = Wake, leastLoaded(suspended, turn.Key)
 	}
 	return d
 }
@@ -397,35 +397,37 @@ func takesRunsNow(m Member, expected string) bool {
 	return ineligible(m, expected) == "" && m.Phase == PhaseConnected && !m.Restarting && m.Verified
 }
 
-// leastLoaded is the member with the lowest load (live runs over its share
-// of the run limit, loadOf), so a smaller machine fills in proportion to its
-// size rather than to the same count as a large one. Equal loads go to the
-// member with fewer runs this pool placed, and remaining ties to the member
-// ranked first for this run by tieRank: spread across runs, the same answer
-// for the same run, and never by name (name order sent every tie to the
-// same machine).
-func leastLoaded(pool Pool, ms []Member, key string) Member {
+// leastLoaded is the member with the lowest load (LeastLoaded), so a smaller
+// machine fills in proportion to its size rather than to the same count as a
+// large one. Equal loads go to the member with fewer runs this pool placed, and
+// remaining ties to the member ranked first for this run by tieRank: spread
+// across runs, the same answer for the same run, and never by name (name order
+// sent every tie to the same machine).
+func leastLoaded(ms []Member, key string) Member {
+	return LeastLoaded(ms, func(a, b Member) bool {
+		if a.PoolRuns != b.PoolRuns {
+			return a.PoolRuns < b.PoolRuns
+		}
+		return tieRank(key, a) < tieRank(key, b)
+	})
+}
+
+// LeastLoaded is the member of ms (non-empty, WithPoolCPUs) with the lowest
+// load: its live runs over its CPU share. before orders equally loaded
+// members. A pool places runs by it, and so does a new chat that names no
+// machine (daemonplacement.PlaceNewChat).
+func LeastLoaded(ms []Member, before func(a, b Member) bool) Member {
 	best := ms[0]
 	for _, m := range ms[1:] {
-		lm, lb := pool.loadOf(m), pool.loadOf(best)
-		switch {
-		case lm != lb:
-			if lm < lb {
-				best = m
-			}
-		case m.PoolRuns != best.PoolRuns:
-			if m.PoolRuns < best.PoolRuns {
-				best = m
-			}
-		case tieRank(key, m) < tieRank(key, best):
+		if lm, lb := m.load(), best.load(); lm < lb || (lm == lb && before(m, best)) {
 			best = m
 		}
 	}
 	return best
 }
 
-// loadOf weights machine-wide load by CPU share, independently of pool capacity.
-func (p Pool) loadOf(m Member) float64 {
+// load weights machine-wide load by CPU share, independently of pool capacity.
+func (m Member) load() float64 {
 	return float64(m.LiveRuns) / m.cpuShare()
 }
 
@@ -451,7 +453,7 @@ func (m Member) cpuShare() float64 {
 }
 
 // WithPoolCPUs sets every member's PoolCPUs to the most CPUs any of them
-// reports: what loadOf weighs each member's load by.
+// reports: what Member.load weighs each member's load by.
 func WithPoolCPUs(members []Member) []Member {
 	most := 0.0
 	for _, m := range members {

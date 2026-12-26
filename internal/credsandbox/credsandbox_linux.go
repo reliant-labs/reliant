@@ -40,6 +40,29 @@ func Available(self string) error {
 	return p.err
 }
 
+// inForce reports whether every credentials-none command this process starts
+// runs in the sandbox: false only once the machine has refused it. It waits at
+// most signalWait for that answer. Without one, or without the helper binary
+// (selfErr), it is true all the same: Apply then starts no such command.
+func inForce(self string, selfErr error) bool {
+	if selfErr != nil {
+		return true
+	}
+	p := startProbe(self)
+	timeout := time.NewTimer(signalWait)
+	defer timeout.Stop()
+	select {
+	case <-p.answered:
+	case <-timeout.C:
+		select {
+		case <-p.answered: // both at once: the answer counts
+		default:
+			return true
+		}
+	}
+	return p.err == nil || errors.Is(p.err, errProbeUnfinished)
+}
+
 // StartProbe starts finding out, in the background, whether this machine allows
 // the sandbox, so that the first command rarely waits for it. For a program that
 // goes on to run commands, the daemon: any other leaves it to its first command.
@@ -155,6 +178,10 @@ func apply(cmd *exec.Cmd, self string, plan Plan, alive func() (*os.File, error)
 		cmd.SysProcAttr = &syscall.SysProcAttr{}
 	}
 	namespaces(cmd.SysProcAttr)
+	if plan.OwnNetwork {
+		cmd.SysProcAttr.Cloneflags |= syscall.CLONE_NEWNET
+		cmd.SysProcAttr.AmbientCaps = append(cmd.SysProcAttr.AmbientCaps, unix.CAP_NET_ADMIN)
+	}
 	return ""
 }
 
@@ -652,6 +679,11 @@ func runHelper() int {
 	if err := installSnapshots(s.Plan.Snapshots, &outputs); err != nil {
 		return fail("installing approved files: %v", err)
 	}
+	if s.Plan.OwnNetwork {
+		if err := loopbackUp(); err != nil {
+			return fail("bringing up the command's loopback: %v", err)
+		}
+	}
 	if err := dropPrivileges(); err != nil {
 		return fail("dropping privileges: %v", err)
 	}
@@ -673,8 +705,28 @@ func runHelper() int {
 	}
 	if s.RunDir != "" {
 		reportDiscarded(s.Plan, runDir)
+		reportDiscardedRecords(s.Plan, runDir)
 	}
 	return code
+}
+
+// loopbackUp brings up "lo" in this init's own network namespace, so a command
+// with no network still reaches the servers it starts itself.
+func loopbackUp() error {
+	fd, err := unix.Socket(unix.AF_INET, unix.SOCK_DGRAM|unix.SOCK_CLOEXEC, 0)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = unix.Close(fd) }()
+	ifr, err := unix.NewIfreq("lo")
+	if err != nil {
+		return err
+	}
+	if err := unix.IoctlIfreq(fd, unix.SIOCGIFFLAGS, ifr); err != nil {
+		return err
+	}
+	ifr.SetUint16(ifr.Uint16() | unix.IFF_UP)
+	return unix.IoctlIfreq(fd, unix.SIOCSIFFLAGS, ifr)
 }
 
 // superviseCommand starts the command as the init's only child, forwards the
@@ -797,13 +849,14 @@ func withoutSpecFD(env []string) []string {
 // scratchDirs are shared directories other processes create files in all the
 // time. A file hidden inside one is covered in place; rebuilding the directory
 // would make everything the command created there vanish when it exits.
-var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run": true}
+var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": true, "/run/shm": true, "/run": true}
 
 // applyPlan builds the command's view of the filesystem: the hidden paths
 // first (they rebuild directories, which would drop a mount made inside them
-// earlier), then the read-only paths and the carve-outs inside them, the
-// shallowest first, then the private overlays, and last the private /tmp and
-// /var/tmp (privateTmp), which cover whatever the steps before did there.
+// earlier), then the read-only paths, the carve-outs inside them and the
+// directories above them all (keepInPlace), the shallowest first, then the
+// private overlays, and last the private /tmp and /var/tmp (privateTmp), which
+// cover whatever the steps before did there.
 func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 	mounts, err := readMounts()
 	if err != nil {
@@ -815,24 +868,30 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 	}
 
 	type op struct {
-		path     string
-		writable bool
+		path  string
+		apply func(string) error
 	}
 	ro := readOnlyPaths(p.ReadOnly, mounts)
+	fixed := append(append([]string(nil), ro...), masked...)
+	for _, o := range p.Overlay {
+		path := canonical(o.Path)
+		fixed = append(append(fixed, path), overlayAliases(path, mounts)...)
+	}
+	// The directories to keep in place come first at each depth: one that is
+	// also a carve-out is bound again, writable.
 	var ops []op
+	for _, d := range parentsOf(fixed) {
+		ops = append(ops, op{d, keepInPlace})
+	}
 	for _, r := range ro {
-		ops = append(ops, op{path: r})
+		ops = append(ops, op{r, makeReadOnly})
 	}
 	for _, w := range p.Writable {
-		ops = append(ops, op{path: canonical(w), writable: true})
+		ops = append(ops, op{canonical(w), makeWritable})
 	}
 	sort.SliceStable(ops, func(i, j int) bool { return depthOf(ops[i].path) < depthOf(ops[j].path) })
 	for _, o := range ops {
-		apply := makeReadOnly
-		if o.writable {
-			apply = makeWritable
-		}
-		if err := apply(o.path); err != nil {
+		if err := o.apply(o.path); err != nil {
 			return err
 		}
 	}
@@ -844,6 +903,47 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 		return nil
 	}
 	return privateTmp(runDir, cwd, tmpRoot, mounts)
+}
+
+// parentsOf is every directory above each of paths that exists, "/" excepted.
+func parentsOf(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		p = canonicalDir(p)
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		for d := filepath.Dir(p); d != "/"; d = filepath.Dir(d) {
+			out = append(out, d)
+		}
+	}
+	return dedupe(out)
+}
+
+// keepInPlace binds dir onto itself: the kernel neither renames nor removes a
+// mount point, so what the sandbox built below dir stays at its path. A
+// directory whose parent the command cannot change needs nothing, nor does a
+// mount point. The price is that a rename or a hard link between dir and what
+// is outside it fails with EXDEV.
+func keepInPlace(dir string) error {
+	parent := filepath.Dir(dir)
+	if err := unix.Access(parent, unix.W_OK); err != nil {
+		// Its owner can make it writable first, except on a read-only mount.
+		var st unix.Stat_t
+		if errors.Is(err, unix.EROFS) || unix.Stat(parent, &st) != nil || int(st.Uid) != os.Getuid() {
+			return nil
+		}
+	}
+	// A kernel before 5.8 does not say whether dir is a mount point: bound
+	// once more, which changes nothing.
+	var st unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, dir, unix.AT_SYMLINK_NOFOLLOW, 0, &st); err == nil && st.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0 {
+		return nil
+	}
+	if err := unix.Mount(dir, dir, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
+		return fmt.Errorf("keeping %s in place: %w", dir, err)
+	}
+	return nil
 }
 
 // applyOverlays mounts the private overlays, the shallowest first; one inside
@@ -873,12 +973,15 @@ func applyOverlays(p Plan, runDir string, masked []string, mounts []mountInfo) e
 		if fi, err := os.Stat(path); err != nil || !fi.IsDir() {
 			continue
 		}
-		if under(path, done...) {
+		if under(path, done...) && !p.Overlay[e.index].Records {
 			continue
 		}
 		done = append(done, path)
 		var pass []string
 		for _, w := range p.Passthrough {
+			if p.Overlay[e.index].Records {
+				break // records stay private after restoring an ancestor's passthroughs
+			}
 			if w = canonical(w); w != path && under(w, path) && !under(w, pass...) {
 				pass = append(pass, w)
 			}
@@ -1014,7 +1117,7 @@ func noticeDeprecatedReadable(paths []string) {
 // init still reaches it.
 func reportDiscarded(p Plan, runDir string) {
 	for i, o := range p.Overlay {
-		if !o.Notice {
+		if !o.Notice && !o.Tool {
 			continue
 		}
 		upper := filepath.Join(runDir, "o"+strconv.Itoa(i), "u")
@@ -1032,9 +1135,42 @@ func reportDiscarded(p Plan, runDir string) {
 		if n == 0 {
 			continue
 		}
+		if o.Tool {
+			fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+
+				"later commands run or build from that directory, so what a credentials-none command writes there is its own. Use credentials: inherit to keep it.\n",
+				n, o.Path, filepath.Join(o.Path, first))
+			continue
+		}
 		fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+
 			"a credentials-none command's writes there are its own. A run node keeps a directory there by naming it in writable_checkouts.\n",
 			n, o.Path, filepath.Join(o.Path, first))
+	}
+}
+
+// reportDiscardedRecords names a record forge wrote in the command's own view
+// (Overlay.Records). Lock files are not named: reading takes them too.
+func reportDiscardedRecords(p Plan, runDir string) {
+	for i, o := range p.Overlay {
+		if !o.Records {
+			continue
+		}
+		upper := filepath.Join(runDir, "o"+strconv.Itoa(i), "u")
+		n, first := 0, ""
+		_ = filepath.WalkDir(upper, func(path string, d fs.DirEntry, err error) error {
+			if err != nil || !d.Type().IsRegular() || d.Name() == "lock" || strings.HasSuffix(d.Name(), ".lock") {
+				return nil
+			}
+			if n == 0 {
+				first, _ = filepath.Rel(upper, path)
+			}
+			n++
+			return nil
+		})
+		if n > 0 {
+			fmt.Fprintf(os.Stderr, "credsandbox: discarded %d file(s) this credentials-none command wrote under %s (%s, ...): "+
+				"only a command with credentials changes forge's records there. Use credentials: inherit to keep them.\n",
+				n, o.Path, filepath.Join(o.Path, first))
+		}
 	}
 }
 

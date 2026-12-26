@@ -55,6 +55,8 @@ var (
 			"A workspace recovery needs you", "Workspace recovery needs you", "workspace recoveries need you"},
 		reliantv1.InboxItemKind_INBOX_ITEM_KIND_NOTICE: {
 			"You have a new notice", "New notice", "new notices"},
+		reliantv1.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT: {
+			"One of your machines has a problem", "Machine problem", "machine problems"},
 	}
 )
 
@@ -115,6 +117,17 @@ func compose(id, appURL, orgID string, reason Reason, items []OpenItem, includeT
 	m.URL = appURL + m.Path
 	m.Title = cut(titleOf(reason, items), MaxTitle)
 	return m
+}
+
+// TestMessage is the message a person asks for in settings to see that a
+// channel works. appURL is the web app's origin, and orgID the org whose
+// connection sends it, "" for their own.
+func TestMessage(id, appURL, orgID string) Message {
+	path := inboxPath(orgID)
+	return Message{
+		ID: id, Reason: ReasonTest, OrgID: orgID, Title: "Notifications from Reliant are working",
+		Path: path, URL: strings.TrimRight(strings.TrimSpace(appURL), "/") + path,
+	}
 }
 
 func titleOf(reason Reason, items []OpenItem) string {
