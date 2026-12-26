@@ -150,6 +150,55 @@ func TestServerActionsRefuseSharedDestinations(t *testing.T) {
 	require.Empty(t, svc.ApplyConsolidationCalls())
 }
 
+// An owner whose memory is off is answered with the skip, not refused, and
+// nothing is read or written, in a shared chat too. The trigger is still
+// checked first.
+func TestServerActionsAnswerMemoryOff(t *testing.T) {
+	w := newWorld(t)
+	w.project("p", "ada", "org", false, "")
+	w.chat("private", "ada", "p", "org", false)
+	w.chat("shared", "ada", "p", "org", true)
+	w.exec(`INSERT INTO memory_user_settings (user_id, mode) VALUES ('ada', 'off')`)
+	svc := &memory.MockService{ScopeForFunc: w.svc.ScopeFor}
+	dispatch := func(trigger, chat, uses string) serveraction.Outcome {
+		d, err := serveraction.NewDispatcher(serveraction.Config{
+			Groups: serveraction.DefaultGroups(), Handlers: memory.ServerActions(svc),
+			Resolver: runAs{principal: serveraction.Principal{UserID: "ada"}, provenance: serveraction.Provenance{Trigger: trigger}},
+		})
+		require.NoError(t, err)
+		params := map[string]any{}
+		if uses == serveraction.MemoryPrepareConsolidation {
+			params["local_date"] = "2026-12-17"
+		}
+		return d.Dispatch(w.agent(), serveraction.Call{Uses: uses, Invocation: serveraction.Invocation{ChatID: chat}, Params: params})
+	}
+
+	for _, chat := range []string{"private", "shared"} {
+		out := dispatch("schedule", chat, serveraction.MemoryPrepareConsolidation)
+		require.Nil(t, out.Err, chat)
+		require.Equal(t, memory.SkipMemoryOff, out.Result.Data["skip"], chat)
+		require.Equal(t, "", out.Result.Data["batch_id"], chat)
+		require.Empty(t, out.Result.Data["threads"], chat)
+		require.Empty(t, out.Result.Data["routine"], chat)
+		require.NotContains(t, out.Result.Data, "review", chat)
+		require.Equal(t, "Memory: nothing to learn (memory_off)", out.Result.Content, chat)
+
+		out = dispatch("schedule", chat, serveraction.MemoryApplyConsolidation)
+		require.Nil(t, out.Err, chat)
+		require.Equal(t, memory.SkipMemoryOff, out.Result.Data["skip"], chat)
+		require.EqualValues(t, 0, out.Result.Data["added"], chat)
+		require.Equal(t, "Memory: nothing learned (memory_off)", out.Result.Content, chat)
+	}
+	for _, uses := range []string{serveraction.MemoryPrepareConsolidation, serveraction.MemoryApplyConsolidation} {
+		out := dispatch("webhook", "private", uses)
+		require.NotNil(t, out.Err, uses)
+		require.Equal(t, serveraction.CodePermissionDenied, out.Err.Code)
+		require.Nil(t, out.Result)
+	}
+	require.Empty(t, svc.PrepareConsolidationCalls())
+	require.Empty(t, svc.ApplyConsolidationCalls())
+}
+
 // A service error the author should read keeps its code and message; any
 // other is internal and its cause is not recorded.
 func TestServerActionsMapErrors(t *testing.T) {

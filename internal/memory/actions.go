@@ -26,7 +26,8 @@ import (
 func ServerActions(svc Service) map[string]serveraction.Handler {
 	return map[string]serveraction.Handler{
 		serveraction.MemoryPrepareConsolidation: serveraction.HandlerFunc(func(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-			if err := authorizeConsolidation(ctx, svc, req); err != nil {
+			off, err := authorizeConsolidation(ctx, svc, req)
+			if err != nil {
 				return nil, err
 			}
 			var in PrepareConsolidationRequest
@@ -34,14 +35,17 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 				return nil, err
 			}
 			in.ActorUserID, in.RunID = req.Principal.UserID, req.Invocation.RunID
-			batch, err := svc.PrepareConsolidation(ctx, in)
-			if err != nil {
+			var batch *ConsolidationBatch
+			if off {
+				batch = memoryOffBatch(time.Now().UTC())
+			} else if batch, err = svc.PrepareConsolidation(ctx, in); err != nil {
 				return nil, actionError(err)
 			}
 			return result(batch, prepareSummary(batch))
 		}),
 		serveraction.MemoryApplyConsolidation: serveraction.HandlerFunc(func(ctx context.Context, req *serveraction.Request) (*serveraction.Result, error) {
-			if err := authorizeConsolidation(ctx, svc, req); err != nil {
+			off, err := authorizeConsolidation(ctx, svc, req)
+			if err != nil {
 				return nil, err
 			}
 			var in ApplyConsolidationRequest
@@ -49,8 +53,10 @@ func ServerActions(svc Service) map[string]serveraction.Handler {
 				return nil, err
 			}
 			in.ActorUserID, in.RunID = req.Principal.UserID, req.Invocation.RunID
-			rep, err := svc.ApplyConsolidation(ctx, in)
-			if err != nil {
+			var rep *ConsolidationReport
+			if off {
+				rep = &ConsolidationReport{Skip: SkipMemoryOff}
+			} else if rep, err = svc.ApplyConsolidation(ctx, in); err != nil {
 				return nil, actionError(err)
 			}
 			return result(rep, applySummary(rep))
@@ -217,21 +223,28 @@ func toStepFact(m *Memory) stepFact {
 
 // authorizeConsolidation checks the destination as well as the trigger: source
 // thread isolation cannot protect personal data published into a shared run.
-func authorizeConsolidation(ctx context.Context, svc Service, req *serveraction.Request) error {
+//
+// off reports that the owner's memory is switched off. The action then answers
+// the skip itself and does not call the service: the chat was not checked, so
+// a setting turned back on meanwhile must not return memory into it.
+func authorizeConsolidation(ctx context.Context, svc Service, req *serveraction.Request) (off bool, err error) {
 	if err := trustedRun(req); err != nil {
-		return err
+		return false, err
 	}
 	if req.Principal.ActingIdentity != "" || req.Invocation.ChatID == "" {
-		return serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
+		return false, serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
 	}
 	scope, err := svc.ScopeFor(ctx, ScopeRequest{ActorUserID: req.Principal.UserID, ChatID: req.Invocation.ChatID})
 	if err != nil {
-		return actionError(err)
+		return false, actionError(err)
+	}
+	if scope.Check() == nil && scope.Empty() {
+		return true, nil
 	}
 	if scope.Check() != nil || !scope.Personal() {
-		return serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
+		return false, serveraction.Errorf(serveraction.CodePermissionDenied, "memory consolidation requires an owner-private chat")
 	}
-	return nil
+	return false, nil
 }
 
 // trustedRun refuses a run a webhook delivery or a provider event (an email,

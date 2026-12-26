@@ -325,6 +325,12 @@ func consolidationSince(state *store.MemoryConsolidationState, cut time.Time) ti
 	return since
 }
 
+// memoryOffBatch is the batch of an owner whose memory is off: nothing read,
+// and Skip says why.
+func memoryOffBatch(cut time.Time) *ConsolidationBatch {
+	return &ConsolidationBatch{Skip: SkipMemoryOff, CutAt: cut, Threads: []ConsolidationThread{}, Routine: []*Memory{}}
+}
+
 // PrepareConsolidation selects the owner's threads to learn from since the
 // consolidation watermark and returns, per thread, the text the model step
 // reads and the existing facts it reconciles against, with the weekly review
@@ -346,11 +352,10 @@ func (s *service) PrepareConsolidation(ctx context.Context, req PrepareConsolida
 		return nil, err
 	}
 	cut := s.now().UTC()
-	out := &ConsolidationBatch{CutAt: cut, Threads: []ConsolidationThread{}, Routine: []*Memory{}}
 	if st.Mode == ModeOff {
-		out.Skip = SkipMemoryOff
-		return out, nil
+		return memoryOffBatch(cut), nil
 	}
+	out := &ConsolidationBatch{CutAt: cut, Threads: []ConsolidationThread{}, Routine: []*Memory{}}
 	owner, err := s.ScopeFor(ctx, ScopeRequest{ActorUserID: actor, Review: true})
 	if err != nil {
 		return nil, err
