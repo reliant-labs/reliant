@@ -362,9 +362,10 @@ machine for the heavy-slot holders running when it starts, itself included:
 forge's `hostslot.DefaultShare`, `min(CPUs, max(2, min(3·CPUs/(2·busy),
 GiB/(2.5·busy))))`, so a gate alone keeps the machine and one of four on 48
 CPUs gets 12. (It replaced a floor of half the machine, under which three
-gates on 48 CPUs each took 24.) A positive `GOMAXPROCS` already in the
-environment (a newer forge's slot holder, or the daemon's heavy-command
-wrapper, exported the share) wins over the formula, and a cgroup `cpu.max`
+gates on 48 CPUs each took 24.) A memory limit of the gate's own is one
+holder's part already: at most that over 2.5, not divided again. A positive
+`GOMAXPROCS` already in the environment (a newer forge's slot holder, or the
+daemon's heavy-command wrapper, exported the share) wins over the formula, and a cgroup `cpu.max`
 shrinks the machine it is a share of. The gate prints the budget and its
 source, then splits it: the test phase gets half (`go test -p`,
 `GOMAXPROCS`) and a quarter for vitest's workers, the build, lint and a
@@ -378,7 +379,9 @@ beside `tsc -b` (~2.3 GB) and the test links (~2.7 GB each) the gate reached
 `ubuntu-latest` runner has 16 GiB: it ran out, its agent died ("The runner has
 received a shutdown signal") and the job sat until its timeout, three times.
 So on a host under `MG_GEN_ALONE_GIB` (32) GiB, the smaller of physical memory
-and the cgroup's `memory.max`, `forge generate` runs first with the whole CPU
+and the tightest `memory.high` or `memory.max` on the gate's cgroup path (the
+daemon bounds a slotted command that way, 12 GiB on a 126 GiB machine with 16
+slots), `forge generate` runs first with the whole CPU
 budget, and the other phases start when it is done. Only the `prewarm` phase
 runs beside it: it compiles (never links) the selected test packages, niced and
 at a quarter of the budget (each compile well under 1 GiB), so the test phase
