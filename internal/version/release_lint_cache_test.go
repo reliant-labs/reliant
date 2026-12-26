@@ -74,7 +74,7 @@ func TestReleaseGateLintCacheAndTimeout(t *testing.T) {
 		} `yaml:"run"`
 	}
 	readYAML(".golangci.yml", &lint)
-	if lint.Run.Timeout != "20m" {
-		t.Errorf("golangci run.timeout = %q; want 20m for cold-cache release lint", lint.Run.Timeout)
+	if lint.Run.Timeout != "40m" {
+		t.Errorf("golangci run.timeout = %q; want 40m for cold-cache release lint", lint.Run.Timeout)
 	}
 }
