@@ -17,7 +17,10 @@ import (
 var t0 = time.Date(2026, 12, 15, 4, 51, 40, 0, time.UTC)
 
 // ovh-build-1 at 04:51:40, 2026-12-15: the daemon logged nothing for 230s.
-var thrashing = Pressure{OK: true, MemorySome: 88, MemoryFull: 86, IOSome: 82, CPUSome: 58}
+var thrashing = Pressure{OK: true, MemorySome: 88, MemoryFull: 86, IOSome: 82, CPUSome: 58,
+	Machine: Memory{Total: 126 * gib, Available: 4 * gib}, Commands: Memory{Total: 107 * gib, Available: 20 * gib}}
+
+const gib = uint64(1) << 30
 
 func TestALateTickIsAStallWithItsCause(t *testing.T) {
 	var heard []Stall
@@ -42,6 +45,15 @@ func TestALateTickIsAStallWithItsCause(t *testing.T) {
 	assert.True(t, recent)
 	_, recent = w.Recent(t0.Add(231*time.Second+10*time.Minute), 5*time.Minute)
 	assert.False(t, recent)
+}
+
+// A freeze with memory to spare does not blame a machine out of memory.
+func TestAMemoryStallWithMemoryToSpareSaysSo(t *testing.T) {
+	for name, machine := range map[string]Memory{"spare": {Total: 126 * gib, Available: 69 * gib}, "unknown": {}} {
+		got := Stall{Duration: 20 * time.Second, Pressure: Pressure{OK: true, MemoryFull: 25, Machine: machine}}.Explain()
+		assert.Contains(t, got, "frozen for 20s while tasks on the machine waited for memory", name)
+		assert.NotContains(t, got, "out of memory", name)
+	}
 }
 
 func TestStallCauses(t *testing.T) {
@@ -81,6 +93,39 @@ func TestThrashingDegradesTheMachine(t *testing.T) {
 	assert.Nil(t, nilW.Health())
 }
 
+// ovh-build-1, 2026-12-24: one merge gate stuck at its own limit made every
+// chat say the machine was out of memory, with 69 of its 126 GiB available.
+// The machine is degraded only when it, or the limit its commands share, is
+// nearly used up; and says which.
+func TestTheVerdictNamesWhatIsShort(t *testing.T) {
+	p := Pressure{OK: true, MemoryFull: 25, Machine: Memory{Total: 126 * gib, Available: 69 * gib}, Commands: Memory{Total: 107 * gib, Available: 50 * gib}}
+	changes := 0
+	w := New(Config{Read: func() Pressure { return p }, OnHealth: func() { changes++ }})
+	verdict := func() string { w.tick(t0, t0.Add(time.Second)); return w.Health().GetCode() }
+
+	assert.Empty(t, verdict(), "one command stuck at a limit of its own")
+	assert.Equal(t, reliantv1.MachineHealthState_MACHINE_HEALTH_STATE_OK, w.Health().GetState())
+	assert.Zero(t, changes)
+
+	p.Commands.Available = 5 * gib
+	assert.Equal(t, CodeCommandsMemoryLimit, verdict())
+	assert.Contains(t, w.Health().GetReason(), "107.0 GiB of memory Reliant lets them share")
+	assert.Contains(t, w.Health().GetReason(), "the machine itself still has memory")
+	assert.NotContains(t, w.Health().GetReason(), "out of memory")
+	p.Commands.Available = 13 * gib
+	assert.Equal(t, CodeCommandsMemoryLimit, verdict(), "a little more is not the end of it")
+
+	p.Machine.Available = 10 * gib
+	assert.Equal(t, CodeMemoryThrashing, verdict(), "the machine's own shortage comes first")
+	assert.Contains(t, w.Health().GetReason(), "out of memory: 10.0 GiB of 126.0 GiB is available")
+	p.Machine.Available, p.Commands.Available = 69*gib, 50*gib
+	assert.Empty(t, verdict())
+	assert.Equal(t, 3, changes)
+
+	p.Machine, p.Commands = Memory{}, Memory{}
+	assert.Empty(t, verdict(), "nothing known about the memory: no claim about it")
+}
+
 func TestMergeHealth(t *testing.T) {
 	ok := &reliantv1.MachineHealth{State: reliantv1.MachineHealthState_MACHINE_HEALTH_STATE_OK}
 	bad := &reliantv1.MachineHealth{State: reliantv1.MachineHealthState_MACHINE_HEALTH_STATE_DEGRADED, Code: CodeMemoryThrashing}
@@ -99,10 +144,18 @@ func TestReadProc(t *testing.T) {
 	write("io", "some avg10=61.89 avg60=82.39 avg300=69.33 total=1\nfull avg10=0.00 avg60=0.02 avg300=0.20 total=1\n")
 	write("cpu", "some avg10=78.53 avg60=80.15 avg300=72.66 total=1\n")
 
-	p := ReadProc(root)()
+	commands := t.TempDir()
+	for name, content := range map[string]string{"memory.high": "1000", "memory.current": "990", "memory.stat": "anon 700\ninactive_file 290"} {
+		require.NoError(t, os.WriteFile(filepath.Join(commands, name), []byte(content+"\n"), 0o644))
+	}
+
+	p := ReadProc(root, commands)()
 	assert.True(t, p.OK)
 	assert.InDelta(t, 86.08, p.MemoryFull, 0.001)
 	assert.InDelta(t, 82.39, p.IOSome, 0.001)
 	assert.InDelta(t, 80.15, p.CPUSome, 0.001)
-	assert.False(t, ReadProc(t.TempDir())().OK)
+	assert.Equal(t, Memory{Total: 1000, Available: 300}, p.Commands)
+	write("memory", "some avg10=0.00 avg60=9.00 avg300=0.00 total=1\nfull avg10=0.00 avg60=1.00 avg300=0.00 total=1\n")
+	assert.Equal(t, Memory{}, ReadProc(root, commands)().Commands, "no stall: the memory is not read")
+	assert.False(t, ReadProc(t.TempDir(), "")().OK)
 }

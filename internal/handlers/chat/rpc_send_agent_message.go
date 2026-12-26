@@ -48,7 +48,10 @@ func (s *Service) SendAgentMessage(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SendAgentMessageRequest],
 ) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
-	userID := auth.MustGetUserID(ctx)
+	// The sender and the run's owner, as in SendMessage: a reply member's
+	// message to one thread is theirs, its run is the owner's
+	// (chat_collaboration.go).
+	sender := auth.MustGetUserID(ctx)
 
 	if req.Msg.ChatId == "" {
 		return nil, svcerr.InvalidArgument("chat_id is required")
@@ -67,13 +70,29 @@ func (s *Service) SendAgentMessage(
 	// Ownership check: the chat must belong to the caller. Combined with the
 	// thread.ChatID check below, this is what stops a user from addressing
 	// an arbitrary thread in someone else's chat.
-	chat, err := s.getChatForUser(ctx, req.Msg.ChatId, userID)
+	chat, err := s.chatForSend(ctx, req.Msg.ChatId, sender)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
 	}
 	if chat == nil {
 		return nil, svcerr.NotFound("chat")
 	}
+	runUser := chat.UserID
+	member := sender != runUser
+	if member {
+		// Text is all a member's message to one thread carries, to a chat
+		// on the org's accounts, under ids of their own, and within their
+		// queue, which is counted where it is queued, below
+		// (chat-collaboration.md §5.3, §6.3, §6.4, §7).
+		if err := refuseMemberAttachments(req.Msg.Attachments); err != nil {
+			return nil, err
+		}
+		if err := s.refusePersonallyFunded(ctx, chat); err != nil {
+			return nil, err
+		}
+		clientID = memberMessageID(sender, clientID)
+	}
+	ctx = db.WithMessageAuthor(ctx, s.sendAuthor(ctx, chat, sender))
 	if err := s.requireUsableAttachments(ctx, chat, req.Msg.Attachments); err != nil {
 		return nil, err
 	}
@@ -113,6 +132,15 @@ func (s *Service) SendAgentMessage(
 					Message: queuedReceipt,
 				}), nil
 			}
+		}
+	}
+
+	// A member already at their bound is refused here, before a thread is
+	// revived or a run looked up for a message that will not be queued. The
+	// bound itself is enforced where the row is queued (queueMemberMessage).
+	if member {
+		if err := s.memberQueueRoomFor(ctx, chat.ID, sender, queuedMessageID(clientID), clientID != ""); err != nil {
+			return nil, err
 		}
 	}
 
@@ -262,11 +290,20 @@ func (s *Service) SendAgentMessage(
 		// Hidden when it is an async ask_user answer, shown on its card.
 		DisplayStyle: db.QueuedDisplayStyle(ctx),
 	}
+	msg.AuthorUserID, msg.AuthorName = db.AuthorColumns(ctx)
 	// Queued once: a repeat of a send that already queued the message finds its
 	// row and finishes around it, so what the first attempt may not have
 	// reached (the wake, the run to start) still happens, and nothing is
 	// queued twice.
-	queued, inserted, err := s.enqueueHumanMessage(ctx, msg, clientID != "")
+	// A member's is counted against their bound and queued in one step with
+	// every other send of theirs (queueMemberMessage).
+	var queued *db.AgentMessage
+	var inserted bool
+	if member {
+		queued, inserted, err = s.queueMemberMessage(ctx, chat.ID, sender, msg, clientID != "")
+	} else {
+		queued, inserted, err = s.enqueueHumanMessage(ctx, msg, clientID != "")
+	}
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to queue message"))
 	}
@@ -285,13 +322,13 @@ func (s *Service) SendAgentMessage(
 	// A paused chat takes no turn until it is resumed, and the doorbell below
 	// does not resume it. A message is the user asking the chat to go on, so
 	// it resumes the run first, as SendMessage does.
-	if refused, err := s.resumePausedRunForMessage(ctx, userID, chat, toThread, msg.ID); refused != nil || err != nil {
+	if refused, err := s.resumePausedRunForMessage(ctx, runUser, chat, toThread, msg.ID); refused != nil || err != nil {
 		return refused, err
 	}
 
 	switch {
 	case resumeStoppedAgent:
-		return s.resumeStoppedAgent(ctx, userID, chat, req.Msg.ThreadId, msg.ID, resumability)
+		return s.resumeStoppedAgent(ctx, runUser, chat, req.Msg.ThreadId, msg.ID, resumability)
 	case routedToGraphAgent:
 		// A graph run that closed before the wake is never restarted for a
 		// message (reliant #2394): withdraw the row and say so, and the
@@ -407,7 +444,9 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 		Thread:   threadID,
 		Reason:   reason,
 		FromUser: threadwake.YieldsQuestions(ctx),
-		UserJWT:  auth.OwnerSession(ctx, chat.UserID),
+		// A wait's result only (routeWaitResult).
+		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx),
+		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))

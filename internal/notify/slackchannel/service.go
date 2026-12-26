@@ -37,7 +37,8 @@ const (
 
 // Deps holds the channel's collaborators.
 type Deps struct {
-	Runner Runner
+	Runner      Runner
+	Connections Connections
 	// Members is the credential source for a person acting in an org outside any
 	// run: their own connections and that org's (connauth.NewMemberSource).
 	Members func(userID, orgID string) httpaction.CredentialSource
@@ -50,6 +51,7 @@ type Deps struct {
 //forge:contract
 type service struct {
 	runner       Runner
+	connections  Connections
 	members      func(userID, orgID string) httpaction.CredentialSource
 	post, lookup *catalog.Action
 }
@@ -61,8 +63,8 @@ var _ notify.Channel = (*service)(nil)
 //
 // forge:constructor
 func New(deps Deps) (Service, error) {
-	if deps.Runner == nil || deps.Members == nil {
-		return nil, errors.New("slackchannel: Runner and Members are required")
+	if deps.Runner == nil || deps.Members == nil || deps.Connections == nil {
+		return nil, errors.New("slackchannel: Runner, Members and Connections are required")
 	}
 	actions := deps.Actions
 	if actions == nil {
@@ -72,7 +74,7 @@ func New(deps Deps) (Service, error) {
 		}
 		actions = builtin
 	}
-	s := &service{runner: deps.Runner, members: deps.Members}
+	s := &service{runner: deps.Runner, members: deps.Members, connections: deps.Connections}
 	var err error
 	if s.post, err = actions.Resolve(postAction); err != nil {
 		return nil, err
@@ -99,7 +101,19 @@ func (s *service) Send(ctx context.Context, to notify.Recipient, m notify.Messag
 	if !memberID.MatchString(to.Address) {
 		return &notify.NotSent{Problem: notify.ProblemNoAddress}
 	}
-	_, err := s.call(ctx, s.post, to.UserID, m.OrgID, map[string]any{
+	// Reauthorization keeps the connection ID but can replace its Slack
+	// member. Never send to the previously confirmed member in that case:
+	// saving notification settings again is required to confirm the new one.
+	cs, err := s.connections.List(ctx, to.UserID, Integration)
+	if err != nil {
+		return &notify.NotSent{Problem: notify.ProblemUnavailable, Err: err}
+	}
+	for _, c := range cs {
+		if c.ID == to.ConnectionID && c.Owner().Kind == core.ConnectionOwnerUser && c.SenderID != nil && *c.SenderID != to.Address {
+			return &notify.NotSent{Problem: notify.ProblemNoAddress}
+		}
+	}
+	_, err = s.call(ctx, s.post, to.UserID, m.OrgID, map[string]any{
 		httpaction.ConnectionParam: to.ConnectionID,
 		"channel":                  to.Address,
 		"text":                     text(m),

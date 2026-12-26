@@ -1,5 +1,5 @@
 // Copyright (c) 2026 Reliant Labs
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import {
   deviceLabel,
@@ -8,6 +8,7 @@ import {
   registrationRequest,
   releaseDeviceOfOthers,
   releaseThisDevice,
+  resumePushRelease,
   signOutThisDevice,
   subscribeThisBrowser,
   writePushRecord,
@@ -22,10 +23,9 @@ const EDGE = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTM
 const KEY = "AQL7_w";
 const KEY_BYTES = [1, 2, 251, 255];
 
-function subscription(key = KEY_BYTES) {
+function subscription() {
   return {
     endpoint: "https://push.example/1",
-    options: { applicationServerKey: new Uint8Array(key).buffer },
     getKey: (name: string) => new Uint8Array(name === "auth" ? [250] : [4, 5]).buffer,
     unsubscribe: vi.fn(async () => true),
   };
@@ -50,6 +50,7 @@ function browser(userAgent: string, extra: Record<string, unknown> = {}) {
 beforeEach(() => {
   vi.clearAllMocks();
   current = null;
+  registration.unregister.mockImplementation(async () => true);
   localStorage.clear();
   vi.stubGlobal("PushManager", class {});
   vi.stubGlobal("Notification", { requestPermission, permission: "default" });
@@ -105,11 +106,8 @@ describe("subscribeThisBrowser", () => {
     expect([...(options.applicationServerKey as Uint8Array)]).toEqual(KEY_BYTES);
   });
 
-  it("keeps a subscription made with this key, and replaces one made with another", async () => {
+  it("replaces a subscription that is there already", async () => {
     current = subscription();
-    expect(await subscribeThisBrowser(KEY)).toBe(current);
-    expect(pushManager.subscribe).not.toHaveBeenCalled();
-    current = subscription([9]);
     expect(await subscribeThisBrowser(KEY)).toBe(fresh);
     expect(current.unsubscribe).toHaveBeenCalled();
   });
@@ -166,11 +164,175 @@ describe("letting go", () => {
     expect(registration.unregister).not.toHaveBeenCalled();
   });
 
+  it("offline, stays pending past the next sign-in, and is finished on reconnecting", async () => {
+    const down = new Error("offline");
+    current = subscription();
+    current.unsubscribe.mockRejectedValue(down);
+    registration.unregister.mockRejectedValue(down);
+    writePushRecord(record);
+    await signOutThisDevice(vi.fn().mockRejectedValue(down));
+    expect(readPushRecord()).toBeNull();
+
+    // Someone else signs in: tried again, and still not done, so they cannot turn it on.
+    releaseDeviceOfOthers("u-2");
+    await vi.waitFor(() => expect(current!.unsubscribe).toHaveBeenCalledTimes(2));
+    await expect(subscribeThisBrowser(KEY)).rejects.toThrow("could not be removed yet");
+    expect(pushManager.subscribe).not.toHaveBeenCalled();
+
+    // A page started offline, then reconnected.
+    const stop = resumePushRelease();
+    await vi.waitFor(() => expect(current!.unsubscribe).toHaveBeenCalledTimes(4));
+    const old = current;
+    old.unsubscribe.mockImplementation(async () => {
+      current = null;
+      return true;
+    });
+    registration.unregister.mockResolvedValue(true);
+    window.dispatchEvent(new Event("online"));
+    await vi.waitFor(() => expect(localStorage.length).toBe(0));
+    expect(old.unsubscribe).toHaveBeenCalledTimes(5);
+
+    expect(await subscribeThisBrowser(KEY)).toBe(fresh);
+    window.dispatchEvent(new Event("online"));
+    expect(old.unsubscribe).toHaveBeenCalledTimes(5);
+    expect(fresh.unsubscribe).not.toHaveBeenCalled();
+    stop();
+  });
+
+  it("is tried once more when the browser reconnects during an attempt that then fails", async () => {
+    const old = subscription();
+    current = old;
+    let fail!: (error: Error) => void;
+    old.unsubscribe
+      .mockImplementationOnce(() => new Promise((_, reject) => (fail = reject)))
+      .mockImplementation(async () => {
+        current = null;
+        return true;
+      });
+    registration.unregister.mockRejectedValueOnce(new Error("offline"));
+    writePushRecord(record);
+    onTestFinished(resumePushRelease());
+    const released = releaseThisDevice();
+    await vi.waitFor(() => expect(old.unsubscribe).toHaveBeenCalledTimes(1));
+    window.dispatchEvent(new Event("online"));
+    fail(new Error("offline"));
+    await released;
+    expect(localStorage.length).toBe(0);
+    expect(old.unsubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("is tried only once more, however often the browser reconnected, and stays pending", async () => {
+    const down = new Error("offline");
+    current = subscription();
+    let fail!: (error: Error) => void;
+    current.unsubscribe.mockImplementationOnce(() => new Promise((_, reject) => (fail = reject))).mockRejectedValue(down);
+    registration.unregister.mockRejectedValue(down);
+    writePushRecord(record);
+    onTestFinished(resumePushRelease());
+    const released = releaseThisDevice();
+    await vi.waitFor(() => expect(current!.unsubscribe).toHaveBeenCalledTimes(1));
+    for (let i = 0; i < 3; i++) window.dispatchEvent(new Event("online"));
+    fail(down);
+    await released;
+    expect(current.unsubscribe).toHaveBeenCalledTimes(2);
+    expect(localStorage.length).toBe(1);
+  });
+
+  it("is finished by turning notifications on, when that is the first chance", async () => {
+    const old = subscription();
+    current = old;
+    old.unsubscribe.mockRejectedValueOnce(new Error("offline")).mockImplementation(async () => {
+      current = null;
+      return true;
+    });
+    registration.unregister.mockRejectedValueOnce(new Error("offline"));
+    writePushRecord(record);
+    await releaseThisDevice();
+    expect(await subscribeThisBrowser(KEY)).toBe(fresh);
+    expect(old.unsubscribe).toHaveBeenCalledTimes(2);
+  });
+
+  it("is done once the worker was removed, though unsubscribing failed", async () => {
+    current = subscription();
+    current.unsubscribe.mockRejectedValue(new Error("offline"));
+    writePushRecord(record);
+    await signOutThisDevice(vi.fn().mockRejectedValue(new Error("down")));
+    expect(localStorage.length).toBe(0);
+  });
+
+  it.each([
+    ["though the server dropped the device", true],
+    ["for a subscription this browser never recorded", false],
+  ])("stays pending while the subscription stands, %s", async (_, recorded) => {
+    current = subscription();
+    current.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+    registration.unregister.mockRejectedValueOnce(new Error("offline"));
+    if (recorded) writePushRecord(record);
+    await (recorded ? signOutThisDevice(vi.fn().mockResolvedValue({})) : releaseThisDevice());
+    expect(localStorage.length).toBe(1);
+    releaseDeviceOfOthers("u-2");
+    await vi.waitFor(() => expect(localStorage.length).toBe(0));
+  });
+
+  it.each([
+    ["the same person signs back in", () => {}],
+    ["the subscription ended by itself, though the worker stays", () => {
+      current = null;
+      registration.unregister.mockRejectedValue(new Error("offline"));
+    }],
+    ["the worker is gone", () => browser(ANDROID, { serviceWorker: { register, getRegistration: vi.fn(async () => undefined) } })],
+  ])("does not stay stuck when %s", async (_, change) => {
+    current = subscription();
+    current.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+    registration.unregister.mockRejectedValueOnce(new Error("offline"));
+    writePushRecord(record);
+    await signOutThisDevice(vi.fn().mockRejectedValue(new Error("offline")));
+    expect(localStorage.length).toBe(1);
+
+    change();
+    releaseDeviceOfOthers("u-1");
+    await vi.waitFor(() => expect(localStorage.length).toBe(0));
+    expect(await subscribeThisBrowser(KEY)).toBe(fresh);
+  });
+
   it("releases another person's device, and keeps one's own", () => {
     writePushRecord(record);
     releaseDeviceOfOthers("u-1");
     expect(readPushRecord()).toEqual(record);
     releaseDeviceOfOthers("u-2");
     expect(readPushRecord()).toBeNull();
+  });
+
+  it("does not wait for ever for a browser that never answers, and that attempt ends nothing later", async () => {
+    vi.useFakeTimers();
+    const old = subscription();
+    current = old;
+    old.unsubscribe.mockImplementation(async () => {
+      current = null;
+      return true;
+    });
+    let answer!: (found: typeof registration) => void;
+    const getRegistration = vi.fn(async () => registration).mockImplementationOnce(() => new Promise((resolve) => (answer = resolve)));
+    browser(ANDROID, { serviceWorker: { register, getRegistration } });
+    writePushRecord(record);
+    onTestFinished(resumePushRelease());
+    const signedOut = vi.fn();
+    void signOutThisDevice(vi.fn().mockResolvedValue({})).then(signedOut);
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(signedOut).toHaveBeenCalled();
+    window.dispatchEvent(new Event("online"));
+    await vi.advanceTimersByTimeAsync(7_999);
+    expect(getRegistration).toHaveBeenCalledTimes(1);
+    expect(localStorage.length).toBe(1);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(localStorage.length).toBe(0);
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
+
+    // The next person's by now.
+    current = subscription();
+    answer(registration);
+    await vi.advanceTimersByTimeAsync(0);
+    expect(current.unsubscribe).not.toHaveBeenCalled();
+    expect(registration.unregister).toHaveBeenCalledTimes(1);
   });
 });

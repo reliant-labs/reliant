@@ -45,7 +45,7 @@ var (
 		store.GtmItemFieldContactID, store.GtmItemFieldUtmTagging,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
-		store.GtmItemFieldEventID, store.GtmItemFieldSentVia,
+		store.GtmItemFieldEventID, store.GtmItemFieldSentVia, store.GtmItemFieldReviewerUserID, store.GtmItemFieldReviewerEnforced,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,
@@ -231,6 +231,15 @@ func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem,
 		opts = append(opts, orm.WhereEq(store.GtmItemFieldGmailThreadID, f.GmailThreadID))
 	}
 	opts = append(opts, linkFilter(store.GtmItemFieldEventID, f.EventID)...)
+	if f.HeldBefore != nil {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldStatus, string(ItemApproved)),
+			orm.WhereNotEq(store.GtmItemFieldApprovalHash, ""), orm.WhereLte(store.GtmItemFieldUpdatedAt, *f.HeldBefore))
+	}
+	if len(f.NotReviewers) > 0 {
+		opts = append(opts, func(q *bun.SelectQuery) {
+			q.Where("(reviewer_user_id IS NULL OR reviewer_user_id NOT IN (?))", bun.List(f.NotReviewers))
+		})
+	}
 	opts = append(opts, calendarOrder, pageOpts(f.Limit, f.Offset))
 	rows, err := store.ListGtmItem(ctx, p.db, opts...)
 	if err != nil {

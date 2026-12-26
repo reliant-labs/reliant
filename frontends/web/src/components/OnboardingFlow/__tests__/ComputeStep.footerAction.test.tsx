@@ -169,7 +169,7 @@ describe("ComputeStep — the way forward is in the card footer", () => {
 
   it("with Free chosen and nothing connected, the footer says it is waiting", () => {
     renderInCard();
-    fireEvent.click(screen.getByRole("button", { name: /Your own computer/ }));
+    fireEvent.click(screen.getByRole("button", { name: /On your computer/ }));
     const footer = screen.getByTestId("card-footer");
     expect(within(footer).queryByRole("button", { name: /^Continue with / })).toBeNull();
     expect(within(footer).getByRole("button", { name: /Waiting for your computer/ })).toBeDisabled();

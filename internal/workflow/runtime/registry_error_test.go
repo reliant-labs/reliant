@@ -9,6 +9,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/temporal"
+
+	"github.com/reliant-labs/reliant/internal/chatmarkers"
 )
 
 func TestClassifyError(t *testing.T) {
@@ -184,6 +186,11 @@ func TestProviderCreditExhaustionIsTerminal(t *testing.T) {
 		{
 			name: "payment required",
 			err:  errors.New(`402 Payment Required`),
+		},
+		{
+			name: "spent Reliant credit",
+			err: errors.New("failed to stream LLM response: " + chatmarkers.Wrap(chatmarkers.KindReliantManagedQuotaExhausted, "/billing/plans",
+				"You're out of Reliant credit. Add credit to your account to continue.")),
 		},
 	}
 

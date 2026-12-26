@@ -17,6 +17,9 @@
  *              backend origin config.js names (API_URL, CONTROL_PLANE_API_URL,
  *              GATEWAY_URL): "ok", answered locally (never sent). The same
  *              path on any other origin is refused.
+ *   dictation  GET `/v1/voice/session/dictation` on the page's origin or a
+ *              backend's: whether it offers dictation (Voice/dictationSource.ts).
+ *              It does, answered locally.
  *   ingest     ONLY on the public demo (installOutside's passTelemetryIngest,
  *              set by its layer, lib/demoLayer.ts): a POST to the page's OWN
  *              origin, to an OTLP signal path beneath the configured
@@ -36,11 +39,12 @@
 
 import { loadConfig } from "@/lib/config_gen";
 
-export type OutsideKind = "rpc" | "auth" | "health" | "ingest" | "telemetry" | "page" | "refused";
+export type OutsideKind = "rpc" | "auth" | "health" | "dictation" | "ingest" | "telemetry" | "page" | "refused";
 
 /** A Connect RPC path: `/<pkg>.v<N>.<Service>/<Method>`, as the transports build it. */
 const RPC_PATH = /\/([a-z_]\w*(?:\.[a-z_]\w*)*\.v\d\w*(?:\.[a-z_]\w*)*\.[A-Z]\w*)\/([A-Z]\w*)$/;
 const HEALTH_PATH = /^\/(health|healthz|readyz)$/;
+const DICTATION_PATH = "/v1/voice/session/dictation";
 const TELEMETRY_PATH = /^(?:\/__forge\/log|(?:\/_otel)?\/v1\/(?:traces|logs|metrics))$/;
 const OTLP_PATH = /^\/v1\/(?:traces|logs|metrics)$/;
 
@@ -100,8 +104,9 @@ export function outsideContext(): OutsideContext {
 export function classifyOutside(url: URL, method: string, ctx: OutsideContext): OutsideKind {
   if (RPC_PATH.test(url.pathname)) return "rpc";
   if (ctx.supabaseOrigin && url.origin === ctx.supabaseOrigin && url.pathname.startsWith("/auth/v1/")) return "auth";
-  const healthOrigin = url.origin === ctx.origin || (ctx.backendOrigins ?? []).includes(url.origin);
-  if (method === "GET" && healthOrigin && HEALTH_PATH.test(url.pathname)) return "health";
+  const backendOrigin = url.origin === ctx.origin || (ctx.backendOrigins ?? []).includes(url.origin);
+  if (method === "GET" && backendOrigin && HEALTH_PATH.test(url.pathname)) return "health";
+  if (method === "GET" && backendOrigin && url.pathname === DICTATION_PATH) return "dictation";
   const prefix = ctx.telemetryPath ?? "";
   const configuredSignal = url.origin === ctx.telemetryOrigin
     && url.pathname.startsWith(`${prefix}/`)
@@ -188,6 +193,8 @@ export function installOutside({ user, now, onBlocked, passTelemetryIngest = fal
         return answerAuth(url);
       case "health":
         return json(200, { status: "ok" });
+      case "dictation":
+        return json(200, { type: "dictation_capabilities" });
       case "telemetry":
         return new Response(null, { status: 204 });
       case "ingest":

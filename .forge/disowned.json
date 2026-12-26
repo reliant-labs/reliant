@@ -21,8 +21,8 @@
       "disowned_at": "2026-12-25T01:59:41Z"
     },
     "internal/notify/slackchannel/helpers_gen_test.go": {
-      "reason": "The generated harness calls New(Deps{}) and fills no interface or func dependency of a package, so NewTestNotifySlackchannel always fails and TestEveryConstructionSetsEveryRequiredDepsField refuses it. Owned so it passes mocks for Runner and Members.",
-      "disowned_at": "2026-12-25T02:39:31Z"
+      "reason": "Package test harness needs required Runner, Connections and Members dependencies; forge emits an empty Deps literal that fails the required-dependencies architecture guard",
+      "disowned_at": "2026-12-25T23:11:07Z"
     },
     "internal/retention/helpers_gen_test.go": {
       "reason": "Package test harness needs the six required mocked stores; forge emits an empty Deps literal and fails the required-dependencies architecture guard",

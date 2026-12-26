@@ -104,7 +104,9 @@ vi.mock("../../Forge/Console/ProjectsOverview", () => ({
 }));
 // The scope the page reads, isolated from this page test.
 vi.mock("../../Forge/Console/severalProjects", () => ({ useShellSeveralApps: () => state.several ? { mode: state.several, apps: [] } : null }));
-vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }) }));
+vi.mock("@/hooks/apps-queries", () => ({ useApps: () => ({ apps: [], loading: false }), useOrgEnvironments: () => ({ data: undefined }) }));
+// The held-deploy card has its own tests (WaitingOnBillingCard.test.tsx); here, only where the page puts it.
+vi.mock("../../Apps/WaitingOnBillingCard", () => ({ WaitingOnBillingCard: () => <div data-testid="waiting-on-billing" /> }));
 vi.mock("@/hooks/organization-usage-queries", () => ({ useProjectCost: () => ({ data: undefined }) }));
 vi.mock("@/hooks/observability-queries", () => ({ useObservabilityOrg: () => ({ orgId: null }), usePanelQuery: () => ({ data: undefined }) }));
 vi.mock("@/hooks/test-queries", () => ({ useTestPortfolio: () => ({ data: undefined, capped: false }) }));
@@ -425,6 +427,23 @@ describe("ProjectsBody with several projects in the shell", () => {
   });
 });
 
+describe("ProjectsBody's held deploys", () => {
+  const before = (first: Element, second: Element) => expect(first.compareDocumentPosition(second) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+
+  it("leads the list's cards, under the header", () => {
+    state.setup = "onboard";
+    render(<ProjectsBody />);
+    before(screen.getByRole("heading", { level: 1, name: "Projects" }), screen.getByTestId("waiting-on-billing"));
+    before(screen.getByTestId("waiting-on-billing"), screen.getByTestId("set-up-chats-card"));
+  });
+
+  it("is above the Overview of several projects", () => {
+    state.several = "all";
+    render(<ProjectsBody />);
+    before(screen.getByTestId("waiting-on-billing"), screen.getByTestId("projects-overview"));
+  });
+});
+
 describe("ProjectsBody's Build an app", () => {
   it("starts building an app", () => {
     render(<ProjectsBody />);
@@ -445,7 +464,7 @@ describe("ProjectsBody's Set up chats card", () => {
     state.setup = setup;
     render(<ProjectsBody />);
     const card = screen.getByTestId("set-up-chats-card");
-    expect(card).toHaveTextContent("Chats run your agents in an agent sandbox");
+    expect(card).toHaveTextContent("Agents need a computer: it's where they read and change your code");
     const link = within(card).getByRole("link", { name: "Set up" });
     expect(link).toHaveAttribute("href", href);
     fireEvent.click(link);

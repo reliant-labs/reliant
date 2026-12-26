@@ -139,6 +139,7 @@ func (f *fixture) emailItem(t *testing.T, status ItemStatus) Item {
 // nothing behind the gate.
 func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 	methods := map[string]func(Service, Actor) error{
+		"GetAttention": func(s Service, a Actor) error { _, err := s.GetAttention(ctx(), a); return err },
 		"ListStrategies": func(s Service, a Actor) error {
 			_, err := s.ListStrategies(ctx(), a, ListStrategiesInput{})
 			return err
@@ -186,6 +187,8 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 			_, err := s.MarkItemEmailSent(ctx(), a, MarkItemEmailSentInput{ItemID: "x", ExpectedRevision: 1})
 			return err
 		},
+		"CheckReviewer": func(s Service, a Actor) error { return s.CheckReviewer(ctx(), a, "x") },
+		"ItemSender":    func(s Service, a Actor) error { _, err := s.ItemSender(ctx(), a, "x"); return err },
 		"ResolveInDoubtSend": func(s Service, a Actor) error {
 			_, err := s.ResolveInDoubtSend(ctx(), a, ResolveInDoubtSendInput{ItemID: "x", ApprovalHash: "h", GmailMessageID: ptr("m")})
 			return err
@@ -262,7 +265,7 @@ func TestEveryMethodIsNotFoundWhenTheGateRefuses(t *testing.T) {
 				err := call(svc, r.actor)
 				require.ErrorIs(t, err, ErrNotFound)
 				assert.Equal(t, "not found", err.Error(), "a refusal says nothing about GTM")
-				for _, m := range []string{"InTx", "ListStrategies", "GetStrategy", "ListCampaigns", "GetCampaign", "ListItems", "GetItem", "GetPositioning", "ListClaims", "GetClaim"} {
+				for _, m := range []string{"InTx", "CountAttention", "ListReviewers", "ListStrategies", "GetStrategy", "ListCampaigns", "GetCampaign", "ListItems", "GetItem", "GetPositioning", "ListClaims", "GetClaim"} {
 					assert.Zero(t, st.CallCount(m), m)
 				}
 				assert.Zero(t, em.CallCount("Send"))

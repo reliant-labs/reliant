@@ -152,6 +152,8 @@ type GtmDomainDeps struct {
 	// WriteLedger records a person's ad presses' calls before they are
 	// made; without it the presses are unavailable.
 	WriteLedger writeledger.Service
+	// Orgs says who is still in an org, for an item's reviewer.
+	Orgs *orgs.Resolver
 }
 
 // NewGtmDomain builds the api-server's domain: no email sender and no
@@ -184,8 +186,10 @@ func NewGtmDomain(d GtmDomainDeps) (*GtmDomain, error) {
 		BlogHost:  gtmBlogHost(d.ControlPlane),
 		Evidence:  gtmEvidence(d.Network),
 		// A person's ad presses (CreateAdPaused, ActivateAd, PauseAd).
-		Ads:    gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
-		Admins: gtmOrgAdmins{},
+		Ads:       gtmAdCalls(adResolver, d.WriteLedger, orDefaultLogger(nil)),
+		Admins:    gtmOrgAdmins{},
+		Members:   gtmLiveMembers{orgs: d.Orgs},
+		Mailboxes: email.NewMailboxes(email.NewConnectionAccounts(d.ConnectionVault)),
 	})}, nil
 }
 
@@ -262,6 +266,8 @@ type WorkerGtmDomainDeps struct {
 	// Network is ServerProcessConfig.network: the egress policy an agent's
 	// evidence for a fact is read under (save_gtm_fact status VERIFIED).
 	Network *configv1.NetworkConfig
+	// Orgs says who is still in an org, for an item's reviewer.
+	Orgs *orgs.Resolver
 }
 
 // NewWorkerGtmDomain builds the worker's domain. Analytics is off without a
@@ -272,6 +278,7 @@ type WorkerGtmDomainDeps struct {
 //forge:root-only worker
 func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 	log := orDefaultLogger(d.Logger)
+	accounts := email.NewConnectionAccounts(d.ConnectionVault)
 	svc := gtmsvc.NewInstrumented(gtmsvc.Deps{
 		Store:       gtmsvc.NewStore(d.DB),
 		Gate:        d.Gate,
@@ -294,12 +301,14 @@ func NewWorkerGtmDomain(d WorkerGtmDomainDeps) (*WorkerGtmDomain, error) {
 		BlogHost: gtmBlogHost(d.ControlPlane),
 		Evidence: gtmEvidence(d.Network),
 		// The ads-results sync's reads and its armed pause.
-		Ads:    gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
-		Admins: gtmOrgAdmins{},
+		Ads:       gtmWorkerAdCalls(d.Credentials, d.WriteLedger, log),
+		Admins:    gtmOrgAdmins{},
+		Members:   gtmLiveMembers{orgs: d.Orgs},
+		Mailboxes: email.NewMailboxes(accounts),
 	})
 	return &WorkerGtmDomain{
 		Service: svc,
-		Email:   email.NewApprover(svc, email.NewConnectionAccounts(d.ConnectionVault)),
+		Email:   email.NewApprover(svc, accounts),
 	}, nil
 }
 

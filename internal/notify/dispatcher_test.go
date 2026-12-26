@@ -56,6 +56,8 @@ type world struct {
 	readErr error
 	orgErr  error
 	reads   int
+	// reading runs as a pass, its settings read, reads the Inbox.
+	reading func()
 	channel *fakeChannel
 }
 
@@ -67,16 +69,24 @@ func newWorld(t *testing.T) *world {
 
 func (w *world) server(channels ...notify.Channel) notify.Service {
 	w.t.Helper()
+	return w.serverWith(store.NewNotificationMessageExtStore(w.env.ORM), channels...)
+}
+
+func (w *world) serverWith(messages notify.Messages, channels ...notify.Channel) notify.Service {
+	w.t.Helper()
 	d, err := notify.New(notify.Deps{
 		Inbox: &notify.MockInbox{OpenItemsFunc: func(_ context.Context, userID string) ([]notify.OpenItem, error) {
 			assert.Equal(w.t, "ada", userID)
 			w.reads++
+			if w.reading != nil {
+				w.reading()
+			}
 			return slices.Clone(w.open), w.readErr
 		}},
 		Orgs:     &notify.MockOrgs{DefaultOrgFunc: func(context.Context, string) (string, error) { return "home", w.orgErr }},
 		Settings: store.NewNotificationChannelExtStore(w.env.ORM),
 		Items:    store.NewNotificationItemExtStore(w.env.ORM),
-		Messages: store.NewNotificationMessageExtStore(w.env.ORM),
+		Messages: messages,
 		Config:   &configv1.NotificationsConfig{Enabled: true, AppUrl: "https://app.example.test/"},
 		Channels: channels,
 		Now:      func() time.Time { return w.now },
@@ -161,7 +171,7 @@ func TestClaim_OneServerGetsAnItem(t *testing.T) {
 	ctx := t.Context()
 	s, err := store.GetNotificationChannelSettings(ctx, w.env.ORM, "ada", "slack")
 	require.NoError(t, err)
-	_, err = store.RecordNotificationSightings(ctx, w.env.ORM, s, []core.NotificationSighting{{ItemID: "a"}, {ItemID: "b"}}, false, w.now)
+	seen, err := store.RecordNotificationSightings(ctx, w.env.ORM, s, []core.NotificationSighting{{ItemID: "a"}, {ItemID: "b"}}, false, w.now)
 	require.NoError(t, err)
 
 	const servers = 8
@@ -174,7 +184,7 @@ func TestClaim_OneServerGetsAnItem(t *testing.T) {
 		wg.Go(func() {
 			got, err := store.ClaimNotificationMessage(ctx, w.env.ORM, s, &core.NotificationMessage{
 				ID: string(rune('a' + i)), UserID: "ada", Channel: "slack", OrgID: "acme", Reason: "now", CreatedAt: w.now,
-			}, []string{"a", "b"})
+			}, []core.NotificationItem{seen["a"], seen["b"]})
 			assert.NoError(t, err)
 			mu.Lock()
 			defer mu.Unlock()
@@ -186,6 +196,77 @@ func TestClaim_OneServerGetsAnItem(t *testing.T) {
 	var messages int
 	require.NoError(t, w.env.SQL.QueryRow(`SELECT count(*) FROM notification_messages`).Scan(&messages))
 	assert.Equal(t, 1, messages, "a server that claimed nothing leaves no message")
+}
+
+// Two passes overlap: this one decided what to send, and before it claims it
+// another server sent the same item and could not tell whether it arrived. The
+// item is that server's now: its reminder comes no sooner, and is the last.
+func TestPass_AnOverlappingPassDoesNotRepeatAnItem(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	other := w.on()
+	w.open = []notify.OpenItem{w.approval("1", "acme")}
+	w.pass(other, time.Minute)
+	w.channel.err = context.DeadlineExceeded
+
+	overlap := func() {}
+	slow := w.serverWith(&overlappingMessages{Messages: store.NewNotificationMessageExtStore(w.env.ORM), before: func() { overlap() }}, w.channel)
+	// The other server runs once the lease of the slow one is over.
+	overlap = func() {
+		overlap = func() {}
+		w.pass(other, 2*time.Minute)
+	}
+	assert.Zero(t, w.pass(slow, 2*time.Minute), "the other server's message told of it")
+	require.Len(t, w.channel.sent, 1)
+	state, mentions := w.itemState("1")
+	assert.Equal(t, "uncertain", state)
+	assert.Equal(t, 1, mentions)
+
+	// The reminder too, with the other server ahead again.
+	overlap = func() {
+		overlap = func() {}
+		w.pass(other, 2*time.Minute)
+	}
+	assert.Zero(t, w.pass(slow, 11*time.Minute))
+	require.Len(t, w.channel.sent, 2)
+	assert.Equal(t, notify.ReasonReminder, w.channel.sent[1].Reason)
+	_, mentions = w.itemState("1")
+	assert.Equal(t, 2, mentions, "never more than the message and its reminder")
+}
+
+// overlappingMessages runs before between a pass's decision and its claim.
+type overlappingMessages struct {
+	notify.Messages
+	before func()
+}
+
+func (m *overlappingMessages) NotificationHistories(ctx context.Context, userID, channel string) (map[string]core.NotificationHistory, error) {
+	h, err := m.Messages.NotificationHistories(ctx, userID, channel)
+	m.before()
+	return h, err
+}
+
+// A pass that read a group as off, and an item that arrived after the person
+// turned the group on: the pass leaves it to the next, which sends it.
+func TestPass_AGroupTurnedOnDuringAPassIsNotSkipped(t *testing.T) {
+	t.Parallel()
+	w := newWorld(t)
+	off := w.settings()
+	off.Blocked = core.NotificationOff
+	w.save(off)
+	d := w.server(w.channel)
+	w.pass(d, 0)
+
+	w.now = w.now.Add(time.Hour)
+	w.reading = func() {
+		w.reading = nil
+		w.save(w.settings())
+		w.open = []notify.OpenItem{w.approval("1", "acme")}
+	}
+	assert.Zero(t, w.pass(d, 0))
+	assert.Zero(t, w.pass(d, time.Minute))
+	assert.Equal(t, 1, w.pass(d, 2*time.Minute))
+	assert.Len(t, w.channel.sent, 1)
 }
 
 // A person one server is taking is left to it, without waiting for it, and one
@@ -322,9 +403,11 @@ func TestPass_SettlesWhatAStoppedServerLeft(t *testing.T) {
 	w.pass(d, time.Minute)
 	s, err := store.GetNotificationChannelSettings(t.Context(), w.env.ORM, "ada", "slack")
 	require.NoError(t, err)
+	seen, err := store.RecordNotificationSightings(t.Context(), w.env.ORM, s, []core.NotificationSighting{{ItemID: "approval:1"}}, false, w.now)
+	require.NoError(t, err)
 	claimed, err := store.ClaimNotificationMessage(t.Context(), w.env.ORM, s, &core.NotificationMessage{
 		ID: "left", UserID: "ada", Channel: "slack", OrgID: "acme", Reason: "now", CreatedAt: w.now,
-	}, []string{"approval:1"})
+	}, []core.NotificationItem{seen["approval:1"]})
 	require.NoError(t, err)
 	require.Len(t, claimed, 1)
 

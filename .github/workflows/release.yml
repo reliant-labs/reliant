@@ -41,19 +41,17 @@ env:
 
 jobs:
   # ============================================================================
-  # PREPARE: Build shared artifacts on fast Ubuntu runner
+  # PLAN: which version this is, and whether a prebuild of it is reused
   # ============================================================================
-  prepare:
-    name: Build Web
+  # Its own job, so the backend matrix starts beside "Build Web" instead of after
+  # it: these two answers are all a backend build takes from an earlier job (its
+  # Go sources are committed). Kept to seconds, because prepare waits for it too.
+  release-plan:
+    name: Plan release
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     outputs:
       version: ${{ steps.version.outputs.version }}
-      config: ${{ steps.config.outputs.config }}
-      channel: ${{ steps.config.outputs.channel }}
-      electron_version: ${{ steps.electron-versions.outputs.electron_version }}
-      electron_builder_version: ${{ steps.electron-versions.outputs.electron_builder_version }}
-      duration_seconds: ${{ steps.prepare-metrics.outputs.duration_seconds }}
       # A successful prebuild run of this tag's version on this tag's commit, whose
       # artifacts the platform jobs publish instead of building (empty: build).
       prebuilt_run: ${{ steps.prebuilt.outputs.run }}
@@ -62,14 +60,19 @@ jobs:
       - name: Checkout code
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
-          fetch-depth: 0 # Full clone needed for tag-triggered workflows
+          fetch-depth: 1
+          # The two files the steps below read.
+          sparse-checkout: |
+            scripts/release-prebuild.sh
+            electron/package.json
+          sparse-checkout-cone-mode: false
 
       # PREBUILD (release-speed, control-plane designs/release-speed-2026-11-04.md):
       # rc-train dispatches this workflow with prebuild_version on the RC commit as
       # soon as its release gate passes, so the ~45m Electron build overlaps the
       # control-plane gate, the build and the deploy instead of starting at finalize.
       # A prebuild publishes nothing: it must be a dry run. Its marker artifact
-      # (written after the renderer build, below) names the version, the commit
+      # (written after the renderer build, in prepare) names the version, the commit
       # and the renderer's identity; the tag push reuses it only when all three
       # match. The decisions live in scripts/release-prebuild.sh, proven by
       # scripts/test-release-prebuild.sh.
@@ -90,6 +93,41 @@ jobs:
           set -euo pipefail
           run="$(bash scripts/release-prebuild.sh find "$GITHUB_REPOSITORY" "$TAG" "$GITHUB_SHA")"
           echo "run=$run" >> "$GITHUB_OUTPUT"
+
+      - name: Extract version
+        id: version
+        run: |
+          if [[ -n "${{ inputs.prebuild_version }}" ]]; then
+            echo "version=${{ inputs.prebuild_version }}" >> $GITHUB_OUTPUT
+          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
+            echo "version=${{ github.ref_name }}" >> $GITHUB_OUTPUT
+          else
+            # =10: in this one-commit clone a bare --short prints 7 digits.
+            echo "version=dev-$(git rev-parse --short=10 HEAD)" >> $GITHUB_OUTPUT
+          fi
+
+  # ============================================================================
+  # PREPARE: Build shared artifacts on fast Ubuntu runner
+  # ============================================================================
+  prepare:
+    name: Build Web
+    needs: release-plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ needs.release-plan.outputs.version }}
+      config: ${{ steps.config.outputs.config }}
+      channel: ${{ steps.config.outputs.channel }}
+      electron_version: ${{ steps.electron-versions.outputs.electron_version }}
+      electron_builder_version: ${{ steps.electron-versions.outputs.electron_builder_version }}
+      duration_seconds: ${{ steps.prepare-metrics.outputs.duration_seconds }}
+      prebuilt_run: ${{ needs.release-plan.outputs.prebuilt_run }}
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          fetch-depth: 0 # Full clone needed for tag-triggered workflows
 
       - name: Record job start
         id: timing-start
@@ -119,17 +157,6 @@ jobs:
           # non-empty test — a dead domain passes "non-empty" (that is exactly
           # how api.reliant.so shipped).
           node .github/scripts/validate-endpoint.mjs RELIANT_CONTROL_PLANE_URL "$RELIANT_CONTROL_PLANE_URL" --required
-
-      - name: Extract version
-        id: version
-        run: |
-          if [[ -n "${{ inputs.prebuild_version }}" ]]; then
-            echo "version=${{ inputs.prebuild_version }}" >> $GITHUB_OUTPUT
-          elif [[ "${{ github.ref_type }}" == "tag" ]]; then
-            echo "version=${{ github.ref_name }}" >> $GITHUB_OUTPUT
-          else
-            echo "version=dev-$(git rev-parse --short HEAD)" >> $GITHUB_OUTPUT
-          fi
 
       - name: Detect release type and set config
         id: config
@@ -263,16 +290,16 @@ jobs:
         # prebuild runs on the RC commit before its tag exists, so without it the
         # renderer would embed a dev identity and ship it inside the release.
         env:
-          RELEASE_VERSION: ${{ startsWith(steps.version.outputs.version, 'v') && steps.version.outputs.version || '' }}
+          RELEASE_VERSION: ${{ startsWith(needs.release-plan.outputs.version, 'v') && needs.release-plan.outputs.version || '' }}
         working-directory: frontends/web
         run: NODE_ENV=production npm run build
 
       # A release's renderer reports exactly the release (version.json); for a
       # prebuild the marker records it, and the tag push reuses only a match.
       - name: Verify the renderer's release identity
-        if: startsWith(steps.version.outputs.version, 'v')
+        if: startsWith(needs.release-plan.outputs.version, 'v')
         env:
-          VERSION: ${{ steps.version.outputs.version }}
+          VERSION: ${{ needs.release-plan.outputs.version }}
         run: |
           set -euo pipefail
           got="$(jq -r .version frontends/web/dist/version.json)"
@@ -334,7 +361,7 @@ jobs:
       # sourcemaps job files the prebuild's when the tag publishes the
       # prebuild's installers (internal/version/release_sourcemaps_test.go).
       - name: Upload the renderer's source maps
-        if: startsWith(steps.version.outputs.version, 'v') && (github.ref_type == 'tag' || inputs.prebuild_version != '')
+        if: startsWith(needs.release-plan.outputs.version, 'v') && (github.ref_type == 'tag' || inputs.prebuild_version != '')
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: web-dist-sourcemaps
@@ -347,7 +374,7 @@ jobs:
       # and readable source to every download. The bundles keep their
       # sourceMappingURL comments, which a missing file leaves inert.
       - name: Keep source maps out of the installers
-        if: startsWith(steps.version.outputs.version, 'v')
+        if: startsWith(needs.release-plan.outputs.version, 'v')
         run: |
           set -euo pipefail
           n="$(find frontends/web/dist -type f -name '*.map' | wc -l)"
@@ -362,23 +389,18 @@ jobs:
           retention-days: 1
           compression-level: 6 # Faster upload with good compression
 
-      - name: Upload generated backend sources
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
-        with:
-          name: generated-backend-sources
-          # `gen/` is TOP-LEVEL, not internal/gen — buf.gen.yaml writes
-          # `out: gen`, and gen/controlplane/ is gitignored, so the backend
-          # jobs cannot get it from the checkout and it has to travel as an
-          # artifact. The stale `internal/gen` path (a layout this repo moved
-          # away from) uploaded nothing, and every build-backend leg failed
-          # with "no required module provides package
-          # github.com/reliant-labs/reliant/gen/controlplane/v1".
-          path: |
-            gen
-            internal/workflow/v3/reference
-            internal/workflow/runtime/schema/field_descriptions.go
-          retention-days: 1
-          compression-level: 0
+      # build-backend compiles the COMMITTED generated sources, from its own
+      # checkout. It used to take them from here as an artifact, a copy of this
+      # checkout, and so waited for the whole web build. This holds the two
+      # equal: a build step that writes to them fails the release (every
+      # platform job needs this one) instead of shipping a binary without it.
+      # That they are what the generators produce is the release gate's to prove
+      # (`task generate:check`, `task generate:docs:check`).
+      - name: Verify the generated backend sources are the committed ones
+        run: |
+          set -euo pipefail
+          changed="$(git status --porcelain --ignored --untracked-files=all -- gen internal/workflow/v3/reference internal/workflow/runtime/schema/field_descriptions.go)"
+          [ -z "$changed" ] || { echo "::error::the generated backend sources differ from the commit the backends are built from:"; echo "$changed"; exit 1; }
 
       - name: Prepare job timing and cache summary
         id: prepare-metrics
@@ -480,8 +502,9 @@ jobs:
 
   build-backend:
     name: Build backend (${{ matrix.target_os }}-${{ matrix.target_arch }})
-    needs: prepare
-    if: needs.prepare.outputs.prebuilt_run == ''
+    # Not prepare: nothing here comes from the web build. The platform jobs need both.
+    needs: release-plan
+    if: needs.release-plan.outputs.prebuilt_run == ''
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -494,7 +517,7 @@ jobs:
       # These are six independent `go build` invocations that share nothing: no
       # registry, no signing service, no notarization, no rate-limited third
       # party. Every step in this job is a GitHub-native action
-      # (checkout / setup-go / download-artifact / upload-artifact), so there is
+      # (checkout / setup-go / upload-artifact), so there is
       # no external quota for a throttle to protect.
       #
       # Nor is there a runner quota to protect. This org is on the GitHub Free
@@ -551,19 +574,6 @@ jobs:
           go-version-file: go.mod
           cache: true
 
-      - name: Download generated backend sources
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: generated-backend-sources
-          # `.`, not `internal`: upload-artifact roots a multi-path artifact at
-          # the least common ancestor of its paths. Now that top-level `gen/`
-          # is in that set, the ancestor is the REPO ROOT, so the archive
-          # already carries the `gen/…` and `internal/…` prefixes. Unpacking
-          # into `internal` would bury them at internal/gen and
-          # internal/internal, and the build fails on the missing
-          # gen/controlplane/v1 package.
-          path: .
-
       - name: Disk usage before backend build
         run: |
           echo "=== Disk usage before build ==="
@@ -579,7 +589,7 @@ jobs:
         env:
           TARGET_OS: ${{ matrix.target_os }}
           TARGET_ARCH: ${{ matrix.target_arch }}
-          VERSION: ${{ needs.prepare.outputs.version }}
+          VERSION: ${{ needs.release-plan.outputs.version }}
           # RELIANT_SERVER_URL / RELIANT_GATEWAY_URL come from
           # electron/release.config.json (generated from control-plane's KCL),
           # loaded into $GITHUB_ENV above — non-sensitive hostnames, not secrets.
@@ -592,10 +602,10 @@ jobs:
           # resolver the web bundle and control-plane's prod image use too, so
           # the About page's app and server lines agree. A tag build passes its
           # tag (-> 1.8.1); a dispatch from a branch gets the commit's dev
-          # identity (-> 1.8.2-dev+<sha8>). --commit names HEAD so the generated
-          # sources unpacked above do not read as a dirty tree. The script exits
-          # non-zero rather than print nothing, and set -e makes that fatal: a
-          # release must never ship a binary that reports "unknown".
+          # identity (-> 1.8.2-dev+<sha8>). --commit names HEAD, whatever the
+          # state of the tree. The script exits non-zero rather than print
+          # nothing, and set -e makes that fatal: a release must never ship a
+          # binary that reports "unknown".
           COMMIT="$(git rev-parse HEAD)"
           if [[ "$VERSION" == v[0-9]* ]]; then
             IDENTITY="$(bash scripts/release-identity.sh --tag "$VERSION" --commit "$COMMIT")"

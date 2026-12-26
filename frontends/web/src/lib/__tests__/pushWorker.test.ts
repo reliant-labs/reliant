@@ -27,15 +27,49 @@ class FakeChannel {
   port2 = { reply: (data: unknown) => this.port1.onmessage?.({ data }) };
 }
 
-function worker(windows: ReturnType<typeof fakeWindow>[] = []) {
+type WorkerState = boolean | "open-error" | "read-error" | "open-throw" | "transaction-throw" | "abort";
+
+/** The one value the worker reads, or a browser that cannot read its state. */
+function fakeIndexedDB(silent: WorkerState) {
+  const answer = (request: { onsuccess?: () => void; onerror?: () => void }, fail: boolean) => {
+    queueMicrotask(() => (fail ? request.onerror?.() : request.onsuccess?.()));
+    return request;
+  };
+  const store = { get: () => answer({ result: silent === true || undefined } as object, silent === "read-error") };
+  const database = {
+    transaction: () => {
+      if (silent === "transaction-throw") throw new Error("unavailable");
+      const transaction = {
+        onabort: undefined as (() => void) | undefined,
+        objectStore: () => store,
+      };
+      if (silent === "abort") {
+        queueMicrotask(() => transaction.onabort?.());
+      }
+      return transaction;
+    },
+    close: () => {},
+  };
+  return {
+    open: () => {
+      if (silent === "open-throw") throw new Error("unavailable");
+      return answer({ result: database } as object, silent === "open-error");
+    },
+  };
+}
+
+function worker(windows: ReturnType<typeof fakeWindow>[] = [], silent: WorkerState = false) {
   const handlers: Record<string, (event: unknown) => void> = {};
   const showNotification = vi.fn(async (_title: string, _options: { tag?: string; data: { path: string } }) => {});
   const openWindow = vi.fn(async () => {});
+  const unsubscribe = vi.fn(async () => true);
+  const unregister = vi.fn(async () => true);
   const self = {
     addEventListener: (type: string, handler: (event: unknown) => void) => void (handlers[type] = handler),
     skipWaiting: vi.fn(),
     location: { origin: "https://app.example" },
-    registration: { showNotification },
+    indexedDB: fakeIndexedDB(silent),
+    registration: { showNotification, unregister, pushManager: { getSubscription: async () => ({ unsubscribe }) } },
     clients: { matchAll: async () => windows, openWindow },
   };
   new Function("self", "MessageChannel", SOURCE)(self, FakeChannel);
@@ -48,6 +82,8 @@ function worker(windows: ReturnType<typeof fakeWindow>[] = []) {
     handlers,
     showNotification,
     openWindow,
+    unsubscribe,
+    unregister,
     push: (text?: string) => fire("push", { data: text === undefined ? null : { json: () => JSON.parse(text) as unknown } }),
     click: (path: unknown) => fire("notificationclick", { notification: { close: vi.fn(), data: { path } } }),
   };
@@ -73,6 +109,33 @@ describe("the push worker", () => {
     expect(w.showNotification).toHaveBeenCalledTimes(1);
     expect(w.showNotification.mock.calls[0][1].data.path).toBe("/inbox");
   });
+
+  it("shows nothing for a person who left, and ends their subscription", async () => {
+    const w = worker([], true);
+    w.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+    await w.push(`{"id":"m-1","title":"An agent is waiting","path":"/o/org-1/inbox"}`);
+    expect(w.showNotification).not.toHaveBeenCalled();
+    expect(w.unsubscribe).toHaveBeenCalled();
+    expect(w.unregister).toHaveBeenCalled();
+  });
+
+  it.each(["open-error", "read-error", "open-throw", "transaction-throw", "abort"] as const)(
+    "shows nothing and retries cleanup when state fails with %s, even after a failed release",
+    async (failure) => {
+      const w = worker([], failure);
+      w.unsubscribe.mockRejectedValueOnce(new Error("offline"));
+      w.unregister.mockRejectedValueOnce(new Error("offline"));
+      await w.push(`{"id":"m-1","title":"An agent is waiting"}`);
+      expect(w.showNotification).not.toHaveBeenCalled();
+      expect(w.unsubscribe).toHaveBeenCalledTimes(1);
+      expect(w.unregister).toHaveBeenCalledTimes(1);
+
+      await w.push(`{"id":"m-2","title":"The previous person's message"}`);
+      expect(w.showNotification).not.toHaveBeenCalled();
+      expect(w.unsubscribe).toHaveBeenCalledTimes(2);
+      expect(w.unregister).toHaveBeenCalledTimes(2);
+    },
+  );
 
   it.each(["/o/org-1/inbox?projects=all", "/o/org-1/c/1?thread=2#end"])(
     "opens %s unchanged, from the push to a new window when none is open",

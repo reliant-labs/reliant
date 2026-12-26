@@ -112,7 +112,7 @@ func guardTo(srv *httptest.Server) *netguard.Guard {
 func TestSend_SealedSignedAndAccepted(t *testing.T) {
 	t.Parallel()
 	b := newBrowser(t)
-	now := time.Now()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	var got *http.Request
 	var body []byte
 	svc := senderTo(t, func(w http.ResponseWriter, r *http.Request) {
@@ -137,13 +137,13 @@ func TestSend_SealedSignedAndAccepted(t *testing.T) {
 	require.True(t, ok)
 	require.Equal(t, svc.PublicKey(), public)
 	claims := jwt.MapClaims{}
-	_, err := jwt.NewParser(jwt.WithValidMethods([]string{"ES256"})).ParseWithClaims(token, claims, func(*jwt.Token) (any, error) {
+	_, err := jwt.NewParser(jwt.WithValidMethods([]string{"ES256"}), jwt.WithTimeFunc(func() time.Time { return now })).ParseWithClaims(token, claims, func(*jwt.Token) (any, error) {
 		return &svc.(*service).vapid.key.PublicKey, nil
 	})
 	require.NoError(t, err)
 	require.Equal(t, "https://example.com", claims["aud"])
 	require.Equal(t, "https://reliant.example", claims["sub"])
-	require.InDelta(t, now.Add(tokenLifetime).Unix(), claims["exp"], 1)
+	require.EqualValues(t, now.Add(tokenLifetime).Unix(), claims["exp"])
 }
 
 func TestSend_Answers(t *testing.T) {
@@ -305,7 +305,7 @@ func TestVAPID_TokenReuse(t *testing.T) {
 	t.Parallel()
 	v, err := newVAPID(vapidKey(t), "mailto:ops@reliant.example")
 	require.NoError(t, err)
-	now := time.Now()
+	now := time.Date(2026, 1, 2, 3, 4, 5, 0, time.UTC)
 	at := func(audience string, d time.Duration) string {
 		h, err := v.authorization(audience, now.Add(d))
 		require.NoError(t, err)

@@ -333,7 +333,7 @@ triggers:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
   - name: nightly
-    schedule: {cron: ["0 9 * * 1-5"], timezone: America/New_York}   # 5-field cron, or interval: 1h
+    schedule: {cron: ["0 9 * * 1-5"], timezone: America/New_York}   # 5-field cron, or interval: 1h. timezone: owner is each person's own zone
   - name: deploy-hook
     webhook: {}                     # POST <api>/hooks/<trigger id>; add hmac: {...} to verify signatures
   - name: alertmanager
@@ -434,7 +434,7 @@ What `trigger.payload` holds, by source:
 
 | Source | trigger.payload |
 |--------|-----------------|
-| schedule | `scheduled_for`, `fired_at`, `trigger_name`, `manual` (also `trigger.scheduled_for`) |
+| schedule | `scheduled_for`, `fired_at`, `trigger_name`, `manual`, `timezone`, the IANA zone it fired in (also `trigger.scheduled_for`) |
 | webhook | `body` (parsed JSON or text), `headers`, `query`, `content_type` |
 | integration | `integration`, `event`, `account`, `delivery_id`, `attributes`, `data` (the provider's payload) |
 | workflow_event | `run_id`, `chat_id`, `workflow_name`, `outcome`, `summary`, `error` |
@@ -684,7 +684,8 @@ answer (or withdraws the question) instead of asking again:
   `answered_by` (a user id) and `answered_at` (RFC 3339). An answered question also sets `has_feedback` and `response` as a
   waiting ask_question does (the typed text, else the picked labels joined by ", "), `selected` (the option labels picked,
   so an option is still readable when the person also typed text) and `response_data` (the stored answer verbatim:
-  `{"answers":[{"question","selected":[...],"freetext"}]}`).
+  `{"answers":[{"question","selected":[...],"freetext"}]}`). `dismissed` is true while the question
+  is `pending` and its owner dismissed it from their Inbox: they saw it and did not answer, so do not ask again at once.
 - **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
   status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
   `get` and `withdraw` need a key; `key`, `mode` and `withdraw_reason` need `async: true`.

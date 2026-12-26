@@ -124,7 +124,7 @@ func TestWaitIntegration_DeliveryNudgeScanResultInTheChat(t *testing.T) {
 	assert.Equal(t, waitResultMessageID(w.ID), rows[0].ID)
 	assert.Equal(t, f.threadID, rows[0].ToThreadID)
 	assert.Contains(t, rows[0].Body, "Wait resolved: PR reliant-labs/reliant#1234 merged")
-	assert.Contains(t, rows[0].Body, "merge_commit 3f9c2ab")
+	assert.NotContains(t, rows[0].Body, "3f9c2ab", "the evidence is the envelope's")
 	assert.Contains(t, rows[0].Body, "Your note: Rebase #1240 onto main.")
 	require.Len(t, f.temporal.runsStarted(), 1, "the closed run is followed by the one that reads it")
 

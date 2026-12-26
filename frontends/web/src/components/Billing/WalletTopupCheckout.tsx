@@ -44,9 +44,13 @@ import {
   useStripe,
 } from "@stripe/react-stripe-js";
 import { AlertCircle, CheckCircle2, Loader2 } from "lucide-react";
+import { toast } from "sonner";
 
 import { RedeemCouponForm } from "@/components/RedeemCouponForm";
 import { formatCentsAsDollars } from "@/components/Settings/cloud/billingUtils";
+import { getEventBus } from "@/lib/events";
+import { logger } from "@/lib/logger";
+import { onboardingService } from "@/services/controlPlane/onboarding";
 import type { RedeemCouponResult } from "@/services/controlPlane/reliantAI";
 import { cn } from "@/lib/utils";
 
@@ -138,6 +142,23 @@ export function WalletTopupCheckout({
     [confirmSettlement],
   );
 
+  // The reliant server hears nothing of a card payment. Syncing the Reliant key
+  // tells it, as a credit coupon does (RedeemCouponForm), and it wakes the
+  // chats that ran out of credit. Card path only: the coupon form syncs for
+  // itself, and two syncs at once race to rotate the key.
+  const handleCardSettled = useCallback(() => {
+    setSettled(true);
+    void onboardingService.provisionManagedKey().then(
+      (result) => {
+        if (result.synced) getEventBus().emit("api-key:saved", { provider: "reliant" });
+      },
+      (err: unknown) => {
+        logger.warn("[WalletTopupCheckout] Reliant provider sync failed after top-up", err);
+        toast.warning("Credit added, but your paused chats didn't restart. Send a message to continue.");
+      },
+    );
+  }, []);
+
   useEffect(() => {
     if (settled) onDone();
   }, [settled, onDone]);
@@ -188,7 +209,7 @@ export function WalletTopupCheckout({
           key={amountCents}
           amountCents={amountCents}
           confirmSettlement={confirmSettlement}
-          onSettled={() => setSettled(true)}
+          onSettled={handleCardSettled}
           renderIdentityRequired={renderIdentityRequired}
         />
       </section>

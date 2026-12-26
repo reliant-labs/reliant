@@ -42,7 +42,7 @@ var testRoot string
 func TestMain(m *testing.M) {
 	// This test binary also stands in for the reliant binary as the
 	// heavy-slot wrapper (cmd_exec_heavy_test.go).
-	heavyjob.Dispatch()
+	heavyjob.DispatchForTest()
 	// credentials: none runs in a sandbox that is this binary re-executed; on a
 	// host that does not allow it the sandbox is turned off, so the tests that
 	// only use credentials: none still check what they were written to check.

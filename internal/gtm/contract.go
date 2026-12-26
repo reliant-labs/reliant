@@ -55,6 +55,9 @@ type Service interface {
 	// GetAccess reports whether the actor may use GTM at all. A refusal, and a
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
+	// GetAttention counts the org's GTM work that waits on a person: the
+	// nav's badges. Counts only, in one read.
+	GetAttention(ctx context.Context, actor Actor) (Attention, error)
 
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
@@ -195,6 +198,13 @@ type Service interface {
 	// person removes the entry. The approval card asks it before it is
 	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+	// CheckReviewer refuses an email-type item that is not the actor's to
+	// review (*ReviewerError): only its reviewer approves and sends it. The
+	// approval card asks it before it is raised; the hold checks it again.
+	CheckReviewer(ctx context.Context, actor Actor, itemID string) error
+	// ItemSender is the mailbox an email-type item would leave from if the
+	// actor sent it: what "Assign to me" shows first.
+	ItemSender(ctx context.Context, actor Actor, itemID string) (ItemSender, error)
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
 	// connection (in.ChannelID), else in.ConnectionID, else the actor's
@@ -933,6 +943,12 @@ type Store interface {
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
 	ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem, error)
+	// CountAttention counts orgID's work that waits on a person; a send is
+	// in doubt when its hold was taken by heldBefore. Items notReviewers
+	// review are not counted.
+	CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error)
+	// ListReviewers returns the ids that review any of orgID's items.
+	ListReviewers(ctx context.Context, orgID string) ([]string, error)
 	// GetItem returns orgID's item id.
 	GetItem(ctx context.Context, orgID, id string) (*store.GtmItem, error)
 	// HoldItemSend puts a send hold on an APPROVED, unheld item at revision:
@@ -1706,4 +1722,12 @@ type Deps struct {
 	// nil refuses both.
 	// forge:optional-dep
 	Admins OrgAdmins
+	// Mailboxes names the mailbox a send goes out from; nil makes ItemSender
+	// say it cannot tell.
+	// forge:optional-dep
+	Mailboxes Mailboxes
+	// Members says who is still in the org, for an item's reviewer; nil
+	// answers ErrMembersUnavailable for anyone but the actor.
+	// forge:optional-dep
+	Members Members
 }

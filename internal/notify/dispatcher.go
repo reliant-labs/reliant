@@ -313,15 +313,15 @@ func (d *dispatcher) serveChannel(ctx context.Context, s *core.NotificationChann
 // message to this one does not end.
 func (d *dispatcher) send(ctx context.Context, s *core.NotificationChannel, orgID string, p *plan, refused bool) (went, working bool, err error) {
 	now := d.now().UTC()
-	ids := make([]string, len(p.items))
+	planned := make([]core.NotificationItem, len(p.items))
 	for i, c := range p.items {
-		ids[i] = c.Item.GetItemId()
+		planned[i] = c.record
 	}
 	row := &core.NotificationMessage{
 		ID: uuid.NewString(), UserID: s.UserID, Channel: s.Channel, OrgID: orgID,
 		Reason: string(p.reason), DigestDay: p.day, CreatedAt: now,
 	}
-	claimed, err := d.deps.Messages.ClaimNotificationMessage(ctx, s, row, ids)
+	claimed, err := d.deps.Messages.ClaimNotificationMessage(ctx, s, row, planned)
 	if err != nil {
 		return false, false, err
 	}

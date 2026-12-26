@@ -15,7 +15,9 @@ import (
 // running, call again"), and the daemon sends that answer back instead of
 // replacing it with "Tool execution cancelled" (see daemonruntime.executeTool).
 //
-// The daemon matches on this exact string, so it is defined once, here.
+// The daemon matches on this exact string, so it is defined once, here. It is
+// sent for every early end, including a release for a continue-as-new handoff
+// (no message then): an older daemon would treat any other reason as abandoned.
 const PreemptedCancelReason = "preempted: a message arrived for the agent"
 
 // defaultPreemptReplyGrace is how long a preempted daemon call is given to

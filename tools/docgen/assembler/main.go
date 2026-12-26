@@ -447,7 +447,7 @@ triggers:
       issue_number: "{{ trigger.payload.data.issue.number }}"
     prompt: "Triage issue #{{ trigger.payload.data.issue.number }}: label it, ask for a repro if one is missing."
   - name: nightly
-    schedule: {cron: ["0 9 * * 1-5"], timezone: America/New_York}   # 5-field cron, or interval: 1h
+    schedule: {cron: ["0 9 * * 1-5"], timezone: America/New_York}   # 5-field cron, or interval: 1h. timezone: owner is each person's own zone
   - name: deploy-hook
     webhook: {}                     # POST <api>/hooks/<trigger id>; add hmac: {...} to verify signatures
   - name: alertmanager
@@ -548,7 +548,7 @@ What ` + bt + `trigger.payload` + bt + ` holds, by source:
 
 | Source | trigger.payload |
 |--------|-----------------|
-| schedule | ` + bt + `scheduled_for` + bt + `, ` + bt + `fired_at` + bt + `, ` + bt + `trigger_name` + bt + `, ` + bt + `manual` + bt + ` (also ` + bt + `trigger.scheduled_for` + bt + `) |
+| schedule | ` + bt + `scheduled_for` + bt + `, ` + bt + `fired_at` + bt + `, ` + bt + `trigger_name` + bt + `, ` + bt + `manual` + bt + `, ` + bt + `timezone` + bt + `, the IANA zone it fired in (also ` + bt + `trigger.scheduled_for` + bt + `) |
 | webhook | ` + bt + `body` + bt + ` (parsed JSON or text), ` + bt + `headers` + bt + `, ` + bt + `query` + bt + `, ` + bt + `content_type` + bt + ` |
 | integration | ` + bt + `integration` + bt + `, ` + bt + `event` + bt + `, ` + bt + `account` + bt + `, ` + bt + `delivery_id` + bt + `, ` + bt + `attributes` + bt + `, ` + bt + `data` + bt + ` (the provider's payload) |
 | workflow_event | ` + bt + `run_id` + bt + `, ` + bt + `chat_id` + bt + `, ` + bt + `workflow_name` + bt + `, ` + bt + `outcome` + bt + `, ` + bt + `summary` + bt + `, ` + bt + `error` + bt + ` |
@@ -804,7 +804,8 @@ answer (or withdraws the question) instead of asking again:
   ` + bt + `answered_by` + bt + ` (a user id) and ` + bt + `answered_at` + bt + ` (RFC 3339). An answered question also sets ` + bt + `has_feedback` + bt + ` and ` + bt + `response` + bt + ` as a
   waiting ask_question does (the typed text, else the picked labels joined by ", "), ` + bt + `selected` + bt + ` (the option labels picked,
   so an option is still readable when the person also typed text) and ` + bt + `response_data` + bt + ` (the stored answer verbatim:
-  ` + bt + `{"answers":[{"question","selected":[...],"freetext"}]}` + bt + `).
+  ` + bt + `{"answers":[{"question","selected":[...],"freetext"}]}` + bt + `). ` + bt + `dismissed` + bt + ` is true while the question
+  is ` + bt + `pending` + bt + ` and its owner dismissed it from their Inbox: they saw it and did not answer, so do not ask again at once.
 - **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
   status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
   ` + bt + `get` + bt + ` and ` + bt + `withdraw` + bt + ` need a key; ` + bt + `key` + bt + `, ` + bt + `mode` + bt + ` and ` + bt + `withdraw_reason` + bt + ` need ` + bt + `async: true` + bt + `.

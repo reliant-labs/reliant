@@ -2422,6 +2422,7 @@ export const WorktreeService: GenService<{
   },
   /**
    * forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: repairs projects without worktrees by creating a persisted main worktree
    *
    * @generated from rpc reliant.v1.WorktreeService.ListWorktrees
    */

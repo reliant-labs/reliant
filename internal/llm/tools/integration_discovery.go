@@ -6,9 +6,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"regexp"
 	"sort"
 	"strings"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/integrations/catalogindex"
@@ -252,6 +254,11 @@ func renderIntegrationSchema(e *catalogindex.Entry, connected bool) string {
 	} else if e.Summary != "" {
 		sb.WriteString(e.Summary + "\n\n")
 	}
+	// Before the params: an agent that reads a retired tool's schema first
+	// decides from what it lacks.
+	if tool := e.ToolName(); tool != "" && e.Action.GetTool().GetDeprecated() != "" {
+		renderDeprecatedAgentTool(&sb, e, tool)
+	}
 
 	sb.WriteString("## Connection\n\n")
 	switch {
@@ -284,8 +291,11 @@ func renderIntegrationSchema(e *catalogindex.Entry, connected bool) string {
 			sb.WriteString("    {}\n")
 		}
 		sb.WriteString("```\n")
-		if tool := e.ToolName(); tool != "" {
+		if tool := e.ToolName(); tool != "" && e.Action.GetTool().GetDeprecated() == "" {
 			fmt.Fprintf(&sb, "\nAlso available to agents as the `%s` tool.\n", tool)
+			if paths := manifest.McpAttachmentParamPaths(e.Manifest, e.Action); len(paths) > 0 {
+				fmt.Fprintf(&sb, "It takes file attachments by attachment id (%s); attach_file turns a file on the machine into one.\n", backtickJoin(paths))
+			}
 		}
 	}
 	if e.Kind == catalogindex.KindTrigger {
@@ -295,6 +305,72 @@ func renderIntegrationSchema(e *catalogindex.Entry, connected bool) string {
 		renderTypeSchema(&sb, e)
 	}
 	return sb.String()
+}
+
+// renderDeprecatedAgentTool says the action's agent tool is deprecated, what
+// replaces it, and whether each replacement takes attachments. Without it an
+// agent reading a retired REST schema (Gmail's draft.create, which has no
+// attachments field) concluded it could not attach a file at all, when the
+// replacement can.
+func renderDeprecatedAgentTool(sb *strings.Builder, e *catalogindex.Entry, tool string) {
+	deprecated := strings.TrimSpace(e.Action.GetTool().GetDeprecated())
+	fmt.Fprintf(sb, "## Agent tool: deprecated\n\nThe `%s` agent tool is deprecated: %s\n"+
+		"A workflow action node still runs this ref; the deprecation is about the agent tool only, "+
+		"which agents are no longer handed unless a workflow names it.\n", tool, deprecated)
+	for _, r := range agentToolReplacements(e, tool, deprecated) {
+		if len(r.attachments) > 0 {
+			fmt.Fprintf(sb, "- `%s` replaces it and takes file attachments by attachment id (%s); attach_file turns a file on the machine into one.\n",
+				r.tool, backtickJoin(r.attachments))
+		} else {
+			fmt.Fprintf(sb, "- `%s` replaces it; it takes no file attachments.\n", r.tool)
+		}
+	}
+	sb.WriteString("\n")
+}
+
+// agentToolReplacement is a live agent tool a deprecation names, and where it
+// takes attachment ids.
+type agentToolReplacement struct {
+	tool        string
+	attachments []string
+}
+
+// agentToolNamePattern matches an integration tool name in prose
+// ("gmail__send_message").
+var agentToolNamePattern = regexp.MustCompile(`\b[a-z][a-z0-9_]*__[a-z0-9_]+\b`)
+
+// agentToolReplacements are the tools deprecated names, in order, that are
+// exposed actions of the same integration and not deprecated themselves: the
+// replacements, rather than another retired tool the text mentions (the
+// sendas_list deprecation names message_send).
+// TestDeprecatedAgentToolsNameAReplacement keeps every deprecation in the
+// catalog naming at least one, or saying why it has none.
+func agentToolReplacements(e *catalogindex.Entry, tool, deprecated string) []agentToolReplacement {
+	byTool := map[string]*reliantv1.ActionSpec{}
+	for _, a := range e.Manifest.GetActions() {
+		if a.GetTool().GetExpose() {
+			byTool[manifest.ToolName(e.Manifest, a)] = a
+		}
+	}
+	var out []agentToolReplacement
+	seen := map[string]bool{tool: true}
+	for _, name := range agentToolNamePattern.FindAllString(deprecated, -1) {
+		a, ok := byTool[name]
+		if seen[name] || !ok || a.GetTool().GetDeprecated() != "" {
+			continue
+		}
+		seen[name] = true
+		out = append(out, agentToolReplacement{tool: name, attachments: manifest.McpAttachmentParamPaths(e.Manifest, a)})
+	}
+	return out
+}
+
+func backtickJoin(items []string) string {
+	quoted := make([]string, len(items))
+	for i, s := range items {
+		quoted[i] = "`" + s + "`"
+	}
+	return strings.Join(quoted, ", ")
 }
 
 // renderTriggerSchema is a trigger's half of the schema page: the payload a

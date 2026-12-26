@@ -66,6 +66,8 @@ const getWorktree = vi.fn();
 const listDaemons = vi.fn();
 const listProjectDaemons = vi.fn();
 const listConnections = vi.fn(async () => ({ connections: [] }));
+// The person's time zone setting, for a `timezone: owner` schedule.
+const listSettings = vi.fn(async () => ({ settings: [{ key: "timezone", value: "America/Chicago" }] }));
 const searchCatalog = vi.fn(async () => ({ entries: [], nextPageToken: "", totalSize: 0, categoryFacets: [] }));
 
 vi.mock("@/lib/connect", async (importOriginal) => ({
@@ -76,6 +78,7 @@ vi.mock("@/lib/connect", async (importOriginal) => ({
 setTransport(
   mockTransport({
     ...serviceHandlers("ChatService", { listChats }),
+    ...serviceHandlers("SettingsService", { listSettings }),
     ...serviceHandlers("ConnectionService", { listConnections }),
     ...serviceHandlers("CatalogService", { searchCatalog }),
     ...serviceHandlers("TriggerService", { createTrigger, updateTrigger, listTriggers, draftAutomation, previewReplay, fireTrigger, setTriggerEnabled }),
@@ -431,5 +434,59 @@ describe("InlineAutomationForm: edit", () => {
     if (source.case === "schedule") {
       expect(source.value).toMatchObject({ cron: ["0 2 * * *"], interval: "6h", timezone: "Europe/Berlin", overlap: TriggerOverlapPolicy.ALLOW, catchupWindow: "30m" });
     }
+  });
+});
+
+describe("InlineAutomationForm: a `timezone: owner` schedule", () => {
+  const stored = () =>
+    triggerFromProto(
+      create(TriggerSchema, {
+        id: "trig-owner",
+        name: "Morning",
+        projectId: "proj-1",
+        daemonId: "daemon-1",
+        enabled: true,
+        workflow: "triage",
+        message: "Summarise",
+        source: { case: "schedule", value: create(ScheduleSourceSchema, { cron: ["0 8 * * 1-5"], timezone: "owner" }) },
+      }),
+    );
+  const sentZone = () => {
+    const source = (updateTrigger.mock.calls[0]![0] as UpdateTriggerRequest).trigger!.source;
+    return source.case === "schedule" ? source.value.timezone : source.case;
+  };
+
+  beforeEach(() => {
+    updateTrigger.mockResolvedValue(create(UpdateTriggerResponseSchema, { trigger: create(TriggerSchema, { id: "trig-owner" }) }));
+  });
+
+  it("shows it as the person's zone, previews runs there, and saves it untouched", async () => {
+    renderAtRoute(<InlineAutomationForm onClose={vi.fn()} trigger={stored()} />);
+    await machineReady();
+
+    expect(await screen.findByRole("button", { name: "Time zone, Your time zone (America/Chicago)" })).toBeInTheDocument();
+    const preview = screen.getByTestId("schedule-preview");
+    expect(preview).toHaveTextContent(/^Next runs: \w{3} 8:00,/);
+    expect(preview).toHaveTextContent("· Your time zone (America/Chicago)");
+
+    await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateTrigger).toHaveBeenCalledTimes(1));
+    expect(sentZone()).toBe("owner");
+  });
+
+  it("offers it first in the zone list, both ways", async () => {
+    const user = userEvent.setup();
+    renderAtRoute(<InlineAutomationForm onClose={vi.fn()} trigger={stored()} />);
+    await machineReady();
+
+    await user.click(await screen.findByRole("button", { name: /^Time zone, Your time zone/ }));
+    expect(screen.getAllByRole("option", { name: /Your time zone|UTC/ })[0]).toHaveTextContent("Your time zone (America/Chicago)");
+    await user.type(screen.getByRole("combobox", { name: "Search time zones" }), "Europe/Berlin");
+    await user.keyboard("{Enter}");
+    await user.click(screen.getByRole("button", { name: /^Time zone, Central European/ }));
+    await user.click(screen.getByRole("option", { name: "Your time zone (America/Chicago)" }));
+    await user.click(screen.getByRole("button", { name: "Save changes" }));
+    await waitFor(() => expect(updateTrigger).toHaveBeenCalledTimes(1));
+    expect(sentZone()).toBe("owner");
   });
 });

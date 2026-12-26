@@ -109,6 +109,18 @@ func TestExpressClassification(t *testing.T) {
 		}
 	}
 
+	// A background command is bulk, however narrow: the same line that is
+	// express in the foreground, and a chain of scoped commands as a whole.
+	for _, job := range []Job{
+		{Command: "go test -short ./internal/foo/", Background: true},
+		{Command: "go test ./internal/a && go vet ./internal/a; golangci-lint run ./internal/a/", Background: true},
+		{Argv: []string{"go", "test", "./internal/a"}, Background: true},
+	} {
+		if g.Express(job) {
+			t.Errorf("background %q took the express lane", job.label())
+		}
+	}
+
 	// A declared command is bulk: the gate cannot see what it runs.
 	if g.Express(Job{Command: "go test ./internal/a", Declared: true}) {
 		t.Error("a declared-heavy command took the express lane")
@@ -146,23 +158,35 @@ func TestPrepareSetsTheExpressLane(t *testing.T) {
 		}
 		return out
 	}
+	const scoped = "go test -short ./internal/a/"
+	const chain = "go test -short ./internal/a/ && go vet ./internal/a/"
+	bare := []string{"PATH=/bin"}
+	namedBulk := []string{"PATH=/bin", laneEnv + "=bulk"}
+	namedExpress := []string{"PATH=/bin", laneEnv + "=express"}
 	for _, tt := range []struct {
-		line string
-		env  []string
-		want []string
+		line       string
+		background bool
+		env        []string
+		want       []string
 	}{
-		{"go test -short ./internal/a/", []string{"PATH=/bin"}, []string{laneEnv + "=express"}},
-		{"go test ./...", []string{"PATH=/bin"}, nil},
-		// A lane the command's environment names is kept as it is.
-		{"go test -short ./internal/a/", []string{"PATH=/bin", laneEnv + "=bulk"}, []string{laneEnv + "=bulk"}},
+		{scoped, false, bare, []string{laneEnv + "=express"}},
+		{scoped, true, bare, nil},
+		{chain, true, bare, nil},
+		{"go test ./...", false, bare, nil},
+		// A lane the command's environment names is kept as it is, in the
+		// foreground and in the background.
+		{scoped, false, namedBulk, []string{laneEnv + "=bulk"}},
+		{"go test ./...", false, namedExpress, []string{laneEnv + "=express"}},
+		{scoped, true, namedExpress, []string{laneEnv + "=express"}},
+		{chain, true, namedBulk, []string{laneEnv + "=bulk"}},
 	} {
 		cmd := exec.Command("sh", "-c", tt.line)
 		cmd.Env = tt.env
-		if heavy, err := g.Prepare(cmd, Job{Command: tt.line}); !heavy || err != nil {
+		if heavy, err := g.Prepare(cmd, Job{Command: tt.line, Background: tt.background}); !heavy || err != nil {
 			t.Fatalf("%q: Prepare = %v, %v", tt.line, heavy, err)
 		}
 		if got := lanes(cmd.Env); !slices.Equal(got, tt.want) {
-			t.Errorf("%q with %q: wrapper lane %q, want %q", tt.line, tt.env, got, tt.want)
+			t.Errorf("%q (background %v) with %q: wrapper lane %q, want %q", tt.line, tt.background, tt.env, got, tt.want)
 		}
 		// No flag: a wrapper binary that predates lanes must accept the line.
 		if slices.ContainsFunc(cmd.Args, func(a string) bool { return strings.Contains(a, "lane") }) {
@@ -219,5 +243,59 @@ func TestWaitNoticeNamesTheLane(t *testing.T) {
 		if named != (lane != "") || !WaitedFor(log.writes[0]) {
 			t.Errorf("lane %q: header %q", lane, log.writes[0])
 		}
+	}
+}
+
+// On a machine whose daemon sets a lane, a command's own request for express
+// stands only in the foreground with a short timeout.
+func TestHoldLane(t *testing.T) {
+	const express, bulk = laneEnv + "=express", laneEnv + "=bulk"
+	fg := func(d time.Duration) Job { return Job{Command: "./scripts/build.sh", Timeout: d} }
+	bg := Job{Command: "go test ./internal/a", Background: true}
+	for _, tt := range []struct {
+		name    string
+		machine []string
+		env     []string
+		job     Job
+		want    string // the lane variable's last value in the result
+		note    string // in the note; "" for no note
+	}{
+		{"short foreground", []string{bulk}, []string{express}, fg(time.Minute), "express", ""},
+		{"at the limit", []string{bulk}, []string{express}, fg(5 * time.Minute), "express", ""},
+		{"above the limit", []string{bulk}, []string{express}, fg(5*time.Minute + time.Second), "bulk", "timeout is 5m1s"},
+		{"no timeout known", []string{bulk}, []string{express}, fg(0), "bulk", "timeout is 0s"},
+		{"background", []string{bulk}, []string{express}, bg, "bulk", "runs in the background"},
+		{"the request's value comes after the daemon's", []string{bulk}, []string{bulk, express}, bg, "bulk", "waits in the bulk lane"},
+		{"spelled as forge accepts it", []string{laneEnv + "= Bulk "}, []string{laneEnv + "= Express"}, bg, "bulk", "background"},
+		{"asks for nothing", []string{bulk}, []string{"PATH=/bin"}, bg, "", ""},
+		{"asks for bulk", []string{bulk}, []string{bulk}, bg, "bulk", ""},
+		{"the machine sets no lane", nil, []string{express}, bg, "express", ""},
+		{"the machine's lane is unknown", []string{laneEnv + "=fast"}, []string{express}, bg, "express", ""},
+		{"the machine's lane is express", []string{express}, []string{express}, bg, "express", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g, err := New(Config{Env: append([]string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=3"}, tt.machine...), Self: testSelf(t)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := slices.Clone(tt.env)
+			env, note := g.HoldLane(tt.env, tt.job)
+			if got, _ := lookup(env, laneEnv); strings.ToLower(strings.TrimSpace(got)) != tt.want {
+				t.Errorf("lane %q, want %q", got, tt.want)
+			}
+			if !slices.Equal(tt.env, before) {
+				t.Errorf("the caller's environment changed: %q", tt.env)
+			}
+			if tt.note == "" && note != "" || !strings.Contains(note, tt.note) {
+				t.Errorf("note %q, want one with %q", note, tt.note)
+			}
+			if note != "" && strings.Count(note, "\n") != 1 {
+				t.Errorf("the note is not one line: %q", note)
+			}
+		})
+	}
+	var nilGate *Gate
+	if env, note := nilGate.HoldLane([]string{express}, bg); note != "" || !slices.Equal(env, []string{express}) {
+		t.Errorf("a nil gate held the lane: %q, %q", env, note)
 	}
 }

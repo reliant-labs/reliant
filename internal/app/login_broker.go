@@ -24,9 +24,9 @@ import (
 	"github.com/reliant-labs/forge/pkg/session"
 
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/briefdefault"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/runenv"
+	"github.com/reliant-labs/reliant/internal/signedin"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -531,9 +531,8 @@ func WithAccounts(read AccountReader) BrokerOption {
 // read, with ctx bound to the session's person (their user id and a browser
 // session credential), the browser's time zone (the `tz` query parameter,
 // as the app sends it) and the account. It must return at once:
-// briefdefault.Ensurer.Seen, which turns the daily brief on for a person who
-// never decided about it.
-type SessionSeen func(ctx context.Context, userID, timezone string, account briefdefault.AccountFunc)
+// signedin.Observer.Seen.
+type SessionSeen func(ctx context.Context, userID, timezone string, account signedin.AccountFunc)
 
 // WithSessionSeen makes /auth/session tell seen of each session it reads an
 // account for. Only with server-side sessions (WithSessions): then the token

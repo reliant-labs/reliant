@@ -345,7 +345,7 @@ describe('ConnectIntegrationDialog for a key pinned to hosts', () => {
     await userEvent.type(screen.getByLabelText('API key'), KEY)
     await userEvent.click(screen.getByRole('button', { name: 'Save connection' }))
 
-    expect(await screen.findByText(/Agent chats can't be given this key on this deployment yet\. The connection is saved without it\./)).toBeInTheDocument()
+    expect(await screen.findByText(/Agent chats can't be given this key yet\. The connection is saved without it\./)).toBeInTheDocument()
     expect(screen.getByText('No workflow can use this key until you grant it to that workflow.')).toBeInTheDocument()
     await userEvent.click(screen.getByRole('button', { name: 'Done' }))
     expect(onConnected).toHaveBeenCalledWith(expect.objectContaining({ id: 'conn_http' }))

@@ -18,12 +18,12 @@
         "APISettings",
         "APIToolsFactory",
         "Account",
+        "AccountRecorder",
         "Approval",
         "Approvalwrite",
         "Attachment",
         "AutomationTakeover",
         "Background",
-        "BriefDefaults",
         "CallerControlPlane",
         "Catalog",
         "Chat",
@@ -137,6 +137,7 @@
         "Settings",
         "Sharing",
         "SignInSessions",
+        "SignedIn",
         "Streaming",
         "StreamingHub",
         "SvcGtm",
@@ -145,6 +146,7 @@
         "Task",
         "TemporalClient",
         "Terminal",
+        "Timezones",
         "Token",
         "TokenAuthority",
         "ToolCall",
@@ -740,6 +742,7 @@
         "WaitReader",
         "WaitScanner",
         "WebhookRelay",
+        "WebhookoutSender",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -11527,6 +11530,11 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.Chat"
+            },
+            {
+              "Name": "start_error",
+              "ProtoType": "string",
+              "IsOptional": true
             }
           ],
           "CancelQueuedAgentMessageRequest": [
@@ -13025,6 +13033,11 @@
               "name": "chat",
               "kind": "message",
               "type_name": "reliant.v1.Chat"
+            },
+            {
+              "name": "start_error",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.BranchInfo": [
@@ -13256,6 +13269,12 @@
             {
               "name": "phone_chat",
               "kind": "bool"
+            },
+            {
+              "name": "access_level",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatAccessLevel",
+              "optional": true
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -15289,6 +15308,12 @@
             "AGENT_MESSAGE_KIND_RUN_MESSAGE",
             "AGENT_MESSAGE_KIND_WAIT_RESULT"
           ],
+          "reliant.v1.ChatAccessLevel": [
+            "CHAT_ACCESS_LEVEL_UNSPECIFIED",
+            "CHAT_ACCESS_LEVEL_VIEW",
+            "CHAT_ACCESS_LEVEL_REPLY",
+            "CHAT_ACCESS_LEVEL_MANAGE"
+          ],
           "reliant.v1.ChatActivity": [
             "CHAT_ACTIVITY_IDLE",
             "CHAT_ACTIVITY_RUNNING",
@@ -15435,6 +15460,12 @@
             6,
             7
           ],
+          "reliant.v1.ChatAccessLevel": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.ChatActivity": [
             0,
             1,
@@ -15574,6 +15605,10 @@
           "reliant.v1.AgentMessageKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "AgentMessageKind"
+          },
+          "reliant.v1.ChatAccessLevel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatAccessLevel"
           },
           "reliant.v1.ChatActivity": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -21001,6 +21036,34 @@
             {
               "name": "size",
               "kind": "string"
+            },
+            {
+              "name": "max_runs",
+              "kind": "uint32"
+            },
+            {
+              "name": "reserved_slots",
+              "kind": "uint32"
+            }
+          ],
+          "reliant.v1.MachinePoolMemberLimit": [
+            {
+              "name": "max_runs",
+              "kind": "uint32"
+            },
+            {
+              "name": "reserved_slots",
+              "kind": "uint32",
+              "optional": true
+            }
+          ],
+          "reliant.v1.MachinePoolMemberLimits": [
+            {
+              "name": "by_machine",
+              "kind": "map",
+              "map_key_kind": "string",
+              "map_value_kind": "message",
+              "map_value_type_name": "reliant.v1.MachinePoolMemberLimit"
             }
           ],
           "reliant.v1.MachinePoolSpec": [
@@ -21043,6 +21106,11 @@
               "name": "reserved_min_priority",
               "kind": "int32",
               "optional": true
+            },
+            {
+              "name": "member_limits",
+              "kind": "message",
+              "type_name": "reliant.v1.MachinePoolMemberLimits"
             }
           ],
           "reliant.v1.MachinePoolWaiter": [
@@ -21459,6 +21527,8 @@
           "reliant.v1.MachineHealth": "reliant/v1/tools_daemon.proto",
           "reliant.v1.MachinePool": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolMember": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachinePoolMemberLimit": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.MachinePoolMemberLimits": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolSpec": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachinePoolWaiter": "reliant/v1/daemon_registry.proto",
           "reliant.v1.MachineStats": "reliant/v1/tools_daemon.proto",
@@ -26825,6 +26895,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.GtmService/GetGtmAttention",
+          "name": "GetGtmAttention",
+          "input": "reliant.v1.GetGtmAttentionRequest",
+          "output": "reliant.v1.GetGtmAttentionResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.GtmService/GetGtmBlog",
           "name": "GetGtmBlog",
           "input": "reliant.v1.GetGtmBlogRequest",
@@ -27805,6 +27885,30 @@
             "Description": "GetGtmAccess reports whether GTM is enabled for the org. It is the one\nrpc an org without access gets an answer from (enabled = false); the web\nreads it to decide whether to show GTM at all. Every caller GTM refuses\ngets {enabled: false}; an unauthenticated request is refused\n(Unauthenticated) by the listener before the handler runs."
           },
           {
+            "Name": "GetGtmAttention",
+            "InputType": "GetGtmAttentionRequest",
+            "OutputType": "GetGtmAttentionResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetGtmAttentionRequest",
+            "OutputTypeFQ": "reliant.v1.GetGtmAttentionResponse",
+            "InputProtoFile": "reliant/v1/gtm_attention.proto",
+            "OutputProtoFile": "reliant/v1/gtm_attention.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false,
+              "Declared": true,
+              "None": "read-only: counts for the nav's badges"
+            },
+            "Description": "GetGtmAttention counts the org's GTM work that waits on a person\n(gtm_attention.proto): what the web's nav badges show. It reads counts\nonly, never a list."
+          },
+          {
             "Name": "GetGtmOrgEnablement",
             "InputType": "GetGtmOrgEnablementRequest",
             "OutputType": "GetGtmOrgEnablementResponse",
@@ -28600,7 +28704,7 @@
               "TargetKind": "gtm_item",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateItem edits an item, its schedule or its status. Unset fields are\nleft alone. Who may make which change is the lifecycle on GtmItemStatus;\na change it does not allow is PermissionDenied (an agent) or\nFailedPrecondition (a transition no one may make). In short:\n\n  - An agent edits content and sets or clears scheduled_at only on a\n    DRAFT or REVIEW item, moves status only between DRAFT and REVIEW, and\n    never touches an item in any other status.\n  - A content edit by a person on an APPROVED or SCHEDULED item returns\n    it to REVIEW (it must be approved again).\n  - PUBLISHED on an item whose channel is MANUAL needs published_url, set\n    in the same UpdateItem or before (FailedPrecondition otherwise).\n  - SENT is never set here: only the approved email path writes it, and a\n    SENT item is not edited."
+            "Description": "UpdateItem edits an item, its schedule or its status. Unset fields are\nleft alone. Who may make which change is the lifecycle on GtmItemStatus;\na change it does not allow is PermissionDenied (an agent) or\nFailedPrecondition (a transition no one may make). In short:\n\n  - An agent edits content and sets or clears scheduled_at only on a\n    DRAFT or REVIEW item, moves status only between DRAFT and REVIEW, and\n    never touches an item in any other status.\n  - A content edit by a person on an APPROVED or SCHEDULED item returns\n    it to REVIEW (it must be approved again).\n  - PUBLISHED on an item whose channel is MANUAL needs published_url, set\n    in the same UpdateItem or before (FailedPrecondition otherwise).\n  - SENT is never set here: only the approved email path writes it, and a\n    SENT item is not edited.\n  - An email is APPROVED by its reviewer only (reviewer_user_id), already\n    so before this update (FailedPrecondition otherwise).\n  - An agent never makes the person it acts for the reviewer of an email\n    that was not theirs (PermissionDenied)."
           },
           {
             "Name": "ResolveItemSend",
@@ -28672,7 +28776,7 @@
               "TargetKind": "gtm_item",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition."
+            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition.\n  - Only its reviewer marks it (FailedPrecondition otherwise)."
           },
           {
             "Name": "GetPositioning",
@@ -29164,7 +29268,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding the defaults first."
+            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding defaults and refreshing still-seeded definitions first."
           },
           {
             "Name": "GetWorkflowTemplate",
@@ -29186,7 +29290,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "GetWorkflowTemplate returns one template by key, seeding as\nListWorkflowTemplates does."
+            "Description": "GetWorkflowTemplate returns one template by key, seeding and refreshing\nas ListWorkflowTemplates does."
           },
           {
             "Name": "UpsertWorkflowTemplate",
@@ -31708,6 +31812,16 @@
               "Name": "utm_tagging",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_enforced",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -32426,6 +32540,40 @@
               "IsOptional": false
             }
           ],
+          "GetGtmAttentionRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetGtmAttentionResponse": [
+            {
+              "Name": "in_review",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "needs_response",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "sends_in_doubt",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "proposed_strategies",
+              "ProtoType": "int32",
+              "IsOptional": false
+            },
+            {
+              "Name": "new_signals",
+              "ProtoType": "int32",
+              "IsOptional": false
+            }
+          ],
           "GetGtmBlogRequest": [
             {
               "Name": "org_id",
@@ -32514,6 +32662,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "caller",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemCaller"
             }
           ],
           "GetItemThreadRequest": [
@@ -33433,6 +33587,16 @@
               "Name": "event_id",
               "ProtoType": "string",
               "IsOptional": true
+            },
+            {
+              "Name": "send_in_doubt",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListItemsResponse": [
@@ -33445,6 +33609,11 @@
             {
               "Name": "next_page_token",
               "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
               "IsOptional": false
             }
           ],
@@ -35224,6 +35393,11 @@
             {
               "Name": "utm_tagging",
               "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
               "IsOptional": true
             }
           ],
@@ -37170,6 +37344,18 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "reviewer_enforced",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -37955,6 +38141,37 @@
               "kind": "bool"
             }
           ],
+          "reliant.v1.GetGtmAttentionRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "required": true
+              }
+            }
+          ],
+          "reliant.v1.GetGtmAttentionResponse": [
+            {
+              "name": "in_review",
+              "kind": "int32"
+            },
+            {
+              "name": "needs_response",
+              "kind": "int32"
+            },
+            {
+              "name": "sends_in_doubt",
+              "kind": "int32"
+            },
+            {
+              "name": "proposed_strategies",
+              "kind": "int32"
+            },
+            {
+              "name": "new_signals",
+              "kind": "int32"
+            }
+          ],
           "reliant.v1.GetGtmBlogRequest": [
             {
               "name": "org_id",
@@ -38051,6 +38268,11 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "caller",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemCaller"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -41109,6 +41331,28 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmUnfinishedMarker",
               "repeated": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "reviewer_enforced",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmItemCaller": [
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "sends_from",
+              "kind": "string"
+            },
+            {
+              "name": "sends_from_problem",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -43231,6 +43475,14 @@
               "name": "event_id",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "send_in_doubt",
+              "kind": "bool"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -43243,6 +43495,10 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListMetricSnapshotsRequest": [
@@ -45341,6 +45597,14 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -46757,6 +47021,8 @@
           "reliant.v1.GetFirstPartySourcesResponse": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessRequest": "reliant/v1/gtm.proto",
           "reliant.v1.GetGtmAccessResponse": "reliant/v1/gtm.proto",
+          "reliant.v1.GetGtmAttentionRequest": "reliant/v1/gtm_attention.proto",
+          "reliant.v1.GetGtmAttentionResponse": "reliant/v1/gtm_attention.proto",
           "reliant.v1.GetGtmBlogRequest": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GetGtmBlogResponse": "reliant/v1/gtm_blog.proto",
           "reliant.v1.GetGtmOrgEnablementRequest": "reliant/v1/gtm.proto",
@@ -46835,6 +47101,7 @@
           "reliant.v1.GtmFirstPartySources": "reliant/v1/gtm.proto",
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
@@ -75989,6 +76256,12 @@
             {
               "name": "phone_chat",
               "kind": "bool"
+            },
+            {
+              "name": "access_level",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatAccessLevel",
+              "optional": true
             }
           ],
           "reliant.v1.ChatMember": [
@@ -76553,6 +76826,12 @@
           "reliant.v1.WorktreeSummary": "reliant/v1/worktree.proto"
         },
         "Enums": {
+          "reliant.v1.ChatAccessLevel": [
+            "CHAT_ACCESS_LEVEL_UNSPECIFIED",
+            "CHAT_ACCESS_LEVEL_VIEW",
+            "CHAT_ACCESS_LEVEL_REPLY",
+            "CHAT_ACCESS_LEVEL_MANAGE"
+          ],
           "reliant.v1.ChatActivity": [
             "CHAT_ACTIVITY_IDLE",
             "CHAT_ACTIVITY_RUNNING",
@@ -76628,6 +76907,12 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.ChatAccessLevel": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.ChatActivity": [
             0,
             1,
@@ -76703,6 +76988,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.ChatAccessLevel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatAccessLevel"
+          },
           "reliant.v1.ChatActivity": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ChatActivity"
@@ -76934,6 +77223,11 @@
             {
               "Name": "skip_total",
               "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "snapshot_messages",
+              "ProtoType": "int32",
               "IsOptional": false
             }
           ],
@@ -77540,6 +77834,10 @@
             {
               "name": "skip_total",
               "kind": "bool"
+            },
+            {
+              "name": "snapshot_messages",
+              "kind": "int32"
             }
           ],
           "reliant.v1.StreamOrgUpdatesRequest": [
@@ -83313,16 +83611,6 @@
       "proto_file": "reliant/v1/trigger.proto",
       "methods": [
         {
-          "id": "reliant.v1.TriggerService/ChooseDailyBrief",
-          "name": "ChooseDailyBrief",
-          "input": "reliant.v1.ChooseDailyBriefRequest",
-          "output": "reliant.v1.ChooseDailyBriefResponse",
-          "client_streaming": false,
-          "server_streaming": false,
-          "idempotency": "UNKNOWN",
-          "auth_required": true
-        },
-        {
           "id": "reliant.v1.TriggerService/CreateTrigger",
           "name": "CreateTrigger",
           "input": "reliant.v1.CreateTriggerRequest",
@@ -83639,31 +83927,6 @@
               "Writer": "INTERCEPTOR"
             },
             "Description": "DeleteTrigger removes a trigger and its schedule. Its firing history\nsurvives, with trigger_id cleared — the runs it started still exist."
-          },
-          {
-            "Name": "ChooseDailyBrief",
-            "InputType": "ChooseDailyBriefRequest",
-            "OutputType": "ChooseDailyBriefResponse",
-            "ClientStreaming": false,
-            "ServerStreaming": false,
-            "AuthRequired": true,
-            "Errors": null,
-            "Custom": true,
-            "Idempotency": "IDEMPOTENCY_UNKNOWN",
-            "InputTypeFQ": "reliant.v1.ChooseDailyBriefRequest",
-            "OutputTypeFQ": "reliant.v1.ChooseDailyBriefResponse",
-            "InputProtoFile": "reliant/v1/trigger.proto",
-            "OutputProtoFile": "reliant/v1/trigger.proto",
-            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
-            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
-            "Activity": {
-              "Mutating": true,
-              "Declared": true,
-              "Verb": "choose_daily_brief",
-              "TargetKind": "trigger",
-              "Writer": "INTERCEPTOR"
-            },
-            "Description": "ChooseDailyBrief records the caller's answer to the daily brief\n(builtin://daily-brief). On creates their own brief trigger, the default\none (weekdays 08:00 in timezone, no machine, Reliant's runs plus the Gmail\nand Calendar they have connected) in project_id, unless they already have\na brief trigger. Off records that they turned it off, so the brief is\nnever turned on for them later without their asking. Onboarding's brief\nstep sends it once onboarding completes; the server turns the same\ndefault on once for an existing person who never chose."
           },
           {
             "Name": "SetTriggerEnabled",
@@ -83986,36 +84249,6 @@
         "ProtoFile": "reliant/v1/trigger.proto",
         "ModulePath": "github.com/reliant-labs/reliant",
         "Messages": {
-          "ChooseDailyBriefRequest": [
-            {
-              "Name": "on",
-              "ProtoType": "bool",
-              "IsOptional": false
-            },
-            {
-              "Name": "project_id",
-              "ProtoType": "string",
-              "IsOptional": false
-            },
-            {
-              "Name": "timezone",
-              "ProtoType": "string",
-              "IsOptional": false
-            }
-          ],
-          "ChooseDailyBriefResponse": [
-            {
-              "Name": "trigger",
-              "ProtoType": "message",
-              "IsOptional": false,
-              "MessageType": "reliant.v1.Trigger"
-            },
-            {
-              "Name": "created",
-              "ProtoType": "bool",
-              "IsOptional": false
-            }
-          ],
           "CreateTriggerRequest": [
             {
               "Name": "trigger",
@@ -84659,31 +84892,6 @@
               "name": "assumptions",
               "kind": "string",
               "repeated": true
-            }
-          ],
-          "reliant.v1.ChooseDailyBriefRequest": [
-            {
-              "name": "on",
-              "kind": "bool"
-            },
-            {
-              "name": "project_id",
-              "kind": "string"
-            },
-            {
-              "name": "timezone",
-              "kind": "string"
-            }
-          ],
-          "reliant.v1.ChooseDailyBriefResponse": [
-            {
-              "name": "trigger",
-              "kind": "message",
-              "type_name": "reliant.v1.Trigger"
-            },
-            {
-              "name": "created",
-              "kind": "bool"
             }
           ],
           "reliant.v1.CreateTriggerRequest": [
@@ -86212,8 +86420,6 @@
         "SchemaFiles": {
           "reliant.v1.ActivationCarry": "reliant/v1/run.proto",
           "reliant.v1.AutomationDraft": "reliant/v1/trigger.proto",
-          "reliant.v1.ChooseDailyBriefRequest": "reliant/v1/trigger.proto",
-          "reliant.v1.ChooseDailyBriefResponse": "reliant/v1/trigger.proto",
           "reliant.v1.CreateTriggerRequest": "reliant/v1/trigger.proto",
           "reliant.v1.CreateTriggerResponse": "reliant/v1/trigger.proto",
           "reliant.v1.DeleteTriggerRequest": "reliant/v1/trigger.proto",
@@ -86804,7 +87010,8 @@
             "LLM_PURPOSE_CHAT",
             "LLM_PURPOSE_COMPACTION",
             "LLM_PURPOSE_TITLE",
-            "LLM_PURPOSE_DRAFT_AUTOMATION"
+            "LLM_PURPOSE_DRAFT_AUTOMATION",
+            "LLM_PURPOSE_VOICE"
           ],
           "reliant.v1.LLMUsageCompleteness": [
             "LLM_USAGE_COMPLETENESS_UNSPECIFIED",
@@ -86835,7 +87042,8 @@
             1,
             2,
             3,
-            4
+            4,
+            5
           ],
           "reliant.v1.LLMUsageCompleteness": [
             0,
@@ -87236,6 +87444,10 @@
             },
             {
               "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "component",
               "kind": "string"
             }
           ],
@@ -91908,6 +92120,15 @@
               "kind": "string"
             },
             {
+              "name": "enabled_by_default",
+              "kind": "bool"
+            },
+            {
+              "name": "acting_identity",
+              "kind": "enum",
+              "type_name": "reliant.v1.ActingIdentity"
+            },
+            {
               "name": "schedule",
               "kind": "message",
               "type_name": "reliant.v1.ScheduleSource",
@@ -92087,6 +92308,11 @@
           "reliant.v1.WorkflowUI": "reliant/v1/workflow_v2.proto"
         },
         "Enums": {
+          "reliant.v1.ActingIdentity": [
+            "ACTING_IDENTITY_UNSPECIFIED",
+            "ACTING_IDENTITY_OWNER",
+            "ACTING_IDENTITY_APP"
+          ],
           "reliant.v1.ConfigScope": [
             "CONFIG_SCOPE_UNSPECIFIED",
             "CONFIG_SCOPE_GLOBAL",
@@ -92107,7 +92333,8 @@
             "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED",
             "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER",
             "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT",
-            "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD"
+            "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD",
+            "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH"
           ],
           "reliant.v1.WorkflowConcurrencyWaiting": [
             "WORKFLOW_CONCURRENCY_WAITING_UNSPECIFIED",
@@ -92121,6 +92348,11 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.ActingIdentity": [
+            0,
+            1,
+            2
+          ],
           "reliant.v1.ConfigScope": [
             0,
             1,
@@ -92141,7 +92373,8 @@
             0,
             1,
             2,
-            3
+            3,
+            4
           ],
           "reliant.v1.WorkflowConcurrencyWaiting": [
             0,
@@ -92155,6 +92388,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.ActingIdentity": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ActingIdentity"
+          },
           "reliant.v1.ConfigScope": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ConfigScope"
@@ -95589,18 +95826,6 @@
       "implementation_candidates": []
     },
     {
-      "id": "BriefDefaults",
-      "name": "BriefDefaults",
-      "kind": "provider",
-      "type": "*github.com/reliant-labs/reliant/internal/app.BriefDefaults",
-      "source": {
-        "path": "internal/app/providers_api.go",
-        "symbol": "NewBriefDefaults"
-      },
-      "methods": [],
-      "implementation_candidates": []
-    },
-    {
       "id": "CallerControlPlane",
       "name": "CallerControlPlane",
       "kind": "provider",
@@ -97950,6 +98175,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "SignedIn",
+      "name": "SignedIn",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/signedin.Observer",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewSignedIn"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "StateDerivation",
       "name": "StateDerivation",
       "kind": "provider",
@@ -98089,6 +98326,18 @@
       "source": {
         "path": "internal/handlers/terminal/service.go",
         "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
+      "id": "Timezones",
+      "name": "Timezones",
+      "kind": "provider",
+      "type": "*github.com/reliant-labs/reliant/internal/triggers.Timezones",
+      "source": {
+        "path": "internal/app/providers_api.go",
+        "symbol": "NewTimezones"
       },
       "methods": [],
       "implementation_candidates": []
@@ -99396,7 +99645,7 @@
     {
       "consumer": "Catalog",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -99589,6 +99838,17 @@
     },
     {
       "consumer": "Chat",
+      "field": "FundingLeases",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "GroupMembers",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.GroupMembers",
       "methods": [],
@@ -99629,6 +99889,19 @@
       "providers": [
         "ORM",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Members",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MemberDirectory",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
       ],
       "resolution": "composition_expression"
     },
@@ -99677,6 +99950,17 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "PersonPicks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonPicks",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99800,6 +100084,17 @@
       "consumer": "Chat",
       "field": "Senders",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Senders",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Settings",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.SettingsReader",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -100520,7 +100815,7 @@
     {
       "consumer": "EngineEndUser",
       "field": "EndUsers",
-      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EndUsers",
       "methods": [],
       "candidates": [
         "Endusers"
@@ -100655,7 +100950,7 @@
     {
       "consumer": "EngineRun",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100720,7 +101015,7 @@
     {
       "consumer": "EngineWebhookEndpoint",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100760,7 +101055,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Catalog",
-      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Catalog",
       "methods": [],
       "candidates": [
         "Workflowcatalog"
@@ -100773,7 +101068,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -101132,6 +101427,32 @@
     },
     {
       "consumer": "HTTPRoutes",
+      "field": "OrgAccounts",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/orgaccounts.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsOrgaccounts"
+      ],
+      "providers": [
+        "CredentialsOrgaccounts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "ProviderAccounts",
+      "interface": "github.com/reliant-labs/reliant/internal/credentials/provideraccounts.Service",
+      "methods": [],
+      "candidates": [
+        "CredentialsProvideraccounts"
+      ],
+      "providers": [
+        "CredentialsProvideraccounts"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
       "field": "Publisher",
       "interface": "github.com/reliant-labs/reliant/internal/db/core.UpdatePublisher",
       "methods": [],
@@ -101153,6 +101474,19 @@
       ],
       "providers": [
         "TokenAuthority"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "HTTPRoutes",
+      "field": "Usage",
+      "interface": "github.com/reliant-labs/reliant/internal/llmusage.Service",
+      "methods": [],
+      "candidates": [
+        "Llmusage"
+      ],
+      "providers": [
+        "Llmusage"
       ],
       "resolution": "composition_expression"
     },
@@ -102268,6 +102602,17 @@
     },
     {
       "consumer": "NotifySlackchannel",
+      "field": "Connections",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Connections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "NotifySlackchannel",
       "field": "Runner",
       "interface": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Runner",
       "methods": [],
@@ -102452,7 +102797,7 @@
     {
       "consumer": "OrgProviderAccount",
       "field": "Seats",
-      "interface": "github.com/reliant-labs/reliant/internal/seatmatch.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/org_provider_account.Seats",
       "methods": [],
       "candidates": [
         "Seatmatch"
@@ -103295,7 +103640,7 @@
     {
       "consumer": "ProviderAccount",
       "field": "Chats",
-      "interface": "github.com/reliant-labs/reliant/internal/chataccess.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Chats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -103524,6 +103869,20 @@
       "providers": [
         "ORM",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Question",
+      "field": "Replies",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/question.ReplyGate",
+      "methods": [],
+      "candidates": [
+        "Chat",
+        "WorkerChat"
+      ],
+      "providers": [
+        "Chat"
       ],
       "resolution": "composition_expression"
     },
@@ -104405,6 +104764,19 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "Settings",
+      "field": "Timezones",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/settings.Timezones",
+      "methods": [],
+      "candidates": [
+        "Timezones"
+      ],
+      "providers": [
+        "Timezones"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Sharing",
       "field": "Chats",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/sharing.Chats",
@@ -104997,6 +105369,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "WebhookSender",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "methods": [],
+      "candidates": [
+        "WebhookoutSender"
+      ],
+      "providers": [
+        "WebhookoutSender"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "WriteLedger",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
       "methods": [],
@@ -105019,6 +105404,19 @@
       ],
       "providers": [
         "APIDaemonRouter"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Timezones",
+      "field": "DB",
+      "interface": "github.com/reliant-labs/reliant/internal/catalogreads.DB",
+      "methods": [],
+      "candidates": [
+        "ORM"
+      ],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -105374,39 +105772,6 @@
     },
     {
       "consumer": "Trigger",
-      "field": "BriefChoices",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.BriefChoices",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Trigger",
-      "field": "BriefNotices",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.BriefNotices",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Trigger",
-      "field": "BriefProjects",
-      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.BriefProjects",
-      "methods": [],
-      "candidates": [],
-      "providers": [
-        "ORM"
-      ],
-      "resolution": "composition_expression"
-    },
-    {
-      "consumer": "Trigger",
       "field": "Carries",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.ActivationCarries",
       "methods": [],
@@ -105455,6 +105820,17 @@
     },
     {
       "consumer": "Trigger",
+      "field": "DefaultDecisions",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.DefaultDecisions",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
       "field": "Drafter",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.AutomationDrafter",
       "methods": [],
@@ -105498,7 +105874,7 @@
     {
       "consumer": "Trigger",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -105536,6 +105912,17 @@
       "providers": [
         "APIConnections",
         "CredentialsConnectionvault",
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Trigger",
+      "field": "Notices",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Notices",
+      "methods": [],
+      "candidates": [],
+      "providers": [
         "ORM"
       ],
       "resolution": "composition_expression"
@@ -105629,6 +106016,17 @@
       "candidates": [],
       "providers": [],
       "resolution": "unresolved"
+    },
+    {
+      "consumer": "Trigger",
+      "field": "RecentProjects",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.RecentProjects",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
     },
     {
       "consumer": "Trigger",
@@ -106107,6 +106505,40 @@
       "candidates": [
         "ORM"
       ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Wait",
+      "field": "ChatRows",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/wait.ChatRows",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Wait",
+      "field": "Refetch",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/wait.ChatRefetch",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM",
+        "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Wait",
+      "field": "Waits",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/wait.Waits",
+      "methods": [],
+      "candidates": [],
       "providers": [
         "ORM"
       ],
@@ -106994,6 +107426,19 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "WorkflowReconciler",
+      "field": "Locks",
+      "interface": "github.com/reliant-labs/reliant/internal/locks.Service",
+      "methods": [],
+      "candidates": [
+        "Locks"
+      ],
+      "providers": [
+        "Locks"
       ],
       "resolution": "composition_expression"
     },

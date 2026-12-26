@@ -53,6 +53,7 @@ import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { deployWaitingOverlay, firstRunOverlay, hostingBillingOffOverlay, noAiOverlay } from "./overlays/firstRun";
 import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
@@ -148,7 +149,7 @@ const pinsOverlay = (name: string) => defineFixturePack({ name, scenario: serve(
  * team, which the guide would detect and save).
  */
 function setupGuide(panel: "collapsed" | "expanded"): FixturePack {
-  const done = ["connect-machine", "add-api-key", "start-chat", "add-repo", "run-workflow", "deploy-app"];
+  const done = ["connect-machine", "add-api-key", "start-chat", "add-repo", "deploy-app", "add-domain"];
   const replace: Record<string, string> = { "onboarding.checklist.panel_state": panel, "onboarding.checklist.completed_items": JSON.stringify(done) };
   return defineFixturePack({
     name: `setup-guide-${panel}`,
@@ -323,6 +324,15 @@ export const PENDING_LIST_CHATS = "pending:reliant.v1.ChatService/ListChats";
 export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   /** Alex has no machine: the daemonless home and the no-sandbox agents page. */
   "no-daemons": () => defineFixturePack({ name: "no-daemons", scenario: serve(DaemonRegistryService, { listDaemons: () => ({ daemons: [] }) }) }),
+  /** Alex on day one, nothing made yet, without a computer and with one: the welcome (overlays/firstRun.ts). */
+  "first-run": () => firstRunOverlay(false),
+  "first-run-computer": () => firstRunOverlay(true),
+  /** shop's prod deploy waiting for billing: the prompt on Projects. */
+  "deploy-waiting": deployWaitingOverlay,
+  /** Reliant Cloud billing off, with its rates and launch credit on offer: the card that turns it on. */
+  "hosting-billing-off": hostingBillingOffOverlay,
+  /** No AI connected: the prompt above a new chat's composer. */
+  "no-ai": noAiOverlay,
   /** Alex's machines are there, but none has a working connection. */
   "daemons-offline": () =>
     defineFixturePack({
@@ -394,6 +404,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "chat-attached-projects": () => defineFixturePack({ name: "chat-attached-projects", scenario: serve(ChatService, { listChatProjects: chatProjects }) }),
   /** Project groups (Platform, Web, Mobile) and four more projects for a new chat's scope picker; the fixture chat started on Platform (overlays/chatScope.ts). */
   "chat-scope": () => defineFixturePack({ name: "chat-scope", scenario: chatScopeHandlers() }),
+  /** A repository Add project clones stays queueing: CreateProjectFromRepo never answers. */
+  "clone-queueing": () => defineFixturePack({ name: "clone-queueing", scenario: serve(ProjectService, { createProjectFromRepo: () => pending() }) }),
   /** Where Alex's projects are checked out, for the phone's new chat: shop on the cloud machine, docs on a machine that is gone. */
   "new-chat-installs": () => defineFixturePack({ name: "new-chat-installs", scenario: serve(ProjectService, { listProjectDaemons: newChatInstalls }) }),
   /** A dashboard opened by URL, never listed: a figure and a two-series line, for the chart hover surfaces (overlays/dashboards.ts). */

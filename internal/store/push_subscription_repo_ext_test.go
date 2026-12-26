@@ -3,9 +3,14 @@ package store_test
 
 import (
 	"context"
+	"fmt"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -83,6 +88,56 @@ func TestPushDevices(t *testing.T) {
 	require.Equal(t, []string{"d5"}, pushIDs(t, env, "alice", "key-2"))
 }
 
+// Registrations at the same moment take turns: one takes the last place, and
+// the others, which began before it was committed, count it.
+func TestSavePushDevice_AtOnceNeverPassTheLimit(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	const limit, others = 20, 3
+	save := func(ctx context.Context, id string) (*core.PushDevice, error) {
+		return store.SavePushDevice(ctx, env.ORM, pushDevice(id, "alice", id), limit)
+	}
+	for i := range limit - 1 {
+		d, err := save(ctx, fmt.Sprintf("d%d", i))
+		require.NoError(t, err)
+		require.NotNil(t, d)
+	}
+
+	saved := make([]*core.PushDevice, others)
+	errs := make([]error, others)
+	var finished atomic.Int32
+	var wg sync.WaitGroup
+	require.NoError(t, env.ORM.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+		last, err := save(tx, "last")
+		if err != nil || last == nil {
+			return fmt.Errorf("the last place was not taken: %w", err)
+		}
+		for i := range others {
+			wg.Go(func() {
+				defer finished.Add(1)
+				saved[i], errs[i] = save(ctx, fmt.Sprintf("other%d", i))
+			})
+		}
+		// Commit only once each of the others waits its turn, or did not have to.
+		testkit.Eventually(t, "the other registrations to wait", func() bool {
+			var waiting int32
+			if err := env.SQL.QueryRow(`SELECT count(*) FROM pg_stat_activity
+				WHERE datname = current_database() AND wait_event_type = 'Lock'`).Scan(&waiting); err != nil {
+				return false
+			}
+			return waiting+finished.Load() >= others
+		})
+		return nil
+	}))
+	wg.Wait()
+	for i := range others {
+		require.NoError(t, errs[i])
+		require.Nil(t, saved[i])
+	}
+	require.Len(t, pushIDs(t, env, "alice", "key-1"), limit)
+}
+
 func TestPushDevices_NeedAPerson(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)
@@ -92,7 +147,8 @@ func TestPushDevices_NeedAPerson(t *testing.T) {
 	_, err = store.ListPushDevices(ctx, env.ORM, "", "key-1")
 	require.Error(t, err)
 	require.Error(t, store.RemovePushDevice(ctx, env.ORM, "", "d1"))
-	_, _, err = store.ClaimPushTest(ctx, env.ORM, "", "d1", time.Now(), time.Now())
+	now := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	_, _, err = store.ClaimPushTest(ctx, env.ORM, "", "d1", now, now)
 	require.Error(t, err)
 }
 
@@ -160,4 +216,42 @@ func TestPushDevice_GoesWithItsSession(t *testing.T) {
 	// A session that ended before the browser registered cannot be bound to.
 	_, err = store.SavePushDevice(ctx, env.ORM, bound, 5)
 	require.Error(t, err)
+}
+
+// An expired sign-in's row stays until the sweep. Its device is neither listed
+// nor tested meanwhile, and takes up no place; a live sign-in's, and one bound
+// to no session, still are.
+func TestPushDevices_ExpiredSignIn(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	for _, s := range []struct{ id, idle, absolute string }{
+		{"live", "1 hour", "1 day"},
+		{"idle", "-1 hour", "1 day"},
+		{"over", "1 hour", "-1 hour"},
+	} {
+		mustExec(t, env, `INSERT INTO auth_sessions (id_hash, subject, sealed, created_at, last_seen_at, idle_expires_at, expires_at)
+			VALUES (convert_to($1, 'UTF8'), 'alice', 'x', now(), now(), now() + $2::interval, now() + $3::interval)`, s.id, s.idle, s.absolute)
+		d := pushDevice(s.id, "alice", s.id)
+		d.SessionIDHash = []byte("live")
+		_, err := store.SavePushDevice(ctx, env.ORM, d, 5)
+		require.NoError(t, err)
+	}
+	_, err := store.SavePushDevice(ctx, env.ORM, pushDevice("unbound", "alice", "unbound"), 5)
+	require.NoError(t, err)
+	// Bound only now: registering drops the devices of sign-ins already over.
+	mustExec(t, env, `UPDATE push_subscriptions SET session_id_hash = convert_to(id, 'UTF8') WHERE id <> 'unbound'`)
+
+	require.Equal(t, []string{"live", "unbound"}, pushIDs(t, env, "alice", "key-1"))
+	now := time.Date(2026, 1, 2, 4, 0, 0, 0, time.UTC)
+	for id, want := range map[string]bool{"live": true, "unbound": true, "idle": false, "over": false} {
+		d, ok, err := store.ClaimPushTest(ctx, env.ORM, "alice", id, now.Add(-5*time.Second), now)
+		require.NoError(t, err)
+		require.Equal(t, want, ok, id)
+		require.Equal(t, want, d != nil, id)
+	}
+
+	third, err := store.SavePushDevice(ctx, env.ORM, pushDevice("third", "alice", "third"), 3)
+	require.NoError(t, err)
+	require.NotNil(t, third, "a device nothing can reach does not count towards the limit")
 }

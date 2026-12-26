@@ -2,7 +2,9 @@
 package handlers
 
 import (
+	"cmp"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -12,6 +14,7 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -222,11 +225,15 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 		// USER role, not SYSTEM, and deliberately: role and visibility are
 		// separate axes here. HIDDEN is what hides it; USER is what makes it
 		// survive every provider.
+		envelope, err := a.buildEnvelope(txCtx, queued)
+		if err != nil {
+			return err
+		}
 		envelopeResult, err := a.threads.SaveMessage(txCtx, threads.SaveMessageOpts{
 			ChatID:       input.ChatID,
 			Thread:       input.Thread,
 			Role:         int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
-			Content:      a.buildEnvelope(txCtx, queued),
+			Content:      envelope,
 			DisplayStyle: int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
 		})
 		if err != nil {
@@ -302,6 +309,18 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 				opts.SenderThreadID = m.FromThreadID
 				opts.SenderKind = m.Kind
 				opts.SenderSubject = m.Subject
+			} else {
+				// The person who queued it rides the row, so the saved
+				// message keeps its author (chat-collaboration.md §6.1),
+				// and when they sent it: the row's created_at is the
+				// queue time, while the saved message's is now, the
+				// delivery. Whose turn came last is decided by the
+				// owner's send, never by this delivery
+				// (store.LatestHumanTurnAuthor).
+				opts.AuthorUserID = stringOrEmpty(m.AuthorUserID)
+				opts.AuthorName = stringOrEmpty(m.AuthorName)
+				sent := m.CreatedAt
+				opts.SentAt = &sent
 			}
 			if _, err := a.threads.SaveMessage(txCtx, opts); err != nil {
 				return fmt.Errorf("failed to save drained agent message %s: %w", m.ID, err)
@@ -364,8 +383,10 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 // The bodies are NOT in here. They are saved as their own visible messages
 // immediately after this one, in this same order, so the model reads
 // attribution-then-bodies while the transcript shows only the bodies. Carrying
-// them in both places would show the model every message twice.
-func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued []*core.AgentMessage) string {
+// them in both places would show the model every message twice. A wait's
+// result is the one with more to say here than in its body: what its checks
+// returned (waitResultDetails). It fails when that cannot be read.
+func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued []*core.AgentMessage) (string, error) {
 	var b strings.Builder
 
 	noun, verb, they := "message", "is", "It"
@@ -389,6 +410,13 @@ func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued [
 		case core.AgentMessageKindFailed:
 			fmt.Fprintf(&b, "\n%d. <agent_result agent_id=%q status=\"failed\">", i+1, m.FromThreadID)
 		case core.AgentMessageKindHumanMessage:
+			if m.AuthorUserID != nil && *m.AuthorUserID != "" {
+				// A collaborator's message: named as its body's tag names it
+				// (internal/authortag), never by an email or an id. The
+				// owner's rows keep the old bytes.
+				fmt.Fprintf(&b, "\n%d. <message from=%q queued_at=%q>", i+1, collaboratorLabel(m.AuthorName), queuedAt)
+				break
+			}
 			fmt.Fprintf(&b, "\n%d. <message from=\"user\" queued_at=%q>", i+1, queuedAt)
 		case core.AgentMessageKindRunMessage:
 			// Another top-level run (send_to_run), not the user and not a
@@ -398,7 +426,11 @@ func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued [
 		case core.AgentMessageKindWaitResult:
 			// The result of a wait this thread's agent registered
 			// (wait_for), written by the server: not the user, not a peer.
-			fmt.Fprintf(&b, "\n%d. %s", i+1, a.waitResultAttribution(ctx, m, queuedAt))
+			attribution, err := a.waitResultAttribution(ctx, m, queuedAt)
+			if err != nil {
+				return "", err
+			}
+			fmt.Fprintf(&b, "\n%d. %s", i+1, attribution)
 		default:
 			from := a.senderLabel(ctx, m.FromThreadID)
 			if m.Subject != "" {
@@ -410,27 +442,69 @@ func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued [
 	}
 
 	b.WriteString("\n</system>\n")
-	return b.String()
+	return b.String(), nil
 }
 
 // waitResultAttribution is a WAIT_RESULT row's envelope line:
-// <wait_result wait_id="w_…" status="met|timed_out|failed" waited="1d3h">.
-// The wait is read by the wait_for call the row names; a wait that cannot be
-// read is attributed by its queue time alone — the body still says what
-// happened.
-func (a *DrainAgentMessagesActivity) waitResultAttribution(ctx context.Context, m *core.AgentMessage, queuedAt string) string {
+// <wait_result wait_id="w_…" status="met|timed_out|failed" waited="1d3h">,
+// followed by what the wait's checks returned (waitResultDetails). The body
+// also carries a failure's error until the owner can read wait details.
+//
+// The wait is read by the wait_for call the row names. A failed read fails the
+// drain: the rows stay queued and the next turn delivers them whole, rather
+// than this one without the details. A row whose wait is gone is attributed by
+// its queue time alone, since no retry would find it.
+func (a *DrainAgentMessagesActivity) waitResultAttribution(ctx context.Context, m *core.AgentMessage, queuedAt string) (string, error) {
 	if a.waits != nil && m.ToolCallID != nil && *m.ToolCallID != "" {
 		wait, err := a.waits.GetWaitByToolCall(ctx, m.ChatID, *m.ToolCallID)
-		if err == nil && wait != nil && wait.Outcome != "" {
-			return fmt.Sprintf("<wait_result wait_id=%q status=%q waited=%q>",
-				wait.ID, string(wait.Outcome), core.FormatWaited(wait.WaitedFor(m.CreatedAt)))
-		}
 		if err != nil {
-			logging.WarnContext(ctx, "[DrainAgentMessages] Could not read the wait a result reports on; attributing it without it",
-				"chatID", m.ChatID, "toolCallID", *m.ToolCallID, "error", err)
+			return "", fmt.Errorf("read the wait of queued result %s: %w", m.ID, err)
+		}
+		if wait != nil && wait.Outcome != "" {
+			return fmt.Sprintf("<wait_result wait_id=%q status=%q waited=%q>",
+				wait.ID, string(wait.Outcome), core.FormatWaited(wait.WaitedFor(m.CreatedAt))) + waitResultDetails(wait), nil
+		}
+		logging.WarnContext(ctx, "[DrainAgentMessages] The wait a result reports on is gone; attributing it without it",
+			"chatID", m.ChatID, "toolCallID", *m.ToolCallID)
+	}
+	return fmt.Sprintf("<wait_result queued_at=%q>", queuedAt), nil
+}
+
+// waitResultDetails is what a resolved wait's checks returned, one indented
+// line each: why it failed, why checking was impaired, and the evidence of
+// each condition that held, by its place in the wait's condition list. Every
+// value is written as JSON, whose escapes keep text a check brought back on
+// its line and inside the envelope.
+func waitResultDetails(wait *core.Wait) string {
+	var detail struct {
+		Reason string `json:"reason"`
+		Met    []struct {
+			Index    int            `json:"index"`
+			Evidence map[string]any `json:"evidence"`
+		} `json:"met"`
+	}
+	if len(wait.OutcomeDetail) > 0 {
+		_ = json.Unmarshal(wait.OutcomeDetail, &detail)
+	}
+	var b strings.Builder
+	line := func(label string, value any) {
+		if raw, err := json.Marshal(value); err == nil {
+			fmt.Fprintf(&b, "\n   %s: %s", label, raw)
 		}
 	}
-	return fmt.Sprintf("<wait_result queued_at=%q>", queuedAt)
+	if wait.Outcome == core.WaitOutcomeFailed {
+		reason := cmp.Or(detail.Reason, wait.LastError, "its conditions could not be checked")
+		line("error", reason)
+	}
+	if wait.Degraded != "" {
+		line("checking was impaired", wait.Degraded)
+	}
+	for _, met := range detail.Met {
+		if len(met.Evidence) > 0 {
+			line(fmt.Sprintf("condition %d evidence", met.Index+1), met.Evidence)
+		}
+	}
+	return b.String()
 }
 
 // senderLabel resolves a human-readable label for the sending thread. Falls
@@ -474,4 +548,21 @@ func (a *DrainAgentMessagesActivity) spawnNotification(ctx context.Context, m *c
 	}
 
 	return fmt.Sprintf("spawn %q %s", label, verb)
+}
+
+// collaboratorLabel is the envelope's name for a collaborator's queued
+// message: their display name at send time, or authortag's fallback.
+func collaboratorLabel(name *string) string {
+	if name == nil || strings.TrimSpace(*name) == "" {
+		return authortag.FallbackMemberName
+	}
+	return strings.TrimSpace(*name)
+}
+
+// stringOrEmpty is *p, or "" for nil.
+func stringOrEmpty(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

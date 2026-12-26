@@ -1,0 +1,466 @@
+// Copyright (c) 2026 Reliant Labs
+//go:build linux
+
+package selfupdate
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"io/fs"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/accesstoken"
+	"github.com/reliant-labs/forge/pkg/testkit"
+
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/cliupdate"
+	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/toolexec"
+	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
+)
+
+// swapWait bounds a swap: staging, draining and exec'ing copy, hash and sync a
+// 400 MB binary several times, on a disk other builds may be using.
+const swapWait = 3 * time.Minute
+
+// daemonOpts are what a scenario changes about the daemon it starts.
+type daemonOpts struct {
+	// confirmWithin is how long a swapped-in build has to register before it
+	// is reverted; zero is long enough never to matter.
+	confirmWithin time.Duration
+	// installWithin is how long a staged release waits for a quiet moment
+	// before it installs while busy (RELIANT_DAEMON_AUTO_UPDATE_WITHIN);
+	// zero is a second.
+	installWithin time.Duration
+	// token gives the credential with --token, on stdin, instead of the
+	// stored one.
+	token bool
+}
+
+// daemon is one daemon under test, across its swaps and restarts.
+//
+// It can reach nothing of this machine's own daemon or its owner's: its
+// environment is written here, not inherited. HOME, the data and XDG
+// directories, TMPDIR (credsandbox's and go's scratch, which the daemon
+// prunes) and forge's slot directory are under root; the gateway and server
+// are the stub's loopback URL; docker's socket is a path that does not exist;
+// the storage reaper, worktree reclaim and idle reclaim are off. Its cgroup is
+// the one thing the environment cannot redirect: the selfupdate_e2e build
+// turns per-command cgroups off.
+type daemon struct {
+	t        *testing.T
+	root     string // everything of this daemon's is under it
+	home     string
+	work     string // the project directory commands run in
+	exe      string // the install: a copy of the old build
+	dataDir  string
+	env      []string
+	args     []string
+	stdin    string
+	gateway  *gateway
+	releases *releases
+	run      *daemonRun
+}
+
+// daemonRun is one process: a swap keeps it, a restart makes another.
+type daemonRun struct {
+	process *os.Process
+	pid     int
+	start   uint64 // its start time, which tells it from a later holder of pid
+	exited  chan struct{}
+	code    int // valid once exited is closed
+}
+
+// startDaemon starts a daemon of the old build and waits until its first
+// stream is registered. The test's end stops it, and everything it started.
+func startDaemon(t *testing.T, opts daemonOpts) *daemon {
+	t.Helper()
+	for _, marker := range []string{"/.dockerenv", "/run/.containerenv"} {
+		if _, err := os.Stat(marker); err == nil {
+			t.Skipf("needs a host outside a container: forge refuses every swap in one (%s exists)", marker)
+		}
+	}
+	buildOnce(t)
+	if opts.confirmWithin == 0 {
+		opts.confirmWithin = 5 * time.Minute
+	}
+	if opts.installWithin == 0 {
+		opts.installWithin = time.Second
+	}
+
+	root := t.TempDir()
+	d := &daemon{t: t, root: root, home: filepath.Join(root, "home"), exe: filepath.Join(root, "bin", cliupdate.Binary),
+		dataDir: filepath.Join(root, "data"), gateway: startGateway(t), releases: startReleases(t)}
+	d.work = filepath.Join(d.home, "work")
+	tmp, run := filepath.Join(root, "tmp"), filepath.Join(root, "run")
+	for _, dir := range []string{d.work, filepath.Join(d.home, ".reliant"), filepath.Dir(d.exe), d.dataDir, tmp, run} {
+		if err := os.MkdirAll(dir, 0o700); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := copyExecutable(built.old, d.exe); err != nil {
+		t.Fatal(err)
+	}
+	ca := filepath.Join(root, "ca.pem")
+	if err := d.releases.writeCA(ca); err != nil {
+		t.Fatal(err)
+	}
+
+	// Well formed, which --token checks, and nobody's.
+	token := accesstoken.Prefix + strings.Repeat("0", accesstoken.TokenLen-len(accesstoken.Prefix))
+	d.args = []string{"daemon", "start", "--verbose", "--auto-update", "--non-interactive", "--no-preview-tunnel", "--no-trace-relay",
+		"--data-dir", d.dataDir, "--grpc-url", d.gateway.url}
+	if opts.token {
+		d.args, d.stdin = append(d.args, "--token"), token+"\n"
+	} else {
+		cred := map[string]any{"pat": token, "server_url": d.gateway.url, "gateway_url": d.gateway.url, "registered_at": time.Now().UTC(), "sub": testUserID}
+		store, err := json.Marshal(map[string]any{
+			"origins":          map[string]any{d.gateway.url: map[string]any{testUserID: cred}},
+			"default_accounts": map[string]string{d.gateway.url: testUserID},
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(d.home, ".reliant", "daemon.json"), store, 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	d.env = []string{
+		"PATH=/usr/local/bin:/usr/bin:/bin", "SHELL=/bin/bash", "LANG=C.UTF-8",
+		"HOME=" + d.home, "TMPDIR=" + tmp,
+		"XDG_CONFIG_HOME=" + filepath.Join(d.home, ".config"), "XDG_CACHE_HOME=" + filepath.Join(d.home, ".cache"),
+		"XDG_DATA_HOME=" + filepath.Join(d.home, ".local", "share"), "XDG_RUNTIME_DIR=" + run,
+		"DOCKER_HOST=unix://" + filepath.Join(run, "no-docker.sock"),
+		"FORGE_SLOTS_DIR=" + filepath.Join(root, "slots"), "FORGE_TELEMETRY=off", "DO_NOT_TRACK=1",
+		"RELIANT_SERVER_URL=" + d.gateway.url, "RELIANT_GATEWAY_URL=" + d.gateway.url,
+		"RELIANT_STORAGE_REAPER=off", "RELIANT_WORKTREE_RECLAIM=off", "RELIANT_IDLE_RECLAIM=off",
+		"RELIANT_DAEMON_AUTO_UPDATE_SOAK=0s", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN=" + opts.installWithin.String(),
+		"SELFUPDATE_E2E_MANIFEST_URL=" + d.releases.manifestURL(), "SELFUPDATE_E2E_CA_FILE=" + ca,
+		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
+	}
+	t.Cleanup(d.cleanup)
+	d.start()
+	d.waitStream(1)
+	return d
+}
+
+func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
+
+func copyExecutable(from, to string) error {
+	in, err := os.Open(from)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	out, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o700)
+	if err != nil {
+		return err
+	}
+	_, err = io.Copy(out, in)
+	return errors.Join(err, out.Close())
+}
+
+// start runs the installed binary, whatever a swap or a revert left there.
+func (d *daemon) start() {
+	d.t.Helper()
+	log, err := os.OpenFile(d.logPath(), os.O_CREATE|os.O_APPEND|os.O_WRONLY, 0o600)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	defer log.Close()
+	run := &daemonRun{exited: make(chan struct{})}
+	started := make(chan error, 1)
+	go func() {
+		// Pdeathsig fires when the thread that forked ends, not the process:
+		// this one is kept until the daemon has exited. It is for a test
+		// binary that dies without its cleanups (a -timeout panic).
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		var cmd *exec.Cmd
+		for attempt := 0; ; attempt++ {
+			cmd = exec.Command(d.exe, d.args...)
+			cmd.Dir, cmd.Env = d.work, d.env
+			cmd.Stdin = strings.NewReader(d.stdin)
+			cmd.Stdout, cmd.Stderr = log, log
+			cmd.SysProcAttr = &syscall.SysProcAttr{Pdeathsig: syscall.SIGKILL}
+			err := cmd.Start()
+			// ETXTBSY: a parallel test forked while this one wrote exe, and
+			// its child still holds it open (golang/go#22315).
+			if errors.Is(err, syscall.ETXTBSY) && attempt < 100 {
+				time.Sleep(10 * time.Millisecond)
+				continue
+			}
+			if err != nil {
+				started <- err
+				return
+			}
+			break
+		}
+		run.process, run.pid = cmd.Process, cmd.Process.Pid
+		if id, ok := osutil.IdentifyProcess(run.pid); ok {
+			run.start = id.Start
+		}
+		started <- nil
+		_ = cmd.Wait()
+		run.code = cmd.ProcessState.ExitCode()
+		close(run.exited)
+	}()
+	if err := testkit.Receive(d.t, "the daemon's start", started); err != nil {
+		d.t.Fatal(err)
+	}
+	d.run = run
+}
+
+// cleanup stops the daemon, then whatever it left running.
+func (d *daemon) cleanup() {
+	if d.t.Failed() {
+		d.t.Logf("the end of the daemon's log:\n%s", tail(d.logs(), 120))
+	}
+	if d.run != nil {
+		// Through os.Process, which signals nothing once Wait reaped it.
+		_ = d.run.process.Signal(syscall.SIGTERM)
+		select {
+		case <-d.run.exited:
+		case <-time.After(20 * time.Second): // it force-exits itself after 10
+			d.t.Errorf("the daemon ignored SIGTERM; killing it")
+			_ = d.run.process.Kill()
+			<-d.run.exited
+		}
+	}
+	testkit.Eventually(d.t, "every process the daemon started is gone", func() bool {
+		left := d.processes()
+		for _, p := range left {
+			_ = p.Kill()
+		}
+		return len(left) == 0
+	})
+	d.openRunDirs()
+}
+
+// openRunDirs makes what a killed sandbox or probe leaves removable: the
+// directories an overlay works in have no permissions. The next daemon removes
+// the sandboxes' (credsandbox's sweepRunDirs); a test's daemon has none.
+func (d *daemon) openRunDirs() {
+	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	for _, run := range runs {
+		// WalkDir calls this before it reads the directory.
+		_ = filepath.WalkDir(run, func(path string, e fs.DirEntry, err error) error {
+			if err == nil && e.IsDir() {
+				_ = os.Chmod(path, 0o700)
+			}
+			return nil
+		})
+	}
+}
+
+// processes are the live processes with this daemon's HOME in their
+// environment: its own and all it started, which no other process can have.
+// Each is opened before it is checked, so a pid reused since is never one.
+func (d *daemon) processes() []*os.Process {
+	entries, err := os.ReadDir("/proc")
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	marker := []byte("HOME=" + d.home)
+	var out []*os.Process
+	for _, e := range entries {
+		pid, err := strconv.Atoi(e.Name())
+		if err != nil {
+			continue
+		}
+		p, err := os.FindProcess(pid)
+		if err != nil {
+			continue
+		}
+		env, err := os.ReadFile(filepath.Join("/proc", e.Name(), "environ"))
+		if err == nil && slices.ContainsFunc(bytes.Split(env, []byte{0}), func(kv []byte) bool { return bytes.Equal(kv, marker) }) {
+			out = append(out, p)
+		} else {
+			_ = p.Release()
+		}
+	}
+	return out
+}
+
+func (d *daemon) logPath() string { return filepath.Join(d.root, "daemon.log") }
+
+// logs is everything the daemon printed, every image and restart of it.
+func (d *daemon) logs() string {
+	b, err := os.ReadFile(d.logPath())
+	if err != nil {
+		return err.Error()
+	}
+	return string(b)
+}
+
+func tail(s string, lines int) string {
+	all := strings.Split(strings.TrimRight(s, "\n"), "\n")
+	return strings.Join(all[max(0, len(all)-lines):], "\n")
+}
+
+// pid is the daemon's process, after checking it still is the one that was
+// started: an exec keeps the pid and the start time.
+func (d *daemon) pid() int {
+	d.t.Helper()
+	id, ok := osutil.IdentifyProcess(d.run.pid)
+	if !ok || id.Exited || !id.Same(d.run.start) {
+		d.t.Fatalf("the daemon started as pid %d is gone", d.run.pid)
+	}
+	return d.run.pid
+}
+
+// waitExit waits for the daemon to exit by itself and returns its code.
+func (d *daemon) waitExit() int {
+	d.t.Helper()
+	testkit.Receive(d.t, "the daemon's exit", d.run.exited, testkit.Within(swapWait))
+	return d.run.code
+}
+
+func (d *daemon) wait(what string, within time.Duration, pick func(received) bool) received {
+	d.t.Helper()
+	r, err := d.gateway.wait(what, within, d.run.exited, pick)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	return r
+}
+
+// waitStream waits for the daemon's nth registered stream and returns its
+// registration.
+func (d *daemon) waitStream(n int) *reliantv1.DaemonRegister {
+	d.t.Helper()
+	return d.wait(fmt.Sprintf("stream %d", n), swapWait, func(r received) bool {
+		return r.stream == n && r.msg.GetRegister() != nil
+	}).msg.GetRegister()
+}
+
+// requireImage waits for stream n and checks who opened it: the build of
+// version, as the same daemon, in the same process.
+func (d *daemon) requireImage(n int, version string) {
+	d.t.Helper()
+	reg := d.waitStream(n)
+	if reg.GetVersion() != version || reg.GetDaemonId() != testDaemonID {
+		d.t.Fatalf("stream %d is version %q, daemon %q; want %q, %q", n, reg.GetVersion(), reg.GetDaemonId(), version, testDaemonID)
+	}
+	state, err := daemonstate.Read(d.dataDir)
+	if err != nil || state.PID != d.pid() {
+		d.t.Fatalf("the daemon on stream %d is pid %d (%v), not %d: the swap did not keep the process", n, state.PID, err, d.pid())
+	}
+}
+
+// toolOpts are a tool call's rarely changed parts.
+type toolOpts struct {
+	timeout time.Duration // the request's; zero is 5 minutes
+}
+
+// tool sends a tool call from an agent's chat in the work directory and
+// returns its request id.
+func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
+	d.t.Helper()
+	if opts.timeout == 0 {
+		opts.timeout = 5 * time.Minute
+	}
+	in, err := json.Marshal(input)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	callContext, err := json.Marshal(map[string]any{
+		"chat_id": "chat-selfupdate-e2e", "user_id": testUserID,
+		"project": map[string]any{"id": "project-selfupdate-e2e", "name": "work", "path": d.work},
+	})
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	id := d.gateway.requestID("tool")
+	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
+		RequestId: id, ToolName: name, ToolInput: string(in), ToolCallId: "call-" + id,
+		ContextJson: string(callContext), TimeoutMs: int32(opts.timeout.Milliseconds()),
+	}}})
+	return id
+}
+
+// cancel sends a ToolCancel for a request.
+func (d *daemon) cancel(id string) {
+	d.t.Helper()
+	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolCancel{
+		ToolCancel: &reliantv1.ToolExecutionCancel{RequestId: id, Reason: "the test cancelled it"},
+	}})
+}
+
+// result waits for the request's result, on whichever stream it comes.
+func (d *daemon) result(id string, within time.Duration) *reliantv1.ToolResponse {
+	d.t.Helper()
+	return d.wait("the result of "+id, within, isResultOf(id)).msg.GetToolResponse()
+}
+
+func isResultOf(id string) func(received) bool {
+	return func(r received) bool { return r.msg.GetToolResponse().GetRequestId() == id }
+}
+
+// requireOneResult checks the gateway was sent exactly one result for id.
+func (d *daemon) requireOneResult(id string) {
+	d.t.Helper()
+	d.command(toolexec.LinkProbeCommand, nil) // anything sent before its answer has arrived
+	if n := len(d.gateway.all(isResultOf(id))); n != 1 {
+		d.t.Fatalf("%d results for %s, want one", n, id)
+	}
+}
+
+// command sends a DaemonCommand and returns its answer's payload.
+func (d *daemon) command(name string, payload any) []byte {
+	d.t.Helper()
+	body, err := json.Marshal(payload)
+	if err != nil {
+		d.t.Fatal(err)
+	}
+	id := d.gateway.requestID("command")
+	d.gateway.send(d.t, commandMessage(id, name, body))
+	resp := d.wait("the answer to "+name, testkit.DefaultWaitTimeout, func(r received) bool {
+		return r.msg.GetDaemonCommandResponse().GetRequestId() == id
+	}).msg.GetDaemonCommandResponse()
+	if !resp.GetSuccess() {
+		d.t.Fatalf("%s failed: %s", name, resp.GetErrorMessage())
+	}
+	return resp.GetPayload()
+}
+
+// status is what the daemon says became of a request (tool.status).
+func (d *daemon) status(id string) toolexec.ToolRequestState {
+	d.t.Helper()
+	var resp toolexec.ToolStatusResponse
+	if err := json.Unmarshal(d.command(toolexec.ToolStatusCommand, toolexec.ToolStatusRequest{RequestID: id}), &resp); err != nil {
+		d.t.Fatal(err)
+	}
+	return resp.State
+}
+
+// terminalInput types data into a terminal session.
+func (d *daemon) terminalInput(session, data string) {
+	d.t.Helper()
+	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalInput{
+		TerminalInput: &reliantv1.TerminalInputMessage{SessionId: session, Data: []byte(data)},
+	}})
+}
+
+// terminalSubscribe asks for a terminal session's output.
+func (d *daemon) terminalSubscribe(session string) {
+	d.t.Helper()
+	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_TerminalOutputSubscribe{
+		TerminalOutputSubscribe: &reliantv1.TerminalOutputSubscribeMessage{SessionId: session},
+	}})
+}

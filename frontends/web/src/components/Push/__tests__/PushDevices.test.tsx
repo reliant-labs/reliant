@@ -122,6 +122,17 @@ describe("PushDevices", () => {
     expect(m.record).toBeNull();
   });
 
+  it("says why when this browser cannot be set up yet, and lets the person try again", async () => {
+    const notYet = new Error("could not be removed yet");
+    m.subscribe.mockRejectedValueOnce(notYet).mockResolvedValue({});
+    show();
+    await userEvent.click(await turnOn());
+    await waitFor(() => expect(m.error).toHaveBeenCalledWith(notYet));
+    expect(calls).toEqual([]);
+    await userEvent.click(await turnOn());
+    expect(await screen.findByText("(this device)")).toBeInTheDocument();
+  });
+
   it("turns this device off here and on the server; another device only on the server", async () => {
     devices = [device("d-1", "Safari on Mac"), device("d-2", "Reliant on iPhone")];
     m.record = { userId: "u-1", deviceId: "d-1" };

@@ -46,6 +46,7 @@ func asyncAskQuestionWorkflowBytes(t *testing.T) []byte {
 			"answered_by":   "{{nodes.ask.answered_by}}",
 			"answered_at":   "{{nodes.ask.answered_at}}",
 			"selected":      "{{nodes.ask.selected}}",
+			"dismissed":     "{{nodes.ask.dismissed}}",
 			"response_data": "{{nodes.ask.response_data}}",
 			"auto_resolved": "{{has(nodes.ask.auto_resolved) ? nodes.ask.auto_resolved : false}}",
 		},
@@ -145,6 +146,18 @@ func TestAsyncAskQuestion_PendingHasNoAnswer(t *testing.T) {
 	assert.Equal(t, "", result.Outputs["response"])
 	assert.Equal(t, "", result.Outputs["response_data"])
 	assert.Equal(t, []interface{}{}, result.Outputs["selected"])
+	assert.Equal(t, false, result.Outputs["dismissed"])
+}
+
+// A question its owner dismissed is still pending, and says so.
+func TestAsyncAskQuestion_DismissedIsStillPending(t *testing.T) {
+	t.Parallel()
+	_, _, result := runAsyncAskQuestionWorkflow(t,
+		map[string]interface{}{"pr": "reliant-labs/forge#123", "mode": "get"},
+		map[string]interface{}{"question_id": "q-1", "status": "pending", "dismissed": true}, nil)
+	assert.Equal(t, "pending", result.Outputs["status"])
+	assert.Equal(t, true, result.Outputs["dismissed"])
+	assert.Equal(t, false, result.Outputs["has_feedback"])
 }
 
 // A history recorded before the async path (no ask-question-async marker)
