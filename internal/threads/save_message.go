@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
@@ -163,6 +164,14 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		return nil, lookupFailed(err,
 			fmt.Sprintf("thread %s does not exist - must be created before saving messages", opts.Thread),
 			fmt.Sprintf("reading thread %s's latest context window", opts.Thread))
+	}
+	// The thread is the chat's own.
+	thread, err := s.repo.GetThread(ctx, opts.Thread)
+	if err != nil && !svcerr.IsNotFound(err) {
+		return nil, fmt.Errorf("reading thread %s: %w", opts.Thread, err)
+	}
+	if err == nil && thread != nil && thread.ChatID != opts.ChatID {
+		return nil, fmt.Errorf("thread %s not found in chat %s", opts.Thread, opts.ChatID)
 	}
 	if s.messages == nil || s.senders == nil {
 		return nil, fmt.Errorf("threads: Deps.Messages and Deps.Senders are required to save a message")

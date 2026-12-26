@@ -754,6 +754,31 @@ func IsChatOwner[C chatRecord](userID string, chat C) bool {
 	return r.present && userID != "" && r.ownerUserID == userID
 }
 
+// SameChatOwner reports whether two chats belong to one person: the same
+// owner, and the same Engine end user if they have one. A branch does with the
+// chat it was taken from, so it is what lets one chat read the history it
+// inherits from the other. It holds while a chat's project is scheduled for
+// deletion: who owns a chat does not change with it. nil is false.
+func SameChatOwner[C chatRecord](a, b C) bool {
+	aUser, aEndUser := chatOwner(a)
+	bUser, bEndUser := chatOwner(b)
+	return aUser != "" && aUser == bUser && aEndUser == bEndUser
+}
+
+func chatOwner[C chatRecord](chat C) (userID, endUserID string) {
+	switch c := any(chat).(type) {
+	case *core.Chat:
+		if c != nil {
+			return c.UserID, orgOf(c.EndUserID)
+		}
+	case *core.ChatRow:
+		if c != nil {
+			return c.UserID, orgOf(c.EndUserID)
+		}
+	}
+	return "", ""
+}
+
 // CanReplyChat reports whether userID may act in chat as a reply member:
 // its owner (CanOwnChat), or a member holding reply or manage on it who is a
 // live member of its org, acting as a person through no credential bound to

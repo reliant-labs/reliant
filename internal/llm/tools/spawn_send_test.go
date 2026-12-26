@@ -262,6 +262,35 @@ func TestSpawnSend_ParentAlias(t *testing.T) {
 	require.Contains(t, resp.Content, "top-level chat")
 }
 
+// A branched chat's own thread records the thread it was branched from as its
+// parent. That is another conversation, not an agent of this one: the branch
+// is a top-level chat, and cannot message it by alias, id or prefix.
+func TestSpawnSend_BranchHasNoParentAgent(t *testing.T) {
+	t.Parallel()
+	repo, cleanup := setupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	sourceChat, branchChat := uuid.New().String(), uuid.New().String()
+	createTestChat(t, repo, sourceChat)
+	createTestChat(t, repo, branchChat)
+	source, _, _ := seedSpawnRelationship(t, repo, ctx, sourceChat, db.ThreadStatusRunning)
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
+		ID: branchChat, ChatID: branchChat, ParentThreadID: &source,
+		Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
+	})
+	require.NoError(t, err)
+	tool := NewSpawnSendTool(SpawnSendDeps{Store: rowreads.WithRepo(repo), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.Over(repo)}), Tree: store.NewToolCallExtStore(repo.ORM()), Notifier: nil})
+
+	for _, agentID := range []string{"parent", source, source[:8]} {
+		resp := runSpawnSend(t, tool, rctx.NewToolContext(ctx, branchChat, branchChat, nil, nil),
+			SpawnSendParams{AgentID: agentID, Subject: "Hi", Message: "anyone there?"})
+		require.True(t, resp.IsError, "agent_id %q: %+v", agentID, resp)
+	}
+	queued, err := store.ListQueuedAgentMessagesForThread(ctx, repo.ORM(), source)
+	require.NoError(t, err)
+	require.Empty(t, queued)
+}
+
 // TestSpawnSend_ToFinishedAgent_FailsWithGuidance is the spec §7.4
 // regression: messaging a finished agent must fail loudly with a pointer to
 // spawn(agent_id=...), never silently no-op or resurrect the thread.

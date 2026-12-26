@@ -287,6 +287,12 @@ func DeleteUndeliveredAgentMessage(ctx context.Context, db orm.Context, id, chat
 	return rowsTouched(res, err)
 }
 
+// queuedInThreadsChat is the WHERE clause, $1 being the thread, that leaves
+// out a queued row of another chat: it is no mail of the thread's agent, and
+// the thread's next drain resolves it
+// (MarkOtherChatsQueuedAgentMessagesUndelivered).
+const queuedInThreadsChat = ` AND chat_id = (SELECT t.chat_id FROM threads t WHERE t.id = $1)`
+
 // ListQueuedAgentMessagesForThread returns the thread's queued messages in
 // the order they were sent — delivery order is load-bearing.
 func ListQueuedAgentMessagesForThread(ctx context.Context, db orm.Context, toThreadID string) ([]*core.AgentMessage, error) {
@@ -295,7 +301,7 @@ func ListQueuedAgentMessagesForThread(ctx context.Context, db orm.Context, toThr
 	}
 	rows, err := db.Query(ctx, `SELECT `+agentMessageColumns+`
 FROM agent_messages
-WHERE to_thread_id = $1 AND status = 1
+WHERE to_thread_id = $1 AND status = 1`+queuedInThreadsChat+`
 ORDER BY created_at ASC`, toThreadID)
 	if err != nil {
 		return nil, err
@@ -318,7 +324,7 @@ func CountQueuedAgentMessagesForThread(ctx context.Context, db orm.Context, toTh
 		return 0, fmt.Errorf("to thread ID cannot be empty")
 	}
 	var n int64
-	err := db.QueryRow(ctx, `SELECT count(*) FROM agent_messages WHERE to_thread_id = $1 AND status = 1`, toThreadID).Scan(&n)
+	err := db.QueryRow(ctx, `SELECT count(*) FROM agent_messages WHERE to_thread_id = $1 AND status = 1`+queuedInThreadsChat, toThreadID).Scan(&n)
 	return n, err
 }
 
@@ -336,7 +342,7 @@ func MarkQueuedAgentMessagesPreempting(ctx context.Context, db orm.Context, toTh
 		return 0, fmt.Errorf("to thread ID cannot be empty")
 	}
 	res, err := db.Exec(ctx, `UPDATE agent_messages SET preempted_at = $2
-WHERE to_thread_id = $1 AND status = 1 AND preempted_at IS NULL`, toThreadID, preemptedAt)
+WHERE to_thread_id = $1 AND status = 1 AND preempted_at IS NULL`+queuedInThreadsChat, toThreadID, preemptedAt)
 	if err != nil {
 		return 0, err
 	}
@@ -485,6 +491,23 @@ func MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, db orm.Con
 		return 0, err
 	}
 	return res.RowsAffected()
+}
+
+// MarkOtherChatsQueuedAgentMessagesUndelivered resolves the rows queued on the
+// thread under another chat than the thread's, which no drain delivers, and
+// returns their ids. Guarded on queued like the resolves beside it.
+func MarkOtherChatsQueuedAgentMessagesUndelivered(ctx context.Context, db orm.Context, toThreadID string) ([]string, error) {
+	if toThreadID == "" {
+		return nil, fmt.Errorf("to thread ID cannot be empty")
+	}
+	var ids []string
+	err := db.Bun().NewRaw(`
+UPDATE agent_messages m SET status = ?1::int
+FROM threads t
+WHERE m.to_thread_id = ?0 AND m.status = ?2::int
+  AND t.id = m.to_thread_id AND m.chat_id <> t.chat_id
+RETURNING m.id`, toThreadID, core.AgentMessageStatusUndelivered, core.AgentMessageStatusQueued).Scan(ctx, &ids)
+	return ids, err
 }
 
 // markQueuedAgentMessagesUndeliveredForWorkflowSubtreeSQL resolves the

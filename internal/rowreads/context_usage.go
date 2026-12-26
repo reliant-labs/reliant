@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A thread's context usage: the token count its current context window last
@@ -106,7 +107,7 @@ func (r Reads) threadTokenCount(ctx context.Context, thread string, maxSeq *int6
 	}
 
 	// Get the Thread record to find chat_id and fork metadata
-	threadRecord, _, err := r.threads.GetThreadWithParent(ctx, thread)
+	threadRecord, parentChatID, err := r.threads.GetThreadWithParent(ctx, thread)
 	if err != nil {
 		// Thread not found - try querying messages directly using thread as both chat_id and thread
 		// This handles legacy data where Thread records may not exist
@@ -161,6 +162,11 @@ func (r Reads) threadTokenCount(ctx context.Context, thread string, maxSeq *int6
 		logging.WarnContext(ctx, "[GetThreadTokenCount] Skipping self-referential fork",
 			"thread", thread)
 		return 0, nil
+	}
+	if parentChatID != nil {
+		if err := store.RequireInheritable(ctx, r.db, threadRecord.ChatID, *parentChatID); err != nil {
+			return 0, err
+		}
 	}
 
 	forkMsg, err := r.GetMessage(ctx, *threadRecord.ForkAtMessageID)
