@@ -86,7 +86,7 @@ type QuestionAsyncOutput struct {
 	AnsweredBy   string `json:"answered_by,omitempty"`
 	AnsweredAt   string `json:"answered_at,omitempty"`
 	// AnsweredByOwner: the question is answered, and by its owner rather than
-	// a chat member.
+	// a chat member or an app's end user.
 	AnsweredByOwner bool `json:"answered_by_owner,omitempty"`
 	// Dismissed: the question is pending, and its owner dismissed it from their
 	// Inbox without answering. Never set with another status: a dismissed
@@ -202,7 +202,7 @@ func (a *QuestionAsyncActivity) Execute(ctx context.Context, input QuestionAsync
 		return a.state(ctx, owner, existing)
 	case AsyncQuestionModeWithdraw:
 		if existing == nil || existing.Status != db.QuestionStatusPending {
-			return AsyncQuestionState(existing), nil
+			return a.state(ctx, owner, existing)
 		}
 		reason := input.WithdrawReason
 		if reason == "" {
@@ -218,7 +218,7 @@ func (a *QuestionAsyncActivity) Execute(ctx context.Context, input QuestionAsync
 			return QuestionAsyncOutput{}, fmt.Errorf("failed to read the withdrawn question: %w", err)
 		}
 		logger.Info("[QuestionAsync] Withdrew a keyed question", "questionID", existing.ID, "key", input.Key)
-		return AsyncQuestionState(after), nil
+		return a.state(ctx, owner, after)
 	}
 
 	// mode ask
@@ -233,10 +233,20 @@ func (a *QuestionAsyncActivity) Execute(ctx context.Context, input QuestionAsync
 	return AsyncQuestionState(created), nil
 }
 
-// state is AsyncQuestionState of the owner's question q, with whether they
-// dismissed it.
+// state is AsyncQuestionState of the owner's question q, with what the row
+// alone does not say: whether they dismissed it, and whether its chat belongs
+// to an app's end user, whose answer is recorded under the app's own user
+// (question.Service.AnswerAsEndUser) and so is never the owner's.
 func (a *QuestionAsyncActivity) state(ctx context.Context, owner string, q *db.Question) (QuestionAsyncOutput, error) {
 	out := AsyncQuestionState(q)
+	if out.AnsweredByOwner {
+		// q's own chat: a keyed question may have been asked in another.
+		chat, err := chatviews.Of(a.deps.Store).GetChat(ctx, q.ChatID)
+		if err != nil {
+			return QuestionAsyncOutput{}, fmt.Errorf("failed to read the question's chat: %w", err)
+		}
+		out.AnsweredByOwner = chat != nil && chat.EndUserID == nil
+	}
 	if out.Status != AsyncQuestionStatusPending {
 		return out, nil
 	}

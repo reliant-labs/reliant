@@ -804,7 +804,7 @@ back to act on it:
 ` + "```" + `
 
 - **Outputs.** ` + bt + `status` + bt + ` is ` + bt + `none` + bt + ` (get/withdraw found no question by the key), ` + bt + `pending` + bt + `, ` + bt + `answered` + bt + ` or ` + bt + `withdrawn` + bt + `; ` + bt + `question_id` + bt + `,
-  ` + bt + `answered_by` + bt + ` (a user id) and ` + bt + `answered_at` + bt + ` (RFC 3339). ` + bt + `answered_by_owner` + bt + ` is true only when the question is answered and by its owner, not a chat member. An answered question also sets ` + bt + `has_feedback` + bt + ` and ` + bt + `response` + bt + ` as a
+  ` + bt + `answered_by` + bt + ` (a user id) and ` + bt + `answered_at` + bt + ` (RFC 3339). ` + bt + `answered_by_owner` + bt + ` is true only when the question is answered and by its owner, not a chat member or an app's end user. An answered question also sets ` + bt + `has_feedback` + bt + ` and ` + bt + `response` + bt + ` as a
   waiting ask_question does (the typed text, else the picked labels joined by ", "), ` + bt + `selected` + bt + ` (the option labels picked,
   so an option is still readable when the person also typed text) and ` + bt + `response_data` + bt + ` (the stored answer verbatim:
   ` + bt + `{"answers":[{"question","selected":[...],"freetext"}]}` + bt + `). ` + bt + `dismissed` + bt + ` is true while the question

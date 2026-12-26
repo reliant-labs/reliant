@@ -684,7 +684,7 @@ back to act on it:
 ```
 
 - **Outputs.** `status` is `none` (get/withdraw found no question by the key), `pending`, `answered` or `withdrawn`; `question_id`,
-  `answered_by` (a user id) and `answered_at` (RFC 3339). `answered_by_owner` is true only when the question is answered and by its owner, not a chat member. An answered question also sets `has_feedback` and `response` as a
+  `answered_by` (a user id) and `answered_at` (RFC 3339). `answered_by_owner` is true only when the question is answered and by its owner, not a chat member or an app's end user. An answered question also sets `has_feedback` and `response` as a
   waiting ask_question does (the typed text, else the picked labels joined by ", "), `selected` (the option labels picked,
   so an option is still readable when the person also typed text) and `response_data` (the stored answer verbatim:
   `{"answers":[{"question","selected":[...],"freetext"}]}`). `dismissed` is true while the question

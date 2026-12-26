@@ -193,6 +193,42 @@ func TestValidateAsyncQuestionArgs(t *testing.T) {
 	require.Error(t, ValidateAsyncQuestionArgs("ask", string(long)))
 }
 
+// An app answers for its end user under its own user, who owns the chat. That
+// answer is the end user's: no mode may report it as the owner's.
+func TestQuestionAsync_AnEndUsersAnswerIsNotTheOwners(t *testing.T) {
+	t.Parallel()
+
+	f := newRunEventFixture(t, false)
+	ctx := context.Background()
+	orm := f.h.Repo().ORM()
+	a := newQuestionAsyncActivity(f.h)
+	endUser := "eu-" + uuid.NewString()
+	_, err := orm.Bun().NewRaw(`INSERT INTO engine_end_users (id, org_id, external_id) VALUES (?0, 'org-1', 'cust-1')`, endUser).Exec(ctx)
+	require.NoError(t, err)
+	endUserChat := uuid.NewString()
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateChat(ctx, &db.Chat{ID: endUserChat, ProjectID: f.project, UserID: f.userID, EndUserID: &endUser}))
+
+	for name, tc := range map[string]struct {
+		chatID string
+		want   bool
+	}{
+		"end-user": {endUserChat, false},
+		"own":      {f.chatID, true},
+	} {
+		asked := runQuestionAsync(t, f, a, tc.chatID, QuestionAsyncInput{Key: name})
+		answer := `{"answers":[{"question":"?","selected":["Yes"],"freetext":""}]}`
+		ok, err := questions.NewFromRepo(f.h.Repo()).AnswerQuestion(ctx, asked.QuestionID, &answer, f.userID)
+		require.NoError(t, err)
+		require.True(t, ok)
+		// Read from the owner's own chat: whose answer it is depends on where it was asked.
+		for _, mode := range []string{AsyncQuestionModeGet, AsyncQuestionModeAsk, AsyncQuestionModeWithdraw} {
+			got := runQuestionAsync(t, f, a, f.chatID, QuestionAsyncInput{Key: name, Mode: mode})
+			assert.Equal(t, AsyncQuestionStatusAnswered, got.Status, "%s %s", name, mode)
+			assert.Equal(t, tc.want, got.AnsweredByOwner, "%s %s", name, mode)
+		}
+	}
+}
+
 func TestAsyncQuestionState_AnsweredByFallsBackToTheOwner(t *testing.T) {
 	t.Parallel()
 	owner := "owner-1"
