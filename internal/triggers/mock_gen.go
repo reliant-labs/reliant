@@ -104,6 +104,57 @@ func (m *MockOwnerSource) GetIntegrationAccessSubjectCalls() []MockOwnerSourceGe
 // Compile-time check.
 var _ OwnerSource = (*MockOwnerSource)(nil)
 
+// forge:section MockOwnerSettings
+// forge:hash=b8c2a0bf50f531434cd3ad0a3edf3c805d2e68fe5e7a78fd764911f6ae6dac2e
+
+// MockOwnerSettings is a test mock for the OwnerSettings interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockOwnerSettings.<Method>Func not set" error.
+type MockOwnerSettings struct {
+	contractkit.Recorder
+	GetSettingFunc func(context.Context, string, *string, string) (*core.Setting, error)
+}
+
+// GetSetting records the call and delegates to GetSettingFunc when set.
+func (m *MockOwnerSettings) GetSetting(ctx context.Context, userID string, projectID *string, key string) (*core.Setting, error) {
+	m.Recorder.Record("GetSetting", ctx, userID, projectID, key)
+	if m.GetSettingFunc != nil {
+		return m.GetSettingFunc(ctx, userID, projectID, key)
+	}
+	return nil, contractkit.MockNotSet("MockOwnerSettings", "GetSetting")
+}
+
+// MockOwnerSettingsGetSettingCall is one recorded call of MockOwnerSettings.GetSetting, one
+// field per parameter.
+type MockOwnerSettingsGetSettingCall struct {
+	Ctx       context.Context
+	UserID    string
+	ProjectID *string
+	Key       string
+}
+
+// GetSettingCalls returns every recorded GetSetting call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSetting").
+func (m *MockOwnerSettings) GetSettingCalls() []MockOwnerSettingsGetSettingCall {
+	var out []MockOwnerSettingsGetSettingCall
+	for _, c := range m.Recorder.Calls("GetSetting") {
+		var r MockOwnerSettingsGetSettingCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(*string)
+		r.Key, _ = c.Args[3].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ OwnerSettings = (*MockOwnerSettings)(nil)
+
 // forge:section MockReceiptStore
 // forge:hash=09ca00df4268f1e0dbbb694b4f81d8baa70b85e2e2bf12f78047458b37dba942
 
@@ -648,7 +699,7 @@ func (m *MockIntakeRepo) AdmitTriggerEventCalls() []MockIntakeRepoAdmitTriggerEv
 var _ IntakeRepo = (*MockIntakeRepo)(nil)
 
 // forge:section MockRepo
-// forge:hash=b00cc8ad86a2ed350158ca9b34f877542214d1904892fa194d1e8c1f8a508aeb
+// forge:hash=8ed525e3c085ffdb421539c2da6a801e38cb95ec054bc27da9c505d5d6fb0c93
 
 // MockRepo is a test mock for the Repo interface.
 //
@@ -672,6 +723,7 @@ type MockRepo struct {
 	AbandonFailedWorkflowStartFunc  func(context.Context, string) (bool, error)
 	GetConnectionFunc               func(context.Context, string, string) (*core.Connection, error)
 	GetIntegrationAccessSubjectFunc func(context.Context, string, string, time.Time) (string, error)
+	GetSettingFunc                  func(context.Context, string, *string, string) (*core.Setting, error)
 }
 
 // GetTrigger records the call and delegates to GetTriggerFunc when set.
@@ -789,6 +841,15 @@ func (m *MockRepo) GetIntegrationAccessSubject(ctx context.Context, userID strin
 		return m.GetIntegrationAccessSubjectFunc(ctx, userID, integrationID, freshAfter)
 	}
 	return "", contractkit.MockNotSet("MockRepo", "GetIntegrationAccessSubject")
+}
+
+// GetSetting records the call and delegates to GetSettingFunc when set.
+func (m *MockRepo) GetSetting(ctx context.Context, userID string, projectID *string, key string) (*core.Setting, error) {
+	m.Recorder.Record("GetSetting", ctx, userID, projectID, key)
+	if m.GetSettingFunc != nil {
+		return m.GetSettingFunc(ctx, userID, projectID, key)
+	}
+	return nil, contractkit.MockNotSet("MockRepo", "GetSetting")
 }
 
 // MockRepoGetTriggerCall is one recorded call of MockRepo.GetTrigger, one
@@ -1060,6 +1121,30 @@ func (m *MockRepo) GetIntegrationAccessSubjectCalls() []MockRepoGetIntegrationAc
 		r.UserID, _ = c.Args[1].(string)
 		r.IntegrationID, _ = c.Args[2].(string)
 		r.FreshAfter, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepoGetSettingCall is one recorded call of MockRepo.GetSetting, one
+// field per parameter.
+type MockRepoGetSettingCall struct {
+	Ctx       context.Context
+	UserID    string
+	ProjectID *string
+	Key       string
+}
+
+// GetSettingCalls returns every recorded GetSetting call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSetting").
+func (m *MockRepo) GetSettingCalls() []MockRepoGetSettingCall {
+	var out []MockRepoGetSettingCall
+	for _, c := range m.Recorder.Calls("GetSetting") {
+		var r MockRepoGetSettingCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(*string)
+		r.Key, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out
@@ -2027,7 +2112,7 @@ func (m *MockPollRepo) GetIntegrationAccessSubjectCalls() []MockPollRepoGetInteg
 var _ PollRepo = (*MockPollRepo)(nil)
 
 // forge:section MockFireRepo
-// forge:hash=4ef89034b6f713e051cbecf0e696aec7f2dd8b7ab4d08a5eddff951b3606bd14
+// forge:hash=74893c782dfb1dedcdb49c2f1206bbdb07d9cfc22217996b7132905684d4a767
 
 // MockFireRepo is a test mock for the FireRepo interface.
 //
@@ -2051,6 +2136,7 @@ type MockFireRepo struct {
 	AbandonFailedWorkflowStartFunc            func(context.Context, string) (bool, error)
 	GetConnectionFunc                         func(context.Context, string, string) (*core.Connection, error)
 	GetIntegrationAccessSubjectFunc           func(context.Context, string, string, time.Time) (string, error)
+	GetSettingFunc                            func(context.Context, string, *string, string) (*core.Setting, error)
 	EnqueueTriggerCapacitySupersedingFunc     func(context.Context, *core.TriggerEvent, store.TriggerCapacityScope) ([]*core.TriggerEvent, error)
 	RescopeTriggerCapacityEventsFunc          func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityScope) (int, error)
 	CanLaunchTriggerCapacityFunc              func(context.Context, string, store.TriggerCapacityScope, store.TriggerCapacityLimits) (bool, error)
@@ -2185,6 +2271,15 @@ func (m *MockFireRepo) GetIntegrationAccessSubject(ctx context.Context, userID s
 		return m.GetIntegrationAccessSubjectFunc(ctx, userID, integrationID, freshAfter)
 	}
 	return "", contractkit.MockNotSet("MockFireRepo", "GetIntegrationAccessSubject")
+}
+
+// GetSetting records the call and delegates to GetSettingFunc when set.
+func (m *MockFireRepo) GetSetting(ctx context.Context, userID string, projectID *string, key string) (*core.Setting, error) {
+	m.Recorder.Record("GetSetting", ctx, userID, projectID, key)
+	if m.GetSettingFunc != nil {
+		return m.GetSettingFunc(ctx, userID, projectID, key)
+	}
+	return nil, contractkit.MockNotSet("MockFireRepo", "GetSetting")
 }
 
 // EnqueueTriggerCapacitySuperseding records the call and delegates to EnqueueTriggerCapacitySupersedingFunc when set.
@@ -2609,6 +2704,30 @@ func (m *MockFireRepo) GetIntegrationAccessSubjectCalls() []MockFireRepoGetInteg
 		r.UserID, _ = c.Args[1].(string)
 		r.IntegrationID, _ = c.Args[2].(string)
 		r.FreshAfter, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockFireRepoGetSettingCall is one recorded call of MockFireRepo.GetSetting, one
+// field per parameter.
+type MockFireRepoGetSettingCall struct {
+	Ctx       context.Context
+	UserID    string
+	ProjectID *string
+	Key       string
+}
+
+// GetSettingCalls returns every recorded GetSetting call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetSetting").
+func (m *MockFireRepo) GetSettingCalls() []MockFireRepoGetSettingCall {
+	var out []MockFireRepoGetSettingCall
+	for _, c := range m.Recorder.Calls("GetSetting") {
+		var r MockFireRepoGetSettingCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.ProjectID, _ = c.Args[2].(*string)
+		r.Key, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

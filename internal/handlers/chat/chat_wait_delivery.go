@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -435,18 +434,19 @@ func waitResultSubject(wait *core.Wait) string {
 }
 
 // waitOutcomeDetail is the part of a resolved wait's outcome_detail its
-// result shows: the conditions that held with their evidence, and a failure's
-// reason. Everything in it is server-formatted (never PR titles or bodies).
+// message shows: which conditions held and why a wait failed.
 type waitOutcomeDetail struct {
 	Reason string `json:"reason"`
 	Met    []struct {
-		Index    int            `json:"index"`
-		Evidence map[string]any `json:"evidence"`
+		Index int `json:"index"`
 	} `json:"met"`
 }
 
 // waitResultBody is the visible message a wait's result is: what happened,
 // how long it took, the conditions, and the agent's own note back to itself.
+// What the checks returned goes to the agent beside it, in the drain's
+// envelope (DrainAgentMessagesActivity), and stays on the wait. Until wait
+// details are available to the owner, failures also keep a visible error.
 func waitResultBody(wait *core.Wait, now time.Time) string {
 	var detail waitOutcomeDetail
 	if len(wait.OutcomeDetail) > 0 {
@@ -462,9 +462,6 @@ func waitResultBody(wait *core.Wait, now time.Time) string {
 		if wait.LastCheckedAt != nil {
 			fmt.Fprintf(&b, "\nLast checked %s ago.", core.FormatWaited(now.Sub(*wait.LastCheckedAt)))
 		}
-		if wait.Degraded != "" {
-			fmt.Fprintf(&b, "\nChecking was impaired: %s.", wait.Degraded)
-		}
 	case core.WaitOutcomeFailed:
 		reason := detail.Reason
 		if reason == "" {
@@ -477,14 +474,9 @@ func waitResultBody(wait *core.Wait, now time.Time) string {
 	default:
 		fmt.Fprintf(&b, "Wait resolved: %s — waited %s.", wait.Title, waited)
 		for _, met := range detail.Met {
-			line := "Met"
 			if met.Index >= 0 && met.Index < len(conditions) {
-				line += ": " + conditions[met.Index]
+				b.WriteString("\nMet: " + conditions[met.Index])
 			}
-			if evidence := formatEvidence(met.Evidence); evidence != "" {
-				line += " (" + evidence + ")"
-			}
-			b.WriteString("\n" + line)
 		}
 	}
 	if len(conditions) > 0 {
@@ -501,20 +493,6 @@ func waitResultBody(wait *core.Wait, now time.Time) string {
 		b.WriteString("\nDecide whether to wait again (wait_for) or carry on without it.")
 	}
 	return b.String()
-}
-
-// formatEvidence renders evidence as "key value" pairs in key order.
-func formatEvidence(evidence map[string]any) string {
-	keys := make([]string, 0, len(evidence))
-	for k := range evidence {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s %v", k, evidence[k]))
-	}
-	return strings.Join(parts, ", ")
 }
 
 // waitConditionSummaries renders a wait's stored conditions (the protojson of

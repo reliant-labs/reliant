@@ -577,6 +577,53 @@ func (m *MockPrivacy) SetPrivacySettingsCalls() []MockPrivacySetPrivacySettingsC
 // Compile-time check.
 var _ Privacy = (*MockPrivacy)(nil)
 
+// forge:section MockTimezones
+// forge:hash=5b292c9bef7a61a6ccd4849bbc50003ddde050fffba057f9d74c2248d1323608
+
+// MockTimezones is a test mock for the Timezones interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockTimezones.<Method>Func not set" error.
+type MockTimezones struct {
+	contractkit.Recorder
+	RescheduleFunc func(context.Context, string) error
+}
+
+// Reschedule records the call and delegates to RescheduleFunc when set.
+func (m *MockTimezones) Reschedule(ctx context.Context, userID string) error {
+	m.Recorder.Record("Reschedule", ctx, userID)
+	if m.RescheduleFunc != nil {
+		return m.RescheduleFunc(ctx, userID)
+	}
+	return contractkit.MockNotSet("MockTimezones", "Reschedule")
+}
+
+// MockTimezonesRescheduleCall is one recorded call of MockTimezones.Reschedule, one
+// field per parameter.
+type MockTimezonesRescheduleCall struct {
+	Ctx    context.Context
+	UserID string
+}
+
+// RescheduleCalls returns every recorded Reschedule call, oldest first, with
+// its arguments typed. It reads the same log as Calls("Reschedule").
+func (m *MockTimezones) RescheduleCalls() []MockTimezonesRescheduleCall {
+	var out []MockTimezonesRescheduleCall
+	for _, c := range m.Recorder.Calls("Reschedule") {
+		var r MockTimezonesRescheduleCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Timezones = (*MockTimezones)(nil)
+
 // forge:section MockChatWaker
 // forge:hash=ff400bcf4edebbb4ff42b88791d18b9bd6898812941aa1716329927feee07da1
 

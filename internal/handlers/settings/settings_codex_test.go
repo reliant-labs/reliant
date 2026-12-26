@@ -54,7 +54,7 @@ func TestSettingsService_ValidateProviderAPIKey_SubscriptionProvidersReportTheir
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 	userID := "test-user"
 	validate := func(provider string) *reliantv1.ValidateProviderAPIKeyResponse {
@@ -99,7 +99,7 @@ func TestSettingsService_GetProviderStatuses_ConfiguredMeansAnAccountCanServe(t 
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 	userID := "test-user"
 	statusOf := func(provider string) *reliantv1.ProviderStatus {

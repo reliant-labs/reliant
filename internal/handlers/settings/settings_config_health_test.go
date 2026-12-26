@@ -24,7 +24,7 @@ func TestGetConfigHealth_ReportsStaleReliantKey(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	find := func() *reliantv1.ConfigError {
@@ -65,7 +65,7 @@ func TestGetConfigHealth_ReportsLegacyKeyWithoutReplacingIt(t *testing.T) {
 	defer cleanup()
 	t.Cleanup(func() { drivers.SetReliantKeyHealer(nil) })
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 	const legacy = "rlnt_abcdef0123456789"
 	db.SeedProviderAccount(t, repo, "test-user", "reliant", legacy)

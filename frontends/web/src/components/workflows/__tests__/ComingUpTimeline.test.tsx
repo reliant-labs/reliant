@@ -6,10 +6,12 @@
  * lanes, hidden when nothing is scheduled.
  */
 
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { screen, within } from "@testing-library/react";
 
 import type { Trigger } from "@/hooks/trigger-model";
+import { setTransport } from "@/lib/connect";
+import { mockTransport } from "@/lib/test-utils";
 import { ComingUpTimeline, tickLabel } from "../list/ComingUpTimeline";
 import { laneTicks, timelineModel } from "../list/comingUp";
 import { renderAtRoute } from "../../Automations/__tests__/automationTestUtils";
@@ -41,6 +43,10 @@ function trigger(overrides: Partial<Trigger> & Pick<Trigger, "id">): Trigger {
     ...overrides,
   };
 }
+
+// The strip reads the person's time zone setting; they have none here.
+beforeEach(() => setTransport(mockTransport({ "SettingsService.ListSettings": { response: {} } })));
+afterEach(() => setTransport(null));
 
 describe("laneTicks", () => {
   it("enumerates the window's fires from the schedule", () => {
@@ -75,6 +81,27 @@ describe("laneTicks", () => {
 
   it("draws nothing when the server's next fire is past the window", () => {
     expect(laneTicks(trigger({ id: "a", nextFireAt: iso(NOW + 30 * HOUR) }), NOW, NOW + 24 * HOUR)).toEqual([]);
+  });
+});
+
+describe("a `timezone: owner` schedule", () => {
+  const owned = trigger({
+    id: "a",
+    name: "Morning",
+    source: { kind: "schedule", schedule: { cron: ["0 9 * * *"], timezone: "owner", overlap: "skip" } },
+    nextFireAt: undefined,
+  });
+
+  it("ticks at the wall-clock time in the person's zone, and in UTC until they have one", () => {
+    // 09:00 in Chicago (UTC-5 on this date) is 14:00Z.
+    expect(laneTicks(owned, NOW, NOW + 24 * HOUR, "America/Chicago").map(iso)).toEqual(["2026-10-02T14:00:00.000Z"]);
+    expect(laneTicks(owned, NOW, NOW + 24 * HOUR, "").map(iso)).toEqual(["2026-10-02T09:00:00.000Z"]);
+  });
+
+  it("labels a tick with the time there and names the zone as theirs", () => {
+    expect(tickLabel("Morning", Date.parse("2026-10-02T14:00:00Z"), "owner", "America/Chicago")).toBe(
+      "Morning · 09:00 Your time zone (America/Chicago)",
+    );
   });
 });
 

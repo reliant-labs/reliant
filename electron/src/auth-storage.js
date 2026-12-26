@@ -59,6 +59,10 @@ const AUTH_FAILURE_READ_FAILED = 'read_failed';
  * - macOS: Keys stored in Keychain Access
  * - Windows: Keys generated via DPAPI (user-specific)
  * - Linux: Keys stored in kwallet/gnome-libsecret (if available)
+ *
+ * Without OS encryption (a Linux machine with no keyring) a session is held in
+ * this process's memory for the run and never written: sign-in works, and the
+ * person signs in again at the next launch.
  */
 class AuthStorage {
   /**
@@ -78,6 +82,22 @@ class AuthStorage {
     // mint) — that read is what discovers and clears a dead
     // blob, and without this latch the renderer never hears about it.
     this.lastLoadFailure = null;
+
+    // The session that could not be encrypted, as its JSON. While set it IS the
+    // session, and nothing of it is on disk: saving replaces it, clearAuth
+    // drops it.
+    this.memorySession = null;
+    this._memorySaveFailed = false;
+    this._memoryOnlyHandler = null;
+    this._memoryOnlyReported = false;
+  }
+
+  /**
+   * `handler` is called once per run, the first time a session can only be held
+   * in memory, so the person can be told they will have to sign in again.
+   */
+  onMemoryOnlySession(handler) {
+    this._memoryOnlyHandler = handler;
   }
 
   /**
@@ -144,8 +164,10 @@ class AuthStorage {
         return false;
       }
 
-      // Save using new encrypted format
-      if (this.saveAuth(session)) {
+      // Save using new encrypted format. Only onto disk: the old file goes once
+      // an encrypted copy exists, and a keyring that is merely locked must not
+      // cost the session.
+      if (this.isEncryptionAvailable() && this.saveAuth(session)) {
         // Remove legacy plaintext file
         fs.unlinkSync(legacyPath);
         log.info('[AuthStorage] Successfully migrated auth to encrypted storage');
@@ -180,6 +202,16 @@ class AuthStorage {
    */
   readStoredAuth() {
     try {
+      if (this.memorySession !== null) {
+        const plainText = this.memorySession;
+        // A keyring may have appeared since: save it now. One failed attempt
+        // per session: this is read several times a second.
+        if (!this._memorySaveFailed && this.isEncryptionAvailable()) {
+          this._memorySaveFailed = !this._writeEncrypted(plainText);
+        }
+        return { status: AUTH_LOAD_OK, session: JSON.parse(plainText) };
+      }
+
       // First, try to migrate legacy auth if it exists
       this.migrateLegacyAuth();
 
@@ -338,9 +370,10 @@ class AuthStorage {
   }
 
   /**
-   * Saves authentication session to disk (encrypted)
+   * Saves the authentication session: encrypted on disk, or in memory for this
+   * run when the OS cannot encrypt it. Never in plaintext.
    * @param {Object} session - Supabase session object
-   * @returns {boolean} Success status
+   * @returns {boolean} whether the session is now held, on disk or in memory
    */
   saveAuth(session) {
     try {
@@ -354,23 +387,36 @@ class AuthStorage {
         return false;
       }
 
-      // Check if encryption is available
-      if (!this.isEncryptionAvailable()) {
-        log.error('[AuthStorage] Encryption not available, refusing to save plaintext');
-        return false;
-      }
-
-      this.ensureAuthDirectory();
-      const authPath = this.getAuthPath();
-
       // Convert session to JSON string
       const plainText = JSON.stringify(session);
+
+      const available = this.isEncryptionAvailable();
+      if (available && this._writeEncrypted(plainText)) return true;
+
+      // A write that fails with a working keystore is a failure, unless the
+      // session it replaces is only in memory: that one must not outlive it.
+      if (available && this.memorySession === null) return false;
+
+      this._holdInMemory(plainText);
+      return true;
+    } catch (error) {
+      log.error('[AuthStorage] Failed to save auth:', error.message);
+      return false;
+    }
+  }
+
+  /** @returns {boolean} whether the encrypted file was written */
+  _writeEncrypted(plainText) {
+    try {
+      this.ensureAuthDirectory();
 
       // Encrypt using OS-level encryption
       const encryptedBuffer = this._safeStorage.encryptString(plainText);
 
       // Write encrypted data to file
-      fs.writeFileSync(authPath, encryptedBuffer);
+      fs.writeFileSync(this.getAuthPath(), encryptedBuffer);
+
+      this.memorySession = null;
 
       // A successful write supersedes any earlier unreadable-blob incident:
       // the stored session is readable again by construction (it was just
@@ -386,26 +432,60 @@ class AuthStorage {
     }
   }
 
+  _holdInMemory(plainText) {
+    this.memorySession = plainText;
+    this._memorySaveFailed = false;
+    this.lastLoadFailure = null;
+
+    // Whatever is on disk is an older session now. Left there, a later launch
+    // with a keyring would sign back in as it, replaying a refresh token this
+    // one has used.
+    try {
+      this._removeStoredFiles();
+    } catch (error) {
+      log.error('[AuthStorage] Could not remove the superseded auth file:', error.message);
+    }
+
+    if (this._memoryOnlyReported) return;
+    this._memoryOnlyReported = true;
+    log.warn(
+      `[AuthStorage] Encryption not available (backend: ${this.getStorageBackend()}). ` +
+      'Keeping the session in memory for this run only; nothing is written to disk.'
+    );
+    try {
+      this._memoryOnlyHandler?.();
+    } catch (error) {
+      log.warn('[AuthStorage] Could not report the unsaved session:', error.message);
+    }
+  }
+
+  _removeStoredFiles() {
+    const authPath = this.getAuthPath();
+    const legacyPath = this.getLegacyAuthPath();
+
+    // Remove encrypted file
+    if (fs.existsSync(authPath)) {
+      fs.unlinkSync(authPath);
+      log.debug('[AuthStorage] Encrypted auth cleared');
+    }
+
+    // Also remove any legacy plaintext file
+    if (fs.existsSync(legacyPath)) {
+      fs.unlinkSync(legacyPath);
+      log.debug('[AuthStorage] Legacy auth cleared');
+    }
+  }
+
   /**
    * Clears stored authentication session
    * @returns {boolean} Success status
    */
   clearAuth() {
+    // First, so a file that cannot be removed does not keep it alive.
+    this.memorySession = null;
+
     try {
-      const authPath = this.getAuthPath();
-      const legacyPath = this.getLegacyAuthPath();
-
-      // Remove encrypted file
-      if (fs.existsSync(authPath)) {
-        fs.unlinkSync(authPath);
-        log.debug('[AuthStorage] Encrypted auth cleared');
-      }
-
-      // Also remove any legacy plaintext file
-      if (fs.existsSync(legacyPath)) {
-        fs.unlinkSync(legacyPath);
-        log.debug('[AuthStorage] Legacy auth cleared');
-      }
+      this._removeStoredFiles();
 
       // An explicit sign-out resolves any pending incident: there is nothing
       // left to warn the user about recovering.

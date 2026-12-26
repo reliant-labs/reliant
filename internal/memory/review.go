@@ -28,7 +28,7 @@ const (
 	// for good.
 	ReviewPauseCap = 30
 	// ReviewSpacingDays is the least time between two reviews, and
-	// ReviewCatchUpDays the most: a brief that does not run on the chosen
+	// ReviewCatchUpDays the most: a workflow that does not run on the chosen
 	// weekday catches up after this many days.
 	ReviewSpacingDays = 7
 	ReviewCatchUpDays = 9
@@ -99,7 +99,7 @@ func (s *service) userSettings(ctx context.Context, userID string) (UserSettings
 }
 
 // Date is a calendar day with no time zone: the person's local date, as the
-// caller (the brief, in its trigger's time zone) knows it.
+// caller (a run, in its trigger's time zone) knows it.
 type Date struct {
 	Year  int
 	Month time.Month
@@ -280,7 +280,7 @@ type ReviewSet struct {
 
 // ReviewItem is one thing for the person to decide.
 type ReviewItem struct {
-	// Key is stable, "memrev:<kind>:<memory or flag id>": the brief's item_key.
+	// Key is stable, "memrev:<kind>:<memory or flag id>".
 	Key  string     `json:"key"`
 	Kind ReviewKind `json:"kind"`
 	// Facts is one fact, or two (A then B) for a conflict or duplicate.
@@ -297,9 +297,9 @@ type ResolveReviewRequest struct {
 	// NewSubject and NewBody are the edit's text; "" keeps that part.
 	NewSubject string
 	NewBody    string
-	// Source is where the person decided: brief, user_ui or voice.
+	// Source is where the person decided: workflow, user_ui or voice.
 	Source SourceKind
-	// ChatID is the brief chat, for provenance.
+	// ChatID is the chat it was decided in, for provenance.
 	ChatID string
 }
 

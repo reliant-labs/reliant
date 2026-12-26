@@ -49,6 +49,7 @@ export function triggerRailLines(
   workflowRef: string,
   projectId: string,
   naming: IntegrationEventNaming = RAW_EVENT_NAMING,
+  ownerZone?: string,
 ): TriggerRailLine[] {
   return triggers
     .filter((trigger) => !trigger.workflowTrigger)
@@ -57,7 +58,7 @@ export function triggerRailLines(
       const health = automationHealth(trigger);
       return {
         trigger,
-        scheduleText: describeTriggerSource(trigger.source, naming),
+        scheduleText: describeTriggerSource(trigger.source, naming, ownerZone),
         health,
         paused: !trigger.enabled,
         failing: health.key === "failing",

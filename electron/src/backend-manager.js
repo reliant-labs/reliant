@@ -2095,13 +2095,12 @@ class BackendManager {
    * fresh credentials. Logout may precede a user switch, so the prior user's
    * credential must not be left behind to be reused.
    *
-   * WHICH account: the caller's `sub` when it knows one. It usually does not —
-   * auth:clear persists the cleared session BEFORE this runs — so the common
-   * case falls through to the store's own default resolution, which is
-   * precisely Go's logout semantics ("an empty sub deletes whatever the origin
-   * resolves to by default"). That is the signed-in account, because writing a
-   * credential also claims the origin's default. A second account on the same
-   * origin keeps its entry, which is the point of keying by account.
+   * WHICH account: the caller's `sub` when it knows one (auth:clear reads it
+   * before it clears the session). Without one this falls through to the
+   * store's own default resolution, which is Go's logout semantics ("an empty
+   * sub deletes whatever the origin resolves to by default"): the account a
+   * credential was last written for. A second account on the same origin keeps
+   * its entry, which is the point of keying by account.
    *
    * The daemon's stable id is not cleared here because it is no longer in this
    * file — it lives in the instance's data dir and belongs to the daemon.

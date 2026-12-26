@@ -320,8 +320,8 @@ var corsAllowedHeaders = []string{
 	// (ClientVersionPolicy). Missing here, a client that sends it fails CORS
 	// on every RPC.
 	"Reliant-Client",
-	// The browser's IANA time zone (frontends/web/src/api/transport.ts): the
-	// zone the daily brief is turned on at 08:00 in (internal/briefdefault).
+	// The browser's IANA time zone (frontends/web/src/api/transport.ts): a
+	// person's time zone setting when they have none (internal/signedin).
 	"Reliant-Time-Zone",
 	// forge's release handshake (serverkit.ReleaseInterceptor, in the user
 	// chain): the release the tab loaded and its sequence, which the forge web

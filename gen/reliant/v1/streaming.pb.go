@@ -1040,9 +1040,15 @@ type StreamChatUpdatesRequest struct {
 	// Every first-party client sets this; unset keeps the exact total for
 	// clients that read it. A server older than this field ignores it and
 	// counts as before.
-	SkipTotal     bool `protobuf:"varint,5,opt,name=skip_total,json=skipTotal,proto3" json:"skip_total,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	SkipTotal bool `protobuf:"varint,5,opt,name=skip_total,json=skipTotal,proto3" json:"skip_total,omitempty"`
+	// The most main-thread messages the snapshot carries: the newest ones. Older
+	// ones are paged with has_more and oldest_seq. 0 (unset), or
+	// more than the server's own window (200), is the server's window. A client
+	// on a slow link asks for fewer, so its transcript arrives sooner. A server
+	// older than this field ignores it and sends its own window.
+	SnapshotMessages int32 `protobuf:"varint,6,opt,name=snapshot_messages,json=snapshotMessages,proto3" json:"snapshot_messages,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *StreamChatUpdatesRequest) Reset() {
@@ -1108,6 +1114,13 @@ func (x *StreamChatUpdatesRequest) GetSkipTotal() bool {
 		return x.SkipTotal
 	}
 	return false
+}
+
+func (x *StreamChatUpdatesRequest) GetSnapshotMessages() int32 {
+	if x != nil {
+		return x.SnapshotMessages
+	}
+	return 0
 }
 
 // ChatStreamEvent is one frame of a chat's detail stream.
@@ -2364,7 +2377,7 @@ const file_reliant_v1_streaming_proto_rawDesc = "" +
 	"\aupdates\x18\x01 \x01(\v2\x1a.reliant.v1.OrgUpdateBatchH\x00R\aupdates\x126\n" +
 	"\tcaught_up\x18\x02 \x01(\v2\x17.reliant.v1.OrgCaughtUpH\x00R\bcaughtUp\x125\n" +
 	"\theartbeat\x18\x03 \x01(\v2\x15.reliant.v1.HeartbeatH\x00R\theartbeatB\a\n" +
-	"\x05event\"\xf2\x01\n" +
+	"\x05event\"\x9f\x02\n" +
 	"\x18StreamChatUpdatesRequest\x12\x17\n" +
 	"\achat_id\x18\x01 \x01(\tR\x06chatId\x12\x1b\n" +
 	"\tsince_seq\x18\x02 \x01(\x03R\bsinceSeq\x12\"\n" +
@@ -2373,7 +2386,8 @@ const file_reliant_v1_streaming_proto_rawDesc = "" +
 	"\vtool_bodies\x18\x04 \x01(\x0e2\x18.reliant.v1.ToolBodyModeH\x01R\n" +
 	"toolBodies\x88\x01\x01\x12\x1d\n" +
 	"\n" +
-	"skip_total\x18\x05 \x01(\bR\tskipTotalB\r\n" +
+	"skip_total\x18\x05 \x01(\bR\tskipTotal\x12+\n" +
+	"\x11snapshot_messages\x18\x06 \x01(\x05R\x10snapshotMessagesB\r\n" +
 	"\v_project_idB\x0e\n" +
 	"\f_tool_bodies\"\xc1\x02\n" +
 	"\x0fChatStreamEvent\x12:\n" +

@@ -27,7 +27,7 @@ const state = vi.hoisted(() => ({
   daemons: [] as DaemonInfo[],
 }));
 const store = vi.hoisted(() => ({
-  branchChatWithoutMachine: vi.fn(async () => ({ id: "branch-1" })),
+  branchChatWithoutMachine: vi.fn(async () => ({ chat: { id: "branch-1" } })),
   connectChatToMachine: vi.fn(),
 }));
 

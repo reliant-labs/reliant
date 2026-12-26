@@ -50,7 +50,8 @@ vi.mock("@/hooks", () => ({
   useCopilotOAuth: () => ({ reset: vi.fn(), start: vi.fn() }),
   useOAuthAvailability: () => ({ available: true, loading: false, recheck: vi.fn() }),
 }));
-vi.mock("@/lib/analytics", () => ({ trackEvent: vi.fn() }));
+const trackEvent = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/analytics", () => ({ trackEvent }));
 vi.mock("@/hooks/provider-account-service-hooks_gen", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/hooks/provider-account-service-hooks_gen")>()),
   useAddProviderAPIKey: () => ({ mutateAsync: mocks.updateProvider, isPending: false }),
@@ -150,5 +151,22 @@ describe("ModelStep connect", () => {
     expect(mocks.validateProviderAPIKey).toHaveBeenCalledWith({ provider: "anthropic", apiKey: "sk-ant-test-key" });
     expect(mocks.updateProvider).toHaveBeenCalledWith({ provider: "anthropic", apiKey: "sk-ant-test-key" });
     expect(updatePlan).toHaveBeenCalledTimes(1);
+    expect(trackEvent).toHaveBeenCalledWith("ai_connect_started", { provider: "anthropic", method: "key" });
+    expect(trackEvent).toHaveBeenCalledWith("ai_connected", { provider: "anthropic", method: "key" });
+    expect(JSON.stringify(trackEvent.mock.calls)).not.toContain("sk-ant");
+  });
+
+  it("a refused key is reported by code, with none of the provider's text", async () => {
+    mocks.validateProviderAPIKey.mockResolvedValue({ valid: false, message: "401 bad key sk-ant-test-key" });
+    renderStep();
+
+    fireEvent.click(screen.getByRole("button", { name: /anthropic api/i }));
+    fireEvent.change(document.getElementById("onboarding-llm-key-input")!, { target: { value: "sk-ant-test-key" } });
+    fireEvent.click(screen.getByRole("button", { name: /save key and start/i }));
+
+    await waitFor(() =>
+      expect(trackEvent).toHaveBeenCalledWith("ai_connect_failed", { provider: "anthropic", method: "key", code: "key_invalid" }),
+    );
+    expect(JSON.stringify(trackEvent.mock.calls)).not.toContain("sk-ant");
   });
 });
