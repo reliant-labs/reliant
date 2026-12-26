@@ -1,0 +1,62 @@
+---
+title: "Inbox notifications: Slack and push"
+sidebarTitle: "Notifications"
+description: "Get a Slack message or a push notification when something waits in your Reliant Inbox. How to turn it on, what is sent, quiet hours and the daily summary."
+---
+
+Your Inbox lists what needs you: approvals, questions, automations that fail. Reliant can also tell you about it when you are not in the app, with a direct message in Slack or a push notification on your phone or in your browser.
+
+Both are off until you turn them on, in **Settings → Notifications → Inbox notifications**. The settings are yours alone, and only you get the messages.
+
+## Turn on Slack
+
+1. Connect Slack in **Connectors**, or use a Slack connection your organization already has.
+2. In **Settings → Notifications**, turn on **Slack messages** and choose the connection to send with.
+3. Choose **Send a test to Slack**.
+
+Reliant finds you in the workspace. With your own connection it is the Slack account you connected with. With your organization's connection it looks for the email address you sign in to Reliant with. An organization's connection only tells you about that organization's items.
+
+## Turn on push notifications
+
+1. On the phone or in the browser, open **Settings → Notifications** and choose **Turn on for this device**. On an iPhone or iPad, add Reliant to your Home Screen first.
+2. Turn on **Send Inbox notifications to these devices**.
+
+Adding a device does not turn notifications on by itself. The switch covers all of your devices.
+
+A Reliant server can only send push notifications when its administrator has set them up. Otherwise the page says so.
+
+## What you are told, and when
+
+For each kind of item, choose **Within a few minutes**, **In a daily summary** or **Never**:
+
+| Kind | Starts as |
+| --- | --- |
+| An agent is waiting for you | Within a few minutes |
+| Other things that need you | In a daily summary |
+| Automation problems | In a daily summary |
+| Notices from your workflows | Never |
+
+- **Quiet hours** hold messages back until they end. You can let messages about waiting agents through.
+- **The daily summary** comes once a day, at the time you choose.
+- What you deal with in the app first is not sent. What was already open when you turned notifications on is not sent either.
+- If Reliant cannot tell whether a message arrived, it can remind you once more while the item is still open.
+
+These items are only shown in the Inbox: connection access requests, secret requests, admin action approvals, rejected organization keys and ML remediation proposals.
+
+## What a message contains
+
+A Slack message has a short description of each item, the name of its automation or project, and a link. It never holds the text of a question, an approval or a notice.
+
+Chat titles are left out, because a title can hold the start of your own first message. Turn on **Include chat titles** to add them.
+
+A push notification has one short sentence and never names a chat, automation or project.
+
+## If nothing arrives
+
+The page says why the last message could not be sent, for example when a Slack connection must be signed in to again or your organization's policy does not allow Slack. Reliant tries again by itself, so you do not have to turn notifications off and on.
+
+## Related topics
+
+- [Slack](/integrations/slack)
+- [Connectors](/integrations/connectors)
+- [Automations](/automations/overview)
