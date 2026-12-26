@@ -154,7 +154,8 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		"RELIANT_STORAGE_REAPER=off", "RELIANT_WORKTREE_RECLAIM=off", "RELIANT_IDLE_RECLAIM=off",
 		"RELIANT_DAEMON_AUTO_UPDATE_SOAK=0s", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN=" + opts.installWithin.String(),
 		"SELFUPDATE_E2E_MANIFEST_URL=" + d.releases.manifestURL(), "SELFUPDATE_E2E_CA_FILE=" + ca,
-		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
+		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_FULL_FILE=" + d.fullFile(),
+		"SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
 	}
 	t.Cleanup(d.cleanup)
 	d.start()
@@ -163,6 +164,9 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 }
 
 func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
+
+// fullFile, while it exists, lets the daemon write down nothing it hands over.
+func (d *daemon) fullFile() string { return filepath.Join(d.root, "full") }
 
 func copyExecutable(from, to string) error {
 	in, err := os.Open(from)
@@ -337,6 +341,34 @@ func (d *daemon) waitExit() int {
 	return d.run.code
 }
 
+// stayStopped is how long requireStopped watches: an image that comes back
+// registers about three seconds after the exec.
+const stayStopped = 10 * time.Second
+
+// requireStopped checks that a daemon that exited does not come back by itself:
+// nothing it left runs `daemon start`, and nothing registers with the gateway.
+// No test here has a launcher (systemd, the desktop app), so what one does
+// about the exit code is not checked.
+func (d *daemon) requireStopped() {
+	d.t.Helper()
+	registered := func() int {
+		return len(d.gateway.all(func(r received) bool { return r.msg.GetRegister() != nil }))
+	}
+	before := registered()
+	for end := time.Now().Add(stayStopped); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for _, p := range d.processes() {
+			cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.Pid))
+			if err == nil && bytes.Contains(cmdline, []byte("\x00daemon\x00start\x00")) {
+				d.t.Fatalf("pid %d is a daemon again after the daemon exited", p.Pid)
+			}
+			_ = p.Release()
+		}
+	}
+	if n := registered(); n != before {
+		d.t.Fatalf("%d registrations after the daemon exited", n-before)
+	}
+}
+
 func (d *daemon) wait(what string, within time.Duration, pick func(received) bool) received {
 	d.t.Helper()
 	r, err := d.gateway.wait(what, within, d.run.exited, pick)
@@ -374,9 +406,16 @@ type toolOpts struct {
 	timeout time.Duration // the request's; zero is 5 minutes
 }
 
-// tool sends a tool call from an agent's chat in the work directory and
-// returns its request id.
+// tool sends a tool call and returns its request id.
 func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
+	d.t.Helper()
+	msg := d.toolRequest(name, input, opts)
+	d.gateway.send(d.t, msg)
+	return msg.GetToolRequest().GetRequestId()
+}
+
+// toolRequest is a tool call from an agent's chat in the work directory.
+func (d *daemon) toolRequest(name string, input map[string]any, opts toolOpts) *reliantv1.ServerMessage {
 	d.t.Helper()
 	if opts.timeout == 0 {
 		opts.timeout = 5 * time.Minute
@@ -393,11 +432,34 @@ func (d *daemon) tool(name string, input map[string]any, opts toolOpts) string {
 		d.t.Fatal(err)
 	}
 	id := d.gateway.requestID("tool")
-	d.gateway.send(d.t, &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
+	return &reliantv1.ServerMessage{Message: &reliantv1.ServerMessage_ToolRequest{ToolRequest: &reliantv1.ToolRequest{
 		RequestId: id, ToolName: name, ToolInput: string(in), ToolCallId: "call-" + id,
 		ContextJson: string(callContext), TimeoutMs: int32(opts.timeout.Milliseconds()),
-	}}})
-	return id
+	}}}
+}
+
+// askUntilAnswered makes one tool call as a worker does across a restart: it
+// sends the same request again when the daemon refused it as updating, or when
+// the stream it went out on ended. It returns the stream the answer came on.
+func (d *daemon) askUntilAnswered(name string, input map[string]any) int {
+	d.t.Helper()
+	msg := d.toolRequest(name, input, toolOpts{})
+	id := msg.GetToolRequest().GetRequestId()
+	seen, sentOn := 0, 0
+	for deadline := time.Now().Add(swapWait); time.Now().Before(deadline); time.Sleep(10 * time.Millisecond) {
+		results := d.gateway.all(isResultOf(id))
+		if n := len(results); n > seen {
+			if last := results[n-1]; last.msg.GetToolResponse().GetErrorCode() != toolexec.ErrorCodeDaemonUpdating {
+				return last.stream
+			}
+			seen, sentOn = n, 0
+		}
+		if n := d.gateway.openStream(); n != 0 && n != sentOn {
+			sentOn = d.gateway.trySend(msg)
+		}
+	}
+	d.t.Fatalf("%s was not answered within %s", id, swapWait)
+	return 0
 }
 
 // cancel sends a ToolCancel for a request.

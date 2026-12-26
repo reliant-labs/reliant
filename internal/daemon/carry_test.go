@@ -21,6 +21,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
+	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/testcmd"
 )
@@ -249,6 +250,76 @@ func TestACommandWithoutItsOutputSoFarIsLost(t *testing.T) {
 			require.Nil(t, got.res)
 			require.True(t, next.Close(), "its outcome is unknown")
 			testkit.Eventually(t, "the command is gone", func() bool { return syscall.Kill(pid, 0) != nil })
+		})
+	}
+}
+
+// When the output so far cannot be written down, no exec follows
+// (hotswap.ErrNotHandedOver) and this image goes on with the command: with all
+// it printed, its exit code, its time limit and the caller's cancel. No file is
+// left open.
+func TestACommandWhoseOutputCannotBeStoredGoesOn(t *testing.T) {
+	// More than a pipe holds and the limit together: that much has been read.
+	const printed, limit = 100_000, 20_000
+	for name, redirect := range map[string]string{fileReadStdout: "", fileReadStderr: " >&2"} {
+		script := fmt.Sprintf(`{ head -c %d /dev/zero | tr '\0' x; }%s; touch "$STARTED"; `, printed, redirect)
+		handBack := func(t *testing.T, timeout, spent time.Duration) (*Carry, *RunCommandRequest) {
+			t.Helper()
+			before := hotswaptest.OpenStashes()
+			c, req, out := startCarried(t, context.Background(), script+untilGate+`; echo end; echo end >&2; exit 7`, timeout)
+			lift := hotswaptest.LimitStash(t, limit)
+			p, ok := c.HandOff()
+			lift()
+			require.True(t, ok)
+			require.Nil(t, p.Files[name], "written after all")
+			testkit.Receive(t, "the first RunCommand", out)
+			// As if the command had started that much earlier.
+			var meta carriedCommand
+			require.NoError(t, json.Unmarshal(p.Meta, &meta))
+			meta.Start = meta.Start.Add(-spent)
+			var err error
+			p.Meta, err = json.Marshal(meta)
+			require.NoError(t, err)
+			back := ResumeCarry(meta.Start, p)
+			t.Cleanup(func() {
+				require.False(t, back.Close(), "it was lost")
+				require.LessOrEqual(t, hotswaptest.OpenStashes(), before)
+			})
+			return back, req
+		}
+		requireOutput := func(t *testing.T, res *CommandResult, end string) {
+			t.Helper()
+			want := map[string]string{fileReadStdout: end, fileReadStderr: end}
+			want[name] = strings.Repeat("x", printed) + end
+			require.True(t, want[fileReadStdout] == res.Stdout, "stdout: %d bytes", len(res.Stdout))
+			require.True(t, want[fileReadStderr] == res.Stderr, "stderr: %d bytes", len(res.Stderr))
+		}
+		t.Run(name, func(t *testing.T) {
+			back, req := handBack(t, time.Hour, 0)
+			openGate(t, req)
+			got := testkit.Receive(t, "the command", carriedCall(context.Background(), back, req))
+			require.NoError(t, got.err)
+			requireOutput(t, got.res, "end\n")
+			require.Equal(t, 7, got.res.ExitCode)
+		})
+		t.Run(name+", its time limit", func(t *testing.T) {
+			back, req := handBack(t, time.Hour, time.Hour-time.Second)
+			got := testkit.Receive(t, "the timeout", carriedCall(context.Background(), back, req))
+			require.NoError(t, got.err)
+			require.True(t, got.res.TimedOut)
+			require.Equal(t, TimeoutExitCode, got.res.ExitCode)
+			requireOutput(t, got.res, "")
+		})
+		t.Run(name+", its cancel", func(t *testing.T) {
+			back, req := handBack(t, time.Hour, 0)
+			ctx, cancel := context.WithCancel(context.Background())
+			resumed := carriedCall(ctx, back, req)
+			testkit.Eventually(t, "it has the command again", func() bool { return !ResumesCommand(WithCarry(ctx, back)) && back.CanCross() })
+			cancel()
+			got := testkit.Receive(t, "the cancelled command", resumed)
+			require.NoError(t, got.err)
+			require.NotEqual(t, 7, got.res.ExitCode)
+			requireOutput(t, got.res, "")
 		})
 	}
 }

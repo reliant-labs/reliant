@@ -21,7 +21,10 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/selfupdate"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/reliant/internal/hotswap"
 )
 
 // fakeRelease serves a manifest naming tag on latest, and that release's
@@ -138,9 +141,10 @@ func TestDaemonStagesANewerReleaseOnce(t *testing.T) {
 	require.Zero(t, archives.Load())
 }
 
-// Apply drains through the runtime and asks it to shut down, arming the swap;
-// a drain that declines leaves nothing armed and nothing shut down.
-func TestDaemonApplyDrainsThenShutsDown(t *testing.T) {
+// Apply drains through the runtime, puts the new binary in place, and only
+// then asks the runtime to shut down; the exec waits for its teardown. A drain
+// that declines leaves nothing armed and nothing shut down.
+func TestDaemonApplyShutsDownWithTheNewBinaryInPlace(t *testing.T) {
 	plainHost(t) // the Updater detects the running test binary again when it stages
 	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
 	require.Error(t, d.Apply(context.Background(), ApplyRequest{}), "nothing staged")
@@ -150,27 +154,133 @@ func TestDaemonApplyDrainsThenShutsDown(t *testing.T) {
 	// A fixed deadline: the fake drains never read it, and no test reads
 	// the wall clock.
 	deadline := time.Unix(1_800_000_060, 0)
-	var shutdowns atomic.Int64
+	var placed atomic.Bool
+	placing := make(chan struct{})
+	d.installPending = func() error { // as forge's: the files first, the exec last
+		<-placing
+		placed.Store(true)
+		return d.exec("new", nil, nil)
+	}
+	noExec := errors.New("no exec")
+	execs := make(chan string, 1)
+	d.execBinary = func(path string, _, _ []string) error { execs <- path; return noExec }
+
 	declined := errors.New("still running")
 	err = d.Apply(context.Background(), ApplyRequest{
 		Deadline: deadline,
 		Drain:    func(context.Context, time.Time) (int, error) { return 1, declined },
-		Shutdown: func() { shutdowns.Add(1) },
+		Shutdown: func() { t.Error("shut down by a declined drain") },
 	})
 	require.ErrorIs(t, err, declined)
 	require.False(t, d.Armed())
-	require.Zero(t, shutdowns.Load())
 
-	var drained atomic.Int64
-	require.NoError(t, d.Apply(context.Background(), ApplyRequest{
-		Urgency:  selfupdate.Routine,
-		Deadline: deadline,
-		Drain:    func(context.Context, time.Time) (int, error) { drained.Add(1); return 0, nil },
-		Shutdown: func() { shutdowns.Add(1) },
-	}))
-	require.EqualValues(t, 1, drained.Load())
-	require.EqualValues(t, 1, shutdowns.Load())
+	drained, stopped, applied := make(chan struct{}), make(chan bool, 1), make(chan error, 1)
+	go func() {
+		applied <- d.Apply(context.Background(), ApplyRequest{
+			Urgency:  selfupdate.Routine,
+			Deadline: deadline,
+			Drain:    func(context.Context, time.Time) (int, error) { close(drained); return 0, nil },
+			Shutdown: func() { stopped <- placed.Load() },
+		})
+	}()
+	testkit.Receive(t, "the drain", drained)
+	require.False(t, d.Armed(), "the runtime still serves while the binary is copied")
+	close(placing)
+	require.True(t, testkit.Receive(t, "the runtime's shutdown", stopped), "stopped before the new binary was in place")
 	require.True(t, d.Armed(), "the swap waits for ExecPending after the runtime's teardown")
+	d.Settle() // the binary is in place: a stop has nothing to wait for
+	require.Empty(t, execs, "exec'd before the runtime was torn down")
+
+	// The exec fails, and both callers hear why.
+	require.ErrorIs(t, d.ExecPending(), noExec)
+	require.Equal(t, "new", testkit.Receive(t, "the exec", execs))
+	require.ErrorIs(t, testkit.Receive(t, "Apply's end", applied), noExec)
+	require.False(t, d.Armed())
+	require.NoError(t, d.ExecPending(), "nothing is armed any more")
+}
+
+// An exec that is not made, because the daemon was told to stop once its runtime
+// was down or because a command would be lost, leaves the new binary in place:
+// forge hears of no failed exec, for which it would put the old one back and
+// never offer the release again.
+func TestDaemonExecPendingKeepsTheBinaryWhenThereIsNoExec(t *testing.T) {
+	for _, why := range []error{hotswap.ErrStopping, fmt.Errorf("%w: no space", hotswap.ErrNotHandedOver)} {
+		t.Run(why.Error(), func(t *testing.T) { testNoExec(t, why) })
+	}
+}
+
+func testNoExec(t *testing.T, why error) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	d.installPending = func() error {
+		err := d.exec("new", nil, nil)
+		t.Errorf("forge was told the exec failed: %v", err)
+		return err
+	}
+	d.execBinary = func(string, []string, []string) error { return why }
+	stopped := make(chan struct{})
+	go func() { _ = d.Apply(context.Background(), ApplyRequest{Shutdown: func() { close(stopped) }}) }()
+	testkit.Receive(t, "the runtime's shutdown", stopped)
+	require.Equal(t, why, d.ExecPending())
+	require.False(t, d.Armed(), "the runtime that runs on is not stopped for it again")
+	d.Disable(why)
+	version, reason := d.AwaitsRestart()
+	require.Equal(t, errors.Is(why, hotswap.ErrNotHandedOver), version != "", "a daemon that stops has nobody to tell")
+	require.Equal(t, why, reason)
+}
+
+// A daemon told to stop as its drain ends installs nothing.
+func TestDaemonApplyStoppedAtTheDrainsEnd(t *testing.T) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	d.installPending = func() error { t.Error("installed"); return nil }
+	ctx, cancel := context.WithCancel(context.Background())
+	require.ErrorIs(t, d.Apply(ctx, ApplyRequest{
+		Drain: func(context.Context, time.Time) (int, error) { cancel(); return 0, nil },
+	}), context.Canceled)
+}
+
+// A stop while the binary is being put in place waits for that to end.
+func TestDaemonSettleWaitsForTheBinary(t *testing.T) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	d.Settle() // nothing under way
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	placing, place := make(chan struct{}), make(chan struct{})
+	d.installPending = func() error { close(placing); <-place; return errors.New("disk full") }
+	applied, settled := make(chan error, 1), make(chan struct{})
+	go func() { applied <- d.Apply(context.Background(), ApplyRequest{}) }()
+	testkit.Receive(t, "the install", placing)
+	go func() { d.Settle(); close(settled) }()
+	select {
+	case <-settled:
+		t.Fatal("did not wait")
+	case <-time.After(50 * time.Millisecond):
+	}
+	close(place)
+	testkit.Receive(t, "Settle's end", settled)
+	require.Error(t, testkit.Receive(t, "Apply's end", applied))
+}
+
+// A binary that cannot be put in place never stops the runtime.
+func TestDaemonApplyKeepsServingWhenTheBinaryCannotBePlaced(t *testing.T) {
+	plainHost(t)
+	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
+	_, err := d.Stage(context.Background())
+	require.NoError(t, err)
+	full := errors.New("no space left on device")
+	d.installPending = func() error { return full }
+	require.ErrorIs(t, d.Apply(context.Background(), ApplyRequest{
+		Shutdown: func() { t.Error("the runtime was stopped for a swap that failed") },
+	}), full)
+	require.False(t, d.Armed())
+	require.NoError(t, d.ExecPending())
+	require.True(t, d.AutoUpdate(), "it may try again")
 }
 
 // A daemon with no swap in flight confirms nothing, harmlessly.

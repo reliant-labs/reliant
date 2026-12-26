@@ -9,6 +9,9 @@ import (
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"golang.org/x/sys/unix"
+
+	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
 )
 
 type fakeOwner struct {
@@ -87,4 +90,74 @@ func TestTakingOverIsOneStepForASwap(t *testing.T) {
 	require.Equal(t, []Process{{Kind: KindBackground, ID: "not mine"}}, Remaining())
 	require.ErrorIs(t, RevertExec("/nonexistent/reliant", []string{"reliant"}, nil), os.ErrNotExist)
 	require.Len(t, o.canTake, 1, "the new owner is asked")
+}
+
+// stashingOwner hands over one process that has printed output.
+type stashingOwner struct {
+	output []byte
+	back   []byte // what it was given back with
+}
+
+func (o *stashingOwner) HandOff(bool) ([]Process, func()) {
+	p := Process{Kind: KindCall, ID: "printed", Files: map[string]*os.File{}}
+	p.Stash("output", o.output)
+	return []Process{p}, func() { o.back, _ = p.ReadStash("output") }
+}
+
+// Output that cannot be written down stops an update before the next owner is
+// asked, which would end what cannot cross, and comes back whole. It does not
+// stop a revert.
+func TestAnUpdateIsNotMadeWithoutTheOutput(t *testing.T) {
+	inherited.version, inherited.kinds = Version, kinds
+	t.Cleanup(func() {
+		inherited.version, inherited.kinds = 0, nil
+		owners.byKind = nil
+	})
+	before := hotswaptest.OpenStashes()
+	for name, tc := range map[string]struct {
+		exec  func(string, []string, []string) error
+		want  error
+		asked int
+	}{
+		"an update": {exec: SwapExec, want: ErrNotHandedOver},
+		"a revert":  {exec: RevertExec, want: os.ErrNotExist, asked: 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			printed, next := &stashingOwner{output: make([]byte, 100_000)}, &fakeOwner{}
+			SetOwner(KindCall, printed)
+			SetOwner(KindBackground, next)
+			lift := hotswaptest.LimitStash(t, 20_000)
+			err := tc.exec("/nonexistent/reliant", []string{"reliant"}, nil)
+			lift()
+			require.ErrorIs(t, err, tc.want)
+			require.Len(t, next.canTake, tc.asked)
+			require.Equal(t, printed.output, printed.back)
+			require.LessOrEqual(t, hotswaptest.OpenStashes(), before)
+		})
+	}
+}
+
+// The same when it is the handoff itself that cannot be written down, and for a
+// process nobody has taken yet.
+func TestAnUpdateIsNotMadeWithoutTheHandoff(t *testing.T) {
+	t.Cleanup(func() { inherited.handoff, owners.byKind = nil, nil })
+	o := &fakeOwner{}
+	SetOwner(KindBackground, o)
+	lift := hotswaptest.LimitStash(t, 1)
+	defer lift()
+	err := SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
+	require.ErrorIs(t, err, ErrNotHandedOver)
+	require.ErrorIs(t, err, unix.ENOSPC)
+	require.Equal(t, 1, o.takenBack)
+
+	p := Process{Kind: KindCall, ID: "nobody's", Files: map[string]*os.File{}}
+	p.Stash("output", []byte("printed"))
+	lift()
+	Return([]Process{p})
+	require.ErrorIs(t, SwapExec("/nonexistent/reliant", []string{"reliant"}, nil), ErrNotHandedOver)
+	left := Take(KindCall)
+	require.Len(t, left, 1)
+	got, err := left[0].ReadStash("output")
+	require.NoError(t, err)
+	require.Equal(t, "printed", string(got))
 }

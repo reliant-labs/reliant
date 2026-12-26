@@ -334,7 +334,7 @@ type StartOptions struct {
 	DataDirClaim *daemonstate.Lock
 	// SelfUpdate is how this daemon updates itself on a person's machine
 	// (internal/cliupdate, upgrade_self.go): with auto-update on it installs
-	// new releases at quiet moments; without, it still confirms a swap
+	// new releases by itself; without, it still confirms a swap
 	// `reliant update` made and names the update command. Nil: neither. A
 	// managed machine ignores it.
 	SelfUpdate SelfUpdate
@@ -575,7 +575,7 @@ func Start(ctx context.Context, opts StartOptions) error {
 	go client.diskWatcher.Run(ctx)
 	go client.drives.Run(ctx)
 	// A person's daemon whose owner opted in installs new releases itself,
-	// at quiet moments (upgrade_self.go).
+	// without interrupting anything (upgrade_self.go).
 	client.startSelfUpdate(ctx)
 	// And the reaper that keeps the build caches inside their budget: forge's
 	// storage pass, on a schedule and under pressure, when opts enables it.

@@ -8,9 +8,9 @@ import (
 )
 
 // The files a handoff will need, made before the swap is armed. Making one can
-// fail (no descriptor is left), and by the time of the handoff that is too late
-// to decline: the runtime has stopped, a command without its output is ended by
-// the next image, and a swap that fails is not tried again.
+// fail (no descriptor is left), and at the handoff that costs more than a
+// declined drain: the runtime has stopped, and starts again without auto-update
+// (ErrNotHandedOver).
 
 // spareFiles is how many descriptors a reserve leaves for what comes between it
 // and the exec: stopping the runtime and replacing the binary open files too.
