@@ -405,6 +405,7 @@ type AdoptChildOptions struct {
 
 	Command, WorkingDir string
 	ChatID, ThreadID    string
+	Credentials         string // see BackgroundProcess
 	KeepAlive           bool
 }
 
@@ -435,6 +436,7 @@ func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (process *Backgro
 		WorkingDir:     opts.WorkingDir,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		activity:       opts.Activity,
 		cmd:            opts.Cmd,

@@ -16,36 +16,48 @@ import (
 // No scope is a caller that is not an agent's tool: the app's own process
 // views, the server's reconciler.
 type ProcessScope struct {
-	// ChatID is the calling chat.
+	// ChatID is the calling chat. What it started is always its own.
 	ChatID string `json:"chat_id"`
-	// ThreadID is the calling agent's run/thread, not another run in its chat.
+	// ThreadID is the calling agent's thread of ChatID; see OwnOnly.
 	ThreadID string `json:"thread_id,omitempty"`
 	// Dirs are the directories of the chat's workspace. Chats that work in
 	// one workspace share the processes that run in it.
 	Dirs []string `json:"dirs,omitempty"`
-	// OwnOnly leaves the call its own thread/run's processes only: an agent whose
-	// shell is bound to `credentials: none`, which the other processes of
-	// the workspace may not be.
+	// OwnOnly leaves the call the processes its own thread started with
+	// `credentials: none`: an agent whose shell is bound to that, which the
+	// other processes of its chat and workspace may not be.
 	OwnOnly bool `json:"own_only,omitempty"`
 }
 
-// Allows reports whether the process chatID/threadID started in dir is in s.
-// OwnOnly fails closed when either the caller or process has no known thread.
-func (s *ProcessScope) Allows(chatID, threadID, dir string) bool {
+// ProcessOwner is what a background process is judged by: who started it,
+// with what, and where. It is fixed at the start.
+type ProcessOwner struct {
+	ChatID, ThreadID string
+	// Credentials is the mode it was started with: CredentialsNone, or "" for
+	// the daemon's own, and for one an older daemon recorded.
+	Credentials string
+	// Dir is the directory it runs in, "" if not known.
+	Dir string
+}
+
+// Allows reports whether the process of o is in s. One with no known directory
+// is its own chat's alone.
+func (s *ProcessScope) Allows(o ProcessOwner) bool {
 	if s == nil {
 		return true
 	}
+	mine := s.ChatID != "" && o.ChatID == s.ChatID
 	if s.OwnOnly {
-		return s.ChatID != "" && chatID == s.ChatID && s.ThreadID != "" && threadID == s.ThreadID
+		return mine && s.ThreadID != "" && o.ThreadID == s.ThreadID && o.Credentials == CredentialsNone
 	}
-	if s.ChatID != "" && chatID == s.ChatID {
+	if mine {
 		return true
 	}
-	if dir == "" {
+	if o.Dir == "" {
 		return false
 	}
 	for _, d := range s.Dirs {
-		if DirWithin(d, dir) {
+		if DirWithin(d, o.Dir) {
 			return true
 		}
 	}

@@ -39,6 +39,9 @@ import type {
 import { PairMachinePanel } from "@/components/Machines/PairMachinePanel";
 import { useDesktopAppPath } from "@/components/Machines/useDesktopAppPath";
 import { StepFooterAction } from "../StepFooter";
+import { StartTrialButton } from "../StartTrialButton";
+import { TrialNote, TrialRow } from "../TrialOffer";
+import { useTrialChoice } from "../useTrialChoice";
 import { trackEvent } from "@/lib/analytics";
 import { capabilities } from "@/services/controlPlane/capabilities";
 import { formatPrice } from "@/components/Billing/priceFormat";
@@ -92,6 +95,14 @@ export function ComputeStep({
     plan.compute === "local_daemon" ||
       (!isCloudCompute(plan.compute) && !plan.computePlanId),
   );
+  // The free sandbox trial, when the server offers one. It leads in a browser
+  // whose owner has not answered yet; nothing is claimed until they click.
+  const [trialLeads] = useState(
+    () => !window.electronAPI && !plan.compute && !plan.computePlanId,
+  );
+  const trial = useTrialChoice({ enabled: HAS_CLOUD_DAEMONS, preselect: trialLeads });
+  const localSelected = showLocal && !trial.selected;
+  const cloudSelected = !showLocal && !trial.selected;
   const {
     activeDaemon,
     daemons,
@@ -205,7 +216,7 @@ export function ComputeStep({
   // Two answers first, sizes only once "in the cloud" is one of them: a size
   // list beside "your computer" asked two questions at once.
   const showPlanChoice = HAS_CLOUD_DAEMONS && !loading;
-  const showCloudRows = showPlanChoice && !showLocal;
+  const showCloudRows = showPlanChoice && cloudSelected;
   const cheapestMonthlyCents = planOptions.length
     ? Math.min(...planOptions.map((option) => option.monthlyPriceCents))
     : null;
@@ -338,6 +349,12 @@ export function ComputeStep({
   // button when a daemon is already running.
   const handleLocal = () => {
     setShowLocal(true);
+    trial.select(false);
+  };
+
+  const handleCloudRow = () => {
+    setShowLocal(false);
+    trial.select(false);
   };
 
   // `autoSkipped` distinguishes "the user chose local" from "we found a
@@ -427,7 +444,9 @@ export function ComputeStep({
   // Visual pattern mirrors DaemonConnectingGate's "connecting" phase
   // (centered spinner in a tinted circle + headline) so the two onboarding
   // wait states feel consistent.
-  if ((daemonLoading || awaitingBundledDaemon) && !gaveUpWaiting) {
+  // The trial's status is held for too, briefly: a row arriving above the
+  // others afterwards would move them under the pointer.
+  if (((daemonLoading || awaitingBundledDaemon) && !gaveUpWaiting) || trial.holding) {
     return (
       <div
         className="space-y-5 py-6 text-center"
@@ -511,6 +530,16 @@ export function ComputeStep({
           aria-labelledby="compute-step-heading"
           className="space-y-2"
         >
+          {/* The free trial leads when there is one: the only answer that needs
+              nothing installed and nothing paid. */}
+          {trial.offer && (
+            <TrialRow
+              trial={trial.offer}
+              selected={trial.selected}
+              onSelect={() => trial.select(true)}
+            />
+          )}
+
           {/* The free option, as the FIRST ROW. Same geometry, type and price
               column as PlanTileRow (keep the three in step). It is still NOT a
               plan: it writes no `computePlanId`, and picking it opens the
@@ -518,10 +547,10 @@ export function ComputeStep({
           <button
             type="button"
             onClick={handleLocal}
-            aria-pressed={showLocal}
+            aria-pressed={localSelected}
             className={cn(
               "flex w-full min-w-0 items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left transition-colors",
-              showLocal
+              localSelected
                 ? "border-primary bg-primary/10"
                 : "border-border bg-background hover:border-primary/40 hover:bg-muted/50",
             )}
@@ -529,7 +558,7 @@ export function ComputeStep({
             <span className="min-w-0">
               <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                 On your computer
-                {showLocal && <CheckCircle2 className="h-4 w-4 text-primary-ink" />}
+                {localSelected && <CheckCircle2 className="h-4 w-4 text-primary-ink" />}
               </span>
               <span className="block text-xs text-muted-foreground">
                 Runs on your machine, so it&apos;s free. Needs the Reliant
@@ -548,13 +577,13 @@ export function ComputeStep({
           {showPlanChoice && (
             <button
               type="button"
-              onClick={() => setShowLocal(false)}
-              aria-pressed={!showLocal}
+              onClick={handleCloudRow}
+              aria-pressed={cloudSelected}
               aria-controls={showCloudRows ? "compute-cloud-options" : undefined}
               data-testid="compute-cloud-toggle"
               className={cn(
                 "flex w-full min-w-0 items-center justify-between gap-4 rounded-lg border px-4 py-3 text-left transition-colors",
-                !showLocal
+                cloudSelected
                   ? "border-primary bg-primary/10"
                   : "border-border bg-background hover:border-primary/40 hover:bg-muted/50",
               )}
@@ -562,7 +591,7 @@ export function ComputeStep({
               <span className="min-w-0">
                 <span className="flex items-center gap-2 text-sm font-medium text-foreground">
                   In the cloud
-                  {!showLocal && <CheckCircle2 className="h-4 w-4 text-primary-ink" />}
+                  {cloudSelected && <CheckCircle2 className="h-4 w-4 text-primary-ink" />}
                 </span>
                 <span className="block text-xs text-muted-foreground">
                   A Reliant Cloud sandbox: nothing to install, works from any
@@ -572,7 +601,7 @@ export function ComputeStep({
               </span>
               {/* "From" only while the sizes are away: with them on screen each
                   carries its own price, or says a code covers it. */}
-              {showLocal && cheapestMonthlyCents !== null && (
+              {!cloudSelected && cheapestMonthlyCents !== null && (
                 <span className="flex-shrink-0 text-sm font-medium tabular-nums text-foreground">
                   from {formatPrice(cheapestMonthlyCents)}/mo
                 </span>
@@ -667,6 +696,13 @@ export function ComputeStep({
             </p>
           ))}
 
+        {trial.refusal && <TrialNote refusal={trial.refusal} onCheckAgain={trial.checkAgain} />}
+        {trial.failed && (
+          <p role="alert" className="px-1 text-xs text-destructive-ink">
+            We couldn&apos;t start your trial. Try again, or choose another option.
+          </p>
+        )}
+
         {/* The step's way forward is in the card FOOTER, which cannot scroll
             away (below six machine rows an in-box button sat under the fold).
             See the StepFooterAction at the end of this component. */}
@@ -694,7 +730,7 @@ export function ComputeStep({
             the only way to redeem an AI-credit code. It does not, because the
             local-daemon path goes straight to the model step next, which
             carries its own coupon field. */}
-        {HAS_CLOUD_DAEMONS && !loading && !showLocal && (
+        {HAS_CLOUD_DAEMONS && !loading && cloudSelected && (
           <RedeemCouponForm
             variant="collapsed"
             size="sm"
@@ -743,7 +779,7 @@ export function ComputeStep({
           onboarding auto-advance still happens via the hasUsableDaemon effect
           above. No inline error slot: choosing cannot fail, and provisioning
           failures surface at the commit point, where the retry lives. */}
-      {showLocal && !activeDaemon && (
+      {localSelected && !activeDaemon && (
         <>
           {onPhone ? (
             <PhoneLocalSteps plan={plan} />
@@ -803,6 +839,23 @@ export function ComputeStep({
             <Loader2 className="h-4 w-4 animate-spin" aria-hidden />
             Checking availability…
           </button>
+        ) : trial.selected && trial.offer ? (
+          <StartTrialButton
+            resuming={trial.offer.kind === "active"}
+            label={trial.offer.kind === "offer" ? "Start free trial" : "Continue with your trial"}
+            className={FOOTER_PRIMARY}
+            updatePlan={updatePlan}
+            onStart={() => {
+              // Claim the advance, as chooseCloud does: a machine appearing
+              // meanwhile must not overwrite the choice.
+              hasAdvanced.current = true;
+              trial.start();
+            }}
+            onFail={(failure) => {
+              hasAdvanced.current = false;
+              trial.fail(failure);
+            }}
+          />
         ) : showLocal ? (
           activeDaemon ? (
             <button type="button" onClick={handleLocalContinue} className={FOOTER_PRIMARY}>

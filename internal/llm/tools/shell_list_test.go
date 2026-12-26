@@ -130,8 +130,8 @@ func TestShellList_IsBoundedRunningFirstAndPages(t *testing.T) {
 }
 
 // One with no known directory is listed for the chat that started it only, and
-// an agent without credentials is listed its own run's only, whatever a
-// daemon older than the scope answers with.
+// an agent without credentials is listed what its own thread started that way
+// only, whatever a daemon older than the scope answers with.
 func TestShellList_OwnersOnly(t *testing.T) {
 	workspace := filepath.FromSlash("/work/app")
 	now := time.Date(2026, 12, 25, 12, 0, 0, 0, time.UTC)
@@ -142,6 +142,9 @@ func TestShellList_OwnersOnly(t *testing.T) {
 		{ID: "p-other-run", Command: "g", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1", ThreadID: "run-2"},
 		{ID: "p-unknown-run", Command: "h", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1"},
 		{ID: "p-other-elsewhere", Command: "f", Status: "running", StartTime: now, WorkingDir: workspace + "-other", ChatID: "chat-2"},
+		{ID: "p-limited", Command: "g", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1", ThreadID: "thread-1", Credentials: daemonpolicy.CredentialsNone},
+		{ID: "p-same-thread", Command: "h", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1", ThreadID: "thread-1"},
+		{ID: "p-other-thread", Command: "i", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-1", ThreadID: "thread-2", Credentials: daemonpolicy.CredentialsNone},
 		{ID: "p-neighbour", Command: "c", Status: "running", StartTime: now, WorkingDir: workspace, ChatID: "chat-2"},
 		{ID: "p-other-nowhere", Command: "d", Status: "running", StartTime: now, ChatID: "chat-2"},
 	}}
@@ -150,8 +153,8 @@ func TestShellList_OwnersOnly(t *testing.T) {
 		scope *daemonpolicy.ProcessScope
 		want  string
 	}{
-		{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, "p-mine,p-mine-nowhere,p-mine-elsewhere,p-other-run,p-unknown-run,p-neighbour"},
-		{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "run-1", Dirs: []string{workspace}, OwnOnly: true}, "p-mine,p-mine-nowhere,p-mine-elsewhere"},
+		{"a chat of the workspace", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}}, "p-mine,p-mine-nowhere,p-mine-elsewhere,p-other-run,p-unknown-run,p-limited,p-same-thread,p-other-thread,p-neighbour"},
+		{"an agent without credentials", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1", Dirs: []string{workspace}, OwnOnly: true}, "p-limited"},
 		{"an agent without a thread", &daemonpolicy.ProcessScope{ChatID: "chat-1", Dirs: []string{workspace}, OwnOnly: true}, ""},
 	} {
 		d.touched = nil

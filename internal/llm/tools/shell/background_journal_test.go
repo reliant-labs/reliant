@@ -33,7 +33,6 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 		Command:    "echo first; echo second; echo third >&2; exit 3",
 		WorkingDir: t.TempDir(),
 		ChatID:     "chat-1",
-		ThreadID:   "run-1",
 		GrantID:    "grant-1",
 	})
 	if err != nil {
@@ -59,10 +58,10 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 		t.Fatalf("restored process not found: %v", err)
 	}
 	// Its chat still reaches it after the restart, and no other chat's agent.
-	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "run-1", OwnOnly: true}); err != nil {
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-1"}); err != nil {
 		t.Errorf("restored process, for its own chat: %v", err)
 	}
-	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-2", OwnOnly: true}); err == nil {
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-2"}); err == nil {
 		t.Error("restored process reached by another chat")
 	}
 	if got.StatusSafe() != "failed" || got.ExitCode == nil || *got.ExitCode != 3 || got.EndTime == nil {
@@ -315,5 +314,42 @@ func TestBackgroundJournal_MissingDirectoryIsNotRecreated(t *testing.T) {
 	}
 	if cb.OnStatusChange("abc-123", "completed", nil, nil) != nil || cb.OnOutput("abc-123", []OutputLineWithSeq{{Text: "x"}}) != nil {
 		t.Fatal("a journal write failure surfaced as an error")
+	}
+}
+
+// Who started a process, and with what, is recorded: after a restart an agent
+// without credentials reaches what its own thread started that way, and nothing
+// else of its chat.
+func TestBackgroundJournal_RestoredProcessKeepsItsOwner(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "journal")
+	journal := NewBackgroundJournal(dir)
+	if _, err := journal.Restore(newTestBGManager(), time.Now()); err != nil {
+		t.Fatalf("Restore (empty): %v", err)
+	}
+	ended, exitCode := time.Now(), 0
+	for id, p := range map[string]*BackgroundProcess{
+		"own":            {ThreadID: "thread-1", Credentials: daemonpolicy.CredentialsNone},
+		"earlier-run":    {ThreadID: "thread-1"},
+		"other-thread":   {ThreadID: "thread-2", Credentials: daemonpolicy.CredentialsNone},
+		"other-with":     {ThreadID: "thread-2"},
+		"without-thread": {Credentials: daemonpolicy.CredentialsNone},
+	} {
+		p.ID, p.ChatID, p.Status, p.StartTime, p.EndTime, p.ExitCode = id, "chat-1", "completed", ended, &ended, &exitCode
+		if err := journal.recordStart(p); err != nil {
+			t.Fatalf("recordStart(%s): %v", id, err)
+		}
+	}
+	after := newTestBGManager()
+	if _, err := NewBackgroundJournal(dir).Restore(after, time.Now()); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	limited := &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1", OwnOnly: true}
+	for _, id := range []string{"own", "earlier-run", "other-thread", "other-with", "without-thread"} {
+		if _, err := after.GetProcessFor(id, "", limited); (err == nil) != (id == "own") {
+			t.Errorf("%s, for an agent without credentials: %v", id, err)
+		}
+		if _, err := after.GetProcessFor(id, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1"}); err != nil {
+			t.Errorf("%s, for an agent of its chat: %v", id, err)
+		}
 	}
 }

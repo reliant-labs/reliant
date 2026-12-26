@@ -4,7 +4,7 @@ import { ProgressBar } from './ProgressBar';
 import { OnboardingEscapeHatch } from './OnboardingEscapeHatch';
 import { useOnboardingPlan } from './useOnboardingPlan';
 import { useOnboardingFacts } from './useOnboardingFacts';
-import { BACK_CLEARS, deriveStep, stepMaxWidth, visibleStepsForPlan, STEP_COMPONENTS, STEP_LABELS } from './stepConfig';
+import { backClears, deriveStep, stepMaxWidth, visibleStepsForPlan, STEP_COMPONENTS, STEP_LABELS } from './stepConfig';
 import { useOnboardingTracking } from './analytics';
 import { useTitleBarChrome } from '@/hooks/useTitleBarChrome';
 import { StepFooterOutlet, StepFooterProvider } from './StepFooter';
@@ -54,7 +54,7 @@ export function OnboardingPage() {
 
   // Back undoes the plan fields that drove derivation to the current step.
   const onBack = () => {
-    const fields = BACK_CLEARS[actualStep];
+    const fields = backClears(actualStep, plan);
     if (fields.length === 0) return;
     const updates = Object.fromEntries(
       fields.map(k => [k, undefined]),

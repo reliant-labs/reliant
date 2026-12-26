@@ -451,6 +451,123 @@ func (StorageBillingBasis) EnumDescriptor() ([]byte, []int) {
 	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{6}
 }
 
+type SandboxTrialState int32
+
+const (
+	SandboxTrialState_SANDBOX_TRIAL_STATE_UNSPECIFIED SandboxTrialState = 0
+	SandboxTrialState_SANDBOX_TRIAL_STATE_AVAILABLE   SandboxTrialState = 1
+	SandboxTrialState_SANDBOX_TRIAL_STATE_UNAVAILABLE SandboxTrialState = 2
+	SandboxTrialState_SANDBOX_TRIAL_STATE_ACTIVE      SandboxTrialState = 3
+)
+
+// Enum value maps for SandboxTrialState.
+var (
+	SandboxTrialState_name = map[int32]string{
+		0: "SANDBOX_TRIAL_STATE_UNSPECIFIED",
+		1: "SANDBOX_TRIAL_STATE_AVAILABLE",
+		2: "SANDBOX_TRIAL_STATE_UNAVAILABLE",
+		3: "SANDBOX_TRIAL_STATE_ACTIVE",
+	}
+	SandboxTrialState_value = map[string]int32{
+		"SANDBOX_TRIAL_STATE_UNSPECIFIED": 0,
+		"SANDBOX_TRIAL_STATE_AVAILABLE":   1,
+		"SANDBOX_TRIAL_STATE_UNAVAILABLE": 2,
+		"SANDBOX_TRIAL_STATE_ACTIVE":      3,
+	}
+)
+
+func (x SandboxTrialState) Enum() *SandboxTrialState {
+	p := new(SandboxTrialState)
+	*p = x
+	return p
+}
+
+func (x SandboxTrialState) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SandboxTrialState) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_billing_v1_billing_proto_enumTypes[7].Descriptor()
+}
+
+func (SandboxTrialState) Type() protoreflect.EnumType {
+	return &file_services_billing_v1_billing_proto_enumTypes[7]
+}
+
+func (x SandboxTrialState) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SandboxTrialState.Descriptor instead.
+func (SandboxTrialState) EnumDescriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{7}
+}
+
+type SandboxTrialUnavailableReason int32
+
+const (
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_UNSPECIFIED SandboxTrialUnavailableReason = 0
+	// Switched off, or it cannot be read. Show nothing about a trial.
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_OFF              SandboxTrialUnavailableReason = 1
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_ALREADY_USED     SandboxTrialUnavailableReason = 2
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_EMAIL_UNVERIFIED SandboxTrialUnavailableReason = 3
+	// Every running or open slot is taken. Offer the desktop app or a plan.
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_ALL_IN_USE SandboxTrialUnavailableReason = 4
+	// Today's limit, platform-wide or for this network. Try tomorrow.
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT SandboxTrialUnavailableReason = 5
+	// The account already has, or had, a sandbox plan or coupon minutes.
+	SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_HAS_COMPUTE SandboxTrialUnavailableReason = 6
+)
+
+// Enum value maps for SandboxTrialUnavailableReason.
+var (
+	SandboxTrialUnavailableReason_name = map[int32]string{
+		0: "SANDBOX_TRIAL_UNAVAILABLE_REASON_UNSPECIFIED",
+		1: "SANDBOX_TRIAL_UNAVAILABLE_REASON_OFF",
+		2: "SANDBOX_TRIAL_UNAVAILABLE_REASON_ALREADY_USED",
+		3: "SANDBOX_TRIAL_UNAVAILABLE_REASON_EMAIL_UNVERIFIED",
+		4: "SANDBOX_TRIAL_UNAVAILABLE_REASON_ALL_IN_USE",
+		5: "SANDBOX_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT",
+		6: "SANDBOX_TRIAL_UNAVAILABLE_REASON_HAS_COMPUTE",
+	}
+	SandboxTrialUnavailableReason_value = map[string]int32{
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_UNSPECIFIED":      0,
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_OFF":              1,
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_ALREADY_USED":     2,
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_EMAIL_UNVERIFIED": 3,
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_ALL_IN_USE":       4,
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT":      5,
+		"SANDBOX_TRIAL_UNAVAILABLE_REASON_HAS_COMPUTE":      6,
+	}
+)
+
+func (x SandboxTrialUnavailableReason) Enum() *SandboxTrialUnavailableReason {
+	p := new(SandboxTrialUnavailableReason)
+	*p = x
+	return p
+}
+
+func (x SandboxTrialUnavailableReason) String() string {
+	return protoimpl.X.EnumStringOf(x.Descriptor(), protoreflect.EnumNumber(x))
+}
+
+func (SandboxTrialUnavailableReason) Descriptor() protoreflect.EnumDescriptor {
+	return file_services_billing_v1_billing_proto_enumTypes[8].Descriptor()
+}
+
+func (SandboxTrialUnavailableReason) Type() protoreflect.EnumType {
+	return &file_services_billing_v1_billing_proto_enumTypes[8]
+}
+
+func (x SandboxTrialUnavailableReason) Number() protoreflect.EnumNumber {
+	return protoreflect.EnumNumber(x)
+}
+
+// Deprecated: Use SandboxTrialUnavailableReason.Descriptor instead.
+func (SandboxTrialUnavailableReason) EnumDescriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{8}
+}
+
 type GetOrganizationCostSummaryRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OrgId         string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -9659,6 +9776,282 @@ func (x *GetStorageUsageResponse) GetProducts() []*StorageProductUsage {
 	return nil
 }
 
+type SandboxTrialStatus struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	State SandboxTrialState      `protobuf:"varint,1,opt,name=state,proto3,enum=controlplane.v1.SandboxTrialState" json:"state,omitempty"`
+	// Set only when state is UNAVAILABLE.
+	UnavailableReason SandboxTrialUnavailableReason `protobuf:"varint,2,opt,name=unavailable_reason,json=unavailableReason,proto3,enum=controlplane.v1.SandboxTrialUnavailableReason" json:"unavailable_reason,omitempty"`
+	// The offer, when state is AVAILABLE.
+	OfferMinutes       int64 `protobuf:"varint,3,opt,name=offer_minutes,json=offerMinutes,proto3" json:"offer_minutes,omitempty"`
+	OfferDays          int32 `protobuf:"varint,4,opt,name=offer_days,json=offerDays,proto3" json:"offer_days,omitempty"`
+	OfferFilesKeptDays int32 `protobuf:"varint,5,opt,name=offer_files_kept_days,json=offerFilesKeptDays,proto3" json:"offer_files_kept_days,omitempty"`
+	// The live trial, when state is ACTIVE.
+	MinutesRemaining int64                  `protobuf:"varint,6,opt,name=minutes_remaining,json=minutesRemaining,proto3" json:"minutes_remaining,omitempty"`
+	EndsAt           *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=ends_at,json=endsAt,proto3" json:"ends_at,omitempty"`
+	// files_deleted_at is when the files are deleted if the trial runs to
+	// ends_at (give or take the reaper's sweep): hours running out earlier bring
+	// it forward. The deletion notices carry the exact date.
+	FilesDeletedAt *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=files_deleted_at,json=filesDeletedAt,proto3" json:"files_deleted_at,omitempty"`
+	// The one-time AI credit: offered (AVAILABLE) or granted (ACTIVE). Zero is
+	// none.
+	AiCreditCents int64 `protobuf:"varint,9,opt,name=ai_credit_cents,json=aiCreditCents,proto3" json:"ai_credit_cents,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *SandboxTrialStatus) Reset() {
+	*x = SandboxTrialStatus{}
+	mi := &file_services_billing_v1_billing_proto_msgTypes[122]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *SandboxTrialStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*SandboxTrialStatus) ProtoMessage() {}
+
+func (x *SandboxTrialStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_services_billing_v1_billing_proto_msgTypes[122]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use SandboxTrialStatus.ProtoReflect.Descriptor instead.
+func (*SandboxTrialStatus) Descriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{122}
+}
+
+func (x *SandboxTrialStatus) GetState() SandboxTrialState {
+	if x != nil {
+		return x.State
+	}
+	return SandboxTrialState_SANDBOX_TRIAL_STATE_UNSPECIFIED
+}
+
+func (x *SandboxTrialStatus) GetUnavailableReason() SandboxTrialUnavailableReason {
+	if x != nil {
+		return x.UnavailableReason
+	}
+	return SandboxTrialUnavailableReason_SANDBOX_TRIAL_UNAVAILABLE_REASON_UNSPECIFIED
+}
+
+func (x *SandboxTrialStatus) GetOfferMinutes() int64 {
+	if x != nil {
+		return x.OfferMinutes
+	}
+	return 0
+}
+
+func (x *SandboxTrialStatus) GetOfferDays() int32 {
+	if x != nil {
+		return x.OfferDays
+	}
+	return 0
+}
+
+func (x *SandboxTrialStatus) GetOfferFilesKeptDays() int32 {
+	if x != nil {
+		return x.OfferFilesKeptDays
+	}
+	return 0
+}
+
+func (x *SandboxTrialStatus) GetMinutesRemaining() int64 {
+	if x != nil {
+		return x.MinutesRemaining
+	}
+	return 0
+}
+
+func (x *SandboxTrialStatus) GetEndsAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndsAt
+	}
+	return nil
+}
+
+func (x *SandboxTrialStatus) GetFilesDeletedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.FilesDeletedAt
+	}
+	return nil
+}
+
+func (x *SandboxTrialStatus) GetAiCreditCents() int64 {
+	if x != nil {
+		return x.AiCreditCents
+	}
+	return 0
+}
+
+type GetSandboxTrialStatusRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSandboxTrialStatusRequest) Reset() {
+	*x = GetSandboxTrialStatusRequest{}
+	mi := &file_services_billing_v1_billing_proto_msgTypes[123]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSandboxTrialStatusRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSandboxTrialStatusRequest) ProtoMessage() {}
+
+func (x *GetSandboxTrialStatusRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_billing_v1_billing_proto_msgTypes[123]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSandboxTrialStatusRequest.ProtoReflect.Descriptor instead.
+func (*GetSandboxTrialStatusRequest) Descriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{123}
+}
+
+type GetSandboxTrialStatusResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        *SandboxTrialStatus    `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetSandboxTrialStatusResponse) Reset() {
+	*x = GetSandboxTrialStatusResponse{}
+	mi := &file_services_billing_v1_billing_proto_msgTypes[124]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetSandboxTrialStatusResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetSandboxTrialStatusResponse) ProtoMessage() {}
+
+func (x *GetSandboxTrialStatusResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_billing_v1_billing_proto_msgTypes[124]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetSandboxTrialStatusResponse.ProtoReflect.Descriptor instead.
+func (*GetSandboxTrialStatusResponse) Descriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{124}
+}
+
+func (x *GetSandboxTrialStatusResponse) GetStatus() *SandboxTrialStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
+type ClaimSandboxTrialRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimSandboxTrialRequest) Reset() {
+	*x = ClaimSandboxTrialRequest{}
+	mi := &file_services_billing_v1_billing_proto_msgTypes[125]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimSandboxTrialRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimSandboxTrialRequest) ProtoMessage() {}
+
+func (x *ClaimSandboxTrialRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_services_billing_v1_billing_proto_msgTypes[125]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimSandboxTrialRequest.ProtoReflect.Descriptor instead.
+func (*ClaimSandboxTrialRequest) Descriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{125}
+}
+
+type ClaimSandboxTrialResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Status        *SandboxTrialStatus    `protobuf:"bytes,1,opt,name=status,proto3" json:"status,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClaimSandboxTrialResponse) Reset() {
+	*x = ClaimSandboxTrialResponse{}
+	mi := &file_services_billing_v1_billing_proto_msgTypes[126]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClaimSandboxTrialResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClaimSandboxTrialResponse) ProtoMessage() {}
+
+func (x *ClaimSandboxTrialResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_services_billing_v1_billing_proto_msgTypes[126]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClaimSandboxTrialResponse.ProtoReflect.Descriptor instead.
+func (*ClaimSandboxTrialResponse) Descriptor() ([]byte, []int) {
+	return file_services_billing_v1_billing_proto_rawDescGZIP(), []int{126}
+}
+
+func (x *ClaimSandboxTrialResponse) GetStatus() *SandboxTrialStatus {
+	if x != nil {
+		return x.Status
+	}
+	return nil
+}
+
 var File_services_billing_v1_billing_proto protoreflect.FileDescriptor
 
 const file_services_billing_v1_billing_proto_rawDesc = "" +
@@ -10469,7 +10862,24 @@ const file_services_billing_v1_billing_proto_rawDesc = "" +
 	"\x0ebilling_active\x18\a \x01(\bR\rbillingActive\"\x8d\x01\n" +
 	"\x17GetStorageUsageResponse\x120\n" +
 	"\x04pool\x18\x01 \x01(\v2\x1c.controlplane.v1.StoragePoolR\x04pool\x12@\n" +
-	"\bproducts\x18\x02 \x03(\v2$.controlplane.v1.StorageProductUsageR\bproducts*\xa0\x01\n" +
+	"\bproducts\x18\x02 \x03(\v2$.controlplane.v1.StorageProductUsageR\bproducts\"\xf4\x03\n" +
+	"\x12SandboxTrialStatus\x128\n" +
+	"\x05state\x18\x01 \x01(\x0e2\".controlplane.v1.SandboxTrialStateR\x05state\x12]\n" +
+	"\x12unavailable_reason\x18\x02 \x01(\x0e2..controlplane.v1.SandboxTrialUnavailableReasonR\x11unavailableReason\x12#\n" +
+	"\roffer_minutes\x18\x03 \x01(\x03R\fofferMinutes\x12\x1d\n" +
+	"\n" +
+	"offer_days\x18\x04 \x01(\x05R\tofferDays\x121\n" +
+	"\x15offer_files_kept_days\x18\x05 \x01(\x05R\x12offerFilesKeptDays\x12+\n" +
+	"\x11minutes_remaining\x18\x06 \x01(\x03R\x10minutesRemaining\x123\n" +
+	"\aends_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\x06endsAt\x12D\n" +
+	"\x10files_deleted_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\x0efilesDeletedAt\x12&\n" +
+	"\x0fai_credit_cents\x18\t \x01(\x03R\raiCreditCents\"\x1e\n" +
+	"\x1cGetSandboxTrialStatusRequest\"\\\n" +
+	"\x1dGetSandboxTrialStatusResponse\x12;\n" +
+	"\x06status\x18\x01 \x01(\v2#.controlplane.v1.SandboxTrialStatusR\x06status\"\x1a\n" +
+	"\x18ClaimSandboxTrialRequest\"X\n" +
+	"\x19ClaimSandboxTrialResponse\x12;\n" +
+	"\x06status\x18\x01 \x01(\v2#.controlplane.v1.SandboxTrialStatusR\x06status*\xa0\x01\n" +
 	"\x1cOrganizationUsageGranularity\x12.\n" +
 	"*ORGANIZATION_USAGE_GRANULARITY_UNSPECIFIED\x10\x00\x12&\n" +
 	"\"ORGANIZATION_USAGE_GRANULARITY_DAY\x10\x01\x12(\n" +
@@ -10508,7 +10918,20 @@ const file_services_billing_v1_billing_proto_rawDesc = "" +
 	"!STORAGE_BILLING_BASIS_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cSTORAGE_BILLING_BASIS_BILLED\x10\x01\x12!\n" +
 	"\x1dSTORAGE_BILLING_BASIS_TRACKED\x10\x02\x12%\n" +
-	"!STORAGE_BILLING_BASIS_NOT_COUNTED\x10\x032\xe81\n" +
+	"!STORAGE_BILLING_BASIS_NOT_COUNTED\x10\x03*\xa0\x01\n" +
+	"\x11SandboxTrialState\x12#\n" +
+	"\x1fSANDBOX_TRIAL_STATE_UNSPECIFIED\x10\x00\x12!\n" +
+	"\x1dSANDBOX_TRIAL_STATE_AVAILABLE\x10\x01\x12#\n" +
+	"\x1fSANDBOX_TRIAL_STATE_UNAVAILABLE\x10\x02\x12\x1e\n" +
+	"\x1aSANDBOX_TRIAL_STATE_ACTIVE\x10\x03*\xfa\x02\n" +
+	"\x1dSandboxTrialUnavailableReason\x120\n" +
+	",SANDBOX_TRIAL_UNAVAILABLE_REASON_UNSPECIFIED\x10\x00\x12(\n" +
+	"$SANDBOX_TRIAL_UNAVAILABLE_REASON_OFF\x10\x01\x121\n" +
+	"-SANDBOX_TRIAL_UNAVAILABLE_REASON_ALREADY_USED\x10\x02\x125\n" +
+	"1SANDBOX_TRIAL_UNAVAILABLE_REASON_EMAIL_UNVERIFIED\x10\x03\x12/\n" +
+	"+SANDBOX_TRIAL_UNAVAILABLE_REASON_ALL_IN_USE\x10\x04\x120\n" +
+	",SANDBOX_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT\x10\x05\x120\n" +
+	",SANDBOX_TRIAL_UNAVAILABLE_REASON_HAS_COMPUTE\x10\x062\xd13\n" +
 	"\x0eBillingService\x12\x8a\x01\n" +
 	"\x1aGetOrganizationCostSummary\x122.controlplane.v1.GetOrganizationCostSummaryRequest\x1a3.controlplane.v1.GetOrganizationCostSummaryResponse\"\x03\x90\x02\x01\x12i\n" +
 	"\x0fGetStorageUsage\x12'.controlplane.v1.GetStorageUsageRequest\x1a(.controlplane.v1.GetStorageUsageResponse\"\x03\x90\x02\x01\x12{\n" +
@@ -10545,7 +10968,9 @@ const file_services_billing_v1_billing_proto_rawDesc = "" +
 	"\x15SetUsageBillingBudget\x12-.controlplane.v1.SetUsageBillingBudgetRequest\x1a..controlplane.v1.SetUsageBillingBudgetResponse\x12\x96\x01\n" +
 	"\x1eListUsageBillingBudgetVersions\x126.controlplane.v1.ListUsageBillingBudgetVersionsRequest\x1a7.controlplane.v1.ListUsageBillingBudgetVersionsResponse\"\x03\x90\x02\x01\x12\x87\x01\n" +
 	"\x19GetOrgHostingUsageSummary\x121.controlplane.v1.GetOrgHostingUsageSummaryRequest\x1a2.controlplane.v1.GetOrgHostingUsageSummaryResponse\"\x03\x90\x02\x01\x12x\n" +
-	"\x14GetFreeHostingStatus\x12,.controlplane.v1.GetFreeHostingStatusRequest\x1a-.controlplane.v1.GetFreeHostingStatusResponse\"\x03\x90\x02\x01\x12\x9c\x01\n" +
+	"\x14GetFreeHostingStatus\x12,.controlplane.v1.GetFreeHostingStatusRequest\x1a-.controlplane.v1.GetFreeHostingStatusResponse\"\x03\x90\x02\x01\x12{\n" +
+	"\x15GetSandboxTrialStatus\x12-.controlplane.v1.GetSandboxTrialStatusRequest\x1a..controlplane.v1.GetSandboxTrialStatusResponse\"\x03\x90\x02\x01\x12j\n" +
+	"\x11ClaimSandboxTrial\x12).controlplane.v1.ClaimSandboxTrialRequest\x1a*.controlplane.v1.ClaimSandboxTrialResponse\x12\x9c\x01\n" +
 	" GetCurrentUserWalletAutoRecharge\x128.controlplane.v1.GetCurrentUserWalletAutoRechargeRequest\x1a9.controlplane.v1.GetCurrentUserWalletAutoRechargeResponse\"\x03\x90\x02\x01\x12\x97\x01\n" +
 	" SetCurrentUserWalletAutoRecharge\x128.controlplane.v1.SetCurrentUserWalletAutoRechargeRequest\x1a9.controlplane.v1.SetCurrentUserWalletAutoRechargeResponse\x12\xb2\x01\n" +
 	")CreateCurrentUserWalletPaymentMethodSetup\x12A.controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupRequest\x1aB.controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse\x12\xa6\x01\n" +
@@ -10570,8 +10995,8 @@ func file_services_billing_v1_billing_proto_rawDescGZIP() []byte {
 	return file_services_billing_v1_billing_proto_rawDescData
 }
 
-var file_services_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 7)
-var file_services_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 122)
+var file_services_billing_v1_billing_proto_enumTypes = make([]protoimpl.EnumInfo, 9)
+var file_services_billing_v1_billing_proto_msgTypes = make([]protoimpl.MessageInfo, 127)
 var file_services_billing_v1_billing_proto_goTypes = []any{
 	(OrganizationUsageGranularity)(0),                          // 0: controlplane.v1.OrganizationUsageGranularity
 	(OrganizationUsageGroupBy)(0),                              // 1: controlplane.v1.OrganizationUsageGroupBy
@@ -10580,372 +11005,389 @@ var file_services_billing_v1_billing_proto_goTypes = []any{
 	(ComputeIneligibleReason)(0),                               // 4: controlplane.v1.ComputeIneligibleReason
 	(StorageProduct)(0),                                        // 5: controlplane.v1.StorageProduct
 	(StorageBillingBasis)(0),                                   // 6: controlplane.v1.StorageBillingBasis
-	(*GetOrganizationCostSummaryRequest)(nil),                  // 7: controlplane.v1.GetOrganizationCostSummaryRequest
-	(*GetOrganizationCostSummaryResponse)(nil),                 // 8: controlplane.v1.GetOrganizationCostSummaryResponse
-	(*OrganizationCostPeriod)(nil),                             // 9: controlplane.v1.OrganizationCostPeriod
-	(*OrganizationCostAllowance)(nil),                          // 10: controlplane.v1.OrganizationCostAllowance
-	(*OrganizationCostSource)(nil),                             // 11: controlplane.v1.OrganizationCostSource
-	(*ListOrganizationUsageRequest)(nil),                       // 12: controlplane.v1.ListOrganizationUsageRequest
-	(*ListOrganizationUsageResponse)(nil),                      // 13: controlplane.v1.ListOrganizationUsageResponse
-	(*OrganizationUsagePoint)(nil),                             // 14: controlplane.v1.OrganizationUsagePoint
-	(*OrganizationUsageQuantity)(nil),                          // 15: controlplane.v1.OrganizationUsageQuantity
-	(*OrganizationUsageCoverage)(nil),                          // 16: controlplane.v1.OrganizationUsageCoverage
-	(*OrganizationUsageRate)(nil),                              // 17: controlplane.v1.OrganizationUsageRate
-	(*OrganizationUsageInventoryItem)(nil),                     // 18: controlplane.v1.OrganizationUsageInventoryItem
-	(*GetProjectCostRequest)(nil),                              // 19: controlplane.v1.GetProjectCostRequest
-	(*ProjectCostAmount)(nil),                                  // 20: controlplane.v1.ProjectCostAmount
-	(*ProjectCostForecast)(nil),                                // 21: controlplane.v1.ProjectCostForecast
-	(*ProjectCostDay)(nil),                                     // 22: controlplane.v1.ProjectCostDay
-	(*ProjectCostDriver)(nil),                                  // 23: controlplane.v1.ProjectCostDriver
-	(*ProjectCostRequestedSize)(nil),                           // 24: controlplane.v1.ProjectCostRequestedSize
-	(*ProjectCostAllowance)(nil),                               // 25: controlplane.v1.ProjectCostAllowance
-	(*ProjectCostCap)(nil),                                     // 26: controlplane.v1.ProjectCostCap
-	(*GetProjectCostResponse)(nil),                             // 27: controlplane.v1.GetProjectCostResponse
-	(*ListPlansRequest)(nil),                                   // 28: controlplane.v1.ListPlansRequest
-	(*ListPlansResponse)(nil),                                  // 29: controlplane.v1.ListPlansResponse
-	(*GetPlanRequest)(nil),                                     // 30: controlplane.v1.GetPlanRequest
-	(*GetPlanResponse)(nil),                                    // 31: controlplane.v1.GetPlanResponse
-	(*GetCurrentUserSubscriptionRequest)(nil),                  // 32: controlplane.v1.GetCurrentUserSubscriptionRequest
-	(*GetCurrentUserSubscriptionResponse)(nil),                 // 33: controlplane.v1.GetCurrentUserSubscriptionResponse
-	(*CreateCurrentUserCheckoutSessionRequest)(nil),            // 34: controlplane.v1.CreateCurrentUserCheckoutSessionRequest
-	(*CreateCurrentUserCheckoutSessionResponse)(nil),           // 35: controlplane.v1.CreateCurrentUserCheckoutSessionResponse
-	(*GetCurrentUserWalletOverviewRequest)(nil),                // 36: controlplane.v1.GetCurrentUserWalletOverviewRequest
-	(*GetCurrentUserWalletOverviewResponse)(nil),               // 37: controlplane.v1.GetCurrentUserWalletOverviewResponse
-	(*GetMachinePricingReadinessRequest)(nil),                  // 38: controlplane.v1.GetMachinePricingReadinessRequest
-	(*GetMachinePricingReadinessResponse)(nil),                 // 39: controlplane.v1.GetMachinePricingReadinessResponse
-	(*AcceptNextMachinePricingRequest)(nil),                    // 40: controlplane.v1.AcceptNextMachinePricingRequest
-	(*AcceptNextMachinePricingResponse)(nil),                   // 41: controlplane.v1.AcceptNextMachinePricingResponse
-	(*PreviewMachinePlanChangeRequest)(nil),                    // 42: controlplane.v1.PreviewMachinePlanChangeRequest
-	(*MachinePlanChangeBlocker)(nil),                           // 43: controlplane.v1.MachinePlanChangeBlocker
-	(*PreviewMachinePlanChangeResponse)(nil),                   // 44: controlplane.v1.PreviewMachinePlanChangeResponse
-	(*ChangeMachinePlanRequest)(nil),                           // 45: controlplane.v1.ChangeMachinePlanRequest
-	(*ChangeMachinePlanResponse)(nil),                          // 46: controlplane.v1.ChangeMachinePlanResponse
-	(*GetCurrentUserUsageBillingRequest)(nil),                  // 47: controlplane.v1.GetCurrentUserUsageBillingRequest
-	(*UsageBillingAgreement)(nil),                              // 48: controlplane.v1.UsageBillingAgreement
-	(*SetUsageBillingBudgetRequest)(nil),                       // 49: controlplane.v1.SetUsageBillingBudgetRequest
-	(*SetUsageBillingBudgetResponse)(nil),                      // 50: controlplane.v1.SetUsageBillingBudgetResponse
-	(*UsageBillingBudgetVersion)(nil),                          // 51: controlplane.v1.UsageBillingBudgetVersion
-	(*ListUsageBillingBudgetVersionsRequest)(nil),              // 52: controlplane.v1.ListUsageBillingBudgetVersionsRequest
-	(*ListUsageBillingBudgetVersionsResponse)(nil),             // 53: controlplane.v1.ListUsageBillingBudgetVersionsResponse
-	(*GetOrgHostingUsageSummaryRequest)(nil),                   // 54: controlplane.v1.GetOrgHostingUsageSummaryRequest
-	(*GetOrgHostingUsageSummaryResponse)(nil),                  // 55: controlplane.v1.GetOrgHostingUsageSummaryResponse
-	(*HostingAppUsage)(nil),                                    // 56: controlplane.v1.HostingAppUsage
-	(*GetFreeHostingStatusRequest)(nil),                        // 57: controlplane.v1.GetFreeHostingStatusRequest
-	(*GetFreeHostingStatusResponse)(nil),                       // 58: controlplane.v1.GetFreeHostingStatusResponse
-	(*FreeHostingSite)(nil),                                    // 59: controlplane.v1.FreeHostingSite
-	(*HostedUsageRate)(nil),                                    // 60: controlplane.v1.HostedUsageRate
-	(*GetCurrentUserUsageBillingResponse)(nil),                 // 61: controlplane.v1.GetCurrentUserUsageBillingResponse
-	(*HostingLaunchCredit)(nil),                                // 62: controlplane.v1.HostingLaunchCredit
-	(*CreateCurrentUserUsageBillingCheckoutRequest)(nil),       // 63: controlplane.v1.CreateCurrentUserUsageBillingCheckoutRequest
-	(*CreateCurrentUserUsageBillingCheckoutResponse)(nil),      // 64: controlplane.v1.CreateCurrentUserUsageBillingCheckoutResponse
-	(*GetCurrentUserComputeSubscriptionRequest)(nil),           // 65: controlplane.v1.GetCurrentUserComputeSubscriptionRequest
-	(*GetCurrentUserComputeSubscriptionResponse)(nil),          // 66: controlplane.v1.GetCurrentUserComputeSubscriptionResponse
-	(*CreateCurrentUserComputeSubscriptionIntentRequest)(nil),  // 67: controlplane.v1.CreateCurrentUserComputeSubscriptionIntentRequest
-	(*CreateCurrentUserComputeSubscriptionIntentResponse)(nil), // 68: controlplane.v1.CreateCurrentUserComputeSubscriptionIntentResponse
-	(*CreateCurrentUserWalletTopupSessionRequest)(nil),         // 69: controlplane.v1.CreateCurrentUserWalletTopupSessionRequest
-	(*CreateCurrentUserWalletTopupSessionResponse)(nil),        // 70: controlplane.v1.CreateCurrentUserWalletTopupSessionResponse
-	(*CreateCurrentUserWalletTopupPaymentIntentRequest)(nil),   // 71: controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentRequest
-	(*CreateCurrentUserWalletTopupPaymentIntentResponse)(nil),  // 72: controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentResponse
-	(*GetCurrentUserWalletTopupQuoteRequest)(nil),              // 73: controlplane.v1.GetCurrentUserWalletTopupQuoteRequest
-	(*GetCurrentUserWalletTopupQuoteResponse)(nil),             // 74: controlplane.v1.GetCurrentUserWalletTopupQuoteResponse
-	(*RedeemCouponRequest)(nil),                                // 75: controlplane.v1.RedeemCouponRequest
-	(*RedeemCouponResponse)(nil),                               // 76: controlplane.v1.RedeemCouponResponse
-	(*CreateCurrentUserBillingPortalSessionRequest)(nil),       // 77: controlplane.v1.CreateCurrentUserBillingPortalSessionRequest
-	(*CreateCurrentUserBillingPortalSessionResponse)(nil),      // 78: controlplane.v1.CreateCurrentUserBillingPortalSessionResponse
-	(*ListOrgLimitChangesRequest)(nil),                         // 79: controlplane.v1.ListOrgLimitChangesRequest
-	(*OrgLimitChange)(nil),                                     // 80: controlplane.v1.OrgLimitChange
-	(*ListOrgLimitChangesResponse)(nil),                        // 81: controlplane.v1.ListOrgLimitChangesResponse
-	(*ListCurrentUserInvoicesRequest)(nil),                     // 82: controlplane.v1.ListCurrentUserInvoicesRequest
-	(*ListCurrentUserInvoicesResponse)(nil),                    // 83: controlplane.v1.ListCurrentUserInvoicesResponse
-	(*GetUsageSummaryRequest)(nil),                             // 84: controlplane.v1.GetUsageSummaryRequest
-	(*GetUsageSummaryResponse)(nil),                            // 85: controlplane.v1.GetUsageSummaryResponse
-	(*GetCurrentUserReliantStateRequest)(nil),                  // 86: controlplane.v1.GetCurrentUserReliantStateRequest
-	(*GetCurrentUserReliantStateResponse)(nil),                 // 87: controlplane.v1.GetCurrentUserReliantStateResponse
-	(*RepairCurrentUserReliantAccessRequest)(nil),              // 88: controlplane.v1.RepairCurrentUserReliantAccessRequest
-	(*RepairCurrentUserReliantAccessResponse)(nil),             // 89: controlplane.v1.RepairCurrentUserReliantAccessResponse
-	(*RotateCurrentUserReliantAccessRequest)(nil),              // 90: controlplane.v1.RotateCurrentUserReliantAccessRequest
-	(*RotateCurrentUserReliantAccessResponse)(nil),             // 91: controlplane.v1.RotateCurrentUserReliantAccessResponse
-	(*GetCurrentUserReliantOverviewRequest)(nil),               // 92: controlplane.v1.GetCurrentUserReliantOverviewRequest
-	(*GetCurrentUserReliantOverviewResponse)(nil),              // 93: controlplane.v1.GetCurrentUserReliantOverviewResponse
-	(*SetCurrentUserReliantEnabledRequest)(nil),                // 94: controlplane.v1.SetCurrentUserReliantEnabledRequest
-	(*SetCurrentUserReliantEnabledResponse)(nil),               // 95: controlplane.v1.SetCurrentUserReliantEnabledResponse
-	(*SetCurrentUserComputeOverageRequest)(nil),                // 96: controlplane.v1.SetCurrentUserComputeOverageRequest
-	(*SetCurrentUserComputeOverageResponse)(nil),               // 97: controlplane.v1.SetCurrentUserComputeOverageResponse
-	(*SetCurrentUserInfraOverageRequest)(nil),                  // 98: controlplane.v1.SetCurrentUserInfraOverageRequest
-	(*SetCurrentUserInfraOverageResponse)(nil),                 // 99: controlplane.v1.SetCurrentUserInfraOverageResponse
-	(*GetCurrentUserInfraOverageRequest)(nil),                  // 100: controlplane.v1.GetCurrentUserInfraOverageRequest
-	(*GetCurrentUserInfraOverageResponse)(nil),                 // 101: controlplane.v1.GetCurrentUserInfraOverageResponse
-	(*InfraDimensionUsage)(nil),                                // 102: controlplane.v1.InfraDimensionUsage
-	(*WalletAutoRecharge)(nil),                                 // 103: controlplane.v1.WalletAutoRecharge
-	(*SavedPaymentMethod)(nil),                                 // 104: controlplane.v1.SavedPaymentMethod
-	(*GetCurrentUserWalletAutoRechargeRequest)(nil),            // 105: controlplane.v1.GetCurrentUserWalletAutoRechargeRequest
-	(*GetCurrentUserWalletAutoRechargeResponse)(nil),           // 106: controlplane.v1.GetCurrentUserWalletAutoRechargeResponse
-	(*SetCurrentUserWalletAutoRechargeRequest)(nil),            // 107: controlplane.v1.SetCurrentUserWalletAutoRechargeRequest
-	(*SetCurrentUserWalletAutoRechargeResponse)(nil),           // 108: controlplane.v1.SetCurrentUserWalletAutoRechargeResponse
-	(*CreateCurrentUserWalletPaymentMethodSetupRequest)(nil),   // 109: controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupRequest
-	(*CreateCurrentUserWalletPaymentMethodSetupResponse)(nil),  // 110: controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse
-	(*ConfirmCurrentUserWalletPaymentMethodRequest)(nil),       // 111: controlplane.v1.ConfirmCurrentUserWalletPaymentMethodRequest
-	(*ConfirmCurrentUserWalletPaymentMethodResponse)(nil),      // 112: controlplane.v1.ConfirmCurrentUserWalletPaymentMethodResponse
-	(*GetCurrentUserComputeUsageRequest)(nil),                  // 113: controlplane.v1.GetCurrentUserComputeUsageRequest
-	(*GetCurrentUserComputeUsageResponse)(nil),                 // 114: controlplane.v1.GetCurrentUserComputeUsageResponse
-	(*SizeUsage)(nil),                                          // 115: controlplane.v1.SizeUsage
-	(*StorageUsage)(nil),                                       // 116: controlplane.v1.StorageUsage
-	(*GetCurrentUserComputeEligibilityRequest)(nil),            // 117: controlplane.v1.GetCurrentUserComputeEligibilityRequest
-	(*GetCurrentUserComputeEligibilityResponse)(nil),           // 118: controlplane.v1.GetCurrentUserComputeEligibilityResponse
-	(*GetInvoicePreviewRequest)(nil),                           // 119: controlplane.v1.GetInvoicePreviewRequest
-	(*GetInvoicePreviewResponse)(nil),                          // 120: controlplane.v1.GetInvoicePreviewResponse
-	(*GetCurrentUserBillingEmailRequest)(nil),                  // 121: controlplane.v1.GetCurrentUserBillingEmailRequest
-	(*GetCurrentUserBillingEmailResponse)(nil),                 // 122: controlplane.v1.GetCurrentUserBillingEmailResponse
-	(*UpdateBillingEmailRequest)(nil),                          // 123: controlplane.v1.UpdateBillingEmailRequest
-	(*UpdateBillingEmailResponse)(nil),                         // 124: controlplane.v1.UpdateBillingEmailResponse
-	(*GetStorageUsageRequest)(nil),                             // 125: controlplane.v1.GetStorageUsageRequest
-	(*StorageProductUsage)(nil),                                // 126: controlplane.v1.StorageProductUsage
-	(*StoragePool)(nil),                                        // 127: controlplane.v1.StoragePool
-	(*GetStorageUsageResponse)(nil),                            // 128: controlplane.v1.GetStorageUsageResponse
-	(*timestamppb.Timestamp)(nil),                              // 129: google.protobuf.Timestamp
-	(*v1.Plan)(nil),                                            // 130: controlplane.v1.Plan
-	(*v1.DaemonPricing)(nil),                                   // 131: controlplane.v1.DaemonPricing
-	(*v1.Subscription)(nil),                                    // 132: controlplane.v1.Subscription
-	(*v1.WalletOverview)(nil),                                  // 133: controlplane.v1.WalletOverview
-	(*v1.WalletTopup)(nil),                                     // 134: controlplane.v1.WalletTopup
-	(*v1.Invoice)(nil),                                         // 135: controlplane.v1.Invoice
-	(*v1.UsageSummary)(nil),                                    // 136: controlplane.v1.UsageSummary
-	(*v1.ReliantEntitlement)(nil),                              // 137: controlplane.v1.ReliantEntitlement
-	(*v1.ManagedReliantAccess)(nil),                            // 138: controlplane.v1.ManagedReliantAccess
-	(*v1.ReliantOverview)(nil),                                 // 139: controlplane.v1.ReliantOverview
+	(SandboxTrialState)(0),                                     // 7: controlplane.v1.SandboxTrialState
+	(SandboxTrialUnavailableReason)(0),                         // 8: controlplane.v1.SandboxTrialUnavailableReason
+	(*GetOrganizationCostSummaryRequest)(nil),                  // 9: controlplane.v1.GetOrganizationCostSummaryRequest
+	(*GetOrganizationCostSummaryResponse)(nil),                 // 10: controlplane.v1.GetOrganizationCostSummaryResponse
+	(*OrganizationCostPeriod)(nil),                             // 11: controlplane.v1.OrganizationCostPeriod
+	(*OrganizationCostAllowance)(nil),                          // 12: controlplane.v1.OrganizationCostAllowance
+	(*OrganizationCostSource)(nil),                             // 13: controlplane.v1.OrganizationCostSource
+	(*ListOrganizationUsageRequest)(nil),                       // 14: controlplane.v1.ListOrganizationUsageRequest
+	(*ListOrganizationUsageResponse)(nil),                      // 15: controlplane.v1.ListOrganizationUsageResponse
+	(*OrganizationUsagePoint)(nil),                             // 16: controlplane.v1.OrganizationUsagePoint
+	(*OrganizationUsageQuantity)(nil),                          // 17: controlplane.v1.OrganizationUsageQuantity
+	(*OrganizationUsageCoverage)(nil),                          // 18: controlplane.v1.OrganizationUsageCoverage
+	(*OrganizationUsageRate)(nil),                              // 19: controlplane.v1.OrganizationUsageRate
+	(*OrganizationUsageInventoryItem)(nil),                     // 20: controlplane.v1.OrganizationUsageInventoryItem
+	(*GetProjectCostRequest)(nil),                              // 21: controlplane.v1.GetProjectCostRequest
+	(*ProjectCostAmount)(nil),                                  // 22: controlplane.v1.ProjectCostAmount
+	(*ProjectCostForecast)(nil),                                // 23: controlplane.v1.ProjectCostForecast
+	(*ProjectCostDay)(nil),                                     // 24: controlplane.v1.ProjectCostDay
+	(*ProjectCostDriver)(nil),                                  // 25: controlplane.v1.ProjectCostDriver
+	(*ProjectCostRequestedSize)(nil),                           // 26: controlplane.v1.ProjectCostRequestedSize
+	(*ProjectCostAllowance)(nil),                               // 27: controlplane.v1.ProjectCostAllowance
+	(*ProjectCostCap)(nil),                                     // 28: controlplane.v1.ProjectCostCap
+	(*GetProjectCostResponse)(nil),                             // 29: controlplane.v1.GetProjectCostResponse
+	(*ListPlansRequest)(nil),                                   // 30: controlplane.v1.ListPlansRequest
+	(*ListPlansResponse)(nil),                                  // 31: controlplane.v1.ListPlansResponse
+	(*GetPlanRequest)(nil),                                     // 32: controlplane.v1.GetPlanRequest
+	(*GetPlanResponse)(nil),                                    // 33: controlplane.v1.GetPlanResponse
+	(*GetCurrentUserSubscriptionRequest)(nil),                  // 34: controlplane.v1.GetCurrentUserSubscriptionRequest
+	(*GetCurrentUserSubscriptionResponse)(nil),                 // 35: controlplane.v1.GetCurrentUserSubscriptionResponse
+	(*CreateCurrentUserCheckoutSessionRequest)(nil),            // 36: controlplane.v1.CreateCurrentUserCheckoutSessionRequest
+	(*CreateCurrentUserCheckoutSessionResponse)(nil),           // 37: controlplane.v1.CreateCurrentUserCheckoutSessionResponse
+	(*GetCurrentUserWalletOverviewRequest)(nil),                // 38: controlplane.v1.GetCurrentUserWalletOverviewRequest
+	(*GetCurrentUserWalletOverviewResponse)(nil),               // 39: controlplane.v1.GetCurrentUserWalletOverviewResponse
+	(*GetMachinePricingReadinessRequest)(nil),                  // 40: controlplane.v1.GetMachinePricingReadinessRequest
+	(*GetMachinePricingReadinessResponse)(nil),                 // 41: controlplane.v1.GetMachinePricingReadinessResponse
+	(*AcceptNextMachinePricingRequest)(nil),                    // 42: controlplane.v1.AcceptNextMachinePricingRequest
+	(*AcceptNextMachinePricingResponse)(nil),                   // 43: controlplane.v1.AcceptNextMachinePricingResponse
+	(*PreviewMachinePlanChangeRequest)(nil),                    // 44: controlplane.v1.PreviewMachinePlanChangeRequest
+	(*MachinePlanChangeBlocker)(nil),                           // 45: controlplane.v1.MachinePlanChangeBlocker
+	(*PreviewMachinePlanChangeResponse)(nil),                   // 46: controlplane.v1.PreviewMachinePlanChangeResponse
+	(*ChangeMachinePlanRequest)(nil),                           // 47: controlplane.v1.ChangeMachinePlanRequest
+	(*ChangeMachinePlanResponse)(nil),                          // 48: controlplane.v1.ChangeMachinePlanResponse
+	(*GetCurrentUserUsageBillingRequest)(nil),                  // 49: controlplane.v1.GetCurrentUserUsageBillingRequest
+	(*UsageBillingAgreement)(nil),                              // 50: controlplane.v1.UsageBillingAgreement
+	(*SetUsageBillingBudgetRequest)(nil),                       // 51: controlplane.v1.SetUsageBillingBudgetRequest
+	(*SetUsageBillingBudgetResponse)(nil),                      // 52: controlplane.v1.SetUsageBillingBudgetResponse
+	(*UsageBillingBudgetVersion)(nil),                          // 53: controlplane.v1.UsageBillingBudgetVersion
+	(*ListUsageBillingBudgetVersionsRequest)(nil),              // 54: controlplane.v1.ListUsageBillingBudgetVersionsRequest
+	(*ListUsageBillingBudgetVersionsResponse)(nil),             // 55: controlplane.v1.ListUsageBillingBudgetVersionsResponse
+	(*GetOrgHostingUsageSummaryRequest)(nil),                   // 56: controlplane.v1.GetOrgHostingUsageSummaryRequest
+	(*GetOrgHostingUsageSummaryResponse)(nil),                  // 57: controlplane.v1.GetOrgHostingUsageSummaryResponse
+	(*HostingAppUsage)(nil),                                    // 58: controlplane.v1.HostingAppUsage
+	(*GetFreeHostingStatusRequest)(nil),                        // 59: controlplane.v1.GetFreeHostingStatusRequest
+	(*GetFreeHostingStatusResponse)(nil),                       // 60: controlplane.v1.GetFreeHostingStatusResponse
+	(*FreeHostingSite)(nil),                                    // 61: controlplane.v1.FreeHostingSite
+	(*HostedUsageRate)(nil),                                    // 62: controlplane.v1.HostedUsageRate
+	(*GetCurrentUserUsageBillingResponse)(nil),                 // 63: controlplane.v1.GetCurrentUserUsageBillingResponse
+	(*HostingLaunchCredit)(nil),                                // 64: controlplane.v1.HostingLaunchCredit
+	(*CreateCurrentUserUsageBillingCheckoutRequest)(nil),       // 65: controlplane.v1.CreateCurrentUserUsageBillingCheckoutRequest
+	(*CreateCurrentUserUsageBillingCheckoutResponse)(nil),      // 66: controlplane.v1.CreateCurrentUserUsageBillingCheckoutResponse
+	(*GetCurrentUserComputeSubscriptionRequest)(nil),           // 67: controlplane.v1.GetCurrentUserComputeSubscriptionRequest
+	(*GetCurrentUserComputeSubscriptionResponse)(nil),          // 68: controlplane.v1.GetCurrentUserComputeSubscriptionResponse
+	(*CreateCurrentUserComputeSubscriptionIntentRequest)(nil),  // 69: controlplane.v1.CreateCurrentUserComputeSubscriptionIntentRequest
+	(*CreateCurrentUserComputeSubscriptionIntentResponse)(nil), // 70: controlplane.v1.CreateCurrentUserComputeSubscriptionIntentResponse
+	(*CreateCurrentUserWalletTopupSessionRequest)(nil),         // 71: controlplane.v1.CreateCurrentUserWalletTopupSessionRequest
+	(*CreateCurrentUserWalletTopupSessionResponse)(nil),        // 72: controlplane.v1.CreateCurrentUserWalletTopupSessionResponse
+	(*CreateCurrentUserWalletTopupPaymentIntentRequest)(nil),   // 73: controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentRequest
+	(*CreateCurrentUserWalletTopupPaymentIntentResponse)(nil),  // 74: controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentResponse
+	(*GetCurrentUserWalletTopupQuoteRequest)(nil),              // 75: controlplane.v1.GetCurrentUserWalletTopupQuoteRequest
+	(*GetCurrentUserWalletTopupQuoteResponse)(nil),             // 76: controlplane.v1.GetCurrentUserWalletTopupQuoteResponse
+	(*RedeemCouponRequest)(nil),                                // 77: controlplane.v1.RedeemCouponRequest
+	(*RedeemCouponResponse)(nil),                               // 78: controlplane.v1.RedeemCouponResponse
+	(*CreateCurrentUserBillingPortalSessionRequest)(nil),       // 79: controlplane.v1.CreateCurrentUserBillingPortalSessionRequest
+	(*CreateCurrentUserBillingPortalSessionResponse)(nil),      // 80: controlplane.v1.CreateCurrentUserBillingPortalSessionResponse
+	(*ListOrgLimitChangesRequest)(nil),                         // 81: controlplane.v1.ListOrgLimitChangesRequest
+	(*OrgLimitChange)(nil),                                     // 82: controlplane.v1.OrgLimitChange
+	(*ListOrgLimitChangesResponse)(nil),                        // 83: controlplane.v1.ListOrgLimitChangesResponse
+	(*ListCurrentUserInvoicesRequest)(nil),                     // 84: controlplane.v1.ListCurrentUserInvoicesRequest
+	(*ListCurrentUserInvoicesResponse)(nil),                    // 85: controlplane.v1.ListCurrentUserInvoicesResponse
+	(*GetUsageSummaryRequest)(nil),                             // 86: controlplane.v1.GetUsageSummaryRequest
+	(*GetUsageSummaryResponse)(nil),                            // 87: controlplane.v1.GetUsageSummaryResponse
+	(*GetCurrentUserReliantStateRequest)(nil),                  // 88: controlplane.v1.GetCurrentUserReliantStateRequest
+	(*GetCurrentUserReliantStateResponse)(nil),                 // 89: controlplane.v1.GetCurrentUserReliantStateResponse
+	(*RepairCurrentUserReliantAccessRequest)(nil),              // 90: controlplane.v1.RepairCurrentUserReliantAccessRequest
+	(*RepairCurrentUserReliantAccessResponse)(nil),             // 91: controlplane.v1.RepairCurrentUserReliantAccessResponse
+	(*RotateCurrentUserReliantAccessRequest)(nil),              // 92: controlplane.v1.RotateCurrentUserReliantAccessRequest
+	(*RotateCurrentUserReliantAccessResponse)(nil),             // 93: controlplane.v1.RotateCurrentUserReliantAccessResponse
+	(*GetCurrentUserReliantOverviewRequest)(nil),               // 94: controlplane.v1.GetCurrentUserReliantOverviewRequest
+	(*GetCurrentUserReliantOverviewResponse)(nil),              // 95: controlplane.v1.GetCurrentUserReliantOverviewResponse
+	(*SetCurrentUserReliantEnabledRequest)(nil),                // 96: controlplane.v1.SetCurrentUserReliantEnabledRequest
+	(*SetCurrentUserReliantEnabledResponse)(nil),               // 97: controlplane.v1.SetCurrentUserReliantEnabledResponse
+	(*SetCurrentUserComputeOverageRequest)(nil),                // 98: controlplane.v1.SetCurrentUserComputeOverageRequest
+	(*SetCurrentUserComputeOverageResponse)(nil),               // 99: controlplane.v1.SetCurrentUserComputeOverageResponse
+	(*SetCurrentUserInfraOverageRequest)(nil),                  // 100: controlplane.v1.SetCurrentUserInfraOverageRequest
+	(*SetCurrentUserInfraOverageResponse)(nil),                 // 101: controlplane.v1.SetCurrentUserInfraOverageResponse
+	(*GetCurrentUserInfraOverageRequest)(nil),                  // 102: controlplane.v1.GetCurrentUserInfraOverageRequest
+	(*GetCurrentUserInfraOverageResponse)(nil),                 // 103: controlplane.v1.GetCurrentUserInfraOverageResponse
+	(*InfraDimensionUsage)(nil),                                // 104: controlplane.v1.InfraDimensionUsage
+	(*WalletAutoRecharge)(nil),                                 // 105: controlplane.v1.WalletAutoRecharge
+	(*SavedPaymentMethod)(nil),                                 // 106: controlplane.v1.SavedPaymentMethod
+	(*GetCurrentUserWalletAutoRechargeRequest)(nil),            // 107: controlplane.v1.GetCurrentUserWalletAutoRechargeRequest
+	(*GetCurrentUserWalletAutoRechargeResponse)(nil),           // 108: controlplane.v1.GetCurrentUserWalletAutoRechargeResponse
+	(*SetCurrentUserWalletAutoRechargeRequest)(nil),            // 109: controlplane.v1.SetCurrentUserWalletAutoRechargeRequest
+	(*SetCurrentUserWalletAutoRechargeResponse)(nil),           // 110: controlplane.v1.SetCurrentUserWalletAutoRechargeResponse
+	(*CreateCurrentUserWalletPaymentMethodSetupRequest)(nil),   // 111: controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupRequest
+	(*CreateCurrentUserWalletPaymentMethodSetupResponse)(nil),  // 112: controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse
+	(*ConfirmCurrentUserWalletPaymentMethodRequest)(nil),       // 113: controlplane.v1.ConfirmCurrentUserWalletPaymentMethodRequest
+	(*ConfirmCurrentUserWalletPaymentMethodResponse)(nil),      // 114: controlplane.v1.ConfirmCurrentUserWalletPaymentMethodResponse
+	(*GetCurrentUserComputeUsageRequest)(nil),                  // 115: controlplane.v1.GetCurrentUserComputeUsageRequest
+	(*GetCurrentUserComputeUsageResponse)(nil),                 // 116: controlplane.v1.GetCurrentUserComputeUsageResponse
+	(*SizeUsage)(nil),                                          // 117: controlplane.v1.SizeUsage
+	(*StorageUsage)(nil),                                       // 118: controlplane.v1.StorageUsage
+	(*GetCurrentUserComputeEligibilityRequest)(nil),            // 119: controlplane.v1.GetCurrentUserComputeEligibilityRequest
+	(*GetCurrentUserComputeEligibilityResponse)(nil),           // 120: controlplane.v1.GetCurrentUserComputeEligibilityResponse
+	(*GetInvoicePreviewRequest)(nil),                           // 121: controlplane.v1.GetInvoicePreviewRequest
+	(*GetInvoicePreviewResponse)(nil),                          // 122: controlplane.v1.GetInvoicePreviewResponse
+	(*GetCurrentUserBillingEmailRequest)(nil),                  // 123: controlplane.v1.GetCurrentUserBillingEmailRequest
+	(*GetCurrentUserBillingEmailResponse)(nil),                 // 124: controlplane.v1.GetCurrentUserBillingEmailResponse
+	(*UpdateBillingEmailRequest)(nil),                          // 125: controlplane.v1.UpdateBillingEmailRequest
+	(*UpdateBillingEmailResponse)(nil),                         // 126: controlplane.v1.UpdateBillingEmailResponse
+	(*GetStorageUsageRequest)(nil),                             // 127: controlplane.v1.GetStorageUsageRequest
+	(*StorageProductUsage)(nil),                                // 128: controlplane.v1.StorageProductUsage
+	(*StoragePool)(nil),                                        // 129: controlplane.v1.StoragePool
+	(*GetStorageUsageResponse)(nil),                            // 130: controlplane.v1.GetStorageUsageResponse
+	(*SandboxTrialStatus)(nil),                                 // 131: controlplane.v1.SandboxTrialStatus
+	(*GetSandboxTrialStatusRequest)(nil),                       // 132: controlplane.v1.GetSandboxTrialStatusRequest
+	(*GetSandboxTrialStatusResponse)(nil),                      // 133: controlplane.v1.GetSandboxTrialStatusResponse
+	(*ClaimSandboxTrialRequest)(nil),                           // 134: controlplane.v1.ClaimSandboxTrialRequest
+	(*ClaimSandboxTrialResponse)(nil),                          // 135: controlplane.v1.ClaimSandboxTrialResponse
+	(*timestamppb.Timestamp)(nil),                              // 136: google.protobuf.Timestamp
+	(*v1.Plan)(nil),                                            // 137: controlplane.v1.Plan
+	(*v1.DaemonPricing)(nil),                                   // 138: controlplane.v1.DaemonPricing
+	(*v1.Subscription)(nil),                                    // 139: controlplane.v1.Subscription
+	(*v1.WalletOverview)(nil),                                  // 140: controlplane.v1.WalletOverview
+	(*v1.WalletTopup)(nil),                                     // 141: controlplane.v1.WalletTopup
+	(*v1.Invoice)(nil),                                         // 142: controlplane.v1.Invoice
+	(*v1.UsageSummary)(nil),                                    // 143: controlplane.v1.UsageSummary
+	(*v1.ReliantEntitlement)(nil),                              // 144: controlplane.v1.ReliantEntitlement
+	(*v1.ManagedReliantAccess)(nil),                            // 145: controlplane.v1.ManagedReliantAccess
+	(*v1.ReliantOverview)(nil),                                 // 146: controlplane.v1.ReliantOverview
 }
 var file_services_billing_v1_billing_proto_depIdxs = []int32{
-	129, // 0: controlplane.v1.GetOrganizationCostSummaryResponse.generated_at:type_name -> google.protobuf.Timestamp
-	9,   // 1: controlplane.v1.GetOrganizationCostSummaryResponse.periods:type_name -> controlplane.v1.OrganizationCostPeriod
-	11,  // 2: controlplane.v1.GetOrganizationCostSummaryResponse.sources:type_name -> controlplane.v1.OrganizationCostSource
-	129, // 3: controlplane.v1.OrganizationCostPeriod.start:type_name -> google.protobuf.Timestamp
-	129, // 4: controlplane.v1.OrganizationCostPeriod.end:type_name -> google.protobuf.Timestamp
-	10,  // 5: controlplane.v1.OrganizationCostSource.allowances:type_name -> controlplane.v1.OrganizationCostAllowance
-	129, // 6: controlplane.v1.OrganizationCostSource.coverage_start:type_name -> google.protobuf.Timestamp
-	129, // 7: controlplane.v1.OrganizationCostSource.coverage_end:type_name -> google.protobuf.Timestamp
-	129, // 8: controlplane.v1.OrganizationCostSource.measured_through:type_name -> google.protobuf.Timestamp
-	129, // 9: controlplane.v1.ListOrganizationUsageRequest.start:type_name -> google.protobuf.Timestamp
-	129, // 10: controlplane.v1.ListOrganizationUsageRequest.end:type_name -> google.protobuf.Timestamp
+	136, // 0: controlplane.v1.GetOrganizationCostSummaryResponse.generated_at:type_name -> google.protobuf.Timestamp
+	11,  // 1: controlplane.v1.GetOrganizationCostSummaryResponse.periods:type_name -> controlplane.v1.OrganizationCostPeriod
+	13,  // 2: controlplane.v1.GetOrganizationCostSummaryResponse.sources:type_name -> controlplane.v1.OrganizationCostSource
+	136, // 3: controlplane.v1.OrganizationCostPeriod.start:type_name -> google.protobuf.Timestamp
+	136, // 4: controlplane.v1.OrganizationCostPeriod.end:type_name -> google.protobuf.Timestamp
+	12,  // 5: controlplane.v1.OrganizationCostSource.allowances:type_name -> controlplane.v1.OrganizationCostAllowance
+	136, // 6: controlplane.v1.OrganizationCostSource.coverage_start:type_name -> google.protobuf.Timestamp
+	136, // 7: controlplane.v1.OrganizationCostSource.coverage_end:type_name -> google.protobuf.Timestamp
+	136, // 8: controlplane.v1.OrganizationCostSource.measured_through:type_name -> google.protobuf.Timestamp
+	136, // 9: controlplane.v1.ListOrganizationUsageRequest.start:type_name -> google.protobuf.Timestamp
+	136, // 10: controlplane.v1.ListOrganizationUsageRequest.end:type_name -> google.protobuf.Timestamp
 	0,   // 11: controlplane.v1.ListOrganizationUsageRequest.granularity:type_name -> controlplane.v1.OrganizationUsageGranularity
 	1,   // 12: controlplane.v1.ListOrganizationUsageRequest.group_by:type_name -> controlplane.v1.OrganizationUsageGroupBy
-	129, // 13: controlplane.v1.ListOrganizationUsageResponse.generated_at:type_name -> google.protobuf.Timestamp
-	129, // 14: controlplane.v1.ListOrganizationUsageResponse.start:type_name -> google.protobuf.Timestamp
-	129, // 15: controlplane.v1.ListOrganizationUsageResponse.end:type_name -> google.protobuf.Timestamp
+	136, // 13: controlplane.v1.ListOrganizationUsageResponse.generated_at:type_name -> google.protobuf.Timestamp
+	136, // 14: controlplane.v1.ListOrganizationUsageResponse.start:type_name -> google.protobuf.Timestamp
+	136, // 15: controlplane.v1.ListOrganizationUsageResponse.end:type_name -> google.protobuf.Timestamp
 	0,   // 16: controlplane.v1.ListOrganizationUsageResponse.granularity:type_name -> controlplane.v1.OrganizationUsageGranularity
 	1,   // 17: controlplane.v1.ListOrganizationUsageResponse.group_by:type_name -> controlplane.v1.OrganizationUsageGroupBy
-	14,  // 18: controlplane.v1.ListOrganizationUsageResponse.points:type_name -> controlplane.v1.OrganizationUsagePoint
-	16,  // 19: controlplane.v1.ListOrganizationUsageResponse.coverage:type_name -> controlplane.v1.OrganizationUsageCoverage
-	17,  // 20: controlplane.v1.ListOrganizationUsageResponse.spend_rates:type_name -> controlplane.v1.OrganizationUsageRate
-	18,  // 21: controlplane.v1.ListOrganizationUsageResponse.inventory:type_name -> controlplane.v1.OrganizationUsageInventoryItem
-	129, // 22: controlplane.v1.OrganizationUsagePoint.bucket_start:type_name -> google.protobuf.Timestamp
-	15,  // 23: controlplane.v1.OrganizationUsagePoint.quantities:type_name -> controlplane.v1.OrganizationUsageQuantity
-	129, // 24: controlplane.v1.OrganizationUsageCoverage.coverage_start:type_name -> google.protobuf.Timestamp
-	129, // 25: controlplane.v1.OrganizationUsageCoverage.coverage_end:type_name -> google.protobuf.Timestamp
-	129, // 26: controlplane.v1.OrganizationUsageCoverage.measured_through:type_name -> google.protobuf.Timestamp
-	129, // 27: controlplane.v1.GetProjectCostRequest.period:type_name -> google.protobuf.Timestamp
-	20,  // 28: controlplane.v1.ProjectCostForecast.amount:type_name -> controlplane.v1.ProjectCostAmount
-	20,  // 29: controlplane.v1.ProjectCostForecast.list:type_name -> controlplane.v1.ProjectCostAmount
-	129, // 30: controlplane.v1.ProjectCostDay.day:type_name -> google.protobuf.Timestamp
-	20,  // 31: controlplane.v1.ProjectCostDay.list:type_name -> controlplane.v1.ProjectCostAmount
-	15,  // 32: controlplane.v1.ProjectCostDay.quantities:type_name -> controlplane.v1.OrganizationUsageQuantity
-	20,  // 33: controlplane.v1.ProjectCostDriver.list:type_name -> controlplane.v1.ProjectCostAmount
-	15,  // 34: controlplane.v1.ProjectCostDriver.quantities:type_name -> controlplane.v1.OrganizationUsageQuantity
-	24,  // 35: controlplane.v1.ProjectCostDriver.requested:type_name -> controlplane.v1.ProjectCostRequestedSize
-	20,  // 36: controlplane.v1.ProjectCostAllowance.project_credit:type_name -> controlplane.v1.ProjectCostAmount
-	129, // 37: controlplane.v1.ProjectCostCap.projected_reach_at:type_name -> google.protobuf.Timestamp
-	129, // 38: controlplane.v1.GetProjectCostResponse.generated_at:type_name -> google.protobuf.Timestamp
-	129, // 39: controlplane.v1.GetProjectCostResponse.period_start:type_name -> google.protobuf.Timestamp
-	129, // 40: controlplane.v1.GetProjectCostResponse.period_end:type_name -> google.protobuf.Timestamp
-	129, // 41: controlplane.v1.GetProjectCostResponse.measured_through:type_name -> google.protobuf.Timestamp
-	20,  // 42: controlplane.v1.GetProjectCostResponse.month_to_date:type_name -> controlplane.v1.ProjectCostAmount
-	20,  // 43: controlplane.v1.GetProjectCostResponse.month_to_date_list:type_name -> controlplane.v1.ProjectCostAmount
-	20,  // 44: controlplane.v1.GetProjectCostResponse.same_point_last_period:type_name -> controlplane.v1.ProjectCostAmount
-	21,  // 45: controlplane.v1.GetProjectCostResponse.forecast:type_name -> controlplane.v1.ProjectCostForecast
-	20,  // 46: controlplane.v1.GetProjectCostResponse.last_period:type_name -> controlplane.v1.ProjectCostAmount
-	22,  // 47: controlplane.v1.GetProjectCostResponse.daily:type_name -> controlplane.v1.ProjectCostDay
-	23,  // 48: controlplane.v1.GetProjectCostResponse.drivers:type_name -> controlplane.v1.ProjectCostDriver
-	25,  // 49: controlplane.v1.GetProjectCostResponse.allowances:type_name -> controlplane.v1.ProjectCostAllowance
-	26,  // 50: controlplane.v1.GetProjectCostResponse.caps:type_name -> controlplane.v1.ProjectCostCap
-	16,  // 51: controlplane.v1.GetProjectCostResponse.coverage:type_name -> controlplane.v1.OrganizationUsageCoverage
-	20,  // 52: controlplane.v1.GetProjectCostResponse.allowance_share:type_name -> controlplane.v1.ProjectCostAmount
-	20,  // 53: controlplane.v1.GetProjectCostResponse.last_24h:type_name -> controlplane.v1.ProjectCostAmount
-	22,  // 54: controlplane.v1.GetProjectCostResponse.last_period_daily:type_name -> controlplane.v1.ProjectCostDay
-	129, // 55: controlplane.v1.GetProjectCostResponse.last_period_start:type_name -> google.protobuf.Timestamp
-	130, // 56: controlplane.v1.ListPlansResponse.plans:type_name -> controlplane.v1.Plan
-	131, // 57: controlplane.v1.ListPlansResponse.daemon_pricing:type_name -> controlplane.v1.DaemonPricing
-	130, // 58: controlplane.v1.GetPlanResponse.plan:type_name -> controlplane.v1.Plan
-	132, // 59: controlplane.v1.GetCurrentUserSubscriptionResponse.subscription:type_name -> controlplane.v1.Subscription
+	16,  // 18: controlplane.v1.ListOrganizationUsageResponse.points:type_name -> controlplane.v1.OrganizationUsagePoint
+	18,  // 19: controlplane.v1.ListOrganizationUsageResponse.coverage:type_name -> controlplane.v1.OrganizationUsageCoverage
+	19,  // 20: controlplane.v1.ListOrganizationUsageResponse.spend_rates:type_name -> controlplane.v1.OrganizationUsageRate
+	20,  // 21: controlplane.v1.ListOrganizationUsageResponse.inventory:type_name -> controlplane.v1.OrganizationUsageInventoryItem
+	136, // 22: controlplane.v1.OrganizationUsagePoint.bucket_start:type_name -> google.protobuf.Timestamp
+	17,  // 23: controlplane.v1.OrganizationUsagePoint.quantities:type_name -> controlplane.v1.OrganizationUsageQuantity
+	136, // 24: controlplane.v1.OrganizationUsageCoverage.coverage_start:type_name -> google.protobuf.Timestamp
+	136, // 25: controlplane.v1.OrganizationUsageCoverage.coverage_end:type_name -> google.protobuf.Timestamp
+	136, // 26: controlplane.v1.OrganizationUsageCoverage.measured_through:type_name -> google.protobuf.Timestamp
+	136, // 27: controlplane.v1.GetProjectCostRequest.period:type_name -> google.protobuf.Timestamp
+	22,  // 28: controlplane.v1.ProjectCostForecast.amount:type_name -> controlplane.v1.ProjectCostAmount
+	22,  // 29: controlplane.v1.ProjectCostForecast.list:type_name -> controlplane.v1.ProjectCostAmount
+	136, // 30: controlplane.v1.ProjectCostDay.day:type_name -> google.protobuf.Timestamp
+	22,  // 31: controlplane.v1.ProjectCostDay.list:type_name -> controlplane.v1.ProjectCostAmount
+	17,  // 32: controlplane.v1.ProjectCostDay.quantities:type_name -> controlplane.v1.OrganizationUsageQuantity
+	22,  // 33: controlplane.v1.ProjectCostDriver.list:type_name -> controlplane.v1.ProjectCostAmount
+	17,  // 34: controlplane.v1.ProjectCostDriver.quantities:type_name -> controlplane.v1.OrganizationUsageQuantity
+	26,  // 35: controlplane.v1.ProjectCostDriver.requested:type_name -> controlplane.v1.ProjectCostRequestedSize
+	22,  // 36: controlplane.v1.ProjectCostAllowance.project_credit:type_name -> controlplane.v1.ProjectCostAmount
+	136, // 37: controlplane.v1.ProjectCostCap.projected_reach_at:type_name -> google.protobuf.Timestamp
+	136, // 38: controlplane.v1.GetProjectCostResponse.generated_at:type_name -> google.protobuf.Timestamp
+	136, // 39: controlplane.v1.GetProjectCostResponse.period_start:type_name -> google.protobuf.Timestamp
+	136, // 40: controlplane.v1.GetProjectCostResponse.period_end:type_name -> google.protobuf.Timestamp
+	136, // 41: controlplane.v1.GetProjectCostResponse.measured_through:type_name -> google.protobuf.Timestamp
+	22,  // 42: controlplane.v1.GetProjectCostResponse.month_to_date:type_name -> controlplane.v1.ProjectCostAmount
+	22,  // 43: controlplane.v1.GetProjectCostResponse.month_to_date_list:type_name -> controlplane.v1.ProjectCostAmount
+	22,  // 44: controlplane.v1.GetProjectCostResponse.same_point_last_period:type_name -> controlplane.v1.ProjectCostAmount
+	23,  // 45: controlplane.v1.GetProjectCostResponse.forecast:type_name -> controlplane.v1.ProjectCostForecast
+	22,  // 46: controlplane.v1.GetProjectCostResponse.last_period:type_name -> controlplane.v1.ProjectCostAmount
+	24,  // 47: controlplane.v1.GetProjectCostResponse.daily:type_name -> controlplane.v1.ProjectCostDay
+	25,  // 48: controlplane.v1.GetProjectCostResponse.drivers:type_name -> controlplane.v1.ProjectCostDriver
+	27,  // 49: controlplane.v1.GetProjectCostResponse.allowances:type_name -> controlplane.v1.ProjectCostAllowance
+	28,  // 50: controlplane.v1.GetProjectCostResponse.caps:type_name -> controlplane.v1.ProjectCostCap
+	18,  // 51: controlplane.v1.GetProjectCostResponse.coverage:type_name -> controlplane.v1.OrganizationUsageCoverage
+	22,  // 52: controlplane.v1.GetProjectCostResponse.allowance_share:type_name -> controlplane.v1.ProjectCostAmount
+	22,  // 53: controlplane.v1.GetProjectCostResponse.last_24h:type_name -> controlplane.v1.ProjectCostAmount
+	24,  // 54: controlplane.v1.GetProjectCostResponse.last_period_daily:type_name -> controlplane.v1.ProjectCostDay
+	136, // 55: controlplane.v1.GetProjectCostResponse.last_period_start:type_name -> google.protobuf.Timestamp
+	137, // 56: controlplane.v1.ListPlansResponse.plans:type_name -> controlplane.v1.Plan
+	138, // 57: controlplane.v1.ListPlansResponse.daemon_pricing:type_name -> controlplane.v1.DaemonPricing
+	137, // 58: controlplane.v1.GetPlanResponse.plan:type_name -> controlplane.v1.Plan
+	139, // 59: controlplane.v1.GetCurrentUserSubscriptionResponse.subscription:type_name -> controlplane.v1.Subscription
 	2,   // 60: controlplane.v1.CreateCurrentUserCheckoutSessionRequest.ui_mode:type_name -> controlplane.v1.CheckoutUiMode
 	2,   // 61: controlplane.v1.CreateCurrentUserCheckoutSessionResponse.ui_mode:type_name -> controlplane.v1.CheckoutUiMode
-	133, // 62: controlplane.v1.GetCurrentUserWalletOverviewResponse.overview:type_name -> controlplane.v1.WalletOverview
-	129, // 63: controlplane.v1.GetMachinePricingReadinessResponse.effective_period_start:type_name -> google.protobuf.Timestamp
-	129, // 64: controlplane.v1.AcceptNextMachinePricingResponse.effective_period_start:type_name -> google.protobuf.Timestamp
-	129, // 65: controlplane.v1.PreviewMachinePlanChangeResponse.proration_date:type_name -> google.protobuf.Timestamp
-	129, // 66: controlplane.v1.PreviewMachinePlanChangeResponse.period_end:type_name -> google.protobuf.Timestamp
-	43,  // 67: controlplane.v1.PreviewMachinePlanChangeResponse.blocking_machines:type_name -> controlplane.v1.MachinePlanChangeBlocker
-	129, // 68: controlplane.v1.PreviewMachinePlanChangeResponse.quote_expires_at:type_name -> google.protobuf.Timestamp
-	129, // 69: controlplane.v1.PreviewMachinePlanChangeResponse.effective_at:type_name -> google.protobuf.Timestamp
-	129, // 70: controlplane.v1.ChangeMachinePlanRequest.proration_date:type_name -> google.protobuf.Timestamp
-	129, // 71: controlplane.v1.ChangeMachinePlanResponse.effective_at:type_name -> google.protobuf.Timestamp
-	129, // 72: controlplane.v1.UsageBillingAgreement.billing_start_at:type_name -> google.protobuf.Timestamp
-	48,  // 73: controlplane.v1.SetUsageBillingBudgetResponse.agreement:type_name -> controlplane.v1.UsageBillingAgreement
-	51,  // 74: controlplane.v1.SetUsageBillingBudgetResponse.version:type_name -> controlplane.v1.UsageBillingBudgetVersion
-	129, // 75: controlplane.v1.UsageBillingBudgetVersion.created_at:type_name -> google.protobuf.Timestamp
-	51,  // 76: controlplane.v1.ListUsageBillingBudgetVersionsResponse.versions:type_name -> controlplane.v1.UsageBillingBudgetVersion
-	129, // 77: controlplane.v1.GetOrgHostingUsageSummaryResponse.period_start:type_name -> google.protobuf.Timestamp
-	129, // 78: controlplane.v1.GetOrgHostingUsageSummaryResponse.period_end:type_name -> google.protobuf.Timestamp
-	129, // 79: controlplane.v1.GetOrgHostingUsageSummaryResponse.blocked_at:type_name -> google.protobuf.Timestamp
-	56,  // 80: controlplane.v1.GetOrgHostingUsageSummaryResponse.apps:type_name -> controlplane.v1.HostingAppUsage
-	129, // 81: controlplane.v1.GetOrgHostingUsageSummaryResponse.measured_through:type_name -> google.protobuf.Timestamp
-	59,  // 82: controlplane.v1.GetFreeHostingStatusResponse.sites:type_name -> controlplane.v1.FreeHostingSite
-	129, // 83: controlplane.v1.GetFreeHostingStatusResponse.period_end:type_name -> google.protobuf.Timestamp
-	129, // 84: controlplane.v1.GetFreeHostingStatusResponse.next_move_allowed_at:type_name -> google.protobuf.Timestamp
-	48,  // 85: controlplane.v1.GetCurrentUserUsageBillingResponse.agreement:type_name -> controlplane.v1.UsageBillingAgreement
-	60,  // 86: controlplane.v1.GetCurrentUserUsageBillingResponse.rates:type_name -> controlplane.v1.HostedUsageRate
-	62,  // 87: controlplane.v1.GetCurrentUserUsageBillingResponse.launch_credit:type_name -> controlplane.v1.HostingLaunchCredit
-	129, // 88: controlplane.v1.HostingLaunchCredit.granted_at:type_name -> google.protobuf.Timestamp
-	129, // 89: controlplane.v1.HostingLaunchCredit.expires_at:type_name -> google.protobuf.Timestamp
-	132, // 90: controlplane.v1.GetCurrentUserComputeSubscriptionResponse.subscription:type_name -> controlplane.v1.Subscription
+	140, // 62: controlplane.v1.GetCurrentUserWalletOverviewResponse.overview:type_name -> controlplane.v1.WalletOverview
+	136, // 63: controlplane.v1.GetMachinePricingReadinessResponse.effective_period_start:type_name -> google.protobuf.Timestamp
+	136, // 64: controlplane.v1.AcceptNextMachinePricingResponse.effective_period_start:type_name -> google.protobuf.Timestamp
+	136, // 65: controlplane.v1.PreviewMachinePlanChangeResponse.proration_date:type_name -> google.protobuf.Timestamp
+	136, // 66: controlplane.v1.PreviewMachinePlanChangeResponse.period_end:type_name -> google.protobuf.Timestamp
+	45,  // 67: controlplane.v1.PreviewMachinePlanChangeResponse.blocking_machines:type_name -> controlplane.v1.MachinePlanChangeBlocker
+	136, // 68: controlplane.v1.PreviewMachinePlanChangeResponse.quote_expires_at:type_name -> google.protobuf.Timestamp
+	136, // 69: controlplane.v1.PreviewMachinePlanChangeResponse.effective_at:type_name -> google.protobuf.Timestamp
+	136, // 70: controlplane.v1.ChangeMachinePlanRequest.proration_date:type_name -> google.protobuf.Timestamp
+	136, // 71: controlplane.v1.ChangeMachinePlanResponse.effective_at:type_name -> google.protobuf.Timestamp
+	136, // 72: controlplane.v1.UsageBillingAgreement.billing_start_at:type_name -> google.protobuf.Timestamp
+	50,  // 73: controlplane.v1.SetUsageBillingBudgetResponse.agreement:type_name -> controlplane.v1.UsageBillingAgreement
+	53,  // 74: controlplane.v1.SetUsageBillingBudgetResponse.version:type_name -> controlplane.v1.UsageBillingBudgetVersion
+	136, // 75: controlplane.v1.UsageBillingBudgetVersion.created_at:type_name -> google.protobuf.Timestamp
+	53,  // 76: controlplane.v1.ListUsageBillingBudgetVersionsResponse.versions:type_name -> controlplane.v1.UsageBillingBudgetVersion
+	136, // 77: controlplane.v1.GetOrgHostingUsageSummaryResponse.period_start:type_name -> google.protobuf.Timestamp
+	136, // 78: controlplane.v1.GetOrgHostingUsageSummaryResponse.period_end:type_name -> google.protobuf.Timestamp
+	136, // 79: controlplane.v1.GetOrgHostingUsageSummaryResponse.blocked_at:type_name -> google.protobuf.Timestamp
+	58,  // 80: controlplane.v1.GetOrgHostingUsageSummaryResponse.apps:type_name -> controlplane.v1.HostingAppUsage
+	136, // 81: controlplane.v1.GetOrgHostingUsageSummaryResponse.measured_through:type_name -> google.protobuf.Timestamp
+	61,  // 82: controlplane.v1.GetFreeHostingStatusResponse.sites:type_name -> controlplane.v1.FreeHostingSite
+	136, // 83: controlplane.v1.GetFreeHostingStatusResponse.period_end:type_name -> google.protobuf.Timestamp
+	136, // 84: controlplane.v1.GetFreeHostingStatusResponse.next_move_allowed_at:type_name -> google.protobuf.Timestamp
+	50,  // 85: controlplane.v1.GetCurrentUserUsageBillingResponse.agreement:type_name -> controlplane.v1.UsageBillingAgreement
+	62,  // 86: controlplane.v1.GetCurrentUserUsageBillingResponse.rates:type_name -> controlplane.v1.HostedUsageRate
+	64,  // 87: controlplane.v1.GetCurrentUserUsageBillingResponse.launch_credit:type_name -> controlplane.v1.HostingLaunchCredit
+	136, // 88: controlplane.v1.HostingLaunchCredit.granted_at:type_name -> google.protobuf.Timestamp
+	136, // 89: controlplane.v1.HostingLaunchCredit.expires_at:type_name -> google.protobuf.Timestamp
+	139, // 90: controlplane.v1.GetCurrentUserComputeSubscriptionResponse.subscription:type_name -> controlplane.v1.Subscription
 	2,   // 91: controlplane.v1.CreateCurrentUserWalletTopupSessionRequest.ui_mode:type_name -> controlplane.v1.CheckoutUiMode
-	134, // 92: controlplane.v1.CreateCurrentUserWalletTopupSessionResponse.topup:type_name -> controlplane.v1.WalletTopup
+	141, // 92: controlplane.v1.CreateCurrentUserWalletTopupSessionResponse.topup:type_name -> controlplane.v1.WalletTopup
 	2,   // 93: controlplane.v1.CreateCurrentUserWalletTopupSessionResponse.ui_mode:type_name -> controlplane.v1.CheckoutUiMode
-	134, // 94: controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentResponse.topup:type_name -> controlplane.v1.WalletTopup
+	141, // 94: controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentResponse.topup:type_name -> controlplane.v1.WalletTopup
 	3,   // 95: controlplane.v1.RedeemCouponResponse.kind:type_name -> controlplane.v1.RedeemedCouponKind
-	129, // 96: controlplane.v1.OrgLimitChange.at:type_name -> google.protobuf.Timestamp
-	80,  // 97: controlplane.v1.ListOrgLimitChangesResponse.changes:type_name -> controlplane.v1.OrgLimitChange
-	135, // 98: controlplane.v1.ListCurrentUserInvoicesResponse.invoices:type_name -> controlplane.v1.Invoice
-	136, // 99: controlplane.v1.GetUsageSummaryResponse.summaries:type_name -> controlplane.v1.UsageSummary
-	137, // 100: controlplane.v1.GetCurrentUserReliantStateResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
-	138, // 101: controlplane.v1.GetCurrentUserReliantStateResponse.managed_access:type_name -> controlplane.v1.ManagedReliantAccess
-	137, // 102: controlplane.v1.RepairCurrentUserReliantAccessResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
-	138, // 103: controlplane.v1.RepairCurrentUserReliantAccessResponse.managed_access:type_name -> controlplane.v1.ManagedReliantAccess
-	137, // 104: controlplane.v1.RotateCurrentUserReliantAccessResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
-	138, // 105: controlplane.v1.RotateCurrentUserReliantAccessResponse.managed_access:type_name -> controlplane.v1.ManagedReliantAccess
-	139, // 106: controlplane.v1.GetCurrentUserReliantOverviewResponse.overview:type_name -> controlplane.v1.ReliantOverview
-	137, // 107: controlplane.v1.SetCurrentUserReliantEnabledResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
-	132, // 108: controlplane.v1.SetCurrentUserComputeOverageResponse.subscription:type_name -> controlplane.v1.Subscription
-	132, // 109: controlplane.v1.SetCurrentUserInfraOverageResponse.subscription:type_name -> controlplane.v1.Subscription
-	102, // 110: controlplane.v1.GetCurrentUserInfraOverageResponse.dimensions:type_name -> controlplane.v1.InfraDimensionUsage
-	129, // 111: controlplane.v1.GetCurrentUserInfraOverageResponse.period_start:type_name -> google.protobuf.Timestamp
-	129, // 112: controlplane.v1.GetCurrentUserInfraOverageResponse.period_end:type_name -> google.protobuf.Timestamp
-	129, // 113: controlplane.v1.InfraDimensionUsage.over_since:type_name -> google.protobuf.Timestamp
-	103, // 114: controlplane.v1.GetCurrentUserWalletAutoRechargeResponse.auto_recharge:type_name -> controlplane.v1.WalletAutoRecharge
-	104, // 115: controlplane.v1.GetCurrentUserWalletAutoRechargeResponse.payment_method:type_name -> controlplane.v1.SavedPaymentMethod
-	103, // 116: controlplane.v1.SetCurrentUserWalletAutoRechargeResponse.auto_recharge:type_name -> controlplane.v1.WalletAutoRecharge
-	104, // 117: controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse.payment_method:type_name -> controlplane.v1.SavedPaymentMethod
-	104, // 118: controlplane.v1.ConfirmCurrentUserWalletPaymentMethodResponse.payment_method:type_name -> controlplane.v1.SavedPaymentMethod
-	129, // 119: controlplane.v1.GetCurrentUserComputeUsageResponse.period_start:type_name -> google.protobuf.Timestamp
-	129, // 120: controlplane.v1.GetCurrentUserComputeUsageResponse.period_end:type_name -> google.protobuf.Timestamp
-	129, // 121: controlplane.v1.GetCurrentUserComputeUsageResponse.measured_from:type_name -> google.protobuf.Timestamp
-	129, // 122: controlplane.v1.GetCurrentUserComputeUsageResponse.exhausts_at:type_name -> google.protobuf.Timestamp
-	115, // 123: controlplane.v1.GetCurrentUserComputeUsageResponse.by_size:type_name -> controlplane.v1.SizeUsage
-	129, // 124: controlplane.v1.GetCurrentUserComputeUsageResponse.measured_through:type_name -> google.protobuf.Timestamp
-	116, // 125: controlplane.v1.GetCurrentUserComputeUsageResponse.storage:type_name -> controlplane.v1.StorageUsage
+	136, // 96: controlplane.v1.OrgLimitChange.at:type_name -> google.protobuf.Timestamp
+	82,  // 97: controlplane.v1.ListOrgLimitChangesResponse.changes:type_name -> controlplane.v1.OrgLimitChange
+	142, // 98: controlplane.v1.ListCurrentUserInvoicesResponse.invoices:type_name -> controlplane.v1.Invoice
+	143, // 99: controlplane.v1.GetUsageSummaryResponse.summaries:type_name -> controlplane.v1.UsageSummary
+	144, // 100: controlplane.v1.GetCurrentUserReliantStateResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
+	145, // 101: controlplane.v1.GetCurrentUserReliantStateResponse.managed_access:type_name -> controlplane.v1.ManagedReliantAccess
+	144, // 102: controlplane.v1.RepairCurrentUserReliantAccessResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
+	145, // 103: controlplane.v1.RepairCurrentUserReliantAccessResponse.managed_access:type_name -> controlplane.v1.ManagedReliantAccess
+	144, // 104: controlplane.v1.RotateCurrentUserReliantAccessResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
+	145, // 105: controlplane.v1.RotateCurrentUserReliantAccessResponse.managed_access:type_name -> controlplane.v1.ManagedReliantAccess
+	146, // 106: controlplane.v1.GetCurrentUserReliantOverviewResponse.overview:type_name -> controlplane.v1.ReliantOverview
+	144, // 107: controlplane.v1.SetCurrentUserReliantEnabledResponse.entitlement:type_name -> controlplane.v1.ReliantEntitlement
+	139, // 108: controlplane.v1.SetCurrentUserComputeOverageResponse.subscription:type_name -> controlplane.v1.Subscription
+	139, // 109: controlplane.v1.SetCurrentUserInfraOverageResponse.subscription:type_name -> controlplane.v1.Subscription
+	104, // 110: controlplane.v1.GetCurrentUserInfraOverageResponse.dimensions:type_name -> controlplane.v1.InfraDimensionUsage
+	136, // 111: controlplane.v1.GetCurrentUserInfraOverageResponse.period_start:type_name -> google.protobuf.Timestamp
+	136, // 112: controlplane.v1.GetCurrentUserInfraOverageResponse.period_end:type_name -> google.protobuf.Timestamp
+	136, // 113: controlplane.v1.InfraDimensionUsage.over_since:type_name -> google.protobuf.Timestamp
+	105, // 114: controlplane.v1.GetCurrentUserWalletAutoRechargeResponse.auto_recharge:type_name -> controlplane.v1.WalletAutoRecharge
+	106, // 115: controlplane.v1.GetCurrentUserWalletAutoRechargeResponse.payment_method:type_name -> controlplane.v1.SavedPaymentMethod
+	105, // 116: controlplane.v1.SetCurrentUserWalletAutoRechargeResponse.auto_recharge:type_name -> controlplane.v1.WalletAutoRecharge
+	106, // 117: controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse.payment_method:type_name -> controlplane.v1.SavedPaymentMethod
+	106, // 118: controlplane.v1.ConfirmCurrentUserWalletPaymentMethodResponse.payment_method:type_name -> controlplane.v1.SavedPaymentMethod
+	136, // 119: controlplane.v1.GetCurrentUserComputeUsageResponse.period_start:type_name -> google.protobuf.Timestamp
+	136, // 120: controlplane.v1.GetCurrentUserComputeUsageResponse.period_end:type_name -> google.protobuf.Timestamp
+	136, // 121: controlplane.v1.GetCurrentUserComputeUsageResponse.measured_from:type_name -> google.protobuf.Timestamp
+	136, // 122: controlplane.v1.GetCurrentUserComputeUsageResponse.exhausts_at:type_name -> google.protobuf.Timestamp
+	117, // 123: controlplane.v1.GetCurrentUserComputeUsageResponse.by_size:type_name -> controlplane.v1.SizeUsage
+	136, // 124: controlplane.v1.GetCurrentUserComputeUsageResponse.measured_through:type_name -> google.protobuf.Timestamp
+	118, // 125: controlplane.v1.GetCurrentUserComputeUsageResponse.storage:type_name -> controlplane.v1.StorageUsage
 	4,   // 126: controlplane.v1.GetCurrentUserComputeEligibilityResponse.reason:type_name -> controlplane.v1.ComputeIneligibleReason
 	5,   // 127: controlplane.v1.StorageProductUsage.product:type_name -> controlplane.v1.StorageProduct
-	129, // 128: controlplane.v1.StorageProductUsage.measured_at:type_name -> google.protobuf.Timestamp
+	136, // 128: controlplane.v1.StorageProductUsage.measured_at:type_name -> google.protobuf.Timestamp
 	6,   // 129: controlplane.v1.StorageProductUsage.billing_basis:type_name -> controlplane.v1.StorageBillingBasis
-	129, // 130: controlplane.v1.StoragePool.period_start:type_name -> google.protobuf.Timestamp
-	129, // 131: controlplane.v1.StoragePool.period_end:type_name -> google.protobuf.Timestamp
-	127, // 132: controlplane.v1.GetStorageUsageResponse.pool:type_name -> controlplane.v1.StoragePool
-	126, // 133: controlplane.v1.GetStorageUsageResponse.products:type_name -> controlplane.v1.StorageProductUsage
-	7,   // 134: controlplane.v1.BillingService.GetOrganizationCostSummary:input_type -> controlplane.v1.GetOrganizationCostSummaryRequest
-	125, // 135: controlplane.v1.BillingService.GetStorageUsage:input_type -> controlplane.v1.GetStorageUsageRequest
-	12,  // 136: controlplane.v1.BillingService.ListOrganizationUsage:input_type -> controlplane.v1.ListOrganizationUsageRequest
-	19,  // 137: controlplane.v1.BillingService.GetProjectCost:input_type -> controlplane.v1.GetProjectCostRequest
-	28,  // 138: controlplane.v1.BillingService.ListPlans:input_type -> controlplane.v1.ListPlansRequest
-	30,  // 139: controlplane.v1.BillingService.GetPlan:input_type -> controlplane.v1.GetPlanRequest
-	32,  // 140: controlplane.v1.BillingService.GetCurrentUserSubscription:input_type -> controlplane.v1.GetCurrentUserSubscriptionRequest
-	34,  // 141: controlplane.v1.BillingService.CreateCurrentUserCheckoutSession:input_type -> controlplane.v1.CreateCurrentUserCheckoutSessionRequest
-	77,  // 142: controlplane.v1.BillingService.CreateCurrentUserBillingPortalSession:input_type -> controlplane.v1.CreateCurrentUserBillingPortalSessionRequest
-	82,  // 143: controlplane.v1.BillingService.ListCurrentUserInvoices:input_type -> controlplane.v1.ListCurrentUserInvoicesRequest
-	79,  // 144: controlplane.v1.BillingService.ListOrgLimitChanges:input_type -> controlplane.v1.ListOrgLimitChangesRequest
-	36,  // 145: controlplane.v1.BillingService.GetCurrentUserWalletOverview:input_type -> controlplane.v1.GetCurrentUserWalletOverviewRequest
-	69,  // 146: controlplane.v1.BillingService.CreateCurrentUserWalletTopupSession:input_type -> controlplane.v1.CreateCurrentUserWalletTopupSessionRequest
-	71,  // 147: controlplane.v1.BillingService.CreateCurrentUserWalletTopupPaymentIntent:input_type -> controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentRequest
-	73,  // 148: controlplane.v1.BillingService.GetCurrentUserWalletTopupQuote:input_type -> controlplane.v1.GetCurrentUserWalletTopupQuoteRequest
-	75,  // 149: controlplane.v1.BillingService.RedeemCoupon:input_type -> controlplane.v1.RedeemCouponRequest
-	86,  // 150: controlplane.v1.BillingService.GetCurrentUserReliantState:input_type -> controlplane.v1.GetCurrentUserReliantStateRequest
-	88,  // 151: controlplane.v1.BillingService.RepairCurrentUserReliantAccess:input_type -> controlplane.v1.RepairCurrentUserReliantAccessRequest
-	90,  // 152: controlplane.v1.BillingService.RotateCurrentUserReliantAccess:input_type -> controlplane.v1.RotateCurrentUserReliantAccessRequest
-	92,  // 153: controlplane.v1.BillingService.GetCurrentUserReliantOverview:input_type -> controlplane.v1.GetCurrentUserReliantOverviewRequest
-	94,  // 154: controlplane.v1.BillingService.SetCurrentUserReliantEnabled:input_type -> controlplane.v1.SetCurrentUserReliantEnabledRequest
-	65,  // 155: controlplane.v1.BillingService.GetCurrentUserComputeSubscription:input_type -> controlplane.v1.GetCurrentUserComputeSubscriptionRequest
-	96,  // 156: controlplane.v1.BillingService.SetCurrentUserComputeOverage:input_type -> controlplane.v1.SetCurrentUserComputeOverageRequest
-	98,  // 157: controlplane.v1.BillingService.SetCurrentUserInfraOverage:input_type -> controlplane.v1.SetCurrentUserInfraOverageRequest
-	100, // 158: controlplane.v1.BillingService.GetCurrentUserInfraOverage:input_type -> controlplane.v1.GetCurrentUserInfraOverageRequest
-	67,  // 159: controlplane.v1.BillingService.CreateCurrentUserComputeSubscriptionIntent:input_type -> controlplane.v1.CreateCurrentUserComputeSubscriptionIntentRequest
-	38,  // 160: controlplane.v1.BillingService.GetMachinePricingReadiness:input_type -> controlplane.v1.GetMachinePricingReadinessRequest
-	40,  // 161: controlplane.v1.BillingService.AcceptNextMachinePricing:input_type -> controlplane.v1.AcceptNextMachinePricingRequest
-	42,  // 162: controlplane.v1.BillingService.PreviewMachinePlanChange:input_type -> controlplane.v1.PreviewMachinePlanChangeRequest
-	45,  // 163: controlplane.v1.BillingService.ChangeMachinePlan:input_type -> controlplane.v1.ChangeMachinePlanRequest
-	47,  // 164: controlplane.v1.BillingService.GetCurrentUserUsageBilling:input_type -> controlplane.v1.GetCurrentUserUsageBillingRequest
-	63,  // 165: controlplane.v1.BillingService.CreateCurrentUserUsageBillingCheckout:input_type -> controlplane.v1.CreateCurrentUserUsageBillingCheckoutRequest
-	49,  // 166: controlplane.v1.BillingService.SetUsageBillingBudget:input_type -> controlplane.v1.SetUsageBillingBudgetRequest
-	52,  // 167: controlplane.v1.BillingService.ListUsageBillingBudgetVersions:input_type -> controlplane.v1.ListUsageBillingBudgetVersionsRequest
-	54,  // 168: controlplane.v1.BillingService.GetOrgHostingUsageSummary:input_type -> controlplane.v1.GetOrgHostingUsageSummaryRequest
-	57,  // 169: controlplane.v1.BillingService.GetFreeHostingStatus:input_type -> controlplane.v1.GetFreeHostingStatusRequest
-	105, // 170: controlplane.v1.BillingService.GetCurrentUserWalletAutoRecharge:input_type -> controlplane.v1.GetCurrentUserWalletAutoRechargeRequest
-	107, // 171: controlplane.v1.BillingService.SetCurrentUserWalletAutoRecharge:input_type -> controlplane.v1.SetCurrentUserWalletAutoRechargeRequest
-	109, // 172: controlplane.v1.BillingService.CreateCurrentUserWalletPaymentMethodSetup:input_type -> controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupRequest
-	111, // 173: controlplane.v1.BillingService.ConfirmCurrentUserWalletPaymentMethod:input_type -> controlplane.v1.ConfirmCurrentUserWalletPaymentMethodRequest
-	113, // 174: controlplane.v1.BillingService.GetCurrentUserComputeUsage:input_type -> controlplane.v1.GetCurrentUserComputeUsageRequest
-	117, // 175: controlplane.v1.BillingService.GetCurrentUserComputeEligibility:input_type -> controlplane.v1.GetCurrentUserComputeEligibilityRequest
-	84,  // 176: controlplane.v1.BillingService.GetUsageSummary:input_type -> controlplane.v1.GetUsageSummaryRequest
-	119, // 177: controlplane.v1.BillingService.GetInvoicePreview:input_type -> controlplane.v1.GetInvoicePreviewRequest
-	121, // 178: controlplane.v1.BillingService.GetCurrentUserBillingEmail:input_type -> controlplane.v1.GetCurrentUserBillingEmailRequest
-	123, // 179: controlplane.v1.BillingService.UpdateBillingEmail:input_type -> controlplane.v1.UpdateBillingEmailRequest
-	8,   // 180: controlplane.v1.BillingService.GetOrganizationCostSummary:output_type -> controlplane.v1.GetOrganizationCostSummaryResponse
-	128, // 181: controlplane.v1.BillingService.GetStorageUsage:output_type -> controlplane.v1.GetStorageUsageResponse
-	13,  // 182: controlplane.v1.BillingService.ListOrganizationUsage:output_type -> controlplane.v1.ListOrganizationUsageResponse
-	27,  // 183: controlplane.v1.BillingService.GetProjectCost:output_type -> controlplane.v1.GetProjectCostResponse
-	29,  // 184: controlplane.v1.BillingService.ListPlans:output_type -> controlplane.v1.ListPlansResponse
-	31,  // 185: controlplane.v1.BillingService.GetPlan:output_type -> controlplane.v1.GetPlanResponse
-	33,  // 186: controlplane.v1.BillingService.GetCurrentUserSubscription:output_type -> controlplane.v1.GetCurrentUserSubscriptionResponse
-	35,  // 187: controlplane.v1.BillingService.CreateCurrentUserCheckoutSession:output_type -> controlplane.v1.CreateCurrentUserCheckoutSessionResponse
-	78,  // 188: controlplane.v1.BillingService.CreateCurrentUserBillingPortalSession:output_type -> controlplane.v1.CreateCurrentUserBillingPortalSessionResponse
-	83,  // 189: controlplane.v1.BillingService.ListCurrentUserInvoices:output_type -> controlplane.v1.ListCurrentUserInvoicesResponse
-	81,  // 190: controlplane.v1.BillingService.ListOrgLimitChanges:output_type -> controlplane.v1.ListOrgLimitChangesResponse
-	37,  // 191: controlplane.v1.BillingService.GetCurrentUserWalletOverview:output_type -> controlplane.v1.GetCurrentUserWalletOverviewResponse
-	70,  // 192: controlplane.v1.BillingService.CreateCurrentUserWalletTopupSession:output_type -> controlplane.v1.CreateCurrentUserWalletTopupSessionResponse
-	72,  // 193: controlplane.v1.BillingService.CreateCurrentUserWalletTopupPaymentIntent:output_type -> controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentResponse
-	74,  // 194: controlplane.v1.BillingService.GetCurrentUserWalletTopupQuote:output_type -> controlplane.v1.GetCurrentUserWalletTopupQuoteResponse
-	76,  // 195: controlplane.v1.BillingService.RedeemCoupon:output_type -> controlplane.v1.RedeemCouponResponse
-	87,  // 196: controlplane.v1.BillingService.GetCurrentUserReliantState:output_type -> controlplane.v1.GetCurrentUserReliantStateResponse
-	89,  // 197: controlplane.v1.BillingService.RepairCurrentUserReliantAccess:output_type -> controlplane.v1.RepairCurrentUserReliantAccessResponse
-	91,  // 198: controlplane.v1.BillingService.RotateCurrentUserReliantAccess:output_type -> controlplane.v1.RotateCurrentUserReliantAccessResponse
-	93,  // 199: controlplane.v1.BillingService.GetCurrentUserReliantOverview:output_type -> controlplane.v1.GetCurrentUserReliantOverviewResponse
-	95,  // 200: controlplane.v1.BillingService.SetCurrentUserReliantEnabled:output_type -> controlplane.v1.SetCurrentUserReliantEnabledResponse
-	66,  // 201: controlplane.v1.BillingService.GetCurrentUserComputeSubscription:output_type -> controlplane.v1.GetCurrentUserComputeSubscriptionResponse
-	97,  // 202: controlplane.v1.BillingService.SetCurrentUserComputeOverage:output_type -> controlplane.v1.SetCurrentUserComputeOverageResponse
-	99,  // 203: controlplane.v1.BillingService.SetCurrentUserInfraOverage:output_type -> controlplane.v1.SetCurrentUserInfraOverageResponse
-	101, // 204: controlplane.v1.BillingService.GetCurrentUserInfraOverage:output_type -> controlplane.v1.GetCurrentUserInfraOverageResponse
-	68,  // 205: controlplane.v1.BillingService.CreateCurrentUserComputeSubscriptionIntent:output_type -> controlplane.v1.CreateCurrentUserComputeSubscriptionIntentResponse
-	39,  // 206: controlplane.v1.BillingService.GetMachinePricingReadiness:output_type -> controlplane.v1.GetMachinePricingReadinessResponse
-	41,  // 207: controlplane.v1.BillingService.AcceptNextMachinePricing:output_type -> controlplane.v1.AcceptNextMachinePricingResponse
-	44,  // 208: controlplane.v1.BillingService.PreviewMachinePlanChange:output_type -> controlplane.v1.PreviewMachinePlanChangeResponse
-	46,  // 209: controlplane.v1.BillingService.ChangeMachinePlan:output_type -> controlplane.v1.ChangeMachinePlanResponse
-	61,  // 210: controlplane.v1.BillingService.GetCurrentUserUsageBilling:output_type -> controlplane.v1.GetCurrentUserUsageBillingResponse
-	64,  // 211: controlplane.v1.BillingService.CreateCurrentUserUsageBillingCheckout:output_type -> controlplane.v1.CreateCurrentUserUsageBillingCheckoutResponse
-	50,  // 212: controlplane.v1.BillingService.SetUsageBillingBudget:output_type -> controlplane.v1.SetUsageBillingBudgetResponse
-	53,  // 213: controlplane.v1.BillingService.ListUsageBillingBudgetVersions:output_type -> controlplane.v1.ListUsageBillingBudgetVersionsResponse
-	55,  // 214: controlplane.v1.BillingService.GetOrgHostingUsageSummary:output_type -> controlplane.v1.GetOrgHostingUsageSummaryResponse
-	58,  // 215: controlplane.v1.BillingService.GetFreeHostingStatus:output_type -> controlplane.v1.GetFreeHostingStatusResponse
-	106, // 216: controlplane.v1.BillingService.GetCurrentUserWalletAutoRecharge:output_type -> controlplane.v1.GetCurrentUserWalletAutoRechargeResponse
-	108, // 217: controlplane.v1.BillingService.SetCurrentUserWalletAutoRecharge:output_type -> controlplane.v1.SetCurrentUserWalletAutoRechargeResponse
-	110, // 218: controlplane.v1.BillingService.CreateCurrentUserWalletPaymentMethodSetup:output_type -> controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse
-	112, // 219: controlplane.v1.BillingService.ConfirmCurrentUserWalletPaymentMethod:output_type -> controlplane.v1.ConfirmCurrentUserWalletPaymentMethodResponse
-	114, // 220: controlplane.v1.BillingService.GetCurrentUserComputeUsage:output_type -> controlplane.v1.GetCurrentUserComputeUsageResponse
-	118, // 221: controlplane.v1.BillingService.GetCurrentUserComputeEligibility:output_type -> controlplane.v1.GetCurrentUserComputeEligibilityResponse
-	85,  // 222: controlplane.v1.BillingService.GetUsageSummary:output_type -> controlplane.v1.GetUsageSummaryResponse
-	120, // 223: controlplane.v1.BillingService.GetInvoicePreview:output_type -> controlplane.v1.GetInvoicePreviewResponse
-	122, // 224: controlplane.v1.BillingService.GetCurrentUserBillingEmail:output_type -> controlplane.v1.GetCurrentUserBillingEmailResponse
-	124, // 225: controlplane.v1.BillingService.UpdateBillingEmail:output_type -> controlplane.v1.UpdateBillingEmailResponse
-	180, // [180:226] is the sub-list for method output_type
-	134, // [134:180] is the sub-list for method input_type
-	134, // [134:134] is the sub-list for extension type_name
-	134, // [134:134] is the sub-list for extension extendee
-	0,   // [0:134] is the sub-list for field type_name
+	136, // 130: controlplane.v1.StoragePool.period_start:type_name -> google.protobuf.Timestamp
+	136, // 131: controlplane.v1.StoragePool.period_end:type_name -> google.protobuf.Timestamp
+	129, // 132: controlplane.v1.GetStorageUsageResponse.pool:type_name -> controlplane.v1.StoragePool
+	128, // 133: controlplane.v1.GetStorageUsageResponse.products:type_name -> controlplane.v1.StorageProductUsage
+	7,   // 134: controlplane.v1.SandboxTrialStatus.state:type_name -> controlplane.v1.SandboxTrialState
+	8,   // 135: controlplane.v1.SandboxTrialStatus.unavailable_reason:type_name -> controlplane.v1.SandboxTrialUnavailableReason
+	136, // 136: controlplane.v1.SandboxTrialStatus.ends_at:type_name -> google.protobuf.Timestamp
+	136, // 137: controlplane.v1.SandboxTrialStatus.files_deleted_at:type_name -> google.protobuf.Timestamp
+	131, // 138: controlplane.v1.GetSandboxTrialStatusResponse.status:type_name -> controlplane.v1.SandboxTrialStatus
+	131, // 139: controlplane.v1.ClaimSandboxTrialResponse.status:type_name -> controlplane.v1.SandboxTrialStatus
+	9,   // 140: controlplane.v1.BillingService.GetOrganizationCostSummary:input_type -> controlplane.v1.GetOrganizationCostSummaryRequest
+	127, // 141: controlplane.v1.BillingService.GetStorageUsage:input_type -> controlplane.v1.GetStorageUsageRequest
+	14,  // 142: controlplane.v1.BillingService.ListOrganizationUsage:input_type -> controlplane.v1.ListOrganizationUsageRequest
+	21,  // 143: controlplane.v1.BillingService.GetProjectCost:input_type -> controlplane.v1.GetProjectCostRequest
+	30,  // 144: controlplane.v1.BillingService.ListPlans:input_type -> controlplane.v1.ListPlansRequest
+	32,  // 145: controlplane.v1.BillingService.GetPlan:input_type -> controlplane.v1.GetPlanRequest
+	34,  // 146: controlplane.v1.BillingService.GetCurrentUserSubscription:input_type -> controlplane.v1.GetCurrentUserSubscriptionRequest
+	36,  // 147: controlplane.v1.BillingService.CreateCurrentUserCheckoutSession:input_type -> controlplane.v1.CreateCurrentUserCheckoutSessionRequest
+	79,  // 148: controlplane.v1.BillingService.CreateCurrentUserBillingPortalSession:input_type -> controlplane.v1.CreateCurrentUserBillingPortalSessionRequest
+	84,  // 149: controlplane.v1.BillingService.ListCurrentUserInvoices:input_type -> controlplane.v1.ListCurrentUserInvoicesRequest
+	81,  // 150: controlplane.v1.BillingService.ListOrgLimitChanges:input_type -> controlplane.v1.ListOrgLimitChangesRequest
+	38,  // 151: controlplane.v1.BillingService.GetCurrentUserWalletOverview:input_type -> controlplane.v1.GetCurrentUserWalletOverviewRequest
+	71,  // 152: controlplane.v1.BillingService.CreateCurrentUserWalletTopupSession:input_type -> controlplane.v1.CreateCurrentUserWalletTopupSessionRequest
+	73,  // 153: controlplane.v1.BillingService.CreateCurrentUserWalletTopupPaymentIntent:input_type -> controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentRequest
+	75,  // 154: controlplane.v1.BillingService.GetCurrentUserWalletTopupQuote:input_type -> controlplane.v1.GetCurrentUserWalletTopupQuoteRequest
+	77,  // 155: controlplane.v1.BillingService.RedeemCoupon:input_type -> controlplane.v1.RedeemCouponRequest
+	88,  // 156: controlplane.v1.BillingService.GetCurrentUserReliantState:input_type -> controlplane.v1.GetCurrentUserReliantStateRequest
+	90,  // 157: controlplane.v1.BillingService.RepairCurrentUserReliantAccess:input_type -> controlplane.v1.RepairCurrentUserReliantAccessRequest
+	92,  // 158: controlplane.v1.BillingService.RotateCurrentUserReliantAccess:input_type -> controlplane.v1.RotateCurrentUserReliantAccessRequest
+	94,  // 159: controlplane.v1.BillingService.GetCurrentUserReliantOverview:input_type -> controlplane.v1.GetCurrentUserReliantOverviewRequest
+	96,  // 160: controlplane.v1.BillingService.SetCurrentUserReliantEnabled:input_type -> controlplane.v1.SetCurrentUserReliantEnabledRequest
+	67,  // 161: controlplane.v1.BillingService.GetCurrentUserComputeSubscription:input_type -> controlplane.v1.GetCurrentUserComputeSubscriptionRequest
+	98,  // 162: controlplane.v1.BillingService.SetCurrentUserComputeOverage:input_type -> controlplane.v1.SetCurrentUserComputeOverageRequest
+	100, // 163: controlplane.v1.BillingService.SetCurrentUserInfraOverage:input_type -> controlplane.v1.SetCurrentUserInfraOverageRequest
+	102, // 164: controlplane.v1.BillingService.GetCurrentUserInfraOverage:input_type -> controlplane.v1.GetCurrentUserInfraOverageRequest
+	69,  // 165: controlplane.v1.BillingService.CreateCurrentUserComputeSubscriptionIntent:input_type -> controlplane.v1.CreateCurrentUserComputeSubscriptionIntentRequest
+	40,  // 166: controlplane.v1.BillingService.GetMachinePricingReadiness:input_type -> controlplane.v1.GetMachinePricingReadinessRequest
+	42,  // 167: controlplane.v1.BillingService.AcceptNextMachinePricing:input_type -> controlplane.v1.AcceptNextMachinePricingRequest
+	44,  // 168: controlplane.v1.BillingService.PreviewMachinePlanChange:input_type -> controlplane.v1.PreviewMachinePlanChangeRequest
+	47,  // 169: controlplane.v1.BillingService.ChangeMachinePlan:input_type -> controlplane.v1.ChangeMachinePlanRequest
+	49,  // 170: controlplane.v1.BillingService.GetCurrentUserUsageBilling:input_type -> controlplane.v1.GetCurrentUserUsageBillingRequest
+	65,  // 171: controlplane.v1.BillingService.CreateCurrentUserUsageBillingCheckout:input_type -> controlplane.v1.CreateCurrentUserUsageBillingCheckoutRequest
+	51,  // 172: controlplane.v1.BillingService.SetUsageBillingBudget:input_type -> controlplane.v1.SetUsageBillingBudgetRequest
+	54,  // 173: controlplane.v1.BillingService.ListUsageBillingBudgetVersions:input_type -> controlplane.v1.ListUsageBillingBudgetVersionsRequest
+	56,  // 174: controlplane.v1.BillingService.GetOrgHostingUsageSummary:input_type -> controlplane.v1.GetOrgHostingUsageSummaryRequest
+	59,  // 175: controlplane.v1.BillingService.GetFreeHostingStatus:input_type -> controlplane.v1.GetFreeHostingStatusRequest
+	132, // 176: controlplane.v1.BillingService.GetSandboxTrialStatus:input_type -> controlplane.v1.GetSandboxTrialStatusRequest
+	134, // 177: controlplane.v1.BillingService.ClaimSandboxTrial:input_type -> controlplane.v1.ClaimSandboxTrialRequest
+	107, // 178: controlplane.v1.BillingService.GetCurrentUserWalletAutoRecharge:input_type -> controlplane.v1.GetCurrentUserWalletAutoRechargeRequest
+	109, // 179: controlplane.v1.BillingService.SetCurrentUserWalletAutoRecharge:input_type -> controlplane.v1.SetCurrentUserWalletAutoRechargeRequest
+	111, // 180: controlplane.v1.BillingService.CreateCurrentUserWalletPaymentMethodSetup:input_type -> controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupRequest
+	113, // 181: controlplane.v1.BillingService.ConfirmCurrentUserWalletPaymentMethod:input_type -> controlplane.v1.ConfirmCurrentUserWalletPaymentMethodRequest
+	115, // 182: controlplane.v1.BillingService.GetCurrentUserComputeUsage:input_type -> controlplane.v1.GetCurrentUserComputeUsageRequest
+	119, // 183: controlplane.v1.BillingService.GetCurrentUserComputeEligibility:input_type -> controlplane.v1.GetCurrentUserComputeEligibilityRequest
+	86,  // 184: controlplane.v1.BillingService.GetUsageSummary:input_type -> controlplane.v1.GetUsageSummaryRequest
+	121, // 185: controlplane.v1.BillingService.GetInvoicePreview:input_type -> controlplane.v1.GetInvoicePreviewRequest
+	123, // 186: controlplane.v1.BillingService.GetCurrentUserBillingEmail:input_type -> controlplane.v1.GetCurrentUserBillingEmailRequest
+	125, // 187: controlplane.v1.BillingService.UpdateBillingEmail:input_type -> controlplane.v1.UpdateBillingEmailRequest
+	10,  // 188: controlplane.v1.BillingService.GetOrganizationCostSummary:output_type -> controlplane.v1.GetOrganizationCostSummaryResponse
+	130, // 189: controlplane.v1.BillingService.GetStorageUsage:output_type -> controlplane.v1.GetStorageUsageResponse
+	15,  // 190: controlplane.v1.BillingService.ListOrganizationUsage:output_type -> controlplane.v1.ListOrganizationUsageResponse
+	29,  // 191: controlplane.v1.BillingService.GetProjectCost:output_type -> controlplane.v1.GetProjectCostResponse
+	31,  // 192: controlplane.v1.BillingService.ListPlans:output_type -> controlplane.v1.ListPlansResponse
+	33,  // 193: controlplane.v1.BillingService.GetPlan:output_type -> controlplane.v1.GetPlanResponse
+	35,  // 194: controlplane.v1.BillingService.GetCurrentUserSubscription:output_type -> controlplane.v1.GetCurrentUserSubscriptionResponse
+	37,  // 195: controlplane.v1.BillingService.CreateCurrentUserCheckoutSession:output_type -> controlplane.v1.CreateCurrentUserCheckoutSessionResponse
+	80,  // 196: controlplane.v1.BillingService.CreateCurrentUserBillingPortalSession:output_type -> controlplane.v1.CreateCurrentUserBillingPortalSessionResponse
+	85,  // 197: controlplane.v1.BillingService.ListCurrentUserInvoices:output_type -> controlplane.v1.ListCurrentUserInvoicesResponse
+	83,  // 198: controlplane.v1.BillingService.ListOrgLimitChanges:output_type -> controlplane.v1.ListOrgLimitChangesResponse
+	39,  // 199: controlplane.v1.BillingService.GetCurrentUserWalletOverview:output_type -> controlplane.v1.GetCurrentUserWalletOverviewResponse
+	72,  // 200: controlplane.v1.BillingService.CreateCurrentUserWalletTopupSession:output_type -> controlplane.v1.CreateCurrentUserWalletTopupSessionResponse
+	74,  // 201: controlplane.v1.BillingService.CreateCurrentUserWalletTopupPaymentIntent:output_type -> controlplane.v1.CreateCurrentUserWalletTopupPaymentIntentResponse
+	76,  // 202: controlplane.v1.BillingService.GetCurrentUserWalletTopupQuote:output_type -> controlplane.v1.GetCurrentUserWalletTopupQuoteResponse
+	78,  // 203: controlplane.v1.BillingService.RedeemCoupon:output_type -> controlplane.v1.RedeemCouponResponse
+	89,  // 204: controlplane.v1.BillingService.GetCurrentUserReliantState:output_type -> controlplane.v1.GetCurrentUserReliantStateResponse
+	91,  // 205: controlplane.v1.BillingService.RepairCurrentUserReliantAccess:output_type -> controlplane.v1.RepairCurrentUserReliantAccessResponse
+	93,  // 206: controlplane.v1.BillingService.RotateCurrentUserReliantAccess:output_type -> controlplane.v1.RotateCurrentUserReliantAccessResponse
+	95,  // 207: controlplane.v1.BillingService.GetCurrentUserReliantOverview:output_type -> controlplane.v1.GetCurrentUserReliantOverviewResponse
+	97,  // 208: controlplane.v1.BillingService.SetCurrentUserReliantEnabled:output_type -> controlplane.v1.SetCurrentUserReliantEnabledResponse
+	68,  // 209: controlplane.v1.BillingService.GetCurrentUserComputeSubscription:output_type -> controlplane.v1.GetCurrentUserComputeSubscriptionResponse
+	99,  // 210: controlplane.v1.BillingService.SetCurrentUserComputeOverage:output_type -> controlplane.v1.SetCurrentUserComputeOverageResponse
+	101, // 211: controlplane.v1.BillingService.SetCurrentUserInfraOverage:output_type -> controlplane.v1.SetCurrentUserInfraOverageResponse
+	103, // 212: controlplane.v1.BillingService.GetCurrentUserInfraOverage:output_type -> controlplane.v1.GetCurrentUserInfraOverageResponse
+	70,  // 213: controlplane.v1.BillingService.CreateCurrentUserComputeSubscriptionIntent:output_type -> controlplane.v1.CreateCurrentUserComputeSubscriptionIntentResponse
+	41,  // 214: controlplane.v1.BillingService.GetMachinePricingReadiness:output_type -> controlplane.v1.GetMachinePricingReadinessResponse
+	43,  // 215: controlplane.v1.BillingService.AcceptNextMachinePricing:output_type -> controlplane.v1.AcceptNextMachinePricingResponse
+	46,  // 216: controlplane.v1.BillingService.PreviewMachinePlanChange:output_type -> controlplane.v1.PreviewMachinePlanChangeResponse
+	48,  // 217: controlplane.v1.BillingService.ChangeMachinePlan:output_type -> controlplane.v1.ChangeMachinePlanResponse
+	63,  // 218: controlplane.v1.BillingService.GetCurrentUserUsageBilling:output_type -> controlplane.v1.GetCurrentUserUsageBillingResponse
+	66,  // 219: controlplane.v1.BillingService.CreateCurrentUserUsageBillingCheckout:output_type -> controlplane.v1.CreateCurrentUserUsageBillingCheckoutResponse
+	52,  // 220: controlplane.v1.BillingService.SetUsageBillingBudget:output_type -> controlplane.v1.SetUsageBillingBudgetResponse
+	55,  // 221: controlplane.v1.BillingService.ListUsageBillingBudgetVersions:output_type -> controlplane.v1.ListUsageBillingBudgetVersionsResponse
+	57,  // 222: controlplane.v1.BillingService.GetOrgHostingUsageSummary:output_type -> controlplane.v1.GetOrgHostingUsageSummaryResponse
+	60,  // 223: controlplane.v1.BillingService.GetFreeHostingStatus:output_type -> controlplane.v1.GetFreeHostingStatusResponse
+	133, // 224: controlplane.v1.BillingService.GetSandboxTrialStatus:output_type -> controlplane.v1.GetSandboxTrialStatusResponse
+	135, // 225: controlplane.v1.BillingService.ClaimSandboxTrial:output_type -> controlplane.v1.ClaimSandboxTrialResponse
+	108, // 226: controlplane.v1.BillingService.GetCurrentUserWalletAutoRecharge:output_type -> controlplane.v1.GetCurrentUserWalletAutoRechargeResponse
+	110, // 227: controlplane.v1.BillingService.SetCurrentUserWalletAutoRecharge:output_type -> controlplane.v1.SetCurrentUserWalletAutoRechargeResponse
+	112, // 228: controlplane.v1.BillingService.CreateCurrentUserWalletPaymentMethodSetup:output_type -> controlplane.v1.CreateCurrentUserWalletPaymentMethodSetupResponse
+	114, // 229: controlplane.v1.BillingService.ConfirmCurrentUserWalletPaymentMethod:output_type -> controlplane.v1.ConfirmCurrentUserWalletPaymentMethodResponse
+	116, // 230: controlplane.v1.BillingService.GetCurrentUserComputeUsage:output_type -> controlplane.v1.GetCurrentUserComputeUsageResponse
+	120, // 231: controlplane.v1.BillingService.GetCurrentUserComputeEligibility:output_type -> controlplane.v1.GetCurrentUserComputeEligibilityResponse
+	87,  // 232: controlplane.v1.BillingService.GetUsageSummary:output_type -> controlplane.v1.GetUsageSummaryResponse
+	122, // 233: controlplane.v1.BillingService.GetInvoicePreview:output_type -> controlplane.v1.GetInvoicePreviewResponse
+	124, // 234: controlplane.v1.BillingService.GetCurrentUserBillingEmail:output_type -> controlplane.v1.GetCurrentUserBillingEmailResponse
+	126, // 235: controlplane.v1.BillingService.UpdateBillingEmail:output_type -> controlplane.v1.UpdateBillingEmailResponse
+	188, // [188:236] is the sub-list for method output_type
+	140, // [140:188] is the sub-list for method input_type
+	140, // [140:140] is the sub-list for extension type_name
+	140, // [140:140] is the sub-list for extension extendee
+	0,   // [0:140] is the sub-list for field type_name
 }
 
 func init() { file_services_billing_v1_billing_proto_init() }
@@ -11009,8 +11451,8 @@ func file_services_billing_v1_billing_proto_init() {
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_billing_v1_billing_proto_rawDesc), len(file_services_billing_v1_billing_proto_rawDesc)),
-			NumEnums:      7,
-			NumMessages:   122,
+			NumEnums:      9,
+			NumMessages:   127,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

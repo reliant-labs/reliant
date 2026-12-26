@@ -59,9 +59,23 @@ export function formatCurrencyFromWalletFields(
   return formatCurrencyFromNanos(nanosFromFields(nanos, micros, cents));
 }
 
-export function getWalletBalanceState(balanceNanos: bigint): WalletBalanceState {
+/**
+ * The balance at or below which credit reads "low". A free sandbox trial's
+ * credit is smaller than the usual line, which would warn after the first
+ * message, so it warns at a fifth of what it was given.
+ */
+export function lowCreditBalanceNanos(trialCreditCents = 0): bigint {
+  if (trialCreditCents <= 0) return LOW_CREDIT_BALANCE_NANOS;
+  const fifth = (BigInt(Math.round(trialCreditCents)) * BigInt(10_000_000)) / BigInt(5);
+  return fifth < LOW_CREDIT_BALANCE_NANOS ? fifth : LOW_CREDIT_BALANCE_NANOS;
+}
+
+export function getWalletBalanceState(
+  balanceNanos: bigint,
+  trialCreditCents = 0,
+): WalletBalanceState {
   if (balanceNanos <= BigInt(0)) return "empty";
-  if (balanceNanos <= LOW_CREDIT_BALANCE_NANOS) return "low";
+  if (balanceNanos <= lowCreditBalanceNanos(trialCreditCents)) return "low";
   return "healthy";
 }
 

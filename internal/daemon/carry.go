@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/cgroupmem"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -493,8 +494,11 @@ func treeOwner(req *RunCommandRequest) proctree.Owner {
 }
 
 func detachOptions(req *RunCommandRequest) shell.AdoptChildOptions {
+	// The command runs, so its mode was parsed before: this only spells it as
+	// a process scope compares it.
+	credentials, _ := daemonpolicy.ParseCredentials(req.Credentials)
 	return shell.AdoptChildOptions{
 		Command: req.Command, WorkingDir: req.WorkingDir,
-		ChatID: req.ChatID, ThreadID: req.ThreadID, KeepAlive: req.KeepAlive,
+		ChatID: req.ChatID, ThreadID: req.ThreadID, Credentials: credentials, KeepAlive: req.KeepAlive,
 	}
 }

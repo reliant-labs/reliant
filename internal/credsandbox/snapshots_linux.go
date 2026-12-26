@@ -4,6 +4,7 @@
 package credsandbox
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -14,23 +15,36 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// frozenState is what became of a path as the directories were frozen.
+type frozenState int
+
+const (
+	frozenDirectory frozenState = iota + 1 // its entries are private
+	frozenReplaced                         // another one took its name meanwhile (entryReplaced)
+)
+
 // freezeSnapshotParents resolves each component only after its containing
 // directory has private entries. No mount target is resolved through host-owned
 // directory entries. A symlink's copied text is resolved by the same procedure.
-func freezeSnapshotParents(path string, frozen map[string]bool, outputs *[]snapshotOutput, depth int) error {
+// Neighbours may come and go meanwhile; a part of path itself that did is
+// refused.
+func freezeSnapshotParents(path string, frozen map[string]frozenState, outputs *[]snapshotOutput, depth int) error {
 	if depth > 40 {
 		return fmt.Errorf("too many approved path symlinks")
 	}
 	parent := "/"
 	parts := strings.Split(strings.TrimPrefix(filepath.Clean(path), "/"), "/")
 	for i, part := range parts {
-		if !frozen[parent] {
-			if err := freezeSnapshotDirectory(parent, outputs); err != nil {
+		if frozen[parent] != frozenDirectory {
+			if err := freezeSnapshotDirectory(parent, frozen, outputs); err != nil {
 				return err
 			}
-			frozen[parent] = true
+			frozen[parent] = frozenDirectory
 		}
 		next := filepath.Join(parent, part)
+		if frozen[next] == frozenReplaced {
+			return fmt.Errorf("%s was replaced while the command was being started", next)
+		}
 		info, err := os.Lstat(next)
 		if err != nil {
 			return err
@@ -150,7 +164,106 @@ func copySnapshotOutput(host, view *os.Root, name string) error {
 	return closeErr
 }
 
-func freezeSnapshotDirectory(dir string, outputs *[]snapshotOutput) error {
+// snapshotEntry is one entry of a directory being frozen, open: what is mounted
+// in the private directory is what file holds, not what its name leads to.
+type snapshotEntry struct {
+	name, link string
+	file       *os.File
+	mode       os.FileMode
+}
+
+// snapshotStep is told, in the tests, that the entries of the directory at path
+// are listed or pinned, or that the one at path is about to be mounted: the
+// moments at which another process may delete one.
+var snapshotStep = func(step, path string) {}
+
+// snapshotTries is how often an entry that keeps being replaced is tried before
+// it is left out.
+const snapshotTries = 5
+
+func pinSnapshotEntry(dir *os.File, name string) (snapshotEntry, error) {
+	fd, err := unix.Openat(int(dir.Fd()), name, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	if err != nil {
+		return snapshotEntry{}, err
+	}
+	e := snapshotEntry{name: name, file: os.NewFile(uintptr(fd), name)}
+	info, err := e.file.Stat()
+	if err != nil {
+		_ = e.file.Close()
+		return snapshotEntry{}, err
+	}
+	e.mode = info.Mode()
+	if e.mode&os.ModeSymlink != 0 {
+		// Empty-path readlink reads the pinned symlink, not its host name.
+		buf := make([]byte, 4096)
+		n, err := unix.Readlinkat(fd, "", buf)
+		if err != nil {
+			_ = e.file.Close()
+			return snapshotEntry{}, err
+		}
+		e.link = string(buf[:n])
+	}
+	return e, nil
+}
+
+// mount puts e at to, with /proc/self/fd as the working directory.
+func (e snapshotEntry) mount(to string) error {
+	if e.mode&os.ModeSymlink != 0 {
+		return os.Symlink(e.link, to)
+	}
+	flags := uintptr(unix.MS_BIND)
+	if e.mode.IsDir() {
+		if err := os.Mkdir(to, 0o755); err != nil {
+			return err
+		}
+		flags |= unix.MS_REC
+	} else {
+		f, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
+		if err != nil {
+			return err
+		}
+		_ = f.Close()
+	}
+	return unix.Mount(strconv.Itoa(int(e.file.Fd())), to, "", flags, "")
+}
+
+// What mountSnapshotEntry did with an entry that may have been deleted since it
+// was pinned.
+type entryState int
+
+const (
+	entryMounted  entryState = iota
+	entryReplaced            // deleted; what has its name now is mounted
+	entryGone                // deleted, and nothing, or never the same thing, has its name
+)
+
+// mountSnapshotEntry mounts e, pinned from dir, at to. The kernel mounts nothing
+// that is deleted, and a directory others work in (/tmp, a build's) sees entries
+// deleted and replaced all the time: such an entry is pinned again as it is now,
+// whatever it is now. Any other error is the caller's to refuse for.
+func mountSnapshotEntry(dir *os.File, e *snapshotEntry, to string) (state entryState, err error) {
+	for range snapshotTries {
+		snapshotStep("mounting", filepath.Join(dir.Name(), e.name))
+		if err = e.mount(to); !errors.Is(err, unix.ENOENT) {
+			return state, err
+		}
+		if err := os.Remove(to); err != nil {
+			return state, err
+		}
+		again, err := pinSnapshotEntry(dir, e.name)
+		if errors.Is(err, unix.ENOENT) {
+			return entryGone, nil
+		}
+		if err != nil {
+			return state, err
+		}
+		_ = e.file.Close()
+		*e, state = again, entryReplaced
+	}
+	return entryGone, nil
+}
+
+func freezeSnapshotDirectory(dir string, frozen map[string]frozenState, outputs *[]snapshotOutput) error {
 	// Keep /proc/self/fd reachable while replacing / itself.
 	proc, err := os.Open("/proc/self/fd")
 	if err != nil {
@@ -160,59 +273,40 @@ func freezeSnapshotDirectory(dir string, outputs *[]snapshotOutput) error {
 	if err := proc.Chdir(); err != nil {
 		return err
 	}
-	entries, err := os.ReadDir(dir)
+	hostDir, err := os.Open(dir)
 	if err != nil {
 		return err
 	}
-	type entry struct {
-		name, link string
-		fd         int
-		file       *os.File
-		mode       os.FileMode
+	defer func() { _ = hostDir.Close() }()
+	entries, err := hostDir.ReadDir(-1)
+	if err != nil {
+		return err
 	}
-	var pinned []entry
+	snapshotStep("listed", dir)
+	// existing are the entries the command sees. One left out is not among them:
+	// what the command makes under its name is an output.
+	existing := make(map[string]bool, len(entries))
+	var pinned []*snapshotEntry
 	defer func() {
 		for _, e := range pinned {
-			if e.file != nil {
-				_ = e.file.Close()
-			}
+			_ = e.file.Close()
 		}
 	}()
-	for _, e := range entries {
-		path := filepath.Join(dir, e.Name())
-		fd, err := unix.Open(path, unix.O_PATH|unix.O_NOFOLLOW|unix.O_CLOEXEC, 0)
+	for _, entry := range entries {
+		e, err := pinSnapshotEntry(hostDir, entry.Name())
+		if errors.Is(err, unix.ENOENT) {
+			continue // deleted since it was listed
+		}
 		if err != nil {
 			return err
 		}
-		file := os.NewFile(uintptr(fd), path)
-		info, err := file.Stat()
-		if err != nil {
-			_ = file.Close()
-			return err
-		}
-		p := entry{name: e.Name(), fd: fd, file: file, mode: info.Mode()}
-		if info.Mode()&os.ModeSymlink != 0 {
-			// Empty-path readlink reads the pinned symlink, not its host name.
-			buf := make([]byte, 4096)
-			n, err := unix.Readlinkat(fd, "", buf)
-			if err != nil {
-				_ = file.Close()
-				return err
-			}
-			p.link = string(buf[:n])
-		}
-		// Keep the os.File alive until all mounts are installed.
-		pinned = append(pinned, p)
-		// Duplicate ownership is avoided: the raw descriptor is closed above.
-		_ = file
+		pinned = append(pinned, &e)
+		existing[e.name] = true
 	}
+	snapshotStep("pinned", dir)
 	host, err := os.OpenRoot(dir)
 	if err != nil {
 		return err
-	}
-	existing := make(map[string]bool, len(entries))
-	for _, e := range entries {
-		existing[e.Name()] = true
 	}
 	// The helper's sealed-input staging mount is not a command output.
 	if dir == "/tmp" {
@@ -247,30 +341,15 @@ func freezeSnapshotDirectory(dir string, outputs *[]snapshotOutput) error {
 		return fmt.Errorf("freezing directory %s: %w", target, err)
 	}
 	for _, e := range pinned {
-		to := filepath.Join(target, e.name)
-		if e.mode&os.ModeSymlink != 0 {
-			if err := os.Symlink(e.link, to); err != nil {
-				return err
-			}
-			continue
-		}
-		if e.mode.IsDir() {
-			if err := os.Mkdir(to, 0o755); err != nil {
-				return err
-			}
-		} else {
-			f, err := os.OpenFile(to, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o600)
-			if err != nil {
-				return err
-			}
-			_ = f.Close()
-		}
-		flags := uintptr(unix.MS_BIND)
-		if e.mode.IsDir() {
-			flags |= unix.MS_REC
-		}
-		if err := unix.Mount(strconv.Itoa(e.fd), to, "", flags, ""); err != nil {
+		state, err := mountSnapshotEntry(hostDir, e, filepath.Join(target, e.name))
+		if err != nil {
 			return fmt.Errorf("pinning %s in %s: %w", e.name, dir, err)
+		}
+		switch state {
+		case entryGone:
+			delete(existing, e.name)
+		case entryReplaced:
+			frozen[filepath.Join(dir, e.name)] = frozenReplaced
 		}
 	}
 	if dir == "/" {
@@ -301,7 +380,7 @@ func installSnapshots(files []Snapshot, outputs *[]snapshotOutput) error {
 	// Rebuild traversal directories from the root down. A bind of a file (or
 	// of its parent alone) follows host renames; private directory entries do
 	// not. Symlinks are copied before resolving their targets in this view.
-	frozen := map[string]bool{}
+	frozen := map[string]frozenState{}
 	for _, s := range files {
 		if !filepath.IsAbs(s.Path) || filepath.Clean(s.Path) != s.Path {
 			return fmt.Errorf("invalid approved path")

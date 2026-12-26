@@ -433,6 +433,9 @@ type ProcessInfo struct {
 	// for a Commands-panel process.
 	ChatID   string `json:"chat_id,omitempty"`
 	ThreadID string `json:"thread_id,omitempty"`
+	// Credentials is the mode it was started with: "none", or "" for the
+	// daemon's own and from an older daemon.
+	Credentials string `json:"credentials,omitempty"`
 	// KeepAlive is RunCommandRequest.KeepAlive.
 	KeepAlive bool `json:"keep_alive,omitempty"`
 	// LastActive is when it last wrote output or an agent touched it (read

@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { formatResumeError } from "@/lib/daemon-resume";
 import { Loader2, Plus } from "lucide-react";
 
 import Status from "@/components/forge-ui/status";
@@ -94,7 +95,7 @@ export function NoActiveMachinePanel() {
       await refetch();
     },
     onError: (err) => {
-      const msg = err instanceof Error ? err.message : "Failed to resume machine";
+      const msg = err instanceof Error ? formatResumeError(err) : "Failed to resume machine";
       setError(msg);
       toast.error(msg);
     },

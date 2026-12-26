@@ -83,11 +83,12 @@ type DetachOptions struct {
 	// Tree is the command's process tree; on adoption the background manager
 	// takes it over (releases it, and kills all of it).
 	Tree *proctree.Tree
-	// ChatID, ThreadID and KeepAlive are the run request's; the adopted
+	// ChatID, ThreadID, Credentials and KeepAlive are the run request's; the adopted
 	// process is reaped like any agent's background command.
-	ChatID    string
-	ThreadID  string
-	KeepAlive bool
+	ChatID      string
+	ThreadID    string
+	Credentials string
+	KeepAlive   bool
 	// Activity is stamped by the writers feeding StdoutBuf/StderrBuf
 	// (shell.OutputActivity.Writer); adopted, it is the process's activity
 	// clock, so output after the detach keeps it from looking idle.
@@ -135,18 +136,19 @@ func PollForBackgroundDetach(ctx context.Context, opts DetachOptions) (CommandRe
 			}
 
 			process, adoptErr := shell.GetBackgroundManager().AdoptRunningProcess(shell.AdoptRunningProcessOptions{
-				Cmd:        opts.Cmd,
-				Command:    opts.Command,
-				WorkingDir: opts.WorkingDir,
-				StartTime:  opts.StartTime,
-				StdoutBuf:  opts.StdoutBuf,
-				StderrBuf:  opts.StderrBuf,
-				WaitErrCh:  opts.WaitErrCh,
-				Tree:       opts.Tree,
-				ChatID:     opts.ChatID,
-				ThreadID:   opts.ThreadID,
-				KeepAlive:  opts.KeepAlive,
-				Activity:   opts.Activity,
+				Cmd:         opts.Cmd,
+				Command:     opts.Command,
+				WorkingDir:  opts.WorkingDir,
+				StartTime:   opts.StartTime,
+				StdoutBuf:   opts.StdoutBuf,
+				StderrBuf:   opts.StderrBuf,
+				WaitErrCh:   opts.WaitErrCh,
+				Tree:        opts.Tree,
+				ChatID:      opts.ChatID,
+				ThreadID:    opts.ThreadID,
+				Credentials: opts.Credentials,
+				KeepAlive:   opts.KeepAlive,
+				Activity:    opts.Activity,
 			})
 			if adoptErr != nil {
 				// Adoption failed: the command is still running and still owned

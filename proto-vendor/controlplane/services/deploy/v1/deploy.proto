@@ -532,6 +532,8 @@ service DeployService {
   rpc CreateDeployment(CreateDeploymentRequest) returns (CreateDeploymentResponse) {
     option (forge.v1.method) = {
       auth_required: true
+      // It runs the content scan: see contentscan.ScanBudget.
+      timeout: {seconds: 630}
       activity: {
         verb: "create"
         target: {
@@ -557,6 +559,8 @@ service DeployService {
   rpc UpdateDeployment(UpdateDeploymentRequest) returns (UpdateDeploymentResponse) {
     option (forge.v1.method) = {
       auth_required: true
+      // It runs the content scan: see contentscan.ScanBudget.
+      timeout: {seconds: 630}
       activity: {
         verb: "update"
         target: {
@@ -599,6 +603,8 @@ service DeployService {
   rpc Promote(PromoteReleaseRequest) returns (PromoteReleaseResponse) {
     option (forge.v1.method) = {
       auth_required: true
+      // It runs the content scan: see contentscan.ScanBudget.
+      timeout: {seconds: 630}
       idempotency_key: true
       activity: {
         verb: "promote"
@@ -1230,6 +1236,8 @@ service DeployService {
   rpc RecordBundle(RecordDeployBundleRequest) returns (RecordDeployBundleResponse) {
     option (forge.v1.method) = {
       auth_required: true
+      // It runs the content scan: see contentscan.ScanBudget.
+      timeout: {seconds: 630}
       idempotency_key: true
       activity: {none: "records the rendered bundle a promotion then applies; the promotion is the activity"}
     };

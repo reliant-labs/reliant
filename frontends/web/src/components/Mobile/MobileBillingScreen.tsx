@@ -32,6 +32,8 @@
  * control-plane backend.
  */
 
+import { TrialStatusCard } from "@/components/SandboxTrial/TrialStatusCard";
+import { useSandboxTrial, useTrialCredit } from "@/components/SandboxTrial/useSandboxTrial";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Cpu, Wallet } from "lucide-react";
 import { UsageBillingPanel } from "@/components/Settings/cloud/usage/UsageBillingPanel";
@@ -148,6 +150,8 @@ export function MobileBillingScreen({ onBack, backLabel, focusHosting = false, h
   const walletQ = useWalletOverview();
   const usageQ = useComputeUsage("current");
   const plansQ = usePlans();
+  // Asked with the page's own reads, so the trial card is not a late arrival.
+  useSandboxTrial();
   // Which plan the user is buying, or null when no checkout is open. This
   // screen only ever buys compute, so a plan id says that where the old
   // request union did not.
@@ -157,6 +161,13 @@ export function MobileBillingScreen({ onBack, backLabel, focusHosting = false, h
 
   const subscription = subQ.data?.subscription ?? null;
   const wallet = walletQ.data?.overview?.wallet ?? null;
+  const { creditCents: trialCreditCents } = useTrialCredit({
+    enabled:
+      !!wallet &&
+      getWalletBalanceState(
+        nanosFromFields(wallet.balanceUsdNanos, wallet.balanceUsdMicros, wallet.balanceCents),
+      ) === "low",
+  });
   const usage = usageQ.data ?? null;
 
   const walletUi = useMemo(() => {
@@ -165,7 +176,7 @@ export function MobileBillingScreen({ onBack, backLabel, focusHosting = false, h
       wallet?.balanceUsdMicros,
       wallet?.balanceCents,
     );
-    const state = getWalletBalanceState(nanos);
+    const state = getWalletBalanceState(nanos, trialCreditCents);
     return {
       balance: formatCurrencyFromWalletFields(
         wallet?.balanceUsdNanos,
@@ -174,7 +185,7 @@ export function MobileBillingScreen({ onBack, backLabel, focusHosting = false, h
       ),
       warning: getWalletWarning(state),
     };
-  }, [wallet]);
+  }, [wallet, trialCreditCents]);
 
   const planUi = useMemo(() => {
     const plan = subscription?.plan;
@@ -329,6 +340,8 @@ export function MobileBillingScreen({ onBack, backLabel, focusHosting = false, h
                 </button>
               </Card>
             )}
+
+            <TrialStatusCard />
 
             {/* AI credit: a meter that drains. */}
             <Band

@@ -38,7 +38,7 @@ Every log — backend, browser console, Electron — is under `.forge/logs/dev/`
 
 ## Landing a PR
 
-Shared rules (open the PR non-draft with `../control-plane/scripts/pr-open.sh`, which runs the preflight first, and stop; never merge/label/release, GitHub identity as the bot, flaky = delete, `run_in_background` never `nohup`) are in the project root `reliant.md`. reliant's PR is landed by control-plane's `pr` workflow (`scripts/pr/check.sh` on the head merged onto main, review, fixer, bot squash-merge); `rc-train` releases, `release:asap` ships sooner. The full suite runs on main after the merge and gates the release. Detail, labels and the two local gates (`task ci:merge`, `task release:gate`): `dev-docs/merge-and-release-gates.md`.
+Shared rules (open the PR non-draft with `../control-plane/scripts/pr-open.sh`, which runs the preflight first, and stop; never merge/label/release, GitHub identity as the bot, flaky = delete, `run_in_background` never `nohup`) are in the project root `reliant.md`. reliant's PR is landed by control-plane's `pr` workflow (`scripts/pr/check.sh` on the head merged onto main, review, fixer, bot squash-merge); `rc-train` releases, `release:asap` ships sooner. The full suite runs on main after the merge and gates the release. Detail, labels and the two local gates (`task ci:merge`, `task release:gate`): `dev-docs/merge-and-release-gates.md`. The preflight is required before every later push to an open PR too: `../control-plane/scripts/pr/preflight.sh` on the committed head.
 
 ## Forge: always the newest
 

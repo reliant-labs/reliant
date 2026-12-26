@@ -33,6 +33,7 @@ import {
   type Subscription,
 } from "@/gen/controlplane/controlplane/v1/shared_pb";
 import { getControlPlaneClient } from "./client";
+import { trialErrorSentence } from "@/components/SandboxTrial/trialCopy";
 
 // Re-export the shared daemon surface so the section imports everything from
 // one module. `listDaemons`, the `Daemon` type and the DAEMON_STATUS_*
@@ -53,6 +54,8 @@ export type { PortAccessRule, Subscription };
 // reliant has no shared `mapServerError` (admin-web's lib), so extract a
 // user-readable message from a ConnectError (or any thrown value) here.
 export function describeError(err: unknown, fallback = "Something went wrong"): string {
+  const trial = trialErrorSentence(err);
+  if (trial) return trial;
   if (err instanceof ConnectError) return err.message.replace(/^\[[^\]]+\]\s*/, "");
   if (err instanceof Error && err.message) return err.message;
   return fallback;
