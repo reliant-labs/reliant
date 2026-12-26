@@ -427,6 +427,18 @@ func TestSendMessage_AMemberSendsAnUndeliveredMessageAgain(t *testing.T) {
 		assert.Nil(t, f.row(t, old))
 	})
 
+	t.Run("one that is itself never delivered, into a chat whose run ended", func(t *testing.T) {
+		f := newCollabFixture(t, core.TriggerEventKindChatStart, db.Completed())
+		old := f.mail(t, collabReply, text, mailUndelivered)
+		resent := f.mail(t, collabReply, text, mailUndelivered, func(m *db.AgentMessage) { m.ID = memberMessageID(collabReply, old) })
+		resp, err := f.service().SendMessage(f.as(collabReply), f.reply(text, old))
+		require.NoError(t, err)
+		assert.Equal(t, resent, resp.Msg.GetMessageId())
+		require.Len(t, f.userMessages(t), 1, "saved, not answered with the row no agent read")
+		assert.Nil(t, f.row(t, old))
+		assert.Nil(t, f.row(t, resent))
+	})
+
 	t.Run("another member's id takes nothing of theirs", func(t *testing.T) {
 		f := newCollabFixture(t, core.TriggerEventKindChatStart, db.Active())
 		sams := f.mail(t, collabManage, text, mailUndelivered)
