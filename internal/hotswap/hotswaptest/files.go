@@ -21,11 +21,13 @@ func isOpen(fd int) bool {
 	return err == nil
 }
 
-// OpenFiles is how many descriptors this process has open.
-func OpenFiles() int {
+// OpenStashes is how many descriptors this process has open of files with no
+// name, as every hotswap.Stash is.
+func OpenStashes() int {
 	n := 0
 	for fd := range maxFD {
-		if isOpen(fd) {
+		var st unix.Stat_t
+		if unix.Fstat(fd, &st) == nil && st.Mode&unix.S_IFMT == unix.S_IFREG && st.Nlink == 0 {
 			n++
 		}
 	}

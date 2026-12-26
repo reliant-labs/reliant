@@ -62,7 +62,7 @@ func TestAReserveLeavesDescriptorsFree(t *testing.T) {
 		"none":                {fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
-			before := hotswaptest.OpenFiles()
+			before := hotswaptest.OpenStashes()
 			lift := hotswaptest.LimitFiles(t, tc.free)
 			err := ReserveStashes(2)
 			left := 0
@@ -77,9 +77,9 @@ func TestAReserveLeavesDescriptorsFree(t *testing.T) {
 			require.Equal(t, tc.fails, err != nil, "%v", err)
 			require.Equal(t, tc.left, left, "descriptors free after it")
 			require.Len(t, reserve.files, tc.kept)
-			require.Equal(t, before+tc.kept+left, hotswaptest.OpenFiles())
+			require.Equal(t, before+tc.kept+left, hotswaptest.OpenStashes())
 			ReleaseStashes()
-			require.Equal(t, before+left, hotswaptest.OpenFiles())
+			require.Equal(t, before+left, hotswaptest.OpenStashes())
 		})
 	}
 }

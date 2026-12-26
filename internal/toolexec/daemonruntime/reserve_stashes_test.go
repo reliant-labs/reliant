@@ -29,6 +29,23 @@ func shellOutput(t *testing.T, d *daemonClient, id string) (out tools.ShellOutpu
 	return out
 }
 
+// reserved is how many files the reserve holds, which it uses up: with no
+// descriptor to be had, Stash works as often as there is one. A count of the
+// process's descriptors would see those of earlier tests close.
+func reserved(t *testing.T) (n int) {
+	t.Helper()
+	lift := hotswaptest.LimitFiles(t, 0)
+	defer lift()
+	for {
+		f, err := hotswap.Stash(nil)
+		if err != nil {
+			return n
+		}
+		_ = f.Close()
+		n++
+	}
+}
+
 // A daemon with too few descriptors left to hand the running commands' output
 // over declines the update while it still can. Nothing of the commands
 // was touched: one ends here with all its output, one at its timeout. New work
@@ -58,14 +75,12 @@ func TestAnUpdateThatCannotKeepOutputIsDeclined(t *testing.T) {
 	require.NoError(t, err)
 	req.ToolInput = string(input)
 	startCall(t, d, req, timedStarted)
-	open := hotswaptest.OpenFiles()
 
 	s.clock.advance(testWithin) // overdue
 	lift := testkit.Receive(t, "the drain", drains)
 	testkit.Eventually(t, "the decline", func() bool { return !d.upgrade.refusing() })
-	left := hotswaptest.OpenFiles()
 	lift()
-	assert.LessOrEqual(t, left, open, "the declined drain left descriptors open")
+	assert.Zero(t, reserved(t), "the declined drain kept descriptors")
 	assert.False(t, d.upgrade.exitRequested())
 	require.True(t, d.upgrade.beginCommand("exec.run"), "a declined drain is no longer sealed")
 	d.upgrade.endCommand("exec.run")
@@ -147,7 +162,6 @@ func TestTheDrainsReserve(t *testing.T) {
 			if tc.stopped {
 				cancel()
 			}
-			open := hotswaptest.OpenFiles()
 			lift := func() {}
 			if tc.short {
 				lift = hotswaptest.LimitFiles(t, 0)
@@ -156,7 +170,7 @@ func TestTheDrainsReserve(t *testing.T) {
 			lift()
 			require.ErrorIs(t, err, tc.want)
 			require.Equal(t, tc.want == nil, upgradeState(s.d) == drained)
-			require.Equal(t, open+tc.kept, hotswaptest.OpenFiles())
+			require.Equal(t, tc.kept, reserved(t))
 		})
 	}
 	require.ErrorIs(t, errNoStashes, errSelfDrainDeclined, "it is logged and retried as every decline is")
@@ -170,12 +184,12 @@ func TestTheReserveCountsWhatIsStashed(t *testing.T) {
 	d := carryingDaemon(t, t.TempDir())
 	command, started, gate := gatedCommand(dir, "call")
 	startCall(t, d, shellCall(t, "req-1", dir, command, false), started)
-	open := hotswaptest.OpenFiles()
 	require.NoError(t, d.reserveStashes())
-	require.Equal(t, open+3, hotswaptest.OpenFiles(), "stdout, stderr and the handoff")
+	require.Equal(t, 3, reserved(t), "stdout, stderr and the handoff")
+	require.NoError(t, d.reserveStashes())
 	procs, takeBack := d.HandOff(true)
 	require.Len(t, procs, 1)
-	require.Equal(t, open+3, hotswaptest.OpenFiles(), "the handoff made a file of its own")
+	require.Equal(t, 1, reserved(t), "the command's output took two, and left the handoff its own")
 	takeBack()
 	require.NoError(t, os.WriteFile(gate, nil, 0o600))
 	require.Equal(t, "before\nafter\n", shellOutput(t, d, "req-1").Stdout)
