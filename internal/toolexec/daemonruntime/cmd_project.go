@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -169,8 +168,7 @@ func handleGitInfo(ctx context.Context, payload []byte) ([]byte, error) {
 	resp := gitInfoResponse{Status: "clean"}
 
 	// Current branch
-	branchCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	branchCmd.Dir = req.Path
+	branchCmd := gitutil.Command(ctx, req.Path, "rev-parse", "--abbrev-ref", "HEAD")
 	if out, err := branchCmd.Output(); err == nil {
 		resp.CurrentBranch = strings.TrimSpace(string(out))
 	} else {
@@ -178,15 +176,13 @@ func handleGitInfo(ctx context.Context, payload []byte) ([]byte, error) {
 	}
 
 	// Remote URL
-	remoteCmd := exec.CommandContext(ctx, "git", "config", "--get", "remote.origin.url")
-	remoteCmd.Dir = req.Path
+	remoteCmd := gitutil.Command(ctx, req.Path, "config", "--get", "remote.origin.url")
 	if out, err := remoteCmd.Output(); err == nil {
 		resp.RemoteURL = gitremote.StripCredentials(strings.TrimSpace(string(out)))
 	}
 
 	// Git status
-	statusCmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
-	statusCmd.Dir = req.Path
+	statusCmd := gitutil.Command(ctx, req.Path, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
 	if statusOutput, err := statusCmd.Output(); err == nil {
 		lines := strings.Split(strings.TrimRight(string(statusOutput), "\n\r "), "\n")
 		for _, line := range lines {
@@ -210,8 +206,7 @@ func handleGitInfo(ctx context.Context, payload []byte) ([]byte, error) {
 	}
 
 	// Ahead/behind
-	revListCmd := exec.CommandContext(ctx, "git", "rev-list", "--left-right", "--count", fmt.Sprintf("HEAD...origin/%s", resp.CurrentBranch))
-	revListCmd.Dir = req.Path
+	revListCmd := gitutil.Command(ctx, req.Path, "rev-list", "--left-right", "--count", fmt.Sprintf("HEAD...origin/%s", resp.CurrentBranch))
 	if out, err := revListCmd.Output(); err == nil {
 		parts := strings.Fields(strings.TrimSpace(string(out)))
 		if len(parts) == 2 {
@@ -258,12 +253,10 @@ func handleGitBranches(ctx context.Context, payload []byte) ([]byte, error) {
 	// Check if HEAD is detached
 	var isDetached bool
 	var detachedCommitSHA string
-	headCmd := exec.CommandContext(ctx, "git", "symbolic-ref", "-q", "HEAD")
-	headCmd.Dir = req.Path
+	headCmd := gitutil.Command(ctx, req.Path, "symbolic-ref", "-q", "HEAD")
 	if err := headCmd.Run(); err != nil {
 		isDetached = true
-		shaCmd := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
-		shaCmd.Dir = req.Path
+		shaCmd := gitutil.Command(ctx, req.Path, "rev-parse", "HEAD")
 		if shaOutput, err := shaCmd.Output(); err == nil {
 			detachedCommitSHA = strings.TrimSpace(string(shaOutput))
 		}
@@ -272,10 +265,9 @@ func handleGitBranches(ctx context.Context, payload []byte) ([]byte, error) {
 	nowUnix := time.Now().Unix()
 
 	// List all branches (local + remote) in one command
-	refCmd := exec.CommandContext(ctx, "git", "for-each-ref",
+	refCmd := gitutil.Command(ctx, req.Path, "for-each-ref",
 		"--format=%(refname)|%(refname:short)|%(HEAD)|%(upstream:short)|%(committerdate:unix)",
 		"refs/heads/", "refs/remotes/")
-	refCmd.Dir = req.Path
 	refOutput, err := refCmd.Output()
 	if err != nil {
 		return json.Marshal(resp)
@@ -409,8 +401,7 @@ func handleGitChanges(ctx context.Context, payload []byte) ([]byte, error) {
 	resp := gitChangesResponse{Files: []fileChange{}}
 
 	// Get current branch
-	branchCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	branchCmd.Dir = req.Path
+	branchCmd := gitutil.Command(ctx, req.Path, "rev-parse", "--abbrev-ref", "HEAD")
 	branchOutput, err := branchCmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get current branch: %w", err)
@@ -418,8 +409,7 @@ func handleGitChanges(ctx context.Context, payload []byte) ([]byte, error) {
 	resp.Branch = strings.TrimSpace(string(branchOutput))
 
 	// Get git status
-	statusCmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
-	statusCmd.Dir = req.Path
+	statusCmd := gitutil.Command(ctx, req.Path, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
 	statusOutput, err := statusCmd.Output()
 	if err != nil {
 		return nil, fmt.Errorf("failed to get git status: %w", err)
@@ -565,8 +555,7 @@ func dirIsEffectivelyEmpty(path string) (bool, error) {
 // --- Helpers ---
 
 func gitDiffOutput(ctx context.Context, repoPath, filePath string) string {
-	cmd := exec.CommandContext(ctx, "git", "diff", "HEAD", "--", filePath)
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "diff", "HEAD", "--", filePath)
 	if out, err := cmd.Output(); err == nil {
 		return string(out)
 	}
@@ -574,8 +563,7 @@ func gitDiffOutput(ctx context.Context, repoPath, filePath string) string {
 }
 
 func gitShowHEAD(ctx context.Context, repoPath, filePath string) string {
-	cmd := exec.CommandContext(ctx, "git", "show", "HEAD:"+filePath)
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "show", "HEAD:"+filePath)
 	if out, err := cmd.Output(); err == nil {
 		return string(out)
 	}

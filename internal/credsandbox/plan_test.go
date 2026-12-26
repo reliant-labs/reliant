@@ -361,9 +361,9 @@ func TestPlan_AnAbsentHelperInAHandOffIsAConflict(t *testing.T) {
 	assert.NotContains(t, p.Seal, inOwn)
 }
 
-// symlinksOn names every link on the way to a path by the link's own path: a
+// followLinks names every link on the way to a path by the link's own path: a
 // linked directory, the last component, and a chain of links.
-func TestSymlinksOn(t *testing.T) {
+func TestFollowLinks(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	real := filepath.Join(root, "real")
@@ -373,11 +373,29 @@ func TestSymlinksOn(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(root, "dirlink", "bin", "tool"), filepath.Join(root, "hop1")))
 	require.NoError(t, os.Symlink("hop1", filepath.Join(root, "hop2")))
 
-	assert.Empty(t, symlinksOn(filepath.Join(real, "bin", "tool")), "no link on the way")
-	assert.Equal(t, []string{filepath.Join(root, "dirlink")}, symlinksOn(filepath.Join(root, "dirlink", "bin", "tool")))
-	assert.Equal(t, []string{filepath.Join(root, "hop2"), filepath.Join(root, "hop1"), filepath.Join(root, "dirlink")},
-		symlinksOn(filepath.Join(root, "hop2")))
-	assert.Empty(t, symlinksOn(filepath.Join(root, "missing", "x")))
+	require.NoError(t, os.Symlink(filepath.Join("absent", "dir"), filepath.Join(root, "dangling")))
+
+	for _, c := range []struct {
+		path    string
+		links   []string
+		missing string
+	}{
+		{path: filepath.Join(real, "bin", "tool")},
+		{path: filepath.Join(root, "dirlink", "bin", "tool"), links: []string{filepath.Join(root, "dirlink")}},
+		{path: filepath.Join(root, "hop2"), links: []string{filepath.Join(root, "hop2"), filepath.Join(root, "hop1"), filepath.Join(root, "dirlink")}},
+		{path: filepath.Join(root, "missing", "x"), missing: filepath.Join(root, "missing", "x")},
+		{path: filepath.Join(root, "dangling", "x"), links: []string{filepath.Join(root, "dangling")}, missing: filepath.Join(root, "absent", "dir", "x")},
+	} {
+		links, missing := followLinks(c.path)
+		assert.Equal(t, c.links, links, c.path)
+		assert.Equal(t, c.missing, missing, c.path)
+	}
+}
+
+func TestDedupeOverlays_AToolDirectoryOnPathStaysReported(t *testing.T) {
+	out := dedupeOverlays([]Overlay{{Path: "/h/.local/bin", Sealed: true}, {Path: "/h/.local/bin", Cache: true, Tool: true}})
+	require.Len(t, out, 1)
+	assert.True(t, out[0].Tool)
 }
 
 // `helper = store` runs git's own credential-store: a git-credential-store on

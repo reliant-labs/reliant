@@ -43,7 +43,13 @@ func newBaseRepos(t *testing.T) baseRepos {
 	// workspace ID (create). A per-test HOME needed t.Setenv, which made all
 	// five serial: ~95s of the package's 300s -race budget on a loaded host.
 	t.Parallel()
+	return buildBaseRepos(t)
+}
 
+// buildBaseRepos is newBaseRepos for a test that changes the environment, so
+// it stays serial.
+func buildBaseRepos(t *testing.T) baseRepos {
+	t.Helper()
 	run := func(dir string, args ...string) string {
 		t.Helper()
 		cmd := exec.Command("git", args...)

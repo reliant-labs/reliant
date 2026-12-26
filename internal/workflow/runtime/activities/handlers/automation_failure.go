@@ -56,16 +56,13 @@ func (a *WorkflowStatusActivity) ensureAutomationFailureMessage(ctx context.Cont
 		// failure message. Do not replace it, but don't mistake pre-failure progress
 		// text or a tool-call-only assistant message for that answer.
 		afterFailure := false
-		for _, node := range rundiagnostics.Nodes(rows) {
-			if node.Status == "failed" {
-				for _, row := range rows {
-					if row.ID == node.Id {
-						// A failure-outcome save_message IS the author's
-						// message; its row is written just after it.
-						afterFailure = !last.CreatedAt.Before(row.CreatedAt) || row.ActivityName == "SaveMessage"
-					}
+		if node := rundiagnostics.Cause(rows); node != nil {
+			for _, row := range rows {
+				if row.ID == node.Id {
+					// A failure-outcome save_message IS the author's
+					// message; its row is written just after it.
+					afterFailure = !last.CreatedAt.Before(row.CreatedAt) || row.ActivityName == "SaveMessage"
 				}
-				break
 			}
 		}
 		if afterFailure {

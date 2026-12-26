@@ -16,8 +16,9 @@
 -- Retention: 7 days (internal/machinemonitor deletes older rows hourly).
 --
 -- machine_alerts: one row per time something was wrong with a machine.
---   kind       disk_full, disk_saturated, disconnected
---   ended_at   NULL while it lasts; at most one such row per machine and kind
+--   kind       core.MachineAlertKind: disk_full, disk_saturated, disconnected
+--   ended_at   NULL while it lasts; at most one such row per machine, kind and
+--              volume
 --   value      the newest reading it was judged on, peak the worst
 --   volume     the volume a disk_full alert is about
 -- Retention: 30 days after it ended.
@@ -58,7 +59,7 @@ CREATE TABLE machine_alerts (
     id text PRIMARY KEY CHECK (id <> ''),
     user_id text NOT NULL CHECK (user_id <> ''),
     daemon_id text NOT NULL CHECK (daemon_id <> ''),
-    kind text NOT NULL CHECK (kind IN ('disk_full', 'disk_saturated', 'disconnected')),
+    kind text NOT NULL CHECK (kind <> ''),
     volume text NOT NULL DEFAULT '',
     value double precision NOT NULL DEFAULT 0,
     peak double precision NOT NULL DEFAULT 0,
@@ -67,6 +68,6 @@ CREATE TABLE machine_alerts (
     ended_at timestamptz
 );
 
-CREATE UNIQUE INDEX machine_alerts_open_idx ON machine_alerts (daemon_id, kind) WHERE ended_at IS NULL;
+CREATE UNIQUE INDEX machine_alerts_open_idx ON machine_alerts (daemon_id, kind, volume) WHERE ended_at IS NULL;
 CREATE INDEX machine_alerts_user_idx ON machine_alerts (user_id, started_at);
 CREATE INDEX machine_alerts_ended_idx ON machine_alerts (ended_at) WHERE ended_at IS NOT NULL;

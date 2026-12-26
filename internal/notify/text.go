@@ -119,6 +119,17 @@ func compose(id, appURL, orgID string, reason Reason, items []OpenItem, includeT
 	return m
 }
 
+// TestMessage is the message a person asks for in settings to see that a
+// channel works. appURL is the web app's origin, and orgID the org whose
+// connection sends it, "" for their own.
+func TestMessage(id, appURL, orgID string) Message {
+	path := inboxPath(orgID)
+	return Message{
+		ID: id, Reason: ReasonTest, OrgID: orgID, Title: "Notifications from Reliant are working",
+		Path: path, URL: strings.TrimRight(strings.TrimSpace(appURL), "/") + path,
+	}
+}
+
 func titleOf(reason Reason, items []OpenItem) string {
 	n := len(items)
 	switch reason {
