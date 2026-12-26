@@ -5,6 +5,7 @@ import (
 	"context"
 	"sync"
 	"testing"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/stretchr/testify/assert"
@@ -13,9 +14,13 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // A node's on_answer: continue question beside the claim an agent's async
@@ -121,6 +126,59 @@ func TestNodeAnswer_AReopenedQuestionCanBeWithdrawn(t *testing.T) {
 	assert.Zero(t, f.deliverOwed(t))
 	assert.Len(t, f.messages.mainSends, 1, "only the refused one")
 	assert.False(t, f.owed(t, "q-reopen"))
+}
+
+// A server that predates this path answers a node's question as an agent's:
+// it claims it. One whose request ended there leaves a claim that keeps the
+// question from being recorded or withdrawn, so the next answer settles it.
+func TestNodeAnswer_AClaimAnOlderServerLeftIsSettled(t *testing.T) {
+	claimedByOlder := func(t *testing.T) *asyncAnswerFixture {
+		t.Helper()
+		f := newAsyncAnswerFixture(t)
+		f.askNodeContinue(t, "q-old", "k-old")
+		approve := approveAnswer
+		token, err := questions.NewFromRepo(f.repo).ClaimAsyncAnswer(context.Background(), "q-old", "test-user", &approve)
+		require.NoError(t, err)
+		require.NotEmpty(t, token)
+		require.False(t, f.withdraw(t, "q-old"), "claimed, it cannot be withdrawn")
+		return f
+	}
+
+	t.Run("its message was never written", func(t *testing.T) {
+		f := claimedByOlder(t)
+
+		require.NoError(t, f.answer(t, "q-old", fixAnswer))
+
+		q := f.status(t, "q-old")
+		assert.Equal(t, db.QuestionStatusResolved, q.Status)
+		assert.Equal(t, fixAnswer, *q.ResponseData)
+		assert.Len(t, f.messages.mainSends, 1)
+		assert.False(t, f.claimed(t, "q-old"))
+	})
+
+	t.Run("its message was written", func(t *testing.T) {
+		f := claimedByOlder(t)
+		body := asyncAnswerBody("q-old", formatAsyncAnswer(f.status(t, "q-old").Metadata, approveAnswer), false)
+		_, err := rowreads.Of(f.repo).CreateThread(context.Background(), &db.Thread{
+			ID: f.mainID, ChatID: f.chatID, Status: db.ThreadStatusRunning, CreatedAt: time.Now(),
+		})
+		require.NoError(t, err)
+		mailbox := agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.repo.ORM()), Announcer: chatupdates.Over(f.repo)})
+		_, err = mailbox.EnqueueAgentMessageOnce(context.Background(), &db.AgentMessage{
+			ID: asyncAnswerMessageID("q-old", f.mainID, body), FromThreadID: f.mainID, ChatID: f.chatID, ToThreadID: f.mainID,
+			Kind: core.AgentMessageKindHumanMessage, Body: body,
+			Status: core.AgentMessageStatusQueued, CreatedAt: time.Now(),
+		})
+		require.NoError(t, err)
+
+		err = f.answer(t, "q-old", fixAnswer)
+
+		assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err), "%v", err)
+		q := f.status(t, "q-old")
+		assert.Equal(t, db.QuestionStatusResolved, q.Status)
+		assert.Equal(t, approveAnswer, *q.ResponseData, "the answer the chat was told")
+		assert.Empty(t, f.messages.mainSends)
+	})
 }
 
 // landingMessenger (async_answer_claim_test.go) sends agents' answers, which

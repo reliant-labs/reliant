@@ -31,7 +31,11 @@ import (
 // (async_answer.go), which CLAIMS the question, writes its message while the
 // question is still pending (fenced to the claim), and resolves it after. Here
 // the question is resolved first and the message is owed, so its send carries
-// no core.AnswerFence, and the question is never claimed:
+// no core.AnswerFence, and this path never claims the question. One found
+// claimed (a server that predates this path, during a deploy) is answered
+// under the claim, which alone can settle it.
+//
+// The steps:
 //
 //  1. ResolveQuestion's checks (access; a member's funding rule);
 //  2. one statement records the answer AND the debt to send it (with the
@@ -128,8 +132,13 @@ func (s *Service) resolveNodeContinueAnswer(
 	if !recorded {
 		// Another answer, or a withdrawal, got there first.
 		current, readErr := s.deps.Repo.GetQuestionByID(ctx, question.ID)
-		if readErr == nil && current != nil && repeatsNodeAnswer(chat, current, userID, responseData) {
-			return s.answerNodeAgain(ctx, chat, current)
+		if readErr == nil && current != nil {
+			if repeatsNodeAnswer(chat, current, userID, responseData) {
+				return s.answerNodeAgain(ctx, chat, current)
+			}
+			if current.Status == db.QuestionStatusPending {
+				return s.answerPendingUnrecordable(ctx, chat, current, userID, responseData)
+			}
 		}
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
@@ -143,6 +152,28 @@ func (s *Service) resolveNodeContinueAnswer(
 		}
 	}
 	return connect.NewResponse(&reliantv1.ResolveQuestionResponse{Success: true}), nil
+}
+
+// answerPendingUnrecordable answers a node's question that reads pending and
+// yet could not be recorded. A claimed one was claimed by a server that
+// answers it as an agent's (during a deploy): until that claim is settled the
+// question can be neither recorded nor withdrawn, and only that protocol
+// settles it. An unclaimed one was reopened just now, by another answer's
+// refused send.
+func (s *Service) answerPendingUnrecordable(
+	ctx context.Context,
+	chat *db.Chat,
+	question *db.Question,
+	userID, responseData string,
+) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
+	state, err := s.deps.Resolver.AsyncAnswerState(ctx, question.ID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read question"))
+	}
+	if state != nil && state.ClaimToken != nil {
+		return s.resolveAsyncQuestion(ctx, chat, question, userID, responseData)
+	}
+	return nil, svcerr.Unavailable("another answer to this question is being delivered; try again")
 }
 
 // repeatsNodeAnswer reports whether q, no longer pending, is a node's
