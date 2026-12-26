@@ -4,6 +4,7 @@
 package credsandbox
 
 import (
+	"bytes"
 	"encoding/json"
 	"fmt"
 	"os"
@@ -149,18 +150,22 @@ if [ -d "$1" ]; then cat "$1"/*; elif [ -e "$1" ]; then cat "$1"; elif [ "$2" = 
 			cmd.Env = []string{"PATH=/usr/bin:/bin", snapshotChangeEnv + "=" + string(change)}
 			require.Empty(t, WrapSecret(cmd, "inherit", Writable{}, []Snapshot{snapshot}))
 			defer Release(cmd)
-			out, err := cmd.CombinedOutput()
+			// With -cover the init, this test binary, warns on stderr as it ends.
+			var stdout, stderr bytes.Buffer
+			cmd.Stdout, cmd.Stderr = &stdout, &stderr
+			err = cmd.Run()
+			both := stdout.String() + stderr.String()
 
 			if tc.refused != "" {
-				require.Error(t, err, "%s", out)
-				require.Equal(t, RefusedExitCode, cmd.ProcessState.ExitCode(), "%s", out)
-				require.Contains(t, string(out), tc.refused)
-				require.NotContains(t, string(out), "ran:")
-				require.NotContains(t, string(out), "unapproved")
+				require.Error(t, err, "%s", both)
+				require.Equal(t, RefusedExitCode, cmd.ProcessState.ExitCode(), "%s", both)
+				require.Contains(t, both, tc.refused)
+				require.NotContains(t, both, "ran:")
+				require.NotContains(t, both, "unapproved")
 				return
 			}
-			require.NoError(t, err, "%s", out)
-			require.Equal(t, "ran:"+tc.sees, string(out))
+			require.NoError(t, err, "%s", both)
+			require.Equal(t, "ran:"+tc.sees, stdout.String(), "%s", both)
 			if tc.sees == "made" {
 				got, err := os.ReadFile(path)
 				require.NoError(t, err, "the command's output under the name that went was not kept")
