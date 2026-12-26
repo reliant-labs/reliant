@@ -171,6 +171,7 @@ var serverRoleSurfaceEnv = map[string]string{
 	"RELIANT_SLACK_SIGNING_SECRET":       "slack-signing",
 	"RELIANT_GITHUB_WEBHOOK_SECRET":      "gh-webhook",
 	"RELIANT_LINEAR_WEBHOOK_SECRET":      "linear-webhook",
+	"RELIANT_BRAVE_SEARCH_API_KEY":       "brave-key",
 	"RELIANT_GITHUB_APP_SLUG":            " surface-app ",
 	"RELIANT_GITHUB_BOT_USER_ID":         "4242",
 	"RELIANT_GITHUB_BOT_LOGIN":           "surface-bot[bot]",

@@ -70,8 +70,12 @@ type IntegrationsConfig struct {
 	// secret. Unset, Linear events are not received, Linear triggers are
 	// refused and no Linear team access is refreshed.
 	LinearWebhookSecret string `protobuf:"bytes,12,opt,name=linear_webhook_secret,json=linearWebhookSecret,proto3" json:"linear_webhook_secret,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The Brave Search API key the websearch tool searches with on the server
+	// roles. Unset, or when Brave fails, websearch scrapes DuckDuckGo, which
+	// needs no key and blocks most requests from a shared address.
+	BraveSearchApiKey string `protobuf:"bytes,13,opt,name=brave_search_api_key,json=braveSearchApiKey,proto3" json:"brave_search_api_key,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *IntegrationsConfig) Reset() {
@@ -188,11 +192,18 @@ func (x *IntegrationsConfig) GetLinearWebhookSecret() string {
 	return ""
 }
 
+func (x *IntegrationsConfig) GetBraveSearchApiKey() string {
+	if x != nil {
+		return x.BraveSearchApiKey
+	}
+	return ""
+}
+
 var File_reliant_config_v1_integrations_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_integrations_config_proto_rawDesc = "" +
 	"\n" +
-	"+reliant/config/v1/integrations_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xb6\x0f\n" +
+	"+reliant/config/v1/integrations_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\"\xdc\x10\n" +
 	"\x12IntegrationsConfig\x12a\n" +
 	"\n" +
 	"public_url\x18\x01 \x01(\tBB\x82\xce\x18>\n" +
@@ -219,7 +230,9 @@ const file_reliant_config_v1_integrations_config_proto_rawDesc = "" +
 	"\x16pr_record_repositories\x18\v \x03(\tB\x82\x01\x82\xce\x18~\n" +
 	"\x1eRELIANT_PR_RECORD_REPOSITORIES*\\Comma-separated owner/name repositories whose pull requests are recorded (none records none)R\x14prRecordRepositories\x12\xa6\x01\n" +
 	"\x15linear_webhook_secret\x18\f \x01(\tBr\x82\xce\x18n\n" +
-	"\x1dRELIANT_LINEAR_WEBHOOK_SECRET*ILinear app webhook signing secret (unset: Linear events are not received)0\x01P\x01R\x13linearWebhookSecret\x1aA\n" +
+	"\x1dRELIANT_LINEAR_WEBHOOK_SECRET*ILinear app webhook signing secret (unset: Linear events are not received)0\x01P\x01R\x13linearWebhookSecret\x12\xa3\x01\n" +
+	"\x14brave_search_api_key\x18\r \x01(\tBr\x82\xce\x18n\n" +
+	"\x1cRELIANT_BRAVE_SEARCH_API_KEY*JBrave Search API key for websearch (unset: websearch uses DuckDuckGo only)0\x01P\x01R\x11braveSearchApiKey\x1aA\n" +
 	"\x13OauthClientIdsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1aE\n" +
