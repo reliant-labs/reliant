@@ -638,6 +638,24 @@ test('a start that times out is retried once at a time', async (t) => {
   assert.equal(children.length, 3, 'its failed start and its exit each asked for a restart');
 });
 
+// A stop from outside the app (`reliant daemon stop`, a signal) ends with code 0
+// even when the daemon ran out of time (cmd/reliant/cmd/daemon.go).
+for (const [code, daemons, what] of [[0, 1, 'stays stopped'], [1, 2, 'is started again']]) {
+  test(`a running daemon the app did not stop that exits with code ${code} ${what}`, async (t) => {
+    const tick = fakeClock(t);
+    const { manager, settleCreds, connect } = harness(t);
+    settleCreds();
+    const started = manager.start();
+    const child = await spawned();
+    connect(child);
+    await tick(500);
+    await started;
+    child.exit(code);
+    await tick(manager.restartDelay);
+    assert.equal(children.length, daemons);
+  });
+}
+
 test('quitting after a crash cancels the restart that was due', async (t) => {
   const tick = fakeClock(t);
   const { manager, settleCreds, connect } = harness(t);
