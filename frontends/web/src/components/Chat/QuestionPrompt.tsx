@@ -239,6 +239,18 @@ export function QuestionPrompt({ questions, onSubmit, inline = false }: Question
                         <SafeMarkdown text={option.description} />
                       </div>
                     )}
+                    {/* The exact text the option stands for (a prompt, a
+                        diff): shown whole and as written, never as markdown,
+                        since choosing it may run it. No scroller of its own,
+                        for the reason `inline` gives. */}
+                    {option.preview && (
+                      <div
+                        data-testid="question-option-preview"
+                        className="mt-1.5 rounded-md border border-border/60 bg-background px-2.5 py-2 font-mono text-code text-foreground/90 whitespace-pre-wrap break-words"
+                      >
+                        {option.preview}
+                      </div>
+                    )}
                   </div>
                 </div>
               );
