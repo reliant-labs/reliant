@@ -2,6 +2,7 @@ package chat
 
 import (
 	"context"
+	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -12,6 +13,7 @@ var _ Messages = (interface {
 	FindMessage(context.Context, string) (*core.Message, error)
 	LatestTurnInThread(context.Context, string) (*core.Message, error)
 	ClaimUserActivation(context.Context, string, string, string) (bool, error)
+	LatestHumanTurn(context.Context, string) (string, time.Time, bool, error)
 })(nil)
 
 var _ ToolBlocks = (interface {

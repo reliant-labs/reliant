@@ -848,11 +848,10 @@ func TestSandbox_ForgesRecordsAreReadButNotChanged(t *testing.T) {
 	work := filepath.Join(home, "work")
 	require.NoError(t, os.MkdirAll(work, 0o755))
 
-	b, err := wrapped(t, "none", work, home, `cat '`+record+`' && : >> '`+ledger+`/lock' && echo read`).CombinedOutput()
-	require.NoError(t, err, "%s", b)
-	assert.Equal(t, "one\nread\n", string(b), "a lock file alone is not reported")
+	out := runWrapped(t, "none", work, home, `cat '`+record+`' && : >> '`+ledger+`/lock' && echo read`)
+	assert.Equal(t, "one\nread\n", out, "a lock file alone is not reported")
 
-	b, err = wrapped(t, "none", work, home, `echo two >> '`+record+`'; echo x > '`+home+`/.forge/new'
+	b, err := wrapped(t, "none", work, home, `echo two >> '`+record+`'; echo x > '`+home+`/.forge/new'
 mv '`+home+`/.forge' '`+home+`/moved' 2>/dev/null; rm -rf '`+ledger+`'; echo done`).CombinedOutput()
 	require.NoError(t, err, "%s", b)
 	assert.Contains(t, string(b), "credsandbox: discarded")
