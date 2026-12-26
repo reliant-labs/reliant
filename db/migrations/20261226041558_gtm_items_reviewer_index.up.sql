@@ -1,7 +1,7 @@
 -- forge:backward-compatible — a partial index over a column that is NULL on every row the previous release writes.
 
 -- Migration: gtm_items_reviewer_index
--- Created: 2026-12-25T07:40:30Z
+-- Created: 2026-12-26T04:15:57Z
 --
 -- The orgs where a person reviews something, asked on every Inbox read with
 -- no org named (store.ListGtmReviewOrgIDs).
