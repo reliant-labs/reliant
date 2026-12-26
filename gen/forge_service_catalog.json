@@ -91484,6 +91484,11 @@
             {
               "name": "exclude_ambient_memory",
               "kind": "bool"
+            },
+            {
+              "name": "trial_withheld",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [
