@@ -74,8 +74,8 @@ func TestMemberMailboxReadsOnlyItsChat(t *testing.T) {
 			}
 		}
 	}
-	seed(1, 20)
-	measure(10000)
-	seed(21, 110)
+	// Enough rows that reading the whole table is not the cheaper plan, as it
+	// is for a small one.
+	seed(1, 110)
 	measure(55000)
 }

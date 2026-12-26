@@ -11,7 +11,8 @@
  *   - a member whose access changes mid-chat: the view follows the re-read
  *     chat, without a reload.
  *
- * And nobody but the owner is asked for the owner's queued mailbox.
+ * And nobody but the owner is asked for the owner's queued mailbox; a member
+ * who can send has their own unread messages read instead.
  */
 
 import { screen } from "@testing-library/react";
@@ -32,6 +33,7 @@ type ChatState = {
 };
 const state = vi.hoisted(() => ({ chat: undefined as ChatState | undefined }));
 const queue = vi.hoisted(() => ({ threadIds: [] as (string | undefined)[] }));
+const mailbox = vi.hoisted(() => ({ enabled: [] as boolean[] }));
 
 vi.mock("../../../hooks/chat-queries", async (importOriginal) => ({
   ...(await importOriginal<typeof import("../../../hooks/chat-queries")>()),
@@ -52,6 +54,11 @@ vi.mock("../../../hooks/queued-agent-messages", () => ({
   useQueuedAgentMessages: (_chatId: string | undefined, threadId: string | undefined) => {
     queue.threadIds.push(threadId);
     return { messages: [], refresh: vi.fn(), forget: vi.fn() };
+  },
+}));
+vi.mock("../../../hooks/member-mailbox", () => ({
+  useMemberMailbox: (_chatId: string | undefined, enabled: boolean) => {
+    mailbox.enabled.push(enabled);
   },
 }));
 vi.mock("../../../hooks/question-queries", async () => {
@@ -134,6 +141,7 @@ function expectReadOnly() {
 
 beforeEach(() => {
   queue.threadIds = [];
+  mailbox.enabled = [];
   useActivityStore.getState().setActivity("chat-1", ChatActivity.IDLE);
 });
 
@@ -185,6 +193,19 @@ describe("ChatPresenter: the composer by the reader's access", () => {
       expect(queue.threadIds.every((id) => id === undefined)).toBe(true);
       unmount();
     }
+  });
+
+  it.each([
+    ["the owner", owner(), false],
+    ["a manage member", member(ChatAccessLevel.MANAGE), true],
+    ["a reply member", member(ChatAccessLevel.REPLY), true],
+    ["a view member", member(ChatAccessLevel.VIEW), false],
+    ["a member at no named level", member(undefined), false],
+  ])("reads the member's own unread messages for %s only if they can send as one", (_who, chat, enabled) => {
+    state.chat = chat;
+    renderWithQuery(presenter());
+    expect(mailbox.enabled.length).toBeGreaterThan(0);
+    expect(mailbox.enabled.every((e) => e === enabled)).toBe(true);
   });
 
   it("swaps the member composer for the read-only notice when access is lost mid-chat, and back", async () => {
