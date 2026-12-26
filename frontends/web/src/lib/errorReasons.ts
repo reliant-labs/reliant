@@ -226,6 +226,19 @@ export const ERROR_REASONS = [
   "owner_required",
   /** Assigning admin or owner without holding that role's whole permission set. */
   "grant_ceiling",
+  // ── control-plane: free sandbox trial (internal/sandboxtrial) ──
+  /** The trial is switched off. */
+  "sandbox_trial_off",
+  /** This person's one trial is taken. */
+  "sandbox_trial_already_used",
+  /** The account already has, or had, sandbox time. */
+  "sandbox_trial_has_compute",
+  /** Every free sandbox is in use: at the claim, or at a trial machine's create or resume. */
+  "sandbox_trial_all_in_use",
+  /** Today's claims are used up. */
+  "sandbox_trial_daily_limit",
+  /** A trial org asked for a second machine. */
+  "sandbox_trial_one_machine",
   /** The accepting person's verified email is not the invited one; the invitation stays pending. */
   "invite_email_mismatch",
   /** No verified email on the session (anonymous, or not yet verified). */

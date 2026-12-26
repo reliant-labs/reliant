@@ -84,6 +84,7 @@ type journalRecord struct {
 	SessionID      string     `json:"session_id,omitempty"`
 	ChatID         string     `json:"chat_id,omitempty"`
 	ThreadID       string     `json:"thread_id,omitempty"`
+	Credentials    string     `json:"credentials,omitempty"`
 	KeepAlive      bool       `json:"keep_alive,omitempty"`
 	GrantID        string     `json:"grant_id,omitempty"`
 
@@ -219,6 +220,7 @@ func recordOf(process *BackgroundProcess) journalRecord {
 		SessionID:      process.SessionID,
 		ChatID:         process.ChatID,
 		ThreadID:       process.ThreadID,
+		Credentials:    process.Credentials,
 		KeepAlive:      process.KeepAlive,
 		GrantID:        process.GrantID,
 		StartTicks:     process.identity.Start,
@@ -651,6 +653,7 @@ func restoredProcess(rec journalRecord, lines []OutputLineWithSeq, seq int64) *B
 		SessionID:      rec.SessionID,
 		ChatID:         rec.ChatID,
 		ThreadID:       rec.ThreadID,
+		Credentials:    rec.Credentials,
 		KeepAlive:      rec.KeepAlive,
 		GrantID:        rec.GrantID,
 		stdout:         stdout,

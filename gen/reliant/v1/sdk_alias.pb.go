@@ -10,6 +10,7 @@ import sdk "github.com/reliant-labs/reliant/sdk/go/gen/reliant/v1"
 type (
 	ActingIdentity                           = sdk.ActingIdentity
 	ActivationCarry                          = sdk.ActivationCarry
+	ActivationSchedule                       = sdk.ActivationSchedule
 	AdoptChatRequest                         = sdk.AdoptChatRequest
 	AdoptChatResponse                        = sdk.AdoptChatResponse
 	AgentMessageKind                         = sdk.AgentMessageKind

@@ -1,7 +1,7 @@
 -- forge:backward-compatible — new tables only; the previous release never names them.
 
 -- Migration: machine_monitoring
--- Created: 2026-12-26T04:22:49Z
+-- Created: 2026-12-26T04:22:49Z, re-versioned 2026-12-26T08:12:18Z
 --
 -- What each connected machine's daemon reported of the machine over time, and
 -- the alerts judged from it (internal/machinemonitor).

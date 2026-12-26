@@ -787,6 +787,34 @@ service BillingService {
     };
   }
 
+  // The free sandbox trial (docs/design/free-sandbox-trial.md): 10 hours on
+  // one M sandbox, once per person, under platform-wide caps. It ships OFF; a
+  // client shows nothing while the status is UNAVAILABLE with reason OFF.
+  //
+  // GetSandboxTrialStatus reports what the trial is to the signed-in person.
+  // It takes no org: a claim lands in their default org, the one their
+  // machines are billed to.
+  // forge:custom
+  rpc GetSandboxTrialStatus(GetSandboxTrialStatusRequest) returns (GetSandboxTrialStatusResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+    };
+  }
+  // ClaimSandboxTrial takes the person's one trial. With a live trial already,
+  // it returns that trial. A refusal carries an x-forge-error-reason:
+  // sandbox_trial_off, sandbox_trial_already_used, email_unverified,
+  // sandbox_trial_all_in_use, sandbox_trial_daily_limit or
+  // sandbox_trial_has_compute.
+  rpc ClaimSandboxTrial(ClaimSandboxTrialRequest) returns (ClaimSandboxTrialResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "personal account and billing self-service, not org activity; the trial_claims row records it"}
+    };
+  }
+
   // AI credit auto-recharge: refill the wallet from a saved card when the
   // balance falls below a threshold, bounded by a MANDATORY monthly ceiling.
   //
@@ -2125,4 +2153,57 @@ message StoragePool {
 message GetStorageUsageResponse {
   StoragePool pool = 1;
   repeated StorageProductUsage products = 2;
+}
+
+enum SandboxTrialState {
+  SANDBOX_TRIAL_STATE_UNSPECIFIED = 0;
+  SANDBOX_TRIAL_STATE_AVAILABLE = 1;
+  SANDBOX_TRIAL_STATE_UNAVAILABLE = 2;
+  SANDBOX_TRIAL_STATE_ACTIVE = 3;
+}
+
+enum SandboxTrialUnavailableReason {
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_UNSPECIFIED = 0;
+  // Switched off, or it cannot be read. Show nothing about a trial.
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_OFF = 1;
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_ALREADY_USED = 2;
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_EMAIL_UNVERIFIED = 3;
+  // Every running or open slot is taken. Offer the desktop app or a plan.
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_ALL_IN_USE = 4;
+  // Today's limit, platform-wide or for this network. Try tomorrow.
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_DAILY_LIMIT = 5;
+  // The account already has, or had, a sandbox plan or coupon minutes.
+  SANDBOX_TRIAL_UNAVAILABLE_REASON_HAS_COMPUTE = 6;
+}
+
+message SandboxTrialStatus {
+  SandboxTrialState state = 1;
+  // Set only when state is UNAVAILABLE.
+  SandboxTrialUnavailableReason unavailable_reason = 2;
+  // The offer, when state is AVAILABLE.
+  int64 offer_minutes = 3;
+  int32 offer_days = 4;
+  int32 offer_files_kept_days = 5;
+  // The live trial, when state is ACTIVE.
+  int64 minutes_remaining = 6;
+  google.protobuf.Timestamp ends_at = 7;
+  // files_deleted_at is when the files are deleted if the trial runs to
+  // ends_at (give or take the reaper's sweep): hours running out earlier bring
+  // it forward. The deletion notices carry the exact date.
+  google.protobuf.Timestamp files_deleted_at = 8;
+  // The one-time AI credit: offered (AVAILABLE) or granted (ACTIVE). Zero is
+  // none.
+  int64 ai_credit_cents = 9;
+}
+
+message GetSandboxTrialStatusRequest {}
+
+message GetSandboxTrialStatusResponse {
+  SandboxTrialStatus status = 1;
+}
+
+message ClaimSandboxTrialRequest {}
+
+message ClaimSandboxTrialResponse {
+  SandboxTrialStatus status = 1;
 }

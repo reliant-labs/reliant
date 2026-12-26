@@ -19,7 +19,7 @@ func TestProcessScopeOf(t *testing.T) {
 	assert.Equal(t, &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "0", Dirs: []string{"/w", "/g"}}, processScopeOf(tc))
 
 	limited := tc.WithContext(daemonpolicy.WithFileScope(context.Background(), &daemonpolicy.FileScope{ChatID: "chat-1"}))
-	assert.True(t, processScopeOf(limited).OwnOnly, "an agent bound to credentials: none")
+	assert.Equal(t, &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "0", Dirs: []string{"/w", "/g"}, OwnOnly: true}, processScopeOf(limited), "an agent bound to credentials: none")
 
 	assert.Nil(t, processScopeOf(rctx.NewToolContext(context.Background(), "", "0", nil, nil)), "a call of no chat")
 }
