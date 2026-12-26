@@ -102991,6 +102991,17 @@
       "resolution": "composition_expression"
     },
     {
+      "consumer": "LedgerRetention",
+      "field": "Turns",
+      "interface": "github.com/reliant-labs/reliant/internal/store.LedgerRetentionTurnExtStore",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "LightTool",
       "field": "ChatAudience",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/light_tool.ChatAudience",

@@ -44,6 +44,18 @@ func AdvanceLedgerRetentionCursor(ctx context.Context, db orm.Context, name stri
 	return nil
 }
 
+// SetLedgerRetentionCursor records that the pass name stopped at id. Unlike
+// AdvanceLedgerRetentionCursor it also moves back: for a walk that starts over
+// once it reached the end.
+func SetLedgerRetentionCursor(ctx context.Context, db orm.Context, name string, id string) error {
+	if _, err := db.Exec(ctx, `
+INSERT INTO ledger_retention_cursors (name, through_at, through_id, updated_at) VALUES ($1, now(), $2, now())
+ON CONFLICT (name) DO UPDATE SET through_at = now(), through_id = EXCLUDED.through_id, updated_at = now()`, name, id); err != nil {
+		return fmt.Errorf("set retention cursor %s: %w", name, err)
+	}
+	return nil
+}
+
 // LedgerRetentionCursorExtra carries fields on LedgerRetentionCursor that are NOT columns — computed
 // values, transient state, anything derived rather than stored. LedgerRetentionCursor is
 // embedded on LedgerRetentionCursorExtra (see ledger_retention_cursor_orm.go), so a field added here is a field on

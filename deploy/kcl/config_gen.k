@@ -2273,7 +2273,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=f68e8275a651285054c6c177d878dfbdde15754001cf48e8b7877d7636289ac6
+# forge:hash=ebea0c3f12ee2f62d7deabca771392ef26dc8d31bf40eb2a9041eae904544cc0
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2315,6 +2315,8 @@ schema WorkerConfig:
     ledger_retention_start_delay: str = "1h"
     # Age past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)
     node_observation_retention: str = "0s"
+    # Most rows an hour ledger retention covers, over all tables and workers (0: no limit)
+    ledger_retention_rows_per_hour: int = 500000
     # Age past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)
     run_event_log_retention: str = "2160h"
     # API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)
@@ -2385,7 +2387,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=0ad396620a29a84d60160b2a12f958459b74b363e5ff3b13756e8392316ab34e
+        # forge:hash=289feaf91d14afcce9259c12a863532a3618f35d584a4770b6ce6483a02b4b2e
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2408,6 +2410,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_STEP_EXECUTION_RETENTION" = c.step_execution_retention
         "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY" = c.ledger_retention_start_delay
         "RELIANT_WORKER_NODE_OBSERVATION_RETENTION" = c.node_observation_retention
+        "RELIANT_WORKER_LEDGER_RETENTION_ROWS_PER_HOUR" = str(c.ledger_retention_rows_per_hour)
         "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
         if c.gtm_assets_api_url != "":
             "RELIANT_WORKER_GTM_ASSETS_API_URL" = c.gtm_assets_api_url
@@ -2422,7 +2425,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
 }
 
 # forge:section process-selector ReliantProcess
-# forge:hash=78959202c9ce6a3880062e08f19cd1501ac9eadcfadf1540b3b19ba55b1ff1f1
+# forge:hash=0252e2df87d519c68bb404fcf2904796095105db53f6dbc7dfea058b25340967
 # The `reliant` binary binds a config per subcommand, so a workload's env is the
 # binary's root config PLUS the config of the subcommand its process runs.
 # ReliantProcess carries the instances (config.k declares one); reliantProcessEnvMap
@@ -2434,7 +2437,7 @@ schema ReliantProcess:
     auth_config?: AuthConfig
     # Every process at or below `reliant auth`, `reliant chat`, `reliant daemon`, `reliant github`, `reliant integrations`, `reliant machine`, `reliant mcp`, `reliant models`, `reliant pipeline`, `reliant preview`, `reliant project`, `reliant providers`, `reliant secret`, `reliant trigger`, `reliant wait`, `reliant workflow`, `reliant worktree`.
     cli_config?: CLIConfig
-    # Every process at or below `reliant server`, `reliant db migrate`, `reliant db vault`.
+    # Every process at or below `reliant server`, `reliant db migrate`, `reliant db vault`, `reliant db retention`.
     database_config?: DatabaseConfig
     # Every process at or below `reliant server`.
     server_process_config?: ServerProcessConfig
@@ -2489,7 +2492,7 @@ reliantProcessEnvMap = lambda p: ReliantProcess, argv: [str], config_secrets: [s
     _root_sensitive: [str] = RELIANT_CONFIG_SENSITIVE_ENV
     _in_auth_config = any _p in [["auth"], ["update"]] { _path[:len(_p)] == _p }
     _in_cli_config = any _p in [["auth"], ["chat"], ["daemon"], ["github"], ["integrations"], ["machine"], ["mcp"], ["models"], ["pipeline"], ["preview"], ["project"], ["providers"], ["secret"], ["trigger"], ["wait"], ["workflow"], ["worktree"]] { _path[:len(_p)] == _p }
-    _in_database_config = any _p in [["server"], ["db", "migrate"], ["db", "vault"]] { _path[:len(_p)] == _p }
+    _in_database_config = any _p in [["server"], ["db", "migrate"], ["db", "vault"], ["db", "retention"]] { _path[:len(_p)] == _p }
     _in_server_process_config = any _p in [["server"]] { _path[:len(_p)] == _p }
     _in_vault_maintenance_config = any _p in [["db", "vault"]] { _path[:len(_p)] == _p }
     _sub_sensitive: [str] = [] + (AUTH_CONFIG_SENSITIVE_ENV if _in_auth_config else []) + (C_L_I_CONFIG_SENSITIVE_ENV if _in_cli_config else []) + (DATABASE_CONFIG_SENSITIVE_ENV if _in_database_config else []) + (SERVER_PROCESS_CONFIG_SENSITIVE_ENV if _in_server_process_config else []) + (VAULT_MAINTENANCE_CONFIG_SENSITIVE_ENV if _in_vault_maintenance_config else [])
@@ -3163,7 +3166,7 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_BACKEND",
 
             # forge:section root worker env (root) #3
-            # forge:hash=b4e8f2716a0fd47307e5fa6c21db33e8e009e30717a874243374ab6ab64da239
+            # forge:hash=388d8c965a64235303cce13cd6c4bfc56c2ffc094407ed5f830d6d90af34666a
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -3184,6 +3187,7 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_STEP_EXECUTION_RETENTION",
             "RELIANT_WORKER_LEDGER_RETENTION_START_DELAY",
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
+            "RELIANT_WORKER_LEDGER_RETENTION_ROWS_PER_HOUR",
             "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
             "RELIANT_WORKER_GTM_ASSETS_API_URL",
             "RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT",
