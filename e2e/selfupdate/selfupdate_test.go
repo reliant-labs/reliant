@@ -96,7 +96,7 @@ func (d *daemon) background(command string, input map[string]any) string {
 	d.t.Helper()
 	call := map[string]any{"command": command, "run_in_background": true}
 	maps.Copy(call, input)
-	r := d.result(d.tool(tools.ShellToolName, call, toolOpts{}), kernelWait+testkit.DefaultWaitTimeout)
+	r := d.result(d.tool(tools.ShellToolName, call, toolOpts{}), testkit.DefaultWaitTimeout)
 	var out tools.BashBackgroundOutput
 	if err := json.Unmarshal([]byte(r.GetContent()), &out); err != nil || out.ProcessID == "" {
 		d.t.Fatalf("no background process: %v", r)
@@ -390,12 +390,26 @@ func (c counter) sandboxedCounter() string {
 	return c.d.background(hidden+strings.Replace(c.command(), `echo "end`, hidden+`echo "end`, 1), credentialsNone)
 }
 
+// sandboxReady waits until the image that serves has tried the sandbox. Its
+// first credentials-none command or terminal waits for that probe, whose helper
+// ends the way such a command does (kernelWait). A command that does nothing
+// takes that wait here, and one for its own end, so what comes after it is
+// timed without them.
+func (d *daemon) sandboxReady() {
+	d.t.Helper()
+	id := d.tool(tools.ShellToolName, map[string]any{"command": "true", "credentials": "none"}, toolOpts{})
+	if out := shellOutput(d.t, d.result(id, 2*kernelWait)); out.ExitCode != 0 {
+		d.t.Fatalf("a credentials-none command that does nothing ended %+v", out)
+	}
+}
+
 // requireDiesWithTheDaemon SIGKILLs the daemon and checks its credentials-none
 // commands go with it. They ignore SIGTERM and write nothing, so only their
 // sandbox ends them. started are the ones started before the daemon's last
 // swap or revert; one more is started now.
 func (d *daemon) requireDiesWithTheDaemon(started ...string) {
 	d.t.Helper()
+	d.sandboxReady()
 	started = append(started, d.silent())
 	var procs []journaled
 	for _, id := range started {
@@ -427,6 +441,7 @@ func (d *daemon) silent() string {
 // that such processes still die with the daemon.
 func (d *daemon) requireSandboxedCross(during func()) {
 	d.t.Helper()
+	d.sandboxReady()
 	silent := d.silent()
 	type running struct {
 		counter
@@ -550,7 +565,7 @@ func (c counter) foreground(input map[string]any) (id string, child journaled) {
 	testkit.Eventually(d.t, "the command runs", func() bool {
 		_, err := os.Stat(started)
 		return err == nil
-	}, testkit.Within(kernelWait+testkit.DefaultWaitTimeout))
+	})
 	return id, c.child()
 }
 
@@ -586,6 +601,9 @@ func (c counter) child() journaled {
 func (c counter) requireForeground(input map[string]any, during func()) {
 	d := c.d
 	d.t.Helper()
+	if input["credentials"] == "none" {
+		d.sandboxReady()
+	}
 	id, child := c.foreground(input)
 	during()
 	if got := d.status(id); got != toolexec.ToolRequestRunning {
@@ -751,6 +769,9 @@ func (d *daemon) requireTerminal(during func(), n int) {
 // one without credentials, unless it is nil.
 func (d *daemon) requireTerminalOf(policy map[string]any, during func(), n int) {
 	d.t.Helper()
+	if policy != nil {
+		d.sandboxReady()
+	}
 	var session struct {
 		ID  string `json:"session_id"`
 		PID int    `json:"pid"`
