@@ -9,8 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -24,6 +26,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -55,6 +58,8 @@ type machinePoolReader interface {
 // that write (auth.WithApprovedCard), or with the owner's standing approval
 // (auth.WithStandingApproval); asUser keeps both.
 type machinePoolAdmin interface {
+	// ListDaemons is read for each machine's latest load (machineLoads).
+	ListDaemons(context.Context, *connect.Request[pb.ListDaemonsRequest]) (*connect.Response[pb.ListDaemonsResponse], error)
 	SetMachineLabels(context.Context, *connect.Request[pb.SetMachineLabelsRequest]) (*connect.Response[pb.SetMachineLabelsResponse], error)
 	ListMachinePools(context.Context, *connect.Request[pb.ListMachinePoolsRequest]) (*connect.Response[pb.ListMachinePoolsResponse], error)
 	PutMachinePool(context.Context, *connect.Request[pb.PutMachinePoolRequest]) (*connect.Response[pb.PutMachinePoolResponse], error)
@@ -127,16 +132,39 @@ func (m *Controller) ListMachines(ctx context.Context, userID string) ([]tools.M
 		return nil, err
 	}
 	pools, live := m.poolMembership(ctx, userID)
+	loads := m.machineLoads(ctx, userID)
 	out := make([]tools.MachineSummary, 0, len(daemons))
 	for _, d := range daemons {
 		s := tools.MachineSummary{ID: d.ID, Name: d.Name, Type: deref(d.DaemonType), State: deref(d.LifecyclePhase), Size: deref(d.Size),
-			Labels: d.Labels, Pools: pools[d.ID], LiveRuns: live[d.ID]}
+			Labels: d.Labels, Pools: pools[d.ID], LiveRuns: live[d.ID], Load: loads[d.ID]}
 		if s.Name == "" {
 			s.Name = deref(d.Hostname)
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// machineLoads is, per connected machine, what its daemon last reported of its
+// CPU, memory and disk (machinehealth.Summary). Best effort, like
+// poolMembership: a failed read shows no load rather than failing the listing.
+func (m *Controller) machineLoads(ctx context.Context, userID string) map[string]string {
+	if m.pools == nil {
+		return nil
+	}
+	resp, err := m.pools.ListDaemons(asUser(ctx, userID), connect.NewRequest(&pb.ListDaemonsRequest{}))
+	if err != nil {
+		slog.WarnContext(ctx, "the machines' load could not be read; listing them without it", "error", err)
+		return nil
+	}
+	out := make(map[string]string, len(resp.Msg.GetDaemons()))
+	for _, d := range resp.Msg.GetDaemons() {
+		// Resources is the live session's: a stored disk report alone may be old.
+		if d.GetResources() != nil {
+			out[d.GetDaemonId()] = machinehealth.Summary(d.GetResources(), d.GetDisk(), time.Now())
+		}
+	}
+	return out
 }
 
 // poolMembership is, per machine, the names of the pools it is a member of

@@ -7119,6 +7119,14 @@ type BranchChatRequest struct {
 	// worktree_id and workspace_context, which both name a machine's checkout.
 	// A branch of a chat that already has no machine stays without one unless
 	// it names a worktree.
+	//
+	// Branching a chat that has a machine also carries on: when the person has a
+	// message there that nothing answered (at the branch point, or queued behind
+	// it while the run waited for its machine), the new chat starts answering
+	// it, so nobody retypes it and the response's chat is no longer PENDING.
+	// Asking again for the same message returns that branch instead of making a
+	// second one. With nothing unanswered the branch is idle, as is every branch
+	// made without no_machine.
 	NoMachine     *bool `protobuf:"varint,8,opt,name=no_machine,json=noMachine,proto3,oneof" json:"no_machine,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -7198,8 +7206,13 @@ func (x *BranchChatRequest) GetNoMachine() bool {
 
 // BranchChatResponse returns the created branch chat
 type BranchChatResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Chat          *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"` // The new branched chat
+	state protoimpl.MessageState `protogen:"open.v1"`
+	Chat  *Chat                  `protobuf:"bytes,1,opt,name=chat,proto3" json:"chat,omitempty"` // The new branched chat
+	// Set when a no_machine branch had a message to answer and its run could not
+	// be started: why, in words fit to show the person. The branch exists and
+	// holds the message; its chat is still PENDING, so sending in it (StartChat)
+	// or asking for the same branch again starts it.
+	StartError    *string `protobuf:"bytes,2,opt,name=start_error,json=startError,proto3,oneof" json:"start_error,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -7239,6 +7252,13 @@ func (x *BranchChatResponse) GetChat() *Chat {
 		return x.Chat
 	}
 	return nil
+}
+
+func (x *BranchChatResponse) GetStartError() string {
+	if x != nil && x.StartError != nil {
+		return *x.StartError
+	}
+	return ""
 }
 
 // BranchInfo contains summary info about a branch
@@ -9862,9 +9882,12 @@ const file_reliant_v1_chat_proto_rawDesc = "" +
 	"\x06_titleB\x0e\n" +
 	"\f_worktree_idB\x14\n" +
 	"\x12_workspace_contextB\r\n" +
-	"\v_no_machine\":\n" +
+	"\v_no_machine\"p\n" +
 	"\x12BranchChatResponse\x12$\n" +
-	"\x04chat\x18\x01 \x01(\v2\x10.reliant.v1.ChatR\x04chat\"\xbf\x01\n" +
+	"\x04chat\x18\x01 \x01(\v2\x10.reliant.v1.ChatR\x04chat\x12$\n" +
+	"\vstart_error\x18\x02 \x01(\tH\x00R\n" +
+	"startError\x88\x01\x01B\x0e\n" +
+	"\f_start_error\"\xbf\x01\n" +
 	"\n" +
 	"BranchInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x14\n" +
@@ -10639,6 +10662,7 @@ func file_reliant_v1_chat_proto_init() {
 	file_reliant_v1_chat_proto_msgTypes[66].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[75].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[76].OneofWrappers = []any{}
+	file_reliant_v1_chat_proto_msgTypes[77].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[78].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[81].OneofWrappers = []any{}
 	file_reliant_v1_chat_proto_msgTypes[83].OneofWrappers = []any{}

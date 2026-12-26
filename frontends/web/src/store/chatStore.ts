@@ -34,6 +34,7 @@ import {
 } from "@reliantlabs/sdk/client";
 
 import { reportError } from "@/lib/errorReporting";
+import { trackRefusedSend } from "@/lib/sendBlocked";
 
 // Chat streaming is handled by the per-chat stream globalUpdatesStore owns
 import type {
@@ -1067,7 +1068,11 @@ interface ChatStoreState {
   branchChat: (chatId: string, messageId: string) => Promise<Chat | undefined>;
   // "Continue without machine": a no-machine branch that carries the
   // conversation and leaves the original chat as it is. Navigates to it.
-  branchChatWithoutMachine: (chatId: string, messageId: string) => Promise<Chat>;
+  /**
+   * "Continue without machine". The server starts the new chat when the branch
+   * point holds an unanswered message; `startError` says why it could not.
+   */
+  branchChatWithoutMachine: (chatId: string, messageId: string) => Promise<{ chat: Chat; startError?: string }>;
   // "Connect a machine": pins the chat to a machine, which ends no-machine.
   connectChatToMachine: (chatId: string, daemonId: string) => Promise<Chat>;
   branchChatToWorktree: (
@@ -1445,26 +1450,32 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
       about?.appName || "",
       ...(projectGroupId ? [{ group: projectGroupId }] : []),
     ]);
-    const chat = await chatActions.startChat({
-      project_id: projectId,
-      general_chat: about?.generalChat || undefined,
-      messages: firstMessage
-        ? [{ role: MessageRole.USER, content: firstMessage }]
-        : [],
-      attachments: attachmentIds,
-      worktree_id: worktreeId,
-      daemon_id: machine?.daemonId,
-      no_machine: machine?.noMachine,
-      workflow: effectiveWorkflow,
-      workflow_params:
-        Object.keys(effectiveWorkflowParams).length > 0
-          ? effectiveWorkflowParams
-          : undefined,
-      selectedPresets: selectedPresets,
-      client_message_id: attemptIdFor(attemptKey),
-      app_name: about?.appName || undefined,
-      ...(projectGroupId ? { project_group_id: projectGroupId } : {}),
-    });
+    let chat: Chat;
+    try {
+      chat = await chatActions.startChat({
+        project_id: projectId,
+        general_chat: about?.generalChat || undefined,
+        messages: firstMessage
+          ? [{ role: MessageRole.USER, content: firstMessage }]
+          : [],
+        attachments: attachmentIds,
+        worktree_id: worktreeId,
+        daemon_id: machine?.daemonId,
+        no_machine: machine?.noMachine,
+        workflow: effectiveWorkflow,
+        workflow_params:
+          Object.keys(effectiveWorkflowParams).length > 0
+            ? effectiveWorkflowParams
+            : undefined,
+        selectedPresets: selectedPresets,
+        client_message_id: attemptIdFor(attemptKey),
+        app_name: about?.appName || undefined,
+        ...(projectGroupId ? { project_group_id: projectGroupId } : {}),
+      });
+    } catch (error) {
+      trackRefusedSend(error);
+      throw error;
+    }
     endAttempt(attemptKey);
 
     applyFirstSend(chat, projectId ?? chat.projectId, orgId);
@@ -1536,6 +1547,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         client_message_id: clientMessageId,
       });
     } catch (error) {
+      trackRefusedSend(error);
       // Same as sendMessage: a machine coming up is the caller's to retry.
       if (!isDaemonConnectingError(error)) {
         get().markSendFailed(chatId, clientMessageId);
@@ -1987,6 +1999,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
           rpcOptions,
         );
       } catch (error) {
+        trackRefusedSend(error);
         // A machine still coming up is retried by the caller with this same
         // id (ChatContainer, sendWithDaemonWait), so the message stays as it
         // is, pending. Anything else is final: the message did not go, and
@@ -3075,18 +3088,28 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
   branchChatWithoutMachine: async (chatId: string, messageId: string) => {
     // The org the branch began in: its lists, even after a switch.
     const orgId = getOrgScope().orgId;
-    const { chat: newChat } = await chatActions.branchChat(chatId, {
+    const { chat: newChat, startError } = await chatActions.branchChat(chatId, {
       messageId,
       noMachine: true,
     });
     seedChatDetail(newChat);
     upsertChatInListCache(newChat.projectId, newChat, orgId);
     get().initChatState(newChat);
+    // The new chat could not start, so the original still holds the question.
+    // Stay there: asking again starts that same chat and ends the original's
+    // wait, which sending in the new chat would not.
+    if (startError) return { chat: newChat, startError };
+
+    // When the server started it on the unanswered message, show it working
+    // now rather than when CHAT_ACTIVITY_CHANGED arrives.
+    if (isBusyActivity(newChat.activity)) {
+      useActivityStore.getState().setActivity(newChat.id, newChat.activity);
+    }
 
     get().selectChat(newChat);
     get()._navigateToBranchedChat(newChat, newChat.worktreeId);
     trackEvent("chat_branched_without_machine", {});
-    return newChat;
+    return { chat: newChat };
   },
 
   connectChatToMachine: async (chatId: string, daemonId: string) => {

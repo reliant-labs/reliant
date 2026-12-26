@@ -129,7 +129,7 @@ func TestReviewCandidates(t *testing.T) {
 	require.Empty(t, notDue.Items)
 
 	// A pause fact in the routine namespace silences a due day.
-	_, err = w.svc.Remember(ctx, memory.RememberRequest{ActorUserID: "ada", ByPerson: true, Source: memory.SourceBrief, Namespace: memory.NamespaceRoutine,
+	_, err = w.svc.Remember(ctx, memory.RememberRequest{ActorUserID: "ada", ByPerson: true, Source: memory.SourceWorkflow, Namespace: memory.NamespaceRoutine,
 		Scope: memory.ScopeUser, Kind: memory.KindPreference, Tags: []string{memory.ReviewPauseTag}, Subject: "Pause the review", Body: "Holidays",
 		ValidFrom: ptr(time.Date(2026, 12, 13, 0, 0, 0, 0, time.UTC)), ValidTo: ptr(time.Date(2027, 1, 2, 0, 0, 0, 0, time.UTC))})
 	require.NoError(t, err)
@@ -150,7 +150,7 @@ func TestResolveReviewIsIdempotent(t *testing.T) {
 	w.project("prr", "ada", "orr", false, "")
 	resolve := func(key string, action memory.ReviewAction, body string) *memory.ResolveReviewResult {
 		t.Helper()
-		res, err := w.svc.ResolveReview(ctx, memory.ResolveReviewRequest{ActorUserID: "ada", ItemKey: key, Action: action, NewBody: body, Source: memory.SourceBrief})
+		res, err := w.svc.ResolveReview(ctx, memory.ResolveReviewRequest{ActorUserID: "ada", ItemKey: key, Action: action, NewBody: body, Source: memory.SourceWorkflow})
 		require.NoError(t, err)
 		return res
 	}

@@ -14,7 +14,7 @@ func TestParseScheduleConfigCron(t *testing.T) {
 	sched, err := ParseScheduleConfig(core.ScheduleConfig{
 		Cron:     []string{"0 9 * * 1-5", " 30 6 * * * "},
 		Timezone: "America/New_York",
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("ParseScheduleConfig: %v", err)
 	}
@@ -40,7 +40,7 @@ func TestParseScheduleConfigInterval(t *testing.T) {
 		Interval:      "15m",
 		Overlap:       core.ScheduleOverlapAllow,
 		CatchupWindow: "2m",
-	})
+	}, "")
 	if err != nil {
 		t.Fatalf("ParseScheduleConfig: %v", err)
 	}
@@ -78,7 +78,7 @@ func TestParseScheduleConfigRejects(t *testing.T) {
 	}
 	for _, tc := range tests {
 		t.Run(tc.name, func(t *testing.T) {
-			_, err := ParseScheduleConfig(tc.cfg)
+			_, err := ParseScheduleConfig(tc.cfg, "")
 			if err == nil {
 				t.Fatal("want an error, got nil")
 			}
@@ -98,7 +98,7 @@ func TestParseScheduleConfigRejects(t *testing.T) {
 // was due and declined. Our own skip lives in the fire activity instead.
 func TestTemporalOverlapNeverDropsAnAction(t *testing.T) {
 	for _, overlap := range []string{"", core.ScheduleOverlapSkip, core.ScheduleOverlapAllow} {
-		sched, err := ParseScheduleConfig(core.ScheduleConfig{Interval: "5m", Overlap: overlap})
+		sched, err := ParseScheduleConfig(core.ScheduleConfig{Interval: "5m", Overlap: overlap}, "")
 		if err != nil {
 			t.Fatalf("overlap %q: %v", overlap, err)
 		}
@@ -110,11 +110,11 @@ func TestTemporalOverlapNeverDropsAnAction(t *testing.T) {
 
 func TestSetMinIntervalForTest(t *testing.T) {
 	restore := SetMinIntervalForTest(time.Second)
-	if _, err := ParseScheduleConfig(core.ScheduleConfig{Interval: "2s"}); err != nil {
+	if _, err := ParseScheduleConfig(core.ScheduleConfig{Interval: "2s"}, ""); err != nil {
 		t.Fatalf("2s should be accepted while the floor is lowered: %v", err)
 	}
 	restore()
-	if _, err := ParseScheduleConfig(core.ScheduleConfig{Interval: "2s"}); err == nil {
+	if _, err := ParseScheduleConfig(core.ScheduleConfig{Interval: "2s"}, ""); err == nil {
 		t.Fatal("floor was not restored")
 	}
 }

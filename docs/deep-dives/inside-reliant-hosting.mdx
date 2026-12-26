@@ -143,7 +143,7 @@ A claimed organization is never scanned: its deploys are attributable to an acco
 
 The plan every `forge env deploy` prints includes a **Capacity** block: what the deploy asks for, against the ceiling for one deployment.
 
-For an organization on pay-as-you-go app hosting, that ceiling is 2,000m of CPU and 8 GiB of memory, summed over every workload and replica in the deploy, and 50 GiB of storage. These are safety caps: your monthly admission budget is what bounds spend. A deploy over the ceiling is refused, not queued. Separately, forge holds each hosted workload's resource *requests* to a fixed shape band of 4 GiB of memory per vCPU, in 125m steps (125m with 512 MiB, 250m with 1 GiB, 500m with 2 GiB, and so on). The default, 250m with 1 GiB, is on the band. `forge env shape <env>` prints what the environment declares. An unclaimed deploy uses the claimable plan's much smaller caps instead (one service at 125m and 128 MiB, a 256 MiB database).
+For an organization on pay-as-you-go app hosting, that ceiling is 2,000m of CPU and 8 GiB of memory, summed over every workload and replica in the deploy, and 50 GiB of storage. These are safety caps: your monthly hosting budget is what pauses new deploys. A deploy over the ceiling is refused, not queued. Separately, forge holds each hosted workload's resource *requests* to a fixed shape band of 4 GiB of memory per vCPU, in 125m steps (125m with 512 MiB, 250m with 1 GiB, 500m with 2 GiB, and so on). The default, 250m with 1 GiB, is on the band. `forge env shape <env>` prints what the environment declares. An unclaimed deploy uses the claimable plan's much smaller caps instead (one service at 125m and 128 MiB, a 256 MiB database).
 
 ## Design decisions and trade-offs
 

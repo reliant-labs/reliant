@@ -8,7 +8,9 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/provetest"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -124,6 +126,9 @@ func (t *proveTestTool) RequiresPermission(params ProveTestParams) (bool, error)
 }
 
 func (t *proveTestTool) Execute(tc *rctx.ToolContext, params ProveTestParams) (ToolResponse, error) {
+	if daemonpolicy.FileScopeFromContext(tc.Context) != nil {
+		return NewTextErrorResponse("prove_test is unavailable with credentials: none until proof and journal recovery are scope-safe"), nil
+	}
 	if tc.Daemon == nil {
 		return NewTextErrorResponse("prove_test requires a connected daemon"), nil
 	}
@@ -163,12 +168,25 @@ func (t *proveTestTool) Execute(tc *rctx.ToolContext, params ProveTestParams) (T
 	if ctx == nil {
 		ctx = context.Background()
 	}
+	// An agent limited to its shell's `credentials: none` is limited to it here
+	// too: in what is swapped, and in what the command runs with.
+	request := daemon.RunCommandRequest{Command: command, TimeoutMs: int(timeout.Milliseconds())}
+	if scope := daemonpolicy.FileScopeFromContext(ctx); scope != nil {
+		request.Credentials = daemonpolicy.CredentialsNone
+		request.WritableCheckouts, request.WritableCheckoutsScope = scope.WritableCheckouts, daemon.WritableScopeBoundShell
+	}
+	for _, f := range params.Files {
+		if f = strings.TrimSpace(f); !filepath.IsAbs(f) {
+			f = filepath.Join(dir, f)
+		}
+		if err := credsandbox.CheckFileWrite(ctx, f); err != nil {
+			return NewTextErrorResponse(err.Error()), nil
+		}
+	}
 	run := func(ctx context.Context, runDir string) provetest.RunOutcome {
-		res, runErr := tc.Daemon.RunCommand(ctx, &daemon.RunCommandRequest{
-			Command:    command,
-			WorkingDir: runDir,
-			TimeoutMs:  int(timeout.Milliseconds()),
-		})
+		req := request
+		req.WorkingDir = runDir
+		res, runErr := tc.Daemon.RunCommand(ctx, &req)
 		if runErr != nil {
 			return provetest.RunOutcome{ExitCode: -1, Err: runErr}
 		}

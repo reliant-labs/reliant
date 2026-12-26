@@ -4,6 +4,7 @@ package main
 import (
 	"fmt"
 	"os"
+	"runtime"
 
 	"github.com/reliant-labs/reliant/cmd/reliant/cmd"
 	"github.com/reliant-labs/reliant/internal/credsandbox"
@@ -12,6 +13,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/pid1"
 )
+
+// main stays on the process's main thread, which hotswap.Main needs.
+func init() { runtime.LockOSThread() }
 
 func main() {
 	// The sandbox helper for `credentials: none` commands is this binary
@@ -37,5 +41,7 @@ func main() {
 	// __gh-shim …`), which names the agent's chat in the pull request body.
 	ghshim.Dispatch()
 
-	cmd.Execute()
+	// The main thread is kept for starting credential sandboxes, so they
+	// survive a self-update.
+	hotswap.Main(cmd.Execute)
 }

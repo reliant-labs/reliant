@@ -155,6 +155,10 @@ import { ProjectCheckoutMissingSchema, ProjectCheckoutState } from "@/gen/relian
 import { ProjectInstallState } from "@/gen/reliant/v1/project_pb";
 import { listenForGroupEditorRequests, useGroupEditorStore } from "@/components/Layout/scope/groupEditorStore";
 import { resetNewChatScopeForTests } from "../../../store/newChatScopeStore";
+// The "connect an AI" prompt reads provider statuses; it has its own suite
+// (OnboardingFlow/__tests__/ConnectAiPrompt.test.tsx).
+vi.mock("../../OnboardingFlow/PendingProviderBanner", () => ({ ConnectAiPrompt: () => null }));
+
 import { NewChatView } from "../NewChatView";
 
 const INSTALLED = ProjectInstallState.INSTALLED;

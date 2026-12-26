@@ -53,6 +53,12 @@ type Privacy interface {
 	SetPrivacySettings(ctx context.Context, userID string, analyticsEnabled, crashReportingEnabled bool) error
 }
 
+// Timezones moves a person's `timezone: owner` schedules onto their current
+// time zone setting; *triggers.Timezones satisfies it. It is safe to repeat.
+type Timezones interface {
+	Reschedule(ctx context.Context, userID string) error
+}
+
 // ChatWaker wakes every chat of a user whose run may have a thread blocked on
 // a provider; *chat.Service satisfies it.
 type ChatWaker interface {

@@ -12,7 +12,7 @@ import { CircleCheck, AlertTriangle } from "lucide-react";
 
 import type { EnableWorkflowResult } from "@/hooks/trigger-model";
 import { useIntegrationEventNaming } from "@/hooks/catalog-queries";
-import { describeSchedule } from "@/lib/cronText";
+import { useDescribeSchedule } from "@/hooks/useOwnerTimeZone";
 import { describeDeclaredSource, integrationOf, scheduleOf, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { formatAbsoluteTime } from "@/lib/relativeTime";
 import Button from "@/components/forge-ui/button";
@@ -53,6 +53,7 @@ export function SetupSuccess({
   onOpenWorkflow,
 }: SetupSuccessProps) {
   const naming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
   const hooks = result.results.filter((r) => r.activation && r.webhook);
   const sentences = declared.map((trigger) => {
     const activation = result.results.find((r) => r.trigger === trigger.name)?.activation;
