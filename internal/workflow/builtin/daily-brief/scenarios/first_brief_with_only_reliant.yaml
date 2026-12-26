@@ -1,0 +1,62 @@
+name: first_brief_with_only_reliant
+description: >-
+  The first brief of someone who has connected nothing. Only the kinds with something to read can be picked, so the
+  plan's meeting question is dropped. The brief says once what connecting GitHub would add, and remembers it did.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+inputs:
+  sections: [work, prs, email, calendar]
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: true, error_code: failed_precondition, content: "No GitHub connection"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: true, error_code: failed_precondition, content: "No GitHub connection"}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: true, error_code: failed_precondition, content: "No Gmail connection"}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: true, error_code: failed_precondition, content: "No Google Calendar connection"}
+  - node: week
+    output: {uses: google_calendar/event.list@1, is_error: true, error_code: failed_precondition, content: "No Google Calendar connection"}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions:
+          - {kind: people, title: "Meetings", assignment: "Prepare the meetings."}
+          - {kind: engineering, title: "Why the import failed", assignment: "Find the cause.", item_keys: ["run:imp"]}
+  - node: desks.dive
+    black_box: true
+    output: {completed: true, links: [], response: {findings: [], items: [{item_key: "run:imp", status: open, cause: "The disk is full.", next_step: "Free space on host-1."}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Free space on host-1, or tonight's import fails too"
+        top: ["run:imp"]
+        sections: [{id: needs_you, items: [{item_key: "run:imp", title: "Free space on host-1", why: "The import stopped when the disk filled."}]}]
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 3}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [plan, desks, synth, memory_note]
+  node_outputs:
+    memory: {first: true, hinted: false}
+    agenda: {kinds: [engineering, product], wide: true}
+  messages:
+    save_brief:
+      content_contains: ["1. ❌ Free space on host-1", "If you connect GitHub, I can tell you which pull requests are stuck, and why."]
+      content_not_contains: ["If you connect Gmail", "Meetings"]

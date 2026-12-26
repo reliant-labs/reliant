@@ -138,7 +138,7 @@ expect:
       role: assistant
       content_contains:
         - "**Wed 16 Dec — A red check on your coupon PR and a run waiting on you**"
-        - "**Top**"
+        - "**Do these first**"
         - "1. 🔴 Coupon stacking PR is red — go test fails on the head commit. · acme/app#7: 1 check(s) failing (go test) · [open](https://github.com/acme/app/pull/7) · reply `fix 1`"
         - "2. ⏳ Migrate billing to v2 · waiting on you"
         - "**Needs you**"

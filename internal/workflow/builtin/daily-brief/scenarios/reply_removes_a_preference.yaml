@@ -1,0 +1,26 @@
+name: reply_removes_a_preference
+description: >-
+  "Back to English" ends the instruction to write in Spanish. The reply names what was forgotten in the words memory
+  holds, never the agent's; an id that is not one of the person's instructions changes nothing.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data: {batch_id: "", threads: [], routine: [{tags: ["brief:pref", "brief-pref:p1"], body: "Write in Spanish", created_at: "2026-12-14T09:00:00Z"}]}
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "English again."
+        adjust: {preferences: [{op: forget, id: p1, quote: "Back to English"}, {op: forget, id: p7, quote: "Back to English"}]}
+  - node: qa_remember
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+expect:
+  outcome: completed
+  completed: [qa_remember, qa_reply]
+  messages:
+    qa_reply:
+      content_contains: ["- Forgotten: \"Write in Spanish\"", "Not changed: I could not tell which instruction you meant"]

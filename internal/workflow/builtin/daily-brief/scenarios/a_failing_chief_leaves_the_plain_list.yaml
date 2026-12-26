@@ -1,0 +1,43 @@
+name: a_failing_chief_leaves_the_plain_list
+description: >-
+  The plan fails, so one agent looks into what broke, as every brief once did. Then the last call fails too. The
+  brief is the plain list, with what the agent found.
+inputs:
+  sections: [work]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: plan.decide
+    output: {response_data: null}
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: []
+      response:
+        findings: [{claim: "No data was lost.", evidence: "The import had not begun to write.", source: "run:imp", status: checked}]
+        items: [{item_key: "run:imp", status: open, cause: "The disk is full."}]
+  - node: synth.write
+    output: {response_data: null}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [desks, save_brief, notify]
+  node_outputs:
+    order: {synthesized: false}
+  messages:
+    save_brief:
+      content_contains: ["1. ❌ Nightly import — The disk is full.", "**What I looked into**\n- No data was lost.", "the plain list (the model's brief was not usable)"]

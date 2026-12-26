@@ -1,0 +1,33 @@
+name: quiet_day_makes_no_model_call
+description: >-
+  Everything is connected and on, and nothing happened: no plan, no closer look, no call to write it, and no notice.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+inputs:
+  sections: [work, prs, email, calendar]
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+  - node: week
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+expect:
+  outcome: completed
+  skipped: [plan, desks, synth, save_docs, notify]
+  node_outputs:
+    plan_input: {worth: false}
+    render: {quiet: true}
+  messages:
+    save_brief: {count: 1, content_contains: ["Nothing needs you today"]}

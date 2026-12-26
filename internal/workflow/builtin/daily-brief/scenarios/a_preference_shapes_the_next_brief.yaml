@@ -1,0 +1,59 @@
+name: a_preference_shapes_the_next_brief
+description: >-
+  Three standing instructions are in memory: one was replaced, so its newest words hold; one was forgotten, so it is
+  gone; one is as first said. A thing the brief follows is due today, so the day is worth a plan although nothing
+  else happened. The plan and the chief read the instructions, and the chief ends the follow-up.
+inputs:
+  sections: [work]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: memory_prepare
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data:
+        batch_id: ""
+        threads: []
+        routine:
+          - {tags: ["brief:pref", "brief-pref:p1"], body: "Write in Spanish", created_at: "2026-12-14T09:00:00Z"}
+          - {tags: ["brief:pref", "brief-pref:p2", "brief:pref-off"], body: "Skip GitHub", created_at: "2026-12-13T09:00:00Z"}
+          - {tags: ["brief:pref", "brief-pref:p3"], body: "Three lines at most", created_at: "2026-12-12T09:00:00Z"}
+          - {tags: ["brief:pref", "brief-pref:p2"], body: "Skip GitHub", created_at: "2026-12-11T09:00:00Z"}
+          - {tags: ["brief:pref", "brief-pref:p1"], body: "Write in French", created_at: "2026-12-10T09:00:00Z"}
+          - {tags: ["brief:daily", "brief-date:2026-12-15"], body: "shown: ", created_at: "2026-12-15T08:00:00Z"}
+          - {tags: ["brief:thread", "brief-date:2026-12-15"], body: "t0123456789 | 2026-12-15 | 2026-12-16 | The bank's answer | Expected today", created_at: "2026-12-15T08:00:00Z"}
+  - node: plan.decide
+    output: {response_data: {questions: []}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Llama al banco hoy"
+        main: {text: "El banco prometió responder hoy.", recommendation: "Llama antes de las diez.", against: "Quizá escriban solos.", sources: [], status: unverified}
+        top: []
+        sections: []
+        follow: [{id: t0123456789, topic: "The bank's answer", status: "Settled", done: true}]
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 3}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [plan, synth, notify, memory_note]
+  skipped: [desks]
+  node_outputs:
+    memory:
+      prefs: [{id: p1, text: "Write in Spanish"}, {id: p3, text: "Three lines at most"}]
+      following: [{id: t0123456789, "on": "2026-12-15", check: "2026-12-16", topic: "The bank's answer", status: "Expected today", due: true}]
+    plan_input: {worth: true}
+    render: {quiet: false}
+  messages:
+    save_brief:
+      content_contains: ["Llama al banco hoy", "**What I would do:** Llama antes de las diez."]

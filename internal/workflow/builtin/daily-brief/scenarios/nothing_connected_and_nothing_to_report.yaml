@@ -1,0 +1,36 @@
+name: nothing_connected_and_nothing_to_report
+description: >-
+  A person with only Reliant, and no run that needs them. No model is called, no notice is sent, and nothing is
+  advertised: what a connection would add is never said on a day with nothing else to say.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+inputs:
+  sections: [work, prs, email, calendar]
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: true, error_code: failed_precondition, content: "No GitHub connection"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: true, error_code: failed_precondition, content: "No GitHub connection"}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: true, error_code: failed_precondition, content: "No Gmail connection"}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: true, error_code: failed_precondition, content: "No Google Calendar connection"}
+  - node: week
+    output: {uses: google_calendar/event.list@1, is_error: true, error_code: failed_precondition, content: "No Google Calendar connection"}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+expect:
+  outcome: completed
+  skipped: [plan, desks, synth, notify]
+  node_outputs:
+    doc: {hint: ""}
+    render: {quiet: true}
+  messages:
+    save_brief: {content_contains: ["GitHub not connected"], content_not_contains: ["If you connect"]}

@@ -41,7 +41,8 @@ func TestDailyBrief_MemoryStepsArePresentAndOrdered(t *testing.T) {
 	assert.Contains(t, next["route"], "memory_prepare", "memory is read with the other sources")
 	assert.Equal(t, []string{"gathered"}, next["memory_prepare"])
 	assert.Equal(t, []string{"memory"}, next["gathered"])
-	assert.Equal(t, []string{"lists"}, next["memory"])
+	assert.Equal(t, []string{"started"}, next["memory"])
+	assert.Equal(t, []string{"lists"}, next["started"], "the chats an earlier brief started are read back")
 
 	var chain []string
 	for at := "save_brief"; len(next[at]) == 1; at = next[at][0] {
@@ -55,6 +56,7 @@ func TestDailyBrief_MemoryStepsArePresentAndOrdered(t *testing.T) {
 
 	uses := map[string]string{
 		"memory_prepare":      "reliant/memory.prepare_consolidation@1",
+		"qa_memory":           "reliant/memory.prepare_consolidation@1",
 		"memory_note":         "reliant/memory.apply_consolidation@1",
 		"memory_review_shown": "reliant/memory.apply_consolidation@1",
 		"memory_apply":        "reliant/memory.apply_consolidation@1",
@@ -66,7 +68,7 @@ func TestDailyBrief_MemoryStepsArePresentAndOrdered(t *testing.T) {
 		assert.Equal(t, want, n["uses"], id)
 		assert.Equal(t, true, n["tolerate_failure"], "%s must not fail the brief", id)
 	}
-	for _, id := range []string{"memory", "memory_extract", "memory_results"} {
+	for _, id := range []string{"memory", "memory_extract", "memory_results", "qa_state"} {
 		assert.Equal(t, true, nodeByID(t, doc, id)["tolerate_failure"], "%s must not fail the brief", id)
 	}
 }
@@ -293,4 +295,52 @@ func TestDailyBrief_ConsolidationResultsKeepOnlyWellFormedDecisions(t *testing.T
 	fact := decisions[0].(map[string]any)["fact"].(map[string]any)
 	assert.Equal(t, "fact", fact["kind"], "an unknown kind becomes a plain fact")
 	assert.NotContains(t, fact, "extra")
+}
+
+// A standing instruction is kept without an expiry under an id of its own; a
+// change or an end is a newer fact of the same id. The subject names the run,
+// so asking again for what was once forgotten is a new fact, not the old one.
+// The thirty-first is refused and says so.
+func TestDailyBrief_StandingInstructionsAreRoutineFacts(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	expr := mapAt(t, nodeByID(t, doc, "qa_answer"), "outputs")["adjust"].(string)
+	ask := func(known []any, prefs ...any) []any {
+		return briefEvalRun(t, expr, map[string]any{
+			"qa_state": map[string]any{"prefs": known},
+			"qa":       map[string]any{"response": map[string]any{"reply_md": "ok", "adjust": map[string]any{"preferences": prefs}}},
+		}).([]any)
+	}
+	known := []any{map[string]any{"id": "p1", "text": "Write in Spanish"}}
+	got := ask(known,
+		map[string]any{"op": "add", "text": "Shorter " + hostile, "quote": "shorter"},
+		map[string]any{"op": "replace", "id": "p1", "text": "Write in German", "quote": "german"},
+		map[string]any{"op": "forget", "id": "p1", "quote": "english"},
+		map[string]any{"op": "forget", "id": "p9", "quote": "english"},
+		map[string]any{"op": "add", "text": "No quote"},
+		map[string]any{"op": "add", "text": "The sixth", "quote": "six"},
+	)
+	require.Len(t, got, 5)
+	fact := func(i int) map[string]any { return got[i].(map[string]any)["fact"].(map[string]any) }
+	for i := range 3 {
+		assert.Equal(t, "preference", fact(i)["kind"])
+		assert.Equal(t, true, fact(i)["never_expires"])
+		assert.NotEqual(t, fact(i)["subject"], fact((i + 1) % 3)["subject"])
+	}
+	assertInert(t, fact(0)["body"].(string), "a standing instruction")
+	assert.LessOrEqual(t, len([]rune(fact(0)["body"].(string))), 320)
+	assert.Equal(t, []any{"brief:pref", "brief-pref:p1"}, fact(1)["tags"])
+	assert.Equal(t, []any{"brief:pref", "brief-pref:p1", "brief:pref-off"}, fact(2)["tags"])
+	assert.Equal(t, `Forgotten: "Write in Spanish"`, got[2].(map[string]any)["line"], "in the words memory holds")
+	for _, i := range []int{3, 4} {
+		assert.NotContains(t, got[i], "fact", "an unknown id, or no words of the person, changes nothing")
+	}
+
+	full := make([]any, 30)
+	for i := range full {
+		full[i] = map[string]any{"id": "x" + strings.Repeat("i", i), "text": "t"}
+	}
+	got = ask(full, map[string]any{"op": "add", "text": "One more", "quote": "more"})
+	assert.NotContains(t, got[0], "fact")
+	assert.Contains(t, got[0].(map[string]any)["line"], "already keep 30")
 }

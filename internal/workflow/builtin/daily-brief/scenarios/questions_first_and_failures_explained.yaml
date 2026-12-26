@@ -35,12 +35,13 @@ events:
           - {item_id: "question:q3", kind: question, chat_id: c3, chat_title: "Old review", waiting_since: "2026-10-30T17:02:00Z", title: "Merge these?", options: [], task: false, blocking: false}
   - node: runs_live
     output: {tool: list_runs, is_error: false, data: {runs: []}}
-  - node: probe
+  - node: desks.dive
     black_box: true
     output:
       completed: true
       response:
-        findings:
+        findings: []
+        items:
           - {item_key: "ask:question-q1", status: resolved, cause: "Claims to be answered."}
           - {item_key: "auto:628b49d96dcde97a", status: resolved, cause: "The worktree was repaired; the 06:00 run succeeded."}
           - {item_key: "run:imp", status: open, cause: "The import host ran out of disk.", next_step: "Free space on host-1, then run it again."}
@@ -49,7 +50,7 @@ events:
     output: {tool: notify, is_error: false, data: {created: true}}
 expect:
   outcome: completed
-  completed: [inbox, work, probe_input, probe, findings, facts, render, save_brief]
+  completed: [inbox, work, probe_input, dives, desks, reports, findings, facts, render, save_brief]
   node_outputs:
     order:
       keys: ["ask:question-q1", "run:imp", "ask:older"]

@@ -81,12 +81,14 @@ func TestDailyBrief_CloudReadsAreReadOnlyStepsWithNoModel(t *testing.T) {
 // THE INJECTION BOUNDARY, for the cloud section. An error's title, culprit
 // and frames, an alert's labels and a route are written by whoever makes the
 // application fail. No model step reads a cloud, code, list or parts output:
-// the synthesis reads only its prompt (the facts as quoted JSON), the
+// the plan and each closer look read their prompt (quoted JSON), the synthesis reads only its prompt (the facts as quoted JSON), the
 // follow-up agent only the chat, and memory's call only a chat transcript.
 func TestDailyBrief_UntrustedCloudTextReachesNoModelWithTools(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
 	models := map[string]map[string]any{
+		"plan":                      nodeByID(t, doc, "plan"),
+		"desks.dive":                nodeByID(t, mapAt(t, nodeByID(t, doc, "desks"), "inline"), "dive"),
 		"synth":                     nodeByID(t, doc, "synth"),
 		"qa":                        nodeByID(t, doc, "qa"),
 		"memory_extract.learn":      nodeByID(t, mapAt(t, nodeByID(t, doc, "memory_extract"), "inline"), "learn"),

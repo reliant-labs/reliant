@@ -120,6 +120,7 @@ func TestDeclaredTranscript_Builtins(t *testing.T) {
 		"autopilot-agent/call_llm":        {},
 		"review-agent/call_llm":           {},
 		"structured-agent/call_llm":       {},
+		"daily-brief/decide":              {},
 		"daily-brief/write":               {},
 		"daily-brief/extract":             {},
 		"parallel-compete/improve_prompt": {},

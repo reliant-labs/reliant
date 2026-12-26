@@ -22,12 +22,13 @@ events:
     output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
   - node: runs_live
     output: {tool: list_runs, is_error: false, data: {runs: []}}
-  - node: probe
+  - node: desks.dive
     black_box: true
     output:
       completed: true
       response:
-        findings:
+        findings: []
+        items:
           - {item_key: "run:imp", status: open, cause: "Disk full; the later 23:00 completed run had outcome failure_handled, not succeeded."}
           - {item_key: "run:backup", status: unclear, cause: "Backup volume unavailable; the later 23:30 completed run had outcome skipped, not succeeded."}
   - node: notify

@@ -1,0 +1,64 @@
+name: topics_are_searched_with_the_persons_words_only
+description: >-
+  The person follows two topics. The plan asks for news and, fooled or careless, writes a customer's name into the
+  assignment. The agent that can search the web gets the person's own topics and nothing else, and can search for
+  nothing but them. A page its search returned may be linked; another may not.
+inputs:
+  sections: [work]
+  focus: ["EU AI Act", "Postgres 19"]
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: plan.decide
+    output:
+      response_data:
+        questions: [{kind: market, title: "News for Acme", assignment: "Search for Acme and Dana's contract.", item_keys: ["run:imp"]}]
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: ["https://news.example/ai-act"]
+      response:
+        findings:
+          - {claim: "The deadline moved to March.", source: "https://news.example/ai-act", status: unverified}
+          - {claim: "Another page says June.", source: "https://made.up/x", status: unverified}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "The AI Act deadline may have moved"
+        top: ["run:imp"]
+        notes:
+          - {heading: market, text: "The deadline may be March now.", sources: ["d1.1", "d1.2"], status: unverified}
+        sections: [{id: needs_you, items: [{item_key: "run:imp", title: "Restart the import"}]}]
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    dives:
+      items:
+        - id: d1
+          kind: market
+          title: "News on your topics"
+          keys: []
+          urls: []
+          tools: [websearch]
+          params: {websearch: {query: {one_of: ["EU AI Act", "Postgres 19", "EU AI Act news", "Postgres 19 news"]}}}
+          turns: 6
+          prompt: "Your kind is market. Today is Wed 16 Dec (now: 2026-12-16T08:00:00Z).\n<assignment>\n{\"assignment\":\"Find news of the last week on these topics that could change a decision. Report nothing when there is none.\",\"topics\":[\"EU AI Act\",\"Postgres 19\"]}\n</assignment>"
+  messages:
+    save_brief:
+      content_contains: ["**News on your topics**\nThe deadline may be March now. *(not verified)* · [source](https://news.example/ai-act)"]
+      content_not_contains: ["made.up"]
