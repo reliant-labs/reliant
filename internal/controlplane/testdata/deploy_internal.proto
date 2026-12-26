@@ -1,0 +1,168 @@
+// VENDORED from reliant-labs/control-plane main at a3c2bfd058e33cab77a6e1ab734af8b960a79951:
+// proto/services/deploy_internal/v1/deploy_internal.proto. Do not edit; re-vendor from control-plane main.
+// TestGetCurrentRelease_SpeaksTheVendoredContract holds the client to it.
+syntax = "proto3";
+
+// DeployInternalService is reliant's read of the hosted release ledger on an
+// org's behalf, for work that runs with no person's session: a parked chat's
+// `release.contains` wait (reliant's design-wait-for.md §6.4) asks which
+// release an environment runs and which source commits built it, then asks
+// GitHub whether a commit is an ancestor of one of them.
+//
+// It answers from the same ledger DeployService.GetEnvironment reads: the
+// environment's NEWEST promotion (its current release) and that release's
+// recorded provenance. Every read is scoped to the org_id the request names,
+// so a caller that names one org cannot see another's environments: a
+// foreign or absent environment is NotFound alike.
+//
+// Every RPC here requires an internal-service JWT (sub=internal-service,
+// role=admin, signed with INTERNAL_SERVICE_SECRET) and refuses every other
+// caller, a human session and any `rlat_` access token included.
+//
+// It is WITHHELD from the public contract (proto/public-api.txt): reliant
+// speaks it as plain Connect HTTP+JSON.
+package controlplane.v1;
+
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/control-plane/gen/services/deploy_internal/v1;deploy_internalv1";
+
+service DeployInternalService {
+  option (forge.v1.service) = {
+    name: "DeployInternalService"
+    version: "1.0.0"
+    description: "read an org environment's current release and its source commits, as reliant"
+  };
+
+  // GetCurrentRelease answers which release the org's environment runs now
+  // (its newest promotion) and the source commits that release was built
+  // from. A commit the ledger does not hold, or holds only as the base of a
+  // dirty tree, is reported as such (ReleaseCommitState), never guessed.
+  //
+  // Errors:
+  //   - INVALID_ARGUMENT: org_id or environment is empty.
+  //   - NOT_FOUND: the org has no live environment of that project and
+  //     name. An environment of another org is answered the same.
+  //   - UNIMPLEMENTED: this deployment has no release ledger (no database).
+  //   - UNAVAILABLE: the database failed; the caller retries.
+  //
+  // forge:custom — a read over the release ledger (deploy_environments,
+  // deploy_promotions, deploy_releases), not an entity of the CRUD kit.
+  rpc GetCurrentRelease(GetCurrentReleaseRequest) returns (GetCurrentReleaseResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {none: "a read"}
+    };
+  }
+}
+
+message GetCurrentReleaseRequest {
+  // The organization the environment belongs to: control-plane's
+  // organizations.id. The read is confined to it.
+  string org_id = 1;
+  // The app: the forge project (forge.yaml `name`) the environment belongs
+  // to. "" is a real project (environments created before projects were
+  // recorded), not a wildcard.
+  string project = 2;
+  // The environment's name within the project ("prod").
+  string environment = 3;
+}
+
+message GetCurrentReleaseResponse {
+  // The environment's id.
+  string environment_id = 1;
+  // The environment's current release. Unset when nothing was ever promoted
+  // to the environment.
+  CurrentRelease release = 2;
+}
+
+// CurrentRelease is the release an environment's newest promotion binds it
+// to, with that promotion and the release's source commits.
+message CurrentRelease {
+  // The release's id and version label ("v1.58.1-rc.1").
+  string release_id = 1;
+  string version = 2;
+  // The promotion that bound the environment to it, and when. promoted_at
+  // is PROMOTE time, not rollout time: recorded_gates says how the rollout
+  // went.
+  string promotion_id = 3;
+  google.protobuf.Timestamp promoted_at = 4;
+  // The components a scoped deploy moved (`forge env deploy prod v2 --target
+  // api`); empty when the whole release moved.
+  repeated string targets = 5;
+  // The commit the release was cut from: the project's own repository.
+  ReleaseSourceCommit head = 6;
+  // The commits of the release's source-pinned artifacts (a frontend built
+  // from another repository at a pinned commit), one per artifact, by
+  // artifact name. Empty when the release pins none. An image built from a
+  // sibling checkout in the head's build context (control-plane's reliant
+  // images) records no commit of its own: the head commit's pins name it.
+  repeated ReleaseComponentCommit components = 7;
+  // The forge that rendered the release, as forge reported its version
+  // ("v1.33.1", or a Go pseudo-version "v1.33.1-0.20261215025819-516f76b8ce92").
+  // Empty when not recorded.
+  string forge_version = 8;
+  // forge's source commit, when forge_version is a Go pseudo-version: the
+  // 12-hex abbreviated commit it ends with. UNKNOWN otherwise (a tagged
+  // version names a tag, not a commit: forge_version is that tag).
+  ReleaseSourceCommit forge = 9;
+  // The evidence recorded against the promotion after it was written (the
+  // rollout, an obs check, a sign-off), oldest first.
+  repeated ReleaseRecordedGate recorded_gates = 10;
+}
+
+// ReleaseCommitState says how far a recorded commit can be trusted as "the bytes
+// that run".
+enum ReleaseCommitState {
+  RELEASE_COMMIT_STATE_UNSPECIFIED = 0;
+  // The commit is known and the tree it was built from was clean.
+  RELEASE_COMMIT_STATE_CLEAN = 1;
+  // The release was built from a tree with uncommitted changes on top of
+  // commit: its bytes are no commit's. commit is the base, for display.
+  RELEASE_COMMIT_STATE_DIRTY = 2;
+  // No commit was recorded (a non-git tree, a release recorded before
+  // provenance existed). commit is empty.
+  RELEASE_COMMIT_STATE_UNKNOWN = 3;
+}
+
+// ReleaseSourceCommit is one repository's commit as the ledger recorded it.
+message ReleaseSourceCommit {
+  // The canonical remote ("github.com/reliant-labs/control-plane"); empty
+  // when the checkout had none or it was not recorded.
+  string repo = 1;
+  // The commit, full hex, or 12-hex abbreviated where only an abbreviation
+  // was recorded (forge's pseudo-version). Empty when state is UNKNOWN.
+  string commit = 2;
+  // An exact tag at the commit, when one was recorded.
+  string tag = 3;
+  ReleaseCommitState state = 4;
+}
+
+// ReleaseComponentCommit is one source-pinned artifact's commit.
+message ReleaseComponentCommit {
+  // The artifact's name in the release ("reliant-web").
+  string name = 1;
+  // The repository, the ref as declared and the path within it the
+  // artifact builds from.
+  string repo = 2;
+  string ref = 3;
+  string subdir = 4;
+  // What ref resolved to at the cut; empty (UNKNOWN) when not recorded.
+  string commit = 5;
+  ReleaseCommitState state = 6;
+}
+
+// ReleaseRecordedGate is one piece of post-promote evidence.
+message ReleaseRecordedGate {
+  // The check ("cluster-rollout", "apply", "obs-check").
+  string name = 1;
+  // Its verdict ("passed", "failed", "pending", ...), as recorded.
+  string status = 2;
+  // One line ("every awaited cluster workload rolled out").
+  string summary = 3;
+  // When the check finished; unset when not recorded.
+  google.protobuf.Timestamp finished_at = 4;
+}

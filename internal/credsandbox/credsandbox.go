@@ -514,6 +514,12 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 	cmd.Env = withSignal(cmd.Env, false)
 	plan := PlanFor(cmd.Dir, cmd.Env, writable)
 	plan.Terminal = terminal
+	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
+		// Here, or each question below would wait for a probe of its own.
+		if err := Available(self); errors.Is(err, errProbeUnfinished) {
+			return Refusal(err)
+		}
+	}
 	// Only where the sandbox is in force: elsewhere nothing is read-only, so
 	// there is nothing a declared directory could be refused.
 	if len(plan.Rejected) > 0 && Available(self) == nil {
@@ -570,8 +576,16 @@ func withSignal(env []string, signal bool) []string {
 // ErrUnavailable wraps the reason this host refused the sandbox.
 var ErrUnavailable = errors.New("credentials: none needs a filesystem sandbox that this machine did not allow")
 
+// errProbeUnfinished is what Available returns while it is not known whether
+// this machine allows the sandbox.
+var errProbeUnfinished = errors.New("the check whether this machine allows the sandbox has not finished")
+
 // Refusal is what a command that could not start in the sandbox reports.
 func Refusal(cause error) string {
+	if errors.Is(cause, errProbeUnfinished) {
+		return fmt.Sprintf("reliant: `credentials: none` command not run: %v. It never runs without the sandbox it needs, so it was refused. "+
+			"Run it again: a new check starts once this one has ended. The daemon's log says what it waits for.", cause)
+	}
 	return fmt.Sprintf("reliant: `credentials: none` command not run: %v. "+
 		"Without the sandbox it could read the daemon's credential files, so it was refused. "+
 		"Run the daemon where unprivileged user, mount and PID namespaces are permitted "+

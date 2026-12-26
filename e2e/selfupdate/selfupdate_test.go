@@ -621,28 +621,37 @@ func TestShellWaitCrossesASwap(t *testing.T) {
 // The new image waits only what was left of a shell_wait's time.
 func TestShellWaitKeepsItsDeadlineAcrossASwap(t *testing.T) {
 	slow(t)
-	const budget = time.Minute
 	d := startDaemon(t, daemonOpts{})
 	process := d.counter("deadline").background()
+
+	// How long a swap takes is up to the machine, so several waits run, and the
+	// one judged is the first whose time is not up when the new image serves.
+	// The last outlasts swapWait: a swap that waited for the shell_waits to end
+	// would not come within it, and requireImage fails.
+	budgets := []time.Duration{30 * time.Second, time.Minute, 2 * time.Minute, swapWait + time.Minute}
+	ids := make([]string, len(budgets))
 	sent := time.Now()
-	id := d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+	for i, budget := range budgets {
+		ids[i] = d.tool(tools.ShellWaitToolName, map[string]any{"process_id": process, "timeout_seconds": int(budget.Seconds())}, toolOpts{})
+	}
 
 	d.publish(good)
 	d.requireImage(2, newVersion)
-	if early := d.gateway.all(isResultOf(id)); len(early) > 0 && early[0].stream == 1 {
-		t.Fatal("the swap waited for the shell_wait to end")
-	}
 	registered := d.gateway.all(func(r received) bool { return r.stream == 2 })[0].at
-	if registered.Sub(sent) >= budget {
-		t.Skipf("the swap took %s, longer than the wait it should fall into", registered.Sub(sent))
+	judged := slices.IndexFunc(budgets, func(budget time.Duration) bool { return registered.Sub(sent) < budget })
+	if judged < 0 {
+		t.Fatalf("the new image registered %s after the waits began, longer than all of them", registered.Sub(sent))
 	}
-	r := d.wait("the shell_wait's result", 2*budget, isResultOf(id))
-	if meta := waitMetadata(t, r.msg.GetToolResponse()); !meta.TimedOut || meta.HasExited {
-		t.Fatalf("shell_wait answered %+v, want still running at its deadline", meta)
+	budget := budgets[judged]
+	r := d.wait(fmt.Sprintf("the result of the shell_wait of %s", budget), budget+time.Minute, isResultOf(ids[judged]))
+	if meta := waitMetadata(t, r.msg.GetToolResponse()); r.stream != 2 || !meta.TimedOut || meta.HasExited {
+		t.Fatalf("the shell_wait of %s answered %+v on stream %d, want still running at its deadline, on stream 2", budget, meta, r.stream)
 	}
-	// A wait started over in the new image would end budget after it.
-	if !r.at.Before(registered.Add(budget)) {
-		t.Fatalf("shell_wait answered %s after the new image registered: it started its %s over", r.at.Sub(registered), budget)
+	// A wait started over in the new image would end budget after the old one
+	// left the gateway, or later.
+	old := d.gateway.all(func(r received) bool { return r.stream == 1 })
+	if left := old[len(old)-1].at; !r.at.Before(left.Add(budget)) {
+		t.Fatalf("shell_wait answered %s after the old image left: it started its %s over", r.at.Sub(left), budget)
 	}
 }
 

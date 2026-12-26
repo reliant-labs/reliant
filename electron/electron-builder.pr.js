@@ -7,7 +7,10 @@ const config = {
   ...common,
   // Never run afterSign hooks (production config runs notarize-safe.js here)
   afterSign: null,
-  
+
+  // The smoke compiles no Go, so there may be no backend to keep.
+  afterPack: require('./build/one-backend.js').allowNone,
+
   // Ensure no publish attempts
   publish: null,
   
