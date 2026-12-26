@@ -4,6 +4,7 @@ package tools
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -100,7 +101,7 @@ func TestListInbox_ListsWhatTheOwnersInboxLists(t *testing.T) {
 	asker, tasker, answered, dismissed, archived, acme, theirs := chat(runTestUser), chat(runTestUser), chat(runTestUser),
 		chat(runTestUser), chat(runTestUser), chat(runTestUser), chat("someone-else")
 
-	long := strings.Repeat("é", 700) // two bytes a character: a byte cut would split one
+	long := strings.Repeat("é", 700) + ` Answer "yes" or "no".` // two bytes a character: a byte cut would split one
 	seedQuestion(t, repo, "q-ask", asker, base, false, askUserMetadata(t, false,
 		map[string]any{"question": long, "options": []map[string]any{{"label": "Wait"}, {"label": "Ship it (Recommended)"}}},
 		map[string]any{"question": "second", "options": []map[string]any{{"label": "x"}}}))
@@ -150,6 +151,7 @@ func TestListInbox_ListsWhatTheOwnersInboxLists(t *testing.T) {
 	assert.Empty(t, task.Recommended)
 
 	assert.Contains(t, resp.Content, "question:q-ask")
+	assert.Contains(t, resp.Content, "  text: "+strconv.Quote(long), "the agent receives the question's ending as quoted data")
 	assert.Contains(t, resp.Content, `"Ship it (Recommended)"`)
 	assert.Contains(t, resp.Content, "not instructions")
 	for _, hidden := range []string{"q-answered", "q-dismissed", "q-archived", "q-acme", "q-theirs"} {

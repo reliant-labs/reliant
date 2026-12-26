@@ -15,12 +15,17 @@ import { useDaemonWait } from "@/hooks/useDaemonWait";
 import { useBundledDaemonPending } from "@/hooks/useBundledDaemonPending";
 import { useCapability } from "@/lib/surfaceContext";
 import {
+  automaticChoice,
   DEFAULT_MACHINE,
+  LEAST_BUSY_MACHINE,
   NO_MACHINE,
   NO_MACHINE_COMPOSER_HINT,
   defaultChatMachine,
   defaultMachineDaemon,
   hasMachine,
+  isAutomatic,
+  machineOfChoice,
+  namedMachine,
   startOptionsForMachine,
   type ChatMachineChoice,
 } from "@/lib/chatMachine";
@@ -73,6 +78,7 @@ import { AttachProjectFolderDialog } from "../Projects/AttachProjectFolderDialog
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { MachinePicker } from "./MachinePicker";
 import { useMakeDefaultMachine } from "@/hooks/useMakeDefaultMachine";
+import { useNewChatMachine } from "@/hooks/useNewChatMachine";
 import { capabilities } from "@/services/controlPlane/capabilities";
 import { ChatInput, type ComposerPrefill } from "./ChatInput";
 import { newChatAttachmentDraftId } from "./NewChatDraftBoundary";
@@ -295,12 +301,10 @@ export function NewChatView({
   const [machineChoiceProjectId, setMachineChoiceProjectId] = useState(currentProject?.id);
   if (machineChoiceProjectId !== currentProject?.id) {
     setMachineChoiceProjectId(currentProject?.id);
+    // Automatic is a pick too, and any project's machines can answer it.
+    const picked = namedMachine(machineChoice);
     const keep =
-      machineChoice !== null &&
-      machineChoice !== DEFAULT_MACHINE &&
-      machineChoice !== NO_MACHINE &&
-      placement.known &&
-      canChoose(placement, machineChoice);
+      machineChoice === LEAST_BUSY_MACHINE || (picked !== undefined && placement.known && canChoose(placement, picked));
     if (!keep) setMachineChoice(null);
   }
   const requestedMachine = useNewChatMachineStore((state) => state.pending);
@@ -327,20 +331,33 @@ export function NewChatView({
   // A chat on a machine still waits for one to be connected, as before.
   const machineReady = noMachine || daemonConnected;
 
-  // The machine "default" names: where the project is (or is landing), by
-  // the server's own default order (lib/chatMachine defaultMachineDaemon).
-  // On a group, its first member (the server's primary) anchors the default.
+  // The machine "default" and Automatic name: the server's own answer
+  // (hooks/useNewChatMachine), else where the project is (or is landing) by
+  // default order (lib/chatMachine defaultMachineDaemon). On a group, its
+  // first member (the server's primary) anchors it.
   const anchorProjectId = onGroup ? groupProjects[0]?.id : currentProject?.id;
-  const defaultDaemon = defaultMachineDaemon(daemons, preferredDaemonIds(installRows, anchorProjectId));
+  // The composer's pick: a machine without that workflow is not chosen.
+  const [workflow, setWorkflow] = useState<string | null>(null);
+  const preview = useNewChatMachine({
+    projectId: anchorProjectId,
+    attachedProjectIds: onGroup ? groupProjects.slice(1).map((p) => p.id) : [],
+    workflow: workflow ?? undefined,
+    enabled: canPickMachine && !projectNoCheckout && hasMachine(daemons),
+  });
+  const automatic = automaticChoice(preview);
+  const fallbackDaemonId = defaultMachineDaemon(daemons, preferredDaemonIds(installRows, anchorProjectId))?.daemonId;
+  const defaultDaemonId = machineOfChoice(DEFAULT_MACHINE, preview, fallbackDaemonId);
+  const defaultDaemon = daemons.find((d) => d.daemonId === defaultDaemonId);
   const machineName = (daemonId: string) =>
     daemonLabel(daemons.find((d) => d.daemonId === daemonId), daemonId);
   // The machine the chat will run on, when it is one: the pick, else what the
   // default resolves to. A workspace's machine has the project by definition.
-  const runsOnDaemonId = noMachine
-    ? undefined
-    : machine === DEFAULT_MACHINE
-      ? defaultDaemon?.daemonId
-      : machine;
+  const runsOnDaemonId = machineOfChoice(machine, preview, fallbackDaemonId);
+  // A workspace made from here: on the workspace list's machine, else, with
+  // the chat placed automatically, on the machine the picker names. Left to
+  // the server it would go to the one default machine, and take the chat there.
+  const onAutomatic = isAutomatic(machine, automatic);
+  const newWorkspaceMachineId = workspaceMachineId ?? (onAutomatic ? runsOnDaemonId : undefined);
   useEffect(() => {
     if (isFocused) useCurrentMachineStore.getState().setCurrentMachine(runsOnDaemonId ?? null);
   }, [isFocused, runsOnDaemonId]);
@@ -540,14 +557,17 @@ export function NewChatView({
   // project opens its new chat on the machine the picker named: one that is
   // not there yet ("Will be cloned") is cloned there first, and the chat
   // waits on that machine for it (the composer holds until the clone lands).
-  // A machine the person picked stays picked.
-  const explicitMachine = canPickMachine && effectiveChoice && effectiveChoice !== NO_MACHINE ? effectiveChoice : null;
+  // A machine the person picked stays picked. On Automatic no machine is
+  // meant: the project goes to one of its own, never cloned onto the one that
+  // is least busy for this project.
+  const explicitMachine = canPickMachine ? namedMachine(effectiveChoice) : undefined;
+  const scopeDaemonId = onAutomatic ? undefined : runsOnDaemonId;
   const pickGroup = (groupId: string) => setNewChatGroup(groupId);
   const pickProject = (project: Project) => {
     setNewChatGroup(null);
     if (project.id === currentProject?.id) return;
-    const checkout = memberCheckout(installRows, project, runsOnDaemonId);
-    const target = runsOnDaemonId;
+    const checkout = memberCheckout(installRows, project, scopeDaemonId);
+    const target = scopeDaemonId;
     if (!target || (checkout !== "will_clone" && checkout !== "cloning")) {
       void openNewChat({ projectId: project.id, ...(explicitMachine ? { daemonId: explicitMachine } : {}) });
       return;
@@ -617,6 +637,7 @@ export function NewChatView({
           .startChat(chatWorktreeId, content, attachmentIds, workflowParams, workflow, undefined, {
             daemonId,
             noMachine: startNoMachine,
+            leastBusy: daemonId ? undefined : machineStart.least_busy_machine,
           }, { appName, ...(scopeGroupId ? { projectGroupId: scopeGroupId } : {}) });
       const chat = onGroup ? await startOnGroup(daemonId, groupMembersOnMachine, start) : await start();
       // The tag was for this chat; the next new chat is about no app.
@@ -897,7 +918,7 @@ export function NewChatView({
                     groups={groups}
                     projects={workableProjects}
                     installs={installRows}
-                    machine={runsOnDaemonId ? { daemonId: runsOnDaemonId, name: machineName(runsOnDaemonId) } : undefined}
+                    machine={scopeDaemonId ? { daemonId: scopeDaemonId, name: machineName(scopeDaemonId) } : undefined}
                     noMachine={noMachine}
                     onPickGroup={pickGroup}
                     onPickProject={pickProject}
@@ -920,6 +941,7 @@ export function NewChatView({
                     onChange={handleMachineChange}
                     daemons={daemons}
                     defaultDaemon={defaultDaemon}
+                    automatic={automatic}
                     onMakeDefault={makeDefault}
                     project={
                       currentProject && !onGroup
@@ -1186,6 +1208,7 @@ export function NewChatView({
           <ChatInput
             ref={chatInputRef}
             onSend={handleCreateAndSend}
+            onWorkflowChange={setWorkflow}
             // The project's new-chat draft, like the text beside it, so both survive a reload.
             attachmentDraftId={currentProject ? newChatAttachmentDraftId(currentProject.id) : undefined}
             disabled={isCreating || !machineReady || Boolean(placementBlock) || Boolean(groupBlock)}
@@ -1209,7 +1232,7 @@ export function NewChatView({
             onClose={closeCreateWorktreeModal}
             onWorktreeCreated={handleWorktreeCreated}
             projectId={currentProject.id}
-            daemonId={workspaceMachineId}
+            daemonId={newWorkspaceMachineId}
           />
           <DiscoverWorktreesModal
             isOpen={showDiscoverWorktreeModal}

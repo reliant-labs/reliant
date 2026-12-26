@@ -213,6 +213,8 @@ const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
 const AdminApprovalsInboxPreview = lazyRoute(
   () => import('./components/inbox/__preview__/AdminApprovalsInboxPreview'), 'default')
+const MachineMonitorPreview = lazyRoute(
+  () => import('./components/inbox/__preview__/MachineMonitorPreview'), 'default')
 const DataPreview = lazyRoute(
   () => import('./components/Forge/Data/__preview__/DataPreview'), 'default')
 const AdminActionsPreview = lazyRoute(
@@ -933,6 +935,14 @@ const inboxAdminApprovalsPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><AdminApprovalsInboxPreview /></DevOnlyRoute>,
 })
 
+// Machine alerts as Inbox rows and the machine page's History card, over the
+// shop fixture pack and a GetMachineHistory overlay: light and dark, no backend.
+const machineMonitorPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/machine-monitor-preview',
+  component: () => <DevOnlyRoute><MachineMonitorPreview /></DevOnlyRoute>,
+})
+
 const forgeDataPreviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/forge-data-preview',
@@ -1516,6 +1526,7 @@ export const routeTree = rootRoute.addChildren([
   forgeStoragePreviewRoute,
   forgeDataPreviewRoute,
   inboxAdminApprovalsPreviewRoute,
+  machineMonitorPreviewRoute,
   forgeAdminActionsPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,

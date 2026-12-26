@@ -21,7 +21,7 @@
  * Pure: no React, no RPCs.
  */
 
-import { DEFAULT_MACHINE, NO_MACHINE, type ChatMachineChoice } from "./chatMachine";
+import { DEFAULT_MACHINE, namedMachine, NO_MACHINE, type ChatMachineChoice } from "./chatMachine";
 
 export interface MachineOwnedWorkspace {
   id: string;
@@ -44,7 +44,7 @@ export function workspaceMachine(
 }
 
 export interface ResolvedChatMachine {
-  /** What the picker shows as selected: a daemon id, DEFAULT_MACHINE or NO_MACHINE. */
+  /** What the picker shows as selected: a daemon id, DEFAULT_MACHINE, LEAST_BUSY_MACHINE or NO_MACHINE. */
   value: ChatMachineChoice;
   /** Set when the selected workspace decided the machine. */
   lockedBy?: string;
@@ -102,8 +102,7 @@ export function workspaceFilterMachine(
   resolved: ResolvedChatMachine,
 ): string | undefined {
   if (resolved.lockedBy) return resolved.lockedBy;
-  if (choice && choice !== DEFAULT_MACHINE && choice !== NO_MACHINE) return choice;
-  return undefined;
+  return namedMachine(choice);
 }
 
 /**

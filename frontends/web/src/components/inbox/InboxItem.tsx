@@ -76,6 +76,7 @@ import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
 import { askUserQuestionItems, isTaskAskUserMetadata } from "../Chat/askUserUtils";
 import { TaskPrompt } from "../Chat/TaskPrompt";
 import { formatBytes } from "@/lib/formatBytes";
+import { machineAlertDetail, machineAlertTitle } from "@/lib/machineAlerts";
 import { consumerSummary, heavyRefused, pressuredVolume, reclaimSummary, volumeUsage } from "@/lib/machineDisk";
 import { driverDisplayName } from "@/hooks/catalog-models";
 import { isUnownedStorage, keepEverythingNote, StorageAction, totalHeldBytes } from "./StorageAction";
@@ -85,7 +86,7 @@ import { RecoveryAction } from "./RecoveryAction";
 import { NoticeBody } from "./NoticeBody";
 import { MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "./MlRemediationAction";
 import { AdminActionApprovalInbox, adminApprovalDetail, adminApprovalSubject } from "./AdminActionApprovalInbox";
-import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
+import { machineSettingsPath, mobileChatPath, mobileMachinePath, runPath, settingsPath } from "@/lib/paths";
 
 /** How long "Already handled" shows before the row leaves. */
 export const ALREADY_HANDLED_MS = 2000;
@@ -508,6 +509,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <HardDrive className={className} aria-label="Saved workspace recovery" />;
     case InboxItemKind.STORAGE:
       return <HardDrive className={cn(className, "text-warning-ink")} aria-label="Storage" />;
+    case InboxItemKind.MACHINE_ALERT:
+      return <AlertTriangle className={cn(className, "text-warning-ink")} aria-label="Machine problem" />;
     case InboxItemKind.WORKTREE_RECLAIM:
       return <FolderX className={cn(className, "text-warning-ink")} aria-label="Worktrees proposed for removal" />;
     case InboxItemKind.WORKTREE_MARKED:
@@ -544,6 +547,9 @@ export function subjectName(item: InboxItemData): string {
   }
   if (item.payload.case === "worktreeReclaim") {
     return `${machineName(item.payload.value.daemonName, item.payload.value.daemonId)} worktrees`;
+  }
+  if (item.payload.case === "machineAlert") {
+    return machineName(item.payload.value.daemonName, item.payload.value.daemonId);
   }
   if (item.payload.case === "worktreeMarked") return item.payload.value.name || "Worktree";
   if (item.payload.case === "orgProviderKeyRejected") return item.payload.value.label || "Organization AI key";
@@ -732,6 +738,12 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
     case "storage": {
       const text = storageDetail(payload.value);
       return text ? { node: text, title: text } : null;
+    }
+    case "machineAlert": {
+      const { endedAt, kind } = payload.value;
+      const detail = machineAlertDetail(payload.value, Date.parse(item.waitingSince), endedAt ? Date.parse(endedAt) : null);
+      const text = [machineAlertTitle(kind), detail].filter(Boolean).join(" · ");
+      return { node: text, title: text };
     }
     case "worktreeReclaim": {
       const text = reclaimDetail(payload.value);
@@ -981,6 +993,15 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
     case "storage":
       return (
         <StorageAction storage={payload.value} label={machineName(payload.value.daemonName, payload.value.daemonId)} />
+      );
+    case "machineAlert":
+      return (
+        <Link
+          to={mobile ? mobileMachinePath(payload.value.daemonId) : machineSettingsPath(payload.value.daemonId)}
+          className={actionButtonClass}
+        >
+          Open machine
+        </Link>
       );
     case "worktreeReclaim":
       return (
