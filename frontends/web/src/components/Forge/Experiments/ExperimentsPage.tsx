@@ -97,7 +97,7 @@ export function ExperimentsPage() {
   const declared = useMemo(() => undraftedFlags(declarations.environments, changes).filter((flag) => shownIds.has(flag.environmentId)), [declarations.environments, changes, shownIds]);
   const gaps = declarations.gaps(shownIds);
   const actions = useDeclaredFlagActions({
-    hrefOf: (_flag, changeId) => href({ kind: "experiment", changeId }),
+    hrefOf: (_flag, changeId, search) => href({ kind: "experiment", changeId }, search),
     envNameOf: (id) => envNameById.get(id) ?? id,
   });
   const declaredKeys = useMemo(

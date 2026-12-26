@@ -686,6 +686,8 @@ describe("Flags a release declares that nobody has created", () => {
   });
 
   it("asks once where approval is required, creating nothing until the answer", async () => {
+    // As the console builds its links: they already carry the environment.
+    state.console = { ...state.console, href: (target: ConsolePage, extra: Record<string, unknown> = {}) => withSearch(consolePath("shop", target), { env: "all", ...extra }) };
     const service = page([declaredIn("env-prod", "gift-notes", { approvalRequired: true })]);
     await userEvent.click(await screen.findByRole("button", { name: "Turn on gift-notes in prod" }));
     let dialog = await screen.findByRole("dialog");
@@ -697,7 +699,7 @@ describe("Flags a release declares that nobody has created", () => {
     await userEvent.click(screen.getByRole("button", { name: "Turn on gift-notes in prod" }));
     dialog = await screen.findByRole("dialog");
     await userEvent.click(within(dialog).getByRole("button", { name: "Start with a percentage" }));
-    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new?who=some" }));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new?env=all&who=some" }));
     expect(service.of("RollOutChange")).toHaveLength(0);
   });
 

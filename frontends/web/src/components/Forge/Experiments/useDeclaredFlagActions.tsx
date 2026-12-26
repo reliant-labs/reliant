@@ -21,7 +21,6 @@ import { NO_REFETCH, refreshFlagLists, rememberChange, useChangeWrites } from "@
 import { createChangeRequest, rollOutChangeRequest } from "@/services/controlPlane/changes/changesRequests";
 import { changeFrom } from "@/services/controlPlane/changes/changesWire";
 import { changeErrorKind, describeChangeError } from "@/services/controlPlane/changes/errors";
-import { withSearch } from "@/lib/paths";
 
 import { onVariantOf } from "./changeModel";
 import type { DeclaredFlag } from "./declaredFlags";
@@ -29,7 +28,14 @@ import { TurnOnConfirm } from "./TurnOnConfirm";
 
 export const declaredRowId = (flag: DeclaredFlag) => `${flag.environmentId}/${flag.key}`;
 
-export function useDeclaredFlagActions({ hrefOf, envNameOf }: { hrefOf: (flag: DeclaredFlag, changeId: string) => string; envNameOf: (environmentId: string) => string }) {
+export function useDeclaredFlagActions({
+  hrefOf,
+  envNameOf,
+}: {
+  /** The flag's page. `search` goes in with the page's own: a console href already carries a query. */
+  hrefOf: (flag: DeclaredFlag, changeId: string, search: { who?: "everyone" | "some" }) => string;
+  envNameOf: (environmentId: string) => string;
+}) {
   const writes = useChangeWrites();
   const queryClient = useQueryClient();
   const navigate = useNavigate();
@@ -57,7 +63,7 @@ export function useDeclaredFlagActions({ hrefOf, envNameOf }: { hrefOf: (flag: D
     setBusy(declaredRowId(flag));
     const change = await create(flag);
     setBusy(null);
-    if (change) void navigate({ href: withSearch(hrefOf(flag, change.id), { who }) });
+    if (change) void navigate({ href: hrefOf(flag, change.id, { who }) });
   };
 
   const rollOut = async (flag: DeclaredFlag) => {
@@ -70,7 +76,7 @@ export function useDeclaredFlagActions({ hrefOf, envNameOf }: { hrefOf: (flag: D
         rememberChange(queryClient, reply.change);
       } catch (err) {
         // The flag's page holds the approval-code flow.
-        if (changeErrorKind(err) === "approval-required") void navigate({ href: withSearch(hrefOf(flag, change.id), { who: "everyone" }) });
+        if (changeErrorKind(err) === "approval-required") void navigate({ href: hrefOf(flag, change.id, { who: "everyone" }) });
         else setError(`${flag.key} is still off in ${envNameOf(flag.environmentId)}. ${describeChangeError(err)}`);
       }
     }

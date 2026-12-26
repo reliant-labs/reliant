@@ -35,7 +35,7 @@ import { changeErrorKind, describeChangeError } from "@/services/controlPlane/ch
 
 import { AppTag, BlendHeader, blendTagged, useBlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
 import { ENV_ALL } from "../Console/envScope";
-import { consolePath } from "../Console/paths";
+import { consolePath, withSearch } from "../Console/paths";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import type { ChangeLinks } from "./changeLinks";
 import { undraftedFlags, useDeclarations } from "./declaredFlags";
@@ -83,7 +83,7 @@ export function ExperimentsBlendedPage(props: BlendedPageProps) {
   );
   const gaps = declarations.gaps(shownIds);
   const actions = useDeclaredFlagActions({
-    hrefOf: (flag, changeId) => consolePath(flag.project, { kind: "experiment", changeId }),
+    hrefOf: (flag, changeId, search) => withSearch(consolePath(flag.project, { kind: "experiment", changeId }), search),
     envNameOf: (id) => envNameById.get(id) ?? id,
   });
   const linksOf = useMemo(
