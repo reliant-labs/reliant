@@ -1300,6 +1300,7 @@ func (g *Graph) newNotifications() (*Notifications, error) {
 		Inbox:  g.Inbox(),
 		Orgs:   g.OrgResolver(),
 		Slack:  g.NotifySlackchannel(),
+		Push:   g.NotifyPushchannel(),
 		Config: g.ApiServerConfig.GetNotifications(),
 	})
 }
@@ -1335,6 +1336,7 @@ func (g *Graph) newNotification() (*notification.Service, error) {
 		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
 		Connections:   g.APIConnections().Service,
 		Slack:         g.NotifySlackchannel(),
+		Push:          g.NotifyPushchannel(),
 		Notifications: g.ApiServerConfig.GetNotifications(),
 		Now:           nil, // optional — no provider
 	})
@@ -1800,6 +1802,9 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		GrantRequests: store.NewConnectionGrantRequestExtStore(g.ORM()),
 		// The pending secret requests of the orgs the caller administers.
 		SecretRequests: inboxSecretRequests(secretRequests(g.ORM(), g.UpdatePublisher(), g.WorkflowCatalogpin(), g.TokenAuthority(), g.InternalControlPlane().Client())),
+		// The GTM work waiting on the caller, by org.
+		GtmOrgs:    store.NewGtmItemExtStore(g.ORM()),
+		GtmReviews: g.GtmDomain(),
 	})
 }
 
@@ -2720,6 +2725,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Network:         g.ServerProcessConfig.GetNetwork(),
 		WriteLedger:     g.IntegrationsWriteledger(),
 		Orgs:            g.OrgResolver(),
+		Inbox:           chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 }
 
@@ -2778,6 +2784,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
 		Orgs:            g.OrgResolver(),
+		Inbox:           chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 }
 
@@ -3236,13 +3243,15 @@ func (g *Graph) newNotifyPushchannel() (pushchannel.Service, error) {
 // newPush constructs the push handler (internal/handlers/push).
 func (g *Graph) newPush() (*push.Service, error) {
 	deps := push.Deps{
-		Logger:   g.Log,
-		Config:   g.Cfg,
-		Devices:  store.NewPushSubscriptionExtStore(g.ORM()),
-		Sender:   g.Webpush(),
-		Channel:  g.NotifyPushchannel(),
-		Sessions: nil, // optional — no provider
-		Now:      nil, // optional — no provider
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Devices:       store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:        g.Webpush(),
+		Channel:       g.NotifyPushchannel(),
+		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
+		Notifications: g.ApiServerConfig.GetNotifications(),
+		Sessions:      nil, // optional — no provider
+		Now:           nil, // optional — no provider
 	}
 	if sessions := g.SignInSessions(); sessions != nil {
 		// Assigned only when there is one: a nil pointer in the interface

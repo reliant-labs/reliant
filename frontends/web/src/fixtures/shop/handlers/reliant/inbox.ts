@@ -18,7 +18,7 @@ import { create } from "@bufbuild/protobuf";
 
 import { InboxCategory, InboxItemKind, InboxItemSchema, InboxService, type InboxItem } from "@/gen/reliant/v1/inbox_pb";
 
-import { HOUR } from "../../shopStory";
+import { DEMO_ORG, HOUR } from "../../shopStory";
 import { CHAT_IDS, CHAT_TITLES, PROJECT_IDS, isoAgo } from "../../workspace";
 import { serve } from "../serve";
 import { cartTotalsApproval, cartTotalsQuestion, rateLimitQuestion } from "./chats";
@@ -65,13 +65,25 @@ function inboxItems(): InboxItem[] {
 const blocks = (item: InboxItem) =>
   item.kind === InboxItemKind.APPROVAL || item.kind === InboxItemKind.WAITING_FOR_MACHINE || (item.payload.case === "question" && !item.payload.value.async);
 
-export function inboxHandlers() {
+/** The GTM work waiting on Alex: what GTM's own nav counts (handlers/reliant/gtm.ts, held to it by gtm.test.ts). */
+const GTM_WAITING = 3;
+
+function gtmReviewItem(): InboxItem {
+  return create(InboxItemSchema, {
+    kind: InboxItemKind.GTM_REVIEW, category: InboxCategory.NEEDS_YOU, itemId: `gtm_review:${DEMO_ORG}@sample`, waitingSince: isoAgo(3 * HOUR),
+    payload: { case: "gtmReview", value: { orgId: DEMO_ORG, count: GTM_WAITING } },
+  });
+}
+
+/** `gtm`: the org has GTM (the early-access overlay), so its work is listed too, in every project. */
+export function inboxHandlers({ gtm = false }: { gtm?: boolean } = {}) {
   return serve(InboxService, {
     // Scoped to one project when asked (docs has nothing waiting); `limit: 0` is the badge's counts-only read.
     // `categories` (a machine's page asks for housekeeping and alerts) lists exactly those: shop has none.
     listInbox: (req) => {
-      const all = req.categories.length ? inboxItems().filter((item) => req.categories.includes(item.category)) : inboxItems();
-      const items = req.projectId ? all.filter((item) => item.projectId === req.projectId) : all;
+      const listed = [...inboxItems(), ...(gtm ? [gtmReviewItem()] : [])].sort((a, b) => a.category - b.category);
+      const all = req.categories.length ? listed.filter((item) => req.categories.includes(item.category)) : listed;
+      const items = req.projectId ? all.filter((item) => item.projectId === req.projectId || item.kind === InboxItemKind.GTM_REVIEW) : all;
       const limit = req.limit ?? 100;
       return {
         items: items.slice(0, limit), blockingCount: items.filter(blocks).length, hasInformational: items.some((item) => !blocks(item)),

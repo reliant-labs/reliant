@@ -99,11 +99,12 @@ func IsInit(cmd *exec.Cmd) bool {
 	return cmd != nil && len(cmd.Args) == 2 && cmd.Args[0] == cmd.Path && cmd.Args[1] == HelperArg
 }
 
-// Start is cmd.Start for a command that Wrap, WrapSecret or WrapTerminal may
-// have rewritten. Every start of one goes through it (proctree's Tree.Start
-// does): it is what lets the sandbox's init live on when the daemon replaces
-// its own image in a self-update, for an owner that hands it over
-// (hotswap.CanHandOver). For any other command it is cmd.Start.
+// Start is cmd.Start for a command that Wrap, WrapSecret,
+// WrapSecretOutsideDaemon or WrapTerminal may have rewritten. Every start of
+// one goes through it (proctree's Tree.Start does): it is what lets the
+// sandbox's init live on when the daemon replaces its own image in a
+// self-update, for an owner that hands it over (hotswap.CanHandOver). For any
+// other command it is cmd.Start.
 func Start(cmd *exec.Cmd) error {
 	if IsInit(cmd) {
 		return hotswap.StartInit(cmd)
@@ -196,7 +197,20 @@ type Snapshot struct {
 
 // WrapSecret contains even credential-inheriting commands in a PID namespace.
 // Unlike ordinary execution, secret execution may never degrade to no sandbox.
+// It is the daemon's: a command with credentials gets the SignalEnv that Wrap
+// gives one, but not Wrap's pnpm settings.
 func WrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots []Snapshot) string {
+	return wrapSecret(cmd, credentials, writable, snapshots, credentialedSignal)
+}
+
+// WrapSecretOutsideDaemon is WrapSecret for a program that is not the daemon.
+// CredScratchDir is the daemon's: such a program neither makes it nor trusts
+// one it finds, so its command always gets the lower version.
+func WrapSecretOutsideDaemon(cmd *exec.Cmd, credentials string, snapshots []Snapshot) string {
+	return wrapSecret(cmd, credentials, Writable{}, snapshots, func(string, error) int { return signalNoScratch })
+}
+
+func wrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots []Snapshot, signal func(self string, selfErr error) int) string {
 	self, err := os.Executable()
 	if err != nil || !Enabled() {
 		return Refusal(errors.New("secret exec requires namespace containment"))
@@ -205,7 +219,10 @@ func WrapSecret(cmd *exec.Cmd, credentials string, writable Writable, snapshots 
 		return Refusal(err)
 	}
 	plan := Plan{Snapshots: snapshots}
-	if credentials == daemonpolicy.CredentialsNone {
+	if credentials != daemonpolicy.CredentialsNone {
+		cmd.Env = withSignal(cmd.Env, signal(self, nil))
+	} else {
+		cmd.Env = withSignal(cmd.Env, 0)
 		plan = PlanFor(cmd.Dir, cmd.Env, writable)
 		plan.Snapshots = snapshots
 		if len(plan.Rejected) > 0 || len(plan.Conflicts) > 0 {
@@ -435,8 +452,9 @@ const SignalEnv = "RELIANT_CREDSANDBOX_VERSION"
 const SignalVersion = 2
 
 // signalNoScratch is what SignalEnv reports where the sandbox is in force but
-// CredScratchDir could not be prepared, or is another daemon's: whatever is at
-// that path must not be trusted, so it is not version 2.
+// CredScratchDir could not be prepared, is another daemon's, or the program is
+// no daemon (WrapSecretOutsideDaemon): whatever is at that path must not be
+// trusted, so it is not version 2.
 const signalNoScratch = 1
 
 // signalWait is how long a credentialed command waits for the probe's answer
@@ -533,28 +551,35 @@ func WrapTerminal(cmd *exec.Cmd) (refusal string) {
 	return wrap(cmd, daemonpolicy.CredentialsNone, Writable{}, wrapOptions{terminal: true})
 }
 
+// credentialedSignal is the version a command with credentials finds in
+// SignalEnv, 0 for none. Version 2 includes a scratch only credentialed
+// commands can reach: it is made (and checked) only where the sandbox is in
+// force, and without it the command gets a version below 2, so a step that
+// needs the scratch fails closed.
+func credentialedSignal(self string, selfErr error) int {
+	if !Enabled() || !inForce(self, selfErr) {
+		return 0
+	}
+	err := ensureCredScratch()
+	if errors.Is(err, errScratchNotMade) {
+		// Expected in a process that is not a daemon (a test binary): the
+		// scratch there is the daemon's, and stays its.
+		logging.Debug("credsandbox: the credentialed scratch directory is not this process's, so this credentialed command gets a lower "+SignalEnv,
+			"path", CredScratchDir(), "version", signalNoScratch)
+		return signalNoScratch
+	}
+	if err != nil {
+		logging.Warn("credsandbox: the credentialed scratch directory could not be prepared, so this credentialed command gets a lower "+SignalEnv,
+			"path", CredScratchDir(), "version", signalNoScratch, "error", err)
+		return signalNoScratch
+	}
+	return SignalVersion
+}
+
 func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions) (refusal string) {
 	self, err := executable()
 	if credentials != daemonpolicy.CredentialsNone {
-		// Version 2 includes a scratch only credentialed commands can reach:
-		// it is made (and checked) only where the sandbox is in force, and
-		// without it the command gets a version below 2, so a step that needs
-		// the scratch fails closed.
-		signal := 0
-		if Enabled() && inForce(self, err) {
-			signal = SignalVersion
-			if serr := ensureCredScratch(); errors.Is(serr, errScratchNotMade) {
-				// Expected in a process that is not a daemon (a test binary):
-				// the scratch there is the daemon's, and stays its.
-				signal = signalNoScratch
-				logging.Debug("credsandbox: the credentialed scratch directory is not this process's, so this credentialed command gets a lower "+SignalEnv,
-					"path", CredScratchDir(), "version", signal)
-			} else if serr != nil {
-				signal = signalNoScratch
-				logging.Warn("credsandbox: the credentialed scratch directory could not be prepared, so this credentialed command gets a lower "+SignalEnv,
-					"path", CredScratchDir(), "version", signal, "error", serr)
-			}
-		}
+		signal := credentialedSignal(self, err)
 		cmd.Env = withSignal(cmd.Env, signal)
 		if signal == SignalVersion {
 			// pnpm's stores live in that scratch: a credentialed install

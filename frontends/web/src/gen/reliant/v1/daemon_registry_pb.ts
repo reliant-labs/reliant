@@ -1435,9 +1435,10 @@ export type DaemonInfo = Message<"reliant.v1.DaemonInfo"> & {
 
   /**
    * The machine the owner made their default (SetDefaultDaemon): where work
-   * that names no machine runs — a new chat on "Default", a worktree, a tool
-   * call with no selector — whatever state it is in. At most one of a user's
-   * machines carries it; with none, default resolution falls back to its
+   * that names no machine runs — a new chat, a worktree, a tool call with no
+   * selector — whatever state it is in. At most one of a user's machines
+   * carries it. With none, a new chat goes to the least busy machine that has
+   * its project (ChatService.GetNewChatMachine), and everything else to the
    * machine-state rule (a connected machine, a self-hosted one first).
    *
    * @generated from field: bool is_default = 28;
