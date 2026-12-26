@@ -14,9 +14,9 @@ import (
 
 // Episodes (L3) are one digest per thread: what it set out to do, how it
 // ended, what it touched and what it left open, with the chat and thread ids
-// that open it. Only the daily brief's consolidation step writes them
+// that open it. Only a workflow's consolidation step writes them
 // (PrepareConsolidation offers each thread with an EpisodeCandidate, the
-// brief's model step digests it, ApplyConsolidation stores the digest), so an
+// run's model step digests it, ApplyConsolidation stores the digest), so an
 // episode costs the owner's own model call and never a Reliant job. An
 // episode is exactly as visible as its chat: Recall asks authz about the chat
 // of every one it returns.

@@ -21,17 +21,11 @@ func (s *Service) SetTriggerEnabled(
 	ctx context.Context,
 	req *connect.Request[reliantv1.SetTriggerEnabledRequest],
 ) (*connect.Response[reliantv1.SetTriggerEnabledResponse], error) {
-	trigger, release, err := s.ownedTriggerForBriefDecision(ctx, req.Msg.Id)
+	trigger, err := s.ownedTrigger(ctx, req.Msg.Id)
 	if err != nil {
 		return nil, err
 	}
-	defer release()
-	return s.setTriggerEnabled(ctx, trigger, req.Msg.Enabled)
-}
-
-// setTriggerEnabled requires the owner's brief decision lock when configured.
-// ChooseDailyBrief already holds it, so must not re-enter the public RPC.
-func (s *Service) setTriggerEnabled(ctx context.Context, trigger *core.Trigger, enabled bool) (*connect.Response[reliantv1.SetTriggerEnabledResponse], error) {
+	enabled := req.Msg.Enabled
 	if trigger.Kind == core.TriggerKindSchedule && s.deps.Syncer == nil {
 		return nil, svcerr.Unavailable("the schedule backend is unavailable")
 	}
@@ -84,7 +78,6 @@ func (s *Service) setTriggerEnabled(ctx context.Context, trigger *core.Trigger, 
 		s.ensureGrants(ctx, trigger)
 	} else {
 		s.grants.releaseIfUnused(ctx, trigger.UserID, trigger.DaemonID)
-		s.noteBriefTurnedOff(ctx, trigger)
 	}
 	return connect.NewResponse(&reliantv1.SetTriggerEnabledResponse{
 		Trigger:        s.render(ctx, trigger),

@@ -162,10 +162,10 @@ export async function signOut(): Promise<Identity> {
  * out because a request failed would discard a session that is still live.
  */
 /**
- * /auth/session, with the browser's time zone as `tz`: the zone the server
- * turns the daily brief on at 08:00 in, once, for a person who never decided
- * about it (internal/briefdefault). A query parameter, not a header, so the
- * request stays a simple one with no preflight.
+ * /auth/session, with the browser's time zone as `tz`: how the server learns a
+ * person's time zone when they have not set one (the `timezone` setting, which
+ * a `timezone: owner` schedule runs in). A query parameter, not a header, so
+ * the request stays a simple one with no preflight.
  */
 function sessionURL(): string {
   let tz = "";

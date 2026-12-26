@@ -13,7 +13,7 @@ option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
 // MemoryService is what Reliant remembers, for the person it remembers it
 // for: the Memory page, voice and any client a person signs in to
 // (MEMORY_DESIGN.md §6.1). It mirrors internal/memory's contract; agents
-// reach the same store through their tools, and the daily brief in process,
+// reach the same store through their tools, and a workflow's steps in process,
 // never through this service.
 //
 // Who may see what:
@@ -223,7 +223,7 @@ enum MemoryAuthorKind {
   MEMORY_AUTHOR_KIND_UNSPECIFIED = 0;
   MEMORY_AUTHOR_KIND_USER = 1;
   MEMORY_AUTHOR_KIND_AGENT = 2;
-  // The daily brief's consolidation step.
+  // A workflow's consolidation step, from the owner's past chats.
   MEMORY_AUTHOR_KIND_CONSOLIDATOR = 3;
   // Imported from a memory file.
   MEMORY_AUTHOR_KIND_IMPORT = 4;
@@ -243,7 +243,7 @@ message MemoryCitation {
 
 // MemorySource is one place a fact was learned or acted on.
 message MemorySource {
-  // chat, tool, brief, voice, consolidation, import_file, user_ui, api or
+  // chat, tool, workflow, voice, consolidation, import_file, user_ui, api or
   // review.
   string kind = 1;
   string chat_id = 2;
@@ -538,7 +538,7 @@ message ResolveReviewRequest {
   // edit: the new text; empty keeps that part.
   string new_subject = 3 [(buf.validate.field).string.max_len = 200];
   string new_body = 4 [(buf.validate.field).string.max_len = 2000];
-  // The chat the decision was made in (the brief's), for provenance.
+  // The chat the decision was made in (a digest's, say), for provenance.
   string chat_id = 5;
 }
 
@@ -620,7 +620,7 @@ enum MemoryMode {
 // MemorySettings is a person's memory switches.
 message MemorySettings {
   MemoryMode mode = 1;
-  // The weekly memory review in the daily brief.
+  // The weekly memory review a workflow shows.
   bool review_enabled = 2;
   // 0 is Sunday.
   int32 review_weekday = 3;
