@@ -145,6 +145,23 @@ The host's pressure (`/proc/pressure`) and its disks' busy time
 (`/proc/diskstats`) are read by the daemon, so a machine on an older daemon, or
 on macOS or Windows, has none and never raises the overloaded-disk alert.
 
+Check it after a deploy with the queries below against the env's `reliant`
+database (`reliant forge db query`). Every connected machine has a sample from
+the last two minutes; `io_full` is set for the Linux ones on a daemon that has
+the reading:
+
+```sql
+SELECT count(*) FILTER (WHERE last > now() - interval '2 minutes') AS sampled, count(*) AS attached
+FROM daemon_attachment a LEFT JOIN LATERAL (
+    SELECT max(sampled_at) AS last FROM machine_samples s WHERE s.daemon_id = a.daemon_id) s ON true;
+SELECT kind, volume, started_at, ended_at FROM machine_alerts ORDER BY started_at DESC LIMIT 20;
+```
+
+Then open one of your own machines in Settings → Machines: its History has
+points. The gateway logs `Failed to record a machine sample` and the worker
+`machine monitor: pass failed` when they cannot. To undo it, roll the release
+back: the previous one never names the two tables, which can stay.
+
 ## Known gaps
 
 - Temporal: the worker's `NewOTelWorkerInterceptor` (`internal/observability/temporal.go`)
