@@ -58,9 +58,9 @@ func (e *RemoteExecutor) admitEgress(ctx context.Context, req *ToolRequest, star
 	code := ErrorCodeEgressRateLimited
 	var limited *egresslimit.LimitedError
 	if !errors.As(err, &limited) {
-		// Cancelled while waiting for a turn slot.
+		// Cancelled while waiting for a rate token or a turn slot.
 		code = "EGRESS_WAIT_CANCELLED"
-		logging.WarnContext(ctx, "egress call abandoned while waiting for a turn slot", "error", err, "toolName", req.ToolName)
+		logging.WarnContext(ctx, "egress call abandoned while waiting for its turn", "error", err, "toolName", req.ToolName)
 	}
 	return nil, &ToolResult{
 		Success:      false,
