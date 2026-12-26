@@ -288,14 +288,14 @@ func TestReap_AdoptedCommandStillWritingDoesNotRace(t *testing.T) {
 }
 
 // A connector's touch reaches only its own processes; a first-party one, all.
-func TestTouchForGrant(t *testing.T) {
+func TestTouchFor(t *testing.T) {
 	m, clock := newReapTestManager(t)
 	mine := startQuiet(t, m, StartProcessOptions{ChatID: "c", GrantID: "grant-1"})
 	theirs := startQuiet(t, m, StartProcessOptions{ChatID: "c"})
 	started := clock.Now()
 
 	clock.Advance(time.Hour)
-	m.TouchForGrant("grant-1", mine.ID, theirs.ID, "never-started")
+	m.TouchFor("grant-1", nil, mine.ID, theirs.ID, "never-started")
 	require.Equal(t, clock.Now(), m.ReapOutlook(mine).LastActive)
 	require.Equal(t, started, m.ReapOutlook(theirs).LastActive, "a connector cannot touch the user's process")
 
