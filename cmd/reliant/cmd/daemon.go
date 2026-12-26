@@ -571,6 +571,17 @@ func registerOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *c
 	return nil, fmt.Errorf("re-registration failed: %w", regErr)
 }
 
+// stoppedAwaitingSignIn reports whether err is a non-interactive daemon's stop
+// while it waited to be signed in. That is no failure: `daemon start` exits 0,
+// as at any stop somebody asked for (watchShutdownSignals).
+func stoppedAwaitingSignIn(err error, nonInteractive bool) bool {
+	if !nonInteractive || !errors.Is(err, context.Canceled) || !hotswap.StopAsked() {
+		return false
+	}
+	logging.Info("tools-daemon stopped while waiting for sign-in")
+	return true
+}
+
 // shareDaemonSessionWithForge makes "this daemon is signed in to Reliant" mean
 // "forge on this daemon is signed in to Reliant cloud" — without forge ever
 // seeing the daemon's credential.
@@ -1311,6 +1322,9 @@ keeps running.
 				}
 			} else {
 				creds, err = resolveOrAwaitCredentials(ctx, cmd, conn, instance.account, want, dataDir, nonInteractive)
+				if stoppedAwaitingSignIn(err, nonInteractive) {
+					return nil
+				}
 				if err != nil {
 					return err
 				}
@@ -1403,6 +1417,9 @@ keeps running.
 					fmt.Fprintln(cmd.OutOrStdout(), "Credentials expired or revoked. Re-registering...")
 				}
 				newCreds, regErr := registerOrAwaitCredentials(ctx, cmd, conn, instance.account, want, dataDir, nonInteractive)
+				if stoppedAwaitingSignIn(regErr, nonInteractive) {
+					return nil
+				}
 				if regErr != nil {
 					return fmt.Errorf("re-registration failed: %w (original: %v)", regErr, err)
 				}
