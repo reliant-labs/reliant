@@ -42,7 +42,7 @@ func TestDailyBrief_MemoryStepsArePresentAndOrdered(t *testing.T) {
 	assert.Equal(t, []string{"gathered"}, next["memory_prepare"])
 	assert.Equal(t, []string{"memory"}, next["gathered"])
 	assert.Equal(t, []string{"started"}, next["memory"])
-	assert.Equal(t, []string{"lists"}, next["started"], "the chats an earlier brief started are read back")
+	assert.Equal(t, []string{"list_prs"}, next["started"], "the chats an earlier brief started are read back")
 
 	var chain []string
 	for at := "save_brief"; len(next[at]) == 1; at = next[at][0] {
@@ -171,7 +171,7 @@ func TestDailyBrief_ResolutionRequiresCheckedCoverage(t *testing.T) {
 		prs = append(prs, map[string]any{"is_pull_request": true, "repository_url": "https://api.github.com/repos/a/b", "number": n})
 	}
 	nodes := map[string]any{"prs_mine": map[string]any{"data": map[string]any{"items": prs}}}
-	checked := briefEvalRun(t, mapAt(t, nodeByID(t, doc, "lists"), "outputs")["prs"].(string), nodes).([]any)
+	checked := briefEvalRun(t, mapAt(t, nodeByID(t, doc, "list_prs"), "outputs")["prs"].(string), nodes).([]any)
 	require.Len(t, checked, 10)
 	nodes["lists"] = map[string]any{"prs": checked}
 	nodes["parts"] = map[string]any{"work": []any{}, "production": []any{}, "prs": []any{}, "email": []any{}}

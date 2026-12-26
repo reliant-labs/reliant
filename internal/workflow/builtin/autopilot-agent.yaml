@@ -154,7 +154,7 @@ nodes:
                  cel.bind(rs, has(nodes.execute_tools) ? nodes.execute_tools.?tool_results.orValue([]) : [],
                  cel.bind(few, rs.slice(0, math.least(20, size(rs))),
                  cel.bind(each, math.least(40000, 100000 / math.greatest(1, size(few))),
-                 cel.bind(found, few.map(t, cel.bind(c, string(t.?content.orValue('')),
+                 cel.bind(found, few.map(t, cel.bind(c, string(coalesce(t.?content.orValue(null), '')),
                      cel.bind(us, regex.extractAll(c.substring(0, math.least(each, size(c))), 'https?://[A-Za-z0-9._~/?#=&%+:@,-]*[A-Za-z0-9/=_-]'),
                        us.slice(0, math.least(60, size(us)))))).flatten().filter(u, size(u) <= 400 && !(u in before)),
                  cel.bind(new, found.slice(0, math.least(200, size(found))).distinct(),

@@ -1,0 +1,142 @@
+name: null_fields_are_read_as_missing
+description: >-
+  Every source answers with its optional fields there and null, as the services really do (an all-day event has a
+  null date_time, a check that is running a null conclusion, an error no culprit). Each record is read with what it
+  has, none ends the brief, and no source says it could not be read.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z", timezone: null}
+inputs:
+  investigate: false
+  synthesis: false
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-fail, title: null, workflow: null, state: failed, waiting: null, ended_at: null, last_active_at: "2026-12-15T22:10:00Z", failure: null, trigger_id: null, trigger_name: null, current: null}
+          - {run_id: r-odd, title: "Never active", workflow: null, state: failed, ended_at: null, last_active_at: null, failure: null}
+          - {run_id: null, title: null}
+  - node: runs_live
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: r-wait, title: null, workflow: null, state: running, waiting: "needs input", last_active_at: null, current: null}
+          - {run_id: r-busy, title: null, workflow: null, state: running, waiting: null, last_active_at: null}
+  - node: inbox
+    output:
+      tool: list_inbox
+      is_error: false
+      data:
+        total: 1
+        items:
+          - {item_id: "question:q1", kind: question, chat_id: null, chat_title: null, project_id: null, trigger_id: null, trigger_name: null, waiting_since: "2026-12-16T07:21:00Z", title: null, options: null, recommended: null, task: null, blocking: null}
+          - {item_id: null, kind: null, chat_id: null, waiting_since: null, title: null}
+  - node: cloud_envs
+    output:
+      uses: reliant_cloud/environment.list@1
+      is_error: false
+      data: {environments: [{id: env-prod, name: prod, project: shop, namespace: null}, {id: null, name: null, project: null}]}
+  - node: cloud_issues
+    output:
+      uses: reliant_cloud/issue.list@1
+      is_error: false
+      data:
+        issues:
+          - {id: iss_1, envId: env-prod, envName: null, service: null, title: null, culprit: null, exceptionType: null, status: ISSUE_STATUS_NEW, firstSeenAt: "2026-12-15T21:04:00Z", regressedAt: null, events: null, affected: null, affectedUnit: null}
+          - {id: null, envId: null, status: null}
+  - node: cloud_alerts
+    output:
+      uses: reliant_cloud/alert.list@1
+      is_error: false
+      data: {alerts: [{envId: env-prod, rule: HighErrorRate, fingerprint: null, labels: null, annotations: null, state: firing, firingAt: null}, {envId: null, rule: null, state: null}]}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: [{envId: env-prod, envName: null, current: null, previous: null}, {envId: null}]}}
+  - node: cloud_env.promos
+    output:
+      uses: reliant_cloud/promotion.list@1
+      is_error: false
+      data: {next_before_promotion_id: null, promotions: [{id: prm_1, releaseVersion: v1.42.0, createdAt: "2026-12-15T16:00:00Z", releaseProvenance: null}, {id: null, releaseVersion: null, createdAt: null}]}
+  - node: cloud_env.health
+    output: {uses: reliant_cloud/release_health.get@1, is_error: false, data: {verdict: null, promotion: null, findings: null, services: null, new_issues: null, regressed_issues: null, firing_alerts: null}}
+  - node: cloud_env.tests
+    output: {uses: reliant_cloud/release_tests.get@1, is_error: false, data: {report: null, previous_release_version: null, coverage_delta_percent: null, new_failures: null, new_flakes: null}}
+  - node: cloud_env.day
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: [{service: null, requestCount: null, p95Ms: null, group: null}, {service: web, requestCount: "40", p95Ms: 1500, group: {http.route: null}}]}}
+  - node: cloud_env.week
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: null}}
+  - node: code.issue
+    output: {uses: reliant_cloud/issue.get@1, is_error: false, data: {issue: null, latest_event: null, frames: [{function: null, file: null, line: null, inApp: null}, {function: null, file: src/cart.go, line: null, inApp: true}], first_release: {version: null, gitCommit: null, commitRange: null}}}
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        total_count: null
+        items:
+          - {number: 7, title: null, state: open, html_url: null, repository_url: "https://api.github.com/repos/acme/app", user: null, labels: null, is_pull_request: true, updated_at: null}
+          - {number: null, title: null, html_url: null, repository_url: null, is_pull_request: true}
+  - node: prs_review
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data: {items: [{number: 12, title: null, html_url: null, repository_url: "https://api.github.com/repos/acme/api", is_pull_request: true, created_at: null}]}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 7, draft: null, mergeable: null, mergeable_state: null, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49", ref: null, repo: null}}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{name: "go test", status: completed, conclusion: failure, app_slug: null, title: null, started_at: null, completed_at: null}, {name: null, status: in_progress, conclusion: null}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: aa11, thread_id: aa11}, {id: null, thread_id: null}]}}
+  - node: mail_msgs.msg
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: aa11, thread_id: aa11, from: null, subject: null, snippet: null, internal_date: null}}
+  - node: calendar
+    output:
+      uses: google_calendar/event.list@1
+      is_error: false
+      data:
+        items:
+          - {id: ev1, summary: "Company holiday", description: null, status: null, html_link: null, location: null, hangout_link: null, attendees: null, start: {date: "2026-12-16", date_time: null, time_zone: null}, end: {date: "2026-12-17", date_time: null, time_zone: null}, organizer: {email: null, display_name: null}}
+          - {id: null, summary: null, start: null}
+  - node: week
+    output:
+      uses: google_calendar/event.list@1
+      is_error: false
+      data:
+        items:
+          - {id: ev2, summary: null, description: null, status: null, html_link: null, attendees: [{email: null, response_status: null}], start: {date: null, date_time: "2026-12-17T15:00:00Z", time_zone: null}}
+          - {id: null, summary: null, status: null, start: {date: "2026-12-18", date_time: null}}
+  - node: memory_prepare
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data:
+        batch_id: null
+        skip: null
+        threads: null
+        review: null
+        routine:
+          - {id: f1, kind: note, subject: null, body: null, tags: null, expires_at: null, created_at: null}
+          - {id: f2, tags: ["brief:snooze", "brief-item:run:x", null], body: null, expires_at: null, created_at: null}
+          - {id: f3, tags: ["brief:asked"], body: "Twelve months or six?", expires_at: null, created_at: null}
+          - {id: f4, tags: ["brief:pref", "brief-pref:p1"], body: null, created_at: null}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: null}
+  - node: notify
+    output: {tool: notify, is_error: false, data: null}
+expect:
+  outcome: completed
+  completed: [list_prs, list_mail, list_errors, from_inbox, from_live, from_failed, from_errors, from_alerts, from_releases, from_latency, from_users, from_prs, from_mail, from_calendar, save_brief, notify]
+  node_outputs:
+    sources:
+      status: {work: ok, github: ok, gmail: ok, calendar: ok}
+      cloud: {errors: ok, alerts: ok, latency: ok, deploys: ok, coverage: ok, users: ok}
+    memory: {status: ok}
+  messages:
+    save_brief:
+      count: 1
+      content_contains: ["(untitled run)", "(untitled error)", "HighErrorRate is firing", "Released v1.42.0 to prod", "acme/app#7: 1 check(s) failing (go test)", "acme/api#12: your review is requested", "(no subject)", "Company holiday"]
+      content_not_contains: ["null", "could not finish"]

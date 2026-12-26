@@ -1,0 +1,35 @@
+name: an_unreadable_record_costs_only_its_source
+description: >-
+  One question in the Inbox carries a time that is no time, so the step that opens the Inbox's answer fails. That
+  costs the Inbox and nothing else: the failed run and the email are still in the brief, which says the runs source
+  could not be read.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+inputs:
+  sections: [work, email]
+  investigate: false
+  synthesis: false
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}]}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {total: 1, items: [{item_id: "question:q1", kind: question, chat_id: c1, waiting_since: "2026-13-45T99:00:00Z", title: "Which palette?"}]}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: [{id: aa11, thread_id: aa11}]}}
+  - node: mail_msgs.msg
+    output: {uses: gmail/message.get@1, is_error: false, data: {id: aa11, thread_id: aa11, from: "Dana <dana@acme.test>", subject: "Renewal terms", snippet: "Can you confirm?", internal_date: "2026-12-15T20:00:00Z"}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [from_failed, from_mail, save_brief, notify]
+  node_outputs:
+    sources:
+      status: {work: error, github: off, gmail: ok, calendar: off}
+  messages:
+    save_brief:
+      content_contains: ["Nightly import", "Renewal terms", "Runs unavailable"]
+      content_not_contains: ["Which palette"]

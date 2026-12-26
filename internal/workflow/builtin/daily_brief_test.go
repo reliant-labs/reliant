@@ -385,7 +385,7 @@ func assertNoMarkup(t *testing.T, s, what string) {
 func TestDailyBrief_EmailFactsAreOnePlainBoundedLine(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
-	expr := mapAt(t, nodeByID(t, doc, "parts"), "outputs")["email"].(string)
+	expr := mapAt(t, nodeByID(t, doc, "from_mail"), "outputs")["items"].(string)
 	got := briefEval(t, expr, map[string]any{
 		"lists": map[string]any{"mails": []any{map[string]any{"id": "18c2f4a1b9e3d7f0", "thread_id": "18c2f4a1b9e3d7f0"}}},
 		"mail_msgs": map[string]any{"_results": map[string]any{"18c2f4a1b9e3d7f0": map[string]any{

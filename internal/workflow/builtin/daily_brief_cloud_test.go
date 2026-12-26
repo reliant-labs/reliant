@@ -74,7 +74,7 @@ func TestDailyBrief_CloudReadsAreReadOnlyStepsWithNoModel(t *testing.T) {
 	// The section is skipped, not failed, when it is off or unreadable.
 	assert.Equal(t, "'cloud' in inputs.sections", nodeByID(t, doc, "cloud_envs")["condition"])
 	for _, id := range []string{"cloud_issues", "cloud_alerts", "cloud_users", "cloud_env"} {
-		assert.Equal(t, "nodes.cloud_scope.state == 'ok'", nodeByID(t, doc, id)["condition"], id)
+		assert.Equal(t, "nodes.?cloud_scope.?state.orValue('') == 'ok'", nodeByID(t, doc, id)["condition"], id)
 	}
 }
 
@@ -117,7 +117,7 @@ func TestDailyBrief_UntrustedCloudTextReachesNoModelWithTools(t *testing.T) {
 	}
 	for name, n := range models {
 		for _, s := range strs(n) {
-			for _, src := range []string{"nodes.cloud_", "nodes.?cloud_", "nodes.code", "nodes.?code", "nodes.lists", "nodes.parts"} {
+			for _, src := range []string{"nodes.cloud_", "nodes.?cloud_", "nodes.code", "nodes.?code", "nodes.lists", "nodes.parts", "nodes.list_", "nodes.?list_", "nodes.from_", "nodes.?from_"} {
 				assert.NotContains(t, s, src, "%s reads %s directly", name, src)
 			}
 		}
@@ -154,6 +154,20 @@ func cloudEval(t *testing.T, expr string, nodes map[string]any, iter map[string]
 	return v
 }
 
+// productionItems is the production section: each Reliant Cloud source is
+// read by a step of its own, and parts only joins them.
+func productionItems(t *testing.T, doc, nodes map[string]any) []any {
+	t.Helper()
+	in := map[string]any{}
+	for k, v := range nodes {
+		in[k] = v
+	}
+	for _, id := range []string{"from_errors", "from_alerts", "from_releases", "from_latency", "from_users"} {
+		in[id] = map[string]any{"items": cloudEval(t, mapAt(t, nodeByID(t, doc, id), "outputs")["items"].(string), nodes, nil)}
+	}
+	return cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), in, nil).([]any)
+}
+
 func hostileCloudNodes(t *testing.T, doc map[string]any) map[string]any {
 	t.Helper()
 	nodes := map[string]any{
@@ -178,7 +192,7 @@ func hostileCloudNodes(t *testing.T, doc map[string]any) map[string]any {
 			"suspects": []any{map[string]any{"sha": strings.Repeat("a", 40), "who": "@dana", "subject": "Apply coupons"}},
 		}}},
 	}
-	nodes["lists"] = map[string]any{"errors": cloudEval(t, mapAt(t, nodeByID(t, doc, "lists"), "outputs")["errors"].(string), nodes, nil)}
+	nodes["lists"] = map[string]any{"errors": cloudEval(t, mapAt(t, nodeByID(t, doc, "list_errors"), "outputs")["errors"].(string), nodes, nil)}
 	return nodes
 }
 
@@ -189,7 +203,7 @@ func TestDailyBrief_CloudFactsAreOnePlainBoundedLine(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
 	nodes := hostileCloudNodes(t, doc)
-	got := cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), nodes, nil).([]any)
+	got := productionItems(t, doc, nodes)
 	kinds := map[string]map[string]any{}
 	for _, raw := range got {
 		it := raw.(map[string]any)
@@ -233,7 +247,7 @@ func TestDailyBrief_LatencyKeysPreserveTheCompleteIdentity(t *testing.T) {
 		day = append(day, map[string]any{"service": "checkout", "route": route, "count": int64(50), "p95": 2000.0})
 	}
 	result["day"] = day
-	items := cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), nodes, nil).([]any)
+	items := productionItems(t, doc, nodes)
 	keys := map[string]bool{}
 	for _, raw := range items {
 		item := raw.(map[string]any)
@@ -254,7 +268,7 @@ func TestDailyBrief_SynthesisQuotesCloudFactsAsData(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
 	nodes := hostileCloudNodes(t, doc)
-	items := cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), nodes, nil).([]any)
+	items := productionItems(t, doc, nodes)
 	got := briefEval(t, mapAt(t, nodeByID(t, doc, "synth_input"), "outputs")["prompt"].(string), map[string]any{
 		"route":   map[string]any{"label": "Wed 16 Dec"},
 		"facts":   map[string]any{"items": items, "calendar": []any{}},
@@ -411,8 +425,8 @@ func TestDailyBrief_FollowUpFactsFenceEveryOutsideString(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
 	nodes := hostileCloudNodes(t, doc)
-	production := cloudEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["production"].(string), nodes, nil).([]any)
-	prs := briefEval(t, mapAt(t, nodeByID(t, doc, "parts"), "outputs")["prs"].(string), map[string]any{
+	production := productionItems(t, doc, nodes)
+	prs := briefEval(t, mapAt(t, nodeByID(t, doc, "from_prs"), "outputs")["items"].(string), map[string]any{
 		"lists": map[string]any{
 			"prs":     []any{map[string]any{"repo": "acme/app", "number": int64(7), "title": cloudHostile, "url": "https://github.com/acme/app/pull/7", "at": "2026-12-15T18:00:00Z"}},
 			"reviews": []any{},
