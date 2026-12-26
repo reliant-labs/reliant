@@ -63,10 +63,11 @@ func TestWorktreeRefreshUsesFetchedHeadNotStaleLocalBranch(t *testing.T) {
 // stranded for good.
 func TestWorktreeCreateTakesBackACheckoutOnTheWrongHead(t *testing.T) {
 	testkit.Slow(t, "real git origin, fetch, hooks and worktree")
-	r := newBaseRepos(t)
+	r := buildBaseRepos(t)
 	head := r.run(r.clone, "rev-parse", "refs/remotes/origin/feat/x")
-	hook := filepath.Join(r.clone, ".git", "hooks", "post-checkout")
-	require.NoError(t, os.MkdirAll(filepath.Dir(hook), 0o755))
+	hooks := t.TempDir()
+	userHooksPath(t, hooks)
+	hook := filepath.Join(hooks, "post-checkout")
 	require.NoError(t, os.WriteFile(hook, []byte("#!/bin/sh\n"+
 		"[ \"$(git rev-parse --git-dir)\" = \"$(git rev-parse --git-common-dir)\" ] && exit 0\n"+
 		"git -c user.name=t -c user.email=t@e.com commit -q --allow-empty -m drift\n"), 0o755))
