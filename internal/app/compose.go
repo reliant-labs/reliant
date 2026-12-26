@@ -687,6 +687,7 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		Updates:            chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 		ConnectionVault:    g.CredentialsConnectionvault(),
 		Network:            g.ServerProcessConfig.GetNetwork(),
+		Integrations:       g.ServerProcessConfig.GetIntegrations(),
 		Temporal:           g.TemporalClient(),
 		AgentRuns:          g.AgentRuns(),
 		Triggers:           g.WorkerTrigger(),
@@ -3181,6 +3182,7 @@ func (g *Graph) newLightTools() (*LightTools, error) {
 		Connections:     g.APIConnections(),
 		ControlPlane:    g.ServerProcessConfig.GetControlPlane(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
+		Integrations:    g.ServerProcessConfig.GetIntegrations(),
 		DB:              g.ORM(),
 	})
 }
