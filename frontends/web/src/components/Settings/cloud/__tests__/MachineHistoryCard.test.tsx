@@ -29,7 +29,7 @@ vi.mock("@/components/Forge/Observability/charts/UPlotChart", () => ({
 
 import { historySeries, MachineHistoryCard } from "../MachineHistoryCard";
 
-const NOW = Date.now();
+const NOW = Date.UTC(2026, 11, 26, 3, 30);
 const at = (minutesAgo: number) => timestampFromMs(NOW - minutesAgo * 60_000);
 
 beforeEach(() => {

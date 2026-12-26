@@ -60,9 +60,9 @@ type MachineReading struct {
 	SelfHosted bool
 	// LastAt is its newest sample; zero when none is kept.
 	LastAt time.Time
-	// The newest sample's fullest volume; 0 when it reported none.
-	DiskTotalBytes, DiskFreeBytes int64
-	DiskVolume                    string
+	// StorageState is its newest disk report, every volume of it
+	// (daemons.storage_state, diskwatch.Decode); "" when it sent none.
+	StorageState string
 	// IOFull is the mean over the window, of IOFullSamples samples.
 	IOFull        float64
 	IOFullSamples int

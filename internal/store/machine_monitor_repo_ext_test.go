@@ -29,6 +29,7 @@ func TestMachineReadings(t *testing.T) {
 		seedMachine(t, env, id, "ann", "self_hosted", id)
 	}
 	seedMachine(t, env, "cloud", "ann", "managed", "cloud")
+	require.NoError(t, store.SetDaemonStorageState(ctx, env.ORM, "busy", "the disks"))
 	full, total, free := 0.3, int64(1000), int64(50)
 	record := func(id string, at time.Time, ioFull *float64) {
 		t.Helper()
@@ -75,8 +76,8 @@ WHERE m = 'always-on' OR at NOT BETWEEN $1::timestamptz - interval '20 hours' AN
 	assert.True(t, busy.LastAt.Equal(now))
 	assert.InDelta(t, 0.3, busy.IOFull, 1e-9)
 	assert.Equal(t, 4, busy.IOFullSamples)
-	assert.Equal(t, int64(50), busy.DiskFreeBytes)
-	assert.Equal(t, "home", busy.DiskVolume)
+	assert.Equal(t, "the disks", busy.StorageState)
+	assert.Empty(t, got["cloud"].StorageState)
 	assert.Zero(t, busy.ActiveShare, "read only for a silent machine")
 	assert.False(t, got["cloud"].SelfHosted)
 	assert.Greater(t, got["always-on"].ActiveShare, 0.98)

@@ -2,9 +2,11 @@
 package machinemonitor
 
 import (
+	"slices"
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/diskwatch"
 )
 
 const gib = 1 << 30
@@ -12,6 +14,8 @@ const gib = 1 << 30
 const (
 	// A disk is nearly full under both: a share alone would alert on a large
 	// disk with hundreds of GiB left. It is over when either is well clear.
+	// Every volume is judged: the one with the least free share can be a large
+	// one with room, beside a small one that is nearly full.
 	diskFullFreeShare  = 0.10
 	diskFullFreeBytes  = 100 * gib
 	diskClearFreeShare = 0.12
@@ -57,16 +61,9 @@ type Change struct {
 type alertKey struct {
 	daemonID string
 	kind     core.MachineAlertKind
-	// drive is the drive an alert about one is about.
-	drive string
-}
-
-func keyOf(a core.MachineAlert) alertKey {
-	k := alertKey{daemonID: a.DaemonID, kind: a.Kind}
-	if ofDrive(a.Kind) {
-		k.drive = a.Volume
-	}
-	return k
+	// volume is what the alert is about, for a kind that a machine can have
+	// several of at once.
+	volume string
 }
 
 // verdict is what a reading says of one kind of alert.
@@ -84,7 +81,7 @@ const (
 func Judge(readings []core.MachineReading, current []core.MachineAlert, now time.Time, newID func() string) []Change {
 	known := map[alertKey]core.MachineAlert{}
 	for _, a := range current {
-		k := keyOf(a)
+		k := alertKey{a.DaemonID, a.Kind, a.Volume}
 		// The open one, else the newest (current is newest first).
 		if prev, ok := known[k]; !ok || (prev.EndedAt != nil && a.EndedAt == nil) {
 			known[k] = a
@@ -93,54 +90,63 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 	silentAfter := silenceLimit(readings, now)
 
 	var out []Change
-	// judge is what v, a verdict on kind with the reading value, changes.
-	judge := func(r core.MachineReading, kind core.MachineAlertKind, volume string, v verdict, value float64) {
-		a, have := known[keyOf(core.MachineAlert{DaemonID: r.DaemonID, Kind: kind, Volume: volume})]
-		open := have && a.EndedAt == nil
-		switch {
-		case v == wrong && !open:
-			if !have {
-				a = core.MachineAlert{ID: newID(), UserID: r.UserID, DaemonID: r.DaemonID, Kind: kind, StartedAt: now}
-				if kind == core.MachineAlertDisconnected {
-					a.StartedAt = r.LastAt
-				}
-			}
-			a.EndedAt = nil
-		case v == fine && open:
-			a.EndedAt = &now
-			if kind == core.MachineAlertDisconnected && !r.LastAt.IsZero() {
-				a.EndedAt = &r.LastAt
-			}
-		case open && v != fine && value > 0 && (value > a.Peak || moved(a.Value, value)):
-			a.Value, a.Peak, a.UpdatedAt = value, max(a.Peak, value), now
-			out = append(out, Change{Alert: a})
-			return
-		default:
-			return
-		}
-		if v == wrong {
-			a.Volume, a.Value, a.Peak = volume, value, max(a.Peak, value)
-		}
-		a.UpdatedAt = now
-		out = append(out, Change{Alert: a, Announce: true})
-	}
 	for _, r := range readings {
-		v, value := judgeDiskFull(r)
-		judge(r, core.MachineAlertDiskFull, r.DiskVolume, v, value)
-		v, value = judgeSaturated(r, now)
-		judge(r, core.MachineAlertDiskSaturated, "", v, value)
-		judge(r, core.MachineAlertDisconnected, "", judgeDisconnected(r, now, silentAfter), 0)
-
-		judged, present := judgeDrives(r.DriveReport)
-		for _, j := range judged {
-			judge(r, j.kind, j.drive, j.verdict, j.value)
+		// judge is what v, a verdict on kind with the reading value, changes.
+		judge := func(kind core.MachineAlertKind, volume string, v verdict, value float64) {
+			a, have := known[alertKey{r.DaemonID, kind, volume}]
+			open := have && a.EndedAt == nil
+			switch {
+			case v == wrong && !open:
+				if !have {
+					a = core.MachineAlert{ID: newID(), UserID: r.UserID, DaemonID: r.DaemonID, Kind: kind, Volume: volume, StartedAt: now}
+					if kind == core.MachineAlertDisconnected {
+						a.StartedAt = r.LastAt
+					}
+				}
+				a.EndedAt = nil
+			case v == fine && open:
+				a.EndedAt = &now
+				if kind == core.MachineAlertDisconnected && !r.LastAt.IsZero() {
+					a.EndedAt = &r.LastAt
+				}
+			case open && v != fine && value > 0 && (value > a.Peak || moved(a.Value, value)):
+				a.Value, a.Peak, a.UpdatedAt = value, max(a.Peak, value), now
+				out = append(out, Change{Alert: a})
+				return
+			default:
+				return
+			}
+			if v == wrong {
+				a.Value, a.Peak = value, max(a.Peak, value)
+			}
+			a.UpdatedAt = now
+			out = append(out, Change{Alert: a, Announce: true})
 		}
-		// A drive that was taken out has nothing wrong with it any more.
+
+		disks := judgeDisks(r.StorageState)
+		for _, d := range disks {
+			judge(core.MachineAlertDiskFull, d.volume, d.verdict, d.used)
+		}
+		judged, drives := judgeDrives(r.DriveReport)
+		for _, d := range judged {
+			judge(d.kind, d.drive, d.verdict, d.value)
+		}
+		// A volume or drive that is gone, from a machine that reports others,
+		// has nothing wrong with it any more.
 		for _, a := range current {
-			if present != nil && a.DaemonID == r.DaemonID && ofDrive(a.Kind) && a.EndedAt == nil && !present[a.Volume] {
-				judge(r, a.Kind, a.Volume, fine, 0)
+			if a.DaemonID != r.DaemonID {
+				continue
+			}
+			gone := a.Kind == core.MachineAlertDiskFull && len(disks) > 0 &&
+				!slices.ContainsFunc(disks, func(d diskVerdict) bool { return d.volume == a.Volume }) ||
+				ofDrive(a.Kind) && len(drives) > 0 && !drives[a.Volume]
+			if gone {
+				judge(a.Kind, a.Volume, fine, 0)
 			}
 		}
+		v, value := judgeSaturated(r, now)
+		judge(core.MachineAlertDiskSaturated, "", v, value)
+		judge(core.MachineAlertDisconnected, "", judgeDisconnected(r, now, silentAfter), 0)
 	}
 	return out
 }
@@ -148,18 +154,48 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 // moved says a reading changed enough to write it again.
 func moved(from, to float64) bool { return to-from >= 0.01 || from-to >= 0.01 }
 
-func judgeDiskFull(r core.MachineReading) (verdict, float64) {
-	if r.DiskTotalBytes <= 0 {
-		return unclear, 0
+// diskVerdict is what is said of the volumes that hold one thing.
+type diskVerdict struct {
+	volume  string
+	verdict verdict
+	used    float64
+}
+
+// judgeDisks judges every volume of a stored disk report by itself. Two can
+// hold the same thing (a home and its worktrees on separate disks) and so have
+// one name: the worse one speaks for both, so the other never ends its alert.
+func judgeDisks(storageState string) []diskVerdict {
+	var out []diskVerdict
+	for _, v := range diskwatch.Decode(storageState).GetVolumes() {
+		total, bytes := v.GetTotalBytes(), v.GetFreeBytes()
+		if total == 0 {
+			continue
+		}
+		free := float64(bytes) / float64(total)
+		d := diskVerdict{volume: v.GetLabel(), verdict: unclear, used: 1 - free}
+		switch {
+		case free < diskFullFreeShare && bytes < diskFullFreeBytes:
+			d.verdict = wrong
+		case free >= diskClearFreeShare || bytes >= diskClearFreeBytes:
+			d.verdict = fine
+		}
+		i := slices.IndexFunc(out, func(o diskVerdict) bool { return o.volume == d.volume })
+		switch {
+		case i < 0:
+			out = append(out, d)
+		case d.worseThan(out[i]):
+			out[i] = d
+		}
 	}
-	free := float64(r.DiskFreeBytes) / float64(r.DiskTotalBytes)
-	switch {
-	case free < diskFullFreeShare && r.DiskFreeBytes < diskFullFreeBytes:
-		return wrong, 1 - free
-	case free >= diskClearFreeShare || r.DiskFreeBytes >= diskClearFreeBytes:
-		return fine, 1 - free
+	return out
+}
+
+func (d diskVerdict) worseThan(o diskVerdict) bool {
+	rank := map[verdict]int{fine: 0, unclear: 1, wrong: 2}
+	if d.verdict != o.verdict {
+		return rank[d.verdict] > rank[o.verdict]
 	}
-	return unclear, 1 - free
+	return d.used > o.used
 }
 
 func judgeSaturated(r core.MachineReading, now time.Time) (verdict, float64) {

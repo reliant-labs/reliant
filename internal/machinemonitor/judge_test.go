@@ -9,7 +9,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/diskwatch"
 )
 
 var t0 = time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
@@ -18,8 +20,24 @@ var t0 = time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
 func healthy(id string) core.MachineReading {
 	return core.MachineReading{
 		DaemonID: id, UserID: "owner", SelfHosted: true, LastAt: t0.Add(-20 * time.Second),
-		DiskTotalBytes: 878 * gib, DiskFreeBytes: 168 * gib, DiskVolume: "system", IOFull: 0.01, IOFullSamples: 5,
+		StorageState: disks("system", 878, 168), IOFull: 0.01, IOFullSamples: 5,
 	}
+}
+
+// disks is a stored disk report of volumes, each a label, its size and its free
+// space in GiB.
+func disks(volumes ...any) string {
+	rep := &reliantv1.DiskReport{}
+	for i := 0; i < len(volumes); i += 3 {
+		rep.Volumes = append(rep.Volumes, &reliantv1.DiskVolume{
+			Label: volumes[i].(string), TotalBytes: uint64(volumes[i+1].(int)) * gib, FreeBytes: uint64(volumes[i+2].(int)) * gib,
+		})
+	}
+	stored, err := diskwatch.Encode(rep)
+	if err != nil {
+		panic(err)
+	}
+	return stored
 }
 
 func ids() func() string {
@@ -28,8 +46,12 @@ func ids() func() string {
 }
 
 func openAlert(kind core.MachineAlertKind, value float64) core.MachineAlert {
-	return core.MachineAlert{ID: "old", UserID: "owner", DaemonID: "m", Kind: kind, Value: value, Peak: value,
+	a := core.MachineAlert{ID: "old", UserID: "owner", DaemonID: "m", Kind: kind, Value: value, Peak: value,
 		StartedAt: t0.Add(-time.Hour), UpdatedAt: t0.Add(-time.Minute)}
+	if kind == core.MachineAlertDiskFull {
+		a.Volume = "system"
+	}
+	return a
 }
 
 func ended(a core.MachineAlert, ago time.Duration) core.MachineAlert {
@@ -56,9 +78,15 @@ func TestJudgeOpens(t *testing.T) {
 		{"too few readings to judge", func(r *core.MachineReading) { r.IOFull, r.IOFullSamples = 0.5, 3 }, ""},
 		{"a daemon that sends no pressure", func(r *core.MachineReading) { r.IOFull, r.IOFullSamples = 0, 0 }, ""},
 
-		{"disk at 95%", func(r *core.MachineReading) { r.DiskFreeBytes = 44 * gib }, core.MachineAlertDiskFull},
-		{"9% free of a large disk", func(r *core.MachineReading) { r.DiskTotalBytes, r.DiskFreeBytes = 8000*gib, 720*gib }, ""},
-		{"no disk reported", func(r *core.MachineReading) { r.DiskTotalBytes, r.DiskFreeBytes = 0, 0 }, ""},
+		{"disk at 95%", func(r *core.MachineReading) { r.StorageState = disks("system", 878, 44) }, core.MachineAlertDiskFull},
+		{"9% free of a large disk", func(r *core.MachineReading) { r.StorageState = disks("system", 8000, 720) }, ""},
+		{"no disk reported", func(r *core.MachineReading) { r.StorageState = "" }, ""},
+		{"a small full disk beside a large one with less of its space free", func(r *core.MachineReading) {
+			r.StorageState = disks("home", 8192, 200, "docker", 500, 25)
+		}, core.MachineAlertDiskFull},
+		{"two disks that hold the same thing, one full", func(r *core.MachineReading) {
+			r.StorageState = disks("home", 500, 25, "home", 500, 400)
+		}, core.MachineAlertDiskFull},
 
 		{"an always-on machine silent for 6 min", func(r *core.MachineReading) {
 			r.LastAt, r.ActiveShare, r.IOFullSamples = t0.Add(-6*time.Minute), 0.99, 0
@@ -124,7 +152,7 @@ func TestJudgeChanges(t *testing.T) {
 		{"over, and stays over", ended(saturated, 10*time.Minute), healthy("m"), false, false, false, 0.25},
 		{"a full disk with room again", openAlert(core.MachineAlertDiskFull, 0.95), healthy("m"), true, true, false, 0.95},
 		{"a full disk at 11% free", openAlert(core.MachineAlertDiskFull, 0.95),
-			with(func(r *core.MachineReading) { r.DiskFreeBytes = 97 * gib }), true, false, true, 0.95},
+			with(func(r *core.MachineReading) { r.StorageState = disks("system", 878, 97) }), true, false, true, 0.95},
 		{"a lost machine reports again", openAlert(core.MachineAlertDisconnected, 0), healthy("m"), true, true, false, 0},
 		{"a machine lost for a week", openAlert(core.MachineAlertDisconnected, 0),
 			with(func(r *core.MachineReading) { r.LastAt, r.IOFullSamples = t0.Add(-7*24*time.Hour), 0 }), false, false, true, 0},
@@ -167,4 +195,33 @@ func TestJudgeMassSilence(t *testing.T) {
 	assert.Len(t, Judge(fleet(4, 1, 15*time.Minute), nil, t0, ids()), 4)
 	assert.Len(t, Judge(fleet(1, 4, 6*time.Minute), nil, t0, ids()), 1)
 	assert.Len(t, Judge(fleet(2, 1, 6*time.Minute), nil, t0, ids()), 2, "two of someone's three machines is not a rollout")
+}
+
+// TestJudgeEveryDisk: each disk has its own alert, which no other disk ends,
+// whatever their sizes, and which waits for that disk to be well clear.
+func TestJudgeEveryDisk(t *testing.T) {
+	t.Parallel()
+	judge := func(state string, current ...core.MachineAlert) map[string]bool {
+		r := healthy("m")
+		r.StorageState = state
+		open := map[string]bool{}
+		for _, c := range Judge([]core.MachineReading{r}, current, t0, ids()) {
+			require.Equal(t, core.MachineAlertDiskFull, c.Alert.Kind)
+			open[c.Alert.Volume] = c.Alert.EndedAt == nil
+		}
+		return open
+	}
+	docker := openAlert(core.MachineAlertDiskFull, 0.95)
+	docker.Volume = "docker"
+
+	assert.Equal(t, map[string]bool{"docker": true}, judge(disks("home", 8192, 200, "docker", 500, 25)))
+	assert.Equal(t, map[string]bool{"docker": true, "home": true}, judge(disks("home", 500, 10, "docker", 500, 25)))
+	assert.Empty(t, judge(disks("home", 8192, 200, "docker", 500, 25), docker), "the large disk does not end it")
+	assert.Equal(t, map[string]bool{"home": true}, judge(disks("home", 500, 10, "docker", 500, 25), docker), "nor hide its own")
+	assert.Equal(t, map[string]bool{"docker": true}, judge(disks("home", 8192, 200, "docker", 500, 55), docker), "11% free is not clear: only the reading moves")
+	assert.Equal(t, map[string]bool{"docker": false}, judge(disks("home", 8192, 200, "docker", 500, 60), docker))
+	assert.Equal(t, map[string]bool{"docker": false}, judge(disks("home", 8192, 200), docker), "a disk that was taken out")
+	assert.Empty(t, judge("", docker), "no report says nothing")
+	assert.Empty(t, judge(disks("docker", 500, 25, "docker", 500, 400), docker), "a disk of the same name with room")
+	assert.Empty(t, judge(disks("docker", 500, 400, "docker", 500, 25), docker), "in either order")
 }

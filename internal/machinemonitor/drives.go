@@ -29,8 +29,7 @@ type driveJudgment struct {
 }
 
 // judgeDrives judges every drive in report (a DriveReport as protojson).
-// present is every drive the machine has, by name, readable or not; nil when
-// there is no report to go by.
+// present is every drive the machine has, by name, readable or not.
 func judgeDrives(report string) (judged []driveJudgment, present map[string]bool) {
 	rep := &reliantv1.DriveReport{}
 	if report == "" || (protojson.UnmarshalOptions{DiscardUnknown: true}).Unmarshal([]byte(report), rep) != nil {
