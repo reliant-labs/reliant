@@ -109,19 +109,19 @@ func (l *Launcher) ResolveDefaultWorkflow(ctx context.Context, userID string, re
 }
 
 // ProvidesWorkflow reports, per machine, whether a run of reqWorkflow (empty is
-// the user's default) can load it there: a run reads its workflow from its own
-// machine's synced catalog, so launching it on a machine without it is refused.
-// nil when every machine provides it, as with a builtin. Only a definite miss
-// counts: a workflow that fails to load for any other reason is reported by the
-// launch, not hidden by placing the run elsewhere.
+// the user's default) can load its whole workflow tree there, including project
+// dependencies of builtin roots. Only a definite miss counts: other load or
+// validation failures are reported by launch, not hidden by placing elsewhere.
 func (l *Launcher) ProvidesWorkflow(ctx context.Context, userID, projectID, reqWorkflow string) func(ctx context.Context, daemonID string) bool {
 	name := l.ResolveDefaultWorkflow(ctx, userID, reqWorkflow)
-	if ref, err := workflowref.Parse(name); err != nil || ref.Kind == workflowref.Builtin {
-		return nil
-	}
 	return func(ctx context.Context, daemonID string) bool {
-		_, err := workflowsource.Resolve(ctx, l.workflowReads(), workflowsource.Options{UserID: userID, ProjectID: projectID, DaemonID: daemonID}, name)
-		return !errors.Is(err, workflowref.ErrNotFound)
+		scope := admissionScope(userID, projectID, daemonID, "", name, Event{Kind: core.TriggerEventKindChatStart}, false)
+		wf, err := resolveRunWorkflow(ctx, l.workflowReads(), scope, name)
+		if err != nil {
+			return !errors.Is(err, workflowref.ErrNotFound)
+		}
+		verdict, err := resolvedWorkflowTreeVerdict(ctx, l.workflowReads(), scope, name, wf)
+		return err != nil || !verdict.missingWorkflow
 	}
 }
 
@@ -944,6 +944,19 @@ func (l *Launcher) validateWorkflowTree(ctx context.Context, userID, workflowNam
 // (treeVerdicts): a tree whose root and every dependency are unchanged is not
 // analysed again.
 func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, scope Scope, workflowName string, wf *reliantv1.Workflow) error {
+	verdict, err := resolvedWorkflowTreeVerdict(ctx, repo, scope, workflowName, wf)
+	if err != nil {
+		return err
+	}
+	var lookupErr *WorkflowLookupError
+	if errors.As(verdict.lookupErr, &lookupErr) {
+		// A child store outage is not a permanent verdict on the definition.
+		return lookupErr
+	}
+	return verdict.err(workflowName)
+}
+
+func resolvedWorkflowTreeVerdict(ctx context.Context, repo WorkflowResolver, scope Scope, workflowName string, wf *reliantv1.Workflow) (*treeVerdict, error) {
 	loadChild := func(ref string) (*reliantv1.Workflow, error) {
 		return resolveRunWorkflow(ctx, repo, scope, ref)
 	}
@@ -971,17 +984,12 @@ func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, sc
 		if verdict, err = treeVerdicts.analyze(ctx, key, wf, opts); err != nil {
 			// The call ended before there was a verdict, which says nothing
 			// about the definition.
-			return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, err)}
+			return nil, &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, err)}
 		}
 	} else {
 		verdict = analyzeRecorded(wf, opts)
 	}
-	var lookupErr *WorkflowLookupError
-	if errors.As(verdict.lookupErr, &lookupErr) {
-		// A child store outage is not a permanent verdict on the definition.
-		return lookupErr
-	}
-	return verdict.err(workflowName)
+	return verdict, nil
 }
 
 // refuseChatStart refuses a chat start of a workflow whose Chat trigger is

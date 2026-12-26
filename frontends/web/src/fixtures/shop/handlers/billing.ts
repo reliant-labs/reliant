@@ -19,7 +19,7 @@ import { timestampFromMs } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 
 import { PlanTier, SubscriptionStatus, type PlanSchema } from "@/gen/controlplane/controlplane/v1/shared_pb";
-import { BillingService, ComputeIneligibleReason, OrganizationUsageGranularity, OrganizationUsageGroupBy, StorageBillingBasis, StorageProduct, type ProjectCostAmountSchema } from "@/gen/controlplane/services/billing/v1/billing_pb";
+import { BillingService, ComputeIneligibleReason, OrganizationUsageGranularity, OrganizationUsageGroupBy, SandboxTrialState, SandboxTrialUnavailableReason, StorageBillingBasis, StorageProduct, type ProjectCostAmountSchema } from "@/gen/controlplane/services/billing/v1/billing_pb";
 import { LLMGatewayService } from "@/gen/controlplane/services/llm_gateway/v1/llm_gateway_pb";
 import { ObservabilityBillingService, ObservabilityQuotaState } from "@/gen/controlplane/services/observability_billing/v1/observability_billing_pb";
 
@@ -287,6 +287,8 @@ export function billingScenarioHandlers() {
           ledgerEntries: [], topups: [], ledgerPage: 1, ledgerPageSize: 20, totalLedgerEntries: 0,
         },
       }),
+      // The free sandbox trial is off in the shop's world: no page says anything about it.
+      getSandboxTrialStatus: () => ({ status: { state: SandboxTrialState.UNAVAILABLE, unavailableReason: SandboxTrialUnavailableReason.OFF } }),
       getCurrentUserWalletAutoRecharge: () => ({
         autoRecharge: { enabled: true, thresholdCents: 1000n, amountCents: 2500n, maxPerMonthCents: 10_000n, failureState: "", lastError: "", lastErrorAtMs: 0n, spentThisMonthCents: 2500n },
         paymentMethod: { brand: "visa", last4: "4242", expMonth: 8n, expYear: 2029n },

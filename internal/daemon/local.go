@@ -854,7 +854,11 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	}
 	// credentials: none runs where the daemon's credential files are absent; see
 	// credsandbox. Outside the heavy-slot rewrite above.
-	if refusal := credsandbox.Wrap(cmd, credentials, req.SandboxWritable()); refusal != "" {
+	wrap := credsandbox.Wrap
+	if req.NoNetwork {
+		wrap = credsandbox.WrapNoNetwork
+	}
+	if refusal := wrap(cmd, credentials, req.SandboxWritable()); refusal != "" {
 		return &CommandResult{ExitCode: credsandbox.RefusedExitCode, Stderr: refusal, Combined: refusal}, nil
 	}
 	// A return before Start must not keep the sandbox's descriptors open.
@@ -965,18 +969,19 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 		go func() { waitCh <- cmd.Wait() }()
 
 		bgResp, backgrounded := PollForBackgroundDetach(ctx, DetachOptions{
-			Cmd:        cmd,
-			Command:    req.Command,
-			WorkingDir: req.WorkingDir,
-			StartTime:  start,
-			StdoutBuf:  &stdoutBuf,
-			StderrBuf:  &stderrBuf,
-			WaitErrCh:  waitCh,
-			Tree:       tree,
-			ChatID:     req.ChatID,
-			ThreadID:   req.ThreadID,
-			KeepAlive:  req.KeepAlive,
-			Activity:   activity,
+			Cmd:         cmd,
+			Command:     req.Command,
+			WorkingDir:  req.WorkingDir,
+			StartTime:   start,
+			StdoutBuf:   &stdoutBuf,
+			StderrBuf:   &stderrBuf,
+			WaitErrCh:   waitCh,
+			Tree:        tree,
+			ChatID:      req.ChatID,
+			ThreadID:    req.ThreadID,
+			Credentials: credentials,
+			KeepAlive:   req.KeepAlive,
+			Activity:    activity,
 		})
 		if backgrounded {
 			// Adopted: the background manager owns the command now. Release
@@ -1051,6 +1056,7 @@ func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandReques
 		Env:         req.Env,
 		Credentials: credentials,
 		Writable:    req.SandboxWritable(),
+		NoNetwork:   req.NoNetwork,
 		HeavyGate:   c.heavy,
 		Heavy:       req.Heavy,
 		AgentID:     req.ChatID,
@@ -1069,14 +1075,17 @@ func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandReques
 }
 
 // TouchProcesses records an agent's use of background processes.
-func (c *LocalClient) TouchProcesses(_ context.Context, processIDs []string) error {
-	shell.GetBackgroundManager().Touch(processIDs...)
+func (c *LocalClient) TouchProcesses(ctx context.Context, processIDs []string) error {
+	shell.GetBackgroundManager().TouchFor("", daemonpolicy.ProcessScopeFromContext(ctx), processIDs...)
 	return nil
 }
 
 // GetProcessOutput retrieves output from a background process.
 func (c *LocalClient) GetProcessOutput(ctx context.Context, processID string, opts *OutputOpts) (*ProcessOutput, error) {
 	bgm := shell.GetBackgroundManager()
+	if _, err := bgm.GetProcessFor(processID, "", daemonpolicy.ProcessScopeFromContext(ctx)); err != nil {
+		return nil, err
+	}
 
 	stdout, stderr, err := bgm.GetOutput(processID)
 	if err != nil {
@@ -1165,6 +1174,9 @@ func (c *LocalClient) GetProcessOutput(ctx context.Context, processID string, op
 // KillProcess terminates a background process.
 func (c *LocalClient) KillProcess(ctx context.Context, processID string) error {
 	bgm := shell.GetBackgroundManager()
+	if _, err := bgm.GetProcessFor(processID, "", daemonpolicy.ProcessScopeFromContext(ctx)); err != nil {
+		return err
+	}
 	err := bgm.KillProcess(processID)
 	if err != nil && strings.Contains(err.Error(), "not running") {
 		return nil // already exited, not an error per the interface contract
@@ -1172,13 +1184,17 @@ func (c *LocalClient) KillProcess(ctx context.Context, processID string) error {
 	return err
 }
 
-// ListProcesses lists all background processes.
+// ListProcesses lists the background processes in ctx's scope, all without one.
 func (c *LocalClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error) {
 	bgm := shell.GetBackgroundManager()
 	all := bgm.GetAllProcesses()
+	scope := daemonpolicy.ProcessScopeFromContext(ctx)
 
 	result := make([]*ProcessInfo, 0, len(all))
 	for _, p := range all {
+		if !scope.Allows(p.Owner()) {
+			continue
+		}
 		live := p.Live()
 		// DaemonID stays empty: a LocalClient runs the process on the user's
 		// own machine, so its loopback is directly reachable and needs no proxy.
@@ -1204,6 +1220,7 @@ func (c *LocalClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error)
 // started it, how long it has been idle, and when the reaper would stop it.
 func StampReapOutlook(info *ProcessInfo, bgm *shell.BackgroundManager, p *shell.BackgroundProcess) {
 	info.ChatID, info.ThreadID, info.KeepAlive = p.ChatID, p.ThreadID, p.KeepAlive
+	info.Credentials = p.Credentials
 	outlook := bgm.ReapOutlook(p)
 	info.LastActive = outlook.LastActive
 	info.ChatRunning = outlook.ChatRunning

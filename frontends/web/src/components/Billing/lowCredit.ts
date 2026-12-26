@@ -92,9 +92,14 @@ export function assessCredit(
   balanceNanos: bigint,
   spendUsd: number,
   sampleDays: number,
+  /** What a live free sandbox trial granted, or zero (useTrialCreditCents). */
+  trialCreditCents = 0,
 ): CreditStatus {
-  const runwayDays = estimateCreditRunwayDays(balanceNanos, spendUsd, sampleDays);
-  const balanceState = getWalletBalanceState(balanceNanos);
+  // No runway for a trial: it lasts about as long as the threshold, so every
+  // trial would read as running out from its first day.
+  const runwayDays =
+    trialCreditCents > 0 ? null : estimateCreditRunwayDays(balanceNanos, spendUsd, sampleDays);
+  const balanceState = getWalletBalanceState(balanceNanos, trialCreditCents);
 
   // Zero first: it is the only state where the next request actually fails, and
   // it must not be reachable through any softer branch below.

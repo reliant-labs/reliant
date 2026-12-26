@@ -334,3 +334,25 @@ describe("ModelStep funding gate", () => {
     });
   });
 });
+
+describe("ModelStep after a free trial with no usable credit", () => {
+  const trial: Partial<LaunchPlan> = { compute: "cloud_free_trial", intent: "chat" };
+  const show = (balanceUsdNanos: bigint, shown: Partial<LaunchPlan> = trial) => {
+    mockUseWalletOverview.mockReturnValue({ data: { wallet: { balanceUsdNanos } }, isLoading: false });
+    render(<ModelStep plan={shown} updatePlan={vi.fn()} onNext={vi.fn()} onBack={vi.fn()} />, { wrapper });
+  };
+  const note = () => screen.queryByTestId("model-step-trial-no-credit");
+
+  it("says so, and opens on an API key rather than a purchase", () => {
+    show(0n);
+    expect(note()).toHaveTextContent(/no AI credit.*connect your own AI account/i);
+    expect(screen.queryByText(/continue with \$/i)).toBeNull();
+  });
+
+  it("says nothing with money in the wallet, or without a trial", () => {
+    show(3_000_000_000n);
+    expect(note()).toBeNull();
+    show(0n, { compute: "cloud_paid" });
+    expect(note()).toBeNull();
+  });
+});

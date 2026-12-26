@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/workflow/validation"
+	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 )
 
@@ -271,6 +272,9 @@ type treeVerdict struct {
 	keepable bool
 	// lookupErr is the last child load that failed to read the store.
 	lookupErr error
+	// missingWorkflow records a definite missing dependency, not a read failure
+	// or a validation error, for machine placement.
+	missingWorkflow bool
 	// result is every finding. Callers share it and must not change it.
 	result *validation.Result
 	// bytes is the verdict's size as the memo counted it, set when it is added.
@@ -324,6 +328,9 @@ func (v *treeVerdict) err(workflowName string) error {
 }
 
 func (v *treeVerdict) recordChild(ref string, wf *reliantv1.Workflow, err error) {
+	if errors.Is(err, workflowref.ErrNotFound) {
+		v.missingWorkflow = true
+	}
 	if readFailed(err) {
 		v.lookupErr = err
 	}

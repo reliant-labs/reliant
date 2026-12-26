@@ -43,7 +43,7 @@ import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { capabilities } from "@/services/controlPlane/capabilities";
 import { setPendingProvider } from "@/lib/pendingProvider";
-import type { ModelProvider, StepProps } from "../types";
+import { isTrialStart, type ModelProvider, type StepProps } from "../types";
 import { getForcedEligibility } from "../forcedEligibility";
 import { formatPrice } from "@/components/Billing/priceFormat";
 import {
@@ -526,11 +526,22 @@ export function ModelStep({ plan, updatePlan, onNext }: StepProps) {
         <h2 className="text-2xl font-semibold tracking-tight text-foreground">
           Which AI should Reliant use?
         </h2>
-        <p className="mx-auto max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
-          {localMachineConnected
-            ? "Use the model you already pay for: sign in with your Claude, ChatGPT or Copilot subscription, or paste an API key."
-            : "Bring your own model: paste an API key, or use a Claude or ChatGPT subscription. A subscription signs in from the Reliant desktop app or CLI on your computer, so you can pick it now and connect it once that is running."}
-        </p>
+        {isTrialStart(plan) && !walletLoading && !creditsAvailable ? (
+          <p
+            role="status"
+            data-testid="model-step-trial-no-credit"
+            className="mx-auto max-w-[52ch] rounded-lg border border-border/60 bg-background px-4 py-3 text-sm text-foreground"
+          >
+            Your free trial has no AI credit to use right now. Connect your own AI account to
+            start chatting. An API key works here in your browser.
+          </p>
+        ) : (
+          <p className="mx-auto max-w-[52ch] text-sm leading-relaxed text-muted-foreground">
+            {localMachineConnected
+              ? "Use the model you already pay for: sign in with your Claude, ChatGPT or Copilot subscription, or paste an API key."
+              : "Bring your own model: paste an API key, or use a Claude or ChatGPT subscription. A subscription signs in from the Reliant desktop app or CLI on your computer, so you can pick it now and connect it once that is running."}
+          </p>
+        )}
       </div>
 
       <div className="space-y-3">
