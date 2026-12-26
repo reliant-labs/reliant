@@ -25,7 +25,7 @@ type GetRunParams struct {
 
 const (
 	GetRunToolName    = "get_run"
-	getRunDescription = `Check on one top-level run: its state, title, workflow, when it was created and last active, an excerpt of the last thing its agent said, and a nodes section with per-attempt status, timing and errors. Command nodes include exit codes and redacted stdout/stderr tails. It lists the newest 10 attempts, then up to 10 older ones that failed, each with the end of its output, and says how many it left out. For more, pass attempts and skip; attempts: 1 shows one attempt's output whole (up to 50 lines a stream). Only the newest 200 attempts can be read.
+	getRunDescription = `Check on one top-level run: its state, title, workflow, when it was created and last active, an excerpt of the last thing its agent said, and a nodes section with per-attempt status, timing and errors. Command nodes include exit codes and redacted stdout/stderr tails. It lists the newest 10 attempts, then up to 10 older ones that failed, each with the end of its output, and says how many it left out. For more, pass attempts and skip; attempts: 1 shows one attempt's output whole (up to 50 lines a stream) and leaves out the last message. Only the newest 200 attempts can be read.
 
 The state is the run's root workflow: pending, running, paused, completed, failed or cancelled. "completed" means the workflow reached its end, not that the work was right — read the excerpt. An ended run also has an outcome: succeeded, failed, failure_handled when it completed only because a node failed and its failure path ran, or skipped when it completed into a node that declares outcome: skipped (it chose not to do its work this time; not a failure). A live run blocked outside itself also says what it is waiting for (usage limit with when it retries, machine, or input) and how many of its threads are working.
 
@@ -230,7 +230,9 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	}
 	fmt.Fprintf(&sb, "Workflow: %s\nProject: %s\nCreated: %s\nLast active: %s\n",
 		detail.Workflow, detail.ProjectID, detail.CreatedAt, detail.LastActiveAt)
-	if detail.LastMessage != "" {
+	if detail.LastMessage != "" && params.Attempts == 1 {
+		sb.WriteString("\nLast assistant message: left out, to make room for the attempt. Call again without attempts to read it.\n")
+	} else if detail.LastMessage != "" {
 		fmt.Fprintf(&sb, "\nLast assistant message:\n%s\n", detail.LastMessage)
 	} else {
 		sb.WriteString("\nNo assistant message yet.\n")

@@ -25,6 +25,10 @@ const (
 	getRunPageBytes   = 7000
 	getRunFailedBytes = 5000
 	getRunTextBytes   = 1500
+	// getRunWholeBytes bounds the texts of one attempt asked for whole. With
+	// the longest failure text beside it the answer still fits MaxOutputSize;
+	// the last message does not, so the text leaves that out then.
+	getRunWholeBytes = 17000
 )
 
 // nodeListing is what get_run's text shows of a run's node attempts: a page of
@@ -151,7 +155,8 @@ func runNodeName(n *pb.RunNodeExecution) string {
 }
 
 // formatRunNode is one attempt's lines, at index i of the attempts read. Its
-// error and output are cut to getRunTextBytes unless whole.
+// error and output are cut to getRunTextBytes each, or when whole to
+// getRunWholeBytes together, the start of stdout first.
 func formatRunNode(n *pb.RunNodeExecution, i int, retryExpected, whole bool) string {
 	var sb strings.Builder
 	id := runNodeName(n)
@@ -175,7 +180,10 @@ func formatRunNode(n *pb.RunNodeExecution, i int, retryExpected, whole bool) str
 	}
 	sb.WriteString(")\n")
 	errorText, stdout, stderr := n.Error, n.StdoutTail, n.StderrTail
-	if !whole {
+	if whole {
+		stderr = tailBytes(stderr, getRunWholeBytes-len(errorText))
+		stdout = tailBytes(stdout, getRunWholeBytes-len(errorText)-len(stderr))
+	} else {
 		// An error starts with what went wrong; output ends with it.
 		errorText = headBytes(errorText, getRunTextBytes)
 		stdout, stderr = tailBytes(stdout, getRunTextBytes), tailBytes(stderr, getRunTextBytes)
@@ -190,7 +198,11 @@ func formatRunNode(n *pb.RunNodeExecution, i int, retryExpected, whole bool) str
 		fmt.Fprintf(&sb, "  stderr (tail):\n%s\n", stderr)
 	}
 	if len(errorText)+len(stdout)+len(stderr) < len(n.Error)+len(n.StdoutTail)+len(n.StderrTail) {
-		fmt.Fprintf(&sb, "  Cut. attempts: 1, skip: %d shows it whole.\n", i)
+		if whole {
+			sb.WriteString("  Cut: only the end of its output fits in one answer.\n")
+		} else {
+			fmt.Fprintf(&sb, "  Cut. attempts: 1, skip: %d shows it whole.\n", i)
+		}
 	}
 	return sb.String()
 }
