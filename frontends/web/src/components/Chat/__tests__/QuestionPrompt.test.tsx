@@ -23,6 +23,34 @@ function makeQuestion(overrides: Partial<QuestionItem> = {}): QuestionItem {
 }
 
 describe("QuestionPrompt", () => {
+  describe("an option's preview", () => {
+    // The preview is what choosing the option stands for, so it is shown whole
+    // and as written: no markdown, no HTML.
+    it("is shown verbatim under its description", () => {
+      const preview = "Fix the flake in **store**:\n\n  go test ./internal/store\n<b>now</b> [link](https://example.com)";
+      render(
+        <QuestionPrompt
+          questions={[
+            makeQuestion({
+              options: [
+                { label: "Start", description: "Runs it", preview },
+                { label: "Skip", description: "Does nothing" },
+              ],
+            }),
+          ]}
+          onSubmit={vi.fn()}
+        />,
+      );
+
+      const shown = screen.getAllByTestId("question-option-preview");
+      expect(shown).toHaveLength(1);
+      expect(shown[0].textContent).toBe(preview);
+      expect(shown[0]).toHaveClass("whitespace-pre-wrap");
+      expect(shown[0].querySelector("a, b, strong")).toBeNull();
+      expect(screen.getByRole("radio", { name: /Start/ })).toContainElement(shown[0]);
+    });
+  });
+
   describe("single question, single select", () => {
     it("renders the question text, options, and freetext input", () => {
       const onSubmit = vi.fn();
