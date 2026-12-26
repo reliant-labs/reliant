@@ -3,9 +3,10 @@ package daemonruntime
 import (
 	"context"
 	"fmt"
-	"os/exec"
 	"regexp"
 	"strings"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 
 	"github.com/reliant-labs/reliant/internal/gitref"
 )
@@ -25,8 +26,7 @@ func refreshWorktreeHead(ctx context.Context, repoPath, branch, expected string)
 	if !fetchOriginBranch(ctx, repoPath, branch) {
 		return fmt.Errorf("cannot refresh target branch from origin")
 	}
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "refs/remotes/origin/"+branch+"^{commit}")
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", "refs/remotes/origin/"+branch+"^{commit}")
 	out, err := cmd.Output()
 	if err != nil {
 		return fmt.Errorf("resolve refreshed target branch: %w", err)

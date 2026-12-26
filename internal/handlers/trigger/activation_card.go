@@ -117,8 +117,7 @@ func (c activationCard) lead() string {
 
 // when says what starts a run, from the trigger's source configuration.
 func (c activationCard) when() string {
-	var config map[string]any
-	_ = json.Unmarshal(c.Row.Config, &config)
+	config, _ := effectiveSourceConfig(c.Row)
 	switch c.Row.Kind {
 	case core.TriggerKindSchedule:
 		if cron, ok := config["cron"]; ok {
