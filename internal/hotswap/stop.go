@@ -36,3 +36,11 @@ func StopSignals() chan os.Signal {
 
 // StopAsked reports whether the process was told to stop.
 func StopAsked() bool { return len(stops.asked) > 0 }
+
+// AwaitNoSwap returns once no swap can take the commands of a process that was
+// told to stop (StopAsked): one that had begun has given them back, and no
+// other gets as far as its exec. Before that they are not this image's to end.
+func AwaitNoSwap() {
+	owners.mu.Lock() // a swap holds it until its exec has failed
+	defer owners.mu.Unlock()
+}

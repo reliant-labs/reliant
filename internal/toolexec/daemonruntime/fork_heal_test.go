@@ -49,10 +49,10 @@ func TestForkHealer_ManagedGiveUpStopsTheDaemonOnce(t *testing.T) {
 		if err := os.WriteFile(termLog, nil, 0o644); err != nil {
 			t.Fatal(err)
 		}
-		var cancelled, stopped, exited atomic.Int32
+		var cancelled, stopped, exited, exitCode atomic.Int32
 		h := &forkHealer{
 			managed:        true,
-			exit:           func(int) { exited.Add(1) },
+			exit:           func(code int) { exited.Add(1); exitCode.Store(int32(code)) },
 			flushDelay:     2 * time.Second,
 			exitBackstop:   20 * time.Second,
 			terminationLog: termLog,
@@ -81,6 +81,9 @@ func TestForkHealer_ManagedGiveUpStopsTheDaemonOnce(t *testing.T) {
 		synctest.Wait()
 		if exited.Load() != 1 {
 			t.Fatalf("exited %d times after the backstop, want 1", exited.Load())
+		}
+		if exitCode.Load() != 1 {
+			t.Fatalf("exit code %d, want 1: nobody asked for this stop", exitCode.Load())
 		}
 		b, err := os.ReadFile(termLog)
 		if err != nil || !strings.Contains(string(b), "process table full") {
