@@ -56,6 +56,6 @@ func newWriters(commandsCgroup string) *machinehealth.Writers {
 			return out
 		},
 		CommandsCgroup: commandsCgroup,
-		ContainerNames: diskwatch.ContainerNames(os.Getenv),
+		ContainerNames: diskwatch.ContainerNames(os.Getenv), //nolint:forbidigo // docker's own ambient variable (DOCKER_HOST), not configuration
 	})
 }
