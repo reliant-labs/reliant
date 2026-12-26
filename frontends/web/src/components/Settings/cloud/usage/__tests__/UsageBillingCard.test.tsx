@@ -20,26 +20,26 @@ describe("independent hosting consent", () => {
   it("requires explicit consent and an exact positive budget", async () => {
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} onCheckout={checkout} />);
-    fireEvent.change(screen.getByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "0" } });
-    fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+    fireEvent.change(screen.getByLabelText(/Monthly hosting budget/), { target: { value: "0" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
     await screen.findAllByRole("alert");
     expect(checkout).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "12.34junk" } });
+    fireEvent.change(screen.getByLabelText(/Monthly hosting budget/), { target: { value: "12.34junk" } });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
     await waitFor(() => expect(screen.getByText(/at most two decimal/)).toBeInTheDocument());
     expect(checkout).not.toHaveBeenCalled();
-    fireEvent.change(screen.getByLabelText(/Monthly Reliant Cloud admission budget/), { target: { value: "12.34" } });
-    fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+    fireEvent.change(screen.getByLabelText(/Monthly hosting budget/), { target: { value: "12.34" } });
+    fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
     await waitFor(() => expect(checkout).toHaveBeenCalledWith({ policyVersion: "policy-1", infraBudgetCents: 1234n }));
     expect(screen.getByText(/isn’t a hard limit on your bill/)).toBeInTheDocument();
   });
   it("starts a new agreement at the $50 default budget, which consent submits unchanged", async () => {
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} onCheckout={checkout} />);
-    expect(screen.getByLabelText(/Monthly Reliant Cloud admission budget/)).toHaveValue("50.00");
+    expect(screen.getByLabelText(/Monthly hosting budget/)).toHaveValue("50.00");
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
     await waitFor(() => expect(checkout).toHaveBeenCalledWith({ policyVersion: "policy-1", infraBudgetCents: 5000n }));
   });
   it("states the price list and the minimum in plain words, never a base-fee claim", () => {
@@ -52,16 +52,16 @@ describe("independent hosting consent", () => {
   it("rejects new budgets over $10,000 and accepts the exact maximum", async () => {
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} onCheckout={checkout} />);
-    const input = screen.getByLabelText(/Monthly Reliant Cloud admission budget/);
-    expect(input).toHaveAccessibleDescription(/Self-serve maximum: \$10,000 per month/);
+    const input = screen.getByLabelText(/Monthly hosting budget/);
+    expect(input).toHaveAccessibleDescription(/The most you can set yourself is \$10,000 per month/);
     fireEvent.change(input, { target: { value: "10000.01" } });
     fireEvent.click(screen.getByRole("checkbox"));
-    fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
     expect(await screen.findByRole("alert")).toHaveTextContent(/\$10,000 or less/);
     expect(checkout).not.toHaveBeenCalled();
 
     fireEvent.change(input, { target: { value: "10000.00" } });
-    fireEvent.click(screen.getByRole("button", { name: /Authorize and continue/ }));
+    fireEvent.click(screen.getByRole("button", { name: /Continue to payment/ }));
     await waitFor(() => expect(checkout).toHaveBeenCalledWith({ policyVersion: "policy-1", infraBudgetCents: 1_000_000n }));
   });
 
@@ -70,11 +70,11 @@ describe("independent hosting consent", () => {
     const budget = 9_007_199_254_740_993n;
     const checkout = vi.fn();
     render(<UsageBillingCard {...base} agreement={{ status: "pending", infraBudgetCents: budget, policyVersion: "policy-1" }} onCheckout={checkout} />);
-    const input = screen.getByLabelText(/Monthly Reliant Cloud admission budget/);
+    const input = screen.getByLabelText(/Monthly hosting budget/);
     expect(input).toHaveValue("90071992547409.93");
     expect(input).toHaveAttribute("readonly");
     fireEvent.click(screen.getByRole("button", { name: "Continue checkout" }));
-    expect(await screen.findByRole("alert")).toHaveTextContent(/Accept the usage billing policy/);
+    expect(await screen.findByRole("alert")).toHaveTextContent(/Tick the box to agree/);
     expect(checkout).not.toHaveBeenCalled();
 
     fireEvent.click(screen.getByRole("checkbox"));
@@ -84,10 +84,10 @@ describe("independent hosting consent", () => {
 
   it("does not treat pending checkout as active funding", () => {
     render(<UsageBillingCard {...base} agreement={{ status: "pending", infraBudgetCents: 1000n }} />);
-    expect(screen.getByRole("status")).toHaveTextContent(/not active until the server verifies/);
+    expect(screen.getByRole("status")).toHaveTextContent(/turns on once your payment method is confirmed/);
     expect(screen.getByRole("button", { name: "Check activation status" })).toBeInTheDocument();
-    expect(screen.getByLabelText(/Monthly Reliant Cloud admission budget/)).toHaveValue("10.00");
-    expect(screen.getByLabelText(/Monthly Reliant Cloud admission budget/)).toHaveAttribute("readonly");
+    expect(screen.getByLabelText(/Monthly hosting budget/)).toHaveValue("10.00");
+    expect(screen.getByLabelText(/Monthly hosting budget/)).toHaveAttribute("readonly");
   });
   it("does not offer consent to members or when rates are unknown", () => {
     const { rerender } = render(<UsageBillingCard {...base} canManage={false} />);

@@ -42,7 +42,18 @@ func withProbe(t *testing.T, slow, limit time.Duration, helper helperFunc) {
 	known, overlay := lastProbe, overlayResult
 	savedSlow, savedLimit, savedHelper, savedRemove := probeSlow, probeLimit, helperProbe, removeProbeDir
 	savedAfterFunc := probeAfterFunc
-	probeSlow, probeLimit, helperProbe, lastProbe = slow, limit, helper, nil
+	// A probe that ran out of time is replaced while it may still remove its
+	// directory. Each waits for the one before, so settling the last settles
+	// all of them.
+	var before *hostProbe // probes run their helpers one at a time
+	inTurn := func(ctx context.Context, self, dir string, p *hostProbe) (overlay, err error) {
+		if before != nil {
+			<-before.removed
+		}
+		before = p
+		return helper(ctx, self, dir, p)
+	}
+	probeSlow, probeLimit, helperProbe, lastProbe = slow, limit, inTurn, nil
 	t.Cleanup(func() {
 		settle()
 		probeSlow, probeLimit, helperProbe, removeProbeDir = savedSlow, savedLimit, savedHelper, savedRemove

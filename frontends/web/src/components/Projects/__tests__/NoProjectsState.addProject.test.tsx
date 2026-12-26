@@ -141,7 +141,7 @@ beforeEach(() => {
 });
 
 describe("first run — copy", () => {
-  it("says what a project is, and offers exactly the two ways to add one", async () => {
+  it("says what a project is, and offers New project beside the two ways to bring code in", async () => {
     registryDaemons = [daemon("machine-c", DAEMON_STATUS_ACTIVE)];
     renderFirstRun();
     expect(screen.getByText("Chat without a project")).toHaveAttribute("search", "[object Object]");
@@ -149,7 +149,7 @@ describe("first run — copy", () => {
     expect(screen.getByText(/clone a repository or open a folder/i)).toBeInTheDocument();
     expect(await screen.findByTestId("add-project-clone")).toHaveTextContent("Clone a repository");
     expect(screen.getByTestId("add-project-open-folder")).toHaveTextContent("Open a folder");
-    expect(screen.queryByText(/new project/i)).toBeNull();
+    expect(screen.getByTestId("add-project-create")).toHaveTextContent("New project");
   });
 
   it("opens the Add project dialog on its clone step", async () => {
@@ -233,10 +233,12 @@ describe("first run — an active daemon", () => {
     expect(screen.queryByText(/Projects open on this machine/)).toBeNull();
   });
 
-  it("leads with Clone a repository, ahead of Open a folder, for a cloud account", async () => {
+  it("leads with New project, then Clone a repository ahead of Open a folder, for a cloud account", async () => {
     renderFirstRun();
     const clone = await findSettledCloneButton();
-    expect(clone).toHaveAttribute("data-variant", "primary");
+    const create = screen.getByTestId("add-project-create");
+    expect(create).toHaveAttribute("data-variant", "primary");
+    expect(create.compareDocumentPosition(clone) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     const openFolder = screen.getByTestId("add-project-open-folder");
     expect(clone.compareDocumentPosition(openFolder) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
