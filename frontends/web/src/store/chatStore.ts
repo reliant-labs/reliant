@@ -938,7 +938,7 @@ interface ChatStoreState {
     selectedPresets?: Record<string, string>,
     // Where it runs: a machine (daemonId), no machine by design (noMachine),
     // or neither for default resolution. See lib/chatMachine.ts.
-    machine?: { daemonId?: string; noMachine?: boolean },
+    machine?: { daemonId?: string; noMachine?: boolean; leastBusy?: boolean },
     // The app the chat is about (Chat.app_name), when it starts from one.
     // Its own project is the context project unless `projectId` names it: a
     // page whose URL names the project passes it, so a send never races the
@@ -1376,7 +1376,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     workflowParams?: Record<string, unknown>,
     workflow?: string | null,
     selectedPresets?: Record<string, string>,
-    machine?: { daemonId?: string; noMachine?: boolean },
+    machine?: { daemonId?: string; noMachine?: boolean; leastBusy?: boolean },
     about?: { appName?: string; projectId?: string; projectGroupId?: string; generalChat?: boolean },
   ) => {
     const projectGroupId = about?.projectGroupId || undefined;
@@ -1425,6 +1425,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         worktree_id: worktreeId,
         daemon_id: machine?.daemonId,
         no_machine: machine?.noMachine,
+        least_busy_machine: machine?.leastBusy,
         workflow: effectiveWorkflow,
         workflow_params:
           Object.keys(effectiveWorkflowParams).length > 0

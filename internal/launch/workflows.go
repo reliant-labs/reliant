@@ -108,6 +108,23 @@ func (l *Launcher) ResolveDefaultWorkflow(ctx context.Context, userID string, re
 	return workflow.DefaultWorkflow
 }
 
+// ProvidesWorkflow reports, per machine, whether a run of reqWorkflow (empty is
+// the user's default) can load it there: a run reads its workflow from its own
+// machine's synced catalog, so launching it on a machine without it is refused.
+// nil when every machine provides it, as with a builtin. Only a definite miss
+// counts: a workflow that fails to load for any other reason is reported by the
+// launch, not hidden by placing the run elsewhere.
+func (l *Launcher) ProvidesWorkflow(ctx context.Context, userID, projectID, reqWorkflow string) func(ctx context.Context, daemonID string) bool {
+	name := l.ResolveDefaultWorkflow(ctx, userID, reqWorkflow)
+	if ref, err := workflowref.Parse(name); err != nil || ref.Kind == workflowref.Builtin {
+		return nil
+	}
+	return func(ctx context.Context, daemonID string) bool {
+		_, err := workflowsource.Resolve(ctx, l.workflowReads(), workflowsource.Options{UserID: userID, ProjectID: projectID, DaemonID: daemonID}, name)
+		return !errors.Is(err, workflowref.ErrNotFound)
+	}
+}
+
 // BuildWorkflowInputs constructs a run's inputs from presets, the send's params
 // and the workflow's schema defaults, with no stored chat selection under the
 // send. Order: presets (base), then params (override), then schema defaults for

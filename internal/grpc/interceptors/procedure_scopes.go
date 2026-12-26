@@ -192,6 +192,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.ChatServiceGetChatUpdatesProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceGetContentBlockBodiesProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceGetThreadWorkflowInputsProcedure:   fat.ScopeReliantAPI,
+	reliantv1connect.ChatServiceGetNewChatMachineProcedure:         fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceGetToolResultProcedure:             fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceGetWorkflowExecutionsProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.ChatServiceGetWorkflowNodeExecutionsProcedure: fat.ScopeReliantAPI,

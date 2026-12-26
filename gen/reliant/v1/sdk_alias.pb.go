@@ -164,6 +164,8 @@ type (
 	GetContentBlockBodiesResponse            = sdk.GetContentBlockBodiesResponse
 	GetLaunchEventRequest                    = sdk.GetLaunchEventRequest
 	GetLaunchEventResponse                   = sdk.GetLaunchEventResponse
+	GetNewChatMachineRequest                 = sdk.GetNewChatMachineRequest
+	GetNewChatMachineResponse                = sdk.GetNewChatMachineResponse
 	GetRunRequest                            = sdk.GetRunRequest
 	GetRunResponse                           = sdk.GetRunResponse
 	GetThreadWorkflowInputsRequest           = sdk.GetThreadWorkflowInputsRequest
@@ -306,6 +308,7 @@ type (
 	MessageSender                            = sdk.MessageSender
 	MoveChatToProjectRequest                 = sdk.MoveChatToProjectRequest
 	MoveChatToProjectResponse                = sdk.MoveChatToProjectResponse
+	NewChatMachine                           = sdk.NewChatMachine
 	OutputStreamType                         = sdk.OutputStreamType
 	PauseChatRequest                         = sdk.PauseChatRequest
 	PauseChatResponse                        = sdk.PauseChatResponse

@@ -2166,9 +2166,10 @@ type DaemonInfo struct {
 	CommitTimeUnix int64  `protobuf:"varint,26,opt,name=commit_time_unix,json=commitTimeUnix,proto3" json:"commit_time_unix,omitempty"`
 	ForgeVersion   string `protobuf:"bytes,27,opt,name=forge_version,json=forgeVersion,proto3" json:"forge_version,omitempty"`
 	// The machine the owner made their default (SetDefaultDaemon): where work
-	// that names no machine runs — a new chat on "Default", a worktree, a tool
-	// call with no selector — whatever state it is in. At most one of a user's
-	// machines carries it; with none, default resolution falls back to its
+	// that names no machine runs — a new chat, a worktree, a tool call with no
+	// selector — whatever state it is in. At most one of a user's machines
+	// carries it. With none, a new chat goes to the least busy machine that has
+	// its project (ChatService.GetNewChatMachine), and everything else to the
 	// machine-state rule (a connected machine, a self-hosted one first).
 	IsDefault bool `protobuf:"varint,28,opt,name=is_default,json=isDefault,proto3" json:"is_default,omitempty"`
 	// The machine's durable labels, set by its owner (SetMachineLabels). They
