@@ -59,8 +59,10 @@ func ListMachineReadings(ctx context.Context, db orm.Context, now, since time.Ti
 	rows, err := db.Query(ctx, `
 SELECT d.id, d.user_id, COALESCE(d.daemon_type, '') = 'self_hosted', last.sampled_at,
     COALESCE(d.storage_state, ''),
-    COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0)
+    COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0),
+    COALESCE(drives.report, '')
 FROM daemons d
+LEFT JOIN machine_drive_reports drives ON drives.daemon_id = d.id AND drives.user_id = d.user_id
 LEFT JOIN LATERAL (
     SELECT s.sampled_at FROM machine_samples s WHERE s.daemon_id = d.id AND s.user_id = d.user_id AND s.sampled_at <= $1
     ORDER BY s.sampled_at DESC LIMIT 1
@@ -86,7 +88,7 @@ ORDER BY d.id`, now, since, now.Add(-window), now.Add(-silent))
 		var r core.MachineReading
 		var last *time.Time
 		if err := rows.Scan(&r.DaemonID, &r.UserID, &r.SelfHosted, &last, &r.StorageState,
-			&r.IOFull, &r.IOFullSamples, &r.ActiveShare); err != nil {
+			&r.IOFull, &r.IOFullSamples, &r.ActiveShare, &r.DriveReport); err != nil {
 			return nil, fmt.Errorf("failed to read a machine reading: %w", err)
 		}
 		if last != nil {

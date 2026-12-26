@@ -44,6 +44,12 @@ const (
 	// DaemonRegistryServiceGetMachineHistoryProcedure is the fully-qualified name of the
 	// DaemonRegistryService's GetMachineHistory RPC.
 	DaemonRegistryServiceGetMachineHistoryProcedure = "/reliant.v1.DaemonRegistryService/GetMachineHistory"
+	// DaemonRegistryServiceGetMachineDrivesProcedure is the fully-qualified name of the
+	// DaemonRegistryService's GetMachineDrives RPC.
+	DaemonRegistryServiceGetMachineDrivesProcedure = "/reliant.v1.DaemonRegistryService/GetMachineDrives"
+	// DaemonRegistryServiceSetMachineDriveSudoProcedure is the fully-qualified name of the
+	// DaemonRegistryService's SetMachineDriveSudo RPC.
+	DaemonRegistryServiceSetMachineDriveSudoProcedure = "/reliant.v1.DaemonRegistryService/SetMachineDriveSudo"
 	// DaemonRegistryServiceResolveDaemonProcedure is the fully-qualified name of the
 	// DaemonRegistryService's ResolveDaemon RPC.
 	DaemonRegistryServiceResolveDaemonProcedure = "/reliant.v1.DaemonRegistryService/ResolveDaemon"
@@ -93,6 +99,16 @@ type DaemonRegistryServiceClient interface {
 	// the alerts raised about it. Samples are kept for 7 days. NotFound for a
 	// machine the caller does not own.
 	GetMachineHistory(context.Context, *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error)
+	// GetMachineDrives returns the wear and health of the drives of one of the
+	// caller's machines, as its daemon last read them, and whether the daemon
+	// may use sudo to read them. NotFound for a machine the caller does not own.
+	GetMachineDrives(context.Context, *connect.Request[v1.GetMachineDrivesRequest]) (*connect.Response[v1.GetMachineDrivesResponse], error)
+	// SetMachineDriveSudo lets the daemon of one of the caller's machines run
+	// its one read-only smartctl command with sudo, or stops it. Off until set.
+	// Only the machine's owner, signed in to the app, can change it: an agent's
+	// or a machine's own credential is refused (person_required). It takes
+	// effect within about two minutes on a connected machine.
+	SetMachineDriveSudo(context.Context, *connect.Request[v1.SetMachineDriveSudoRequest]) (*connect.Response[v1.SetMachineDriveSudoResponse], error)
 	// ResolveDaemon picks the right daemon for routing given optional selectors.
 	// Used by distributed OSS routers.
 	ResolveDaemon(context.Context, *connect.Request[v1.ResolveDaemonRequest]) (*connect.Response[v1.ResolveDaemonResponse], error)
@@ -193,6 +209,19 @@ func NewDaemonRegistryServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getMachineDrives: connect.NewClient[v1.GetMachineDrivesRequest, v1.GetMachineDrivesResponse](
+			httpClient,
+			baseURL+DaemonRegistryServiceGetMachineDrivesProcedure,
+			connect.WithSchema(daemonRegistryServiceMethods.ByName("GetMachineDrives")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		setMachineDriveSudo: connect.NewClient[v1.SetMachineDriveSudoRequest, v1.SetMachineDriveSudoResponse](
+			httpClient,
+			baseURL+DaemonRegistryServiceSetMachineDriveSudoProcedure,
+			connect.WithSchema(daemonRegistryServiceMethods.ByName("SetMachineDriveSudo")),
+			connect.WithClientOptions(opts...),
+		),
 		resolveDaemon: connect.NewClient[v1.ResolveDaemonRequest, v1.ResolveDaemonResponse](
 			httpClient,
 			baseURL+DaemonRegistryServiceResolveDaemonProcedure,
@@ -269,6 +298,8 @@ type daemonRegistryServiceClient struct {
 	listDaemons            *connect.Client[v1.ListDaemonsRequest, v1.ListDaemonsResponse]
 	getDaemon              *connect.Client[v1.GetDaemonRequest, v1.GetDaemonResponse]
 	getMachineHistory      *connect.Client[v1.GetMachineHistoryRequest, v1.GetMachineHistoryResponse]
+	getMachineDrives       *connect.Client[v1.GetMachineDrivesRequest, v1.GetMachineDrivesResponse]
+	setMachineDriveSudo    *connect.Client[v1.SetMachineDriveSudoRequest, v1.SetMachineDriveSudoResponse]
 	resolveDaemon          *connect.Client[v1.ResolveDaemonRequest, v1.ResolveDaemonResponse]
 	resumeDaemon           *connect.Client[v1.ResumeDaemonRequest, v1.ResumeDaemonResponse]
 	refreshLocalModels     *connect.Client[v1.RefreshLocalModelsRequest, v1.RefreshLocalModelsResponse]
@@ -295,6 +326,16 @@ func (c *daemonRegistryServiceClient) GetDaemon(ctx context.Context, req *connec
 // GetMachineHistory calls reliant.v1.DaemonRegistryService.GetMachineHistory.
 func (c *daemonRegistryServiceClient) GetMachineHistory(ctx context.Context, req *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error) {
 	return c.getMachineHistory.CallUnary(ctx, req)
+}
+
+// GetMachineDrives calls reliant.v1.DaemonRegistryService.GetMachineDrives.
+func (c *daemonRegistryServiceClient) GetMachineDrives(ctx context.Context, req *connect.Request[v1.GetMachineDrivesRequest]) (*connect.Response[v1.GetMachineDrivesResponse], error) {
+	return c.getMachineDrives.CallUnary(ctx, req)
+}
+
+// SetMachineDriveSudo calls reliant.v1.DaemonRegistryService.SetMachineDriveSudo.
+func (c *daemonRegistryServiceClient) SetMachineDriveSudo(ctx context.Context, req *connect.Request[v1.SetMachineDriveSudoRequest]) (*connect.Response[v1.SetMachineDriveSudoResponse], error) {
+	return c.setMachineDriveSudo.CallUnary(ctx, req)
 }
 
 // ResolveDaemon calls reliant.v1.DaemonRegistryService.ResolveDaemon.
@@ -367,6 +408,16 @@ type DaemonRegistryServiceHandler interface {
 	// the alerts raised about it. Samples are kept for 7 days. NotFound for a
 	// machine the caller does not own.
 	GetMachineHistory(context.Context, *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error)
+	// GetMachineDrives returns the wear and health of the drives of one of the
+	// caller's machines, as its daemon last read them, and whether the daemon
+	// may use sudo to read them. NotFound for a machine the caller does not own.
+	GetMachineDrives(context.Context, *connect.Request[v1.GetMachineDrivesRequest]) (*connect.Response[v1.GetMachineDrivesResponse], error)
+	// SetMachineDriveSudo lets the daemon of one of the caller's machines run
+	// its one read-only smartctl command with sudo, or stops it. Off until set.
+	// Only the machine's owner, signed in to the app, can change it: an agent's
+	// or a machine's own credential is refused (person_required). It takes
+	// effect within about two minutes on a connected machine.
+	SetMachineDriveSudo(context.Context, *connect.Request[v1.SetMachineDriveSudoRequest]) (*connect.Response[v1.SetMachineDriveSudoResponse], error)
 	// ResolveDaemon picks the right daemon for routing given optional selectors.
 	// Used by distributed OSS routers.
 	ResolveDaemon(context.Context, *connect.Request[v1.ResolveDaemonRequest]) (*connect.Response[v1.ResolveDaemonResponse], error)
@@ -463,6 +514,19 @@ func NewDaemonRegistryServiceHandler(svc DaemonRegistryServiceHandler, opts ...c
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonRegistryServiceGetMachineDrivesHandler := connect.NewUnaryHandler(
+		DaemonRegistryServiceGetMachineDrivesProcedure,
+		svc.GetMachineDrives,
+		connect.WithSchema(daemonRegistryServiceMethods.ByName("GetMachineDrives")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	daemonRegistryServiceSetMachineDriveSudoHandler := connect.NewUnaryHandler(
+		DaemonRegistryServiceSetMachineDriveSudoProcedure,
+		svc.SetMachineDriveSudo,
+		connect.WithSchema(daemonRegistryServiceMethods.ByName("SetMachineDriveSudo")),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonRegistryServiceResolveDaemonHandler := connect.NewUnaryHandler(
 		DaemonRegistryServiceResolveDaemonProcedure,
 		svc.ResolveDaemon,
@@ -539,6 +603,10 @@ func NewDaemonRegistryServiceHandler(svc DaemonRegistryServiceHandler, opts ...c
 			daemonRegistryServiceGetDaemonHandler.ServeHTTP(w, r)
 		case DaemonRegistryServiceGetMachineHistoryProcedure:
 			daemonRegistryServiceGetMachineHistoryHandler.ServeHTTP(w, r)
+		case DaemonRegistryServiceGetMachineDrivesProcedure:
+			daemonRegistryServiceGetMachineDrivesHandler.ServeHTTP(w, r)
+		case DaemonRegistryServiceSetMachineDriveSudoProcedure:
+			daemonRegistryServiceSetMachineDriveSudoHandler.ServeHTTP(w, r)
 		case DaemonRegistryServiceResolveDaemonProcedure:
 			daemonRegistryServiceResolveDaemonHandler.ServeHTTP(w, r)
 		case DaemonRegistryServiceResumeDaemonProcedure:
@@ -580,6 +648,14 @@ func (UnimplementedDaemonRegistryServiceHandler) GetDaemon(context.Context, *con
 
 func (UnimplementedDaemonRegistryServiceHandler) GetMachineHistory(context.Context, *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.DaemonRegistryService.GetMachineHistory is not implemented"))
+}
+
+func (UnimplementedDaemonRegistryServiceHandler) GetMachineDrives(context.Context, *connect.Request[v1.GetMachineDrivesRequest]) (*connect.Response[v1.GetMachineDrivesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.DaemonRegistryService.GetMachineDrives is not implemented"))
+}
+
+func (UnimplementedDaemonRegistryServiceHandler) SetMachineDriveSudo(context.Context, *connect.Request[v1.SetMachineDriveSudoRequest]) (*connect.Response[v1.SetMachineDriveSudoResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.DaemonRegistryService.SetMachineDriveSudo is not implemented"))
 }
 
 func (UnimplementedDaemonRegistryServiceHandler) ResolveDaemon(context.Context, *connect.Request[v1.ResolveDaemonRequest]) (*connect.Response[v1.ResolveDaemonResponse], error) {
