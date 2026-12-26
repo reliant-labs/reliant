@@ -60,14 +60,13 @@ import {
 } from "../../hooks/chat-queries";
 import { prefetchChatMessages } from "../../hooks/message-queries";
 import { useProjectStore } from "../../store/projectStore";
-import { groupSectionsOfScope, useMobileChatScope } from "./mobileScope";
+import { useMobileChats } from "./useMobileChats";
 import { useProjects } from "../../hooks/project-queries";
 import { useProjectGroups } from "../../hooks/project-group-queries";
-import { splitGroupChats, type SectionGroup } from "../../lib/sidebarGroups";
+import { splitGroupChats, type GroupSectionScope, type SectionGroup } from "../../lib/sidebarGroups";
 import { cn } from "../../lib/utils";
 import { isChatBusy, needsUserAttention } from "../../lib/chatSendState";
 import { chatListIndicators, stillRunningPhrase } from "../../lib/runStatus";
-import { chatListFailed } from "../../lib/chatListRecovery";
 import { ChatListFailed } from "../Layout/ChatListFailed";
 import { relativeTime } from "./relativeTime";
 import { MobileMenuButton } from "./MobileMenuButton";
@@ -139,7 +138,8 @@ const chatNeedsAttention = (chat: Chat) =>
 // Grouped from the chat list alone: each chat carries its workspace and the
 // list carries each project's main one, so no worktree list is involved.
 //
-// `scope` is the list's project filter (null: every project). Across projects
+// `scope` is the list's project filter (null: every project), `sections` which
+// project groups' chats it lists. Across projects
 // a group's name carries its project ("app · main"), unless the workspace is
 // already named for it (a main checkout is: "shop", not "shop · shop"), and a
 // project's empty main workspace is not listed — that would be one empty
@@ -153,13 +153,19 @@ export function buildGroups(
   sortOrder: ChatSortOption,
   {
     scope,
+    sections: listedSections = { mode: "all" },
     projectNames,
     projectGroups,
-  }: { scope: string | null; projectNames?: ReadonlyMap<string, string>; projectGroups?: readonly SectionGroup[] } = { scope: null },
+  }: {
+    scope: string | null;
+    sections?: GroupSectionScope;
+    projectNames?: ReadonlyMap<string, string>;
+    projectGroups?: readonly SectionGroup[];
+  } = { scope: null },
 ): ChatGroup[] {
   const groupsById = new Map<string, ChatGroup>();
   const named = (projectId: string, name: string) => {
-    const projectName = scope === null ? projectNames?.get(projectId) : undefined;
+    const projectName = listedSections.mode !== "one" ? projectNames?.get(projectId) : undefined;
     return projectName && projectName !== name ? `${projectName} · ${name}` : name;
   };
 
@@ -167,7 +173,7 @@ export function buildGroups(
   const { sections, rest } = splitGroupChats(
     chats.filter((chat) => !chat.generalChat && chat.state !== ChatState.ARCHIVED),
     projectGroups,
-    groupSectionsOfScope(scope),
+    listedSections,
     { sortOrder, needsAttention: chatNeedsAttention },
   );
   for (const chat of rest) {
@@ -482,14 +488,11 @@ export function MobileChatList() {
   const { chatId: selectedChatId } = useParams({ strict: false });
   const currentProjectId = useProjectStore((s) => s.currentProject?.id);
   const currentProjectName = useProjectStore((s) => s.currentProject?.name);
-  // The URL's scope (`?projects=`, picked on /m/projects): one project, else every project.
-  const scope = useMobileChatScope();
+  // What the URL shows: a project, several, a group's or a tag's, else every project.
+  const { scope, sections, chats: scopedChats, mainWorktrees, pending, failed, retry, retrying } = useMobileChats();
   const { projects } = useProjects();
   const projectNames = useMemo(() => new Map(projects.map((p) => [p.id, p.name])), [projects]);
   const { groups: projectGroups } = useProjectGroups();
-  const listRead = useChatListWithWorkspaces(scope);
-  const { data: chatList, isLoading } = listRead;
-  const failed = chatListFailed(listRead);
   const { data: allChatList } = useChatListWithWorkspaces(null);
   const sortOrder = useSortOrder();
   const queryClient = useQueryClient();
@@ -504,13 +507,12 @@ export function MobileChatList() {
   // The chat list's rule, applied to whatever reached the cache: a run lists
   // only once adopted (lib/sidebarChatList).
   const chats = useMemo(() => {
-    const scoped = chatList?.chats ?? [];
-    const ids = new Set(scoped.map((chat) => chat.id));
-    return chatListRows([...scoped, ...(allChatList?.chats ?? []).filter((chat) => chat.generalChat && !ids.has(chat.id))]);
-  }, [chatList?.chats, allChatList?.chats]);
+    const ids = new Set(scopedChats.map((chat) => chat.id));
+    return chatListRows([...scopedChats, ...(allChatList?.chats ?? []).filter((chat) => chat.generalChat && !ids.has(chat.id))]);
+  }, [scopedChats, allChatList?.chats]);
   const groups = useMemo(
-    () => buildGroups(chats ?? [], chatList?.mainWorktrees, sortOrder, { scope, projectNames, projectGroups }),
-    [chats, chatList?.mainWorktrees, sortOrder, scope, projectNames, projectGroups],
+    () => buildGroups(chats, mainWorktrees, sortOrder, { scope, sections, projectNames, projectGroups }),
+    [chats, mainWorktrees, sortOrder, scope, sections, projectNames, projectGroups],
   );
 
   const toggleGroup = useCallback((worktreeId: string) => {
@@ -576,14 +578,14 @@ export function MobileChatList() {
             >
               <GitBranchPlus className="h-4 w-4" />
               {/* Across projects, say which one it is made in. */}
-              {scope === null && currentProjectName ? `New workspace in ${currentProjectName}` : "New workspace"}
+              {sections.mode !== "one" && currentProjectName ? `New workspace in ${currentProjectName}` : "New workspace"}
             </button>
           </div>
         ) : (
           <div className="h-8" />
         ),
     }),
-    [canCreateWorkspace, scope, currentProjectName],
+    [canCreateWorkspace, sections.mode, currentProjectName],
   );
 
   return (
@@ -608,9 +610,9 @@ export function MobileChatList() {
       />
 
       {/* Above any general chats, which come from another list. */}
-      {failed && <ChatListFailed className="mx-4 my-3 shrink-0" onRetry={() => void listRead.refetch()} retrying={listRead.isFetching} />}
+      {failed && <ChatListFailed className="mx-4 my-3 shrink-0" onRetry={retry} retrying={retrying} />}
 
-      {failed && groups.length === 0 ? null : isLoading && !failed ? (
+      {failed && groups.length === 0 ? null : pending && !failed ? (
         <div className="flex flex-1 items-center justify-center">
           <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
         </div>
@@ -619,7 +621,7 @@ export function MobileChatList() {
           icon={MessageSquarePlus}
           title="No chats yet"
           description={
-            scope ? "Start a chat to put an agent to work on this project." : "Start a chat to put an agent to work."
+            sections.mode === "one" ? "Start a chat to put an agent to work on this project." : "Start a chat to put an agent to work."
           }
           action={
             <Link to={mobileNewChatPath()} className={MOBILE_PRIMARY_ACTION}>
