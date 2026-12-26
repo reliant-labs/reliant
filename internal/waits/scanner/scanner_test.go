@@ -456,3 +456,39 @@ func TestScan_FailedClaimStillDelivers(t *testing.T) {
 	assert.Equal(t, 1, res.Delivered)
 	assert.Equal(t, []string{"w1"}, d.delivered())
 }
+
+// releaseOf answers every environment with one release whose head is
+// o/r's commit c1, in state.
+type releaseOf struct {
+	state conditions.ReleaseCommitState
+	orgs  *[]string
+}
+
+func (r releaseOf) CurrentRelease(_ context.Context, orgID, _, _ string) (*conditions.Release, error) {
+	*r.orgs = append(*r.orgs, orgID)
+	return &conditions.Release{Version: "v1.2.0", RecordedGates: []conditions.ReleaseRecordedGate{{Name: "apply", Status: "passed"}}, Components: []conditions.ReleaseComponent{
+		{Name: conditions.ComponentHead, Repo: "github.com/o/r", Commit: "c1", State: r.state}}}, nil
+}
+
+// A release.contains wait whose release was built from a dirty tree is
+// never met by it: it stays open, degraded, read in the wait's own org,
+// and is checked again on the poll's backoff.
+func TestScan_UnknowableReleaseDegradesTheWait(t *testing.T) {
+	t.Parallel()
+	cond := json.RawMessage(`[{"releaseContains":{"app":"cp","env":"prod","commit":"abcdef1","repository":"o/r","repositoryId":"42"}}]`)
+	st := newStore(t0, openWait("w1", "u1", cond, t0, t0.Add(72*time.Hour)))
+	var orgs []string
+	s := scanner.New(scanner.Deps{Store: st, GitHub: &fakeGitHub{}, Releases: releaseOf{state: conditions.ReleaseCommitDirty, orgs: &orgs},
+		Deliverer: &fakeDeliverer{store: st}, Now: func() time.Time { return st.now }, Rand: func() float64 { return 0.5 }})
+
+	res, err := s.Scan(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, scanner.Result{Checked: 1}, res)
+	w := st.get("w1")
+	assert.Equal(t, core.WaitOpen, w.State)
+	assert.Equal(t, conditions.DegradedReleaseUnknowable, w.Degraded)
+	assert.Contains(t, w.LastError, "uncommitted changes")
+	assert.Equal(t, []string{"org-1"}, orgs)
+	require.NotNil(t, w.NextCheckAt)
+	assert.Equal(t, t0.Add(2*time.Minute), *w.NextCheckAt)
+}

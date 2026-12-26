@@ -25,6 +25,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TUNING, bearerProtocols, buildSettings, type ServerEvent } from "../voiceProtocol";
 
 const env = process.env;
+// forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test opt-in from the runner, never bundled
 const live = env.VOICE_E2E === "1";
 
 const NodeWS = globalThis.WebSocket as unknown as new (url: string, init: { protocols?: string[] }) => WebSocket;
@@ -38,6 +39,7 @@ class RawCall {
   private ws: WebSocket;
 
   constructor(greeting = "") {
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test endpoint and credential from the runner, never bundled
     this.ws = new NodeWS(env.VOICE_E2E_WS_URL!, { protocols: bearerProtocols(env.VOICE_E2E_TOKEN ?? null) });
     this.ws.binaryType = "arraybuffer";
     this.ws.onmessage = (m: MessageEvent) => {
@@ -85,6 +87,7 @@ class RawCall {
 describe.skipIf(!live)("voice session limits, live against the dev stack", () => {
   it("refuses a call past the concurrent limit, and ends a live call whose wallet runs out", { timeout: 5 * 60_000 }, async () => {
     const report: Record<string, unknown> = {};
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test limit from the runner, never bundled
     const max = Number(env.VOICE_E2E_MAX_CONCURRENT ?? "2");
     const calls: RawCall[] = [];
     try {
@@ -104,6 +107,7 @@ describe.skipIf(!live)("voice session limits, live against the dev stack", () =>
       for (const c of calls) c.close();
       // The close handshake is not server-side teardown. The runner waits
       // for these sessions' durable final checkpoints before admitting more.
+      // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test teardown command from the runner, never bundled
       await promisify(execFile)("/bin/bash", ["-ec", env.VOICE_E2E_WAIT_RELEASE!], { timeout: 65_000 });
       calls.length = 0;
 
@@ -112,6 +116,7 @@ describe.skipIf(!live)("voice session limits, live against the dev stack", () =>
       calls.push(call);
       await call.waitFor("ready", (e): e is ServerEvent => e.type === "ready", 20_000);
       const started = Date.now();
+      // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test fixture command from the runner, never bundled
       execSync(env.VOICE_E2E_DRAIN!, { stdio: "inherit" });
       const silence = call.silence(150_000);
       const notice = await call.waitFor("the spoken notice", (e): e is Extract<ServerEvent, { type: "audio_start" }> => e.type === "audio_start" && e.kind === "notice", 150_000);
@@ -127,6 +132,7 @@ describe.skipIf(!live)("voice session limits, live against the dev stack", () =>
       report.budget = { notice, notice_text: noticeText, ended, close: call.closed, ended_after_drain_ms: Date.now() - started, audio_bytes: call.audioBytes };
     } finally {
       for (const c of calls) c.close();
+      // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test report path from the runner, never bundled
       if (env.VOICE_E2E_REPORT) writeFileSync(env.VOICE_E2E_REPORT, JSON.stringify(report, null, 2));
     }
   });

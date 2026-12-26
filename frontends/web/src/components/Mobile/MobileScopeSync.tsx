@@ -7,11 +7,13 @@
  *
  * - **Fills an empty URL**, with a replace (not a step Back retraces): a bare
  *   chat list or search gets the scope this surface last showed, else this
- *   tab's scope as the page loaded (seededScope; `?projects=`, else `all`),
+ *   tab's as the page loaded (seededScope; a group or a tag, `?projects=`,
+ *   else `all`),
  *   as the desktop's first bare home does (fillScope), and a bare
  *   `/m/new` names the project it opens on (`?project=`), so Back after a
  *   pick returns to it.
- * - **Publishes the URL's scope** as the shell's (shellScopeStore): the chat
+ * - **Publishes the URL's scope**, with the group or tag it came from, as the
+ *   shell's (shellScopeStore): the chat
  *   store's list load, a new chat's and search's readers outside React take
  *   it, and it becomes this tab's default for an empty URL.
  * - **Reloads the chat store's list** when the scope changes.
@@ -30,13 +32,13 @@ import { isGeneralChatIntent, mobileChatRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { mobileChatsPath, mobileNewChatPath, mobileSearchPath } from "@/lib/paths";
 import type { SearchRecord } from "@/lib/urlState/searchParams";
-import { projectsParam, scopeOfSearch, type ShellScope } from "@/lib/urlState/shellScope";
+import { lensKey, lensOfKey, lensOfSearch, projectsParam, scopeOfSearch, type ScopeLens, type ShellScope } from "@/lib/urlState/shellScope";
 import { chatScopeOf, fillScope, oneProjectOf, publishShellScope, seededScope } from "@/lib/urlState/shellScopeStore";
 import { useChatStore } from "@/store/chatStore";
 import { useProjectStore } from "@/store/projectStore";
-import { shellScopeSearch } from "../Layout/shellScopeNav";
+import { lensScopeSearch, shellScopeSearch } from "../Layout/shellScopeNav";
 
-import { newChatProjectOf, newChatProjectParam } from "./mobileScope";
+import { newChatProjectOf, newChatProjectParam, useMobileViewOf } from "./mobileScope";
 
 /** The screens whose content is the scope's: a bare URL of one is filled. */
 const SCOPED_SCREENS = new Set([mobileChatsPath(), mobileSearchPath()]);
@@ -52,6 +54,9 @@ export function MobileScopeSync() {
 
   const urlScope = scopeOfSearch(search);
   const scopeKey = urlScope ? (projectsParam.serialize(urlScope) ?? null) : null;
+  const urlLens = lensOfSearch(search);
+  const lensId = urlLens ? lensKey(urlLens) : null;
+  const view = useMobileViewOf(search);
   const scopeProjectId = urlScope ? oneProjectOf(urlScope) : null;
   const projectParam = newChatProjectParam(search);
   const generalNewChat = path === mobileNewChatPath() && isGeneralChatIntent(search);
@@ -62,7 +67,7 @@ export function MobileScopeSync() {
   const listed = useMemo(() => (listedKey === null ? undefined : new Set(listedKey.split(",").filter(Boolean))), [listedKey]);
 
   // The scope this surface last showed: what a later empty URL is filled from.
-  const shown = useRef<ShellScope | undefined>(undefined);
+  const shown = useRef<{ scope: ShellScope; lens: ScopeLens | null } | undefined>(undefined);
 
   // An empty URL is filled from what the page shows without it (a replace):
   // the scope this surface last showed, else the tab's default as it was when
@@ -75,11 +80,13 @@ export function MobileScopeSync() {
   // tapped as the list appears, a voice call's chat opening).
   useEffect(() => {
     if (router.latestLocation.pathname !== pathname) return;
-    if (SCOPED_SCREENS.has(path) && scopeKey === null) {
-      const tabDefault = shown.current ?? seededScope().scope;
+    if (SCOPED_SCREENS.has(path) && scopeKey === null && lensId === null) {
+      const { scope: tabDefault, lens } = shown.current ?? seededScope();
       const filled = fillScope({ tabDefault, setting: [], listed, contextProjectId: null });
       if (filled === "wait") return;
-      const scope = shellScopeSearch(filled ?? { mode: "all" });
+      // A group's or a tag's projects come from it, so only one in view is named beside it.
+      const zoom = tabDefault?.mode === "one" && filled ? oneProjectOf(filled) : null;
+      const scope = lens ? lensScopeSearch(lens, zoom) : shellScopeSearch(filled ?? { mode: "all" });
       void navigate({ to: pathname, search: ((prev: SearchRecord) => ({ ...prev, ...scope })) as never, replace: true });
       return;
     }
@@ -90,25 +97,35 @@ export function MobileScopeSync() {
     }
     // urlScope is rebuilt every render; scopeKey is what changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [path, pathname, scopeKey, onNewChat, projectParam, listed, contextProjectId, navigate, router]);
+  }, [path, pathname, scopeKey, lensId, onNewChat, projectParam, listed, contextProjectId, navigate, router]);
 
   // The URL's scope is the shell's, and this tab's default for an empty URL.
+  // A lens whose projects are still loading keeps what is published, as the
+  // desktop nav does (usePublishShellScope).
+  const named = scopeKey !== null || lensId !== null;
+  // Not the URL's form: that reads a group of one project as the project.
+  const viewKey = named ? JSON.stringify(view.scope) : null;
+  const viewLens = view.lens ? lensKey(view.lens) : null;
   useEffect(() => {
-    const scope = scopeKey === null ? undefined : projectsParam.parse(scopeKey);
-    if (scope) shown.current = scope;
-    publishShellScope(scope ? { scope, focus: null } : null);
-  }, [scopeKey]);
+    if (!view.ready) return;
+    if (viewKey === null) return publishShellScope(null);
+    const scope = JSON.parse(viewKey) as ShellScope;
+    const lens = viewLens === null ? null : (lensOfKey(viewLens) ?? null);
+    shown.current = { scope, lens };
+    publishShellScope({ scope, focus: null, lens });
+  }, [viewKey, viewLens, view.ready]);
   useEffect(() => () => publishShellScope(null), []);
 
   // The chat store's list follows the scope (the first load is MobileShell's).
-  const chatScope = urlScope ? chatScopeOf(urlScope) : null;
+  const chatScope = named ? chatScopeOf(view.scope) : null;
   const loadedScope = useRef<string | null | undefined>(undefined);
   useEffect(() => {
+    if (!view.ready) return;
     const previous = loadedScope.current;
     loadedScope.current = chatScope;
     if (previous === undefined || previous === chatScope) return;
     void useChatStore.getState().loadChats();
-  }, [chatScope]);
+  }, [chatScope, view.ready]);
 
   // The context project follows the project the URL names.
   const target = onChat || generalNewChat ? null : onNewChat ? (newChatProjectOf({ project: projectParam, scope: urlScope, contextProjectId: null, listed }) ?? null) : scopeProjectId;
