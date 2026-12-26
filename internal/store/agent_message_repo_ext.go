@@ -467,11 +467,11 @@ func WithdrawQueuedAgentMessage(ctx context.Context, db orm.Context, id, chatID 
 const maxMemberUndelivered = 50
 
 const listMemberAgentMessagesSQL = `SELECT ` + agentMessageColumns + ` FROM (
-	(SELECT * FROM agent_messages
+	(SELECT ` + agentMessageColumns + ` FROM agent_messages
 	 WHERE to_thread_id IN (SELECT id FROM threads WHERE chat_id = $1)
 	   AND chat_id = $1 AND author_user_id = $2 AND status = 1 AND ` + memberVisibleMessage + `)
 	UNION ALL
-	(SELECT * FROM agent_messages
+	(SELECT ` + agentMessageColumns + ` FROM agent_messages
 	 WHERE to_thread_id IN (SELECT id FROM threads WHERE chat_id = $1)
 	   AND chat_id = $1 AND author_user_id = $2 AND status = 3 AND ` + memberVisibleMessage + `
 	 ORDER BY created_at DESC LIMIT $3)

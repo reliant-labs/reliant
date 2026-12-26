@@ -4,7 +4,6 @@ package store_test
 import (
 	"context"
 	"encoding/json"
-	"strings"
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/store"
@@ -55,22 +54,6 @@ func TestMemberMailboxReadsOnlyItsChat(t *testing.T) {
 			}
 			if read := plan[0].Plan.read(); read == 0 || read > q.most {
 				t.Errorf("%s with %d messages in the table: %.0f rows read, want at most %.0f. Plan:\n%s", q.name, rows, read, q.most, raw)
-			}
-			if testing.Verbose() {
-				lines, err := env.ORM.Query(ctx, `EXPLAIN (ANALYZE, BUFFERS) `+q.sql, q.args...)
-				if err != nil {
-					t.Fatal(err)
-				}
-				var out []string
-				for lines.Next() {
-					var line string
-					if err := lines.Scan(&line); err != nil {
-						t.Fatal(err)
-					}
-					out = append(out, line)
-				}
-				lines.Close()
-				t.Logf("%s, %d messages:\n%s", q.name, rows, strings.Join(out, "\n"))
 			}
 		}
 	}
