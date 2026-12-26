@@ -58,6 +58,7 @@ import Card, { CardInset } from "../../forge-ui/card";
 import ConfirmationDialog from "../../forge-ui/confirmation_dialog";
 import ToggleSwitch from "../../forge-ui/toggle_switch";
 import Button from "@/components/forge-ui/button";
+import { ActivationSchedule } from "../../Automations/ActivationSchedule";
 import { AutomationCta } from "../../Automations/AutomationCta";
 import { AutomationFunding } from "../../Automations/AutomationFunding";
 import { hasTriggerEvents, TriggerEvents } from "../../Automations/TriggerEvents";
@@ -367,7 +368,8 @@ function TriggerRow({
   const describeSchedule = useDescribeSchedule();
   const ownerZone = useOwnerTimeZone();
   const health = automationHealth(trigger);
-  const what = declared
+  // A schedule the person changed reads as what it runs on, not as declared.
+  const what = declared && !trigger.ownSchedule
     ? describeDeclaredSource(declared, describeSchedule, naming)
     : describeTriggerSource(trigger.source, naming, ownerZone);
   const label = triggerLabel(trigger);
@@ -447,6 +449,7 @@ function TriggerRow({
         <div id={panelId} className="space-y-3 border-t border-border/60 px-3 py-3">
           <TriggerActions trigger={trigger} onByDefault={!!declared?.enabledByDefault} />
           <TriggerDefinition trigger={trigger} />
+          <ActivationSchedule trigger={trigger} />
           {hasTriggerEvents(trigger) ? <TriggerHistoryTabs trigger={trigger} /> : <TriggerHistory trigger={trigger} />}
           <ActivationCarry triggerId={trigger.id} />
           <TriggerConfigurationHistory triggerId={trigger.id} />

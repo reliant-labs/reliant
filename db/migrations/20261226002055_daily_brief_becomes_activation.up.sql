@@ -2,7 +2,7 @@
 
 -- forge:statement-timeout 30s — a handful of rows; cancellation rolls the whole file back and the migrator retries on the next run.
 -- Migration: daily_brief_becomes_activation
--- Created: 2026-12-24T05:53:35Z
+-- Created: 2026-12-26T00:20:54Z
 --
 -- The daily brief is now only a workflow (builtin://daily-brief) whose declared
 -- `daily` trigger is on by default. The server used to create each person's

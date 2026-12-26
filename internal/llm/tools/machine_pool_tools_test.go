@@ -7,6 +7,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
 func pipelinePool() MachinePoolSummary {
@@ -310,6 +311,49 @@ func TestManageMachinePoolReservedSlots(t *testing.T) {
 		`{"action":"put","name":"pipeline","reserved_min_priority":0}`:                              "reserved_min_priority of at least 1",
 		`{"action":"delete","name":"pipeline","reserved_slots":1}`:                                  "delete accepts only name",
 		`{"action":"put","name":"pipeline","reserved_slots":1,"reserved_min_priority":10000000000}`: "reserved_min_priority must be between",
+	} {
+		_, _, err := prepare(input)
+		require.ErrorContains(t, err, want, input)
+	}
+}
+
+func TestManageMachinePoolMemberLimits(t *testing.T) {
+	none := 0
+	stored := pipelinePool()
+	stored.Spec.MemberLimits = map[string]core.MachinePoolMemberLimit{"gone-id": {MaxRuns: 3}}
+	f := &fakeMachines{labels: map[string]map[string]string{"cicd-id": {"pool": "pipeline"}}, pools: []MachinePoolSummary{stored}}
+	tool := newTestPoolTool(f)
+	prepare := func(input string) (ActivationPreview, bool, error) {
+		return tool.(AutomationApprovalTool).PrepareAutomation(machineToolCtx(automationpolicy.Execution{}),
+			ToolCall{ID: "call", Name: ToolManageMachinePool, Input: input}, false)
+	}
+
+	// Only the machine named changes; the other entry stays.
+	card, ask, err := prepare(`{"action":"put","name":"pipeline","member_limits":{"cicd-id":{"max_runs":2,"reserved_slots":0}}}`)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Contains(t, card.Title, "member_limits machine gone-id: max_runs 3 -> machine cicd-id: max_runs 2, reserved_slots 0 | machine gone-id: max_runs 3")
+
+	// A put of another field, and one that repeats the stored entry, change no limit.
+	card, ask, err = prepare(`{"action":"put","name":"pipeline","max_runs_per_member":12}`)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Contains(t, card.Title, "member_limits machine gone-id: max_runs 3;")
+	stored.Spec.MemberLimits = map[string]core.MachinePoolMemberLimit{"cicd-id": {MaxRuns: 2, ReservedSlots: &none}}
+	f.pools = []MachinePoolSummary{stored}
+	_, ask, err = prepare(`{"action":"put","name":"pipeline","member_limits":{"cicd-id":{"max_runs":2,"reserved_slots":0}}}`)
+	require.NoError(t, err)
+	require.False(t, ask)
+
+	card, ask, err = prepare(`{"action":"put","name":"pipeline","member_limits":{"cicd-id":null}}`)
+	require.NoError(t, err)
+	require.True(t, ask)
+	require.Contains(t, card.Title, "member_limits machine cicd-id: max_runs 2, reserved_slots 0 -> none")
+
+	for input, want := range map[string]string{
+		`{"action":"put","name":"pipeline","member_limits":{"nope":{"max_runs":2}}}`:    `no machine with id "nope"`,
+		`{"action":"put","name":"pipeline","member_limits":{"cicd-id":{"max_runs":0}}}`: "at least 1",
+		`{"action":"delete","name":"pipeline","member_limits":{"cicd-id":null}}`:        "delete accepts only name",
 	} {
 		_, _, err := prepare(input)
 		require.ErrorContains(t, err, want, input)

@@ -80,8 +80,6 @@ const (
 	maxHardErrors = 3
 	// gaugeEvery is how many scans apart the open-waits gauge is counted.
 	gaugeEvery = 4
-	// degradedReconnect is a wait whose owner must reconnect GitHub.
-	degradedReconnect = "github_reconnect_needed"
 )
 
 var tracer = otel.Tracer("github.com/reliant-labs/reliant/internal/waits/scanner")
@@ -92,6 +90,11 @@ type Deps struct {
 	Store Store
 	// GitHub is every condition's read, as the wait's owner.
 	GitHub conditions.GitHubReader
+	// Releases reads an environment's current release in the wait's org
+	// (release.contains); nil in a deployment with no hosted control plane,
+	// where such a condition fails as unsupported.
+	// forge:optional-dep
+	Releases conditions.ReleaseReader
 	// Deliverer brings a resolved wait's result into its chat.
 	Deliverer Deliverer
 	// WithScan, when set, decorates the context of one scan's evaluations
@@ -134,6 +137,7 @@ type scanner struct {
 	scans     int
 	store     Store
 	github    conditions.GitHubReader
+	releases  conditions.ReleaseReader
 	deliverer Deliverer
 	withScan  func(context.Context) context.Context
 	scope     func(context.Context) context.Context
@@ -151,7 +155,7 @@ func New(deps Deps) Service {
 	if now == nil {
 		now = time.Now
 	}
-	return &scanner{store: deps.Store, github: deps.GitHub, deliverer: deps.Deliverer, withScan: deps.WithScan,
+	return &scanner{store: deps.Store, github: deps.GitHub, releases: deps.Releases, deliverer: deps.Deliverer, withScan: deps.WithScan,
 		scope: deps.Scope, schedule: sched, now: now, rand: deps.Rand, interval: scanInterval}
 }
 
@@ -289,7 +293,8 @@ func (s *scanner) evaluateOne(budget context.Context, now time.Time, c *check, l
 	defer span.End()
 	ctx, cancel := context.WithTimeout(ctx, evalTimeout)
 	defer cancel()
-	c.result = conditions.Evaluate(ctx, conditions.Env{Reader: s.github, Owner: w.UserID, Now: now, LocalOnly: !c.limitedUntil.IsZero()}, w.Mode, leaves, states)
+	c.result = conditions.Evaluate(ctx, conditions.Env{Reader: s.github, Owner: w.UserID, Now: now,
+		LocalOnly: !c.limitedUntil.IsZero(), OrgID: w.OrgID, Releases: s.releases}, w.Mode, leaves, states)
 	if budget.Err() != nil && !c.result.Met {
 		// Cut off by the scan's budget, not decided: the next scan takes it.
 		c.skipped = true
@@ -324,9 +329,7 @@ func (s *scanner) settle(ctx context.Context, now time.Time, c *check) (bool, er
 	record := core.WaitCheck{LeafState: stateJSON, NextCheckAt: now}
 	if c.result.Err != nil {
 		record.LastError = c.result.Err.Error()
-		if errors.Is(c.result.Err, conditions.ErrNeedsReconnect) {
-			record.Degraded = degradedReconnect
-		}
+		record.Degraded = conditions.DegradedReason(c.result.Err)
 	} else if !c.limitedUntil.IsZero() {
 		// Not read: keep what the last read recorded.
 		record.LastError, record.Degraded = w.LastError, w.Degraded
@@ -392,6 +395,10 @@ func (s *scanner) resolve(ctx context.Context, now time.Time, c *check, outcome 
 func (s *scanner) metSource(c *check) string {
 	byTime := true
 	for _, st := range c.result.States {
+		if st.Met && c.leaves[st.Index].GetReleaseContains() != nil {
+			// Poll-only: no event brings its check forward.
+			return waits.SourcePoll
+		}
 		if st.Met && c.leaves[st.Index].GetTimeAt() == nil {
 			byTime = false
 		}

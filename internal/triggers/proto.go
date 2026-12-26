@@ -48,6 +48,15 @@ func scheduleConfigToProto(cfg core.ScheduleConfig) *reliantv1.ScheduleSource {
 	return src
 }
 
+func ownScheduleToProto(own core.OwnSchedule) *reliantv1.ActivationSchedule {
+	out := &reliantv1.ActivationSchedule{Cron: own.Cron, Timezone: own.Timezone}
+	if own.Interval != "" {
+		interval := own.Interval
+		out.Interval = &interval
+	}
+	return out
+}
+
 func overlapToProto(overlap string) reliantv1.TriggerOverlapPolicy {
 	if overlap == core.ScheduleOverlapAllow {
 		return reliantv1.TriggerOverlapPolicy_TRIGGER_OVERLAP_POLICY_ALLOW

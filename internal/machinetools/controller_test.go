@@ -11,6 +11,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
@@ -209,4 +210,50 @@ func TestMachineControllerPoolWritesNeedTheApprovedCard(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, m.DeleteMachinePool(approved, "u", "cicd"))
 	require.Equal(t, []string{"label cicd for u", "put cicd for u", "delete cicd for u"}, writes)
+}
+
+type fakeSettings struct {
+	rows []*core.Setting
+	err  error
+}
+
+func (f fakeSettings) ListSettingsByKey(_ context.Context, _, key string) ([]*core.Setting, error) {
+	if key != automationpolicy.ApprovalSettingKey {
+		return nil, errors.New("unexpected key " + key)
+	}
+	return f.rows, f.err
+}
+
+// The approvals setting is the chat owner's, a project's own row first; what
+// cannot be read is an error, so the tool asks for a card.
+func TestMachineControllerApprovalMode(t *testing.T) {
+	org, project := "org", "p"
+	chat := &db.Chat{ID: "c", UserID: "u", ProjectID: project, OrgID: &org}
+	never := &core.Setting{Key: automationpolicy.ApprovalSettingKey, Value: "never"}
+	always := &core.Setting{Key: automationpolicy.ApprovalSettingKey, Value: "always", ProjectID: &project}
+	for name, tc := range map[string]struct {
+		settings settingsReader
+		chat     *db.Chat
+		want     automationpolicy.ApprovalMode
+		fails    bool
+	}{
+		"unset is the default":     {settings: fakeSettings{}, chat: chat, want: automationpolicy.DefaultApprovalMode},
+		"the account's":            {settings: fakeSettings{rows: []*core.Setting{never}}, chat: chat, want: automationpolicy.ApprovalNever},
+		"the project's wins":       {settings: fakeSettings{rows: []*core.Setting{never, always}}, chat: chat, want: automationpolicy.ApprovalAlways},
+		"a failed read":            {settings: fakeSettings{err: errors.New("down")}, chat: chat, fails: true},
+		"never, no organization":   {settings: fakeSettings{rows: []*core.Setting{never}}, chat: &db.Chat{ID: "c", UserID: "u", ProjectID: project}, fails: true},
+		"no settings in a runtime": {chat: chat, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &fakeMachineRegistry{}
+			m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{}, Pools: &daemon_registry.Service{}, Settings: tc.settings})
+			got, err := m.ApprovalMode(context.Background(), tc.chat)
+			if tc.fails {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
 }

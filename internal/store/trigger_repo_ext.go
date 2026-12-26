@@ -244,6 +244,7 @@ var triggerDefinitionColumns = []string{
 	TriggerFieldFilter, TriggerFieldConnectionID, TriggerFieldWorkflowTrigger, TriggerFieldNoMachine,
 	TriggerFieldMachinePoolID, TriggerFieldActingIdentity, TriggerFieldPlacementPriority,
 	TriggerFieldConcurrencyMaxRunning, TriggerFieldConcurrencyMaxRunningPerKey, TriggerFieldConcurrencyPerMember,
+	TriggerFieldOwnSchedule,
 }
 
 // ReplaceTrigger rewrites a trigger's definition and stamps updated_at, or
@@ -492,7 +493,12 @@ func UpgradeTriggerActivation(ctx context.Context, db orm.Context, id, from stri
 			return err
 		}
 		cfg := string(triggerConfigJSON(up.Projection.Config))
-		res, err := db.Bun().NewUpdate().Model((*Trigger)(nil)).
+		q := db.Bun().NewUpdate().Model((*Trigger)(nil))
+		if up.Kind != core.TriggerKindSchedule {
+			// Only a schedule has a schedule of its own.
+			q = q.Set("own_schedule = NULL")
+		}
+		res, err := q.
 			Set(projectionConfigSQL, cfg, cfg, core.ActivationInstallationKey, core.ActivationInstallationKey,
 				core.ActivationInstallationKey, core.ActivationInstallationKey, cfg).
 			Set("filter = ?", up.Projection.Filter).
@@ -707,6 +713,12 @@ func triggerFromCore(t *core.Trigger) (*Trigger, error) {
 		ConcurrencyMaxRunningPerKey: concurrencyColumn(t.Concurrency.MaxRunningPerKey),
 		ConcurrencyPerMember:        concurrencyColumn(t.Concurrency.PerMember),
 	}
+	// None is NULL, never JSON null.
+	if t.OwnSchedule != nil {
+		if row.OwnSchedule, err = json.Marshal(t.OwnSchedule); err != nil {
+			return nil, fmt.Errorf("marshal trigger own schedule: %w", err)
+		}
+	}
 	// A no-machine trigger's empty daemon is NULL, which is what
 	// triggers_no_machine_names_no_daemon_check pairs with no_machine.
 	if t.DaemonID != "" {
@@ -769,6 +781,11 @@ func triggerToCore(row *Trigger) (*core.Trigger, error) {
 			MaxRunningPerKey: concurrencyValue(row.ConcurrencyMaxRunningPerKey),
 			PerMember:        concurrencyValue(row.ConcurrencyPerMember),
 		},
+	}
+	if len(row.OwnSchedule) > 0 {
+		if err := json.Unmarshal(row.OwnSchedule, &t.OwnSchedule); err != nil {
+			return nil, fmt.Errorf("unmarshal trigger own schedule (trigger %s): %w", row.ID, err)
+		}
 	}
 	if row.DaemonID != nil {
 		t.DaemonID = *row.DaemonID

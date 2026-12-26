@@ -76,5 +76,6 @@ func newMachineController(repo orm.Context, router *WorkerDaemonRouter, pools *d
 		Waker:    router.NATSDaemonRouter,
 		Actions:  router.ControlPlane,
 		Pools:    pools,
+		Settings: store.NewSettingExtStore(orm),
 	})
 }

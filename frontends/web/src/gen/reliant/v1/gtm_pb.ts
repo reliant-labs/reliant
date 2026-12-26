@@ -8518,7 +8518,7 @@ export const GtmService: GenService<{
    * (/api/gtm/assets/{id}/content), whichever the storage work (PR-13)
    * settles on. A PENDING asset is FailedPrecondition. Not a cacheable
    * read: every call mints a new URL, a bearer secret until it expires.
-   * forge:mutation: mints a short-lived download URL on every call
+   * forge:mutation — mints a short-lived download URL on every call
    *
    * @generated from rpc reliant.v1.GtmService.GetAssetDownload
    */
@@ -9124,7 +9124,8 @@ export const GtmService: GenService<{
   },
   /**
    * ListWorkflowTemplates lists the org's workflow templates by key,
-   * seeding the defaults first.
+   * seeding defaults and refreshing still-seeded definitions first.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
    *
    * @generated from rpc reliant.v1.GtmService.ListWorkflowTemplates
    */
@@ -9134,8 +9135,9 @@ export const GtmService: GenService<{
     output: typeof ListWorkflowTemplatesResponseSchema;
   },
   /**
-   * GetWorkflowTemplate returns one template by key, seeding as
-   * ListWorkflowTemplates does.
+   * GetWorkflowTemplate returns one template by key, seeding and refreshing
+   * as ListWorkflowTemplates does.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
    *
    * @generated from rpc reliant.v1.GtmService.GetWorkflowTemplate
    */
@@ -9398,6 +9400,7 @@ export const GtmService: GenService<{
    * needs_response; anyone else gets the stored copy and refresh_note. A
    * view by the sender also fills in the thread id of an email sent before
    * threads were recorded. Not idempotent: a refresh stores what it reads.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: calls out and writes: with refresh it reads the sender's Gmail and stores the messages it has not seen, and a view backfills the thread id
    *
    * @generated from rpc reliant.v1.GtmService.GetItemThread
    */
@@ -9569,6 +9572,7 @@ export const GtmService: GenService<{
   /**
    * ListCrmConnectors lists the org's CRM connectors by name, seeding the
    * defaults (disabled) first.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default connectors on first read
    *
    * @generated from rpc reliant.v1.GtmService.ListCrmConnectors
    */

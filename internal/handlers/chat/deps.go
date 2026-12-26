@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -260,6 +261,9 @@ type AgentMessages interface {
 	DeleteUndeliveredAgentMessage(ctx context.Context, id, chatID string) (deleted bool, err error)
 	CountQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) (int64, error)
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
+	// CountQueuedHumanMessagesByAuthor counts a chat member's undelivered
+	// queued messages in a chat: the per-author queue cap.
+	CountQueuedHumanMessagesByAuthor(ctx context.Context, chatID, authorUserID string) (int64, error)
 }
 
 // WaitDeliveries reads the waits whose results DeliverWaitResult brings into
@@ -297,10 +301,12 @@ type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
-// QuestionResolver resolves a question and announces the chat's activity.
-// *questions.Service satisfies it.
+// QuestionResolver resolves a question and announces the chat's activity;
+// AnswerQuestion also records who answered (answered_by), and only a question
+// still pending. *questions.Service satisfies it.
 type QuestionResolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
+	AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error)
 }
 
 // ChatLists lists, searches and pages chats with their computed state.
@@ -316,4 +322,29 @@ type ChatLists interface {
 // store.StepExecutionExtStore satisfies it.
 type StepExecutions interface {
 	ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*db.StepExecution, error)
+}
+
+// MemberDirectory answers who a person is in an org: their display name,
+// recorded on the messages they send (chat-collaboration.md §6.2).
+// *orgs.Resolver satisfies it.
+type MemberDirectory interface {
+	Membership(ctx context.Context, userID, orgID string) (accesstokenclient.OrgMembership, bool, error)
+}
+
+// FundingLeases reads a chat's personal-funding question and lease
+// (chat_personal_funding). store.ChatPersonalFundingExtStore satisfies it.
+type FundingLeases interface {
+	GetChatPersonalFunding(ctx context.Context, chatID string) (*core.PersonalFunding, error)
+}
+
+// PersonPicks reads the provider the owner picked for a chat in the composer
+// (chat_person_picks), "" for none. store.ChatPersonPickExtStore satisfies it.
+type PersonPicks interface {
+	ChatPersonPickDriver(ctx context.Context, chatID, orgID string) (string, error)
+}
+
+// SettingsReader reads a person's user-level setting. rowreads.Reads
+// satisfies it.
+type SettingsReader interface {
+	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
 }

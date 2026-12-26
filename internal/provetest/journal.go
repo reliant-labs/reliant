@@ -11,8 +11,9 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
-	"sort"
+	"strings"
 	"time"
 )
 
@@ -40,6 +41,26 @@ const journalVersion = 1
 
 type journal struct {
 	dir string
+	// git is the git dir that holds dir, opened. Unset, it is opened by name.
+	git *os.Root
+}
+
+// open opens the directory sub of the journal's, making it when create is set.
+// The caller closes it.
+func (j journal) open(sub string, create bool) (*os.Root, error) {
+	git := j.git
+	if git == nil {
+		var err error
+		if git, err = os.OpenRoot(filepath.Dir(j.dir)); err != nil {
+			return nil, err
+		}
+		defer func() { _ = git.Close() }()
+	}
+	mode := fs.FileMode(0)
+	if create {
+		mode = 0o700
+	}
+	return openDir(git, path.Join(filepath.Base(j.dir), sub), mode)
 }
 
 // journalEntry records one swapped file.
@@ -67,15 +88,14 @@ func journalKey(rel string) string {
 
 func (j journal) entryDir(key string) string { return filepath.Join(j.dir, "journal", key) }
 
-func (j journal) lockPath(key string) string { return filepath.Join(j.dir, "locks", key+".lock") }
-
 func (j journal) write(key string, entry journalEntry, snapshot []byte) error {
-	dir := j.entryDir(key)
-	if err := os.MkdirAll(dir, 0o700); err != nil {
+	dir, err := j.open(path.Join("journal", key), true)
+	if err != nil {
 		return err
 	}
+	defer func() { _ = dir.Close() }()
 	if snapshot != nil {
-		if err := writeFileSync(filepath.Join(dir, "snapshot"), snapshot); err != nil {
+		if err := writeAtomic(dir, "snapshot", snapshot, 0o600); err != nil {
 			return err
 		}
 	}
@@ -83,57 +103,67 @@ func (j journal) write(key string, entry journalEntry, snapshot []byte) error {
 	if err != nil {
 		return err
 	}
-	tmp := filepath.Join(dir, "entry.json.tmp")
-	if err := writeFileSync(tmp, data); err != nil {
-		return err
-	}
-	if err := os.Rename(tmp, filepath.Join(dir, "entry.json")); err != nil {
-		return err
-	}
-	syncDir(dir)
-	return nil
+	return writeAtomic(dir, "entry.json", data, 0o600)
 }
 
 func (j journal) read(key string) (journalEntry, []byte, error) {
-	dir := j.entryDir(key)
 	var entry journalEntry
-	data, err := os.ReadFile(filepath.Join(dir, "entry.json"))
+	dir, err := j.open(path.Join("journal", key), false)
+	if err != nil {
+		return entry, nil, err
+	}
+	defer func() { _ = dir.Close() }()
+	data, _, err := readRegular(dir, "entry.json")
 	if err != nil {
 		return entry, nil, err
 	}
 	if err := json.Unmarshal(data, &entry); err != nil {
-		return entry, nil, fmt.Errorf("corrupt journal entry %s: %w", dir, err)
+		return entry, nil, fmt.Errorf("corrupt journal entry %s: %w", j.entryDir(key), err)
 	}
 	if entry.Version != journalVersion {
-		return entry, nil, fmt.Errorf("journal entry %s has version %d, want %d", dir, entry.Version, journalVersion)
+		return entry, nil, fmt.Errorf("journal entry %s has version %d, want %d", j.entryDir(key), entry.Version, journalVersion)
 	}
 	var snapshot []byte
 	if entry.Original.Exists {
-		if snapshot, err = os.ReadFile(filepath.Join(dir, "snapshot")); err != nil {
+		if snapshot, _, err = readRegular(dir, "snapshot"); err != nil {
 			return entry, nil, err
 		}
 		if hashBytes(snapshot) != entry.Original.SHA256 {
-			return entry, nil, fmt.Errorf("journal snapshot %s does not match its recorded hash", dir)
+			return entry, nil, fmt.Errorf("journal snapshot %s does not match its recorded hash", j.entryDir(key))
 		}
 	}
 	return entry, snapshot, nil
 }
 
 func (j journal) remove(key string) error {
-	return os.RemoveAll(j.entryDir(key))
+	dir, err := j.open("journal", false)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = dir.Close() }()
+	return dir.RemoveAll(key)
 }
 
 // preserve moves an entry out of the active journal so nothing ever acts on
 // it again automatically, and returns where the preserved bytes are.
 func (j journal) preserve(key string, originalExisted bool) (string, error) {
-	conflicts := filepath.Join(j.dir, "conflicts")
-	if err := os.MkdirAll(conflicts, 0o700); err != nil {
+	for _, sub := range []string{"journal", "conflicts"} {
+		dir, err := j.open(sub, true)
+		if err != nil {
+			return "", err
+		}
+		_ = dir.Close()
+	}
+	dir, err := j.open(".", false)
+	if err != nil {
 		return "", err
 	}
-	dest := filepath.Join(conflicts, time.Now().UTC().Format("20060102T150405.000000000Z")+"-"+key)
-	if err := os.Rename(j.entryDir(key), dest); err != nil {
+	defer func() { _ = dir.Close() }()
+	name := time.Now().UTC().Format("20060102T150405.000000000Z") + "-" + key
+	if err := dir.Rename(path.Join("journal", key), path.Join("conflicts", name)); err != nil {
 		return "", err
 	}
+	dest := filepath.Join(j.dir, "conflicts", name)
 	if originalExisted {
 		return filepath.Join(dest, "snapshot"), nil
 	}
@@ -142,7 +172,12 @@ func (j journal) preserve(key string, originalExisted bool) (string, error) {
 
 // keys lists the active entries.
 func (j journal) keys() []string {
-	entries, err := os.ReadDir(filepath.Join(j.dir, "journal"))
+	dir, err := j.open("journal", false)
+	if err != nil {
+		return nil
+	}
+	defer func() { _ = dir.Close() }()
+	entries, err := fs.ReadDir(dir.FS(), ".")
 	if err != nil {
 		return nil
 	}
@@ -152,7 +187,6 @@ func (j journal) keys() []string {
 			keys = append(keys, e.Name())
 		}
 	}
-	sort.Strings(keys)
 	return keys
 }
 
@@ -166,11 +200,16 @@ type fileLock struct {
 }
 
 func (j journal) tryLock(key string) (*fileLock, error) {
-	path := j.lockPath(key)
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir, err := j.open("locks", true)
+	if err != nil {
 		return nil, err
 	}
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_RDWR, 0o600)
+	defer func() { _ = dir.Close() }()
+	name := key + ".lock"
+	if info, err := dir.Lstat(name); err == nil && !info.Mode().IsRegular() {
+		return nil, fmt.Errorf("%s is not a regular file", filepath.Join(j.dir, "locks", name))
+	}
+	f, err := dir.OpenFile(name, os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -223,7 +262,7 @@ type target struct {
 	original fileState // the fix, content included
 	swapped  fileState // what the swap wrote
 	restored fileState // what the restore wrote, for the post-run check
-	// createdDirs are absolute, deepest first.
+	// createdDirs are repository-relative, deepest first.
 	createdDirs []string
 }
 
@@ -298,16 +337,12 @@ func (p *proof) swap(t *target) (bool, error) {
 	// Directories a recreated file needs are journalled before they exist,
 	// so a crash between making them and the entry update cannot strand them.
 	if f.baseline.Exists {
-		missing, err := missingDirs(filepath.Dir(f.abs))
+		missing, err := p.repo.missingDirs(f.rel)
 		if err != nil {
 			return false, err
 		}
 		t.createdDirs = missing
-		for _, d := range missing {
-			if rel, relErr := filepath.Rel(p.repo.top, d); relErr == nil {
-				entry.CreatedDirs = append(entry.CreatedDirs, filepath.ToSlash(rel))
-			}
-		}
+		entry.CreatedDirs = missing
 	}
 	if err := p.repo.journal.write(t.key, entry, snapshot); err != nil {
 		return false, fmt.Errorf("journalling the snapshot: %w", err)
@@ -315,7 +350,7 @@ func (p *proof) swap(t *target) (bool, error) {
 
 	// The snapshot was taken a moment ago; if the file moved since, another
 	// writer got in between and the snapshot no longer holds their work.
-	now, err := statState(f.abs)
+	now, err := p.repo.statState(f.rel)
 	if err == nil && statChanged(t.original, now) {
 		err = errors.New("it changed on disk while prove_test was preparing (another writer is active)")
 	}
@@ -329,16 +364,12 @@ func (p *proof) swap(t *target) (bool, error) {
 		if t.original.Exists {
 			mode = t.original.Mode
 		}
-		mkErr := os.MkdirAll(filepath.Dir(f.abs), 0o755)
-		if mkErr == nil {
-			mkErr = writeAtomic(f.abs, f.baseline.Content, mode)
-		}
-		if mkErr != nil {
-			removeEmptyDirs(t.createdDirs)
+		if err := p.repo.write(f.rel, f.baseline.Content, mode, 0o755); err != nil {
+			p.repo.removeEmptyDirs(t.createdDirs)
 			_ = p.repo.journal.remove(t.key)
-			return false, mkErr
+			return false, err
 		}
-	} else if err := os.Remove(f.abs); err != nil {
+	} else if err := p.repo.remove(f.rel); err != nil {
 		_ = p.repo.journal.remove(t.key)
 		return false, err
 	}
@@ -347,7 +378,7 @@ func (p *proof) swap(t *target) (bool, error) {
 	// of the same bytes. If this update is lost to a crash, recovery falls
 	// back to comparing content.
 	t.swapped = entry.Swapped
-	if st, statErr := statState(f.abs); statErr == nil {
+	if st, statErr := p.repo.statState(f.rel); statErr == nil {
 		st.SHA256 = f.baseline.SHA256
 		t.swapped = st
 	}
@@ -377,19 +408,19 @@ func (p *proof) restoreAll(swapped []*target) []RestoreResult {
 // recovery of an orphaned entry, so both apply the same rule.
 func (r *repo) restore(t *target) RestoreResult {
 	res := RestoreResult{Path: t.file.rel}
-	cur, err := readState(t.file.abs)
+	cur, err := r.readState(t.file.rel)
 	switch {
 	case err == nil && stillWhatWeWrote(cur, t.swapped):
 		if t.original.Exists {
-			err = writeAtomic(t.file.abs, t.original.Content, t.original.Mode)
+			err = r.write(t.file.rel, t.original.Content, t.original.Mode, 0)
 		} else {
-			err = os.Remove(t.file.abs)
+			err = r.remove(t.file.rel)
 			if err == nil {
-				removeEmptyDirs(t.createdDirs)
+				r.removeEmptyDirs(t.createdDirs)
 			}
 		}
 		if err == nil {
-			cur, err = readState(t.file.abs)
+			cur, err = r.readState(t.file.rel)
 			if err == nil && !restoredExactly(cur, t.original) {
 				err = errors.New("the file read back after restoring does not match the snapshot")
 			}
@@ -436,47 +467,98 @@ func (r *repo) restore(t *target) RestoreResult {
 // whoever wrote them is gone. Any other entry is handled only if its lock can
 // be taken without waiting — a live proof holds the lock of every entry it
 // owns, so an entry whose lock is free is an orphan.
-func (r *repo) recoverOrphans(held *heldLocks) []RestoreResult {
-	var results []RestoreResult
-	for _, key := range r.journal.keys() {
-		if held.has(key) {
-			results = append(results, r.recoverEntry(key))
-			continue
-		}
-		l, err := r.journal.tryLock(key)
-		if err != nil {
-			continue
-		}
-		results = append(results, r.recoverEntry(key))
-		l.release()
+//
+// All entries are checked before the first file changes: one that does not
+// name a file of this repository (checkEntry) stops the recovery with an error
+// and leaves every file and entry as it is.
+func (r *repo) recoverOrphans(held *heldLocks) ([]RestoreResult, error) {
+	type orphan struct {
+		key      string
+		entry    journalEntry
+		snapshot []byte
+		err      error
 	}
-	return results
+	var orphans []orphan
+	for _, key := range r.journal.keys() {
+		if !held.has(key) {
+			l, err := r.journal.tryLock(key)
+			if err != nil {
+				continue
+			}
+			defer l.release()
+		}
+		o := orphan{key: key}
+		o.entry, o.snapshot, o.err = r.journal.read(key)
+		if o.err == nil {
+			if err := r.checkEntry(key, o.entry); err != nil {
+				return nil, fmt.Errorf("prove_test's record of an interrupted run was refused, so nothing was recovered or run: %w. Look at %s, and delete it if nothing in it is yours",
+					err, r.journal.entryDir(key))
+			}
+		}
+		orphans = append(orphans, o)
+	}
+	results := make([]RestoreResult, 0, len(orphans))
+	for _, o := range orphans {
+		if o.err != nil {
+			results = append(results, r.setAside(o.key, o.entry, o.err))
+			continue
+		}
+		results = append(results, r.recoverEntry(o.key, o.entry, o.snapshot))
+	}
+	return results, nil
 }
 
-func (r *repo) recoverEntry(key string) RestoreResult {
-	entry, snapshot, err := r.journal.read(key)
-	if err != nil {
-		res := RestoreResult{Path: entry.Path, Outcome: RestoreFailed, Detail: err.Error()}
-		if res.Path == "" {
-			res.Path = r.journal.entryDir(key)
-		}
-		if preserved, pErr := r.journal.preserve(key, false); pErr == nil {
-			res.Detail += "; the entry was moved to " + preserved + " for inspection"
-		}
-		return res
-	}
-	original := entry.Original
-	original.Content = snapshot
-	t := &target{
-		file:     &resolvedFile{abs: filepath.Join(r.top, filepath.FromSlash(entry.Path)), rel: entry.Path},
-		key:      key,
-		original: original,
-		swapped:  entry.Swapped,
+// checkEntry refuses an entry that prove_test did not write for a file of this
+// repository: one kept under another file's key, a path or a created directory
+// outside the working tree or in .git, or a link on the way to it.
+func (r *repo) checkEntry(key string, entry journalEntry) error {
+	if key != journalKey(entry.Path) {
+		return fmt.Errorf("the entry for %q is not kept under its own name", entry.Path)
 	}
 	for _, d := range entry.CreatedDirs {
-		t.createdDirs = append(t.createdDirs, filepath.Join(r.top, filepath.FromSlash(d)))
+		if err := checkRel(d); err != nil {
+			return err
+		}
+		if !strings.HasPrefix(entry.Path, d+"/") {
+			return fmt.Errorf("%q does not hold %q", d, entry.Path)
+		}
 	}
-	res := r.restore(t)
+	dir, name, err := r.parent(entry.Path, 0)
+	if errors.Is(err, errNotInRepo) {
+		return err
+	}
+	if err != nil {
+		return nil // gone, or a file by now: restore handles it
+	}
+	defer func() { _ = dir.Close() }()
+	if info, err := dir.Lstat(name); err == nil && isLink(info) {
+		return fmt.Errorf("%s is a link, %w", filepath.Join(dir.Name(), name), errNotInRepo)
+	}
+	return nil
+}
+
+// setAside moves an entry that cannot be read out of the active journal.
+func (r *repo) setAside(key string, entry journalEntry, err error) RestoreResult {
+	res := RestoreResult{Path: entry.Path, Outcome: RestoreFailed, Detail: err.Error()}
+	if res.Path == "" {
+		res.Path = r.journal.entryDir(key)
+	}
+	if preserved, pErr := r.journal.preserve(key, false); pErr == nil {
+		res.Detail += "; the entry was moved to " + preserved + " for inspection"
+	}
+	return res
+}
+
+func (r *repo) recoverEntry(key string, entry journalEntry, snapshot []byte) RestoreResult {
+	original := entry.Original
+	original.Content = snapshot
+	res := r.restore(&target{
+		file:        &resolvedFile{rel: entry.Path},
+		key:         key,
+		original:    original,
+		swapped:     entry.Swapped,
+		createdDirs: entry.CreatedDirs,
+	})
 	if res.Outcome == RestoreOK {
 		res.Detail = fmt.Sprintf("an earlier prove_test run (pid %d, started %s) was interrupted with this file reverted; your version was put back",
 			entry.PID, entry.StartedAt.Format(time.RFC3339))
@@ -490,7 +572,7 @@ func (r *repo) recoverEntry(key string) RestoreResult {
 func (p *proof) changedSinceRestore() []string {
 	var warnings []string
 	for _, t := range p.targets {
-		now, err := statState(t.file.abs)
+		now, err := p.repo.statState(t.file.rel)
 		if err != nil || statChanged(t.restored, now) {
 			warnings = append(warnings, fmt.Sprintf(
 				"%s changed while the after-run was executing (the command or another writer modified it), so the after-run may not have tested your fix as written", t.file.rel))
@@ -499,36 +581,12 @@ func (p *proof) changedSinceRestore() []string {
 	return warnings
 }
 
-// missingDirs lists the directories os.MkdirAll(dir) would create, deepest
-// first, so they can be removed again.
-func missingDirs(dir string) ([]string, error) {
-	var missing []string
-	for d := dir; ; d = filepath.Dir(d) {
-		if _, err := os.Stat(d); err == nil {
-			break
-		} else if !errors.Is(err, fs.ErrNotExist) {
-			return nil, err
-		}
-		missing = append(missing, d)
-		if filepath.Dir(d) == d {
-			break
-		}
-	}
-	return missing, nil
-}
-
-// removeEmptyDirs removes directories deepest first, stopping at the first
-// one something else has put a file in.
-func removeEmptyDirs(dirs []string) {
-	for _, d := range dirs {
-		if os.Remove(d) != nil {
-			return
-		}
-	}
-}
-
 func newRunID() string {
+	return time.Now().UTC().Format("20060102T150405") + "-" + randomHex()
+}
+
+func randomHex() string {
 	var b [6]byte
 	_, _ = rand.Read(b[:])
-	return time.Now().UTC().Format("20060102T150405") + "-" + hex.EncodeToString(b[:])
+	return hex.EncodeToString(b[:])
 }

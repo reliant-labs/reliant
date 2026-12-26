@@ -1392,6 +1392,7 @@ export const ConnectionProposalScopeSchema: GenEnum<ConnectionProposalScope> = /
 export const ApprovalService: GenService<{
   /**
    * ListApprovalsByChat lists all pending approvals for a chat
+   * forge:lint-disable-next-line forge-idempotency-secret-response-marked-read: secret_use.credentials is the command's credential mode ("none" or "inherit"), and SecretUse names secrets, never their values: no secret and no per-call value
    *
    * @generated from rpc reliant.v1.ApprovalService.ListApprovalsByChat
    */

@@ -478,6 +478,11 @@ run reaches it; an empty one there refuses every call. Pair a `one_of` limit on 
 [reads as the Reliant bot](/automations/overview#who-an-automation-acts-as) to keep an agent's GitHub reads inside
 a set of repositories.
 
+**A setting Reliant can't apply.** If a workflow or preset sets a parameter the tool doesn't have, the agent's calls to
+that tool are refused, and the refusal names the setting. The tool is never run without a limit you asked for.
+`reliant workflow validate` reports such a setting when it is written in the workflow; one that arrives through an
+input or preset expression shows up when the agent calls the tool.
+
 On Linux, which every Reliant cloud machine runs, the command also starts in a sandbox: its own user,
 mount and PID namespaces, where the daemon's credential files (`~/.reliant/daemon.json`,
 `~/.git-credentials`, `~/.ssh`, `~/.config/gh`, cloud logins) are absent, the container engine's socket is

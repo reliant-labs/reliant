@@ -16,9 +16,9 @@
 //     script (a CSP with no script source, its one style by hash), loads
 //     nothing from anywhere, is never indexed, cached or framed, and sends
 //     no referrer.
-//   - An item's markdown is rendered by the email renderer
-//     (email.RenderBody): a closed set of elements, raw HTML shown as text,
-//     links http(s) and mailto only, no images.
+//   - An item's markdown is rendered by renderMarkdown: a closed set of
+//     elements, raw HTML shown as text, links http(s) and mailto only, no
+//     images.
 //   - An asset's file is never proxied: /file redirects to a fresh
 //     short-lived presigned GET of the bucket object.
 //   - Each page says that the sender can see when the link is opened. An
@@ -49,7 +49,6 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/gtm"
-	"github.com/reliant-labs/reliant/internal/gtm/email"
 )
 
 // Paths the handler serves.
@@ -227,16 +226,13 @@ func (h *Handler) page(w http.ResponseWriter, r *http.Request) {
 	data := pageData{Title: got.Title, Notice: disclosure(got.PerRecipient), Expires: expiry(got.ExpiresAt)}
 	switch got.Kind {
 	case gtm.ShareTargetItem:
-		rendered, err := email.RenderBody(got.BodyMD)
+		body, err := renderMarkdown(got.BodyMD, got.Title)
 		if err != nil {
 			h.log.WarnContext(r.Context(), "sharepage: a shared item does not render", "error", err)
 			data.Message = "This page cannot be shown."
 			break
 		}
-		// RenderBody's output is a closed set of elements with every
-		// character of text escaped (internal/gtm/email): safe as HTML by
-		// construction.
-		data.Body = template.HTML(rendered.HTML) //nolint:gosec // RenderBody escapes all text and emits only its fixed element set
+		data.Body = template.HTML(body) //nolint:gosec // renderMarkdown escapes all text and emits only its fixed element set
 	case gtm.ShareTargetAsset:
 		data.File = &fileData{
 			Name:     got.Filename,
@@ -366,15 +362,29 @@ type fileData struct {
 
 var notFoundPage = pageData{Title: "Link not available", Message: "This link does not exist, has expired, or was turned off by the person who shared it."}
 
-// pageCSS is the page's only style; the CSP admits it by its hash.
+// pageCSS is the page's only style; the CSP admits it by its hash. Text keeps
+// to a readable width and a table may take more of the page. On a narrow
+// screen a table's rows stack.
 const pageCSS = `body{margin:0;background:#fafaf9;color:#1c1917;font:16px/1.6 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}` +
-	`main{max-width:42rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}h1{font-size:1.75rem;line-height:1.25;margin:0 0 1.5rem}` +
+	`main{max-width:72rem;margin:0 auto;padding:2.5rem 1.25rem 4rem}main>*,article>*{box-sizing:border-box;max-width:42rem;margin-left:auto;margin-right:auto}main>article{max-width:none}` +
+	`h1{font-size:1.75rem;line-height:1.25;margin:0 auto 1.5rem}` +
 	`article{overflow-wrap:anywhere}article pre{overflow-x:auto;background:#f5f5f4;padding:.75rem;border-radius:.375rem}` +
-	`article blockquote{margin:0;padding-left:1rem;border-left:3px solid #d6d3d1;color:#44403c}a{color:#1d4ed8}` +
+	`article blockquote{margin:0 auto;padding-left:1rem;border-left:3px solid #d6d3d1;color:#44403c}a{color:#1d4ed8}` +
+	`article :is(h2,h3,h4,h5,h6){line-height:1.3;margin:2rem auto .75rem}article h2{font-size:1.375rem}article h3{font-size:1.125rem}article :is(h4,h5,h6){font-size:1rem}` +
+	`article .table{overflow-x:auto;width:fit-content;min-width:min(100%,42rem);max-width:100%;margin:1rem auto}` +
+	`table{position:relative;min-width:100%;border-collapse:collapse;overflow-wrap:break-word;font-size:.9375rem;line-height:1.5}table code{overflow-wrap:anywhere}` +
+	`th,td{min-width:5rem;padding:.5rem .75rem;border:1px solid #d6d3d1;text-align:left;vertical-align:top}th{background:#f5f5f4}` +
+	`.right{text-align:right}.center{text-align:center}` +
 	`.file{border:1px solid #e7e5e4;border-radius:.5rem;padding:1rem;background:#fff}.file a{font-weight:600}` +
 	`footer{margin-top:3rem;padding-top:1rem;border-top:1px solid #e7e5e4;color:#57534e;font-size:.875rem}` +
+	`@media screen and (max-width:48em){table,tbody,tbody tr,td{display:block}thead:not(:last-child){position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}` +
+	`tbody tr{padding:.75rem 0;border-top:1px solid #a8a29e}tbody td{padding:0;border:0}tbody :is(.right,.center){text-align:left}td+td{margin-top:.375rem}td:first-child{font-size:1rem;font-weight:600}td:empty{display:none}` +
+	`td[data-label]::before{content:attr(data-label) ": ";content:attr(data-label) ": " / "";color:#57534e;font-weight:600}}` +
 	`@media (prefers-color-scheme:dark){body{background:#1c1917;color:#f5f5f4}a{color:#93c5fd}` +
-	`.file{background:#292524;border-color:#44403c}article pre{background:#292524}footer{border-color:#44403c;color:#a8a29e}}`
+	`.file{background:#292524;border-color:#44403c}article pre,th{background:#292524}th,td{border-color:#57534e}` +
+	`td[data-label]::before{color:#a8a29e}footer{border-color:#44403c;color:#a8a29e}}` +
+	`@media print{article .table{overflow:visible}table{font-size:8.5pt}th,td{min-width:0;padding:.25rem .375rem}tr{break-inside:avoid}` +
+	`article :is(h2,h3,h4,h5,h6){break-after:avoid}}`
 
 // csp is every response's Content-Security-Policy: nothing but the page's
 // one style, admitted by its hash.

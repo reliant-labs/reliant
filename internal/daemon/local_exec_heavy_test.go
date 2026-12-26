@@ -306,6 +306,60 @@ func TestStartBackground_ScopedCommandDoesNotTakeTheExpressLane(t *testing.T) {
 	}
 }
 
+// A machine that sets a lane keeps it for a command that asks for express and
+// is not short, and the command's own output says so. The command is one the
+// gate does not class as heavy: what a script starts reads the same variable.
+func TestMachineLaneHoldsAgainstTheCommandsOwnExpress(t *testing.T) {
+	t.Setenv("FORGE_SLOT_LANE", "bulk") // the daemon's, as commands inherit it
+	g, err := heavyjob.New(heavyjob.Config{Env: []string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=1", "FORGE_SLOT_LANE=bulk"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := NewLocalClient().WithHeavyGate(g)
+	req := func(timeoutMs int) *RunCommandRequest {
+		return &RunCommandRequest{Command: `echo "LANE=[$FORGE_SLOT_LANE]"`, TimeoutMs: timeoutMs, Env: map[string]string{"FORGE_SLOT_LANE": "express"}}
+	}
+	const note = "so its heavy work waits in the bulk lane"
+
+	for _, withCarry := range []bool{false, true} {
+		name := "without carry"
+		ctx := context.Background()
+		if withCarry {
+			name = "with carry"
+			carry := NewCarry()
+			t.Cleanup(func() { carry.Close() })
+			ctx = WithCarry(ctx, carry)
+		}
+		t.Run(name, func(t *testing.T) {
+			res, err := c.RunCommand(ctx, req(300_000))
+			if err != nil || !strings.Contains(res.Stdout, "LANE=[express]") || res.Stderr != "" {
+				t.Fatalf("5 minutes: err %v, result %+v", err, res)
+			}
+			res, err = c.RunCommand(ctx, req(300_001))
+			if err != nil || res.ExitCode != 0 || !strings.Contains(res.Stdout, "LANE=[bulk]") || !strings.Contains(res.Stderr, note) || !strings.Contains(res.Combined, note) {
+				t.Fatalf("over 5 minutes: err %v, result %+v", err, res)
+			}
+		})
+	}
+
+	id, err := c.StartBackground(context.Background(), req(0))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var output string
+	waitFor(t, "the background command to print its lane", func() bool {
+		out, err := c.GetProcessOutput(context.Background(), id, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		output = out.Output
+		return strings.Contains(output, "LANE=[")
+	})
+	if !strings.Contains(output, "LANE=[bulk]") || !strings.Contains(output, note) {
+		t.Fatalf("background: output %q", output)
+	}
+}
+
 // refuser is an Admission that refuses every heavy command, as the disk guard
 // does on a nearly full disk.
 type refuser struct{ why string }

@@ -246,6 +246,9 @@ func (s *Service) triggerFromDefinition(
 		// ...and so is the typed scope, resolved from the params just validated.
 		trigger.Config = decl.ProjectedConfig(trigger.Params)
 	}
+	if trigger.OwnSchedule, err = ownScheduleFor(def, existing, decl); err != nil {
+		return nil, err
+	}
 	return trigger, nil
 }
 

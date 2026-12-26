@@ -143,6 +143,7 @@ service WorktreeService {
     };
   }
   // forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+  // forge:lint-disable-next-line forge-idempotency-read-undeclared: repairs projects without worktrees by creating a persisted main worktree
   rpc ListWorktrees(ListWorktreesRequest) returns (ListWorktreesResponse) {}
   // ListArchivedWorktrees pages through the project's archived workspaces,
   // most recently archived first. Archived workspaces are never part of

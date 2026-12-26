@@ -108,7 +108,7 @@ func TestSendStreamingDeltas_OwnerAndViewer(t *testing.T) {
 		sink := &frameSink{}
 		var out chatSender = sink
 		if viewer {
-			out = viewerChatSender{sink}
+			out = viewerChatSender{out: sink}
 		}
 		batch, open := drainDeltas(first, ch, viewer)
 		require.True(t, open)

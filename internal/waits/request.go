@@ -40,7 +40,7 @@ type Request struct {
 //	github.push         repo, ref (a glob on the full ref: refs/heads/… or refs/tags/…)
 //	github.checks       repo, sha xor pr, conclusion (success|failure|completed; default completed)
 //	github.tag_contains repo, commit xor pr, tag (a glob on the tag name; default *)
-//	release.contains    app, env, commit xor pr+repo (not supported yet)
+//	release.contains    app, env, repo, commit xor pr, component (default: the one built from repo)
 //	time.at             at (RFC 3339)
 //	time.after          duration
 type Condition struct {
@@ -58,6 +58,7 @@ type Condition struct {
 	Tag         string `json:"tag,omitempty"`
 	App         string `json:"app,omitempty"`
 	Env         string `json:"env,omitempty"`
+	Component   string `json:"component,omitempty"`
 	At          string `json:"at,omitempty"`
 	Duration    string `json:"duration,omitempty"`
 }
@@ -84,6 +85,8 @@ const (
 
 var (
 	repoPattern = regexp.MustCompile(`^[\w.-]+/[\w.-]+$`)
+	// namePattern is an app, environment or release component name.
+	namePattern = regexp.MustCompile(`^[A-Za-z0-9][\w.-]{0,99}$`)
 	shaPattern  = regexp.MustCompile(`^[0-9a-f]{7,40}$`)
 	daysPrefix  = regexp.MustCompile(`^(\d+)d(.*)$`)
 )
@@ -264,7 +267,30 @@ func parseCondition(c Condition, now, deadline time.Time, maxDuration time.Durat
 		return &reliantv1.WaitCondition{Kind: &reliantv1.WaitCondition_GithubTagContains{GithubTagContains: tc}}, nil
 
 	case KindReleaseContains:
-		return nil, fmt.Errorf("release.contains is not supported yet; for a repository whose releases push version tags, wait on github.tag_contains instead")
+		if err := needRepo(); err != nil {
+			return nil, err
+		}
+		rc := &reliantv1.ReleaseContainsCondition{Repository: repo, App: strings.TrimSpace(c.App),
+			Env: strings.TrimSpace(c.Env), Component: strings.TrimSpace(c.Component)}
+		if !namePattern.MatchString(rc.App) {
+			return nil, fmt.Errorf("app must be the forge project's name (forge.yaml name), not %q", c.App)
+		}
+		if !namePattern.MatchString(rc.Env) {
+			return nil, fmt.Errorf("env must be the environment's name (e.g. \"prod\"), not %q", c.Env)
+		}
+		if rc.Component != "" && !namePattern.MatchString(rc.Component) {
+			return nil, fmt.Errorf("component must be head, forge or a release artifact's name (e.g. \"reliant-web\"), not %q", c.Component)
+		}
+		commit, err := target("commit", c.Commit, c.PR)
+		if err != nil {
+			return nil, err
+		}
+		if commit != "" {
+			rc.Target = &reliantv1.ReleaseContainsCondition_Commit{Commit: commit}
+		} else {
+			rc.Target = &reliantv1.ReleaseContainsCondition_PullNumber{PullNumber: int32(c.PR)}
+		}
+		return &reliantv1.WaitCondition{Kind: &reliantv1.WaitCondition_ReleaseContains{ReleaseContains: rc}}, nil
 
 	case KindTimeAt:
 		at, err := time.Parse(time.RFC3339, strings.TrimSpace(c.At))
@@ -283,7 +309,7 @@ func parseCondition(c Condition, now, deadline time.Time, maxDuration time.Durat
 	case "":
 		return nil, fmt.Errorf("kind is required")
 	default:
-		return nil, fmt.Errorf("unknown kind; use github.pr, github.push, github.checks, github.tag_contains, time.at or time.after")
+		return nil, fmt.Errorf("unknown kind; use github.pr, github.push, github.checks, github.tag_contains, release.contains, time.at or time.after")
 	}
 }
 
@@ -373,6 +399,8 @@ func leafRepository(l *reliantv1.WaitCondition) string {
 		return k.GithubChecks.GetRepository()
 	case *reliantv1.WaitCondition_GithubTagContains:
 		return k.GithubTagContains.GetRepository()
+	case *reliantv1.WaitCondition_ReleaseContains:
+		return k.ReleaseContains.GetRepository()
 	}
 	return ""
 }
@@ -390,6 +418,8 @@ func setRepository(l *reliantv1.WaitCondition, repo conditions.Repo) {
 		k.GithubChecks.Repository, k.GithubChecks.RepositoryId = repo.FullName, id
 	case *reliantv1.WaitCondition_GithubTagContains:
 		k.GithubTagContains.Repository, k.GithubTagContains.RepositoryId = repo.FullName, id
+	case *reliantv1.WaitCondition_ReleaseContains:
+		k.ReleaseContains.Repository, k.ReleaseContains.RepositoryId = repo.FullName, id
 	}
 }
 
@@ -503,6 +533,13 @@ func describe(l *reliantv1.WaitCondition) string {
 			what = fmt.Sprintf("#%d", c.GetPullNumber())
 		}
 		return fmt.Sprintf("%s %s in a %s tag", c.GetRepository(), what, c.GetTag())
+	case *reliantv1.WaitCondition_ReleaseContains:
+		c := k.ReleaseContains
+		what := shortSHA(c.GetCommit())
+		if c.GetPullNumber() > 0 {
+			what = fmt.Sprintf("#%d", c.GetPullNumber())
+		}
+		return fmt.Sprintf("%s %s released to %s %s", c.GetRepository(), what, c.GetApp(), c.GetEnv())
 	case *reliantv1.WaitCondition_TimeAt:
 		return "until " + k.TimeAt.GetAt().AsTime().UTC().Format("2006-01-02 15:04Z")
 	}

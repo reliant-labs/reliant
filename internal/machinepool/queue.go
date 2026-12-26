@@ -145,23 +145,26 @@ func TurnOf(waiters []Waiter, key string, priority int, now time.Time) Turn {
 	return turn
 }
 
-// Cap is how many live runs on one member a run of placement priority may
-// make it: MaxRunsPerMember, less the reserved slots when priority is below
+// MemberCap is how many live runs on m a run of placement priority may make
+// it: m's run limit (limitsOn), less its reserved slots when priority is below
 // ReservedMinPriority. 0 is no bound.
-func (p Pool) Cap(priority int) int {
-	if p.MaxRunsPerMember <= 0 {
-		return 0
+func (p Pool) MemberCap(m Member, priority int) int {
+	limit, reserved := p.limitsOn(m)
+	if p.mayUseReserved(priority) {
+		return limit
 	}
-	if p.reservesFrom(priority) {
-		return p.MaxRunsPerMember - p.ReservedSlots
-	}
-	return p.MaxRunsPerMember
+	return max(0, limit-reserved)
 }
 
-// reservesFrom reports whether the pool holds slots back from priority.
-func (p Pool) reservesFrom(priority int) bool {
-	return p.ReservedSlots > 0 && p.MaxRunsPerMember > 0 && priority < p.ReservedMinPriority
+// limitsOn is m's run limit (0: none) and reserved slots: its own when the
+// pool sets some for it (MemberLimits), else the pool's.
+func (p Pool) limitsOn(m Member) (maxRuns, reserved int) {
+	row := core.MachinePool{MaxRunsPerMember: p.MaxRunsPerMember, ReservedSlots: p.ReservedSlots, MemberLimits: p.MemberLimits}
+	return row.LimitsOn(m.DaemonID)
 }
+
+// mayUseReserved reports whether a run at priority may use reserved slots.
+func (p Pool) mayUseReserved(priority int) bool { return priority >= p.ReservedMinPriority }
 
 // freeSlots is a pool's free slots by who may use them: open to any run,
 // and reserved for high priority (priority >= ReservedMinPriority).
@@ -184,11 +187,9 @@ func freeAcross(pool Pool, members []Member) freeSlots {
 
 // freeOn is m's free slots.
 func freeOn(pool Pool, m Member) freeSlots {
-	all := max(0, pool.MaxRunsPerMember-m.PoolRuns)
-	open := max(0, pool.MaxRunsPerMember-pool.ReservedSlots-m.PoolRuns)
-	if pool.ReservedSlots <= 0 {
-		open = all
-	}
+	limit, reserved := pool.limitsOn(m)
+	all := max(0, limit-m.PoolRuns)
+	open := max(0, limit-max(0, reserved)-m.PoolRuns)
 	return freeSlots{open: open, reserved: all - open}
 }
 
@@ -198,7 +199,7 @@ func (f freeSlots) has(pool Pool, priority int) bool { return f.take(pool, prior
 // take gives a run at priority a slot from f: a reserved one first when it
 // may use one (so the open slots stay for everyone else), else an open one.
 func (f *freeSlots) take(pool Pool, priority int) bool {
-	if !pool.reservesFrom(priority) && f.reserved > 0 {
+	if pool.mayUseReserved(priority) && f.reserved > 0 {
 		f.reserved--
 		return true
 	}
@@ -210,10 +211,10 @@ func (f *freeSlots) take(pool Pool, priority int) bool {
 }
 
 // FreeFor is how many free slots of the members that can take a run now a
-// run at priority may use (Cap). 0 for a pool with no run limit.
+// run at priority may use (MemberCap). 0 for a pool with no run limit.
 func FreeFor(pool Pool, members []Member, priority int) int {
 	f := freeAcross(pool, members)
-	if pool.reservesFrom(priority) {
+	if !pool.mayUseReserved(priority) {
 		return f.open
 	}
 	return f.open + f.reserved

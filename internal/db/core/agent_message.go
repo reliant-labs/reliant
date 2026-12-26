@@ -157,6 +157,10 @@ type AgentMessage struct {
 	AuthorUserID *string
 	// AcceptingWorkflowID is the root run that accepted this send, not its destination thread.
 	AcceptingWorkflowID *string
+	// AuthorName is that author's display name at send time, set for a
+	// collaborator and, once collaboration is on, for the owner; the drain
+	// copies it to messages.author_name. Never an email or an id.
+	AuthorName *string
 }
 
 // SpawnReportOutcome is what EnqueueSpawnReport did with a real terminal report.

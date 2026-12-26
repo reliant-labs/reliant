@@ -180,6 +180,23 @@ func WithApprovedCard(ctx context.Context, toolCallID string) context.Context {
 	return context.WithValue(ctx, approvedCardKey{}, toolCallID)
 }
 
+type standingApprovalKey struct{}
+
+// WithStandingApproval records on ctx that the owner's own setting
+// (automationpolicy.ApprovalNever) approves the change ctx is about to make
+// without a card. Only the tool that has read that setting for this very call
+// sets it; like WithApprovedCard, no edge does, so no request can carry it.
+func WithStandingApproval(ctx context.Context) context.Context {
+	return context.WithValue(ctx, standingApprovalKey{}, true)
+}
+
+// StandingApprovalFromContext reports whether ctx acts on the owner's standing
+// approval (WithStandingApproval).
+func StandingApprovalFromContext(ctx context.Context) bool {
+	ok, _ := ctx.Value(standingApprovalKey{}).(bool)
+	return ok
+}
+
 // ApprovedCardFromContext is the tool call id of the approved card ctx acts
 // on (WithApprovedCard), and whether there is one.
 func ApprovedCardFromContext(ctx context.Context) (string, bool) {
@@ -189,12 +206,13 @@ func ApprovedCardFromContext(ctx context.Context) (string, bool) {
 
 // RequirePersonOrApprovedCard is RequirePerson for a change an agent may also
 // make once a person approves its card: it admits what RequirePerson admits,
-// and a ctx carrying an approved card (WithApprovedCard). Everything else is
+// and a ctx carrying an approved card (WithApprovedCard) or the owner's
+// standing approval (WithStandingApproval). Everything else is
 // refused as RequirePerson refuses it — a CLI login, an API token, a daemon's
 // credential, an OAuth client, and an unclassified context, which is what a
 // worker call with no approved card is.
 func RequirePersonOrApprovedCard(ctx context.Context, action string) error {
-	if _, ok := ApprovedCardFromContext(ctx); ok {
+	if _, ok := ApprovedCardFromContext(ctx); ok || StandingApprovalFromContext(ctx) {
 		return nil
 	}
 	return RequirePerson(ctx, action)

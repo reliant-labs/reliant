@@ -159,6 +159,7 @@ func summarize(tr *reliantv1.Trigger) tools.TriggerSummary {
 		DefinitionWarnings: tr.GetDefinitionSource().GetWarnings(),
 	}
 	s.Kind, s.Source = describeSource(tr)
+	s.SetSchedule(tr)
 	return s
 }
 

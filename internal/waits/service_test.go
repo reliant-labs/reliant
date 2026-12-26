@@ -191,6 +191,13 @@ type harness struct {
 
 func newHarness(t *testing.T, limits waits.Limits) *harness {
 	t.Helper()
+	return newHarnessWith(t, limits, nil)
+}
+
+// newHarnessWith is newHarness reading releases through releases (nil:
+// none, a deployment with no hosted control plane).
+func newHarnessWith(t *testing.T, limits waits.Limits, releases conditions.ReleaseReader) *harness {
+	t.Helper()
 	org := "org-1"
 	h := &harness{
 		store: &memStore{},
@@ -209,7 +216,7 @@ func newHarness(t *testing.T, limits waits.Limits) *harness {
 	}
 	n := 0
 	svc, err := waits.New(waits.Deps{
-		Store: h.store, Chats: h.chats, Threads: threads, GitHub: h.gh, Limits: limits,
+		Store: h.store, Chats: h.chats, Threads: threads, GitHub: h.gh, Releases: releases, Limits: limits,
 		Now:   func() time.Time { return now },
 		Rand:  func() float64 { return 0.5 },
 		NewID: func() string { n++; return "w_" + string(rune('a'+n-1)) },
@@ -411,7 +418,11 @@ func TestCreateValidatesTheRequest(t *testing.T) {
 		{"bad sha", waits.Request{Conditions: []waits.Condition{{Kind: "github.checks", Repo: "o/r", SHA: "main"}}, Timeout: "1h"}, "commit sha"},
 		{"bracket glob", waits.Request{Conditions: []waits.Condition{{Kind: "github.push", Repo: "o/r", Ref: "refs/tags/v[0-9]*"}}, Timeout: "1h"}, "only * and ?"},
 		{"ref outside heads and tags", waits.Request{Conditions: []waits.Condition{{Kind: "github.push", Repo: "o/r", Ref: "refs/*"}}, Timeout: "1h"}, "refs/heads/ or refs/tags/"},
-		{"release.contains", waits.Request{Conditions: []waits.Condition{{Kind: "release.contains", App: "a", Env: "prod", Commit: "abcdef1"}}, Timeout: "1h"}, "not supported yet"},
+		{"release.contains without a repo", waits.Request{Conditions: []waits.Condition{{Kind: "release.contains", App: "a", Env: "prod", Commit: "abcdef1"}}, Timeout: "1h"}, "owner/name"},
+		{"release.contains without an app", waits.Request{Conditions: []waits.Condition{{Kind: "release.contains", Repo: "o/r", Env: "prod", Commit: "abcdef1"}}, Timeout: "1h"}, "app must be"},
+		{"release.contains with a bad env", waits.Request{Conditions: []waits.Condition{{Kind: "release.contains", Repo: "o/r", App: "a", Env: "../prod", Commit: "abcdef1"}}, Timeout: "1h"}, "env must be"},
+		{"release.contains with a bad component", waits.Request{Conditions: []waits.Condition{{Kind: "release.contains", Repo: "o/r", App: "a", Env: "prod", Component: "a b", Commit: "abcdef1"}}, Timeout: "1h"}, "component must be"},
+		{"release.contains with commit and pr", waits.Request{Conditions: []waits.Condition{{Kind: "release.contains", Repo: "o/r", App: "a", Env: "prod", Commit: "abcdef1", PR: 7}}, Timeout: "1h"}, "not both"},
 		{"time after the deadline", waits.Request{Conditions: []waits.Condition{{Kind: "time.at", At: at(3 * time.Hour)}}, Timeout: "2h"}, "after the wait's deadline"},
 		{"bad time", waits.Request{Conditions: []waits.Condition{{Kind: "time.at", At: "tomorrow"}}, Timeout: "2h"}, "RFC 3339"},
 		{"bad duration", waits.Request{Conditions: []waits.Condition{{Kind: "time.after", Duration: "-1h"}}, Timeout: "2h"}, "positive duration"},
@@ -620,4 +631,79 @@ func TestCancelGetAndList(t *testing.T) {
 	if _, err := h.svc.List(ctx, core.WaitListFilter{}); !svcerr.IsInvalidArgument(err) {
 		t.Fatalf("unscoped list: %v", err)
 	}
+}
+
+// releasesOf is one environment, org-1's prod of app "cp", running rel.
+type releasesOf struct{ rel *conditions.Release }
+
+func (r releasesOf) CurrentRelease(_ context.Context, orgID, app, env string) (*conditions.Release, error) {
+	if orgID != "org-1" || app != "cp" || env != "prod" {
+		return nil, conditions.ErrEnvNotFound
+	}
+	return r.rel, nil
+}
+
+func releaseOf(state conditions.ReleaseCommitState) *conditions.Release {
+	return &conditions.Release{Version: "v1.2.0", RecordedGates: []conditions.ReleaseRecordedGate{{Name: "apply", Status: "passed"}}, Components: []conditions.ReleaseComponent{
+		{Name: conditions.ComponentHead, Repo: "github.com/o/r", Commit: "rel1", State: state}}}
+}
+
+func releaseContains(env string) waits.Condition {
+	return waits.Condition{Kind: "release.contains", Repo: "o/r", App: "cp", Env: env, Commit: "abcdef1"}
+}
+
+// release.contains is stored as a poll-only wait on the chat's org's
+// release: resolved repository, no event watches. A release that cannot
+// answer (dirty) is stored degraded, never met and never refused; one the
+// deployment cannot read, or an environment not the org's, is refused.
+func TestCreateReleaseContains(t *testing.T) {
+	t.Parallel()
+	t.Run("a clean release that does not contain it yet", func(t *testing.T) {
+		t.Parallel()
+		h := newHarnessWith(t, waits.Limits{}, releasesOf{rel: releaseOf(conditions.ReleaseCommitClean)})
+		res, err := h.svc.Create(context.Background(), input("call-1", releaseContains("prod")))
+		if err != nil || res.Met {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+		rc := res.Conditions[0].GetReleaseContains()
+		if rc.GetRepository() != "O/R" || rc.GetRepositoryId() != "42" || rc.GetCommit() != "abcdef1" {
+			t.Fatalf("condition = %v", rc)
+		}
+		if res.Wait.Degraded != "" || res.Wait.LastError != "" || len(h.store.watches[res.Wait.ID]) != 0 {
+			t.Fatalf("wait = %+v, watches %v", res.Wait, h.store.watches[res.Wait.ID])
+		}
+		if res.Wait.Title != "O/R abcdef1 released to cp prod" {
+			t.Fatalf("title = %q", res.Wait.Title)
+		}
+		if next := res.Wait.NextCheckAt.Sub(now); next != 2*time.Minute {
+			t.Fatalf("first check in %s, want the poll minimum", next)
+		}
+	})
+	t.Run("a dirty release: stored degraded", func(t *testing.T) {
+		t.Parallel()
+		h := newHarnessWith(t, waits.Limits{}, releasesOf{rel: releaseOf(conditions.ReleaseCommitDirty)})
+		res, err := h.svc.Create(context.Background(), input("call-1", releaseContains("prod")))
+		if err != nil || res.Met || res.Wait == nil {
+			t.Fatalf("res = %+v, err = %v", res, err)
+		}
+		if res.Wait.Degraded != conditions.DegradedReleaseUnknowable || !strings.Contains(res.Wait.LastError, "uncommitted changes") {
+			t.Fatalf("degraded %q, last error %q", res.Wait.Degraded, res.Wait.LastError)
+		}
+	})
+	t.Run("no control plane: refused", func(t *testing.T) {
+		t.Parallel()
+		h := newHarness(t, waits.Limits{})
+		_, err := h.svc.Create(context.Background(), input("call-1", releaseContains("prod")))
+		if !svcerr.IsInvalidArgument(err) || !strings.Contains(err.Error(), "no hosted control plane") || h.store.count() != 0 {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("an environment not the org's: refused", func(t *testing.T) {
+		t.Parallel()
+		h := newHarnessWith(t, waits.Limits{}, releasesOf{})
+		_, err := h.svc.Create(context.Background(), input("call-1", releaseContains("staging")))
+		if !svcerr.IsInvalidArgument(err) || !strings.Contains(err.Error(), "no such environment") || h.store.count() != 0 {
+			t.Fatalf("err = %v", err)
+		}
+	})
 }

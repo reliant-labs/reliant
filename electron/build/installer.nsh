@@ -17,31 +17,73 @@
 ; Implementation notes:
 ;   - We intentionally avoid third-party NSIS string plugins (StrContains,
 ;     StrRep) to keep the build dependency-free. PATH manipulation is done
-;     with the built-in `${WordFind}` and a small loop.
+;     with the built-in `${WordFind}` and `${WordReplace}`, on ";<PATH>;", so
+;     ";<dir>;" matches a whole entry wherever it stands (never "<dir>2").
 ;   - electron-builder injects this file via NSIS `include` (see
 ;     electron-builder.common.js `nsis.include`).
 
 !include "LogicLib.nsh"
 !include "WordFunc.nsh"
 !include "FileFunc.nsh"
+!include "WinMessages.nsh"
+!include "x64.nsh"
 
 !insertmacro WordFind
 !insertmacro WordReplace
 
 ; ---------------------------------------------------------------------------
 ; Helper: pick the arch subdirectory containing the embedded backend binary.
-; electron-builder ships per-arch backends under:
+; electron-builder ships the backend under one of:
 ;   $INSTDIR\resources\server\win32-amd64\reliant-backend.exe
 ;   $INSTDIR\resources\server\win32-arm64\reliant-backend.exe
-; Only one will be present per installer.
+; build/one-backend.js leaves one per installer. arm64 is only ever picked on
+; an ARM machine, so a second one (releases up to v1.90.0 shipped both) cannot
+; put a binary on PATH that this machine cannot run.
 ; ---------------------------------------------------------------------------
 !macro _ReliantPickArchDir OutVar
-  ${If} ${FileExists} "$INSTDIR\resources\server\win32-arm64\reliant-backend.exe"
-    StrCpy ${OutVar} "win32-arm64"
-  ${ElseIf} ${FileExists} "$INSTDIR\resources\server\win32-amd64\reliant-backend.exe"
+  StrCpy ${OutVar} ""
+  ${If} ${FileExists} "$INSTDIR\resources\server\win32-amd64\reliant-backend.exe"
     StrCpy ${OutVar} "win32-amd64"
-  ${Else}
+  ${EndIf}
+  ${If} ${IsNativeARM64}
+  ${AndIf} ${FileExists} "$INSTDIR\resources\server\win32-arm64\reliant-backend.exe"
+    StrCpy ${OutVar} "win32-arm64"
+  ${EndIf}
+!macroend
+
+; ---------------------------------------------------------------------------
+; Helper: read the user PATH into OutVar. The error flag is set when there is a
+; PATH that cannot be edited safely: one too long for an NSIS string reads as
+; empty, and writing that back would erase it. No PATH at all is "", no error.
+; Extra is what the caller adds to the PATH while editing it. Clobbers $3, $4.
+; ---------------------------------------------------------------------------
+!macro _ReliantReadUserPath OutVar Extra
+  ClearErrors
+  ReadRegStr ${OutVar} HKCU "Environment" "Path"
+  ${If} ${Errors}
     StrCpy ${OutVar} ""
+    StrCpy $3 0
+    ${Do}
+      ClearErrors
+      EnumRegValue $4 HKCU "Environment" $3
+      ${If} ${Errors}
+      ${OrIf} $4 == ""
+        ClearErrors
+        ${ExitDo}
+      ${EndIf}
+      ${If} $4 == "Path"
+        SetErrors
+        ${ExitDo}
+      ${EndIf}
+      IntOp $3 $3 + 1
+    ${Loop}
+  ${Else}
+    StrLen $3 "${OutVar}${Extra}"
+    IntOp $4 ${NSIS_MAX_STRLEN} - 1
+    ClearErrors
+    ${If} $3 >= $4
+      SetErrors
+    ${EndIf}
   ${EndIf}
 !macroend
 
@@ -52,6 +94,8 @@
   Push $0
   Push $1
   Push $2
+  Push $3
+  Push $4
 
   !insertmacro _ReliantPickArchDir $0
   ${If} $0 != ""
@@ -64,22 +108,32 @@
     FileClose $1
 
     ; Add $INSTDIR\cli to the user PATH if not already present.
-    ReadRegStr $1 HKCU "Environment" "Path"
-    ${If} $1 == ""
-      WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR\cli"
-    ${Else}
-      ; WordFind returns the matching word index, or "" if not found.
-      ${WordFind} "$1" ";" "E+1{$INSTDIR\cli}" $2
-      ${If} $2 == ""
-        ; Append; preserve any trailing semicolon.
-        WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR\cli"
+    !insertmacro _ReliantReadUserPath $1 ";;$INSTDIR\cli;"
+    ${IfNot} ${Errors}
+      ${If} $1 == ""
+        WriteRegExpandStr HKCU "Environment" "Path" "$INSTDIR\cli"
+      ${Else}
+        ; "E*" counts the delimiters and sets the error flag when there is none.
+        ClearErrors
+        ${WordFind} ";$1;" ";$INSTDIR\cli;" "E*" $2
+        ${If} ${Errors}
+          StrCpy $2 $1 1 -1
+          ${If} $2 == ";"
+            WriteRegExpandStr HKCU "Environment" "Path" "$1$INSTDIR\cli"
+          ${Else}
+            WriteRegExpandStr HKCU "Environment" "Path" "$1;$INSTDIR\cli"
+          ${EndIf}
+        ${EndIf}
       ${EndIf}
     ${EndIf}
+    ClearErrors
 
     ; Broadcast WM_SETTINGCHANGE so new shells see the updated PATH.
     SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
   ${EndIf}
 
+  Pop $4
+  Pop $3
   Pop $2
   Pop $1
   Pop $0
@@ -91,25 +145,29 @@
 !macro customUnInstall
   Push $0
   Push $1
+  Push $3
+  Push $4
 
-  ReadRegStr $0 HKCU "Environment" "Path"
-  ${If} $0 != ""
-    ; Try several patterns to handle leading/middle/trailing positions.
-    ${WordReplace} "$0" ";$INSTDIR\cli" "" "+" $1
-    ${If} $1 == $0
-      ${WordReplace} "$0" "$INSTDIR\cli;" "" "+" $1
+  !insertmacro _ReliantReadUserPath $0 ";;"
+  ${IfNot} ${Errors}
+  ${AndIf} $0 != ""
+    ${WordReplace} ";$0;" ";$INSTDIR\cli;" ";" "+" $1
+    ${If} $1 != ";$0;"
+      ; Drop the two separators added around the PATH.
+      StrCpy $1 $1 "" 1
+      StrCpy $1 $1 -1
+      WriteRegExpandStr HKCU "Environment" "Path" "$1"
+      SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
     ${EndIf}
-    ${If} $1 == $0
-      ${WordReplace} "$0" "$INSTDIR\cli" "" "+" $1
-    ${EndIf}
-    WriteRegExpandStr HKCU "Environment" "Path" "$1"
-    SendMessage ${HWND_BROADCAST} ${WM_WININICHANGE} 0 "STR:Environment" /TIMEOUT=5000
   ${EndIf}
+  ClearErrors
 
   Delete "$INSTDIR\cli\reliant.exe"
   Delete "$INSTDIR\cli\reliant.exe.managed-by"
   RMDir  "$INSTDIR\cli"
 
+  Pop $4
+  Pop $3
   Pop $1
   Pop $0
 !macroend

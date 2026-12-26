@@ -308,7 +308,7 @@ func preferHeld(pool Pool, members []Member, held map[string]bool, key string) (
 		if !held[m.DaemonID] || !takesRunsNow(m, expected) {
 			continue
 		}
-		if limit := pool.MaxRunsPerMember; limit > 0 && m.PoolRuns >= limit {
+		if limit, _ := pool.limitsOn(m); limit > 0 && m.PoolRuns >= limit {
 			continue
 		}
 		runnable = append(runnable, m)

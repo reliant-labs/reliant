@@ -60,14 +60,17 @@ func (s *Service) poolToProto(ctx context.Context, p *core.MachinePool) (*pb.Mac
 			MemberIdleTimeout:   p.MemberIdleTimeout,
 			ReservedSlots:       proto.Uint32(uint32(max(p.ReservedSlots, 0))),
 			ReservedMinPriority: proto.Int32(int32(min(max(p.ReservedMinPriority, math.MinInt32), math.MaxInt32))),
+			MemberLimits:        memberLimitsToProto(p.MemberLimits),
 		},
 		CreatedAt: timestamppb.New(p.CreatedAt),
 		UpdatedAt: timestamppb.New(p.UpdatedAt),
 	}
 	usable := 0
 	for _, r := range rows {
+		maxRuns, reserved := p.LimitsOn(r.DaemonID)
 		out.Members = append(out.Members, &pb.MachinePoolMember{
 			DaemonId: r.DaemonID, Name: r.Name, State: r.Phase, LiveRuns: uint32(r.LiveRuns), Size: r.Size,
+			MaxRuns: uint32(max(maxRuns, 0)), ReservedSlots: uint32(max(reserved, 0)),
 		})
 		if r.Phase != "failed" {
 			usable++

@@ -16,9 +16,11 @@ import { QuestionService } from "../../../gen/reliant/v1/question_pb";
 /** The app's Connect clients, as the signed-in test user (a dev bearer token). */
 export function liveClients() {
   const bearer: Interceptor = (next) => async (req) => {
+    // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test credential from the runner, never bundled
     req.header.set("Authorization", `Bearer ${process.env.VOICE_E2E_TOKEN}`);
     return next(req);
   };
+  // forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test endpoint from the runner, never bundled
   const transport = createConnectTransport({ baseUrl: process.env.VOICE_E2E_API_URL!, interceptors: [bearer] });
   const chat = createClient(ChatService, transport);
   const projects = createClient(ProjectService, transport);

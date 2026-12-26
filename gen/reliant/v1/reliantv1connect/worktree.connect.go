@@ -137,6 +137,7 @@ type WorktreeServiceClient interface {
 	// forge:custom — places the workspace on a machine and creates its checkouts there after it returns
 	CreateWorktree(context.Context, *connect.Request[v1.CreateWorktreeRequest]) (*connect.Response[v1.CreateWorktreeResponse], error)
 	// forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: repairs projects without worktrees by creating a persisted main worktree
 	ListWorktrees(context.Context, *connect.Request[v1.ListWorktreesRequest]) (*connect.Response[v1.ListWorktreesResponse], error)
 	// ListArchivedWorktrees pages through the project's archived workspaces,
 	// most recently archived first. Archived workspaces are never part of
@@ -552,6 +553,7 @@ type WorktreeServiceHandler interface {
 	// forge:custom — places the workspace on a machine and creates its checkouts there after it returns
 	CreateWorktree(context.Context, *connect.Request[v1.CreateWorktreeRequest]) (*connect.Response[v1.CreateWorktreeResponse], error)
 	// forge:custom — authorizes through the project; retains legacy main-worktree repair during stage one
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: repairs projects without worktrees by creating a persisted main worktree
 	ListWorktrees(context.Context, *connect.Request[v1.ListWorktreesRequest]) (*connect.Response[v1.ListWorktreesResponse], error)
 	// ListArchivedWorktrees pages through the project's archived workspaces,
 	// most recently archived first. Archived workspaces are never part of

@@ -397,13 +397,18 @@ func (s *CapacityWakeSuite) TestSpentReliantCredit_WakeWithNoCreditPausesAgain()
 		}
 		return map[string]interface{}{"response_text": "done", "tool_calls": nil}, nil
 	}
+	// The root's refused turns each land after the agent has stopped. Its
+	// pause holds every thread at its next step, so a root that is refused
+	// first at the empty wake keeps the resumed agent from making its call
+	// until the next wake.
 	e.hold = func(toolCallID string, turn int) string {
-		if toolCallID == "" && turn == 2 {
-			return "stopped"
+		if toolCallID != "" {
+			return ""
 		}
-		return ""
+		return map[int]string{2: "stopped", 3: "stopped-again"}[turn]
 	}
 	go awaitReports(e, "stopped", "tc-a")
+	go awaitFailures(e, "stopped-again", "tc-a", 2)
 
 	var rootCalls, agentCalls, pauses int
 	env.RegisterDelayedCallback(func() { env.SignalWorkflow(CapacityWakeSignalName, nil) }, 10*time.Minute)
@@ -432,23 +437,42 @@ func startOf(e *subAgentFailureEnv) time.Time {
 
 // awaitReports reaches milestone once every one of toolCallIDs has reported.
 func awaitReports(e *subAgentFailureEnv, milestone string, toolCallIDs ...string) {
-	for {
-		done := true
+	awaitThat(e, milestone, func() bool {
 		for _, id := range toolCallIDs {
 			if e.reportFor(id) == nil {
-				done = false
+				return false
 			}
 		}
-		if done {
-			e.reach(milestone)
-			return
+		return true
+	})
+}
+
+// awaitFailures reaches milestone once the agent spawned by toolCallID has
+// stopped on a failure n times. Its reports do not count them: a resumed agent
+// that fails with the report its parent already has is not reported again.
+func awaitFailures(e *subAgentFailureEnv, milestone, toolCallID string, n int) {
+	awaitThat(e, milestone, func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		failed := 0
+		for _, st := range e.statuses {
+			if st["spawned_by_tool_call_id"] == toolCallID && st["status"] == "failed" {
+				failed++
+			}
 		}
+		return failed >= n
+	})
+}
+
+func awaitThat(e *subAgentFailureEnv, milestone string, done func() bool) {
+	for !done() {
 		select {
 		case <-e.testDone:
 			return
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+	e.reach(milestone)
 }
 
 func TestProviderCapacityError(t *testing.T) {

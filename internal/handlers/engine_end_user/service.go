@@ -45,7 +45,7 @@ type Deps struct {
 	Logger *slog.Logger
 	Config *config.Config
 	// EndUsers stores the org's end users.
-	EndUsers endusers.Service
+	EndUsers EndUsers
 	// Tokens mints and revokes their session tokens.
 	Tokens Tokens
 	// Lifecycle serializes mint and delete across replicas.

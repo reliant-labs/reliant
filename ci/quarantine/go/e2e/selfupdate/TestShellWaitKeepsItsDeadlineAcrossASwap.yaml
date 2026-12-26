@@ -1,0 +1,12 @@
+# Quarantined by the Tests flake sweep. Delete this file in the pull request
+# that deletes the test or rewrites it as a deterministic test.
+lang: go
+package: github.com/reliant-labs/reliant/e2e/selfupdate
+test: TestShellWaitKeepsItsDeadlineAcrossASwap
+issue: https://github.com/reliant-labs/reliant/issues/5229
+reason: failed, then passed on the same tree
+signature: 211c5e497c95d8f8
+quarantined_at: 2026-12-25T20:34:42Z
+expires_at: 2026-12-27T20:34:42Z
+commit: a1ab1aac5f4dc2d1292aef4133425228ee4b243a
+run: tests-run-24013

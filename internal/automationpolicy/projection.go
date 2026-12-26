@@ -23,8 +23,11 @@ func SafeDefinition(t *core.Trigger) any {
 		DeclaredTrigger *string             `json:"declared_trigger,omitempty"`
 		Enabled         bool                `json:"enabled"`
 		Identity        core.ActingIdentity `json:"acting_identity"`
-		Configuration   string              `json:"configuration"`
-	}{t.ID, t.UserID, t.ProjectID, t.DaemonID, t.ConnectionID, t.Workflow, t.WorkflowTrigger, t.Enabled, t.ActingIdentity, "Input values, message, source expressions and graph literals withheld"}
+		// The activation's own schedule: validated crons, a duration and a
+		// zone name, shown so a change of them is visible in the history.
+		OwnSchedule   *core.OwnSchedule `json:"own_schedule,omitempty"`
+		Configuration string            `json:"configuration"`
+	}{t.ID, t.UserID, t.ProjectID, t.DaemonID, t.ConnectionID, t.Workflow, t.WorkflowTrigger, t.Enabled, t.ActingIdentity, t.OwnSchedule, "Input values, message, source expressions and graph literals withheld"}
 }
 
 const MaxDisplayBytes = 32 * 1024

@@ -50,7 +50,8 @@ type CheckPlan struct {
 	Conditions []*reliantv1.WaitCondition
 	States     []conditions.LeafState
 	// Quiet counts the checks in a row that changed nothing (no condition
-	// met or unmet, no new evidence); it slows poll-only conditions.
+	// met or unmet, no new evidence); it slows poll-only conditions, as
+	// each one's own LeafState.Quiet does.
 	Quiet int
 	// NotBefore is a rate limit's reset: no read before it. Zero for none.
 	NotBefore time.Time
@@ -88,7 +89,9 @@ func (s Schedule) NextCheck(p CheckPlan) time.Time {
 			}
 			every = s.backoff(s.PollMin, s.PollMax, st.Errors-1)
 		case *reliantv1.WaitCondition_ReleaseContains:
-			every = s.backoff(s.PollMin, s.PollMax, max(p.Quiet, st.Errors-1))
+			// Poll-only (no event says a release was promoted): from
+			// PollMin, doubling while its checks change nothing.
+			every = s.backoff(s.PollMin, s.PollMax, max(p.Quiet, st.Quiet, st.Errors-1))
 		default:
 			every = s.Backstop
 			if st.Errors > 0 {

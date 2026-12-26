@@ -21,8 +21,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
-// ErrUnsupported is a condition kind this release cannot evaluate yet
-// (release.contains).
+// ErrUnsupported is a condition this deployment cannot evaluate: a
+// release.contains with no control plane to read releases from.
 var ErrUnsupported = errors.New("waits: condition kind not supported yet")
 
 // ErrInvalid is a stored condition the evaluator cannot read: no kind, no
@@ -39,6 +39,12 @@ type Env struct {
 	Now time.Time
 	// LocalOnly preserves remote states without attempting GitHub reads.
 	LocalOnly bool
+	// OrgID is the wait's organization (waits.org_id): the only one whose
+	// releases release.contains reads.
+	OrgID string
+	// Releases reads an environment's current release (release.contains);
+	// nil in a deployment with no hosted control plane.
+	Releases ReleaseReader
 }
 
 // LeafState is one condition's progress as last evaluated: one element of
@@ -68,6 +74,9 @@ type LeafState struct {
 	// evaluation (refDigest); HasBaseline tells an empty snapshot from none.
 	Baseline    string `json:"baseline,omitempty"`
 	HasBaseline bool   `json:"has_baseline,omitempty"`
+	// Quiet counts release.contains' checks in a row that changed nothing;
+	// it slows the condition's poll (Schedule.NextCheck).
+	Quiet int `json:"quiet,omitempty"`
 }
 
 // Result is a whole wait's evaluation.
@@ -166,7 +175,7 @@ func EvaluateLeaf(ctx context.Context, env Env, leaf *reliantv1.WaitCondition, p
 	case *reliantv1.WaitCondition_GithubTagContains:
 		err = evalTagContains(ctx, env, r, k.GithubTagContains, &next)
 	case *reliantv1.WaitCondition_ReleaseContains:
-		err = ErrUnsupported
+		err = evalReleaseContains(ctx, env, r, k.ReleaseContains, &next)
 	default:
 		err = ErrInvalid
 	}
@@ -193,11 +202,13 @@ func EvaluateLeaf(ctx context.Context, env Env, leaf *reliantv1.WaitCondition, p
 }
 
 // IsHard reports whether err is one no retry fixes: the owner cannot read
-// the repository or pull request (it is gone, or their access is), or the
-// condition cannot be evaluated at all. A missing GitHub connection is not
-// hard: the owner can reconnect.
+// the repository or pull request (it is gone, or their access is), the
+// environment is not the org's, or the condition cannot be evaluated at
+// all. A missing GitHub connection is not hard: the owner can reconnect;
+// nor is a release whose commit is unknowable: the next one may not be.
 func IsHard(err error) bool {
-	return errors.Is(err, ErrNoAccess) || errors.Is(err, ErrUnsupported) || errors.Is(err, ErrInvalid)
+	return errors.Is(err, ErrNoAccess) || errors.Is(err, ErrUnsupported) || errors.Is(err, ErrInvalid) ||
+		errors.Is(err, ErrEnvNotFound)
 }
 
 // reads hands out a condition's last ETags and collects the ones to keep.

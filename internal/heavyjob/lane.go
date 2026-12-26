@@ -2,10 +2,13 @@
 package heavyjob
 
 import (
+	"fmt"
 	"path"
 	"path/filepath"
 	"strings"
+	"time"
 
+	"github.com/reliant-labs/forge/pkg/hostslot"
 	"github.com/reliant-labs/reliant/internal/shellparse"
 )
 
@@ -17,6 +20,53 @@ const (
 	laneEnv     = "FORGE_SLOT_LANE"
 	laneExpress = "express"
 )
+
+// expressMaxTimeout is the longest timeout with which a foreground command's
+// own request for the express lane stands on a machine that sets a lane.
+const expressMaxTimeout = 5 * time.Minute
+
+// machineLane is the lane env, the daemon's, puts this machine's commands in;
+// "" when it names none forge knows.
+func machineLane(env []string) string {
+	switch l := normLane(env); l {
+	case hostslot.LaneBulk, hostslot.LaneExpress:
+		return l
+	}
+	return ""
+}
+
+func normLane(env []string) string {
+	v, _ := lookup(env, laneEnv)
+	return strings.ToLower(strings.TrimSpace(v))
+}
+
+// HoldLane keeps the machine's slot lane for a command whose environment env
+// asks for the express lane itself. An operator who sets FORGE_SLOT_LANE=bulk
+// for the daemon keeps the express slots for the machine's pipeline, and
+// chats' hour-long background tests took them by naming express. So such a
+// request stands only for a command that is short by what its caller declared:
+// in the foreground, with a timeout of at most expressMaxTimeout. Otherwise
+// env comes back naming the machine's lane, with a line for the command's
+// stderr that says so. A machine that sets no lane changes nothing.
+//
+// Call it for every command, before Prepare, not only for a heavy one: what a
+// script starts takes its lane from the same variable. A script that sets the
+// variable itself is not seen, and forge's own --lane is never overruled.
+func (g *Gate) HoldLane(env []string, job Job) (out []string, note string) {
+	if g == nil || g.lane == "" || g.lane == laneExpress || normLane(env) != laneExpress {
+		return env, ""
+	}
+	why := "this one runs in the background"
+	if !job.Background {
+		if job.Timeout > 0 && job.Timeout <= expressMaxTimeout {
+			return env, ""
+		}
+		why = fmt.Sprintf("this one's timeout is %s", job.Timeout)
+	}
+	note = fmt.Sprintf("reliant: %s=%s is for foreground commands with a timeout of at most 5 minutes on this machine; %s, so its heavy work waits in the %s lane\n",
+		laneEnv, laneExpress, why, g.lane)
+	return append(env[:len(env):len(env)], laneEnv+"="+g.lane), note
+}
 
 // maxScopedTargets is the most targets (packages, paths, files, scopes) a
 // command may name and still be scoped. Past it the command is no longer a

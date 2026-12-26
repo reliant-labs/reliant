@@ -44,6 +44,7 @@ import { toast } from "sonner";
 
 import {
   triggerErrorMessage,
+  triggerSchedule,
   type ActingIdentityKey,
   type EnableWorkflowInput,
   type EnableWorkflowResult,
@@ -94,6 +95,7 @@ import {
   type RunWorkflowValue,
 } from "../../workflow/run/runWorkflowValues";
 import { useWorkflowDefinition } from "../../workflow/useWorkflowDefinition";
+import { ActivationSchedule } from "../ActivationSchedule";
 import { ActingIdentityField, defaultActingIdentity, reliantBotAvailable } from "../ActingIdentityField";
 import { buildDaemonChoices, NO_MACHINE } from "../daemonChoices";
 import { uniqueName } from "./autoName";
@@ -670,6 +672,13 @@ export function DeclaredAutomationForm({
                 ))}
               </ul>
             )}
+            {existing.map((activation) => (
+              <ActivationSchedule
+                key={activation.id}
+                trigger={activation}
+                label={existing.filter((t) => triggerSchedule(t)).length > 1 ? activation.workflowTrigger : undefined}
+              />
+            ))}
             {onUseCustom && mode === "setup" && (
               <button
                 type="button"

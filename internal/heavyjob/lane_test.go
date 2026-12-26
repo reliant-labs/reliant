@@ -245,3 +245,57 @@ func TestWaitNoticeNamesTheLane(t *testing.T) {
 		}
 	}
 }
+
+// On a machine whose daemon sets a lane, a command's own request for express
+// stands only in the foreground with a short timeout.
+func TestHoldLane(t *testing.T) {
+	const express, bulk = laneEnv + "=express", laneEnv + "=bulk"
+	fg := func(d time.Duration) Job { return Job{Command: "./scripts/build.sh", Timeout: d} }
+	bg := Job{Command: "go test ./internal/a", Background: true}
+	for _, tt := range []struct {
+		name    string
+		machine []string
+		env     []string
+		job     Job
+		want    string // the lane variable's last value in the result
+		note    string // in the note; "" for no note
+	}{
+		{"short foreground", []string{bulk}, []string{express}, fg(time.Minute), "express", ""},
+		{"at the limit", []string{bulk}, []string{express}, fg(5 * time.Minute), "express", ""},
+		{"above the limit", []string{bulk}, []string{express}, fg(5*time.Minute + time.Second), "bulk", "timeout is 5m1s"},
+		{"no timeout known", []string{bulk}, []string{express}, fg(0), "bulk", "timeout is 0s"},
+		{"background", []string{bulk}, []string{express}, bg, "bulk", "runs in the background"},
+		{"the request's value comes after the daemon's", []string{bulk}, []string{bulk, express}, bg, "bulk", "waits in the bulk lane"},
+		{"spelled as forge accepts it", []string{laneEnv + "= Bulk "}, []string{laneEnv + "= Express"}, bg, "bulk", "background"},
+		{"asks for nothing", []string{bulk}, []string{"PATH=/bin"}, bg, "", ""},
+		{"asks for bulk", []string{bulk}, []string{bulk}, bg, "bulk", ""},
+		{"the machine sets no lane", nil, []string{express}, bg, "express", ""},
+		{"the machine's lane is unknown", []string{laneEnv + "=fast"}, []string{express}, bg, "express", ""},
+		{"the machine's lane is express", []string{express}, []string{express}, bg, "express", ""},
+	} {
+		t.Run(tt.name, func(t *testing.T) {
+			g, err := New(Config{Env: append([]string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=3"}, tt.machine...), Self: testSelf(t)})
+			if err != nil {
+				t.Fatal(err)
+			}
+			before := slices.Clone(tt.env)
+			env, note := g.HoldLane(tt.env, tt.job)
+			if got, _ := lookup(env, laneEnv); strings.ToLower(strings.TrimSpace(got)) != tt.want {
+				t.Errorf("lane %q, want %q", got, tt.want)
+			}
+			if !slices.Equal(tt.env, before) {
+				t.Errorf("the caller's environment changed: %q", tt.env)
+			}
+			if tt.note == "" && note != "" || !strings.Contains(note, tt.note) {
+				t.Errorf("note %q, want one with %q", note, tt.note)
+			}
+			if note != "" && strings.Count(note, "\n") != 1 {
+				t.Errorf("the note is not one line: %q", note)
+			}
+		})
+	}
+	var nilGate *Gate
+	if env, note := nilGate.HoldLane([]string{express}, bg); note != "" || !slices.Equal(env, []string{express}) {
+		t.Errorf("a nil gate held the lane: %q, %q", env, note)
+	}
+}

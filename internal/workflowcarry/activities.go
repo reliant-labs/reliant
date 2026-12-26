@@ -114,15 +114,13 @@ type RunRecord struct {
 type Store interface {
 	// Get returns triggerID's carry; none stored is Revision 0.
 	Get(ctx context.Context, triggerID string) (Stored, error)
-	// Save writes c at expected+1 while the stored revision is expected,
-	// and returns the new revision; another revision is ErrConflict.
-	Save(ctx context.Context, triggerID, runID string, c Stored, expected int64) (int64, error)
 	// Record writes a run's record once; a retry changes nothing.
 	Record(ctx context.Context, r RunRecord) error
-	// SaveAndRecord is Save and the Record of its success in one
-	// transaction: the carry and the run's record are written together or
-	// not at all. rec's RevisionOut is set to the new revision. A conflict
-	// writes neither and is ErrConflict.
+	// SaveAndRecord writes c at expected+1 while the stored revision is
+	// expected, and the Record of that success, in one transaction: the
+	// carry and the run's record are written together or not at all, and it
+	// returns the new revision. rec's RevisionOut is set to it. Another
+	// revision writes neither and is ErrConflict.
 	SaveAndRecord(ctx context.Context, triggerID, runID string, c Stored, expected int64, rec RunRecord) (int64, error)
 	// GetRecord returns runID's record; found is false when it has none.
 	GetRecord(ctx context.Context, runID string) (r RunRecord, found bool, err error)

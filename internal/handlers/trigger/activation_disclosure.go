@@ -1,7 +1,6 @@
 package trigger
 
 import (
-	"encoding/json"
 	"fmt"
 	"net/url"
 	"regexp"
@@ -183,8 +182,8 @@ func nodePrivilegeDisclosure(node *pb.Node, values map[string]any, identity stri
 	return nil
 }
 func sourceDisclosure(row *core.Trigger) string {
-	var config map[string]any
-	if json.Unmarshal(row.Config, &config) != nil {
+	config, err := effectiveSourceConfig(row)
+	if err != nil {
 		return "Trigger source: " + string(row.Kind) + "; scope " + unknownScope
 	}
 	out := []string{"Trigger source: " + string(row.Kind)}

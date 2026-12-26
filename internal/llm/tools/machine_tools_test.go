@@ -28,11 +28,23 @@ type fakeMachines struct {
 	// cards is the approved card (auth.WithApprovedCard) each label or pool
 	// write carried, "" for none: the registry refuses a write without one.
 	cards []string
+	// mode is the owner's approvals setting; modeErr fails its read. standing
+	// counts the writes that carried it instead of a card.
+	mode     automationpolicy.ApprovalMode
+	modeErr  error
+	standing int
 }
 
 func (f *fakeMachines) recordCard(ctx context.Context) {
 	card, _ := auth.ApprovedCardFromContext(ctx)
 	f.cards = append(f.cards, card)
+	if auth.StandingApprovalFromContext(ctx) {
+		f.standing++
+	}
+}
+
+func (f *fakeMachines) ApprovalMode(context.Context, *db.Chat) (automationpolicy.ApprovalMode, error) {
+	return f.mode, f.modeErr
 }
 
 func (f *fakeMachines) ListMachines(context.Context, string) ([]MachineSummary, error) {
@@ -123,6 +135,61 @@ func TestManageMachineCostlyActionsNeedTheirOwnApproval(t *testing.T) {
 			require.False(t, resp.IsError, resp.Content)
 			require.Equal(t, []machineCall{{op: tc.action, user: "owner", id: "cicd-id", size: tc.size}}, f.calls)
 		})
+	}
+}
+
+// The owner's approvals setting decides whether an attended change asks: never
+// runs it without a card, every other value and an unreadable one ask, and an
+// unattended run gains nothing from it.
+func TestMachineChangesFollowTheOwnersApprovalsSetting(t *testing.T) {
+	calls := []ToolCall{
+		{ID: "call", Name: ToolManageMachine, Input: `{"machine_id":"cicd-id","action":"start"}`},
+		{ID: "call", Name: ToolManageMachine, Input: `{"machine_id":"cicd-id","action":"resize","size":"2xl"}`},
+		{ID: "call", Name: ToolManageMachine, Input: `{"machine_id":"cicd-id","action":"label","labels":{"pool":"pipeline"}}`},
+		{ID: "call", Name: ToolManageMachinePool, Input: `{"action":"put","name":"pipeline","max_runs_per_member":24}`},
+		{ID: "call", Name: ToolManageMachinePool, Input: `{"action":"delete","name":"pipeline"}`},
+	}
+	for name, tc := range map[string]struct {
+		mode       automationpolicy.ApprovalMode
+		err        error
+		unattended bool
+		runs       bool
+	}{
+		"never":                {mode: automationpolicy.ApprovalNever, runs: true},
+		"on capability change": {mode: automationpolicy.ApprovalOnCapabilityChange},
+		"always":               {mode: automationpolicy.ApprovalAlways},
+		"unreadable":           {mode: automationpolicy.ApprovalNever, err: errors.New("down")},
+		"never, unattended":    {mode: automationpolicy.ApprovalNever, unattended: true},
+	} {
+		for _, call := range calls {
+			t.Run(name+" "+call.Input, func(t *testing.T) {
+				f := &fakeMachines{mode: tc.mode, modeErr: tc.err, pools: []MachinePoolSummary{pipelinePool()}}
+				tool := newTestMachineTool(f)
+				if call.Name == ToolManageMachinePool {
+					tool = newTestPoolTool(f)
+				}
+				exec := automationpolicy.Execution{Unattended: tc.unattended}
+				_, ask, err := tool.(AutomationApprovalTool).PrepareAutomation(machineToolCtx(exec), call, tc.unattended)
+				if tc.unattended {
+					require.Error(t, err)
+				} else {
+					require.NoError(t, err)
+					require.Equal(t, !tc.runs, ask)
+				}
+				resp, err := tool.Run(machineToolCtx(exec), call)
+				require.NoError(t, err)
+				require.Equal(t, !tc.runs, resp.IsError, resp.Content)
+				if !tc.runs {
+					require.Empty(t, f.calls)
+					return
+				}
+				require.Len(t, f.calls, 1)
+				require.Len(t, f.cards, f.standing, "a label or pool write carries the owner's standing approval, which the registry requires")
+				for _, card := range f.cards {
+					require.Empty(t, card, "no card was approved, so none is claimed")
+				}
+			})
+		}
 	}
 }
 

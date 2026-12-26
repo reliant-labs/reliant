@@ -28,9 +28,6 @@ func scheduling(store *stubRepo, purges *project.MockProjectPurges) *[]string {
 		scheduled = append(scheduled, id+" by "+by)
 		return core.ProjectDeletion{DeleteAfter: after}, nil
 	}
-	store.DeleteProjectFunc = func(context.Context, string, string) error {
-		return errors.New("DeleteProject no longer deletes: it schedules")
-	}
 	return &scheduled
 }
 

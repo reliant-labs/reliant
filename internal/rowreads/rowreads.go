@@ -248,6 +248,13 @@ func (r Repo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
 	return chatviews.Over(r.Context).GetChat(ctx, id)
 }
 
+// LatestHumanTurnAuthor is who took the chat's latest human turn: a chat
+// member's id, or "" for the owner's own message; stamped is false when the
+// chat has none (chatviews.LatestHumanTurnAuthor).
+func (r Repo) LatestHumanTurnAuthor(ctx context.Context, chatID string) (author string, stamped bool, err error) {
+	return chatviews.LatestHumanTurnAuthor(ctx, r.Context, chatID)
+}
+
 // ChatPersonTurnAt is when a person last sent a message into the chat, or nil.
 func (r Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
 	return chatviews.PersonTurnAt(ctx, r.Context, chatID)

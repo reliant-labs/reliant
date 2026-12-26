@@ -115,3 +115,30 @@ func TestHandleExecRun_HeavyCommandQueuesForTheSlot(t *testing.T) {
 		t.Fatalf("with the slot free the command must run at once, got %+v", res)
 	}
 }
+
+// exec.run keeps the machine's slot lane for a command that asks for express
+// with a long timeout (heavyjob.Gate.HoldLane), as LocalClient does.
+func TestHandleExecRun_MachineLaneHoldsAgainstALongExpressCommand(t *testing.T) {
+	g, err := heavyjob.New(heavyjob.Config{Env: []string{"FORGE_SLOTS_DIR=" + t.TempDir(), "FORGE_HEAVY_SLOTS=1", "FORGE_SLOT_LANE=bulk"}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	SetHeavyGate(g)
+	t.Cleanup(func() { SetHeavyGate(nil) })
+	for timeoutMs, want := range map[int]string{300_000: "express", 600_000: "bulk"} {
+		payload, _ := json.Marshal(daemon.RunCommandRequest{
+			Command: `echo "LANE=[$FORGE_SLOT_LANE]"`, TimeoutMs: timeoutMs, Env: map[string]string{"FORGE_SLOT_LANE": "express"},
+		})
+		raw, err := handleExecRun(context.Background(), payload)
+		if err != nil {
+			t.Fatal(err)
+		}
+		var res daemon.CommandResult
+		if err := json.Unmarshal(raw, &res); err != nil {
+			t.Fatal(err)
+		}
+		if !strings.Contains(res.Stdout, "LANE=["+want+"]") || strings.Contains(res.Stderr, "waits in the bulk lane") != (want == "bulk") {
+			t.Errorf("timeout %dms: want lane %s, got %+v", timeoutMs, want, res)
+		}
+	}
+}

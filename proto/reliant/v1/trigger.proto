@@ -172,9 +172,9 @@ service TriggerService {
   // request's choices, re-validated exactly like a new one, and turned on:
   // the request describes the whole setup, so a per-trigger difference the
   // request does not restate in `overrides` is replaced. Only the
-  // activation's name, an unnamed connection and an unspecified acting
-  // identity are kept from what it had. A failed write puts every changed
-  // activation back as it was.
+  // activation's name, its own schedule, an unnamed connection and an
+  // unspecified acting identity are kept from what it had. A failed write puts
+  // every changed activation back as it was.
   rpc EnableWorkflow(EnableWorkflowRequest) returns (EnableWorkflowResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -802,6 +802,25 @@ message TriggerRateLimit {
   string per = 2;
 }
 
+// ActivationSchedule is an activation's own schedule: when an activation of a
+// workflow's declared `schedule` trigger runs, in place of the declared cron,
+// interval and time zone. The declaration keeps deciding everything else
+// (overlap, catch-up window, filter, inputs), and a later edit of its schedule
+// does not move an activation that has its own. Validated exactly as a
+// declared ScheduleSource is.
+message ActivationSchedule {
+  // 5-field cron expressions, a union.
+  repeated string cron = 1;
+
+  // Fire every interval, as a Go duration, combined with cron as a union.
+  optional string interval = 2;
+
+  // IANA zone name, or `owner` for the owner's time zone setting. Empty on a
+  // write keeps the zone the activation runs in now (its own, else the
+  // declaration's). Never empty when read.
+  string timezone = 3;
+}
+
 // Trigger is a stored trigger definition.
 message Trigger {
   // Server-assigned id.
@@ -876,6 +895,18 @@ message Trigger {
   // TriggerDefinition.concurrency. Unset when it sets none (it shares the
   // workflow's pool and caps).
   TriggerConcurrency concurrency = 40;
+
+  // This activation's own schedule, when it has one: see
+  // TriggerDefinition.own_schedule. source.schedule is then the schedule it
+  // runs on (this one, with the declaration's overlap and catch-up window),
+  // and declared_schedule what the workflow declares. Unset for an activation
+  // that follows its declaration, and for every other trigger.
+  ActivationSchedule own_schedule = 41;
+
+  // Read-only: the declared schedule of an activation that has its own, which
+  // clear_own_schedule returns it to. Unset otherwise: source.schedule is
+  // then the declared one.
+  ScheduleSource declared_schedule = 42;
 
   // Read-only: how this trigger's recent firings went.
   TriggerHealth health = 15;
@@ -1335,6 +1366,19 @@ message TriggerDefinition {
   // update, so a client that predates the field never changes it. A server
   // that predates the field ignores it.
   UnattendedFunding unattended_funding = 27;
+
+  // An activation of a declared schedule trigger only: its own schedule, in
+  // place of the declared one. Like concurrency it is a patch on
+  // UpdateTrigger: absent keeps the saved value (a client that predates the
+  // field sends it absent), so clearing is clear_own_schedule. Refused on any
+  // other trigger. A server that predates the field ignores it and keeps the
+  // declared schedule: compare Trigger.own_schedule to know it was saved.
+  ActivationSchedule own_schedule = 31;
+
+  // Removes the activation's own schedule, so it runs on the declared one
+  // again. Refused together with own_schedule, and on a trigger that is not an
+  // activation of a declared schedule trigger.
+  bool clear_own_schedule = 32;
 }
 
 // WebhookCredential is a webhook trigger's token, returned exactly once.

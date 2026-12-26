@@ -334,42 +334,6 @@ func hashBytes(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// readState reads a file's bytes and identity. A missing file is a valid
-// state (Exists false); a symlink or directory where a file was named is an
-// error, because nothing safe can be done with it.
-func readState(path string) (fileState, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fileState{}, nil
-	}
-	if err != nil {
-		return fileState{}, err
-	}
-	if !info.Mode().IsRegular() {
-		return fileState{}, fmt.Errorf("%s is no longer a regular file", path)
-	}
-	content, err := os.ReadFile(path)
-	if err != nil {
-		return fileState{}, err
-	}
-	st := statOf(info)
-	st.Content = content
-	st.SHA256 = hashBytes(content)
-	return st, nil
-}
-
-// statState is readState without reading the bytes.
-func statState(path string) (fileState, error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return fileState{}, nil
-	}
-	if err != nil {
-		return fileState{}, err
-	}
-	return statOf(info), nil
-}
-
 func statOf(info fs.FileInfo) fileState {
 	return fileState{
 		Exists:    true,
@@ -414,73 +378,6 @@ func restoredExactly(cur, want fileState) bool {
 		return false
 	}
 	return !cur.Exists || runtime.GOOS == "windows" || cur.Mode == want.Mode
-}
-
-// writeAtomic replaces path with content in one rename, so a concurrent reader
-// sees the old bytes or the new ones and never a half-written file. The data
-// is synced before the rename: a restore must be durable before the journal
-// entry that could redo it is deleted.
-//
-// The modification time is deliberately NOT carried over. Build tools that
-// key on mtime (make, some bundlers) just saw the baseline written with a
-// newer one; putting the original time back would make them believe nothing
-// changed since and keep the baseline build.
-func writeAtomic(path string, content []byte, mode fs.FileMode) (err error) {
-	dir, base := filepath.Split(path)
-	tmp, err := os.CreateTemp(dir, "."+base+".prove-test-*")
-	if err != nil {
-		return err
-	}
-	defer func() {
-		if err != nil {
-			_ = os.Remove(tmp.Name())
-		}
-	}()
-	if _, err = tmp.Write(content); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return err
-	}
-	if err = tmp.Close(); err != nil {
-		return err
-	}
-	if err = os.Chmod(tmp.Name(), mode); err != nil {
-		return err
-	}
-	if err = os.Rename(tmp.Name(), path); err != nil {
-		return err
-	}
-	syncDir(dir)
-	return nil
-}
-
-// syncDir makes a rename or create in dir durable. Best effort: not every
-// platform can open a directory for syncing.
-func syncDir(dir string) {
-	if d, err := os.Open(dir); err == nil {
-		_ = d.Sync()
-		_ = d.Close()
-	}
-}
-
-// writeFileSync writes and syncs a journal file.
-func writeFileSync(path string, content []byte) error {
-	f, err := os.OpenFile(path, os.O_CREATE|os.O_TRUNC|os.O_WRONLY, 0o600)
-	if err != nil {
-		return err
-	}
-	if _, err := f.Write(content); err != nil {
-		_ = f.Close()
-		return err
-	}
-	if err := f.Sync(); err != nil {
-		_ = f.Close()
-		return err
-	}
-	return f.Close()
 }
 
 // testFilePatterns recognise a test file by the naming conventions of the

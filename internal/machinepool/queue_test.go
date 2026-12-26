@@ -102,14 +102,15 @@ func TestTurnOf_SilentWaitersDoNotCount(t *testing.T) {
 
 func TestCap_ReservedSlotsAreForHighPriority(t *testing.T) {
 	p := reserved(8, 2, 10)
-	if p.Cap(0) != 6 || p.Cap(9) != 6 || p.Cap(10) != 8 || p.Cap(50) != 8 {
-		t.Fatalf("caps = %d %d %d %d, want 6 6 8 8", p.Cap(0), p.Cap(9), p.Cap(10), p.Cap(50))
+	m := member("a", PhaseConnected, 0)
+	if p.MemberCap(m, 0) != 6 || p.MemberCap(m, 9) != 6 || p.MemberCap(m, 10) != 8 || p.MemberCap(m, 50) != 8 {
+		t.Fatalf("caps = %d %d %d %d, want 6 6 8 8", p.MemberCap(m, 0), p.MemberCap(m, 9), p.MemberCap(m, 10), p.MemberCap(m, 50))
 	}
-	if q := pool(8); q.Cap(0) != 8 {
-		t.Fatalf("no reservation: cap %d, want 8", q.Cap(0))
+	if q := pool(8); q.MemberCap(m, 0) != 8 {
+		t.Fatalf("no reservation: cap %d, want 8", q.MemberCap(m, 0))
 	}
-	if q := pool(0); q.Cap(0) != 0 {
-		t.Fatalf("no run limit: cap %d, want 0 (none)", q.Cap(0))
+	if q := pool(0); q.MemberCap(m, 0) != 0 {
+		t.Fatalf("no run limit: cap %d, want 0 (none)", q.MemberCap(m, 0))
 	}
 }
 
@@ -424,5 +425,40 @@ func TestWakeable(t *testing.T) {
 	// pr-1 and pr-2 the open ones; the run and pr-3 get none.
 	if k := keys(got); strings.Join(k, ",") != "event:fix,event:pr-1,event:pr-2" {
 		t.Fatalf("woken = %v", k)
+	}
+}
+
+// A member with limits of its own is held to them; the others keep the pool's.
+func TestDecideTurn_MemberLimits(t *testing.T) {
+	none, one := 0, 1
+	p := reserved(8, 2, 10)
+	p.MemberLimits = map[string]core.MachinePoolMemberLimit{
+		"id-small": {MaxRuns: 2, ReservedSlots: &none},
+		"id-mid":   {MaxRuns: 4, ReservedSlots: &one},
+		"id-keeps": {MaxRuns: 5},
+	}
+	for _, tc := range []struct {
+		name      string
+		low, high int
+	}{{"small", 2, 2}, {"mid", 3, 4}, {"keeps", 3, 5}, {"big", 6, 8}} {
+		m := member(tc.name, PhaseConnected, 0)
+		if low, high := p.MemberCap(m, 0), p.MemberCap(m, 10); low != tc.low || high != tc.high {
+			t.Errorf("%s: caps %d and %d, want %d and %d", tc.name, low, high, tc.low, tc.high)
+		}
+	}
+
+	// The small machine is full at 2, though the pool's own limit is 8.
+	small, big := member("small", PhaseConnected, 2), member("big", PhaseConnected, 5)
+	if d := DecideTurn(p, []Member{small, big}, Turn{}); d.Kind != Run || d.Member.Name != "big" {
+		t.Fatalf("got %v on %q, want run on big", d.Kind, d.Member.Name)
+	}
+	d := DecideTurn(p, []Member{small}, Turn{})
+	if want := WaitingPrefix + "cicd (small: full (2/2 runs))"; d.Kind != Queue || d.Reason("cicd") != want {
+		t.Fatalf("got %v %q, want a wait saying %q", d.Kind, d.Reason("cicd"), want)
+	}
+	// Its own reservation is what a low run is told about.
+	d = DecideTurn(p, []Member{member("mid", PhaseConnected, 3)}, Turn{})
+	if want := "mid: full (3/3 runs, 1 reserved for priority ≥ 10)"; d.Kind != Queue || !strings.Contains(d.Reason("cicd"), want) {
+		t.Fatalf("got %v %q, want a wait saying %q", d.Kind, d.Reason("cicd"), want)
 	}
 }

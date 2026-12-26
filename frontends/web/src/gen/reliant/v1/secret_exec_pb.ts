@@ -504,6 +504,7 @@ export const SecretExecService: GenService<{
   /**
    * GetSecretExec reports where a card raised by RequestSecretExec stands.
    * A card still pending past its deadline is closed as expired.
+   * forge:lint-disable-next-line forge-idempotency-read-undeclared: writes: a card still pending past its deadline is resolved as expired here (ResolvePendingApproval), so it is not declared a read; the caller is a daemon, not a hook
    *
    * @generated from rpc reliant.v1.SecretExecService.GetSecretExec
    */

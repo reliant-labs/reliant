@@ -58,7 +58,11 @@ export function SetupSuccess({
   const sentences = declared.map((trigger) => {
     const activation = result.results.find((r) => r.trigger === trigger.name)?.activation;
     if (scheduleOf(trigger)) {
-      const when = activation?.nextFireAt ? formatAbsoluteTime(activation.nextFireAt) : describeDeclaredSource(trigger, describeSchedule, naming);
+      const when = activation?.nextFireAt
+        ? formatAbsoluteTime(activation.nextFireAt)
+        : activation?.ownSchedule
+          ? describeSchedule(activation.ownSchedule)
+          : describeDeclaredSource(trigger, describeSchedule, naming);
       return { key: trigger.name ?? "", text: `Next run ${when}.` };
     }
     if (integrationOf(trigger)) {

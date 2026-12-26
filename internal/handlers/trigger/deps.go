@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -46,7 +47,6 @@ type SecretAskFiler interface {
 type OrgResolver interface {
 	Named(ctx context.Context, userID, requested string) (string, error)
 	DefaultOrg(ctx context.Context, userID string) (string, error)
-	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 	ListScope(ctx context.Context, userID, requested string, stamp orgs.Backfill) (*core.OrgScope, error)
 	// LiveMembersFresh is how many live members orgID has, asked now; known
 	// is false when the control plane gives no count.
@@ -186,4 +186,11 @@ type DraftRequest struct {
 // Chats reads the chat a launch event belongs to, for the access check. store.ChatExtStore satisfies it.
 type Chats interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
+}
+
+// Gate is the part of featuregate.Gate that this package uses through Deps.Gate:
+// declared here, by its consumer, so the package knows only what it uses
+// (forge fix narrow-deps). Add a method when the package calls one.
+type Gate interface {
+	Allowed(ctx context.Context, f featuregate.Feature, userID string, orgID string) (bool, error)
 }
