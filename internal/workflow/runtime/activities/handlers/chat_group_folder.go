@@ -230,6 +230,16 @@ func (a *CallLLMActivity) turnGroupFolder(ctx context.Context, chat *db.Chat, us
 	return ask.folderOf(last), last
 }
 
+// statedGroupFolder is the folder an earlier turn's statement st gave, asking
+// the machine nothing; nil when st is of other projects or links.
+func statedGroupFolder(chat *db.Chat, projects []chatProject, checkouts []callCheckout, st *reliantv1.GroupFolderStatement) (*groupFolder, *reliantv1.GroupFolderStatement) {
+	ask := groupFolderAskOf(chat, projects, checkouts)
+	if ask == nil || st == nil || !ask.matches(st) {
+		return nil, nil
+	}
+	return ask.folderOf(st), st
+}
+
 // groupFolderReadTimeout bounds one read of the recorded statements, which
 // takes a fraction of a second on prod's largest chats with nothing cached.
 const groupFolderReadTimeout = 2 * time.Second

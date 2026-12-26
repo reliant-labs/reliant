@@ -3142,6 +3142,87 @@ func (m *MockThreadCacheStore) MarkThreadExtendedCacheCalls() []MockThreadCacheS
 // Compile-time check.
 var _ ThreadCacheStore = (*MockThreadCacheStore)(nil)
 
+// forge:section MockThreadTurns
+// forge:hash=0fe27fe2d1a62fbc8ddca8ca57b13553b25041f1f1c5fe86d910ede6090f8ea4
+
+// MockThreadTurns is a test mock for the ThreadTurns interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockThreadTurns.<Method>Func not set" error.
+type MockThreadTurns struct {
+	contractkit.Recorder
+	GetThreadRequestSnapshotFunc func(context.Context, string) (string, bool, error)
+	PutThreadRequestSnapshotFunc func(context.Context, string, string, time.Time) error
+}
+
+// GetThreadRequestSnapshot records the call and delegates to GetThreadRequestSnapshotFunc when set.
+func (m *MockThreadTurns) GetThreadRequestSnapshot(ctx context.Context, threadID string) (string, bool, error) {
+	m.Recorder.Record("GetThreadRequestSnapshot", ctx, threadID)
+	if m.GetThreadRequestSnapshotFunc != nil {
+		return m.GetThreadRequestSnapshotFunc(ctx, threadID)
+	}
+	return "", false, contractkit.MockNotSet("MockThreadTurns", "GetThreadRequestSnapshot")
+}
+
+// PutThreadRequestSnapshot records the call and delegates to PutThreadRequestSnapshotFunc when set.
+func (m *MockThreadTurns) PutThreadRequestSnapshot(ctx context.Context, threadID string, snapshot string, turnAt time.Time) error {
+	m.Recorder.Record("PutThreadRequestSnapshot", ctx, threadID, snapshot, turnAt)
+	if m.PutThreadRequestSnapshotFunc != nil {
+		return m.PutThreadRequestSnapshotFunc(ctx, threadID, snapshot, turnAt)
+	}
+	return contractkit.MockNotSet("MockThreadTurns", "PutThreadRequestSnapshot")
+}
+
+// MockThreadTurnsGetThreadRequestSnapshotCall is one recorded call of MockThreadTurns.GetThreadRequestSnapshot, one
+// field per parameter.
+type MockThreadTurnsGetThreadRequestSnapshotCall struct {
+	Ctx      context.Context
+	ThreadID string
+}
+
+// GetThreadRequestSnapshotCalls returns every recorded GetThreadRequestSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThreadRequestSnapshot").
+func (m *MockThreadTurns) GetThreadRequestSnapshotCalls() []MockThreadTurnsGetThreadRequestSnapshotCall {
+	var out []MockThreadTurnsGetThreadRequestSnapshotCall
+	for _, c := range m.Recorder.Calls("GetThreadRequestSnapshot") {
+		var r MockThreadTurnsGetThreadRequestSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockThreadTurnsPutThreadRequestSnapshotCall is one recorded call of MockThreadTurns.PutThreadRequestSnapshot, one
+// field per parameter.
+type MockThreadTurnsPutThreadRequestSnapshotCall struct {
+	Ctx      context.Context
+	ThreadID string
+	Snapshot string
+	TurnAt   time.Time
+}
+
+// PutThreadRequestSnapshotCalls returns every recorded PutThreadRequestSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("PutThreadRequestSnapshot").
+func (m *MockThreadTurns) PutThreadRequestSnapshotCalls() []MockThreadTurnsPutThreadRequestSnapshotCall {
+	var out []MockThreadTurnsPutThreadRequestSnapshotCall
+	for _, c := range m.Recorder.Calls("PutThreadRequestSnapshot") {
+		var r MockThreadTurnsPutThreadRequestSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		r.Snapshot, _ = c.Args[2].(string)
+		r.TurnAt, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ThreadTurns = (*MockThreadTurns)(nil)
+
 // forge:section MockGroupFolderStatements
 // forge:hash=27ce900328c0c351db78bdeb3e540d571aaf96053efae3226d27e4ceaa79d12f
 

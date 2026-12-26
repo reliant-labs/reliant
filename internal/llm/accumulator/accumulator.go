@@ -59,14 +59,6 @@ func StreamAndAccumulateObserving(
 	tools []tools.Tool,
 	observe func(llm.DriverEvent),
 ) (*llm.DriverResponse, error) {
-	streamStart := time.Now()
-
-	logging.DebugContext(ctx, "[ACCUMULATOR] Starting streaming with accumulation",
-		"driver", driver.Name(),
-		"promptCount", len(prompts),
-		"messageCount", len(messages),
-		"toolCount", len(tools))
-
 	// Trim messages if they would exceed context window limits
 	// This prevents API errors from context overflow. The backstop threshold is
 	// derived from the driver model's prompt ceiling (~95% of it), so it scales
@@ -78,6 +70,30 @@ func StreamAndAccumulateObserving(
 		logging.DebugContext(ctx, "[ACCUMULATOR] Trimmed messages to fit context window",
 			"promptCeiling", ceiling)
 	}
+
+	return StreamPreparedAndAccumulate(ctx, driver, prompts, messages, tools, observe)
+}
+
+// StreamPreparedAndAccumulate is StreamAndAccumulateObserving for a request
+// the caller already fitted to the model's window: messages are sent exactly
+// as given. Fitting them again could cut a history a second time, since a
+// stored token count does not drop when the text it counted is trimmed, and a
+// request meant to repeat a cached prefix would no longer match it.
+func StreamPreparedAndAccumulate(
+	ctx context.Context,
+	driver llm.Driver,
+	prompts []string,
+	messages []message.Message,
+	tools []tools.Tool,
+	observe func(llm.DriverEvent),
+) (*llm.DriverResponse, error) {
+	streamStart := time.Now()
+
+	logging.DebugContext(ctx, "[ACCUMULATOR] Starting streaming with accumulation",
+		"driver", driver.Name(),
+		"promptCount", len(prompts),
+		"messageCount", len(messages),
+		"toolCount", len(tools))
 
 	// Accumulate content and tool calls
 	var contentBuilder strings.Builder

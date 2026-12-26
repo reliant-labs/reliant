@@ -22,8 +22,8 @@ import (
 // continues. We force it by setting a tiny compaction threshold on the model
 // input; a scripted turn reports a token usage far above it, so the
 // agent-loop edge `execute_tools.thread_token_count > compaction_threshold`
-// routes into the compact node. Compact generates a summary via the shared
-// llm_request path (SendMessages on the injected resolver), saves it as a
+// routes into the compact node. Compact repeats the thread's last request with an
+// instruction to write a handoff at the end, saves the reply as a
 // new-context-window system message, and the next LLM turn runs against the
 // compacted history.
 //
@@ -92,11 +92,14 @@ func TestStory07_CompactionTriggersAndConversationContinues(t *testing.T) {
 	assert.NotEqual(t, msgs[0].ContextWindowID, compactionMsg.ContextWindowID,
 		"compaction must start a new context window")
 
-	// The summary itself came from the compaction LLM request (the driver's
-	// streaming path with the "summarizing conversations" prompt), and the
-	// canned summary text must be embedded in the persisted message.
+	// The summary itself came from the compaction LLM request, and the canned
+	// summary text must be embedded in the persisted message.
 	require.Len(t, h.LLM.CompactionCalls(), 1, "compaction must make exactly one summary LLM request")
 	assert.Contains(t, TextOf(*compactionMsg), CompactionSummaryText)
+	// That request was the last turn's own, so it reads the thread's cache.
+	compaction, lastTurn := h.LLM.CompactionCalls()[0], h.LLM.StreamCalls()[1]
+	assert.Equal(t, lastTurn.Prompts, compaction.Prompts)
+	assert.Equal(t, lastTurn.ToolNames, compaction.ToolNames)
 
 	// The post-compaction turn ran: exactly three agent-loop calls, and only
 	// the third one's history contains the compaction summary text instead

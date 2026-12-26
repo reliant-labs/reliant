@@ -469,6 +469,7 @@ func NewWorkerChat(d WorkerChatDeps) (*WorkerChat, error) {
 		ChatViews:        store.NewChatsWithActivityExtStore(d.DB),
 		ChatLists:        store.NewChatsWithActivityExtStore(d.DB),
 		StepExecutions:   store.NewStepExecutionExtStore(d.DB),
+		LastRequests:     store.NewThreadRequestSnapshotExtStore(d.DB),
 		QuestionResolver: questions.Publishing(d.DB, d.Publisher),
 		Workflows:        store.NewWorkflowExtStore(d.DB),
 		Worktrees:        store.NewWorktreeExtStore(d.DB),

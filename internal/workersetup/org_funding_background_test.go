@@ -11,6 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/sdk/testsuite"
+	"google.golang.org/protobuf/encoding/protojson"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -59,10 +60,24 @@ func (w *orgFundingWorld) title(first string) (string, error) {
 	return out.Title, nil
 }
 
+// recordTurn records a served turn of the chat's root thread, which its
+// compaction repeats.
+func (w *orgFundingWorld) recordTurn() {
+	w.t.Helper()
+	args, err := protojson.Marshal(w.input.Node.GetCallLlm())
+	require.NoError(w.t, err)
+	require.NoError(w.t, store.PutThreadRequestSnapshot(w.ctx, w.repo.ORM(), w.chatID, `{"args":`+string(args)+`}`, time.Now()))
+}
+
 // compact runs a forced compaction of the chat's root thread once.
 func (w *orgFundingWorld) compact() (*handlers.CompactOutput, error) {
 	w.t.Helper()
-	activity := handlers.NewCompactActivity(handlers.CompactDeps{ToolResults: handlers.NewToolCalls(w.repo.ORM()), Store: tools.WithChats(w.repo), Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(w.repo), Messages: store.NewMessageExtStore(w.repo.ORM()), Senders: store.NewThreadExtStore(w.repo.ORM())})}).WithAccountRouting(w.backgroundRouting())
+	w.recordTurn()
+	activity := handlers.NewCompactActivity(handlers.CompactDeps{
+		Store:    tools.WithChats(w.repo),
+		Threads:  threads.New(threads.Deps{Repo: rowreads.WithRepo(w.repo), Messages: store.NewMessageExtStore(w.repo.ORM()), Senders: store.NewThreadExtStore(w.repo.ORM())}),
+		Requests: w.activity,
+	})
 	env := backgroundActivityEnv()
 	env.RegisterActivity(activity.Execute)
 	input := types.ActivityInput{

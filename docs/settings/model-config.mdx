@@ -39,7 +39,7 @@ Each tag represents a distinct characteristic. Models can have multiple tags.
 
 **reasoning** identifies models with extended thinking capability—the ability to work through complex problems step by step before responding. Request this tag when your task involves complex logic, multi-step planning, or problems that benefit from deliberate analysis.
 
-**meta** identifies models used for Reliant's internal operations like generating conversation titles and compacting long conversations. You typically do not need to select meta models directly—Reliant uses them automatically for background tasks.
+**meta** identifies models used for Reliant's internal operations like generating conversation titles. You typically do not need to select meta models directly—Reliant uses them automatically for background tasks.
 
 **local** identifies models that run on your local hardware rather than cloud APIs. Models Reliant *auto-discovers* from your configured local endpoint (see [Provider Configuration](#provider-configuration)) receive this tag automatically. A custom model you define by hand needs to be listed under `models.tags` yourself—see [Adding Custom Models](#adding-custom-models).
 
