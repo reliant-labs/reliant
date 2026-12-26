@@ -108,8 +108,8 @@ func newQService(t *testing.T, on bool, gate ReplyGate, q *db.Question, wins boo
 			// An async answer's claim (async_answer.go): the lock is free,
 			// the question unclaimed, and its resolve is recorded as an
 			// answer.
-			LockAsyncAnswerFunc: func(context.Context, string) (func(), error) { return func() {}, nil },
-			AsyncAnswerLandedIDsFunc: func(context.Context, string, []string) ([]string, error) { return nil, nil },
+			LockAsyncAnswerFunc:             func(context.Context, string) (func(), error) { return func() {}, nil },
+			AsyncAnswerLandedIDsFunc:        func(context.Context, string, []string) ([]string, error) { return nil, nil },
 			ClearUndeliveredAsyncAnswerFunc: func(context.Context, string, []string) (int, error) { return 0, nil },
 			AsyncAnswerStateFunc: func(context.Context, string) (*store.AsyncAnswerState, error) {
 				return &store.AsyncAnswerState{Status: int32(db.QuestionStatusPending)}, nil

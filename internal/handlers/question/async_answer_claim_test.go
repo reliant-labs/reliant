@@ -356,12 +356,15 @@ func (f *claimFixture) ageClaim(t *testing.T, id string) {
 
 // loseLock ends the backend holding question id's answer lock, as a failover
 // or a pooler would: the lock is gone while the request that took it lives on.
+// pg_locks spans the cluster and other tests name their question "q" too, so
+// only this test's database is searched.
 func (f *claimFixture) loseLock(t *testing.T, id string) {
 	t.Helper()
 	var n int
 	require.NoError(t, f.repo.ORM().QueryRow(context.Background(), `
 		SELECT count(pg_terminate_backend(l.pid)) FROM pg_locks l
 		WHERE l.locktype = 'advisory' AND l.granted AND l.objsubid = 1
+		  AND l.database = (SELECT oid FROM pg_database WHERE datname = current_database())
 		  AND ((l.classid::bigint << 32) | l.objid::bigint) = hashtextextended($1, 0)`,
 		"async-answer:"+id).Scan(&n))
 	require.Equal(t, 1, n, "the answer lock's backend")
@@ -775,8 +778,9 @@ func TestAsyncAnswer_WriteCommitsWhileTakeoverWaits(t *testing.T) {
 	danaErr := make(chan error, 1)
 	go func() { danaErr <- f.answerAs("dana", "q", sqliteAnswer) }()
 	<-written
+	// No ageClaim here: it would update the question row the open write
+	// holds FOR SHARE, and wait on it.
 	f.loseLock(t, "q")
-	f.ageClaim(t, "q")
 	ownerErr := make(chan error, 1)
 	go func() { ownerErr <- f.answerAs(owner, "q", postgresAnswer) }()
 	testkit.Eventually(t, "the takeover waits on the question row the write holds", func() bool {
