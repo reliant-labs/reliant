@@ -29,6 +29,7 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // The test binary stands in for a daemon that replaces its own image
@@ -213,7 +214,7 @@ func swapImage() {
 			for i := range n {
 				ids[i] = "burst" + strconv.Itoa(i)
 				wg.Go(func() {
-					cmd := sandboxed(`while [ ! -e stop ]; do sleep 0.01; done; exit 9`, "-")
+					cmd := sandboxed(testcmd.Until("[ -e stop ]")+"; exit 9", "-")
 					if refusal := Apply(cmd, self, Plan{Hide: []string{f[1]}}); refusal != "" {
 						die(errors.New(refusal))
 					}
@@ -366,7 +367,7 @@ var swapPaths = map[string][]string{
 func TestSandbox_ACommandCrossesASwap(t *testing.T) {
 	testkit.Slow(t, "execs a stand-in daemon several times")
 	const sandbox = `(cat secrets/token 2>&1; readlink /proc/self/ns/mnt /proc/self/ns/pid /proc/self/ns/user; grep -E "NoNewPrivs|CapBnd|CapEff" /proc/self/status) | sort | tr "\n" ";"`
-	script := sandbox + `; echo; i=0; while [ ! -e stop ]; do i=$((i+1)); echo "line $i"; sleep 0.01; done; ` + sandbox + `; echo; echo "end $i"; exit 7`
+	script := sandbox + `; echo; i=0; while [ ! -e stop ] && [ $i -lt 30000 ]; do i=$((i+1)); echo "line $i"; sleep 0.01; done; ` + sandbox + `; echo; echo "end $i"; exit 7`
 	for name, path := range swapPaths {
 		t.Run(name, func(t *testing.T) {
 			d := startStandIn(t)
@@ -406,7 +407,7 @@ func TestSandbox_ManyCommandsCrossASwapTogether(t *testing.T) {
 	for i := range n {
 		id := "c" + strconv.Itoa(i)
 		// Every other one ends by itself, somewhere around the execs.
-		until := "[ ! -e stop ]"
+		until := "[ ! -e stop ] && [ $i -lt 30000 ]" // it gives up after five minutes
 		if i%2 == 1 {
 			until = fmt.Sprintf("[ $i -lt %d ]", 5+3*i)
 		}

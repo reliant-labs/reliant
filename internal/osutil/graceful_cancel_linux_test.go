@@ -13,6 +13,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // strayScript is a command shaped like a workflow run node's: a multi-line
@@ -33,7 +35,7 @@ func strayScript(launcher, marker, ready, pidFile string, ignoreTERM bool) strin
 	if ignoreTERM {
 		trap = `trap "" TERM`
 	}
-	return launcher + ` bash -c '` + trap + `; echo $$ > ` + pidFile + `; : > ` + ready + `; while true; do sleep 0.05; done' >/dev/null 2>&1
+	return launcher + ` bash -c '` + trap + `; echo $$ > ` + pidFile + `; : > ` + ready + `; ` + testcmd.Idle() + `' >/dev/null 2>&1
 	echo unreachable`
 }
 

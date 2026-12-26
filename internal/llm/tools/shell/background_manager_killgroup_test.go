@@ -17,6 +17,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // startGrandchildCommand starts, through the background manager, a shell that
@@ -37,7 +38,7 @@ func startGrandchildCommand(t *testing.T, exitShell bool) (*BackgroundManager, *
 	if exitShell {
 		tail = "exit 0"
 	}
-	command := `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; while true; do sleep 0.05; done ) >/dev/null 2>&1 &
+	command := `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; ` + testcmd.Idle() + ` ) >/dev/null 2>&1 &
 ` + tail
 
 	m := &BackgroundManager{processes: map[string]*BackgroundProcess{}}

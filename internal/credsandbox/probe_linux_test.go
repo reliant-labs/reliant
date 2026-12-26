@@ -41,7 +41,8 @@ func withProbe(t *testing.T, slow, limit time.Duration, helper helperFunc) {
 	settle()
 	known, overlay := lastProbe, overlayResult
 	savedSlow, savedLimit, savedHelper, savedRemove := probeSlow, probeLimit, helperProbe, removeProbeDir
-	savedAfterFunc := probeAfterFunc
+	savedAfterFunc, savedPause := probeAfterFunc, probePause
+	probeCauses.Clear()
 	// A probe that ran out of time is replaced while it may still remove its
 	// directory. Each waits for the one before, so settling the last settles
 	// all of them.
@@ -57,7 +58,8 @@ func withProbe(t *testing.T, slow, limit time.Duration, helper helperFunc) {
 	t.Cleanup(func() {
 		settle()
 		probeSlow, probeLimit, helperProbe, removeProbeDir = savedSlow, savedLimit, savedHelper, savedRemove
-		probeAfterFunc = savedAfterFunc
+		probeAfterFunc, probePause = savedAfterFunc, savedPause
+		probeCauses.Clear()
 		lastProbe, overlayResult = known, overlay
 	})
 }
@@ -262,7 +264,7 @@ func TestProbe_ACommandWaitsForOneOnly(t *testing.T) {
 func TestProbe_KillsAHelperThatNeverEnds(t *testing.T) {
 	requireSandbox(t)
 	hangs := filepath.Join(t.TempDir(), "hangs")
-	require.NoError(t, os.WriteFile(hangs, []byte("#!/bin/sh\nexec sleep 600\n"), 0o755))
+	require.NoError(t, os.WriteFile(hangs, []byte("#!/bin/sh\nexec sleep 300\n"), 0o755))
 	withProbe(t, time.Minute, 300*time.Millisecond, runHelperProbe)
 	require.ErrorIs(t, Available(hangs), errProbeUnfinished)
 	probeMu.Lock()
