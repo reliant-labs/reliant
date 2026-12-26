@@ -17,6 +17,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
 )
 
@@ -192,4 +193,43 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 	b.Reset()
 	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{done, released}), false, false, true)
 	require.NotContains(t, b.String(), "[retry expected]", "the retry's own row is listed once it finished")
+}
+
+// A completed run whose outcome is failure_handled says to look for the failed
+// node, so the node that reported is_error is listed failed with its error. When
+// no listed attempt shows it, get_run does not point at one.
+func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
+	root := "root"
+	outcome := core.RunOutcomeFailureHandled
+	repo := &MockgetRunStore{}
+	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
+		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root,
+			RootStatus: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonCompleted}}, nil
+	}
+	repo.GetLatestContextWindowFunc = func(context.Context, string) (*db.ContextWindow, error) {
+		return nil, svcerr.NotFound("context window")
+	}
+	output := `{"is_error":true,"content":"start_run requires a trusted root trigger"}`
+	repo.ListRunNodeExecutionsFunc = func(context.Context, string, int) ([]*db.StepExecution, error) {
+		return []*db.StepExecution{{ID: "step", WorkflowID: root, StepID: "launch", ActivityName: "Action",
+			Success: ptr.Of(true), OutputJSON: ptr.Of(output)}}, nil
+	}
+	workflows := &MockRunWorkflows{LoadWorkflowFunc: func(_ context.Context, id string) (*db.Workflow, error) {
+		return &db.Workflow{ID: id, RunOutcome: &outcome}, nil
+	}}
+	get := func() string {
+		resp, err := (&getRunTool{repo: repo, workflows: workflows, threads: threads.New(threads.Deps{Repo: repo})}).Execute(callerRC("caller", "tc"), GetRunParams{RunID: "target"})
+		require.NoError(t, err)
+		require.False(t, resp.IsError, resp.Content)
+		return resp.Content
+	}
+
+	content := get()
+	require.Contains(t, content, "its failure path ran. Look for the failed node below.\n")
+	require.Contains(t, content, "- launch [failed] (workflow root, attempt 0)\n  Error: start_run requires a trusted root trigger\n")
+
+	output = `{"_diagnostic_omitted":true}`
+	content = get()
+	require.Contains(t, content, "No attempt listed below shows it")
+	require.NotContains(t, content, "Look for the failed node below")
 }
