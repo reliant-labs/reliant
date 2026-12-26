@@ -37,6 +37,13 @@ const (
 	wantPostgresAns = "Q: Which database?\nA: Postgres"
 )
 
+// The values the recorded answers are compared with.
+var (
+	dana     = "dana"
+	sqlite   = sqliteAnswer
+	postgres = postgresAnswer
+)
+
 // claimFixture is an asyncAnswerFixture with collaboration on, the chat's
 // threads in place, and every delivery recorded and landed.
 type claimFixture struct {
@@ -491,7 +498,7 @@ func TestAsyncAnswer_FailedDeliveryIsAnswerableAgainAtOnce(t *testing.T) {
 	assert.True(t, svcerr.IsFailedPrecondition(f.answerAs("dana", "q", sqliteAnswer)))
 	assert.Len(t, f.landed(t), 1)
 	q := f.status(t, "q")
-	assert.Equal(t, postgresAnswer, *q.ResponseData)
+	assert.Equal(t, &postgres, q.ResponseData)
 	assert.Nil(t, q.AnsweredBy)
 }
 
@@ -510,7 +517,7 @@ func TestAsyncAnswer_LandedButStartFailedThenRetry(t *testing.T) {
 	assert.Equal(t, db.QuestionStatusPending, f.status(t, "q").Status, "still the person's to send again")
 	claim := f.claim(t, "q")
 	require.NotNil(t, claim.ClaimToken, "landed: the claim is kept")
-	assert.Equal(t, "dana", *claim.ClaimedBy)
+	assert.Equal(t, &dana, claim.ClaimedBy)
 
 	err := f.answerAs(owner, "q", postgresAnswer)
 	assert.Equal(t, connect.CodeUnavailable, svcerr.Code(err), "%v", err)
@@ -523,8 +530,8 @@ func TestAsyncAnswer_LandedButStartFailedThenRetry(t *testing.T) {
 	assert.Len(t, f.landed(t), 1, "one message")
 	q := f.status(t, "q")
 	assert.Equal(t, db.QuestionStatusResolved, q.Status)
-	assert.Equal(t, sqliteAnswer, *q.ResponseData)
-	assert.Equal(t, "dana", *q.AnsweredBy)
+	assert.Equal(t, &sqlite, q.ResponseData)
+	assert.Equal(t, &dana, q.AnsweredBy)
 }
 
 // The same, but the claimant never comes back: once its claim is older than
@@ -548,8 +555,8 @@ func TestAsyncAnswer_LandedButStartFailedThenSomeoneElse(t *testing.T) {
 	assert.Len(t, f.landed(t), 1)
 	q := f.status(t, "q")
 	assert.Equal(t, db.QuestionStatusResolved, q.Status)
-	assert.Equal(t, sqliteAnswer, *q.ResponseData, "the question records the answer that reached the agent")
-	assert.Equal(t, "dana", *q.AnsweredBy)
+	assert.Equal(t, &sqlite, q.ResponseData, "the question records the answer that reached the agent")
+	assert.Equal(t, &dana, q.AnsweredBy)
 	assert.Nil(t, f.claim(t, "q").ClaimToken)
 	assert.Equal(t, 1, f.inbox.count(), "it leaves the inbox once")
 }
@@ -587,7 +594,7 @@ func TestAsyncAnswer_CrashAtEachGap(t *testing.T) {
 
 		require.NoError(t, f.answerAs(owner, "q", postgresAnswer), "the claim is released and the owner's answer claims it")
 		q := f.status(t, "q")
-		assert.Equal(t, postgresAnswer, *q.ResponseData)
+		assert.Equal(t, &postgres, q.ResponseData)
 		assert.Nil(t, q.AnsweredBy)
 		assert.Len(t, f.landed(t), 1)
 	})
@@ -598,7 +605,7 @@ func TestAsyncAnswer_CrashAtEachGap(t *testing.T) {
 
 		require.NoError(t, f.answerAs("dana", "q", sqliteAnswer), "within the lease: it is the claimant's own retry")
 		assert.Equal(t, []string{danaID(f)}, f.landed(t))
-		assert.Equal(t, "dana", *f.status(t, "q").AnsweredBy)
+		assert.Equal(t, &dana, f.status(t, "q").AnsweredBy)
 	})
 	t.Run("delivered, not resolved: someone else answers", func(t *testing.T) {
 		f := newClaimFixture(t)
@@ -610,8 +617,8 @@ func TestAsyncAnswer_CrashAtEachGap(t *testing.T) {
 		assert.Empty(t, f.sends.attempts(), "the owner sends nothing")
 		q := f.status(t, "q")
 		assert.Equal(t, db.QuestionStatusResolved, q.Status)
-		assert.Equal(t, sqliteAnswer, *q.ResponseData)
-		assert.Equal(t, "dana", *q.AnsweredBy)
+		assert.Equal(t, &sqlite, q.ResponseData)
+		assert.Equal(t, &dana, q.AnsweredBy)
 	})
 	t.Run("delivered, not resolved: the claimant sends again", func(t *testing.T) {
 		f := newClaimFixture(t)
@@ -643,7 +650,7 @@ func TestAsyncAnswer_WithdrawAgainstAnswer(t *testing.T) {
 		assert.Equal(t, store.WithdrawNotFound, outcome, "the answer being delivered stands")
 		q := f.status(t, "q")
 		assert.Nil(t, q.WithdrawnReason)
-		assert.Equal(t, sqliteAnswer, *q.ResponseData)
+		assert.Equal(t, &sqlite, q.ResponseData)
 		assert.Len(t, f.landed(t), 1)
 	})
 	t.Run("withdrawal first", func(t *testing.T) {
@@ -681,7 +688,7 @@ func TestAsyncAnswer_SubAgentFallback(t *testing.T) {
 	f.ageClaim(t, "q")
 	assert.True(t, svcerr.IsFailedPrecondition(f.answerAs(owner, "q", postgresAnswer)))
 	assert.Len(t, f.sends.attempts(), 2, "the owner's answer is sent nowhere")
-	assert.Equal(t, sqliteAnswer, *f.status(t, "q").ResponseData)
+	assert.Equal(t, &sqlite, f.status(t, "q").ResponseData)
 }
 
 // The claimant's lock can be lost while its process lives (a failover, a
@@ -729,6 +736,6 @@ func TestAsyncAnswer_LockConnectionLost(t *testing.T) {
 			assert.Equal(t, "dana", d.author)
 		}
 		assert.Len(t, f.landed(t), 1)
-		assert.Equal(t, "dana", *f.status(t, "q").AnsweredBy)
+		assert.Equal(t, &dana, f.status(t, "q").AnsweredBy)
 	})
 }
