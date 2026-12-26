@@ -212,8 +212,8 @@ func ClaimDueWaits(ctx context.Context, db orm.Context, limit int) ([]*core.Wait
 	var rows []*Wait
 	if err := db.Bun().NewSelect().Model(&rows).
 		Where("state = ?", string(core.WaitOpen)).
-		Where("next_check_at <= now()").
-		Order("next_check_at", "id").
+		Where("(next_check_at IS NULL OR next_check_at <= now())").
+		OrderExpr("next_check_at ASC NULLS FIRST, id").
 		Limit(int64(limit)).
 		For("UPDATE SKIP LOCKED").
 		Scan(ctx); err != nil {
@@ -251,7 +251,7 @@ func WithDueWaits(ctx context.Context, db orm.Context, limit int, fn func(ctx co
 func DeferOwnerWaits(ctx context.Context, db orm.Context, userID string, until time.Time) (int64, error) {
 	res, err := db.Bun().NewRaw(`UPDATE waits SET next_check_at = least(?, deadline)
 		WHERE id IN (SELECT id FROM waits
-			WHERE user_id = ? AND state = ? AND next_check_at < least(?, deadline)
+			WHERE user_id = ? AND state = ? AND (next_check_at IS NULL OR next_check_at < least(?, deadline))
 			FOR UPDATE SKIP LOCKED)`,
 		until.UTC(), userID, string(core.WaitOpen), until.UTC()).Exec(ctx)
 	if err != nil {
@@ -299,8 +299,8 @@ func RecordWaitCheck(ctx context.Context, db orm.Context, id string, c core.Wait
 
 // NudgeWaitsByWatch makes every open wait that watches family events on
 // (provider, resource) due now, and returns how many it moved. An event only
-// ever brings a check forward: a wait already due is left alone, and
-// nothing about the event is stored.
+// ever brings a check forward: a wait already due (a NULL next_check_at
+// included) is left alone, and nothing about the event is stored.
 func NudgeWaitsByWatch(ctx context.Context, db orm.Context, provider, resource, family string) (int64, error) {
 	res, err := db.Bun().NewRaw(`UPDATE waits SET next_check_at = now()
 		WHERE state = ? AND next_check_at > now()
