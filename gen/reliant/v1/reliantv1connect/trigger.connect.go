@@ -162,9 +162,9 @@ type TriggerServiceClient interface {
 	// request's choices, re-validated exactly like a new one, and turned on:
 	// the request describes the whole setup, so a per-trigger difference the
 	// request does not restate in `overrides` is replaced. Only the
-	// activation's name, an unnamed connection and an unspecified acting
-	// identity are kept from what it had. A failed write puts every changed
-	// activation back as it was.
+	// activation's name, its own schedule, an unnamed connection and an
+	// unspecified acting identity are kept from what it had. A failed write puts
+	// every changed activation back as it was.
 	EnableWorkflow(context.Context, *connect.Request[v1.EnableWorkflowRequest]) (*connect.Response[v1.EnableWorkflowResponse], error)
 	// DisableWorkflow pauses every activation of a workflow. Unlike enabling it
 	// is not all-or-nothing: a pause that fails must not stop the others from
@@ -550,9 +550,9 @@ type TriggerServiceHandler interface {
 	// request's choices, re-validated exactly like a new one, and turned on:
 	// the request describes the whole setup, so a per-trigger difference the
 	// request does not restate in `overrides` is replaced. Only the
-	// activation's name, an unnamed connection and an unspecified acting
-	// identity are kept from what it had. A failed write puts every changed
-	// activation back as it was.
+	// activation's name, its own schedule, an unnamed connection and an
+	// unspecified acting identity are kept from what it had. A failed write puts
+	// every changed activation back as it was.
 	EnableWorkflow(context.Context, *connect.Request[v1.EnableWorkflowRequest]) (*connect.Response[v1.EnableWorkflowResponse], error)
 	// DisableWorkflow pauses every activation of a workflow. Unlike enabling it
 	// is not all-or-nothing: a pause that fails must not stop the others from

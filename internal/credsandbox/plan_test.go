@@ -184,6 +184,69 @@ func TestPlan_CachesAndPathDirectoriesArePrivate(t *testing.T) {
 	assert.NotContains(t, byPath, m.bin, "read-only already")
 }
 
+// forge's records are private to the command wherever it starts, where the
+// daemon's environment puts the ledger, and behind a link.
+func TestPlan_ForgesRecordsArePrivate(t *testing.T) {
+	m := newMachine(t)
+	forgeDir := filepath.Join(m.home, ".forge")
+	require.NoError(t, os.MkdirAll(forgeDir, 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(m.home, ".git"), 0o755)) // a dotfiles repository
+	disk := filepath.Join(m.root, "disk", "ledger")
+	require.NoError(t, os.MkdirAll(disk, 0o700))
+	require.NoError(t, os.Symlink(disk, filepath.Join(forgeDir, "ledger")))
+
+	for _, cwd := range []string{m.a, m.home, forgeDir} {
+		p := buildPlan(Plan{}, planEnv{home: m.home, cwd: cwd,
+			env: []string{"FORGE_LEDGER_HOME=" + filepath.Join(m.a, "mine")}, ledgerHome: "/srv/ledger"})
+		var got []string
+		for _, o := range p.Overlay {
+			if o.Records {
+				got = append(got, o.Path)
+			}
+		}
+		assert.ElementsMatch(t, []string{forgeDir, disk, "/srv/ledger"}, got, "started in %s", cwd)
+	}
+
+	// A ledger link that names nothing yet: private where it leads.
+	require.NoError(t, os.RemoveAll(disk))
+	var paths []string
+	for _, o := range m.plan(m.a, nil).Overlay {
+		paths = append(paths, o.Path)
+	}
+	assert.Contains(t, paths, disk)
+
+	// ~/.forge itself a link: the link cannot be replaced either.
+	require.NoError(t, os.Rename(forgeDir, filepath.Join(m.root, "disk", "forge")))
+	require.NoError(t, os.Symlink(filepath.Join(m.root, "disk", "forge"), forgeDir))
+	assert.Contains(t, m.plan(m.a, nil).LinkParents, m.home)
+}
+
+func TestPlan_RecordHomesAndLinkedProjects(t *testing.T) {
+	m := newMachine(t)
+	for _, ledger := range []string{filepath.Join(m.home, ".forge", "ledger"), filepath.Join(m.a, "ledger"), filepath.Join(m.b, "ledger")} {
+		require.NoError(t, os.MkdirAll(ledger, 0o700))
+		target := filepath.Join(m.root, filepath.Base(filepath.Dir(ledger))+"-records")
+		require.NoError(t, os.MkdirAll(target, 0o700))
+		require.NoError(t, os.Symlink(target, filepath.Join(ledger, "project")))
+	}
+	p := buildPlan(Plan{}, planEnv{home: m.home, cwd: m.a, daemonCwd: m.b, ledgerHome: "ledger"})
+	var paths []string
+	for _, o := range p.Overlay {
+		if o.Records {
+			paths = append(paths, o.Path)
+		}
+	}
+	for _, base := range []string{m.a, m.b, filepath.Join(m.home, ".forge")} {
+		assert.Contains(t, paths, filepath.Join(m.root, filepath.Base(base)+"-records"))
+	}
+	cache := filepath.Join(m.home, ".cache")
+	ledger := filepath.Join(cache, "ledger")
+	p = buildPlan(Plan{}, planEnv{home: m.home, cwd: m.a, ledgerHome: ledger,
+		optIn: []string{ledger, filepath.Join(ledger, "project"), cache}})
+	assert.ElementsMatch(t, []string{ledger, filepath.Join(ledger, "project"), cache}, p.Rejected)
+	assert.NotContains(t, p.Passthrough, ledger)
+}
+
 func TestPlan_GoDefaultsFollowHomeAndGoEnv(t *testing.T) {
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config", "go"), 0o755))

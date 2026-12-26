@@ -969,6 +969,9 @@ func printTriggerDetailWith(out io.Writer, t *reliantv1.Trigger, connection stri
 	if sched := t.GetSchedule(); sched != nil {
 		fmt.Fprintf(w, "Schedule:\t%s\n", scheduleSummary(sched))
 		fmt.Fprintf(w, "Timezone:\t%s\n", orDash(sched.GetTimezone()))
+		if declared := t.GetDeclaredSchedule(); declared != nil {
+			fmt.Fprintf(w, "Set on:\tthis activation (the workflow declares %s, %s)\n", scheduleSummary(declared), orDash(declared.GetTimezone()))
+		}
 		fmt.Fprintf(w, "Overlap:\t%s\n", overlapLabel(sched.GetOverlap()))
 		fmt.Fprintf(w, "Catchup window:\t%s\n", orDash(sched.GetCatchupWindow()))
 	}
