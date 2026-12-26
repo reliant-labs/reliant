@@ -111,6 +111,7 @@ func TestInvokeToolNodes_ManageTheWorkflowsOwnActivation(t *testing.T) {
 	require.Equal(t, map[string]any{
 		"id": created.ID, "name": "nightly", "workflow": "triage", "workflow_trigger": "nightly",
 		"enabled": true, "project_id": env.projectID, "params": map[string]any{"mode": "slow"},
+		"schedule": map[string]any{"cron": []any{"0 9 * * *"}, "timezone": "America/New_York"}, "has_own_schedule": false,
 	}, item)
 
 	none := invoke("run-1", "find_other", tools.ListTriggersToolName, map[string]any{"workflow": "nothing-runs-this"})

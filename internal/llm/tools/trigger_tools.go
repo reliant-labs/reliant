@@ -188,6 +188,13 @@ type TriggerNodeOutput struct {
 	// Params are the activation's workflow inputs. update_trigger_activation
 	// REPLACES them, so merge a change into these.
 	Params map[string]any `json:"params"`
+	// Schedule is when a schedule trigger runs now, null for other kinds.
+	// update_trigger_activation's own_schedule REPLACES it, so a change of
+	// the time alone keeps the days it reads here.
+	Schedule *TriggerSchedule `json:"schedule"`
+	// HasOwnSchedule is whether that is the activation's own schedule rather
+	// than its workflow's declared one.
+	HasOwnSchedule bool `json:"has_own_schedule"`
 }
 
 // ListTriggersNodeOutput is list_triggers' output on an invoke_tool node.
@@ -215,6 +222,7 @@ func triggerNodeOutput(t TriggerSummary) TriggerNodeOutput {
 	return TriggerNodeOutput{
 		ID: t.ID, Name: t.Name, Workflow: t.Workflow, WorkflowTrigger: t.WorkflowTrigger,
 		Enabled: t.Enabled, ProjectID: t.ProjectID, Params: params,
+		Schedule: t.Schedule, HasOwnSchedule: t.HasOwnSchedule,
 	}
 }
 
