@@ -8,15 +8,15 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/orgs"
 )
 
-// inboxGtmReviewPrefix keys an org's GTM item by the org and the newest
-// arrival in the person's queue (gtm.ReviewQueue.Newest): something new is a
-// new item, and fewer waiting is the same one.
-const inboxGtmReviewPrefix = "gtm_review:"
+// inboxGtmReviewPrefix is core's, which the list_inbox tool names the item by
+// too.
+const inboxGtmReviewPrefix = core.InboxGtmReviewItemPrefix
 
 // gtmReviewTimeout bounds the section: it asks the control plane about each
 // org, and the rest of the Inbox does not wait longer for it.
@@ -85,7 +85,7 @@ func gtmReviewItem(orgID string, q gtm.ReviewQueue) *reliantv1.InboxItem {
 	newest := q.Newest.UTC()
 	return &reliantv1.InboxItem{
 		Kind:         reliantv1.InboxItemKind_INBOX_ITEM_KIND_GTM_REVIEW,
-		ItemId:       inboxGtmReviewPrefix + orgID + "@" + newest.Format("20060102T150405.000000"),
+		ItemId:       core.InboxGtmReviewItemID(orgID, newest),
 		WaitingSince: newest.Format(time.RFC3339Nano),
 		Payload:      &reliantv1.InboxItem_GtmReview{GtmReview: &reliantv1.InboxGtmReview{OrgId: orgID, Count: int32(q.Count)}},
 	}

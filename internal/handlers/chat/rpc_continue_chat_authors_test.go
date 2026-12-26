@@ -256,9 +256,9 @@ func TestStartRunInAPendingSessionByAnAgentIsNotTheOwnersTurn(t *testing.T) {
 	require.Equal(t, continueMember, author)
 }
 
-// A brand-new chat's first message is stored without a stamp, in an org too:
-// nothing precedes it for the owner's turn to end.
-func TestStartChatNewChatsFirstMessageStaysUnstamped(t *testing.T) {
+// A brand-new chat's first owner message establishes verified consent too,
+// even though there is no preceding member's turn to end.
+func TestStartChatNewChatsFirstMessageIsOwnerVerified(t *testing.T) {
 	e := newContinueAuthorsEnv(t)
 	resp, err := e.start(t, nil)
 	require.NoError(t, err)
@@ -269,11 +269,15 @@ func TestStartChatNewChatsFirstMessageStaysUnstamped(t *testing.T) {
 	require.NotEmpty(t, msgs)
 	for _, m := range msgs {
 		require.Nil(t, m.AuthorUserID)
-		require.Nil(t, m.AuthorName)
-		require.Nil(t, m.SentAt)
+		require.NotNil(t, m.AuthorName)
+		require.NotEmpty(t, *m.AuthorName)
+		require.NotNil(t, m.SentAt)
+		require.NotNil(t, m.OwnerVerified)
+		require.True(t, *m.OwnerVerified)
 	}
-	_, stamped := e.latestTurn(t, chatID)
-	require.False(t, stamped)
+	author, stamped := e.latestTurn(t, chatID)
+	require.True(t, stamped)
+	require.Empty(t, author)
 }
 
 // newOrgBranchEnv is newBranchContinueEnv with its chat in an org, so its

@@ -126,5 +126,8 @@ func (a *AutomationApprovalActivity) Execute(ctx context.Context, in types.Autom
 		out.SecretUse = preview.SecretUse
 		out.BodyMarkdown = preview.Body
 	}
+	if needsApproval {
+		out.StandingApproval = a.standingApproval(ctx, in, preview)
+	}
 	return out, nil
 }

@@ -25,6 +25,10 @@ type MessageAuthor struct {
 	// owner's turns are named once a second person writes. Never an email or
 	// an id; empty records nothing.
 	Name string
+	// OwnerVerified: the send path checked that the chat's owner sent this
+	// themselves, not a machine holding their credential
+	// (messages.owner_verified).
+	OwnerVerified bool
 }
 
 type messageAuthorKey struct{}
@@ -93,4 +97,19 @@ func AuthorColumns(ctx context.Context) (userID, name *string) {
 		name = &n
 	}
 	return userID, name
+}
+
+// OwnerVerifiedColumn is whether the author ctx carries is the chat's owner,
+// checked, as the nullable owner_verified column: nil when not, and for an
+// agent's message.
+func OwnerVerifiedColumn(ctx context.Context) *bool {
+	if _, agent := MessageOriginFrom(ctx); agent {
+		return nil
+	}
+	author, ok := MessageAuthorFrom(ctx)
+	if !ok || !author.OwnerVerified || author.UserID != "" {
+		return nil
+	}
+	verified := true
+	return &verified
 }

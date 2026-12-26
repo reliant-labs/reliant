@@ -295,6 +295,85 @@ func TestLatestHumanTurnAuthor_TurnOrder(t *testing.T) {
 	}
 }
 
+// The owner prompted a chat last only by a send the send path checked, with
+// no other prompt since; what the owner's own turn led to is no prompt. Each
+// row is the columns its writer sets; the owner's send is at minute 2.
+func TestOwnerPromptedLast(t *testing.T) {
+	ctx := context.Background()
+	const (
+		user       = int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
+		assistant  = int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
+		hidden     = int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+		transcript = int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)
+	)
+	named, checked := db.MessageAuthor{Name: "Alex"}, db.MessageAuthor{Name: "Alex", OwnerVerified: true}
+	type row struct {
+		role     int32
+		style    any // display_style
+		activity any // activity_id
+		sender   core.AgentMessageKind
+		author   db.MessageAuthor
+		created  int // minutes after t0
+	}
+	for n, tc := range []struct {
+		name  string
+		owner db.MessageAuthor // the zero author: the owner never wrote
+		row   row
+		want  bool
+	}{
+		{"a machine's send after the owner's", checked, row{role: user, created: 3}, false},
+		{"at the same instant", checked, row{role: user, created: 2}, false},
+		{"before the owner's", checked, row{role: user, created: 1}, true},
+		{"the owner never wrote", db.MessageAuthor{}, row{role: user, created: 3}, false},
+		{"another run's message", checked, row{role: user, sender: core.AgentMessageKindRunMessage, created: 3}, false},
+		{"the chat's own agent's message", checked, row{role: user, sender: core.AgentMessageKindMessage, created: 3}, true},
+		{"a wait's result", checked, row{role: user, sender: core.AgentMessageKindWaitResult, created: 3}, true},
+		{"a workflow step's message", checked, row{role: user, activity: "wf-run-5", created: 3}, true},
+		{"a message for the model alone", checked, row{role: user, style: hidden, created: 3}, true},
+		{"a voice call's line", checked, row{role: user, style: transcript, created: 3}, true},
+		// Releases before owner_verified name the owner on a machine's send.
+		{"an older release's owner-named send after it", checked, row{role: user, author: named, created: 3}, false},
+		{"an older release's owner-named send before it", checked, row{role: user, author: named, created: 1}, true},
+		{"only an older release's owner-named send", named, row{role: assistant, created: 3}, false},
+		{"a member's message", checked, row{role: user, author: db.MessageAuthor{UserID: "dana", Name: "Dana"}, created: 3}, false},
+		{"the owner's own next message", checked, row{role: user, author: checked, created: 3}, true},
+		{"the model's reply", checked, row{role: assistant, created: 3}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMsgFixture(t, fmt.Sprintf("chat-owner-last-%d", n))
+			save := func(c context.Context, role int32) string {
+				t.Helper()
+				m, err := messagewrite.Over(f.env.Repo).SaveMessageToThread(c, f.chat, f.main, role, "x", nil, nil, nil)
+				if err != nil {
+					t.Fatalf("save: %v", err)
+				}
+				return m.ID
+			}
+			exec := func(query string, args ...any) {
+				t.Helper()
+				if _, err := f.env.ORM.Exec(ctx, query, args...); err != nil {
+					t.Fatalf("place the message: %v", err)
+				}
+			}
+			if tc.owner != (db.MessageAuthor{}) {
+				// Delivered late, at minute 5: the send is what counts.
+				id := save(db.WithMessageAuthor(ctx, tc.owner), user)
+				exec(`UPDATE messages SET sent_at = $2, created_at = $3 WHERE id = $1`, id, t0.Add(2*time.Minute), t0.Add(5*time.Minute))
+			}
+			c := db.WithMessageAuthor(ctx, tc.row.author)
+			if tc.row.sender != core.AgentMessageKindUnspecified {
+				c = db.WithMessageOrigin(ctx, db.MessageOrigin{ThreadID: f.spawn, Kind: tc.row.sender})
+			}
+			id := save(c, tc.row.role)
+			exec(`UPDATE messages SET created_at = $2, display_style = $3, activity_id = $4 WHERE id = $1`,
+				id, t0.Add(time.Duration(tc.row.created)*time.Minute), tc.row.style, tc.row.activity)
+			if got, err := store.OwnerPromptedLast(ctx, f.env.ORM, f.chat); err != nil || got != tc.want {
+				t.Errorf("got (%v, %v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""

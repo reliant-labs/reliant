@@ -47,9 +47,9 @@ func settingToProto(s *db.Setting) *reliantv1.Setting {
 func validateSettingValue(key, value string) error {
 	if key == automationpolicy.ApprovalSettingKey {
 		switch automationpolicy.ApprovalMode(value) {
-		case automationpolicy.ApprovalAlways, automationpolicy.ApprovalOnCapabilityChange, automationpolicy.ApprovalNever:
+		case automationpolicy.ApprovalAlways, automationpolicy.ApprovalOnCapabilityChange, automationpolicy.ApprovalNever, automationpolicy.ApprovalSkipAll:
 		default:
-			return svcerr.InvalidArgument(fmt.Sprintf("%s must be always, on_capability_change or never", key))
+			return svcerr.InvalidArgument(fmt.Sprintf("%s must be always, on_capability_change, never or skip_all", key))
 		}
 	}
 	if key == triggerspec.TimezoneSettingKey && !triggerspec.KnownTimezone(value) {

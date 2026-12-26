@@ -10,7 +10,7 @@ import (
 // automation.approvals is read by the server, so a value it would misread is
 // refused at write time; every other key stays free-form.
 func TestValidateSettingValue(t *testing.T) {
-	for _, mode := range []string{"always", "on_capability_change", "never"} {
+	for _, mode := range []string{"always", "on_capability_change", "never", "skip_all"} {
 		assert.NoError(t, validateSettingValue(automationpolicy.ApprovalSettingKey, mode))
 	}
 	assert.Error(t, validateSettingValue(automationpolicy.ApprovalSettingKey, "nevr"))

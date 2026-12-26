@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/stretchr/testify/assert"
 )
 
@@ -47,6 +48,11 @@ func TestDecide(t *testing.T) {
 		{name: "never applies create", mode: ApprovalNever, op: OperationCreate, next: saved, added: saved.Sorted(), how: "auto:never"},
 		{name: "pause under always", mode: ApprovalAlways, op: OperationPause, how: "auto:pause"},
 		{name: "delete under on_capability_change", mode: ApprovalOnCapabilityChange, op: OperationDelete, card: true, how: "card"},
+		{name: "skip all applies widening", mode: ApprovalSkipAll, op: OperationUpdate, base: saved, next: caps("identity:owner", "deploy:prod"), added: []string{"deploy:prod", "identity:owner"}, removed: []string{"connection:github/c1", "identity:app", "machine:d1", "scope:github/repo"}, how: "auto:skip_all"},
+		{name: "skip all applies create", mode: ApprovalSkipAll, op: OperationCreate, next: saved, added: saved.Sorted(), how: "auto:skip_all"},
+		{name: "approvals:decide gained even under skip all", mode: ApprovalSkipAll, op: OperationUpdate, base: saved, next: caps("identity:app", "machine:d1", "connection:github/c1", "scope:github/repo", "approvals:decide"), card: true, added: []string{"approvals:decide"}, how: "card"},
+		{name: "approvals:decide gained on create under skip all", mode: ApprovalSkipAll, op: OperationCreate, next: caps("approvals:decide"), card: true, added: []string{"approvals:decide"}, how: "card"},
+		{name: "delete needs an approval under skip all, given as a standing one", mode: ApprovalSkipAll, op: OperationDelete, card: true, how: "card"},
 		{name: "delete even under never", mode: ApprovalNever, op: OperationDelete, card: true, how: "card"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -70,7 +76,26 @@ func TestParseApprovalModeFailsClosed(t *testing.T) {
 	assert.Equal(t, ApprovalNever, ParseApprovalMode(" never "))
 	assert.Equal(t, ApprovalAlways, ParseApprovalMode("always"))
 	assert.Equal(t, ApprovalOnCapabilityChange, ParseApprovalMode("on_capability_change"))
+	assert.Equal(t, ApprovalSkipAll, ParseApprovalMode(" skip_all "))
+	assert.Equal(t, ApprovalAlways, ParseApprovalMode("skip-all"), "an unknown value must not read as skip_all")
 	assert.Equal(t, ApprovalAlways, ParseApprovalMode("nevr"), "an unknown value must not read as never")
+}
+
+// Only skip_all answers a card ahead of time, and only for the tools named:
+// connecting an account always asks, and a new or edited activation is
+// Decide's.
+func TestStandingApprovalFor(t *testing.T) {
+	covered := []string{names.ToolRunWithSecrets, names.ToolCreateWorkflow, names.ToolEditWorkflow, names.ToolWriteWorkflow, names.ToolSendGtmEmail, names.ToolManageChange, names.ToolDeleteTrigger}
+	asks := []string{names.ToolProposeConnection, names.ToolCreateTriggerActivation, names.ToolUpdateTriggerActivation, names.ToolEnableTrigger, "", "some_new_tool"}
+	for _, mode := range []ApprovalMode{ApprovalAlways, ApprovalOnCapabilityChange, ApprovalNever, ApprovalSkipAll, "unknown"} {
+		for _, tool := range covered {
+			assert.Equal(t, mode == ApprovalSkipAll, mode.StandingApprovalFor(tool), "%s %s", mode, tool)
+		}
+		for _, tool := range asks {
+			assert.False(t, mode.StandingApprovalFor(tool), "%s %s", mode, tool)
+		}
+		assert.Equal(t, mode == ApprovalSkipAll || mode == ApprovalNever, mode.AppliesWithoutCard(), mode)
+	}
 }
 
 func TestResolveApprovalMode(t *testing.T) {
@@ -85,6 +110,9 @@ func TestResolveApprovalMode(t *testing.T) {
 	assert.Equal(t, ApprovalAlways, ResolveApprovalMode(override, p1), "a project overrides the account")
 	assert.Equal(t, ApprovalNever, ResolveApprovalMode(override, p2))
 	assert.Equal(t, ApprovalAlways, ResolveApprovalMode(override, p2, p1), "a move between projects takes the stricter")
+	skip := []*core.Setting{setting(nil, "skip_all"), setting(&p1, "never")}
+	assert.Equal(t, ApprovalSkipAll, ResolveApprovalMode(skip, p2))
+	assert.Equal(t, ApprovalNever, ResolveApprovalMode(skip, p2, p1), "never is stricter than skip_all")
 	other := []*core.Setting{{Key: "tool.bindings.x", Value: "never"}}
 	assert.Equal(t, DefaultApprovalMode, ResolveApprovalMode(other, p1), "other keys are ignored")
 }
