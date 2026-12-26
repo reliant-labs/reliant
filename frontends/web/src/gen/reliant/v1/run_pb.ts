@@ -678,6 +678,8 @@ export type RunNodeExecution = Message<"reliant.v1.RunNodeExecution"> & {
 
   /**
    * completed, failed, or skipped. These are persisted attempts, not live events.
+   * An action or invoke_tool node that reported is_error is failed, with what
+   * it reported as error, even when the run went on past it.
    *
    * @generated from field: string status = 6;
    */
