@@ -272,12 +272,7 @@ func (s *Service) sendAuthor(ctx context.Context, chat *db.Chat, sender string) 
 // a person makes is: a command-line or agent-started run, and a Reliant Engine
 // end user's, stay unstamped.
 func (s *Service) withStartAuthor(ctx context.Context, userID, chatID, orgID string, kind core.TriggerEventKind) context.Context {
-	switch kind {
-	case core.TriggerEventKindChatStart, core.TriggerEventKindBuilderTest, core.TriggerEventKindManualRun:
-	default:
-		return ctx
-	}
-	if _, ok := runstart.EndUserFrom(ctx); ok {
+	if _, endUser := runstart.EndUserFrom(ctx); endUser || !kind.StartedByPerson() {
 		return ctx
 	}
 	chat := &db.Chat{UserID: userID, OrgID: &orgID}

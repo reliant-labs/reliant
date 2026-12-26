@@ -283,14 +283,14 @@ func TestMachineControllerApprovalMode(t *testing.T) {
 		want     automationpolicy.ApprovalMode
 		fails    bool
 	}{
-		"unset is the default":     {settings: fakeSettings{}, chat: chat, want: automationpolicy.DefaultApprovalMode},
-		"the account's":            {settings: fakeSettings{rows: []*core.Setting{never}}, chat: chat, want: automationpolicy.ApprovalNever},
-		"skip all":                 {settings: fakeSettings{rows: []*core.Setting{skipAll}}, chat: chat, want: automationpolicy.ApprovalSkipAll},
+		"unset is the default":      {settings: fakeSettings{}, chat: chat, want: automationpolicy.DefaultApprovalMode},
+		"the account's":             {settings: fakeSettings{rows: []*core.Setting{never}}, chat: chat, want: automationpolicy.ApprovalNever},
+		"skip all":                  {settings: fakeSettings{rows: []*core.Setting{skipAll}}, chat: chat, want: automationpolicy.ApprovalSkipAll},
 		"skip all, no organization": {settings: fakeSettings{rows: []*core.Setting{skipAll}}, chat: &db.Chat{ID: "c", UserID: "u", ProjectID: project}, fails: true},
-		"the project's wins":       {settings: fakeSettings{rows: []*core.Setting{never, always}}, chat: chat, want: automationpolicy.ApprovalAlways},
-		"a failed read":            {settings: fakeSettings{err: errors.New("down")}, chat: chat, fails: true},
-		"never, no organization":   {settings: fakeSettings{rows: []*core.Setting{never}}, chat: &db.Chat{ID: "c", UserID: "u", ProjectID: project}, fails: true},
-		"no settings in a runtime": {chat: chat, fails: true},
+		"the project's wins":        {settings: fakeSettings{rows: []*core.Setting{never, always}}, chat: chat, want: automationpolicy.ApprovalAlways},
+		"a failed read":             {settings: fakeSettings{err: errors.New("down")}, chat: chat, fails: true},
+		"never, no organization":    {settings: fakeSettings{rows: []*core.Setting{never}}, chat: &db.Chat{ID: "c", UserID: "u", ProjectID: project}, fails: true},
+		"no settings in a runtime":  {chat: chat, fails: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			repo := &fakeMachineRegistry{}
