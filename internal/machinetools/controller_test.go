@@ -185,7 +185,7 @@ func TestMachineControllerListsEachConnectedMachinesLoad(t *testing.T) {
 		{DaemonId: "cicd", Resources: &pb.DaemonResourceStats{Machine: &pb.MachineStats{CpuBusyRatio: &busy}}, Disk: disk},
 		{DaemonId: "off", Disk: disk},
 	}}
-	m := New(Deps{Registry: repo, PoolRows: repo, Pools: loads})
+	m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{}, Pools: loads})
 	byID := func() map[string]string {
 		list, err := m.ListMachines(context.Background(), "u")
 		require.NoError(t, err)
