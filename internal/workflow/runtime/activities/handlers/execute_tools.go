@@ -1447,6 +1447,8 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 		return a.buildToolResult(toolCallID, toolName, execResult.Content, execResult.Metadata, false, execResult.BinaryParts, attachmentIDsFromMetadata(execResult.Metadata))
 	}
 
+	noteCommandUsage(ctx, toolName, execResult)
+
 	// The tool ran. Decide the outcome BEFORE announcing it.
 	isError := !execResult.Success || execResult.IsError
 	content := execResult.Content

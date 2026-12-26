@@ -112,6 +112,17 @@ its internal ones after 30 days.
 - **Durability and backup.** Unchanged: Cloud SQL backups and PITR (7 days).
 - **Ops.** One more background loop in the worker, with a metric
   (`reliant.ledger_retention.rows_deleted`) and logs. No new infrastructure.
+- **Pace and stop.** One worker at a time runs it (a row in
+  `ledger_retention_turns`, renewed before every batch; another worker takes
+  over five minutes after the last renewal). It covers at most
+  `RELIANT_WORKER_LEDGER_RETENTION_ROWS_PER_HOUR` rows an hour (500,000), over
+  all tables, and waits four times as long as each batch took, so a slow
+  database gets fewer. A batch that takes two minutes is cancelled, well before
+  the turn runs out. It goes on to the next table after 20 minutes, and spends
+  at most half of those on runs it deferred before.
+  `reliant db retention stop --reason "…"`, run in an api-server pod, stops it
+  on every worker before the next batch and without a deploy; `start` lets it
+  go on where it was, `status` shows which.
 - **Compatibility.** Additive column and table; the previous release ignores
   both. Older clients and daemons see only snapshots where they used to see a
   replay with holes they could not detect.

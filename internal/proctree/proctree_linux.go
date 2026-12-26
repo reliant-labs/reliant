@@ -767,7 +767,7 @@ func cgroupEvent(dir, key string) bool {
 
 // Release removes the tree's cgroup once it is empty. One the command left
 // processes in stays until they exit; the next Prepare sweeps it. What
-// LimitNote reports is read first, while the cgroup is still there.
+// LimitNote and Usage report is read first, while the cgroup is still there.
 func (t *Tree) Release() {
 	if t == nil {
 		return
@@ -780,6 +780,7 @@ func (t *Tree) Release() {
 	}
 	if !t.noted {
 		t.note, t.noted = t.limitNote(), true
+		t.used = readCgroupUsage(t.dir)
 		if t.note != "" {
 			logging.Warn("proctree: a command was refused threads at a thread limit",
 				"chat_id", t.owner.ChatID, "command", t.owner.Command, "cgroup", t.dir,

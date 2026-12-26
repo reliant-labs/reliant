@@ -52,6 +52,9 @@ func TestMergeGateQuotaSizing(t *testing.T) {
 		{"status not a count", "max 100000", "max 100000", "null", "128", "", "32 16 8 4", "heavy-slot holders unreadable, assumed 3"},
 		{"garbage cpu.max", "abc 100000", "400000 0", "1", "128", "", "32 32 16 8", "share of 32 CPUs (nproc)"},
 		{"MG_CPUS not a count", "max 100000", "max 100000", "4", "64", "MG_CPUS=many", "32 6 3 2", "among 4 heavy holders"},
+		{"its own memory limit is not divided again", "max 100000", "max 100000", "2", "128", "cmd_gib=20", "32 8 4 2", "128 GiB among 2 heavy holders, 20 GiB its own limit"},
+		{"its own memory limit above its share", "max 100000", "max 100000", "4", "64", "cmd_gib=100", "32 6 3 2", "among 4 heavy holders"},
+		{"GOMAXPROCS over its own memory limit", "max 100000", "max 100000", "1", "128", "cmd_gib=12 GOMAXPROCS=10", "32 10 5 2", "GOMAXPROCS"},
 		{"nproc empty", "max 100000", "max 100000", "1", "64", "NPROC_EMPTY=1", "4 4 2 2", "share of 4 CPUs (nproc)"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

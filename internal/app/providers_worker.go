@@ -7,8 +7,10 @@ import (
 	"errors"
 	"fmt"
 	"log/slog"
+	"os"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/nats-io/nats.go"
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -1767,21 +1769,40 @@ func (p *WriteLedgerPrune) Run(ctx context.Context) error {
 	return nil
 }
 
-// ledgerRetentionInterval is how often the ledger retention pass runs. Each
-// pass covers only what aged out since the last one, so an hour keeps it
-// small once the first pass has worked off the backlog.
-const ledgerRetentionInterval = time.Hour
+const (
+	// ledgerRetentionInterval is the wait after a pass that left nothing due.
+	// Each pass covers only what aged out since the last one, so an hour
+	// keeps it small once the first passes have worked off the backlog.
+	ledgerRetentionInterval = time.Hour
+	// ledgerRetentionShare is how long a pass spends on one table before it
+	// goes on to the next, so a backlog of days in one does not hold up the
+	// others. A pass that ran out of it is followed by another at once.
+	ledgerRetentionShare = 20 * time.Minute
+	// ledgerRetentionLease is how long a turn lasts without a renewal, which
+	// comes before every batch and during a long wait (retention.Pace.Held): a
+	// worker that died is replaced after it. A worker that may not have the
+	// turn asks again as often.
+	ledgerRetentionLease = 5 * time.Minute
+	// ledgerRetentionBatchLimit is the longest one batch may take. Well inside
+	// the lease, which is renewed before the batch: however slow the database,
+	// a batch is over before another worker can have the turn.
+	ledgerRetentionBatchLimit = 2 * time.Minute
+)
 
-// ledgerRetentionPause paces a pass's batches (retention.Pause).
-const ledgerRetentionPause = retention.Pause(20 * time.Millisecond)
+// runRetentionPause paces a run retention pass's batches (retention.Pause).
+const runRetentionPause = retention.Pause(20 * time.Millisecond)
 
 // LedgerRetention compacts chat update logs and prunes finished runs' internal
-// steps and node observations past their retention
-// (internal/retention), hourly. Every
-// replica runs it: the work is idempotent and skips what another replica is
-// deleting.
+// steps and node observations past their retention (internal/retention),
+// hourly. One worker at a time runs it, the one that has the turn
+// (ledger_retention_turns), at no more than rowsPerHour rows an hour; a person
+// stops it with `reliant db retention stop`.
 type LedgerRetention struct {
 	passes       retention.Service
+	turns        store.LedgerRetentionTurnExtStore
+	holder       string
+	rowsPerHour  int
+	batchLimit   time.Duration
 	chatUpdates  time.Duration
 	steps        time.Duration
 	observations time.Duration
@@ -1790,13 +1811,16 @@ type LedgerRetention struct {
 
 	// after and runPass are time.After and pass; a test replaces them.
 	after   func(time.Duration) <-chan time.Time
-	runPass func(ctx context.Context, now time.Time)
+	runPass func(ctx context.Context, now time.Time) (wait time.Duration)
 }
 
-// LedgerRetentionDeps is the retention passes, the three retention periods
-// (0: off) and how long after start the first pass waits (0: at once).
+// LedgerRetentionDeps is the retention passes and the turn to run them, the
+// three retention periods (0: off), the most rows an hour (0: no limit) and
+// how long after start the first pass waits (0: at once).
 type LedgerRetentionDeps struct {
 	Retention              retention.Service
+	Turns                  store.LedgerRetentionTurnExtStore
+	RowsPerHour            int
 	ChatUpdateRetention    time.Duration
 	StepExecutionRetention time.Duration
 	// ObservationRetention is node_observations' period (worker config
@@ -1815,16 +1839,22 @@ func NewLedgerRetention(d LedgerRetentionDeps) (*LedgerRetention, error) {
 		metric.WithDescription("Rows the ledger retention pass deleted, by table."))
 	// An instrument the SDK refuses still comes back usable (a no-op).
 	otel.Handle(err)
+	// The host names the worker for a person; the uuid makes it one process.
+	host, err := os.Hostname()
+	if err != nil {
+		host = "unknown-host"
+	}
 	l := &LedgerRetention{
-		passes: d.Retention, chatUpdates: d.ChatUpdateRetention, steps: d.StepExecutionRetention,
+		passes: d.Retention, turns: d.Turns, holder: host + "/" + uuid.NewString(), rowsPerHour: d.RowsPerHour, batchLimit: ledgerRetentionBatchLimit,
+		chatUpdates: d.ChatUpdateRetention, steps: d.StepExecutionRetention,
 		observations: d.ObservationRetention, startDelay: d.StartDelay, deleted: deleted, after: time.After,
 	}
 	l.runPass = l.pass
 	return l, nil
 }
 
-// Run waits out the start delay, then runs a pass, then one an hour, until
-// ctx ends.
+// Run waits out the start delay, then runs a pass, then the next after the
+// wait each pass asks for, until ctx ends.
 //
 // The delay is what keeps compaction from racing a rollout. An api-server
 // of a release before the compaction watermark existed does not read it, so
@@ -1841,78 +1871,124 @@ func (l *LedgerRetention) Run(ctx context.Context) error {
 	}
 	if l.startDelay > 0 {
 		logging.InfoContext(ctx, "ledger retention: first pass waits out the start delay", "delay", l.startDelay)
-		select {
-		case <-ctx.Done():
-			return nil
-		case <-l.after(l.startDelay):
-		}
 	}
-	ticker := time.NewTicker(ledgerRetentionInterval)
-	defer ticker.Stop()
-	for {
-		l.runPass(ctx, time.Now())
-		select {
-		case <-ctx.Done():
+	for wait := l.startDelay; ; wait = l.runPass(ctx, time.Now()) {
+		if wait > 0 {
+			select {
+			case <-ctx.Done():
+			case <-l.after(wait):
+			}
+		}
+		if ctx.Err() != nil {
 			return nil
-		case <-ticker.C:
 		}
 	}
 }
 
-// pass is one retention pass at now. A failure is logged and retried by the
-// next pass: everything it records (watermarks, the step cursor) is recorded
-// only for work that is done.
-func (l *LedgerRetention) pass(ctx context.Context, now time.Time) {
-	if l.chatUpdates > 0 {
-		cutoff := now.Add(-l.chatUpdates)
-		var res retention.ChatCompactionResult
-		err := observe.RunRoot(ctx, "worker.ledger_retention.chat_updates", func(ctx context.Context) error {
+// pass is one retention pass at now, if this worker may have the turn, and
+// returns how long to wait before the next. A failure is logged and retried by
+// the next pass: everything it records (watermarks, the step cursor) is
+// recorded only for work that is done.
+func (l *LedgerRetention) pass(ctx context.Context, now time.Time) time.Duration {
+	if err := l.turn(ctx); err != nil {
+		l.logNoTurn(ctx, err)
+		return ledgerRetentionLease
+	}
+	defer func() {
+		endCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
+		defer cancel()
+		if err := l.turns.EndLedgerRetentionTurn(endCtx, l.holder); err != nil {
+			logging.WarnContext(ctx, "ledger retention: giving the turn up failed; it runs out by itself", "error", err)
+		}
+	}()
+
+	wait := ledgerRetentionInterval
+	for _, t := range []struct {
+		name   string
+		period time.Duration
+		run    func(ctx context.Context, cutoff time.Time, pace retention.Pace) (ledgerPassResult, error)
+	}{
+		{"chat_updates", l.chatUpdates, func(ctx context.Context, cutoff time.Time, pace retention.Pace) (ledgerPassResult, error) {
+			res, err := l.passes.CompactChatUpdates(ctx, cutoff, pace)
+			return ledgerPassResult{res.Deleted, res.Chats > 0, []any{"chats", res.Chats, "examined", res.Examined}}, err
+		}},
+		{"step_executions", l.steps, func(ctx context.Context, cutoff time.Time, pace retention.Pace) (ledgerPassResult, error) {
+			res, err := l.passes.PruneStepExecutions(ctx, cutoff, pace)
+			return ledgerPassResult{res.Deleted, res.Runs > 0, []any{"runs", res.Runs}}, err
+		}},
+		{"node_observations", l.observations, func(ctx context.Context, cutoff time.Time, pace retention.Pace) (ledgerPassResult, error) {
+			res, err := l.passes.PruneNodeObservations(ctx, cutoff, pace)
+			return ledgerPassResult{res.Deleted, res.Runs > 0, []any{"runs", res.Runs}}, err
+		}},
+	} {
+		if t.period <= 0 {
+			continue
+		}
+		cutoff := now.Add(-t.period)
+		pace := retention.Pace{
+			RowsPerHour: l.rowsPerHour, Busy: true, Held: l.turn, BatchLimit: l.batchLimit,
+			Until: time.Now().Add(ledgerRetentionShare),
+		}
+		var res ledgerPassResult
+		var ended error // how the pass ended early without failing
+		err := observe.RunRoot(ctx, "worker.ledger_retention."+t.name, func(ctx context.Context) error {
 			var err error
-			res, err = l.passes.CompactChatUpdates(ctx, cutoff, ledgerRetentionPause)
+			res, err = t.run(ctx, cutoff, pace)
+			if errors.Is(err, retention.ErrPassOver) || noLedgerRetentionTurn(err) {
+				ended, err = err, nil
+			}
 			return err
 		})
-		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "chat_updates")))
-		attrs := []any{"chats", res.Chats, "examined", res.Examined, "deleted", res.Deleted, "cutoff", cutoff}
+		l.deleted.Add(context.WithoutCancel(ctx), res.deleted, metric.WithAttributes(attribute.String("table", t.name)))
+		attrs := append(res.attrs, "table", t.name, "deleted", res.deleted, "cutoff", cutoff)
 		switch {
 		case err != nil && ctx.Err() == nil:
-			logging.WarnContext(ctx, "ledger retention: compacting chat updates failed", append(attrs, "error", err)...)
-		case res.Chats > 0:
-			logging.InfoContext(ctx, "ledger retention: compacted chat updates", attrs...)
+			logging.WarnContext(ctx, "ledger retention: a table's pass failed", append(attrs, "error", err)...)
+		case res.worked:
+			logging.InfoContext(ctx, "ledger retention: covered a table", append(attrs, "more_due", ended != nil)...)
+		}
+		switch {
+		case ctx.Err() != nil:
+			return 0
+		case noLedgerRetentionTurn(ended):
+			l.logNoTurn(ctx, ended)
+			return ledgerRetentionLease
+		case ended != nil:
+			wait = 0
 		}
 	}
-	if l.steps > 0 {
-		cutoff := now.Add(-l.steps)
-		var res retention.StepRetentionResult
-		err := observe.RunRoot(ctx, "worker.ledger_retention.step_executions", func(ctx context.Context) error {
-			var err error
-			res, err = l.passes.PruneStepExecutions(ctx, cutoff, ledgerRetentionPause)
-			return err
-		})
-		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "step_executions")))
-		attrs := []any{"runs", res.Runs, "deleted", res.Deleted, "cutoff", cutoff}
-		switch {
-		case err != nil && ctx.Err() == nil:
-			logging.WarnContext(ctx, "ledger retention: pruning step executions failed", append(attrs, "error", err)...)
-		case res.Runs > 0:
-			logging.InfoContext(ctx, "ledger retention: pruned step executions", attrs...)
-		}
-	}
-	if l.observations > 0 {
-		cutoff := now.Add(-l.observations)
-		var res retention.StepRetentionResult
-		err := observe.RunRoot(ctx, "worker.ledger_retention.node_observations", func(ctx context.Context) error {
-			var err error
-			res, err = l.passes.PruneNodeObservations(ctx, cutoff, ledgerRetentionPause)
-			return err
-		})
-		l.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "node_observations")))
-		attrs := []any{"runs", res.Runs, "deleted", res.Deleted, "cutoff", cutoff}
-		switch {
-		case err != nil && ctx.Err() == nil:
-			logging.WarnContext(ctx, "ledger retention: pruning node observations failed", append(attrs, "error", err)...)
-		case res.Runs > 0:
-			logging.InfoContext(ctx, "ledger retention: pruned node observations", attrs...)
-		}
+	return wait
+}
+
+// ledgerPassResult is what a pass did to one table: the rows it deleted,
+// whether it did anything, and its log fields.
+type ledgerPassResult struct {
+	deleted int64
+	worked  bool
+	attrs   []any
+}
+
+// turn takes or renews this worker's turn.
+func (l *LedgerRetention) turn(ctx context.Context) error {
+	return l.turns.TakeLedgerRetentionTurn(ctx, l.holder, ledgerRetentionLease)
+}
+
+// noLedgerRetentionTurn reports whether err is a refused turn rather than a
+// failure.
+func noLedgerRetentionTurn(err error) bool {
+	return errors.Is(err, store.ErrLedgerRetentionStopped) || errors.Is(err, store.ErrLedgerRetentionTurnTaken)
+}
+
+// logNoTurn logs why this worker does not run ledger retention now.
+func (l *LedgerRetention) logNoTurn(ctx context.Context, err error) {
+	switch {
+	case ctx.Err() != nil:
+	case errors.Is(err, store.ErrLedgerRetentionStopped):
+		logging.InfoContext(ctx, "ledger retention is stopped; `reliant db retention start` lets it go on")
+	case errors.Is(err, store.ErrLedgerRetentionTurnTaken):
+		logging.DebugContext(ctx, "ledger retention: another worker has the turn")
+	default:
+		logging.WarnContext(ctx, "ledger retention: taking the turn failed", "error", err)
 	}
 }
 
@@ -1997,7 +2073,7 @@ func (r *RunRetention) pass(ctx context.Context, now time.Time) {
 		var deleted int64
 		err := observe.RunRoot(ctx, "worker.run_retention.run_start_keys", func(ctx context.Context) error {
 			var err error
-			deleted, err = r.passes.PruneRunStartKeys(ctx, cutoff, now, r.batches, ledgerRetentionPause)
+			deleted, err = r.passes.PruneRunStartKeys(ctx, cutoff, now, r.batches, runRetentionPause)
 			return err
 		})
 		r.deleted.Add(context.WithoutCancel(ctx), deleted, metric.WithAttributes(attribute.String("table", "run_start_idempotency_keys")))
@@ -2014,7 +2090,7 @@ func (r *RunRetention) pass(ctx context.Context, now time.Time) {
 		var res retention.RunLogRetentionResult
 		err := observe.RunRoot(ctx, "worker.run_retention.run_event_log", func(ctx context.Context) error {
 			var err error
-			res, err = r.passes.PruneRunEventLogs(ctx, cutoff, r.batches, ledgerRetentionPause)
+			res, err = r.passes.PruneRunEventLogs(ctx, cutoff, r.batches, runRetentionPause)
 			return err
 		})
 		r.deleted.Add(context.WithoutCancel(ctx), res.Deleted, metric.WithAttributes(attribute.String("table", "run_event_log")))

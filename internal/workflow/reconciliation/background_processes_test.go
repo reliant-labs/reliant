@@ -12,10 +12,12 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonactivity"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
 // fakeProcessDaemons stands in for the user's daemons. processes maps
@@ -109,7 +111,7 @@ func TestReconcile_ClosesBackgroundedCallsFromTheirProcessOutcome(t *testing.T) 
 
 	daemons := &fakeProcessDaemons{processes: map[string]map[string]daemon.ProcessStatusInfo{
 		"d-1": {
-			"p-exit0":   {Status: "completed", ExitCode: intp(0)},
+			"p-exit0":   {Status: "completed", ExitCode: intp(0), Usage: &commandusage.Usage{CPUMs: ptr.Of(int64(1500)), WrittenBytes: ptr.Of(int64(4096))}},
 			"p-exit2":   {Status: "failed", ExitCode: intp(2)},
 			"p-killed":  {Status: "killed"},
 			"p-running": {Status: "running"},
@@ -134,6 +136,11 @@ func TestReconcile_ClosesBackgroundedCallsFromTheirProcessOutcome(t *testing.T) 
 	for _, id := range []string{"tc-exit0", "tc-exit2", "tc-killed", "tc-forgotten"} {
 		require.NotNil(t, repo.toolCalls[id].CompletedAt, "%s is terminal and must say when it ended", id)
 	}
+	// What it used is written with its end; an older daemon says nothing.
+	assert.Equal(t, ptr.Of(int64(1500)), repo.toolCalls["tc-exit0"].CPUMs)
+	assert.Equal(t, ptr.Of(int64(4096)), repo.toolCalls["tc-exit0"].WrittenBytes)
+	assert.Nil(t, repo.toolCalls["tc-exit0"].PeakMemoryBytes)
+	assert.Nil(t, repo.toolCalls["tc-exit2"].CPUMs)
 	require.NotNil(t, repo.toolCalls["tc-exit2"].ErrorMessage)
 	assert.Contains(t, *repo.toolCalls["tc-exit2"].ErrorMessage, "code 2")
 
@@ -244,6 +251,36 @@ func TestReconcile_UnattributedBackgroundedCallsCloseOnlyOnProof(t *testing.T) {
 		assert.Equal(t, core.ToolCallStatusBackgrounded, repo.toolCalls["tc-legacy"].Status,
 			"a machine that is asleep has not proven its processes ended")
 	})
+}
+
+// "Move to background" marks the call BACKGROUNDED before its machine has
+// reported the process id. A pass in between must not close it: the command is
+// running, and its chat, still going, gets the id with the call's result. Once
+// the chat has no run, nothing will report one any more, and the call closes.
+func TestReconcile_LeavesACallWithoutAProcessIDAloneWhileItsChatRuns(t *testing.T) {
+	for name, daemonID := range map[string]*string{"its machine is known": strp("d-1"), "its machine is not known": nil} {
+		t.Run(name, func(t *testing.T) {
+			repo := newMockRepo()
+			repo.daemons = map[string]bool{"d-1": true}
+			repo.seedBackgroundedCall("tc-converting", "u-1", nil, daemonID)
+			repo.backgroundedProcessCalls[0].ChatRunning = true
+			daemons := &fakeProcessDaemons{
+				connected: map[string][]string{"u-1": {"d-1"}},
+				processes: map[string]map[string]daemon.ProcessStatusInfo{"d-1": {}},
+			}
+			reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+			reconciler.SetBackgroundProcessDaemons(daemons)
+
+			_, err := reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+			require.NoError(t, err)
+			assert.Equal(t, core.ToolCallStatusBackgrounded, repo.toolCalls["tc-converting"].Status, "the chat still runs")
+
+			repo.backgroundedProcessCalls[0].ChatRunning = false
+			_, err = reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+			require.NoError(t, err)
+			assert.Equal(t, core.ToolCallStatusCancelled, repo.toolCalls["tc-converting"].Status, "the chat has no run any more")
+		})
+	}
 }
 
 // A call some other writer settled between the list and the close is never

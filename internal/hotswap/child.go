@@ -42,7 +42,7 @@ type Child struct {
 	proc  *os.Process
 	pid   int
 	start uint64 // its start time, which a reused pid cannot have
-	reap  func() error
+	reap  func() (*os.ProcessState, error)
 	drain time.Duration
 
 	streams [2]*stream
@@ -51,7 +51,8 @@ type Child struct {
 	frozen  bool
 	reaping bool
 	err     error
-	done    chan struct{} // closed when err is final, or on a freeze
+	state   *os.ProcessState // how it exited, final with err
+	done    chan struct{}    // closed when err is final, or on a freeze
 }
 
 // Pipes are a command's output pipes, between Attach and Watch.
@@ -92,7 +93,11 @@ func (p *Pipes) Watch(cmd *exec.Cmd, stdout, stderr io.Writer, drain time.Durati
 	for _, w := range p.w {
 		_ = w.Close() // the command holds its own copies
 	}
-	c := &Child{proc: cmd.Process, pid: cmd.Process.Pid, reap: cmd.Wait, drain: drain, done: make(chan struct{})}
+	c := &Child{proc: cmd.Process, pid: cmd.Process.Pid, drain: drain, done: make(chan struct{})}
+	c.reap = func() (*os.ProcessState, error) {
+		err := cmd.Wait()
+		return cmd.ProcessState, err
+	}
 	if id, ok := osutil.IdentifyProcess(c.pid); ok {
 		c.start = id.Start
 	}
@@ -125,13 +130,14 @@ func AdoptChild(p Process, stdout, stderr io.Writer, drain time.Duration) (*Chil
 	if err != nil {
 		return fail(err)
 	}
-	c := &Child{proc: proc, pid: p.PID, start: p.Start, drain: drain, done: make(chan struct{}), reap: func() error {
+	c := &Child{proc: proc, pid: p.PID, start: p.Start, drain: drain, done: make(chan struct{})}
+	c.reap = func() (*os.ProcessState, error) {
 		state, err := proc.Wait()
 		if err == nil && !state.Success() {
-			return &exec.ExitError{ProcessState: state}
+			return state, &exec.ExitError{ProcessState: state}
 		}
-		return err
-	}}
+		return state, err
+	}
 	c.streams = [2]*stream{{r: p.Files[fileStdout], sink: stdout}, {r: p.Files[fileStderr], sink: stderr}}
 	c.run()
 	return c, nil
@@ -180,6 +186,17 @@ func (c *Child) Wait() error {
 	return c.err
 }
 
+// State is how the command exited, with what it used, once Wait returned; nil
+// when it was handed over instead.
+func (c *Child) State() *os.ProcessState {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.frozen {
+		return nil
+	}
+	return c.state
+}
+
 func (c *Child) run() {
 	for _, s := range c.streams {
 		s.start()
@@ -190,6 +207,7 @@ func (c *Child) run() {
 // wait is the child's one waiter.
 func (c *Child) wait() {
 	var reaped bool
+	var state *os.ProcessState
 	var err error
 	if WaitExited(c.pid) != nil {
 		// Its exit cannot be seen without reaping it, so it is reaped first,
@@ -197,7 +215,8 @@ func (c *Child) wait() {
 		if !c.beginReap() {
 			return
 		}
-		reaped, err = true, c.reap()
+		reaped = true
+		state, err = c.reap()
 	}
 	// Its output, until every writer is gone or drain has passed.
 	timeout := time.NewTimer(c.drain)
@@ -217,7 +236,7 @@ func (c *Child) wait() {
 		if !c.beginReap() {
 			return // frozen: its next owner reaps it
 		}
-		err = c.reap()
+		state, err = c.reap()
 	}
 	for _, s := range c.streams {
 		s.pause()
@@ -227,7 +246,7 @@ func (c *Child) wait() {
 		err = exec.ErrWaitDelay
 	}
 	c.mu.Lock()
-	c.err = err
+	c.err, c.state = err, state
 	close(c.done)
 	c.mu.Unlock()
 }

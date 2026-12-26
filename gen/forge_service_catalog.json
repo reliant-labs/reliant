@@ -69935,6 +69935,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.RunCarry"
+            },
+            {
+              "Name": "usage",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.CommandUsage"
             }
           ],
           "InterruptRunRequest": [
@@ -70253,6 +70259,23 @@
               "kind": "string"
             }
           ],
+          "reliant.v1.CommandUsage": [
+            {
+              "name": "cpu_ms",
+              "kind": "int64",
+              "optional": true
+            },
+            {
+              "name": "peak_memory_bytes",
+              "kind": "int64",
+              "optional": true
+            },
+            {
+              "name": "written_bytes",
+              "kind": "int64",
+              "optional": true
+            }
+          ],
           "reliant.v1.GetRunRequest": [
             {
               "name": "run_id",
@@ -70279,6 +70302,11 @@
               "name": "carry",
               "kind": "message",
               "type_name": "reliant.v1.RunCarry"
+            },
+            {
+              "name": "usage",
+              "kind": "message",
+              "type_name": "reliant.v1.CommandUsage"
             }
           ],
           "reliant.v1.InputMessage": [
@@ -70714,6 +70742,11 @@
               "name": "loop_iteration",
               "kind": "int32",
               "optional": true
+            },
+            {
+              "name": "usage",
+              "kind": "message",
+              "type_name": "reliant.v1.CommandUsage"
             }
           ],
           "reliant.v1.SignalRunRequest": [
@@ -70843,6 +70876,7 @@
         "SchemaFiles": {
           "reliant.v1.CancelRunRequest": "reliant/v1/run.proto",
           "reliant.v1.CancelRunResponse": "reliant/v1/run.proto",
+          "reliant.v1.CommandUsage": "reliant/v1/run.proto",
           "reliant.v1.GetRunRequest": "reliant/v1/run.proto",
           "reliant.v1.GetRunResponse": "reliant/v1/run.proto",
           "reliant.v1.InputMessage": "reliant/v1/chat.proto",
@@ -89935,6 +89969,11 @@
               "name": "when_unattended",
               "kind": "message",
               "type_name": "reliant.v1.CelString"
+            },
+            {
+              "name": "on_answer",
+              "kind": "message",
+              "type_name": "reliant.v1.CelString"
             }
           ],
           "reliant.v1.AttachmentsInputConfig": [
@@ -102959,6 +102998,17 @@
       ],
       "providers": [
         "Retention"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "LedgerRetention",
+      "field": "Turns",
+      "interface": "github.com/reliant-labs/reliant/internal/store.LedgerRetentionTurnExtStore",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },

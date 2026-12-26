@@ -154,6 +154,8 @@ type Reconciler struct {
 	// run's, and those queued for a machine that is back. Unset disables
 	// both. Atomic for the same reason as bgDaemons.
 	queued atomic.Pointer[queuedDeliveryHolder]
+	// owedAnswers sends recorded answers still owed (SetOwedAnswers).
+	owedAnswers atomic.Pointer[owedAnswersHolder]
 
 	// continueMu guards autoContinues: per chat, when the reconciler started
 	// a run to carry on after ending one (continueAfterEnd). In memory for
@@ -3094,6 +3096,11 @@ func (r *Reconciler) ReconcileRunningWorkflows(ctx context.Context) (reconciled 
 	// just as easily strand a backgrounded spawn's mailbox report as it can
 	// strand a synchronous spawn's tool result.
 	if _, repairErr := r.repairStrandedBackgroundSpawns(ctx, stats); repairErr != nil {
+		errors = append(errors, repairErr)
+	}
+	// Before the mailbox sweep, which would mark a row an answer's send had
+	// queued for a run it has yet to start.
+	if repairErr := r.sweepOwedAnswers(ctx); repairErr != nil {
 		errors = append(errors, repairErr)
 	}
 	// Before the mailbox sweep: a message queued for a machine that is back

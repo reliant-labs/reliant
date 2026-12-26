@@ -44,6 +44,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant db migrate force`](#reliant-db-migrate-force) | Clear a dirty migration state by recording a version without running SQL |
 | [`reliant db migrate status`](#reliant-db-migrate-status) | Preview what `db migrate up` would do, changing nothing |
 | [`reliant db migrate up`](#reliant-db-migrate-up) | Apply every pending migration |
+| [`reliant db retention`](#reliant-db-retention) | Stop, start or show the clean-up of old chat updates and run steps |
+| [`reliant db retention start`](#reliant-db-retention-start) | Let a stopped clean-up go on |
+| [`reliant db retention status`](#reliant-db-retention-status) | Show whether the clean-up is stopped and which worker has the turn |
+| [`reliant db retention stop`](#reliant-db-retention-stop) | Stop the clean-up on every worker before its next batch |
 | [`reliant db vault`](#reliant-db-vault) | Rotate the credential vault's key-encryption key |
 | [`reliant db vault rewrap`](#reliant-db-vault-rewrap) | Re-wrap every data key under the keyring's primary KEK |
 | [`reliant db vault verify`](#reliant-db-vault-verify) | Prove every data key is wrapped under the primary KEK and opens |
@@ -1545,6 +1549,7 @@ reliant db
 | Command | Description |
 |---------|-------------|
 | [`migrate`](#reliant-db-migrate) | Manage database migrations |
+| [`retention`](#reliant-db-retention) | Stop, start or show the clean-up of old chat updates and run steps |
 | [`vault`](#reliant-db-vault) | Rotate the credential vault's key-encryption key |
 
 ---
@@ -1631,6 +1636,79 @@ nothing applied. `db migrate status` previews what `up` will do.
 ```
 reliant db migrate up
 ```
+
+---
+
+### reliant db retention
+
+Stop, start or show the clean-up of old chat updates and run steps
+
+Ledger retention is the worker's clean-up of old chat updates, run steps and
+node observations. The worker's settings turn it on; these commands stop it
+without a deploy and let it go on.
+
+```
+reliant db retention
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`start`](#reliant-db-retention-start) | Let a stopped clean-up go on |
+| [`status`](#reliant-db-retention-status) | Show whether the clean-up is stopped and which worker has the turn |
+| [`stop`](#reliant-db-retention-stop) | Stop the clean-up on every worker before its next batch |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--db-driver` | `string` | `postgres` | Database driver (postgres) [env: DATABASE_DRIVER] |
+
+---
+
+#### reliant db retention start
+
+Let a stopped clean-up go on
+
+Undo `reliant db retention stop`. The clean-up goes on where it left off:
+within five minutes if a worker was refused meanwhile, else at the next hourly
+pass. It turns nothing on: with every retention period at 0 the clean-up stays
+off.
+
+```
+reliant db retention start
+```
+
+---
+
+#### reliant db retention status
+
+Show whether the clean-up is stopped and which worker has the turn
+
+```
+reliant db retention status
+```
+
+---
+
+#### reliant db retention stop
+
+Stop the clean-up on every worker before its next batch
+
+Stop ledger retention on every worker. A batch already running finishes (at
+most 1000 rows); no other starts until `reliant db retention start`, also after a
+restart or a deploy. What is deleted stays deleted.
+
+```
+reliant db retention stop [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--reason` | `string` | - | Why, for whoever finds it stopped |
 
 ---
 
@@ -36904,6 +36982,7 @@ reliant workflow status <execution-id> [flags]
 
 | Flag | Type | Default | Description |
 |------|------|---------|-------------|
+| `--daemon-session` | `bool` | - | Use this server's existing signed-in daemon account without widening its permissions |
 | `--json` | `bool` | - | Output as JSON |
 
 ---
@@ -36918,8 +36997,14 @@ afterward (start a new run instead). Use 'workflow pause' to stop while
 preserving the ability to resume.
 
 ```
-reliant workflow terminate <execution-id>
+reliant workflow terminate <execution-id> [flags]
 ```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--daemon-session` | `bool` | - | Use this server's existing signed-in daemon account without widening its permissions |
 
 ---
 

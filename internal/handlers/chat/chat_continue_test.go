@@ -50,15 +50,21 @@ type endedRunTemporalClient struct {
 	signals    []machinewait.Signal
 	canceled   []string
 	onStart    func()
+	// runID is the current run's id, "run-ended" until a test changes it.
+	runID string
 }
 
 func (c *endedRunTemporalClient) DescribeWorkflowExecution(_ context.Context, workflowID, _ string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	runID := c.runID
+	if runID == "" {
+		runID = "run-ended"
+	}
 	return &workflowservice.DescribeWorkflowExecutionResponse{
 		WorkflowExecutionInfo: &workflowpb.WorkflowExecutionInfo{
 			Status:    c.status,
-			Execution: &commonpb.WorkflowExecution{WorkflowId: workflowID, RunId: "run-ended"},
+			Execution: &commonpb.WorkflowExecution{WorkflowId: workflowID, RunId: runID},
 		},
 	}, nil
 }
@@ -109,6 +115,8 @@ func (c *endedRunTemporalClient) runsStarted() []startedRun {
 type resetPause struct {
 	repo    *db.TestDB
 	replays bool
+	// onReset runs as a reset starts its run.
+	onReset func()
 
 	mu     sync.Mutex
 	resets int
@@ -129,6 +137,9 @@ func (p *resetPause) ResumeInterruptedWorkflow(ctx context.Context, workflowID, 
 	p.mu.Lock()
 	p.resets++
 	p.mu.Unlock()
+	if p.onReset != nil {
+		p.onReset()
+	}
 	// As PauseService does: the reset run is running.
 	if err := rowreads.StatusesOf(p.repo).UpdateWorkflowStatus(ctx, workflowID, db.Active()); err != nil {
 		return "", err

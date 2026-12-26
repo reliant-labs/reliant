@@ -21,6 +21,9 @@ type retentionHarness struct {
 	stopped chan error
 }
 
+// harnessPassWait is the wait a harness pass asks for before the next.
+const harnessPassWait = 42 * time.Minute
+
 func startRetention(t *testing.T, delay time.Duration) *retentionHarness {
 	t.Helper()
 	l, err := NewLedgerRetention(LedgerRetentionDeps{
@@ -35,7 +38,10 @@ func startRetention(t *testing.T, delay time.Duration) *retentionHarness {
 		h.asked <- d
 		return h.fire
 	}
-	l.runPass = func(context.Context, time.Time) { h.passes <- struct{}{} }
+	l.runPass = func(context.Context, time.Time) time.Duration {
+		h.passes <- struct{}{}
+		return harnessPassWait
+	}
 	ctx, cancel := context.WithCancel(context.Background())
 	h.cancel = cancel
 	go func() { h.stopped <- l.Run(ctx) }()
@@ -82,7 +88,13 @@ func TestLedgerRetention_FirstPassWaitsOutTheStartDelay(t *testing.T) {
 func TestLedgerRetention_ZeroStartDelayRunsAtOnce(t *testing.T) {
 	h := startRetention(t, 0)
 	h.waitPass(t)
-	require.Empty(t, h.asked, "a zero delay must not wait on a timer")
+	// The first timer it asks for is the one between two passes.
+	select {
+	case d := <-h.asked:
+		require.Equal(t, harnessPassWait, d, "a zero delay must not wait on a timer")
+	case <-time.After(5 * time.Second):
+		t.Fatal("Run did not wait after its pass")
+	}
 }
 
 // Shutting down during the delay ends Run without a pass.

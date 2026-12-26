@@ -84,6 +84,7 @@ var generatedNodeBindingsByType = map[string]generatedNodeBinding{
 			"key":             {},
 			"metadata":        {},
 			"mode":            {},
+			"on_answer":       {},
 			"timeout":         {},
 			"when_unattended": {},
 			"withdraw_reason": {},
