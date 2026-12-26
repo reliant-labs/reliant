@@ -46,6 +46,11 @@ type AutomationApprovalPreview struct {
 	// needs a person's approval: recorded on the approval, where the Reliant
 	// app reads what to ask the control plane to grant.
 	ChangeApproval *core.ChangeApprovalCard `json:",omitempty"`
+	// StandingApproval is set when the owner's approvals setting already
+	// approves this call: ApprovalCreate records it as approved by that
+	// setting, and no card is shown. A worker that predates the field shows
+	// the card.
+	StandingApproval *core.StandingApproval `json:",omitempty"`
 }
 
 // PreviewKindConnectionProposal is the Kind of a propose_connection card: it

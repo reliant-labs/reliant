@@ -188,3 +188,18 @@ func declaredStringConsts(t *testing.T, typeName string) map[string]string {
 	}
 	return out
 }
+
+// Only the starts a person makes in the app count as theirs; every
+// unattended kind, a command-line run, an agent's run and an unknown kind do
+// not.
+func TestStartedByPerson(t *testing.T) {
+	person := map[TriggerEventKind]bool{TriggerEventKindChatStart: true, TriggerEventKindBuilderTest: true, TriggerEventKindManualRun: true}
+	for kind := range eventKindUnattended {
+		if got := kind.StartedByPerson(); got != person[kind] {
+			t.Errorf("%s: StartedByPerson = %v, want %v", kind, got, person[kind])
+		}
+	}
+	if TriggerEventKind("no.such.kind").StartedByPerson() {
+		t.Error("an unknown kind reads as a person's")
+	}
+}
