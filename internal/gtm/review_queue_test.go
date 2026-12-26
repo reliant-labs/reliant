@@ -198,6 +198,8 @@ func TestReviewQueue_TakingOneOverIsNoArrival(t *testing.T) {
 		first = give(12, bob, first, alice)
 		give(13, bob, first, bob)
 		assert.Equal(t, ReviewQueue{Count: 3, Newest: at(11)}, queue(bob))
+	})
+}
 
 // A plain member's dismissed identity must survive taking a teammate's
 // newer item, edits to it, and releasing it again. No unowned queue is read.
