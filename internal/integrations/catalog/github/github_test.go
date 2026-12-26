@@ -353,6 +353,23 @@ func TestIssueUpdateStateReasonNeedsState(t *testing.T) {
 	assert.Equal(t, map[string]any{"title": "New"}, f.only().Body)
 }
 
+// GitHub refuses a search with neither is:issue nor is:pr. An agent learns that
+// from the action's own text or by failing, so both places it reads say it and
+// no example leaves it out.
+func TestIssueSearchSaysEveryQueryNeedsAType(t *testing.T) {
+	_, action := newFake(t).action("issue.search")
+	q := action.GetParams().AsMap()["properties"].(map[string]any)["q"].(map[string]any)
+	for _, text := range []string{action.GetDescription(), q["description"].(string)} {
+		assert.Contains(t, text, "is:issue or is:pr")
+	}
+	texts := append([]any{action.GetSummary(), action.GetDescription()}, q["examples"].([]any)...)
+	for _, text := range texts {
+		for _, example := range strings.Split(text.(string), "repo:acme/app")[1:] {
+			assert.Regexp(t, `is:(issue|pr)\b`, example)
+		}
+	}
+}
+
 // The action schemas double as agent tool input schemas, so they must be
 // plain object schemas: providers reject or rewrite top-level combinators.
 func TestParamSchemasArePlainObjects(t *testing.T) {

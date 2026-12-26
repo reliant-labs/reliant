@@ -19968,6 +19968,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.DaemonRegistryService/GetMachineDrives",
+          "name": "GetMachineDrives",
+          "input": "reliant.v1.GetMachineDrivesRequest",
+          "output": "reliant.v1.GetMachineDrivesResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.DaemonRegistryService/GetMachineHistory",
           "name": "GetMachineHistory",
           "input": "reliant.v1.GetMachineHistoryRequest",
@@ -20068,6 +20078,16 @@
           "auth_required": true
         },
         {
+          "id": "reliant.v1.DaemonRegistryService/SetMachineDriveSudo",
+          "name": "SetMachineDriveSudo",
+          "input": "reliant.v1.SetMachineDriveSudoRequest",
+          "output": "reliant.v1.SetMachineDriveSudoResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
           "id": "reliant.v1.DaemonRegistryService/SetMachineLabels",
           "name": "SetMachineLabels",
           "input": "reliant.v1.SetMachineLabelsRequest",
@@ -20147,6 +20167,51 @@
               "Mutating": false
             },
             "Description": "of rows.\n\nGetMachineHistory returns what one of the caller's machines reported of\nits CPU, memory, load, disk space and pressure over a time range, with\nthe alerts raised about it. Samples are kept for 7 days. NotFound for a\nmachine the caller does not own."
+          },
+          {
+            "Name": "GetMachineDrives",
+            "InputType": "GetMachineDrivesRequest",
+            "OutputType": "GetMachineDrivesResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetMachineDrivesRequest",
+            "OutputTypeFQ": "reliant.v1.GetMachineDrivesResponse",
+            "InputProtoFile": "reliant/v1/daemon_registry.proto",
+            "OutputProtoFile": "reliant/v1/daemon_registry.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetMachineDrives returns the wear and health of the drives of one of the\ncaller's machines, as its daemon last read them, and whether the daemon\nmay use sudo to read them. NotFound for a machine the caller does not own."
+          },
+          {
+            "Name": "SetMachineDriveSudo",
+            "InputType": "SetMachineDriveSudoRequest",
+            "OutputType": "SetMachineDriveSudoResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SetMachineDriveSudoRequest",
+            "OutputTypeFQ": "reliant.v1.SetMachineDriveSudoResponse",
+            "InputProtoFile": "reliant/v1/daemon_registry.proto",
+            "OutputProtoFile": "reliant/v1/daemon_registry.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "Verb": "set_machine_drive_sudo",
+              "TargetKind": "daemon",
+              "Writer": "INTERCEPTOR"
+            },
+            "Description": "SetMachineDriveSudo lets the daemon of one of the caller's machines run\nits one read-only smartctl command with sudo, or stops it. Off until set.\nOnly the machine's owner, signed in to the app, can change it: an agent's\nor a machine's own credential is refused (person_required). It takes\neffect within about two minutes on a connected machine."
           },
           {
             "Name": "ResolveDaemon",
@@ -20456,6 +20521,26 @@
               "MessageType": "reliant.v1.DaemonInfo"
             }
           ],
+          "GetMachineDrivesRequest": [
+            {
+              "Name": "daemon_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetMachineDrivesResponse": [
+            {
+              "Name": "report",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.DriveReport"
+            },
+            {
+              "Name": "sudo_allowed",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
           "GetMachineHistoryRequest": [
             {
               "Name": "daemon_id",
@@ -20638,6 +20723,19 @@
               "MessageType": "reliant.v1.LocalModelInventory"
             }
           ],
+          "SetMachineDriveSudoRequest": [
+            {
+              "Name": "daemon_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "allowed",
+              "ProtoType": "bool",
+              "IsOptional": false
+            }
+          ],
+          "SetMachineDriveSudoResponse": null,
           "SetMachineLabelsRequest": [
             {
               "Name": "daemon_id",
@@ -21145,6 +21243,76 @@
               "kind": "uint64"
             }
           ],
+          "reliant.v1.DriveHealth": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "model",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.DriveReadStatus"
+            },
+            {
+              "name": "percentage_used",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "available_spare",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "available_spare_threshold",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "media_errors",
+              "kind": "uint64",
+              "optional": true
+            },
+            {
+              "name": "critical_warning",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "failing",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "bytes_written",
+              "kind": "uint64",
+              "optional": true
+            }
+          ],
+          "reliant.v1.DriveReport": [
+            {
+              "name": "drives",
+              "kind": "message",
+              "type_name": "reliant.v1.DriveHealth",
+              "repeated": true
+            },
+            {
+              "name": "read_at_ms",
+              "kind": "int64"
+            },
+            {
+              "name": "sudo_allowed",
+              "kind": "bool"
+            },
+            {
+              "name": "last_trim_at_ms",
+              "kind": "int64"
+            }
+          ],
           "reliant.v1.GetDaemonRequest": [
             {
               "name": "daemon_id",
@@ -21156,6 +21324,23 @@
               "name": "daemon",
               "kind": "message",
               "type_name": "reliant.v1.DaemonInfo"
+            }
+          ],
+          "reliant.v1.GetMachineDrivesRequest": [
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            }
+          ],
+          "reliant.v1.GetMachineDrivesResponse": [
+            {
+              "name": "report",
+              "kind": "message",
+              "type_name": "reliant.v1.DriveReport"
+            },
+            {
+              "name": "sudo_allowed",
+              "kind": "bool"
             }
           ],
           "reliant.v1.GetMachineHistoryRequest": [
@@ -21830,6 +22015,17 @@
               "type_name": "reliant.v1.LocalModelInventory"
             }
           ],
+          "reliant.v1.SetMachineDriveSudoRequest": [
+            {
+              "name": "daemon_id",
+              "kind": "string"
+            },
+            {
+              "name": "allowed",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SetMachineDriveSudoResponse": [],
           "reliant.v1.SetMachineLabelsRequest": [
             {
               "name": "daemon_id",
@@ -21959,8 +22155,12 @@
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskVolume": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DriveHealth": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DriveReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.GetDaemonRequest": "reliant/v1/daemon_registry.proto",
           "reliant.v1.GetDaemonResponse": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.GetMachineDrivesRequest": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.GetMachineDrivesResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.GetMachineHistoryRequest": "reliant/v1/daemon_registry.proto",
           "reliant.v1.GetMachineHistoryResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.ListDaemonsRequest": "reliant/v1/daemon_registry.proto",
@@ -21996,6 +22196,8 @@
           "reliant.v1.SetDefaultDaemonResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.SetLocalModelEndpointsRequest": "reliant/v1/daemon_registry.proto",
           "reliant.v1.SetLocalModelEndpointsResponse": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.SetMachineDriveSudoRequest": "reliant/v1/daemon_registry.proto",
+          "reliant.v1.SetMachineDriveSudoResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.SetMachineLabelsRequest": "reliant/v1/daemon_registry.proto",
           "reliant.v1.SetMachineLabelsResponse": "reliant/v1/daemon_registry.proto",
           "reliant.v1.WorktreeReclaimProposal": "reliant/v1/tools_daemon.proto",
@@ -22034,11 +22236,24 @@
             "DISK_GUARD_STATE_RECLAIMING",
             "DISK_GUARD_STATE_REFUSING_HEAVY"
           ],
+          "reliant.v1.DriveReadStatus": [
+            "DRIVE_READ_STATUS_UNSPECIFIED",
+            "DRIVE_READ_STATUS_OK",
+            "DRIVE_READ_STATUS_NEEDS_ROOT",
+            "DRIVE_READ_STATUS_SUDO_REFUSED",
+            "DRIVE_READ_STATUS_NO_SMARTCTL",
+            "DRIVE_READ_STATUS_FAILED"
+          ],
           "reliant.v1.MachineAlertKind": [
             "MACHINE_ALERT_KIND_UNSPECIFIED",
             "MACHINE_ALERT_KIND_DISK_FULL",
             "MACHINE_ALERT_KIND_DISK_SATURATED",
-            "MACHINE_ALERT_KIND_DISCONNECTED"
+            "MACHINE_ALERT_KIND_DISCONNECTED",
+            "MACHINE_ALERT_KIND_DRIVE_ERRORS",
+            "MACHINE_ALERT_KIND_DRIVE_FAULT",
+            "MACHINE_ALERT_KIND_DRIVE_SPARE_LOW",
+            "MACHINE_ALERT_KIND_DRIVE_WORN",
+            "MACHINE_ALERT_KIND_DRIVE_WORN_OUT"
           ],
           "reliant.v1.MachineHealthState": [
             "MACHINE_HEALTH_STATE_UNSPECIFIED",
@@ -22079,11 +22294,24 @@
             1,
             2
           ],
+          "reliant.v1.DriveReadStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
           "reliant.v1.MachineAlertKind": [
             0,
             1,
             2,
-            3
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
           ],
           "reliant.v1.MachineHealthState": [
             0,
@@ -22107,6 +22335,10 @@
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DiskGuardState"
+          },
+          "reliant.v1.DriveReadStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "DriveReadStatus"
           },
           "reliant.v1.MachineAlertKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -50934,7 +51166,12 @@
             "MACHINE_ALERT_KIND_UNSPECIFIED",
             "MACHINE_ALERT_KIND_DISK_FULL",
             "MACHINE_ALERT_KIND_DISK_SATURATED",
-            "MACHINE_ALERT_KIND_DISCONNECTED"
+            "MACHINE_ALERT_KIND_DISCONNECTED",
+            "MACHINE_ALERT_KIND_DRIVE_ERRORS",
+            "MACHINE_ALERT_KIND_DRIVE_FAULT",
+            "MACHINE_ALERT_KIND_DRIVE_SPARE_LOW",
+            "MACHINE_ALERT_KIND_DRIVE_WORN",
+            "MACHINE_ALERT_KIND_DRIVE_WORN_OUT"
           ],
           "reliant.v1.SecretRequestCardStatus": [
             "SECRET_REQUEST_CARD_STATUS_UNSPECIFIED",
@@ -51008,7 +51245,12 @@
             0,
             1,
             2,
-            3
+            3,
+            4,
+            5,
+            6,
+            7,
+            8
           ],
           "reliant.v1.SecretRequestCardStatus": [
             0,
@@ -82242,6 +82484,11 @@
               "name": "cgroup_stats",
               "kind": "message",
               "type_name": "reliant.v1.DaemonCgroupStats"
+            },
+            {
+              "name": "drives",
+              "kind": "message",
+              "type_name": "reliant.v1.DriveReport"
             }
           ],
           "reliant.v1.DaemonKillProcessRequest": [
@@ -82656,6 +82903,76 @@
             {
               "name": "used_bytes",
               "kind": "uint64"
+            }
+          ],
+          "reliant.v1.DriveHealth": [
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "model",
+              "kind": "string"
+            },
+            {
+              "name": "status",
+              "kind": "enum",
+              "type_name": "reliant.v1.DriveReadStatus"
+            },
+            {
+              "name": "percentage_used",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "available_spare",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "available_spare_threshold",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "media_errors",
+              "kind": "uint64",
+              "optional": true
+            },
+            {
+              "name": "critical_warning",
+              "kind": "uint32",
+              "optional": true
+            },
+            {
+              "name": "failing",
+              "kind": "bool",
+              "optional": true
+            },
+            {
+              "name": "bytes_written",
+              "kind": "uint64",
+              "optional": true
+            }
+          ],
+          "reliant.v1.DriveReport": [
+            {
+              "name": "drives",
+              "kind": "message",
+              "type_name": "reliant.v1.DriveHealth",
+              "repeated": true
+            },
+            {
+              "name": "read_at_ms",
+              "kind": "int64"
+            },
+            {
+              "name": "sudo_allowed",
+              "kind": "bool"
+            },
+            {
+              "name": "last_trim_at_ms",
+              "kind": "int64"
             }
           ],
           "reliant.v1.FileMemory": [
@@ -83502,6 +83819,11 @@
             {
               "name": "acked_daemon_heartbeat",
               "kind": "int64"
+            },
+            {
+              "name": "read_drives_with_sudo",
+              "kind": "bool",
+              "optional": true
             }
           ],
           "reliant.v1.ServerMessage": [
@@ -84038,6 +84360,8 @@
           "reliant.v1.DiskConsumer": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.DiskVolume": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DriveHealth": "reliant/v1/tools_daemon.proto",
+          "reliant.v1.DriveReport": "reliant/v1/tools_daemon.proto",
           "reliant.v1.FileMemory": "reliant/v1/tools_daemon.proto",
           "reliant.v1.FileSystemChanged": "reliant/v1/tools_daemon.proto",
           "reliant.v1.GatewayDrain": "reliant/v1/tools_daemon.proto",
@@ -84111,6 +84435,14 @@
             "DISK_GUARD_STATE_RECLAIMING",
             "DISK_GUARD_STATE_REFUSING_HEAVY"
           ],
+          "reliant.v1.DriveReadStatus": [
+            "DRIVE_READ_STATUS_UNSPECIFIED",
+            "DRIVE_READ_STATUS_OK",
+            "DRIVE_READ_STATUS_NEEDS_ROOT",
+            "DRIVE_READ_STATUS_SUDO_REFUSED",
+            "DRIVE_READ_STATUS_NO_SMARTCTL",
+            "DRIVE_READ_STATUS_FAILED"
+          ],
           "reliant.v1.FileChangeType": [
             "FILE_CHANGE_TYPE_UNSPECIFIED",
             "FILE_CHANGE_TYPE_CREATED",
@@ -84156,6 +84488,14 @@
             1,
             2
           ],
+          "reliant.v1.DriveReadStatus": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5
+          ],
           "reliant.v1.FileChangeType": [
             0,
             1,
@@ -84194,6 +84534,10 @@
           "reliant.v1.DiskGuardState": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "DiskGuardState"
+          },
+          "reliant.v1.DriveReadStatus": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "DriveReadStatus"
           },
           "reliant.v1.FileChangeType": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -101271,6 +101615,17 @@
     },
     {
       "consumer": "DaemonRegistry",
+      "field": "Drives",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.MachineDrives",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "DaemonRegistry",
       "field": "IdleTimeouts",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/daemon_registry.MemberIdleTimeouts",
       "methods": [],
@@ -106391,6 +106746,17 @@
       "consumer": "ToolsDaemon",
       "field": "Dismissals",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.ProjectPathDismissals",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "ToolsDaemon",
+      "field": "Drives",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/tools_daemon.MachineDrives",
       "methods": [],
       "candidates": [],
       "providers": [

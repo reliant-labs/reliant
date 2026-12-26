@@ -20,6 +20,7 @@ import (
 func procOf(t *testing.T, pids ...int) string {
 	t.Helper()
 	proc := t.TempDir()
+	require.NoError(t, os.Symlink("/proc/self", filepath.Join(proc, "self")))
 	for _, pid := range pids {
 		p := strconv.Itoa(pid)
 		require.NoError(t, os.Symlink("/proc/"+p, filepath.Join(proc, p)))

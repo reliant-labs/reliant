@@ -114,6 +114,10 @@ Meanwhile the chat shows **Waiting for machine**. The run counts steps whose mac
 
 Any tool call that reaches the machine resets the count. Steps with no machine involvement, such as a model call, neither reset nor add to it. The two-minute floor is there so a gateway rollout, which briefly leaves every daemon reconnecting, never makes you resume a chat by hand.
 
+### When a worker restarts
+
+The worker can go away too, while your machine stays: a Reliant release restarts the workers. A call that was running then is reported as failed, not cancelled, and the agent is told what is known. A read is safe to repeat. A command's outcome is unknown, so the agent is told to check its effects before it runs the command again.
+
 ## Design decisions and trade-offs
 
 **The daemon connects out; the cloud never connects in.** The alternative, a gateway dialing each machine, needs an inbound port, a tunnel or a VPN on every computer, and fails behind most home and office networks. Outbound-only means your machine runs with no open port, and the [privacy page](/help/privacy) can say so plainly. The cost is a stateful gateway tier: each gateway holds live streams, so rollouts need the drain-and-move handoff described above. (`reliant daemon start --server-mode` exists for the reverse direction, where a gateway dials in. Ordinary setups don't use it.)

@@ -92,6 +92,7 @@
       Replicas: 2
       UserPerMinute: 11
       UserBurst: 12
+      UserRateMaxWait: 0s
       UserMaxConcurrent: 15
       HostMaxConcurrent: 17
       TurnMaxParallel: 18

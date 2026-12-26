@@ -11,7 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
 )
@@ -178,7 +177,7 @@ func TestWrapperRunsLeanAndItsCommandGetsItsShare(t *testing.T) {
 	// cgroup) inherits and never rewrites.
 	cpus := max(1, int(math.Floor(hostslot.DetectMachine().CPUs)))
 	s := start(t, g, childReport, true, "GODEBUG=schedtrace=20")
-	s.wait(t, 10*time.Second)
+	s.wait(t)
 	out := s.out.String()
 	if s.err != nil {
 		t.Fatalf("command failed: %v\n%s", s.err, out)
@@ -227,13 +226,13 @@ func TestWrapperKeepsTheCommandsOwnSettings(t *testing.T) {
 	// lower still.
 	share := inheritedShare(3)
 	s := start(t, g, childReport, true)
-	s.wait(t, 10*time.Second)
+	s.wait(t)
 	if want := fmt.Sprintf("child GOMAXPROCS=[%d] UV=[%d] GOFLAGS=[]", share, share); !strings.Contains(s.out.String(), want) {
 		t.Fatalf("configured share: want %q in:\n%s", want, s.out)
 	}
 
 	s = start(t, g, childReport, true, "GOMAXPROCS=5", "GOFLAGS=-p=2")
-	s.wait(t, 10*time.Second)
+	s.wait(t)
 	if want := fmt.Sprintf("child GOMAXPROCS=[5] UV=[%d] GOFLAGS=[-p=2]", share); !strings.Contains(s.out.String(), want) {
 		t.Fatalf("own settings: want %q in:\n%s", want, s.out)
 	}
