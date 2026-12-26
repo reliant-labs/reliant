@@ -298,7 +298,7 @@ The approval or question is in the owner's [Inbox](#the-inbox), and the run fire
 
 ### Ask without waiting, and act on the answer
 
-An `ask_question` step with `async: true` puts the question in your Inbox and completes at once, so the run goes on and ends without you. By default your answer is only stored, for a later run to read by `key`. With `on_answer: continue`, answering also sends the answer to the chat that asked: it comes back to your chat list, and a new run starts there with `workflow.continuation` true.
+An `ask_question` step with `async: true` puts the question in your Inbox and completes at once, so the run goes on and ends without you. By default your answer is only stored, for a later run to read by `key`. With `on_answer: continue`, answering also sends the answer to the chat that asked: it comes back to your chat list, and a new run starts there with `workflow.continuation` true. The answer is stored before it is sent, and a send that fails is retried for you; if the chat cannot take it at all, the question stays open and you are told why.
 
 ```yaml
 - id: offer

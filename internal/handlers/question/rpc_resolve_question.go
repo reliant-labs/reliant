@@ -65,6 +65,9 @@ func (s *Service) ResolveQuestion(
 	}
 
 	if question.Status != db.QuestionStatusPending {
+		if repeatsNodeAnswer(chat, question, userID, req.Msg.GetResponseData()) {
+			return s.answerNodeAgain(ctx, chat, question)
+		}
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
 	return s.resolvePending(ctx, chat, question, userID, req.Msg.Action, req.Msg.GetResponseData())
@@ -106,9 +109,14 @@ func (s *Service) resolvePending(
 		return s.recordAsyncAnswer(ctx, chat, question, userID, response)
 	}
 
+	// A node's on_answer: continue question: the answer is recorded before
+	// the message that makes a run read it is sent (node_answer.go).
+	if isNodeQuestion(question) {
+		return s.resolveNodeContinueAnswer(ctx, chat, question, userID, response)
+	}
+
 	// Nothing waits on an async question: its answer is a message to the
-	// thread that asked, or, for a node's on_answer: continue question, to
-	// the chat, which acts on it.
+	// thread that asked.
 	if question.Async {
 		return s.resolveAsyncQuestion(ctx, chat, question, userID, response)
 	}

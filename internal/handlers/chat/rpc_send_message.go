@@ -599,13 +599,15 @@ func (s *Service) SendMessage(
 		if answerRoute.response != nil {
 			return answerRoute.response, nil
 		}
+		if answerRoute.moved {
+			if prior, err = s.findPriorSend(ctx, chat, clientID, userContent, req.Msg.Attachments); err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to check for an earlier send"))
+			}
+		}
 		if answerRoute.startRun {
 			resumeMessagesSaved = true
 			resumePresavedMessageID = answerRoute.savedMessageID
 			lateRunThread = answerRoute.thread
-			if answerRoute.queued {
-				queuedThread = answerRoute.thread
-			}
 		}
 	}
 
