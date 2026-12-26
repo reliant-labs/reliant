@@ -361,7 +361,7 @@ func (m *Controller) ApprovalMode(ctx context.Context, chat *db.Chat) (automatio
 		return "", err
 	}
 	mode := automationpolicy.ResolveApprovalMode(settings, chat.ProjectID)
-	if mode != automationpolicy.ApprovalNever {
+	if !mode.AppliesWithoutCard() {
 		return mode, nil
 	}
 	if deref(chat.OrgID) == "" {

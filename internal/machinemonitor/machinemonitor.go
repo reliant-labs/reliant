@@ -109,6 +109,8 @@ func (m *Monitor) Pass(ctx context.Context, now time.Time) error {
 	}
 	defer release()
 
+	// First, since a machine has one open alert of a kind, whoever's it is.
+	ended := m.deps.Alerts.EndAlertsOfRemovedMachines(ctx, now)
 	readings, err := m.deps.Samples.ListMachineReadings(ctx, now, now.Add(-disconnectedLookback), saturatedWindow, disconnectedAfter)
 	if err != nil {
 		return err
@@ -118,7 +120,7 @@ func (m *Monitor) Pass(ctx context.Context, now time.Time) error {
 		return err
 	}
 	// One alert that cannot be saved does not hold up the others.
-	var errs []error
+	errs := []error{ended}
 	for _, c := range Judge(readings, current, now, m.deps.NewID) {
 		if err := m.deps.Alerts.SaveMachineAlert(ctx, c.Alert); err != nil {
 			errs = append(errs, err)
@@ -133,7 +135,7 @@ func (m *Monitor) Pass(ctx context.Context, now time.Time) error {
 			errs = append(errs, err)
 		}
 	}
-	errs = append(errs, m.deps.Alerts.EndAlertsOfRemovedMachines(ctx, now), m.prune(ctx, now))
+	errs = append(errs, m.prune(ctx, now))
 	return errors.Join(errs...)
 }
 
