@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { steadyMicrophone } from './helpers/steadyMicrophone';
 
 // Dictation in a composer, in a real browser. Its microphone (a call's is the
 // same) is read on the browser's audio thread
@@ -141,6 +142,7 @@ test('with the microphone module late it starts without it and goes on without i
 
 test('words go in at the cursor while the person types, and undo takes them out again', async ({ page }) => {
   test.setTimeout(60_000);
+  await page.addInitScript(steadyMicrophone);
   await dictate(page, { late: false });
   const box = page.getByTestId('chat-input').first();
   const caret = () => box.evaluate((el: HTMLTextAreaElement) => [el.selectionStart, el.selectionEnd]);
@@ -183,6 +185,7 @@ test('Escape takes the words out and leaves what was selected and typed', async 
 
 test('Send while recording waits for the last words, then sends them', async ({ page }) => {
   test.setTimeout(60_000);
+  await page.addInitScript(steadyMicrophone);
   await dictate(page, { late: false });
   const box = page.getByTestId('chat-input').first();
   await server(page, { type: 'partial', text: 'say hello to' });
