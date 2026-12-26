@@ -8,6 +8,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 )
 
 func TestExpressClassification(t *testing.T) {
@@ -213,14 +215,14 @@ func TestExpressLaneReachesTheCommand(t *testing.T) {
 			t.Fatal(err)
 		}
 		go func() { done <- c.Wait() }()
-		select {
-		case err := <-done:
-			if err != nil {
-				t.Fatalf("command failed: %v\n%s", err, out)
-			}
-		case <-time.After(10 * time.Second):
+		t.Cleanup(func() {
 			_ = c.Process.Kill()
-			t.Fatalf("command still running; output:\n%s", out)
+			if t.Failed() {
+				t.Logf("output:\n%s", out)
+			}
+		})
+		if err := testkit.Receive(t, "the end of the command", done, testkit.Within(hang)); err != nil {
+			t.Fatalf("command failed: %v\n%s", err, out)
 		}
 		return out.String()
 	}
