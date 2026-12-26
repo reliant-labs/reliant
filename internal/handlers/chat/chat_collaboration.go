@@ -242,7 +242,8 @@ func (s *Service) displayName(ctx context.Context, chat *db.Chat, userID string)
 //
 // A message sent with a machine's own credential stays unstamped too: an
 // agent's shell holds one, so it does not show that the owner spoke, and it
-// must not end a member's span.
+// must not end a member's span. Nor does it pass for the owner's turn that
+// preceded it (store.UnattributedSinceOwnerTurn).
 //
 // The owner's name is read only with collaboration on; with it off their
 // rows carry authortag's neutral fallback, which is what they render as

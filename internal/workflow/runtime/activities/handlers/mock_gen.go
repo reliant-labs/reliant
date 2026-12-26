@@ -8027,7 +8027,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=3ae1fad707b8b2e90e71ff8bcfbe9acf1df458345e3bac8d943a783ab1a05f0a
+// forge:hash=76aa3b9a801c5fe555ea7bb9c83e7ac981849306edd888412948acb62f2eb0ec
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -8052,8 +8052,9 @@ type MockExecuteToolsStore struct {
 	GetDaemonFunc                    func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetThreadFunc                    func(context.Context, string) (*db.Thread, error)
-	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
+	UnattributedSinceOwnerTurnFunc   func(context.Context, string) (bool, error)
 	ChatPersonTurnAtFunc             func(context.Context, string) (*time.Time, error)
+	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
 	LatestHumanTurnAuthorFunc        func(context.Context, string) (string, bool, error)
 }
 
@@ -8183,13 +8184,13 @@ func (m *MockExecuteToolsStore) GetThread(ctx context.Context, id string) (*db.T
 	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetThread")
 }
 
-// GetChat records the call and delegates to GetChatFunc when set.
-func (m *MockExecuteToolsStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
-	m.Recorder.Record("GetChat", ctx, id)
-	if m.GetChatFunc != nil {
-		return m.GetChatFunc(ctx, id)
+// UnattributedSinceOwnerTurn records the call and delegates to UnattributedSinceOwnerTurnFunc when set.
+func (m *MockExecuteToolsStore) UnattributedSinceOwnerTurn(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("UnattributedSinceOwnerTurn", ctx, chatID)
+	if m.UnattributedSinceOwnerTurnFunc != nil {
+		return m.UnattributedSinceOwnerTurnFunc(ctx, chatID)
 	}
-	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetChat")
+	return false, contractkit.MockNotSet("MockExecuteToolsStore", "UnattributedSinceOwnerTurn")
 }
 
 // ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
@@ -8199,6 +8200,15 @@ func (m *MockExecuteToolsStore) ChatPersonTurnAt(ctx context.Context, chatID str
 		return m.ChatPersonTurnAtFunc(ctx, chatID)
 	}
 	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "ChatPersonTurnAt")
+}
+
+// GetChat records the call and delegates to GetChatFunc when set.
+func (m *MockExecuteToolsStore) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	m.Recorder.Record("GetChat", ctx, id)
+	if m.GetChatFunc != nil {
+		return m.GetChatFunc(ctx, id)
+	}
+	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetChat")
 }
 
 // LatestHumanTurnAuthor records the call and delegates to LatestHumanTurnAuthorFunc when set.
@@ -8504,21 +8514,21 @@ func (m *MockExecuteToolsStore) GetThreadCalls() []MockExecuteToolsStoreGetThrea
 	return out
 }
 
-// MockExecuteToolsStoreGetChatCall is one recorded call of MockExecuteToolsStore.GetChat, one
+// MockExecuteToolsStoreUnattributedSinceOwnerTurnCall is one recorded call of MockExecuteToolsStore.UnattributedSinceOwnerTurn, one
 // field per parameter.
-type MockExecuteToolsStoreGetChatCall struct {
-	Ctx context.Context
-	ID  string
+type MockExecuteToolsStoreUnattributedSinceOwnerTurnCall struct {
+	Ctx    context.Context
+	ChatID string
 }
 
-// GetChatCalls returns every recorded GetChat call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetChat").
-func (m *MockExecuteToolsStore) GetChatCalls() []MockExecuteToolsStoreGetChatCall {
-	var out []MockExecuteToolsStoreGetChatCall
-	for _, c := range m.Recorder.Calls("GetChat") {
-		var r MockExecuteToolsStoreGetChatCall
+// UnattributedSinceOwnerTurnCalls returns every recorded UnattributedSinceOwnerTurn call, oldest first, with
+// its arguments typed. It reads the same log as Calls("UnattributedSinceOwnerTurn").
+func (m *MockExecuteToolsStore) UnattributedSinceOwnerTurnCalls() []MockExecuteToolsStoreUnattributedSinceOwnerTurnCall {
+	var out []MockExecuteToolsStoreUnattributedSinceOwnerTurnCall
+	for _, c := range m.Recorder.Calls("UnattributedSinceOwnerTurn") {
+		var r MockExecuteToolsStoreUnattributedSinceOwnerTurnCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -8539,6 +8549,26 @@ func (m *MockExecuteToolsStore) ChatPersonTurnAtCalls() []MockExecuteToolsStoreC
 		var r MockExecuteToolsStoreChatPersonTurnAtCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockExecuteToolsStoreGetChatCall is one recorded call of MockExecuteToolsStore.GetChat, one
+// field per parameter.
+type MockExecuteToolsStoreGetChatCall struct {
+	Ctx context.Context
+	ID  string
+}
+
+// GetChatCalls returns every recorded GetChat call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetChat").
+func (m *MockExecuteToolsStore) GetChatCalls() []MockExecuteToolsStoreGetChatCall {
+	var out []MockExecuteToolsStoreGetChatCall
+	for _, c := range m.Recorder.Calls("GetChat") {
+		var r MockExecuteToolsStoreGetChatCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

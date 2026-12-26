@@ -24,9 +24,9 @@ import (
 //   - the setting that governs the chat's project, and any project the call
 //     acts on, raised to the floor of the chat's org and of every org the call
 //     acts on, must cover the tool;
-//   - the run must be attended, and its latest human turn the owner's
-//     (ownerPrompted): a person the chat is shared with never uses the owner's
-//     secrets, or sends as them, without the owner's click;
+//   - the run must be attended, and prompted by the owner (ownerPrompted): a
+//     person the chat is shared with, or a machine's credential, never uses
+//     the owner's secrets, or sends as them, without the owner's click;
 //   - the preview must not be one that always asks (tools.ActivationPreview.
 //     AlwaysAsk).
 //
@@ -72,12 +72,24 @@ func (a *AutomationApprovalActivity) standingApproval(ctx context.Context, in ty
 	return &core.StandingApproval{Setting: automationpolicy.ApprovalSettingKey, Value: string(mode), UserID: chat.UserID}
 }
 
-// ownerPrompted reports whether chat's latest human turn is its owner's own.
-// False when it is a member's, when no turn is recorded (a command-line or
-// agent-started run nobody has written in, or a chat started before first
-// messages were attributed), when it cannot be read, and in a Reliant Engine
-// end user's chat.
-func ownerPrompted(ctx context.Context, store AttendanceStore, chat *db.Chat) bool {
+// OwnerTurnReader is what deciding whether a chat's owner prompted the
+// current turn reads (ownerPrompted).
+type OwnerTurnReader interface {
+	AttendanceStore
+	// UnattributedSinceOwnerTurn reports whether a message nobody is named
+	// on prompted the chat since its owner last wrote
+	// (store.UnattributedSinceOwnerTurn).
+	UnattributedSinceOwnerTurn(ctx context.Context, chatID string) (bool, error)
+}
+
+// ownerPrompted reports whether chat's owner prompted its current turn: the
+// latest human turn is theirs, and nothing unattributed has prompted the chat
+// since. False when the turn is a member's, when a machine's credential, a
+// trigger or another run wrote after the owner, when no turn is recorded (a
+// command-line or agent-started run nobody has written in, or a chat started
+// before first messages were attributed), when it cannot be read, and in a
+// Reliant Engine end user's chat.
+func ownerPrompted(ctx context.Context, store OwnerTurnReader, chat *db.Chat) bool {
 	if chat.EndUserID != nil {
 		return false
 	}
@@ -87,7 +99,15 @@ func ownerPrompted(ctx context.Context, store AttendanceStore, chat *db.Chat) bo
 		return false
 	}
 	// "" is the owner's own message (author_user_id NULL).
-	return stamped && (author == "" || authz.IsChatOwner(author, chat))
+	if !stamped || (author != "" && !authz.IsChatOwner(author, chat)) {
+		return false
+	}
+	unattributed, err := store.UnattributedSinceOwnerTurn(ctx, chat.ID)
+	if err != nil {
+		logging.WarnContext(ctx, "Could not read whether the owner prompted the chat's latest turn; showing the card", "chat_id", chat.ID, "error", err)
+		return false
+	}
+	return !unattributed
 }
 
 // recordStanding records approval as approved now by the person whose

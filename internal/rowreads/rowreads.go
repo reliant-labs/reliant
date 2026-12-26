@@ -255,6 +255,13 @@ func (r Repo) LatestHumanTurnAuthor(ctx context.Context, chatID string) (author 
 	return chatviews.LatestHumanTurnAuthor(ctx, r.Context, chatID)
 }
 
+// UnattributedSinceOwnerTurn reports whether a message nobody is named on
+// prompted the chat since its owner last wrote
+// (chatviews.UnattributedSinceOwnerTurn).
+func (r Repo) UnattributedSinceOwnerTurn(ctx context.Context, chatID string) (bool, error) {
+	return chatviews.UnattributedSinceOwnerTurn(ctx, r.Context, chatID)
+}
+
 // ChatPersonTurnAt is when a person last sent a message into the chat, or nil.
 func (r Repo) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
 	return chatviews.PersonTurnAt(ctx, r.Context, chatID)

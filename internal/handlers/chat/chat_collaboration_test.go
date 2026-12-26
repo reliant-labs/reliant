@@ -405,6 +405,20 @@ func TestSendMessage_AMachinesSendIsNobodysTurn(t *testing.T) {
 	_, stamped, err := store.LatestHumanTurnAuthor(context.Background(), f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	assert.False(t, stamped)
+
+	// Nor does it pass for the owner's turn before it.
+	since := func() bool {
+		t.Helper()
+		got, err := store.UnattributedSinceOwnerTurn(context.Background(), f.repo.ORM(), f.chatID)
+		require.NoError(t, err)
+		return got
+	}
+	_, err = f.service().SendMessage(f.as(collabOwner), f.reply("mine", ""))
+	require.NoError(t, err)
+	assert.False(t, since(), "the owner wrote last")
+	_, err = f.service().SendMessage(machine, f.reply("run it again", ""))
+	require.NoError(t, err)
+	assert.True(t, since(), "the machine wrote last")
 }
 
 // With collaboration off the owner's send writes what it always did: one

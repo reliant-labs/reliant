@@ -295,6 +295,77 @@ func TestLatestHumanTurnAuthor_TurnOrder(t *testing.T) {
 	}
 }
 
+// What prompts a chat with nobody's name on it, after its owner's latest
+// send, is told from what the owner's own turn led to. Each row is the
+// columns its writer sets; owner's send is at minute 2.
+func TestUnattributedSinceOwnerTurn(t *testing.T) {
+	ctx := context.Background()
+	const (
+		user       = int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
+		assistant  = int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT)
+		hidden     = int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN)
+		transcript = int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)
+	)
+	type row struct {
+		role     int32
+		style    any // display_style
+		activity any // activity_id
+		sender   core.AgentMessageKind
+		created  int // minutes after t0
+	}
+	for n, tc := range []struct {
+		name    string
+		noOwner bool
+		row     row
+		want    bool
+	}{
+		{"a machine's send after the owner's", false, row{role: user, created: 3}, true},
+		{"at the same instant", false, row{role: user, created: 2}, true},
+		{"before the owner's", false, row{role: user, created: 1}, false},
+		{"the owner never wrote", true, row{role: user, created: 3}, false},
+		{"another run's message", false, row{role: user, sender: core.AgentMessageKindRunMessage, created: 3}, true},
+		{"the chat's own agent's message", false, row{role: user, sender: core.AgentMessageKindMessage, created: 3}, false},
+		{"a wait's result", false, row{role: user, sender: core.AgentMessageKindWaitResult, created: 3}, false},
+		{"a workflow step's message", false, row{role: user, activity: "wf-run-5", created: 3}, false},
+		{"a message for the model alone", false, row{role: user, style: hidden, created: 3}, false},
+		{"a voice call's line", false, row{role: user, style: transcript, created: 3}, false},
+		{"the model's reply", false, row{role: assistant, created: 3}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newMsgFixture(t, fmt.Sprintf("chat-unattributed-%d", n))
+			save := func(c context.Context, role int32) string {
+				t.Helper()
+				m, err := messagewrite.Over(f.env.Repo).SaveMessageToThread(c, f.chat, f.main, role, "x", nil, nil, nil)
+				if err != nil {
+					t.Fatalf("save: %v", err)
+				}
+				return m.ID
+			}
+			exec := func(query string, args ...any) {
+				t.Helper()
+				if _, err := f.env.ORM.Exec(ctx, query, args...); err != nil {
+					t.Fatalf("place the message: %v", err)
+				}
+			}
+			if !tc.noOwner {
+				// Delivered late, at minute 5: the send is what counts.
+				id := save(db.WithMessageAuthor(ctx, db.MessageAuthor{Name: "Alex"}), user)
+				exec(`UPDATE messages SET sent_at = $2, created_at = $3 WHERE id = $1`, id, t0.Add(2*time.Minute), t0.Add(5*time.Minute))
+			}
+			c := ctx
+			if tc.row.sender != core.AgentMessageKindUnspecified {
+				c = db.WithMessageOrigin(ctx, db.MessageOrigin{ThreadID: f.spawn, Kind: tc.row.sender})
+			}
+			id := save(c, tc.row.role)
+			exec(`UPDATE messages SET created_at = $2, display_style = $3, activity_id = $4 WHERE id = $1`,
+				id, t0.Add(time.Duration(tc.row.created)*time.Minute), tc.row.style, tc.row.activity)
+			if got, err := store.UnattributedSinceOwnerTurn(ctx, f.env.ORM, f.chat); err != nil || got != tc.want {
+				t.Errorf("got (%v, %v), want %v", got, err, tc.want)
+			}
+		})
+	}
+}
+
 func deref(p *string) string {
 	if p == nil {
 		return ""

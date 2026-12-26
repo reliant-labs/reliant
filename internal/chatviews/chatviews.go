@@ -92,6 +92,16 @@ func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (
 	return store.LatestHumanTurnAuthor(ctx, db, chatID)
 }
 
+// UnattributedSinceOwnerTurn reports whether a message nobody is named on
+// prompted the chat since its owner last wrote
+// (store.UnattributedSinceOwnerTurn). An error when db is nil.
+func UnattributedSinceOwnerTurn(ctx context.Context, db orm.Context, chatID string) (bool, error) {
+	if noHandle(db) {
+		return false, ErrNoChatReads
+	}
+	return store.UnattributedSinceOwnerTurn(ctx, db, chatID)
+}
+
 // AmbientMemory latches a thread's ambient-memory exclusion: through s itself
 // when it latches one (a fake), else AmbientMemoryOver the database handle s
 // is (an orm.Context), else a latch that fails every call.
