@@ -58,6 +58,15 @@ func (r Reads) UpsertToolCallResult(ctx context.Context, chatID string, result *
 	return r.toolCallResults.UpsertToolCallResult(ctx, chatID, result)
 }
 
+// FindToolCallResult reads the result recorded for one call, or (nil, nil) if
+// none was ever written.
+func (r Reads) FindToolCallResult(ctx context.Context, toolCallID string) (*core.ToolCallResult, error) {
+	if r.toolCallResults == nil {
+		return nil, ErrNoDatabase
+	}
+	return r.toolCallResults.FindToolCallResult(ctx, toolCallID)
+}
+
 // ListToolCallsByMessageIDs batches the message read path's tool-call lookup:
 // loading a page of messages must not issue one query per message.
 func (r Reads) ListToolCallsByMessageIDs(ctx context.Context, messageIDs []string) ([]*core.ToolCall, error) {
