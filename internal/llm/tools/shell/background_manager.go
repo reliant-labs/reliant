@@ -160,7 +160,7 @@ type BackgroundProcess struct {
 	// leader's at start, journaled to prove the pid later
 	// (background_survive.go).
 	child    *hotswap.Child
-	crosses  bool // child is set; fixed at start, where child is replaced by a failed exec
+	crosses  bool // child is set and can be handed over; fixed at start, where child is replaced by a failed exec
 	outputs  [2]*outputLineWriter
 	identity osutil.ProcessIdentity
 	// fileOut and handoff are the output and ownership of a process an older
@@ -508,7 +508,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	cmd.Env = daemonpolicy.ChildEnv(ctx, env, opts.Credentials)
 	// A chat's command finds the gh shim first on PATH (internal/ghshim).
 	cmd.Env = ghshim.Default().Env(cmd.Env)
-	if _, err := opts.HeavyGate.Prepare(cmd, heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}); err != nil {
+	job := heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}
+	var laneNote string
+	cmd.Env, laneNote = opts.HeavyGate.HoldLane(cmd.Env, job)
+	if _, err := opts.HeavyGate.Prepare(cmd, job); err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		cancel()
 		return nil, err
@@ -566,6 +569,9 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// ahead of the output it completes. Or, where the process is to survive
 	// a self-update, pipes hotswap.Child reads (background_survive.go).
 	pipes := m.attachOutput(process, cmd)
+	if laneNote != "" {
+		_, _ = process.outputs[1].Write([]byte(laneNote))
+	}
 
 	// Its own process group, so a kill reaches every child (e.g. npm run dev),
 	// and — where the machine allows — its own cgroup with a process limit,
@@ -612,7 +618,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 
 	// Start goroutine to wait for process completion
 	if pipes != nil {
-		process.crosses, process.child = true, pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
+		process.crosses, process.child = hotswap.CanHandOver(cmd.Process.Pid), pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
 		go m.waitForProcess(process, process.child.Wait)
 	} else {
 		go m.waitForProcess(process, cmd.Wait)
@@ -937,35 +943,37 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	close(process.done)
 }
 
-// GetProcess retrieves a process by ID
-// ErrProcessNotOwned is returned when a caller asks about a process started
-// under a different grant. It is deliberately indistinguishable from
-// "not found" to the caller, so a connector cannot probe for the existence of
-// the user's own processes.
-var ErrProcessNotOwned = errors.New("process not found")
+// errProcessNotFound answers for a process that does not exist and for one the
+// caller may not reach alike, so that no caller can probe for the second.
+func errProcessNotFound(processID string) error {
+	return fmt.Errorf("process %s not found", processID)
+}
 
-// GetProcessForGrant returns a process only if grantID matches the one that
-// started it.
+// GetProcessFor returns a process only if grantID matches the one that
+// started it and it is in the calling agent's scope.
 //
 // The registry is process-global and keyed by id alone, so ownership has to be
 // checked on every read: a connector holding a guessed or enumerated id would
 // otherwise reach the output of the user's own build or test run, which
 // routinely contains secrets.
 //
-// An empty grantID is a first-party caller and may see everything, which is
-// the behavior that existed before connectors.
-func (m *BackgroundManager) GetProcessForGrant(processID, grantID string) (*BackgroundProcess, error) {
-	process, err := m.GetProcess(processID)
-	if err != nil {
-		return nil, err
+// An empty grantID is a first-party caller, and a nil scope one that is not an
+// agent's tool call (daemonpolicy.ProcessScope): with both, every process.
+func (m *BackgroundManager) GetProcessFor(processID, grantID string, scope *daemonpolicy.ProcessScope) (*BackgroundProcess, error) {
+	m.mu.RLock()
+	process, ok := m.processes[processID]
+	m.mu.RUnlock()
+	if !ok || !process.reachable(grantID, scope) {
+		return nil, errProcessNotFound(processID)
 	}
-	if grantID == "" {
-		return process, nil
-	}
-	if process.GrantID != grantID {
-		return nil, ErrProcessNotOwned
-	}
+	process.refreshPorts()
 	return process, nil
+}
+
+// reachable reports whether a caller with grantID and scope may use p. What it
+// reads is set before p is registered and never changes.
+func (p *BackgroundProcess) reachable(grantID string, scope *daemonpolicy.ProcessScope) bool {
+	return (grantID == "" || p.GrantID == grantID) && scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir)
 }
 
 // StatusSafe returns the process status under the lock that guards it.
@@ -1110,18 +1118,9 @@ func refreshPortsBatch(processes []*BackgroundProcess) {
 	}
 }
 
+// GetProcess retrieves a process by ID, whoever started it.
 func (m *BackgroundManager) GetProcess(processID string) (*BackgroundProcess, error) {
-	m.mu.RLock()
-	process, exists := m.processes[processID]
-	m.mu.RUnlock()
-
-	if !exists {
-		return nil, fmt.Errorf("process %s not found", processID)
-	}
-
-	process.refreshPorts()
-
-	return process, nil
+	return m.GetProcessFor(processID, "", nil)
 }
 
 // GetProcessesBySession retrieves all processes for a session

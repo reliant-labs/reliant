@@ -787,6 +787,10 @@ tools daemon, authenticating, and working with workflows.
 | [`reliant trigger update`](#reliant-trigger-update) | Replace a trigger's definition |
 | [`reliant update`](#reliant-update) | Update this reliant to the newest signed release |
 | [`reliant version`](#reliant-version) | Print version information |
+| [`reliant wait`](#reliant-wait) | List, show and cancel the waits your chats' agents are parked on |
+| [`reliant wait cancel`](#reliant-wait-cancel) | Cancel an open wait; its chat does not resume for it |
+| [`reliant wait list`](#reliant-wait-list) | List open waits, newest first: yours, or one chat's |
+| [`reliant wait show`](#reliant-wait-show) | Show one wait: its conditions, deadline and outcome |
 | [`reliant workflow`](#reliant-workflow) | Manage and validate workflows |
 | [`reliant workflow answer`](#reliant-workflow-answer) | Answer a pending question on a workflow execution |
 | [`reliant workflow eval`](#reliant-workflow-eval) | Evaluate a CEL expression or \{`{ }`\} template against a sample context |
@@ -1401,8 +1405,7 @@ RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 releases by itself: it stages each one in the background and installs it at a
 quiet moment (no tool call running and no activity for ten minutes),
 restarting in place. Background processes keep running across the restart,
-and the new daemon goes on tracking them; it waits only for a credentials-none
-one, which cannot outlive the old daemon. Only a reliant nothing else owns does: one
+and the new daemon goes on tracking them. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.
@@ -33841,9 +33844,9 @@ the flags you pass change; the rest keep their current values.
 
 --selector is the labels a member's labels must contain (repeatable, or
 comma-separated key=value); without one a new pool selects pool=`<name>`.
---max-runs-per-member uniformly bounds the live runs this pool places on
-one member, regardless of CPU size or unrelated runs (0:
-no bound). --min-members is advisory (warned about when unmet);
+--max-runs-per-member bounds the live runs this pool places on one member,
+regardless of CPU size or unrelated runs (0: no bound).
+--min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
 before it sleeps (1m-4h; default 10m). --reserved holds that many of each
@@ -33851,8 +33854,15 @@ member's --max-runs-per-member slots back for runs of placement priority at
 least --reserved-min-priority (a workflow's placement.priority, or an
 activation's --placement-priority); 0 reserves none.
 
+--member-limit `<machine>`=`<runs>`[:`<reserved>`] gives one machine, by name or id,
+a limit of its own in place of --max-runs-per-member (and, after the colon, its
+own reserved slots in place of --reserved): for a member smaller or larger than
+the rest. Repeatable; machines you do not name keep theirs, and `<machine>`=none
+takes one away.
+
   reliant machine pool put pipeline --max-runs-per-member 2
   reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
+  reliant machine pool put pipeline --member-limit small-box=2:0
   reliant machine pool put gate --selector pool=pipeline,gate=yes
 
 ```
@@ -33866,6 +33876,7 @@ reliant machine pool put <name> [flags]
 | `--max-members` | `uint32` | `0` | Most members a scale-up may grow the pool to (0: it never grows) |
 | `--max-runs-per-member` | `uint32` | `0` | Most live runs the pool places on one member (0: no bound) |
 | `--member-idle-timeout` | `string` | - | How long a member may sit idle before it sleeps, 1m-4h (default 10m) |
+| `--member-limit` | `stringArray` | `[]` | One machine's own limit, `<machine>`=`<runs>`[:`<reserved>`]; `<machine>`=none takes it away (repeatable) |
 | `--member-size` | `string` | - | Machine size a scale-up creates (s1, s2, m, l, xl, 2xl, 3xl) |
 | `--min-members` | `uint32` | `0` | Fewest members the pool should have (advisory: warned about when unmet) |
 | `--reserved` | `uint32` | `0` | Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member) |
@@ -35426,6 +35437,105 @@ reliant version [flags]
 |------|------|---------|-------------|
 | `--json` | `bool` | - | Output in JSON format |
 | `--short` | `bool` | - | Print only the version number |
+
+---
+
+## reliant wait
+
+List, show and cancel the waits your chats' agents are parked on
+
+List, show and cancel waits.
+
+An agent's wait_for tool parks its chat until a condition holds (a pull request
+merged, a tag pushed, checks completed, a time reached) or its deadline passes;
+the chat then resumes with the result. Conditions are only ever read, as the
+chat's owner. Agents create waits; these commands read and cancel them.
+
+--json writes the rpc's response as protobuf JSON, with snake_case field names
+and every field present: list writes reliant.v1.ListWaitsResponse
+(`{"waits": [...], "next_page_token": ""}`), show reliant.v1.GetWaitResponse
+(\{"wait": `{...}`\}), cancel reliant.v1.CancelWaitResponse (\{"wait": `{...}`\}). The
+shape is stable: fields are added, never renamed or removed.
+
+```
+reliant wait
+```
+
+**Subcommands:**
+
+| Command | Description |
+|---------|-------------|
+| [`cancel`](#reliant-wait-cancel) | Cancel an open wait; its chat does not resume for it |
+| [`list`](#reliant-wait-list) | List open waits, newest first: yours, or one chat's |
+| [`show`](#reliant-wait-show) | Show one wait: its conditions, deadline and outcome |
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--gateway` | `string` | `https://gateway.reliantapi.com` | Daemon gateway URL (a non-default server derives its own gateway unless this is set) [env: RELIANT_GATEWAY_URL] |
+| `--server` | `string` | `https://api.reliantapi.com` | Reliant API server URL [env: RELIANT_SERVER_URL] |
+
+---
+
+### reliant wait cancel
+
+Cancel an open wait; its chat does not resume for it
+
+Cancel an open wait of a chat you own or can reply in. Nothing is delivered
+into the chat: write to its agent yourself if it should carry on.
+
+An agent's shell cannot run this: an agent cancels its own chat's waits with
+its cancel_wait tool.
+
+```
+reliant wait cancel <wait-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--json` | `bool` | - | Write reliant.v1.CancelWaitResponse as protobuf JSON (snake_case fields) |
+| `--reason` | `string` | - | Why, kept on the wait |
+
+---
+
+### reliant wait list
+
+List open waits, newest first: yours, or one chat's
+
+List waits newest first. Without --chat, the waits of your own chats; with
+--chat, that chat's (any chat you can read). Open waits only, unless --all also
+lists resolved, delivered and cancelled ones.
+
+```
+reliant wait list [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--all` | `bool` | - | Also list waits that are no longer open |
+| `--chat` | `string` | - | List one chat's waits (a chat id) |
+| `--json` | `bool` | - | Write reliant.v1.ListWaitsResponse as protobuf JSON (snake_case fields) |
+
+---
+
+### reliant wait show
+
+Show one wait: its conditions, deadline and outcome
+
+```
+reliant wait show <wait-id> [flags]
+```
+
+**Flags:**
+
+| Flag | Type | Default | Description |
+|------|------|---------|-------------|
+| `--json` | `bool` | - | Write reliant.v1.GetWaitResponse as protobuf JSON (snake_case fields) |
 
 ---
 

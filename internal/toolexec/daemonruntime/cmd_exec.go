@@ -166,7 +166,11 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := heavyGateRef.Load().Prepare(cmd, heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy})
+	gate := heavyGateRef.Load()
+	job := heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = gate.HoldLane(cmd.Env, job)
+	heavy, err := gate.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		secretAudit.refuse(err.Error())
@@ -190,6 +194,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
@@ -416,6 +421,8 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 type execBGOutputRequest struct {
 	ProcessID string             `json:"process_id"`
 	Opts      *daemon.OutputOpts `json:"opts,omitempty"`
+
+	Scope *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
 }
 
 func handleExecBGOutput(ctx context.Context, payload []byte) ([]byte, error) {
@@ -427,8 +434,9 @@ func handleExecBGOutput(ctx context.Context, payload []byte) ([]byte, error) {
 	mgr := shell.GetBackgroundManager()
 
 	// Ownership first: process ids are not secrets, and a connector must not
-	// be able to read the output of the user's own build or test run.
-	if _, err := mgr.GetProcessForGrant(req.ProcessID, daemonpolicy.GrantIDFromContext(ctx)); err != nil {
+	// be able to read the output of the user's own build or test run, nor an
+	// agent that of a process outside its scope.
+	if _, err := mgr.GetProcessFor(req.ProcessID, daemonpolicy.GrantIDFromContext(ctx), req.Scope); err != nil {
 		return nil, err
 	}
 
@@ -531,7 +539,8 @@ func compileRegexForOutput(pattern string) (*regexp.Regexp, error) {
 // =============================================================================
 
 type execBGKillRequest struct {
-	ProcessID string `json:"process_id"`
+	ProcessID string                     `json:"process_id"`
+	Scope     *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
 }
 
 func handleExecBGKill(ctx context.Context, payload []byte) ([]byte, error) {
@@ -544,7 +553,7 @@ func handleExecBGKill(ctx context.Context, payload []byte) ([]byte, error) {
 
 	// Killing someone else's process is worse than reading its output, so the
 	// same ownership check applies.
-	if _, err := mgr.GetProcessForGrant(req.ProcessID, daemonpolicy.GrantIDFromContext(ctx)); err != nil {
+	if _, err := mgr.GetProcessFor(req.ProcessID, daemonpolicy.GrantIDFromContext(ctx), req.Scope); err != nil {
 		return nil, err
 	}
 
@@ -592,7 +601,7 @@ func handleExecBGStatus(ctx context.Context, payload []byte) ([]byte, error) {
 	if grantID != "" {
 		visible = visible[:0:0]
 		for _, id := range req.ProcessIDs {
-			if _, err := mgr.GetProcessForGrant(id, grantID); err != nil {
+			if _, err := mgr.GetProcessFor(id, grantID, nil); err != nil {
 				hidden = append(hidden, id)
 				continue
 			}
@@ -621,10 +630,16 @@ func handleExecBGStatus(ctx context.Context, payload []byte) ([]byte, error) {
 }
 
 // =============================================================================
-// exec.bg_list — list all background processes
+// exec.bg_list — list the background processes the caller may use
 // =============================================================================
 
-func handleExecBGList(_ context.Context, _ []byte) ([]byte, error) {
+func handleExecBGList(_ context.Context, payload []byte) ([]byte, error) {
+	var req daemon.ListProcessesRequest
+	if len(payload) > 0 {
+		if err := json.Unmarshal(payload, &req); err != nil {
+			return nil, fmt.Errorf("invalid payload: %w", err)
+		}
+	}
 	mgr := shell.GetBackgroundManager()
 	processes := mgr.GetAllProcesses()
 
@@ -634,6 +649,9 @@ func handleExecBGList(_ context.Context, _ []byte) ([]byte, error) {
 
 	result := make([]*daemon.ProcessInfo, 0, len(processes))
 	for _, p := range processes {
+		if !req.Scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
+			continue
+		}
 		live := p.Live()
 		info := &daemon.ProcessInfo{
 			ID:             p.ID,
@@ -660,13 +678,13 @@ func handleExecBGList(_ context.Context, _ []byte) ([]byte, error) {
 
 // handleExecBGTouch resets the idle time of the named processes: an agent
 // read, waited on, listed or killed them, so they are not left behind. A
-// connector reaches only its own processes, as with bg_output and bg_kill.
+// connector or an agent reaches only what bg_output and bg_kill let it.
 func handleExecBGTouch(ctx context.Context, payload []byte) ([]byte, error) {
 	var req daemon.TouchProcessesRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid payload: %w", err)
 	}
-	shell.GetBackgroundManager().TouchForGrant(daemonpolicy.GrantIDFromContext(ctx), req.ProcessIDs...)
+	shell.GetBackgroundManager().TouchFor(daemonpolicy.GrantIDFromContext(ctx), req.Scope, req.ProcessIDs...)
 	return json.Marshal(struct{}{})
 }
 

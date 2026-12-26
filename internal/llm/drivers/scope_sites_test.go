@@ -52,7 +52,7 @@ var scopeOrigins = []scopeOrigin{
 	{"internal/workflow/runtime/activities/handlers/llm_request.go: llmCallSpec.scope: PersonalScope", "a call with no org: no chat, or a chat that predates orgs (§4.1)"},
 	{"internal/workflow/runtime/activities/handlers/llm_request.go: llmCallSpec.scope: Scope{}", "the run's scope, from OrgID/Attended the activity read off the chat row"},
 	{"internal/launch/org_accounts_only.go: (*Launcher).refuseUnservedModels: Scope{}", "an org_only automation's launch: the unattended, org-funded-only scope of the run it would start, from the new chat row's owner and org (§11.4)"},
-	{"internal/triggers/brief_preflight.go: (*briefPreflight).skipReason: Scope{}", "a scheduled daily brief's fire, before it launches: the unattended scope its run would spend in, from the stored trigger's owner, org and funding stamp, to skip a brief nobody can pay for (never routes)"},
+	{"internal/triggers/payability.go: (*payability).check: Scope{}", "a scheduled firing, before it launches: the unattended scope its run would spend in, from the stored trigger's owner, org and funding stamp, to skip a run nobody can pay for (never routes)"},
 	{"internal/handlers/trigger/trigger_funding_warning.go: (*Service).fundingWarning: Scope{}", "an enabled automation's create, update or resume: the unattended scope its fires will run in, from the stored trigger's owner, org and funding stamp, to warn when no org account can run its model (§11.3; never routes)"},
 	{"internal/launch/org_policy.go: AccountScope: PersonalScope", "a person's act on a chat of no org (or no chat): their own accounts"},
 	{"internal/launch/org_policy.go: AccountScope: Scope{}", "a person's act on a chat (a send, a pick, a launch, a wait answered): the chat row's org, attended; launch, send-time substitution, the provider default and usableFallbackModel all take it (org-policies R2)"},
@@ -60,6 +60,7 @@ var scopeOrigins = []scopeOrigin{
 	{"internal/launch/selected_model.go: SelectionCheck.scope: Scope{}", "a pick in a chat: its org, read from the chat row by the handler (selectionCheck), attended"},
 	{"internal/workflow/runtime/activities/handlers/draft_automation.go: (*DraftAutomationActivity).Execute: llmCallSpec{OrgID: not from the chat row}", "a builder draft belongs to no chat or run; a person is drafting in a project, whose org the api-server reads from the project row (DraftAutomationInput.OrgID)"},
 	{"internal/workflow/runtime/activities/handlers/llm_probe.go: ProbeLLMCall: llmCallSpec{no OrgID}", "the dev probe belongs to no run"},
+	{"internal/workflow/runtime/activities/handlers/voice_reply.go: (*VoiceReplier).spec: llmCallSpec{OrgID: not from the chat row}", "a live voice call's reply belongs to no chat or run: the org the call bills, named by control-plane as the internal service, whose member the route verified the person is (grpc.NewVoiceReplyHandler)"},
 
 	// One-shot and send-time callers with no run scope in hand yet.
 	{"internal/llm/drivers/run_scope.go: runScopeFor: PersonalScope", "an image or video generation (and load_tool's check of one) that belongs to no run, or is made as anyone but the actor the run scope is bound to and the person it spends: their own accounts; a tool call's run scope is set by ExecuteTools from the chat row (WithRunScope)"},

@@ -844,7 +844,10 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := c.heavy.Prepare(cmd, heavyjob.Job{Command: req.Command, Declared: req.Heavy})
+	job := heavyjob.Job{Command: req.Command, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = c.heavy.HoldLane(cmd.Env, job)
+	heavy, err := c.heavy.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		return &CommandResult{ExitCode: heavyjob.RefusedExitCode, Stderr: err.Error(), Combined: err.Error()}, nil
@@ -862,6 +865,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
@@ -877,14 +881,15 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	cmd.WaitDelay = ExecWaitDelay
 
 	// A call that may cross a self-update runs its command so that it can
-	// (carry.go). Not a sandboxed one: it dies with the daemon image.
+	// (carry.go).
 	var run *carriedRun
 	var pipes *hotswap.Pipes
-	if carry != nil && !credsandbox.IsInit(cmd) {
+	if carry != nil {
 		if pipes, err = hotswap.Attach(cmd); err != nil {
 			logging.WarnContext(ctx, "This command's output pipes could not be made; an update waits for it", "error", err)
 		} else {
 			run = newCarriedRun(carry)
+			run.stderr.WriteString(laneNote)
 		}
 	}
 
@@ -1069,14 +1074,17 @@ func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandReques
 }
 
 // TouchProcesses records an agent's use of background processes.
-func (c *LocalClient) TouchProcesses(_ context.Context, processIDs []string) error {
-	shell.GetBackgroundManager().Touch(processIDs...)
+func (c *LocalClient) TouchProcesses(ctx context.Context, processIDs []string) error {
+	shell.GetBackgroundManager().TouchFor("", daemonpolicy.ProcessScopeFromContext(ctx), processIDs...)
 	return nil
 }
 
 // GetProcessOutput retrieves output from a background process.
 func (c *LocalClient) GetProcessOutput(ctx context.Context, processID string, opts *OutputOpts) (*ProcessOutput, error) {
 	bgm := shell.GetBackgroundManager()
+	if _, err := bgm.GetProcessFor(processID, "", daemonpolicy.ProcessScopeFromContext(ctx)); err != nil {
+		return nil, err
+	}
 
 	stdout, stderr, err := bgm.GetOutput(processID)
 	if err != nil {
@@ -1165,6 +1173,9 @@ func (c *LocalClient) GetProcessOutput(ctx context.Context, processID string, op
 // KillProcess terminates a background process.
 func (c *LocalClient) KillProcess(ctx context.Context, processID string) error {
 	bgm := shell.GetBackgroundManager()
+	if _, err := bgm.GetProcessFor(processID, "", daemonpolicy.ProcessScopeFromContext(ctx)); err != nil {
+		return err
+	}
 	err := bgm.KillProcess(processID)
 	if err != nil && strings.Contains(err.Error(), "not running") {
 		return nil // already exited, not an error per the interface contract
@@ -1172,13 +1183,17 @@ func (c *LocalClient) KillProcess(ctx context.Context, processID string) error {
 	return err
 }
 
-// ListProcesses lists all background processes.
+// ListProcesses lists the background processes in ctx's scope, all without one.
 func (c *LocalClient) ListProcesses(ctx context.Context) ([]*ProcessInfo, error) {
 	bgm := shell.GetBackgroundManager()
 	all := bgm.GetAllProcesses()
+	scope := daemonpolicy.ProcessScopeFromContext(ctx)
 
 	result := make([]*ProcessInfo, 0, len(all))
 	for _, p := range all {
+		if !scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
+			continue
+		}
 		live := p.Live()
 		// DaemonID stays empty: a LocalClient runs the process on the user's
 		// own machine, so its loopback is directly reachable and needs no proxy.

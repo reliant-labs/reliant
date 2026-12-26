@@ -61,6 +61,7 @@ type ServiceService interface {
 	GetCampaignAttribution(ctx context.Context, actor gtm.Actor, in gtm.GetCampaignAttributionInput) (gtm.CampaignAttribution, error)
 	GetChannel(ctx context.Context, actor gtm.Actor, in gtm.GetChannelInput) (gtm.Channel, error)
 	GetItem(ctx context.Context, actor gtm.Actor, in gtm.GetItemInput) (gtm.Item, error)
+	ItemSender(ctx context.Context, actor gtm.Actor, itemID string) (gtm.ItemSender, error)
 	GetPositioning(ctx context.Context, actor gtm.Actor) (gtm.Positioning, error)
 	GetStrategy(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	GetStrategyLibraryEntry(ctx context.Context, actor gtm.Actor, in gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)

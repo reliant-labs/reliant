@@ -59,6 +59,11 @@ type RuntimeContext struct {
 	// anything (no save_message, or the workflow saves it itself).
 	SaveMessage *SaveMessageRequest `json:"save_message,omitempty"`
 
+	// LiveTranscript is what SaveMessage declares of a call_llm reply before
+	// the reply is written. The ActivityWrapper sets it on the worker, right
+	// before the activity runs; it is never part of a payload.
+	LiveTranscript LiveTranscript `json:"-"`
+
 	// Observe, when set, hands this node's observe: block to the
 	// ActivityWrapper, which evaluates and records it after the activity
 	// returns (and after the save_message). Nil means the node is not

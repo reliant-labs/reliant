@@ -202,6 +202,13 @@ func (e *LocalToolExecutor) executeTool(
 	if repos, ok := reposFromContext(contextMap); ok {
 		toolContext.Repos = repos
 	}
+	// The limit on this call's file access, when the server set one: on the
+	// daemon client, and on the context for a tool that opens files itself.
+	if scope := fileScopeOf(toolContext, contextMap, inputMap); scope != nil {
+		toolContext = toolContext.WithContext(daemonpolicy.WithFileScope(toolContext.Context, scope))
+		daemonClient = daemon.WithFileScope(daemonClient, scope)
+	}
+	toolContext = toolContext.WithContext(daemonpolicy.WithProcessScope(toolContext.Context, processScopeOf(toolContext)))
 	if daemonClient != nil {
 		// An org that forces `credentials: none` on its runs' commands
 		// (the worker's OrgStamp; RemoteExecutor.applyMachinePolicy) gets it
@@ -316,6 +323,45 @@ func (e *LocalToolExecutor) executeTool(
 		ErrorMessage: "",
 		ErrorCode:    "",
 	}
+}
+
+// fileScopeOf is the file scope of the call (daemonpolicy.FileScope), nil when
+// the server set none. Its directory is where the agent's shell would start
+// for the same call: the repo it names, else the call's own directory.
+func fileScopeOf(tc *rctx.ToolContext, contextMap, input map[string]interface{}) *daemonpolicy.FileScope {
+	scope := daemonpolicy.FileScopeFrom(contextMap)
+	if scope == nil {
+		return nil
+	}
+	repo, _ := input["repo"].(string)
+	dir, err := tools.ResolveRepoPath(tc, repo)
+	if err != nil {
+		dir = tc.CallDir()
+	}
+	scope.Dir = dir
+	if scope.Machine = tc.RunMachine.ID; scope.Machine == "" {
+		scope.Machine = tc.RunMachine.Name
+	}
+	return scope
+}
+
+// processScopeOf is which background processes the call may use: its chat's
+// own, and those of the workspace it shares with other chats unless it has a
+// file scope, which limits it to its own thread/run. nil for a
+// call that belongs to no chat.
+func processScopeOf(tc *rctx.ToolContext) *daemonpolicy.ProcessScope {
+	if tc.ChatID == "" {
+		return nil
+	}
+	scope := &daemonpolicy.ProcessScope{ChatID: tc.ChatID, ThreadID: tc.Thread, OwnOnly: daemonpolicy.FileScopeFromContext(tc.Context) != nil}
+	// A group chat's commands start in its folder (rctx.GroupFolder), which
+	// is not under the project's checkout.
+	for _, dir := range []string{tc.WorkingDir(), tc.GroupFolder} {
+		if dir != "" {
+			scope.Dirs = append(scope.Dirs, dir)
+		}
+	}
+	return scope
 }
 
 // boundParamsFrom is the parameters the run's configuration bound, as the

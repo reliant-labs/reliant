@@ -28,7 +28,8 @@ import { triggerErrorMessage, type ActingIdentityKey, type OverlapPolicy, type T
 import { useCreateTrigger, useProjectDaemonInstalls, useTriggers, useUpdateTrigger } from "@/hooks/trigger-queries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useWorkflowLibrary } from "@/hooks/workflow-library-queries";
-import { describeSchedule, timezoneLabel } from "@/lib/cronText";
+import { useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
+import { describeSchedule, zoneSuffix } from "@/lib/cronText";
 import { describeDeclaredSource, integrationOf, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { triggerRunsWorkflow } from "@/lib/triggerRail";
 import { cn } from "@/lib/utils";
@@ -188,18 +189,19 @@ export function InlineAutomationForm({
   }, [machineDataReady, choices, workflow, noMachineBlocker, lastUsed, machine, projectNoCheckout]);
 
   // ---- derived ---------------------------------------------------------------
+  const ownerZone = useOwnerTimeZone();
   const whenWords = useMemo(() => {
     if (when.kind === "schedule") {
       if (validateScheduleForm(when.schedule)) return "";
       // A name says when in the person's own terms; the zone is the dialog's, not the name's.
       const zone = when.timezone.trim() || "UTC";
-      const words = describeSchedule({ ...scheduleFromForm(when.schedule), timezone: zone });
-      const suffix = ` ${timezoneLabel(zone)}`;
+      const words = describeSchedule({ ...scheduleFromForm(when.schedule), timezone: zone }, ownerZone);
+      const suffix = zoneSuffix(zone, ownerZone);
       return words.endsWith(suffix) ? words.slice(0, -suffix.length) : words;
     }
     if (when.kind === "webhook") return "On webhook";
     return when.event ? describeDeclaredSource(when.event, describeSchedule, naming) : "";
-  }, [when, naming]);
+  }, [when, naming, ownerZone]);
   const derivedName = autoName({ when: whenWords, workflowName, prompt: message });
   const shownName = name.trim() || derivedName;
 

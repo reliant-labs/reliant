@@ -3,6 +3,7 @@ package daemon
 import (
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 )
 
@@ -464,6 +465,13 @@ type ProcessChatState struct {
 // TouchProcessesRequest is the payload of exec.bg_touch.
 type TouchProcessesRequest struct {
 	ProcessIDs []string `json:"process_ids"`
+
+	Scope *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
+}
+
+// ListProcessesRequest is the payload of exec.bg_list.
+type ListProcessesRequest struct {
+	Scope *daemonpolicy.ProcessScope `json:"process_scope,omitempty"`
 }
 
 // ProcessStatusRequest is the payload of exec.bg_status: which background

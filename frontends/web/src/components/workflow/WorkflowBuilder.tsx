@@ -122,7 +122,7 @@ import { DeclaredTriggerPanel } from "./config/DeclaredTriggerPanel";
 import { useTriggers } from "../../hooks/trigger-queries";
 import { declaredRailLines } from "../../lib/triggerRail";
 import { describeDeclaredSource, findingsForTrigger, sourceCase, type DeclaredTrigger } from "../../lib/declaredTriggers";
-import { describeSchedule } from "../../lib/cronText";
+import { useDescribeSchedule } from "../../hooks/useOwnerTimeZone";
 import { useAddTrigger, type PersonalTriggerDraft } from "./hooks/useAddTrigger";
 import { ConnectIntegrationDialog, type ConnectIntegrationTarget } from "./connections/ConnectIntegrationDialog";
 import {
@@ -1365,6 +1365,7 @@ function WorkflowBuilderInner({
   // (the agent declared them) that are saved and not on anywhere yet. The
   // agent can declare a trigger but never turn one on (report 03, P11).
   const eventNaming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
   // A snapshot, compared structurally: declared triggers can hold int64
   // fields as bigints, which JSON.stringify throws on.
   const declaredAtOpen = useRef<{ triggers: unknown } | null>(null);
@@ -1383,7 +1384,7 @@ function WorkflowBuilderInner({
           projectId: currentProject.id,
         }),
     };
-  }, [savedWorkflowName, currentProject?.id, isEditingLoop, declared, unsavedDeclared, allTriggersQuery.isSuccess, declaredActivations, eventNaming, source, workflow.title]);
+  }, [savedWorkflowName, currentProject?.id, isEditingLoop, declared, unsavedDeclared, allTriggersQuery.isSuccess, declaredActivations, eventNaming, describeSchedule, source, workflow.title]);
 
   // Apply a workflow that changed outside this canvas (an agent edited the
   // draft): replace the workflow state in one call, replace the ReactFlow

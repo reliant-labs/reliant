@@ -39,6 +39,11 @@ type fakeRepo struct {
 	subjects map[string]fakeSubject
 	// pauses counts the pauses PauseTrigger wrote.
 	pauses int
+	// zones is each user's time zone setting; zoneErr fails its read.
+	zones   map[string]string
+	zoneErr error
+	// zoneReads counts the setting reads.
+	zoneReads int
 }
 
 type fakeSubject struct {
@@ -55,7 +60,47 @@ func newFakeRepo() *fakeRepo {
 
 		connections: map[string]*core.Connection{},
 		subjects:    map[string]fakeSubject{},
+		zones:       map[string]string{},
 	}
+}
+
+func (r *fakeRepo) GetSetting(_ context.Context, userID string, _ *string, key string) (*core.Setting, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.zoneReads++
+	if r.zoneErr != nil {
+		return nil, r.zoneErr
+	}
+	zone, ok := r.zones[userID]
+	if !ok || key != TimezoneSettingKey {
+		return nil, svcerr.NotFound("setting")
+	}
+	return &core.Setting{UserID: userID, Key: key, Value: zone}, nil
+}
+
+func (r *fakeRepo) ClaimSetting(_ context.Context, s *core.Setting) (bool, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.zoneErr != nil {
+		return false, r.zoneErr
+	}
+	if _, ok := r.zones[s.UserID]; ok || s.Key != TimezoneSettingKey {
+		return false, r.zoneErr
+	}
+	r.zones[s.UserID] = s.Value
+	return true, nil
+}
+
+func (r *fakeRepo) ListTriggersForUser(_ context.Context, f core.TriggerFilters) ([]*core.Trigger, error) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	var out []*core.Trigger
+	for _, t := range r.triggers {
+		if t.UserID == f.UserID {
+			out = append(out, t)
+		}
+	}
+	return out, nil
 }
 
 const testDaemonID = "daemon-1"

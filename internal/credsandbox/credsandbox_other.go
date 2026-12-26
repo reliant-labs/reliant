@@ -18,6 +18,12 @@ func Available(string) error {
 	return errors.New("the credentials sandbox is implemented for Linux only")
 }
 
+// inForce is false: there is no sandbox on this platform.
+func inForce(string, error) bool { return false }
+
+// StartProbe has nothing to find out here.
+func StartProbe() {}
+
 var unsupportedOnce sync.Once
 
 // Apply leaves cmd as it was: this platform has no unprivileged equivalent of a

@@ -58,6 +58,7 @@ import {
   type WorkflowsTab,
 } from "@/lib/workflowsArea";
 import { ShellPageHeader, useShellFrame } from "../Layout/shell/shellFrame";
+import { SectionIntro } from "../Onboarding/SectionIntro";
 import { LearnLink } from "@/lib/learnLinks";
 import { useProjectStore } from "@/store/projectStore";
 import { useProjects } from "@/hooks/project-queries";
@@ -160,7 +161,10 @@ export function WorkflowsShell({ pathname, children }: { pathname: string; child
           <div className="flex min-h-0 flex-1 flex-col">{children}</div>
         ) : (
           <PageMain className="relative min-h-0 flex-1 overflow-y-auto px-8 pb-12 pt-2 max-md:px-4">
-            <div className="mx-auto w-full max-w-6xl">{children}</div>
+            <div className="mx-auto w-full max-w-6xl">
+              <SectionIntro section={isWorkflowsDetailPath(pathname) ? undefined : "workflows"} />
+              {children}
+            </div>
           </PageMain>
         )}
       </div>

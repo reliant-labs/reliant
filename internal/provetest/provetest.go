@@ -22,6 +22,9 @@
 //   - Restore never clobbers. A file that changed during the window was
 //     written by someone else; their bytes are kept, ours are preserved under
 //     the git dir, and the result reports a conflict.
+//   - Every file is reached from the opened repository, never through a link,
+//     and a journal entry that names anything else stops the recovery before
+//     it changes a file.
 //   - A per-file OS lock serialises two proofs touching the same file, across
 //     goroutines and across processes.
 //
@@ -36,6 +39,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // Verdict is the outcome of a proof.
@@ -219,6 +225,12 @@ type Report struct {
 // earlier interrupted proof, and the restore of anything already swapped. A
 // panic inside Prove is converted to such an error after the restore runs.
 func Prove(ctx context.Context, opts Options) (report *Report, err error) {
+	// The engine's snapshot, swap and orphan recovery use host pathnames.
+	// Do not enter any of them for a scoped caller until the entire engine
+	// uses authorized handles (including journal targets and directories).
+	if daemonpolicy.FileScopeFromContext(ctx) != nil {
+		return nil, fmt.Errorf("%w: prove_test is unavailable with credentials: none until proof and journal recovery are scope-safe", credsandbox.ErrFileScope)
+	}
 	if opts.Run == nil {
 		return nil, errors.New("provetest: no runner")
 	}
@@ -244,6 +256,7 @@ func Prove(ctx context.Context, opts Options) (report *Report, err error) {
 	if err != nil {
 		return nil, err
 	}
+	defer repo.close()
 	commit, err := repo.resolveCommit(ctx, baseline)
 	if err != nil {
 		return nil, err
@@ -291,13 +304,16 @@ func Prove(ctx context.Context, opts Options) (report *Report, err error) {
 	// Recover BEFORE snapshotting: an earlier proof that died mid-run leaves a
 	// file holding its baseline, and snapshotting that would make the baseline
 	// the thing restored — losing the fix for good.
-	report.Recovered = repo.recoverOrphans(held)
-
+	//
 	// From here on an error returns the report too: it carries any recovery
 	// just done, which the caller must hear about even though nothing ran.
+	if report.Recovered, err = repo.recoverOrphans(held); err != nil {
+		return report, err
+	}
+
 	var targets []*target
 	for _, f := range files {
-		current, readErr := readState(f.abs)
+		current, readErr := repo.readState(f.rel)
 		if readErr != nil {
 			return report, readErr
 		}

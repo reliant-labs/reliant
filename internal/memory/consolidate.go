@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -20,9 +19,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// Consolidation is a step of the owner's daily brief run, never a Reliant
+// Consolidation is a step of a workflow run of the owner's, never a Reliant
 // background job (MEMORY_DESIGN.md §5.4): PrepareConsolidation selects what to
-// learn from, the brief's own call_llm step (the user's model, on the user's
+// learn from, the run's own call_llm step (the user's model, on the user's
 // billing) extracts and reconciles, and ApplyConsolidation writes the
 // results under the safety rules below and runs the deterministic
 // maintenance. This file holds no model call.
@@ -52,8 +51,6 @@ const (
 	MaxRoutineFacts = 200
 	// MaxApplyRoutineFacts caps ApplyConsolidationRequest.RoutineFacts.
 	MaxApplyRoutineFacts = 20
-	// DailyNoteTTL is how long the brief's dated note lives (§5.4's table).
-	DailyNoteTTL = 14 * 24 * time.Hour
 	// NearDuplicateOverlap is the share of words two facts must have in
 	// common to be flagged as near-duplicates; MaxSweepFlags caps the flags
 	// one sweep writes.
@@ -70,20 +67,6 @@ const (
 	ConsolidationReinforceStep = 0.1
 )
 
-// The daily brief's routine-namespace tags (BRIEF_DESIGN §3.1): its state
-// lives in memory facts, never in a table of its own.
-const (
-	BriefDailyNoteTag = "brief:daily"
-	BriefSnoozeTag    = "brief:snooze"
-	BriefDismissTag   = "brief:dismiss"
-	BriefLessTag      = "brief:less"
-	BriefActedTag     = "brief:acted"
-	// BriefItemTagPrefix and BriefSectionTagPrefix name the item or section
-	// a routine fact is about ("brief-item:pr:acme/api#12").
-	BriefItemTagPrefix    = "brief-item:"
-	BriefSectionTagPrefix = "brief-section:"
-)
-
 // Why a batch has no threads to learn from (ConsolidationBatch.Skip).
 const (
 	SkipMemoryOff     = "memory_off"
@@ -93,11 +76,11 @@ const (
 
 // PrepareConsolidationRequest asks for the owner's next consolidation batch.
 type PrepareConsolidationRequest struct {
-	// ActorUserID is the brief's owner (the run's Principal).
+	// ActorUserID is the run's owner (its Principal).
 	ActorUserID string `json:"-"`
-	// RunID is the brief run, for provenance.
+	// RunID is the run, for provenance.
 	RunID string `json:"-"`
-	// LocalDate is the brief's date in its trigger's time zone.
+	// LocalDate is the run's date in its trigger's time zone.
 	LocalDate Date `json:"local_date"`
 	// MaxThreads 0 = DefaultConsolidationThreads, its most.
 	MaxThreads int `json:"max_threads,omitempty"`
@@ -105,8 +88,8 @@ type PrepareConsolidationRequest struct {
 	MaxInputTokens int `json:"max_input_tokens,omitempty"`
 }
 
-// ConsolidationBatch is what the brief's model step learns from, plus what
-// the brief itself reads from memory (BRIEF_DESIGN §1.6).
+// ConsolidationBatch is what the run's model step learns from, plus what
+// the run itself reads from memory.
 type ConsolidationBatch struct {
 	// BatchID is handed back to ApplyConsolidation, which is idempotent on
 	// it; "" when memory is off or not learning. It is set even when there is
@@ -124,8 +107,7 @@ type ConsolidationBatch struct {
 	// when memory is off.
 	Review *ReviewSet `json:"review,omitempty"`
 	// Routine is the owner's active routine-namespace facts, newest first
-	// (at most MaxRoutineFacts): the brief's snoozes, dismissals, "less like
-	// this", acted-on items and yesterday's note.
+	// (at most MaxRoutineFacts): the state routine workflows keep there.
 	Routine []*Memory `json:"routine"`
 }
 
@@ -220,7 +202,7 @@ type CandidateFact struct {
 	UserQuote string `json:"user_quote,omitempty"`
 }
 
-// DailyNote is the brief's dated "today" note (BRIEF_DESIGN §3.1).
+// DailyNote is the deprecated @1 dated-note input. New workflows use RoutineFacts.
 type DailyNote struct {
 	LocalDate Date     `json:"local_date"`
 	Subject   string   `json:"subject"`
@@ -228,9 +210,12 @@ type DailyNote struct {
 	Tags      []string `json:"tags,omitempty"`
 }
 
-// RoutineFact is a piece of the brief's state written deterministically by
-// a workflow node (an item acted on, snoozed or dismissed): a personal fact
-// in the routine namespace.
+// DailyNoteTTL is the lifetime of a legacy dated note.
+const DailyNoteTTL = 14 * 24 * time.Hour
+
+// RoutineFact is a piece of a workflow's own state written deterministically by
+// one of its nodes (what it showed, what the person snoozed): a personal fact
+// in the routine namespace. Its tags are the workflow's own.
 type RoutineFact struct {
 	// Kind is note or preference.
 	Kind      Kind       `json:"kind"`
@@ -238,19 +223,22 @@ type RoutineFact struct {
 	Body      string     `json:"body"`
 	Tags      []string   `json:"tags,omitempty"`
 	ExpiresAt *time.Time `json:"expires_at,omitempty"`
-	ValidFrom *time.Time `json:"valid_from,omitempty"`
-	ValidTo   *time.Time `json:"valid_to,omitempty"`
+	// NeverExpires keeps a preference the person asked for past the usual
+	// lifetime of an agent-written fact. Not with ExpiresAt, not on a note.
+	NeverExpires bool       `json:"never_expires,omitempty"`
+	ValidFrom    *time.Time `json:"valid_from,omitempty"`
+	ValidTo      *time.Time `json:"valid_to,omitempty"`
 	// IdempotencyKey makes a re-run write it once.
 	IdempotencyKey string `json:"idempotency_key,omitempty"`
 }
 
-// ApplyConsolidationRequest is the brief's model results and its own
+// ApplyConsolidationRequest is the run's model results and its own
 // memory writes.
 type ApplyConsolidationRequest struct {
 	ActorUserID string `json:"-"`
 	RunID       string `json:"-"`
 	// BatchID is PrepareConsolidation's; "" applies only the fields below
-	// Results (the note, review shown, routine facts).
+	// Results (review shown, routine facts).
 	BatchID string `json:"batch_id,omitempty"`
 	// Results is one per thread the model step finished; a missing thread
 	// stays unlearned and is offered again.
@@ -260,9 +248,9 @@ type ApplyConsolidationRequest struct {
 	ModelCostUSD *float64 `json:"model_cost_usd,omitempty"`
 	// ReviewShownOn marks the weekly review shown (MarkReviewShown).
 	ReviewShownOn *Date `json:"review_shown_on,omitempty"`
-	// DailyNote writes the brief's dated note (routine, 14 days).
+	// DailyNote retains the version-one action's dated-note input.
 	DailyNote *DailyNote `json:"daily_note,omitempty"`
-	// RoutineFacts writes the brief's routine state.
+	// RoutineFacts writes the workflow's routine state.
 	RoutineFacts []RoutineFact `json:"routine_facts,omitempty"`
 }
 
@@ -340,7 +328,7 @@ func consolidationSince(state *store.MemoryConsolidationState, cut time.Time) ti
 // PrepareConsolidation selects the owner's threads to learn from since the
 // consolidation watermark and returns, per thread, the text the model step
 // reads and the existing facts it reconciles against, with the weekly review
-// and the owner's routine facts the brief reads. It only reads: no model
+// and the owner's routine facts. It only reads: no model
 // call, no write. Memory off returns an empty batch with Skip; "don't learn"
 // returns the review and routine facts but no threads and no batch id.
 func (s *service) PrepareConsolidation(ctx context.Context, req PrepareConsolidationRequest) (*ConsolidationBatch, error) {
@@ -570,10 +558,9 @@ func (s *service) logWarn(ctx context.Context, msg string, args ...any) {
 // ApplyConsolidation writes the model step's per-thread results under the
 // safety rules (§5.4), then runs the deterministic maintenance (expiry, the
 // near-duplicate sweep), records the step's cost and advances the watermark;
-// then the brief's own writes (the review shown, the dated note, routine
-// facts). It is idempotent on (ActorUserID, BatchID): every decision is
+// then the run's own writes (the review shown, routine facts). It is idempotent on (ActorUserID, BatchID): every decision is
 // recorded under a source id derived from the batch, so a re-run of the same
-// brief changes nothing.
+// batch changes nothing.
 //
 // The safety rules are enforced here, never trusted to the model:
 //   - results only for the owner's own threads in the batch, each through
@@ -619,7 +606,7 @@ func (s *service) ApplyConsolidation(ctx context.Context, req ApplyConsolidation
 			return nil, err
 		}
 	}
-	if err := s.applyBriefWrites(ctx, actor, req, rep); err != nil {
+	if err := s.applyRunWrites(ctx, actor, req, rep); err != nil {
 		return nil, err
 	}
 	return rep, nil
@@ -642,6 +629,9 @@ func validateApply(req ApplyConsolidationRequest) error {
 	for _, f := range req.RoutineFacts {
 		if f.Kind != KindNote && f.Kind != KindPreference {
 			return svcerr.InvalidArgument("a routine fact is a note or a preference")
+		}
+		if f.NeverExpires && (f.Kind != KindPreference || f.ExpiresAt != nil) {
+			return svcerr.InvalidArgument("never_expires is for a preference with no expires_at")
 		}
 	}
 	return nil
@@ -1025,7 +1015,7 @@ func (l *learner) activate(ctx context.Context, scope ReadScope, row *store.Memo
 }
 
 func (l *learner) flag(ctx context.Context, kind, a, b string) error {
-	detail := "learned in a chat by your daily brief"
+	detail := "learned from one of your chats"
 	_, err := store.InsertMemoryReviewFlag(ctx, l.s.deps.DB, l.all, &store.MemoryReviewFlag{
 		ID: l.s.newID(), Kind: kind, AID: a, BID: b, Detail: &detail, DetectedBy: "consolidator",
 	})
@@ -1081,11 +1071,11 @@ func (l *learner) episode(ctx context.Context, d EpisodeDigest) error {
 	return nil
 }
 
-// applyBriefWrites applies the brief's own memory writes: the review shown,
-// the dated note and its routine facts. Under "don't learn" the facts are not
+// applyRunWrites applies the run's own memory writes: the review shown and
+// its routine facts. Under "don't learn" the facts are not
 // written (Skip says so); marking the review shown is a setting, not
 // learning, and always lands.
-func (s *service) applyBriefWrites(ctx context.Context, actor string, req ApplyConsolidationRequest, rep *ConsolidationReport) error {
+func (s *service) applyRunWrites(ctx context.Context, actor string, req ApplyConsolidationRequest, rep *ConsolidationReport) error {
 	if req.ReviewShownOn != nil {
 		if err := s.MarkReviewShown(ctx, actor, *req.ReviewShownOn); err != nil {
 			return err
@@ -1103,12 +1093,12 @@ func (s *service) applyBriefWrites(ctx context.Context, actor string, req ApplyC
 	}
 	if n := req.DailyNote; n != nil {
 		exp := s.now().Add(DailyNoteTTL)
-		key := "brief:" + actor + ":" + n.LocalDate.String()
-		m, err := s.remember(ctx, RememberRequest{
-			ActorUserID: actor, RunID: req.RunID, Source: SourceBrief, Scope: ScopeUser, Namespace: NamespaceRoutine,
-			Kind: KindNote, Subject: n.Subject, Body: n.Body, Tags: append([]string{BriefDailyNoteTag}, n.Tags...),
+		key := legacyDailyNoteKeyPrefix + actor + ":" + n.LocalDate.String()
+		m, err := s.Remember(ctx, RememberRequest{
+			ActorUserID: actor, RunID: req.RunID, Source: SourceWorkflow, Scope: ScopeUser, Namespace: NamespaceRoutine,
+			Kind: KindNote, Subject: n.Subject, Body: n.Body, Tags: append([]string{legacyDailyNoteTag}, n.Tags...),
 			ExpiresAt: &exp, IdempotencyKey: key,
-		}, key)
+		})
 		switch {
 		case notLearning(err):
 			return nil
@@ -1123,13 +1113,10 @@ func (s *service) applyBriefWrites(ctx context.Context, actor string, req ApplyC
 			key = "routine:" + k
 		}
 		_, err := s.Remember(ctx, RememberRequest{
-			ActorUserID: actor, RunID: req.RunID, Source: SourceBrief, Scope: ScopeUser, Namespace: NamespaceRoutine,
+			ActorUserID: actor, RunID: req.RunID, Source: SourceWorkflow, Scope: ScopeUser, Namespace: NamespaceRoutine,
 			Kind: f.Kind, Subject: f.Subject, Body: f.Body, Tags: f.Tags, ExpiresAt: f.ExpiresAt, ValidFrom: f.ValidFrom,
 			ValidTo: f.ValidTo, IdempotencyKey: key,
-			// These preferences record the person's explicit "less like this"
-			// request, not an agent's inferred fact. Other routine facts retain
-			// their explicit expiry or the usual agent default.
-			neverExpires: f.Kind == KindPreference && slices.Contains(f.Tags, BriefLessTag),
+			neverExpires: f.NeverExpires,
 		})
 		switch {
 		case notLearning(err):

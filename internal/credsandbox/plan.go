@@ -136,6 +136,7 @@ type planEnv struct {
 	// ledgerHome is where the daemon's own FORGE_LEDGER_HOME puts forge's
 	// release ledger ("" for ~/.forge/ledger).
 	ledgerHome string
+	daemonCwd  string // base for the daemon's relative ledger home
 	// optIn are the directories the command declared it writes
 	// (Writable.Paths, absolute). What may be named is decided in one place,
 	// writableFor; anything else is Plan.Rejected.
@@ -182,14 +183,15 @@ func PlanFor(dir string, env []string, writable Writable) Plan {
 		}
 		optIn = append(optIn, w)
 	}
+	daemonCwd, _ := os.Getwd()
 	base := DefaultPlan()
 	base.Hide = cleanAbs(append(base.Hide, runtimeHidden(runtimeRoot)...))
 	return buildPlan(base, planEnv{
 		home: home, cwd: dir, env: env, executable: self,
 		daemonEnv:   os.Environ(), //nolint:forbidigo // where the caches and config later commands use are; not configuration
 		projectsDir: managedProjectsDir, daemonBinDir: daemonBinDir, optIn: optIn,
-		ledgerHome:   os.Getenv("FORGE_LEDGER_HOME"), //nolint:forbidigo // where later forge commands keep their ledger; not configuration
-		handOffsOnly: writable.HandOffsOnly,
+		ledgerHome: os.Getenv("FORGE_LEDGER_HOME"), //nolint:forbidigo // where later forge commands keep their ledger; not configuration
+		daemonCwd:  daemonCwd, handOffsOnly: writable.HandOffsOnly,
 	})
 }
 
@@ -355,6 +357,22 @@ func buildPlan(base Plan, in planEnv) Plan {
 			set[i].Path = path
 		}
 	}
+	// Records are never a writable hand-off, even in the command's own tree.
+	// Keep their lexical paths for link protection and classify by real paths.
+	records := forgeRecordOverlays(home, in.ledgerHome, cwd, in.daemonCwd)
+	var recordPaths []string
+	for _, o := range records {
+		_, path := resolveLinks(o.Path)
+		recordPaths = append(recordPaths, path)
+	}
+	overlapsRecords := func(w string) bool {
+		for _, path := range recordPaths {
+			if under(w, path) || under(path, w) {
+				return true
+			}
+		}
+		return false
+	}
 	// The working directory is the command's own unless it is the home or
 	// above it: a command started in ~ does not own ~/.cache.
 	cwdOwn := cwd != "" && (home == "" || !under(home, cwd))
@@ -369,6 +387,10 @@ func buildPlan(base Plan, in planEnv) Plan {
 	ownBefore := append([]string(nil), own...)
 	for _, w := range in.optIn {
 		w = canonicalDir(w)
+		if overlapsRecords(w) {
+			rejected = append(rejected, w)
+			continue
+		}
 		switch writableFor(w, in.handOffsOnly, ownBefore, shared, cwd, cwdOwn, roots, tools) {
 		case optInSharedCheckout:
 			own = append(own, w)
@@ -424,11 +446,11 @@ func buildPlan(base Plan, in planEnv) Plan {
 
 	// Also where the command's checkout holds it (a home that is a dotfiles
 	// repository): a step's work is never in there.
-	records := forgeRecordOverlays(home, in.ledgerHome)
 	for _, o := range records {
-		if _, o.Path = resolveLinks(o.Path); !under(o.Path, roAll...) {
-			keep = append(keep, o)
-		}
+		_, o.Path = resolveLinks(o.Path)
+		// A read-only ancestor may have writable checkout carve-outs. Records
+		// need their own protection after those, just as after passthroughs.
+		keep = append(keep, o)
 	}
 
 	// What stays real inside a private cache root: the command's own
@@ -454,6 +476,9 @@ func buildPlan(base Plan, in planEnv) Plan {
 	}
 	var passthrough []string
 	for _, w := range cleanAbs(pass) {
+		if under(w, recordPaths...) {
+			continue // never bind real records back over their protection
+		}
 		for _, r := range keptRoots {
 			if w != r && under(w, r) {
 				passthrough = append(passthrough, w)
@@ -557,7 +582,7 @@ func buildPlan(base Plan, in planEnv) Plan {
 	// The same for a link on the way to a directory kept private: its overlay
 	// is at the target. One in the command's own checkout is its own.
 	for _, link := range toolLinks {
-		if d := filepath.Dir(link); !under(d, own...) && !(cwdOwn && under(d, cwd)) {
+		if d := filepath.Dir(link); !under(d, own...) && (!cwdOwn || !under(d, cwd)) {
 			keepLink(link)
 		}
 	}
@@ -1077,20 +1102,46 @@ func firstWord(s string) string {
 // daemon's environment names for the ledger. A command reads them as they are.
 // Private rather than read-only, because forge takes a lock file in there to
 // read the ledger.
-func forgeRecordOverlays(home, ledgerHome string) []Overlay {
-	var paths []string
+func forgeRecordOverlays(home, ledgerHome string, bases ...string) []Overlay {
+	var paths, ledgers []string
 	if home != "" {
 		dir := filepath.Join(home, ".forge")
 		paths = append(paths, dir)
-		// A link to another disk is not covered by its parent's overlay.
 		ledger := filepath.Join(dir, "ledger")
+		ledgers = append(ledgers, ledger)
+		// A link to another disk is not covered by its parent's overlay.
 		if links, _ := followLinks(ledger); len(links) > 0 {
 			paths = append(paths, ledger)
 		}
 	}
-	paths = append(paths, strings.TrimSpace(ledgerHome))
+	if ledgerHome != "" {
+		if filepath.IsAbs(ledgerHome) {
+			ledgers = append(ledgers, ledgerHome)
+			paths = append(paths, ledgerHome)
+		} else {
+			// Forge uses relative homes unchanged. Protect both the daemon's
+			// directory and the command's: either can run a credentialed forge.
+			for _, base := range bases {
+				if filepath.IsAbs(base) {
+					ledger := filepath.Join(base, ledgerHome)
+					ledgers = append(ledgers, ledger)
+					paths = append(paths, ledger)
+				}
+			}
+		}
+	}
+	for _, ledger := range dedupe(ledgers) {
+		// Forge supports project directories linked outside the ledger home.
+		// Preserve those links and overlay their resolved targets as well.
+		entries, _ := os.ReadDir(ledger)
+		for _, e := range entries {
+			if e.Type()&os.ModeSymlink != 0 {
+				paths = append(paths, filepath.Join(ledger, e.Name()))
+			}
+		}
+	}
 	var out []Overlay
-	for _, p := range paths {
+	for _, p := range dedupe(paths) {
 		if filepath.IsAbs(p) {
 			out = append(out, Overlay{Path: filepath.Clean(p), Cache: true, Records: true})
 		}
@@ -1421,6 +1472,7 @@ func dedupeOverlays(in []Overlay) []Overlay {
 		}
 		if i, ok := seen[o.Path]; ok {
 			out[i].Tool = out[i].Tool || o.Tool
+			out[i].Records = out[i].Records || o.Records
 			continue
 		}
 		seen[o.Path] = len(out)

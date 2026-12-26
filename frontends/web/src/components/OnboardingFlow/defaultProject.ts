@@ -12,22 +12,51 @@
  */
 
 import { ConnectError, Code } from "@connectrpc/connect";
+import { projectsFolderIn } from "@/components/Projects/newProjectPath";
+import { CLOUD_PROJECT_ROOT } from "@/lib/cloudProjectPath";
 import { logger } from "@/lib/logger";
+import { joinPath } from "@/lib/pathUtils";
+import { DEFAULT_PROJECT_NAME } from "@/lib/starterProject";
 import type { Project } from "@/store/projectStore";
 
-const DEFAULT_PROJECT_NAME = "my-project";
-const CLOUD_DEFAULT_PROJECT_PATH = `/home/workspace/projects/${DEFAULT_PROJECT_NAME}`;
+export const HOME_UNREADABLE_MESSAGE =
+  "Reliant couldn't read your computer's home folder. Check that it's on and connected, then try again.";
 
-async function defaultProjectPath(isCloud: boolean): Promise<string> {
-  if (isCloud) return CLOUD_DEFAULT_PROJECT_PATH;
+/** Whether the machine a project made with none named lands on is a cloud one. */
+async function defaultMachineIsCloud(): Promise<boolean> {
   try {
-    const { fetchDirectoryListing } = await import("@/hooks/file-system-queries");
-    const result = await fetchDirectoryListing("");
-    const home = result.path || "~";
-    return `${home}/Projects/${DEFAULT_PROJECT_NAME}`;
-  } catch {
-    return CLOUD_DEFAULT_PROJECT_PATH;
+    const [{ fetchDaemonList }, { queryClient }, { defaultMachineDaemon }, { isCloudDaemon }] = await Promise.all([
+      import("@/hooks/daemon-registry-queries"),
+      import("@/lib/query-client"),
+      import("@/lib/chatMachine"),
+      import("@/components/Projects/picker/format"),
+    ]);
+    return isCloudDaemon(defaultMachineDaemon(await fetchDaemonList(queryClient))?.daemonType);
+  } catch (err) {
+    logger.warn("[OnboardingComplete] could not read the machine list", err);
+    return false;
   }
+}
+
+/**
+ * A cloud machine has one projects folder; a person's own computer is asked for
+ * its home. When it can't say, this fails: a cloud path means nothing there.
+ */
+async function defaultProjectPath(isCloud: boolean): Promise<string> {
+  // Callers judge `cloud` by the connected machine, so a sleeping cloud machine
+  // arrives here as not cloud: ask the machine list before asking its disk.
+  if (isCloud || (await defaultMachineIsCloud())) return joinPath(CLOUD_PROJECT_ROOT, DEFAULT_PROJECT_NAME);
+  const { fetchDirectoryListing } = await import("@/hooks/file-system-queries");
+  let home: string;
+  try {
+    home = (await fetchDirectoryListing("")).path;
+  } catch (err) {
+    logger.warn("[OnboardingComplete] could not read the home folder", err);
+    throw new Error(HOME_UNREADABLE_MESSAGE);
+  }
+  const projects = projectsFolderIn(home);
+  if (!projects) throw new Error(HOME_UNREADABLE_MESSAGE);
+  return joinPath(projects, DEFAULT_PROJECT_NAME);
 }
 
 /**

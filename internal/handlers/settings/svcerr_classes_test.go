@@ -42,7 +42,7 @@ func TestSettings_StoreFailuresOnTheWire(t *testing.T) {
 				ListSettingsFunc: func(context.Context, string, *string) ([]*db.Setting, error) { return nil, tc.err },
 				GetSettingFunc:   func(context.Context, string, *string, string) (*db.Setting, error) { return nil, tc.err },
 			}
-			_, client := NewTestSettingsServer(t, WithSettingsDeps(Deps{Repo: repo}), WithPlaceholderDeps())
+			_, client := NewTestSettingsServer(t, WithSettingsDeps(Deps{Timezones: &MockTimezones{}, Repo: repo}), WithPlaceholderDeps())
 
 			_, err := client.ListSettings(context.Background(), connect.NewRequest(&reliantv1.ListSettingsRequest{}))
 			assertWire(t, err, tc.want)
@@ -62,7 +62,7 @@ func TestSettings_MintReliantKey_ControlPlaneErrorIsTheCause(t *testing.T) {
 	cp := &StubControlPlane{MintLLMKeyFunc: func(context.Context, string, string) (controlplane.LLMKey, error) {
 		return controlplane.LLMKey{}, remote
 	}}
-	svc := NewTestSettings(t, WithSettingsDeps(Deps{ControlPlane: cp}), WithPlaceholderDeps())
+	svc := NewTestSettings(t, WithSettingsDeps(Deps{Timezones: &MockTimezones{}, ControlPlane: cp}), WithPlaceholderDeps())
 	const userID = "svcerr-mint-user"
 	auth.SetUserJWT(userID, "test-jwt")
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, userID)

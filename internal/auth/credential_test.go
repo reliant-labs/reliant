@@ -109,6 +109,7 @@ func TestRequirePersonOrApprovedCard(t *testing.T) {
 		"shared key":                 {WithCredential(context.Background(), CredentialSharedKey), true},
 		"approved card":              {WithApprovedCard(context.Background(), "call-1"), true},
 		"empty card id":              {WithApprovedCard(context.Background(), ""), false},
+		"standing approval":          {WithStandingApproval(context.Background()), true},
 		"unclassified":               {context.Background(), false},
 		"cli login":                  {WithMachineToken(WithCredential(context.Background(), CredentialAccessToken), &fat.Principal{Scopes: fat.SetOf(fat.ScopeReliantAPI)}), false},
 		"daemon credential":          {WithMachineToken(WithCredential(context.Background(), CredentialAccessToken), daemon), false},
