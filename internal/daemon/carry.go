@@ -457,6 +457,9 @@ func (r *carriedRun) detach(opts shell.AdoptChildOptions) (process *shell.Backgr
 	if r.carry.handed {
 		return nil, nil, hotswap.ErrFrozen
 	}
+	if r.carry.cancelled() { // since wait looked; Stashes counts on it staying here
+		return nil, nil, r.carry.ctx.Err()
+	}
 	opts.Child, opts.Cmd, opts.Tree = r.child, r.cmd, r.tree
 	opts.Stdout, opts.Stderr, opts.Activity, opts.StartTime = r.stdout, r.stderr, r.activity, r.meta.Start
 	process, record, err = shell.GetBackgroundManager().AdoptChild(opts)

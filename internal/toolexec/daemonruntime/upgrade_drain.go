@@ -138,6 +138,8 @@ type upgradeDrain struct {
 	// looked rather than on elapsed time. Set before the drain starts.
 	onPoll   func()
 	onReturn func()
+	// onCallsCounted runs between reserveStashes' two counts.
+	onCallsCounted func()
 	// afterFunc arms the upgrade exit's backstop: time.AfterFunc when nil.
 	// A test replaces it to see the backstop armed, and to fire it at once.
 	afterFunc func(time.Duration, func())

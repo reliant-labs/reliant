@@ -20,6 +20,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 )
 
 func shellOutput(t *testing.T, d *daemonClient, id string) (out tools.ShellOutput) {
@@ -193,4 +194,28 @@ func TestTheReserveCountsWhatIsStashed(t *testing.T) {
 	takeBack()
 	require.NoError(t, os.WriteFile(gate, nil, 0o600))
 	require.Equal(t, "before\nafter\n", shellOutput(t, d, "req-1").Stdout)
+}
+
+// A command that the user moves to the background while the files are counted
+// is not missed: neither count alone sees it for certain.
+func TestTheReserveCountsACommandThatMovesMeanwhile(t *testing.T) {
+	t.Cleanup(hotswap.ReleaseStashes)
+	dir := t.TempDir()
+	d := carryingDaemon(t, t.TempDir())
+	command, started, _ := gatedCommand(dir, "call")
+	startCall(t, d, shellCall(t, "req-1", dir, command, false), started)
+	d.upgrade.onCallsCounted = func() {
+		d.markToolExecutionBackgrounded("req-1", "toolu_req-1")
+		testkit.Eventually(t, "the call is over", func() bool { return len(d.calls.all()) == 0 })
+	}
+	require.NoError(t, d.reserveStashes())
+
+	var moved tools.BashBackgroundOutput
+	resp := heldResponse(t, d, "req-1")
+	require.NoError(t, json.Unmarshal([]byte(resp.GetContent()), &moved), resp.GetContent())
+	require.True(t, moved.Backgrounded)
+	mgr := shell.GetBackgroundManager()
+	t.Cleanup(func() { _ = mgr.KillProcess(moved.ProcessID) })
+	require.Equal(t, 1, mgr.HandOffStashes(), "it runs on, and its output has to cross")
+	require.GreaterOrEqual(t, reserved(t), 2, "its output and the handoff")
 }

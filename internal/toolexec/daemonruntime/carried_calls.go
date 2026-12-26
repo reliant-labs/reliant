@@ -136,10 +136,16 @@ func (d *daemonClient) blockingWork() int {
 // change to blockingWork or backgroundRunning needs none here. Call it once
 // admission is sealed, so nothing can start after the count.
 func (d *daemonClient) reserveStashes() error {
-	n := shell.GetBackgroundManager().HandOffStashes()
+	// The calls first: a command only ever moves from a call to the background,
+	// so one that moves between the two counts is in both, never in neither.
+	n := 0
 	for _, c := range d.calls.all() {
 		n += c.carry.Stashes()
 	}
+	if d.upgrade.onCallsCounted != nil {
+		d.upgrade.onCallsCounted()
+	}
+	n += shell.GetBackgroundManager().HandOffStashes()
 	if err := hotswap.ReserveStashes(n); err != nil {
 		return fmt.Errorf("%d for the output of what is running and 1 for the handoff itself: %w", n, err)
 	}
