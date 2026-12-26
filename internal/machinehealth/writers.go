@@ -271,8 +271,8 @@ func (w *Writers) commandBytes(dir string) (total int64) {
 }
 
 // diskStack is how the machine's block devices lie on each other: for each
-// device number, the devices on top of the stack it is in; itself when nothing
-// is on it. A mirror and each of its drives count the same write.
+// device number, the devices immediately above it; itself when nothing is on
+// it. A mirror and each of its drives count the same write.
 type diskStack map[string][]string
 
 // readStack reads the stack from sysfs. Loop and memory devices are not in it:
@@ -283,17 +283,14 @@ func (w *Writers) readStack() diskStack {
 		data, _ := os.ReadFile(filepath.Join(dir, "dev"))
 		return strings.TrimSpace(string(data))
 	}
-	var tops func(name string) []string
-	tops = func(name string) (out []string) {
+	tops := func(name string) (out []string) {
 		dir := filepath.Join(root, name)
 		// What lies on the device or on one of its partitions.
 		on, _ := filepath.Glob(filepath.Join(dir, "holders/*"))
 		parts, _ := filepath.Glob(filepath.Join(dir, "*/holders/*"))
 		for _, h := range append(on, parts...) {
-			for _, t := range tops(filepath.Base(h)) {
-				if !slices.Contains(out, t) {
-					out = append(out, t)
-				}
+			if n := number(filepath.Join(root, filepath.Base(h))); n != "" && !slices.Contains(out, n) {
+				out = append(out, n)
 			}
 		}
 		if out == nil {
@@ -329,8 +326,8 @@ func (s diskStack) written(prev, cur map[string]uint64) (total uint64) {
 			total += since(dev)
 		}
 	}
-	// Of the drives of one mirror, the one with the most: each holds the same.
-	beyond := map[string]uint64{}
+	// Each layer subtracts only traffic from its immediate holders. What is
+	// left went directly to this device and is independent of its siblings.
 	for dev := range cur {
 		tops, ok := s[dev]
 		if !ok || slices.Contains(tops, dev) {
@@ -341,11 +338,7 @@ func (s diskStack) written(prev, cur map[string]uint64) (total uint64) {
 			above += since(t)
 		}
 		n := since(dev)
-		key := strings.Join(tops, ",")
-		beyond[key] = max(beyond[key], n-min(n, above))
-	}
-	for _, n := range beyond {
-		total += n
+		total += n - min(n, above)
 	}
 	return total
 }

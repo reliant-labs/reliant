@@ -141,6 +141,25 @@ func TestWritersKeepsTheLargest(t *testing.T) {
 	assert.Equal(t, "s14", got[1].Name)
 }
 
+func TestWritersDirectWritesBelowMirror(t *testing.T) {
+	t.Parallel()
+	h := newWritersHost(t)
+	w := NewWriters(h.proc, h.sys, WriterSources{})
+	stack := w.readStack()
+	prev := map[string]uint64{"9:3": 10, "259:0": 20, "259:1": 30}
+	cur := map[string]uint64{"9:3": 60, "259:0": 170, "259:1": 180}
+	assert.Equal(t, uint64(250), stack.written(prev, cur), "50 mirrored bytes plus 100 directly to each drive")
+
+	// Another layer must subtract the mirror's whole traffic, including
+	// writes directly to it, not just traffic from the top of the stack.
+	h.put(h.sys, "block/dm-0/dev", "253:0\n")
+	h.put(h.sys, "block/md3/holders/dm-0", "")
+	stack = w.readStack()
+	assert.Equal(t, uint64(250), stack.written(nil, map[string]uint64{
+		"253:0": 30, "9:3": 50, "259:0": 150, "259:1": 150,
+	}))
+}
+
 func TestWritersNil(t *testing.T) {
 	t.Parallel()
 	var w *Writers

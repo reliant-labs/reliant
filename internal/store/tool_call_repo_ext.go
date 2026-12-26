@@ -39,6 +39,14 @@ import (
 // in the SET list, so before this guard such a write produced a row that still
 // claimed the first chat while carrying the second chat's thread, input and
 // status.
+//
+// background_process_id and daemon_id say together which process on which
+// daemon, and a write that does not know them keeps the row's. "Move to
+// background" and the daemon's answer to it, which names both, are written by
+// two processes at about the same time: a write that put back what its writer
+// had read before the answer lost the process id, and nothing could reach the
+// process any more. Only a write naming another daemon and no process clears
+// the process: that one was the old daemon's.
 const upsertToolCallSQL = `
 INSERT INTO tool_calls (
     id, chat_id, thread_id, message_id, tool_name, input, status,
@@ -56,8 +64,12 @@ ON CONFLICT (id) DO UPDATE SET
     status = EXCLUDED.status,
     error_message = EXCLUDED.error_message,
     child_workflow_id = EXCLUDED.child_workflow_id,
-    background_process_id = EXCLUDED.background_process_id,
-    daemon_id = EXCLUDED.daemon_id,
+    background_process_id = CASE
+        WHEN EXCLUDED.background_process_id IS NOT NULL THEN EXCLUDED.background_process_id
+        WHEN EXCLUDED.daemon_id <> tool_calls.daemon_id THEN NULL
+        ELSE tool_calls.background_process_id
+    END,
+    daemon_id = COALESCE(EXCLUDED.daemon_id, tool_calls.daemon_id),
     cpu_ms = EXCLUDED.cpu_ms,
     peak_memory_bytes = EXCLUDED.peak_memory_bytes,
     written_bytes = EXCLUDED.written_bytes,

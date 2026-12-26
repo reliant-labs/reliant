@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -212,6 +213,27 @@ VALUES ('mine', 'Nightly build', $1, 'ann', $2, $2, $2), ('theirs', 'Secret', $1
 		},
 		"second": {postgres},
 	}, got)
+
+	mustExec(t, env, `UPDATE chats SET org_id = 'acme' WHERE id = 'mine'`)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want core.DiskWriter
+	}{
+		{"live member", authz.WithMembership(ctx, liveOrgs{"ann/acme": true}), core.DiskWriter{Kind: core.DiskWriterChat, ChatID: "mine", ChatTitle: "Nightly build", Bytes: 60}},
+		{"departed member", authz.WithMembership(ctx, liveOrgs{}), core.DiskWriter{Kind: core.DiskWriterChat, Bytes: 60}},
+		{"another credential org", authz.WithCredentialOrg(authz.WithMembership(ctx, liveOrgs{"ann/acme": true}), "elsewhere"), core.DiskWriter{Kind: core.DiskWriterChat, Bytes: 60}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := store.MachineWriters(tc.ctx, env.ORM, "ann", "m1", []core.WriterWindow{
+				{ID: "first", From: at, To: at.Add(5 * time.Minute)},
+			}, 3)
+			require.NoError(t, err)
+			require.Len(t, got["first"], 3)
+			assert.Equal(t, tc.want, got["first"][0])
+			assert.Equal(t, postgres, got["first"][1], "other writers keep their bytes")
+		})
+	}
 
 	none, err := store.MachineWriters(ctx, env.ORM, "ann", "m1", nil, 3)
 	require.NoError(t, err)

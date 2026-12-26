@@ -126,6 +126,11 @@ type toolExecutionContext struct {
 	// its projects: the one a call named (routeCallProject), or the one its
 	// thread is at home in (threadHome). Nil while project is the primary.
 	chatPrimary *db.Project
+
+	// omitInput and omitThread leave a column the database refused out of the
+	// call's row (writeToolCall).
+	omitInput  bool
+	omitThread bool
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -881,7 +886,9 @@ func (a *ExecuteToolsActivity) runToolCall(
 		return executeResponseToolInline(toolCall.ID, toolCall.Name, toolCall.Input, responseSchema)
 	}
 
-	if blocked != "" && tools.NeedsMachine(toolCall.Name) {
+	// A check that failed because the context ended says nothing about the
+	// workspace; executeSingleTool answers such a call as never started.
+	if blocked != "" && ctx.Err() == nil && tools.NeedsMachine(toolCall.Name) {
 		// The batch's workspace check is the primary project's. A call that
 		// names its project may run in an attached one, which that check
 		// says nothing about: it is refused only once routed to the primary
@@ -976,9 +983,9 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	}
 
 	// Check for cancellation before starting work
+	unloaded := &toolExecutionContext{chatID: chatID, thread: thread, toolName: toolName, toolInput: toolInput, toolCallID: toolCallID}
 	if ctx.Err() != nil {
-		noteToolCancelled(ctx)
-		return a.buildToolResult(toolCallID, toolName, fmt.Sprintf("Cancelled: %v", ctx.Err()), "", true, nil, nil)
+		return a.endedBeforeStart(ctx, unloaded, false)
 	}
 
 	// Validate tool input JSON
@@ -991,6 +998,9 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// Load execution context (chat -> project -> worktree)
 	// projectPath override allows sub-workflows to run tools in a different directory
 	tec, errMsg := a.loadToolExecutionContext(ctx, chatID, thread, toolName, toolInput, toolCallID, projectPath)
+	if errMsg != "" && ctx.Err() != nil {
+		return a.endedBeforeStart(ctx, unloaded, false)
+	}
 	if errMsg != "" {
 		noteToolError(ctx, store.ToolErrorInternal)
 		return a.buildToolResult(toolCallID, toolName, errMsg, "", true, nil, nil)
@@ -1065,6 +1075,9 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 	// main checkout.
 	namedProject := namesProject(message.ToolCall{Name: toolName, Input: tec.dispatchInput})
 	attached, refusal := a.routeCallProject(ctx, tec)
+	if ctx.Err() != nil {
+		return a.endedBeforeStart(ctx, tec, false)
+	}
 	if !attached && !namedProject {
 		tec.groupFolder = callGroupFolder(ctx, tec)
 	}
@@ -1324,12 +1337,17 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 	toolCallID := tec.toolCallID
 	toolName := tec.toolName
 
+	// The call starts only once its row says so (recordStart).
+	startedAt := time.Now()
+	if err := a.recordStart(ctx, tec, startedAt); ctx.Err() != nil {
+		return a.endedBeforeStart(ctx, tec, true)
+	} else if err != nil {
+		return a.notRecorded(ctx, tec, err)
+	}
 	// Emit "executing" status before starting. It names the connection an
 	// integration tool call says it uses (the run event log's tool.called
 	// records it); never a credential.
 	a.emitToolStatusWith(ctx, tec.getChatID(), toolCallID, toolName, "executing", namedCallConnection(toolName, tec.dispatchInput))
-	startedAt := time.Now()
-	a.upsertToolCall(ctx, tec, core.ToolCallStatusExecuting, toolCallUpsertOpts{startedAt: &startedAt})
 
 	// Execute the tool. If its machine drops for a moment (a gateway rollout),
 	// the call waits for it to reconnect, and the chat says so meanwhile.
@@ -1375,32 +1393,30 @@ func (a *ExecuteToolsActivity) handleToolExecutionResult(
 	toolName := tec.toolName
 	chatID := tec.getChatID()
 
-	// Cancelled during execution -- but only if the tool did not already
-	// finish. A dead context is not evidence about THIS tool: all of a turn's
-	// tool calls run as parallel goroutines sharing one activity context, so a
-	// cancellation aimed at one sibling arrives here for every other. Checking
-	// ctx.Err() first, before looking at the result already in hand, meant a
-	// tool that had completed successfully was reported to the user as
-	// cancelled and had its real output thrown away.
-	//
-	// So a finished execution is reported on its own merits, and cancellation
-	// only decides the outcome of a call that has no outcome of its own. The
-	// per-tool cancel signal below still distinguishes "this tool was the
-	// cancellation target" from "a sibling was."
-	if ctx.Err() != nil && (execResult == nil || !execResult.Success) {
-		noteToolCancelled(ctx)
-		a.emitToolStatus(ctx, chatID, toolCallID, toolName, "cancelled")
-		completedAt := time.Now()
-		result := a.buildToolResult(toolCallID, toolName, fmt.Sprintf("Tool execution cancelled: %v", ctx.Err()), "", true, nil, nil)
-		a.upsertTerminalToolCall(ctx, tec, core.ToolCallStatusCancelled, toolCallUpsertOpts{
-			startedAt:    &startedAt,
-			completedAt:  &completedAt,
-			errorMessage: ctx.Err().Error(),
-		}, &toolCallResultWrite{content: result.Content, isError: true})
-		return result
+	// The context ended during execution -- but that only decides the outcome
+	// of a call that has none of its own. A dead context is not evidence about
+	// THIS tool: all of a turn's tool calls run as parallel goroutines sharing
+	// one activity context, so a cancellation aimed at one sibling arrives
+	// here for every other. Checking ctx.Err() first, before looking at the
+	// result already in hand, meant a tool that had completed successfully was
+	// reported to the user as cancelled and had its real output thrown away.
+	if ctx.Err() != nil && !toolAnswered(ctx, execResult, execErr) {
+		return a.endedUnanswered(ctx, tec, execResult, startedAt)
 	}
 
 	a.trackDaemonPending(ctx, chatID, execResult, execErr)
+
+	// The machine was told to stop the call and this activity was not, or not
+	// yet: a user's stop reaches the machine first, and this context only with
+	// the next heartbeat. What the stop recorded is the answer.
+	if execErr == nil && execResult.ErrorCode == daemonCancelledCode {
+		completedAt := time.Now()
+		return a.closeUnanswered(ctx, tec, core.ToolCallStatusFailed, toolCallUpsertOpts{
+			startedAt:    &startedAt,
+			completedAt:  &completedAt,
+			errorMessage: execResult.Content,
+		}, execResult.Content)
+	}
 
 	// Check for execution error
 	if execErr != nil {
@@ -1603,21 +1619,7 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 	defer cancel()
 
 	if err := a.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
-		if err := a.upsertToolCallTx(txCtx, tec, status, opts); err != nil {
-			return err
-		}
-		if res == nil {
-			return nil
-		}
-		now := time.Now()
-		return a.toolCalls.UpsertToolCallResult(txCtx, tec.getChatID(), &core.ToolCallResult{
-			ToolCallID:   tec.toolCallID,
-			Content:      res.content,
-			IsError:      res.isError,
-			GrantedTools: res.grantedTools,
-			CreatedAt:    now,
-			UpdatedAt:    now,
-		})
+		return a.writeTerminalToolCall(txCtx, tec, status, opts, res)
 	}); err != nil {
 		// Best-effort: never fail the tool call over its own bookkeeping. The
 		// reconciler's stranded-spawn sweeps and the history loader's
@@ -1627,6 +1629,26 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 			"tool_call_id", tec.toolCallID,
 			"status", status)
 	}
+}
+
+// writeTerminalToolCall writes a terminal status and its result in the
+// caller's transaction.
+func (a *ExecuteToolsActivity) writeTerminalToolCall(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts, res *toolCallResultWrite) error {
+	if err := db.UpsertToolCallStatus(ctx, a.repo, tec.record(status, opts)); err != nil {
+		return err
+	}
+	if res == nil {
+		return nil
+	}
+	now := time.Now()
+	return a.toolCalls.UpsertToolCallResult(ctx, tec.getChatID(), &core.ToolCallResult{
+		ToolCallID:   tec.toolCallID,
+		Content:      res.content,
+		IsError:      res.isError,
+		GrantedTools: res.grantedTools,
+		CreatedAt:    now,
+		UpdatedAt:    now,
+	})
 }
 
 // attachmentIDsFromMetadata reads the attachment ids a tool reported in its
@@ -1865,13 +1887,18 @@ func backgroundProcessIDFromMetadata(metadata string) string {
 // running somewhere, and the reconciler closes it from the process's real
 // outcome; writing Failed here would report a live dev server as dead.
 // UpsertToolCallStatus already refuses to walk a terminal row backwards, so a
-// call attempt 1 finished keeps its real outcome.
+// call attempt 1 finished keeps its real outcome. A row that is another chat's
+// or thread's call of the same provider-chosen id is left alone too: this
+// call's attempt 1 may have run unrecorded, so the model is still told that
+// the outcome is unknown.
 func (a *ExecuteToolsActivity) recordInterruptedRetry(ctx context.Context, chatID, thread, toolCallID, toolName, content string) {
 	if a.repo == nil || chatID == "" || toolCallID == "" {
 		return
 	}
-	if existing, err := a.toolCalls.FindToolCall(ctx, toolCallID); err == nil && existing != nil &&
-		existing.ChatID == chatID && existing.Status == core.ToolCallStatusBackgrounded {
+	readCtx, cancel := detachedForTerminalWrite(ctx)
+	defer cancel()
+	if existing, err := a.toolCalls.FindToolCall(readCtx, toolCallID); err == nil && existing != nil &&
+		(existing.Status == core.ToolCallStatusBackgrounded || !toolCallIsThisThreads(existing, chatID, thread)) {
 		return
 	}
 
@@ -1920,61 +1947,12 @@ func (a *ExecuteToolsActivity) upsertToolCall(ctx context.Context, tec *toolExec
 		ctx = detached
 	}
 
-	now := time.Now()
-	call := &core.ToolCall{
-		ID:          tec.toolCallID,
-		ChatID:      tec.getChatID(),
-		ThreadID:    tec.threadID(),
-		ToolName:    tec.toolName,
-		Input:       toolInputToJSON(tec.toolInput),
-		Status:      status,
-		StartedAt:   opts.startedAt,
-		CompletedAt: opts.completedAt,
-		RequestedAt: now,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	if opts.errorMessage != "" {
-		call.ErrorMessage = &opts.errorMessage
-	}
-	if opts.backgroundProcessID != "" {
-		call.BackgroundProcessID = &opts.backgroundProcessID
-	}
-	if opts.daemonID != "" {
-		call.DaemonID = &opts.daemonID
-	}
-
-	if err := db.UpsertToolCallStatus(ctx, a.repo, call); err != nil {
+	if err := a.writeToolCall(ctx, tec, status, opts); err != nil {
 		activity.GetLogger(ctx).Error("[TOOL_STATUS] Failed to persist tool call",
 			"error", err,
 			"tool_call_id", tec.toolCallID,
 			"status", status)
 	}
-}
-
-// upsertToolCallTx is upsertToolCall's write, minus the context handling and
-// error swallowing, so it can participate in a caller's transaction. The
-// caller owns the detached context and the best-effort policy; this returns the
-// error so a failure can roll the status and result back together.
-func (a *ExecuteToolsActivity) upsertToolCallTx(ctx context.Context, tec *toolExecutionContext, status core.ToolCallStatus, opts toolCallUpsertOpts) error {
-	now := time.Now()
-	call := &core.ToolCall{
-		ID:          tec.toolCallID,
-		ChatID:      tec.getChatID(),
-		ThreadID:    tec.threadID(),
-		ToolName:    tec.toolName,
-		Input:       toolInputToJSON(tec.toolInput),
-		Status:      status,
-		StartedAt:   opts.startedAt,
-		CompletedAt: opts.completedAt,
-		RequestedAt: now,
-		CreatedAt:   now,
-		UpdatedAt:   now,
-	}
-	if opts.errorMessage != "" {
-		call.ErrorMessage = &opts.errorMessage
-	}
-	return db.UpsertToolCallStatus(ctx, a.repo, call)
 }
 
 // upsertToolCallResult persists the durable tool_call_results row. Content is

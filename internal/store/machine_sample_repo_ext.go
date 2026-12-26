@@ -15,6 +15,7 @@ import (
 
 	"github.com/reliant-labs/forge/pkg/orm"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -148,8 +149,8 @@ GROUP BY 1 ORDER BY 1`, daemonID, from, to, step.Seconds(), userID)
 
 // MachineWriters is what wrote most to daemonID's disks in each of windows, by
 // the window's id, the largest first and at most limit each. Only samples of
-// userID's count, and only their own chats are named: a chat that is gone has
-// no id.
+// userID's count, and only their readable own chats are named: a chat that is
+// gone or inaccessible has neither id nor title.
 func MachineWriters(ctx context.Context, db orm.Context, userID, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error) {
 	if len(windows) == 0 {
 		return nil, nil
@@ -187,6 +188,30 @@ WHERE r.n <= $4 ORDER BY r.id, r.n`, userID, daemonID, string(arg), limit)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read a machine's disk writers: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("failed to close a machine's disk writers: %w", err)
+	}
+	allowed := map[string]bool{}
+	for _, writers := range out {
+		for i := range writers {
+			w := &writers[i]
+			if w.ChatID == "" {
+				continue
+			}
+			canRead, checked := allowed[w.ChatID]
+			if !checked {
+				chat, err := GetChatRow(ctx, db, w.ChatID)
+				if err != nil && !errors.Is(err, core.ErrChatNotFound) {
+					return nil, err
+				}
+				canRead = authz.CanReadChat(ctx, userID, chat)
+				allowed[w.ChatID] = canRead
+			}
+			if !canRead {
+				w.ChatID, w.ChatTitle = "", ""
+			}
+		}
 	}
 	return out, nil
 }

@@ -50,7 +50,7 @@ type Service interface {
 	// Acquire admits the call described by req, or says why not. The returned
 	// release must be called when the call finishes (it is safe to call more
 	// than once, and nil on error). A refusal is a *LimitedError; a context
-	// that ends while the call waits for its turn slot returns that context's
+	// that ends while the call waits (for a rate token or its turn slot) returns that context's
 	// error.
 	Acquire(ctx context.Context, req Request) (release func(), err error)
 }
