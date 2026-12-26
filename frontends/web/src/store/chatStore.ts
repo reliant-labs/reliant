@@ -48,6 +48,7 @@ import type {
   WorkflowStatusUpdate,
   StreamingDelta,
   StreamFinalizedUpdate,
+  AgentMessagesDrainedUpdate,
   RunOutputUpdate,
   NodeExecutionUpdate,
   QuestionUpdate,
@@ -107,6 +108,7 @@ import {
   failedSendId,
   attemptIdFor,
   endAttempt,
+  memberSendId,
   newClientMessageId,
   optimisticSendId,
   type QueuedRow,
@@ -990,6 +992,19 @@ interface ChatStoreState {
       clientMessageId?: string;
     },
   ) => Promise<void>;
+  // A reply or manage member's message to someone else's chat
+  // (control-plane docs/design/chat-collaboration.md §5.2): text, the target
+  // thread and the client id, nothing else, so the server never refuses it
+  // for carrying the owner's settings. Shown at once as a pending bubble
+  // named as `authorUserId`'s; a refusal takes the bubble away and rejects,
+  // and the composer keeps the text. Resolves to the server's answer: a
+  // member's message id is re-derived by the server, so the bubble is
+  // reconciled on `messageId`, never on the client id.
+  sendAsMember: (
+    chatId: string,
+    content: string,
+    options: { targetThread?: string | null; clientMessageId?: string; authorUserId?: string },
+  ) => Promise<{ messageId: string; queued: boolean }>;
   // A send that will not go through: its bubble becomes "Not sent", with Retry
   // and Remove (FailedSendStatus). sendMessage and startExistingChat call it
   // for a final error; a caller that gave up retrying a machine calls it too.
@@ -1185,6 +1200,28 @@ function buildOptimisticUserMessage(
     sequenceNumber: BigInt(0),
     attachments: optimisticAttachments.length > 0 ? optimisticAttachments : [],
   };
+}
+
+// The queued rows drains delivered lately, newest last. A member's send can be
+// drained before its response arrives (the drain runs at the run's next turn,
+// which may beat the answer to the client), so the response looks its row up
+// here: an announcement that came first has already gone by.
+const MAX_RECENTLY_DRAINED_ROWS = 256;
+const recentlyDrainedRows = new Set<string>();
+
+function noteDrainedRows(chatId: string, updates: AgentMessagesDrainedUpdate[]): void {
+  for (const update of updates) {
+    for (const id of update.message_ids ?? []) {
+      const key = `${chatId}/${id}`;
+      recentlyDrainedRows.delete(key);
+      recentlyDrainedRows.add(key);
+    }
+  }
+  while (recentlyDrainedRows.size > MAX_RECENTLY_DRAINED_ROWS) {
+    const oldest = recentlyDrainedRows.values().next().value;
+    if (oldest === undefined) break;
+    recentlyDrainedRows.delete(oldest);
+  }
 }
 
 // What it takes to send a message again: everything the send was given. Kept
@@ -1785,6 +1822,60 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
   },
 
   // Send a message to a specific chat
+  sendAsMember: async (chatId, content, options) => {
+    const clientMessageId = options.clientMessageId ?? newClientMessageId();
+    const optimisticId = memberSendId(clientMessageId);
+    const dropOptimistic = () =>
+      patchMessagesCache(chatId, (msgs) =>
+        msgs.some((m) => m.id === optimisticId) ? msgs.filter((m) => m.id !== optimisticId) : msgs,
+      );
+    // In the transcript at once, where it ends up. A member never sees the
+    // owner's queue strip (ListQueuedAgentMessages is the owner's), so a
+    // message the run queues stays here, pending, while other messages
+    // arrive around it, until the drain delivers it (send-ids.ts,
+    // MEMBER_SEND_PREFIX).
+    patchMessagesCache(chatId, (msgs) => [
+      ...msgs.filter((m) => m.id !== optimisticId),
+      {
+        ...buildOptimisticUserMessage(content, undefined, { id: optimisticId, sentAt: new Date().toISOString() }),
+        ...(options.authorUserId ? { authorUserId: options.authorUserId } : {}),
+      },
+    ]);
+    let response: Awaited<ReturnType<typeof chatActions.sendMessage>>;
+    try {
+      response = await chatActions.sendMessage(chatId, content, undefined, {
+        ...(options.targetThread ? { target_thread: options.targetThread } : {}),
+        client_message_id: clientMessageId,
+      });
+    } catch (error) {
+      // Nothing was saved or queued: the bubble goes, the composer keeps the text.
+      dropOptimistic();
+      throw error;
+    }
+    // The server's id for it, derived from the member and the client id: the
+    // saved message's, or the queued row's, whose drain saves it under a new
+    // id and names the row in agent_messages_drained. Already there or
+    // already drained, the bubble stands for nothing; otherwise it waits
+    // under that id for whichever names it (mergeMessages).
+    const serverId = response.messageId;
+    const done = !serverId
+      ? !response.queued
+      : response.queued
+        ? recentlyDrainedRows.has(`${chatId}/${serverId}`)
+        : getMessagesFromCache(chatId).some((m) => m.id === serverId);
+    if (done) {
+      dropOptimistic();
+    } else if (serverId) {
+      const answeredId = memberSendId(serverId);
+      patchMessagesCache(chatId, (msgs) =>
+        msgs.some((m) => m.id === optimisticId)
+          ? msgs.map((m) => (m.id === optimisticId ? { ...m, id: answeredId } : m))
+          : msgs,
+      );
+    }
+    return { messageId: response.messageId, queued: response.queued };
+  },
+
   sendMessage: async (
     chatId: string,
     content: string,
@@ -2397,6 +2488,8 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     // Emitted exactly once per allocated assistant message id when its stream
     // ends (success/abort/cancel), riding the persisted+sequenced channel.
     const streamFinalizedUpdates = updates.filter((u): u is StreamFinalizedUpdate => u.update_type === "stream_finalized");
+    const drainedUpdates = updates.filter((u): u is AgentMessagesDrainedUpdate => u.update_type === "agent_messages_drained");
+    noteDrainedRows(chatId, drainedUpdates);
 
     // THE DROP RULE, for the frame buffer: a delta stamped with a finalized id
     // is a stale tail and must not even be buffered. (The reducer applies the
@@ -2428,7 +2521,8 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
       toolCallUpdates.length > 0 ||
       // stream_finalized markers must reach the commit below so the
       // finalized-id set is seeded and any matching placeholder retired.
-      streamFinalizedUpdates.length > 0;
+      streamFinalizedUpdates.length > 0 ||
+      drainedUpdates.length > 0;
     if (!hasNonStreamingUpdates && rawStreamingDeltas.length > 0 && streamingDeltas.length === 0) return;
 
     if (workflowStatusUpdates.length > 0) {
@@ -2483,6 +2577,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         case "run_output":
         case "node_execution":
         case "stream_finalized":
+        case "agent_messages_drained": // retires a member's pending send (mergeMessages)
           folded.push(u);
           break;
       }
@@ -2692,7 +2787,9 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     // replay retires it only when the real message arrives, so one stranded
     // by a send that never answered would outlive the reopen. A snapshot
     // replaces it. (A send that failed is "optimistic-failed-*" instead, and
-    // both a replay and a snapshot keep it, with its Retry.)
+    // both a replay and a snapshot keep it, with its Retry. A member's pending
+    // send, "optimistic-member-*", needs the replay: it carries the drain
+    // announcement that retires it, which no snapshot does.)
     if (
       getMessagesFromCache(chatId).some((m) =>
         m.id.startsWith("optimistic-user-"),

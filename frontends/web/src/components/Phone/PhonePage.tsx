@@ -121,7 +121,7 @@ function StartCall() {
   useEffect(() => {
     if (available && !onCall) fetchMicrophone();
   }, [available, onCall]);
-  if (!available) return <p className="py-10 text-center text-ui text-muted-foreground">Calls need Reliant's cloud, and this app isn't connected to it.</p>;
+  if (!available) return <p className="py-10 text-center text-ui text-muted-foreground">{phone.refusal || "Calls need Reliant's cloud, and this app isn't connected to it."}</p>;
   const label = !onCall ? "Call Reliant" : phone.ready ? "Return to the call" : "On a call";
   return (
     <div className="flex flex-col items-center pb-10 pt-8 text-center">
