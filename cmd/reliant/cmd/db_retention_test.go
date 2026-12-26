@@ -21,8 +21,11 @@ func TestDBRetention_StopAndStart(t *testing.T) {
 	t.Setenv("DATABASE_URL", env.DSN)
 	run := func(args ...string) (string, error) {
 		var out bytes.Buffer
+		// The path is what DatabaseConfig's subtrees are checked against.
 		cmd := &cobra.Command{Use: "reliant"}
-		cmd.AddCommand(newDBCmd(Deps{}))
+		db := &cobra.Command{Use: "db"}
+		db.AddCommand(newDBRetentionCmd())
+		cmd.AddCommand(db)
 		cmd.SetArgs(append([]string{"db", "retention"}, args...))
 		cmd.SetOut(&out)
 		cmd.SetErr(&out)
