@@ -573,16 +573,67 @@ func ClearUndeliveredAsyncAnswer(ctx context.Context, db orm.Context, chatID str
 	if len(ids) == 0 {
 		return 0, nil
 	}
-	res, err := db.Bun().NewDelete().Model((*AgentMessage)(nil)).
-		Where("id IN (?)", bun.List(ids)).
-		Where("chat_id = ?", chatID).
-		Where("status = ?", core.AgentMessageStatusUndelivered).
-		Exec(ctx)
-	if err != nil {
-		return 0, fmt.Errorf("failed to clear an answer's undelivered rows: %w", err)
-	}
-	n, err := res.RowsAffected()
+	var n int64
+	err := withAnswerFence(ctx, db, func(ctx context.Context) error {
+		res, err := db.Bun().NewDelete().Model((*AgentMessage)(nil)).
+			Where("id IN (?)", bun.List(ids)).
+			Where("chat_id = ?", chatID).
+			Where("status = ?", core.AgentMessageStatusUndelivered).
+			Exec(ctx)
+		if err != nil {
+			return fmt.Errorf("failed to clear an answer's undelivered rows: %w", err)
+		}
+		n, err = res.RowsAffected()
+		return err
+	})
 	return int(n), err
+}
+
+const reclaimRefusedAsyncAnswerSQL = `
+DELETE FROM agent_messages
+WHERE id IN (?0) AND chat_id = ?1 AND to_thread_id = ?2 AND status <> ?3
+RETURNING id`
+
+const asyncAnswerDeliveredSQL = `
+SELECT id FROM messages WHERE id IN (?0) AND chat_id = ?1
+UNION
+SELECT id FROM agent_messages WHERE id IN (?0) AND chat_id = ?1 AND status = ?2`
+
+// ReclaimRefusedAsyncAnswer takes an answer back from thread's mailbox when
+// thread refused it sent again (the agent has ended since it was queued): it
+// deletes the rows under ids in chatID addressed to thread that the thread
+// has not read — queued or undelivered — and reports how many, and whether
+// one of ids was read (drained) or saved to the transcript instead. A row
+// still queued is deleted too: the ended agent reads it only if it is
+// resumed, beside the copy the caller then forwards to the main thread.
+//
+// One transaction, under the answer fence ctx carries. The delete's status
+// check is the one winner against the thread draining the row: a drain that
+// committed first left it delivered, and it is kept and reported read; one
+// after finds no row.
+func ReclaimRefusedAsyncAnswer(ctx context.Context, db orm.Context, chatID, thread string, ids []string) (deleted int, delivered bool, err error) {
+	if len(ids) == 0 {
+		return 0, false, nil
+	}
+	if orm.InTx(ctx) {
+		return 0, false, errors.New("an answer is reclaimed in a transaction of its own")
+	}
+	err = db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		return withAnswerFence(ctx, db, func(ctx context.Context) error {
+			var gone, read []string
+			if err := db.Bun().NewRaw(reclaimRefusedAsyncAnswerSQL,
+				bun.List(ids), chatID, thread, int32(core.AgentMessageStatusDelivered)).Scan(ctx, &gone); err != nil {
+				return fmt.Errorf("failed to take back a refused answer's rows: %w", err)
+			}
+			if err := db.Bun().NewRaw(asyncAnswerDeliveredSQL,
+				bun.List(ids), chatID, int32(core.AgentMessageStatusDelivered)).Scan(ctx, &read); err != nil {
+				return fmt.Errorf("failed to look up a refused answer's read rows: %w", err)
+			}
+			deleted, delivered = len(gone), len(read) > 0
+			return nil
+		})
+	})
+	return deleted, delivered, err
 }
 
 func questionToRow(q *core.Question) *Question {

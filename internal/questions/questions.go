@@ -47,6 +47,7 @@ type Store interface {
 	SettleAsyncAnswerClaim(ctx context.Context, id, token, chatID string, ids []string, resolveIfLanded bool, responseData *string, answeredBy string, answeredAt time.Time) (store.AsyncAnswerSettlement, error)
 	AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids []string) ([]string, error)
 	ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error)
+	ReclaimRefusedAsyncAnswer(ctx context.Context, chatID, thread string, ids []string) (int, bool, error)
 }
 
 // Chats reads the chat a question belongs to, for the user whose inbox a
@@ -276,6 +277,13 @@ func (s *Service) AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids [
 // (store.ClearUndeliveredAsyncAnswer).
 func (s *Service) ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error) {
 	return s.store.ClearUndeliveredAsyncAnswer(ctx, chatID, ids)
+}
+
+// ReclaimRefusedAsyncAnswer takes an answer its thread refused back from the
+// thread's mailbox, and reports how many rows it deleted and whether the
+// answer was read instead (store.ReclaimRefusedAsyncAnswer).
+func (s *Service) ReclaimRefusedAsyncAnswer(ctx context.Context, chatID, thread string, ids []string) (int, bool, error) {
+	return s.store.ReclaimRefusedAsyncAnswer(ctx, chatID, thread, ids)
 }
 
 // announceResolved announces question id, just resolved, as AnswerQuestion

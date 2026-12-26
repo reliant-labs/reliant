@@ -64,6 +64,7 @@ type Resolver interface {
 	SettleAsyncAnswerClaim(ctx context.Context, id, token, chatID string, ids []string, resolveIfLanded bool, responseData *string, answeredBy string) (store.AsyncAnswerSettlement, error)
 	AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids []string) ([]string, error)
 	ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error)
+	ReclaimRefusedAsyncAnswer(ctx context.Context, chatID, thread string, ids []string) (deleted int, delivered bool, err error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the

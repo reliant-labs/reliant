@@ -461,8 +461,9 @@ func (s *Service) deliverClaimedAnswer(ctx context.Context, chat *db.Chat, quest
 // writes it again: the send repeated under the same client id finds the
 // message and only finishes the wake or the run start around it. An answer
 // in the mailbox of a thread parked on a blocking question needs nothing
-// more: the thread reads it after that question. A sub-agent that has
-// finished since keeps the message it was sent; it is not forwarded.
+// more: the thread reads it after that question. A sub-agent that refuses it
+// (it has ended since) has not necessarily read it: reclaimRefusedAnswer
+// takes the unread copy back and forwards it to the main thread.
 func (s *Service) finishLandedAnswer(ctx context.Context, chat *db.Chat, question *db.Question, asker answerRoute, forward *answerRoute, landed []string) error {
 	ctx = threadwake.WithoutQuestionYield(ctx)
 	ctx = db.WithLLMOnlyDelivery(ctx)
@@ -485,11 +486,36 @@ func (s *Service) finishLandedAnswer(ctx context.Context, chat *db.Chat, questio
 	if err != nil {
 		return err
 	}
-	if !resp.Msg.GetSuccess() {
-		logging.InfoContext(ctx, "The agent an async answer was written to cannot take more; it keeps the answer it was sent",
-			"questionID", question.ID, "chatID", chat.ID, "threadID", asker.thread, "refusal", resp.Msg.GetMessage())
+	if resp.Msg.GetSuccess() {
+		return nil
 	}
-	return nil
+	return s.reclaimRefusedAnswer(ctx, chat, question, asker, forward, resp.Msg.GetMessage())
+}
+
+// reclaimRefusedAnswer settles an answer written to a sub-agent's mailbox
+// that the sub-agent refused when it was sent again: it has ended since. A
+// refusal says nothing of whether the agent read it, so the copies it did
+// not read are taken back under the claim's fence (queued or undelivered
+// alike: a queued one would be read only if the agent were resumed, beside
+// the forwarded copy). When one was taken back, the answer is forwarded to
+// the main thread, once; a forward that fails leaves nothing written, so the
+// claim is released and the question is answerable again. When none was,
+// the answer stands only if the agent read it (or it was saved to the
+// transcript); anything else is an error, never a delivery.
+func (s *Service) reclaimRefusedAnswer(ctx context.Context, chat *db.Chat, question *db.Question, asker answerRoute, forward *answerRoute, refusal string) error {
+	deleted, delivered, err := s.deps.Resolver.ReclaimRefusedAsyncAnswer(ctx, chat.ID, asker.thread, asker.stored)
+	if err != nil {
+		return svcerr.WrapOr(err, svcerr.Internal("failed to deliver the answer"))
+	}
+	switch {
+	case deleted > 0 && forward != nil:
+		logging.InfoContext(ctx, "The agent an async answer was queued for has ended without reading it; delivering it to the main thread",
+			"questionID", question.ID, "chatID", chat.ID, "threadID", asker.thread, "refusal", refusal)
+		return s.sendToMainThread(ctx, chat, *forward)
+	case deleted == 0 && delivered:
+		return nil
+	}
+	return svcerr.Unavailable("the answer's earlier delivery could not be confirmed; send it again")
 }
 
 // containsAny reports whether any of want is in have.
