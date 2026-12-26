@@ -74,6 +74,9 @@ func (o *resultOutbox) markRunStep(requestID string, commandTimeout time.Duratio
 	}
 	o.markRetain(requestID)
 	expires := o.now().Add(runStepSeenFor(commandTimeout))
+	// An expired tombstone under the same id may still be on its way out, and
+	// must not take this one with it.
+	o.changeFiles()
 	err := o.store.markSeen(requestID, expires)
 	o.mu.Lock()
 	defer o.mu.Unlock()
@@ -112,14 +115,15 @@ func (o *resultOutbox) expireSeenLocked(now time.Time) {
 	for id, expires := range o.seen {
 		if !now.Before(expires) {
 			delete(o.seen, id)
-			o.store.removeSeen(id)
+			o.later(func() { o.store.removeSeen(id) })
 		}
 	}
 }
 
 // begin records a tool call that arrived to run, unless the outbox already
 // knows requestID: then fresh is false, known is what became of it, and the
-// call must not run again. An empty id is always fresh, and not recorded.
+// call must not run again. An empty id is always fresh, and not recorded. It
+// does no disk work: that is left to the next unlock.
 func (o *resultOutbox) begin(requestID string) (known toolexec.ToolRequestState, fresh bool) {
 	if requestID == "" {
 		return toolexec.ToolRequestUnknown, true

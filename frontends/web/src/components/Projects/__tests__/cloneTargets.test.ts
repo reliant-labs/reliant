@@ -92,7 +92,7 @@ describe("cloneAvailability", () => {
     const result = cloneAvailability([]);
 
     expect(result.kind).toBe("blocked");
-    if (result.kind === "blocked") expect(result.reason).toMatch(/create a machine/i);
+    if (result.kind === "blocked") expect(result.reason).toMatch(/connect a machine/i);
   });
 
   it("prefers an active machine over one that is still starting", () => {

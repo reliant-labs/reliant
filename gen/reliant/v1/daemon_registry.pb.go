@@ -658,8 +658,14 @@ type MachinePoolSpec struct {
 	// places first. Absent on PutMachinePool keeps the stored value;
 	// ListMachinePools always sets it.
 	ReservedMinPriority *int32 `protobuf:"varint,9,opt,name=reserved_min_priority,json=reservedMinPriority,proto3,oneof" json:"reserved_min_priority,omitempty"`
-	unknownFields       protoimpl.UnknownFields
-	sizeCache           protoimpl.SizeCache
+	// The machines whose limits differ from max_runs_per_member and
+	// reserved_slots, so a smaller machine can share a pool with a larger one.
+	// Absent on PutMachinePool keeps the stored entries (a client that predates
+	// the field sends it absent); present replaces them all, and an empty message
+	// clears them. ListMachinePools always sets it.
+	MemberLimits  *MachinePoolMemberLimits `protobuf:"bytes,10,opt,name=member_limits,json=memberLimits,proto3" json:"member_limits,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MachinePoolSpec) Reset() {
@@ -755,6 +761,118 @@ func (x *MachinePoolSpec) GetReservedMinPriority() int32 {
 	return 0
 }
 
+func (x *MachinePoolSpec) GetMemberLimits() *MachinePoolMemberLimits {
+	if x != nil {
+		return x.MemberLimits
+	}
+	return nil
+}
+
+// MachinePoolMemberLimits is a pool's limits for single machines.
+type MachinePoolMemberLimits struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// By machine id (MachinePoolMember.daemon_id). A machine with no entry keeps
+	// the pool's values. An entry may name a machine that is not a member yet:
+	// its limit then holds from its first run.
+	ByMachine     map[string]*MachinePoolMemberLimit `protobuf:"bytes,1,rep,name=by_machine,json=byMachine,proto3" json:"by_machine,omitempty" protobuf_key:"bytes,1,opt,name=key" protobuf_val:"bytes,2,opt,name=value"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MachinePoolMemberLimits) Reset() {
+	*x = MachinePoolMemberLimits{}
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[11]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachinePoolMemberLimits) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachinePoolMemberLimits) ProtoMessage() {}
+
+func (x *MachinePoolMemberLimits) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[11]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachinePoolMemberLimits.ProtoReflect.Descriptor instead.
+func (*MachinePoolMemberLimits) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{11}
+}
+
+func (x *MachinePoolMemberLimits) GetByMachine() map[string]*MachinePoolMemberLimit {
+	if x != nil {
+		return x.ByMachine
+	}
+	return nil
+}
+
+// MachinePoolMemberLimit is one machine's limits in a pool.
+type MachinePoolMemberLimit struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Replaces the pool's max_runs_per_member on this machine; at least 1. The
+	// pool needs a max_runs_per_member of its own.
+	MaxRuns uint32 `protobuf:"varint,1,opt,name=max_runs,json=maxRuns,proto3" json:"max_runs,omitempty"`
+	// Replaces the pool's reserved_slots on this machine; absent is the pool's
+	// own. Must be below max_runs, so every machine keeps a slot for every run.
+	ReservedSlots *uint32 `protobuf:"varint,2,opt,name=reserved_slots,json=reservedSlots,proto3,oneof" json:"reserved_slots,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MachinePoolMemberLimit) Reset() {
+	*x = MachinePoolMemberLimit{}
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[12]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachinePoolMemberLimit) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachinePoolMemberLimit) ProtoMessage() {}
+
+func (x *MachinePoolMemberLimit) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[12]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachinePoolMemberLimit.ProtoReflect.Descriptor instead.
+func (*MachinePoolMemberLimit) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{12}
+}
+
+func (x *MachinePoolMemberLimit) GetMaxRuns() uint32 {
+	if x != nil {
+		return x.MaxRuns
+	}
+	return 0
+}
+
+func (x *MachinePoolMemberLimit) GetReservedSlots() uint32 {
+	if x != nil && x.ReservedSlots != nil {
+		return *x.ReservedSlots
+	}
+	return 0
+}
+
 // MachinePool is a pool with its members as placement sees them now.
 type MachinePool struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
@@ -774,7 +892,7 @@ type MachinePool struct {
 
 func (x *MachinePool) Reset() {
 	*x = MachinePool{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[11]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[13]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -786,7 +904,7 @@ func (x *MachinePool) String() string {
 func (*MachinePool) ProtoMessage() {}
 
 func (x *MachinePool) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[11]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[13]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -799,7 +917,7 @@ func (x *MachinePool) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachinePool.ProtoReflect.Descriptor instead.
 func (*MachinePool) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{11}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{13}
 }
 
 func (x *MachinePool) GetId() string {
@@ -884,7 +1002,7 @@ type MachinePoolWaiter struct {
 
 func (x *MachinePoolWaiter) Reset() {
 	*x = MachinePoolWaiter{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[12]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -896,7 +1014,7 @@ func (x *MachinePoolWaiter) String() string {
 func (*MachinePoolWaiter) ProtoMessage() {}
 
 func (x *MachinePoolWaiter) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[12]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -909,7 +1027,7 @@ func (x *MachinePoolWaiter) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachinePoolWaiter.ProtoReflect.Descriptor instead.
 func (*MachinePoolWaiter) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{12}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *MachinePoolWaiter) GetPosition() uint32 {
@@ -989,15 +1107,19 @@ type MachinePoolMember struct {
 	// connected, starting, suspended, disconnected, failed or removed.
 	State string `protobuf:"bytes,3,opt,name=state,proto3" json:"state,omitempty"`
 	// Live runs the pool placed on this member.
-	LiveRuns      uint32 `protobuf:"varint,4,opt,name=live_runs,json=liveRuns,proto3" json:"live_runs,omitempty"`
-	Size          string `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
+	LiveRuns uint32 `protobuf:"varint,4,opt,name=live_runs,json=liveRuns,proto3" json:"live_runs,omitempty"`
+	Size     string `protobuf:"bytes,5,opt,name=size,proto3" json:"size,omitempty"`
+	// The limits placement uses on this member: its entry in member_limits, else
+	// the pool's max_runs_per_member (0 is no limit) and reserved_slots.
+	MaxRuns       uint32 `protobuf:"varint,6,opt,name=max_runs,json=maxRuns,proto3" json:"max_runs,omitempty"`
+	ReservedSlots uint32 `protobuf:"varint,7,opt,name=reserved_slots,json=reservedSlots,proto3" json:"reserved_slots,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MachinePoolMember) Reset() {
 	*x = MachinePoolMember{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[13]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1009,7 +1131,7 @@ func (x *MachinePoolMember) String() string {
 func (*MachinePoolMember) ProtoMessage() {}
 
 func (x *MachinePoolMember) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[13]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1022,7 +1144,7 @@ func (x *MachinePoolMember) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MachinePoolMember.ProtoReflect.Descriptor instead.
 func (*MachinePoolMember) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{13}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *MachinePoolMember) GetDaemonId() string {
@@ -1060,6 +1182,20 @@ func (x *MachinePoolMember) GetSize() string {
 	return ""
 }
 
+func (x *MachinePoolMember) GetMaxRuns() uint32 {
+	if x != nil {
+		return x.MaxRuns
+	}
+	return 0
+}
+
+func (x *MachinePoolMember) GetReservedSlots() uint32 {
+	if x != nil {
+		return x.ReservedSlots
+	}
+	return 0
+}
+
 type SetDefaultDaemonRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// The machine to make the default; "" clears the default.
@@ -1070,7 +1206,7 @@ type SetDefaultDaemonRequest struct {
 
 func (x *SetDefaultDaemonRequest) Reset() {
 	*x = SetDefaultDaemonRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[14]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1082,7 +1218,7 @@ func (x *SetDefaultDaemonRequest) String() string {
 func (*SetDefaultDaemonRequest) ProtoMessage() {}
 
 func (x *SetDefaultDaemonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[14]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1095,7 +1231,7 @@ func (x *SetDefaultDaemonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultDaemonRequest.ProtoReflect.Descriptor instead.
 func (*SetDefaultDaemonRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{14}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *SetDefaultDaemonRequest) GetDaemonId() string {
@@ -1113,7 +1249,7 @@ type SetDefaultDaemonResponse struct {
 
 func (x *SetDefaultDaemonResponse) Reset() {
 	*x = SetDefaultDaemonResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[15]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1125,7 +1261,7 @@ func (x *SetDefaultDaemonResponse) String() string {
 func (*SetDefaultDaemonResponse) ProtoMessage() {}
 
 func (x *SetDefaultDaemonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[15]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1138,7 +1274,7 @@ func (x *SetDefaultDaemonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetDefaultDaemonResponse.ProtoReflect.Descriptor instead.
 func (*SetDefaultDaemonResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{15}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{17}
 }
 
 type ClearMachineCachesRequest struct {
@@ -1152,7 +1288,7 @@ type ClearMachineCachesRequest struct {
 
 func (x *ClearMachineCachesRequest) Reset() {
 	*x = ClearMachineCachesRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[16]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1164,7 +1300,7 @@ func (x *ClearMachineCachesRequest) String() string {
 func (*ClearMachineCachesRequest) ProtoMessage() {}
 
 func (x *ClearMachineCachesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[16]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1177,7 +1313,7 @@ func (x *ClearMachineCachesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearMachineCachesRequest.ProtoReflect.Descriptor instead.
 func (*ClearMachineCachesRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{16}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *ClearMachineCachesRequest) GetDaemonId() string {
@@ -1207,7 +1343,7 @@ type ClearMachineCachesResponse struct {
 
 func (x *ClearMachineCachesResponse) Reset() {
 	*x = ClearMachineCachesResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[17]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1219,7 +1355,7 @@ func (x *ClearMachineCachesResponse) String() string {
 func (*ClearMachineCachesResponse) ProtoMessage() {}
 
 func (x *ClearMachineCachesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[17]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1232,7 +1368,7 @@ func (x *ClearMachineCachesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearMachineCachesResponse.ProtoReflect.Descriptor instead.
 func (*ClearMachineCachesResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{17}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *ClearMachineCachesResponse) GetStarted() []string {
@@ -1259,7 +1395,7 @@ type ClearMachineCachesSkip struct {
 
 func (x *ClearMachineCachesSkip) Reset() {
 	*x = ClearMachineCachesSkip{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[18]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1271,7 +1407,7 @@ func (x *ClearMachineCachesSkip) String() string {
 func (*ClearMachineCachesSkip) ProtoMessage() {}
 
 func (x *ClearMachineCachesSkip) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[18]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1284,7 +1420,7 @@ func (x *ClearMachineCachesSkip) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ClearMachineCachesSkip.ProtoReflect.Descriptor instead.
 func (*ClearMachineCachesSkip) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{18}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ClearMachineCachesSkip) GetKind() string {
@@ -1309,7 +1445,7 @@ type ListDaemonsRequest struct {
 
 func (x *ListDaemonsRequest) Reset() {
 	*x = ListDaemonsRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[19]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1321,7 +1457,7 @@ func (x *ListDaemonsRequest) String() string {
 func (*ListDaemonsRequest) ProtoMessage() {}
 
 func (x *ListDaemonsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[19]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1334,7 +1470,7 @@ func (x *ListDaemonsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDaemonsRequest.ProtoReflect.Descriptor instead.
 func (*ListDaemonsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{19}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{21}
 }
 
 type ListDaemonsResponse struct {
@@ -1346,7 +1482,7 @@ type ListDaemonsResponse struct {
 
 func (x *ListDaemonsResponse) Reset() {
 	*x = ListDaemonsResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[20]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1358,7 +1494,7 @@ func (x *ListDaemonsResponse) String() string {
 func (*ListDaemonsResponse) ProtoMessage() {}
 
 func (x *ListDaemonsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[20]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1371,7 +1507,7 @@ func (x *ListDaemonsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDaemonsResponse.ProtoReflect.Descriptor instead.
 func (*ListDaemonsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{20}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *ListDaemonsResponse) GetDaemons() []*DaemonInfo {
@@ -1390,7 +1526,7 @@ type GetDaemonRequest struct {
 
 func (x *GetDaemonRequest) Reset() {
 	*x = GetDaemonRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[21]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1402,7 +1538,7 @@ func (x *GetDaemonRequest) String() string {
 func (*GetDaemonRequest) ProtoMessage() {}
 
 func (x *GetDaemonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[21]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1415,7 +1551,7 @@ func (x *GetDaemonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDaemonRequest.ProtoReflect.Descriptor instead.
 func (*GetDaemonRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{21}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{23}
 }
 
 func (x *GetDaemonRequest) GetDaemonId() string {
@@ -1434,7 +1570,7 @@ type GetDaemonResponse struct {
 
 func (x *GetDaemonResponse) Reset() {
 	*x = GetDaemonResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[22]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1446,7 +1582,7 @@ func (x *GetDaemonResponse) String() string {
 func (*GetDaemonResponse) ProtoMessage() {}
 
 func (x *GetDaemonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[22]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1459,12 +1595,359 @@ func (x *GetDaemonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetDaemonResponse.ProtoReflect.Descriptor instead.
 func (*GetDaemonResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{22}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *GetDaemonResponse) GetDaemon() *DaemonInfo {
 	if x != nil {
 		return x.Daemon
+	}
+	return nil
+}
+
+type GetMachineHistoryRequest struct {
+	state    protoimpl.MessageState `protogen:"open.v1"`
+	DaemonId string                 `protobuf:"bytes,1,opt,name=daemon_id,json=daemonId,proto3" json:"daemon_id,omitempty"`
+	// How far back to read, in seconds, up to now. 0 is a day; at most 7 days.
+	RangeSeconds  int64 `protobuf:"varint,2,opt,name=range_seconds,json=rangeSeconds,proto3" json:"range_seconds,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMachineHistoryRequest) Reset() {
+	*x = GetMachineHistoryRequest{}
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[25]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMachineHistoryRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMachineHistoryRequest) ProtoMessage() {}
+
+func (x *GetMachineHistoryRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[25]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMachineHistoryRequest.ProtoReflect.Descriptor instead.
+func (*GetMachineHistoryRequest) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{25}
+}
+
+func (x *GetMachineHistoryRequest) GetDaemonId() string {
+	if x != nil {
+		return x.DaemonId
+	}
+	return ""
+}
+
+func (x *GetMachineHistoryRequest) GetRangeSeconds() int64 {
+	if x != nil {
+		return x.RangeSeconds
+	}
+	return 0
+}
+
+type GetMachineHistoryResponse struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Oldest first. A stretch in which the machine reported nothing has no
+	// points.
+	Points []*MachineHistoryPoint `protobuf:"bytes,1,rep,name=points,proto3" json:"points,omitempty"`
+	// The seconds one point averages.
+	StepSeconds int64 `protobuf:"varint,2,opt,name=step_seconds,json=stepSeconds,proto3" json:"step_seconds,omitempty"`
+	// The alerts that were open at some time in the range, newest first.
+	Alerts        []*MachineAlert `protobuf:"bytes,3,rep,name=alerts,proto3" json:"alerts,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *GetMachineHistoryResponse) Reset() {
+	*x = GetMachineHistoryResponse{}
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[26]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *GetMachineHistoryResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*GetMachineHistoryResponse) ProtoMessage() {}
+
+func (x *GetMachineHistoryResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[26]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use GetMachineHistoryResponse.ProtoReflect.Descriptor instead.
+func (*GetMachineHistoryResponse) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{26}
+}
+
+func (x *GetMachineHistoryResponse) GetPoints() []*MachineHistoryPoint {
+	if x != nil {
+		return x.Points
+	}
+	return nil
+}
+
+func (x *GetMachineHistoryResponse) GetStepSeconds() int64 {
+	if x != nil {
+		return x.StepSeconds
+	}
+	return 0
+}
+
+func (x *GetMachineHistoryResponse) GetAlerts() []*MachineAlert {
+	if x != nil {
+		return x.Alerts
+	}
+	return nil
+}
+
+// MachineHistoryPoint is a machine's readings over one step, averaged but for
+// the pressures and the disk's figures, which are the step's highest: a short
+// stall must not disappear in a mean. A reading the machine did not send is
+// unset, never zero. Ratios are from 0 to 1.
+type MachineHistoryPoint struct {
+	state        protoimpl.MessageState `protogen:"open.v1"`
+	At           *timestamppb.Timestamp `protobuf:"bytes,1,opt,name=at,proto3" json:"at,omitempty"`
+	CpuBusyRatio *float64               `protobuf:"fixed64,2,opt,name=cpu_busy_ratio,json=cpuBusyRatio,proto3,oneof" json:"cpu_busy_ratio,omitempty"`
+	// The 1-minute load average over the CPU count.
+	LoadPerCpu      *float64 `protobuf:"fixed64,3,opt,name=load_per_cpu,json=loadPerCpu,proto3,oneof" json:"load_per_cpu,omitempty"`
+	MemoryUsedRatio *float64 `protobuf:"fixed64,4,opt,name=memory_used_ratio,json=memoryUsedRatio,proto3,oneof" json:"memory_used_ratio,omitempty"`
+	// The fullest volume's share in use.
+	DiskUsedRatio *float64 `protobuf:"fixed64,5,opt,name=disk_used_ratio,json=diskUsedRatio,proto3,oneof" json:"disk_used_ratio,omitempty"`
+	// The share of time some task waited for the CPU, for memory and for the
+	// disk (MachineStats.*_some_avg60).
+	CpuPressure    *float64 `protobuf:"fixed64,6,opt,name=cpu_pressure,json=cpuPressure,proto3,oneof" json:"cpu_pressure,omitempty"`
+	MemoryPressure *float64 `protobuf:"fixed64,7,opt,name=memory_pressure,json=memoryPressure,proto3,oneof" json:"memory_pressure,omitempty"`
+	IoPressure     *float64 `protobuf:"fixed64,8,opt,name=io_pressure,json=ioPressure,proto3,oneof" json:"io_pressure,omitempty"`
+	DiskBusyRatio  *float64 `protobuf:"fixed64,9,opt,name=disk_busy_ratio,json=diskBusyRatio,proto3,oneof" json:"disk_busy_ratio,omitempty"`
+	// The share of time every task that could run waited for the disk
+	// (MachineStats.io_full_avg60).
+	IoFullPressure *float64 `protobuf:"fixed64,10,opt,name=io_full_pressure,json=ioFullPressure,proto3,oneof" json:"io_full_pressure,omitempty"`
+	// Milliseconds a disk request took (MachineStats.disk_request_ms).
+	DiskRequestMs *float64 `protobuf:"fixed64,11,opt,name=disk_request_ms,json=diskRequestMs,proto3,oneof" json:"disk_request_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MachineHistoryPoint) Reset() {
+	*x = MachineHistoryPoint{}
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[27]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachineHistoryPoint) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachineHistoryPoint) ProtoMessage() {}
+
+func (x *MachineHistoryPoint) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[27]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachineHistoryPoint.ProtoReflect.Descriptor instead.
+func (*MachineHistoryPoint) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{27}
+}
+
+func (x *MachineHistoryPoint) GetAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.At
+	}
+	return nil
+}
+
+func (x *MachineHistoryPoint) GetCpuBusyRatio() float64 {
+	if x != nil && x.CpuBusyRatio != nil {
+		return *x.CpuBusyRatio
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetLoadPerCpu() float64 {
+	if x != nil && x.LoadPerCpu != nil {
+		return *x.LoadPerCpu
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetMemoryUsedRatio() float64 {
+	if x != nil && x.MemoryUsedRatio != nil {
+		return *x.MemoryUsedRatio
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetDiskUsedRatio() float64 {
+	if x != nil && x.DiskUsedRatio != nil {
+		return *x.DiskUsedRatio
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetCpuPressure() float64 {
+	if x != nil && x.CpuPressure != nil {
+		return *x.CpuPressure
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetMemoryPressure() float64 {
+	if x != nil && x.MemoryPressure != nil {
+		return *x.MemoryPressure
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetIoPressure() float64 {
+	if x != nil && x.IoPressure != nil {
+		return *x.IoPressure
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetDiskBusyRatio() float64 {
+	if x != nil && x.DiskBusyRatio != nil {
+		return *x.DiskBusyRatio
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetIoFullPressure() float64 {
+	if x != nil && x.IoFullPressure != nil {
+		return *x.IoFullPressure
+	}
+	return 0
+}
+
+func (x *MachineHistoryPoint) GetDiskRequestMs() float64 {
+	if x != nil && x.DiskRequestMs != nil {
+		return *x.DiskRequestMs
+	}
+	return 0
+}
+
+// MachineAlert is one time something was wrong with a machine. The fields are
+// InboxMachineAlert's.
+type MachineAlert struct {
+	state     protoimpl.MessageState `protogen:"open.v1"`
+	Id        string                 `protobuf:"bytes,1,opt,name=id,proto3" json:"id,omitempty"`
+	Kind      v1.MachineAlertKind    `protobuf:"varint,2,opt,name=kind,proto3,enum=reliant.v1.MachineAlertKind" json:"kind,omitempty"`
+	Value     float64                `protobuf:"fixed64,3,opt,name=value,proto3" json:"value,omitempty"`
+	Peak      float64                `protobuf:"fixed64,4,opt,name=peak,proto3" json:"peak,omitempty"`
+	Volume    string                 `protobuf:"bytes,5,opt,name=volume,proto3" json:"volume,omitempty"`
+	StartedAt *timestamppb.Timestamp `protobuf:"bytes,6,opt,name=started_at,json=startedAt,proto3" json:"started_at,omitempty"`
+	// Unset while it lasts.
+	EndedAt       *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *MachineAlert) Reset() {
+	*x = MachineAlert{}
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[28]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *MachineAlert) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*MachineAlert) ProtoMessage() {}
+
+func (x *MachineAlert) ProtoReflect() protoreflect.Message {
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[28]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use MachineAlert.ProtoReflect.Descriptor instead.
+func (*MachineAlert) Descriptor() ([]byte, []int) {
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{28}
+}
+
+func (x *MachineAlert) GetId() string {
+	if x != nil {
+		return x.Id
+	}
+	return ""
+}
+
+func (x *MachineAlert) GetKind() v1.MachineAlertKind {
+	if x != nil {
+		return x.Kind
+	}
+	return v1.MachineAlertKind(0)
+}
+
+func (x *MachineAlert) GetValue() float64 {
+	if x != nil {
+		return x.Value
+	}
+	return 0
+}
+
+func (x *MachineAlert) GetPeak() float64 {
+	if x != nil {
+		return x.Peak
+	}
+	return 0
+}
+
+func (x *MachineAlert) GetVolume() string {
+	if x != nil {
+		return x.Volume
+	}
+	return ""
+}
+
+func (x *MachineAlert) GetStartedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.StartedAt
+	}
+	return nil
+}
+
+func (x *MachineAlert) GetEndedAt() *timestamppb.Timestamp {
+	if x != nil {
+		return x.EndedAt
 	}
 	return nil
 }
@@ -1481,7 +1964,7 @@ type ResolveDaemonRequest struct {
 
 func (x *ResolveDaemonRequest) Reset() {
 	*x = ResolveDaemonRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[23]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1493,7 +1976,7 @@ func (x *ResolveDaemonRequest) String() string {
 func (*ResolveDaemonRequest) ProtoMessage() {}
 
 func (x *ResolveDaemonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[23]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1506,7 +1989,7 @@ func (x *ResolveDaemonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveDaemonRequest.ProtoReflect.Descriptor instead.
 func (*ResolveDaemonRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{23}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ResolveDaemonRequest) GetDaemonId() string {
@@ -1547,7 +2030,7 @@ type ResolveDaemonResponse struct {
 
 func (x *ResolveDaemonResponse) Reset() {
 	*x = ResolveDaemonResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[24]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1559,7 +2042,7 @@ func (x *ResolveDaemonResponse) String() string {
 func (*ResolveDaemonResponse) ProtoMessage() {}
 
 func (x *ResolveDaemonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[24]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1572,7 +2055,7 @@ func (x *ResolveDaemonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResolveDaemonResponse.ProtoReflect.Descriptor instead.
 func (*ResolveDaemonResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{24}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *ResolveDaemonResponse) GetDaemon() *DaemonInfo {
@@ -1598,7 +2081,7 @@ type ResumeDaemonRequest struct {
 
 func (x *ResumeDaemonRequest) Reset() {
 	*x = ResumeDaemonRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[25]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1610,7 +2093,7 @@ func (x *ResumeDaemonRequest) String() string {
 func (*ResumeDaemonRequest) ProtoMessage() {}
 
 func (x *ResumeDaemonRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[25]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1623,7 +2106,7 @@ func (x *ResumeDaemonRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeDaemonRequest.ProtoReflect.Descriptor instead.
 func (*ResumeDaemonRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{25}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *ResumeDaemonRequest) GetDaemonId() string {
@@ -1643,7 +2126,7 @@ type ResumeDaemonResponse struct {
 
 func (x *ResumeDaemonResponse) Reset() {
 	*x = ResumeDaemonResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[26]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1655,7 +2138,7 @@ func (x *ResumeDaemonResponse) String() string {
 func (*ResumeDaemonResponse) ProtoMessage() {}
 
 func (x *ResumeDaemonResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[26]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1668,7 +2151,7 @@ func (x *ResumeDaemonResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResumeDaemonResponse.ProtoReflect.Descriptor instead.
 func (*ResumeDaemonResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{26}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *ResumeDaemonResponse) GetResumed() bool {
@@ -1702,7 +2185,7 @@ type DaemonWaking struct {
 
 func (x *DaemonWaking) Reset() {
 	*x = DaemonWaking{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[27]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[33]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1714,7 +2197,7 @@ func (x *DaemonWaking) String() string {
 func (*DaemonWaking) ProtoMessage() {}
 
 func (x *DaemonWaking) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[27]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[33]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1727,7 +2210,7 @@ func (x *DaemonWaking) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonWaking.ProtoReflect.Descriptor instead.
 func (*DaemonWaking) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{27}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{33}
 }
 
 func (x *DaemonWaking) GetDaemonId() string {
@@ -1746,7 +2229,7 @@ type RefreshLocalModelsRequest struct {
 
 func (x *RefreshLocalModelsRequest) Reset() {
 	*x = RefreshLocalModelsRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[28]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[34]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1758,7 +2241,7 @@ func (x *RefreshLocalModelsRequest) String() string {
 func (*RefreshLocalModelsRequest) ProtoMessage() {}
 
 func (x *RefreshLocalModelsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[28]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[34]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1771,7 +2254,7 @@ func (x *RefreshLocalModelsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshLocalModelsRequest.ProtoReflect.Descriptor instead.
 func (*RefreshLocalModelsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{28}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{34}
 }
 
 func (x *RefreshLocalModelsRequest) GetDaemonId() string {
@@ -1790,7 +2273,7 @@ type RefreshLocalModelsResponse struct {
 
 func (x *RefreshLocalModelsResponse) Reset() {
 	*x = RefreshLocalModelsResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[29]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[35]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1802,7 +2285,7 @@ func (x *RefreshLocalModelsResponse) String() string {
 func (*RefreshLocalModelsResponse) ProtoMessage() {}
 
 func (x *RefreshLocalModelsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[29]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[35]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1815,7 +2298,7 @@ func (x *RefreshLocalModelsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RefreshLocalModelsResponse.ProtoReflect.Descriptor instead.
 func (*RefreshLocalModelsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{29}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{35}
 }
 
 func (x *RefreshLocalModelsResponse) GetLocalModels() *v1.LocalModelInventory {
@@ -1838,7 +2321,7 @@ type SetLocalModelEndpointsRequest struct {
 
 func (x *SetLocalModelEndpointsRequest) Reset() {
 	*x = SetLocalModelEndpointsRequest{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[30]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1850,7 +2333,7 @@ func (x *SetLocalModelEndpointsRequest) String() string {
 func (*SetLocalModelEndpointsRequest) ProtoMessage() {}
 
 func (x *SetLocalModelEndpointsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[30]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1863,7 +2346,7 @@ func (x *SetLocalModelEndpointsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLocalModelEndpointsRequest.ProtoReflect.Descriptor instead.
 func (*SetLocalModelEndpointsRequest) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{30}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *SetLocalModelEndpointsRequest) GetDaemonId() string {
@@ -1889,7 +2372,7 @@ type SetLocalModelEndpointsResponse struct {
 
 func (x *SetLocalModelEndpointsResponse) Reset() {
 	*x = SetLocalModelEndpointsResponse{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[31]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1901,7 +2384,7 @@ func (x *SetLocalModelEndpointsResponse) String() string {
 func (*SetLocalModelEndpointsResponse) ProtoMessage() {}
 
 func (x *SetLocalModelEndpointsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[31]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1914,7 +2397,7 @@ func (x *SetLocalModelEndpointsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetLocalModelEndpointsResponse.ProtoReflect.Descriptor instead.
 func (*SetLocalModelEndpointsResponse) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{31}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *SetLocalModelEndpointsResponse) GetLocalModels() *v1.LocalModelInventory {
@@ -2084,7 +2567,7 @@ type DaemonInfo struct {
 
 func (x *DaemonInfo) Reset() {
 	*x = DaemonInfo{}
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[32]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2096,7 +2579,7 @@ func (x *DaemonInfo) String() string {
 func (*DaemonInfo) ProtoMessage() {}
 
 func (x *DaemonInfo) ProtoReflect() protoreflect.Message {
-	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[32]
+	mi := &file_reliant_v1_daemon_registry_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2109,7 +2592,7 @@ func (x *DaemonInfo) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DaemonInfo.ProtoReflect.Descriptor instead.
 func (*DaemonInfo) Descriptor() ([]byte, []int) {
-	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{32}
+	return file_reliant_v1_daemon_registry_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *DaemonInfo) GetDaemonId() string {
@@ -2362,7 +2845,7 @@ var File_reliant_v1_daemon_registry_proto protoreflect.FileDescriptor
 const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\n" +
 	" reliant/v1/daemon_registry.proto\x12\n" +
-	"reliant.v1\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x1dreliant/v1/tools_daemon.proto\"G\n" +
+	"reliant.v1\x1a\x14forge/v1/forge.proto\x1a\x1fgoogle/protobuf/timestamp.proto\x1a\x16reliant/v1/inbox.proto\x1a\x1dreliant/v1/tools_daemon.proto\"G\n" +
 	"\x14RenameMachineRequest\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\"G\n" +
@@ -2385,7 +2868,7 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x04pool\x18\x01 \x01(\v2\x17.reliant.v1.MachinePoolR\x04pool\".\n" +
 	"\x18DeleteMachinePoolRequest\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\"\x1b\n" +
-	"\x19DeleteMachinePoolResponse\"\xfd\x03\n" +
+	"\x19DeleteMachinePoolResponse\"\xc7\x04\n" +
 	"\x0fMachinePoolSpec\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12E\n" +
 	"\bselector\x18\x02 \x03(\v2).reliant.v1.MachinePoolSpec.SelectorEntryR\bselector\x12\x1f\n" +
@@ -2398,12 +2881,24 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x13max_runs_per_member\x18\x06 \x01(\rR\x10maxRunsPerMember\x12.\n" +
 	"\x13member_idle_timeout\x18\a \x01(\tR\x11memberIdleTimeout\x12*\n" +
 	"\x0ereserved_slots\x18\b \x01(\rH\x00R\rreservedSlots\x88\x01\x01\x127\n" +
-	"\x15reserved_min_priority\x18\t \x01(\x05H\x01R\x13reservedMinPriority\x88\x01\x01\x1a;\n" +
+	"\x15reserved_min_priority\x18\t \x01(\x05H\x01R\x13reservedMinPriority\x88\x01\x01\x12H\n" +
+	"\rmember_limits\x18\n" +
+	" \x01(\v2#.reliant.v1.MachinePoolMemberLimitsR\fmemberLimits\x1a;\n" +
 	"\rSelectorEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01B\x11\n" +
 	"\x0f_reserved_slotsB\x18\n" +
-	"\x16_reserved_min_priority\"\xd2\x02\n" +
+	"\x16_reserved_min_priority\"\xce\x01\n" +
+	"\x17MachinePoolMemberLimits\x12Q\n" +
+	"\n" +
+	"by_machine\x18\x01 \x03(\v22.reliant.v1.MachinePoolMemberLimits.ByMachineEntryR\tbyMachine\x1a`\n" +
+	"\x0eByMachineEntry\x12\x10\n" +
+	"\x03key\x18\x01 \x01(\tR\x03key\x128\n" +
+	"\x05value\x18\x02 \x01(\v2\".reliant.v1.MachinePoolMemberLimitR\x05value:\x028\x01\"r\n" +
+	"\x16MachinePoolMemberLimit\x12\x19\n" +
+	"\bmax_runs\x18\x01 \x01(\rR\amaxRuns\x12*\n" +
+	"\x0ereserved_slots\x18\x02 \x01(\rH\x00R\rreservedSlots\x88\x01\x01B\x11\n" +
+	"\x0f_reserved_slots\"\xd2\x02\n" +
 	"\vMachinePool\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12/\n" +
 	"\x04spec\x18\x02 \x01(\v2\x1b.reliant.v1.MachinePoolSpecR\x04spec\x127\n" +
@@ -2428,13 +2923,15 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x05scope\x18\b \x01(\tR\x05scope\x12\x1a\n" +
 	"\bworkflow\x18\t \x01(\tR\bworkflow\x12\x17\n" +
 	"\achat_id\x18\n" +
-	" \x01(\tR\x06chatId\"\x8b\x01\n" +
+	" \x01(\tR\x06chatId\"\xcd\x01\n" +
 	"\x11MachinePoolMember\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x14\n" +
 	"\x05state\x18\x03 \x01(\tR\x05state\x12\x1b\n" +
 	"\tlive_runs\x18\x04 \x01(\rR\bliveRuns\x12\x12\n" +
-	"\x04size\x18\x05 \x01(\tR\x04size\"6\n" +
+	"\x04size\x18\x05 \x01(\tR\x04size\x12\x19\n" +
+	"\bmax_runs\x18\x06 \x01(\rR\amaxRuns\x12%\n" +
+	"\x0ereserved_slots\x18\a \x01(\rR\rreservedSlots\"6\n" +
 	"\x17SetDefaultDaemonRequest\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\"\x1a\n" +
 	"\x18SetDefaultDaemonResponse\"N\n" +
@@ -2453,7 +2950,48 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x10GetDaemonRequest\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\"C\n" +
 	"\x11GetDaemonResponse\x12.\n" +
-	"\x06daemon\x18\x01 \x01(\v2\x16.reliant.v1.DaemonInfoR\x06daemon\"\xf6\x01\n" +
+	"\x06daemon\x18\x01 \x01(\v2\x16.reliant.v1.DaemonInfoR\x06daemon\"\\\n" +
+	"\x18GetMachineHistoryRequest\x12\x1b\n" +
+	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12#\n" +
+	"\rrange_seconds\x18\x02 \x01(\x03R\frangeSeconds\"\xa9\x01\n" +
+	"\x19GetMachineHistoryResponse\x127\n" +
+	"\x06points\x18\x01 \x03(\v2\x1f.reliant.v1.MachineHistoryPointR\x06points\x12!\n" +
+	"\fstep_seconds\x18\x02 \x01(\x03R\vstepSeconds\x120\n" +
+	"\x06alerts\x18\x03 \x03(\v2\x18.reliant.v1.MachineAlertR\x06alerts\"\xb6\x05\n" +
+	"\x13MachineHistoryPoint\x12*\n" +
+	"\x02at\x18\x01 \x01(\v2\x1a.google.protobuf.TimestampR\x02at\x12)\n" +
+	"\x0ecpu_busy_ratio\x18\x02 \x01(\x01H\x00R\fcpuBusyRatio\x88\x01\x01\x12%\n" +
+	"\fload_per_cpu\x18\x03 \x01(\x01H\x01R\n" +
+	"loadPerCpu\x88\x01\x01\x12/\n" +
+	"\x11memory_used_ratio\x18\x04 \x01(\x01H\x02R\x0fmemoryUsedRatio\x88\x01\x01\x12+\n" +
+	"\x0fdisk_used_ratio\x18\x05 \x01(\x01H\x03R\rdiskUsedRatio\x88\x01\x01\x12&\n" +
+	"\fcpu_pressure\x18\x06 \x01(\x01H\x04R\vcpuPressure\x88\x01\x01\x12,\n" +
+	"\x0fmemory_pressure\x18\a \x01(\x01H\x05R\x0ememoryPressure\x88\x01\x01\x12$\n" +
+	"\vio_pressure\x18\b \x01(\x01H\x06R\n" +
+	"ioPressure\x88\x01\x01\x12+\n" +
+	"\x0fdisk_busy_ratio\x18\t \x01(\x01H\aR\rdiskBusyRatio\x88\x01\x01\x12-\n" +
+	"\x10io_full_pressure\x18\n" +
+	" \x01(\x01H\bR\x0eioFullPressure\x88\x01\x01\x12+\n" +
+	"\x0fdisk_request_ms\x18\v \x01(\x01H\tR\rdiskRequestMs\x88\x01\x01B\x11\n" +
+	"\x0f_cpu_busy_ratioB\x0f\n" +
+	"\r_load_per_cpuB\x14\n" +
+	"\x12_memory_used_ratioB\x12\n" +
+	"\x10_disk_used_ratioB\x0f\n" +
+	"\r_cpu_pressureB\x12\n" +
+	"\x10_memory_pressureB\x0e\n" +
+	"\f_io_pressureB\x12\n" +
+	"\x10_disk_busy_ratioB\x13\n" +
+	"\x11_io_full_pressureB\x12\n" +
+	"\x10_disk_request_ms\"\x84\x02\n" +
+	"\fMachineAlert\x12\x0e\n" +
+	"\x02id\x18\x01 \x01(\tR\x02id\x120\n" +
+	"\x04kind\x18\x02 \x01(\x0e2\x1c.reliant.v1.MachineAlertKindR\x04kind\x12\x14\n" +
+	"\x05value\x18\x03 \x01(\x01R\x05value\x12\x12\n" +
+	"\x04peak\x18\x04 \x01(\x01R\x04peak\x12\x16\n" +
+	"\x06volume\x18\x05 \x01(\tR\x06volume\x129\n" +
+	"\n" +
+	"started_at\x18\x06 \x01(\v2\x1a.google.protobuf.TimestampR\tstartedAt\x125\n" +
+	"\bended_at\x18\a \x01(\v2\x1a.google.protobuf.TimestampR\aendedAt\"\xf6\x01\n" +
 	"\x14ResolveDaemonRequest\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12\x1f\n" +
 	"\vdaemon_name\x18\x02 \x01(\tR\n" +
@@ -2542,10 +3080,11 @@ const file_reliant_v1_daemon_registry_proto_rawDesc = "" +
 	"\x1cDAEMON_LIFECYCLE_PHASE_READY\x10\x03\x12%\n" +
 	"!DAEMON_LIFECYCLE_PHASE_SUSPENDING\x10\x04\x12$\n" +
 	" DAEMON_LIFECYCLE_PHASE_SUSPENDED\x10\x05\x12!\n" +
-	"\x1dDAEMON_LIFECYCLE_PHASE_FAILED\x10\x062\x96\x0e\n" +
+	"\x1dDAEMON_LIFECYCLE_PHASE_FAILED\x10\x062\xfd\x0e\n" +
 	"\x15DaemonRegistryService\x12S\n" +
 	"\vListDaemons\x12\x1e.reliant.v1.ListDaemonsRequest\x1a\x1f.reliant.v1.ListDaemonsResponse\"\x03\x90\x02\x01\x12M\n" +
-	"\tGetDaemon\x12\x1c.reliant.v1.GetDaemonRequest\x1a\x1d.reliant.v1.GetDaemonResponse\"\x03\x90\x02\x01\x12Y\n" +
+	"\tGetDaemon\x12\x1c.reliant.v1.GetDaemonRequest\x1a\x1d.reliant.v1.GetDaemonResponse\"\x03\x90\x02\x01\x12e\n" +
+	"\x11GetMachineHistory\x12$.reliant.v1.GetMachineHistoryRequest\x1a%.reliant.v1.GetMachineHistoryResponse\"\x03\x90\x02\x01\x12Y\n" +
 	"\rResolveDaemon\x12 .reliant.v1.ResolveDaemonRequest\x1a!.reliant.v1.ResolveDaemonResponse\"\x03\x90\x02\x01\x12\xc7\x01\n" +
 	"\fResumeDaemon\x12\x1f.reliant.v1.ResumeDaemonRequest\x1a .reliant.v1.ResumeDaemonResponse\"t\xa2\xbb\x18p:n:lreports whether the daemon is routable: this server cannot wake a machine, control-plane's ResumeDaemon does\x12\xd0\x01\n" +
 	"\x12RefreshLocalModels\x12%.reliant.v1.RefreshLocalModelsRequest\x1a&.reliant.v1.RefreshLocalModelsResponse\"k\xa2\xbb\x18g:e:cre-probes the machine's local model servers: refreshes an observed inventory and configures nothing\x12\xa7\x01\n" +
@@ -2585,7 +3124,7 @@ func file_reliant_v1_daemon_registry_proto_rawDescGZIP() []byte {
 }
 
 var file_reliant_v1_daemon_registry_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_reliant_v1_daemon_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 37)
+var file_reliant_v1_daemon_registry_proto_msgTypes = make([]protoimpl.MessageInfo, 44)
 var file_reliant_v1_daemon_registry_proto_goTypes = []any{
 	(DaemonStatus)(0),                      // 0: reliant.v1.DaemonStatus
 	(DaemonLifecyclePhase)(0),              // 1: reliant.v1.DaemonLifecyclePhase
@@ -2600,106 +3139,125 @@ var file_reliant_v1_daemon_registry_proto_goTypes = []any{
 	(*DeleteMachinePoolRequest)(nil),       // 10: reliant.v1.DeleteMachinePoolRequest
 	(*DeleteMachinePoolResponse)(nil),      // 11: reliant.v1.DeleteMachinePoolResponse
 	(*MachinePoolSpec)(nil),                // 12: reliant.v1.MachinePoolSpec
-	(*MachinePool)(nil),                    // 13: reliant.v1.MachinePool
-	(*MachinePoolWaiter)(nil),              // 14: reliant.v1.MachinePoolWaiter
-	(*MachinePoolMember)(nil),              // 15: reliant.v1.MachinePoolMember
-	(*SetDefaultDaemonRequest)(nil),        // 16: reliant.v1.SetDefaultDaemonRequest
-	(*SetDefaultDaemonResponse)(nil),       // 17: reliant.v1.SetDefaultDaemonResponse
-	(*ClearMachineCachesRequest)(nil),      // 18: reliant.v1.ClearMachineCachesRequest
-	(*ClearMachineCachesResponse)(nil),     // 19: reliant.v1.ClearMachineCachesResponse
-	(*ClearMachineCachesSkip)(nil),         // 20: reliant.v1.ClearMachineCachesSkip
-	(*ListDaemonsRequest)(nil),             // 21: reliant.v1.ListDaemonsRequest
-	(*ListDaemonsResponse)(nil),            // 22: reliant.v1.ListDaemonsResponse
-	(*GetDaemonRequest)(nil),               // 23: reliant.v1.GetDaemonRequest
-	(*GetDaemonResponse)(nil),              // 24: reliant.v1.GetDaemonResponse
-	(*ResolveDaemonRequest)(nil),           // 25: reliant.v1.ResolveDaemonRequest
-	(*ResolveDaemonResponse)(nil),          // 26: reliant.v1.ResolveDaemonResponse
-	(*ResumeDaemonRequest)(nil),            // 27: reliant.v1.ResumeDaemonRequest
-	(*ResumeDaemonResponse)(nil),           // 28: reliant.v1.ResumeDaemonResponse
-	(*DaemonWaking)(nil),                   // 29: reliant.v1.DaemonWaking
-	(*RefreshLocalModelsRequest)(nil),      // 30: reliant.v1.RefreshLocalModelsRequest
-	(*RefreshLocalModelsResponse)(nil),     // 31: reliant.v1.RefreshLocalModelsResponse
-	(*SetLocalModelEndpointsRequest)(nil),  // 32: reliant.v1.SetLocalModelEndpointsRequest
-	(*SetLocalModelEndpointsResponse)(nil), // 33: reliant.v1.SetLocalModelEndpointsResponse
-	(*DaemonInfo)(nil),                     // 34: reliant.v1.DaemonInfo
-	nil,                                    // 35: reliant.v1.SetMachineLabelsRequest.LabelsEntry
-	nil,                                    // 36: reliant.v1.MachinePoolSpec.SelectorEntry
-	nil,                                    // 37: reliant.v1.ResolveDaemonRequest.LabelsEntry
-	nil,                                    // 38: reliant.v1.DaemonInfo.LabelsEntry
-	(*timestamppb.Timestamp)(nil),          // 39: google.protobuf.Timestamp
-	(*v1.LocalModelInventory)(nil),         // 40: reliant.v1.LocalModelInventory
-	(*v1.DiscoveredProject)(nil),           // 41: reliant.v1.DiscoveredProject
-	(*v1.DiskReport)(nil),                  // 42: reliant.v1.DiskReport
-	(*v1.MachineHealth)(nil),               // 43: reliant.v1.MachineHealth
-	(*v1.DaemonResourceStats)(nil),         // 44: reliant.v1.DaemonResourceStats
-	(*v1.DaemonUpgradeStatus)(nil),         // 45: reliant.v1.DaemonUpgradeStatus
+	(*MachinePoolMemberLimits)(nil),        // 13: reliant.v1.MachinePoolMemberLimits
+	(*MachinePoolMemberLimit)(nil),         // 14: reliant.v1.MachinePoolMemberLimit
+	(*MachinePool)(nil),                    // 15: reliant.v1.MachinePool
+	(*MachinePoolWaiter)(nil),              // 16: reliant.v1.MachinePoolWaiter
+	(*MachinePoolMember)(nil),              // 17: reliant.v1.MachinePoolMember
+	(*SetDefaultDaemonRequest)(nil),        // 18: reliant.v1.SetDefaultDaemonRequest
+	(*SetDefaultDaemonResponse)(nil),       // 19: reliant.v1.SetDefaultDaemonResponse
+	(*ClearMachineCachesRequest)(nil),      // 20: reliant.v1.ClearMachineCachesRequest
+	(*ClearMachineCachesResponse)(nil),     // 21: reliant.v1.ClearMachineCachesResponse
+	(*ClearMachineCachesSkip)(nil),         // 22: reliant.v1.ClearMachineCachesSkip
+	(*ListDaemonsRequest)(nil),             // 23: reliant.v1.ListDaemonsRequest
+	(*ListDaemonsResponse)(nil),            // 24: reliant.v1.ListDaemonsResponse
+	(*GetDaemonRequest)(nil),               // 25: reliant.v1.GetDaemonRequest
+	(*GetDaemonResponse)(nil),              // 26: reliant.v1.GetDaemonResponse
+	(*GetMachineHistoryRequest)(nil),       // 27: reliant.v1.GetMachineHistoryRequest
+	(*GetMachineHistoryResponse)(nil),      // 28: reliant.v1.GetMachineHistoryResponse
+	(*MachineHistoryPoint)(nil),            // 29: reliant.v1.MachineHistoryPoint
+	(*MachineAlert)(nil),                   // 30: reliant.v1.MachineAlert
+	(*ResolveDaemonRequest)(nil),           // 31: reliant.v1.ResolveDaemonRequest
+	(*ResolveDaemonResponse)(nil),          // 32: reliant.v1.ResolveDaemonResponse
+	(*ResumeDaemonRequest)(nil),            // 33: reliant.v1.ResumeDaemonRequest
+	(*ResumeDaemonResponse)(nil),           // 34: reliant.v1.ResumeDaemonResponse
+	(*DaemonWaking)(nil),                   // 35: reliant.v1.DaemonWaking
+	(*RefreshLocalModelsRequest)(nil),      // 36: reliant.v1.RefreshLocalModelsRequest
+	(*RefreshLocalModelsResponse)(nil),     // 37: reliant.v1.RefreshLocalModelsResponse
+	(*SetLocalModelEndpointsRequest)(nil),  // 38: reliant.v1.SetLocalModelEndpointsRequest
+	(*SetLocalModelEndpointsResponse)(nil), // 39: reliant.v1.SetLocalModelEndpointsResponse
+	(*DaemonInfo)(nil),                     // 40: reliant.v1.DaemonInfo
+	nil,                                    // 41: reliant.v1.SetMachineLabelsRequest.LabelsEntry
+	nil,                                    // 42: reliant.v1.MachinePoolSpec.SelectorEntry
+	nil,                                    // 43: reliant.v1.MachinePoolMemberLimits.ByMachineEntry
+	nil,                                    // 44: reliant.v1.ResolveDaemonRequest.LabelsEntry
+	nil,                                    // 45: reliant.v1.DaemonInfo.LabelsEntry
+	(*timestamppb.Timestamp)(nil),          // 46: google.protobuf.Timestamp
+	(v1.MachineAlertKind)(0),               // 47: reliant.v1.MachineAlertKind
+	(*v1.LocalModelInventory)(nil),         // 48: reliant.v1.LocalModelInventory
+	(*v1.DiscoveredProject)(nil),           // 49: reliant.v1.DiscoveredProject
+	(*v1.DiskReport)(nil),                  // 50: reliant.v1.DiskReport
+	(*v1.MachineHealth)(nil),               // 51: reliant.v1.MachineHealth
+	(*v1.DaemonResourceStats)(nil),         // 52: reliant.v1.DaemonResourceStats
+	(*v1.DaemonUpgradeStatus)(nil),         // 53: reliant.v1.DaemonUpgradeStatus
 }
 var file_reliant_v1_daemon_registry_proto_depIdxs = []int32{
-	34, // 0: reliant.v1.RenameMachineResponse.daemon:type_name -> reliant.v1.DaemonInfo
-	35, // 1: reliant.v1.SetMachineLabelsRequest.labels:type_name -> reliant.v1.SetMachineLabelsRequest.LabelsEntry
-	34, // 2: reliant.v1.SetMachineLabelsResponse.daemon:type_name -> reliant.v1.DaemonInfo
-	13, // 3: reliant.v1.ListMachinePoolsResponse.pools:type_name -> reliant.v1.MachinePool
+	40, // 0: reliant.v1.RenameMachineResponse.daemon:type_name -> reliant.v1.DaemonInfo
+	41, // 1: reliant.v1.SetMachineLabelsRequest.labels:type_name -> reliant.v1.SetMachineLabelsRequest.LabelsEntry
+	40, // 2: reliant.v1.SetMachineLabelsResponse.daemon:type_name -> reliant.v1.DaemonInfo
+	15, // 3: reliant.v1.ListMachinePoolsResponse.pools:type_name -> reliant.v1.MachinePool
 	12, // 4: reliant.v1.PutMachinePoolRequest.pool:type_name -> reliant.v1.MachinePoolSpec
-	13, // 5: reliant.v1.PutMachinePoolResponse.pool:type_name -> reliant.v1.MachinePool
-	36, // 6: reliant.v1.MachinePoolSpec.selector:type_name -> reliant.v1.MachinePoolSpec.SelectorEntry
-	12, // 7: reliant.v1.MachinePool.spec:type_name -> reliant.v1.MachinePoolSpec
-	15, // 8: reliant.v1.MachinePool.members:type_name -> reliant.v1.MachinePoolMember
-	39, // 9: reliant.v1.MachinePool.created_at:type_name -> google.protobuf.Timestamp
-	39, // 10: reliant.v1.MachinePool.updated_at:type_name -> google.protobuf.Timestamp
-	14, // 11: reliant.v1.MachinePool.waiting:type_name -> reliant.v1.MachinePoolWaiter
-	39, // 12: reliant.v1.MachinePoolWaiter.enqueued_at:type_name -> google.protobuf.Timestamp
-	20, // 13: reliant.v1.ClearMachineCachesResponse.skipped:type_name -> reliant.v1.ClearMachineCachesSkip
-	34, // 14: reliant.v1.ListDaemonsResponse.daemons:type_name -> reliant.v1.DaemonInfo
-	34, // 15: reliant.v1.GetDaemonResponse.daemon:type_name -> reliant.v1.DaemonInfo
-	37, // 16: reliant.v1.ResolveDaemonRequest.labels:type_name -> reliant.v1.ResolveDaemonRequest.LabelsEntry
-	34, // 17: reliant.v1.ResolveDaemonResponse.daemon:type_name -> reliant.v1.DaemonInfo
-	40, // 18: reliant.v1.RefreshLocalModelsResponse.local_models:type_name -> reliant.v1.LocalModelInventory
-	40, // 19: reliant.v1.SetLocalModelEndpointsResponse.local_models:type_name -> reliant.v1.LocalModelInventory
-	0,  // 20: reliant.v1.DaemonInfo.status:type_name -> reliant.v1.DaemonStatus
-	41, // 21: reliant.v1.DaemonInfo.projects:type_name -> reliant.v1.DiscoveredProject
-	39, // 22: reliant.v1.DaemonInfo.connected_at:type_name -> google.protobuf.Timestamp
-	39, // 23: reliant.v1.DaemonInfo.last_heartbeat:type_name -> google.protobuf.Timestamp
-	1,  // 24: reliant.v1.DaemonInfo.lifecycle_phase:type_name -> reliant.v1.DaemonLifecyclePhase
-	39, // 25: reliant.v1.DaemonInfo.last_status_changed_at:type_name -> google.protobuf.Timestamp
-	39, // 26: reliant.v1.DaemonInfo.last_oom_killed_at:type_name -> google.protobuf.Timestamp
-	39, // 27: reliant.v1.DaemonInfo.created_at:type_name -> google.protobuf.Timestamp
-	40, // 28: reliant.v1.DaemonInfo.local_models:type_name -> reliant.v1.LocalModelInventory
-	42, // 29: reliant.v1.DaemonInfo.disk:type_name -> reliant.v1.DiskReport
-	38, // 30: reliant.v1.DaemonInfo.labels:type_name -> reliant.v1.DaemonInfo.LabelsEntry
-	43, // 31: reliant.v1.DaemonInfo.health:type_name -> reliant.v1.MachineHealth
-	44, // 32: reliant.v1.DaemonInfo.resources:type_name -> reliant.v1.DaemonResourceStats
-	45, // 33: reliant.v1.DaemonInfo.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
-	21, // 34: reliant.v1.DaemonRegistryService.ListDaemons:input_type -> reliant.v1.ListDaemonsRequest
-	23, // 35: reliant.v1.DaemonRegistryService.GetDaemon:input_type -> reliant.v1.GetDaemonRequest
-	25, // 36: reliant.v1.DaemonRegistryService.ResolveDaemon:input_type -> reliant.v1.ResolveDaemonRequest
-	27, // 37: reliant.v1.DaemonRegistryService.ResumeDaemon:input_type -> reliant.v1.ResumeDaemonRequest
-	30, // 38: reliant.v1.DaemonRegistryService.RefreshLocalModels:input_type -> reliant.v1.RefreshLocalModelsRequest
-	32, // 39: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:input_type -> reliant.v1.SetLocalModelEndpointsRequest
-	18, // 40: reliant.v1.DaemonRegistryService.ClearMachineCaches:input_type -> reliant.v1.ClearMachineCachesRequest
-	16, // 41: reliant.v1.DaemonRegistryService.SetDefaultDaemon:input_type -> reliant.v1.SetDefaultDaemonRequest
-	4,  // 42: reliant.v1.DaemonRegistryService.SetMachineLabels:input_type -> reliant.v1.SetMachineLabelsRequest
-	2,  // 43: reliant.v1.DaemonRegistryService.RenameMachine:input_type -> reliant.v1.RenameMachineRequest
-	6,  // 44: reliant.v1.DaemonRegistryService.ListMachinePools:input_type -> reliant.v1.ListMachinePoolsRequest
-	8,  // 45: reliant.v1.DaemonRegistryService.PutMachinePool:input_type -> reliant.v1.PutMachinePoolRequest
-	10, // 46: reliant.v1.DaemonRegistryService.DeleteMachinePool:input_type -> reliant.v1.DeleteMachinePoolRequest
-	22, // 47: reliant.v1.DaemonRegistryService.ListDaemons:output_type -> reliant.v1.ListDaemonsResponse
-	24, // 48: reliant.v1.DaemonRegistryService.GetDaemon:output_type -> reliant.v1.GetDaemonResponse
-	26, // 49: reliant.v1.DaemonRegistryService.ResolveDaemon:output_type -> reliant.v1.ResolveDaemonResponse
-	28, // 50: reliant.v1.DaemonRegistryService.ResumeDaemon:output_type -> reliant.v1.ResumeDaemonResponse
-	31, // 51: reliant.v1.DaemonRegistryService.RefreshLocalModels:output_type -> reliant.v1.RefreshLocalModelsResponse
-	33, // 52: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:output_type -> reliant.v1.SetLocalModelEndpointsResponse
-	19, // 53: reliant.v1.DaemonRegistryService.ClearMachineCaches:output_type -> reliant.v1.ClearMachineCachesResponse
-	17, // 54: reliant.v1.DaemonRegistryService.SetDefaultDaemon:output_type -> reliant.v1.SetDefaultDaemonResponse
-	5,  // 55: reliant.v1.DaemonRegistryService.SetMachineLabels:output_type -> reliant.v1.SetMachineLabelsResponse
-	3,  // 56: reliant.v1.DaemonRegistryService.RenameMachine:output_type -> reliant.v1.RenameMachineResponse
-	7,  // 57: reliant.v1.DaemonRegistryService.ListMachinePools:output_type -> reliant.v1.ListMachinePoolsResponse
-	9,  // 58: reliant.v1.DaemonRegistryService.PutMachinePool:output_type -> reliant.v1.PutMachinePoolResponse
-	11, // 59: reliant.v1.DaemonRegistryService.DeleteMachinePool:output_type -> reliant.v1.DeleteMachinePoolResponse
-	47, // [47:60] is the sub-list for method output_type
-	34, // [34:47] is the sub-list for method input_type
-	34, // [34:34] is the sub-list for extension type_name
-	34, // [34:34] is the sub-list for extension extendee
-	0,  // [0:34] is the sub-list for field type_name
+	15, // 5: reliant.v1.PutMachinePoolResponse.pool:type_name -> reliant.v1.MachinePool
+	42, // 6: reliant.v1.MachinePoolSpec.selector:type_name -> reliant.v1.MachinePoolSpec.SelectorEntry
+	13, // 7: reliant.v1.MachinePoolSpec.member_limits:type_name -> reliant.v1.MachinePoolMemberLimits
+	43, // 8: reliant.v1.MachinePoolMemberLimits.by_machine:type_name -> reliant.v1.MachinePoolMemberLimits.ByMachineEntry
+	12, // 9: reliant.v1.MachinePool.spec:type_name -> reliant.v1.MachinePoolSpec
+	17, // 10: reliant.v1.MachinePool.members:type_name -> reliant.v1.MachinePoolMember
+	46, // 11: reliant.v1.MachinePool.created_at:type_name -> google.protobuf.Timestamp
+	46, // 12: reliant.v1.MachinePool.updated_at:type_name -> google.protobuf.Timestamp
+	16, // 13: reliant.v1.MachinePool.waiting:type_name -> reliant.v1.MachinePoolWaiter
+	46, // 14: reliant.v1.MachinePoolWaiter.enqueued_at:type_name -> google.protobuf.Timestamp
+	22, // 15: reliant.v1.ClearMachineCachesResponse.skipped:type_name -> reliant.v1.ClearMachineCachesSkip
+	40, // 16: reliant.v1.ListDaemonsResponse.daemons:type_name -> reliant.v1.DaemonInfo
+	40, // 17: reliant.v1.GetDaemonResponse.daemon:type_name -> reliant.v1.DaemonInfo
+	29, // 18: reliant.v1.GetMachineHistoryResponse.points:type_name -> reliant.v1.MachineHistoryPoint
+	30, // 19: reliant.v1.GetMachineHistoryResponse.alerts:type_name -> reliant.v1.MachineAlert
+	46, // 20: reliant.v1.MachineHistoryPoint.at:type_name -> google.protobuf.Timestamp
+	47, // 21: reliant.v1.MachineAlert.kind:type_name -> reliant.v1.MachineAlertKind
+	46, // 22: reliant.v1.MachineAlert.started_at:type_name -> google.protobuf.Timestamp
+	46, // 23: reliant.v1.MachineAlert.ended_at:type_name -> google.protobuf.Timestamp
+	44, // 24: reliant.v1.ResolveDaemonRequest.labels:type_name -> reliant.v1.ResolveDaemonRequest.LabelsEntry
+	40, // 25: reliant.v1.ResolveDaemonResponse.daemon:type_name -> reliant.v1.DaemonInfo
+	48, // 26: reliant.v1.RefreshLocalModelsResponse.local_models:type_name -> reliant.v1.LocalModelInventory
+	48, // 27: reliant.v1.SetLocalModelEndpointsResponse.local_models:type_name -> reliant.v1.LocalModelInventory
+	0,  // 28: reliant.v1.DaemonInfo.status:type_name -> reliant.v1.DaemonStatus
+	49, // 29: reliant.v1.DaemonInfo.projects:type_name -> reliant.v1.DiscoveredProject
+	46, // 30: reliant.v1.DaemonInfo.connected_at:type_name -> google.protobuf.Timestamp
+	46, // 31: reliant.v1.DaemonInfo.last_heartbeat:type_name -> google.protobuf.Timestamp
+	1,  // 32: reliant.v1.DaemonInfo.lifecycle_phase:type_name -> reliant.v1.DaemonLifecyclePhase
+	46, // 33: reliant.v1.DaemonInfo.last_status_changed_at:type_name -> google.protobuf.Timestamp
+	46, // 34: reliant.v1.DaemonInfo.last_oom_killed_at:type_name -> google.protobuf.Timestamp
+	46, // 35: reliant.v1.DaemonInfo.created_at:type_name -> google.protobuf.Timestamp
+	48, // 36: reliant.v1.DaemonInfo.local_models:type_name -> reliant.v1.LocalModelInventory
+	50, // 37: reliant.v1.DaemonInfo.disk:type_name -> reliant.v1.DiskReport
+	45, // 38: reliant.v1.DaemonInfo.labels:type_name -> reliant.v1.DaemonInfo.LabelsEntry
+	51, // 39: reliant.v1.DaemonInfo.health:type_name -> reliant.v1.MachineHealth
+	52, // 40: reliant.v1.DaemonInfo.resources:type_name -> reliant.v1.DaemonResourceStats
+	53, // 41: reliant.v1.DaemonInfo.upgrade:type_name -> reliant.v1.DaemonUpgradeStatus
+	14, // 42: reliant.v1.MachinePoolMemberLimits.ByMachineEntry.value:type_name -> reliant.v1.MachinePoolMemberLimit
+	23, // 43: reliant.v1.DaemonRegistryService.ListDaemons:input_type -> reliant.v1.ListDaemonsRequest
+	25, // 44: reliant.v1.DaemonRegistryService.GetDaemon:input_type -> reliant.v1.GetDaemonRequest
+	27, // 45: reliant.v1.DaemonRegistryService.GetMachineHistory:input_type -> reliant.v1.GetMachineHistoryRequest
+	31, // 46: reliant.v1.DaemonRegistryService.ResolveDaemon:input_type -> reliant.v1.ResolveDaemonRequest
+	33, // 47: reliant.v1.DaemonRegistryService.ResumeDaemon:input_type -> reliant.v1.ResumeDaemonRequest
+	36, // 48: reliant.v1.DaemonRegistryService.RefreshLocalModels:input_type -> reliant.v1.RefreshLocalModelsRequest
+	38, // 49: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:input_type -> reliant.v1.SetLocalModelEndpointsRequest
+	20, // 50: reliant.v1.DaemonRegistryService.ClearMachineCaches:input_type -> reliant.v1.ClearMachineCachesRequest
+	18, // 51: reliant.v1.DaemonRegistryService.SetDefaultDaemon:input_type -> reliant.v1.SetDefaultDaemonRequest
+	4,  // 52: reliant.v1.DaemonRegistryService.SetMachineLabels:input_type -> reliant.v1.SetMachineLabelsRequest
+	2,  // 53: reliant.v1.DaemonRegistryService.RenameMachine:input_type -> reliant.v1.RenameMachineRequest
+	6,  // 54: reliant.v1.DaemonRegistryService.ListMachinePools:input_type -> reliant.v1.ListMachinePoolsRequest
+	8,  // 55: reliant.v1.DaemonRegistryService.PutMachinePool:input_type -> reliant.v1.PutMachinePoolRequest
+	10, // 56: reliant.v1.DaemonRegistryService.DeleteMachinePool:input_type -> reliant.v1.DeleteMachinePoolRequest
+	24, // 57: reliant.v1.DaemonRegistryService.ListDaemons:output_type -> reliant.v1.ListDaemonsResponse
+	26, // 58: reliant.v1.DaemonRegistryService.GetDaemon:output_type -> reliant.v1.GetDaemonResponse
+	28, // 59: reliant.v1.DaemonRegistryService.GetMachineHistory:output_type -> reliant.v1.GetMachineHistoryResponse
+	32, // 60: reliant.v1.DaemonRegistryService.ResolveDaemon:output_type -> reliant.v1.ResolveDaemonResponse
+	34, // 61: reliant.v1.DaemonRegistryService.ResumeDaemon:output_type -> reliant.v1.ResumeDaemonResponse
+	37, // 62: reliant.v1.DaemonRegistryService.RefreshLocalModels:output_type -> reliant.v1.RefreshLocalModelsResponse
+	39, // 63: reliant.v1.DaemonRegistryService.SetLocalModelEndpoints:output_type -> reliant.v1.SetLocalModelEndpointsResponse
+	21, // 64: reliant.v1.DaemonRegistryService.ClearMachineCaches:output_type -> reliant.v1.ClearMachineCachesResponse
+	19, // 65: reliant.v1.DaemonRegistryService.SetDefaultDaemon:output_type -> reliant.v1.SetDefaultDaemonResponse
+	5,  // 66: reliant.v1.DaemonRegistryService.SetMachineLabels:output_type -> reliant.v1.SetMachineLabelsResponse
+	3,  // 67: reliant.v1.DaemonRegistryService.RenameMachine:output_type -> reliant.v1.RenameMachineResponse
+	7,  // 68: reliant.v1.DaemonRegistryService.ListMachinePools:output_type -> reliant.v1.ListMachinePoolsResponse
+	9,  // 69: reliant.v1.DaemonRegistryService.PutMachinePool:output_type -> reliant.v1.PutMachinePoolResponse
+	11, // 70: reliant.v1.DaemonRegistryService.DeleteMachinePool:output_type -> reliant.v1.DeleteMachinePoolResponse
+	57, // [57:71] is the sub-list for method output_type
+	43, // [43:57] is the sub-list for method input_type
+	43, // [43:43] is the sub-list for extension type_name
+	43, // [43:43] is the sub-list for extension extendee
+	0,  // [0:43] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_daemon_registry_proto_init() }
@@ -2708,13 +3266,15 @@ func file_reliant_v1_daemon_registry_proto_init() {
 		return
 	}
 	file_reliant_v1_daemon_registry_proto_msgTypes[10].OneofWrappers = []any{}
+	file_reliant_v1_daemon_registry_proto_msgTypes[12].OneofWrappers = []any{}
+	file_reliant_v1_daemon_registry_proto_msgTypes[27].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_reliant_v1_daemon_registry_proto_rawDesc), len(file_reliant_v1_daemon_registry_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   37,
+			NumMessages:   44,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

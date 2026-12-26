@@ -88,6 +88,9 @@ export interface QueuedAgentMessageView {
   created_at: string;
   sender_kind: AgentMessageKind;
   attachments: string[];
+  /** A chat member's message: their id and display name (QueuedAgentMessage.author_*). Unset for the owner's. */
+  author_user_id?: string;
+  author_name?: string;
 }
 
 // InputMessage for StartChat/SendMessage requests

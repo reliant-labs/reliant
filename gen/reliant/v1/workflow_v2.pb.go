@@ -80,7 +80,8 @@ func (WorkflowConcurrencyWaiting) EnumDescriptor() ([]byte, []int) {
 }
 
 // WorkflowConcurrencyCancelRunning is when a newer firing of a key cancels the
-// run holding the key's slot. In YAML: never, on_new_key_event or on_new_head.
+// run holding the key's slot. In YAML: never, on_new_key_event, on_new_head or
+// on_author_push.
 type WorkflowConcurrencyCancelRunning int32
 
 const (
@@ -93,6 +94,9 @@ const (
 	// ON_NEW_HEAD: a newer firing whose pull request head differs from the
 	// running run's firing cancels it.
 	WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD WorkflowConcurrencyCancelRunning = 3
+	// ON_AUTHOR_PUSH: a newer push to the pull request, by anyone but Reliant's
+	// own App, whose head differs from the running run's firing's cancels it.
+	WorkflowConcurrencyCancelRunning_WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH WorkflowConcurrencyCancelRunning = 4
 )
 
 // Enum value maps for WorkflowConcurrencyCancelRunning.
@@ -102,12 +106,14 @@ var (
 		1: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER",
 		2: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT",
 		3: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD",
+		4: "WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH",
 	}
 	WorkflowConcurrencyCancelRunning_value = map[string]int32{
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED":      0,
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER":            1,
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT": 2,
 		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD":      3,
+		"WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH":   4,
 	}
 )
 
@@ -3775,7 +3781,7 @@ func (x *ApprovalArgs) GetWhenUnattended() *CelString {
 // Output fields accessible via nodes.<id>.*:
 //
 //	has_feedback, response; with async: true also question_id, status,
-//	answered_by, answered_at, selected
+//	answered_by, answered_at, selected, response_data, dismissed
 type AskQuestionArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Metadata is a JSON string containing the question definition.
@@ -7445,8 +7451,15 @@ type ToolCapabilities struct {
 	// refused. Absent is false; a call_llm that set it also left them out of
 	// offered, so an execute_tools that predates the field still refuses one.
 	ExcludeAmbientMemory bool `protobuf:"varint,16,opt,name=exclude_ambient_memory,json=excludeAmbientMemory,proto3" json:"exclude_ambient_memory,omitempty"`
-	unknownFields        protoimpl.UnknownFields
-	sizeCache            protoimpl.SizeCache
+	// TrialWithheld are the tools the free trial's AI credit does not cover and
+	// no other account of the run's owner serves (generate_image,
+	// generate_video), sorted: neither offered nor loadable, and a call to one
+	// is refused. Absent names nothing; a call_llm that set it also left them
+	// out of offered, so an execute_tools that predates the field still refuses
+	// a call.
+	TrialWithheld []string `protobuf:"bytes,17,rep,name=trial_withheld,json=trialWithheld,proto3" json:"trial_withheld,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *ToolCapabilities) Reset() {
@@ -7582,6 +7595,13 @@ func (x *ToolCapabilities) GetExcludeAmbientMemory() bool {
 		return x.ExcludeAmbientMemory
 	}
 	return false
+}
+
+func (x *ToolCapabilities) GetTrialWithheld() []string {
+	if x != nil {
+		return x.TrialWithheld
+	}
+	return nil
 }
 
 // ToolBoundParams are one tool's bound parameters, keyed by parameter name.
@@ -9110,6 +9130,7 @@ type AskQuestionOutput struct {
 	AnsweredAt    string   `protobuf:"bytes,6,opt,name=answered_at,json=answeredAt,proto3" json:"answered_at,omitempty"`       // When it was answered or withdrawn, RFC 3339 ("" while pending)
 	Selected      []string `protobuf:"bytes,7,rep,name=selected,proto3" json:"selected,omitempty"`                             // The option labels the person picked, first question ("Continue" left out)
 	ResponseData  string   `protobuf:"bytes,8,opt,name=response_data,json=responseData,proto3" json:"response_data,omitempty"` // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
+	Dismissed     bool     `protobuf:"varint,9,opt,name=dismissed,proto3" json:"dismissed,omitempty"`                          // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -9198,6 +9219,13 @@ func (x *AskQuestionOutput) GetResponseData() string {
 		return x.ResponseData
 	}
 	return ""
+}
+
+func (x *AskQuestionOutput) GetDismissed() bool {
+	if x != nil {
+		return x.Dismissed
+	}
+	return false
 }
 
 // SkippedOutput is the output for nodes skipped due to conditions.
@@ -10801,6 +10829,12 @@ type WorkflowConcurrency struct {
 	// firing carries a different one. A firing with no head (an issue comment, a
 	// schedule) never cancels, and neither does one against a run whose firing
 	// had no head: a head that did not move is no reason to stop.
+	// on_author_push: as on_new_head, but only when the firing is a push to the
+	// pull request (pull_request.synchronize) by a verified sender other than
+	// Reliant's own App. For a workflow whose runs push to the pull request
+	// themselves: a run's own push, or a label on the head it pushed, never
+	// cancels it. A push by an agent that uses a person's account is that
+	// person's.
 	//
 	// The cancel is the run lifecycle's own (the one a user's stop takes): the
 	// run is cancelled cooperatively, so its finally: runs, and its firing
@@ -11689,7 +11723,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x0fGroupFolderLink\x12\x12\n" +
 	"\x04name\x18\x01 \x01(\tR\x04name\x12\x16\n" +
 	"\x06target\x18\x02 \x01(\tR\x06target\x12\x14\n" +
-	"\x05ready\x18\x03 \x01(\bR\x05ready\"\xf7\x06\n" +
+	"\x05ready\x18\x03 \x01(\bR\x05ready\"\x9e\a\n" +
 	"\x10ToolCapabilities\x12\x18\n" +
 	"\aoffered\x18\x01 \x03(\tR\aoffered\x12!\n" +
 	"\floadable_all\x18\x02 \x01(\bR\vloadableAll\x12\x1a\n" +
@@ -11711,7 +11745,8 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x15spawn_depth_exhausted\x18\r \x01(\bR\x13spawnDepthExhausted\x12+\n" +
 	"\x11entitled_features\x18\x0e \x03(\tR\x10entitledFeatures\x12(\n" +
 	"\x10no_control_plane\x18\x0f \x01(\bR\x0enoControlPlane\x124\n" +
-	"\x16exclude_ambient_memory\x18\x10 \x01(\bR\x14excludeAmbientMemory\x1aG\n" +
+	"\x16exclude_ambient_memory\x18\x10 \x01(\bR\x14excludeAmbientMemory\x12%\n" +
+	"\x0etrial_withheld\x18\x11 \x03(\tR\rtrialWithheld\x1aG\n" +
 	"\x19WithheldIntegrationsEntry\x12\x10\n" +
 	"\x03key\x18\x01 \x01(\tR\x03key\x12\x14\n" +
 	"\x05value\x18\x02 \x01(\tR\x05value:\x028\x01\x1a[\n" +
@@ -11854,7 +11889,7 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x06prompt\x18\x03 \x01(\tR\x06prompt\x12\x1c\n" +
 	"\treasoning\x18\x04 \x01(\tR\treasoning\x121\n" +
 	"\aoutputs\x18\x05 \x01(\v2\x17.google.protobuf.StructR\aoutputs\x12#\n" +
-	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\x8e\x02\n" +
+	"\rselected_node\x18\x06 \x01(\tR\fselectedNode\"\xac\x02\n" +
 	"\x11AskQuestionOutput\x12!\n" +
 	"\fhas_feedback\x18\x01 \x01(\bR\vhasFeedback\x12\x1a\n" +
 	"\bresponse\x18\x02 \x01(\tR\bresponse\x12\x1f\n" +
@@ -11866,7 +11901,8 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\vanswered_at\x18\x06 \x01(\tR\n" +
 	"answeredAt\x12\x1a\n" +
 	"\bselected\x18\a \x03(\tR\bselected\x12#\n" +
-	"\rresponse_data\x18\b \x01(\tR\fresponseData\")\n" +
+	"\rresponse_data\x18\b \x01(\tR\fresponseData\x12\x1c\n" +
+	"\tdismissed\x18\t \x01(\bR\tdismissed\")\n" +
 	"\rSkippedOutput\x12\x18\n" +
 	"\askipped\x18\x01 \x01(\bR\askipped\"&\n" +
 	"\bPosition\x12\f\n" +
@@ -12008,12 +12044,13 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x1aWorkflowConcurrencyWaiting\x12,\n" +
 	"(WORKFLOW_CONCURRENCY_WAITING_UNSPECIFIED\x10\x00\x12%\n" +
 	"!WORKFLOW_CONCURRENCY_WAITING_FIFO\x10\x01\x12'\n" +
-	"#WORKFLOW_CONCURRENCY_WAITING_LATEST\x10\x02*\xf5\x01\n" +
+	"#WORKFLOW_CONCURRENCY_WAITING_LATEST\x10\x02*\xad\x02\n" +
 	" WorkflowConcurrencyCancelRunning\x123\n" +
 	"/WORKFLOW_CONCURRENCY_CANCEL_RUNNING_UNSPECIFIED\x10\x00\x12-\n" +
 	")WORKFLOW_CONCURRENCY_CANCEL_RUNNING_NEVER\x10\x01\x128\n" +
 	"4WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_KEY_EVENT\x10\x02\x123\n" +
-	"/WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD\x10\x03B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
+	"/WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_NEW_HEAD\x10\x03\x126\n" +
+	"2WORKFLOW_CONCURRENCY_CANCEL_RUNNING_ON_AUTHOR_PUSH\x10\x04B:Z8github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1b\x06proto3"
 
 var (
 	file_reliant_v1_workflow_v2_proto_rawDescOnce sync.Once

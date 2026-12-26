@@ -73,7 +73,7 @@ function ModelSelectorComponent({
   );
 
   // Use cached models from global store
-  const { models, loading } = useModels();
+  const { models, unavailableModels, loading } = useModels();
 
   // Update selected model when defaultModel prop changes
   // Only update if we have a real value change (not just null/undefined flashing)
@@ -121,8 +121,14 @@ function ModelSelectorComponent({
       },
       // Model options grouped by provider/API
       ...models.map(modelComboboxOption),
+      // Shown, but not pickable, with the reason.
+      ...(unavailableModels ?? []).map((model) => ({
+        ...modelComboboxOption(model),
+        description: model.unavailableReason,
+        disabled: true,
+      })),
     ];
-  }, [autoDescription, models]);
+  }, [autoDescription, models, unavailableModels]);
 
   return (
     <Combobox

@@ -41,12 +41,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/machinecatalog"
 	"github.com/reliant-labs/reliant/internal/memory"
 	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/notify/pushchannel"
 	"github.com/reliant-labs/reliant/internal/pipeline/pipelinestore"
 	"github.com/reliant-labs/reliant/internal/projectappdelete"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/retention"
 	"github.com/reliant-labs/reliant/internal/runlog"
 	"github.com/reliant-labs/reliant/internal/webhookout"
+	"github.com/reliant-labs/reliant/internal/webpush"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin"
 	"github.com/reliant-labs/reliant/internal/workflowcarry"
 	"github.com/reliant-labs/reliant/internal/workflowcarry/pgcarry"
@@ -101,6 +103,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
+	"github.com/reliant-labs/reliant/internal/handlers/notification"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/org_usage"
@@ -112,6 +115,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/project_group"
 	"github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/pull_request_record"
+	"github.com/reliant-labs/reliant/internal/handlers/push"
 	"github.com/reliant-labs/reliant/internal/handlers/question"
 	"github.com/reliant-labs/reliant/internal/handlers/repo"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
@@ -132,7 +136,9 @@ import (
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
+	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
 	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
@@ -150,6 +156,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/notify/slackchannel"
 	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -169,6 +176,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/seatmatch"
 	"github.com/reliant-labs/reliant/internal/secretexec"
 	"github.com/reliant-labs/reliant/internal/servergateway"
+	"github.com/reliant-labs/reliant/internal/signedin"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal/claimcheck"
 	"github.com/reliant-labs/reliant/internal/tokenauthority"
@@ -269,6 +277,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Installs:        store.NewProjectDaemonExtStore(g.ORM()),
 		Catalogs:        machinecatalog.NewFromORM(g.ORM(), g.ORM()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
+		Samples:         store.NewMachineSampleExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
@@ -700,6 +709,8 @@ func (g *Graph) newWorkerToolsFactory() (*WorkerToolsFactory, error) {
 		SecretExecResolver: g.SecretExecResolver(),
 		ControlPlane:       g.ServerProcessConfig.GetControlPlane(),
 		Publisher:          g.UpdatePublisher(),
+		WaitGitHub:         g.WaitReader(),
+		WaitLimits:         WaitLimits(g.WorkerConfig),
 	})
 }
 
@@ -795,7 +806,9 @@ func (g *Graph) newTemporalWorker() (*workersetup.Worker, error) {
 		// ... and the token authority whose grants say which orgs' runs
 		// are metered as Engine runs.
 		Authority: g.TokenAuthority(),
-		Publisher: g.UpdatePublisher(),
+		// ... and the webhook delivery activities' one outbound boundary.
+		WebhookSender: g.WebhookoutSender(),
+		Publisher:     g.UpdatePublisher(),
 	})
 }
 
@@ -848,6 +861,7 @@ func (g *Graph) newWaitScanner() (waitscanner.Service, error) {
 	return NewWaitScanner(WaitScannerDeps{
 		DB: g.ORM(), GitHub: g.WaitReader(), Chats: g.WorkerChat(),
 		Membership: g.OrgResolver(), Policies: g.OrgPolicyResolver(),
+		ControlPlane: g.InternalControlPlane(),
 	})
 }
 
@@ -903,6 +917,14 @@ func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 		StepExecutionRetention: g.WorkerConfig.GetStepExecutionRetention().AsDuration(),
 		ObservationRetention:   g.WorkerConfig.GetNodeObservationRetention().AsDuration(),
 		StartDelay:             g.WorkerConfig.GetLedgerRetentionStartDelay().AsDuration(),
+	})
+}
+
+func (g *Graph) newMachineMonitor() (*MachineMonitor, error) {
+	return NewMachineMonitor(MachineMonitorDeps{
+		DB:      g.ORM(),
+		Updates: g.UpdatePublisher(),
+		Locks:   g.DBLocks(),
 	})
 }
 
@@ -975,15 +997,23 @@ func (g *Graph) newUserChain() (*grpcserver.UserChain, error) {
 		AllowedEmailDomains: g.ApiServerConfig.GetAllowedEmailDomains(),
 		Logger:              g.Log,
 		ClientVersions:      g.ServerProcessConfig.GetClientVersions(),
-		BriefDefaults:       g.BriefDefaults(),
+		SignedIn:            g.SignedIn(),
 	})
 }
 
-func (g *Graph) newBriefDefaults() (*BriefDefaults, error) {
-	return NewBriefDefaults(BriefDefaultsDeps{
-		Trigger:  g.Trigger(),
-		Accounts: g.ControlPlaneAccounts(),
-		Logger:   g.Log,
+func (g *Graph) newTimezones() (*triggers.Timezones, error) {
+	return NewTimezones(TimezonesDeps{
+		DB:     g.ORM(),
+		Syncer: g.ScheduleSyncer(),
+	})
+}
+
+func (g *Graph) newSignedIn() (*signedin.Observer, error) {
+	return NewSignedIn(SignedInDeps{
+		Timezones: g.Timezones(),
+		Trigger:   g.Trigger(),
+		Accounts:  g.ControlPlaneAccounts(),
+		Logger:    g.Log,
 	})
 }
 
@@ -1007,6 +1037,11 @@ func (g *Graph) newHTTPRoutes() (*grpcserver.APIHTTPRoutes, error) {
 		Temporal:     g.TemporalClient(),
 		Publisher:    g.UpdatePublisher(),
 		Schedules:    g.ScheduleSyncer(),
+
+		ProviderAccounts: g.CredentialsProvideraccounts(),
+		OrgAccounts:      g.CredentialsOrgaccounts(),
+		Recorder:         g.AccountRecorder(),
+		Usage:            g.Llmusage(),
 	})
 }
 
@@ -1024,11 +1059,11 @@ func (g *Graph) newAPIListener() (*grpcserver.APIListener, error) {
 		Policies:       g.OrgPolicyResolver(),
 		ClientVersions: g.ServerProcessConfig.GetClientVersions(),
 		// Native sign-in (/auth/*), only with a configured identity.
-		SignIn:        g.SignInSessions(),
-		Accounts:      g.ControlPlaneAccounts(),
-		BriefDefaults: g.BriefDefaults(),
-		Auth:          g.UserAuth(),
-		ControlPlane:  g.ServerProcessConfig.GetControlPlane(),
+		SignIn:       g.SignInSessions(),
+		Accounts:     g.ControlPlaneAccounts(),
+		SignedIn:     g.SignedIn(),
+		Auth:         g.UserAuth(),
+		ControlPlane: g.ServerProcessConfig.GetControlPlane(),
 	})
 }
 
@@ -1234,6 +1269,7 @@ func (g *Graph) newWorkflowReconciler() (*WorkflowReconciler, error) {
 		Activity:    g.DaemonStatePublisher(),
 		Reconciler:  g.ServerProcessConfig.GetReconciler(),
 		Runs:        g.RunLifecycle(),
+		Locks:       g.Locks(),
 		Publisher:   g.UpdatePublisher(),
 	})
 }
@@ -1254,6 +1290,52 @@ func (g *Graph) newConnectionEventRetention() (*ConnectionEventRetention, error)
 	return NewConnectionEventRetention(ConnectionEventRetentionDeps{
 		ConnectionVault: g.CredentialsConnectionvault(),
 		Locks:           g.DBLocks(),
+	})
+}
+
+func (g *Graph) newNotifications() (*Notifications, error) {
+	return NewNotifications(NotificationsDeps{
+		DB:     g.ORM(),
+		Inbox:  g.Inbox(),
+		Orgs:   g.OrgResolver(),
+		Slack:  g.NotifySlackchannel(),
+		Config: g.ApiServerConfig.GetNotifications(),
+	})
+}
+
+// newNotifySlackchannel constructs the Slack notification channel
+// (internal/notify/slackchannel) over people's saved connections, every message
+// recorded in the write ledger.
+func (g *Graph) newNotifySlackchannel() (slackchannel.Service, error) {
+	resolver := connections.NewResolver(connections.ResolverDeps{
+		Owners: connections.NewOwners(g.ORM()), Runs: store.NewWorkflowExtStore(g.ORM()),
+		Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+	})
+	svc, err := slackchannel.New(slackchannel.Deps{
+		Connections: g.APIConnections().Service,
+		Runner:      g.IntegrationsWriteledger().Wrap(httpaction.NewRunner(netguard.New())),
+		Members: func(userID, orgID string) httpaction.CredentialSource {
+			return connauth.NewMemberSource(resolver, userID, orgID)
+		},
+		Actions: nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return slackchannel.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newNotification constructs the notification handler
+// (internal/handlers/notification).
+func (g *Graph) newNotification() (*notification.Service, error) {
+	return notification.New(notification.Deps{
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
+		Connections:   g.APIConnections().Service,
+		Slack:         g.NotifySlackchannel(),
+		Notifications: g.ApiServerConfig.GetNotifications(),
+		Now:           nil, // optional — no provider
 	})
 }
 
@@ -1327,7 +1409,9 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
 		Memories:              g.Memories(),
+		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
+		Push:                  g.Push(),
 	})
 }
 
@@ -1453,7 +1537,7 @@ func (g *Graph) newWorktree() (*worktree.Service, error) {
 		ProjectRows:    store.NewProjectExtStore(g.ORM()),
 		Repos:          store.NewRepoExtStore(g.ORM()),
 		Daemons:        store.NewDaemonExtStore(g.ORM()),
-		Recoveries:     store.NewWorktreeRecoveryExtStore(g.ORM()),
+		Recoveries:     worktreesweep.NewInboxRecoveries(g.ORM(), g.UpdatePublisher()),
 		Router:         g.APIDaemonRouter().NATSDaemonRouter,
 		Temporal:       g.TemporalClient().Client,
 		Settler:        g.WorktreeSweep(),
@@ -1508,6 +1592,12 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		// A run started for a wait's result acts as the run that waited.
 		Waits:       store.NewWaitExtStore(g.ORM()),
 		PersonTurns: store.NewChatExtStore(g.ORM()),
+		// A chat's reply members send only with chat_collaboration.enabled.
+		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
+		Members:       g.OrgResolver(),
+		FundingLeases: store.NewChatPersonalFundingExtStore(g.ORM()),
+		PersonPicks:   store.NewChatPersonPickExtStore(g.ORM()),
+		Settings:      rowreads.Of(g.ORM()),
 	})
 }
 
@@ -1570,7 +1660,7 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		Chats:          store.NewChatExtStore(g.ORM()),
 		Owners:         g.Triggerowner(),
 		Firings:        store.NewTriggerEventExtStore(g.ORM()),
-		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: store.NewTriggerWritesExtStore(g.ORM()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: store.NewTriggerExtStore(g.ORM()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
+		WebhookSecrets: store.NewTriggerExtStore(g.ORM()), TriggerWrites: triggers.NewOwnerWrites(g.ORM(), g.UpdatePublisher()), Carries: store.NewWorkflowCarryExtStore(g.ORM()), Triggers: triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()), FiringReads: store.NewTriggerEventExtStore(g.ORM()), Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		OrgMoves:       store.NewProjectOrgMoveExtStore(g.ORM()),
 		Pools:          store.NewMachinePoolExtStore(g.ORM()),
 		Syncer:         syncer,
@@ -1595,17 +1685,16 @@ func (g *Graph) newTrigger() (*trigger.Service, error) {
 		// Binding is off until every replica and the rollback target honour it.
 		OrgRollout: TriggerOrgRollout(g.ApiServerConfig),
 		Gate:       g.FeatureGate(),
+		// The triggers built-in workflows have on by default.
+		DefaultDecisions: store.NewSettingExtStore(g.ORM()),
+		RecentProjects:   store.NewProjectExtStore(g.ORM()),
+		Notices:          store.NewInboxNoticeExtStore(g.ORM()),
 		// The connections a workflow names for its agents are checked on
 		// enable by the rule a run's call applies.
 		NamedConnections: connections.NewResolver(connections.ResolverDeps{
 			Owners: connections.NewOwners(g.ORM()), Runs: store.NewWorkflowExtStore(g.ORM()),
 			Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
 		}),
-		// The daily brief's choice, the project it turns on in, and the
-		// notice that says so (daily_brief.go).
-		BriefChoices:  store.NewSettingExtStore(g.ORM()),
-		BriefProjects: store.NewProjectExtStore(g.ORM()),
-		BriefNotices:  store.NewInboxNoticeExtStore(g.ORM()),
 	})
 }
 
@@ -1632,6 +1721,8 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Repo:         rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
 		Pools:        store.NewMachinePoolExtStore(g.ORM()),
 		Queues:       store.NewMachinePoolWaiterExtStore(g.ORM()),
+		Samples:      store.NewMachineSampleExtStore(g.ORM()),
+		Alerts:       store.NewMachineAlertExtStore(g.ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -1678,13 +1769,14 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		ProjectRows:   store.NewProjectExtStore(g.ORM()),
 		Machines:      store.NewDaemonExtStore(g.ORM()),
 		OrgKeys:       g.CredentialsOrgaccounts(),
-		Items:         store.NewInboxDismissalExtStore(g.ORM()),
+		Items:         inbox.NewItems(store.NewInboxDismissalExtStore(g.ORM()), chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())),
 		Firings:       store.NewTriggerEventExtStore(g.ORM()),
 		Notices:       store.NewTriggerExtStore(g.ORM()),
 		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),
+		MachineAlerts: store.NewMachineAlertExtStore(g.ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.ORM()),
-		Marks:         store.NewWorktreeExtStore(g.ORM()),
+		Marks:         worktreesweep.NewInboxMarks(g.ORM(), g.UpdatePublisher()),
 		Storage:       worktreesweep.NewStores(rowreads.Publishing(g.ORM(), g.UpdatePublisher()), store.NewWorktreeExtStore(g.ORM())),
 		Sweeper:       g.WorktreeSweep(),
 		Orgs:          g.OrgResolver(),
@@ -1897,6 +1989,9 @@ func (g *Graph) newQuestion() (*question.Service, error) {
 		Mailbox:  agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(g.ORM()), Announcer: chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher())}),
 		Signals:  g.PauseService(),
 		Messages: g.Chat(),
+		// A chat's reply members answer only with chat_collaboration.enabled.
+		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
+		Replies:       g.Chat(),
 	})
 }
 
@@ -1953,6 +2048,7 @@ func (g *Graph) newSettings() (*settings.Service, error) {
 		Repo:                    rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
 		Accounts:                g.CredentialsProvideraccounts(),
 		Privacy:                 g.Privacy(),
+		Timezones:               g.Timezones(),
 		ControlPlane:            controlPlaneClient(g.ServerProcessConfig.GetControlPlane()),
 		ExchangeClaudeCode:      claude.ExchangeClaudeAuthorizationCode,
 		ExchangeCodexCode:       codex.ExchangeCodexAuthorizationCode,
@@ -1987,6 +2083,10 @@ func (g *Graph) newStreaming() (*streaminghandler.Service, error) {
 		UserUpdates:  g.UserUpdateHub(),
 		ChatUpdates:  g.ChatUpdateHub(),
 		Orgs:         g.OrgResolver(),
+		// A chat's reply members follow its activity only with
+		// chat_collaboration.enabled.
+		Collaboration: g.ApiServerConfig.GetChatCollaboration(),
+		ChatActivity:  store.NewChatsWithActivityExtStore(g.ORM()),
 	})
 }
 
@@ -2087,7 +2187,7 @@ func (g *Graph) newWorkflow() (*workflowhandler.Service, error) {
 		Logger:      g.Log,
 		Config:      g.Cfg,
 		Repo:        rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
-		Triggers:    store.NewTriggerExtStore(g.ORM()),
+		Triggers:    triggers.NewOwnerTriggers(g.ORM(), g.UpdatePublisher()),
 		ProjectRows: store.NewProjectExtStore(g.ORM()),
 		Pools:       store.NewMachinePoolExtStore(g.ORM()),
 		Drafts:      g.Workflowdrafts(),
@@ -2617,6 +2717,7 @@ func (g *Graph) newGtmDomain() (*GtmDomain, error) {
 		Gtm:             g.ServerProcessConfig.GetGtm(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
 		WriteLedger:     g.IntegrationsWriteledger(),
+		Orgs:            g.OrgResolver(),
 	})
 }
 
@@ -2674,6 +2775,7 @@ func (g *Graph) newWorkerGtmDomain() (*WorkerGtmDomain, error) {
 		Assets:          assets,
 		WorkflowDrafts:  g.Workflowdrafts(),
 		Network:         g.ServerProcessConfig.GetNetwork(),
+		Orgs:            g.OrgResolver(),
 	})
 }
 
@@ -2966,7 +3068,7 @@ func (g *Graph) newEngineUsage() (*engine_usage.Service, error) {
 
 // newMemory constructs the memory package (internal/memory): Reliant's
 // scoped memory store. The worker's call_llm reads its core memory block
-// from it and the worker binds its server actions (the daily brief's
+// from it and the worker binds its server actions (a workflow's
 // consolidation step); the memory RPC, agent tools and daemon gateway's
 // import of agents' memory files bind to it.
 func (g *Graph) newMemory() (memory.Service, error) {
@@ -3000,8 +3102,11 @@ func (g *Graph) newWorkflowcarryPgcarry() (pgcarry.Service, error) {
 // newWait constructs the wait handler (internal/handlers/wait).
 func (g *Graph) newWait() (*wait.Service, error) {
 	return wait.New(wait.Deps{
-		Logger: g.Log,
-		Config: g.Cfg,
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Waits:    store.NewWaitExtStore(g.ORM()),
+		ChatRows: store.NewChatExtStore(g.ORM()),
+		Refetch:  chatupdates.NewFromORM(g.ORM(), g.ORM(), g.UpdatePublisher()),
 	})
 }
 
@@ -3072,6 +3177,8 @@ func (g *Graph) newLightTool() (*light_tool.Service, error) {
 		Projects:     g.Projectaccess(),
 		Orgs:         g.OrgResolver(),
 		ChatAudience: store.NewMemoryScopeExtStore(g.ORM()),
+		RuleFiles:    store.NewProjectConfigExtStore(g.ORM()),
+		Memory:       g.Memory(),
 		Executor:     lt.Executor,
 		Connections:  lt.Factory,
 		Forge:        nil, // optional — no provider
@@ -3092,4 +3199,53 @@ func (g *Graph) newLightTools() (*LightTools, error) {
 		Network:         g.ServerProcessConfig.GetNetwork(),
 		DB:              g.ORM(),
 	})
+}
+
+// newWebpush constructs the Web Push sender (internal/webpush). With no VAPID
+// key it reports push notifications unavailable and sends nothing.
+func (g *Graph) newWebpush() (webpush.Service, error) {
+	svc, err := webpush.New(webpush.Deps{
+		Config: g.ServerProcessConfig.GetWebPush(),
+		Guard:  nil, // optional — no provider
+		TLS:    nil, // optional — no provider
+		Now:    nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return webpush.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newNotifyPushchannel constructs the push notification channel
+// (internal/notify/pushchannel) over the devices people registered.
+func (g *Graph) newNotifyPushchannel() (pushchannel.Service, error) {
+	svc, err := pushchannel.New(pushchannel.Deps{
+		Logger:  g.Log,
+		Devices: store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:  g.Webpush(),
+		Now:     nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return pushchannel.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newPush constructs the push handler (internal/handlers/push).
+func (g *Graph) newPush() (*push.Service, error) {
+	deps := push.Deps{
+		Logger:   g.Log,
+		Config:   g.Cfg,
+		Devices:  store.NewPushSubscriptionExtStore(g.ORM()),
+		Sender:   g.Webpush(),
+		Channel:  g.NotifyPushchannel(),
+		Sessions: nil, // optional — no provider
+		Now:      nil, // optional — no provider
+	}
+	if sessions := g.SignInSessions(); sessions != nil {
+		// Assigned only when there is one: a nil pointer in the interface
+		// would read as a session store.
+		deps.Sessions = sessions.Manager
+	}
+	return push.New(deps)
 }

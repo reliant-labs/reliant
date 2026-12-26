@@ -4,14 +4,17 @@ package provetest
 import (
 	"bytes"
 	"context"
+
 	"errors"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/gitrunner"
 )
 
 // gitTimeout bounds one git invocation. cat-file --filters can run a smudge
@@ -27,6 +30,13 @@ const stateDirName = "reliant-prove-test"
 type repo struct {
 	top     string // working tree root, symlinks resolved
 	journal journal
+	// root is top, opened: every file is reached from it (rooted.go).
+	root *os.Root
+}
+
+func (r *repo) close() {
+	_ = r.root.Close()
+	_ = r.journal.git.Close()
 }
 
 // openRepo finds the one repository that holds every file and fills in each
@@ -79,9 +89,20 @@ func openRepo(ctx context.Context, files []*resolvedFile) (*repo, []*resolvedFil
 	if err != nil {
 		return nil, nil, err
 	}
+	git := strings.TrimSpace(string(gitDir))
+	root, err := os.OpenRoot(top)
+	if err != nil {
+		return nil, nil, err
+	}
+	gitRoot, err := os.OpenRoot(git)
+	if err != nil {
+		_ = root.Close()
+		return nil, nil, err
+	}
 	return &repo{
 		top:     top,
-		journal: journal{dir: filepath.Join(strings.TrimSpace(string(gitDir)), stateDirName)},
+		root:    root,
+		journal: journal{dir: filepath.Join(git, stateDirName), git: gitRoot},
 	}, unique, nil
 }
 
@@ -142,12 +163,17 @@ func (r *repo) baselineState(ctx context.Context, commit, rel, rev string) (file
 func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 	ctx, cancel := context.WithTimeout(ctx, gitTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), //nolint:forbidigo // passes this process environment to a child process; not configuration
+	env := append(os.Environ(), //nolint:forbidigo // passes this process environment to a child process; not configuration
 		"GIT_OPTIONAL_LOCKS=0",    // never take the index lock from a read
 		"GIT_LITERAL_PATHSPECS=1", // a path is a path, not a glob
 		"GIT_TERMINAL_PROMPT=0",
 	)
+	cmd := gitrunner.Git(ctx, dir, env, args...)
+	if err := credsandbox.WrapForFileScope(ctx, cmd); err != nil {
+		return nil, err
+	}
+	defer credsandbox.Release(cmd)
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1", "GIT_TERMINAL_PROMPT=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

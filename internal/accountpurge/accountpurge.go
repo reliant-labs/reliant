@@ -86,7 +86,7 @@ type Credentials interface {
 // Deps are what a Purger runs on.
 type Deps struct {
 	// DB is the forge ORM handle the purge's transaction opens on.
-	DB orm.Context
+	DB DB
 	// Automation, Accounts and Connections own the person's credential rows: automation tokens,
 	// provider accounts and their grants, and connections with their OAuth flows and events.
 	// Every table that holds a credential belongs to exactly one of them; a new one is added here
@@ -194,6 +194,27 @@ type step struct {
 // here can only ever under-delete (leaving the user's own rows), never reach
 // another user's data.
 var purgeSteps = []step{
+	// --- Depth 0: what the user wrote in other people's chats. ---
+
+	// A chat member's messages, answers and queued messages in someone
+	// else's chat are that chat's history and stay (control-plane
+	// docs/design/chat-collaboration.md §6.1), still attributed to "not the
+	// owner": author_user_id keeps the opaque id, as share_events and
+	// chat_members.granted_by do, and is never set NULL, which would mean
+	// the chat's owner wrote them. Only the display name they were written
+	// under is personal, and goes: the transcript names them "a member" from
+	// here on. questions.answered_by and approvals.decided_by hold an id and
+	// nothing else, and stay for the same reason; so does an async answer's
+	// claim (questions.answer_claimed_by, with answer_claim_response, the
+	// claimed copy of the answer response_data will hold), which lives only
+	// until its question is resolved or the claim released. Rows in the
+	// user's own chats are deleted below with the chats.
+	{"messages_author_name", `
+		UPDATE messages SET author_name = NULL
+		WHERE author_user_id = $1 AND author_user_id IS NOT NULL AND author_name IS NOT NULL`},
+	{"agent_messages_author_name", `
+		UPDATE agent_messages SET author_name = NULL WHERE author_user_id = $1 AND author_name IS NOT NULL`},
+
 	// --- Depth 1: rows that RESTRICT the deletion of messages/threads. ---
 
 	// Content blocks and tool-call results hang off messages by CASCADE, but
@@ -391,6 +412,8 @@ var purgeSteps = []step{
 	{"connector_grants", `DELETE FROM connector_grants WHERE user_id = $1`},
 	{"connector_audit_log", `DELETE FROM connector_audit_log WHERE user_id = $1`},
 	{"daemon_attachment", `DELETE FROM daemon_attachment WHERE user_id = $1`},
+	{"machine_samples", `DELETE FROM machine_samples WHERE user_id = $1`},
+	{"machine_alerts", `DELETE FROM machine_alerts WHERE user_id = $1`},
 	{"access_tokens", `DELETE FROM access_tokens WHERE acting_user_id = $1`},
 	{"daemons", `DELETE FROM daemons WHERE user_id = $1`},
 	{"user_default_daemons", `DELETE FROM user_default_daemons WHERE user_id = $1`},
@@ -436,6 +459,13 @@ var purgeSteps = []step{
 	// their runs sent to someone else: the text is theirs either way.
 	{"inbox_notices", `DELETE FROM inbox_notices WHERE user_id = $1 OR sender_user_id = $1`},
 	{"inbox_notice_nudges", `DELETE FROM inbox_notice_nudges WHERE user_id = $1`},
+	// The browsers and phones the person gets push notifications on.
+	{"push_subscriptions", `DELETE FROM push_subscriptions WHERE user_id = $1`},
+	// What the person was told outside the app. Their settings go first: the
+	// sender writes no message or item without them.
+	{"notification_channels", `DELETE FROM notification_channels WHERE user_id = $1`},
+	{"notification_messages", `DELETE FROM notification_messages WHERE user_id = $1`},
+	{"notification_items", `DELETE FROM notification_items WHERE user_id = $1`},
 	// The GitHub checks the person's automations posted (workflowcheck):
 	// where each was written, and the run's check output. Their firings
 	// cascade them too; this covers a firing kept.

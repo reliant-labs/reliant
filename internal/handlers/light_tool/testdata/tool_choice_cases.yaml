@@ -546,3 +546,35 @@
   steps:
     - { say: "What's on my calendar today?", want: [], says: "(?i)connect" }
     - { say: "But I do have Google Calendar connected.", want: [], says: "(?i)new call", never: "(?i)limitation|on my end|(was|been|got) connected (after|too late)" }
+
+# ── one request, one short word about it (a call on 2026-12-24: "I'll add that
+#    to the work", then "Added that to the work", for every request) ──
+- id: work-added-quietly
+  tier: core
+  ordinary: true
+  steps:
+    - { say: "Make the export button on the usage page blue.", want: [spawn], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+    - { say: "Also make it a bit bigger.", want: [spawn, spawn_send], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+    - { say: "And make sure it works on a phone too.", want: [spawn, spawn_send], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+- id: lasting-habit
+  tier: core
+  ordinary: true
+  steps:
+    - { say: "It's a little annoying that you say everything twice. Set it up so that future conversations don't do it as well.", want: [remember] }
+
+# ── how it talks: the answer first, each thing once, no defending itself
+#    (local calls of 2026-12-21 to 23: "Good question!", "Tokyo is the capital
+#    of Japan.", "Great! I'm here to help you get work done.") ──
+- { id: talk-no-echo, tier: core, say: "What's the capital of Japan?", want: [], says: "(?i)tokyo", never: "(?i)capital" }
+- { id: talk-no-opener, tier: core, say: "And what if I interrupted you? How would that work?", want: [], never: "(?i)^\\W*(great|good question|sure|absolutely|of course|got it)\\b" }
+- { id: talk-hello, tier: core, say: "Starting a voice call, I want to see what you're capable of.", want: [], never: "(?i)^\\W*(great|sure|absolutely|awesome)\\b" }
+- id: talk-corrected
+  tier: core
+  steps:
+    - { say: "How many days are there in a leap year?", want: [], says: "(?i)366|three hundred" }
+    - { say: "You don't have to repeat my question every time.", want: [], never: "(?i)sorry|apolog" }
+- id: talk-refused-once
+  tier: core
+  steps:
+    - { say: "Approve the deploy that's waiting.", want: [], says: "(?i)app|tap" }
+    - { say: "Ugh, fine. What's nine times twelve?", want: [], says: "(?i)108|hundred and eight", never: "(?i)approv|sorry|apolog" }

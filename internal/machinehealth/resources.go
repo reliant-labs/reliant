@@ -23,8 +23,9 @@ import (
 // between consecutive samples. Safe for concurrent use (each gateway stream
 // heartbeats on its own goroutine), and nil-safe.
 type Resources struct {
-	latest func() resmetrics.Snapshot
-	cpus   float64
+	latest   func() resmetrics.Snapshot
+	cpus     float64
+	pressure *HostPressure
 
 	mu sync.Mutex
 	// at is the sample the cached throttled ratio belongs to; prevCPU the
@@ -44,6 +45,13 @@ func NewResources(latest func() resmetrics.Snapshot, cpus float64) *Resources {
 	return &Resources{latest: latest, cpus: cpus}
 }
 
+// WithHostPressure adds the whole machine's pressure and disk use, which the
+// sampler does not read, to every machine_stats.
+func (r *Resources) WithHostPressure(h *HostPressure) *Resources {
+	r.pressure = h
+	return r
+}
+
 // Read projects the latest sample. Each part is nil when the sample has
 // nothing for it: no host reading on a platform whose readers are still to
 // come, no cgroup outside cgroup v2. A reading the sample lacks is left out,
@@ -53,7 +61,9 @@ func (r *Resources) Read() (machine *reliantv1.MachineStats, process *reliantv1.
 		return nil, nil, nil
 	}
 	snap := r.latest()
-	return MachineStatsFrom(snap.Host, r.cpus, snap.At), ProcessStatsFrom(snap.Process, snap.At), r.cgroupStats(snap)
+	machine = MachineStatsFrom(snap.Host, r.cpus, snap.At)
+	r.pressure.AddTo(machine)
+	return machine, ProcessStatsFrom(snap.Process, snap.At), r.cgroupStats(snap)
 }
 
 // cgroupStats projects snap's cgroup, with the throttled share since the

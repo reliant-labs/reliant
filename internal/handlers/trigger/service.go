@@ -17,7 +17,6 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -178,7 +177,7 @@ type Deps struct {
 	// entitled to its feature in the activation's org. Without it no gated
 	// tool is named, exactly as if it did not exist.
 	// forge:optional-dep
-	Gate featuregate.Gate
+	Gate Gate
 
 	// NamedConnections checks, when an automation is enabled, the
 	// connections its workflow names for agents' integration tools
@@ -187,19 +186,17 @@ type Deps struct {
 	// forge:optional-dep
 	NamedConnections NamedConnections
 
-	// BriefChoices records what was decided about a person's daily brief
-	// (daily_brief.go): ChooseDailyBrief writes it, pausing or deleting the
-	// brief writes "off", and EnsureDefaultBrief turns the brief on only for
-	// a person with none. Nil records nothing and turns nothing on.
+	// DefaultDecisions records who is decided about the triggers built-in
+	// workflows have on by default (default_triggers.go). Required: without
+	// it a delete would not be remembered, and the trigger turned on again.
+	DefaultDecisions DefaultDecisions
+	// RecentProjects picks the project a default trigger is turned on in. Nil
+	// turns nothing on.
 	// forge:optional-dep
-	BriefChoices BriefChoices
-	// BriefProjects picks the project EnsureDefaultBrief turns the brief on
-	// in: the person's most recently active. Nil turns nothing on.
+	RecentProjects RecentProjects
+	// Notices tells a person that a workflow was turned on for them.
 	// forge:optional-dep
-	BriefProjects BriefProjects
-	// BriefNotices tells a person, once, that their brief was turned on.
-	// forge:optional-dep
-	BriefNotices BriefNotices
+	Notices Notices
 }
 
 // OrgGitHubApps names an org's linked GitHub App installations.
@@ -284,6 +281,9 @@ func (d Deps) validateDeps() error {
 	if d.Pools == nil {
 		return fmt.Errorf("trigger: Deps.Pools is required")
 	}
+	if d.DefaultDecisions == nil {
+		return fmt.Errorf("trigger: Deps.DefaultDecisions is required")
+	}
 	return nil
 }
 
@@ -302,6 +302,10 @@ type Service struct {
 	// sources reads the accounts a trigger's runs may spend, for the funding
 	// warning (fundingWarning); nil is drivers.LookupAvailableDrivers.
 	sources driverSources
+
+	// defaults lists the triggers that are on by default: the built-in
+	// workflows' (builtinDefaultTriggers).
+	defaults func() ([]defaultTrigger, error)
 }
 
 // New creates a new trigger service instance with the supplied Deps.
@@ -310,7 +314,7 @@ func New(deps Deps) (*Service, error) {
 	if err := deps.validateDeps(); err != nil {
 		return nil, err
 	}
-	s := &Service{deps: deps}
+	s := &Service{deps: deps, defaults: builtinDefaultTriggers}
 	if deps.Integrations != nil {
 		s.publicURL = strings.TrimSpace(deps.Integrations.GetPublicUrl())
 	}

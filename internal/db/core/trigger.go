@@ -356,6 +356,11 @@ type Trigger struct {
 	// schedule syncer; the declaration is re-read and authoritative at fire
 	// time.
 	WorkflowTrigger *string
+	// OwnSchedule is an activation's own schedule over its declared one, nil
+	// when it follows the declaration. Only a schedule activation has one.
+	// It is kept beside Config, never in it: Config is rewritten from the
+	// declaration. Read the schedule a trigger runs on with ScheduleConfig.
+	OwnSchedule *OwnSchedule `json:",omitempty"`
 	// ActingIdentity is who the integration writes of every run this trigger
 	// launches speak as: ActingIdentityOwner (the owner, through their GitHub
 	// App user token) or ActingIdentityApp (the GitHub App's bot, through a
@@ -586,6 +591,69 @@ type ScheduleConfig struct {
 	// CatchupWindow is a Go duration bounding how late a missed fire may still
 	// run after an outage; empty means 10m.
 	CatchupWindow string `json:"catchup_window,omitempty"`
+}
+
+// MarshalJSON keeps the persisted zone readable by older workers. Owner-following
+// intent is additive metadata; older releases run the UTC projection.
+func (c ScheduleConfig) MarshalJSON() ([]byte, error) {
+	type plain ScheduleConfig
+	owner := c.Timezone == "owner"
+	if owner {
+		c.Timezone = "UTC"
+	}
+	return json.Marshal(struct {
+		plain
+		OwnerTimezone bool `json:"owner_timezone,omitempty"`
+	}{plain(c), owner})
+}
+
+// UnmarshalJSON restores owner-following intent for workers that support it.
+func (c *ScheduleConfig) UnmarshalJSON(data []byte) error {
+	type plain ScheduleConfig
+	var stored struct {
+		plain
+		OwnerTimezone bool `json:"owner_timezone,omitempty"`
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	*c = ScheduleConfig(stored.plain)
+	if stored.OwnerTimezone {
+		c.Timezone = "owner"
+	}
+	return nil
+}
+
+// OwnSchedule is an activation's own cron, interval and time zone, which
+// replace the declared ones. Its Timezone is never empty, and "owner" is
+// stored as written: only a release that knows OwnSchedule reads it.
+type OwnSchedule struct {
+	Cron     []string `json:"cron,omitempty"`
+	Interval string   `json:"interval,omitempty"`
+	Timezone string   `json:"timezone"`
+}
+
+// Over is declared as it runs with s in place of its times and zone. Overlap
+// and the catch-up window stay the declaration's.
+func (s OwnSchedule) Over(declared ScheduleConfig) ScheduleConfig {
+	declared.Cron, declared.Interval, declared.Timezone = s.Cron, s.Interval, s.Timezone
+	return declared
+}
+
+// ScheduleConfig is the schedule a schedule trigger runs on: its Config (for
+// an activation, the declaration's) with its own schedule over it. Every
+// reader of a trigger's schedule goes through it.
+func (t *Trigger) ScheduleConfig() (ScheduleConfig, error) {
+	var cfg ScheduleConfig
+	if len(t.Config) > 0 {
+		if err := json.Unmarshal(t.Config, &cfg); err != nil {
+			return cfg, err
+		}
+	}
+	if t.OwnSchedule != nil {
+		cfg = t.OwnSchedule.Over(cfg)
+	}
+	return cfg, nil
 }
 
 // Schedule overlap policies.

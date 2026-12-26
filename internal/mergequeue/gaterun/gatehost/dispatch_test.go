@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/mergequeue/gaterun"
 	"github.com/reliant-labs/reliant/internal/pipeline/config"
 )
@@ -346,5 +347,17 @@ func TestDispatchReportsFailingTestsAndInfraMatches(t *testing.T) {
 	}
 	if g.Class != gaterun.ClassFail || !slices.Equal(g.FailingTests, []string{"TestA", "TestB"}) || !slices.Equal(g.InfraMatches, []string{"i/o timeout"}) {
 		t.Fatalf("class %s failing %v infra %v", g.Class, g.FailingTests, g.InfraMatches)
+	}
+}
+
+func TestMaxConcurrentIsTheMembersOwnLimit(t *testing.T) {
+	pool := &core.MachinePool{MaxRunsPerMember: 3, MemberLimits: map[string]core.MachinePoolMemberLimit{"d-small": {MaxRuns: 1}}}
+	for id, want := range map[string]int{"d-small": 1, "d-other": 3} {
+		if got := gaterun.MaxConcurrent(pool, machinepool.Member{DaemonID: id}); got != want {
+			t.Errorf("%s: %d at once, want %d", id, got, want)
+		}
+	}
+	if got := gaterun.MaxConcurrent(&core.MachinePool{}, machinepool.Member{DaemonID: "d"}); got != 1 {
+		t.Errorf("a pool with no run limit: %d at once, want 1", got)
 	}
 }

@@ -113,6 +113,10 @@ type Capabilities struct {
 	// back door to that memory, are neither offered nor loadable (owner
 	// decision D7, MEMORY_DESIGN.md §5.3).
 	ExcludeAmbientMemory bool
+	// TrialWithheld are the tools the free trial's AI credit does not cover
+	// and no other account of the run's owner serves, sorted: neither offered
+	// nor loadable.
+	TrialWithheld []string
 }
 
 // BoundParam is one bound parameter as a turn's capability set records it.
@@ -201,6 +205,9 @@ type CapabilityInputs struct {
 	// (call_llm resolves it before assembling anything): the memory tools are
 	// withheld.
 	ExcludeAmbientMemory bool
+	// TrialWithheld are the tools the free trial's AI credit does not cover
+	// (drivers.TrialWithheldTools).
+	TrialWithheld []string
 }
 
 // ResolveCapabilities computes a turn's capability set. Pure: no I/O and no
@@ -228,6 +235,7 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 		NoControlPlane:      in.NoControlPlane,
 
 		ExcludeAmbientMemory: in.ExcludeAmbientMemory,
+		TrialWithheld:        sortedUnique(in.TrialWithheld),
 	}
 	if in.Unattended {
 		for _, name := range in.Access.Named {
@@ -290,12 +298,17 @@ func ResolveCapabilities(in CapabilityInputs) *Capabilities {
 	//     ask (ask_user is offered) or has sub-agents that might have: the
 	//     read and retract sides of asking without waiting, scoped to its
 	//     own subtree.
+	//   - list_waits and cancel_wait when the agent can wait (wait_for is
+	//     offered): seeing what it waits on, and dropping a wait it no
+	//     longer needs, are part of waiting.
 	// A branch's inherited sub-agents grant spawn_status alone: the original
 	// conversation owns them.
 	asksOrOwnsAskers := offered[ToolAskUser] || in.OwnChildren
 	structural := map[string]bool{
 		ToolListPendingQuestions: asksOrOwnsAskers,
 		ToolWithdrawQuestion:     asksOrOwnsAskers,
+		ToolListWaits:            offered[ToolWaitFor],
+		ToolCancelWait:           offered[ToolWaitFor],
 		ToolLoadTool:             caps.LoadableAll || len(caps.Loadable) > 0,
 		ToolSpawnStatus:          in.OwnChildren || in.InheritedChildren,
 		ToolSpawnSend:            in.MailboxReachable || in.OwnChildren,
@@ -348,6 +361,10 @@ func ReachedGatedIntegrations(access ToolAccess) []string {
 	return sortedNameSet(seen)
 }
 
+// trialExcludedReason is why a tool in TrialWithheld is not to be had, and
+// what the person can do about it.
+const trialExcludedReason = "it is not included in the free trial's AI credit. The person can add credit, or connect a provider account that offers it, to use it"
+
 // exclusion is why the run excludes a tool regardless of what the node
 // declared. It is the ONE place each run-level rule lives, so the menu,
 // load_tool, its advertised list, its search and execution-time refusals
@@ -381,6 +398,9 @@ const (
 	// excludedAmbientMemory: a memory tool (MemoryTool) in a thread that
 	// excludes ambient memory. Holds however it is named.
 	excludedAmbientMemory
+	// excludedTrial: the free trial's AI credit does not cover it
+	// (TrialWithheld). Holds however it is named.
+	excludedTrial
 	// excludedTier: above the run's tier.
 	excludedTier
 )
@@ -413,6 +433,8 @@ func (c *Capabilities) exclusion(registry map[string]ToolDefinition, name string
 		return excludedUnattended
 	case c.ExcludeAmbientMemory && MemoryTool(name):
 		return excludedAmbientMemory
+	case containsSorted(c.TrialWithheld, name):
+		return excludedTrial
 	case !PermissionAtLeast(c.Permission, MinimumPermissionForTool(name)):
 		return excludedTier
 	}
@@ -564,6 +586,8 @@ func (c *Capabilities) LoadRefusal(name string) string {
 		return fmt.Sprintf("Tool '%s' was not loaded: %s. %s", name, c.withheldUnattended(name), unattendedNote)
 	case excludedAmbientMemory:
 		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, memoryExcludedReason)
+	case excludedTrial:
+		return fmt.Sprintf("Tool '%s' was not loaded: %s.", name, trialExcludedReason)
 	}
 	if !c.declaresLoadable(name) {
 		if deprecated := DeprecatedTool(name); deprecated != "" {
@@ -610,6 +634,8 @@ func (c *Capabilities) Explain(name string) string {
 			name, c.withheldUnattended(name), unattendedNote)
 	case excludedAmbientMemory:
 		return fmt.Sprintf("Tool '%s' is not available in this thread, so the call was not run: %s.", name, memoryExcludedReason)
+	case excludedTrial:
+		return fmt.Sprintf("Tool '%s' is not available in this run, so the call was not run: %s.", name, trialExcludedReason)
 	case excludedTier:
 		return fmt.Sprintf("Tool '%s' requires '%s' permission, but the current permission level is '%s', so the call was not run.",
 			name, MinimumPermissionForTool(name), c.Permission)
@@ -699,6 +725,7 @@ func (c *Capabilities) Proto() *reliantv1.ToolCapabilities {
 		EntitledFeatures:     c.EntitledFeatures,
 		NoControlPlane:       c.NoControlPlane,
 		ExcludeAmbientMemory: c.ExcludeAmbientMemory,
+		TrialWithheld:        c.TrialWithheld,
 	}
 }
 
@@ -805,6 +832,7 @@ func CapabilitiesFromProto(p *reliantv1.ToolCapabilities) *Capabilities {
 		NoControlPlane:      p.GetNoControlPlane(),
 
 		ExcludeAmbientMemory: p.GetExcludeAmbientMemory(),
+		TrialWithheld:        sortedUnique(p.GetTrialWithheld()),
 	}
 	if caps.Unattended {
 		caps.UnattendedOptIn = sortedUnique(p.GetUnattendedOptIn())

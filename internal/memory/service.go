@@ -9,7 +9,7 @@
 //
 // call_llm injects the core memory block (CoreBlock) into every turn not
 // excluded from ambient memory, under the run's namespace policy
-// (internal/memory/mempolicy). The daily brief's consolidation step reaches
+// (internal/memory/mempolicy). A workflow's consolidation step reaches
 // it through the memory server actions (consolidate.go, actions.go); the RPC
 // and the agent tools bind to the rest. There is no feature gate: memory is
 // on for everyone.
@@ -236,7 +236,7 @@ func (s *service) episodes(ctx context.Context, scope ReadScope, query string, s
 
 // ListMemories pages the facts req.ActorUserID may read, newest first (or
 // by relevance with a Query, AND semantics), filtered by namespace, scope,
-// kind and status: the Memory page and the brief's digest.
+// kind and status: the Memory page and a workflow's digest.
 func (s *service) ListMemories(ctx context.Context, req ListRequest) (*ListResult, error) {
 	if s.deps.DB == nil {
 		return nil, ErrUnavailable
@@ -293,12 +293,6 @@ func (s *service) ListMemories(ctx context.Context, req ListRequest) (*ListResul
 // a candidate a person must approve. A personal fact cannot be written from a
 // chat another person can see.
 func (s *service) Remember(ctx context.Context, req RememberRequest) (*Memory, error) {
-	return s.remember(ctx, req, "")
-}
-
-// remember optionally gives a dated note its own dedupe identity. Ordinary
-// facts still deduplicate by content; dated notes deduplicate only by date.
-func (s *service) remember(ctx context.Context, req RememberRequest, datedIdentity string) (*Memory, error) {
 	if s.deps.DB == nil {
 		return nil, ErrUnavailable
 	}
@@ -385,9 +379,6 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 	if err != nil {
 		return nil, err
 	}
-	if datedIdentity != "" {
-		w.Item.ContentHash = ContentHash("dated-note", datedIdentity)
-	}
 	if key != "" {
 		// The key is part of the fact's identity: two keys holding the same
 		// text are two facts, and neither dedupes into an unkeyed one.
@@ -430,8 +421,7 @@ func (s *service) remember(ctx context.Context, req RememberRequest, datedIdenti
 }
 
 // cleanTags trims each tag and drops repeats, keeping the first order. A tag
-// is a key the daily brief matches on ("brief:snooze",
-// "brief-item:<key>"), so an empty or overlong one is refused, not dropped.
+// is a key a workflow matches its facts on, so an empty or overlong one is refused, not dropped.
 func cleanTags(tags []string) ([]string, error) {
 	out := make([]string, 0, len(tags))
 	for _, t := range tags {
@@ -462,8 +452,8 @@ func cleanKey(key string) (string, error) {
 }
 
 // agentPath is a write an agent made in a chat (the remember tool), as
-// opposed to a person's own act or a service writing for its owner (the
-// brief, an import). Namespaces are strict for agents (owner decision O4): an
+// opposed to a person's own act or a service writing for its owner (a
+// workflow step, an import). Namespaces are strict for agents (owner decision O4): an
 // agent writes only into its run's read set.
 func agentPath(byPerson bool, source SourceKind) bool {
 	return !byPerson && (source == SourceChat || source == SourceTool)

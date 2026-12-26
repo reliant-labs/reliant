@@ -3,6 +3,7 @@ package tools
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"path"
 	"strings"
@@ -11,6 +12,7 @@ import (
 	"github.com/invopop/jsonschema"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
@@ -43,6 +45,10 @@ type ShellParams struct {
 	// (bound, so the model is never shown it); "" is the daemon's own
 	// environment.
 	Credentials string `json:"credentials,omitempty" jsonschema:"enum=none,enum=inherit"`
+	// Network is "none" to run a credentials-none command with no network. A
+	// workflow sets it with tools_config.tools.shell. A daemon older than the
+	// field refuses the call: it takes no parameter it does not know.
+	Network string `json:"network,omitempty" jsonschema:"enum=none,enum=inherit"`
 	// WritableCheckouts are the shared project checkouts a credentials-none
 	// command may write (daemon.RunCommandRequest.WritableCheckouts). Only a
 	// run node's value is used: Run ignores it in a model's call.
@@ -73,6 +79,8 @@ More for one hard to parse (pipes, obscure flags): git reset --hard origin/main 
 //nolint:gosec // G101: a parameter description that names credentials, not a credential.
 const shellCredentialsParamDoc = "'none': run with no GitHub, git, ssh or cloud credentials (on Linux, sandboxed without the daemon's credential files or the container socket, so git push, gh and kubectl fail to authenticate). The network and working directory stay usable."
 
+const shellNetworkParamDoc = "'none', with credentials 'none': no network except the command's own loopback (Linux; refused elsewhere)."
+
 // JSONSchemaExtend attaches the multi-line description doc after the reflector
 // has built the schema from the struct tags. invopop/jsonschema calls this for
 // any type implementing the hook, which is what lets the prose above keep its
@@ -86,6 +94,9 @@ func (ShellParams) JSONSchemaExtend(s *jsonschema.Schema) {
 	}
 	if prop, ok := s.Properties.Get("credentials"); ok {
 		prop.Description = shellCredentialsParamDoc
+	}
+	if prop, ok := s.Properties.Get("network"); ok {
+		prop.Description = shellNetworkParamDoc
 	}
 	if prop, ok := s.Properties.Get("heavy"); ok {
 		prop.Description = shellHeavyParamDoc
@@ -132,7 +143,7 @@ func workflowWritableCheckouts(tc *rctx.ToolContext, params ShellParams) ([]stri
 const shellKeepAliveParamDoc = "With run_in_background: keep the process running after this chat finishes. Otherwise it is stopped once idle for 4 hours (no output, and no agent used it through shell_output, shell_wait, shell_list or shell_kill) while its chat has no run in progress. Only for a long-lived server the user will keep using."
 
 // shellHeavyParamDoc is the schema description for ShellParams.Heavy.
-const shellHeavyParamDoc = "True for a command that saturates CPU or memory for a while (a build, test suite, codegen) that the daemon would not recognize (a project script, a Makefile target); go build/test/vet, vitest, npm test/build, forge generate/lint, make test* and task test* are recognized without it. Heavy commands queue for one of the machine's heavy slots, shared by every agent; one scoped to named packages or files (go test -short ./internal/foo/) takes a faster express lane than whole-module work (./..., npm ci). The timeout includes the wait, so run long ones with run_in_background."
+const shellHeavyParamDoc = "True for a command that saturates CPU or memory for a while (a build, test suite, codegen) that the daemon would not recognize (a project script, a Makefile target); go build/test/vet, vitest, npm test/build, forge generate/lint, make test* and task test* are recognized without it. Heavy commands queue for one of the machine's heavy slots, shared by every agent; a foreground one scoped to named packages or files (go test -short ./internal/foo/) takes a faster express lane, while whole-module work (./..., npm ci) and every run_in_background command wait in the bulk lane. The timeout includes the wait, so run long ones with run_in_background."
 
 // ShellPermissionsParams is used for permission checking
 type ShellPermissionsParams struct {
@@ -412,11 +423,46 @@ func (s *shellTool) RequiresPermission(params ShellParams) (bool, error) {
 // Execute runs one shell call and records it in the machine's shell audit log
 // (internal/shellaudit): what was asked, by which chat, where, and how it ended.
 func (s *shellTool) Execute(rctx *rctx.ToolContext, params ShellParams) (ToolResponse, error) {
-	start := s.clock()
+	start := daemon.CallStarted(rctx.Context, s.clock())
 	var outcome shellOutcome
 	resp, err := s.execute(rctx, params, &outcome)
+	if errors.Is(err, hotswap.ErrFrozen) {
+		return resp, err // it runs on in the updated daemon, which records it
+	}
 	outcome.record(rctx, params, start, s.clock(), err)
 	return resp, err
+}
+
+// shellRefusal is why the command must not start, and the name of the guard
+// that says so; "" when it may.
+func shellRefusal(params ShellParams) (refusal, guard string) {
+	// Refuse deleting the machine's shared caches and pruning its container
+	// engine before anything else: that state belongs to every agent on the
+	// machine. See shell_shared_state_guard.go.
+	if refusal := sharedStateRefusal(params.Command, params.Env); refusal != "" {
+		return refusal, sharedStateGuardName
+	}
+
+	// Refuse filesystem-wide scans before dispatch rather than letting them run
+	// to the timeout. See shell_search_guard.go.
+	if refusal := unscopedSearchRefusal(params.Command); refusal != "" {
+		return refusal, "filesystem_scan"
+	}
+
+	// Refuse `rg -r`, which is --replace and silently corrupts the output it
+	// prints. See shell_search_guard.go.
+	if refusal := ripgrepReplaceRefusal(params.Command); refusal != "" {
+		return refusal, "rg_replace"
+	}
+
+	// Refuse a recursive delete aimed at /, a system directory or a home
+	// directory. Workflow `run` steps reach the daemon through this tool too.
+	// See shell_destructive_guard.go.
+	if refusal := destructiveRootRefusal(params.Command); refusal != "" {
+		return refusal, "destructive_root"
+	}
+
+	return "", ""
 }
 
 func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome *shellOutcome) (ToolResponse, error) {
@@ -424,34 +470,13 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		return NewTextErrorResponse("command execution requires a connected daemon"), nil
 	}
 
-	// Refuse deleting the machine's shared caches and pruning its container
-	// engine before anything else: that state belongs to every agent on the
-	// machine. See shell_shared_state_guard.go.
-	if refusal := sharedStateRefusal(params.Command, params.Env); refusal != "" {
-		outcome.refused(sharedStateGuardName)
-		return NewTextErrorResponse(refusal), nil
-	}
-
-	// Refuse filesystem-wide scans before dispatch rather than letting them run
-	// to the timeout. See shell_search_guard.go.
-	if refusal := unscopedSearchRefusal(params.Command); refusal != "" {
-		outcome.refused("filesystem_scan")
-		return NewTextErrorResponse(refusal), nil
-	}
-
-	// Refuse `rg -r`, which is --replace and silently corrupts the output it
-	// prints. See shell_search_guard.go.
-	if refusal := ripgrepReplaceRefusal(params.Command); refusal != "" {
-		outcome.refused("rg_replace")
-		return NewTextErrorResponse(refusal), nil
-	}
-
-	// Refuse a recursive delete aimed at /, a system directory or a home
-	// directory. Workflow `run` steps reach the daemon through this tool too.
-	// See shell_destructive_guard.go.
-	if refusal := destructiveRootRefusal(params.Command); refusal != "" {
-		outcome.refused("destructive_root")
-		return NewTextErrorResponse(refusal), nil
+	// A command the daemon was already running when it updated itself passed
+	// these when it started.
+	if !daemon.ResumesCommand(rctx.Context) {
+		if refusal, guard := shellRefusal(params); refusal != "" {
+			outcome.refused(guard)
+			return NewTextErrorResponse(refusal), nil
+		}
 	}
 
 	// params.Timeout is in milliseconds per the JSON schema. Whether the
@@ -484,7 +509,7 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 		return NewTextErrorResponse("refused: the project working directory resolved to /, which is not a project. " +
 			"This is a misconfigured project or worktree path; no command was run."), nil
 	}
-	startTime := s.clock()
+	startTime := daemon.CallStarted(rctx.Context, s.clock())
 
 	// Best-effort detection: if command ends with & (not in quotes), treat as background
 	if !params.RunInBackground && shouldRunInBackground(params.Command) {
@@ -499,7 +524,15 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
+	network, err := daemonpolicy.ParseNetwork(params.Network)
+	if err != nil {
+		return NewTextErrorResponse(err.Error()), nil
+	}
+	if network == daemonpolicy.NetworkNone && credentials != daemonpolicy.CredentialsNone {
+		return NewTextErrorResponse("network: none needs credentials: none; nothing ran"), nil
+	}
 	req := &daemon.RunCommandRequest{
+		NoNetwork:   network == daemonpolicy.NetworkNone,
 		Command:     params.Command,
 		WorkingDir:  workingDir,
 		Env:         withChatEnv(params.Env, rctx.ChatID, chatProjectID(rctx), rctx.Thread),

@@ -24,10 +24,11 @@ type MachineStatus struct {
 	// StatusMessage is the control plane's latest reason, shown verbatim.
 	StatusMessage string
 	// Degraded: the machine is connected, but its daemon reports that it
-	// cannot do work — today, that its process table is full, so no command
-	// can start (reliant#1919). Waiting does not bring it back; only
-	// processes exiting, or a restart, does.
-	Degraded bool
+	// cannot do work, or only many times slower than usual. While
+	// NoNewProcesses no command can start (its process table is full,
+	// reliant#1919), and waiting does not bring it back; only processes
+	// exiting, or a restart, does.
+	Degraded, NoNewProcesses bool
 	// HealthReason is the daemon's reason while Degraded, shown verbatim.
 	HealthReason string
 }

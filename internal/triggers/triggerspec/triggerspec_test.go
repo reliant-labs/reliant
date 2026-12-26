@@ -95,7 +95,7 @@ func TestFromDefinitionRefusesAnUnresolvedWorkflowTrigger(t *testing.T) {
 }
 
 func TestValidateScheduleAppliesDefaults(t *testing.T) {
-	spec, err := ValidateSchedule(core.ScheduleConfig{Cron: []string{" 0 9 * * 1-5 "}})
+	spec, err := ResolveSchedule(core.ScheduleConfig{Cron: []string{" 0 9 * * 1-5 "}}, "")
 	require.NoError(t, err)
 	assert.Equal(t, []string{"0 9 * * 1-5"}, spec.Cron)
 	assert.Equal(t, "UTC", spec.Location.String())

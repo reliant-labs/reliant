@@ -43,6 +43,8 @@ func (s *Service) ListItems(
 		NeedsResponse: m.NeedsResponse,
 		ContactID:     m.ContactId,
 		EventID:       m.EventId,
+		SendInDoubt:   m.GetSendInDoubt(),
+		ForMe:         m.GetForMe(),
 		PageSize:      int(m.GetPageSize()),
 		PageToken:     m.GetPageToken(),
 	})
@@ -52,5 +54,6 @@ func (s *Service) ListItems(
 	return connect.NewResponse(&pb.ListItemsResponse{
 		Items:         itemsOut(res.Items),
 		NextPageToken: res.NextPageToken,
+		ForMe:         m.GetForMe(),
 	}), nil
 }

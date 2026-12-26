@@ -264,7 +264,13 @@ func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 		assert.Equal(t, name, tool.Name())
 		assert.Contains(t, tool.Description(), "connect", "%s says what an agent can't do", name)
 	}
-	assert.Len(t, gated, len(gtmToolNames), "every gated tool is a GTM tool")
+	gtmGated := 0
+	for _, f := range gated {
+		if f == featuregate.GTM {
+			gtmGated++
+		}
+	}
+	assert.Equal(t, len(gtmToolNames), gtmGated, "every GTM-gated tool is a GTM tool")
 	_, isApproval := factory.GetToolByName(ToolSendGtmEmail, nil).(AutomationApprovalTool)
 	assert.True(t, isApproval, "send_gtm_email raises an approval card")
 }
@@ -625,6 +631,7 @@ func TestGTMTools_HappyPaths(t *testing.T) {
 		}},
 		{ToolSaveGtmItem, `{"format":"SHORT_POST","title":"Launch post","channel_id":"ch-reddit","scheduled_at":"2026-11-28T12:00:00Z","status":"REVIEW"}`, func(t *testing.T, m *gtm.MockService, out map[string]any) {
 			in := lastInput[gtm.CreateItemInput](t, m, "CreateItem")
+			assert.True(t, in.ReviewerEnforced)
 			assert.Equal(t, gtm.ItemReview, in.Status)
 			assert.Equal(t, gtm.FormatShortPost, in.Format)
 			assert.Equal(t, "ch-reddit", in.ChannelID)

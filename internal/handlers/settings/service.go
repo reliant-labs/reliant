@@ -45,6 +45,9 @@ type Deps struct {
 	Accounts Accounts
 	// Privacy keeps the user's analytics and crash-reporting choices.
 	Privacy Privacy
+	// Timezones reschedules the person's `timezone: owner` schedules when they
+	// change their time zone (Timezones, deps.go).
+	Timezones Timezones
 	// ControlPlane mints the Reliant provider's LLM key (SyncReliantProvider).
 	// server.go passes the deployment's controlplane adapter.
 	ControlPlane LLMKeyMinter
@@ -99,6 +102,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Privacy == nil {
 		return fmt.Errorf("settings: Deps.Privacy is required")
+	}
+	if d.Timezones == nil {
+		return fmt.Errorf("settings: Deps.Timezones is required")
 	}
 	if d.ControlPlane == nil {
 		return fmt.Errorf("settings: Deps.ControlPlane is required")

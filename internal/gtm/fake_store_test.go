@@ -190,8 +190,51 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if flt.GmailThreadID != "" && r.GmailThreadID != flt.GmailThreadID {
 			return false
 		}
+		if flt.HeldBefore != nil && !heldSince(r, *flt.HeldBefore) {
+			return false
+		}
+		if r.ReviewerUserID != nil && slices.Contains(flt.NotReviewers, *r.ReviewerUserID) {
+			return false
+		}
 		return linkMatches(flt.EventID, r.EventID)
 	}, func(r *store.GtmItem) string { return r.ID }, flt.Limit, flt.Offset), nil
+}
+
+func (f *fakeStore) ListReviewers(_ context.Context, orgID string) ([]string, error) {
+	var ids []string
+	for _, r := range f.items {
+		if r.OrgID == orgID && r.ReviewerUserID != nil && !slices.Contains(ids, *r.ReviewerUserID) {
+			ids = append(ids, *r.ReviewerUserID)
+		}
+	}
+	return ids, nil
+}
+
+func heldSince(r *store.GtmItem, at time.Time) bool {
+	return r.Status == string(ItemApproved) && r.ApprovalHash != "" && !r.UpdatedAt.After(at)
+}
+
+func (f *fakeStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error) {
+	var a Attention
+	for _, r := range f.items {
+		switch {
+		case r.OrgID != orgID:
+		case r.ReviewerUserID != nil && slices.Contains(notReviewers, *r.ReviewerUserID):
+		case r.Status == string(ItemReview):
+			a.InReview++
+		case r.Status == string(ItemSent) && r.NeedsResponse:
+			a.NeedsResponse++
+		case heldSince(r, heldBefore):
+			a.SendsInDoubt++
+		}
+	}
+	proposed, err := f.ListStrategies(ctx, StrategyFilter{OrgID: orgID, Status: StrategyProposed})
+	if err != nil {
+		return Attention{}, err
+	}
+	signals, err := f.CountSignals(ctx, orgID, SignalNew)
+	a.ProposedStrategies, a.NewSignals = len(proposed), int(signals)
+	return a, err
 }
 
 func (f *fakeStore) GetItem(_ context.Context, orgID, id string) (*store.GtmItem, error) {

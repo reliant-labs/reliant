@@ -53,7 +53,7 @@ import { WorkflowPresetsSection } from "./WorkflowPresetsSection";
 import { declaredTriggers, describeDeclaredSource } from "@/lib/declaredTriggers";
 import { useIntegrationEventNaming } from "@/hooks/catalog-queries";
 import { automationUnits, unitsNeedingYou } from "@/lib/automationUnits";
-import { describeSchedule } from "@/lib/cronText";
+import { useDescribeSchedule } from "@/hooks/useOwnerTimeZone";
 import { triggerRunsWorkflow } from "@/lib/triggerRail";
 import { useWorkflowsScope } from "../useWorkflowsScope";
 import { TriggersCard } from "./TriggersCard";
@@ -98,6 +98,7 @@ export function WorkflowDetail({ projectId, workflowRef }: { projectId: string; 
   const [running, setRunning] = useState(false);
   const allTriggers = useTriggers();
   const naming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
 
   const listing = library.data?.workflows.find((w) => w.name === workflowRef);
   const invalid = library.data?.invalidWorkflows.find((w) => w.name === workflowRef);

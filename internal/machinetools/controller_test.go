@@ -10,7 +10,9 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
+	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
@@ -157,6 +159,50 @@ func TestMachineControllerListsPoolsAndLabels(t *testing.T) {
 	require.Equal(t, 2, list[0].LiveRuns["cicd"])
 }
 
+// fakeLoads is the registry's ListDaemons; it answers no other rpc.
+type fakeLoads struct {
+	machinePoolAdmin
+	daemons []*pb.DaemonInfo
+	err     error
+	asUser  string
+}
+
+func (f *fakeLoads) ListDaemons(ctx context.Context, _ *connect.Request[pb.ListDaemonsRequest]) (*connect.Response[pb.ListDaemonsResponse], error) {
+	f.asUser, _ = auth.GetUserIDFromContext(ctx)
+	if f.err != nil {
+		return nil, f.err
+	}
+	return connect.NewResponse(&pb.ListDaemonsResponse{Daemons: f.daemons}), nil
+}
+
+func TestMachineControllerListsEachConnectedMachinesLoad(t *testing.T) {
+	repo := &fakeMachineRegistry{daemons: map[string]*db.Daemon{
+		"cicd": {ID: "cicd", UserID: "u", Name: "cicd"},
+		"off":  {ID: "off", UserID: "u", Name: "off"},
+	}}
+	busy, disk := 0.98, &pb.DiskReport{Volumes: []*pb.DiskVolume{{TotalBytes: 100 << 30, FreeBytes: 40 << 30}}}
+	loads := &fakeLoads{daemons: []*pb.DaemonInfo{
+		{DaemonId: "cicd", Resources: &pb.DaemonResourceStats{Machine: &pb.MachineStats{CpuBusyRatio: &busy}}, Disk: disk},
+		{DaemonId: "off", Disk: disk},
+	}}
+	m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{}, Pools: loads})
+	byID := func() map[string]string {
+		list, err := m.ListMachines(context.Background(), "u")
+		require.NoError(t, err)
+		out := map[string]string{}
+		for _, s := range list {
+			out[s.ID] = s.Load
+		}
+		return out
+	}
+	require.Equal(t, map[string]string{"cicd": "CPU 98% busy, disk 40 GiB of 100 GiB free", "off": ""}, byID(),
+		"a machine that is not connected shows no load, though its last disk report is stored")
+	require.Equal(t, "u", loads.asUser)
+
+	loads.err = errors.New("registry down")
+	require.Equal(t, map[string]string{"cicd": "", "off": ""}, byID(), "a failed read of the load does not fail the list")
+}
+
 // The worker's label and pool writes reach the real registry rpcs with no
 // request credential: they land only when the tool marked the ctx with the
 // card a person approved, and are refused (person_required) otherwise.
@@ -209,4 +255,50 @@ func TestMachineControllerPoolWritesNeedTheApprovedCard(t *testing.T) {
 	require.NoError(t, err)
 	require.NoError(t, m.DeleteMachinePool(approved, "u", "cicd"))
 	require.Equal(t, []string{"label cicd for u", "put cicd for u", "delete cicd for u"}, writes)
+}
+
+type fakeSettings struct {
+	rows []*core.Setting
+	err  error
+}
+
+func (f fakeSettings) ListSettingsByKey(_ context.Context, _, key string) ([]*core.Setting, error) {
+	if key != automationpolicy.ApprovalSettingKey {
+		return nil, errors.New("unexpected key " + key)
+	}
+	return f.rows, f.err
+}
+
+// The approvals setting is the chat owner's, a project's own row first; what
+// cannot be read is an error, so the tool asks for a card.
+func TestMachineControllerApprovalMode(t *testing.T) {
+	org, project := "org", "p"
+	chat := &db.Chat{ID: "c", UserID: "u", ProjectID: project, OrgID: &org}
+	never := &core.Setting{Key: automationpolicy.ApprovalSettingKey, Value: "never"}
+	always := &core.Setting{Key: automationpolicy.ApprovalSettingKey, Value: "always", ProjectID: &project}
+	for name, tc := range map[string]struct {
+		settings settingsReader
+		chat     *db.Chat
+		want     automationpolicy.ApprovalMode
+		fails    bool
+	}{
+		"unset is the default":     {settings: fakeSettings{}, chat: chat, want: automationpolicy.DefaultApprovalMode},
+		"the account's":            {settings: fakeSettings{rows: []*core.Setting{never}}, chat: chat, want: automationpolicy.ApprovalNever},
+		"the project's wins":       {settings: fakeSettings{rows: []*core.Setting{never, always}}, chat: chat, want: automationpolicy.ApprovalAlways},
+		"a failed read":            {settings: fakeSettings{err: errors.New("down")}, chat: chat, fails: true},
+		"never, no organization":   {settings: fakeSettings{rows: []*core.Setting{never}}, chat: &db.Chat{ID: "c", UserID: "u", ProjectID: project}, fails: true},
+		"no settings in a runtime": {chat: chat, fails: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			repo := &fakeMachineRegistry{}
+			m := New(Deps{Registry: repo, PoolRows: repo, Waker: &fakeWaker{}, Actions: &fakeMachineActions{}, Pools: &daemon_registry.Service{}, Settings: tc.settings})
+			got, err := m.ApprovalMode(context.Background(), tc.chat)
+			if tc.fails {
+				require.Error(t, err)
+				return
+			}
+			require.NoError(t, err)
+			require.Equal(t, tc.want, got)
+		})
+	}
 }

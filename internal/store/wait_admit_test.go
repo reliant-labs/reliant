@@ -8,6 +8,9 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/forge/pkg/testkit"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -127,5 +130,61 @@ func TestAdmitWaitIsSerializedPerOrg(t *testing.T) {
 	}
 	if admitted != caps.PerOrg || counts.Org != caps.PerOrg {
 		t.Fatalf("admitted %d, open %d; want exactly the cap %d", admitted, counts.Org, caps.PerOrg)
+	}
+}
+
+// A wait whose registration meets its chat's archive is refused: admission
+// waits for the archive's row lock, then reads the chat archived. Without the
+// lock it would store an open wait the archive never saw, which would later
+// resume a chat the user put away.
+func TestAdmitWaitRefusesAChatBeingArchived(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	newWaitChat(t, env, "chat-1")
+	due := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+
+	type answer struct {
+		adm core.WaitAdmission
+		err error
+	}
+	answered := make(chan answer, 1)
+	err := env.ORM.RunTx(ctx, orm.ReadCommitted, func(txCtx context.Context) error {
+		if err := store.UpdateChatState(txCtx, env.ORM, "chat-1", core.ChatStateArchived, nil, due); err != nil {
+			return err
+		}
+		if _, err := store.CancelChatWaits(txCtx, env.ORM, "chat-1", core.WaitCancelledByChatArchived, ""); err != nil {
+			return err
+		}
+		go func() {
+			adm, err := store.AdmitWait(ctx, env.ORM, openWait("w_1", "chat-1", "org-1", "c1", due), nil, core.WaitCaps{})
+			answered <- answer{adm, err}
+		}()
+		testkit.Eventually(t, "the admission to wait for the archive", func() bool {
+			var waiting int
+			if err := env.SQL.QueryRowContext(ctx, `SELECT count(*) FROM pg_locks l JOIN pg_stat_activity a ON a.pid = l.pid
+				WHERE NOT l.granted AND a.datname = current_database()`).Scan(&waiting); err != nil {
+				t.Fatal(err)
+			}
+			return waiting > 0
+		})
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := testkit.Receive(t, "the admission's answer", answered)
+	if got.err != nil {
+		t.Fatal(got.err)
+	}
+	if !got.adm.Archived || got.adm.Created || got.adm.Wait != nil {
+		t.Fatalf("admission = %+v, want refused as archived", got.adm)
+	}
+	counts, err := store.CountOpenWaits(ctx, env.ORM, "chat-1", "org-1")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts.Chat != 0 {
+		t.Fatalf("%d open waits in an archived chat", counts.Chat)
 	}
 }

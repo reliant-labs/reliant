@@ -75,7 +75,7 @@ type UserChainDeps struct {
 	ClientVersions *configv1.ClientVersionPolicy
 	// AfterAuth runs inside authentication and the chain's own checks, on
 	// every call they admit: what reads the authenticated caller without
-	// changing the call (the daily brief's default, briefdefault). Nil
+	// changing the call (the sign-in observer, internal/signedin). Nil
 	// entries are skipped.
 	AfterAuth []connect.Interceptor
 }

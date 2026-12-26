@@ -120,8 +120,9 @@ done
 exit $rc
 `
 
-// test_go (scripts/release-gate.sh's test-go step) runs a package with a
-// declared budget alone under it, names a timeout as one and reruns it once,
+// test_go (scripts/release-gate.sh's test-go step) runs the packages with a
+// declared budget together after the others, names a timeout as one and reruns
+// it once, alone,
 // and never reruns a real failure. A step whose only failures were timeouts
 // that passed their rerun passes; the coverage step reads go-timeouts to stay
 // unjudged. A failure that is not a timeout is named with its failed tests in
@@ -139,7 +140,7 @@ func TestReleaseGateTestGoBudgetsAndTimeouts(t *testing.T) {
 		reruns   string   // go-reruns
 		failures string   // go-failures
 	}{
-		{"green: the budgeted package runs alone under its budget",
+		{"green: the budgeted package runs after the others, under its budget",
 			map[string]string{slow: "pass", a: "pass", c: "pass"}, true,
 			[]string{"run=run lane=unit timeout=300s pkgs=" + a + " " + c, "run=run-budget-1 lane=unit timeout=600s pkgs=" + slow}, "", "", ""},
 		{"a timeout whose one rerun passes is green",
@@ -333,7 +334,7 @@ func runGateStep(t *testing.T, step, budgets string, outcomes map[string]string,
 
 // Lanes are stable: test_go records its budgeted packages (shards of lane
 // unit) and its reruns (attempts of it) as lane unit, each in a run of its
-// own beside the step's ($FORGE_TEST_RUN-budget-<n>, -rerun-<n>), never as a
+// own beside the step's ($FORGE_TEST_RUN-budget-1, -rerun-<n>), never as a
 // lane of their own. A commit's merged coverage grows with its lanes
 // (control-plane#5335), and the control plane reads a rerun that passes
 // as a flake signal on lane unit only when it is recorded as unit.
@@ -342,9 +343,20 @@ func TestReleaseGateTestGoRecordsOneLane(t *testing.T) {
 		testkit.Inputs("scripts/release-gate.sh"))
 	const s1, s2, a, c = "example.com/s1", "example.com/s2", "example.com/a", "example.com/c"
 	dir, out, err := runTestGo(t, s1+" 600 why\n"+s2+" 900 why\n",
-		map[string]string{s1: "pass", s2: "pass", a: "timeout pass", c: "pglost pass"}, a, s1, c, s2)
+		map[string]string{s1: "timeout pass", s2: "pass", a: "timeout pass", c: "pass"}, a, s1, c, s2)
 	if err != nil {
-		t.Fatalf("test_go: %v (two host failures whose reruns pass are green):\n%s", err, out)
+		t.Fatalf("test_go: %v (two timeouts whose reruns pass are green):\n%s", err, out)
+	}
+	// The budgeted packages share one go test, under the largest budget; a
+	// rerun is alone, under the package's own.
+	want := strings.Join([]string{
+		"run=run lane=unit timeout=300s pkgs=" + a + " " + c,
+		"run=run-budget-1 lane=unit timeout=900s pkgs=" + s1 + " " + s2,
+		"run=run-rerun-1 lane=unit timeout=300s pkgs=" + a,
+		"run=run-rerun-2 lane=unit timeout=600s pkgs=" + s1,
+	}, "\n")
+	if log, _ := os.ReadFile(filepath.Join(dir, "state", "log")); strings.TrimSpace(string(log)) != want {
+		t.Errorf("invocations:\n%s\nwant:\n%s", log, want)
 	}
 	lanes, runs := map[string]bool{}, map[string]bool{}
 	recorded, _ := filepath.Glob(filepath.Join(dir, "run*", "*"))
@@ -355,7 +367,7 @@ func TestReleaseGateTestGoRecordsOneLane(t *testing.T) {
 	if want := map[string]bool{"unit": true}; !maps.Equal(lanes, want) {
 		t.Errorf("lanes across the step's runs = %v, want exactly unit:\n%s", lanes, out)
 	}
-	if want := map[string]bool{"run": true, "run-budget-1": true, "run-budget-2": true, "run-rerun-1": true, "run-rerun-2": true}; !maps.Equal(runs, want) {
+	if want := map[string]bool{"run": true, "run-budget-1": true, "run-rerun-1": true, "run-rerun-2": true}; !maps.Equal(runs, want) {
 		t.Errorf("runs = %v, want %v:\n%s", runs, want, out)
 	}
 }

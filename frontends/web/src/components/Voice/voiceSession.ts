@@ -83,8 +83,8 @@ export interface ToolResult {
 }
 
 export interface ToolRunner {
-  /** The tools to offer on a new connection, and how the model is to use them ("" when nobody said). */
-  prepare(): Promise<{ definitions: AgentFunction[]; instructions: string }>;
+  /** The tools to offer on a new connection, how the model is to use them, and what it is told of the person ("" when nobody said). */
+  prepare(): Promise<{ definitions: AgentFunction[]; instructions: string; context?: string }>;
   run(name: string, argsJson: string): Promise<ToolResult>;
   /** The person spoke or typed: what was withheld after untrusted text may run again. */
   personSpoke(): void;
@@ -116,7 +116,7 @@ export interface VoiceSessionDeps {
   /** The front agent's prompt, or how to build it (awaited each time the server asks for
    * settings). `said`: this call's lines so far, when it reconnected to a server that does not take them as history.
    * `instructions`: how to use the tools, as their list came with ("" for none). */
-  prompt: string | ((said: HistoryLine[], instructions: string) => Promise<string>);
+  prompt: string | ((said: HistoryLine[], instructions: string, context: string) => Promise<string>);
   tuning?: TurnTuning;
   greeting?: string;
   /** performance.now()-like clock (latency, playback). */
@@ -906,7 +906,7 @@ export class VoiceSession {
         this.sessionId = ev.session_id || null;
         this.resumed = ev.resumed === true;
         this.state.canType = typeof ev.resumed === "boolean";
-        this.state.model = `${ev.think_model} (tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
+        this.state.model = `${ev.think_model ? `${ev.think_model} ` : ""}(tag ${ev.think_tag}) · STT ${ev.stt_model} · TTS ${ev.tts_model}`;
         this.state.maxSessionSeconds = typeof ev.max_session_seconds === "number" && ev.max_session_seconds > 0 ? ev.max_session_seconds : null;
         this.state.hearing = !this.heldFull();
         this.promised ||= this.state.hearing;
@@ -1076,7 +1076,7 @@ export class VoiceSession {
     try {
       const offer = await (this.offer ??= this.d.tools.prepare());
       functions = offer.definitions;
-      prompt = typeof this.d.prompt === "string" ? this.d.prompt : await this.d.prompt(this.resumed ? [] : said, offer.instructions);
+      prompt = typeof this.d.prompt === "string" ? this.d.prompt : await this.d.prompt(this.resumed ? [] : said, offer.instructions, offer.context ?? "");
     } catch (err) {
       this.fail(`The call could not be prepared: ${err instanceof Error ? err.message : String(err)}`);
       return;

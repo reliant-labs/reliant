@@ -1,29 +1,26 @@
-//go:build voiceeval
+//go:build voiceeval && unix
 
 package light_tool
 
 import (
-	"bytes"
-	"context"
 	"encoding/json"
 	"fmt"
-	"io"
 	"maps"
-	"net/http"
 	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/require"
 	"gopkg.in/yaml.v3"
 
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/llmcatalog"
 )
 
@@ -31,8 +28,9 @@ import (
 // gateway's first `fast` model) reaches for the right tool of the real list,
 // with the real descriptions and instructions, for realistic spoken requests.
 // It calls a live model, so it is behind the voiceeval tag and never part of a
-// gate; scripts/voice-tool-eval.sh runs it. It fails on nothing but a broken
-// run: the numbers are for a person to judge.
+// gate; scripts/voice-tool-eval.sh runs it. It fails on nothing but a run that
+// did not finish: the numbers are for a person to judge. eval_limits_test.go
+// holds what it may ask and spend.
 //
 // Measure wordings with this alone, never with a script that builds requests of
 // its own. One did, and differed in the date, one tool's description and the
@@ -42,6 +40,14 @@ import (
 // single pass proves little: repeat what changed, for both wordings, with
 // VOICE_EVAL_CASES. A request that passes only some of the time here may go
 // either way on a real call, whose date and project differ from the ones played.
+
+const (
+	// evalConcurrency is how many conversations run at once by default.
+	evalConcurrency = 2
+	// evalDayBudget is what all runs on this machine may spend in 24 hours, in
+	// dollars, by default. One pass over every case costs about $7 on Haiku.
+	evalDayBudget = 10.0
+)
 
 type evalStep struct {
 	Say    string            `yaml:"say"`
@@ -120,7 +126,8 @@ type evalResult struct {
 	Multi   bool     `json:"multi"`
 	Heldout bool     `json:"heldout"`
 	Run     int      `json:"run"`
-	Failure string   `json:"failure"` // "" is a pass
+	Failure string   `json:"failure"` // "" is a pass, unless NotRun says otherwise
+	NotRun  string   `json:"not_run"` // why the model gave no answer to judge; counted in no score
 	Claims  []string `json:"claims"`  // what was said to be done and was not (falseClaims)
 	Markup  int      `json:"markup"`  // replies that spoke a tool call as text (toolMarkup)
 	Saved   bool     `json:"saved"`   // called remember though no turn asked for that
@@ -148,7 +155,11 @@ func TestToolChoice(t *testing.T) {
 	var results []evalResult
 	var mu sync.Mutex
 	var wg sync.WaitGroup
-	slots := make(chan struct{}, 10)
+	atOnce := evalConcurrency
+	if n, err := strconv.Atoi(os.Getenv("VOICE_EVAL_CONCURRENCY")); err == nil && n > 0 {
+		atOnce = n
+	}
+	slots := make(chan struct{}, atOnce)
 	start := func(tier string, apps []string, c evalCase, run int) {
 		if !lists.MatchString(tier) {
 			return
@@ -165,12 +176,13 @@ func TestToolChoice(t *testing.T) {
 			if err == nil {
 				claims, err = e.falseClaims(talk)
 			}
+			notRun := ""
 			if err != nil {
-				failure = "RUN BROKE: " + err.Error()
+				failure, notRun = "", err.Error()
 			}
 			mu.Lock()
 			defer mu.Unlock()
-			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Saved: savedUnasked(c, talk), Talk: talk})
+			results = append(results, evalResult{Tier: tier, ID: c.ID, Multi: len(c.Steps) > 0, Heldout: c.Heldout, Run: run, Failure: failure, NotRun: notRun, Claims: claims, Markup: len(toolMarkup.FindAllString(talk, -1)), Saved: savedUnasked(c, talk), Talk: talk})
 		})
 	}
 	for run := range runs {
@@ -223,6 +235,9 @@ func TestToolChoice(t *testing.T) {
 		require.NoError(t, err)
 		require.NoError(t, os.WriteFile(path, out, 0o600))
 	}
+	e.limits.mu.Lock()
+	defer e.limits.mu.Unlock()
+	t.Logf("evaluations on this machine spent $%.2f of $%.2f in the last 24 hours; the quota refused %d requests of this run", e.limits.spent, e.limits.budget, e.limits.refused)
 }
 
 // report prints accuracy per list, with the core requests alone beside every
@@ -250,8 +265,14 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 			}
 		}
 	}
-	misses, claims := map[string]int{}, map[string]int{}
+	misses, claims, notRun := map[string]int{}, map[string]int{}, map[string]int{}
+	missing := 0
 	for _, r := range results {
+		if r.NotRun != "" {
+			missing++
+			notRun[r.NotRun]++
+			continue
+		}
 		ok, set, shape := r.Failure == "", "tuned", "single"
 		if r.Heldout {
 			set = "held out"
@@ -313,13 +334,16 @@ func report(t *testing.T, cases []evalCase, results []evalResult) {
 	for _, list := range []struct {
 		title string
 		of    map[string]int
-	}{{"false claims", claims}, {"misses", misses}} {
+	}{{"false claims", claims}, {"misses", misses}, {"not run, and in no number above", notRun}} {
 		fmt.Fprintf(&b, "\n\n%s (times):\n", list.title)
 		for _, line := range slices.Sorted(maps.Keys(list.of)) {
 			fmt.Fprintf(&b, "%3d  %s\n", list.of[line], line)
 		}
 	}
 	t.Log(b.String())
+	if missing > 0 {
+		t.Errorf("%d of %d conversations were not run: the numbers are of the rest, which is no random sample", missing, len(results))
+	}
 }
 
 // evalScope is the chat the list is fitted to.
@@ -352,33 +376,59 @@ func generalTools(list []*tool) []*tool {
 }
 
 type evaluator struct {
+	limits          *evalLimits
 	url, key, model string
+	tag             string
 	// prompt is the app's, for a new chat, an ordinary one and a shared one.
 	prompt func(call promptCall) string
 }
 
 func newEvaluator(t *testing.T) *evaluator {
-	fast, err := llmcatalog.GatewayTagModels(models.TagFast)
+	tag := models.TagFast
+	if named := os.Getenv("VOICE_EVAL_TAG"); named != "" {
+		tag = named
+	}
+	tagged, err := llmcatalog.GatewayTagModels(tag)
 	require.NoError(t, err)
-	require.NotEmpty(t, fast)
+	require.NotEmpty(t, tagged)
+	about := ""
+	if path := os.Getenv("VOICE_EVAL_RULES"); path != "" {
+		raw, err := os.ReadFile(path)
+		require.NoError(t, err)
+		rules := string(raw)
+		about = contextRules + "\n\n" + spokenRules(&store.ProjectRuleFiles{Project: &rules}, false, maxRuleChars)
+	}
 	// Read before the conversations start: only the test's own goroutine may
 	// fail it.
-	const words = "<instructions>"
+	const words, person = "<instructions>", "<person>"
 	prompts := map[promptCall]string{}
 	for _, call := range []promptCall{{}, {ordinary: true}, {shared: true}, {general: true}, {general: true, ordinary: true}} {
 		at := call
 		call.instructions = words
+		if about != "" {
+			call.context = person
+		}
 		prompts[at] = appPrompt(t, call)
 	}
 	prompt := func(call promptCall) string {
 		at := call
 		at.instructions = ""
-		return strings.Replace(prompts[at], words, call.instructions, 1)
+		return strings.NewReplacer(words, call.instructions, person, about).Replace(prompts[at])
 	}
-	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: fast[0].APIModel}
+	e := &evaluator{prompt: prompt, url: os.Getenv("VOICE_EVAL_URL"), key: os.Getenv("VOICE_EVAL_KEY"), model: tagged[0].APIModel, tag: tag}
 	if e.url == "" || e.key == "" {
 		t.Fatal("set VOICE_EVAL_URL and VOICE_EVAL_KEY (scripts/voice-tool-eval.sh does)")
 	}
+	budget := evalDayBudget
+	if usd, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_DAY_BUDGET"), 64); err == nil {
+		budget = usd
+	}
+	cache, err := os.UserCacheDir()
+	require.NoError(t, err)
+	limits, release, err := newEvalLimits(filepath.Join(cache, "reliant-voice-eval"), budget)
+	require.NoError(t, err)
+	t.Cleanup(release)
+	e.limits = limits
 	t.Logf("model %s", e.model)
 	return e
 }
@@ -680,6 +730,11 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, sc scope, tai
 	// The voice service's reply limit, and no temperature unless
 	// VOICE_EVAL_TEMPERATURE sets one.
 	request := map[string]any{"model": e.model, "messages": messages, "tools": defs, "max_tokens": 400}
+	if e.tag == models.TagModerate {
+		// What a call's reply is asked with (voice_reply.go: voiceReplyThinking
+		// and voiceReplyMaxTokens).
+		request["reasoning_effort"], request["max_tokens"] = "low", 4096
+	}
 	if t, err := strconv.ParseFloat(os.Getenv("VOICE_EVAL_TEMPERATURE"), 64); err == nil {
 		request["temperature"] = t
 	}
@@ -690,44 +745,10 @@ func (e *evaluator) complete(messages []chatMessage, list []*tool, sc scope, tai
 	return e.send(body)
 }
 
-// send posts body, trying again while the gateway is busy.
 func (e *evaluator) send(body []byte) (*chatMessage, error) {
-	var last error
-	for attempt := range 9 {
-		if attempt > 0 {
-			time.Sleep(time.Duration(attempt*attempt) * 2 * time.Second)
-		}
-		reply, retry, err := e.post(body)
-		if err == nil {
-			return reply, nil
-		}
-		if last = err; !retry {
-			break
-		}
-	}
-	return nil, last
-}
-
-func (e *evaluator) post(body []byte) (reply *chatMessage, retry bool, err error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
-	defer cancel()
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(e.url, "/")+"/v1/chat/completions", bytes.NewReader(body))
+	raw, err := e.limits.send(e.url, e.key, body)
 	if err != nil {
-		return nil, false, err
-	}
-	req.Header.Set("Authorization", "Bearer "+e.key)
-	req.Header.Set("Content-Type", "application/json")
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return nil, true, err
-	}
-	defer resp.Body.Close()
-	raw, err := io.ReadAll(resp.Body)
-	if err != nil {
-		return nil, true, err
-	}
-	if resp.StatusCode != http.StatusOK {
-		return nil, resp.StatusCode == http.StatusTooManyRequests || resp.StatusCode >= 500, fmt.Errorf("HTTP %d: %s", resp.StatusCode, clip(string(raw), 300))
+		return nil, err
 	}
 	var out struct {
 		Choices []struct {
@@ -735,7 +756,7 @@ func (e *evaluator) post(body []byte) (reply *chatMessage, retry bool, err error
 		} `json:"choices"`
 	}
 	if err := json.Unmarshal(raw, &out); err != nil || len(out.Choices) == 0 {
-		return nil, true, fmt.Errorf("unreadable answer: %s", clip(string(raw), 200))
+		return nil, fmt.Errorf("%w: unreadable answer: %s", errNotRun, clip(string(raw), 200))
 	}
-	return &out.Choices[0].Message, false, nil
+	return &out.Choices[0].Message, nil
 }

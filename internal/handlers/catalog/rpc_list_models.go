@@ -56,6 +56,9 @@ func (s *Service) ListModels(
 	// Build list of all model+driver combinations
 	// Key: "modelID@driverID" to ensure uniqueness
 	var modelList []*reliantv1.ModelInfo
+	// Managed models the free trial's AI credit does not include: listed
+	// apart, with the reason, for a picker to show disabled.
+	var unavailable []*reliantv1.ModelInfo
 
 	for _, model := range allModels {
 		// For each provider the model supports, check if user has that provider configured
@@ -79,8 +82,11 @@ func (s *Service) ListModels(
 			// so we hide it from the picker. Static providers report every
 			// model enabled, and the lookup fails open (model absent -> shown),
 			// so this uniformly gates any provider without a special-case.
+			// The free trial's exclusions are the exception: they are listed
+			// below, apart, with their reason.
+			trialExcluded := provider.Driver == string(models.ManagedDriverID) && availableDrivers.TrialExcluded[model.ID]
 			if byModel, ok := enabledByDriver[provider.Driver]; ok {
-				if enabled, present := byModel[model.ID]; present && !enabled {
+				if enabled, present := byModel[model.ID]; present && !enabled && !trialExcluded {
 					continue
 				}
 			}
@@ -99,7 +105,7 @@ func (s *Service) ListModels(
 			served := registry.ServedDefinition(model, driverID)
 			defaultCompaction, maxCompaction := compactionThresholds(&served, driverID)
 
-			modelList = append(modelList, &reliantv1.ModelInfo{
+			info := &reliantv1.ModelInfo{
 				Id:                         uniqueID,
 				Name:                       model.Name,
 				Provider:                   driverDisplayName, // For UI grouping
@@ -116,7 +122,13 @@ func (s *Service) ListModels(
 				SupportsTemperature:        models.SupportsTemperature(model, driverID),
 				DefaultCompactionThreshold: defaultCompaction,
 				MaxCompactionThreshold:     maxCompaction,
-			})
+			}
+			if trialExcluded {
+				info.UnavailableReason = availableDrivers.Availability(driverID, model.ID).Reason
+				unavailable = append(unavailable, info)
+				continue
+			}
+			modelList = append(modelList, info)
 		}
 	}
 
@@ -125,6 +137,7 @@ func (s *Service) ListModels(
 
 	// Sort models: by provider, then by model priority within each provider
 	sortModelsByProvider(modelList)
+	sortModelsByProvider(unavailable)
 
 	logging.DebugContext(ctx, "[ListModels] Returning models", "count", len(modelList))
 
@@ -132,6 +145,13 @@ func (s *Service) ListModels(
 		Models: modelList,
 		Total:  int32(len(modelList)),
 		Tiers:  tierResolutions(registry, configuredProviderIDs(availableDrivers), s.loadTagPrefs(ctx, userID), s.loadProviderPreference(ctx, userID), localModels),
+
+		UnavailableModels: unavailable,
+	}
+	// Voice spends the same credit, so it is asked about only where there is a
+	// managed key: no one else is read for it.
+	if len(availableDrivers.Accounts[models.ManagedDriverID]) > 0 {
+		resp.VoiceUnavailableReason = drivers.VoiceUnavailableReason(ctx, userID)
 	}
 	return connect.NewResponse(resp), nil
 }

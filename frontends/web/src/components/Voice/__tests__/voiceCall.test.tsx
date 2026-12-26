@@ -742,6 +742,40 @@ describe("the call UI", () => {
       expect(h.sockets).toHaveLength(0);
     });
 
+    it.each([
+      ["starts the call", null],
+      ["asks first, and Cancel clears the notice then", "people"],
+    ] as const)("Call again pressed as \"Call ended\" is about to clear still %s", async (_what, reads) => {
+      vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+      const later = (ms: number) => act(() => vi.advanceTimersByTimeAsync(ms));
+      try {
+        const h = harness();
+        // The call screen's button: there only while the notice is.
+        const Screen = () => (useVoiceCallStore((s) => s.phase) === "ended" ? <VoiceMicButton chatId={vc} projectId="p1" projectName="landing" labelled /> : null);
+        render(<Screen />);
+        act(() => void useVoiceCallStore.getState().start({ projectId: "p1", projectName: "landing", continueChatId: vc }));
+        await later(0);
+        act(() => void useVoiceCallStore.getState().hangUp());
+        await later(5_000);
+        let answer!: (a: ChatAudience) => void;
+        h.audience.mockImplementation(() => new Promise((r) => (answer = r)));
+        callAgain();
+        await later(2_000);
+        await act(async () => answer(reads));
+        await later(0);
+        if (reads) {
+          expect(h.sockets).toHaveLength(1);
+          fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
+          expect(useVoiceCallStore.getState().phase).toBe("idle");
+        } else {
+          expect(h.sockets).toHaveLength(2);
+          expect(useVoiceCallStore.getState()).toMatchObject({ phase: "starting", chatId: vc });
+        }
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
     it("shared during the call: the bar says so, and still does once it is private again", async () => {
       const h = harness();
       const view = renderCall({ chatId: vc });
@@ -1320,6 +1354,10 @@ describe("callProblem", () => {
     expect(ended("max_duration")?.detail).toContain("new call");
     expect(ended("metering_lost")?.action).toMatchObject({ kind: "retry" });
     expect(ended("recognition_lost")?.action).toMatchObject({ kind: "retry" });
+    expect(ended("provider_unavailable")?.action).toMatchObject({ kind: "retry" });
+    for (const reason of ["provider_limited", "provider_signed_out", "provider_refused"]) {
+      expect(ended(reason)).toMatchObject({ title: "Stopped.", action: { kind: "link", href: "/settings/ai" } });
+    }
     expect(callProblem({ ...initialVoiceState(), status: "ended" }, ctx)).toBeNull();
     expect(callProblem({ ...initialVoiceState(), status: "ended", lost: true }, ctx)).toMatchObject({ title: "The call dropped.", action: { kind: "retry" } });
   });

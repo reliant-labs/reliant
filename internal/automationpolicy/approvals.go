@@ -13,7 +13,9 @@ import (
 )
 
 // ApprovalSettingKey is the setting that says when an agent's change to a
-// trigger activation needs the owner's approval card. A row with no project is
+// trigger activation needs the owner's approval card. Under ApprovalNever an
+// agent in a chat also starts, resizes and labels machines and changes machine
+// pools without one (llm/tools' manage_machine, manage_machine_pool). A row with no project is
 // the owner's account-wide choice; a row for a project overrides it there.
 const ApprovalSettingKey = "automation.approvals"
 
@@ -159,6 +161,10 @@ func (m ApprovalMode) Stricter(other ApprovalMode) ApprovalMode {
 //     shell step that inherits the machine's credentials
 //   - deploy: an unattended deploy step to a production environment, where the
 //     engine can read one from a fixed command
+//   - frequency: a change of an activation's own schedule that makes it run
+//     more often than it does now and more than seven times a week (the
+//     trigger service's freeRunsPerWeek). Only such a change holds it: every
+//     run starts a whole agent run on the owner's billing
 //   - approvals:decide (no colon-suffix): a step that calls Reliant's
 //     ApprovalService to approve or deny. Gaining it always needs a card, even
 //     under ApprovalNever, because an automation that can decide approvals can

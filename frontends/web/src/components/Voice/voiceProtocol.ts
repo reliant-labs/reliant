@@ -121,7 +121,10 @@ export type SessionErrorCode = "credit_exhausted" | "spend_cap_reached" | "no_bi
  * Why the SERVER ended a live call (`ended`; it speaks a short notice first,
  * then closes 1000). A hang-up by the person sends nothing.
  */
-export type SessionEndReason = "credit_exhausted" | "spend_cap_reached" | "max_duration" | "metering_lost" | "recognition_lost";
+export type SessionEndReason = "credit_exhausted" | "spend_cap_reached" | "max_duration" | "metering_lost" | "recognition_lost" | ProviderEndReason;
+
+/** The caller's own AI provider ended the call: its replies run on the account they connected. */
+export type ProviderEndReason = "provider_limited" | "provider_signed_out" | "provider_refused" | "provider_unavailable";
 
 /** The longest line `user_text` takes, in characters (code points). */
 export const MAX_USER_TEXT_CHARS = 4000;
@@ -164,6 +167,8 @@ export type ServerEvent =
   | { type: "ended"; reason: SessionEndReason; message: string };
 
 export interface ServerLatency {
+  /** What streamed the reply, "model@provider" ("@reliant" on credits). */
+  served_by?: string;
   eager_lead_ms?: number | null;
   eot_to_llm_first_token_ms?: number | null;
   eot_to_first_audio_sent_ms?: number | null;

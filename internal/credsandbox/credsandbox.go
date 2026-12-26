@@ -59,8 +59,8 @@
 // daemon's file tools still refuse the Reliant credential files; the daemon's
 // log says so once.
 //
-// Credentialed commands learn which of these holds from SignalEnv: set to
-// SignalVersion only where the sandbox is in force.
+// Credentialed commands learn which of these holds from SignalEnv: set only
+// where the sandbox is in force.
 //
 //forge:exclude-contract: a process-launch helper over os/exec and the kernel; there is no second implementation to substitute
 package credsandbox
@@ -76,10 +76,12 @@ import (
 	"strings"
 	"sync"
 	"sync/atomic"
+	"time"
 
 	"github.com/reliant-labs/forge/pkg/credentials"
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -95,6 +97,18 @@ const HelperArg = "__cred-sandbox"
 // what it holds is exactly what cmd hands it (internal/procledger).
 func IsInit(cmd *exec.Cmd) bool {
 	return cmd != nil && len(cmd.Args) == 2 && cmd.Args[0] == cmd.Path && cmd.Args[1] == HelperArg
+}
+
+// Start is cmd.Start for a command that Wrap, WrapSecret or WrapTerminal may
+// have rewritten. Every start of one goes through it (proctree's Tree.Start
+// does): it is what lets the sandbox's init live on when the daemon replaces
+// its own image in a self-update, for an owner that hands it over
+// (hotswap.CanHandOver). For any other command it is cmd.Start.
+func Start(cmd *exec.Cmd) error {
+	if IsInit(cmd) {
+		return hotswap.StartInit(cmd)
+	}
+	return cmd.Start()
 }
 
 // RefusedExitCode is the exit status of a command the sandbox could not start:
@@ -149,6 +163,8 @@ type Plan struct {
 	// SIGTTIN (WrapTerminal). The helper must have been started as the
 	// session leader with the terminal as its stdin.
 	Terminal bool `json:",omitempty"`
+	// OwnNetwork gives the command a network of its own, with loopback alone.
+	OwnNetwork bool `json:",omitempty"`
 	// DeprecatedReadable are credential stores the command can still read in
 	// this release and will not from the next minor
 	// (daemonpolicy.DeprecatedReadableCredentials). They are not hidden: the
@@ -214,9 +230,15 @@ type Overlay struct {
 	// overlay, the directory is read-only instead and Env points at a private
 	// empty one.
 	Env string `json:",omitempty"`
+	// Records is a directory of forge's own records (forgeRecordOverlays):
+	// the command is told, as it exits, which ones it wrote were discarded.
+	Records bool `json:",omitempty"`
 	// Cache is a cache the daemon creates when it is missing, so that a
 	// command cannot be the one to create it.
 	Cache bool `json:",omitempty"`
+	// Optional is a Cache that is sealed when the daemon cannot create it,
+	// rather than the command refused: a directory only later commands use.
+	Optional bool `json:",omitempty"`
 	// Sealed is sealed when it is missing (a PATH directory under home that
 	// does not exist yet).
 	Sealed bool `json:",omitempty"`
@@ -224,6 +246,9 @@ type Overlay struct {
 	// discarded: a cache root, where a step may have meant to leave
 	// something for the next one (cacheRootOverlays).
 	Notice bool `json:",omitempty"`
+	// Tool is a directory later commands run or build from. The command is
+	// told what it wrote there was discarded.
+	Tool bool `json:",omitempty"`
 }
 
 // sandboxFiles are the descriptors Apply added to a command's ExtraFiles for
@@ -385,25 +410,41 @@ func DispatchForTest() {
 	}
 }
 
-// SignalEnv is the variable a credentialed command finds SignalVersion in when
-// every credentials-none command on this daemon runs in the sandbox at that
-// version. A credentialed step that keeps state where a credentials-none step
-// could once tamper with it (/tmp, a scratch directory) reads it and fails
+// SignalEnv is the variable a credentialed command finds a version in when
+// every credentials-none command on this daemon runs in the sandbox: usually
+// SignalVersion, and signalNoScratch when there is no credentialed scratch it
+// may rely on. A credentialed step that keeps state where a credentials-none
+// step could once tamper with it (/tmp, a scratch directory) reads it and fails
 // closed below the version it needs; the PR pipeline's credentialed steps
-// require 2. Absent where the sandbox is not in force: another platform, a
-// kernel that refuses it, a program that never called Dispatch.
+// require 2.
+//
+// Absent means the sandbox is not in force here: another platform, a kernel
+// that refuses it, a program that never called Dispatch. It never means that
+// this is not known yet: until the probe has answered, no credentials-none
+// command runs, so the variable is set.
 const SignalEnv = "RELIANT_CREDSANDBOX_VERSION"
 
 // SignalVersion is the sandbox's version as SignalEnv reports it. Raise it only
 // when a credentials-none command loses a capability a credentialed step relies
 // on it lacking; never lower it.
 //
-//   - 1: credential files hidden, trusted startup files read-only (implied by
-//     the first sandbox; never signalled).
+//   - 1: credential files hidden, trusted startup files read-only.
 //   - 2: also the daemon binary, git and daemon config, credential helpers and
 //     shared checkouts read-only; private Go and tool caches; a private /tmp and
-//     /var/tmp; CredScratchDir hidden.
+//     /var/tmp; CredScratchDir hidden, and there for the credentialed command.
 const SignalVersion = 2
+
+// signalNoScratch is what SignalEnv reports where the sandbox is in force but
+// CredScratchDir could not be prepared, or is another daemon's: whatever is at
+// that path must not be trusted, so it is not version 2.
+const signalNoScratch = 1
+
+// signalWait is how long a credentialed command waits for the probe's answer
+// before it starts with SignalEnv set (inForce). A variable for the tests.
+var signalWait = 5 * time.Second
+
+// executable is os.Executable, a variable for the tests.
+var executable = os.Executable
 
 // RequiredEnv, set to 1, makes this package's tests (and the daemon's that
 // build the sandbox) fail rather than skip on a host whose processes cannot
@@ -444,11 +485,41 @@ func CredScratchDir() string {
 // credentials-none command (daemonpolicy.CredentialsNone) gets the sandbox, with
 // the plan for its directory (PlanFor) and this binary as the helper; writable
 // is what it declared it writes (Writable). Any other command gets SignalEnv
-// when the sandbox is in force for its credentials-none peers. A non-empty
+// unless the sandbox is not in force for its credentials-none peers. A non-empty
 // refusal means the command must not run.
 func Wrap(cmd *exec.Cmd, credentials string, writable Writable) (refusal string) {
-	return wrap(cmd, credentials, writable, false)
+	return wrap(cmd, credentials, writable, wrapOptions{})
 }
+
+// WrapNoNetwork is Wrap for a command that also has no network
+// (daemonpolicy.NetworkNone). It goes with `credentials: none`, and unlike Wrap
+// it refuses where the sandbox is not in force rather than run the command
+// with a network.
+func WrapNoNetwork(cmd *exec.Cmd, credentials string, writable Writable) (refusal string) {
+	if credentials != daemonpolicy.CredentialsNone {
+		return Refusal(errors.New("network: none needs credentials: none"))
+	}
+	self, err := os.Executable()
+	if err == nil && !Enabled() {
+		err = errors.New("the sandbox is not in force in this process")
+	}
+	if err == nil {
+		err = Available(self)
+	}
+	if err != nil {
+		return Refusal(fmt.Errorf("network: none cannot be provided on this machine: %w", err))
+	}
+	return wrap(cmd, credentials, writable, wrapOptions{noNetwork: true})
+}
+
+type wrapOptions struct {
+	terminal  bool
+	noNetwork bool
+}
+
+// resolverSocket is the name resolver's socket: it looks names up on the
+// network for its callers.
+const resolverSocket = "systemd/resolve/io.systemd.Resolve"
 
 // WrapTerminal is Wrap for an interactive shell on a terminal, run with
 // `credentials: none`: an org that forces it on its machines (the run's org
@@ -459,32 +530,33 @@ func Wrap(cmd *exec.Cmd, credentials string, writable Writable) (refusal string)
 // (Plan.Terminal). It declares no writable checkout beyond its own working
 // directory.
 func WrapTerminal(cmd *exec.Cmd) (refusal string) {
-	return wrap(cmd, daemonpolicy.CredentialsNone, Writable{}, true)
+	return wrap(cmd, daemonpolicy.CredentialsNone, Writable{}, wrapOptions{terminal: true})
 }
 
-func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (refusal string) {
-	self, err := os.Executable()
+func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions) (refusal string) {
+	self, err := executable()
 	if credentials != daemonpolicy.CredentialsNone {
-		// The signal says the sandbox's version 2 holds here, which includes a
-		// scratch only credentialed commands can reach: it is made (and
-		// checked) only where the sandbox is in force, and without it there
-		// is no signal, so a step that needs one fails closed.
-		signal := false
-		if err == nil && Enabled() && Available(self) == nil {
+		// Version 2 includes a scratch only credentialed commands can reach:
+		// it is made (and checked) only where the sandbox is in force, and
+		// without it the command gets a version below 2, so a step that needs
+		// the scratch fails closed.
+		signal := 0
+		if Enabled() && inForce(self, err) {
+			signal = SignalVersion
 			if serr := ensureCredScratch(); errors.Is(serr, errScratchNotMade) {
 				// Expected in a process that is not a daemon (a test binary):
 				// the scratch there is the daemon's, and stays its.
-				logging.Debug("credsandbox: the credentialed scratch directory is not this process's, so this credentialed command gets no "+SignalEnv,
-					"path", CredScratchDir())
+				signal = signalNoScratch
+				logging.Debug("credsandbox: the credentialed scratch directory is not this process's, so this credentialed command gets a lower "+SignalEnv,
+					"path", CredScratchDir(), "version", signal)
 			} else if serr != nil {
-				logging.Warn("credsandbox: the credentialed scratch directory could not be prepared, so this credentialed command gets no "+SignalEnv,
-					"path", CredScratchDir(), "error", serr)
-			} else {
-				signal = true
+				signal = signalNoScratch
+				logging.Warn("credsandbox: the credentialed scratch directory could not be prepared, so this credentialed command gets a lower "+SignalEnv,
+					"path", CredScratchDir(), "version", signal, "error", serr)
 			}
 		}
 		cmd.Env = withSignal(cmd.Env, signal)
-		if signal {
+		if signal == SignalVersion {
 			// pnpm's stores live in that scratch: a credentialed install
 			// never links from a store a credentials-none command could
 			// change through the link (pnpm_credentialed_linux.go).
@@ -498,9 +570,19 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 	if !Enabled() {
 		return ""
 	}
-	cmd.Env = withSignal(cmd.Env, false)
+	cmd.Env = withSignal(cmd.Env, 0)
 	plan := PlanFor(cmd.Dir, cmd.Env, writable)
-	plan.Terminal = terminal
+	plan.Terminal = opts.terminal
+	if opts.noNetwork {
+		plan.OwnNetwork = true
+		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
+	}
+	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
+		// Here, or each question below would wait for a probe of its own.
+		if err := Available(self); errors.Is(err, errProbeUnfinished) {
+			return Refusal(err)
+		}
+	}
 	// Only where the sandbox is in force: elsewhere nothing is read-only, so
 	// there is nothing a declared directory could be refused.
 	if len(plan.Rejected) > 0 && Available(self) == nil {
@@ -535,10 +617,10 @@ func rejectedRefusal(rejected []string, handOffsOnly bool) string {
 		"Each entry must be %s. Fix the workflow's writable_checkouts.", strings.Join(rejected, ", "), allowed)
 }
 
-// withSignal is env (nil: this process's) with SignalEnv set when signal, and
-// without it otherwise: a value this process inherited (a daemon started by a
+// withSignal is env (nil: this process's) with SignalEnv set to version, and
+// without it for 0: a value this process inherited (a daemon started by a
 // credentialed step) says nothing about this daemon's sandbox.
-func withSignal(env []string, signal bool) []string {
+func withSignal(env []string, version int) []string {
 	if env == nil {
 		env = os.Environ() //nolint:forbidigo // a command with no environment of its own inherits this process's
 	}
@@ -548,8 +630,8 @@ func withSignal(env []string, signal bool) []string {
 			out = append(out, kv)
 		}
 	}
-	if signal {
-		out = append(out, SignalEnv+"="+strconv.Itoa(SignalVersion))
+	if version > 0 {
+		out = append(out, SignalEnv+"="+strconv.Itoa(version))
 	}
 	return out
 }
@@ -557,8 +639,16 @@ func withSignal(env []string, signal bool) []string {
 // ErrUnavailable wraps the reason this host refused the sandbox.
 var ErrUnavailable = errors.New("credentials: none needs a filesystem sandbox that this machine did not allow")
 
+// errProbeUnfinished is what Available returns while it is not known whether
+// this machine allows the sandbox.
+var errProbeUnfinished = errors.New("the check whether this machine allows the sandbox has not finished")
+
 // Refusal is what a command that could not start in the sandbox reports.
 func Refusal(cause error) string {
+	if errors.Is(cause, errProbeUnfinished) {
+		return fmt.Sprintf("reliant: `credentials: none` command not run: %v. It never runs without the sandbox it needs, so it was refused. "+
+			"Run it again: a new check starts once this one has ended. The daemon's log says what it waits for.", cause)
+	}
 	return fmt.Sprintf("reliant: `credentials: none` command not run: %v. "+
 		"Without the sandbox it could read the daemon's credential files, so it was refused. "+
 		"Run the daemon where unprivileged user, mount and PID namespaces are permitted "+

@@ -8,6 +8,7 @@
 package chatproto
 
 import (
+	"strings"
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -67,6 +68,7 @@ func Chat(c *core.Chat) *reliantv1.Chat {
 			provider := c.UsageLimitProvider
 			proto.UsageLimitProvider = &provider
 		}
+		proto.UsageLimitWaitReason = UsageLimitWaitReason(c.UsageLimitProvider)
 	}
 	// The root run's lifecycle: the web decides paused/pending from these, and
 	// a pending state is what tells it to StartChat rather than SendMessage.
@@ -130,6 +132,62 @@ func ForViewer(out *reliantv1.Chat) *reliantv1.Chat {
 	out.ActiveDaemonId = nil
 	out.Unread = false
 	out.NeedsRecovery = false
+	// A viewer reads the chat as it always has; the wait's reason is a
+	// replying member's (ForReplyingMember) and the owner's.
+	out.UsageLimitWaitReason = nil
+	return out
+}
+
+// ForReplyingMember reshapes out, a chat as ForMember shaped it for a member
+// at reply or manage, while chat collaboration is on: the run's wait is named
+// by its reason code alone (Chat.usage_limit_wait_reason). Who imposed the
+// limit and when it resets are the owner's provider and its limits, so they
+// are left out; so is the probe flag, which only qualifies that time.
+func ForReplyingMember(out *reliantv1.Chat) *reliantv1.Chat {
+	if out == nil {
+		return nil
+	}
+	out.UsageLimitWaitReason = UsageLimitWaitReason(out.GetUsageLimitProvider())
+	out.UsageLimitProvider = nil
+	out.UsageLimitResumesAt = nil
+	out.UsageLimitProbing = false
+	return out
+}
+
+// CollaboratorHoldWhy is the reason a chat member's turn waits for the org's
+// AI accounts (chat-collaboration.md §5.3 rule 2), as the workflow's hold
+// writes it into the wait's provider (activities/handlers collaboratorHoldWhy,
+// which a test there holds equal to this).
+const CollaboratorHoldWhy = "waiting for the organization's accounts; collaborators' messages never use a personal account"
+
+// UsageLimitWaitReason is the closed code for a wait whose provider the
+// server wrote (core.Chat.UsageLimitProvider), or nil when no code names it.
+func UsageLimitWaitReason(provider string) *reliantv1.UsageLimitWaitReason {
+	if !strings.Contains(provider, CollaboratorHoldWhy) {
+		return nil
+	}
+	reason := reliantv1.UsageLimitWaitReason_USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS
+	return &reason
+}
+
+// ForMember is ForViewer with the caller's level recorded
+// (Chat.access_level; control-plane docs/design/chat-collaboration.md §12):
+// role is the grant the caller read the chat through (authz.Access.Role),
+// "" for an org-wide viewer, which is VIEW. viewer_access stays true at every
+// level, so a client that predates collaboration shows the chat read-only.
+func ForMember(out *reliantv1.Chat, role core.ChatMemberRole) *reliantv1.Chat {
+	out = ForViewer(out)
+	if out == nil {
+		return nil
+	}
+	level := reliantv1.ChatAccessLevel_CHAT_ACCESS_LEVEL_VIEW
+	switch role {
+	case core.ChatMemberReply:
+		level = reliantv1.ChatAccessLevel_CHAT_ACCESS_LEVEL_REPLY
+	case core.ChatMemberManage:
+		level = reliantv1.ChatAccessLevel_CHAT_ACCESS_LEVEL_MANAGE
+	}
+	out.AccessLevel = &level
 	return out
 }
 

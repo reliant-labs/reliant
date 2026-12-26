@@ -11,6 +11,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Questions lists a chat's or a user's questions. Each takes the chat or user
@@ -47,11 +48,23 @@ type MessageWriter interface {
 }
 
 // Resolver resolves a question and announces the chat's activity; AnswerQuestion
-// also records who answered, and only a question still pending.
-// *questions.Service satisfies it.
+// also records who answered, and only a question still pending. The rest is
+// the claim an async question's answer holds while it is delivered
+// (async_answer.go): the question's answer lock, the claim's steps, and the
+// lookups of the messages a claimed answer left. *questions.Service satisfies
+// it.
 type Resolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
 	AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error)
+
+	LockAsyncAnswer(ctx context.Context, id string) (release func(), err error)
+	AsyncAnswerState(ctx context.Context, id string) (*store.AsyncAnswerState, error)
+	ClaimAsyncAnswer(ctx context.Context, id, claimedBy string, response *string) (string, error)
+	ResolveAsyncAnswerClaim(ctx context.Context, id, token string, responseData *string, answeredBy string) (bool, error)
+	SettleAsyncAnswerClaim(ctx context.Context, id, token, chatID string, ids []string, resolveIfLanded bool, responseData *string, answeredBy string) (store.AsyncAnswerSettlement, error)
+	AsyncAnswerLandedIDs(ctx context.Context, chatID string, ids []string) ([]string, error)
+	ClearUndeliveredAsyncAnswer(ctx context.Context, chatID string, ids []string) (int, error)
+	ReclaimRefusedAsyncAnswer(ctx context.Context, chatID, thread string, ids []string) (deleted int, delivered bool, err error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the
@@ -78,4 +91,14 @@ type Mailbox interface {
 // user_updates refetch). chatupdates.Service satisfies it.
 type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// ReplyGate is what the question service asks the chat service about a
+// person answering in someone else's chat (control-plane
+// docs/design/chat-collaboration.md §5.3, §6.1): whether a member's answer is
+// refused, and who an answer's message is recorded as from. *chat.Service
+// satisfies it.
+type ReplyGate interface {
+	MemberReplyRefusal(ctx context.Context, chat *db.Chat, sender string) error
+	ReplyAuthor(ctx context.Context, chat *db.Chat, sender string) db.MessageAuthor
 }

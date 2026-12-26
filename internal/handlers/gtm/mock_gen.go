@@ -98,7 +98,7 @@ func (m *MockOrgFeatures) SetCalls() []MockOrgFeaturesSetCall {
 var _ OrgFeatures = (*MockOrgFeatures)(nil)
 
 // forge:section MockServiceService
-// forge:hash=8f28d48440b2b130f1331269018ea603b0f4390246e5f28cf3a18514a4fd134f
+// forge:hash=773e26ea0df5f9b684b74ef4f3a8c4e1df40d6e1dc753bae10f0a3b868b27013
 
 // MockServiceService is a test mock for the ServiceService interface.
 //
@@ -140,12 +140,14 @@ type MockServiceService struct {
 	CreateStrategyFunc             func(context.Context, gtm.Actor, gtm.CreateStrategyInput) (gtm.Strategy, error)
 	DeleteAssetFunc                func(context.Context, gtm.Actor, gtm.DeleteAssetInput) error
 	GetAccessFunc                  func(context.Context, gtm.Actor) (gtm.Access, error)
+	GetAttentionFunc               func(context.Context, gtm.Actor) (gtm.Attention, error)
 	GetAssetFunc                   func(context.Context, gtm.Actor, gtm.GetAssetInput) (gtm.Asset, error)
 	GetAssetDownloadFunc           func(context.Context, gtm.Actor, gtm.GetAssetDownloadInput) (gtm.AssetDownload, error)
 	GetCampaignFunc                func(context.Context, gtm.Actor, gtm.GetCampaignInput) (gtm.CampaignDetail, error)
 	GetCampaignAttributionFunc     func(context.Context, gtm.Actor, gtm.GetCampaignAttributionInput) (gtm.CampaignAttribution, error)
 	GetChannelFunc                 func(context.Context, gtm.Actor, gtm.GetChannelInput) (gtm.Channel, error)
 	GetItemFunc                    func(context.Context, gtm.Actor, gtm.GetItemInput) (gtm.Item, error)
+	ItemSenderFunc                 func(context.Context, gtm.Actor, string) (gtm.ItemSender, error)
 	GetPositioningFunc             func(context.Context, gtm.Actor) (gtm.Positioning, error)
 	GetStrategyFunc                func(context.Context, gtm.Actor, gtm.GetStrategyInput) (gtm.StrategyDetail, error)
 	GetStrategyLibraryEntryFunc    func(context.Context, gtm.Actor, gtm.GetStrategyLibraryEntryInput) (gtm.LibraryEntry, error)
@@ -518,6 +520,15 @@ func (m *MockServiceService) GetAccess(ctx context.Context, actor gtm.Actor) (gt
 	return *new(gtm.Access), contractkit.MockNotSet("MockServiceService", "GetAccess")
 }
 
+// GetAttention records the call and delegates to GetAttentionFunc when set.
+func (m *MockServiceService) GetAttention(ctx context.Context, actor gtm.Actor) (gtm.Attention, error) {
+	m.Recorder.Record("GetAttention", ctx, actor)
+	if m.GetAttentionFunc != nil {
+		return m.GetAttentionFunc(ctx, actor)
+	}
+	return *new(gtm.Attention), contractkit.MockNotSet("MockServiceService", "GetAttention")
+}
+
 // GetAsset records the call and delegates to GetAssetFunc when set.
 func (m *MockServiceService) GetAsset(ctx context.Context, actor gtm.Actor, in gtm.GetAssetInput) (gtm.Asset, error) {
 	m.Recorder.Record("GetAsset", ctx, actor, in)
@@ -570,6 +581,15 @@ func (m *MockServiceService) GetItem(ctx context.Context, actor gtm.Actor, in gt
 		return m.GetItemFunc(ctx, actor, in)
 	}
 	return *new(gtm.Item), contractkit.MockNotSet("MockServiceService", "GetItem")
+}
+
+// ItemSender records the call and delegates to ItemSenderFunc when set.
+func (m *MockServiceService) ItemSender(ctx context.Context, actor gtm.Actor, itemID string) (gtm.ItemSender, error) {
+	m.Recorder.Record("ItemSender", ctx, actor, itemID)
+	if m.ItemSenderFunc != nil {
+		return m.ItemSenderFunc(ctx, actor, itemID)
+	}
+	return *new(gtm.ItemSender), contractkit.MockNotSet("MockServiceService", "ItemSender")
 }
 
 // GetPositioning records the call and delegates to GetPositioningFunc when set.
@@ -2069,6 +2089,26 @@ func (m *MockServiceService) GetAccessCalls() []MockServiceServiceGetAccessCall 
 	return out
 }
 
+// MockServiceServiceGetAttentionCall is one recorded call of MockServiceService.GetAttention, one
+// field per parameter.
+type MockServiceServiceGetAttentionCall struct {
+	Ctx   context.Context
+	Actor gtm.Actor
+}
+
+// GetAttentionCalls returns every recorded GetAttention call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetAttention").
+func (m *MockServiceService) GetAttentionCalls() []MockServiceServiceGetAttentionCall {
+	var out []MockServiceServiceGetAttentionCall
+	for _, c := range m.Recorder.Calls("GetAttention") {
+		var r MockServiceServiceGetAttentionCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockServiceServiceGetAssetCall is one recorded call of MockServiceService.GetAsset, one
 // field per parameter.
 type MockServiceServiceGetAssetCall struct {
@@ -2196,6 +2236,28 @@ func (m *MockServiceService) GetItemCalls() []MockServiceServiceGetItemCall {
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Actor, _ = c.Args[1].(gtm.Actor)
 		r.In, _ = c.Args[2].(gtm.GetItemInput)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockServiceServiceItemSenderCall is one recorded call of MockServiceService.ItemSender, one
+// field per parameter.
+type MockServiceServiceItemSenderCall struct {
+	Ctx    context.Context
+	Actor  gtm.Actor
+	ItemID string
+}
+
+// ItemSenderCalls returns every recorded ItemSender call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ItemSender").
+func (m *MockServiceService) ItemSenderCalls() []MockServiceServiceItemSenderCall {
+	var out []MockServiceServiceItemSenderCall
+	for _, c := range m.Recorder.Calls("ItemSender") {
+		var r MockServiceServiceItemSenderCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Actor, _ = c.Args[1].(gtm.Actor)
+		r.ItemID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

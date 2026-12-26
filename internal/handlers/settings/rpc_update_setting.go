@@ -56,6 +56,10 @@ func (s *Service) UpdateSetting(ctx context.Context, req *connect.Request[relian
 		logging.WarnContext(ctx, "Failed to emit config_health refetch after UpdateSetting", "error", err)
 	}
 
+	if err := s.applyTimezone(ctx, userID, projectID, req.Msg.Key); err != nil {
+		return nil, err
+	}
+
 	return connect.NewResponse(&reliantv1.UpdateSettingResponse{
 		Setting: settingToProto(setting),
 	}), nil

@@ -8,7 +8,7 @@
  * empty / error / truncated states.
  */
 
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setTransport } from "@/lib/connect";
 import { mockTransport } from "@/lib/test-utils";
 import { screen, waitFor, within } from "@testing-library/react";
@@ -31,6 +31,7 @@ import {
 import { TriggerHealthSchema, TriggerHealthStatus } from "@/gen/reliant/v1/trigger_pb";
 import { ApprovalType } from "@/gen/reliant/v1/approval_pb";
 import { useInboxScopeStore } from "@/hooks/inbox-queries";
+import { publishShellScope, resetShellScopeForTests } from "@/lib/urlState/shellScopeStore";
 import { useProjectStore } from "@/store/projectStore";
 import { sectionInboxItems } from "../InboxPage";
 import {
@@ -114,7 +115,7 @@ import { InboxPage } from "../InboxPage";
 
 function respond(
   items: InboxItem[],
-  extra: { truncated?: boolean; otherProjectsCount?: number; housekeepingCount?: number; habitualCount?: number } = {},
+  extra: { truncated?: boolean; otherProjectsCount?: number; otherProjectsBlockingCount?: number; housekeepingCount?: number; habitualCount?: number } = {},
 ) {
   mocks.listInbox.mockResolvedValue(
     create(ListInboxResponseSchema, {
@@ -123,6 +124,7 @@ function respond(
       hasInformational: items.some((i) => i.kind >= 4),
       truncated: extra.truncated ?? false,
       otherProjectsCount: extra.otherProjectsCount ?? 0,
+      otherProjectsBlockingCount: extra.otherProjectsBlockingCount ?? 0,
       housekeepingCount: extra.housekeepingCount ?? 0,
       habitualCount: extra.habitualCount ?? 0,
     }),
@@ -697,6 +699,11 @@ describe("InboxPage dismiss", () => {
 });
 
 describe("InboxPage scope", () => {
+  afterEach(() => {
+    resetShellScopeForTests();
+    vi.unstubAllGlobals();
+  });
+
   it("defaults to the current project, hides the project name, and switches to every project", async () => {
     useInboxScopeStore.setState({ scope: "project" });
     selectProject("proj-1", "reliant");
@@ -721,6 +728,60 @@ describe("InboxPage scope", () => {
     renderInboxAt(<InboxPage />);
     expect(await screen.findByText("Nothing needs you in this project.")).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "2 waiting in other projects" })).toBeInTheDocument();
+  });
+
+  it("says why the badge counts more than the list, and links to every project", async () => {
+    useInboxScopeStore.setState({ scope: "project" });
+    selectProject("proj-1", "reliant");
+    respond([approvalItem()], { otherProjectsCount: 3, otherProjectsBlockingCount: 2 });
+    renderInboxAt(<InboxPage />);
+    const note = await screen.findByTestId("inbox-blocking-elsewhere");
+    expect(note).toHaveTextContent("3 waiting in other projects. 2 are holding up an agent, so the Inbox badge counts them too.");
+    // One line about the other projects, not two.
+    expect(screen.queryByRole("button", { name: "3 more in other projects" })).toBeNull();
+
+    respond([approvalItem()]);
+    await userEvent.click(within(note).getByRole("button", { name: "3 waiting in other projects" }));
+    await waitFor(() => expect(mocks.listInbox.mock.calls.at(-1)![0].projectId).toBeUndefined());
+    await waitFor(() => expect(screen.queryByTestId("inbox-blocking-elsewhere")).toBeNull());
+  });
+
+  it("an empty project still says an agent is held up elsewhere", async () => {
+    useInboxScopeStore.setState({ scope: "project" });
+    selectProject("proj-1");
+    respond([], { otherProjectsCount: 1, otherProjectsBlockingCount: 1 });
+    renderInboxAt(<InboxPage />);
+    expect(await screen.findByText("Nothing needs you in this project.")).toBeInTheDocument();
+    expect(screen.getByTestId("inbox-blocking-elsewhere")).toHaveTextContent(
+      "1 waiting in other projects. 1 is holding up an agent, so the Inbox badge counts it too.",
+    );
+    expect(screen.getAllByRole("button", { name: "1 waiting in other projects" })).toHaveLength(1);
+  });
+
+  it("shows every project while the shell does, whatever was chosen last", async () => {
+    useInboxScopeStore.setState({ scope: "project" });
+    selectProject("proj-1", "reliant");
+    publishShellScope({ scope: { mode: "all" }, focus: null });
+    respond([approvalItem()]);
+    renderInboxAt(<InboxPage />);
+    await screen.findByTestId("inbox-item-approval:appr-1");
+    expect(mocks.listInbox.mock.calls.every(([req]) => req.projectId === undefined)).toBe(true);
+    expect(screen.getByRole("radio", { name: "All projects" })).toHaveAttribute("aria-checked", "true");
+    // Following a link changes nothing the user chose.
+    expect(useInboxScopeStore.getState().scope).toBe("project");
+  });
+
+  it("choosing the project while the shell shows every one moves the shell to it", async () => {
+    selectProject("proj-1", "reliant");
+    publishShellScope({ scope: { mode: "all" }, focus: null });
+    const navigate = vi.fn();
+    vi.stubGlobal("__RELIANT_ROUTER", { navigate, latestLocation: { pathname: "/inbox" } });
+    respond([approvalItem()]);
+    renderInboxAt(<InboxPage />);
+    await userEvent.click(await screen.findByRole("radio", { name: "reliant" }));
+    expect(navigate).toHaveBeenCalledTimes(1);
+    expect(navigate.mock.calls[0]![0].search({ tour: "x" })).toMatchObject({ projects: "proj-1", tour: "x" });
+    expect(useInboxScopeStore.getState().scope).toBe("project");
   });
 
   it("with no current project there is no toggle and every project is listed", async () => {

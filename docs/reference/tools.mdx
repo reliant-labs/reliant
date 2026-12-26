@@ -42,7 +42,7 @@ Tools are organized by tags for filtering:
 ## Categories
 
 - [Planning & Task Management](#planning--task-management) (10 tools)
-- [File Operations](#file-operations) (9 tools)
+- [File Operations](#file-operations) (10 tools)
 - [Information Retrieval](#information-retrieval) (6 tools)
 - [Workflow Management](#workflow-management) (28 tools)
 - [System & Execution](#system--execution) (4 tools)
@@ -413,6 +413,7 @@ _Tools for reading, writing, and modifying files._
 
 | Tool | Tags | Description |
 |------|------|-------------|
+| [`attach_file`](#attach_file) | file, readonly, coding:plan, coding:default | Turn a file on the machine into a chat attachment, and get its attachment id. |
 | [`edit`](#edit) | file, coding:default, coding:core | Make a precise text replacement in a single file, or create/delete file content. One edit per call. |
 | [`find_replace`](#find_replace) | file | Performs find and replace operations across multiple files matching a glob pattern. |
 | [`move_code`](#move_code) | file | Move or copy a block of code from one location to another, within the same file or across files. |
@@ -422,6 +423,38 @@ _Tools for reading, writing, and modifying files._
 | [`save_attachment`](#save_attachment) | file, coding:default | Write an already-stored attachment to a file on disk. |
 | [`view`](#view) | file, readonly, coding:plan, coding:default, coding:core | Read a file with line numbers: source code, configs, logs, text data, images and PDFs. |
 | [`write`](#write) | file, coding:default, coding:core | Create a file, or replace a whole file, with the content given. Parent directories are created au... |
+
+### attach_file
+
+**Tags:** `file`, `readonly`, `coding:plan`, `coding:default`
+
+Turn a file on the machine into a chat attachment, and get its attachment id.
+
+WHEN TO USE:
+- A tool takes an attachment_id and the file is one you wrote or found: a
+  report to email (gmail__send_message, gmail__create_draft, gmail__reply and
+  gmail__forward take attachments[].attachment_id), a PDF or CSV to send on.
+- You would otherwise tell the user you "can't attach files". You can: attach
+  it here, then pass the id.
+
+HOW IT WORKS:
+- The file's bytes go from the machine to Reliant's attachment store; they
+  never pass through the conversation, so attaching a large or binary file
+  costs no context. The result is the id, the name, the type and the size.
+- The tool that takes the id reads the bytes server-side when it runs.
+
+LIMITS:
+- The file must be inside the workspace (the working directory and its
+  repos) or this chat's scratch directory. Copy a file from elsewhere there
+  first.
+- Up to 25MB, not empty, not a directory, and not a native executable.
+
+THIS IS NOT present_image or save_attachment:
+- present_image shows an image to the user in the chat; save_attachment
+  writes an attachment back to a file. This only stores the file and hands
+  you its id.
+
+---
 
 ### edit
 
@@ -1194,7 +1227,7 @@ Evaluation is bounded (CEL cost limit) and has no side effects.
 
 **Tags:** `workflow`
 
-Manage a declared workflow trigger activation (create_trigger_activation). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. Every change is audit logged.
+Manage a declared workflow trigger activation (create_trigger_activation). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. To change when a declared schedule activation runs, pass own_schedule (days and time), or clear_own_schedule to go back to the workflow's; a new time or different days needs no card, but running more often than now and more than once a day does. Every change is audit logged.
 
 ---
 
@@ -1342,7 +1375,7 @@ every current error and warning.
 
 **Tags:** `workflow`
 
-Manage a declared workflow trigger activation (enable_trigger). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. Every change is audit logged.
+Manage a declared workflow trigger activation (enable_trigger). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. To change when a declared schedule activation runs, pass own_schedule (days and time), or clear_own_schedule to go back to the workflow's; a new time or different days needs no card, but running more often than now and more than once a day does. Every change is audit logged.
 
 ---
 
@@ -1571,7 +1604,7 @@ Any handle in the Workflow column can be passed straight to get_workflow as id.
 
 **Tags:** `workflow`
 
-Manage a declared workflow trigger activation (pause_trigger). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. Every change is audit logged.
+Manage a declared workflow trigger activation (pause_trigger). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. To change when a declared schedule activation runs, pass own_schedule (days and time), or clear_own_schedule to go back to the workflow's; a new time or different days needs no card, but running more often than now and more than once a day does. Every change is audit logged.
 
 ---
 
@@ -1623,7 +1656,7 @@ Core workflow nodes (call_llm, run, loop, ...) are not integrations; use get_sch
 
 **Tags:** `workflow`
 
-Manage a declared workflow trigger activation (update_trigger_activation). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. Every change is audit logged.
+Manage a declared workflow trigger activation (update_trigger_activation). Uses the app's validation. The owner's automation-approvals setting decides whether a change needs their approval card: by default only a change that widens the activation's power (a new connection or scope, a different acting identity, a new machine, new secrets, or a production deploy step) does, and pausing never does. A change that needs a card is refused in an unattended run. Use machine_id to pin or re-point to a machine from list_triggers/project context, or machine_pool (a pool name) / machine_pool_id to run on one of the owner's machine pools (list_machines lists them) so machines can be swapped without editing the activation; never guess IDs. Re-pointing to the owner's own pool does not widen power; moving from a pool to one machine is a new machine. To change when a declared schedule activation runs, pass own_schedule (days and time), or clear_own_schedule to go back to the workflow's; a new time or different days needs no card, but running more often than now and more than once a day does. Every change is audit logged.
 
 ---
 
@@ -4176,7 +4209,7 @@ These are the user's own items only, the ones their Inbox shows in this run's or
 
 **Tags:** `readonly`
 
-List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels and the machine pools it is in; then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.
+List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels, the machine pools it is in and, for a connected one, how busy it is now (CPU, load, free memory and disk, as its daemon last reported them); then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.
 
 ---
 
@@ -4254,10 +4287,10 @@ Once the user approves its card, a launch, ramp up or roll-out runs. In a protec
 
 Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Settings -> Machines does.
 
-- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it.
+- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never.
 - stop: suspend a running machine. No card. Never the machine this run executes on.
-- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card. To resize a running machine: stop, resize, then start.
-- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels. Use manage_machine_pool to define the pools themselves.
+- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
+- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never. Use manage_machine_pool to define the pools themselves.
 
 Unattended runs may only start the machine their trigger activation targets.
 
@@ -4270,7 +4303,7 @@ Define or delete one of the user's machine pools: a named set of their machines 
 - put: create the pool, or change its definition. Fields you omit keep the pool's current values; a new pool takes the defaults (selector `{"pool": <name>}`, member_idle_timeout 10m, no limits).
 - delete: remove the pool's definition. Its machines and their labels are untouched. Refused while an activation runs on the pool.
 
-Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it. Unattended runs cannot use this tool.
+Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never. Unattended runs cannot use this tool.
 
 ---
 
@@ -4742,10 +4775,10 @@ If it reports that the machine was removed, or that it failed to start and staye
 RETURNS EARLY WHEN A MESSAGE ARRIVES:
 If a message arrives for you while you wait — from the user, your parent, or a sub-agent — the wait ends early so you can read it. Nothing is lost; call wait_for_machine again if you still need the machine.
 
-If it reports that the machine is connected but degraded (it cannot start processes), retrying will fail the same way and waiting will not help: free the machine (shell_list, shell_kill) or tell the user.
+If it reports that the machine is connected but cannot start processes, retrying will fail the same way and waiting will not help: free the machine (shell_list, shell_kill) or tell the user. If it reports that commands on it run slowly, stop what you no longer need and retry.
 
 RETURNS:
-- connected: true once the machine is attached — retry the call that failed, unless it also says degraded
+- connected: true once the machine is attached — retry the call that failed, unless it says the machine cannot start processes
 - otherwise its last known state (disconnected, starting, suspended, failed, removed) with what to do about it
 
 ---

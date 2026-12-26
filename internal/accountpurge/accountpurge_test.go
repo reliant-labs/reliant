@@ -135,6 +135,10 @@ func seedUser(t *testing.T, rawDB *sql.DB, userID string) {
 	exec(`INSERT INTO tool_call_usage (id, attempt, user_id, chat_id, tool_name, tool_kind, location, outcome, created_at)
 	      VALUES ($1,1,$2,$3,'shell','builtin','daemon','success',$4)`, id("tool"), userID, id("chat"), now)
 	exec(`INSERT INTO user_app_sessions (user_id, first_session_at) VALUES ($1,$2)`, userID, now)
+	exec(`INSERT INTO push_subscriptions (id, user_id, endpoint, p256dh, auth, vapid_public_key, label)
+	      VALUES ($1,$2,$3,'p','a','v','Chrome on Android')`, id("push"), userID, "https://push.example/"+userID)
+	exec(`INSERT INTO machine_samples (daemon_id, sampled_at, user_id) VALUES ($1,$2,$3)`, id("daemon"), now, userID)
+	exec(`INSERT INTO machine_alerts (id, user_id, daemon_id, kind, started_at, updated_at) VALUES ($1,$2,$3,'disk_full',$4,$4)`, id("alert"), userID, id("daemon"), now)
 	exec(`INSERT INTO insights_model_calls_member_daily (user_id, day, provider, model, auth_mode, purpose, outcome, calls, latency_ms_hist, ttft_ms_hist)
 	      VALUES ($1,$2,'anthropic','m','byok','chat','success',1,array_fill(0::bigint, ARRAY[48]),array_fill(0::bigint, ARRAY[48]))`, userID, now)
 	exec(`INSERT INTO insights_tool_calls_member_daily (user_id, day, tool_name, tool_kind, location, outcome, calls, duration_ms_hist)
@@ -154,6 +158,9 @@ var ownershipCount = map[string]string{
 	"llm_call_usage":                    `SELECT COUNT(*) FROM llm_call_usage WHERE user_id = $1`,
 	"llm_call_usage_daily":              `SELECT COUNT(*) FROM llm_call_usage_daily WHERE user_id = $1`,
 	"tool_call_usage":                   `SELECT COUNT(*) FROM tool_call_usage WHERE user_id = $1`,
+	"push_subscriptions":                `SELECT COUNT(*) FROM push_subscriptions WHERE user_id = $1`,
+	"machine_samples":                   `SELECT COUNT(*) FROM machine_samples WHERE user_id = $1`,
+	"machine_alerts":                    `SELECT COUNT(*) FROM machine_alerts WHERE user_id = $1`,
 	"user_app_sessions":                 `SELECT COUNT(*) FROM user_app_sessions WHERE user_id = $1`,
 	"insights_model_calls_member_daily": `SELECT COUNT(*) FROM insights_model_calls_member_daily WHERE user_id = $1`,
 	"insights_tool_calls_member_daily":  `SELECT COUNT(*) FROM insights_tool_calls_member_daily WHERE user_id = $1`,
@@ -218,7 +225,7 @@ func TestPurge_RemovesEverythingForUser(t *testing.T) {
 	// worktrees) — the ones a user_id-only purge would silently orphan.
 	for _, table := range append([]string{
 		"projects", "chats", "worktrees", "settings", "project_path_dismissals", "project_app_deletions", "llm_call_usage", "llm_call_usage_daily", "tool_call_usage",
-		"user_app_sessions", "messages", "threads", "tool_calls",
+		"user_app_sessions", "push_subscriptions", "machine_samples", "machine_alerts", "messages", "threads", "tool_calls",
 		"insights_model_calls_member_daily", "insights_tool_calls_member_daily",
 		"provider_account_limits", "thread_provider_accounts",
 		"chat_updates", "chat_update_heads", "node_observations",
@@ -946,5 +953,64 @@ func TestPurge_RemovesPrivateProjectGroupsOnly(t *testing.T) {
 	}
 	if strings.Join(left, ",") != "org-group,someone-elses" {
 		t.Fatalf("project groups left after the purge: %v, want org-group and someone-elses", left)
+	}
+}
+
+// What a purged user wrote, answered or queued in someone else's chat as a
+// member stays in that chat's history, still not the owner's (its author id
+// is kept, never NULL, which would mean the owner), but the name it was
+// written under goes (control-plane docs/design/chat-collaboration.md §6.1).
+// The bystander's own rows are untouched.
+func TestPurge_KeepsAMembersWordsAndForgetsTheirName(t *testing.T) {
+	repo, rawDB, cleanup := db.SetupTestDBWithRawDB(t)
+	purger := purgetest.New(t, repo)
+	defer cleanup()
+	ctx := context.Background()
+	const victim, bystander = "user-deleted", "user-retained"
+	seedUser(t, rawDB, victim)
+	seedUser(t, rawDB, bystander)
+	now := time.Date(2026, 11, 24, 12, 0, 0, 0, time.UTC)
+	// In the bystander's chat: the victim's message, the bystander's own
+	// (named, author_user_id NULL), the victim's queued message and answer.
+	mustExec(t, rawDB, `INSERT INTO messages (id, chat_id, ordinal, thread_id, context_window_id, role, created_at, updated_at, seq, author_user_id, author_name)
+		VALUES ('member-msg', 'chat-user-retained', 2, 'thread-user-retained', 'cw-user-retained', 1, $2, $2, 2, $1, 'Dana'),
+		       ('owner-msg', 'chat-user-retained', 3, 'thread-user-retained', 'cw-user-retained', 1, $2, $2, 3, NULL, 'Alex')`, victim, now)
+	// The owner sent theirs before the member's was delivered: the chat's
+	// latest human turn is the member's.
+	mustExec(t, rawDB, `UPDATE messages SET sent_at = $2 WHERE id = $1`, "owner-msg", now.Add(-time.Minute))
+	mustExec(t, rawDB, `INSERT INTO agent_messages (id, chat_id, from_thread_id, to_thread_id, kind, body, status, created_at, author_user_id, author_name)
+		VALUES ('member-queued', 'chat-user-retained', 'thread-user-retained', 'thread-user-retained', 4, 'hi', 1, $2, $1, 'Dana')`, victim, now)
+	mustExec(t, rawDB, `INSERT INTO questions (id, chat_id, workflow_id, thread_id, step_id, status, answered_by, created_at)
+		VALUES ('member-answer', 'chat-user-retained', 'wf', 'thread-user-retained', 's', 2, $1, $2)`, victim, now)
+
+	if _, err := purger.Purge(ctx, victim); err != nil {
+		t.Fatalf("Purge: %v", err)
+	}
+	var author, name, ownerName sql.NullString
+	if err := rawDB.QueryRowContext(ctx, `SELECT author_user_id, author_name FROM messages WHERE id = 'member-msg'`).Scan(&author, &name); err != nil {
+		t.Fatalf("the member's message in another's chat must stay: %v", err)
+	}
+	if author.String != victim || name.Valid {
+		t.Errorf("member's message: author %q name %v, want the id kept and the name cleared", author.String, name)
+	}
+	if err := rawDB.QueryRowContext(ctx, `SELECT author_name FROM messages WHERE id = 'owner-msg'`).Scan(&ownerName); err != nil || ownerName.String != "Alex" {
+		t.Errorf("the bystander's own name changed: %v %v", ownerName, err)
+	}
+	var queuedAuthor, queuedName sql.NullString
+	if err := rawDB.QueryRowContext(ctx, `SELECT author_user_id, author_name FROM agent_messages WHERE id = 'member-queued'`).Scan(&queuedAuthor, &queuedName); err != nil {
+		t.Fatalf("the member's queued message must stay: %v", err)
+	}
+	if queuedAuthor.String != victim || queuedName.Valid {
+		t.Errorf("queued message: author %q name %v, want the id kept and the name cleared", queuedAuthor.String, queuedName)
+	}
+	var answeredBy sql.NullString
+	if err := rawDB.QueryRowContext(ctx, `SELECT answered_by FROM questions WHERE id = 'member-answer'`).Scan(&answeredBy); err != nil || answeredBy.String != victim {
+		t.Errorf("an answer in another's chat must stay theirs, never the owner's (NULL): %v %v", answeredBy, err)
+	}
+	// So the purged member's turn stays the latest: purging them neither
+	// turns it into the owner's nor drops it, which would fall back to the
+	// owner's older message and end the span with nothing new from the owner.
+	if author, stamped, err := store.LatestHumanTurnAuthor(ctx, repo.ORM(), "chat-user-retained"); err != nil || !stamped || author != victim {
+		t.Errorf("latest turn after the purge: (%q, %v, %v), want the purged member's", author, stamped, err)
 	}
 }

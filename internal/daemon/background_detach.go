@@ -83,11 +83,12 @@ type DetachOptions struct {
 	// Tree is the command's process tree; on adoption the background manager
 	// takes it over (releases it, and kills all of it).
 	Tree *proctree.Tree
-	// ChatID, ThreadID and KeepAlive are the run request's; the adopted
+	// ChatID, ThreadID, Credentials and KeepAlive are the run request's; the adopted
 	// process is reaped like any agent's background command.
-	ChatID    string
-	ThreadID  string
-	KeepAlive bool
+	ChatID      string
+	ThreadID    string
+	Credentials string
+	KeepAlive   bool
 	// Activity is stamped by the writers feeding StdoutBuf/StderrBuf
 	// (shell.OutputActivity.Writer); adopted, it is the process's activity
 	// clock, so output after the detach keeps it from looking idle.
@@ -135,18 +136,19 @@ func PollForBackgroundDetach(ctx context.Context, opts DetachOptions) (CommandRe
 			}
 
 			process, adoptErr := shell.GetBackgroundManager().AdoptRunningProcess(shell.AdoptRunningProcessOptions{
-				Cmd:        opts.Cmd,
-				Command:    opts.Command,
-				WorkingDir: opts.WorkingDir,
-				StartTime:  opts.StartTime,
-				StdoutBuf:  opts.StdoutBuf,
-				StderrBuf:  opts.StderrBuf,
-				WaitErrCh:  opts.WaitErrCh,
-				Tree:       opts.Tree,
-				ChatID:     opts.ChatID,
-				ThreadID:   opts.ThreadID,
-				KeepAlive:  opts.KeepAlive,
-				Activity:   opts.Activity,
+				Cmd:         opts.Cmd,
+				Command:     opts.Command,
+				WorkingDir:  opts.WorkingDir,
+				StartTime:   opts.StartTime,
+				StdoutBuf:   opts.StdoutBuf,
+				StderrBuf:   opts.StderrBuf,
+				WaitErrCh:   opts.WaitErrCh,
+				Tree:        opts.Tree,
+				ChatID:      opts.ChatID,
+				ThreadID:    opts.ThreadID,
+				Credentials: opts.Credentials,
+				KeepAlive:   opts.KeepAlive,
+				Activity:    opts.Activity,
 			})
 			if adoptErr != nil {
 				// Adoption failed: the command is still running and still owned
@@ -160,18 +162,22 @@ func PollForBackgroundDetach(ctx context.Context, opts DetachOptions) (CommandRe
 			logging.DebugContext(ctx, "[exec] Detached command into background process",
 				"processID", process.ID, "toolCallID", toolCallID)
 
-			out := fmt.Sprintf(
-				"Command detached into a background process.\nProcess ID: %s\nCommand: %s\nUse shell_output to read its output and shell_kill to stop it.",
-				process.ID, opts.Command)
-			resp := CommandResult{
-				Stdout:       out,
-				DurationMs:   time.Since(opts.StartTime).Milliseconds(),
-				ExitCode:     0,
-				Backgrounded: true,
-				ProcessID:    process.ID,
-			}
-			resp.Combined = CombineOutput(resp.Stdout, resp.Stderr)
-			return resp, true
+			return *detachedResult(process.ID, opts.Command, opts.StartTime), true
 		}
+	}
+}
+
+// detachedResult is the result of a command that went on as background process
+// processID.
+func detachedResult(processID, command string, started time.Time) *CommandResult {
+	out := fmt.Sprintf(
+		"Command detached into a background process.\nProcess ID: %s\nCommand: %s\nUse shell_output to read its output and shell_kill to stop it.",
+		processID, command)
+	return &CommandResult{
+		Stdout:       out,
+		Combined:     CombineOutput(out, ""),
+		DurationMs:   time.Since(started).Milliseconds(),
+		Backgrounded: true,
+		ProcessID:    processID,
 	}
 }

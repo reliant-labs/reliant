@@ -184,6 +184,69 @@ func TestPlan_CachesAndPathDirectoriesArePrivate(t *testing.T) {
 	assert.NotContains(t, byPath, m.bin, "read-only already")
 }
 
+// forge's records are private to the command wherever it starts, where the
+// daemon's environment puts the ledger, and behind a link.
+func TestPlan_ForgesRecordsArePrivate(t *testing.T) {
+	m := newMachine(t)
+	forgeDir := filepath.Join(m.home, ".forge")
+	require.NoError(t, os.MkdirAll(forgeDir, 0o700))
+	require.NoError(t, os.MkdirAll(filepath.Join(m.home, ".git"), 0o755)) // a dotfiles repository
+	disk := filepath.Join(m.root, "disk", "ledger")
+	require.NoError(t, os.MkdirAll(disk, 0o700))
+	require.NoError(t, os.Symlink(disk, filepath.Join(forgeDir, "ledger")))
+
+	for _, cwd := range []string{m.a, m.home, forgeDir} {
+		p := buildPlan(Plan{}, planEnv{home: m.home, cwd: cwd,
+			env: []string{"FORGE_LEDGER_HOME=" + filepath.Join(m.a, "mine")}, ledgerHome: "/srv/ledger"})
+		var got []string
+		for _, o := range p.Overlay {
+			if o.Records {
+				got = append(got, o.Path)
+			}
+		}
+		assert.ElementsMatch(t, []string{forgeDir, disk, "/srv/ledger"}, got, "started in %s", cwd)
+	}
+
+	// A ledger link that names nothing yet: private where it leads.
+	require.NoError(t, os.RemoveAll(disk))
+	var paths []string
+	for _, o := range m.plan(m.a, nil).Overlay {
+		paths = append(paths, o.Path)
+	}
+	assert.Contains(t, paths, disk)
+
+	// ~/.forge itself a link: the link cannot be replaced either.
+	require.NoError(t, os.Rename(forgeDir, filepath.Join(m.root, "disk", "forge")))
+	require.NoError(t, os.Symlink(filepath.Join(m.root, "disk", "forge"), forgeDir))
+	assert.Contains(t, m.plan(m.a, nil).LinkParents, m.home)
+}
+
+func TestPlan_RecordHomesAndLinkedProjects(t *testing.T) {
+	m := newMachine(t)
+	for _, ledger := range []string{filepath.Join(m.home, ".forge", "ledger"), filepath.Join(m.a, "ledger"), filepath.Join(m.b, "ledger")} {
+		require.NoError(t, os.MkdirAll(ledger, 0o700))
+		target := filepath.Join(m.root, filepath.Base(filepath.Dir(ledger))+"-records")
+		require.NoError(t, os.MkdirAll(target, 0o700))
+		require.NoError(t, os.Symlink(target, filepath.Join(ledger, "project")))
+	}
+	p := buildPlan(Plan{}, planEnv{home: m.home, cwd: m.a, daemonCwd: m.b, ledgerHome: "ledger"})
+	var paths []string
+	for _, o := range p.Overlay {
+		if o.Records {
+			paths = append(paths, o.Path)
+		}
+	}
+	for _, base := range []string{m.a, m.b, filepath.Join(m.home, ".forge")} {
+		assert.Contains(t, paths, filepath.Join(m.root, filepath.Base(base)+"-records"))
+	}
+	cache := filepath.Join(m.home, ".cache")
+	ledger := filepath.Join(cache, "ledger")
+	p = buildPlan(Plan{}, planEnv{home: m.home, cwd: m.a, ledgerHome: ledger,
+		optIn: []string{ledger, filepath.Join(ledger, "project"), cache}})
+	assert.ElementsMatch(t, []string{ledger, filepath.Join(ledger, "project"), cache}, p.Rejected)
+	assert.NotContains(t, p.Passthrough, ledger)
+}
+
 func TestPlan_GoDefaultsFollowHomeAndGoEnv(t *testing.T) {
 	home := t.TempDir()
 	require.NoError(t, os.MkdirAll(filepath.Join(home, ".config", "go"), 0o755))
@@ -361,9 +424,9 @@ func TestPlan_AnAbsentHelperInAHandOffIsAConflict(t *testing.T) {
 	assert.NotContains(t, p.Seal, inOwn)
 }
 
-// symlinksOn names every link on the way to a path by the link's own path: a
+// followLinks names every link on the way to a path by the link's own path: a
 // linked directory, the last component, and a chain of links.
-func TestSymlinksOn(t *testing.T) {
+func TestFollowLinks(t *testing.T) {
 	root, err := filepath.EvalSymlinks(t.TempDir())
 	require.NoError(t, err)
 	real := filepath.Join(root, "real")
@@ -373,11 +436,29 @@ func TestSymlinksOn(t *testing.T) {
 	require.NoError(t, os.Symlink(filepath.Join(root, "dirlink", "bin", "tool"), filepath.Join(root, "hop1")))
 	require.NoError(t, os.Symlink("hop1", filepath.Join(root, "hop2")))
 
-	assert.Empty(t, symlinksOn(filepath.Join(real, "bin", "tool")), "no link on the way")
-	assert.Equal(t, []string{filepath.Join(root, "dirlink")}, symlinksOn(filepath.Join(root, "dirlink", "bin", "tool")))
-	assert.Equal(t, []string{filepath.Join(root, "hop2"), filepath.Join(root, "hop1"), filepath.Join(root, "dirlink")},
-		symlinksOn(filepath.Join(root, "hop2")))
-	assert.Empty(t, symlinksOn(filepath.Join(root, "missing", "x")))
+	require.NoError(t, os.Symlink(filepath.Join("absent", "dir"), filepath.Join(root, "dangling")))
+
+	for _, c := range []struct {
+		path    string
+		links   []string
+		missing string
+	}{
+		{path: filepath.Join(real, "bin", "tool")},
+		{path: filepath.Join(root, "dirlink", "bin", "tool"), links: []string{filepath.Join(root, "dirlink")}},
+		{path: filepath.Join(root, "hop2"), links: []string{filepath.Join(root, "hop2"), filepath.Join(root, "hop1"), filepath.Join(root, "dirlink")}},
+		{path: filepath.Join(root, "missing", "x"), missing: filepath.Join(root, "missing", "x")},
+		{path: filepath.Join(root, "dangling", "x"), links: []string{filepath.Join(root, "dangling")}, missing: filepath.Join(root, "absent", "dir", "x")},
+	} {
+		links, missing := followLinks(c.path)
+		assert.Equal(t, c.links, links, c.path)
+		assert.Equal(t, c.missing, missing, c.path)
+	}
+}
+
+func TestDedupeOverlays_AToolDirectoryOnPathStaysReported(t *testing.T) {
+	out := dedupeOverlays([]Overlay{{Path: "/h/.local/bin", Sealed: true}, {Path: "/h/.local/bin", Cache: true, Tool: true}})
+	require.Len(t, out, 1)
+	assert.True(t, out[0].Tool)
 }
 
 // `helper = store` runs git's own credential-store: a git-credential-store on

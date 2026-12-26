@@ -58,7 +58,20 @@ func (s *Service) ListSharedChats(
 	}
 	ctx = authz.WithViewerReads(ctx)
 	for _, c := range authz.SharedChatsFor(ctx, userID, chats) {
-		out.Chats = append(out.Chats, chatproto.ForViewer(chatproto.Chat(c)))
+		// Each row carries the caller's level on it: a member of an
+		// org-shared chat holds more than view (chat-collaboration.md §12).
+		// A level that cannot be read now is the viewer's.
+		var role core.ChatMemberRole
+		if access, err := authz.ReadChatAccess(ctx, userID, c); err == nil {
+			role = access.Role()
+		}
+		row := chatproto.ForMember(chatproto.Chat(c), role)
+		// A member who may write here reads a wait by its reason code, as
+		// GetChat answers them, never the owner's provider or its limits.
+		if GrantsAllowed(s.deps.Collaboration) && (role == core.ChatMemberReply || role == core.ChatMemberManage) {
+			row = chatproto.ForReplyingMember(row)
+		}
+		out.Chats = append(out.Chats, row)
 	}
 	return connect.NewResponse(out), nil
 }

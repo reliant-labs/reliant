@@ -68,29 +68,6 @@ service TriggerService {
   // forge:custom — also removes the schedule and releases the trigger's automation credential
   rpc DeleteTrigger(DeleteTriggerRequest) returns (DeleteTriggerResponse) {}
 
-  // ChooseDailyBrief records the caller's answer to the daily brief
-  // (builtin://daily-brief). On creates their own brief trigger, the default
-  // one (weekdays 08:00 in timezone, no machine, Reliant's runs plus the Gmail
-  // and Calendar they have connected) in project_id, unless they already have
-  // a brief trigger. Off records that they turned it off, so the brief is
-  // never turned on for them later without their asking. Onboarding's brief
-  // step sends it once onboarding completes; the server turns the same
-  // default on once for an existing person who never chose.
-  // forge:custom — creates the caller's default brief trigger, or records that they turned the brief off
-  rpc ChooseDailyBrief(ChooseDailyBriefRequest) returns (ChooseDailyBriefResponse) {
-    option (forge.v1.method) = {
-      activity: {
-        verb: "choose_daily_brief"
-        target: {
-          kind: "trigger"
-          id: "response.trigger.id"
-          label: "response.trigger.name"
-        }
-        detail: ["on"]
-      }
-    };
-  }
-
   // SetTriggerEnabled pauses or resumes a trigger. Disabling pauses the
   // schedule rather than deleting it, so re-enabling needs no re-derivation.
   rpc SetTriggerEnabled(SetTriggerEnabledRequest) returns (SetTriggerEnabledResponse) {
@@ -195,9 +172,9 @@ service TriggerService {
   // request's choices, re-validated exactly like a new one, and turned on:
   // the request describes the whole setup, so a per-trigger difference the
   // request does not restate in `overrides` is replaced. Only the
-  // activation's name, an unnamed connection and an unspecified acting
-  // identity are kept from what it had. A failed write puts every changed
-  // activation back as it was.
+  // activation's name, its own schedule, an unnamed connection and an
+  // unspecified acting identity are kept from what it had. A failed write puts
+  // every changed activation back as it was.
   rpc EnableWorkflow(EnableWorkflowRequest) returns (EnableWorkflowResponse) {
     option (forge.v1.method) = {
       activity: {
@@ -550,6 +527,9 @@ message ScheduleSource {
   optional string interval = 2;
 
   // IANA zone name the cron expressions are interpreted in. Empty means UTC.
+  // The word `owner` is the time zone of the person whose trigger it is (their
+  // time zone setting; UTC until it is known), and follows it when it changes:
+  // what a shared workflow declares to run at 08:00 where each person is.
   string timezone = 3;
 
   // What a fire does when the previous run is still going. Unspecified is
@@ -782,6 +762,20 @@ message WorkflowTrigger {
   // a connection the move can verify reaches the replacement's events.
   string replaced_by = 11;
 
+  // Built-in workflows only, schedules only: turned on once for each person,
+  // as an ordinary activation of this trigger, so a workflow that ships with
+  // Reliant can run without anyone enabling it. A person who already has a
+  // trigger of the workflow, or who deleted one, is left as they are: pausing
+  // or deleting it is a no that is never undone. Every input the workflow
+  // requires must have a default.
+  bool enabled_by_default = 12;
+
+  // Who the integration writes of a new activation's runs speak as when the
+  // person enabling it does not choose, written `acting_identity: owner`.
+  // Unspecified is the default of TriggerDefinition.acting_identity. A run
+  // that reads or writes its owner's private memory must be the owner's.
+  ActingIdentity acting_identity = 13;
+
   // What makes it fire.
   oneof source {
     ScheduleSource schedule = 20;
@@ -806,6 +800,25 @@ message TriggerRateLimit {
   // ...in any sliding window this long, as a duration: "1h", "30m", "24h".
   // 1m to 168h (7 days).
   string per = 2;
+}
+
+// ActivationSchedule is an activation's own schedule: when an activation of a
+// workflow's declared `schedule` trigger runs, in place of the declared cron,
+// interval and time zone. The declaration keeps deciding everything else
+// (overlap, catch-up window, filter, inputs), and a later edit of its schedule
+// does not move an activation that has its own. Validated exactly as a
+// declared ScheduleSource is.
+message ActivationSchedule {
+  // 5-field cron expressions, a union.
+  repeated string cron = 1;
+
+  // Fire every interval, as a Go duration, combined with cron as a union.
+  optional string interval = 2;
+
+  // IANA zone name, or `owner` for the owner's time zone setting. Empty on a
+  // write keeps the zone the activation runs in now (its own, else the
+  // declaration's). Never empty when read.
+  string timezone = 3;
 }
 
 // Trigger is a stored trigger definition.
@@ -882,6 +895,18 @@ message Trigger {
   // TriggerDefinition.concurrency. Unset when it sets none (it shares the
   // workflow's pool and caps).
   TriggerConcurrency concurrency = 40;
+
+  // This activation's own schedule, when it has one: see
+  // TriggerDefinition.own_schedule. source.schedule is then the schedule it
+  // runs on (this one, with the declaration's overlap and catch-up window),
+  // and declared_schedule what the workflow declares. Unset for an activation
+  // that follows its declaration, and for every other trigger.
+  ActivationSchedule own_schedule = 41;
+
+  // Read-only: the declared schedule of an activation that has its own, which
+  // clear_own_schedule returns it to. Unset otherwise: source.schedule is
+  // then the declared one.
+  ScheduleSource declared_schedule = 42;
 
   // Read-only: how this trigger's recent firings went.
   TriggerHealth health = 15;
@@ -1341,6 +1366,19 @@ message TriggerDefinition {
   // update, so a client that predates the field never changes it. A server
   // that predates the field ignores it.
   UnattendedFunding unattended_funding = 27;
+
+  // An activation of a declared schedule trigger only: its own schedule, in
+  // place of the declared one. Like concurrency it is a patch on
+  // UpdateTrigger: absent keeps the saved value (a client that predates the
+  // field sends it absent), so clearing is clear_own_schedule. Refused on any
+  // other trigger. A server that predates the field ignores it and keeps the
+  // declared schedule: compare Trigger.own_schedule to know it was saved.
+  ActivationSchedule own_schedule = 31;
+
+  // Removes the activation's own schedule, so it runs on the declared one
+  // again. Refused together with own_schedule, and on a trigger that is not an
+  // activation of a declared schedule trigger.
+  bool clear_own_schedule = 32;
 }
 
 // WebhookCredential is a webhook trigger's token, returned exactly once.
@@ -1472,29 +1510,6 @@ message DeleteTriggerRequest {
 
 // DeleteTriggerResponse is the response for DeleteTrigger.
 message DeleteTriggerResponse {}
-
-// ChooseDailyBriefRequest is the request for ChooseDailyBrief.
-message ChooseDailyBriefRequest {
-  // True turns the brief on, false records that the caller turned it off.
-  bool on = 1;
-
-  // The project the brief's runs belong to. Required when on is true.
-  string project_id = 2;
-
-  // IANA zone the brief runs at 08:00 in (the browser's). Empty, or a zone
-  // the server does not know, is UTC.
-  string timezone = 3;
-}
-
-// ChooseDailyBriefResponse is the response for ChooseDailyBrief.
-message ChooseDailyBriefResponse {
-  // The caller's brief trigger: the one this call created, or the one they
-  // already had. Unset when on was false.
-  Trigger trigger = 1;
-
-  // True when this call created the trigger.
-  bool created = 2;
-}
 
 // SetTriggerEnabledRequest is the request for SetTriggerEnabled.
 message SetTriggerEnabledRequest {

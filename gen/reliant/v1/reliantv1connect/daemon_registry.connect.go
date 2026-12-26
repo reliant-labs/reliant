@@ -41,6 +41,9 @@ const (
 	// DaemonRegistryServiceGetDaemonProcedure is the fully-qualified name of the
 	// DaemonRegistryService's GetDaemon RPC.
 	DaemonRegistryServiceGetDaemonProcedure = "/reliant.v1.DaemonRegistryService/GetDaemon"
+	// DaemonRegistryServiceGetMachineHistoryProcedure is the fully-qualified name of the
+	// DaemonRegistryService's GetMachineHistory RPC.
+	DaemonRegistryServiceGetMachineHistoryProcedure = "/reliant.v1.DaemonRegistryService/GetMachineHistory"
 	// DaemonRegistryServiceResolveDaemonProcedure is the fully-qualified name of the
 	// DaemonRegistryService's ResolveDaemon RPC.
 	DaemonRegistryServiceResolveDaemonProcedure = "/reliant.v1.DaemonRegistryService/ResolveDaemon"
@@ -82,6 +85,14 @@ type DaemonRegistryServiceClient interface {
 	ListDaemons(context.Context, *connect.Request[v1.ListDaemonsRequest]) (*connect.Response[v1.ListDaemonsResponse], error)
 	// GetDaemon fetches a specific daemon by ID.
 	GetDaemon(context.Context, *connect.Request[v1.GetDaemonRequest]) (*connect.Response[v1.GetDaemonResponse], error)
+	// forge:custom — a time range of samples averaged into buckets, not a page
+	// of rows.
+	//
+	// GetMachineHistory returns what one of the caller's machines reported of
+	// its CPU, memory, load, disk space and pressure over a time range, with
+	// the alerts raised about it. Samples are kept for 7 days. NotFound for a
+	// machine the caller does not own.
+	GetMachineHistory(context.Context, *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error)
 	// ResolveDaemon picks the right daemon for routing given optional selectors.
 	// Used by distributed OSS routers.
 	ResolveDaemon(context.Context, *connect.Request[v1.ResolveDaemonRequest]) (*connect.Response[v1.ResolveDaemonResponse], error)
@@ -175,6 +186,13 @@ func NewDaemonRegistryServiceClient(httpClient connect.HTTPClient, baseURL strin
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getMachineHistory: connect.NewClient[v1.GetMachineHistoryRequest, v1.GetMachineHistoryResponse](
+			httpClient,
+			baseURL+DaemonRegistryServiceGetMachineHistoryProcedure,
+			connect.WithSchema(daemonRegistryServiceMethods.ByName("GetMachineHistory")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		resolveDaemon: connect.NewClient[v1.ResolveDaemonRequest, v1.ResolveDaemonResponse](
 			httpClient,
 			baseURL+DaemonRegistryServiceResolveDaemonProcedure,
@@ -250,6 +268,7 @@ func NewDaemonRegistryServiceClient(httpClient connect.HTTPClient, baseURL strin
 type daemonRegistryServiceClient struct {
 	listDaemons            *connect.Client[v1.ListDaemonsRequest, v1.ListDaemonsResponse]
 	getDaemon              *connect.Client[v1.GetDaemonRequest, v1.GetDaemonResponse]
+	getMachineHistory      *connect.Client[v1.GetMachineHistoryRequest, v1.GetMachineHistoryResponse]
 	resolveDaemon          *connect.Client[v1.ResolveDaemonRequest, v1.ResolveDaemonResponse]
 	resumeDaemon           *connect.Client[v1.ResumeDaemonRequest, v1.ResumeDaemonResponse]
 	refreshLocalModels     *connect.Client[v1.RefreshLocalModelsRequest, v1.RefreshLocalModelsResponse]
@@ -271,6 +290,11 @@ func (c *daemonRegistryServiceClient) ListDaemons(ctx context.Context, req *conn
 // GetDaemon calls reliant.v1.DaemonRegistryService.GetDaemon.
 func (c *daemonRegistryServiceClient) GetDaemon(ctx context.Context, req *connect.Request[v1.GetDaemonRequest]) (*connect.Response[v1.GetDaemonResponse], error) {
 	return c.getDaemon.CallUnary(ctx, req)
+}
+
+// GetMachineHistory calls reliant.v1.DaemonRegistryService.GetMachineHistory.
+func (c *daemonRegistryServiceClient) GetMachineHistory(ctx context.Context, req *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error) {
+	return c.getMachineHistory.CallUnary(ctx, req)
 }
 
 // ResolveDaemon calls reliant.v1.DaemonRegistryService.ResolveDaemon.
@@ -335,6 +359,14 @@ type DaemonRegistryServiceHandler interface {
 	ListDaemons(context.Context, *connect.Request[v1.ListDaemonsRequest]) (*connect.Response[v1.ListDaemonsResponse], error)
 	// GetDaemon fetches a specific daemon by ID.
 	GetDaemon(context.Context, *connect.Request[v1.GetDaemonRequest]) (*connect.Response[v1.GetDaemonResponse], error)
+	// forge:custom — a time range of samples averaged into buckets, not a page
+	// of rows.
+	//
+	// GetMachineHistory returns what one of the caller's machines reported of
+	// its CPU, memory, load, disk space and pressure over a time range, with
+	// the alerts raised about it. Samples are kept for 7 days. NotFound for a
+	// machine the caller does not own.
+	GetMachineHistory(context.Context, *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error)
 	// ResolveDaemon picks the right daemon for routing given optional selectors.
 	// Used by distributed OSS routers.
 	ResolveDaemon(context.Context, *connect.Request[v1.ResolveDaemonRequest]) (*connect.Response[v1.ResolveDaemonResponse], error)
@@ -424,6 +456,13 @@ func NewDaemonRegistryServiceHandler(svc DaemonRegistryServiceHandler, opts ...c
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	daemonRegistryServiceGetMachineHistoryHandler := connect.NewUnaryHandler(
+		DaemonRegistryServiceGetMachineHistoryProcedure,
+		svc.GetMachineHistory,
+		connect.WithSchema(daemonRegistryServiceMethods.ByName("GetMachineHistory")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	daemonRegistryServiceResolveDaemonHandler := connect.NewUnaryHandler(
 		DaemonRegistryServiceResolveDaemonProcedure,
 		svc.ResolveDaemon,
@@ -498,6 +537,8 @@ func NewDaemonRegistryServiceHandler(svc DaemonRegistryServiceHandler, opts ...c
 			daemonRegistryServiceListDaemonsHandler.ServeHTTP(w, r)
 		case DaemonRegistryServiceGetDaemonProcedure:
 			daemonRegistryServiceGetDaemonHandler.ServeHTTP(w, r)
+		case DaemonRegistryServiceGetMachineHistoryProcedure:
+			daemonRegistryServiceGetMachineHistoryHandler.ServeHTTP(w, r)
 		case DaemonRegistryServiceResolveDaemonProcedure:
 			daemonRegistryServiceResolveDaemonHandler.ServeHTTP(w, r)
 		case DaemonRegistryServiceResumeDaemonProcedure:
@@ -535,6 +576,10 @@ func (UnimplementedDaemonRegistryServiceHandler) ListDaemons(context.Context, *c
 
 func (UnimplementedDaemonRegistryServiceHandler) GetDaemon(context.Context, *connect.Request[v1.GetDaemonRequest]) (*connect.Response[v1.GetDaemonResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.DaemonRegistryService.GetDaemon is not implemented"))
+}
+
+func (UnimplementedDaemonRegistryServiceHandler) GetMachineHistory(context.Context, *connect.Request[v1.GetMachineHistoryRequest]) (*connect.Response[v1.GetMachineHistoryResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.DaemonRegistryService.GetMachineHistory is not implemented"))
 }
 
 func (UnimplementedDaemonRegistryServiceHandler) ResolveDaemon(context.Context, *connect.Request[v1.ResolveDaemonRequest]) (*connect.Response[v1.ResolveDaemonResponse], error) {

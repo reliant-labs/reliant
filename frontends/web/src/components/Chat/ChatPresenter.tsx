@@ -5,28 +5,30 @@
  * No store subscriptions, no business logic - just pure rendering.
  */
 
-import { useRef, useState, memo, useMemo, useEffect, useCallback } from "react";
+import { useRef, useState, memo, useMemo, useEffect, useCallback, lazy, Suspense } from "react";
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { GripHorizontal, GripVertical } from "lucide-react";
 import { ChatInputWrapper } from "./ChatInputWrapper";
 import { GeneralChatComposer } from "./GeneralChatComposer";
 import { ViewerNotice } from "../Sharing/ViewerNotice";
+import { isReplyingMember } from "../../lib/chatAccess";
 import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
 import { QueuedForMachineNote } from "./QueuedForMachineNote";
-import { UsageLimitWaitNote } from "./UsageLimitWaitNote";
+import { MemberWaitNote, UsageLimitWaitNote } from "./UsageLimitWaitNote";
 import { WaitingNote } from "./WaitingNote";
 import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
 import { ChatMessagesContainer } from "./ChatMessagesContainer";
 import { ScrollToBottomButton } from "./ScrollToBottomButton";
 import { ThreadLoadError } from "./ThreadLoadError";
-import { TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
+import { TimelineCatchingUpIndicator, TimelineCatchUpOverlay, TimelineCatchUpStatus } from "./TimelineCatchUpOverlay";
 import { useDelayedVisibility } from "../../hooks/useDelayedVisibility";
 import {
   CATCH_UP_EXIT_MS,
   CATCH_UP_SHOW_DELAY_MS,
   isTimelineCatchingUp,
+  timelineCatchUpCovers,
 } from "../../lib/timelineCatchUp";
 import { useTimelineSync } from "../../store/chatStoreHooks";
 import { useChatOpenEnd } from "../../lib/chatOpenInteraction";
@@ -76,11 +78,18 @@ import { useWakingMachines } from "../../lib/machineWake";
 import { useDaemonList } from "@/hooks/useOnboardingQueries";
 import { useChatActivity } from "../../store/activityStore";
 import { TakeOverRunBar, useAdoptOnSend } from "./TakeOverRunBar";
-import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, useFloatingChrome } from "./floatingChrome";
+import { FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE, TranscriptInsets, useFloatingChrome } from "./floatingChrome";
 import { cn } from "../../lib/utils";
 import { useLiveTurns, useToolUses, withLiveTurns, withToolUses } from "../Voice/liveTranscript";
 import { withoutCallPlumbing } from "../Voice/callTimeline";
 import { useComposerOnCall } from "../Voice/ComposerCallBar";
+import { CallButtons, CallCardsAway, CallEmpty, CallQuestions, CallStage, useCallScreen } from "../Voice/CallScreen";
+import { useVoiceCallStore } from "../Voice/voiceCallStore";
+import { CallScreenContext } from "../Voice/callScreenContext";
+
+// A member's composer is loaded when a member opens a chat they may reply in,
+// never for the owner's own chats (the common case).
+const MemberComposer = lazy(() => import("./MemberComposer").then((m) => ({ default: m.MemberComposer })));
 
 interface ChatPresenterProps {
   // Message data
@@ -238,12 +247,13 @@ export const ChatPresenter = memo(function ChatPresenter({
   // stop the main thread from working, and its question surfaces in the
   // background-work pill instead.
   const { data: pendingQuestions } = usePendingQuestions(chatId || undefined);
-  const hasPendingQuestion = !!questionForThread(
+  const pendingQuestion = questionForThread(
     pendingQuestions?.questions,
     chatId || undefined,
     selectedThreadId,
     chatForQueue?.workflowId,
   );
+  const hasPendingQuestion = !!pendingQuestion;
   const isAgentWorking = isChatBusy && !hasPendingQuestion;
 
   // The run is held until its machine comes up (research/QUEUE_UNTIL_DAEMON.md).
@@ -268,7 +278,13 @@ export const ChatPresenter = memo(function ChatPresenter({
     messages: queuedMessages,
     refresh: refreshQueuedMessages,
     forget: forgetQueuedMessage,
-  } = useQueuedAgentMessages(chatId || undefined, queueThreadId, isAgentWorking || waitingOnMachine);
+  } = useQueuedAgentMessages(
+    chatId || undefined,
+    // The mailbox is the owner's to read (ListQueuedAgentMessages): anyone
+    // else reading the chat is never asked to.
+    chatForQueue?.viewerAccess ? undefined : queueThreadId,
+    isAgentWorking || waitingOnMachine,
+  );
 
   // Workspace state store for persisting workflow viewer state
   const getWorkflowViewerOpen = useWorkspaceStateStore((state) => state.getWorkflowViewerOpen);
@@ -500,16 +516,24 @@ export const ChatPresenter = memo(function ChatPresenter({
   // machine surfaces apply, and the composer says what the chat can do.
   const currentChat = chatForQueue?.id === chatId ? chatForQueue : undefined;
   const noMachine = !!currentChat?.noMachine;
-  // A viewer of a chat another member shared: read-only. Nothing between the
-  // transcript and the composer is theirs (queued messages, background work,
-  // approvals, the machine), and the composer is replaced by ViewerNotice.
+  // Someone reading another person's chat. Nothing between the transcript and
+  // the composer is theirs (queued messages, background work, approvals, the
+  // machine). A member granted reply or manage gets the member's composer,
+  // text only (MemberComposer); anyone else, an unknown level and a server
+  // that names none included, reads it with ViewerNotice in the composer's
+  // place (lib/chatAccess).
   const isViewer = !!currentChat?.viewerAccess;
+  const isReplyingMemberHere = isReplyingMember(currentChat);
 
   // The run is parked until a provider's usage limit resets (server-side timer;
   // it retries by itself). The reset time rides on the chat, the activity says
   // whether it applies.
+  // Its note (Retry now, another model, Stop) is the owner's: a member at
+  // reply or manage reads why it waits and nothing to press (MemberWaitNote),
+  // the server sending them no retry time; a viewer at view, no note.
   const usageLimitWait =
-    chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT ? usageLimitWaitOf(currentChat) : undefined;
+    chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT && !isViewer ? usageLimitWaitOf(currentChat) : undefined;
+  const memberWait = chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT && isReplyingMemberHere;
   // For a chat ON a machine that is unavailable, "Continue without machine"
   // branches at its latest stored main-thread message.
   const continueFromMessageId = useMemo(
@@ -562,7 +586,10 @@ export const ChatPresenter = memo(function ChatPresenter({
     }
   }, [isFocused, currentChat]);
   const sendingThisChat = !!chatId && sendingChatId === chatId;
+  // Never for someone else's chat: the machine is the owner's, and the
+  // reader's own machines say nothing about it.
   const workWaitsOnMachine =
+    !isViewer &&
     !noMachine &&
     pendingApprovals.length === 0 &&
     !hasPendingQuestion &&
@@ -616,6 +643,9 @@ export const ChatPresenter = memo(function ChatPresenter({
   // on every render would re-render the whole transcript on each pass —
   // which, during streaming, is many times per second.
   const thinkingFooter = useMemo(() => {
+    if (memberWait) {
+      return <MemberWaitNote reason={currentChat?.usageLimitWaitReason} />;
+    }
     if (machineNotice && usageLimitWait && chatId) {
       // Held on a usage limit with the machine asleep: the limit is still
       // what the run waits on (with its countdown and Retry now), and the
@@ -642,12 +672,15 @@ export const ChatPresenter = memo(function ChatPresenter({
           messageQueuedForMachine={messageQueuedForMachine}
           progressKey={progressKey}
           onShowRunStatus={canShowRunStatus ? handleShowRunStatus : undefined}
-          onStop={handleStopRun}
+          onStop={isViewer ? undefined : handleStopRun}
         />
       );
     }
     return hasQueuedForMachineFooter ? <QueuedForMachineNote /> : undefined;
   }, [
+    memberWait,
+    currentChat?.usageLimitWaitReason,
+    isViewer,
     machineNotice,
     usageLimitWait,
     hasThinkingFooter,
@@ -666,6 +699,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   const liveTurns = useLiveTurns(chatId);
   const toolUses = useToolUses(chatId);
   const onCall = useComposerOnCall(chatId);
+  const callOf = useVoiceCallStore((s) => (s.phase === "idle" ? null : s.chatId));
   // The transcript, and with it that footer, is only drawn once there is
   // something in it.
   const showsTimeline =
@@ -685,30 +719,56 @@ export const ChatPresenter = memo(function ChatPresenter({
   // memo()'d — filtering on every render would hand it a fresh array each
   // pass and defeat that memo entirely.
   const timelineMessages = useMemo(() => {
-    if (!selectedThreadMessages) return withToolUses(withoutCallPlumbing(withLiveTurns(messages, liveTurns)), toolUses);
+    if (!selectedThreadMessages) return withToolUses(withoutCallPlumbing(withLiveTurns(messages, liveTurns), callOf !== null && callOf === chatId), toolUses);
     return selectedThreadMessages.filter(
       (message: Message) => message.role !== MessageRole.TOOL
     );
-  }, [selectedThreadMessages, messages, liveTurns, toolUses]);
+  }, [selectedThreadMessages, messages, liveTurns, toolUses, callOf, chatId]);
+
+  // The call's own page (Voice/CallScreen.tsx): the call beside the chat's own
+  // thread. Not where the composer is not on screen: the away bar shows there.
+  const call = useCallScreen({
+    chatId,
+    possible: !selectedSideThreadId && isFocused && !isViewer && !showTakeOverBar && !(isWorkflowViewerExpanded && workflowViewerMode === 'inline'),
+    lines: showsTimeline ? timelineMessages.length : 0,
+    composerAsks: hasPendingQuestion,
+    questionOf: pendingQuestion?.questionId,
+  });
+  // On a call "Thinking" is the call's own word, and a sub-agent's row says
+  // that it works. With no project there is no such row: the chat's agent does
+  // the work itself, and its line stays. So does what the run waits for.
+  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait && !memberWait;
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick
   // catch-up shows nothing. It stands for the catch-up only while that lasts:
   // the render the timeline caught up in makes it usable, and the overlay
   // just fades out over it ("leaving", which covers and blocks nothing).
+  // Only a timeline with nothing of its own to read is covered; a cached
+  // transcript stays readable under a small indicator.
   const timelineSync = useTimelineSync(chatId, selectedSideThreadId);
   const timelineCatchingUp = isTimelineCatchingUp({
     ...timelineSync,
     messages: timelineMessages,
     connectionStatus,
   });
-  const catchUpOverlay = useDelayedVisibility(timelineCatchingUp, {
+  const catchUpCovers = timelineCatchUpCovers({
+    threadHistoryPending: timelineSync.threadHistoryPending,
+    messages: timelineMessages,
+  });
+  const catchUpOverlay = useDelayedVisibility(timelineCatchingUp && catchUpCovers, {
+    showDelayMs: CATCH_UP_SHOW_DELAY_MS,
+    exitMs: CATCH_UP_EXIT_MS,
+  });
+  const catchUpIndicator = useDelayedVisibility(timelineCatchingUp && !catchUpCovers, {
     showDelayMs: CATCH_UP_SHOW_DELAY_MS,
     exitMs: CATCH_UP_EXIT_MS,
   });
   const catchUpOverlayVisible = catchUpOverlay === "shown";
   // The reader could not scroll while the overlay was up, so where they are
-  // meant to be when it lifts is the end of the caught-up transcript.
+  // meant to be when it lifts is the end of the caught-up transcript. Under
+  // the indicator they could, so catching up leaves them where they are (the
+  // timeline itself follows the end for a reader who is at it).
   const catchUpOverlayWasVisibleRef = useRef(false);
   useEffect(() => {
     if (catchUpOverlayWasVisibleRef.current && !catchUpOverlayVisible) {
@@ -716,12 +776,29 @@ export const ChatPresenter = memo(function ChatPresenter({
     }
     catchUpOverlayWasVisibleRef.current = catchUpOverlayVisible;
   }, [catchUpOverlayVisible, scrollToBottom]);
+  // A chat far enough behind is caught up by a snapshot that shares nothing
+  // with the cached transcript and replaces it: the row being read is gone, so
+  // the place to be is the end. Any overlap and the reader keeps their place.
+  const readWhileCatchingUpRef = useRef<{ chatId: typeof chatId; ids: Set<string> } | null>(null);
+  useEffect(() => {
+    if (timelineCatchingUp && !catchUpCovers) {
+      if (readWhileCatchingUpRef.current?.chatId !== chatId) {
+        readWhileCatchingUpRef.current = { chatId, ids: new Set(timelineMessages.map((m) => m.id)) };
+      }
+      return;
+    }
+    const read = readWhileCatchingUpRef.current;
+    readWhileCatchingUpRef.current = null;
+    if (!read || read.chatId !== chatId || timelineCatchingUp) return;
+    if (!timelineMessages.some((m) => read.ids.has(m.id))) scrollToBottom();
+  }, [chatId, timelineCatchingUp, catchUpCovers, timelineMessages, scrollToBottom]);
   // The chat.open interaction started for this chat (chatStore.selectChat,
   // or the mobile chat route) ends on the frame after the timeline is
   // usable: caught up, which lifts the overlay in the same render.
   useChatOpenEnd(chatId, {
     catchingUp: timelineCatchingUp,
     overlayVisible: catchUpOverlayVisible,
+    indicatorVisible: catchUpIndicator === "shown",
     syncAbandoned:
       timelineSync.chatSyncPending &&
       connectionStatus !== "connecting" &&
@@ -743,9 +820,10 @@ export const ChatPresenter = memo(function ChatPresenter({
       // being written: the latest answer is finished and keeps its actions.
       isStreaming={isChatBusy && chatActivity !== ChatActivity.AWAITING_INPUT}
       onCall={onCall}
+      callScreen={call.shown}
       onAtBottomStateChange={setTimelineAtBottom}
       onResumeFollow={handleResumeFollow}
-      footer={thinkingFooter}
+      footer={footerSaysTwice ? undefined : thinkingFooter}
       onSelectThread={setSelectedThreadId}
       onLoadOlderMessages={onLoadOlderMessages}
       isLoadingOlderMessages={isLoadingOlderMessages}
@@ -755,9 +833,11 @@ export const ChatPresenter = memo(function ChatPresenter({
   );
 
   return (
+    <CallScreenContext.Provider value={call.shown}>
     <div className="flex h-full layout-stable relative flex-1 min-w-0 min-h-0">
       {/* Main chat area */}
       <div
+        ref={call.areaRef}
         className={isWorkflowViewerExpanded && workflowViewerMode === 'side' ? "hidden" : "flex flex-col flex-1 min-w-0 min-h-0 relative"}
         data-testid="chat-interface"
       >
@@ -841,22 +921,32 @@ export const ChatPresenter = memo(function ChatPresenter({
           </div>
         )}
 
+        {/* On the call screen the call takes a side (or the top) and the chat the
+            rest. Off it these two boxes are not there for the layout; they stay
+            in the tree, so a call that starts or ends keeps the composer's
+            draft, focus and uploads. */}
+        <div className={call.shown ? cn("flex min-h-0 flex-1", call.wide ? "flex-row" : "flex-col") : "contents"}>
+        {call.shown && <CallStage layout={call} projectId={currentChat?.generalChat ? null : projectId} />}
+        <div className={call.wide ? "flex min-h-0 min-w-0 flex-1 flex-col pb-4" : "contents"}>
         {/* Messages Area - hidden when workflow viewer is expanded in inline mode */}
         {!(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && (
-        <ChatMessagesContainer chatId={chatId ?? undefined} busy={catchUpOverlayVisible}>
+        <ChatMessagesContainer chatId={chatId ?? undefined} busy={catchUpOverlayVisible} className={call.shown ? "[--chat-top-inset:0px]" : undefined}>
           {/* display:contents, so this wrapper is invisible to layout; it
               exists to make the content under the catch-up overlay inert. */}
           <div className="contents" inert={catchUpOverlayVisible || undefined}>
             {threadLoadFailed ? (
               <ThreadLoadError retrying={isRetryingThread} onRetry={retryThread} />
             ) : (
-              showsTimeline && renderTimeline()
+              <TranscriptInsets active={call.shown} under={call.under}>{showsTimeline ? renderTimeline() : call.shown && <CallEmpty layout={call} />}</TranscriptInsets>
             )}
           </div>
           {/* Overlaid rather than inserted, so the transcript never shifts
               when it appears or lifts. */}
           {catchUpOverlay !== "hidden" && (
             <TimelineCatchUpOverlay hasContent={showsTimeline} leaving={catchUpOverlay === "leaving"} />
+          )}
+          {catchUpIndicator !== "hidden" && (
+            <TimelineCatchingUpIndicator leaving={catchUpIndicator === "leaving"} />
           )}
           {/* Inside the transcript frame, anchored to its bottom edge, so the
               band between the transcript and the composer (queued strip,
@@ -869,7 +959,7 @@ export const ChatPresenter = memo(function ChatPresenter({
         )}
         {/* Outside the busy frame: a live region inside an aria-busy one may
             not be announced. */}
-        <TimelineCatchUpStatus visible={catchUpOverlayVisible} />
+        <TimelineCatchUpStatus covered={catchUpOverlayVisible} catchingUp={catchUpIndicator === "shown"} />
 
         {/* The bottom band. Docked, `contents` keeps every child a direct
             flex item of the column, exactly as before. Floating, it is one
@@ -881,7 +971,13 @@ export const ChatPresenter = memo(function ChatPresenter({
           data-testid={floatingChrome ? "floating-composer-band" : undefined}
           className={
             floatingChrome
-              ? cn("absolute inset-x-0 bottom-0 z-20 flex flex-col", FLOATING_BAR_SURFACE, FLOATING_BOTTOM_EDGE)
+              ? cn(
+                  "absolute inset-x-0 bottom-0 z-20 flex flex-col",
+                  FLOATING_BAR_SURFACE,
+                  FLOATING_BOTTOM_EDGE,
+                  // The call's buttons stand apart in it: words would show between them.
+                  call.on && "bg-background backdrop-blur-none",
+                )
               : "contents"
           }
           style={
@@ -893,7 +989,23 @@ export const ChatPresenter = memo(function ChatPresenter({
               one line (three at medium width) plus a sheet on a narrow phone
               column. Approvals are never collapsed. */}
           {isViewer && currentChat ? (
-            <ViewerNotice chat={currentChat} />
+            isReplyingMemberHere ? (
+              !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
+                <div className="flex-shrink-0">
+                  <Suspense fallback={null}>
+                    <MemberComposer
+                      key={currentChat.id}
+                      chat={currentChat}
+                      selectedThreadId={selectedThreadId}
+                      onSent={scrollToBottom}
+                      textareaRef={chatInputRef}
+                    />
+                  </Suspense>
+                </div>
+              ) : null
+            ) : (
+              <ViewerNotice chat={currentChat} />
+            )
           ) : (
           <>
           <ComposerStatusSlot
@@ -920,7 +1032,8 @@ export const ChatPresenter = memo(function ChatPresenter({
                 {/* Background work (async spawns + running commands) — the spawn
                     tool call that started them scrolls away, so this is the
                     fixed surface that keeps them reachable. */}
-                <StatusSlotItem id="background">
+                {/* Not where a question's own card has only just room: it says the same. */}
+                {!(call.buttonsInRow && call.questions.length > 0) && <StatusSlotItem id="background">
                   <BackgroundWorkPill
                     chatId={chatId || undefined}
                     worktreeId={worktreeId ?? undefined}
@@ -929,7 +1042,7 @@ export const ChatPresenter = memo(function ChatPresenter({
                     onSelectThread={setSelectedThreadId}
                     onSelectCommand={handleSelectBackgroundCommand}
                   />
-                </StatusSlotItem>
+                </StatusSlotItem>}
                 {/* The chat is parked on a condition its agent set
                     (wait_for): what on, until when, and Cancel. */}
                 {chatId && (
@@ -940,9 +1053,11 @@ export const ChatPresenter = memo(function ChatPresenter({
               </>
             }
             approvals={
+              call.cardsAway ? <CallCardsAway layout={call} /> : (
               <PermissionsPanelWrapper>
                 <PermissionsPanel chatId={chatId || undefined} />
               </PermissionsPanelWrapper>
+              )
             }
             lower={
               <>
@@ -968,7 +1083,7 @@ export const ChatPresenter = memo(function ChatPresenter({
                 {/* Disk banner — a volume on the chat's machine is (nearly) full */}
                 {!noMachine && (
                   <StatusSlotItem id="disk">
-                    <DiskPressureBanner daemonId={currentChat?.activeDaemonId} />
+                    <DiskPressureBanner daemonId={currentChat?.activeDaemonId} onlyIfStopped={call.on} />
                   </StatusSlotItem>
                 )}
                 {/* The chat is in another org than the app acts in (its project moved) */}
@@ -1022,6 +1137,8 @@ export const ChatPresenter = memo(function ChatPresenter({
           />
 
 
+          {call.on && chatId && <CallQuestions layout={call} chatId={chatId} />}
+
           {/* Input Area - Collapsible when not focused, hidden when workflow viewer is expanded in inline mode */}
           {!(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused && showTakeOverBar && chatForQueue ? (
             <TakeOverRunBar
@@ -1033,7 +1150,7 @@ export const ChatPresenter = memo(function ChatPresenter({
               }}
             />
           ) : !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
-            <div className="flex-shrink-0">
+            <div {...call.composerProps}>
               {currentChat?.generalChat ? <GeneralChatComposer key={chatId} chatId={chatId ?? undefined} chatOrgId={currentChat.orgId ?? null} draftKey={`chat:${currentChat.orgId}:${chatId}`} onReply={async (message, attachments, params) => { await handleSend(message, attachments, undefined, params); }} onStop={onStopStreaming} busy={isChatBusy} /> : <ChatInputWrapper
                 ref={chatInputRef}
                 onScrollToBottom={scrollToBottom}
@@ -1061,8 +1178,11 @@ export const ChatPresenter = memo(function ChatPresenter({
               Click to focus and type a message
             </div>
           ) : null}
+          {call.on && !call.wide && !call.buttonsInRow && <CallButtons layout={call} />}
           </>
           )}
+        </div>
+        </div>
         </div>
       </div>
       
@@ -1131,5 +1251,6 @@ export const ChatPresenter = memo(function ChatPresenter({
         </div>
       )}
     </div>
+    </CallScreenContext.Provider>
   );
 });

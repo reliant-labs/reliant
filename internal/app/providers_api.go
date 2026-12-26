@@ -34,11 +34,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/briefdefault"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
+	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/daemonstate"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -71,6 +72,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/machinewake"
@@ -84,6 +86,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/signedin"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/claimcheck"
@@ -305,12 +308,11 @@ type UserChainDeps struct {
 	// ClientVersions is the client version policy the chain judges callers
 	// by (ServerProcessConfig.client_versions).
 	ClientVersions *configv1.ClientVersionPolicy
-	// BriefDefaults turns the daily brief on, once, for a person who never
-	// decided about it, on their authenticated calls (briefdefault); nil
-	// without a control plane.
+	// SignedIn records a person's time zone and turns on the default
+	// workflows, on their authenticated calls (signedin); nil looks at nobody.
 	//
 	// forge:optional-dep
-	BriefDefaults *BriefDefaults
+	SignedIn *signedin.Observer
 }
 
 // NewUserChain is the API listener's interceptor chain (grpcserver.NewUserChain).
@@ -318,8 +320,8 @@ type UserChainDeps struct {
 //forge:root-only api
 func NewUserChain(d UserChainDeps) (*grpcserver.UserChain, error) {
 	var afterAuth []connect.Interceptor
-	if d.BriefDefaults != nil {
-		afterAuth = append(afterAuth, d.BriefDefaults.Interceptor())
+	if d.SignedIn != nil {
+		afterAuth = append(afterAuth, d.SignedIn.Interceptor())
 	}
 	return grpcserver.NewUserChain(grpcserver.UserChainDeps{
 		Auth:                d.Auth,
@@ -330,32 +332,50 @@ func NewUserChain(d UserChainDeps) (*grpcserver.UserChain, error) {
 	})
 }
 
-// BriefDefaults turns the daily brief on, once, for each person who
-// onboarded before it was on by default (briefdefault.Ensurer), from the
-// paths every signed-in person hits: the user chain and /auth/session.
-type BriefDefaults struct{ *briefdefault.Ensurer }
+// TimezonesDeps is the settings and triggers a person's time zone moves, and
+// the schedule backend it moves them on.
+type TimezonesDeps struct {
+	DB catalogreads.DB
+	// forge:optional-dep
+	Syncer *triggers.Syncer
+}
 
-// BriefDefaultsDeps is the brief it turns on and the accounts it reads.
-type BriefDefaultsDeps struct {
-	Trigger *trigger.Service
-	// Accounts reads the person's control-plane account: whether, and
-	// when, they onboarded. Nil (self-hosted, no onboarding) turns nothing on.
+// NewTimezones keeps a person's `timezone: owner` schedules in their time
+// zone (triggers.Timezones): the settings rpcs and the sign-in observer.
+//
+//forge:root-only api
+func NewTimezones(d TimezonesDeps) (*triggers.Timezones, error) {
+	// A nil *triggers.Syncer must stay a nil interface.
+	var syncer triggers.ProjectionSyncer
+	if d.Syncer != nil {
+		syncer = d.Syncer
+	}
+	return triggers.NewTimezones(store.NewSettingExtStore(d.DB), store.NewTriggerExtStore(d.DB), syncer), nil
+}
+
+// SignedInDeps is what a look at a signed-in person does, and the accounts it
+// reads.
+type SignedInDeps struct {
+	Timezones *triggers.Timezones
+	Trigger   *trigger.Service
+	// Accounts reads the person's control-plane account: whether they
+	// onboarded. Nil (self-hosted, no onboarding) turns no workflow on.
 	//
 	// forge:optional-dep
 	Accounts *ControlPlaneAccounts
 	Logger   *slog.Logger
 }
 
-// NewBriefDefaults is the ensurer, or nothing (nil) without a control plane,
-// whose account says whether the person onboarded.
+// NewSignedIn is the sign-in observer, on the paths every signed-in person
+// hits: the user chain and /auth/session.
 //
-//forge:optional-component: a self-hosted deployment has no onboarding to have completed
 //forge:root-only api
-func NewBriefDefaults(d BriefDefaultsDeps) (*BriefDefaults, error) {
-	if d.Accounts == nil || d.Trigger == nil {
-		return nil, nil
+func NewSignedIn(d SignedInDeps) (*signedin.Observer, error) {
+	deps := signedin.Deps{Timezones: d.Timezones, Defaults: d.Trigger, Logger: d.Logger}
+	if d.Accounts != nil {
+		deps.Accounts = d.Accounts
 	}
-	return &BriefDefaults{briefdefault.New(briefdefault.Deps{Brief: d.Trigger, Accounts: d.Accounts, Logger: d.Logger})}, nil
+	return signedin.New(deps), nil
 }
 
 // HTTPRoutesDeps is what the API's plain-HTTP routes serve and
@@ -390,6 +410,12 @@ type HTTPRoutesDeps struct {
 	// Schedules asks a polled trigger for an early poll: control-plane's
 	// platform-event doorbell rings through it.
 	Schedules *triggers.Syncer
+	// ProviderAccounts, OrgAccounts, Recorder and Usage are what a voice
+	// call's reply is made and recorded with (voiceReplyHandler).
+	ProviderAccounts provideraccounts.Service
+	OrgAccounts      orgaccounts.Service
+	Recorder         *AccountRecorder
+	Usage            llmusage.Service
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -402,7 +428,12 @@ type HTTPRoutesDeps struct {
 //forge:root-only api
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
+	voiceReply, err := voiceReplyHandler(d, cp.InternalServiceSecret)
+	if err != nil {
+		return nil, err
+	}
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
+		VoiceReply:          voiceReply,
 		Auth:                d.Auth,
 		Repo:                rowreads.Publishing(d.DB, d.Publisher),
 		Placement:           daemonplacement.NewRecords(d.DB),
@@ -419,6 +450,7 @@ func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 		HostedHTTPRedeem:    grpcserver.NewHostedHTTPRedeemHandler(store.NewHostedHttpActionTicketExtStore(d.DB), cp.InternalServiceSecret),
 		SecretExecRedeem:    grpcserver.NewSecretExecRedeemHandler(store.NewSecretExecTicketExtStore(d.DB), cp.InternalServiceSecret),
 		OrgKeyUsage:         grpcserver.NewOrgKeyUsageHandler(store.NewLlmOrgUsageDailyExtStore(d.DB), cp.InternalServiceSecret),
+		ChatCounts:          grpcserver.NewChatCountsHandler(store.NewChatExtStore(d.DB), cp.InternalServiceSecret),
 		GenAIJudgeChatCall: grpcserver.NewGenAIJudgeChatCallHandler(grpcserver.GenAIJudgeStores{
 			Chats: store.NewChatExtStore(d.DB), Threads: store.NewThreadExtStore(d.DB),
 			Messages: store.NewMessageExtStore(d.DB), Blocks: store.NewMessageContentBlockExtStore(d.DB),
@@ -442,6 +474,24 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
 	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
+}
+
+// voiceReplyHandler makes a live voice call's replies for control-plane
+// (grpcserver.VoiceReplyPath), on the accounts, routing and ledger the
+// worker's model calls use. Not mounted without the internal-service secret.
+func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
+	if secret == "" || d.Recorder == nil {
+		return nil, nil
+	}
+	replier, err := workersetup.NewVoiceReplier(workersetup.VoiceReplierDeps{
+		Accounts: d.ProviderAccounts, OrgAccounts: d.OrgAccounts,
+		Settings: rowreads.Publishing(d.DB, d.Publisher), DB: d.DB,
+		Recorder: d.Recorder.Recorder, Usage: d.Usage,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("voice replies: %w", err)
+	}
+	return grpcserver.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when
@@ -517,12 +567,11 @@ type APIListenerDeps struct {
 	//
 	// forge:optional-dep
 	Accounts *ControlPlaneAccounts
-	// BriefDefaults is told of each /auth/session that read an account, so
-	// a cookie session's person gets the daily brief default too; nil
-	// without a control plane.
+	// SignedIn is told of each /auth/session that read an account, so a
+	// cookie session's person is looked at too.
 	//
 	// forge:optional-dep
-	BriefDefaults *BriefDefaults
+	SignedIn *signedin.Observer
 	// Auth verifies the tokens the session resolver hands out (the managed
 	// identity's validator).
 	Auth *grpcserver.UserAuth
@@ -559,8 +608,8 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				if d.Accounts != nil {
 					opts = append(opts, WithAccounts(d.Accounts.GetCurrentAccount))
 				}
-				if d.BriefDefaults != nil {
-					opts = append(opts, WithSessionSeen(d.BriefDefaults.Seen))
+				if d.SignedIn != nil {
+					opts = append(opts, WithSessionSeen(d.SignedIn.Seen))
 				}
 				RegisterLoginBroker(mux, d.API, d.Logger, opts...)
 				d.Logger.Info("native sign-in enabled", "routes", "/auth/* (internal/app/login_broker.go)")
@@ -1343,7 +1392,7 @@ func NewTriggerInbound(d TriggerInboundDeps) (*webhook.Inbound, error) {
 		// A trigger whose org's policy does not allow its integration is
 		// paused (org-policies §4.3). The API holds no schedule client, and an
 		// integration trigger's events have no schedule to pause.
-		WithAutoPause(triggers.NewAutoPause(store.NewTriggerWritesExtStore(repo), nil))
+		WithAutoPause(triggers.NewAutoPause(triggers.NewPauser(repo, d.Publisher), nil))
 	in.Access = integrationAccess(d.GitHubAccess, d.LinearAccess)
 	return in, nil
 }
@@ -1530,12 +1579,14 @@ func NewWorktreeSweep(d WorktreeSweepDeps) (*worktreesweep.Sweeper, error) {
 		return nil, err
 	}
 	o := database
-	worktrees := store.NewWorktreeExtStore(o)
+	// Every write that marks a worktree, or archives a marked one, tells its
+	// owner's Inbox.
+	worktrees := worktreesweep.NewInboxMarks(o, d.Publisher)
 	chats := store.NewChatExtStore(o)
 	return worktreesweep.New(worktreesweep.NewStores(rowreads.Publishing(database, d.Publisher), worktrees), d.Router.NATSDaemonRouter).
 		// The existing explicit rollout setting gates Git recovery too. The
 		// gate does not bypass any per-workspace or remote verification check.
-		WithGitRecovery(store.NewWorktreeRecoveryExtStore(o), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
+		WithGitRecovery(worktreesweep.NewInboxRecoveries(o, d.Publisher), recoveryCredentials{client: credentials}, d.Settings.WorktreeAutoArchive == worktreesweep.AutoArchiveOn).
 		WithKeepFiles(worktreesweep.KeepSetting{R: rowreads.Publishing(database, d.Publisher)}).
 		WithUseStore(worktrees).
 		WithMachineSessions(rowreads.Publishing(database, d.Publisher)).
@@ -1785,6 +1836,9 @@ type WorkflowReconcilerDeps struct {
 	// Runs is the run lifecycle the stall watchdog's enforce mode stops a
 	// stalled execution through (TerminateExecution).
 	Runs *runs.Service
+	// Locks holds the run-control lock the orphaned-mailbox sweep marks mail
+	// under.
+	Locks locks.Service
 }
 
 // ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
@@ -1860,6 +1914,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	})
 	r.SetResetGuard(d.ResetGuard)
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
+	r.SetRunControlLocks(d.Locks)
 	r.SetQueuedDelivery(d.Queued)
 	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {

@@ -84,6 +84,25 @@ func (s *Service) LockRunControl(ctx context.Context, chatID string) (release fu
 	return release
 }
 
+// TryLockRunControl is LockRunControl for a caller that must not go on
+// unserialized: when the lock cannot be had it returns the error instead of
+// a no-op release. A chat member's send counts their queued messages and
+// queues one more under it (handlers/chat, chat-collaboration.md §7), and a
+// bound checked outside the lock is no bound, so that send is refused rather
+// than admitted unserialized.
+func (s *Service) TryLockRunControl(ctx context.Context, chatID string) (release func(), err error) {
+	if s == nil || s.locks == nil {
+		return nil, errors.New("no run-control lock is wired")
+	}
+	release, err = s.locks.LockChatRunControl(ctx, chatID)
+	if err != nil {
+		logging.WarnContext(ctx, "[runs] Could not take the run-control lock; refusing the operation that needs it",
+			"chatID", chatID, "error", err)
+		return nil, err
+	}
+	return release, nil
+}
+
 // runControlWaitWorthLogging is long enough that an uncontended acquire (one
 // round trip) never logs, and short enough that waiting out a concurrent pause
 // always does — that line is the evidence a future race investigation needs.

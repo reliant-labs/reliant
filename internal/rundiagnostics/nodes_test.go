@@ -73,3 +73,148 @@ func TestSaveMessageNodeErrorCarriesItsRedactedText(t *testing.T) {
 	require.Empty(t, nodes[1].Error)
 	require.Contains(t, Failure([]*core.StepExecution{failed, done}), "Node stopped failed: declared the run's outcome: failure: ")
 }
+
+// An action or invoke_tool attempt that reported is_error is listed failed,
+// with what it reported as its error, redacted: its activity succeeded, so
+// nothing else on the row says it failed.
+func TestReportedErrorIsShownAndRedacted(t *testing.T) {
+	row := func(id, activity, output string) *core.StepExecution {
+		return &core.StepExecution{ID: id, StepID: id, ActivityName: activity, Success: ptr.Of(true), OutputJSON: ptr.Of(output)}
+	}
+	declared := row("declared", "Action", `{"is_error":true,"content":"channel_not_found"}`)
+	declared.Success, declared.ErrorMessage = ptr.Of(false), ptr.Of("declared the run's outcome: failure")
+	nodes := Nodes([]*core.StepExecution{
+		row("post", "Action", `{"is_error":true,"content":"HTTP 503: Bearer abcdefghijklmnop"}`),
+		row("call", "InvokeTool", `{"is_error":true,"content":null}`),
+		declared,
+		row("ok", "Action", `{"content":"an answer"}`),
+	})
+	require.Equal(t, "failed", nodes[0].Status)
+	require.Equal(t, "HTTP 503: Bearer [REDACTED]", nodes[0].Error)
+	require.Equal(t, "failed", nodes[1].Status)
+	require.Equal(t, "the node reported is_error", nodes[1].Error)
+	require.Equal(t, "declared the run's outcome: failure: channel_not_found", nodes[2].Error)
+	for _, n := range nodes[3:] {
+		require.Equal(t, "completed", n.Status, n.NodeId)
+		require.Empty(t, n.Error, n.NodeId)
+	}
+}
+
+// A reported is_error was handled by the graph, so a run that failed at another
+// node is not blamed on it, whether it came before or after, and however much
+// text such attempts carry.
+func TestFailurePassesOverHandledReportedErrors(t *testing.T) {
+	handled := func(id string) *core.StepExecution {
+		return &core.StepExecution{ID: id, StepID: id, ActivityName: "Action", Success: ptr.Of(true),
+			OutputJSON: ptr.Of(`{"is_error":true,"content":"` + strings.Repeat("x", 4000) + `"}`)}
+	}
+	failed := &core.StepExecution{ID: "b", StepID: "b", ActivityName: "Action", Success: ptr.Of(false), ErrorMessage: ptr.Of("boom")}
+	rows := []*core.StepExecution{handled("later"), failed, handled("earlier")}
+	require.Equal(t, "Node b failed: boom", Failure(rows))
+	require.Len(t, rows, 3, "the caller's rows are left alone")
+
+	var many []*core.StepExecution
+	for range 40 {
+		many = append(many, handled("later"))
+	}
+	require.Equal(t, "Node b failed: boom", Failure(append(many, failed)))
+
+	require.Empty(t, Failure([]*core.StepExecution{handled("a")}))
+	require.Nil(t, Cause([]*core.StepExecution{handled("a")}))
+}
+
+// A retry that recovered leaves its failed attempts recorded, so only a node
+// instance's last attempt can be why a run failed. Rows are newest first.
+func TestCausePassesOverSupersededAttempts(t *testing.T) {
+	attempt := func(node, errText string) *core.StepExecution {
+		row := &core.StepExecution{ID: node + errText, WorkflowID: "wf", StepID: node, NodePath: ptr.Of(node),
+			ActivityName: "Action", RunID: ptr.Of("run-1"), Success: ptr.Of(errText == "")}
+		if errText != "" {
+			row.ErrorMessage = ptr.Of(errText)
+		}
+		return row
+	}
+	reported := func(node string) *core.StepExecution {
+		row := attempt(node, "")
+		row.OutputJSON = ptr.Of(`{"is_error":true,"content":"HTTP 503"}`)
+		return row
+	}
+	iteration := func(i int64, row *core.StepExecution) *core.StepExecution {
+		row.LoopNodeID, row.LoopIteration = ptr.Of("loop"), ptr.Of(i)
+		return row
+	}
+	with := func(row *core.StepExecution, change func(*core.StepExecution)) *core.StepExecution {
+		change(row)
+		return row
+	}
+	const read = "integration read failed with HTTP 503; trying once more"
+
+	for name, tc := range map[string]struct {
+		rows []*core.StepExecution
+		want string
+	}{
+		"a recovered read is not why a later timeout happened": {
+			rows: []*core.StepExecution{attempt("read", ""), attempt("read", read)},
+		},
+		"a real failure after a recovered read is named": {
+			rows: []*core.StepExecution{attempt("b", "boom"), attempt("read", ""), attempt("read", read)},
+			want: "Node b failed: boom",
+		},
+		"a read that recovers after the failure does not take its place": {
+			rows: []*core.StepExecution{attempt("read", ""), attempt("read", read), attempt("b", "boom")},
+			want: "Node b failed: boom",
+		},
+		"nor is a recovered rate limit": {
+			rows: []*core.StepExecution{attempt("post", ""), attempt("post", "rate limited"), attempt("post", "rate limited")},
+		},
+		"both attempts failed names the second": {
+			rows: []*core.StepExecution{attempt("read", "second"), attempt("read", "first")},
+			want: "Node read failed: second",
+		},
+		"a second attempt that answered the graph is_error was handled": {
+			rows: []*core.StepExecution{reported("read"), attempt("read", read)},
+		},
+		"a sibling iteration does not excuse a failure": {
+			rows: []*core.StepExecution{iteration(2, attempt("loop.read", "")), iteration(2, attempt("loop.read", read)),
+				iteration(1, attempt("loop.read", "boom"))},
+			want: "Node loop.read failed: boom",
+		},
+		"nor does another run of the chat": {
+			rows: []*core.StepExecution{
+				with(attempt("read", ""), func(r *core.StepExecution) { r.RunID = ptr.Of("run-2") }),
+				attempt("read", "boom"),
+			},
+			want: "Node read failed: boom",
+		},
+		"nor another workflow of the run": {
+			rows: []*core.StepExecution{
+				with(attempt("read", ""), func(r *core.StepExecution) { r.WorkflowID = "sub-agent" }),
+				attempt("read", "boom"),
+			},
+			want: "Node read failed: boom",
+		},
+		"nor a later skip": {
+			rows: []*core.StepExecution{
+				with(attempt("read", ""), func(r *core.StepExecution) { r.ActivityName = "SkippedStep" }),
+				attempt("read", "boom"),
+			},
+			want: "Node read failed: boom",
+		},
+		"a step with no node path is told apart by its step id": {
+			rows: []*core.StepExecution{
+				with(attempt("a", ""), func(r *core.StepExecution) { r.NodePath = nil }),
+				with(attempt("b", "boom"), func(r *core.StepExecution) { r.NodePath = nil }),
+				with(attempt("a", read), func(r *core.StepExecution) { r.NodePath = nil }),
+			},
+			want: "Node b failed: boom",
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			require.Equal(t, tc.want, Failure(tc.rows))
+		})
+	}
+
+	nodes := Nodes([]*core.StepExecution{attempt("read", ""), attempt("read", read)})
+	require.Len(t, nodes, 2, "every attempt is still listed")
+	require.Equal(t, "failed", nodes[1].Status)
+}

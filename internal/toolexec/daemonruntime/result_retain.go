@@ -29,7 +29,9 @@ import (
 // removed, and a restarted daemon loads it back as delivered-and-retained. So
 // a command that finished, was delivered to a worker that was going away, and
 // whose daemon then restarted (a release that restarts both, the rc-train's
-// prod deploy) still hands its retry the real result instead of a refusal.
+// prod deploy) still hands its retry the real result instead of a refusal. One
+// the daemon restarted before a gateway acknowledged is retained the same way
+// (retainRestoredLocked).
 
 // The retained-result bounds. The window is the outbox's own hold window
 // (resultHoldTTL): a retry can come up long after the attempt that sent the
@@ -79,7 +81,7 @@ func (o *resultOutbox) expireRetainedLocked(now time.Time) {
 		if now.Sub(h.heldAt) > resultRetainTTL {
 			delete(o.retained, id)
 			o.retainedBytes -= h.size
-			o.store.removeRetained(id)
+			o.later(func() { o.store.removeRetained(id) })
 		}
 	}
 	for o.retainedBytes > resultRetainBudget && len(o.retained) > 0 {
@@ -91,7 +93,7 @@ func (o *resultOutbox) expireRetainedLocked(now time.Time) {
 		}
 		delete(o.retained, oldest.requestID)
 		o.retainedBytes -= oldest.size
-		o.store.removeRetained(oldest.requestID)
+		o.later(func() { o.store.removeRetained(oldest.requestID) })
 	}
 }
 
@@ -102,7 +104,7 @@ func (o *resultOutbox) restoreRetainedLocked(retained []*heldResult, now time.Ti
 	for _, h := range retained {
 		if _, held := o.held[h.requestID]; held {
 			// Held again (its rename was lost): the held result answers.
-			o.store.removeRetained(h.requestID)
+			o.later(func() { o.store.removeRetained(h.requestID) })
 			continue
 		}
 		if o.retained == nil {
@@ -118,10 +120,22 @@ func (o *resultOutbox) restoreRetainedLocked(retained []*heldResult, now time.Ti
 	o.expireRetainedLocked(now)
 }
 
+// retainRestoredLocked marks the held results a previous process left on disk
+// that are to be retained once acknowledged: the run steps', known by their
+// tombstones (markRunStep), which outlast any held result. The mark itself is
+// not on disk. Must hold o.mu.
+func (o *resultOutbox) retainRestoredLocked() {
+	for id, h := range o.held {
+		if _, runStep := o.seen[id]; runStep {
+			h.retain = true
+		}
+	}
+}
+
 // retainedResult returns requestID's retained result, if it still has one.
 func (o *resultOutbox) retainedResult(requestID string) *heldResult {
 	o.mu.Lock()
-	defer o.mu.Unlock()
+	defer o.unlock()
 	o.expireLocked(o.now())
 	return o.retained[requestID]
 }

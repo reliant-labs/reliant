@@ -473,6 +473,7 @@ func (a *CompactActivity) generateCompactionSummaryOnProvider(ctx context.Contex
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
+		Collaborator:        who.collaborator,
 		SessionID:           chat.ID, // Use chat ID as thread ID for Anthropic
 		ChatID:              chat.ID,
 		// The turn decides who pays (§10) and asks: a compaction reads that
@@ -657,6 +658,14 @@ func resolveCompactionModelForCall(ctx context.Context, preferred *reliantv1.Mod
 			return selector, "best available from tier list", nil
 		}
 	}
+	// The free trial's AI credit includes none of the list's managed models;
+	// its implementation tier has one that it does.
+	if len(availableDrivers.TrialExcluded) > 0 {
+		selector := models.ModelSelector{Tags: []string{models.TagModerate}, RequireOutputModality: models.ModalityText}
+		if _, err := registry.Resolve(selector, availableProviders); err == nil {
+			return selector, "a model the free trial's AI credit includes", nil
+		}
+	}
 	if spec.ChatProvider != "" {
 		return models.ModelSelector{}, "", providerSwitchHold(spec.ChatProvider, models.ModelSelector{Tags: spec.PresetModelTags}, fmt.Errorf("no compaction model is available on the selected provider"))
 	}
@@ -738,6 +747,7 @@ func (a *GenerateTitleActivity) generateTitleFrom(ctx context.Context, chat *db.
 		OrgID:               chatOrgID(chat),
 		Attended:            who.attended,
 		UnattendedAnySource: who.anySource,
+		Collaborator:        who.collaborator,
 		// The chat's consent (§10), read and never written: a title spends
 		// the person's own account only where the chat's turn already may.
 		ChatID:      chatID,

@@ -55,6 +55,9 @@ type Service interface {
 	// GetAccess reports whether the actor may use GTM at all. A refusal, and a
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
+	// GetAttention counts the org's GTM work that waits on a person: the
+	// nav's badges. Counts only, in one read.
+	GetAttention(ctx context.Context, actor Actor) (Attention, error)
 
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
@@ -195,6 +198,13 @@ type Service interface {
 	// person removes the entry. The approval card asks it before it is
 	// raised.
 	CheckSuppression(ctx context.Context, actor Actor, itemID string) error
+	// CheckReviewer refuses an email-type item that is not the actor's to
+	// review (*ReviewerError): only its reviewer approves and sends it. The
+	// approval card asks it before it is raised; the hold checks it again.
+	CheckReviewer(ctx context.Context, actor Actor, itemID string) error
+	// ItemSender is the mailbox an email-type item would leave from if the
+	// actor sent it: what "Assign to me" shows first.
+	ItemSender(ctx context.Context, actor Actor, itemID string) (ItemSender, error)
 	// ListGmailSendAs lists the addresses a Gmail connection can send as,
 	// for a person choosing a channel's from_address: the channel's
 	// connection (in.ChannelID), else in.ConnectionID, else the actor's
@@ -208,8 +218,8 @@ type Service interface {
 	// GetItemThread returns a sent email's stored thread, oldest first, and
 	// its reply state; every member GTM admits reads it. With in.Refresh,
 	// and only for the person who sent it (a Person actor whose user is the
-	// item's sent_by), it first reads the thread from their own Gmail
-	// (Threads), stores the messages it has not seen and recomputes
+	// item's sent_by), it first reads the thread from the Gmail it went
+	// out from (Threads), stores the messages it has not seen and recomputes
 	// needs_response; anyone else gets the stored copy and a RefreshNote. A
 	// view by that person also backfills the thread id of an email sent
 	// before threads were recorded. A Gmail failure is a RefreshNote, never
@@ -232,7 +242,7 @@ type Service interface {
 	// record_gtm_reply) when it belongs to the thread of an email the actor
 	// sent: the actor's own SENT items in that thread are the only match,
 	// and no match stores nothing (Matched false). On a match it reads the
-	// thread from the actor's own Gmail, as N1's refresh does, through the
+	// thread from Gmail as the actor, as N1's refresh does, through the
 	// connection the send went out on, stores the messages not stored yet
 	// (idempotent on the Gmail message id), recomputes needs_response
 	// (auto-replies never set it) and moves the item's contact in its
@@ -839,31 +849,32 @@ type Email interface {
 	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (SendResult, error)
 }
 
-// Threads reads a Gmail thread through a person's own connection
-// (connauth's ForUser: their own connection and credential, read-only),
-// never anyone else's. internal/gtm/email's ThreadReader implements it.
+// Threads reads a Gmail thread through the actor's own connection, or one
+// of their org's (connauth.NewMemberReads, read-only), never another
+// person's. internal/gtm/email's ThreadReader implements it.
 type Threads interface {
-	// GetThread reads threadID through connectionID ("" is userID's default
-	// Gmail connection), each body cut to MaxThreadBodyChars. A connection
-	// that is not userID's, or none usable, is ErrNoGmailAccount.
-	GetThread(ctx context.Context, userID, connectionID, threadID string) (GmailThread, error)
+	// GetThread reads threadID through connectionID ("" is the actor's
+	// default Gmail connection), each body cut to MaxThreadBodyChars. A
+	// connection that is neither the actor's nor their org's, or none
+	// usable, is ErrNoGmailAccount.
+	GetThread(ctx context.Context, actor Actor, connectionID, threadID string) (GmailThread, error)
 	// MessageThreadID reads the thread id of messageID (message.get
 	// metadata), as GetThread reads.
-	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	MessageThreadID(ctx context.Context, actor Actor, connectionID, messageID string) (string, error)
 	// MessageRFC822ID reads the Message-ID header of messageID (message.get
 	// metadata), as GetThread reads.
-	MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	MessageRFC822ID(ctx context.Context, actor Actor, connectionID, messageID string) (string, error)
 }
 
-// SendAs lists what a person's own Gmail connection can send as
-// (gmail/sendas.list@1, through connauth's ForUser: the user's own
-// connection and credential, read-only). internal/gtm/email's SendAsReader
+// SendAs lists what the actor's own Gmail connection, or one of their org's,
+// can send as (gmail/sendas.list@1, through connauth.NewMemberReads:
+// read-only). internal/gtm/email's SendAsReader
 // implements it.
 type SendAs interface {
-	// ListSendAs lists the addresses connectionID ("" is userID's default
-	// Gmail connection) can send as. A connection that is not userID's own
-	// is ErrNoGmailAccount.
-	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
+	// ListSendAs lists the addresses connectionID ("" is the actor's
+	// default Gmail connection) can send as. A connection that is neither
+	// the actor's nor their org's is ErrNoGmailAccount.
+	ListSendAs(ctx context.Context, actor Actor, connectionID string) ([]SendAsAddress, error)
 }
 
 // SentHeaders is what SentHeadersReader reads back of a sent message.
@@ -879,7 +890,7 @@ type SentHeaders struct {
 // (internal/gtm/email's Gmail, by message.get metadata). SendItemEmail reads
 // every sent message back with it, after SENT is recorded, through the
 // send's own run and connection (the run-owner check Send makes, not a
-// person's ForUser read): it checks that an alias send was not rewritten to
+// person's Threads read): it checks that an alias send was not rewritten to
 // the primary address, and stores the Message-ID, so a follow-up in thread
 // can reply to the message without anyone reading the thread from Gmail
 // first. A read whose From cannot be told returns an error and, when Gmail
@@ -932,6 +943,12 @@ type Store interface {
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
 	ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem, error)
+	// CountAttention counts orgID's work that waits on a person; a send is
+	// in doubt when its hold was taken by heldBefore. Items notReviewers
+	// review are not counted.
+	CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error)
+	// ListReviewers returns the ids that review any of orgID's items.
+	ListReviewers(ctx context.Context, orgID string) ([]string, error)
 	// GetItem returns orgID's item id.
 	GetItem(ctx context.Context, orgID, id string) (*store.GtmItem, error)
 	// HoldItemSend puts a send hold on an APPROVED, unheld item at revision:
@@ -1705,4 +1722,12 @@ type Deps struct {
 	// nil refuses both.
 	// forge:optional-dep
 	Admins OrgAdmins
+	// Mailboxes names the mailbox a send goes out from; nil makes ItemSender
+	// say it cannot tell.
+	// forge:optional-dep
+	Mailboxes Mailboxes
+	// Members says who is still in the org, for an item's reviewer; nil
+	// answers ErrMembersUnavailable for anyone but the actor.
+	// forge:optional-dep
+	Members Members
 }

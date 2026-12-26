@@ -326,6 +326,8 @@ An automation's GitHub writes (comments, reviews, labels, pull requests, issues,
 | You (`owner`) | You, through your own GitHub connection | The automation is you acting on a schedule |
 | Reliant bot (`app`, the default) | `reliant-labs[bot]` | A reviewer, triager or worker that should read as its own participant: you can approve and merge what it opens, and a branch rule that wants "someone other than the last pusher" works |
 
+A workflow can set the identity a new automation starts with, for whoever enables it without choosing: `acting_identity: owner` (or `app`) on the trigger. A workflow that reads or writes its owner's own memory needs `owner`.
+
 Everything a bot writes ends with a footer naming the automation and its owner, so nobody has to guess whose it is:
 
 > <sub>Posted by Reliant for pr-review, an automation of @alice.</sub>
@@ -335,7 +337,7 @@ The bot is not a way around your own permissions. Before it writes, Reliant chec
 Three things stay as they are:
 
 - **Reads** use your own access, unless an agent names the bot as its GitHub connection ([below](#agents-that-read-as-the-bot)). Otherwise only writes carry the bot's name. A write that names a saved connection (`connection:`) cannot also be made as the bot, so it fails instead of using that connection; a read may still name one.
-- **A person typing in the run's chat acts as themselves.** The bot identity belongs to the automation's own run, not to the chat.
+- **A person typing in the run's chat acts as themselves.** The bot identity belongs to the automation's own run, not to the chat. If that run ends while a wait (`wait_for`) is still open, the run started to read the result keeps the identity and stays unattended, unless a person has written in the chat since the wait began.
 - **A deployment with no control plane to provide the Reliant GitHub App** has no bot. A new GitHub trigger's default bot identity is refused when you save: configure the App or explicitly choose **You**; it never silently selects the owner. Other new automations there default to **You**. A hosted deployment whose App key is missing refuses each bot write with an error telling an administrator to configure the App, or you to set the automation to write as you.
 
 Comments the bot writes never fire a trigger on `issue_comment.created` or `pull_request_review_comment.created`, so a run that comments cannot start itself. Another bot's comments (Dependabot, a CI app) do reach your filters.
@@ -392,7 +394,7 @@ A run that launched and then failed counts as a failure, not just a launch that 
 
 ### The Inbox
 
-The **Inbox**, in the sidebar, is everything waiting on you across your projects, and its badge counts the items that hold up a live run:
+The **Inbox**, in the sidebar, is everything waiting on you across your projects, and its badge counts the items that hold up a live run, in every project:
 
 | Section | What it means |
 |---------|---------------|
@@ -405,7 +407,7 @@ The **Inbox**, in the sidebar, is everything waiting on you across your projects
 
 A run that completed successfully is never in the Inbox, whatever its automation's notify setting: **Notify me when a run succeeds** is a desktop notification, not an Inbox item. A workflow that has something to tell you after a success says so itself, with a step that messages you (Slack, SMS or email) or an `ask_user` question.
 
-Approvals (**Approve** / **Deny**) and questions (**Answer**) can be dealt with from the Inbox itself; the rest **Open** the run, automation or machine. Every item, or a whole section, can be dismissed, with Undo. It shows the current project by default, with every project one click away. A run started by an automation is unattended and waits on you only at a step that sets `when_unattended: wait`, so most approvals and questions here come from chats and runs someone started by hand.
+Approvals (**Approve** / **Deny**) and questions (**Answer**) can be dealt with from the Inbox itself; the rest **Open** the run, automation or machine. Every item, or a whole section, can be dismissed, with Undo. It shows the current project by default, with every project one click away. When a run in another project is held up, the Inbox says so above the list, because the badge counts it too. A run started by an automation is unattended and waits on you only at a step that sets `when_unattended: wait`, so most approvals and questions here come from chats and runs someone started by hand.
 
 #### Who can decide an approval
 

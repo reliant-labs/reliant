@@ -82,7 +82,7 @@ const RELIANT_KEYS = [
   "ApprovalService/ListApprovalsByChat", "AttachmentService/GetAttachment", "BackgroundService/ListProcesses", "CatalogService/ListAvailableModels",
   "CatalogService/ListModels", "CatalogService/SearchCatalog", "ChatService/GetChat", "ChatService/GetWorkflowExecutions", "ChatService/ListArchivedChats",
   "ChatService/ListChatProjects", "ChatService/ListChats", "ChatService/ListMessages", "ChatService/ListQueuedAgentMessages", "ConnectorService/ListConnectors",
-  "DaemonRegistryService/ListDaemons", "InboxService/ListInbox", "PresetService/GetDefaultPresetsBatch", "PresetService/ListPresetsForWorkflow",
+  "DaemonRegistryService/GetMachineHistory", "DaemonRegistryService/ListDaemons", "InboxService/ListInbox", "PresetService/GetDefaultPresetsBatch", "PresetService/ListPresetsForWorkflow",
   "ProjectGroupService/ListProjectGroups", "ProjectService/ListProjectDaemons", "ProviderAccountService/GetChatProviderAccount", "ProviderAccountService/ListProviderAccounts",
   "SettingsService/GetPreferences", "SettingsService/GetShortcuts", "SharingService/ListSharedChats", "StreamingService/StreamOrgUpdates",
   "SystemService/Version", "WorkflowService/GetWorkflow", "MCPService/ListRecommended", "MCPService/ListServers", "ForgeService/GetEnvShape", "ForgeService/GetEnvStatus", "ForgeService/GetTopology", "ProjectService/GetProject", "ProjectService/ListProjects", "ProjectService/ListProjectsWithApps",
@@ -101,7 +101,7 @@ const GTM_KEYS = GtmService.methods.map((m) => `reliant.v1.GtmService/${m.name}`
 const CONTROL_PLANE_KEYS = [
   ...["GetCurrentUserBillingEmail", "GetCurrentUserComputeEligibility", "GetCurrentUserComputeSubscription", "GetCurrentUserComputeUsage",
     "GetCurrentUserReliantOverview", "GetCurrentUserSubscription", "GetCurrentUserUsageBilling", "GetCurrentUserWalletAutoRecharge", "GetCurrentUserWalletOverview",
-    "GetProjectCost", "GetStorageUsage", "ListCurrentUserInvoices", "ListOrganizationUsage", "ListPlans"].map((m) => `controlplane.v1.BillingService/${m}`),
+    "GetProjectCost", "GetSandboxTrialStatus", "GetStorageUsage", "ListCurrentUserInvoices", "ListOrganizationUsage", "ListPlans"].map((m) => `controlplane.v1.BillingService/${m}`),
   "controlplane.v1.UserService/GetCurrentUser",
   "controlplane.v1.OrganizationService/ListMembers",
   "controlplane.v1.LLMGatewayService/GetLLMSpend",
@@ -161,7 +161,7 @@ describe("the app layer", () => {
     const keys = Object.keys(appLayerScenarioHandlers()).sort();
     expect(keys).toEqual([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS, ...GTM_KEYS].sort());
     for (const key of keys) expect(METHODS.has(key), key).toBe(true);
-    expect(RELIANT_KEYS).toHaveLength(56);
+    expect(RELIANT_KEYS).toHaveLength(57);
   });
 
   it.each([...RELIANT_KEYS, ...CONTROL_PLANE_KEYS].filter((k) => METHODS.get(k)?.methodKind === "unary"))("%s answers a schema-valid, wire-safe message", async (key) => {
