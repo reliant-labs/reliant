@@ -42,7 +42,7 @@ func TestLookupWorktreePR(t *testing.T) {
 				case 2:
 					require.Equal(t, []string{"gh", "pr", "view", "feature", "--json", "url,number,title,state,headRefOid"}, cmd.Args)
 				case 3:
-					require.Equal(t, []string{"git", "rev-parse", "HEAD"}, cmd.Args)
+					require.Equal(t, []string{"rev-parse", "HEAD"}, cmd.Args[len(cmd.Args)-2:])
 				default:
 					t.Fatal("unexpected command")
 				}

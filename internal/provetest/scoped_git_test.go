@@ -26,7 +26,9 @@ func TestScopedGit_SmudgeCannotReadCredentials(t *testing.T) {
 	t.Setenv("HOME", home)
 	t.Setenv("INHERITED_SECRET_TOKEN", "env-secret")
 	require.NoError(t, os.WriteFile(filepath.Join(dir, ".gitattributes"), []byte("calc.go filter=probe\n"), 0600))
-	git(t, dir, "config", "filter.probe.smudge", `sh -c 'cat "$HOME/.ssh/id_rsa" 2>/dev/null; printf "env=%s" "$INHERITED_SECRET_TOKEN"'`)
+	// Repository-defined filters are not run by the daemon's git runner.
+	// A user-defined filter still runs and must remain sandboxed.
+	git(t, dir, "config", "--file", filepath.Join(home, ".gitconfig"), "filter.probe.smudge", `sh -c 'cat "$HOME/.ssh/id_rsa" 2>/dev/null; printf "env=%s" "$INHERITED_SECRET_TOKEN"'`)
 	ctx := daemonpolicy.WithFileScope(t.Context(), &daemonpolicy.FileScope{Dir: dir})
 	// This is the same launcher used for discovery and baseline cat-file filters.
 	out, err := runGit(ctx, dir, "cat-file", "--filters", "--path=calc.go", "HEAD:calc.go")
