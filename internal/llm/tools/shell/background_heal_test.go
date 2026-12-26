@@ -18,7 +18,7 @@ import (
 func TestStopLargest_StopsOnlyTheLargestAgentCommand(t *testing.T) {
 	m, _ := newReapTestManager(t)
 	small := startQuiet(t, m, StartProcessOptions{ChatID: "chat-small"})
-	large := startQuiet(t, m, StartProcessOptions{ChatID: "chat-large-1234567890", Command: "exec sleep 601"})
+	large := startQuiet(t, m, StartProcessOptions{ChatID: "chat-large-1234567890", Command: "exec sleep 301"})
 	panel := startQuiet(t, m, StartProcessOptions{PackageCommand: true})
 
 	sizes := map[int]uint64{
@@ -28,7 +28,7 @@ func TestStopLargest_StopsOnlyTheLargestAgentCommand(t *testing.T) {
 	}
 	stopped := m.StopLargest(func(pgid int) uint64 { return sizes[pgid] }, "this machine's process table stayed full")
 
-	require.Contains(t, stopped, "`exec sleep 601`")
+	require.Contains(t, stopped, "`exec sleep 301`")
 	require.Contains(t, stopped, "1800 tasks")
 	require.Contains(t, stopped, "chat chat-lar")
 	require.Equal(t, "killed", large.StatusSafe())

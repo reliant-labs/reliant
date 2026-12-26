@@ -21,6 +21,8 @@ import (
 	"golang.org/x/sys/unix"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // helperEnv makes the test binary a forker: it starts PROCTREE_FORKS
@@ -466,7 +468,7 @@ func TestInfoStopEndsTheTreeAndSaysWhy(t *testing.T) {
 	testkit.Slow(t, "waits out the grace a stopped command has after SIGTERM")
 	l := cgroupLimiter(t, 100, 1000)
 	ready := filepath.Join(t.TempDir(), "ready")
-	cmd := exec.Command("sh", "-c", `trap '' TERM; setsid sleep 300 & : >"$0"; while :; do sleep 1; done`, ready)
+	cmd := exec.Command("sh", "-c", `trap '' TERM; setsid sleep 300 & : >"$0"; `+testcmd.Idle(), ready)
 	tree := l.Prepare(cmd, Owner{ChatID: "chat"})
 	if err := cmd.Start(); err != nil {
 		tree.Started(0)

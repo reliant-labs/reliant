@@ -604,7 +604,7 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions
 	}
 	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
-		if err := Available(self); errors.Is(err, errProbeUnfinished) {
+		if err := Available(self); noAnswer(err) {
 			return Refusal(err)
 		}
 	}
@@ -664,15 +664,29 @@ func withSignal(env []string, version int) []string {
 // ErrUnavailable wraps the reason this host refused the sandbox.
 var ErrUnavailable = errors.New("credentials: none needs a filesystem sandbox that this machine did not allow")
 
-// errProbeUnfinished is what Available returns while it is not known whether
-// this machine allows the sandbox.
-var errProbeUnfinished = errors.New("the check whether this machine allows the sandbox has not finished")
+// errProbeUnfinished and errProbeNotRun are what Available returns while it is
+// not known whether this machine allows the sandbox: the probe ran out of time,
+// or the machine was short of something it needs.
+var (
+	errProbeUnfinished = errors.New("the check whether this machine allows the sandbox has not finished")
+	errProbeNotRun     = errors.New("the check whether this machine allows the sandbox could not run")
+)
+
+// noAnswer reports whether err says nothing about the machine. It is not
+// remembered: a later command asks again.
+func noAnswer(err error) bool {
+	return errors.Is(err, errProbeUnfinished) || errors.Is(err, errProbeNotRun)
+}
 
 // Refusal is what a command that could not start in the sandbox reports.
 func Refusal(cause error) string {
 	if errors.Is(cause, errProbeUnfinished) {
 		return fmt.Sprintf("reliant: `credentials: none` command not run: %v. It never runs without the sandbox it needs, so it was refused. "+
 			"Run it again: a new check starts once this one has ended. The daemon's log says what it waits for.", cause)
+	}
+	if errors.Is(cause, errProbeNotRun) {
+		return fmt.Sprintf("reliant: `credentials: none` command not run: %v. It never runs without the sandbox it needs, so it was refused. "+
+			"Run it again in a few seconds: the check is then made anew.", cause)
 	}
 	return fmt.Sprintf("reliant: `credentials: none` command not run: %v. "+
 		"Without the sandbox it could read the daemon's credential files, so it was refused. "+

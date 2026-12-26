@@ -452,8 +452,9 @@ type ExecuteToolsStore interface {
 	// Installs is each machine's checkout of the project (resolveCallCheckout).
 	daemonplacement.Installs
 	// AttendanceStore decides who is behind a tool call's chat, for the run
-	// scope a tool that spends a provider resolves in (runScope).
-	AttendanceStore
+	// scope a tool that spends a provider resolves in (runScope), and
+	// whether its owner prompted it (ownerPrompted).
+	OwnerTurnReader
 }
 
 // RunFundingStore is what reading who may pay for a tool call of a chat in

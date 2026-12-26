@@ -15,6 +15,8 @@ import (
 	"syscall"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // cleanupScript is a child that traps SIGTERM and records that its handler
@@ -28,7 +30,7 @@ import (
 func cleanupScript(marker, ready string) string {
 	return `trap 'echo cleaned > ` + marker + `; exit 0' TERM
 	 : > ` + ready + `
-	 while true; do sleep 0.05; done`
+	 ` + testcmd.Idle()
 }
 
 // conditionTimeout bounds every wait for something that SHOULD happen. A
@@ -164,7 +166,7 @@ func TestApplyGracefulCancel_ReachesGrandchildren(t *testing.T) {
 	// grandchild exists and is armed, which the direct child starting does not.
 	script := `( trap 'echo cleaned > ` + marker + `; exit 0' TERM
 	            : > ` + ready + `
-	            while true; do sleep 0.05; done ) &
+	            ` + testcmd.Idle() + ` ) &
 	           wait`
 
 	ctx, cancel := context.WithCancel(context.Background())
@@ -196,7 +198,7 @@ func TestApplyGracefulCancel_EscalatesToKill(t *testing.T) {
 	defer cancel()
 
 	ready := filepath.Join(t.TempDir(), "ready")
-	cmd := exec.CommandContext(ctx, "bash", "-c", `trap "" TERM; : > `+ready+`; while true; do sleep 0.05; done`)
+	cmd := exec.CommandContext(ctx, "bash", "-c", `trap "" TERM; : > `+ready+`; `+testcmd.Idle())
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
 	// WaitDelay stays long so that anything observed here is OUR escalation
 	// timer and not os/exec's WaitDelay-driven kill. That separation is the
@@ -234,7 +236,7 @@ func TestApplyGracefulCancel_KillsGrandchildThatOutlivesTheShell(t *testing.T) {
 
 	dir := t.TempDir()
 	ready, pidFile := filepath.Join(dir, "ready"), filepath.Join(dir, "pid")
-	script := `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; while true; do sleep 0.05; done ) >/dev/null 2>&1 &
+	script := `( trap "" TERM; echo $(exec sh -c 'echo $PPID') > ` + pidFile + `; : > ` + ready + `; ` + testcmd.Idle() + ` ) >/dev/null 2>&1 &
 	           wait`
 	cmd := exec.CommandContext(ctx, "bash", "-c", script)
 	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}

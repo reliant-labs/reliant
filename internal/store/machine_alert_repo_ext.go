@@ -28,7 +28,8 @@ import (
 type MachineAlertExtra struct {
 }
 
-// SaveMachineAlert writes a, new or changed, by its id. A second open alert
+// SaveMachineAlert writes a, new or changed, by its id; it never changes one of
+// another owner or machine. A second open alert
 // of one machine, kind and volume is refused by the table.
 func SaveMachineAlert(ctx context.Context, db orm.Context, a core.MachineAlert) error {
 	if a.ID == "" || a.UserID == "" || a.DaemonID == "" {
@@ -38,7 +39,8 @@ func SaveMachineAlert(ctx context.Context, db orm.Context, a core.MachineAlert) 
 INSERT INTO machine_alerts (id, user_id, daemon_id, kind, volume, value, peak, started_at, updated_at, ended_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (id) DO UPDATE SET volume = EXCLUDED.volume, value = EXCLUDED.value, peak = EXCLUDED.peak,
-    updated_at = EXCLUDED.updated_at, ended_at = EXCLUDED.ended_at`,
+    updated_at = EXCLUDED.updated_at, ended_at = EXCLUDED.ended_at
+WHERE machine_alerts.user_id = EXCLUDED.user_id AND machine_alerts.daemon_id = EXCLUDED.daemon_id`,
 		a.ID, a.UserID, a.DaemonID, string(a.Kind), a.Volume, a.Value, a.Peak, a.StartedAt, a.UpdatedAt, a.EndedAt)
 	if err != nil {
 		return fmt.Errorf("failed to save a machine alert: %w", err)
@@ -59,13 +61,12 @@ func ListCurrentMachineAlerts(ctx context.Context, db orm.Context, endedSince ti
 	return machineAlertsToCore(rows), nil
 }
 
-// ListMachineAlerts is daemonID's alerts that were open at some time since
-// since, the newest first, at most limit. It checks no owner: the caller
-// decides whose machine it is.
-func ListMachineAlerts(ctx context.Context, db orm.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error) {
+// ListMachineAlerts is the alerts of daemonID, as userID's machine, that were
+// open at some time since since, the newest first, at most limit.
+func ListMachineAlerts(ctx context.Context, db orm.Context, userID, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error) {
 	var rows []MachineAlert
 	err := db.Bun().NewSelect().Model(&rows).
-		Where("daemon_id = ?", daemonID).
+		Where("daemon_id = ?", daemonID).Where("user_id = ?", userID).
 		Where("ended_at IS NULL OR ended_at > ?", since).
 		OrderExpr("started_at DESC, id").Limit(int64(limit)).Scan(ctx)
 	if err != nil {
@@ -108,11 +109,11 @@ LIMIT 50`, userID, endedSince).Scan(ctx, &rows)
 }
 
 // EndAlertsOfRemovedMachines ends, at now, the open alerts of machines that
-// were removed: nothing judges them any more.
+// were removed, or are another owner's now: nothing judges them any more.
 func EndAlertsOfRemovedMachines(ctx context.Context, db orm.Context, now time.Time) error {
 	if _, err := db.Exec(ctx, `
 UPDATE machine_alerts a SET ended_at = $1, updated_at = $1
-WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM daemons d WHERE d.id = a.daemon_id)`, now); err != nil {
+WHERE a.ended_at IS NULL AND NOT EXISTS (SELECT 1 FROM daemons d WHERE d.id = a.daemon_id AND d.user_id = a.user_id)`, now); err != nil {
 		return fmt.Errorf("failed to end the alerts of removed machines: %w", err)
 	}
 	return nil

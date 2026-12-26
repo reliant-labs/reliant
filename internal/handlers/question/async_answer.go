@@ -589,17 +589,18 @@ func (s *Service) queueBehindBlockingQuestion(ctx context.Context, chat *db.Chat
 	// The person who answered rides the row (chat-collaboration.md §6.1).
 	authorUserID, authorName := db.AuthorColumns(ctx)
 	if _, err := s.deps.Mailbox.EnqueueAgentMessageOnce(ctx, &db.AgentMessage{
-		ID:           storedAnswerID(chat, sender, route.clientID),
-		FromThreadID: from,
-		ChatID:       chat.ID,
-		ToThreadID:   route.thread,
-		Kind:         core.AgentMessageKindHumanMessage,
-		Body:         route.body,
-		Status:       core.AgentMessageStatusQueued,
-		CreatedAt:    time.Now(),
-		DisplayStyle: db.QueuedDisplayStyle(ctx),
-		AuthorUserID: authorUserID,
-		AuthorName:   authorName,
+		ID:            storedAnswerID(chat, sender, route.clientID),
+		FromThreadID:  from,
+		ChatID:        chat.ID,
+		ToThreadID:    route.thread,
+		Kind:          core.AgentMessageKindHumanMessage,
+		Body:          route.body,
+		Status:        core.AgentMessageStatusQueued,
+		CreatedAt:     time.Now(),
+		DisplayStyle:  db.QueuedDisplayStyle(ctx),
+		AuthorUserID:  authorUserID,
+		AuthorName:    authorName,
+		OwnerVerified: db.OwnerVerifiedColumn(ctx),
 	}); err != nil {
 		return svcerr.WrapOr(err, svcerr.Internal("failed to queue the answer"))
 	}

@@ -9,6 +9,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/stretchr/testify/require"
@@ -185,7 +186,7 @@ func TestAgentActivationApprovalModes(t *testing.T) {
 	require.NoError(t, err)
 }
 
-// delete_trigger always needs a card, even under never, is refused unattended,
+// delete_trigger always needs an approval, even under never, is refused unattended,
 // and with its card deletes through the same RPC as `reliant trigger delete`.
 func TestAgentActivationDeleteAlwaysNeedsCard(t *testing.T) {
 	testkit.Slow(t, "DB-backed activation approval policy")
@@ -209,6 +210,16 @@ func TestAgentActivationDeleteAlwaysNeedsCard(t *testing.T) {
 	require.Contains(t, card.Title, created.ID)
 	require.NotContains(t, card.Title, "nightly checks", "the seed message is withheld")
 
+	_, err = env.svc.ManageActivation(env.ctx, env.userID, tools.ToolDeleteTrigger, id, "")
+	require.ErrorContains(t, err, tools.DeleteApprovalRequiredMessage)
+	// skip_all is decided outside the manager, from the activation's own
+	// project and org; without the approval it records, the delete is still
+	// refused.
+	stored, err := store.GetTrigger(env.ctx, env.repo.ORM(), created.ID)
+	require.NoError(t, err)
+	require.Equal(t, []string{env.projectID}, card.Projects)
+	require.Equal(t, []string{ptr.From(stored.OrgID)}, card.Orgs)
+	env.setApprovalMode(t, nil, automationpolicy.ApprovalSkipAll)
 	_, err = env.svc.ManageActivation(env.ctx, env.userID, tools.ToolDeleteTrigger, id, "")
 	require.ErrorContains(t, err, tools.DeleteApprovalRequiredMessage)
 	unattended := automationpolicy.WithExecution(env.ctx, automationpolicy.Execution{Unattended: true})

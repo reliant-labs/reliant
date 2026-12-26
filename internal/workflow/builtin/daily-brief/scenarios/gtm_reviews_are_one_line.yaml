@@ -1,0 +1,44 @@
+name: gtm_reviews_are_one_line
+description: >-
+  GTM posts and emails waiting for the person's review are one line with their number and a link to the review page
+  of their organization, after what waits on an answer. The investigation, which has no GTM tools, is not given it,
+  and the count of older Inbox items leaves it out.
+inputs:
+  sections: [work]
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output:
+      tool: list_inbox
+      is_error: false
+      data:
+        total: 2
+        items:
+          - {item_id: "gtm_review:org-acme@20261201T080000.000000", kind: gtm_review, chat_id: "", chat_title: "", waiting_since: "2026-12-01T08:00:00Z", title: "43 GTM items waiting for you", options: [], task: false, blocking: false}
+          - {item_id: "question:q1", kind: question, chat_id: c1, chat_title: "ClickHouse timeouts", waiting_since: "2026-12-16T07:21:00Z", title: "How long may deleted data stay on disk?", options: [], task: false, blocking: false}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: probe
+    black_box: true
+    output: {completed: true, response: {findings: []}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [inbox, work, facts, render, save_brief]
+  node_outputs:
+    order:
+      keys: ["ask:question-q1", "gtm:review"]
+  messages:
+    save_brief:
+      count: 1
+      content_contains:
+        - "1. ❓ How long may deleted data stay on disk?"
+        - "2. 📣 43 GTM items waiting for you"
+        - "/o/org-acme/gtm/review"
+      content_not_contains: ["more item(s) are waiting in your Inbox"]

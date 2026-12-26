@@ -67,6 +67,8 @@ const (
 // satisfies it. Optional on the factory: nil makes every GTM tool report
 // that GTM is unavailable here.
 type GTMService interface {
+	// GetReviewQueue is list_inbox's.
+	inboxGtmReviews
 	ClaimWork(ctx context.Context, actor gtm.Actor, in gtm.ClaimWorkInput) (gtm.ClaimWorkResult, error)
 	FinishWork(ctx context.Context, actor gtm.Actor, in gtm.FinishWorkInput) (gtm.FinishWorkResult, error)
 	FilterNewProspects(ctx context.Context, actor gtm.Actor, in gtm.FilterNewProspectsInput) ([]string, error)

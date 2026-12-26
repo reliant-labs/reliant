@@ -157,6 +157,8 @@ func TestMachineChangesFollowTheOwnersApprovalsSetting(t *testing.T) {
 		runs       bool
 	}{
 		"never":                {mode: automationpolicy.ApprovalNever, runs: true},
+		"skip all":             {mode: automationpolicy.ApprovalSkipAll, runs: true},
+		"skip all, unattended": {mode: automationpolicy.ApprovalSkipAll, unattended: true},
 		"on capability change": {mode: automationpolicy.ApprovalOnCapabilityChange},
 		"always":               {mode: automationpolicy.ApprovalAlways},
 		"unreadable":           {mode: automationpolicy.ApprovalNever, err: errors.New("down")},

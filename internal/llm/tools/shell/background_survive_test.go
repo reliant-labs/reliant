@@ -22,6 +22,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/osutil"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // A self-update execs the new binary in the daemon's own process, so in one
@@ -130,8 +131,19 @@ func newFIFO(t *testing.T, name string) fifo {
 	return fifo(path)
 }
 
-// open lets a command blocked in `read _ < $fifo` go on. Opening a FIFO to
-// write blocks until its reader has it open.
+// wait is a command's wait for open. It gives up after five minutes, for a test
+// binary that was killed. <> opens a FIFO at once, where < would hang until
+// there is a writer: no timeout covers that.
+func (f fifo) wait() string {
+	return fmt.Sprintf("read -t 300 _ <> %s || exit %d", string(f), testcmd.GaveUp)
+}
+
+// signal tells awaitSignal, without waiting for it: what is in a FIFO is kept
+// while someone has it open, so the command keeps it open.
+func (f fifo) signal() string { return fmt.Sprintf("exec 9<> %s; echo >&9", string(f)) }
+
+// open lets a command blocked in wait go on. Opening a FIFO to write blocks
+// until its reader has it open.
 func (f fifo) open(t *testing.T) {
 	t.Helper()
 	awaitReturn(t, "the command to read the gate", func() error {
@@ -144,7 +156,7 @@ func (f fifo) open(t *testing.T) {
 	})
 }
 
-// awaitSignal returns once a command ran `echo > $fifo`: everything it wrote
+// awaitSignal returns once a command ran signal: everything it wrote
 // before that is in its output files.
 func (f fifo) awaitSignal(t *testing.T) {
 	t.Helper()
@@ -153,7 +165,7 @@ func (f fifo) awaitSignal(t *testing.T) {
 		if err != nil {
 			return err
 		}
-		_, err = io.ReadAll(r)
+		_, err = io.ReadFull(r, make([]byte, 1))
 		return errors.Join(err, r.Close())
 	})
 }
@@ -203,8 +215,8 @@ func TestBackgroundProcessSurvivesSelfUpdate(t *testing.T) {
 	first := survivingManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := first.StartProcess(context.Background(), StartProcessOptions{
-		Command: fmt.Sprintf(`echo before; printf err-partial >&2; echo > %[1]s; read _ < %[2]s; echo " tail" >&2; echo middle; echo > %[1]s; read _ < %[2]s; echo after; exit 7`,
-			ready, gate),
+		Command: fmt.Sprintf(`echo before; printf err-partial >&2; %[1]s; %[2]s; echo " tail" >&2; echo middle; %[1]s; %[2]s; echo after; exit 7`,
+			ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 		ChatID:     "chat-1",
 	})
@@ -259,7 +271,7 @@ func TestBackgroundLongOutputCrossesWhole(t *testing.T) {
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	const n = 40000 // well past two journal segments
 	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
-		Command:    fmt.Sprintf(`seq 1 %d; echo > %s; read _ < %s; echo end`, n, ready, gate),
+		Command:    fmt.Sprintf(`seq 1 %d; %s; %s; echo end`, n, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
@@ -286,7 +298,7 @@ func TestBackgroundExitBetweenHandOffAndExecIsLeftToTheNextImage(t *testing.T) {
 	before := survivingManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+		Command:    fmt.Sprintf(`echo one; %s; %s; echo two; exit 5`, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
@@ -314,7 +326,7 @@ func TestBackgroundHandOffTakenBackWhenTheExecFails(t *testing.T) {
 			m := survivingManager(t, dir)
 			ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 			proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-				Command:    fmt.Sprintf(`printf one; echo > %s; read _ < %s; echo " two"; exit 3`, ready, gate),
+				Command:    fmt.Sprintf(`printf one; %s; %s; echo " two"; exit 3`, ready.signal(), gate.wait()),
 				WorkingDir: t.TempDir(),
 			})
 			require.NoError(t, err)
@@ -351,7 +363,7 @@ func TestBackgroundProcessThatCannotCrossIsStopped(t *testing.T) {
 				m.EnableHandOver()
 			}
 			proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-				Command: "read _ < " + string(newFIFO(t, "gate")), WorkingDir: t.TempDir(),
+				Command: newFIFO(t, "gate").wait(), WorkingDir: t.TempDir(),
 			})
 			require.NoError(t, err)
 			require.Equal(t, tc.handsOver, proc.SurvivesSelfUpdate())
@@ -387,7 +399,7 @@ func TestBackgroundTakeOverDoesNotDependOnTheRecord(t *testing.T) {
 			before := survivingManager(t, dir)
 			ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 			proc, err := before.StartProcess(context.Background(), StartProcessOptions{
-				Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+				Command:    fmt.Sprintf(`echo one; %s; %s; echo two; exit 5`, ready.signal(), gate.wait()),
 				WorkingDir: t.TempDir(),
 			})
 			require.NoError(t, err)
@@ -424,7 +436,7 @@ func TestBackgroundTakeOverWithoutAJournal(t *testing.T) {
 	before := survivingManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+		Command:    fmt.Sprintf(`echo one; %s; %s; echo two; exit 5`, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
@@ -447,7 +459,7 @@ func TestBackgroundProcessKilledOnNormalShutdown(t *testing.T) {
 	m := survivingManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-		Command:    fmt.Sprintf(`echo up; echo > %s; read _ < %s`, ready, gate),
+		Command:    fmt.Sprintf(`echo up; %s; %s`, ready.signal(), gate.wait()),
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
@@ -513,7 +525,7 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	m := survivingManager(t, dir)
 	release := make(chan struct{})
-	started := startBlockedBeforeRegistration(t, m, "read _ < "+string(newFIFO(t, "gate")), release)
+	started := startBlockedBeforeRegistration(t, m, newFIFO(t, "gate").wait(), release)
 
 	resumed := make(chan func(), 1)
 	var procs []hotswap.Process
@@ -577,7 +589,7 @@ func TestBackgroundHandOffDoesNotWaitForAStartStuckInTheJournal(t *testing.T) {
 	started, gate := make(chan struct{}), newFIFO(t, "gate")
 	go func() {
 		defer close(started)
-		_, _ = m.StartProcess(context.Background(), StartProcessOptions{Command: "read _ < " + string(gate), WorkingDir: t.TempDir()})
+		_, _ = m.StartProcess(context.Background(), StartProcessOptions{Command: gate.wait(), WorkingDir: t.TempDir()})
 	}()
 	t.Cleanup(func() { close(release); <-started })
 	id := testkit.Receive(t, "the start to reach the journal", creating)

@@ -92,6 +92,16 @@ func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (
 	return store.LatestHumanTurnAuthor(ctx, db, chatID)
 }
 
+// OwnerPromptedLast reports whether the chat's owner, checked by the send
+// path, prompted it and nobody else has since
+// (store.OwnerPromptedLast). An error when db is nil.
+func OwnerPromptedLast(ctx context.Context, db orm.Context, chatID string) (bool, error) {
+	if noHandle(db) {
+		return false, ErrNoChatReads
+	}
+	return store.OwnerPromptedLast(ctx, db, chatID)
+}
+
 // AmbientMemory latches a thread's ambient-memory exclusion: through s itself
 // when it latches one (a fake), else AmbientMemoryOver the database handle s
 // is (an orm.Context), else a latch that fails every call.

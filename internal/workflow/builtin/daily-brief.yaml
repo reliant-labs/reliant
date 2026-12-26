@@ -1071,7 +1071,8 @@ nodes:
   # ones are one line, so a backlog never buries today). A run waiting for a machine is the queue working, so it
   # is an item only after two hours, and all of them are one item. The failures of one automation are one item
   # with the newest failure's stored reason, keyed by the automation, so a snooze holds for its next failure and
-  # a dismissal until the reason changes.
+  # a dismissal until the reason changes. GTM posts and emails to review are one item with their number, only for
+  # people list_inbox lists it for; a dismissal holds until something new arrives (its item_id then changes).
   - id: from_inbox
     type: compute
     tolerate_failure: true
@@ -1106,6 +1107,20 @@ nodes:
                'detail': size(old) > 0 ? string(size(old)) + ' asked over three days ago' : 'asked in the last three days',
                'fp': 'older-' + string(size(old)), 'snippet': '', 'url': inputs.app_url + '/inbox', 'at': nodes.route.at, 'action': '', 'seed': ''
              }])))))) }}
+      gtm: >-
+        {{ (nodes.?inbox.?is_error.orValue(true) == true ? []
+             : cel.bind(v, nodes.inbox.?data.?items.orValue([]), type(v) == list ? v : []))
+             .filter(i, type(i) == map && string(coalesce(i.?kind.orValue(null), '')) == 'gtm_review'
+               && string(coalesce(i.?item_id.orValue(null), '')).matches('^gtm_review:[A-Za-z0-9_-]{1,64}@')
+               && string(coalesce(i.?waiting_since.orValue(null), '')).matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}T'))
+             .map(i, {
+               'key': 'gtm:review', 'section': 'needs_you', 'tier': 'B', 'kind': 'gtm_review', 'icon': '📣',
+               'title': untrustedText(string(coalesce(i.?title.orValue(null), '')), 100).replace('[', '(').replace(']', ')'),
+               'detail': 'posts and emails to approve or send back',
+               'fp': 'gtm-' + sha256(string(i.item_id)).substring(0, 12), 'snippet': '',
+               'url': inputs.app_url + '/o/' + string(i.item_id).split('@')[0].substring(11) + '/gtm/review',
+               'at': string(i.waiting_since), 'action': '', 'seed': ''
+             }) }}
 
   - id: from_live
     type: compute
@@ -1174,6 +1189,7 @@ nodes:
       asks: "{{ nodes.?from_inbox.?items.orValue([]) }}"
       live: "{{ nodes.?from_live.?items.orValue([]) }}"
       failed: "{{ nodes.?from_failed.?items.orValue([]) }}"
+      gtm: "{{ nodes.?from_inbox.?gtm.orValue([]) }}"
 
   # Every source as items: {key, section, tier, kind, icon, title, detail, snippet, url, at, action, seed}.
   # Every string from outside (run, PR, check, sender, subject, snippet, event titles) is cut to one plain line
@@ -1494,7 +1510,7 @@ nodes:
   - id: parts
     type: compute
     outputs:
-      work: "{{ nodes.work.asks + nodes.work.live + nodes.work.failed }}"
+      work: "{{ nodes.work.asks + nodes.work.live + nodes.work.failed + nodes.work.gtm }}"
       production: "{{ nodes.?from_errors.?items.orValue([]) + nodes.?from_alerts.?items.orValue([]) + nodes.?from_releases.?items.orValue([]) + nodes.?from_latency.?items.orValue([]) + nodes.?from_users.?items.orValue([]) }}"
       prs: "{{ nodes.?from_prs.?items.orValue([]) }}"
       email: "{{ nodes.?from_mail.?items.orValue([]) }}"
@@ -1566,7 +1582,7 @@ nodes:
     outputs:
       items: >-
         {{ cel.bind(snoozed, nodes.?memory.?snoozed.orValue([]).map(x, x.key), cel.bind(dismissed, nodes.?memory.?dismissed.orValue([]),
-           cel.bind(all, (nodes.parts.work + nodes.parts.production + nodes.parts.prs).filter(f, f.key != 'ask:older' && !(f.key in snoozed)
+           cel.bind(all, (nodes.parts.work + nodes.parts.production + nodes.parts.prs).filter(f, !(f.key in ['ask:older', 'gtm:review']) && !(f.key in snoozed)
                && !dismissed.exists(d, d.key == f.key && d.fp == f.fp)),
            cel.bind(ranked, all.filter(f, f.tier == 'A') + all.filter(f, f.tier == 'B') + all.filter(f, f.tier == 'C'), ranked.slice(0, math.least(30, size(ranked))))))) }}
 
@@ -2070,7 +2086,7 @@ nodes:
     type: compute
     outputs:
       refs: >-
-        {{ cel.bind(all, nodes.facts.items.map(f, {'key': f.key, 'url': f.kind in ['open_prs', 'older_questions'] ? '' : f.url, 'status': 'checked', 'leads': !(f.kind in ['open_prs', 'older_questions', 'deploy']) || f.?cause.orValue('') != ''})
+        {{ cel.bind(all, nodes.facts.items.map(f, {'key': f.key, 'url': f.kind in ['open_prs', 'older_questions'] ? '' : f.url, 'status': 'checked', 'leads': !(f.kind in ['open_prs', 'older_questions', 'deploy', 'gtm_review']) || f.?cause.orValue('') != ''})
             + nodes.agenda.meetings.map(m, {'key': m.key, 'url': m.url, 'status': 'checked', 'leads': true})
             + nodes.agenda.results.map(c, {'key': c.key, 'url': c.url, 'status': 'checked', 'leads': true})
             + nodes.?memory.?following.orValue([]).map(t, {'key': t.id, 'url': '', 'status': 'checked', 'leads': t.due})

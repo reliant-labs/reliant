@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/secretasks"
 	"github.com/reliant-labs/reliant/internal/workflow/closuredigest"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowref"
 	"github.com/reliant-labs/reliant/internal/workflow/workflowsource"
 	wfyaml "github.com/reliant-labs/reliant/internal/workflow/yaml"
@@ -49,6 +51,9 @@ type workflowSide struct {
 	// inputs is the 1-based lines of its top-level inputs block: an input's
 	// default can be the host a templated URL is built from.
 	inputs map[int]bool
+	// decides: it, or a workflow it runs by ref, may approve or deny
+	// requests. Not in the hash, which covers the definition it is read from.
+	decides bool
 }
 
 // workflowRefInfo is one workflow a definition runs by ref.
@@ -60,6 +65,8 @@ type workflowRefInfo struct {
 	Hosts      []string `json:"hosts,omitempty"`
 	ExprHosts  []string `json:"expr_hosts,omitempty"`
 	Unresolved string   `json:"unresolved,omitempty"`
+
+	decides bool // see workflowSide.decides
 }
 
 const (
@@ -85,7 +92,8 @@ func analyzeWorkflow(def string, loaderFor func(self *reliantv1.Workflow) func(s
 	if strings.TrimSpace(def) == "" {
 		return workflowSide{}
 	}
-	side := workflowSide{inputs: topLevelBlockLines(def, "inputs")}
+	// The text is read too, for a definition that does not parse.
+	side := workflowSide{inputs: topLevelBlockLines(def, "inputs"), decides: model.TargetsApprovalDecision(def)}
 	wf, err := wfyaml.ParseDraftWorkflow([]byte(def))
 	if err != nil {
 		side.Unparsed = true
@@ -97,6 +105,7 @@ func analyzeWorkflow(def string, loaderFor func(self *reliantv1.Workflow) func(s
 		load = loaderFor(wf)
 	}
 	side.Refs = resolveWorkflowRefs(wf, load)
+	side.decides = side.decides || decidesApprovals(wf) || slices.ContainsFunc(side.Refs, func(r workflowRefInfo) bool { return r.decides })
 	return side
 }
 
@@ -214,6 +223,7 @@ func resolveWorkflowRefs(wf *reliantv1.Workflow, load func(string) (*reliantv1.W
 			}
 			sort.Strings(info.Secrets)
 			info.Hosts, info.ExprHosts = workflowRequestHosts(child)
+			info.decides = decidesApprovals(child)
 			out = append(out, info)
 			walk(child, info.Node+" → "+site.Ref+": ", depth+1)
 		}

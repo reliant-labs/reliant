@@ -65,7 +65,7 @@ func TestBackgroundEndIsJournaledBeforeDone(t *testing.T) {
 			m.SetPersistenceCallback(journal.callback())
 			m.EnableHandOver()
 			gate := newFIFO(t, "gate")
-			command := fmt.Sprintf(`echo one; read _ < %s; printf two`, gate)
+			command := fmt.Sprintf(`echo one; %s; printf two`, gate.wait())
 			if endsFirst {
 				command = `echo one; printf two`
 				// An error is the exit too: the waiter has reaped it.
@@ -155,7 +155,7 @@ func TestBackgroundHandOffDoesNotWaitForAStuckJournal(t *testing.T) {
 		shortGrace(t)
 		m, release := newTestBGManager(), make(chan struct{})
 		start := func(gate fifo) *BackgroundProcess {
-			proc, err := m.StartProcess(context.Background(), StartProcessOptions{Command: "read _ < " + string(gate), WorkingDir: t.TempDir()})
+			proc, err := m.StartProcess(context.Background(), StartProcessOptions{Command: gate.wait(), WorkingDir: t.TempDir()})
 			require.NoError(t, err)
 			return proc
 		}
@@ -198,7 +198,7 @@ func TestBackgroundHandOffDoesNotWaitForAStuckJournal(t *testing.T) {
 		m.EnableHandOver()
 		gate := newFIFO(t, "gate")
 		proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-			Command: fmt.Sprintf(`echo one; read _ < %s; echo two`, gate), WorkingDir: t.TempDir(),
+			Command: fmt.Sprintf(`echo one; %s; echo two`, gate.wait()), WorkingDir: t.TempDir(),
 		})
 		require.NoError(t, err)
 		testkit.Receive(t, "the journal to be given the output", stuck)
@@ -220,7 +220,7 @@ func TestBackgroundHandOffDoesNotWaitForAStuckJournal(t *testing.T) {
 		shortGrace(t)
 		dir := filepath.Join(t.TempDir(), "journal")
 		m, release := journaledManager(t, dir), make(chan struct{})
-		proc, err := startFileBacked(t, m, dir, StartProcessOptions{Command: "read _ < " + string(newFIFO(t, "gate")), WorkingDir: t.TempDir()})
+		proc, err := startFileBacked(t, m, dir, StartProcessOptions{Command: newFIFO(t, "gate").wait(), WorkingDir: t.TempDir()})
 		require.NoError(t, err)
 		stuck := *m.persistenceCallback
 		stuck.OnHandOff = func(string, [2]int64) error { <-release; return errors.New("too late") }

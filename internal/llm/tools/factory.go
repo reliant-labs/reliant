@@ -718,7 +718,7 @@ func (f *ToolsFactory) ListRuns() Tool {
 }
 
 func (f *ToolsFactory) ListInbox() Tool {
-	return NewListInboxTool(f.store())
+	return NewListInboxTool(f.store(), f.gtm())
 }
 
 // ReportBug files a Reliant or forge defect with engineering via Sentry.

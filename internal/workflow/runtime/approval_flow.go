@@ -60,6 +60,11 @@ type approvalExecution struct {
 	// grant in hand has its id come back as the output's
 	// change_approval_grant_id.
 	ChangeApproval *core.ChangeApprovalCard
+	// StandingApproval is set when the owner's approvals setting already
+	// approves the call: ApprovalCreate records the approval as decided and
+	// answers AlreadyResolved, so nothing is shown or waited on. The commands
+	// are those of any approval found resolved, so it needs no version marker.
+	StandingApproval *core.StandingApproval
 	// InputCard is set when the approval is the card of a tool call that
 	// paused for a person's input: toolinput.ApprovalMetadata, its options
 	// and markdown body. Never the paused call's request state.
@@ -243,6 +248,9 @@ func executeApprovalSignalFlow(ctx workflow.Context, input approvalExecution) (m
 	}
 	if input.ChangeApproval != nil {
 		createInput["change_approval"] = input.ChangeApproval
+	}
+	if input.StandingApproval != nil {
+		createInput["standing_approval"] = input.StandingApproval
 	}
 	// ApprovalCreate records these keys in the approval's metadata
 	// (handlers.ApprovalCreateInput.Options / BodyMarkdown / Arguments). An

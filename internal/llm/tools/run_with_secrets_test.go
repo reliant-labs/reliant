@@ -151,6 +151,7 @@ func TestRunWithSecretsRaisesACard(t *testing.T) {
 	require.Equal(t, PreviewKindSecretUse, preview.Kind)
 	require.NotNil(t, preview.SecretUse)
 	require.Equal(t, secretUseHash(*preview.SecretUse), preview.Hash)
+	require.Equal(t, []string{"org-1"}, preview.Orgs, "the secret's org's approval floor applies too")
 	require.Equal(t, []secretexec.PrepareRequest{{Argv: []string{"scripts/downloads-cdn.sh", "--apply"}, WorkingDir: "/src/reliant"}}, f.machines.prepares,
 		"the preview asks the machine for digests, never for a key")
 
