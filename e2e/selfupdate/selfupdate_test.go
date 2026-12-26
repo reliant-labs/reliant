@@ -48,7 +48,8 @@ func notYet(t *testing.T, why string) {
 // counter is a command that prints "line 1", "line 2", ... until its stop file
 // exists, then "end <lines>", and exits 7. The test ends it when it has seen
 // what it needs, so nothing depends on how long a swap takes; it gives up by
-// itself after about five minutes.
+// itself after about five minutes. All it can print fits in one shell result
+// (tools.MaxShellOutputLength), which would cut the middle out of a longer one.
 type counter struct {
 	d    *daemon
 	file string
@@ -61,7 +62,7 @@ func (d *daemon) counter(name string) counter {
 }
 
 func (c counter) command() string {
-	return fmt.Sprintf(`i=0; while [ ! -e '%s' ] && [ $i -lt 3000 ]; do i=$((i+1)); echo "line $i"; sleep 0.1; done; echo "end $i"; exit %d`,
+	return fmt.Sprintf(`i=0; while [ ! -e '%s' ] && [ $i -lt 1500 ]; do i=$((i+1)); echo "line $i"; sleep 0.2; done; echo "end $i"; exit %d`,
 		c.file, counterExit)
 }
 
@@ -694,12 +695,16 @@ func TestABusyDaemonUpdatesWithoutWaiting(t *testing.T) {
 // back as the new build. The next start runs that build. Until the new image
 // has begun to listen for the signal, a tenth of a second after the exec, the
 // signal kills it, and what a crash leaves is left; at any other moment the
-// stop is a clean one.
+// stop is a clean one. Unless the disk is slow: nothing interrupts the copying,
+// and a daemon that has not stopped after ten seconds ends itself with code 1.
+// It is still a stop, but the new build may not be in place yet; the next start
+// then installs it again.
 func TestAStopDuringAnInstallIsKept(t *testing.T) {
+	const copying = "while the binary is copied"
 	for name, at := range map[string]func(*daemon) bool{
-		"while the binary is copied": func(d *daemon) bool { return strings.Contains(d.logs(), "swap armed") },
-		"as the runtime stops":       func(d *daemon) bool { return strings.Contains(d.logs(), "swapped; restarting") },
-		"off the gateway":            func(d *daemon) bool { return d.gateway.hasEnded(1) },
+		copying:                func(d *daemon) bool { return strings.Contains(d.logs(), "swap armed") },
+		"as the runtime stops": func(d *daemon) bool { return strings.Contains(d.logs(), "swapped; restarting") },
+		"off the gateway":      func(d *daemon) bool { return d.gateway.hasEnded(1) },
 	} {
 		t.Run(name, func(t *testing.T) {
 			slow(t)
@@ -713,8 +718,9 @@ func TestAStopDuringAnInstallIsKept(t *testing.T) {
 			}
 			code := d.waitExit()
 			replaced := strings.Contains(d.logs(), "Replacing the daemon's image")
-			t.Logf("exit code %d, image replaced: %t", code, replaced)
-			if clean, killed := code == 0, code == -1 && replaced; !clean && !killed {
+			forced := name == copying && code == 1 && strings.Contains(d.logs(), "Graceful shutdown did not finish within 10s")
+			t.Logf("exit code %d, image replaced: %t, out of time: %t", code, replaced, forced)
+			if clean, killed := code == 0, code == -1 && replaced; !clean && !killed && !forced {
 				t.Fatalf("the daemon exited %d", code)
 			}
 			if code == 0 {
@@ -725,7 +731,15 @@ func TestAStopDuringAnInstallIsKept(t *testing.T) {
 					t.Fatalf("a stopped daemon left its runtime record (%v)", err)
 				}
 			}
+			if forced {
+				t.Logf("the background process runs on: %t", child.running())
+			}
+			d.requireStopped()
 			d.start()
+			if forced && d.waitStream(2).GetVersion() == oldVersion {
+				d.requireImage(3, newVersion)
+				return
+			}
 			d.requireImage(2, newVersion)
 		})
 	}

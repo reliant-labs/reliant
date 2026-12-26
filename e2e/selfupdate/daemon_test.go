@@ -337,6 +337,34 @@ func (d *daemon) waitExit() int {
 	return d.run.code
 }
 
+// stayStopped is how long requireStopped watches: an image that comes back
+// registers about three seconds after the exec.
+const stayStopped = 10 * time.Second
+
+// requireStopped checks that a daemon that exited does not come back by itself:
+// nothing it left runs `daemon start`, and nothing registers with the gateway.
+// No test here has a launcher (systemd, the desktop app), so what one does
+// about the exit code is not checked.
+func (d *daemon) requireStopped() {
+	d.t.Helper()
+	registered := func() int {
+		return len(d.gateway.all(func(r received) bool { return r.msg.GetRegister() != nil }))
+	}
+	before := registered()
+	for end := time.Now().Add(stayStopped); time.Now().Before(end); time.Sleep(100 * time.Millisecond) {
+		for _, p := range d.processes() {
+			cmdline, err := os.ReadFile(fmt.Sprintf("/proc/%d/cmdline", p.Pid))
+			if err == nil && bytes.Contains(cmdline, []byte("\x00daemon\x00start\x00")) {
+				d.t.Fatalf("pid %d is a daemon again after the daemon exited", p.Pid)
+			}
+			_ = p.Release()
+		}
+	}
+	if n := registered(); n != before {
+		d.t.Fatalf("%d registrations after the daemon exited", n-before)
+	}
+}
+
 func (d *daemon) wait(what string, within time.Duration, pick func(received) bool) received {
 	d.t.Helper()
 	r, err := d.gateway.wait(what, within, d.run.exited, pick)
