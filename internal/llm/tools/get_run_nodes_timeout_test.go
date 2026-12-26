@@ -49,10 +49,11 @@ func blockedNodes(ctx context.Context) ([]*db.StepExecution, error) {
 // then answers without them, and never presents "not read" as "none ran".
 func TestGetRunLeavesOutNodesThatTakeTooLong(t *testing.T) {
 	for _, tc := range []struct {
-		name   string
-		status db.WorkflowStatus
-		wf     db.Workflow
-		want   []string
+		name     string
+		status   db.WorkflowStatus
+		wf       db.Workflow
+		attempts int
+		want     []string
 	}{
 		{
 			name:   "failed",
@@ -66,11 +67,18 @@ func TestGetRunLeavesOutNodesThatTakeTooLong(t *testing.T) {
 			wf:     db.Workflow{RunOutcome: ptr.Of(core.RunOutcomeFailureHandled)},
 			want:   []string{"State: completed\nOutcome: failure_handled: the run completed, but a node in it failed and its failure path ran. Which one is not known here, because the nodes were left out.\n"},
 		},
+		{
+			// There is no attempt to make room for: the last message stays.
+			name:     "one attempt asked for",
+			status:   db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonCompleted},
+			attempts: 1,
+			want:     []string{"State: completed\n"},
+		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
 				start := time.Now()
-				resp, err := getRunWithNodes(tc.status, tc.wf, blockedNodes).Execute(callerRC("caller", "tc"), GetRunParams{RunID: "target"})
+				resp, err := getRunWithNodes(tc.status, tc.wf, blockedNodes).Execute(callerRC("caller", "tc"), GetRunParams{RunID: "target", Attempts: tc.attempts})
 				require.NoError(t, err)
 				require.False(t, resp.IsError, resp.Content)
 				require.Equal(t, getRunNodesTimeout, time.Since(start))

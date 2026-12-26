@@ -230,7 +230,7 @@ func (g *getRunTool) Execute(rctx *rctx.ToolContext, params GetRunParams) (ToolR
 	}
 	fmt.Fprintf(&sb, "Workflow: %s\nProject: %s\nCreated: %s\nLast active: %s\n",
 		detail.Workflow, detail.ProjectID, detail.CreatedAt, detail.LastActiveAt)
-	if detail.LastMessage != "" && params.Attempts == 1 {
+	if detail.LastMessage != "" && params.Attempts == 1 && !detail.NodesOmitted {
 		sb.WriteString("\nLast assistant message: left out, to make room for the attempt. Call again without attempts to read it.\n")
 	} else if detail.LastMessage != "" {
 		fmt.Fprintf(&sb, "\nLast assistant message:\n%s\n", detail.LastMessage)
