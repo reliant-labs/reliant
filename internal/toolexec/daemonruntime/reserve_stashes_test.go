@@ -7,6 +7,7 @@ package daemonruntime
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"os"
 	"testing"
 
@@ -218,4 +219,60 @@ func TestTheReserveCountsACommandThatMovesMeanwhile(t *testing.T) {
 	t.Cleanup(func() { _ = mgr.KillProcess(moved.ProcessID) })
 	require.Equal(t, 1, mgr.HandOffStashes(), "it runs on, and its output has to cross")
 	require.GreaterOrEqual(t, reserved(t), 2, "its output and the handoff")
+}
+
+// An update that installs while a command runs has the files for its output
+// too. When the new binary cannot be put in place after the drain, they are
+// closed again; without them it is declined, and does not drain again at once.
+func TestAReadyUpdateReservesForWhatRuns(t *testing.T) {
+	t.Cleanup(hotswap.ReleaseStashes)
+	su := &fakeSelfUpdate{auto: true, selfOwned: true, version: "1.49.0"}
+	dir, data := t.TempDir(), t.TempDir()
+	s := shellingDaemon(t, su, data)
+	d := s.d
+	command, started, gate := gatedCommand(dir, "call")
+	startCall(t, d, shellCall(t, "req-1", dir, command, false), started)
+	d.registered.fire()
+	drains := make(chan func(), 1)
+	su.beforeDrain = func() {
+		if su.applies.Load() == 1 {
+			drains <- hotswaptest.LimitFiles(t, 10)
+		}
+	}
+	su.place = func() error {
+		if su.applies.Load() == 2 {
+			return errors.New("disk full")
+		}
+		return nil
+	}
+
+	s.start(t)
+	lift := testkit.Receive(t, "the drain", drains)
+	testkit.Eventually(t, "the decline", func() bool { return !d.upgrade.refusing() })
+	lift()
+	assert.Zero(t, reserved(t), "the declined drain kept descriptors")
+	d.upgrade.markActivity()
+	s.probe.waitForPolls(t, 5)
+	require.EqualValues(t, 1, su.applies.Load(), "drained again at once")
+
+	s.clock.advance(selfOverdueRetry)
+	waitForUpgradeState(t, d, reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED)
+	require.EqualValues(t, 2, su.applies.Load())
+	assert.Zero(t, reserved(t), "the files of an update whose binary could not be put in place")
+	require.False(t, d.upgrade.exitRequested())
+
+	// The next one installs, and the command crosses with its output.
+	_, err := d.selfDrain(context.Background(), s.clock.read().Add(selfQuietDrain), false, su.version)
+	require.NoError(t, err)
+	require.True(t, d.upgrade.beginCommand("fs.read_file"), "it still serves while the binary is copied")
+	d.upgrade.endCommand("fs.read_file")
+	lift = hotswaptest.LimitFiles(t, 0)
+	procs, _ := d.HandOff(true) // the exec follows
+	lift()
+	require.Len(t, procs, 1)
+	testkit.Eventually(t, "the old image lets go", func() bool { return len(d.calls.all()) == 0 })
+	hotswap.Return(procs)
+	next := carryingDaemon(t, data)
+	require.NoError(t, os.WriteFile(gate, nil, 0o600))
+	assert.Equal(t, "before\nafter\n", shellOutput(t, next, "req-1").Stdout)
 }

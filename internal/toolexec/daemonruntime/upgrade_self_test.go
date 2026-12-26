@@ -28,6 +28,8 @@ type fakeSelfUpdate struct {
 	// beforeDrain runs inside Apply, before the drain: a test makes work
 	// arrive "as the quiet moment was seen" there.
 	beforeDrain func()
+	// place stands in for putting the drained-for binary in place.
+	place func() error
 
 	stages   atomic.Int64
 	applies  atomic.Int64
@@ -72,6 +74,11 @@ func (f *fakeSelfUpdate) Apply(ctx context.Context, req cliupdate.ApplyRequest) 
 	}
 	if _, err := req.Drain(ctx, req.Deadline); err != nil {
 		return fmt.Errorf("selfupdate: the drain declined the upgrade: %w", err)
+	}
+	if f.place != nil {
+		if err := f.place(); err != nil {
+			return err
+		}
 	}
 	req.Shutdown()
 	return nil
