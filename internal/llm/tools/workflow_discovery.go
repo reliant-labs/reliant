@@ -72,8 +72,9 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 		id          string // draft UUID; empty for builtin and project workflows, which have no row
 		description string
 		source      string
-		status      string // "draft" or "complete"
-		isValid     bool   // computed now, never stored
+		status      string         // "draft" or "complete"
+		isValid     bool           // computed now, never stored
+		listing     listedWorkflow // what the structured output reads
 	}
 	var workflows []workflowInfo
 
@@ -119,6 +120,8 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 					source:      "builtin",
 					status:      string(db.WorkflowDraftStatusComplete),
 					isValid:     true,
+					// The embedded file's stem is what builtin:// loads.
+					listing: listedWorkflow{ref: workflowref.BuiltinScheme + name, declaredName: wf.Name, definition: data, valid: true},
 				})
 			}
 		}
@@ -155,12 +158,24 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 						desc += " (" + entry.Warning.Error() + ")"
 					}
 
+					listing := listedWorkflow{declaredName: entry.Name, definition: entry.Content}
+					if listing.declaredName == "" {
+						listing.declaredName = entry.Location()
+					}
+					// The table's Valid says a ref can address the file; the
+					// structured output also asks whether it would start.
+					if entry.Problem == nil {
+						listing.ref = entry.Address
+						listing.valid = t.drafts == nil || !validateWorkflowForTool(ctx, t.repo, t.drafts, string(entry.Content)).hasErrors()
+					}
+
 					workflows = append(workflows, workflowInfo{
 						name:        name,
 						description: desc,
 						source:      "project",
 						status:      string(db.WorkflowDraftStatusComplete),
 						isValid:     entry.Problem == nil,
+						listing:     listing,
 					})
 				}
 			}
@@ -184,13 +199,20 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 						desc = *wf.Description
 					}
 
+					valid := !validateWorkflowForTool(ctx, t.repo, t.drafts, wf.Definition).hasErrors()
+					listing := listedWorkflow{ref: wf.Slug, declaredName: wf.Name, definition: []byte(wf.Definition), valid: valid}
+					if wf.Description != nil {
+						listing.storedDescription = *wf.Description
+					}
+
 					workflows = append(workflows, workflowInfo{
 						name:        wf.Slug,
 						id:          wf.ID,
 						description: desc,
 						source:      "user",
 						status:      string(wf.Status),
-						isValid:     !validateWorkflowForTool(ctx, t.repo, t.drafts, wf.Definition).hasErrors(),
+						isValid:     valid,
+						listing:     listing,
 					})
 				}
 			}
@@ -202,12 +224,19 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 		return workflows[i].name < workflows[j].name
 	})
 
+	listed := make([]listedWorkflow, len(workflows))
+	for i, wf := range workflows {
+		listed[i] = wf.listing
+		listed[i].source, listed[i].status = wf.source, wf.status
+	}
+	metadata := listWorkflowsMetadata(listed)
+
 	var sb strings.Builder
 	sb.WriteString("# Available Workflows\n\n")
 
 	if len(workflows) == 0 {
 		sb.WriteString("No workflows found.\n")
-		return NewTextResponse(sb.String()), nil
+		return WithResponseMetadata(NewTextResponse(sb.String()), metadata), nil
 	}
 
 	sb.WriteString("| Workflow | ID | Source | Status | Valid | Description |\n")
@@ -237,7 +266,7 @@ func (t *listWorkflowsTool) Execute(ctx *rctx.ToolContext, args ListWorkflowsPar
 		"`id` accepts the Workflow name/slug above or the UUID; it is required.\n" +
 		"Builtin and project workflows are read-only — copy one with `create_workflow` to make an editable draft.\n")
 
-	return NewTextResponse(sb.String()), nil
+	return WithResponseMetadata(NewTextResponse(sb.String()), metadata), nil
 }
 
 // =============================================================================

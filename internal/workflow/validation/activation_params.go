@@ -62,7 +62,7 @@ func ValidateActivationParamsWith(declared map[string]*reliantv1.Input, mapped m
 		if _, fromEvent := mapped[name]; fromEvent || input == nil || issues[name] != "" {
 			continue
 		}
-		if workflow.RuntimeInjectedInputs[name] || !isSuppliedByParams(input) || !model.IsInputRequired(input) {
+		if !isRequiredParam(name, input) {
 			continue
 		}
 		value, ok := supplied[name]
@@ -84,6 +84,27 @@ func ValidateActivationParamsWith(declared map[string]*reliantv1.Input, mapped m
 		out = append(out, ParamIssue{Input: name, Message: issues[name]})
 	}
 	return out
+}
+
+// RequiredParamInputs names, in order, the declared inputs a run cannot start
+// without a param for: ValidateActivationParams' required inputs, with no
+// trigger mapping any of them. It is never nil.
+func RequiredParamInputs(declared map[string]*reliantv1.Input) []string {
+	names := []string{}
+	for name, input := range declared {
+		if isRequiredParam(name, input) {
+			names = append(names, name)
+		}
+	}
+	sort.Strings(names)
+	return names
+}
+
+// isRequiredParam reports whether input's value must come from params: a
+// plain value input the runtime does not inject, marked required or without a
+// default.
+func isRequiredParam(name string, input *reliantv1.Input) bool {
+	return input != nil && !workflow.RuntimeInjectedInputs[name] && isSuppliedByParams(input) && model.IsInputRequired(input)
 }
 
 // ValidateTriggerInputValues checks the values one event produced through a

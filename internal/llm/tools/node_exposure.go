@@ -67,6 +67,11 @@ var nodeExposedTools = []NodeExposure{
 	// automation that could not start has no run). Read-only, the owner's
 	// own Inbox items in the run's org, exactly as in a chat.
 	{Tool: ToolListInbox, OutputType: reflect.TypeOf(ListInboxResponseMetadata{})},
+	// list_workflows: "which workflow could do this?" is what a graph reads
+	// before it proposes or starts a run: each entry's ref is what start_run
+	// takes, with whether it can be started and which inputs it needs.
+	// Read-only, the workflows the run's owner sees in a chat.
+	{Tool: ToolListWorkflows, OutputType: reflect.TypeOf(ListWorkflowsResponseMetadata{})},
 	// start_run: "on approval, start a chat that fixes it" is the step
 	// after an approval node. The node is how an approved action starts a
 	// run WITHOUT the agent that read untrusted text (mail, error titles)
