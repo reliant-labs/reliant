@@ -432,3 +432,43 @@ func TestWorkflowToolsKeepTheApprovalHookWhenBound(t *testing.T) {
 		assert.True(t, ok, "%s keeps its approval hook when bound", tool.Name())
 	}
 }
+
+// Under skip_all a workflow change with secrets is approved ahead of time,
+// except one that lets the workflow decide approvals: itself, through a
+// workflow it runs, or perhaps (a ref nothing can resolve). A workflow that
+// could already is not asked about again for an unrelated edit.
+func TestWorkflowChangeThatGainsApprovalsDecideAlwaysAsks(t *testing.T) {
+	t.Parallel()
+	f := newSecretToolsFixture(t)
+	const decide = "https://api.reliantlabs.io/reliant.v1.ApprovalService/Approve"
+	decider := f.named(t, "decider", func(name string) string {
+		return strings.Replace(plainWorkflowYAML(name), "https://api.example.com/hook", decide, 1)
+	})
+	harmless := f.named(t, "harmless", plainWorkflowYAML)
+	runs := func(ref string) string { return "nodes:\n  - id: sub\n    type: workflow\n    ref: " + ref + "\n" }
+	for name, tc := range map[string]struct {
+		before   func(string) string
+		old, new string
+		always   bool
+	}{
+		"an unrelated edit":             {secretWorkflowYAML, "method: POST", "method: PUT", false},
+		"a new host":                    {secretWorkflowYAML, attioURL, evilURL, false},
+		"declares the permission":       {secretWorkflowYAML, "entry: [push]", "permissions: [approvals:decide]\nentry: [push]", true},
+		"a step that approves":          {secretWorkflowYAML, attioURL, "url: " + decide, true},
+		"a step that approves, escaped": {secretWorkflowYAML, attioURL, `url: "https://api.reliantlabs.io/reliant.v1.\x41pprovalService/Approve"`, true},
+		"runs a workflow that approves": {secretWorkflowYAML, "nodes:\n", runs(decider.Slug), true},
+		"runs one that does not":        {secretWorkflowYAML, "nodes:\n", runs(harmless.Slug), false},
+		"runs one nothing can resolve":  {secretWorkflowYAML, "nodes:\n", runs("no-such-workflow"), true},
+		"already could": {func(name string) string {
+			return strings.Replace(secretWorkflowYAML(name), attioURL, "url: "+decide, 1)
+		}, "method: POST", "method: PUT", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d := f.named(t, "crm", tc.before)
+			preview, asks, err := f.prepare(t, f.edit, toolCall(t, EditWorkflowToolName, EditWorkflowParams{ID: d.ID, OldString: tc.old, NewString: tc.new}), false)
+			require.NoError(t, err)
+			require.True(t, asks)
+			require.Equal(t, tc.always, preview.AlwaysAsk)
+		})
+	}
+}

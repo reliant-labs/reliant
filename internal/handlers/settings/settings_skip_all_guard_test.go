@@ -29,11 +29,11 @@ func TestAMachineCannotSkipApprovals(t *testing.T) {
 			return err
 		},
 		"update": func() error {
-			_, err := s.UpdateSetting(ctx, connect.NewRequest(&reliantv1.UpdateSettingRequest{Key: key, Value: value}))
+			_, err := s.UpdateSetting(ctx, connect.NewRequest(&reliantv1.UpdateSettingRequest{Key: key, Value: &value}))
 			return err
 		},
 		"batch": func() error {
-			_, err := s.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{Settings: []*reliantv1.SettingUpsert{{Key: key, Value: value}}}))
+			_, err := s.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{Settings: []*reliantv1.SettingWrite{{Key: key, Value: value}}}))
 			return err
 		},
 		"delete": func() error {

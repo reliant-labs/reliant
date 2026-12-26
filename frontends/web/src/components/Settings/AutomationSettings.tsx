@@ -57,7 +57,7 @@ export const AUTOMATION_APPROVAL_OPTIONS: readonly ApprovalOption[] = [
         items: [
           "Run commands with your stored secrets",
           "Create and change workflows that use secrets, including where those secrets are sent",
-          "Send approved prospect emails from your Gmail",
+          "Send prospect emails from your Gmail",
           "Launch, ramp up and roll out Forge Changes",
           "Delete automations, which cannot be undone",
         ],
@@ -65,10 +65,10 @@ export const AUTOMATION_APPROVAL_OPTIONS: readonly ApprovalOption[] = [
       {
         lead: "You are still asked",
         items: [
-          "To connect a new account or credential",
-          "Before an automation can approve or deny requests itself",
+          "To connect a new account or credential, because only you can sign in to it",
+          "Before an automation can approve or deny requests itself, because it could then approve its own",
           "For a Forge Change in a protected environment, such as production, because it needs a person's own approval",
-          "When a command uses reliant secret exec",
+          "When an agent runs reliant secret exec in a shell, because that request can't be tied to your message",
         ],
       },
     ],
@@ -178,7 +178,7 @@ export function AutomationSettings() {
     <div className="space-y-8">
       <SettingsPageHeader
         title="Automations"
-        description="When an agent creates, edits or resumes one of your trigger activations, this decides whether it needs your approval card. Pausing never does. Every change is recorded in the activation's history either way."
+        description="When an agent creates, edits or resumes one of your trigger activations, this decides whether it needs your approval card. Never and Skip all approvals also cover other things agents do in a chat. Pausing never needs a card. Every change is recorded in the activation's history either way."
       />
 
       <section className="space-y-3">

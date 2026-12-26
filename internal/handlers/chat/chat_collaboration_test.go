@@ -11,6 +11,7 @@ import (
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
+	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -387,6 +388,23 @@ func TestSendMessage_WhoMaySend(t *testing.T) {
 			f.requireNothingWritten(t)
 		})
 	}
+}
+
+// A machine's own credential acts as the owner but is not them: an agent's
+// shell holds one. Its message is recorded unattributed, so it neither ends a
+// member's span nor lets skip_all approve anything.
+func TestSendMessage_AMachinesSendIsNobodysTurn(t *testing.T) {
+	f := newCollabFixture(t, core.TriggerEventKindChatStart, db.Completed())
+	machine := auth.WithMachineToken(auth.WithCredential(f.as(collabOwner), auth.CredentialAccessToken),
+		&fat.Principal{AllScopes: true, Resource: &fat.Resource{Kind: fat.ResourceDaemon, ID: "d"}})
+	_, err := f.service().SendMessage(machine, f.reply("run it", ""))
+	require.NoError(t, err)
+	msgs := f.userMessages(t)
+	require.Len(t, msgs, 1)
+	assert.Nil(t, msgs[0].AuthorName)
+	_, stamped, err := store.LatestHumanTurnAuthor(context.Background(), f.repo.ORM(), f.chatID)
+	require.NoError(t, err)
+	assert.False(t, stamped)
 }
 
 // With collaboration off the owner's send writes what it always did: one
