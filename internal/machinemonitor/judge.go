@@ -57,6 +57,16 @@ type Change struct {
 type alertKey struct {
 	daemonID string
 	kind     core.MachineAlertKind
+	// drive is the drive an alert about one is about.
+	drive string
+}
+
+func keyOf(a core.MachineAlert) alertKey {
+	k := alertKey{daemonID: a.DaemonID, kind: a.Kind}
+	if ofDrive(a.Kind) {
+		k.drive = a.Volume
+	}
+	return k
 }
 
 // verdict is what a reading says of one kind of alert.
@@ -74,7 +84,7 @@ const (
 func Judge(readings []core.MachineReading, current []core.MachineAlert, now time.Time, newID func() string) []Change {
 	known := map[alertKey]core.MachineAlert{}
 	for _, a := range current {
-		k := alertKey{a.DaemonID, a.Kind}
+		k := keyOf(a)
 		// The open one, else the newest (current is newest first).
 		if prev, ok := known[k]; !ok || (prev.EndedAt != nil && a.EndedAt == nil) {
 			known[k] = a
@@ -83,45 +93,53 @@ func Judge(readings []core.MachineReading, current []core.MachineAlert, now time
 	silentAfter := silenceLimit(readings, now)
 
 	var out []Change
+	// judge is what v, a verdict on kind with the reading value, changes.
+	judge := func(r core.MachineReading, kind core.MachineAlertKind, volume string, v verdict, value float64) {
+		a, have := known[keyOf(core.MachineAlert{DaemonID: r.DaemonID, Kind: kind, Volume: volume})]
+		open := have && a.EndedAt == nil
+		switch {
+		case v == wrong && !open:
+			if !have {
+				a = core.MachineAlert{ID: newID(), UserID: r.UserID, DaemonID: r.DaemonID, Kind: kind, StartedAt: now}
+				if kind == core.MachineAlertDisconnected {
+					a.StartedAt = r.LastAt
+				}
+			}
+			a.EndedAt = nil
+		case v == fine && open:
+			a.EndedAt = &now
+			if kind == core.MachineAlertDisconnected && !r.LastAt.IsZero() {
+				a.EndedAt = &r.LastAt
+			}
+		case open && v != fine && value > 0 && (value > a.Peak || moved(a.Value, value)):
+			a.Value, a.Peak, a.UpdatedAt = value, max(a.Peak, value), now
+			out = append(out, Change{Alert: a})
+			return
+		default:
+			return
+		}
+		if v == wrong {
+			a.Volume, a.Value, a.Peak = volume, value, max(a.Peak, value)
+		}
+		a.UpdatedAt = now
+		out = append(out, Change{Alert: a, Announce: true})
+	}
 	for _, r := range readings {
-		for _, j := range []struct {
-			kind   core.MachineAlertKind
-			volume string
-			judge  func() (verdict, float64)
-		}{
-			{core.MachineAlertDiskFull, r.DiskVolume, func() (verdict, float64) { return judgeDiskFull(r) }},
-			{core.MachineAlertDiskSaturated, "", func() (verdict, float64) { return judgeSaturated(r, now) }},
-			{core.MachineAlertDisconnected, "", func() (verdict, float64) { return judgeDisconnected(r, now, silentAfter), 0 }},
-		} {
-			v, value := j.judge()
-			a, have := known[alertKey{r.DaemonID, j.kind}]
-			open := have && a.EndedAt == nil
-			switch {
-			case v == wrong && !open:
-				if !have {
-					a = core.MachineAlert{ID: newID(), UserID: r.UserID, DaemonID: r.DaemonID, Kind: j.kind, StartedAt: now}
-					if j.kind == core.MachineAlertDisconnected {
-						a.StartedAt = r.LastAt
-					}
-				}
-				a.EndedAt = nil
-			case v == fine && open:
-				a.EndedAt = &now
-				if j.kind == core.MachineAlertDisconnected && !r.LastAt.IsZero() {
-					a.EndedAt = &r.LastAt
-				}
-			case open && v != fine && value > 0 && (value > a.Peak || moved(a.Value, value)):
-				a.Value, a.Peak, a.UpdatedAt = value, max(a.Peak, value), now
-				out = append(out, Change{Alert: a})
-				continue
-			default:
-				continue
+		v, value := judgeDiskFull(r)
+		judge(r, core.MachineAlertDiskFull, r.DiskVolume, v, value)
+		v, value = judgeSaturated(r, now)
+		judge(r, core.MachineAlertDiskSaturated, "", v, value)
+		judge(r, core.MachineAlertDisconnected, "", judgeDisconnected(r, now, silentAfter), 0)
+
+		judged, present := judgeDrives(r.DriveReport)
+		for _, j := range judged {
+			judge(r, j.kind, j.drive, j.verdict, j.value)
+		}
+		// A drive that was taken out has nothing wrong with it any more.
+		for _, a := range current {
+			if present != nil && a.DaemonID == r.DaemonID && ofDrive(a.Kind) && a.EndedAt == nil && !present[a.Volume] {
+				judge(r, a.Kind, a.Volume, fine, 0)
 			}
-			if v == wrong {
-				a.Volume, a.Value, a.Peak = j.volume, value, max(a.Peak, value)
-			}
-			a.UpdatedAt = now
-			out = append(out, Change{Alert: a, Announce: true})
 		}
 	}
 	return out

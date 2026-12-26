@@ -264,6 +264,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.DaemonRegistryServiceClearMachineCachesProcedure:     fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceDeleteMachinePoolProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceGetDaemonProcedure:              fat.ScopeReliantAPI,
+	reliantv1connect.DaemonRegistryServiceGetMachineDrivesProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceGetMachineHistoryProcedure:      fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceListDaemonsProcedure:            fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceListMachinePoolsProcedure:       fat.ScopeReliantAPI,
@@ -274,6 +275,7 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.DaemonRegistryServiceResumeDaemonProcedure:           fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceSetDefaultDaemonProcedure:       fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceSetLocalModelEndpointsProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.DaemonRegistryServiceSetMachineDriveSudoProcedure:    fat.ScopeReliantAPI,
 	reliantv1connect.DaemonRegistryServiceSetMachineLabelsProcedure:       fat.ScopeReliantAPI,
 
 	// reliant.v1.DaemonService

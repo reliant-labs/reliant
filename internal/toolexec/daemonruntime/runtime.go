@@ -204,6 +204,10 @@ type daemonClient struct {
 	// machines it watches (internal/machinehealth). Nil-safe: a nil
 	// projector, or a platform with no readers yet, leaves the fields unset.
 	resources *machinehealth.Resources
+	// drives reads the drives' wear and health once a day
+	// (DaemonHeartbeat.drives). Nil on a managed machine, whose disks are not
+	// drives; nil-safe.
+	drives *machinehealth.Drives
 	// forkHeal carries out the watchdog's self-heal: it stops the largest
 	// background command after five minutes degraded, and a managed daemon
 	// exits if that did not help (fork_heal.go).
@@ -566,6 +570,7 @@ func Start(ctx context.Context, opts StartOptions) error {
 	// 10s, plus a bounded "what is using it" scan only while a volume is
 	// under pressure.
 	go client.diskWatcher.Run(ctx)
+	go client.drives.Run(ctx)
 	// A person's daemon whose owner opted in installs new releases itself,
 	// at quiet moments (upgrade_self.go).
 	client.startSelfUpdate(ctx)
@@ -986,6 +991,9 @@ func newDaemonClient(bootCfg bootstrap.DaemonBootstrapConfig, host Host, guards 
 		forkWatch:         forkWatch,
 		forkHeal:          forkHeal,
 		resources:         newResources(),
+	}
+	if !host.Managed() {
+		client.drives = machinehealth.NewDrives("/sys", "/var/lib")
 	}
 	client.stallHealth = make(chan struct{}, 1)
 	client.stallWatch = stallwatch.New(stallwatch.Config{
@@ -1746,6 +1754,9 @@ func (d *daemonClient) handleServerMessage(ctx context.Context, s *gatewaySessio
 		return nil
 
 	case *reliantv1.ServerMessage_Heartbeat:
+		if m.Heartbeat != nil {
+			d.drives.SetSudo(m.Heartbeat.ReadDrivesWithSudo)
+		}
 		return nil
 
 	case *reliantv1.ServerMessage_RegistrationAck:
@@ -2310,6 +2321,7 @@ func (d *daemonClient) runHeartbeats(ctx context.Context, s *gatewaySession, liv
 		// The host's load, CPU and memory, the daemon process's own, and
 		// its cgroup's pressure (each nil where the platform has no reader).
 		hb.MachineStats, hb.ProcessStats, hb.CgroupStats = d.resources.Read()
+		hb.Drives = d.drives.Report()
 		if err := s.send(&reliantv1.DaemonMessage{
 			Message: &reliantv1.DaemonMessage_Heartbeat{Heartbeat: hb},
 		}); err != nil {

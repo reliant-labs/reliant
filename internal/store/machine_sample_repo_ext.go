@@ -52,15 +52,18 @@ ON CONFLICT (daemon_id, sampled_at) DO NOTHING`,
 
 // ListMachineReadings is what the alerts of every machine heard from since
 // since, or with an alert open, are judged from at now: its newest sample, the
-// mean IO pressure of the last window, and, for one silent for silent, how
-// much of the day before it was reporting. A machine that was removed is not
+// mean IO pressure of the last window, what its drives said of themselves, and,
+// for one silent for silent, how much of the day before it was reporting. A
+// machine that was removed is not
 // listed.
 func ListMachineReadings(ctx context.Context, db orm.Context, now, since time.Time, window, silent time.Duration) ([]core.MachineReading, error) {
 	rows, err := db.Query(ctx, `
 SELECT d.id, d.user_id, COALESCE(d.daemon_type, '') = 'self_hosted', last.sampled_at,
     COALESCE(last.disk_total_bytes, 0), COALESCE(last.disk_free_bytes, 0), COALESCE(last.disk_volume, ''),
-    COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0)
+    COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0),
+    COALESCE(drives.report, '')
 FROM daemons d
+LEFT JOIN machine_drives drives ON drives.daemon_id = d.id AND drives.user_id = d.user_id
 LEFT JOIN LATERAL (
     SELECT s.sampled_at, s.disk_total_bytes, s.disk_free_bytes, s.disk_volume
     FROM machine_samples s WHERE s.daemon_id = d.id AND s.sampled_at <= $1
@@ -87,7 +90,7 @@ ORDER BY d.id`, now, since, now.Add(-window), now.Add(-silent))
 		var r core.MachineReading
 		var last *time.Time
 		if err := rows.Scan(&r.DaemonID, &r.UserID, &r.SelfHosted, &last, &r.DiskTotalBytes, &r.DiskFreeBytes, &r.DiskVolume,
-			&r.IOFull, &r.IOFullSamples, &r.ActiveShare); err != nil {
+			&r.IOFull, &r.IOFullSamples, &r.ActiveShare, &r.DriveReport); err != nil {
 			return nil, fmt.Errorf("failed to read a machine reading: %w", err)
 		}
 		if last != nil {
