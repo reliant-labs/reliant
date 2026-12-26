@@ -3643,11 +3643,12 @@ func (*ComputeOutput) Descriptor() ([]byte, []int) {
 //	message
 type CompactArgs struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// Model used to summarize the conversation. Wire the agent loop's own model
-	// here: summarizing a thread with a SMALLER-window model than the one that
-	// filled it cannot work, because the history that tripped the compaction
-	// threshold by definition does not fit the smaller window. Unset falls back
-	// to the built-in summarization tier list.
+	// Ignored. A compaction is the thread's own last model request with one
+	// summary instruction added, so it always runs on the model the thread runs
+	// on and reads the thread's prompt cache. Kept so existing workflows that
+	// set it stay valid.
+	//
+	// Deprecated: Marked as deprecated in reliant/v1/workflow_v2.proto.
 	Model *CelModelSelector `protobuf:"bytes,2,opt,name=model,proto3" json:"model,omitempty"`
 	// Compact even when it would remove little of the context. Unset, the node
 	// declines a compaction that cannot shrink the context (the fixed base —
@@ -3689,6 +3690,7 @@ func (*CompactArgs) Descriptor() ([]byte, []int) {
 	return file_reliant_v1_workflow_v2_proto_rawDescGZIP(), []int{35}
 }
 
+// Deprecated: Marked as deprecated in reliant/v1/workflow_v2.proto.
 func (x *CompactArgs) GetModel() *CelModelSelector {
 	if x != nil {
 		return x.Model
@@ -11270,10 +11272,10 @@ const file_reliant_v1_workflow_v2_proto_rawDesc = "" +
 	"\x05value\x18\x02 \x01(\v2\x16.google.protobuf.ValueR\x05value:\x028\x01:\xe0\x03\x8a\xb5\x18\xdb\x03\n" +
 	"\acompute\x12\aCompute\x1a\xaf\x03Compute named values from CEL expressions: no model, no shell, no worker round trip. Each output is {{ expr }} (or a literal); a value that is exactly one {{ }} keeps its type. Read them as nodes.<id>.<name>. Outputs cannot read each other: chain two compute nodes when one feeds the next. A failing expression fails the node. Use it for deterministic logic (labels, sizes, expiry, parsing a node's JSON stdout) instead of a script \x01*\autility2\n" +
 	"Calculator\"\x0f\n" +
-	"\rComputeOutput\"\xb7\x03\n" +
-	"\vCompactArgs\x12\xa9\x01\n" +
-	"\x05model\x18\x02 \x01(\v2\x1c.reliant.v1.CelModelSelectorBu\x82\xb5\x18q\n" +
-	"VModel used to summarize the conversation (defaults to the built-in summarization tier)*\x05ModelJ\x05Model\x82\x01\bflagshipR\x05model\x12\x9b\x01\n" +
+	"\rComputeOutput\"\xa9\x03\n" +
+	"\vCompactArgs\x12\x9b\x01\n" +
+	"\x05model\x18\x02 \x01(\v2\x1c.reliant.v1.CelModelSelectorBg\x82\xb5\x18a\n" +
+	"FDeprecated: ignored. A compaction runs on the model the thread runs on*\x05ModelJ\x05Model\x82\x01\bflagship\x18\x01R\x05model\x12\x9b\x01\n" +
 	"\x05force\x18\x03 \x01(\v2\x13.reliant.v1.CelBoolBp\x82\xb5\x18l\n" +
 	"YCompact even when it would remove little of the context (a compaction the user asked for)J\x05ForceZ\badvancedR\x05force:^\x8a\xb5\x18Z\n" +
 	"\acompact\x12\aCompact\x1a2Compact conversation context to reduce token usage*\aagentic2\tMinimize2\"\x92\x06\n" +

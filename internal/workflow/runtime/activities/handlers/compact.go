@@ -15,9 +15,10 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
 
-	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/llm"
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
@@ -56,54 +57,33 @@ type GenerateTitleOutput struct {
 // COMPACT ACTIVITY IMPLEMENTATION
 // ============================================================================
 
-// CompactActivity implements the compact activity.
-// Performs session compaction when context window is full
+// CompactActivity implements the compact activity: it replaces a thread's
+// context window with a handoff the thread's own model writes.
 //
-// Strategy:
-// 1. Load all messages in the current context sequence
-// 2. Generate summary of all messages using LLM
-// 3. Create summary message with role=system in new context_sequence
-// 4. Return success - workflow continues with updated context
+// The request is the thread's last turn repeated, over the history as it is
+// now, with one message at the end asking for the handoff (compactionMsg). So
+// the provider reads the thread from its prompt cache, where a request of any
+// other shape would pay for the whole window again. That is why the model, the
+// system prompts, the tools and the sampling are the turn's (turnSnapshot),
+// tools included though none may run.
 type CompactActivity struct {
-	repo           CompactStore
-	triggers       AttendanceTriggers
-	threads        MessageSaver
-	toolResults    ToolResultRecoveryStore
-	driverResolver drivers.DriverResolver
+	repo    CompactStore
+	threads MessageSaver
+	// requests assembles and routes the thread's request as its turns do.
+	requests *CallLLMActivity
 	// skips reports windows the activity declined to compact (see
 	// compaction_guard.go). Process-wide, so a window is reported once no
 	// matter which activity instance meets it.
 	skips *compactionSkipNotices
-	// routing keeps the summary request on the thread's account; nil routes
-	// nothing.
-	routing *AccountRouting
-	// usage records the summary request in the usage ledger; nil records
-	// nothing.
-	usage LLMUsageRecorder
-}
-
-// WithUsageRecorder wires the usage ledger into compaction.
-func (a *CompactActivity) WithUsageRecorder(r LLMUsageRecorder) *CompactActivity {
-	a.usage = r
-	return a
-}
-
-// WithAccountRouting wires multi-account routing into compaction, so the
-// summary request is served by the same account as the thread it summarizes.
-func (a *CompactActivity) WithAccountRouting(r *AccountRouting) *CompactActivity {
-	a.routing = r
-	return a
 }
 
 // NewCompactActivity creates a new CompactActivity
 func NewCompactActivity(deps CompactDeps) *CompactActivity {
 	return &CompactActivity{
-		repo:           deps.Store,
-		triggers:       deps.Triggers,
-		toolResults:    deps.ToolResults,
-		threads:        deps.Threads,
-		driverResolver: deps.DriverResolver,
-		skips:          compactionSkips,
+		repo:     deps.Store,
+		threads:  deps.Threads,
+		requests: deps.Requests,
+		skips:    compactionSkips,
 	}
 }
 
@@ -127,6 +107,14 @@ func (a *CompactActivity) Category() schema.ActivityCategory {
 	return schema.CategoryAgentic
 }
 
+// errCompactionOverflow is a thread its own model refuses as too long even
+// with its tool output trimmed.
+var errCompactionOverflow = errors.New("compaction skipped: the conversation does not fit its model's window; original context retained")
+
+// noTurnToRepeat is CompactOutput.skipped_reason for a thread with no recorded
+// turn: one that took none yet, or none since turns are recorded.
+const noTurnToRepeat = "compacting repeats the thread's last model request, and none is recorded for this thread yet; it can compact after its next turn"
+
 // Execute contains PURE BUSINESS LOGIC only
 func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (CompactOutput, error) {
 	rtx := input.Runtime
@@ -138,11 +126,6 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 		return CompactOutput{}, fmt.Errorf("failed to get chat: %w", err)
 	}
 
-	// The agent loop's own model, when the compact node declares one. Summarizing
-	// with a smaller-window model than the one that filled the thread cannot
-	// work, so this selector wins over the built-in tier list.
-	summarizeWith := model.CelModelSelectorValue(input.Node.GetCompact().GetModel())
-
 	// Thread path must be provided - no more "0" default
 	thread := rtx.Thread
 	if thread == "" {
@@ -150,7 +133,7 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 	}
 
 	// Load conversation history (handles branching, DB repair, and in-memory repair)
-	currentContextMessages, err := LoadMessagesForLLM(ctx, a.repo, a.toolResults, rtx.ChatID, thread, nil)
+	currentContextMessages, err := a.requests.loadConversationHistory(ctx, rtx.ChatID, thread, nil)
 	if err != nil {
 		return CompactOutput{}, fmt.Errorf("failed to load conversation history: %w", err)
 	}
@@ -174,11 +157,19 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 		return CompactOutput{SkippedReason: compactionSkippedReason(reclaim)}, nil
 	}
 
+	turn, err := a.lastTurn(ctx, rtx.ChatID, thread)
+	if err != nil {
+		return CompactOutput{}, err
+	}
+	if turn == nil {
+		logging.InfoContext(ctx, "[COMPACTION] No recorded turn to repeat; retaining original context", "chatID", rtx.ChatID, "thread", thread)
+		return CompactOutput{SkippedReason: noTurnToRepeat}, nil
+	}
+
 	// Emit thread update to show "Summarizing conversation" in the UI
 	a.emitThreadUpdate(ctx, rtx.ChatID, thread, "active", "Compact")
 
-	// Generate summary of messages to be compacted
-	summary, err := a.generateCompactionSummaryOnProvider(ctx, chat, thread, rtx.FallbackModel, rtx.Failover, currentContextMessages, summarizeWith, rtx)
+	summary, err := a.summarize(ctx, chat, thread, rtx, turn, currentContextMessages)
 	if err != nil {
 		var noConsent *personalFundingRefused
 		if errors.As(err, &noConsent) {
@@ -217,6 +208,134 @@ func (a *CompactActivity) Execute(ctx context.Context, input ActivityInput) (Com
 			Text: summary,
 		},
 	}, nil
+}
+
+// lastTurn is the thread's last served turn, nil when none is recorded. One
+// that cannot be read back is none: the thread keeps its context, and its next
+// turn records a new one.
+func (a *CompactActivity) lastTurn(ctx context.Context, chatID, thread string) (*turnSnapshot, error) {
+	if a.requests.turns == nil {
+		return nil, nil
+	}
+	raw, found, err := a.requests.turns.GetThreadRequestSnapshot(ctx, thread)
+	if err != nil {
+		return nil, fmt.Errorf("failed to load the thread's last request: %w", err)
+	}
+	if !found {
+		return nil, nil
+	}
+	turn, err := decodeTurnSnapshot(raw)
+	if err != nil {
+		logging.ErrorContext(ctx, "[COMPACTION] The thread's recorded turn is unreadable; treating it as unrecorded",
+			"chatID", chatID, "thread", thread, "error", err)
+		return nil, nil
+	}
+	return turn, nil
+}
+
+// compactionToolReplies is how many replies that call tools are refused, and
+// the request sent again, before the compaction fails.
+const compactionToolReplies = 2
+
+// toolsUnavailable answers each tool call the model makes instead of writing
+// the handoff. Nothing runs.
+const toolsUnavailable = "Tools are unavailable while this conversation is being summarized, so nothing was run. " +
+	"Write the handoff statement now, as text only."
+
+// summarize asks the thread's model for the handoff that replaces history, by
+// repeating turn with compactionMsg appended.
+//
+// What follows the history (the instruction, and any refused tool calls) is
+// kept apart from it and only ever grows, so a resend extends the prefix the
+// request before it wrote.
+func (a *CompactActivity) summarize(ctx context.Context, chat *db.Chat, thread string, live RuntimeContext, turn *turnSnapshot, history []message.Message) (string, error) {
+	rtx, args := turn.forCompaction(live)
+	ctx, rtx, err := a.requests.threadContext(ctx, chat, rtx, args)
+	if err != nil {
+		return "", err
+	}
+	req, err := a.requests.buildRequest(ctx, requestSource{chat: chat, thread: thread, history: history, rtx: rtx, args: args, compaction: turn})
+	if err != nil {
+		return "", err
+	}
+	// The instruction is appended after the history is fitted to the window:
+	// the trim treats a tool message at the tail as the likeliest excess.
+	sent, overflow, err := req.prepare(ctx, chat.ID, thread, req.history)
+	if err != nil {
+		return "", err
+	}
+	tail := []message.Message{{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: compactionMsg}}}}
+
+	// Each request below is one the provider counted; the meter records each.
+	meter := newUsageMeter(a.requests.usage, chat.UserID, chat.ID, store.LLMPurposeCompaction).inProject(chat.ProjectID)
+	meter.prepared = true
+	callCtx := a.requests.routing.observe(ctx, chat.UserID, req.resolved.Account)
+	for shrinks, toolReplies := 0, 0; ; {
+		if err := ctx.Err(); err != nil {
+			return "", err
+		}
+		reply, err := meter.streamAndAccumulate(callCtx, req.resolved, req.systemPrompts, slices.Concat(sent, tail), req.tools)
+		if drivererrors.IsContextOverflow(err) {
+			refusal := markedOverflow(err)
+			next, targetTokens := overflow.shrink(shrinks, refusal, sent)
+			if next == nil {
+				return "", fmt.Errorf("%w: %w", errCompactionOverflow, overflow.exhausted(refusal, shrinks))
+			}
+			shrinks++
+			logging.WarnContext(ctx, "[COMPACTION] Provider refused the request as larger than the context window; resending with tool output trimmed further",
+				"chatID", chat.ID, "thread", thread, "resend", shrinks, "targetTokens", targetTokens, "error", refusal)
+			sent = next
+			continue
+		}
+		if err != nil {
+			return "", a.requests.routing.providerFailure(ctx, fmt.Errorf("failed to generate summary: %w", err), req.failedCall(chat, thread, rtx.Failover))
+		}
+		if len(reply.ToolCalls) == 0 && len(reply.DroppedToolCalls) > 0 {
+			// It was cut off while calling a tool, and the driver dropped the
+			// call: nothing to answer, and its text is no handoff.
+			return "", fmt.Errorf("the model was cut off calling a tool instead of writing the summary")
+		}
+		if len(reply.ToolCalls) == 0 {
+			if strings.TrimSpace(reply.Content) == "" {
+				return "", fmt.Errorf("empty summary generated")
+			}
+			return reply.Content, nil
+		}
+		// Text beside a tool call is the model carrying on with the task, not
+		// the handoff.
+		if toolReplies == compactionToolReplies {
+			return "", fmt.Errorf("the model called tools instead of writing the summary, %d times", toolReplies+1)
+		}
+		toolReplies++
+		logging.WarnContext(ctx, "[COMPACTION] The model called tools instead of writing the summary; refusing them and asking again",
+			"chatID", chat.ID, "thread", thread, "model", req.modelID, "toolCalls", len(reply.ToolCalls), "attempt", toolReplies)
+		refused := refusedToolTurn(reply)
+		if len(req.tools) == 0 {
+			refused = flattenToolContentToText(refused)
+		}
+		tail = append(tail, refused...)
+	}
+}
+
+// refusedToolTurn is reply as the thread's history would hold it (reasoning
+// first, as the providers require it replayed), and an error result for each
+// of its tool calls.
+func refusedToolTurn(reply *llm.DriverResponse) []message.Message {
+	var said, results []message.ContentPart
+	if reply.Thinking != "" || reply.ThinkingSignature != "" {
+		said = append(said, message.ReasoningContent{Thinking: reply.Thinking, Signature: reply.ThinkingSignature})
+	}
+	if reply.RedactedThinking != "" {
+		said = append(said, message.RedactedReasoningContent{Data: reply.RedactedThinking})
+	}
+	if reply.Content != "" {
+		said = append(said, message.TextContent{Text: reply.Content, Phase: reply.Phase})
+	}
+	for _, call := range reply.ToolCalls {
+		said = append(said, call)
+		results = append(results, message.ToolResult{ToolCallID: call.ID, Name: call.Name, Content: toolsUnavailable, IsError: true})
+	}
+	return []message.Message{{Role: message.Assistant, Parts: said}, {Role: message.Tool, Parts: results}}
 }
 
 // saveCompactionMessage saves the compaction summary as a system message with a new context sequence.
@@ -433,244 +552,6 @@ func (a *GenerateTitleActivity) Execute(ctx context.Context, input GenerateTitle
 // ============================================================================
 // HELPERS (private methods)
 // ============================================================================
-
-// compactionModelTier is the fixed priority list of summarization models.
-// Priority order: Claude (best reasoning) > GPT-5.4 Pro > GPT-5.2 Pro >
-// GPT-5.5/Codex models > Gemini 2.5 Pro.
-// No chat fallback - model is not stored on chat anymore.
-var compactionModelTier = []models.ModelID{
-	models.Claude46Sonnet, // Best: Extended thinking, excellent summarization
-	models.Claude45Sonnet, // Fallback: previous Sonnet generation
-	models.GPT54Pro,       // Very good: Strongest OpenAI reasoning model
-	models.GPT52Pro,       // Very good: Strong general capabilities
-	models.GPT55,          // Very good: Latest GPT-5 generation on OpenAI/Codex
-	models.GPT53Codex,     // Very good: Codex flagship with reasoning
-	models.GPT52Codex,     // Very good: Codex flagship with reasoning
-	models.Gemini25Pro,    // Good: Strong multimodal and reasoning
-}
-
-// generateCompactionSummary generates a summary of messages using the LLM.
-//
-// The request envelope — thinking configuration, provider options and driver
-// selection — flows through resolveLLMCall as a normal CallLLM turn does.
-// Compaction uses its own lossless text projection instead of the normal
-// tool-result trim: anything not summarized must remain in the continuation.
-func (a *CompactActivity) generateCompactionSummary(ctx context.Context, chat *db.Chat, thread, fallbackModel string, failover types.FailoverPolicy, messages []message.Message, summarizeWith *reliantv1.ModelSelector) (string, error) {
-	return a.generateCompactionSummaryOnProvider(ctx, chat, thread, fallbackModel, failover, messages, summarizeWith, types.RuntimeContext{})
-}
-
-func (a *CompactActivity) generateCompactionSummaryOnProvider(ctx context.Context, chat *db.Chat, thread, fallbackModel string, failover types.FailoverPolicy, messages []message.Message, summarizeWith *reliantv1.ModelSelector, rtx types.RuntimeContext) (string, error) {
-	provider := rtx.ChatProvider
-	if len(messages) == 0 {
-		return "", fmt.Errorf("no messages to summarize")
-	}
-
-	// Use a small temperature for consistent summaries.
-	temperature := 0.3
-	who := chatAttendance(ctx, a.repo, a.triggers, chat)
-	spec := llmCallSpec{
-		UserID:              chat.UserID,
-		OrgID:               chatOrgID(chat),
-		Attended:            who.attended,
-		UnattendedAnySource: who.anySource,
-		Collaborator:        who.collaborator,
-		SessionID:           chat.ID, // Use chat ID as thread ID for Anthropic
-		ChatID:              chat.ID,
-		// The turn decides who pays (§10) and asks: a compaction reads that
-		// consent and never writes it, and is skipped where the turn would
-		// ask or wait, so the turn that follows decides.
-		Background:  true,
-		Temperature: &temperature,
-		// The summary is a request over this thread's own prefix, so it goes to
-		// the thread's account.
-		ThreadID:          thread,
-		ChatProvider:      provider,
-		ClearProviderPins: rtx.ClearProviderPins,
-		Descendant:        rtx.Descendant,
-		PresetModelTags:   rtx.PresetModelTags,
-		ChatModel:         chatModelSelector(rtx.ChatModel),
-		ThreadModelChosen: rtx.ThreadModelChosen,
-		Routing:           a.routing,
-		Failover:          failover,
-		// The run's provider choice and the user's tag preferences, exactly as
-		// CallLLM passes them. Without them a tag selector ([moderate]) resolved
-		// to the catalog default (Claude on Anthropic) while the agent loop ran
-		// on gpt-6.1-sol on codex: a thread of ~740k codex
-		// tokens was sent to a 1M Claude window as 1.11M Claude tokens and
-		// refused, ending the agent (prod, 2026-10-26).
-		RunProviders: rtx.ProviderPreference,
-	}
-	if a.repo != nil {
-		spec.TagPrefsReader = a.repo
-	}
-
-	// Pick the summarization model. With an injected resolver (tests) the
-	// resolver supplies its own driver/model, mirroring CallLLM.
-	if a.driverResolver == nil && rtx.ManualFallback && fallbackModel != "" {
-		// A banner lease supplies the summarizer. Do not fail on the old
-		// selector before the shared resolver can check the requested model.
-		spec.Selector = models.ModelSelector{ID: fallbackModel, RequireOutputModality: models.ModalityText}
-	} else if a.driverResolver == nil {
-		selector, reason, err := resolveCompactionModelForCall(ctx, summarizeWith, spec)
-		if err != nil {
-			return "", err
-		}
-		spec.Selector = selector
-		if fallbackModel != "" && provider == "" {
-			// The thread is on another provider until its own resets.
-			spec.Selector = models.ModelSelector{ID: fallbackModel, RequireOutputModality: models.ModalityText}
-		}
-		logging.DebugContext(ctx, "[COMPACTION] Selected model for summarization",
-			"chatID", chat.ID,
-			"model", selector.ID,
-			"tags", selector.Tags,
-			"reason", reason)
-	}
-
-	resolved, err := resolveLLMCall(ctx, a.driverResolver, spec)
-	if err != nil {
-		return "", err
-	}
-
-	compactionPrompts := []string{`You are a specialist at summarizing conversations.`}
-
-	// Build a read-only text transcript, not a trimmed request history: a new
-	// context boundary makes anything omitted here invisible to later turns.
-	// Prefix-only recovery retains the exact unprocessed suffix in the same
-	// persisted handoff, with no new state or retrieval contract.
-	transcript, boundaries := renderCompactionTranscript(messages)
-	prefixEnd := len(transcript)
-	overhead := len(compactionMsg)
-	for _, prompt := range compactionPrompts {
-		overhead += len(prompt)
-	}
-	// Each request below, including the smaller-prefix retries after an
-	// overflow, is a request the provider counted; the meter records each one.
-	meter := newUsageMeter(a.usage, chat.UserID, chat.ID, store.LLMPurposeCompaction).inProject(chat.ProjectID)
-	for attempt := 1; ; attempt++ {
-		if err := ctx.Err(); err != nil {
-			return "", err
-		}
-		history := []message.Message{
-			{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: transcript[:prefixEnd]}}},
-			{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: compactionMsg}}},
-		}
-		response, err := meter.streamAndAccumulate(a.routing.observe(ctx, chat.UserID, resolved.Account), resolved, compactionPrompts, history, []tools.Tool{})
-		if err == nil {
-			if strings.TrimSpace(response.Content) == "" {
-				return "", fmt.Errorf("empty summary generated")
-			}
-			if prefixEnd == len(transcript) {
-				return response.Content, nil
-			}
-			summary := response.Content + unprocessedContinuation + transcript[prefixEnd:]
-			// A non-shrinking handoff would just trigger another compaction.
-			// Keep the original context instead of replacing it with more text.
-			if len(summary) >= len(transcript) {
-				return "", fmt.Errorf("%w: summary did not reclaim space", errCompactionOverflow)
-			}
-			return summary, nil
-		}
-		if overflow, ok := parseContextOverflow(err); ok {
-			next := summaryPrefixEnd(boundaries, nextSummaryPrefixBudget(prefixEnd, overhead, overflow))
-			if next < minimumSummaryPrefixBytes {
-				// Never fracture a user instruction or tool call/result merely
-				// to fit. No useful complete prefix fits: keep the old window.
-				return "", fmt.Errorf("%w: no complete prefix fits: %v", errCompactionOverflow, err)
-			}
-			logging.WarnContext(ctx, "[COMPACTION] Summarizer overflow; retrying a smaller prefix and retaining the unprocessed continuation",
-				"chatID", chat.ID, "thread", thread, "attempt", attempt,
-				"prefixBytes", prefixEnd, "nextPrefixBytes", next)
-			prefixEnd = next
-			continue
-		}
-		return "", a.routing.providerFailure(ctx, fmt.Errorf("failed to generate summary: %w", err), usageLimitContext{
-			Scope: spec.scope(), ThreadID: thread, Driver: models.DriverID(resolved.ProviderDriver),
-			ModelID: definitionID(resolved.Definition), Account: resolved.Account, Policy: failover,
-			ChatID: chat.ID, Plan: resolved.plan,
-		})
-	}
-}
-
-// resolveCompactionModel picks the model that summarizes the conversation.
-//
-// The agent loop's OWN model wins whenever the compact node supplies one. A
-// compaction only fires because the thread outgrew the agent model's context
-// window, so summarizing it with a model from a fixed tier list is unsound the
-// moment that list is smaller-windowed than the agent's: the history that
-// tripped an 850k threshold cannot fit a 200k summarizer, and the provider
-// rejects the request outright. Reusing the agent's model makes the
-// summarization window equal to the window that was already holding the
-// conversation.
-//
-// The tier list remains the fallback for nodes that declare no model and for
-// an agent model that no longer resolves against the user's providers.
-func resolveCompactionModelForCall(ctx context.Context, preferred *reliantv1.ModelSelector, spec llmCallSpec) (models.ModelSelector, string, error) {
-	availableDrivers := getAvailableDrivers(ctx, spec.scope())
-	availableProviders := configuredProviderIDs(availableDrivers)
-	registry := models.MustGetRegistry().WithAvailability(availableDrivers.Availability)
-	if spec.ChatProvider != "" {
-		availableProviders = nil
-		if cfg, ok := availableDrivers.Drivers[models.DriverID(spec.ChatProvider)]; ok && cfg.IsConfigured() {
-			availableProviders = []string{spec.ChatProvider}
-		}
-	}
-
-	if preferred != nil && (preferred.GetId() != "" || len(preferred.GetTags()) > 0) {
-		selector := models.ModelSelector{
-			ID:        preferred.GetId(),
-			Tags:      preferred.GetTags(),
-			Providers: preferred.GetProviders(),
-			// Summarization is a text call. A configured tag list is a
-			// preference and degrades gracefully, so this hard filter keeps it
-			// off an image-generation model.
-			RequireOutputModality: models.ModalityText,
-		}
-		if spec.ChatProvider != "" {
-			own := selector
-			spec.Selector = selector
-			selector = switchSelector(spec)
-			if _, err := registry.Resolve(selector, availableProviders); err != nil {
-				// The agent turn ran on the chat's model for the same reason
-				// (resolveLLMCall), so its window is the one that filled.
-				if fallback, ok := chatModelFallback(spec); ok {
-					chatSelector := switchSelector(fallback)
-					chatSelector.RequireOutputModality = models.ModalityText
-					if _, ferr := registry.Resolve(chatSelector, availableProviders); ferr == nil {
-						return chatSelector, "the chat's model: the agent's own cannot run on the selected chat provider", nil
-					}
-				}
-				return models.ModelSelector{}, "", providerSwitchHold(spec.ChatProvider, own, err)
-			}
-			return selector, "agent selector on the selected chat provider", nil
-		}
-		if _, err := registry.Resolve(selector, availableProviders); err == nil {
-			return selector, "agent model (summarizes in the window that filled)", nil
-		}
-		logging.WarnContext(ctx, "[COMPACTION] Agent model unavailable for summarization, falling back to tier list",
-			"model", preferred.GetId(),
-			"tags", preferred.GetTags())
-	}
-
-	for _, modelID := range compactionModelTier {
-		selector := models.ModelSelector{ID: string(modelID)}
-		if _, err := registry.Resolve(selector, availableProviders); err == nil {
-			return selector, "best available from tier list", nil
-		}
-	}
-	// The free trial's AI credit includes none of the list's managed models;
-	// its implementation tier has one that it does.
-	if len(availableDrivers.TrialExcluded) > 0 {
-		selector := models.ModelSelector{Tags: []string{models.TagModerate}, RequireOutputModality: models.ModalityText}
-		if _, err := registry.Resolve(selector, availableProviders); err == nil {
-			return selector, "a model the free trial's AI credit includes", nil
-		}
-	}
-	if spec.ChatProvider != "" {
-		return models.ModelSelector{}, "", providerSwitchHold(spec.ChatProvider, models.ModelSelector{Tags: spec.PresetModelTags}, fmt.Errorf("no compaction model is available on the selected provider"))
-	}
-	return models.ModelSelector{}, "", fmt.Errorf("no available models for compaction (user has no API keys configured)")
-}
 
 // titleModelSelector picks the model that titles a chat.
 //
@@ -1056,9 +937,12 @@ func (a *CompactActivity) emitThreadUpdate(ctx context.Context, chatID, thread, 
 	}
 }
 
+// compactionMsg ends the thread's own request, so it also has to stop the model
+// from carrying on with the task it was in the middle of.
 const compactionMsg = `You are approaching your context window. You need to provide a handoff statement.
 This can optionally detail any context you deem worth including, but should focus on next steps.
 Be particular about your current plan, and whether the remaining steps are indicative of what is actually remaining. Sometimes plans can grow stale.
 If you are unsure of the plan tool's state, you can include that in your handoff, and mention to use your handoff as canonical source of truth, or to return to user if the agent is unsure.
 Copy verbatim every attachment_id the remaining work still needs (an image the user attached that is still to be saved or used, a document still to be read), with what it is: the attachments themselves do not carry past this handoff, and an id is not guessable.
+Reply with the handoff statement as text only. Do not call any tool, and do not continue the task.
 `

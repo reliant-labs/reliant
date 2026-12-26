@@ -13,11 +13,14 @@ import (
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
+
+const builtinCompactWorkflow = "builtin://compact"
 
 // CompactChat triggers manual context compaction for a chat
 func (s *Service) CompactChat(
@@ -66,6 +69,20 @@ func (s *Service) CompactChat(
 		}
 	}
 
+	// A compaction repeats the thread's last model request, so it needs one.
+	// The thread records it as it takes a turn; one last active before turns
+	// were recorded has none until its next.
+	if _, found, err := s.deps.LastRequests.GetThreadRequestSnapshot(ctx, threadToCompact); err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to check the thread's last request"))
+	} else if !found {
+		return nil, svcerr.FailedPrecondition("This conversation can't be compacted yet. Send a message first, then compact it.")
+	}
+	inputs, err := s.compactInputs(ctx, chat.ID, threadToCompact)
+	if err != nil {
+		return nil, err
+	}
+	userJWT, _ := auth.GetUserJWT(chat.UserID)
+
 	// Start the compact workflow with a new UUID
 	workflowID := workflow.NewWorkflowID()
 
@@ -80,16 +97,15 @@ func (s *Service) CompactChat(
 	// Compact workflow uses the specified thread
 	workflowInput := v2.WorkflowInput{
 		ChatID:       req.Msg.ChatId,
-		WorkflowName: "builtin://compact",
-		Inputs: map[string]interface{}{
-			"thread": threadToCompact,
-		},
+		WorkflowName: builtinCompactWorkflow,
+		Inputs:       inputs,
 		ExecContext: &v2.ExecutionContext{
 			WorkflowID:   workflowID,
 			ChatID:       req.Msg.ChatId,
-			WorkflowName: "builtin://compact",
+			WorkflowName: builtinCompactWorkflow,
 			Thread:       threadToCompact,
 			ThreadMode:   model.ThreadModeInherit,
+			UserJWT:      userJWT,
 		},
 		Trigger: launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
 	}
@@ -109,4 +125,26 @@ func (s *Service) CompactChat(
 		Status:     "compacting",
 		Message:    "Context compaction started",
 	}), nil
+}
+
+// compactInputs are the inputs of a compaction of threadID: the thread, and
+// what says which provider and account serve the chat now, as its next turn's
+// run would have them (its model, its provider binding, its limit and funding
+// policy). The rest of the request is the thread's last turn's.
+func (s *Service) compactInputs(ctx context.Context, chatID, threadID string) (map[string]interface{}, error) {
+	chat, err := s.chatViews().GetChat(ctx, chatID)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get chat"))
+	}
+	inputs := map[string]interface{}{"thread": threadID}
+	sel, err := s.selections().Get(ctx, chatID)
+	if err != nil {
+		// As chatProvider: unknown is no choice, never a guess.
+		logging.WarnContext(ctx, "Could not read the chat's selected model; compacting on the thread's last one", "chatID", chatID, "error", err)
+	} else if sel != nil && sel.Params["model"] != nil {
+		inputs["model"] = sel.Params["model"]
+	}
+	s.refreshChatProvider(ctx, chat.UserID, chat, builtinCompactWorkflow, inputs)
+	s.refreshProviderPolicy(ctx, chat, inputs)
+	return inputs, nil
 }

@@ -16,7 +16,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
-	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/orgfunding"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
@@ -135,15 +134,13 @@ func TestBackgroundFunding_TitleOnTheOrgLeavesTheQuestion(t *testing.T) {
 // summarizes on the person's account; with no consent it is refused (the
 // activity then skips it, and the turn asks); it never asks or announces.
 func TestBackgroundFunding_CompactionFollowsTheTurn(t *testing.T) {
-	history := []message.Message{{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: "hello"}}}}
-	summarizeWith := &reliantv1.ModelSelector{Id: routeModel}
+	turn := turnOn(&reliantv1.ModelSelector{Id: routeModel})
 
 	t.Run("no consent: refused, nothing asked", func(t *testing.T) {
 		withAvailableDrivers(t, tiered(acmeKey("acme-key"), personal(claudeAccount("my-claude", "me@me.com", 0))))
 		env, _ := backgroundEnv(t, "")
 		limitedOrgWithMine(env)
-		a := &CompactActivity{routing: env.routing}
-		_, err := a.generateCompactionSummary(context.Background(), fundOrgChat(), "root", "", types.FailoverPolicy{}, history, summarizeWith)
+		_, err := summarizeAfter(t, env.routing, fundOrgChat(), "root", turn, types.RuntimeContext{})
 		var refused *personalFundingRefused
 		require.ErrorAs(t, err, &refused)
 		assert.Empty(t, env.built)
@@ -156,8 +153,7 @@ func TestBackgroundFunding_CompactionFollowsTheTurn(t *testing.T) {
 		future := time.Now().Add(time.Hour)
 		env.store.rows["chat-1"] = &core.PersonalFunding{ChatID: "chat-1", UserID: "u1", OrgID: fundOrg,
 			State: core.PersonalFundingUsePersonal, Reason: core.PersonalFundingLimited, Model: routeModel, LeaseUntil: &future}
-		a := &CompactActivity{routing: env.routing}
-		_, err := a.generateCompactionSummary(context.Background(), fundOrgChat(), "root", "", types.FailoverPolicy{}, history, summarizeWith)
+		_, err := summarizeAfter(t, env.routing, fundOrgChat(), "root", turn, types.RuntimeContext{})
 		var refused *personalFundingRefused
 		assert.False(t, errors.As(err, &refused), "consent on record: %v", err)
 		assert.Equal(t, []string{"my-claude"}, env.built)
@@ -181,9 +177,7 @@ func TestBackgroundFunding_CompactionOnAThreadServedByAnEndedLease(t *testing.T)
 	env.routing.Store.(*routerFake).assignments["root|claude"] = "my-claude"
 	before := env.store.row("chat-1")
 
-	a := &CompactActivity{routing: env.routing}
-	history := []message.Message{{Role: message.User, Parts: []message.ContentPart{message.TextContent{Text: "hello"}}}}
-	_, err := a.generateCompactionSummary(context.Background(), fundOrgChat(), "root", "", types.FailoverPolicy{}, history, &reliantv1.ModelSelector{Id: routeModel})
+	_, err := summarizeAfter(t, env.routing, fundOrgChat(), "root", turnOn(&reliantv1.ModelSelector{Id: routeModel}), types.RuntimeContext{})
 	var refused *personalFundingRefused
 	require.ErrorAs(t, err, &refused)
 	assert.Empty(t, env.built, "no provider call on the person's account")

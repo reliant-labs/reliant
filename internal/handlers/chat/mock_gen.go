@@ -5476,6 +5476,53 @@ func (m *MockChatLists) ListArchivedChatsCalls() []MockChatListsListArchivedChat
 // Compile-time check.
 var _ ChatLists = (*MockChatLists)(nil)
 
+// forge:section MockLastRequests
+// forge:hash=6f04932f14834bf020764c251070fcf358a2eb4e5144ca53c29ee748f7272f6a
+
+// MockLastRequests is a test mock for the LastRequests interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockLastRequests.<Method>Func not set" error.
+type MockLastRequests struct {
+	contractkit.Recorder
+	GetThreadRequestSnapshotFunc func(context.Context, string) (string, bool, error)
+}
+
+// GetThreadRequestSnapshot records the call and delegates to GetThreadRequestSnapshotFunc when set.
+func (m *MockLastRequests) GetThreadRequestSnapshot(ctx context.Context, threadID string) (string, bool, error) {
+	m.Recorder.Record("GetThreadRequestSnapshot", ctx, threadID)
+	if m.GetThreadRequestSnapshotFunc != nil {
+		return m.GetThreadRequestSnapshotFunc(ctx, threadID)
+	}
+	return "", false, contractkit.MockNotSet("MockLastRequests", "GetThreadRequestSnapshot")
+}
+
+// MockLastRequestsGetThreadRequestSnapshotCall is one recorded call of MockLastRequests.GetThreadRequestSnapshot, one
+// field per parameter.
+type MockLastRequestsGetThreadRequestSnapshotCall struct {
+	Ctx      context.Context
+	ThreadID string
+}
+
+// GetThreadRequestSnapshotCalls returns every recorded GetThreadRequestSnapshot call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetThreadRequestSnapshot").
+func (m *MockLastRequests) GetThreadRequestSnapshotCalls() []MockLastRequestsGetThreadRequestSnapshotCall {
+	var out []MockLastRequestsGetThreadRequestSnapshotCall
+	for _, c := range m.Recorder.Calls("GetThreadRequestSnapshot") {
+		var r MockLastRequestsGetThreadRequestSnapshotCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ LastRequests = (*MockLastRequests)(nil)
+
 // forge:section MockStepExecutions
 // forge:hash=cfe4a3a300c11053e19c9ebab72a867a544b4691be8496049e9de6d7f0e91977
 

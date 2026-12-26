@@ -131,8 +131,8 @@ type llmCallSpec struct {
 	Failover types.FailoverPolicy
 
 	// CacheTTL decides the request's prompt-cache TTL once its provider is
-	// known (CallLLMActivity.threadCacheTTL). Only a chat turn sets it; nil
-	// leaves the driver on its default.
+	// known (CallLLMActivity.threadCacheTTL, heldCacheTTL). Only a thread's own
+	// request sets it; nil leaves the driver on its default.
 	CacheTTL func(ctx context.Context, provider string) string
 
 	// Explicit per-call overrides. Zero values mean "use the resolved model's
@@ -153,9 +153,9 @@ type llmCallSpec struct {
 	// TagPrefsReader, when set, layers the user's Settings → Model
 	// preferences (model.tag_config.<tag>) under Selector/Temperature/
 	// ThinkingLevel: node arg > model value > tag pref > tier/model default.
-	// Only the chat-turn path sets it. Compaction and title generation pick
-	// their own internal selectors ("cheap"/"fast" housekeeping tiers) and
-	// must not inherit a user's per-tier temperature, thinking effort or
+	// Only a thread's own request sets it (a turn, and the compaction that
+	// repeats one). Title generation picks its own internal selector (a
+	// "fast" housekeeping tier) and must not inherit a user's per-tier temperature, thinking effort or
 	// compaction threshold, nor be redirected to an expensive model_id the
 	// user chose for conversation. Ignored when a resolver is injected.
 	TagPrefsReader modelprefs.SettingsReader
@@ -1160,8 +1160,8 @@ func configuredProviderIDs(availableDrivers models.AvailableDrivers) []string {
 //  2. Tool-less requests: flatten tool_use/tool_result content blocks to plain
 //     text. Providers (Anthropic directly and via LiteLLM, OpenAI, ...) reject
 //     histories that carry tool-call blocks when the request has no tools
-//     param, so any request sent without tools (the compaction summarization
-//     call, a call_llm node with tools disabled) must not carry them.
+//     param, so any request sent without tools (a call_llm node with
+//     tools disabled, and its compaction) must not carry them.
 //  3. Normalize internal roles (agent -> user) to API-compatible roles.
 //
 // TRIM BEFORE FLATTEN (load-bearing ordering): the trim's only mechanism for

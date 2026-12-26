@@ -289,7 +289,7 @@ Compact conversation context to reduce token usage
 
 | Field | Type | Required | Default | Description |
 |-------|------|----------|---------|-------------|
-| `model` | model | No | - | Model used to summarize the conversation (defaults to the built-in summarization tier) |
+| `model` | model | No | - | Deprecated: ignored. A compaction runs on the model the thread runs on |
 | `force` | boolean | No | - | Compact even when it would remove little of the context (a compaction the user asked for) |
 
 ### Outputs

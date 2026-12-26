@@ -21,11 +21,11 @@ import (
 // driver is replicated here for fixture generation. Behavioral contract kept
 // identical: the agent loop (CallLLM → StreamResponse) consumes scripted
 // turns in order; title generation (SendMessages) and compaction summary
-// requests (StreamResponse with the "summarizing conversations" prompt) get
+// requests (StreamResponse ended by the handoff instruction) get
 // canned responses and never consume the script.
 
-// compactionPromptMarker identifies the Compact activity's summary request.
-const compactionPromptMarker = "summarizing conversations"
+// compactionInstructionMarker identifies the Compact activity's request.
+const compactionInstructionMarker = "You need to provide a handoff statement"
 
 // compactionSummaryText is the canned compaction summary.
 const compactionSummaryText = "The user asked for token-heavy work; a command was run successfully. Next step: finish up."
@@ -181,7 +181,7 @@ func (s *ScriptedLLM) SendMessages(ctx context.Context, prompts []string, msgs [
 func (s *ScriptedLLM) StreamResponse(ctx context.Context, prompts []string, msgs []message.Message, tls []tools.Tool) <-chan llm.DriverEvent {
 	s.mu.Lock()
 
-	if isCompactionRequest(prompts) {
+	if isCompactionRequest(msgs) {
 		s.mu.Unlock()
 		return s.streamCanned(Turn{Text: compactionSummaryText, TokenCount: 20})
 	}
@@ -268,13 +268,8 @@ func (s *ScriptedLLM) streamCanned(turn Turn) <-chan llm.DriverEvent {
 	return ch
 }
 
-func isCompactionRequest(prompts []string) bool {
-	for _, p := range prompts {
-		if strings.Contains(p, compactionPromptMarker) {
-			return true
-		}
-	}
-	return false
+func isCompactionRequest(msgs []message.Message) bool {
+	return len(msgs) > 0 && strings.Contains(msgs[len(msgs)-1].Content().Text, compactionInstructionMarker)
 }
 
 // isTitleRequest reports whether this is the title-generation call. That

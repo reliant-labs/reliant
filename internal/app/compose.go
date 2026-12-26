@@ -1570,6 +1570,7 @@ func (g *Graph) newChat() (*chat.Service, error) {
 		ChatViews:        store.NewChatsWithActivityExtStore(g.ORM()),
 		ChatLists:        store.NewChatsWithActivityExtStore(g.ORM()),
 		StepExecutions:   store.NewStepExecutionExtStore(g.ORM()),
+		LastRequests:     store.NewThreadRequestSnapshotExtStore(g.ORM()),
 		QuestionResolver: questions.Publishing(g.ORM(), g.UpdatePublisher()),
 		Workflows:        store.NewWorkflowExtStore(g.ORM()),
 		Worktrees:        store.NewWorktreeExtStore(g.ORM()),

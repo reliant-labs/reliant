@@ -100867,6 +100867,17 @@
     },
     {
       "consumer": "Chat",
+      "field": "LastRequests",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.LastRequests",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "LocalModels",
       "interface": "github.com/reliant-labs/reliant/internal/llm/drivers/local.Directory",
       "methods": [],

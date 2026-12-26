@@ -15,6 +15,7 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { useArchiveChat, useChat, useRenameChat, useUnarchiveChat } from "../../hooks/chat-queries";
 import { useMessages } from "../../hooks/message-queries";
 import { fetchFullToolBodies } from "../../hooks/tool-result-queries";
@@ -69,7 +70,9 @@ export async function compactChatWithFeedback(chatId: string | null, threadId: s
     toast.success("Compacting conversation…");
   } catch (error) {
     logger.error("[useChatActions] Compaction failed", error);
-    toast.error("Could not compact the conversation");
+    // A refusal says what to do first (send a message, wait for the run).
+    const refusal = error instanceof ConnectError && error.code === Code.FailedPrecondition ? error.rawMessage : "";
+    toast.error(refusal || "Could not compact the conversation");
   }
 }
 

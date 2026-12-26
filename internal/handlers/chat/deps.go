@@ -326,6 +326,13 @@ type ChatLists interface {
 	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }
 
+// LastRequests reads what each thread's last served turn asked its provider
+// for, which a compaction repeats. store.ThreadRequestSnapshotExtStore
+// satisfies it.
+type LastRequests interface {
+	GetThreadRequestSnapshot(ctx context.Context, threadID string) (snapshot string, found bool, err error)
+}
+
 // StepExecutions reads the step execution records a workflow node ran.
 // store.StepExecutionExtStore satisfies it.
 type StepExecutions interface {

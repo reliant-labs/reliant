@@ -2,7 +2,6 @@
 package handlers
 
 import (
-	"context"
 	"testing"
 
 	"github.com/stretchr/testify/assert"
@@ -12,17 +11,16 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
-	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
-// Compaction on a chat bound to one provider follows the same rules as a
-// call_llm turn: a root keeps its exact pick, a descendant keeps (or recovers)
-// its semantic tags, and nothing — preferred model, tier list — ever resolves
-// on another provider, because that would be held on the next call anyway.
+// A compaction runs where the thread's next turn would: on the model its last
+// turn ran on while the chat's provider is the same, and by the rules of a
+// call_llm turn once the user has moved the chat to another. It never resolves
+// on a provider the chat is not bound to.
 //
-// These tests inject the user's connected providers, so no database is needed.
-// The old provider stays connected throughout: any fallthrough lands there.
+// These tests inject the user's connected providers. The old provider stays
+// connected throughout: any fallthrough lands there.
 
 // boundDrivers is every named provider configured with a key; disabled
 // providers are connected but report every model as unavailable.
@@ -39,160 +37,63 @@ func boundDrivers(disabled string, ids ...string) models.AvailableDrivers {
 	return out
 }
 
-func compactSpec(provider string, descendant bool, presetTags ...string) llmCallSpec {
-	return llmCallSpec{ChatProvider: provider, Descendant: descendant, PresetModelTags: presetTags}
-}
+func TestProviderSwitchCompaction(t *testing.T) {
+	const onAnthropic, onCodex = "claude-4.5-haiku@anthropic", "gpt-6.1-sol@codex"
+	exact := func(id string) *types.ModelChoice { return &types.ModelChoice{ID: id} }
+	for name, tc := range map[string]struct {
+		model *reliantv1.ModelSelector
+		turn  turnRuntime
+		live  RuntimeContext
+		want  string // "" is held
+	}{
+		"same binding: the turn's model, whatever the chat's is now": {
+			model: &reliantv1.ModelSelector{Id: onCodex}, turn: turnRuntime{ChatProvider: "codex"},
+			live: RuntimeContext{ChatProvider: "codex", ChatModel: exact("gpt-6.2-sol@codex")}, want: onCodex,
+		},
+		"never bound: the turn's model": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic}, live: RuntimeContext{ChatModel: exact(onCodex)}, want: onAnthropic,
+		},
+		"bound since: a root runs the chat's model there": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic},
+			live:  RuntimeContext{ChatProvider: "codex", ChatModel: exact(onCodex)}, want: onCodex,
+		},
+		"moved back: a root runs the chat's model there": {
+			model: &reliantv1.ModelSelector{Id: onCodex}, turn: turnRuntime{ChatProvider: "codex"},
+			live: RuntimeContext{ChatProvider: "anthropic", ChatModel: exact(onAnthropic)}, want: onAnthropic,
+		},
+		"bound since, no known chat model: held": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic}, live: RuntimeContext{ChatProvider: "codex"},
+		},
+		"bound since: a sub-agent recovers its preset's tags": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic}, turn: turnRuntime{SpawnDepth: 1, PresetModelTags: []string{models.TagFast}},
+			live: RuntimeContext{ChatProvider: "codex", Descendant: true, ChatModel: exact(onCodex)}, want: firstOn(t, models.TagFast, "codex"),
+		},
+		"bound since: a sub-agent whose model the user chose is held": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic}, turn: turnRuntime{SpawnDepth: 1, ThreadModelChosen: true},
+			live: RuntimeContext{ChatProvider: "codex", ChatModel: exact(onCodex)},
+		},
+		"the limit banner's fallback": {
+			model: &reliantv1.ModelSelector{Id: onAnthropic}, live: RuntimeContext{ManualFallback: true, FallbackModel: onCodex}, want: onCodex,
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
+			captured := &capturedDriverOptions{}
+			original := drivers.GetDriver
+			drivers.GetDriver = captureDriverOptionsResolver(captured)
+			t.Cleanup(func() { drivers.GetDriver = original })
 
-func TestProviderSwitchCompaction_DescendantKeepsRecoveredPresetTags(t *testing.T) {
-	withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
-	ctx := context.Background()
-
-	// The preferred model was stamped as the old provider's exact id; the
-	// preset's original tags are the only memory of what the thread asked for.
-	stale := &reliantv1.ModelSelector{Id: "claude-4.5-haiku@anthropic"}
-	selector, _, err := resolveCompactionModelForCall(ctx, stale, compactSpec("codex", true, models.TagFast))
-	require.NoError(t, err)
-	assert.Equal(t, []string{models.TagFast}, selector.Tags, "a descendant's tags are recovered from its preset")
-	assert.Empty(t, selector.ID, "the stale concrete id must not survive on a descendant")
-	assert.Equal(t, []string{"codex"}, selector.Providers)
-
-	resolved, err := models.MustGetRegistry().Resolve(selector, []string{"codex"})
-	require.NoError(t, err)
-	assert.Equal(t, "codex", resolved.Provider.Driver)
-
-	t.Run("tags the descendant already has win over the preset's", func(t *testing.T) {
-		own := &reliantv1.ModelSelector{Tags: []string{models.TagFlagship}}
-		selector, _, err := resolveCompactionModelForCall(ctx, own, compactSpec("codex", true, models.TagFast))
-		require.NoError(t, err)
-		assert.Equal(t, []string{models.TagFlagship}, selector.Tags)
-	})
-}
-
-func TestProviderSwitchCompaction_RootIsARootNotADescendant(t *testing.T) {
-	withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
-	ctx := context.Background()
-
-	t.Run("a root keeps its exact model and ignores preset tags", func(t *testing.T) {
-		exact := &reliantv1.ModelSelector{Id: "gpt-6.1-sol@codex"}
-		selector, _, err := resolveCompactionModelForCall(ctx, exact, compactSpec("codex", false, models.TagFast))
-		require.NoError(t, err)
-		assert.Equal(t, "gpt-6.1-sol@codex", selector.ID)
-		assert.Empty(t, selector.Tags, "preset tags must not rewrite the root's exact pick")
-	})
-
-	t.Run("a root whose exact model the bound provider cannot serve holds, never re-tagged", func(t *testing.T) {
-		exact := &reliantv1.ModelSelector{Id: "claude-4.5-haiku@anthropic"}
-		_, _, err := resolveCompactionModelForCall(ctx, exact, compactSpec("codex", false, models.TagFast))
-		requireProviderSwitchHold(t, nil, err)
-	})
-}
-
-func TestProviderSwitchCompaction_NeverResolvesOnAnotherProvider(t *testing.T) {
-	ctx := context.Background()
-
-	t.Run("control: unbound chat still falls back to the tier list", func(t *testing.T) {
-		withAvailableDrivers(t, boundDrivers("", "anthropic"))
-		selector, reason, err := resolveCompactionModelForCall(ctx, &reliantv1.ModelSelector{Id: "not-a-real-model"}, llmCallSpec{})
-		require.NoError(t, err)
-		assert.Equal(t, string(compactionModelTier[0]), selector.ID)
-		assert.Contains(t, reason, "tier list")
-	})
-
-	t.Run("preferred tag the bound provider cannot serve holds instead of using another provider", func(t *testing.T) {
-		// codex is connected but serves nothing; anthropic and openai would serve.
-		withAvailableDrivers(t, boundDrivers("codex", "anthropic", "codex", "openai"))
-		_, _, err := resolveCompactionModelForCall(ctx, &reliantv1.ModelSelector{Tags: []string{models.TagFast}}, compactSpec("codex", true))
-		requireProviderSwitchHold(t, nil, err)
-	})
-
-	t.Run("no preferred model: the tier list cannot reach an unbound provider", func(t *testing.T) {
-		withAvailableDrivers(t, boundDrivers("codex", "anthropic", "codex", "openai"))
-		_, _, err := resolveCompactionModelForCall(ctx, nil, compactSpec("codex", false))
-		requireProviderSwitchHold(t, nil, err)
-	})
-
-	t.Run("bound provider not connected at all holds", func(t *testing.T) {
-		withAvailableDrivers(t, boundDrivers("", "anthropic", "openai"))
-		_, _, err := resolveCompactionModelForCall(ctx, nil, compactSpec("codex", false))
-		requireProviderSwitchHold(t, nil, err)
-		_, _, err = resolveCompactionModelForCall(ctx, &reliantv1.ModelSelector{Tags: []string{models.TagFast}}, compactSpec("codex", true))
-		requireProviderSwitchHold(t, nil, err)
-	})
-
-	t.Run("unresolvable preferred id on a bound root holds rather than dropping to the tier list", func(t *testing.T) {
-		withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
-		_, _, err := resolveCompactionModelForCall(ctx, &reliantv1.ModelSelector{Id: "not-a-real-model"}, compactSpec("codex", false))
-		requireProviderSwitchHold(t, nil, err)
-	})
-
-	t.Run("no preferred model on a healthy bound provider resolves there", func(t *testing.T) {
-		withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
-		selector, _, err := resolveCompactionModelForCall(ctx, nil, compactSpec("codex", false))
-		require.NoError(t, err)
-		resolved, err := models.MustGetRegistry().Resolve(selector, []string{"codex"})
-		require.NoError(t, err)
-		assert.Equal(t, "codex", resolved.Provider.Driver)
-	})
-}
-
-// The summary request itself, end to end through the activity's own helper:
-// the driver it asks for is the bound provider's, with the descendant's tags
-// recovered from its preset.
-func TestProviderSwitchCompaction_SummaryRequestLandsOnBoundProvider(t *testing.T) {
-	withAvailableDrivers(t, boundDrivers("", "anthropic", "codex", "openai"))
-	captured := &capturedDriverOptions{}
-	original := drivers.GetDriver
-	drivers.GetDriver = captureDriverOptionsResolver(captured)
-	t.Cleanup(func() { drivers.GetDriver = original })
-
-	a := &CompactActivity{}
-	chat := &db.Chat{ID: "chat-1", UserID: "u"}
-	history := []message.Message{{Role: "user", Parts: []message.ContentPart{message.TextContent{Text: "hello"}}}}
-	stale := &reliantv1.ModelSelector{Id: "claude-4.5-haiku@anthropic"}
-
-	t.Run("descendant with recovered tags", func(t *testing.T) {
-		rtx := types.RuntimeContext{ChatProvider: "codex", Descendant: true, PresetModelTags: []string{models.TagFast}}
-		_, err := a.generateCompactionSummaryOnProvider(context.Background(), chat, "child", "", types.FailoverPolicy{}, history, stale, rtx)
-		require.NoError(t, err)
-		require.NotEmpty(t, captured.Preferences)
-		assert.Equal(t, firstOn(t, models.TagFast, "codex"), string(captured.Preferences[0].ModelID))
-	})
-
-	t.Run("root with an exact pick on another provider is held, with no driver built", func(t *testing.T) {
-		captured.Preferences = nil
-		rtx := types.RuntimeContext{ChatProvider: "codex", Descendant: false, PresetModelTags: []string{models.TagFast}}
-		_, err := a.generateCompactionSummaryOnProvider(context.Background(), chat, "root", "", types.FailoverPolicy{}, history, stale, rtx)
-		requireProviderSwitchHold(t, nil, err)
-		assert.Empty(t, captured.Preferences, "a held compaction must not have built any driver")
-	})
-}
-
-func TestProviderSwitchCompaction_ManualFallbackWinsBeforeResolvingOldModel(t *testing.T) {
-	// The old selector cannot resolve and no model on the legacy tier list
-	// is available. The banner's exact model can still serve the summary.
-	const model = "gpt-6.2-sol"
-	const fallback = model + "@codex"
-	avail := boundDrivers("", "codex", "openai")
-	avail.Availability = func(driver, id string) models.ModelAvailability {
-		return models.ModelAvailability{Disabled: driver == "codex" && id != model || driver == "openai" && id != model}
+			turn := turnOn(tc.model)
+			turn.Runtime = tc.turn
+			_, err := summarizeAfter(t, nil, &db.Chat{ID: "chat-1", UserID: "u"}, "thread-1", turn, tc.live)
+			if tc.want == "" {
+				requireProviderSwitchHold(t, nil, err)
+				assert.Empty(t, captured.Preferences, "a held compaction must not have built any driver")
+				return
+			}
+			require.NoError(t, err)
+			require.NotEmpty(t, captured.Preferences)
+			assert.Equal(t, tc.want, string(captured.Preferences[0].ModelID))
+		})
 	}
-	withAvailableDrivers(t, avail)
-	captured := &capturedDriverOptions{}
-	original := drivers.GetDriver
-	drivers.GetDriver = captureDriverOptionsResolver(captured)
-	t.Cleanup(func() { drivers.GetDriver = original })
-
-	ctx := context.Background()
-	a := &CompactActivity{}
-	chat := &db.Chat{ID: "chat-1", UserID: "u"}
-	history := []message.Message{{Role: "user", Parts: []message.ContentPart{message.TextContent{Text: "hello"}}}}
-	stale := &reliantv1.ModelSelector{Id: "claude-4.5-haiku@anthropic"}
-	_, err := a.generateCompactionSummaryOnProvider(ctx, chat, "root", fallback, types.FailoverPolicy{}, history, stale, types.RuntimeContext{})
-	require.Error(t, err, "legacy compaction still checks the old selector and tier list first")
-	assert.Empty(t, captured.Preferences)
-
-	_, err = a.generateCompactionSummaryOnProvider(ctx, chat, "root", fallback, types.FailoverPolicy{}, history, stale, types.RuntimeContext{ManualFallback: true})
-	require.NoError(t, err)
-	require.NotEmpty(t, captured.Preferences)
-	assert.Equal(t, fallback, string(captured.Preferences[0].ModelID))
 }
