@@ -43,7 +43,7 @@ type Firer struct {
 	pools     Placer
 	pause     *AutoPause
 	runs      RunCanceller
-	brief     *briefPreflight
+	payable   *payability
 }
 
 // WithAutoPause lets the firer pause a trigger whose creator left its org
@@ -193,7 +193,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		return nil, err
 	}
 	if wait != "" {
-		return f.recordPoolWait(ctx, trigger, f.buildEvent(trigger, req), wait, nil)
+		return f.recordPoolWait(ctx, trigger, f.buildEvent(trigger, req, nil), wait, nil)
 	}
 	trigger = bound
 
@@ -245,10 +245,15 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 	// A stored config that no longer parses cannot tell us its overlap policy
 	// or timezone. Record that as the verdict rather than guessing, so the
 	// owner can see why the trigger stopped producing runs.
-	sched, err := ScheduleFor(trigger)
+	sched, err := f.firingSchedule(ctx, trigger, existing, resuming)
 	if err != nil {
+		var invalid *ConfigError
+		if !errors.As(err, &invalid) {
+			return nil, err
+		}
 		return f.failPermanently(ctx, rec, "trigger config is invalid: "+err.Error(), err)
 	}
+	rec.sched = sched
 
 	// A manual fire is a human pressing "run now", so it overrides both the
 	// enabled flag and overlap: they are policies for the unattended schedule,
@@ -273,25 +278,25 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		return nil, refused(daemonMissingDetail, err)
 	}
 
-	// A daily brief its owner cannot pay for is skipped, said in one line,
-	// rather than launched to fail at its first model call. Only unattended:
-	// "run now" is the person's own request.
-	if enforcePolicy {
-		if reason := f.brief.skipReason(ctx, workflows, trigger); reason != "" {
-			out, err := f.recordSkip(ctx, rec, reason)
-			if err == nil {
-				f.brief.notify(ctx, trigger, reason)
-			}
-			return out, err
-		}
-	}
-
 	spec, err := f.buildSpec(ctx, trigger, sched, req, decl)
 	if err != nil {
 		return f.failPermanently(ctx, rec, err.Error(), err)
 	}
 	if def != nil {
 		spec.CatalogPin = def.CatalogPin
+	}
+	// A firing its owner cannot pay for is skipped, said in one line, rather
+	// than launched to fail at its first model call. Only unattended: "run
+	// now" is the person's own request. A firing that already has a row, waiting
+	// for a slot or a machine, is not asked again on every redrive.
+	if enforcePolicy && existing == nil {
+		if skipped := f.payable.check(ctx, workflows, trigger, decl, spec); skipped != nil {
+			out, err := f.recordSkip(ctx, rec, skipped.detail)
+			if err == nil && out.Outcome == string(core.TriggerEventSkipped) {
+				f.payable.notify(ctx, trigger, skipped)
+			}
+			return out, err
+		}
 	}
 	policy, err := capacityPolicy(ctx, workflows, trigger)
 	if err != nil {
@@ -318,7 +323,7 @@ func (f *Firer) fire(ctx context.Context, req FireRequest) (*FireOutput, error) 
 		// pass the check before any of them has launched.
 		spec.Guard = f.overlapGuard(trigger.ID)
 	}
-	ev := f.buildEvent(trigger, req)
+	ev := f.buildEvent(trigger, req, sched)
 	ev.Definition = def
 	// The firing's place in its pool's queue, at its placement priority,
 	// resolved once and recorded on its event (also for a run its workflow
@@ -598,8 +603,9 @@ func (f *Firer) buildSpec(ctx context.Context, trigger *core.Trigger, sched *Sch
 	title := fmt.Sprintf("%s · %s", trigger.Name, local.Format("2006-01-02 15:04 MST"))
 
 	// The same root the run will see as `trigger`: what a schedule's inputs
-	// and prompt can read is its slot (trigger.scheduled_for) and name.
-	ev := f.buildEvent(trigger, req)
+	// and prompt can read is its slot (trigger.scheduled_for), the zone it ran
+	// in (trigger.payload.timezone) and name.
+	ev := f.buildEvent(trigger, req, sched)
 	scope := ActivationScope(ctx, f.repo, trigger, decl, FilterInput{
 		Kind: string(core.TriggerEventKindSchedule), TriggerID: trigger.ID,
 		OccurredAt: req.ScheduledAt, Payload: ev.Payload, Sender: ev.Sender,
@@ -674,8 +680,25 @@ func (f *Firer) buildSpec(ctx context.Context, trigger *core.Trigger, sched *Sch
 	}, nil
 }
 
-func (f *Firer) buildEvent(trigger *core.Trigger, req FireRequest) launch.Event {
-	return launch.Event{
+// firingSchedule is the schedule this firing runs under. A fire being resumed
+// keeps the zone it launched in, whatever its owner's setting says now.
+func (f *Firer) firingSchedule(ctx context.Context, trigger *core.Trigger, existing *core.TriggerEvent, resuming bool) (*Schedule, error) {
+	if resuming {
+		if zone, ok := existing.Payload[payloadTimezone].(string); ok {
+			return ScheduleFor(trigger, zone)
+		}
+	}
+	return resolveSchedule(ctx, f.repo, trigger)
+}
+
+// payloadTimezone is the schedule payload's IANA zone name.
+const payloadTimezone = "timezone"
+
+// buildEvent is the firing's event. sched is the schedule it runs under, nil
+// while that is not yet known (a firing that has not reached it): its payload
+// then names no zone.
+func (f *Firer) buildEvent(trigger *core.Trigger, req FireRequest, sched *Schedule) launch.Event {
+	ev := launch.Event{
 		Kind:      core.TriggerEventKindSchedule,
 		TriggerID: trigger.ID,
 		// The fire workflow id is unique per scheduled time, so it is both the
@@ -694,6 +717,10 @@ func (f *Firer) buildEvent(trigger *core.Trigger, req FireRequest) launch.Event 
 		Sender:            scheduleSender(trigger),
 		PlacementPriority: req.PlacementPriority,
 	}
+	if sched != nil {
+		ev.Payload[payloadTimezone] = sched.Location.String()
+	}
+	return ev
 }
 
 // scheduleSender is a schedule's trigger.sender: its owner, who set it up.
@@ -709,6 +736,8 @@ type fireRecord struct {
 	trigger *core.Trigger
 	req     FireRequest
 	def     *core.TriggerEventDefinition
+	// sched is the firing's schedule, once resolved.
+	sched *Schedule
 }
 
 func (f *Firer) recordSkip(ctx context.Context, rec fireRecord, reason string) (*FireOutput, error) {
@@ -732,7 +761,7 @@ func (f *Firer) recordOutcome(
 		Kind:              core.TriggerEventKindSchedule,
 		DedupeKey:         req.FireWorkflowID,
 		OccurredAt:        req.ScheduledAt,
-		Payload:           f.buildEvent(trigger, req).Payload,
+		Payload:           f.buildEvent(trigger, req, rec.sched).Payload,
 		Sender:            scheduleSender(trigger),
 		Outcome:           outcome,
 		OutcomeDetail:     detail,

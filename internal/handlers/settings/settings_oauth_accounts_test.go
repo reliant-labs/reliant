@@ -46,7 +46,8 @@ type claudeLogin struct{ acct, org, email string }
 func claudeService(t *testing.T, repo *db.TestDB, login *claudeLogin, profile func(context.Context, string) (providerusage.ClaudeAccountProfile, error)) *Service {
 	t.Helper()
 	return newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo),
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo),
 		ExchangeClaudeCode: func(code, verifier, redirect, state string) (*claude.ClaudeTokens, error) {
 			return &claude.ClaudeTokens{
 				AccessToken: "access-" + login.acct + "-" + login.org, RefreshToken: "refresh-" + login.acct,
@@ -245,7 +246,8 @@ func TestCompleteCodexOAuth_EmailAndPlanComeFromTheIDToken(t *testing.T) {
 	ctx := isolationContext(user)
 	next := &codex.CodexTokens{}
 	svc := newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo),
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo),
 		ExchangeCodexCode: func(code, verifier, redirect string) (*codex.CodexTokens, error) {
 			tok := *next
 			return &tok, nil
@@ -301,7 +303,8 @@ func TestCompleteAntigravityAndCopilot_AreKeyedByTheirIdentity(t *testing.T) {
 
 	sub := "google-sub-1"
 	svc := newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo),
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo),
 		ExchangeAntigravityCode: func(string, string, string) (*antigravity.AntigravityTokens, error) {
 			return &antigravity.AntigravityTokens{
 				AccessToken: "ya29.x", RefreshToken: "rt", ExpiresAt: time.Now().Add(time.Hour),
@@ -346,7 +349,8 @@ func TestPollCopilotDeviceAuth_PendingStoresNothing(t *testing.T) {
 	defer cleanup()
 	ctx := isolationContext("oauth-copilot-pending")
 	svc := newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo),
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo),
 		PollCopilotDevice: func(context.Context, string) (*copilot.GitHubTokens, error) {
 			return nil, copilot.ErrAuthorizationPending
 		},
@@ -364,7 +368,7 @@ func TestSyncReliantProvider_WritesTheManagedAccount(t *testing.T) {
 	const user = "oauth-reliant"
 	auth.SetUserJWT(user, "jwt")
 	fake := &fakeControlPlaneClient{issueKey: "rlat_abcdef0123456789abcdef0123456789"}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
 	ctx := isolationContext(user)
 
 	for range 2 { // a re-sync rotates the one managed account, never adds a second
@@ -412,7 +416,8 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 	require.NoError(t, err)
 	login := &claudeLogin{acct: "alice", org: "ws-team", email: "alice@example.com"}
 	svc := newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo),
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo),
 		ExchangeClaudeCode: func(code, verifier, redirect, state string) (*claude.ClaudeTokens, error) {
 			return &claude.ClaudeTokens{
 				AccessToken: "access-" + login.acct + "-" + login.org, RefreshToken: "refresh-" + login.acct,
@@ -438,7 +443,8 @@ func TestCompleteClaudeOAuth_SignInInABoundWorkspaceIsTheOrgsSeat(t *testing.T) 
 
 	// A matcher that fails leaves the account as it was and the sign-in succeeds.
 	failing := newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo), ExchangeClaudeCode: svc.deps.ExchangeClaudeCode,
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo), ExchangeClaudeCode: svc.deps.ExchangeClaudeCode,
 		Seats: &seatmatch.MockService{MatchAccountFunc: func(context.Context, string, string) (seatmatch.Outcome, error) {
 			return seatmatch.Unchanged, errors.New("control plane unavailable")
 		}},

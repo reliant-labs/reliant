@@ -268,7 +268,7 @@ func (s *service) projectGrant(ctx context.Context, g *memscope.Grant, projectID
 }
 
 // ownSurfacesGrant is the actor reading their own memory with no chat (the
-// Memory page, the brief acting for its owner): every personal fact, every
+// Memory page, a run acting for its owner): every personal fact, every
 // project they can read (their own and those shared with their orgs), and
 // their orgs' facts. Their orgs are the ones membership names (membershipOrgs)
 // and those of what they own, each kept only while they are a live member.
@@ -342,7 +342,7 @@ func (s *service) adminGrant(ctx context.Context, g *memscope.Grant) error {
 	}
 	for _, org := range proposals {
 		// Listing what one could approve is a read: the role decides it,
-		// whatever credential the brief runs with. Approving is a person's
+		// whatever credential the run has. Approving is a person's
 		// act and asks authz.RequireOrgAdmin (canApproveOrg).
 		if authz.RequireOrgAdminRole(ctx, g.Actor, org) == nil {
 			g.AdminOrgs = append(g.AdminOrgs, org)

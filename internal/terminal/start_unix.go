@@ -46,12 +46,12 @@ func startShell(session *Session, ptty pty.Pty, shell string, args []string, dir
 	if refusal := credsandbox.WrapTerminal(cmd); refusal != "" {
 		return fmt.Errorf("credentials-none terminal not started: %s", refusal)
 	}
-	err := cmd.Start()
+	err := credsandbox.Start(cmd)
 	if err == nil {
 		// The init is undumpable: enter what it holds in the daemon's
 		// ledger, or it holds every worktree reclaim on the machine for as
 		// long as the terminal is open (internal/procledger).
-		session.forgetInit = proctree.AccountInit(cmd)
+		session.forgetInit, session.footprint = proctree.AccountInit(cmd), proctree.InitFootprint(cmd)
 	}
 	// The sandbox's descriptors are the started process's now, or nobody's.
 	credsandbox.Release(cmd)
