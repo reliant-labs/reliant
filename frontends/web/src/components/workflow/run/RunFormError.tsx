@@ -10,16 +10,9 @@
 
 import { Link } from "@tanstack/react-router";
 import { settingsPath } from "@/lib/paths";
+import { isMissingProviderKeyError } from "@/lib/sendBlocked";
 
-/**
- * Whether a start failure means the user has no model provider to run on.
- * Matches the server's ErrNoAPIKeysConfigured and model selection's
- * "no API keys configured - please add an API key in Settings"
- * (internal/llm/drivers).
- */
-export function isMissingProviderKeyError(message: string): boolean {
-  return /no api keys? configured/i.test(message);
-}
+export { isMissingProviderKeyError };
 
 export function RunFormError({ message, onNavigate }: { message: string; onNavigate?: () => void }) {
   return (

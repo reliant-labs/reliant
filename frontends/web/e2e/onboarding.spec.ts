@@ -103,6 +103,12 @@ async function mockGrpcRoutes(page: Page) {
     }),
   );
 
+  // The machine's home folder: the server always answers a listing with the
+  // absolute path it resolved, and the default project is made under it.
+  await page.route('**/reliant.v1.FileSystemService/ListDirectory', (route: Route) =>
+    route.fulfill({ json: { path: '/Users/alice', entries: [] } }),
+  );
+
   // CreateProject → success stub.
   await page.route('**/reliant.v1.ProjectService/CreateProject', (route: Route) => {
     const project = { id: 'proj_test_1', name: 'test-project', path: '/tmp/test' };
@@ -342,10 +348,10 @@ async function gotoOnboardingWithPlan(page: Page, plan: Record<string, unknown>)
 // Tests
 // ---------------------------------------------------------------------------
 
-// The Compute step leads with the free answer (#2657): "Your own computer" is
-// preselected and the hosted machines fold into one disclosure under it. Pick a
-// hosted machine the way a user does: open the disclosure, pick a size. The
-// footer then offers "Continue with <size>".
+// The Compute step leads with the free answer (#2657): "On your computer" is
+// preselected and "In the cloud" follows. Pick a hosted machine the way a user
+// does: choose the cloud, then a size. The footer then offers
+// "Continue with <size>".
 async function chooseHostedMachine(dialog: Locator) {
   await dialog.getByTestId('compute-cloud-toggle').click();
   await dialog.locator('#compute-cloud-options').getByRole('button').first().click();
@@ -368,7 +374,7 @@ test.describe('Onboarding Flow', () => {
     await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible();
     // Both answers are on offer: the free one, preselected (#2657), and the
     // hosted machines one click away.
-    await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^On your computer/ })).toBeVisible();
     await expect(dialog.getByTestId('compute-cloud-toggle')).toBeVisible();
   });
 
@@ -445,11 +451,11 @@ test.describe('Onboarding Flow', () => {
     await expect(page).toHaveURL(/cloud_paid/, { timeout: 10_000 });
   });
 
-  test('Compute: "Use your own computer" shows self-hosted connect instructions on the same step', async ({ page }) => {
+  test('Compute: "On your computer" shows self-hosted connect instructions on the same step', async ({ page }) => {
     await gotoOnboarding(page);
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
 
-    await dialog.getByRole('button', { name: /^Your own computer/ }).click();
+    await dialog.getByRole('button', { name: /^On your computer/ }).click();
 
     // Stays on the compute step (URL keeps no `compute` plan field) — the
     // local-daemon instructions render below the machine list rather than
@@ -729,7 +735,7 @@ test.describe('Onboarding – Compute with no billing (the new-user default)', (
     await expect(dialog.getByRole('button', { name: /Have a coupon code/i })).toBeEnabled();
 
     // And the self-hosted path — which needs no billing at all — is still here.
-    await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: /^On your computer/ })).toBeEnabled();
   });
 
   test('the coupon field opens in place, so redeeming never leaves onboarding', async ({
@@ -910,7 +916,7 @@ test.describe('Onboarding – Project-choice branch selection', () => {
       await expect(dialog.getByText('Setting up your project')).toBeVisible({ timeout: 10_000 });
       await expect
         .poll(() => createProject.requests)
-        .toEqual([expect.objectContaining({ name: 'my-project' })]);
+        .toEqual([expect.objectContaining({ name: 'my-project', path: '/Users/alice/Projects/my-project' })]);
 
       createProject.release();
 
@@ -982,7 +988,7 @@ test.describe('Onboarding – Navigation Edge Cases', () => {
       timeout: 5_000,
     });
 
-    await dialog.getByRole('button', { name: /^Your own computer/ }).click();
+    await dialog.getByRole('button', { name: /^On your computer/ }).click();
     await expect(
       dialog.getByText('Download / install', { exact: true }),
     ).toBeVisible({ timeout: 5_000 });

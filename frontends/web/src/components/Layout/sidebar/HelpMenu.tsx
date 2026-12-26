@@ -8,21 +8,26 @@
  * services/controlPlane/systemStatus.ts); Keyboard shortcuts opens
  * Settings › Keyboard shortcuts. While the Setup Guide is dismissed and
  * still has work left, "Show setup guide" brings it back into the footer.
+ * "Show page tips again" brings back every page's note
+ * (Onboarding/SectionIntro.tsx), including for an account older than them.
  *
  * Before it, the picker's only entries were the command palette, Settings ›
  * About, the Setup Guide itself and a link on the chat home's first visit:
  * nothing in the shell's own chrome.
  */
 
-import { Activity, BookOpen, CircleHelp, Compass, Keyboard, ListChecks } from "lucide-react";
+import { Activity, BookOpen, CircleHelp, Compass, Keyboard, Lightbulb, ListChecks } from "lucide-react";
 
 import DropdownMenu, { type MenuGroup } from "@/components/forge-ui/dropdown_menu";
 import { useSetupGuideRevivable } from "@/components/Onboarding/OnboardingChecklist";
+import { isFixtureMode } from "@/lib/fixturesConfig";
 import { DOCS_ORIGIN } from "@/lib/learnLinks";
 import { settingsPath } from "@/lib/paths";
+import { toast } from "@/lib/toast-manager";
 import { cn } from "@/lib/utils";
 import { openStatusPage, systemStatusLinks } from "@/services/controlPlane/systemStatus";
 import { useOnboardingChecklistStore } from "@/store/onboardingChecklistStore";
+import { readSectionIntroState, useSectionIntroStore } from "@/store/sectionIntroStore";
 
 import { externalMark } from "./navConfig/items";
 
@@ -37,6 +42,8 @@ export function HelpMenu({
 }) {
   const revivable = useSetupGuideRevivable();
   const statusPageUrl = systemStatusLinks()?.pageUrl;
+  // Only where the notes can show: a signed-in account whose settings were read, on its own data.
+  const hasPageTips = !isFixtureMode() && readSectionIntroState() !== null;
 
   const groups: MenuGroup[] = [
     {
@@ -68,21 +75,35 @@ export function HelpMenu({
         },
       ],
     },
-    ...(revivable
-      ? [
-          {
-            items: [
+    {
+      items: [
+        ...(revivable
+          ? [
               {
                 label: "Show setup guide",
                 icon: <ListChecks className="size-4" />,
                 onClick: () => void useOnboardingChecklistStore.getState().revive(),
                 testId: "help-menu-setup-guide",
               },
-            ],
-          },
-        ]
-      : []),
-  ];
+            ]
+          : []),
+        ...(hasPageTips
+          ? [
+              {
+                label: "Show page tips again",
+                icon: <Lightbulb className="size-4" />,
+                onClick: () => {
+                  useSectionIntroStore.getState().showAgain();
+                  // Most pages have no note of their own, so say it worked.
+                  toast.success("Page tips are back on");
+                },
+                testId: "help-menu-page-tips",
+              },
+            ]
+          : []),
+      ],
+    },
+  ].filter((group) => group.items.length > 0);
 
   return (
     <DropdownMenu

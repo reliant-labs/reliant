@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 
@@ -99,6 +99,7 @@ vi.mock('@/services/controlPlane/environments', () => ({
 import { MachinesSection, daemonDisplayName } from '@/components/Settings/cloud/machines'
 import { DaemonLifecyclePhase, DaemonStatus } from '@/gen/reliant/v1/daemon_registry_pb'
 import { DaemonUpgradeState, MachineHealthState } from '@/gen/reliant/v1/tools_daemon_pb'
+import { useWelcomeOnScreen } from '@/components/Onboarding/welcomeOnScreen'
 import { setTransport } from '@/lib/connect'
 import { cpDaemonHandlers } from '@/test/cpDaemonTransport'
 import { daemonRegistryTransport } from '@/test/daemonRegistry'
@@ -149,10 +150,15 @@ describe('MachinesSection', () => {
       screen.getByRole('heading', { level: 1, name: /agent sandboxes/i }),
     ).toBeInTheDocument()
 
-    // The daemons query resolves to [] → the "No machines" empty state.
-    expect(
-      await screen.findByRole('heading', { level: 3, name: /no sandboxes/i }),
-    ).toBeInTheDocument()
+    // With no machine, connecting their own computer leads and the cloud follows.
+    const own = await screen.findByRole('heading', { name: /run reliant on your own computer/i })
+    const cloud = await screen.findByRole('heading', { level: 3, name: /or use a cloud sandbox/i })
+    expect(own.compareDocumentPosition(cloud) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    // It waits for the computer being set up, and there is nothing to filter.
+    expect(screen.getByTestId('pair-machine-panel')).toHaveAttribute('data-mode', 'add')
+    expect(screen.queryByRole('combobox')).not.toBeInTheDocument()
+    // The Setup Guide keeps to its pill, off the steps.
+    expect(useWelcomeOnScreen.getState().onScreen).toBe(true)
   })
 
   // Without a control plane the section is NOT a dead end: registered
@@ -166,9 +172,8 @@ describe('MachinesSection', () => {
     expect(
       screen.getByRole('heading', { level: 1, name: /agent sandboxes/i }),
     ).toBeInTheDocument()
-    expect(
-      await screen.findByRole('heading', { level: 3, name: /no sandboxes/i }),
-    ).toBeInTheDocument()
+    expect(await screen.findByTestId('pair-machine-panel')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /cloud sandbox/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /add sandbox/i })).not.toBeInTheDocument()
     expect(mocks.getComputeEligibility).not.toHaveBeenCalled()
     expect(mocks.getComputeSubscription).not.toHaveBeenCalled()
@@ -178,7 +183,11 @@ describe('MachinesSection', () => {
   // they must appear in BOTH states: with a control plane (adding another
   // machine) and without one (self-hosting is the only path that still works).
   it('renders the shared self-hosted setup instructions', async () => {
+    mocks.listDaemons.mockResolvedValue({
+      daemons: [{ daemonId: 'd1', hostname: 'laptop', daemonType: 'external', status: DaemonStatus.ACTIVE }],
+    })
     renderSection()
+    await waitFor(() => expect(useWelcomeOnScreen.getState().onScreen).toBe(false))
 
     expect(
       await screen.findByRole('heading', {
