@@ -26,6 +26,7 @@ import (
 
 	"golang.org/x/sys/unix"
 
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -57,7 +58,7 @@ func StartProbe() {
 // self is the program that dispatches HelperArg: os.Executable() in the daemon,
 // the test binary's own path in a test.
 func Apply(cmd *exec.Cmd, self string, plan Plan) (refusal string) {
-	return apply(cmd, self, plan, liveness)
+	return apply(cmd, self, plan, hotswap.Liveness)
 }
 
 // apply is Apply with the liveness pipe as a parameter, so a test can hand the
@@ -146,8 +147,8 @@ func apply(cmd *exec.Cmd, self string, plan Plan, alive func() (*os.File, error)
 	cmd.Path = self
 	cmd.Args = []string{self, HelperArg}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, runDirFile, parentFile, r, aliveR)
-	// The liveness pipe is this process's, shared by every init it starts:
-	// Release never closes it.
+	// The liveness pipe is this process's, shared by every init it starts and
+	// by every image a self-update execs into: Release never closes it.
 	sandboxFiles.Store(cmd, []*os.File{runDirFile, parentFile, r})
 	cmd.Env = append(cmd.Env, specFDEnv+"="+strconv.Itoa(first+2), parentFDEnv+"="+strconv.Itoa(first+3))
 	if cmd.SysProcAttr == nil {
@@ -182,67 +183,89 @@ const specFDEnv = "RELIANT_CRED_SANDBOX_FD"
 // environment before the command starts.
 const parentFDEnv = "RELIANT_CRED_SANDBOX_PARENT_FD"
 
-// liveness is this process's liveness pipe. Its read end goes to every sandbox
-// init the process starts; its write end is held, close-on-exec, for the life
-// of the process and closed by nothing but the process's exit. An init that
-// finds the pipe hung up knows the process that started it is gone.
-//
-// The write end is a bare descriptor, never wrapped in an *os.File: an
-// *os.File that became unreachable would be closed by its finalizer, hanging
-// up the pipe under every live init.
-var liveness = sync.OnceValues(func() (*os.File, error) {
-	var fds [2]int
-	if err := unix.Pipe2(fds[:], unix.O_CLOEXEC); err != nil {
-		return nil, err
-	}
-	return os.NewFile(uintptr(fds[0]), "reliant-cred-sandbox-liveness"), nil
-})
+// parentDeathSignal is the signal the kernel sends an init whose starter is
+// gone. A variable for the tests, which prove the pipe alone.
+var parentDeathSignal = unix.SIGKILL
 
 // dieWithParent makes this init die with the process that started it (the
 // daemon, a test binary), so a sandbox is never left running with nobody to
 // end it: an orphaned init is uninspectable (undumpable) and holds every
 // worktree reclaim on the machine (Reliant bug e5c97001). A sandboxed command
-// therefore does not survive a restart of the daemon that started it (owner
-// decision, 2026-11-10).
+// therefore survives neither a stop nor a crash of the daemon that started it
+// (owner decision, 2026-11-10). It does survive the daemon replacing its own
+// image in a self-update, which is the same process (owner decision,
+// 2026-12-24; internal/hotswap's inits.go).
 //
-// The signal is SIGKILL, not SIGTERM: this init forwards SIGTERM to its
-// command and waits for it, so a command that ignores SIGTERM, or is stopped,
-// would keep the orphan alive with no parent left to escalate (the orphan on
-// 2026-11-10 was exactly that: its command stopped, SIGTERM forwarded and
-// pending). Killing a PID namespace's init kills every process in it, and the
-// daemon removes the run directory of a killed init (sweepRunDirs).
+// Two mechanisms, each enough alone. The first is the parent-death signal. It
+// is SIGKILL, not SIGTERM: this init forwards SIGTERM to its command and waits
+// for it, so a command that ignores SIGTERM, or is stopped, would keep the
+// orphan alive with no parent left to escalate (the orphan on 2026-11-10 was
+// exactly that: its command stopped, SIGTERM forwarded and pending). Killing a
+// PID namespace's init kills every process in it, and the daemon removes the
+// run directory of a killed init (sweepRunDirs). The kernel sends the signal
+// when the thread that forked this process ends: the daemon's main thread
+// (Start), or one that lives as long as the daemon, since Go does not end
+// unlocked threads (go.dev/issue/27505).
 //
-// The kernel sends the signal when the thread that forked this process exits;
-// the daemon never locks the goroutine that starts a command to its thread,
-// and Go does not end unlocked threads, so that thread lives as long as the
-// daemon (go.dev/issue/27505). A starter that exited before the prctl took
-// effect sends nothing: the liveness pipe catches that. getppid() cannot,
-// because the starter is outside this PID namespace, where it reads as 0.
+// The second is the liveness pipe (hotswap.Liveness): it hangs up when the
+// process holding its write end is gone. It is checked here, for a starter
+// that exited before the prctl took effect and so sends nothing (getppid()
+// cannot tell: the starter is outside this PID namespace, where it reads as
+// 0), and watched while the command runs (exitWithParent).
 func dieWithParent() error {
-	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0); err != nil {
+	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(parentDeathSignal), 0, 0, 0); err != nil {
 		return fmt.Errorf("setting the parent-death signal: %w", err)
 	}
-	fd, err := strconv.ParseInt(os.Getenv(parentFDEnv), 10, 32) //nolint:forbidigo // the helper's private channel from its parent; not configuration
-	if err != nil || fd < 3 {
+	fd, ok := parentFD()
+	if !ok {
 		// The availability probe: run and waited for by its starter, so it
 		// cannot outlive it; the prctl above still holds.
 		return nil
 	}
-	unix.CloseOnExec(int(fd))
+	unix.CloseOnExec(fd)
+	gone, err := hungUp(fd, 0)
+	if err != nil {
+		return fmt.Errorf("checking that the process that started this sandbox is alive: %w", err)
+	}
+	if gone {
+		return errors.New("the process that started this sandbox has exited")
+	}
+	return nil
+}
+
+// exitWithParent ends this init, and with it its whole PID namespace, when the
+// liveness pipe hangs up. It leaves at once: the starter that would read the
+// command's status is gone, and removes the run directory at its next start,
+// as a killed init's.
+func exitWithParent() {
+	fd, ok := parentFD()
+	if !ok {
+		return
+	}
+	go func() {
+		// An error leaves the parent-death signal alone in charge.
+		if gone, err := hungUp(fd, -1); err == nil && gone {
+			syscall.Exit(128 + int(unix.SIGKILL))
+		}
+	}()
+}
+
+// parentFD is the read end of the starter's liveness pipe.
+func parentFD() (int, bool) {
+	fd, err := strconv.ParseInt(os.Getenv(parentFDEnv), 10, 32) //nolint:forbidigo // the helper's private channel from its parent; not configuration
+	return int(fd), err == nil && fd >= 3
+}
+
+// hungUp waits up to timeout milliseconds (-1: for good) for the pipe at fd to
+// hang up. Nothing is ever written to it: any event is its hang-up.
+func hungUp(fd, timeout int) (bool, error) {
 	for {
 		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-		n, err := unix.Poll(fds, 0)
+		n, err := unix.Poll(fds, timeout)
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
-		if err != nil {
-			return fmt.Errorf("checking that the process that started this sandbox is alive: %w", err)
-		}
-		// Nothing is ever written to the pipe: any event is its hang-up.
-		if n > 0 && fds[0].Revents != 0 {
-			return errors.New("the process that started this sandbox has exited")
-		}
-		return nil
+		return n > 0 && fds[0].Revents != 0, err
 	}
 }
 
@@ -638,6 +661,7 @@ func runHelper() int {
 	if err := dieWithParent(); err != nil {
 		return fail("%v", err)
 	}
+	exitWithParent()
 	// Not on a terminal: an interactive shell is not a step, and the line
 	// would sit above its prompt on every terminal an org's policy opens.
 	if !s.Plan.Terminal {

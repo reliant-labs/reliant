@@ -10,6 +10,9 @@ import (
 	"golang.org/x/sys/unix"
 )
 
+// onMainThread reports whether the caller runs on the process's main thread.
+func onMainThread() bool { return unix.Gettid() == os.Getpid() }
+
 // Stash holds data in an anonymous file a handoff can carry: nothing on disk
 // to leave behind, or for another process to read.
 func Stash(data []byte) (*os.File, error) {
