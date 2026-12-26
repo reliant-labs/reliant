@@ -68,12 +68,21 @@ type recordingMessenger struct {
 	// runID answers CurrentRunID, and written SendWritten.
 	runID   string
 	written bool
+	// onRunID runs once, inside the next CurrentRunID: a node answer asks
+	// for the run after it has read its question pending and before it
+	// records itself.
+	onRunID func()
 }
 
 func (m *recordingMessenger) CurrentRunID(context.Context, *db.Chat) string {
 	m.mu.Lock()
-	defer m.mu.Unlock()
-	return m.runID
+	hook, runID := m.onRunID, m.runID
+	m.onRunID = nil
+	m.mu.Unlock()
+	if hook != nil {
+		hook()
+	}
+	return runID
 }
 
 func (m *recordingMessenger) SendWritten(context.Context, *db.Chat, string) (bool, error) {

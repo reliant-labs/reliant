@@ -3,7 +3,6 @@ package question
 
 import (
 	"context"
-	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -44,44 +43,37 @@ func (f *asyncAnswerFixture) answerAs(userID, id, responseData string) error {
 // The owner and a reply member answer at once: one of them is recorded, and
 // only theirs is sent, under their name.
 func TestNodeAnswer_OfTwoPeopleOneWins(t *testing.T) {
-	f := newAsyncAnswerFixture(t)
-	f.share(t, qGate{})
-	f.askNodeContinue(t, "q-people", "k-people")
-	var mu sync.Mutex
-	var senders []string
-	f.messages.onMain = func(ctx context.Context, _ *reliantv1.SendMessageRequest) error {
-		mu.Lock()
-		defer mu.Unlock()
-		senders = append(senders, auth.MustGetUserID(ctx))
-		return nil
-	}
+	for _, tc := range []struct{ name, winner, loser string }{
+		{"the member's lands first", "dana", "test-user"},
+		{"the owner's lands first", "test-user", "dana"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newAsyncAnswerFixture(t)
+			f.share(t, qGate{})
+			f.askNodeContinue(t, "q-people", "k-people")
+			var senders []string
+			f.messages.onMain = func(ctx context.Context, _ *reliantv1.SendMessageRequest) error {
+				senders = append(senders, auth.MustGetUserID(ctx))
+				return nil
+			}
+			var won error
+			f.messages.onRunID = func() { won = f.answerAs(tc.winner, "q-people", approveAnswer) }
 
-	people := []string{"test-user", "dana"}
-	answers := []string{fixAnswer, approveAnswer}
-	errs := make([]error, len(people))
-	var wg sync.WaitGroup
-	for i := range people {
-		wg.Go(func() { errs[i] = f.answerAs(people[i], "q-people", answers[i]) })
-	}
-	wg.Wait()
+			lost := f.answerAs(tc.loser, "q-people", fixAnswer)
 
-	winner := 0
-	if errs[0] != nil {
-		winner = 1
-	}
-	require.NoError(t, errs[winner])
-	require.Error(t, errs[1-winner])
-	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(errs[1-winner]))
-	assert.ErrorContains(t, errs[1-winner], "already resolved")
-	assert.Equal(t, []string{people[winner]}, senders)
-
-	q := f.status(t, "q-people")
-	assert.Equal(t, answers[winner], *q.ResponseData)
-	if people[winner] == "test-user" {
-		assert.Nil(t, q.AnsweredBy, "NULL means the owner")
-	} else {
-		require.NotNil(t, q.AnsweredBy)
-		assert.Equal(t, "dana", *q.AnsweredBy)
+			require.NoError(t, won)
+			assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(lost), "%v", lost)
+			assert.ErrorContains(t, lost, "already resolved")
+			assert.Equal(t, []string{tc.winner}, senders)
+			q := f.status(t, "q-people")
+			assert.Equal(t, approveAnswer, *q.ResponseData)
+			if tc.winner == "test-user" {
+				assert.Nil(t, q.AnsweredBy, "NULL means the owner")
+			} else {
+				require.NotNil(t, q.AnsweredBy)
+				assert.Equal(t, "dana", *q.AnsweredBy)
+			}
+		})
 	}
 }
 

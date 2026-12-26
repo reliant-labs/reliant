@@ -3,7 +3,6 @@ package question
 
 import (
 	"context"
-	"sync"
 	"testing"
 
 	"connectrpc.com/connect"
@@ -148,28 +147,20 @@ func TestNodeAnswer_ARefusalAfterTheMessageWasWrittenKeepsTheAnswer(t *testing.T
 	assert.True(t, f.owed(t, "q-written"), "what is left of the send is still owed")
 }
 
-// Two answers at once: one is recorded and only that one is sent.
+// Two answers at once: both read the question pending, one is recorded and
+// only that one is sent.
 func TestNodeAnswer_OfTwoAnswersOneWinsAndIsTheOnlyOneSent(t *testing.T) {
 	f := newAsyncAnswerFixture(t)
 	f.askNodeContinue(t, "q-race", "k-race")
+	var second error
+	f.messages.onRunID = func() { second = f.answer(t, "q-race", approveAnswer) }
 
-	answers := []string{fixAnswer, approveAnswer}
-	errs := make([]error, len(answers))
-	var wg sync.WaitGroup
-	for i, a := range answers {
-		wg.Go(func() { errs[i] = f.answer(t, "q-race", a) })
-	}
-	wg.Wait()
+	first := f.answer(t, "q-race", fixAnswer)
 
-	winner := 0
-	if errs[0] != nil {
-		winner = 1
-	}
-	require.NoError(t, errs[winner])
-	require.Error(t, errs[1-winner])
-	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(errs[1-winner]))
-	assert.ErrorContains(t, errs[1-winner], "already resolved")
-	assert.Equal(t, answers[winner], *f.status(t, "q-race").ResponseData)
+	require.NoError(t, second, "it is recorded while the first is on its way")
+	assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(first), "%v", first)
+	assert.ErrorContains(t, first, "already resolved")
+	assert.Equal(t, approveAnswer, *f.status(t, "q-race").ResponseData)
 	require.Len(t, f.messages.mainSends, 1)
 }
 
