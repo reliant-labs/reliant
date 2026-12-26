@@ -160,7 +160,7 @@ type BackgroundProcess struct {
 	// leader's at start, journaled to prove the pid later
 	// (background_survive.go).
 	child    *hotswap.Child
-	crosses  bool // child is set; fixed at start, where child is replaced by a failed exec
+	crosses  bool // child is set and can be handed over; fixed at start, where child is replaced by a failed exec
 	outputs  [2]*outputLineWriter
 	identity osutil.ProcessIdentity
 	// fileOut and handoff are the output and ownership of a process an older
@@ -611,7 +611,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 
 	// Start goroutine to wait for process completion
 	if pipes != nil {
-		process.crosses, process.child = true, pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
+		process.crosses, process.child = hotswap.CanHandOver(cmd.Process.Pid), pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
 		go m.waitForProcess(process, process.child.Wait)
 	} else {
 		go m.waitForProcess(process, cmd.Wait)

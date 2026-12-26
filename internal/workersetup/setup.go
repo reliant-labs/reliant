@@ -505,6 +505,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 			w.RegisterActivityWithOptions(poller.Poll, activity.RegisterOptions{Name: triggers.PollActivityName})
 		}
 	}
+	// Launches recorded events: the inbound fire's activity, and the run
+	// events of workflows with a concurrency limit (workflowevent.Dispatcher).
+	var eventFirer *triggers.EventFirer
 	if cfg.TriggerLauncher != nil && cfg.Database != nil {
 		// Places pool-bound triggers' runs on a member (internal/machinepool).
 		poolStore := store.NewMachinePoolExtStore(cfg.Database)
@@ -523,10 +526,8 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 				WithPayabilityCheck(drivers.LookupAvailableDrivers, rowreads.New(cfg.Database), store.NewInboxNoticeExtStore(cfg.Database)).Fire,
 			activity.RegisterOptions{Name: triggers.FireActivityName},
 		)
-		w.RegisterActivityWithOptions(
-			triggers.NewEventFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller).Fire,
-			activity.RegisterOptions{Name: triggers.EventFireActivityName},
-		)
+		eventFirer = triggers.NewEventFirer(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), cfg.TriggerLauncher).WithWorkflows(declarations).WithCapacityDescriptions(cfg.TemporalClient).WithCapacityWake(cfg.TemporalClient, cfg.taskQueueName()).WithPlacer(pools).WithAutoPause(pause).WithChecks(checks).WithRunCanceller(cfg.TriggerRunCanceller)
+		w.RegisterActivityWithOptions(eventFirer.Fire, activity.RegisterOptions{Name: triggers.EventFireActivityName})
 	} else {
 		logging.Warn("no trigger launcher and database configured; this worker will not execute scheduled fires")
 	}
@@ -582,6 +583,9 @@ func NewWorker(cfg *Config) (*Worker, *v2.ActivityRegistry, error) {
 	})
 	if cfg.TriggerLauncher != nil {
 		dispatcher := workflowevent.NewDispatcher(triggers.NewStoresPublishing(cfg.Database, cfg.Publisher), dispatchTriggerReads{store.NewTriggerExtStore(cfg.Database), store.NewTriggerEventExtStore(cfg.Database)}, cfg.TriggerLauncher, nil).WithWorkflows(declarations).WithAutoPause(triggerAutoPause(cfg))
+		if eventFirer != nil {
+			dispatcher = dispatcher.WithFirer(eventFirer)
+		}
 		w.RegisterActivityWithOptions(
 			workflowevent.NewActivity(store.NewRunEventExtStore(cfg.Database), dispatcher).Dispatch,
 			activity.RegisterOptions{Name: workflowevent.DispatchActivityName},
