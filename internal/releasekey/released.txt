@@ -1,0 +1,16 @@
+# The release that first shipped each lint rollout row and codemod declared
+# with releasekey.Next, one "<kind> <id> <version>" per line. WRITTEN BY THE
+# RELEASE, NEVER BY HAND: scripts/release-forge.sh's bookkeeping, a child of the
+# commit it tags, adds every key that commit declares Next and this file does
+# not name (internal/tools/releasekeys), in the commit that moves NEXT_VERSION.
+#
+# One exception: a pull request that TIGHTENS a rule listed here deletes its
+# line, so the rule warns again through the release that tightens it.
+codemod pgo-prod-opt-in v1.52.0
+codemod taskfile-build-pgo-off v1.52.0
+codemod vite-eslint-filter-toolbar v1.52.0
+lint-rule docker-build-context/outside-project v1.57.0
+codemod dockerfile-apk-upgrade v1.57.0
+codemod native-expo-peer-pins v1.57.0
+codemod native-telemetry-opt-in v1.57.0
+codemod otel-collector-air-watch v1.57.0

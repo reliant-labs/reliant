@@ -1,0 +1,15 @@
+{
+  "name": "app",
+  "scripts": {
+    "build": "remix vite:build",
+    "start": "remix-serve ./build/server/index.js"
+  },
+  "dependencies": {
+    "@remix-run/node": "^2",
+    "@remix-run/react": "^2",
+    "@remix-run/serve": "^2"
+  },
+  "devDependencies": {
+    "vite": "^5"
+  }
+}
