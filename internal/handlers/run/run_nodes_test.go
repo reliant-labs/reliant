@@ -8,6 +8,7 @@ import (
 
 	"connectrpc.com/connect"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/commandusage"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
@@ -23,6 +24,7 @@ func TestGetRunProjectsPreNodeFailure(t *testing.T) {
 		},
 	}
 	repo := &run.MockRepository{
+		SumRunCommandUsageFunc: func(context.Context, string) (commandusage.Usage, error) { return commandusage.Usage{}, nil },
 		ListRunNodeExecutionsFunc: func(context.Context, string, int) ([]*db.StepExecution, error) {
 			return nil, nil
 		},
@@ -32,6 +34,7 @@ func TestGetRunProjectsPreNodeFailure(t *testing.T) {
 	require.NoError(t, err)
 	require.Empty(t, resp.Msg.Nodes, "failure happened before any node started")
 	require.Equal(t, detail, resp.Msg.Run.GetFailureDetail())
+	require.Nil(t, resp.Msg.Usage)
 }
 
 func TestGetRunProjectsBoundedNodesAfterOwnership(t *testing.T) {
@@ -41,12 +44,15 @@ func TestGetRunProjectsBoundedNodesAfterOwnership(t *testing.T) {
 		},
 	}
 	repo := &run.MockRepository{
+		SumRunCommandUsageFunc: func(context.Context, string) (commandusage.Usage, error) {
+			return commandusage.Usage{CPUMs: ptr.Of(int64(9))}, nil
+		},
 		ListRunNodeExecutionsFunc: func(_ context.Context, id string, limit int) ([]*db.StepExecution, error) {
 			require.Equal(t, "root", id)
 			require.Equal(t, rundiagnostics.RecordLimit+1, limit)
 			rows := make([]*db.StepExecution, limit)
 			for i := range rows {
-				rows[i] = &db.StepExecution{ID: "attempt", StepID: "build", ActivityName: "ExecuteRunStep", ExitCode: ptr.Of(int64(1)), OutputJSON: ptr.Of(`{"stderr":"AWS_SECRET_ACCESS_KEY=hidden","stdout":"failed build"}`)}
+				rows[i] = &db.StepExecution{ID: "attempt", StepID: "build", ActivityName: "ExecuteRunStep", CPUMs: ptr.Of(int64(4)), ExitCode: ptr.Of(int64(1)), OutputJSON: ptr.Of(`{"stderr":"AWS_SECRET_ACCESS_KEY=hidden","stdout":"failed build"}`)}
 			}
 			return rows, nil
 		},
@@ -59,6 +65,9 @@ func TestGetRunProjectsBoundedNodesAfterOwnership(t *testing.T) {
 	require.Equal(t, "failed", resp.Msg.Nodes[0].Status)
 	require.Equal(t, "[REDACTED: credential-bearing diagnostic omitted]", resp.Msg.Nodes[0].StderrTail)
 	require.Equal(t, "failed build", resp.Msg.Nodes[0].StdoutTail)
+	require.Equal(t, int64(9), resp.Msg.Usage.GetCpuMs())
+	require.Nil(t, resp.Msg.Usage.WrittenBytes, "a figure that is not known is unset")
+	require.Equal(t, int64(4), resp.Msg.Nodes[0].Usage.GetCpuMs())
 }
 
 // ownedChatViews reads every chat as the test user's.

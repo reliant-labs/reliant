@@ -213,4 +213,13 @@ func inheritToolCallFields(existing, call *core.ToolCall) {
 	if call.DaemonID == nil {
 		call.DaemonID = existing.DaemonID
 	}
+	if call.CPUMs == nil {
+		call.CPUMs = existing.CPUMs
+	}
+	if call.PeakMemoryBytes == nil {
+		call.PeakMemoryBytes = existing.PeakMemoryBytes
+	}
+	if call.WrittenBytes == nil {
+		call.WrittenBytes = existing.WrittenBytes
+	}
 }
