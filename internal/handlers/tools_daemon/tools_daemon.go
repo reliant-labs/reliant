@@ -289,6 +289,10 @@ type daemonConnection struct {
 	// machineSample gathers the next machine_samples row
 	// (recordMachineSample).
 	machineSample machineSampleState
+	// machineDrives is syncMachineDrives' bookkeeping, and readDrivesWithSudo
+	// the owner's setting as it last read it: nil until it did.
+	machineDrives      machineDriveState
+	readDrivesWithSudo atomic.Pointer[bool]
 
 	// Local-model relay (see localmodel_gateway.go). Guarded by localModelMu.
 	localModelMu sync.Mutex

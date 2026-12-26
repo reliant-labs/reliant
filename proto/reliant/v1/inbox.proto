@@ -481,10 +481,14 @@ message InboxMachineAlert {
   // DISK_FULL: the share of the volume in use. DISK_SATURATED: the share of
   // time in which all work on the machine stood still waiting for its disk,
   // over five minutes.
-  // 0 for DISCONNECTED.
+  // DRIVE_WORN, DRIVE_WORN_OUT: the share of the drive's rated life used, which
+  // can pass 1. DRIVE_SPARE_LOW: the share of its spare blocks that is gone.
+  // DRIVE_ERRORS: how many errors, a count.
+  // 0 for DISCONNECTED and DRIVE_FAULT.
   double value = 4;
   double peak = 5;
-  // DISK_FULL: what the volume holds ("build caches & docker").
+  // DISK_FULL: what the volume holds ("build caches & docker"). DRIVE_*: the
+  // drive ("nvme1n1").
   string volume = 6;
   // RFC 3339. When it was over; empty while it lasts.
   string ended_at = 7;
@@ -500,6 +504,17 @@ enum MachineAlertKind {
   MACHINE_ALERT_KIND_DISK_SATURATED = 2;
   // A machine that had been on around the clock stopped reporting.
   MACHINE_ALERT_KIND_DISCONNECTED = 3;
+  // A drive could not read back or write some data correctly.
+  MACHINE_ALERT_KIND_DRIVE_ERRORS = 4;
+  // A drive reports a critical warning, or that it is failing.
+  MACHINE_ALERT_KIND_DRIVE_FAULT = 5;
+  // A drive has less than half of its spare blocks left, or is within 10
+  // points of the level it calls critical.
+  MACHINE_ALERT_KIND_DRIVE_SPARE_LOW = 6;
+  // A drive has used 90% of its rated life, and not yet all of it.
+  MACHINE_ALERT_KIND_DRIVE_WORN = 7;
+  // A drive has used all of its rated life.
+  MACHINE_ALERT_KIND_DRIVE_WORN_OUT = 8;
 }
 
 // InboxOrgProviderKeyRejected is one of an org's own AI provider keys that the

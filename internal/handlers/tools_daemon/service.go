@@ -51,6 +51,11 @@ type Deps struct {
 	// alert is raised.
 	// forge:optional-dep
 	Samples MachineSamples
+	// Drives keeps the wear and health of the machines' drives
+	// (MachineDrives, deps.go). Without it none is kept, and no daemon is
+	// told it may use sudo.
+	// forge:optional-dep
+	Drives MachineDrives
 	// LocalModels stores the inventory a daemon publishes (LocalModels,
 	// deps.go). Without it inventories are not stored.
 	// forge:optional-dep

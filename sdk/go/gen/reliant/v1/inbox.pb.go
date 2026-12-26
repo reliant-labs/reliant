@@ -348,6 +348,17 @@ const (
 	MachineAlertKind_MACHINE_ALERT_KIND_DISK_SATURATED MachineAlertKind = 2
 	// A machine that had been on around the clock stopped reporting.
 	MachineAlertKind_MACHINE_ALERT_KIND_DISCONNECTED MachineAlertKind = 3
+	// A drive could not read back or write some data correctly.
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_ERRORS MachineAlertKind = 4
+	// A drive reports a critical warning, or that it is failing.
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_FAULT MachineAlertKind = 5
+	// A drive has less than half of its spare blocks left, or is within 10
+	// points of the level it calls critical.
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_SPARE_LOW MachineAlertKind = 6
+	// A drive has used 90% of its rated life, and not yet all of it.
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_WORN MachineAlertKind = 7
+	// A drive has used all of its rated life.
+	MachineAlertKind_MACHINE_ALERT_KIND_DRIVE_WORN_OUT MachineAlertKind = 8
 )
 
 // Enum value maps for MachineAlertKind.
@@ -357,12 +368,22 @@ var (
 		1: "MACHINE_ALERT_KIND_DISK_FULL",
 		2: "MACHINE_ALERT_KIND_DISK_SATURATED",
 		3: "MACHINE_ALERT_KIND_DISCONNECTED",
+		4: "MACHINE_ALERT_KIND_DRIVE_ERRORS",
+		5: "MACHINE_ALERT_KIND_DRIVE_FAULT",
+		6: "MACHINE_ALERT_KIND_DRIVE_SPARE_LOW",
+		7: "MACHINE_ALERT_KIND_DRIVE_WORN",
+		8: "MACHINE_ALERT_KIND_DRIVE_WORN_OUT",
 	}
 	MachineAlertKind_value = map[string]int32{
-		"MACHINE_ALERT_KIND_UNSPECIFIED":    0,
-		"MACHINE_ALERT_KIND_DISK_FULL":      1,
-		"MACHINE_ALERT_KIND_DISK_SATURATED": 2,
-		"MACHINE_ALERT_KIND_DISCONNECTED":   3,
+		"MACHINE_ALERT_KIND_UNSPECIFIED":     0,
+		"MACHINE_ALERT_KIND_DISK_FULL":       1,
+		"MACHINE_ALERT_KIND_DISK_SATURATED":  2,
+		"MACHINE_ALERT_KIND_DISCONNECTED":    3,
+		"MACHINE_ALERT_KIND_DRIVE_ERRORS":    4,
+		"MACHINE_ALERT_KIND_DRIVE_FAULT":     5,
+		"MACHINE_ALERT_KIND_DRIVE_SPARE_LOW": 6,
+		"MACHINE_ALERT_KIND_DRIVE_WORN":      7,
+		"MACHINE_ALERT_KIND_DRIVE_WORN_OUT":  8,
 	}
 )
 
@@ -1287,10 +1308,14 @@ type InboxMachineAlert struct {
 	// DISK_FULL: the share of the volume in use. DISK_SATURATED: the share of
 	// time in which all work on the machine stood still waiting for its disk,
 	// over five minutes.
-	// 0 for DISCONNECTED.
+	// DRIVE_WORN, DRIVE_WORN_OUT: the share of the drive's rated life used, which
+	// can pass 1. DRIVE_SPARE_LOW: the share of its spare blocks that is gone.
+	// DRIVE_ERRORS: how many errors, a count.
+	// 0 for DISCONNECTED and DRIVE_FAULT.
 	Value float64 `protobuf:"fixed64,4,opt,name=value,proto3" json:"value,omitempty"`
 	Peak  float64 `protobuf:"fixed64,5,opt,name=peak,proto3" json:"peak,omitempty"`
-	// DISK_FULL: what the volume holds ("build caches & docker").
+	// DISK_FULL: what the volume holds ("build caches & docker"). DRIVE_*: the
+	// drive ("nvme1n1").
 	Volume string `protobuf:"bytes,6,opt,name=volume,proto3" json:"volume,omitempty"`
 	// RFC 3339. When it was over; empty while it lasts.
 	EndedAt       string `protobuf:"bytes,7,opt,name=ended_at,json=endedAt,proto3" json:"ended_at,omitempty"`
@@ -4292,12 +4317,17 @@ const file_reliant_v1_inbox_proto_rawDesc = "" +
 	"\x18INBOX_CATEGORY_NEEDS_YOU\x10\x01\x12\x18\n" +
 	"\x14INBOX_CATEGORY_ALERT\x10\x02\x12\x1d\n" +
 	"\x19INBOX_CATEGORY_AUTOMATION\x10\x03\x12\x1f\n" +
-	"\x1bINBOX_CATEGORY_HOUSEKEEPING\x10\x04*\xa4\x01\n" +
+	"\x1bINBOX_CATEGORY_HOUSEKEEPING\x10\x04*\xdf\x02\n" +
 	"\x10MachineAlertKind\x12\"\n" +
 	"\x1eMACHINE_ALERT_KIND_UNSPECIFIED\x10\x00\x12 \n" +
 	"\x1cMACHINE_ALERT_KIND_DISK_FULL\x10\x01\x12%\n" +
 	"!MACHINE_ALERT_KIND_DISK_SATURATED\x10\x02\x12#\n" +
-	"\x1fMACHINE_ALERT_KIND_DISCONNECTED\x10\x03*\x8b\x01\n" +
+	"\x1fMACHINE_ALERT_KIND_DISCONNECTED\x10\x03\x12#\n" +
+	"\x1fMACHINE_ALERT_KIND_DRIVE_ERRORS\x10\x04\x12\"\n" +
+	"\x1eMACHINE_ALERT_KIND_DRIVE_FAULT\x10\x05\x12&\n" +
+	"\"MACHINE_ALERT_KIND_DRIVE_SPARE_LOW\x10\x06\x12!\n" +
+	"\x1dMACHINE_ALERT_KIND_DRIVE_WORN\x10\a\x12%\n" +
+	"!MACHINE_ALERT_KIND_DRIVE_WORN_OUT\x10\b*\x8b\x01\n" +
 	"\x15CleanupStorageOutcome\x12'\n" +
 	"#CLEANUP_STORAGE_OUTCOME_UNSPECIFIED\x10\x00\x12$\n" +
 	" CLEANUP_STORAGE_OUTCOME_ACCEPTED\x10\x01\x12#\n" +

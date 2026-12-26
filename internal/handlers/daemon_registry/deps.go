@@ -54,6 +54,13 @@ type MachineAlerts interface {
 	ListMachineAlerts(ctx context.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error)
 }
 
+// MachineDrives reads what is kept of a machine's drives, and sets whether its
+// daemon may use sudo to read them. store.MachineDriveReportExtStore satisfies it.
+type MachineDrives interface {
+	GetMachineDrives(ctx context.Context, userID, daemonID string) (core.MachineDrives, error)
+	SetMachineDriveSudo(ctx context.Context, userID, daemonID string, allowed bool) error
+}
+
 // Mirror writes a renamed machine's name onto its registry row.
 // daemonmirror.Service satisfies it.
 type Mirror interface {
