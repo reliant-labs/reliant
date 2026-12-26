@@ -167,6 +167,11 @@ func (s *Service) signalThreadInterrupt(ctx context.Context, chat *db.ChatRow, t
 // some, all or none of its work.
 const CancelledToolResultContent = "Tool execution cancelled by user. The tool was stopped before it reported a result; its effects are unknown, so verify before re-running it."
 
+// UndeliveredStopResultContent replaces CancelledToolResultContent when the
+// call's machine was not connected: nothing told the command to stop, so the
+// LLM must not read that it was.
+const UndeliveredStopResultContent = "The user stopped this call, but the stop could not be delivered because its machine is not connected. It may still be running there; check before you start it again."
+
 // recordToolCallCancelled writes the terminal Cancelled status AND the
 // cancelled result in one transaction, so no reader ever sees a call marked
 // terminal with no result to show.
@@ -229,9 +234,9 @@ func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall
 	return recorded, inFlight
 }
 
-// recordStopUndelivered makes the row recordToolCallCancelled wrote say that
-// the command was not stopped. Only the text changes: the result stays as it
-// is recorded.
+// recordStopUndelivered makes the row and the result recordToolCallCancelled
+// wrote say that the command was not stopped. It leaves both alone once the
+// result is another one: the machine came back meanwhile and the tool answered.
 func (s *Service) recordStopUndelivered(ctx context.Context, cancelled *db.ToolCall) {
 	if cancelled == nil {
 		return
@@ -239,9 +244,23 @@ func (s *Service) recordStopUndelivered(ctx context.Context, cancelled *db.ToolC
 	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelRecordTimeout)
 	defer cancel()
 
-	errMsg := callmachine.NotConnectedMessage
-	cancelled.ErrorMessage = &errMsg
-	if err := s.repo.UpsertToolCall(detached, cancelled); err != nil {
+	if err := s.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
+		result, err := s.repo.FindToolCallResult(txCtx, cancelled.ID)
+		if err != nil || result == nil || result.Content != CancelledToolResultContent {
+			return err
+		}
+		current, err := s.repo.GetToolCall(txCtx, cancelled.ID)
+		if err != nil {
+			return err
+		}
+		errMsg := callmachine.NotConnectedMessage
+		current.ErrorMessage = &errMsg
+		if err := s.repo.UpsertToolCall(txCtx, current); err != nil {
+			return err
+		}
+		result.Content = UndeliveredStopResultContent
+		return s.repo.UpsertToolCallResult(txCtx, current.ChatID, result)
+	}); err != nil {
 		logging.WarnContext(ctx, "Could not record that a tool cancel was not delivered",
 			"error", err, "toolCallID", cancelled.ID)
 	}

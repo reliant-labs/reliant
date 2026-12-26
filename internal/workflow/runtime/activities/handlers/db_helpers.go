@@ -34,10 +34,9 @@ const InterruptedToolResultContent = "Tool execution was interrupted — outcome
 const NotRunInterruptedToolResultContent = "Tool not run: the user interrupted the agent before this tool started, so it did nothing. Read the user's new message before deciding whether to call it again."
 
 // CancelledByInterruptToolResultContent answers a call of an interrupted turn
-// that had started but recorded no outcome. Same wording as the result the
-// API's InterruptThread records for a call it cancels
-// (threads.CancelledToolResultContent).
-const CancelledByInterruptToolResultContent = "Tool execution cancelled by user. The tool was stopped before it reported a result; its effects are unknown, so verify before re-running it."
+// that had started but recorded no outcome: the result the API's
+// InterruptThread records for a call it cancels.
+const CancelledByInterruptToolResultContent = threads.CancelledToolResultContent
 
 // LoadMessagesForLLM loads messages for LLM context, guaranteeing the result
 // satisfies the tool-pairing invariant. This is the primary function for loading

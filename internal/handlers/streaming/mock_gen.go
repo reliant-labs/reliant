@@ -394,7 +394,7 @@ func (m *MockTriggerReads) GetTriggerEventByChatCalls() []MockTriggerReadsGetTri
 var _ TriggerReads = (*MockTriggerReads)(nil)
 
 // forge:section MockRepository
-// forge:hash=f6ae08481dd1e97bebcba70a40a1ecbdbd588b2078970b029a75400613e7580c
+// forge:hash=0c8c4c40acb61307f0c2ad3b9c1b450d65f85ea7306d6316d907200bebc5d559
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -445,6 +445,7 @@ type MockRepository struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -813,6 +814,15 @@ func (m *MockRepository) GetToolCall(ctx context.Context, id string) (*db.ToolCa
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockRepository) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockRepository", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -1710,6 +1720,26 @@ func (m *MockRepository) GetToolCallCalls() []MockRepositoryGetToolCallCall {
 		var r MockRepositoryGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockRepositoryFindToolCallResultCall is one recorded call of MockRepository.FindToolCallResult, one
+// field per parameter.
+type MockRepositoryFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockRepository) FindToolCallResultCalls() []MockRepositoryFindToolCallResultCall {
+	var out []MockRepositoryFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockRepositoryFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

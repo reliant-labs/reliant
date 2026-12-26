@@ -152,3 +152,50 @@ func TestInterruptThread_StopsACallOnTheMachineItsRowNamesNow(t *testing.T) {
 	}))
 	assert.Equal(t, "ci-box", asked[other])
 }
+
+// The machine comes back and the tool answers before the undelivered stop is
+// recorded. The row stays as the stop closed it (the first end wins), and the
+// result is the tool's: nothing says that the command may still be running.
+func TestInterruptThread_AnUndeliveredStopLeavesARealAnswerAlone(t *testing.T) {
+	t.Parallel()
+	r := newCancelRace(t)
+	id := r.running("laptop")
+	var before *db.ToolCall
+	result := r.interrupt(&recordingThreadInterruptSignaler{}, cancelerFunc(func(string, string) error {
+		r.write(id, core.ToolCallStatusCompleted, "laptop")
+		r.answer(id, "the real output")
+		before, _ = r.read(id)
+		return callmachine.ErrNotConnected
+	}))
+
+	call, got := r.read(id)
+	assert.Equal(t, before, call)
+	assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
+	require.NotNil(t, call.ErrorMessage)
+	assert.Equal(t, interruptToolCancelReason, *call.ErrorMessage)
+	require.NotNil(t, got)
+	assert.Equal(t, "the real output", got.Content)
+	assert.Equal(t, []string{id}, result.UndeliverableToolCalls)
+}
+
+// signalerFunc runs in the place of the signal to the workflow.
+type signalerFunc func()
+
+func (f signalerFunc) SignalWorkflow(context.Context, string, string, string, interface{}) error {
+	f()
+	return nil
+}
+
+// The signal lets the workflow go on to the LLM call that reads the result.
+func TestInterruptThread_RecordsAnUndeliveredStopBeforeItSignals(t *testing.T) {
+	t.Parallel()
+	r := newCancelRace(t)
+	id := r.running("laptop")
+	atSignal := ""
+	r.interrupt(signalerFunc(func() {
+		if _, result := r.read(id); result != nil {
+			atSignal = result.Content
+		}
+	}), cancelerFunc(func(string, string) error { return callmachine.ErrNotConnected }))
+	assert.Equal(t, UndeliveredStopResultContent, atSignal)
+}

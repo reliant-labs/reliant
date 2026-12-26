@@ -802,7 +802,7 @@ func (m *MockMessageRepairStore) GetAttachmentCalls() []MockMessageRepairStoreGe
 var _ MessageRepairStore = (*MockMessageRepairStore)(nil)
 
 // forge:section MockLLMHistoryStore
-// forge:hash=c4452a08efd3b4a515dc0c0a81e7fd962e48eb35bd0248f4518f45eac85938b1
+// forge:hash=65c5f6b7d429eaf6694f30347d0e83061be1a66fa6d34bf98b493aef588c6e20
 
 // MockLLMHistoryStore is a test mock for the LLMHistoryStore interface.
 //
@@ -845,6 +845,7 @@ type MockLLMHistoryStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -1141,6 +1142,15 @@ func (m *MockLLMHistoryStore) GetToolCall(ctx context.Context, id string) (*db.T
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockLLMHistoryStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockLLMHistoryStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockLLMHistoryStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -1874,6 +1884,26 @@ func (m *MockLLMHistoryStore) GetToolCallCalls() []MockLLMHistoryStoreGetToolCal
 		var r MockLLMHistoryStoreGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockLLMHistoryStoreFindToolCallResultCall is one recorded call of MockLLMHistoryStore.FindToolCallResult, one
+// field per parameter.
+type MockLLMHistoryStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockLLMHistoryStore) FindToolCallResultCalls() []MockLLMHistoryStoreFindToolCallResultCall {
+	var out []MockLLMHistoryStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockLLMHistoryStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -3220,7 +3250,7 @@ func (m *MockGroupFolderStatements) RecentGroupFolderStatementsCalls() []MockGro
 var _ GroupFolderStatements = (*MockGroupFolderStatements)(nil)
 
 // forge:section MockCallLLMStore
-// forge:hash=d3b0c6f53215eb5f9e060f8315b6cc75815983c7624470b0ac71eea76e4cb83f
+// forge:hash=e7236f77a0763f12240eea4ce8c1b52499aa68814559a342845e3edefaf1be8d
 
 // MockCallLLMStore is a test mock for the CallLLMStore interface.
 //
@@ -3275,6 +3305,7 @@ type MockCallLLMStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -3685,6 +3716,15 @@ func (m *MockCallLLMStore) GetToolCall(ctx context.Context, id string) (*db.Tool
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockCallLLMStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockCallLLMStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockCallLLMStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -4727,6 +4767,26 @@ func (m *MockCallLLMStore) GetToolCallCalls() []MockCallLLMStoreGetToolCallCall 
 	return out
 }
 
+// MockCallLLMStoreFindToolCallResultCall is one recorded call of MockCallLLMStore.FindToolCallResult, one
+// field per parameter.
+type MockCallLLMStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockCallLLMStore) FindToolCallResultCalls() []MockCallLLMStoreFindToolCallResultCall {
+	var out []MockCallLLMStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockCallLLMStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockCallLLMStoreGetChatCall is one recorded call of MockCallLLMStore.GetChat, one
 // field per parameter.
 type MockCallLLMStoreGetChatCall struct {
@@ -5463,7 +5523,7 @@ func (m *MockCleanupStore) UpsertToolCallCalls() []MockCleanupStoreUpsertToolCal
 var _ CleanupStore = (*MockCleanupStore)(nil)
 
 // forge:section MockCompactStore
-// forge:hash=c923710f7f379fbd4d800468b5d4d85194f33dd932d30aef5c31c1148862af3b
+// forge:hash=6f248bb443ae04720be57218dbfcdd224456bfb9657ec2177f095c3664ba8af7
 
 // MockCompactStore is a test mock for the CompactStore interface.
 //
@@ -5507,6 +5567,7 @@ type MockCompactStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -5814,6 +5875,15 @@ func (m *MockCompactStore) GetToolCall(ctx context.Context, id string) (*db.Tool
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockCompactStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockCompactStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockCompactStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -6591,6 +6661,26 @@ func (m *MockCompactStore) GetToolCallCalls() []MockCompactStoreGetToolCallCall 
 		var r MockCompactStoreGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockCompactStoreFindToolCallResultCall is one recorded call of MockCompactStore.FindToolCallResult, one
+// field per parameter.
+type MockCompactStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockCompactStore) FindToolCallResultCalls() []MockCompactStoreFindToolCallResultCall {
+	var out []MockCompactStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockCompactStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -10398,7 +10488,7 @@ func (m *MockThreadStatusStore) CreateChatUpdateCalls() []MockThreadStatusStoreC
 var _ ThreadStatusStore = (*MockThreadStatusStore)(nil)
 
 // forge:section MockUsageLimitWaitStore
-// forge:hash=153c68ac7a27a89de1afe49e7b96c3fb2581927477addfc7904e001a070c7f5d
+// forge:hash=c925ed42e86603a7f3f0044ec8cd74f52ca711659434e3dab3e123c6b80f33f9
 
 // MockUsageLimitWaitStore is a test mock for the UsageLimitWaitStore interface.
 //
@@ -10441,6 +10531,7 @@ type MockUsageLimitWaitStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -10736,6 +10827,15 @@ func (m *MockUsageLimitWaitStore) GetToolCall(ctx context.Context, id string) (*
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockUsageLimitWaitStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockUsageLimitWaitStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockUsageLimitWaitStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -11460,6 +11560,26 @@ func (m *MockUsageLimitWaitStore) GetToolCallCalls() []MockUsageLimitWaitStoreGe
 		var r MockUsageLimitWaitStoreGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockUsageLimitWaitStoreFindToolCallResultCall is one recorded call of MockUsageLimitWaitStore.FindToolCallResult, one
+// field per parameter.
+type MockUsageLimitWaitStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockUsageLimitWaitStore) FindToolCallResultCalls() []MockUsageLimitWaitStoreFindToolCallResultCall {
+	var out []MockUsageLimitWaitStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockUsageLimitWaitStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
@@ -12441,7 +12561,7 @@ func (m *MockMachinePause) SetChatPausedForMachineCalls() []MockMachinePauseSetC
 var _ MachinePause = (*MockMachinePause)(nil)
 
 // forge:section MockWorkflowStatusStore
-// forge:hash=bd1710f13ea1b02c502b23e75588c3ed626f1017b27fececad3f512758e829e6
+// forge:hash=a37cc42192b9df82dcbf2d2fd33a4794e4148b38f39d5af388392de4e805ee01
 
 // MockWorkflowStatusStore is a test mock for the WorkflowStatusStore interface.
 //
@@ -12494,6 +12614,7 @@ type MockWorkflowStatusStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -12888,6 +13009,15 @@ func (m *MockWorkflowStatusStore) GetToolCall(ctx context.Context, id string) (*
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockWorkflowStatusStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockWorkflowStatusStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -13919,6 +14049,26 @@ func (m *MockWorkflowStatusStore) GetToolCallCalls() []MockWorkflowStatusStoreGe
 		var r MockWorkflowStatusStoreGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockWorkflowStatusStoreFindToolCallResultCall is one recorded call of MockWorkflowStatusStore.FindToolCallResult, one
+// field per parameter.
+type MockWorkflowStatusStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockWorkflowStatusStore) FindToolCallResultCalls() []MockWorkflowStatusStoreFindToolCallResultCall {
+	var out []MockWorkflowStatusStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockWorkflowStatusStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out

@@ -4451,7 +4451,7 @@ func (m *MockgenerateVideoStore) GetChatCalls() []MockgenerateVideoStoreGetChatC
 var _ generateVideoStore = (*MockgenerateVideoStore)(nil)
 
 // forge:section MockspawnStatusStore
-// forge:hash=3cc5efb3b6cf3fd3a7da754ff6b63bb30bff90266fa06f31f71637fc9713f4d6
+// forge:hash=f715d53c38d62b7083727454183ea429e0af834566ffe8c054f97e66a76162bc
 
 // MockspawnStatusStore is a test mock for the spawnStatusStore interface.
 //
@@ -4494,6 +4494,7 @@ type MockspawnStatusStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -4792,6 +4793,15 @@ func (m *MockspawnStatusStore) GetToolCall(ctx context.Context, id string) (*db.
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockspawnStatusStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockspawnStatusStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockspawnStatusStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -5548,6 +5558,26 @@ func (m *MockspawnStatusStore) GetToolCallCalls() []MockspawnStatusStoreGetToolC
 	return out
 }
 
+// MockspawnStatusStoreFindToolCallResultCall is one recorded call of MockspawnStatusStore.FindToolCallResult, one
+// field per parameter.
+type MockspawnStatusStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockspawnStatusStore) FindToolCallResultCalls() []MockspawnStatusStoreFindToolCallResultCall {
+	var out []MockspawnStatusStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockspawnStatusStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
 // MockspawnStatusStoreGetChatCall is one recorded call of MockspawnStatusStore.GetChat, one
 // field per parameter.
 type MockspawnStatusStoreGetChatCall struct {
@@ -6153,7 +6183,7 @@ func (m *MocklistRunsStore) GetChatCalls() []MocklistRunsStoreGetChatCall {
 var _ listRunsStore = (*MocklistRunsStore)(nil)
 
 // forge:section MockgetRunStore
-// forge:hash=c7522677eac0dc712c90536f166c35ae7a11840ea97285a532c726b04817e2dd
+// forge:hash=29036bc345ed53619257d538e2da67e8803d0522ccfab601f5375d4dad8f7c12
 
 // MockgetRunStore is a test mock for the getRunStore interface.
 //
@@ -6196,6 +6226,7 @@ type MockgetRunStore struct {
 	UpsertToolCallFunc                                       func(context.Context, *db.ToolCall) error
 	UpsertToolCallResultFunc                                 func(context.Context, string, *db.ToolCallResult) error
 	GetToolCallFunc                                          func(context.Context, string) (*db.ToolCall, error)
+	FindToolCallResultFunc                                   func(context.Context, string) (*db.ToolCallResult, error)
 	GetChatFunc                                              func(context.Context, string) (*db.Chat, error)
 	GetAttachmentFunc                                        func(context.Context, string) (*db.Attachment, error)
 	GetAttachmentsByIDsFunc                                  func(context.Context, []string) ([]*db.Attachment, error)
@@ -6492,6 +6523,15 @@ func (m *MockgetRunStore) GetToolCall(ctx context.Context, id string) (*db.ToolC
 		return m.GetToolCallFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockgetRunStore", "GetToolCall")
+}
+
+// FindToolCallResult records the call and delegates to FindToolCallResultFunc when set.
+func (m *MockgetRunStore) FindToolCallResult(ctx context.Context, toolCallID string) (*db.ToolCallResult, error) {
+	m.Recorder.Record("FindToolCallResult", ctx, toolCallID)
+	if m.FindToolCallResultFunc != nil {
+		return m.FindToolCallResultFunc(ctx, toolCallID)
+	}
+	return nil, contractkit.MockNotSet("MockgetRunStore", "FindToolCallResult")
 }
 
 // GetChat records the call and delegates to GetChatFunc when set.
@@ -7225,6 +7265,26 @@ func (m *MockgetRunStore) GetToolCallCalls() []MockgetRunStoreGetToolCallCall {
 		var r MockgetRunStoreGetToolCallCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockgetRunStoreFindToolCallResultCall is one recorded call of MockgetRunStore.FindToolCallResult, one
+// field per parameter.
+type MockgetRunStoreFindToolCallResultCall struct {
+	Ctx        context.Context
+	ToolCallID string
+}
+
+// FindToolCallResultCalls returns every recorded FindToolCallResult call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindToolCallResult").
+func (m *MockgetRunStore) FindToolCallResultCalls() []MockgetRunStoreFindToolCallResultCall {
+	var out []MockgetRunStoreFindToolCallResultCall
+	for _, c := range m.Recorder.Calls("FindToolCallResult") {
+		var r MockgetRunStoreFindToolCallResultCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToolCallID, _ = c.Args[1].(string)
 		out = append(out, r)
 	}
 	return out
