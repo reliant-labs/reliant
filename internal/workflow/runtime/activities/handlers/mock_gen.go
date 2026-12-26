@@ -8027,7 +8027,7 @@ func (m *MockWorktreeReviver) ReviveArchivedWorktreeCalls() []MockWorktreeRevive
 var _ WorktreeReviver = (*MockWorktreeReviver)(nil)
 
 // forge:section MockExecuteToolsStore
-// forge:hash=76aa3b9a801c5fe555ea7bb9c83e7ac981849306edd888412948acb62f2eb0ec
+// forge:hash=fc19327b1d4d8b5d159faf9ab1f383d2ce09dfc5525344c8c8d9cafbcfae962c
 
 // MockExecuteToolsStore is a test mock for the ExecuteToolsStore interface.
 //
@@ -8052,7 +8052,7 @@ type MockExecuteToolsStore struct {
 	GetDaemonFunc                    func(context.Context, string) (*db.Daemon, error)
 	ListProjectDaemonsForProjectFunc func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetThreadFunc                    func(context.Context, string) (*db.Thread, error)
-	UnattributedSinceOwnerTurnFunc   func(context.Context, string) (bool, error)
+	OwnerPromptedLastFunc            func(context.Context, string) (bool, error)
 	ChatPersonTurnAtFunc             func(context.Context, string) (*time.Time, error)
 	GetChatFunc                      func(context.Context, string) (*db.Chat, error)
 	LatestHumanTurnAuthorFunc        func(context.Context, string) (string, bool, error)
@@ -8184,13 +8184,13 @@ func (m *MockExecuteToolsStore) GetThread(ctx context.Context, id string) (*db.T
 	return nil, contractkit.MockNotSet("MockExecuteToolsStore", "GetThread")
 }
 
-// UnattributedSinceOwnerTurn records the call and delegates to UnattributedSinceOwnerTurnFunc when set.
-func (m *MockExecuteToolsStore) UnattributedSinceOwnerTurn(ctx context.Context, chatID string) (bool, error) {
-	m.Recorder.Record("UnattributedSinceOwnerTurn", ctx, chatID)
-	if m.UnattributedSinceOwnerTurnFunc != nil {
-		return m.UnattributedSinceOwnerTurnFunc(ctx, chatID)
+// OwnerPromptedLast records the call and delegates to OwnerPromptedLastFunc when set.
+func (m *MockExecuteToolsStore) OwnerPromptedLast(ctx context.Context, chatID string) (bool, error) {
+	m.Recorder.Record("OwnerPromptedLast", ctx, chatID)
+	if m.OwnerPromptedLastFunc != nil {
+		return m.OwnerPromptedLastFunc(ctx, chatID)
 	}
-	return false, contractkit.MockNotSet("MockExecuteToolsStore", "UnattributedSinceOwnerTurn")
+	return false, contractkit.MockNotSet("MockExecuteToolsStore", "OwnerPromptedLast")
 }
 
 // ChatPersonTurnAt records the call and delegates to ChatPersonTurnAtFunc when set.
@@ -8514,19 +8514,19 @@ func (m *MockExecuteToolsStore) GetThreadCalls() []MockExecuteToolsStoreGetThrea
 	return out
 }
 
-// MockExecuteToolsStoreUnattributedSinceOwnerTurnCall is one recorded call of MockExecuteToolsStore.UnattributedSinceOwnerTurn, one
+// MockExecuteToolsStoreOwnerPromptedLastCall is one recorded call of MockExecuteToolsStore.OwnerPromptedLast, one
 // field per parameter.
-type MockExecuteToolsStoreUnattributedSinceOwnerTurnCall struct {
+type MockExecuteToolsStoreOwnerPromptedLastCall struct {
 	Ctx    context.Context
 	ChatID string
 }
 
-// UnattributedSinceOwnerTurnCalls returns every recorded UnattributedSinceOwnerTurn call, oldest first, with
-// its arguments typed. It reads the same log as Calls("UnattributedSinceOwnerTurn").
-func (m *MockExecuteToolsStore) UnattributedSinceOwnerTurnCalls() []MockExecuteToolsStoreUnattributedSinceOwnerTurnCall {
-	var out []MockExecuteToolsStoreUnattributedSinceOwnerTurnCall
-	for _, c := range m.Recorder.Calls("UnattributedSinceOwnerTurn") {
-		var r MockExecuteToolsStoreUnattributedSinceOwnerTurnCall
+// OwnerPromptedLastCalls returns every recorded OwnerPromptedLast call, oldest first, with
+// its arguments typed. It reads the same log as Calls("OwnerPromptedLast").
+func (m *MockExecuteToolsStore) OwnerPromptedLastCalls() []MockExecuteToolsStoreOwnerPromptedLastCall {
+	var out []MockExecuteToolsStoreOwnerPromptedLastCall
+	for _, c := range m.Recorder.Calls("OwnerPromptedLast") {
+		var r MockExecuteToolsStoreOwnerPromptedLastCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		out = append(out, r)

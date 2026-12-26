@@ -64,6 +64,9 @@ type Message struct {
 	// nil otherwise. For a message queued into a running thread it is the
 	// queue time, and CreatedAt, the delivery, can be much later.
 	SentAt *time.Time
+	// OwnerVerified is true when the send path checked that the chat's owner
+	// sent the message themselves (messages.owner_verified); nil otherwise.
+	OwnerVerified *bool
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

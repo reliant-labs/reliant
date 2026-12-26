@@ -728,6 +728,7 @@ func messageRow(msg *core.Message) *Message {
 		AuthorUserID:      msg.AuthorUserID,
 		AuthorName:        validUTF8Ptr(msg.AuthorName),
 		SentAt:            msg.SentAt,
+		OwnerVerified:     msg.OwnerVerified,
 		CreatedAt:         msg.CreatedAt,
 		UpdatedAt:         msg.UpdatedAt,
 	}
@@ -760,6 +761,7 @@ func messageFromRow(row *Message) *core.Message {
 		AuthorUserID:      row.AuthorUserID,
 		AuthorName:        row.AuthorName,
 		SentAt:            row.SentAt,
+		OwnerVerified:     row.OwnerVerified,
 		CreatedAt:         row.CreatedAt,
 		UpdatedAt:         row.UpdatedAt,
 	}
@@ -895,44 +897,49 @@ ORDER BY at DESC, (author_user_id IS NULL) ASC LIMIT 1`, chatID).Scan(&by)
 	return by.String, true, nil
 }
 
-// UnattributedSinceOwnerTurn reports whether chatID was prompted by nobody it
-// can name since its owner last wrote: a user-role message with no author,
-// delivered (created_at) at or after the owner's latest send (sent_at). It is
-// what a machine's own credential, a trigger, or another run (send_to_run)
-// writes. LatestHumanTurnAuthor passes over these, because they end no
-// member's span; whoever acts on the owner's turn asks this too. A tie
-// counts, and so does a message drained in one batch with the owner's.
+// OwnerPromptedLast reports whether chatID's owner, checked by the send path
+// (owner_verified), prompted it and nobody else has since: no other prompt
+// was delivered (created_at) at or after the owner's latest checked send
+// (sent_at). A tie counts as someone else's, and so does a message drained in
+// one batch with the owner's.
 //
-// Not counted, because the owner's own turn led to them: what the chat's
-// workflow writes (activity_id set), the messages the server adds for the
-// model alone and a voice call's lines (display_style HIDDEN and TRANSCRIPT,
-// which no client can ask for on a send), and the chat's own agents' messages
-// and wait results (sender_thread_id set, by any kind but a run's).
+// Another prompt is any user-role message that is not a checked owner's: a
+// machine's own credential's, a trigger's, another run's (send_to_run), a
+// member's, or one with only the owner's name on it, which releases before
+// owner_verified gave a machine's send too. Not counted, because the owner's
+// turn led to them: unattributed rows that the chat's workflow wrote
+// (activity_id set), that the server added for the model alone or from a
+// voice call (display_style HIDDEN and TRANSCRIPT, which no client can ask
+// for on a send), or that came from the chat's own agents and waits
+// (sender_thread_id set, by any kind but a run's).
 //
-// False when the owner has never written. One probe of
-// idx_messages_chat_owner_turn and a scan of idx_messages_chat_created_at
-// back to that send.
-func UnattributedSinceOwnerTurn(ctx context.Context, db orm.Context, chatID string) (bool, error) {
+// A member's answer to a question saves no message, so it is not seen here:
+// LatestHumanTurnAuthor has it. One probe of idx_messages_chat_owner_turn and
+// a scan of idx_messages_chat_created_at back to that send.
+func OwnerPromptedLast(ctx context.Context, db orm.Context, chatID string) (bool, error) {
 	if chatID == "" {
 		return false, fmt.Errorf("chat ID cannot be empty")
 	}
-	var found bool
-	err := db.QueryRow(ctx, `SELECT EXISTS (
+	var last bool
+	err := db.QueryRow(ctx, `WITH owner_turn AS (
+	SELECT sent_at FROM messages
+	WHERE chat_id = $1 AND author_user_id IS NULL AND author_name IS NOT NULL AND sent_at IS NOT NULL
+	  AND owner_verified
+	ORDER BY sent_at DESC LIMIT 1
+)
+SELECT EXISTS (SELECT 1 FROM owner_turn) AND NOT EXISTS (
 	SELECT 1 FROM messages
-	WHERE chat_id = $1
-	  AND created_at >= (
-		SELECT sent_at FROM messages
-		WHERE chat_id = $1 AND author_user_id IS NULL AND author_name IS NOT NULL AND sent_at IS NOT NULL
-		ORDER BY sent_at DESC LIMIT 1)
-	  AND role = $2 AND author_user_id IS NULL AND author_name IS NULL
-	  AND COALESCE(activity_id, '') = ''
-	  AND COALESCE(display_style, 0) NOT IN ($3, $4)
-	  AND (sender_thread_id IS NULL OR sender_kind = $5))`,
+	WHERE chat_id = $1 AND created_at >= (SELECT sent_at FROM owner_turn)
+	  AND role = $2 AND owner_verified IS NOT TRUE
+	  AND NOT (author_user_id IS NULL AND author_name IS NULL AND (
+		COALESCE(activity_id, '') <> ''
+		OR COALESCE(display_style, 0) IN ($3, $4)
+		OR (sender_thread_id IS NOT NULL AND sender_kind IS DISTINCT FROM $5))))`,
 		chatID, int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
 		int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT),
-		int32(core.AgentMessageKindRunMessage)).Scan(&found)
+		int32(core.AgentMessageKindRunMessage)).Scan(&last)
 	if err != nil {
-		return false, fmt.Errorf("read the chat's unattributed messages: %w", err)
+		return false, fmt.Errorf("read whether the chat's owner prompted it last: %w", err)
 	}
-	return found, nil
+	return last, nil
 }

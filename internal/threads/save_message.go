@@ -117,6 +117,9 @@ type SaveMessageOpts struct {
 	// drain passes the queue time. Nil records none; it is written only with
 	// an author.
 	SentAt *time.Time
+	// OwnerVerified is the queued row's: the chat's owner sent it themselves
+	// (messages.owner_verified).
+	OwnerVerified *bool
 
 	// Context window control
 	// When true, creates a new context window with incremented sequence.
@@ -304,6 +307,7 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		AuthorUserID:      ptr.StringIfNotEmpty(opts.AuthorUserID),
 		AuthorName:        ptr.StringIfNotEmpty(opts.AuthorName),
 		SentAt:            authorSentAt(opts),
+		OwnerVerified:     opts.OwnerVerified,
 		TokenCount:        ptr.IntIfPositive(opts.TokenCount),
 		Cost:              ptr.Float64IfPositive(opts.Cost),
 		WorkflowID:        opts.WorkflowID,

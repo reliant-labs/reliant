@@ -243,7 +243,8 @@ func (s *Service) displayName(ctx context.Context, chat *db.Chat, userID string)
 // A message sent with a machine's own credential stays unstamped too: an
 // agent's shell holds one, so it does not show that the owner spoke, and it
 // must not end a member's span. Nor does it pass for the owner's turn that
-// preceded it (store.UnattributedSinceOwnerTurn).
+// preceded it (store.OwnerPromptedLast). The owner's own is marked verified: the
+// name alone does not show it, as older releases gave a machine's send one.
 //
 // The owner's name is read only with collaboration on; with it off their
 // rows carry authortag's neutral fallback, which is what they render as
@@ -265,7 +266,7 @@ func (s *Service) sendAuthor(ctx context.Context, chat *db.Chat, sender string) 
 	if name == "" {
 		name = authortag.FallbackOwnerName
 	}
-	return db.MessageAuthor{Name: name}
+	return db.MessageAuthor{Name: name, OwnerVerified: true}
 }
 
 // withStartAuthor records a chat's first message as its owner's (sendAuthor),

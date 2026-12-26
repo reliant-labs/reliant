@@ -66,7 +66,7 @@ import (
 // agentMessageColumns is the column list the passthrough reads scan, in
 // scanAgentMessage's order.
 const agentMessageColumns = `id, chat_id, from_thread_id, to_thread_id, kind, body, tool_call_id,
-    status, created_at, delivered_at, delivered_message_id, attachments, synthesized, subject, display_style, author_user_id, accepting_workflow_id, author_name`
+    status, created_at, delivered_at, delivered_message_id, attachments, synthesized, subject, display_style, author_user_id, accepting_workflow_id, author_name, owner_verified`
 
 // insertAgentMessageSQL is the insert every enqueue shares; each appends its
 // own conflict clause. attachments is NULL for none (see
@@ -77,8 +77,8 @@ const insertAgentMessageSQL = `
 INSERT INTO agent_messages (
     id, chat_id, from_thread_id, to_thread_id, kind, body, tool_call_id,
     status, created_at, attachments, synthesized, subject, display_style, author_user_id, accepting_workflow_id,
-    author_name
-) VALUES (?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9::jsonb, ?10, ?11, ?12, ?13, ?14, ?15)`
+    author_name, owner_verified
+) VALUES (?0, ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9::jsonb, ?10, ?11, ?12, ?13, ?14, ?15, ?16)`
 
 func agentMessageInsertArgs(msg *core.AgentMessage) ([]any, error) {
 	attachments, err := agentMessageAttachments(msg.Attachments)
@@ -87,7 +87,7 @@ func agentMessageInsertArgs(msg *core.AgentMessage) ([]any, error) {
 	}
 	return []any{msg.ID, msg.ChatID, msg.FromThreadID, msg.ToThreadID, msg.Kind, msg.Body, msg.ToolCallID,
 		msg.Status, msg.CreatedAt, attachments, msg.Synthesized, msg.Subject, msg.DisplayStyle, msg.AuthorUserID, msg.AcceptingWorkflowID,
-		msg.AuthorName}, nil
+		msg.AuthorName, msg.OwnerVerified}, nil
 }
 
 // EnqueueAgentMessage queues msg.
@@ -542,7 +542,7 @@ func scanAgentMessage(rows *sql.Rows) (*core.AgentMessage, error) {
 	)
 	if err := rows.Scan(&msg.ID, &msg.ChatID, &msg.FromThreadID, &msg.ToThreadID, &msg.Kind, &msg.Body, &msg.ToolCallID,
 		&msg.Status, &msg.CreatedAt, &msg.DeliveredAt, &msg.DeliveredMessageID, &attachments, &msg.Synthesized,
-		&msg.Subject, &msg.DisplayStyle, &msg.AuthorUserID, &msg.AcceptingWorkflowID, &msg.AuthorName); err != nil {
+		&msg.Subject, &msg.DisplayStyle, &msg.AuthorUserID, &msg.AcceptingWorkflowID, &msg.AuthorName, &msg.OwnerVerified); err != nil {
 		return nil, err
 	}
 	msg.Attachments = agentMessageAttachmentIDs(attachments)
@@ -569,6 +569,7 @@ func agentMessageFromRow(row *AgentMessage) *core.AgentMessage {
 		AuthorUserID:        row.AuthorUserID,
 		AcceptingWorkflowID: row.AcceptingWorkflowID,
 		AuthorName:          row.AuthorName,
+		OwnerVerified:       row.OwnerVerified,
 	}
 }
 

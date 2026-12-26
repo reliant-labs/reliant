@@ -92,14 +92,14 @@ func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (
 	return store.LatestHumanTurnAuthor(ctx, db, chatID)
 }
 
-// UnattributedSinceOwnerTurn reports whether a message nobody is named on
-// prompted the chat since its owner last wrote
-// (store.UnattributedSinceOwnerTurn). An error when db is nil.
-func UnattributedSinceOwnerTurn(ctx context.Context, db orm.Context, chatID string) (bool, error) {
+// OwnerPromptedLast reports whether the chat's owner, checked by the send
+// path, prompted it and nobody else has since
+// (store.OwnerPromptedLast). An error when db is nil.
+func OwnerPromptedLast(ctx context.Context, db orm.Context, chatID string) (bool, error) {
 	if noHandle(db) {
 		return false, ErrNoChatReads
 	}
-	return store.UnattributedSinceOwnerTurn(ctx, db, chatID)
+	return store.OwnerPromptedLast(ctx, db, chatID)
 }
 
 // AmbientMemory latches a thread's ambient-memory exclusion: through s itself

@@ -76,19 +76,19 @@ func (a *AutomationApprovalActivity) standingApproval(ctx context.Context, in ty
 // current turn reads (ownerPrompted).
 type OwnerTurnReader interface {
 	AttendanceStore
-	// UnattributedSinceOwnerTurn reports whether a message nobody is named
-	// on prompted the chat since its owner last wrote
-	// (store.UnattributedSinceOwnerTurn).
-	UnattributedSinceOwnerTurn(ctx context.Context, chatID string) (bool, error)
+	// OwnerPromptedLast reports whether the chat's owner, checked by the
+	// send path, prompted it and nobody else has since
+	// (store.OwnerPromptedLast).
+	OwnerPromptedLast(ctx context.Context, chatID string) (bool, error)
 }
 
 // ownerPrompted reports whether chat's owner prompted its current turn: the
-// latest human turn is theirs, and nothing unattributed has prompted the chat
-// since. False when the turn is a member's, when a machine's credential, a
-// trigger or another run wrote after the owner, when no turn is recorded (a
-// command-line or agent-started run nobody has written in, or a chat started
-// before first messages were attributed), when it cannot be read, and in a
-// Reliant Engine end user's chat.
+// latest human turn is theirs, the send path checked it was (a row an older
+// release wrote is not), and nothing else has prompted the chat since. False
+// when the turn is a member's, when a machine's credential, a trigger or
+// another run wrote after the owner, when no turn is recorded (a command-line
+// or agent-started run nobody has written in), when it cannot be read, and in
+// a Reliant Engine end user's chat.
 func ownerPrompted(ctx context.Context, store OwnerTurnReader, chat *db.Chat) bool {
 	if chat.EndUserID != nil {
 		return false
@@ -102,12 +102,12 @@ func ownerPrompted(ctx context.Context, store OwnerTurnReader, chat *db.Chat) bo
 	if !stamped || (author != "" && !authz.IsChatOwner(author, chat)) {
 		return false
 	}
-	unattributed, err := store.UnattributedSinceOwnerTurn(ctx, chat.ID)
+	last, err := store.OwnerPromptedLast(ctx, chat.ID)
 	if err != nil {
 		logging.WarnContext(ctx, "Could not read whether the owner prompted the chat's latest turn; showing the card", "chat_id", chat.ID, "error", err)
 		return false
 	}
-	return !unattributed
+	return last
 }
 
 // recordStanding records approval as approved now by the person whose

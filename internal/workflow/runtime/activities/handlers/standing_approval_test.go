@@ -35,9 +35,10 @@ type standingFixture struct {
 	author   string
 	stamped  bool
 	turnErr  error
-	// unattributed: a message nobody is named on followed the owner's.
-	unattributed    bool
-	unattributedErr error
+	// notLast: the owner's turn is unchecked, or something else prompted
+	// the chat after it.
+	notLast bool
+	lastErr error
 }
 
 func newStandingFixture(mode automationpolicy.ApprovalMode) *standingFixture {
@@ -58,8 +59,8 @@ func (f *standingFixture) decide(ctx context.Context, tool string, unattended bo
 			}
 			return f.settings, f.setErr
 		},
-		LatestHumanTurnAuthorFunc:      func(context.Context, string) (string, bool, error) { return f.author, f.stamped, f.turnErr },
-		UnattributedSinceOwnerTurnFunc: func(context.Context, string) (bool, error) { return f.unattributed, f.unattributedErr },
+		LatestHumanTurnAuthorFunc: func(context.Context, string) (string, bool, error) { return f.author, f.stamped, f.turnErr },
+		OwnerPromptedLastFunc:     func(context.Context, string) (bool, error) { return !f.notLast, f.lastErr },
 	}
 	a := NewAutomationApprovalActivity(tools.NewToolsFactory(nil)).WithExecutionStore(repo, nil)
 	return a.standingApproval(ctx, types.AutomationApprovalInput{ChatID: "chat", ToolName: tool, Unattended: unattended}, preview)
@@ -106,8 +107,8 @@ func TestStandingApprovalStillShowsTheCard(t *testing.T) {
 		"a member's turn":                  {change: func(f *standingFixture) { f.author = "dana" }},
 		"no human turn recorded":           {change: func(f *standingFixture) { f.stamped = false }},
 		"the turn cannot be read":          {change: func(f *standingFixture) { f.turnErr = down }},
-		"a machine wrote after the owner":  {change: func(f *standingFixture) { f.unattributed = true }},
-		"what followed cannot be read":     {change: func(f *standingFixture) { f.unattributedErr = down }},
+		"a machine wrote after the owner":  {change: func(f *standingFixture) { f.notLast = true }},
+		"what followed cannot be read":     {change: func(f *standingFixture) { f.lastErr = down }},
 		"an end user's chat":               {change: func(f *standingFixture) { id := "eu"; f.chat.EndUserID = &id }},
 		"a card that always asks":          {preview: tools.ActivationPreview{AlwaysAsk: true}},
 		"the chat cannot be read":          {change: func(f *standingFixture) { f.chatErr = down }},
@@ -255,14 +256,16 @@ func TestOwnerPromptedReadsTheLatestTurn(t *testing.T) {
 	require.False(t, ownerPrompted(ctx, reads, chat), "nobody has written")
 	say(db.MessageAuthor{})
 	require.False(t, ownerPrompted(ctx, reads, chat), "an unattributed message is nobody's")
-	say(db.MessageAuthor{Name: "Alex"})
+	say(db.MessageAuthor{Name: "Alex", OwnerVerified: true})
 	require.True(t, ownerPrompted(ctx, reads, chat))
 	say(db.MessageAuthor{UserID: "dana", Name: "Dana"})
 	require.False(t, ownerPrompted(ctx, reads, chat), "a member's turn")
-	say(db.MessageAuthor{Name: "Alex"})
+	say(db.MessageAuthor{Name: "Alex", OwnerVerified: true})
 	require.True(t, ownerPrompted(ctx, reads, chat))
 	say(db.MessageAuthor{})
 	require.False(t, ownerPrompted(ctx, reads, chat), "an unattributed message after the owner's is not the owner's turn")
-	say(db.MessageAuthor{Name: "Alex"})
+	say(db.MessageAuthor{Name: "Alex", OwnerVerified: true})
 	require.True(t, ownerPrompted(ctx, reads, chat), "the owner wrote again")
+	say(db.MessageAuthor{Name: "Alex"})
+	require.False(t, ownerPrompted(ctx, reads, chat), "an older API server puts the owner's name on a machine's send too")
 }
