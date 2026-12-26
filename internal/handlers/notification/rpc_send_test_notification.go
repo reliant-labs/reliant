@@ -25,14 +25,12 @@ func (s *Service) SendTestNotification(
 	if err != nil {
 		return nil, svcerr.Wrap(err)
 	}
-	var sender interface {
-		Send(ctx context.Context, to notify.Recipient, m notify.Message) error
-	} = s.deps.Slack
+	send := s.deps.Slack.Send
 	if channel == notify.ChannelPush {
 		if !s.deps.Push.Available() {
 			return nil, svcerr.Wrap(noPush())
 		}
-		sender = s.deps.Push
+		send = s.deps.Push.Send
 	}
 	if !s.deps.Notifications.GetEnabled() {
 		return nil, svcerr.Wrap(svcerr.FailedPrecondition("this server is not sending notifications right now"))
@@ -56,7 +54,7 @@ func (s *Service) SendTestNotification(
 	sendCtx, cancel := context.WithTimeout(ctx, sendTimeout)
 	defer cancel()
 	id := uuid.NewString()
-	sendErr := sender.Send(sendCtx,
+	sendErr := send(sendCtx,
 		notify.Recipient{UserID: userID, ConnectionID: saved.ConnectionID, Address: saved.Address},
 		notify.TestMessage(id, s.deps.Notifications.GetAppUrl(), saved.ConnectionOrgID))
 	if sendErr == nil {
