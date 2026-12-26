@@ -47,6 +47,9 @@ import (
 // had read before the answer lost the process id, and nothing could reach the
 // process any more. Only a write naming another daemon and no process clears
 // the process: that one was the old daemon's.
+//
+// cpu_ms, peak_memory_bytes and written_bytes are kept the same way: only the
+// write that closes a background command knows them.
 const upsertToolCallSQL = `
 INSERT INTO tool_calls (
     id, chat_id, thread_id, message_id, tool_name, input, status,
@@ -70,9 +73,9 @@ ON CONFLICT (id) DO UPDATE SET
         ELSE tool_calls.background_process_id
     END,
     daemon_id = COALESCE(EXCLUDED.daemon_id, tool_calls.daemon_id),
-    cpu_ms = EXCLUDED.cpu_ms,
-    peak_memory_bytes = EXCLUDED.peak_memory_bytes,
-    written_bytes = EXCLUDED.written_bytes,
+    cpu_ms = COALESCE(EXCLUDED.cpu_ms, tool_calls.cpu_ms),
+    peak_memory_bytes = COALESCE(EXCLUDED.peak_memory_bytes, tool_calls.peak_memory_bytes),
+    written_bytes = COALESCE(EXCLUDED.written_bytes, tool_calls.written_bytes),
     started_at = EXCLUDED.started_at,
     completed_at = EXCLUDED.completed_at,
     updated_at = EXCLUDED.updated_at
