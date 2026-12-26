@@ -1,0 +1,7 @@
+{
+  "version": 3,
+  "sources": ["src/cart.ts", "src/main.ts"],
+  "sourcesContent": ["export class Cart {\n  private items: number[] = [];\n\n  add(price: number): void {\n    this.items.push(price);\n  }\n\n  checkout(discount: number): number {\n    const total = this.items.reduce((sum, p) => sum + p, 0);\n    if (total < discount) {\n      throw new Error(\"discount larger than the cart\");\n    }\n    return total - discount;\n  }\n}\n", "import { Cart } from \"./cart\";\n\nfunction buy(n: number): number {\n  const cart = new Cart();\n  for (let i = 0; i < 3; i++) cart.add(n);\n  return cart.checkout(n * 100);\n}\n\ntry {\n  console.log(buy(1));\n} catch (e) {\n  console.log((e as Error).stack);\n}\n"],
+  "mappings": "AAAO,IAAMA,EAAN,KAAW,CACR,MAAkB,CAAC,EAE3B,IAAIC,EAAqB,CACvB,KAAK,MAAM,KAAKA,CAAK,CACvB,CAEA,SAASC,EAA0B,CACjC,IAAMC,EAAQ,KAAK,MAAM,OAAO,CAACC,EAAKC,IAAMD,EAAMC,EAAG,CAAC,EACtD,GAAIF,EAAQD,EACV,MAAM,IAAI,MAAM,+BAA+B,EAEjD,OAAOC,EAAQD,CACjB,CACF,ECZA,SAASI,EAAIC,EAAmB,CAC9B,IAAMC,EAAO,IAAIC,EACjB,QAASC,EAAI,EAAGA,EAAI,EAAGA,IAAKF,EAAK,IAAID,CAAC,EACtC,OAAOC,EAAK,SAASD,EAAI,GAAG,CAC9B,CAEA,GAAI,CACF,QAAQ,IAAID,EAAI,CAAC,CAAC,CACpB,OAASK,EAAG,CACV,QAAQ,IAAKA,EAAY,KAAK,CAChC",
+  "names": ["Cart", "price", "discount", "total", "sum", "p", "buy", "n", "cart", "Cart", "i", "e"]
+}

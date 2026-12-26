@@ -1,0 +1,2 @@
+baseURL = "https://example.org/"
+publishDir = "_out"
