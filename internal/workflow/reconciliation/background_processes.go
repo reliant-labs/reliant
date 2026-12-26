@@ -301,12 +301,13 @@ func chatStates(byProcess map[string][]*db.BackgroundedProcessCall) map[string]d
 }
 
 // askDaemon runs exec.bg_status on one daemon, telling it what chats holds
-// about each process's chat. ok is false when the daemon could not answer;
+// about each process's chat. With no process to ask about it still asks, for
+// the answer that the daemon is up. ok is false when the daemon could not answer;
 // the caller must then treat every process as unknown-fate, NOT as gone.
 func askDaemon(ctx context.Context, daemons BackgroundProcessDaemons, userID, daemonID string, processIDs []string, chats map[string]daemon.ProcessChatState) (map[string]*daemon.ProcessStatusInfo, []string, bool) {
 	statuses := map[string]*daemon.ProcessStatusInfo{}
 	var unknown []string
-	for start := 0; start < len(processIDs); start += bgStatusBatchSize {
+	for start := 0; start == 0 || start < len(processIDs); start += bgStatusBatchSize {
 		end := min(start+bgStatusBatchSize, len(processIDs))
 		req := daemon.ProcessStatusRequest{ProcessIDs: processIDs[start:end]}
 		for _, id := range req.ProcessIDs {

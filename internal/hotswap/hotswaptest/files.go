@@ -2,7 +2,8 @@
 
 //go:build linux || darwin
 
-// Package hotswaptest puts a test's process where it has no descriptors left.
+// Package hotswaptest puts a test's process where it has no descriptors left, or
+// cannot write a long hotswap.Stash.
 package hotswaptest
 
 import (
@@ -10,6 +11,8 @@ import (
 	"testing"
 
 	"golang.org/x/sys/unix"
+
+	"github.com/reliant-labs/reliant/internal/hotswap/internal/stashwrite"
 )
 
 // maxFD bounds the descriptors looked at: the kernel gives out the lowest free
@@ -58,6 +61,19 @@ func LimitFiles(t testing.TB, free int) (lift func()) {
 			t.Error(err)
 		}
 	})
+	t.Cleanup(lift)
+	return lift
+}
+
+// LimitStash makes the write of a hotswap.Stash longer than size bytes fail
+// after that many, until lift or the test's end. Not a file size limit
+// (RLIMIT_FSIZE): that is the whole process's, and go test writes a log of its
+// own in it.
+func LimitStash(t testing.TB, size int) (lift func()) {
+	t.Helper()
+	was := stashwrite.Write
+	stashwrite.Write = stashwrite.Limited(was, size)
+	lift = sync.OnceFunc(func() { stashwrite.Write = was })
 	t.Cleanup(lift)
 	return lift
 }

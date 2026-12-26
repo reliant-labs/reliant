@@ -25,6 +25,7 @@ func Receive() error {
 	if h == nil {
 		return err
 	}
+	StopSignals()
 	inherited.mu.Lock()
 	defer inherited.mu.Unlock()
 	inherited.handoff, inherited.version, inherited.kinds = h, h.Version, h.Kinds

@@ -1848,8 +1848,9 @@ type toolCallUpsertOpts struct {
 	startedAt    *time.Time
 	completedAt  *time.Time
 	errorMessage string
-	// backgroundProcessID and daemonID say where a backgrounded call's
-	// process runs. Set only on the BACKGROUNDED transition.
+	// daemonID is the machine the call runs on: the one it is sent to, set
+	// when it starts, then the one that answered, set with
+	// backgroundProcessID on the BACKGROUNDED transition.
 	backgroundProcessID string
 	daemonID            string
 }

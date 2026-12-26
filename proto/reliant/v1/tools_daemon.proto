@@ -465,6 +465,40 @@ message DaemonHeartbeat {
   // Unset before the first reading, on a managed machine, whose disks are not
   // drives, and from a daemon that predates it.
   DriveReport drives = 15;
+  // What wrote most to the machine's disks in the last minute. Set only while
+  // work waits for them, so unset nearly always; also unset on a managed
+  // machine, outside cgroup v2 and from a daemon that predates it.
+  DiskWriterReport disk_writers = 16;
+}
+
+// DiskWriterReport is what wrote to the machine's disks between two readings
+// about a minute apart, the largest first, at most ten.
+message DiskWriterReport {
+  // The two readings (unix ms, the machine's clock).
+  int64 from_ms = 1;
+  int64 to_ms = 2;
+  repeated DiskWriter writers = 3;
+}
+
+// DiskWriter is one of them. It never holds a command line or a file name.
+message DiskWriter {
+  DiskWriterKind kind = 1;
+  // The service or container; empty for the other kinds.
+  string name = 2;
+  // CHAT: the chat whose commands wrote.
+  string chat_id = 3;
+  uint64 bytes = 4;
+}
+
+enum DiskWriterKind {
+  DISK_WRITER_KIND_UNSPECIFIED = 0;
+  // A system service, or a login session.
+  DISK_WRITER_KIND_SERVICE = 1;
+  DISK_WRITER_KIND_CONTAINER = 2;
+  // The commands a chat was running at the time.
+  DISK_WRITER_KIND_CHAT = 3;
+  // The daemon itself, and commands that had ended by the reading.
+  DISK_WRITER_KIND_RELIANT = 4;
 }
 
 // DriveReport is what the machine's drives say of their own wear and health
@@ -682,8 +716,8 @@ enum DaemonUpgradeState {
   DAEMON_UPGRADE_STATE_FAILED = 5;
   // A daemon that updates itself (`reliant daemon start --auto-update`, on a
   // person's machine) has downloaded and verified a newer release and keeps
-  // serving until a quiet moment (no tool call or background process
-  // running, no recent activity), when it drains and installs it. A gateway
+  // serving until nothing running would be interrupted, when it drains and
+  // installs it. A gateway
   // keeps routing tool requests to it.
   DAEMON_UPGRADE_STATE_STAGED = 6;
 }

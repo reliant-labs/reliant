@@ -852,6 +852,7 @@ type ReleaseThreadWaitsDeps struct {
 // store.AgentMessageExtStore satisfies it.
 type MailboxQueue interface {
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
+	MarkOtherChatsQueuedAgentMessagesUndelivered(ctx context.Context, toThreadID string) ([]string, error)
 	MarkAgentMessagesDelivered(ctx context.Context, ids []string, deliveredAt time.Time, deliveredMessageID string) ([]string, error)
 	SetAgentMessagesDeliveredMessageID(ctx context.Context, ids []string, deliveredMessageID string) error
 }

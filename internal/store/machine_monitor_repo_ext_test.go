@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
@@ -171,6 +172,72 @@ func TestMachineAlerts(t *testing.T) {
 	n, err := store.PruneMachineAlerts(ctx, env.ORM, now.Add(-24*time.Hour))
 	require.NoError(t, err)
 	assert.Equal(t, int64(1), n)
+}
+
+// What wrote during an alert is added up over its minutes, and names only the
+// owner's own chats.
+func TestMachineWriters(t *testing.T) {
+	t.Parallel()
+	env, ctx := storetest.New(t), context.Background()
+	at := time.Date(2026, 12, 26, 0, 30, 0, 0, time.UTC)
+	mustExec(t, env, `INSERT INTO chats (id, title, project_id, user_id, created_at, updated_at, last_active)
+VALUES ('mine', 'Nightly build', $1, 'ann', $2, $2, $2), ('theirs', 'Secret', $1, 'bob', $2, $2, $2)`, storetest.SeedProjectID, at)
+	record := func(user string, minute int, writers ...core.DiskWriter) {
+		t.Helper()
+		require.NoError(t, store.RecordMachineSample(ctx, env.ORM, core.MachineSample{
+			DaemonID: "m1", UserID: user, SampledAt: at.Add(time.Duration(minute) * time.Minute), Writers: writers,
+		}))
+	}
+	chat := func(id string, n int64) core.DiskWriter {
+		return core.DiskWriter{Kind: core.DiskWriterChat, ChatID: id, Bytes: n}
+	}
+	postgres := core.DiskWriter{Kind: core.DiskWriterContainer, Name: "postgres", Bytes: 40}
+	record("ann", 0, chat("mine", 9999)) // the window starts after it
+	record("ann", 1, chat("mine", 30), postgres)
+	record("ann", 2)
+	record("ann", 3, chat("mine", 30), chat("theirs", 20), core.DiskWriter{Kind: core.DiskWriterReliant, Bytes: 1})
+	record("bob", 4, chat("theirs", 9999)) // when the machine was another's
+	record("ann", 20, postgres)
+
+	got, err := store.MachineWriters(ctx, env.ORM, "ann", "m1", []core.WriterWindow{
+		{ID: "first", From: at, To: at.Add(5 * time.Minute)},
+		{ID: "quiet", From: at.Add(6 * time.Minute), To: at.Add(9 * time.Minute)},
+		{ID: "second", From: at.Add(10 * time.Minute), To: at.Add(20 * time.Minute)},
+	}, 3)
+	require.NoError(t, err)
+	assert.Equal(t, map[string][]core.DiskWriter{
+		"first": {
+			{Kind: core.DiskWriterChat, ChatID: "mine", ChatTitle: "Nightly build", Bytes: 60},
+			postgres,
+			{Kind: core.DiskWriterChat, Bytes: 20},
+		},
+		"second": {postgres},
+	}, got)
+
+	mustExec(t, env, `UPDATE chats SET org_id = 'acme' WHERE id = 'mine'`)
+	for _, tc := range []struct {
+		name string
+		ctx  context.Context
+		want core.DiskWriter
+	}{
+		{"live member", authz.WithMembership(ctx, liveOrgs{"ann/acme": true}), core.DiskWriter{Kind: core.DiskWriterChat, ChatID: "mine", ChatTitle: "Nightly build", Bytes: 60}},
+		{"departed member", authz.WithMembership(ctx, liveOrgs{}), core.DiskWriter{Kind: core.DiskWriterChat, Bytes: 60}},
+		{"another credential org", authz.WithCredentialOrg(authz.WithMembership(ctx, liveOrgs{"ann/acme": true}), "elsewhere"), core.DiskWriter{Kind: core.DiskWriterChat, Bytes: 60}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			got, err := store.MachineWriters(tc.ctx, env.ORM, "ann", "m1", []core.WriterWindow{
+				{ID: "first", From: at, To: at.Add(5 * time.Minute)},
+			}, 3)
+			require.NoError(t, err)
+			require.Len(t, got["first"], 3)
+			assert.Equal(t, tc.want, got["first"][0])
+			assert.Equal(t, postgres, got["first"][1], "other writers keep their bytes")
+		})
+	}
+
+	none, err := store.MachineWriters(ctx, env.ORM, "ann", "m1", nil, 3)
+	require.NoError(t, err)
+	assert.Empty(t, none)
 }
 
 // A machine that is registered again under another owner starts anew: what it

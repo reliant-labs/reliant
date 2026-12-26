@@ -182,6 +182,26 @@ func TestReconcile_LeavesBackgroundedCallsAloneWhileTheirDaemonIsUnreachable(t *
 		"the pass after reconnect must settle what happened while the daemon was away")
 }
 
+// The same holds for a call that names its daemon and no process: there is no
+// process to ask about, but only a daemon that answers proves it is up.
+func TestReconcile_LeavesACallWithoutAProcessIDAloneWhileItsDaemonIsUnreachable(t *testing.T) {
+	repo := newMockRepo()
+	repo.daemons = map[string]bool{"d-offline": true}
+	repo.seedBackgroundedCall("tc-1", "u-1", nil, strp("d-offline"))
+	daemons := &fakeProcessDaemons{processes: map[string]map[string]daemon.ProcessStatusInfo{}}
+
+	reconciler := New(Deps{Store: repo, Messages: repo, RunEvents: repo, Chats: repo, PendingApprovals: repo, ToolCalls: repo, Workflows: repo, Daemons: repo, Questions: repo, Temporal: &mockReconcilerTemporalClient{}, Config: DefaultConfig(), Mailbox: repo, Orphans: repo})
+	reconciler.SetBackgroundProcessDaemons(daemons)
+	_, err := reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+	require.NoError(t, err)
+	assert.Equal(t, core.ToolCallStatusBackgrounded, repo.toolCalls["tc-1"].Status)
+
+	daemons.processes["d-offline"] = map[string]daemon.ProcessStatusInfo{}
+	_, err = reconciler.reconcileBackgroundedProcesses(context.Background(), &passStats{})
+	require.NoError(t, err)
+	assert.Equal(t, core.ToolCallStatusCancelled, repo.toolCalls["tc-1"].Status, "the daemon is back and nothing will ever report for the call")
+}
+
 // The owner going away ends its processes: a deleted daemon's calls close
 // without asking anyone, because there is no one left to ask.
 func TestReconcile_ClosesBackgroundedCallsOfADeletedDaemon(t *testing.T) {

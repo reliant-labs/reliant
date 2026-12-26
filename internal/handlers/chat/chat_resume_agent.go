@@ -280,7 +280,7 @@ func (s *Service) startRunResumingStoppedAgent(ctx context.Context, userID strin
 	if jwt, ok := auth.GetUserJWT(userID); ok {
 		execContext.UserJWT = jwt
 	}
-	run, err := s.deps.Temporal.ExecuteWorkflow(ctx, s.newRunOptions(workflowID), v2.DynamicWorkflow, v2.WorkflowInput{
+	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: workflowName,
 		Inputs:       inputs,

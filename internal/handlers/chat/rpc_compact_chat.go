@@ -45,8 +45,12 @@ func (s *Service) CompactChat(
 		return nil, svcerr.NotFound("chat")
 	}
 
-	// Check if there are any messages to compact on the specified thread
 	threadToCompact := req.Msg.ThreadId
+	if err := s.requireThreadInChat(ctx, req.Msg.ChatId, threadToCompact); err != nil {
+		return nil, err
+	}
+
+	// Check if there are any messages to compact on the specified thread
 	messages, err := s.deps.Repo.ListMessages(ctx, req.Msg.ChatId, db.MessageListOptions{
 		Thread: &threadToCompact,
 	})
@@ -110,7 +114,7 @@ func (s *Service) CompactChat(
 		Trigger: launch.LoadChatTrigger(ctx, s.triggerReads(), req.Msg.ChatId),
 	}
 
-	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
+	workflowRun, err := s.startChatRun(ctx, workflowOptions, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start compaction"))
 	}

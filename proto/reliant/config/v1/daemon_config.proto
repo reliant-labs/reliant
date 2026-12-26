@@ -342,15 +342,16 @@ message DaemonConfig {
     description: "Comma-separated key=value durable labels this machine declares (merged into its labels on every connect)"
   }];
   // Install new releases by itself (opt-in, owner decision D7): the daemon
-  // stages the newest signed release of its channel and installs it at a
-  // quiet moment, restarting in place. Only a reliant nothing else owns does
+  // stages the newest signed release of its channel and installs it once
+  // nothing running would be interrupted, restarting in place (running shell
+  // commands go on across it). Only a reliant nothing else owns does
   // (a release archive unpacked into a directory this user can write); the
   // desktop app's, Homebrew's, a system package's and a cloud machine's are
   // left to their owners, and the daemon says so. Not on Windows yet.
   bool auto_update = 32 [(forge.v1.config) = {
     env_var: "RELIANT_DAEMON_AUTO_UPDATE"
     flag: "auto-update"
-    description: "Install new signed releases of reliant at quiet moments, restarting in place (a self-owned install only; off by default)"
+    description: "Install new signed releases of reliant by itself, restarting in place without interrupting running commands (a self-owned install only; off by default)"
   }];
   // The image a merge-queue gate runs in on this machine
   // (internal/mergequeue/gaterun): the repository's toolchain, plus forge for
@@ -450,12 +451,12 @@ message DaemonConfig {
   // version, inside this window, after it first saw the release, so a pool
   // of self-hosted daemons does not all restart in the same minute. A
   // security or emergency RestartRequested is not held. 0 installs at the
-  // first quiet moment.
+  // first moment nothing would be interrupted.
   google.protobuf.Duration auto_update_soak = 38 [
     (forge.v1.config) = {
       env_var: "RELIANT_DAEMON_AUTO_UPDATE_SOAK"
       default_value: "4h"
-      description: "Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)"
+      description: "Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: no delay)"
     },
     (buf.validate.field).duration.gte = {}
   ];
@@ -475,20 +476,22 @@ message DaemonConfig {
     description: "Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)"
   }];
 
-  // How long an auto-updating daemon waits for a quiet moment to install a
-  // staged release, counted from when the release may install (staged, and
-  // past its soak). After it, the daemon installs even while busy: it stops
-  // taking new tool calls (they are sent again after the restart), lets the
-  // running ones finish, and restarts in place; background processes survive
-  // the restart. It never cuts work off: if a call is still running at the
-  // drain's end, or a background process the restart would stop is running,
-  // it serves again and tries later. 0 waits for a quiet moment however long
-  // that takes.
+  // How long an auto-updating daemon waits, for a moment when nothing running
+  // would be interrupted, to install a staged release, counted from when the
+  // release may install (staged, and past its soak). Running shell commands
+  // and background processes go on across the restart and do not count. After
+  // it, the daemon installs even so: it stops taking new tool calls (they are
+  // sent again after the restart), lets the running ones that cannot go on
+  // finish, and restarts in place. It never cuts work off: if such a call is
+  // still running at the drain's end, or a background process the restart
+  // would stop is running, it serves again and tries later. 0 waits for a
+  // quiet moment (nothing running, no activity for ten minutes) however long
+  // that takes, even when everything running could go on.
   google.protobuf.Duration auto_update_within = 40 [
     (forge.v1.config) = {
       env_var: "RELIANT_DAEMON_AUTO_UPDATE_WITHIN"
       default_value: "30m"
-      description: "How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)"
+      description: "How long an auto-updating daemon waits for a moment that interrupts nothing before it holds new tool calls to install a staged release, letting the running ones finish (0: install only at a quiet moment, with nothing running)"
     },
     (buf.validate.field).duration.gte = {}
   ];

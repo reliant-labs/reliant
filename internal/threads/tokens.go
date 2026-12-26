@@ -99,7 +99,7 @@ func (s *Service) GetThreadTokenCount(ctx context.Context, threadID string, maxS
 	}
 
 	// Get thread to find chat ID and fork metadata
-	thread, _, err := s.repo.GetThreadWithParent(ctx, threadID)
+	thread, parentChatID, err := s.repo.GetThreadWithParent(ctx, threadID)
 	if err != nil {
 		return 0, lookupFailed(err, "thread not found", "failed to load thread")
 	}
@@ -126,6 +126,11 @@ func (s *Service) GetThreadTokenCount(ctx context.Context, threadID string, maxS
 	// Guard against self-referential forks
 	if parentThreadID == threadID {
 		return 0, nil
+	}
+	if parentChatID != nil {
+		if err := s.requireInheritable(ctx, thread.ChatID, *parentChatID); err != nil {
+			return 0, err
+		}
 	}
 
 	forkMsg, err := s.repo.GetMessage(ctx, *thread.ForkAtMessageID)

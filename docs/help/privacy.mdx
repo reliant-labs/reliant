@@ -159,6 +159,10 @@ Agents' tool calls (running a command, reading a file, calling an integration) a
 
 When a command an agent or a workflow ran ends, the daemon also sends how much CPU time it used, the most memory it held and how many bytes it wrote to files. We keep these three numbers with the step that ran the command or, for a background command, with its tool call, and show them on the run's page. They are deleted with the chat at the latest. They never say what the command was, or which files it wrote.
 
+### What wrote to a machine's disk
+
+While work on a computer of your own waits for its disk, the daemon also sends what wrote most to that disk in the last minute, at most ten entries: the names of system services and containers, the IDs of the chats whose commands wrote, and how many bytes each wrote. It never sends a command or a file name. We keep them for **7 days** and show them to you alone, on the machine's page. Deleting your account deletes them.
+
 ## Insights daily totals
 
 So that agent insights can cover more than the 90 days the records above are kept, we also keep **daily totals** of model and tool calls, added up as each call is recorded. They hold only what the records above already hold, summed per day, with no chat or run IDs:

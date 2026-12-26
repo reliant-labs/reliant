@@ -420,6 +420,7 @@ func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts 
 	// well as awaited below, so an early return cannot leave one running.
 	defer func() { _ = late.Wait() }()
 
+	var refused error // the one window read that fails the snapshot
 	g := new(errgroup.Group)
 	g.Go(func() error {
 		_ = traced(ctx, "chat_snapshot.main_window", func(ctx context.Context) error {
@@ -433,6 +434,9 @@ func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts 
 						"error", err, "chatID", shortID(chatID), "threadID", shortID(mainThread))
 				}
 				mainThreadMessages = []*db.Message{}
+				if svcerr.IsPermissionDenied(err) {
+					refused = err
+				}
 				return err // non-fatal
 			}
 			if len(recent) > window {
@@ -446,6 +450,10 @@ func (s *Service) buildChatSnapshot(ctx context.Context, chat *db.ChatRow, opts 
 		return nil
 	})
 	_ = g.Wait() // non-fatal: a failed window degrades to an empty one
+	if refused != nil {
+		// A history the chat may not read is no empty transcript.
+		return nil, 0, refused
+	}
 
 	// ── Round 3: sibling threads inside the window, and content blocks ──
 	//

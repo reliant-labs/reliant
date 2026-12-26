@@ -203,3 +203,24 @@ func TestNewCompactionSkip_NamesTheWindowAndModel(t *testing.T) {
 	assert.Equal(t, int64(4), skip.ContextSequence)
 	assert.Equal(t, "gpt-5.6-terra", skip.Model)
 }
+
+// Compact summarizes a thread of its own chat.
+func TestCompact_ThreadIsTheChatsOwn(t *testing.T) {
+	t.Parallel()
+
+	h := NewIdempotencyTestHelper(t)
+	defer h.Cleanup()
+	ctx := context.Background()
+
+	chatID, _, svc := setupChatWithWorkflowAndThread(t, h.Repo())
+	otherChat, otherThread, _ := setupChatWithWorkflowAndThread(t, h.Repo())
+	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, otherChat, otherThread, roleUser, "theirs", &otherThread, nil, nil)
+	require.NoError(t, err)
+
+	driver := &countingSummaryDriver{}
+	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: svc, DriverResolver: driver.resolver()})
+	var out CompactOutput
+	err = h.ExecuteActivity(compact.Execute, CompactInput{ChatID: chatID, Thread: otherThread}, &out)
+	require.ErrorContains(t, err, "not found in chat")
+	assert.Zero(t, driver.calls.Load())
+}

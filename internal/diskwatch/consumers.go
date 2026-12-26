@@ -176,10 +176,27 @@ type dockerAPI interface {
 	PruneBuildCache(ctx context.Context, olderThan time.Duration) (uint64, error)
 }
 
-// systemDocker is the engine on docker's local unix socket: DOCKER_HOST when
+// systemDocker is localDocker as this package uses it.
+func systemDocker(getenv func(string) string) dockerAPI {
+	if d := localDocker(getenv); d != nil {
+		return d
+	}
+	return nil
+}
+
+// ContainerNames reads the names of this machine's running containers by id
+// (dockerengine.Service.ContainerNames); nil when DOCKER_HOST points elsewhere.
+func ContainerNames(getenv func(string) string) func(context.Context) (map[string]string, error) {
+	if d := localDocker(getenv); d != nil {
+		return d.ContainerNames
+	}
+	return nil
+}
+
+// localDocker is the engine on docker's local unix socket: DOCKER_HOST when
 // it names one, else /var/run/docker.sock. Nil when DOCKER_HOST points
 // elsewhere (a remote engine's disk is not this machine's).
-func systemDocker(getenv func(string) string) dockerAPI {
+func localDocker(getenv func(string) string) dockerengine.Service {
 	host := strings.TrimSpace(getenv("DOCKER_HOST"))
 	switch {
 	case host == "":

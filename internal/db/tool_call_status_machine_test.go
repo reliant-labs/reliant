@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
+	"github.com/reliant-labs/reliant/internal/ptr"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
@@ -116,6 +117,46 @@ func TestUpsertToolCallStatus_TheProcessIDNeverOutlivesItsMachine(t *testing.T) 
 			require.NoError(t, err)
 			assert.Equal(t, tc.wantProcess, call.BackgroundProcessID, "process")
 			assert.Equal(t, tc.wantMachine, call.DaemonID, "machine")
+		})
+	}
+}
+
+// The reconciler closes a background command's call with what the command used.
+// A write that read the row before that, and knows no figures, keeps them.
+func TestUpsertToolCallStatus_KeepsTheUsageAStaleWriteDidNotRead(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	defer cleanup()
+	ctx := context.Background()
+	rows := rowreads.WithRepo(repo)
+	for name, stale := range map[string]core.ToolCallStatus{
+		"a stop":                   core.ToolCallStatusCancelled,
+		"a move to the background": core.ToolCallStatusBackgrounded,
+		"an end without figures":   core.ToolCallStatusCompleted,
+	} {
+		t.Run(name, func(t *testing.T) {
+			seeded := dbtest.SeedToolCall(t, ctx, repo, `{"command":"npm run dev"}`)
+			now := time.Now().UTC()
+			write := func(s db.ToolCallStatusStore, status core.ToolCallStatus, cpu, peak, written *int64) {
+				t.Helper()
+				call := &core.ToolCall{
+					ID: seeded.ToolCallID, ChatID: seeded.ChatID, ToolName: "shell", Status: status,
+					CPUMs: cpu, PeakMemoryBytes: peak, WrittenBytes: written, RequestedAt: now, CreatedAt: now, UpdatedAt: now,
+				}
+				if status.IsTerminal() {
+					call.CompletedAt = &now
+				}
+				require.NoError(t, db.UpsertToolCallStatus(ctx, s, call))
+			}
+			write(rows, core.ToolCallStatusBackgrounded, nil, nil, nil)
+			write(&raceStore{ToolCallStatusStore: rows, between: func() {
+				write(rows, core.ToolCallStatusCompleted, ptr.Of(int64(1500)), ptr.Of(int64(2048)), ptr.Of(int64(0)))
+			}}, stale, nil, nil, nil)
+
+			call, err := rows.GetToolCall(ctx, seeded.ToolCallID)
+			require.NoError(t, err)
+			assert.Equal(t, ptr.Of(int64(1500)), call.CPUMs, "cpu")
+			assert.Equal(t, ptr.Of(int64(2048)), call.PeakMemoryBytes, "peak memory")
+			assert.Equal(t, ptr.Of(int64(0)), call.WrittenBytes, "written")
 		})
 	}
 }

@@ -14415,7 +14415,7 @@ func (m *MockWaitReleaseWriter) SetThreadWaitReleaseKeyCalls() []MockWaitRelease
 var _ WaitReleaseWriter = (*MockWaitReleaseWriter)(nil)
 
 // forge:section MockMailboxQueue
-// forge:hash=bc716fc77a6c346747eec4f23009dd5a6bfa3dc2edea08565c1fbc7299e24003
+// forge:hash=d74baebd310319a7fba9025428348198b26adddaf102a3ab85da7842b6c94161
 
 // MockMailboxQueue is a test mock for the MailboxQueue interface.
 //
@@ -14426,9 +14426,10 @@ var _ WaitReleaseWriter = (*MockWaitReleaseWriter)(nil)
 // canonical "MockMailboxQueue.<Method>Func not set" error.
 type MockMailboxQueue struct {
 	contractkit.Recorder
-	ListQueuedAgentMessagesForThreadFunc   func(context.Context, string) ([]*db.AgentMessage, error)
-	MarkAgentMessagesDeliveredFunc         func(context.Context, []string, time.Time, string) ([]string, error)
-	SetAgentMessagesDeliveredMessageIDFunc func(context.Context, []string, string) error
+	ListQueuedAgentMessagesForThreadFunc             func(context.Context, string) ([]*db.AgentMessage, error)
+	MarkOtherChatsQueuedAgentMessagesUndeliveredFunc func(context.Context, string) ([]string, error)
+	MarkAgentMessagesDeliveredFunc                   func(context.Context, []string, time.Time, string) ([]string, error)
+	SetAgentMessagesDeliveredMessageIDFunc           func(context.Context, []string, string) error
 }
 
 // ListQueuedAgentMessagesForThread records the call and delegates to ListQueuedAgentMessagesForThreadFunc when set.
@@ -14438,6 +14439,15 @@ func (m *MockMailboxQueue) ListQueuedAgentMessagesForThread(ctx context.Context,
 		return m.ListQueuedAgentMessagesForThreadFunc(ctx, toThreadID)
 	}
 	return nil, contractkit.MockNotSet("MockMailboxQueue", "ListQueuedAgentMessagesForThread")
+}
+
+// MarkOtherChatsQueuedAgentMessagesUndelivered records the call and delegates to MarkOtherChatsQueuedAgentMessagesUndeliveredFunc when set.
+func (m *MockMailboxQueue) MarkOtherChatsQueuedAgentMessagesUndelivered(ctx context.Context, toThreadID string) ([]string, error) {
+	m.Recorder.Record("MarkOtherChatsQueuedAgentMessagesUndelivered", ctx, toThreadID)
+	if m.MarkOtherChatsQueuedAgentMessagesUndeliveredFunc != nil {
+		return m.MarkOtherChatsQueuedAgentMessagesUndeliveredFunc(ctx, toThreadID)
+	}
+	return nil, contractkit.MockNotSet("MockMailboxQueue", "MarkOtherChatsQueuedAgentMessagesUndelivered")
 }
 
 // MarkAgentMessagesDelivered records the call and delegates to MarkAgentMessagesDeliveredFunc when set.
@@ -14471,6 +14481,26 @@ func (m *MockMailboxQueue) ListQueuedAgentMessagesForThreadCalls() []MockMailbox
 	var out []MockMailboxQueueListQueuedAgentMessagesForThreadCall
 	for _, c := range m.Recorder.Calls("ListQueuedAgentMessagesForThread") {
 		var r MockMailboxQueueListQueuedAgentMessagesForThreadCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockMailboxQueueMarkOtherChatsQueuedAgentMessagesUndeliveredCall is one recorded call of MockMailboxQueue.MarkOtherChatsQueuedAgentMessagesUndelivered, one
+// field per parameter.
+type MockMailboxQueueMarkOtherChatsQueuedAgentMessagesUndeliveredCall struct {
+	Ctx        context.Context
+	ToThreadID string
+}
+
+// MarkOtherChatsQueuedAgentMessagesUndeliveredCalls returns every recorded MarkOtherChatsQueuedAgentMessagesUndelivered call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkOtherChatsQueuedAgentMessagesUndelivered").
+func (m *MockMailboxQueue) MarkOtherChatsQueuedAgentMessagesUndeliveredCalls() []MockMailboxQueueMarkOtherChatsQueuedAgentMessagesUndeliveredCall {
+	var out []MockMailboxQueueMarkOtherChatsQueuedAgentMessagesUndeliveredCall
+	for _, c := range m.Recorder.Calls("MarkOtherChatsQueuedAgentMessagesUndelivered") {
+		var r MockMailboxQueueMarkOtherChatsQueuedAgentMessagesUndeliveredCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ToThreadID, _ = c.Args[1].(string)
 		out = append(out, r)

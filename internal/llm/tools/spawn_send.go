@@ -9,6 +9,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rctx"
@@ -117,8 +118,12 @@ func (s *spawnSendTool) Execute(rctx *rctx.ToolContext, params SpawnSendParams) 
 		return NewTextErrorResponse("message is required"), nil
 	}
 	parentID := ""
-	if caller, callerErr := s.repo.GetThread(rctx.Context, threadID); callerErr == nil && caller != nil && caller.ParentThreadID != nil {
-		parentID = *caller.ParentThreadID
+	if caller, callerErr := s.repo.GetThread(rctx.Context, threadID); callerErr == nil && caller != nil {
+		parent, err := spawnParentInChat(rctx, s.repo, caller)
+		if err != nil {
+			return NewTextErrorResponse(err.Error()), nil
+		}
+		parentID = parent
 	}
 	// "parent" names the caller's own parent: a sub-agent is not always told
 	// its parent's id, and without the alias it had no way to answer.
@@ -260,9 +265,30 @@ func spawnSendRelationship(rctx *rctx.ToolContext, tree spawnChildLister, repo s
 	if err != nil || caller == nil {
 		return spawnRelationshipNone, fmt.Errorf("failed to resolve calling thread: %w", err)
 	}
-	if caller.ParentThreadID != nil && *caller.ParentThreadID == targetThreadID {
+	parentID, err := spawnParentInChat(rctx, repo, caller)
+	if err != nil {
+		return spawnRelationshipNone, err
+	}
+	if parentID != "" && parentID == targetThreadID {
 		return spawnRelationshipParent, nil
 	}
 
 	return spawnRelationshipNone, nil
+}
+
+// spawnParentInChat is the thread that spawned caller, or "" when it has none.
+// A branch's own thread records the thread it was branched from as its parent;
+// that thread is another conversation's, not an agent of this chat.
+func spawnParentInChat(rctx *rctx.ToolContext, repo spawnRelationStore, caller *core.Thread) (string, error) {
+	if caller.ParentThreadID == nil || *caller.ParentThreadID == "" {
+		return "", nil
+	}
+	parent, err := repo.GetThread(rctx.Context, *caller.ParentThreadID)
+	if err != nil && !svcerr.IsNotFound(err) {
+		return "", fmt.Errorf("failed to resolve parent thread: %w", err)
+	}
+	if err != nil || parent == nil || parent.ChatID != caller.ChatID {
+		return "", nil
+	}
+	return parent.ID, nil
 }
