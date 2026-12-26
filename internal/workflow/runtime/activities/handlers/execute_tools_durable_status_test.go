@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/temporal"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -305,14 +306,16 @@ func TestDurableStatus_UnparseableInputStoredAsNull(t *testing.T) {
 // is none. Results are looked up by the batch message-id query, so this walks
 // the chat's calls to find the one under test.
 // handleResultWithCancelledCtx drives handleToolExecutionResult with an
-// already-cancelled context, standing in for a sibling tool's cancellation
-// tearing down the activity context this call shares with it.
+// context cause has already cancelled: temporal's CanceledError is a stop
+// somebody asked for (a sibling's, for one, which tears down the context they
+// share), nil or anything else a worker letting the attempt go.
 //
 // It runs inside a real activity so the Temporal activity logger and the
 // detached terminal-write path behave as they do in production; the wrapper
 // activity cancels its own context before delegating.
 func (f *durableStatusFixture) handleResultWithCancelledCtx(
 	t *testing.T,
+	cause error,
 	tec *toolExecutionContext,
 	execResult *toolexec.ToolResult,
 	execErr error,
@@ -321,8 +324,8 @@ func (f *durableStatusFixture) handleResultWithCancelledCtx(
 	activityInstance := NewExecuteToolsActivity(ExecuteToolsDeps{Store: rowreads.WithRepo(f.h.Repo()), Rows: workspaceRowsOf(f.h.Repo()), ToolCalls: toolCallsOf(f.h.Repo()), ToolExecutor: newMockToolExecutor(), Preemption: store.NewAgentMessageExtStore(f.h.Repo().ORM())})
 
 	run := func(ctx context.Context, _ string) (*reliantv1.ToolResultMsg, error) {
-		cancelled, cancel := context.WithCancel(ctx)
-		cancel()
+		cancelled, cancel := context.WithCancelCause(ctx)
+		cancel(cause)
 		out := activityInstance.handleToolExecutionResult(cancelled, tec, execResult, execErr, time.Now())
 		return messageToolResultsToProto([]message.ToolResult{out})[0], nil
 	}
@@ -361,7 +364,7 @@ func TestDurableStatus_CancelledContextDoesNotDiscardCompletedSibling(t *testing
 	}
 
 	// The sibling that finished before the cancel landed.
-	result := f.handleResultWithCancelledCtx(t, tec, &toolexec.ToolResult{
+	result := f.handleResultWithCancelledCtx(t, temporal.NewCanceledError(), tec, &toolexec.ToolResult{
 		Success: true,
 		Content: "total 0\ndrwxr-xr-x  2 user  staff",
 	}, nil)
@@ -397,7 +400,7 @@ func TestDurableStatus_CancelledContextStillCancelsUnfinishedTool(t *testing.T) 
 		toolCallID: toolCallID,
 	}
 
-	result := f.handleResultWithCancelledCtx(t, tec, nil, nil)
+	result := f.handleResultWithCancelledCtx(t, temporal.NewCanceledError(), tec, nil, nil)
 
 	assert.True(t, result.GetIsError())
 	assert.Contains(t, result.GetContent(), "cancelled")
