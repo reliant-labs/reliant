@@ -260,3 +260,23 @@ func TestWithoutEndUserAnswersOnlyTheAppsMembership(t *testing.T) {
 	}
 	require.Equal(t, context.Background(), WithoutEndUser(context.Background()), "an unbound context is returned as is")
 }
+
+// SameChatOwner compares the owner and the Engine end user, of either read of
+// a chat, and a chat whose project is being deleted keeps its owner.
+func TestSameChatOwner(t *testing.T) {
+	chatA, rowA := engineChat("c-a", "eu-a")
+	againA, againRowA := engineChat("c-a2", "eu-a")
+	chatB, rowB := engineChat("c-b", "eu-b")
+	chatApp, _ := engineChat("c-app", "")
+	other := &core.Chat{ID: "c-other", UserID: "alice", EndUserID: euStr("eu-a")}
+	againA.ProjectDeleted = true
+	if !SameChatOwner(chatA, againA) || !SameChatOwner(rowA, againRowA) {
+		t.Error("two chats of one end user have one owner")
+	}
+	if SameChatOwner(chatA, chatB) || SameChatOwner(rowA, rowB) || SameChatOwner(chatA, chatApp) || SameChatOwner(chatA, other) {
+		t.Error("another end user or another owner is not the same owner")
+	}
+	if SameChatOwner(chatA, nil) || SameChatOwner[*core.Chat](nil, nil) || SameChatOwner(&core.Chat{}, &core.Chat{}) {
+		t.Error("a chat with no owner has the owner of none")
+	}
+}

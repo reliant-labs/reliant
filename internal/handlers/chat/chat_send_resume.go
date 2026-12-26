@@ -182,9 +182,9 @@ func (s *Service) resurrectGhostWorkflow(
 	presetsChanged := applyRequestPresets(chat, req.Msg.SelectedPresets)
 
 	// Determine target thread - default to root workflow thread
-	targetThread := existingWorkflow.Thread
-	if req.Msg.TargetThread != nil && *req.Msg.TargetThread != "" {
-		targetThread = *req.Msg.TargetThread
+	targetThread, err := s.sendThread(ctx, req.Msg, existingWorkflow.Thread)
+	if err != nil {
+		return nil, err
 	}
 
 	// Step 1: Build workflow options - same ID, fresh execution
@@ -276,7 +276,7 @@ func (s *Service) resurrectGhostWorkflow(
 	if err := s.offerAnswer(ctx, workflowID); err != nil {
 		return nil, err
 	}
-	workflowRun, err := s.deps.Temporal.ExecuteWorkflow(ctx, workflowOptions, v2.DynamicWorkflow, workflowInput)
+	workflowRun, err := s.startChatRun(ctx, workflowOptions, workflowInput)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resurrect workflow"))
 	}

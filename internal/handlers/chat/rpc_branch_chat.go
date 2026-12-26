@@ -69,6 +69,11 @@ func (s *Service) BranchChat(
 	if !authz.CanOwnChat(ctx, userID, sourceChat) {
 		return nil, svcerr.NotFound("message")
 	}
+	// The branch inherits the history of the message's thread, so the thread
+	// is the source chat's too.
+	if err := s.requireThreadInChat(ctx, sourceChatID, branchThread); err != nil {
+		return nil, err
+	}
 	if sourceChat.GeneralChat {
 		return nil, svcerr.FailedPrecondition("general chats cannot be branched; continue in a project instead")
 	}
