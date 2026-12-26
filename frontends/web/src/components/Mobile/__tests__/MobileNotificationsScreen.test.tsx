@@ -28,6 +28,9 @@ vi.mock("../../../store/notificationStore", () => ({
   getNotificationSoundOptions: () => ({ enabled: true }),
 }));
 
+// Reads its devices from the server; tested in Push/__tests__.
+vi.mock("../../Push/PushDevices", () => ({ PushDevices: () => null }));
+
 const { MobileNotificationsScreen } = await import("../MobileNotificationsScreen");
 
 describe("MobileNotificationsScreen", () => {

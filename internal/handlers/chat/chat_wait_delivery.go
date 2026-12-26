@@ -6,7 +6,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"sort"
 	"strings"
 	"time"
 
@@ -120,7 +119,7 @@ func (s *Service) DeliverWaitResult(ctx context.Context, waitID string) (WaitDel
 		return WaitNothingOwed, nil
 	}
 	if chat.State == db.ChatStateArchived {
-		if _, err := s.deps.Waits.CancelChatWaits(ctx, chat.ID, "chat_archived", "the chat was archived before the wait's result was delivered"); err != nil {
+		if _, err := s.deps.Waits.CancelChatWaits(ctx, chat.ID, core.WaitCancelledByChatArchived, "the chat was archived before the wait's result was delivered"); err != nil {
 			return WaitNothingOwed, fmt.Errorf("cancel the archived chat's waits: %w", err)
 		}
 		logging.InfoContext(ctx, "[DeliverWaitResult] The chat is archived; cancelled its waits instead of delivering",
@@ -144,6 +143,17 @@ func (s *Service) DeliverWaitResult(ctx context.Context, waitID string) (WaitDel
 	if queued {
 		if delivery, err = s.routeWaitResult(ctx, chat, wait, thread); err != nil {
 			return WaitNothingOwed, err
+		}
+		// The orphaned-mailbox sweep marks rows under the lock held here, so
+		// this row can be undelivered only when LockRunControl went on without
+		// it. Then no turn reads it: the wait stays resolved, and the retry
+		// queues the result again.
+		row, err := s.deps.AgentMessages.GetAgentMessage(ctx, messageID)
+		if err != nil {
+			return WaitNothingOwed, fmt.Errorf("read wait %s's routed result: %w", wait.ID, err)
+		}
+		if row != nil && row.Status == core.AgentMessageStatusUndelivered {
+			return WaitNothingOwed, fmt.Errorf("wait %s's result was marked undelivered while it was being routed", wait.ID)
 		}
 	}
 
@@ -174,9 +184,19 @@ func (s *Service) resolvedWait(ctx context.Context, waitID string) (*core.Wait, 
 
 // queueWaitResult puts the wait's result in the thread's mailbox, once, and
 // reports whether it is still there to be read: false when an earlier
-// delivery's row has already been drained.
+// delivery's row has already been drained. A row marked undelivered was read
+// by no turn (its thread had ended), so it is queued again. Called under the
+// run-control lock.
 func (s *Service) queueWaitResult(ctx context.Context, chat *db.Chat, wait *core.Wait, thread, messageID string) (bool, error) {
 	toolCallID := wait.ToolCallID
+	requeued, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, messageID, chat.ID)
+	if err != nil {
+		return false, fmt.Errorf("take back wait %s's undelivered result: %w", wait.ID, err)
+	}
+	if requeued {
+		logging.InfoContext(ctx, "[DeliverWaitResult] The wait's result was marked undelivered before a turn read it; queueing it again",
+			"chatID", chat.ID, "waitID", wait.ID, "messageID", messageID)
+	}
 	inserted, err := s.deps.Mailbox.EnqueueAgentMessageOnce(ctx, &db.AgentMessage{
 		ID: messageID,
 		// The server writes it on the waiting thread's behalf; Kind is what
@@ -203,16 +223,9 @@ func (s *Service) queueWaitResult(ctx context.Context, chat *db.Chat, wait *core
 	if err != nil {
 		return false, fmt.Errorf("read wait %s's queued result: %w", wait.ID, err)
 	}
-	if prior == nil || prior.Status == core.AgentMessageStatusQueued {
-		return true, nil
-	}
-	if prior.Status == core.AgentMessageStatusUndelivered {
-		// Its thread ended before a turn read it; the transcript says so, as
-		// for any message that missed its run.
-		logging.WarnContext(ctx, "[DeliverWaitResult] The wait's result was marked undelivered before a turn read it",
-			"chatID", chat.ID, "waitID", wait.ID, "messageID", messageID)
-	}
-	return false, nil
+	// Anything but delivered is still owed. One marked undelivered since the
+	// delete above is caught after the routing (DeliverWaitResult).
+	return prior == nil || prior.Status != core.AgentMessageStatusDelivered, nil
 }
 
 // routeWaitResult gives the thread holding a queued wait result the turn
@@ -221,6 +234,11 @@ func (s *Service) routeWaitResult(ctx context.Context, chat *db.Chat, wait *core
 	// The result answers no question: a thread parked on a blocking one keeps
 	// waiting on it (the async-answer rule).
 	ctx = threadwake.WithoutQuestionYield(ctx)
+	// A run woken in its end-of-run window continues as the run it was, as
+	// one started for the result does (restartForWait).
+	if s.waitResumeIdentity(ctx, wait).ActingIdentity != "" {
+		ctx = threadwake.WithRunIdentity(ctx)
+	}
 	byThread, err := s.deps.Questions.PendingQuestionsByThread(ctx, chat.ID)
 	if err != nil {
 		return WaitNothingOwed, fmt.Errorf("check chat %s's open questions: %w", chat.ID, err)
@@ -429,18 +447,19 @@ func waitResultSubject(wait *core.Wait) string {
 }
 
 // waitOutcomeDetail is the part of a resolved wait's outcome_detail its
-// result shows: the conditions that held with their evidence, and a failure's
-// reason. Everything in it is server-formatted (never PR titles or bodies).
+// message shows: which conditions held and why a wait failed.
 type waitOutcomeDetail struct {
 	Reason string `json:"reason"`
 	Met    []struct {
-		Index    int            `json:"index"`
-		Evidence map[string]any `json:"evidence"`
+		Index int `json:"index"`
 	} `json:"met"`
 }
 
 // waitResultBody is the visible message a wait's result is: what happened,
 // how long it took, the conditions, and the agent's own note back to itself.
+// What the checks returned goes to the agent beside it, in the drain's
+// envelope (DrainAgentMessagesActivity), and stays on the wait. Until wait
+// details are available to the owner, failures also keep a visible error.
 func waitResultBody(wait *core.Wait, now time.Time) string {
 	var detail waitOutcomeDetail
 	if len(wait.OutcomeDetail) > 0 {
@@ -456,9 +475,6 @@ func waitResultBody(wait *core.Wait, now time.Time) string {
 		if wait.LastCheckedAt != nil {
 			fmt.Fprintf(&b, "\nLast checked %s ago.", core.FormatWaited(now.Sub(*wait.LastCheckedAt)))
 		}
-		if wait.Degraded != "" {
-			fmt.Fprintf(&b, "\nChecking was impaired: %s.", wait.Degraded)
-		}
 	case core.WaitOutcomeFailed:
 		reason := detail.Reason
 		if reason == "" {
@@ -471,14 +487,9 @@ func waitResultBody(wait *core.Wait, now time.Time) string {
 	default:
 		fmt.Fprintf(&b, "Wait resolved: %s — waited %s.", wait.Title, waited)
 		for _, met := range detail.Met {
-			line := "Met"
 			if met.Index >= 0 && met.Index < len(conditions) {
-				line += ": " + conditions[met.Index]
+				b.WriteString("\nMet: " + conditions[met.Index])
 			}
-			if evidence := formatEvidence(met.Evidence); evidence != "" {
-				line += " (" + evidence + ")"
-			}
-			b.WriteString("\n" + line)
 		}
 	}
 	if len(conditions) > 0 {
@@ -495,20 +506,6 @@ func waitResultBody(wait *core.Wait, now time.Time) string {
 		b.WriteString("\nDecide whether to wait again (wait_for) or carry on without it.")
 	}
 	return b.String()
-}
-
-// formatEvidence renders evidence as "key value" pairs in key order.
-func formatEvidence(evidence map[string]any) string {
-	keys := make([]string, 0, len(evidence))
-	for k := range evidence {
-		keys = append(keys, k)
-	}
-	sort.Strings(keys)
-	parts := make([]string, 0, len(keys))
-	for _, k := range keys {
-		parts = append(parts, fmt.Sprintf("%s %v", k, evidence[k]))
-	}
-	return strings.Join(parts, ", ")
 }
 
 // waitConditionSummaries renders a wait's stored conditions (the protojson of

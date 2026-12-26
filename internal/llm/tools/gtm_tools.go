@@ -1207,9 +1207,10 @@ func saveGtmItem(ctx context.Context, svc GTMService, actor gtm.Actor, p SaveGtm
 			ContactID:        strings.TrimSpace(ptr.From(p.ContactID)),
 			FollowUpOfItemID: strings.TrimSpace(ptr.From(p.FollowUpOfItemID)), FollowUpAfterDays: ptr.From(p.FollowUpAfterDays),
 			InThread: p.InThread, PublishPRURL: strings.TrimSpace(ptr.From(p.PublishPRURL)),
-			EventID:        strings.TrimSpace(ptr.From(p.EventID)),
-			IdempotencyKey: strings.TrimSpace(p.IdempotencyKey),
-			ReviewerUserID: trimPtr(p.ReviewerUserID),
+			EventID:          strings.TrimSpace(ptr.From(p.EventID)),
+			IdempotencyKey:   strings.TrimSpace(p.IdempotencyKey),
+			ReviewerUserID:   trimPtr(p.ReviewerUserID),
+			ReviewerEnforced: true,
 		}
 		if status != nil {
 			in.Status = *status

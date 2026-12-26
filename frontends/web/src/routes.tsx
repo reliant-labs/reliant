@@ -50,6 +50,8 @@ import ErrorBoundary, { reportCaughtError, RouteErrorFallback } from './componen
 import { lazyRoute } from './lib/lazyRoute'
 import { watchRoutedChatOpens } from './lib/routedChatOpen'
 import { listenForOpenRouteLinks } from './lib/openRouteLink'
+import { resumePushRelease } from './lib/pushDevice'
+import { listenForPushLinks } from './lib/pushLinks'
 import { AuthGuard } from './components/AuthGuard'
 import { OnboardingGate } from './components/OnboardingFlow/OnboardingGate'
 import { ModalLayer } from './components/Modals/ModalLayer'
@@ -1578,6 +1580,10 @@ watchRoutedChatOpens(router, (pathname) => {
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open
 // in desktop") navigate this router (lib/openRouteLink).
 listenForOpenRouteLinks(router)
+// So does a clicked push notification, in a window that may be used for it.
+listenForPushLinks(router)
+// Whoever left this browser may still be getting theirs here: finish letting go.
+resumePushRelease()
 
 // Register the router on globalThis so non-React modules (e.g. projectStore)
 // can drive URL changes without importing this file. Static-importing the

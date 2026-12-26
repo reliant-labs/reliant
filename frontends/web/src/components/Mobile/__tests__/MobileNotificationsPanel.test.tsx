@@ -44,6 +44,9 @@ vi.mock("../../../store/notificationStore", () => ({
   getNotificationSoundOptions: () => ({ enabled: true }),
 }));
 
+// Reads its devices from the server; tested in Push/__tests__.
+vi.mock("../../Push/PushDevices", () => ({ PushDevices: () => null }));
+
 vi.mock("../../../lib/notifications", () => ({
   showTestNotification: vi.fn(),
 }));

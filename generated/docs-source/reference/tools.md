@@ -4261,7 +4261,7 @@ These are the user's own items only, the ones their Inbox shows in this run's or
 
 **Tags:** `readonly`
 
-List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels and the machine pools it is in; then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.
+List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels, the machine pools it is in and, for a connected one, how busy it is now (CPU, load, free memory and disk, as its daemon last reported them); then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.
 
 ---
 
@@ -4339,10 +4339,10 @@ Once the user approves its card, a launch, ramp up or roll-out runs. In a protec
 
 Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Settings -> Machines does.
 
-- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it.
+- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never.
 - stop: suspend a running machine. No card. Never the machine this run executes on.
-- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card. To resize a running machine: stop, resize, then start.
-- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels. Use manage_machine_pool to define the pools themselves.
+- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
+- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never. Use manage_machine_pool to define the pools themselves.
 
 Unattended runs may only start the machine their trigger activation targets.
 
@@ -4355,7 +4355,7 @@ Define or delete one of the user's machine pools: a named set of their machines 
 - put: create the pool, or change its definition. Fields you omit keep the pool's current values; a new pool takes the defaults (selector {"pool": <name>}, member_idle_timeout 10m, no limits).
 - delete: remove the pool's definition. Its machines and their labels are untouched. Refused while an activation runs on the pool.
 
-Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it. Unattended runs cannot use this tool.
+Both change where runs execute, so an interactive call raises an approval card showing the exact resulting definition and members, and runs only once the user approves it, unless their approvals setting is never. Unattended runs cannot use this tool.
 
 ---
 
@@ -4827,10 +4827,10 @@ If it reports that the machine was removed, or that it failed to start and staye
 RETURNS EARLY WHEN A MESSAGE ARRIVES:
 If a message arrives for you while you wait — from the user, your parent, or a sub-agent — the wait ends early so you can read it. Nothing is lost; call wait_for_machine again if you still need the machine.
 
-If it reports that the machine is connected but degraded (it cannot start processes), retrying will fail the same way and waiting will not help: free the machine (shell_list, shell_kill) or tell the user.
+If it reports that the machine is connected but cannot start processes, retrying will fail the same way and waiting will not help: free the machine (shell_list, shell_kill) or tell the user. If it reports that commands on it run slowly, stop what you no longer need and retry.
 
 RETURNS:
-- connected: true once the machine is attached — retry the call that failed, unless it also says degraded
+- connected: true once the machine is attached — retry the call that failed, unless it says the machine cannot start processes
 - otherwise its last known state (disconnected, starting, suspended, failed, removed) with what to do about it
 
 ---

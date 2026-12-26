@@ -5116,6 +5116,7 @@ var generatedToolParams = map[string]ToolParams{
 			"max_members":           {},
 			"max_runs_per_member":   {},
 			"member_idle_timeout":   {},
+			"member_limits":         {},
 			"member_size":           {},
 			"min_members":           {},
 			"name":                  {},

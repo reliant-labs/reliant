@@ -32,6 +32,7 @@ func TestOnlyTheReviewersChatSends(t *testing.T) {
 			}
 			sender := &recordingEmail{}
 			f := newFixture(t, it, sender, channels...)
+			f.items.row.ReviewerEnforced = true
 			for _, unattended := range []bool{false, true} {
 				_, err := f.approver.PrepareFor(context.Background(), teammate, sendReq, unattended, sendRun)
 				require.ErrorIs(t, err, gtm.ErrNotReviewer)
@@ -78,6 +79,7 @@ func TestSendRechecksTheReviewer(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			sender := &recordingEmail{}
 			f := newFixture(t, approvedEmail(), sender)
+			f.items.row.ReviewerEnforced = true
 			card, err := f.approver.Prepare(context.Background(), agent, sendReq, false)
 			require.NoError(t, err)
 			tc.change(f)

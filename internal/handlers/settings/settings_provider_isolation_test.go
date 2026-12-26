@@ -81,7 +81,8 @@ func TestSettingsService_CompleteClaudeOAuth_LeavesCodexConnected(t *testing.T) 
 	defer cleanup()
 
 	svc := newTestService(t, Deps{
-		Repo: rowreads.WithRepo(repo),
+		Timezones: &MockTimezones{},
+		Repo:      rowreads.WithRepo(repo),
 		ExchangeClaudeCode: func(code, codeVerifier, redirectURI, state string) (*claude.ClaudeTokens, error) {
 			return &claude.ClaudeTokens{
 				AccessToken:  "sk-ant-oat01-new-claude-access",

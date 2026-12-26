@@ -246,7 +246,7 @@ func newSendFixture(t *testing.T, connected bool, mutate ...func(*store.GtmItem)
 	row := &sendRow{row: store.GtmItem{
 		ID: "item-1", OrgID: sendOrg, Format: string(gtm.FormatEmail), Title: "Launch week email",
 		Status: string(gtm.ItemApproved), EmailTo: []string{"ann@example.com"}, EmailSubject: "Launch week",
-		BodyMd: "We shipped it.", Revision: 3, ReviewerUserID: &sendReviewer,
+		BodyMd: "We shipped it.", Revision: 3, ReviewerUserID: &sendReviewer, ReviewerEnforced: true,
 	}}
 	for _, fn := range mutate {
 		fn(&row.row)

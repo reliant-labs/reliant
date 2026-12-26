@@ -45,7 +45,7 @@ test.describe('Apps', () => {
 
   test('onboarding offers building an app as a peer of chatting', async ({ page }) => {
     await mockAppsBackend(page, { onboarded: false });
-    const plan = encodeURIComponent(JSON.stringify({ compute: 'cloud_free_trial', modelProvider: 'reliant_credits', brief: 'off' }));
+    const plan = encodeURIComponent(JSON.stringify({ compute: 'cloud_free_trial', modelProvider: 'reliant_credits' }));
     await page.goto(`/onboarding?plan=${plan}`);
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible({ timeout: 15_000 });

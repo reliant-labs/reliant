@@ -202,7 +202,8 @@ type Item struct {
 	EventID string
 	// ReviewerUserID is the member who reviews it, as stored: it may name
 	// one who has left, who counts as none; "" for none. Not content.
-	ReviewerUserID string
+	ReviewerUserID   string
+	ReviewerEnforced bool
 	// ContactNote, on a save's result only (never stored), says why the
 	// save did not move the contact's campaign status (the contact is not
 	// one of the recipients); "" otherwise.
@@ -656,6 +657,10 @@ type CreateItemInput struct {
 	// email's reviewer; for any email, else the actor's person; none for
 	// anything else.
 	ReviewerUserID *string
+	// ReviewerEnforced opts into reviewer-only email approval and sending,
+	// including when the reviewer is defaulted or inherited. False without an
+	// explicit ReviewerUserID preserves legacy callers' authorization.
+	ReviewerEnforced bool
 	// IdempotencyKey, when set, names the save: a key the org already
 	// holds creates nothing and returns that item (Existing), so a workflow
 	// retried between a save and its next step finds what it saved. At

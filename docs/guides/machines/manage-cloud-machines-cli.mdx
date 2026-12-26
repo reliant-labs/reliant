@@ -33,7 +33,7 @@ By the end of this guide you can manage your Reliant cloud machines from a termi
     reliant machine list
     ```
 
-    The output is a table with the columns `NAME`, `ID`, `TYPE`, `STATUS` and `SIZE`. `TYPE` is `managed` for a cloud machine and `connected` for a computer you connected yourself. `STATUS` is `active`, `suspended`, `pending`, `disconnected` or `failed`. Every other verb takes a machine's name or its id. When two machines share a name, pass the id.
+    The output is a table with the columns `NAME`, `ID`, `TYPE`, `STATUS`, `SIZE` and `NOW`. `TYPE` is `managed` for a cloud machine and `connected` for a computer you connected yourself. `STATUS` is `active`, `suspended`, `pending`, `disconnected` or `failed`. `NOW` is how busy a connected machine is: CPU, load, free memory and disk, and the age of the reading. It is `-` for a machine that reported nothing. Every other verb takes a machine's name or its id. When two machines share a name, pass the id.
   </Step>
 
   <Step title="Stop a machine">
@@ -96,7 +96,7 @@ An agent's tool calls in the middle of a run never wake a machine. After the idl
 ## What this does not do
 
 - **It does not create, delete or grow disks.** Do those in **Settings → Machines**. **Grow disk** is limited by your plan's storage cap, and a disk cannot be made smaller again.
-- **It does not run from an agent's shell.** `start`, `stop` and `resize` refuse inside an agent's shell, with `an agent cannot start, stop or resize machines from its shell`. An agent uses its `manage_machine` tool instead: `start` and `resize` show you an approval card in the chat first, and `stop` never stops the machine the agent's own run is on.
+- **It does not run from an agent's shell.** `start`, `stop` and `resize` refuse inside an agent's shell, with `an agent cannot start, stop or resize machines from its shell`. An agent uses its `manage_machine` tool instead: `start` and `resize` show you an approval card in the chat first, unless **Automation approvals** is set to *Never*, and `stop` never stops the machine the agent's own run is on.
 - **It does not keep processes across a stop.** Only files on disk survive a suspend.
 
 ## Troubleshooting

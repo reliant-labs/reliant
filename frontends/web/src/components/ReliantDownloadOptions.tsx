@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { ChevronDown, ChevronRight } from "lucide-react";
 
+import { trackEvent } from "@/lib/analytics";
 import { cn } from "@/lib/utils";
 import { HOMEBREW_CASK_INSTALL } from "@/lib/cli-commands";
 import { loadConfig } from "@/lib/config_gen";
@@ -20,13 +21,22 @@ import { SetupHelp } from "@/components/SetupHelp";
  * The arch detection is worth keeping in one place too: it is a two-stage
  * guess (synchronous `navigator.platform`, then an async refinement) that is
  * easy to get subtly wrong, and duplicating it would mean two components
- * disagreeing about which build a Mac should get.
+ * disagreeing about which build a Mac should get. A Mac whose chip the browser
+ * will not tell us is offered both builds: the wrong one does not run.
  */
 
 const DOWNLOAD_BASE = loadConfig().DOWNLOAD_BASE_URL;
 
 export type DetectedOS =
-  "mac-arm64" | "mac-x64" | "windows" | "linux" | "unknown";
+  | "mac-arm64"
+  | "mac-x64"
+  /** A Mac whose chip the browser does not say. */
+  | "mac-unknown"
+  | "windows"
+  | "windows-arm64"
+  | "linux"
+  | "linux-arm64"
+  | "unknown";
 
 interface DownloadLink {
   label: string;
@@ -53,7 +63,7 @@ const DOWNLOAD_LINKS: DownloadLink[] = [
   {
     label: "Windows ARM64",
     url: `${DOWNLOAD_BASE}/Reliant-latest-win-arm64.exe`,
-    os: "windows",
+    os: "windows-arm64",
   },
   {
     label: "Linux x86_64",
@@ -63,7 +73,7 @@ const DOWNLOAD_LINKS: DownloadLink[] = [
   {
     label: "Linux ARM64",
     url: `${DOWNLOAD_BASE}/Reliant-latest-linux-arm64.AppImage`,
-    os: "linux",
+    os: "linux-arm64",
   },
   {
     label: "Linux .deb (Debian/Ubuntu, x86_64)",
@@ -73,26 +83,40 @@ const DOWNLOAD_LINKS: DownloadLink[] = [
   {
     label: "Linux .deb (Debian/Ubuntu, ARM64)",
     url: `${DOWNLOAD_BASE}/Reliant-latest-linux-arm64.deb`,
-    os: "linux",
+    os: "linux-arm64",
   },
 ];
 
-/** Homebrew casks are macOS-only, and we publish no Linux cask. */
-export function supportsHomebrewCask(os: DetectedOS): boolean {
-  return os === "mac-arm64" || os === "mac-x64";
+export function isMac(os: DetectedOS): boolean {
+  return os === "mac-arm64" || os === "mac-x64" || os === "mac-unknown";
 }
 
-// Synchronous best-guess from `navigator.platform`. Macs default to arm64 (the
-// overwhelming majority sold since 2020) and are refined asynchronously below.
-// CPU arch cannot be read synchronously: Chromium's `userAgentData.architecture`
-// is a high-entropy hint behind an async call, Safari has no `userAgentData` at
-// all, and `navigator.platform` reports "MacIntel" on Apple Silicon for
-// web-compat reasons.
+export function isLinux(os: DetectedOS): boolean {
+  return os === "linux" || os === "linux-arm64";
+}
+
+/** Homebrew casks are macOS-only, and we publish no Linux cask. */
+export function supportsHomebrewCask(os: DetectedOS): boolean {
+  return isMac(os);
+}
+
+// Synchronous best-guess from `navigator.platform`, refined asynchronously
+// below. CPU arch cannot be read synchronously: Chromium's
+// `userAgentData.architecture` is a high-entropy hint behind an async call,
+// Safari has no `userAgentData` at all, and `navigator.platform` reports
+// "MacIntel" on Apple Silicon for web-compat reasons.
 function getInitialOS(): DetectedOS {
   const platform = navigator.platform;
-  if (/Mac/i.test(platform)) return "mac-arm64";
+  // A phone, tablet or Chromebook runs none of these builds, though its
+  // platform string reads like one that does (an iPad says it is a Mac).
+  if (/Android|iPhone|iPad|CrOS/.test(navigator.userAgent)) return "unknown";
+  if (/Mac/i.test(platform)) {
+    return navigator.maxTouchPoints > 1 ? "unknown" : "mac-unknown";
+  }
   if (/Win/i.test(platform)) return "windows";
-  if (/Linux/i.test(platform)) return "linux";
+  if (/Linux/i.test(platform)) {
+    return /aarch64|arm/i.test(platform) ? "linux-arm64" : "linux";
+  }
   return "unknown";
 }
 
@@ -102,23 +126,22 @@ type UserAgentDataLike = {
   ) => Promise<{ architecture?: string }>;
 };
 
-async function detectMacArch(): Promise<"mac-arm64" | "mac-x64"> {
+async function hintedArchitecture(): Promise<string | undefined> {
   const uaData = (
     navigator as Navigator & { userAgentData?: UserAgentDataLike }
   ).userAgentData;
-  if (uaData?.getHighEntropyValues) {
-    try {
-      const { architecture } = await uaData.getHighEntropyValues([
-        "architecture",
-      ]);
-      if (architecture === "arm") return "mac-arm64";
-      if (architecture === "x86") return "mac-x64";
-    } catch {
-      // fall through to the WebGL probe
-    }
+  if (!uaData?.getHighEntropyValues) return undefined;
+  try {
+    return (await uaData.getHighEntropyValues(["architecture"])).architecture;
+  } catch {
+    return undefined;
   }
-  // Safari / fallback: the unmasked WebGL renderer reads "Apple GPU" / "Apple M…"
-  // on Apple Silicon and contains "Intel" on Intel Macs.
+}
+
+// Safari and Firefox: the unmasked WebGL renderer. Only an answer that names a
+// chip counts. Safari says "Apple GPU" on every Mac, Intel ones included, so
+// that one says nothing.
+function macFromRenderer(): DetectedOS {
   try {
     const canvas = document.createElement("canvas");
     const gl =
@@ -127,32 +150,39 @@ async function detectMacArch(): Promise<"mac-arm64" | "mac-x64"> {
     const ext = gl?.getExtension("WEBGL_debug_renderer_info");
     if (gl && ext) {
       const renderer = gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) as string;
-      if (/Intel/i.test(renderer)) return "mac-x64";
-      if (/Apple/i.test(renderer)) return "mac-arm64";
+      if (/Intel|AMD|Radeon/i.test(renderer)) return "mac-x64";
+      if (/Apple M\d/i.test(renderer)) return "mac-arm64";
     }
   } catch {
-    // ignore — fall through to the default
+    // ignore — the chip stays unknown
   }
-  // Modern default. Intel Mac users can still reach their build via
-  // "Other platforms".
-  return "mac-arm64";
+  return "mac-unknown";
 }
 
-/** Detects this machine's OS/arch, refining the Mac guess asynchronously. */
+async function refineArch(os: DetectedOS): Promise<DetectedOS> {
+  if (os === "unknown") return os;
+  const architecture = await hintedArchitecture();
+  if (os === "windows") return architecture === "arm" ? "windows-arm64" : os;
+  if (os === "linux") return architecture === "arm" ? "linux-arm64" : os;
+  if (os !== "mac-unknown") return os;
+  if (architecture === "arm") return "mac-arm64";
+  if (architecture === "x86") return "mac-x64";
+  return macFromRenderer();
+}
+
+/** Detects this machine's OS/arch, refining the processor asynchronously. */
 export function useDetectedOS(): DetectedOS {
   const [detectedOS, setDetectedOS] = useState<DetectedOS>(getInitialOS);
 
   useEffect(() => {
-    if (detectedOS !== "mac-arm64") return;
     let cancelled = false;
-    void detectMacArch().then((arch) => {
-      if (!cancelled) setDetectedOS(arch);
+    void refineArch(detectedOS).then((refined) => {
+      if (!cancelled) setDetectedOS(refined);
     });
     return () => {
       cancelled = true;
     };
-    // Mount only: re-running when detectedOS changes would loop after
-    // setDetectedOS("mac-x64") flips us off the arm64 branch.
+    // Mount only: it refines the first guess, once.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
@@ -176,21 +206,21 @@ export function describeTerminal(os: DetectedOS): {
   name: string;
   howToOpen: string;
 } {
-  if (os === "windows") {
+  if (os === "windows" || os === "windows-arm64") {
     return {
       name: "PowerShell",
       howToOpen:
         "Open PowerShell — press Win, type “PowerShell”, and press Enter.",
     };
   }
-  if (os === "mac-arm64" || os === "mac-x64") {
+  if (isMac(os)) {
     return {
       name: "Terminal",
       howToOpen:
         "Open Terminal — press ⌘ + Space, type “Terminal”, and press Enter.",
     };
   }
-  if (os === "linux") {
+  if (isLinux(os)) {
     return {
       name: "your terminal",
       howToOpen:
@@ -227,12 +257,21 @@ export interface ReliantDownloadOptionsProps {
   collapsedNote?: string;
   /** The enclosing setup panel puts installation explanations in its More help. */
   hideHelp?: boolean;
+  /** A download was started: a surface waiting for the machine starts over. */
+  onDownload?: () => void;
+  /** What the person is setting up, for the `machine_download_clicked` event. */
+  purpose?: "connect_computer" | "ai_sign_in";
 }
 
+/** How someone finds out which Mac they have, in the words on their screen. */
+const WHICH_MAC =
+  "Not sure which? Open the Apple menu, then About This Mac. “Chip: Apple” means Apple Silicon; “Processor: Intel” means Intel.";
+
 /**
- * Platform-detected download button, an "Other platforms" disclosure with
+ * Platform-detected download button, an "Other downloads" disclosure with
  * every build, and — on macOS only — the Homebrew one-liner as a secondary
- * path.
+ * path. A Mac of unknown chip gets both Mac builds; an unknown platform gets
+ * every build.
  */
 export function ReliantDownloadOptions({
   size = "default",
@@ -240,7 +279,13 @@ export function ReliantDownloadOptions({
   defaultCollapsed = false,
   collapsedNote,
   hideHelp = false,
+  onDownload,
+  purpose = "connect_computer",
 }: ReliantDownloadOptionsProps) {
+  const downloaded = (link: DownloadLink) => {
+    trackEvent("machine_download_clicked", { os: link.os, purpose });
+    onDownload?.();
+  };
   const detectedOS = useDetectedOS();
   const [showOtherPlatforms, setShowOtherPlatforms] = useState(false);
   const compact = size === "compact";
@@ -256,16 +301,17 @@ export function ReliantDownloadOptions({
   );
   const expanded = expandedOverride ?? !defaultCollapsed;
 
-  const primaryDownload = useMemo(
+  // One build for a known machine, both Mac builds when the chip is unknown.
+  const primaryDownloads = useMemo(
     () =>
-      detectedOS === "unknown"
-        ? null
-        : (DOWNLOAD_LINKS.find((link) => link.os === detectedOS) ?? null),
+      detectedOS === "mac-unknown"
+        ? DOWNLOAD_LINKS.filter((link) => link.os === "mac-arm64" || link.os === "mac-x64")
+        : DOWNLOAD_LINKS.filter((link) => link.os === detectedOS).slice(0, 1),
     [detectedOS],
   );
   const otherDownloads = useMemo(
-    () => DOWNLOAD_LINKS.filter((link) => link !== primaryDownload),
-    [primaryDownload],
+    () => DOWNLOAD_LINKS.filter((link) => !primaryDownloads.includes(link)),
+    [primaryDownloads],
   );
 
   if (!expanded) {
@@ -274,7 +320,7 @@ export function ReliantDownloadOptions({
         <button
           type="button"
           onClick={() => setExpandedOverride(true)}
-          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-sky-600 transition-colors hover:text-sky-500 dark:text-sky-400 dark:hover:text-sky-300"
+          className="inline-flex min-h-[44px] items-center gap-1.5 text-xs font-medium text-primary-ink underline-offset-2 hover:underline"
         >
           <ChevronRight className="h-3.5 w-3.5" />
           Show download instructions
@@ -297,17 +343,27 @@ export function ReliantDownloadOptions({
         </button>
       )}
 
-      {primaryDownload ? (
+      {primaryDownloads.length > 0 ? (
         <div className="space-y-3">
-          <a
-            href={primaryDownload.url}
-            className={cn(
-              "no-color flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg bg-sky-600 font-semibold text-white shadow-sm shadow-sky-600/20 transition-colors hover:bg-sky-500",
-              compact ? "py-2.5 text-xs" : "py-3 text-sm",
-            )}
-          >
-            Download for {primaryDownload.label}
-          </a>
+          {primaryDownloads.map((link, index) => (
+            <a
+              key={link.url}
+              href={link.url}
+              onClick={() => downloaded(link)}
+              className={cn(
+                "no-color flex min-h-[44px] w-full items-center justify-center gap-2 rounded-lg font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                index === 0
+                  ? "bg-primary text-primary-foreground shadow-sm hover:bg-primary/90"
+                  : "border border-border text-foreground hover:bg-foreground/5",
+                compact ? "py-2.5 text-xs" : "py-3 text-sm",
+              )}
+            >
+              Download for {link.label}
+            </a>
+          ))}
+          {detectedOS === "mac-unknown" && (
+            <p className="text-xs leading-relaxed text-muted-foreground">{WHICH_MAC}</p>
+          )}
 
           {/* ONE path leads: the download for this machine. Every other way
               to install — the other builds and, on a Mac, the Homebrew cask —
@@ -322,8 +378,8 @@ export function ReliantDownloadOptions({
             {showOtherPlatforms
               ? "Hide"
               : supportsHomebrewCask(detectedOS)
-                ? "Other platforms or Homebrew"
-                : "Other platforms"}
+                ? "Other downloads or Homebrew"
+                : "Other downloads"}
           </button>
 
           {showOtherPlatforms && (
@@ -333,10 +389,11 @@ export function ReliantDownloadOptions({
                   <a
                     key={link.url}
                     href={link.url}
+                    onClick={() => downloaded(link)}
                     className="no-color flex min-h-[44px] items-center justify-between rounded px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-muted/50 hover:text-foreground"
                   >
                     <span>{link.label}</span>
-                    <span className="text-sky-500">Download</span>
+                    <span className="text-primary-ink">Download</span>
                   </a>
                 ))}
               </div>
@@ -352,14 +409,19 @@ export function ReliantDownloadOptions({
       ) : (
         // Unknown platform: show every build rather than guessing wrong.
         <div className="space-y-1.5">
+          <p className="text-xs leading-relaxed text-muted-foreground">
+            Pick the one for the computer you want to connect: Mac, Windows or
+            Linux. {WHICH_MAC}
+          </p>
           {DOWNLOAD_LINKS.map((link) => (
             <a
               key={link.url}
               href={link.url}
+              onClick={() => downloaded(link)}
               className="no-color flex min-h-[44px] items-center justify-between rounded border border-border/40 px-3 py-2 text-xs text-foreground transition-colors hover:bg-muted/50"
             >
               <span>{link.label}</span>
-              <span className="text-sky-500">Download</span>
+              <span className="text-primary-ink">Download</span>
             </a>
           ))}
         </div>
@@ -373,7 +435,7 @@ export function ReliantDownloadOptions({
       {/* Homebrew casks are macOS-only. Rendering this unconditionally sent
           Windows and Linux users to a command that cannot work, on the one
           screen meant to unblock them. On a Mac it lives in the "Other
-          platforms or Homebrew" disclosure above; on an unknown platform,
+          downloads" disclosure above; on an unknown platform,
           where there is no primary download, it is offered as a labelled
           alternative rather than as *the* answer. */}
       {detectedOS === "unknown" ? (

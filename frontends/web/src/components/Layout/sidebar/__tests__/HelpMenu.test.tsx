@@ -1,7 +1,8 @@
 /**
  * The nav footer's Help row: Take a tour (the journey picker), Docs, System
  * status only where there is a status page, Keyboard shortcuts, and "Show
- * setup guide" only while a dismissed guide has work left.
+ * setup guide" only while a dismissed guide has work left, and "Show page tips
+ * again" only where the account's page notes can be read.
  */
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import React from "react";
@@ -15,6 +16,15 @@ const revive = vi.fn(async () => undefined);
 vi.mock("@/store/onboardingChecklistStore", () => ({
   useOnboardingChecklistStore: { getState: () => ({ revive }) },
 }));
+
+const tips = vi.hoisted(() => ({ readable: true, showAgain: vi.fn() }));
+vi.mock("@/store/sectionIntroStore", () => ({
+  readSectionIntroState: () => (tips.readable ? { dismissed: new Set(), hidden: false, requestedAt: 0 } : null),
+  useSectionIntroStore: { getState: () => ({ showAgain: tips.showAgain }) },
+}));
+
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock("@/lib/toast-manager", () => ({ toast: { success: toastSuccess } }));
 
 const statusLinks = vi.hoisted(() => ({ current: null as { pageUrl: string; summaryUrl: string } | null }));
 vi.mock("@/services/controlPlane/systemStatus", async (importOriginal) => ({
@@ -37,6 +47,7 @@ describe("Help in the nav footer", () => {
     vi.clearAllMocks();
     revivable.current = false;
     statusLinks.current = null;
+    tips.readable = true;
   });
 
   it("opens the journey picker", async () => {
@@ -83,5 +94,18 @@ describe("Help in the nav footer", () => {
     await openMenu();
     await userEvent.click(screen.getByTestId("help-menu-setup-guide"));
     expect(revive).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the page tips again, and says so", async () => {
+    await openMenu();
+    await userEvent.click(screen.getByTestId("help-menu-page-tips"));
+    expect(tips.showAgain).toHaveBeenCalledTimes(1);
+    expect(toastSuccess).toHaveBeenCalledWith("Page tips are back on");
+  });
+
+  it("offers no page tips where they cannot show (signed out, settings unread)", async () => {
+    tips.readable = false;
+    await openMenu();
+    expect(screen.queryByTestId("help-menu-page-tips")).toBeNull();
   });
 });

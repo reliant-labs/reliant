@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
@@ -83,6 +84,8 @@ type toolExecutionContext struct {
 	// (toolexec.ToolRequest.BoundParams), which can then tell them from the
 	// model's.
 	boundParams []string
+	// fileScope limits the call's file access (ExecuteToolsActivity.fileScope).
+	fileScope *daemonpolicy.FileScope
 
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
@@ -286,6 +289,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		FileScope:        tec.fileScope,
 		CPUWeight:        tec.cpuWeight,
 		CPUTier:          tec.cpuTier,
 	}
@@ -1034,6 +1038,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.dispatchInput = dispatchInput
+	tec.fileScope = a.fileScope(ctx, caps, tec)
 
 	// Daemon routing priority: explicit node/workflow selector > durable chat
 	// pin > the worktree's owner > default resolution, except that a chat pin
@@ -1143,7 +1148,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 func (a *ExecuteToolsActivity) runScope(ctx context.Context, chat *db.Chat) func() (drivers.Scope, drivers.RunFunding) {
 	return func() (drivers.Scope, drivers.RunFunding) {
 		who := chatAttendance(ctx, a.repo, a.triggers, chat)
-		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource}.scope()
+		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource, Collaborator: who.collaborator}.scope()
 		if scope.Personal() {
 			return scope, drivers.RunFunding{}
 		}
@@ -1164,7 +1169,9 @@ type runFundingOrderKey struct{}
 // (§11.3). A store that cannot answer is org_only: the person's own accounts
 // are never spent without their say.
 func runFunding(ctx context.Context, store RunFundingStore, chat *db.Chat, who attendance, runOrder string) drivers.RunFunding {
-	if store == nil {
+	if store == nil || who.collaborator {
+		// A chat member's message is the org's to fund (chat-collaboration
+		// §5.3): the owner's own accounts are not spent for it.
 		return drivers.RunFunding{OrgOnly: true}
 	}
 	orgID := chatOrgID(chat)

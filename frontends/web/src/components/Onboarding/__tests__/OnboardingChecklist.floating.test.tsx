@@ -1,6 +1,6 @@
 /**
  * The floating Setup Guide: a "Get started · n/8" pill on every shell page
- * that opens into a panel of the app's first steps.
+ * that opens into a panel of the app's first steps, in two groups.
  *
  * Pinned here:
  *   - who sees it: signed in, Reliant's settings storage, not dismissed, and
@@ -10,11 +10,13 @@
  *     puts it back; ✕ dismisses (Help › Show setup guide revives it);
  *   - each item goes somewhere of its own, and clicking one is not completing it;
  *   - with no machine, Add your repository goes to connecting one first;
+ *   - a custom domain goes to a deployed app's Domains page, or to deploying one;
+ *   - beside the first-run welcome it waits as the pill, and is still open after it;
  *   - where it sits: above the composer, never over it (guideBottom).
  */
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import React from "react";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 
 const authState = vi.hoisted(() => ({ current: { user: { id: "user-1" } as unknown } }));
@@ -52,12 +54,20 @@ vi.mock("../../OnboardingFlow/useChatSetup", () => ({ useChatSetup: () => chatSe
 
 vi.mock("../../../lib/mobileRedirect", () => ({ isPhoneViewport: () => false }));
 vi.mock("../../../lib/analytics", () => ({ trackEvent: vi.fn() }));
+// The org's items apply: a deployment with a control plane.
+vi.mock("../../../services/controlPlane/members", () => ({ orgMembershipAvailable: true }));
 
+import { create } from "@bufbuild/protobuf";
 import { trackEvent } from "../../../lib/analytics";
-import { homePath, sandboxesPath, workflowLibraryPath } from "@/lib/paths";
-import { activeChecklistItems } from "../checklistItems";
+import { homePath, projectsHref, sandboxesPath, settingsPath } from "@/lib/paths";
+import { queryClient } from "../../../lib/query-client";
+import { projectServiceKeys } from "../../../hooks/project-service-hooks_gen";
+import { HostedAppSchema, HostedAppsState, ListProjectsWithAppsResponseSchema } from "../../../gen/reliant/v1/project_pb";
+import { consolePath } from "../../Forge/Console/paths";
+import { activeChecklistItems, CHECKLIST_GROUPS } from "../checklistItems";
 import { toastTop } from "../guideClearance";
 import { guideBottom, OnboardingChecklist } from "../OnboardingChecklist";
+import { useWelcomeOnScreen } from "../welcomeOnScreen";
 
 function setChecklistState(overrides: Record<string, unknown> = {}) {
   checklistState.current = {
@@ -74,12 +84,25 @@ const onNavigate = vi.fn();
 const onOpenTours = vi.fn();
 const renderGuide = () => render(React.createElement(OnboardingChecklist, { onNavigate, onOpenTours }));
 
+/** The project catalog the shell read, holding these apps. */
+function cacheApps(apps: { name: string; lastDeployedAt?: string }[]) {
+  queryClient.setQueryData(
+    projectServiceKeys.listProjectsWithApps({}),
+    create(ListProjectsWithAppsResponseSchema, {
+      hostedAppsState: HostedAppsState.OK,
+      unlinkedApps: apps.map((app) => create(HostedAppSchema, app)),
+    }),
+  );
+}
+
 describe("the floating Setup Guide", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     authState.current = { user: { id: "user-1" } };
     storage.kind = "settings";
     chatSetup.current = "ready";
+    queryClient.clear();
+    useWelcomeOnScreen.setState({ onScreen: false });
     setChecklistState();
   });
 
@@ -105,6 +128,55 @@ describe("the floating Setup Guide", () => {
     );
   });
 
+  it("groups them: getting set up, then shipping on Reliant Cloud", () => {
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    const listed = CHECKLIST_GROUPS.map((group) => [
+      group.title,
+      [...screen.getByRole("list", { name: group.title }).querySelectorAll("[data-testid^='setup-guide-item-']")].map(
+        (row) => row.getAttribute("data-testid")!.replace("setup-guide-item-", ""),
+      ),
+    ]);
+    expect(listed).toEqual([
+      ["Get set up", ["connect-machine", "add-api-key", "start-chat", "add-repo", "take-product-tour"]],
+      ["Ship it on Reliant Cloud", ["deploy-app", "add-domain", "invite-teammate"]],
+    ]);
+  });
+
+  it("spells out the first open item of each group, so Reliant Cloud is explained from the start", () => {
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    const description = (id: string) => activeChecklistItems().find((item) => item.id === id)!.description;
+    expect(screen.getByText(description("connect-machine"))).toBeVisible();
+    expect(screen.getByText(description("deploy-app"))).toBeVisible();
+    expect(screen.queryByText(description("start-chat"))).toBeNull();
+  });
+
+  it("opens a deployed app's Domains page for a custom domain", async () => {
+    cacheApps([{ name: "draft" }, { name: "shop", lastDeployedAt: "2026-11-20T10:00:00Z" }]);
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    expect(screen.getByTestId("setup-guide-item-add-domain")).not.toHaveTextContent("Deploy an app first");
+    await userEvent.click(screen.getByTestId("setup-guide-item-add-domain"));
+    expect(onNavigate).toHaveBeenCalledWith(consolePath("shop", { kind: "domains" }));
+  });
+
+  it("says to deploy first with no deployed app, and goes there", async () => {
+    cacheApps([{ name: "draft" }]);
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    expect(screen.getByTestId("setup-guide-item-add-domain")).toHaveTextContent("Deploy an app first.");
+    await userEvent.click(screen.getByTestId("setup-guide-item-add-domain"));
+    expect(onNavigate).toHaveBeenCalledWith(`${homePath()}?start=app`);
+  });
+
+  it("goes to the person's apps when one was deployed but the catalog is not read", async () => {
+    setChecklistState({ panelState: "expanded", completedItems: new Set(["deploy-app"]) });
+    renderGuide();
+    await userEvent.click(screen.getByTestId("setup-guide-item-add-domain"));
+    expect(onNavigate).toHaveBeenCalledWith(projectsHref("apps"));
+  });
+
   it("links Book a demo to the team's live booking page", () => {
     setChecklistState({ panelState: "expanded" });
     renderGuide();
@@ -128,6 +200,28 @@ describe("the floating Setup Guide", () => {
     expect(setPanelState).toHaveBeenCalledWith("collapsed");
   });
 
+  it("waits as the pill beside the welcome, and opens once the welcome is gone", () => {
+    useWelcomeOnScreen.setState({ onScreen: true });
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    expect(screen.getByTestId("setup-guide")).toHaveAttribute("data-state", "collapsed");
+
+    // A click on the welcome does not use up the open state.
+    fireEvent.pointerDown(document.body);
+    expect(setPanelState).not.toHaveBeenCalled();
+
+    act(() => useWelcomeOnScreen.setState({ onScreen: false }));
+    expect(screen.getByTestId("setup-guide")).toHaveAttribute("data-state", "expanded");
+  });
+
+  it("opens beside the welcome when the person asks for it", async () => {
+    useWelcomeOnScreen.setState({ onScreen: true });
+    setChecklistState({ panelState: "expanded" });
+    renderGuide();
+    await userEvent.click(screen.getByTestId("setup-guide-toggle"));
+    expect(screen.getByTestId("setup-guide")).toHaveAttribute("data-state", "expanded");
+  });
+
   it("dismisses with ✕, from the pill as from the panel", async () => {
     renderGuide();
     await userEvent.click(screen.getByRole("button", { name: /dismiss setup guide/i }));
@@ -147,6 +241,7 @@ describe("the floating Setup Guide", () => {
   });
 
   it("sends each item somewhere of its own, and a click completes nothing", async () => {
+    cacheApps([{ name: "shop", lastDeployedAt: "2026-11-20T10:00:00Z" }]);
     const ids = activeChecklistItems().map((item) => item.id);
     for (const id of ids) {
       setChecklistState({ panelState: "expanded" });
@@ -156,7 +251,15 @@ describe("the floating Setup Guide", () => {
     }
     const hrefs = onNavigate.mock.calls.map(([href]) => href);
     expect(new Set(hrefs).size).toBe(hrefs.length);
-    expect(hrefs).toEqual(expect.arrayContaining([sandboxesPath(), homePath(), workflowLibraryPath()]));
+    expect(hrefs).toEqual(
+      expect.arrayContaining([
+        sandboxesPath(),
+        homePath(),
+        `${homePath()}?start=app`,
+        consolePath("shop", { kind: "domains" }),
+        settingsPath("member-permissions"),
+      ]),
+    );
     expect(openModal).toHaveBeenCalledTimes(1);
     expect(openAddProject).toHaveBeenCalledWith("clone");
     expect(onOpenTours).toHaveBeenCalledTimes(1);

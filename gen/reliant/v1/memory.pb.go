@@ -220,7 +220,7 @@ const (
 	MemoryAuthorKind_MEMORY_AUTHOR_KIND_UNSPECIFIED MemoryAuthorKind = 0
 	MemoryAuthorKind_MEMORY_AUTHOR_KIND_USER        MemoryAuthorKind = 1
 	MemoryAuthorKind_MEMORY_AUTHOR_KIND_AGENT       MemoryAuthorKind = 2
-	// The daily brief's consolidation step.
+	// A workflow's consolidation step, from the owner's past chats.
 	MemoryAuthorKind_MEMORY_AUTHOR_KIND_CONSOLIDATOR MemoryAuthorKind = 3
 	// Imported from a memory file.
 	MemoryAuthorKind_MEMORY_AUTHOR_KIND_IMPORT MemoryAuthorKind = 4
@@ -601,7 +601,7 @@ func (x *MemoryCitation) GetVerifiedAt() *timestamppb.Timestamp {
 // MemorySource is one place a fact was learned or acted on.
 type MemorySource struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
-	// chat, tool, brief, voice, consolidation, import_file, user_ui, api or
+	// chat, tool, workflow, voice, consolidation, import_file, user_ui, api or
 	// review.
 	Kind          string                 `protobuf:"bytes,1,opt,name=kind,proto3" json:"kind,omitempty"`
 	ChatId        string                 `protobuf:"bytes,2,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
@@ -2175,7 +2175,7 @@ type ResolveReviewRequest struct {
 	// edit: the new text; empty keeps that part.
 	NewSubject string `protobuf:"bytes,3,opt,name=new_subject,json=newSubject,proto3" json:"new_subject,omitempty"`
 	NewBody    string `protobuf:"bytes,4,opt,name=new_body,json=newBody,proto3" json:"new_body,omitempty"`
-	// The chat the decision was made in (the brief's), for provenance.
+	// The chat the decision was made in (a digest's, say), for provenance.
 	ChatId        string `protobuf:"bytes,5,opt,name=chat_id,json=chatId,proto3" json:"chat_id,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -2831,7 +2831,7 @@ func (x *ListMemoryNamespacesResponse) GetNamespaces() []*MemoryNamespace {
 type MemorySettings struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Mode  MemoryMode             `protobuf:"varint,1,opt,name=mode,proto3,enum=reliant.v1.MemoryMode" json:"mode,omitempty"`
-	// The weekly memory review in the daily brief.
+	// The weekly memory review a workflow shows.
 	ReviewEnabled bool `protobuf:"varint,2,opt,name=review_enabled,json=reviewEnabled,proto3" json:"review_enabled,omitempty"`
 	// 0 is Sunday.
 	ReviewWeekday int32 `protobuf:"varint,3,opt,name=review_weekday,json=reviewWeekday,proto3" json:"review_weekday,omitempty"`

@@ -95,9 +95,14 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 //     count and write one at a time on every replica.
 //  2. Return the chat's existing wait for w.ToolCallID, if any (a retried
 //     tool call): it was admitted once, and is not counted again.
-//  3. Refuse when the chat already has caps.PerChat open waits, or the org
+//  3. Lock the chat's row and refuse when it is archived. The caller read the
+//     chat before evaluating the conditions; archiving updates the row and
+//     then cancels the chat's waits (chatwrite.UpdateChatState), so an
+//     archive either committed first and is seen here, or waits for this
+//     transaction and cancels the wait it stored.
+//  4. Refuse when the chat already has caps.PerChat open waits, or the org
 //     caps.PerOrg (no org: no org cap).
-//  4. Otherwise store it and its watches (InsertWait).
+//  5. Otherwise store it and its watches (InsertWait).
 func AdmitWait(ctx context.Context, db orm.Context, w *core.Wait, watches []core.WaitWatch, caps core.WaitCaps) (core.WaitAdmission, error) {
 	if w.ChatID == "" || w.ToolCallID == "" {
 		return core.WaitAdmission{}, errors.New("admit wait: chat and tool call are required")
@@ -117,6 +122,18 @@ func AdmitWait(ctx context.Context, db orm.Context, w *core.Wait, watches []core
 		}
 		if existing != nil {
 			out = core.WaitAdmission{Wait: existing}
+			return nil
+		}
+		var state core.ChatState
+		err = db.Bun().NewRaw(`SELECT state FROM chats WHERE id = ? FOR SHARE`, w.ChatID).Scan(ctx, &state)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %s", core.ErrChatNotFound, w.ChatID)
+		}
+		if err != nil {
+			return fmt.Errorf("lock the wait's chat: %w", err)
+		}
+		if state == core.ChatStateArchived {
+			out = core.WaitAdmission{Archived: true}
 			return nil
 		}
 		counts, err := CountOpenWaits(ctx, db, w.ChatID, w.OrgID)

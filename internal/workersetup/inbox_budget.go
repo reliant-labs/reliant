@@ -25,5 +25,7 @@ type budgetedActivity struct {
 }
 
 func (a *budgetedActivity) ExecuteActivity(ctx context.Context, in *interceptor.ExecuteActivityInput) (interface{}, error) {
-	return a.Next.ExecuteActivity(chatupdates.WithInboxBudget(ctx), in)
+	ctx, done := chatupdates.WithInboxBudget(ctx)
+	defer done()
+	return a.Next.ExecuteActivity(ctx, in)
 }

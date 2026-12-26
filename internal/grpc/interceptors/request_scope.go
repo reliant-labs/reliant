@@ -35,7 +35,8 @@ type requestScope struct{ trace connect.Interceptor }
 
 func (s requestScope) WrapUnary(next connect.UnaryFunc) connect.UnaryFunc {
 	return s.trace.WrapUnary(func(ctx context.Context, req connect.AnyRequest) (connect.AnyResponse, error) {
-		ctx = chatupdates.WithInboxBudget(telemetry.WithRequestScope(ctx))
+		ctx, done := chatupdates.WithInboxBudget(telemetry.WithRequestScope(ctx))
+		defer done()
 		stamper := newRunStamper(trace.SpanFromContext(ctx))
 		if req != nil {
 			if ids := stamper.stamp(req.Any()); len(ids) > 0 {

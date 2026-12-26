@@ -1,6 +1,6 @@
 // Copyright (c) 2026 Reliant Labs
 //
-// The queries of the daily brief's memory consolidation step
+// The queries of a workflow's memory consolidation step
 // (internal/memory: PrepareConsolidation and ApplyConsolidation;
 // MEMORY_DESIGN.md §5.4): which of the owner's threads to learn from, what
 // they said, the episodes they become, the consolidation watermark, and the
@@ -33,7 +33,7 @@ import (
 // memoryOwnerMessage is a message its chat's owner typed: a user message, not
 // written by another person (author_user_id) or another agent
 // (sender_thread_id), and not one hidden from the chat (display_style 4,
-// DISPLAY_STYLE_HIDDEN: workflow-injected context such as a brief's facts)
+// DISPLAY_STYLE_HIDDEN: workflow-injected context such as a digest's facts)
 // or a voice call's spoken turn (5, DISPLAY_STYLE_TRANSCRIPT: never model
 // input, so never learned from). Over messages aliased m.
 const memoryOwnerMessage = "m.role = 1 AND m.author_user_id IS NULL AND m.sender_thread_id IS NULL AND COALESCE(m.display_style, 0) NOT IN (4, 5)"

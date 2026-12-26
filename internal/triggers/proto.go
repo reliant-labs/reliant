@@ -25,7 +25,8 @@ func ScheduleConfigFromProto(src *reliantv1.ScheduleSource) core.ScheduleConfig 
 // scheduleConfigToProto is the reverse. It renders the DEFAULTS explicitly
 // rather than echoing the empty strings that were stored: a client showing a
 // trigger should see "UTC" and "skip", which is what the trigger actually
-// does, not blanks it has to know how to interpret.
+// does, not blanks it has to know how to interpret. The zone "owner" is
+// returned as stored: it follows the person, and a client says so.
 func scheduleConfigToProto(cfg core.ScheduleConfig) *reliantv1.ScheduleSource {
 	src := &reliantv1.ScheduleSource{
 		Cron:     cfg.Cron,

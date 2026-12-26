@@ -20,7 +20,6 @@ vi.mock("../AccountSettings", () => ({ AccountSettings: () => <div data-testid="
 vi.mock("../PrivacySettings", () => ({ PrivacySettings: () => <div data-testid="section">privacy</div> }));
 vi.mock("../memory/MemorySettings", () => ({ MemorySettings: () => <div data-testid="section">memory</div> }));
 vi.mock("../NotificationSettings", () => ({ NotificationSettings: () => <div data-testid="section">notifications</div> }));
-vi.mock("../DailyBriefSettings", () => ({ DailyBriefSettings: () => <div data-testid="section">daily-brief</div> }));
 vi.mock("../../Connectors/ConnectorsPage", () => ({ ConnectorsView: () => <div data-testid="section">connectors</div> }));
 vi.mock("../BranchesSection", () => ({ BranchesSection: () => <div data-testid="section">branches</div> }));
 vi.mock("../BrowserSettings", () => ({ BrowserSettings: () => <div data-testid="section">browser</div> }));

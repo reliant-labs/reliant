@@ -65,9 +65,10 @@ func newSettingsService(t *testing.T, repo settings.Repository) *settings.Servic
 func newSettingsServiceWith(t *testing.T, repo settings.Repository, privacy settings.Privacy) *settings.Service {
 	t.Helper()
 	return settings.NewTestSettings(t, settings.WithSettingsDeps(settings.Deps{
-		Repo:    repo,
-		Privacy: privacy,
-		Refetch: &settings.MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }},
+		Timezones: &settings.MockTimezones{},
+		Repo:      repo,
+		Privacy:   privacy,
+		Refetch:   &settings.MockUserRefetch{EmitUserRefetchFunc: func(context.Context, string, core.RefetchType, core.RefetchOpts) error { return nil }},
 		PollCopilotDevice: func(ctx context.Context, _ string) (*copilot.GitHubTokens, error) {
 			return nil, ctx.Err()
 		},

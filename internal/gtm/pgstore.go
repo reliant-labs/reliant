@@ -45,7 +45,7 @@ var (
 		store.GtmItemFieldContactID, store.GtmItemFieldUtmTagging,
 		store.GtmItemFieldAgentBodyMd, store.GtmItemFieldAgentSubject, store.GtmItemFieldAgentSavedAt, store.GtmItemFieldStyleVersion,
 		store.GtmItemFieldFollowUpOfItemID, store.GtmItemFieldFollowUpAfterDays, store.GtmItemFieldInThread, store.GtmItemFieldPublishPrURL,
-		store.GtmItemFieldEventID, store.GtmItemFieldSentVia, store.GtmItemFieldReviewerUserID,
+		store.GtmItemFieldEventID, store.GtmItemFieldSentVia, store.GtmItemFieldReviewerUserID, store.GtmItemFieldReviewerEnforced,
 	}
 	strategyUpdateCols = []string{
 		store.GtmStrategyFieldName, store.GtmStrategyFieldGoalMd, store.GtmStrategyFieldTargetMetric,

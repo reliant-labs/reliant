@@ -142,6 +142,9 @@ func AdoptChild(p Process, stdout, stderr io.Writer, drain time.Duration) (*Chil
 // and reaped.
 func Abandon(p Process) {
 	closeAll(p.Files)
+	if p.PID <= 0 {
+		return // a handoff of something with no process
+	}
 	id, ok := osutil.IdentifyProcess(p.PID)
 	if !ok || !id.Same(p.Start) || id.PPID != os.Getpid() {
 		return
