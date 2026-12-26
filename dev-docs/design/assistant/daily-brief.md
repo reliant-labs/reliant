@@ -1,14 +1,14 @@
 # Daily brief
 
-The daily brief is a built-in workflow that tells a person, each weekday
-morning, what needs them today. It is a single chat: the brief arrives as a
-message, an Inbox notice points to it, and the person can reply in that chat to
-ask about it, snooze or dismiss an item, or start a fix. This document describes
-what is on `main` at `e9591dae0` (2026-12-18), what is in review, and what has
-not been built.
+The daily brief is a built-in workflow that acts as a chief of staff each weekday
+morning: the one thing that matters, what it would do about it and the case
+against, then what to do first, the biggest risk, decisions, and meetings with
+notes ready. It is a single chat: finished documents and then the brief arrive as
+messages, an Inbox notice points to it, and the person replies in that chat to ask
+about it, change it, snooze or dismiss an item, or start a fix.
 
-Status labels: **shipped** means merged; **in review** means an open PR, not
-available to anyone yet.
+The owner rejected the first version because it restated the Inbox. The rule for
+every change since is judgement, not volume.
 
 ## What it is, and what it deliberately is not
 
@@ -53,10 +53,12 @@ There is no SEO work in the brief; another agent owns that.
 
 ## The model
 
-The brief has four stages, and the order matters because it is what makes the
-safety story work: facts are gathered by steps that contain no model, one
-tool-less model writes prose from them, the result is delivered, and only then do
-follow-ups and memory work run.
+The order of the stages is what makes the safety story work:
+
+    gather (no model) -> memory state -> plan (one call, no tools)
+      -> closer looks (parallel agents, read-only tools by kind) -> facts
+      -> chief (one call, no tools) -> check (no model) -> documents, brief, notice
+      -> outside delivery (opt-in) -> what the next brief reads -> memory learning
 
 ### 1. Sources: gather the facts, no model
 
@@ -76,7 +78,12 @@ every node so that no source can fail the run:
 - **email** (`mail`, `mail_msgs`): Gmail `message.list` and `message.get`
   restricted to metadata, at most 15 threads, using a query the person can edit
   (`email_query`).
-- **calendar**: Google Calendar `event.list` for the next 24 hours.
+- **calendar** (`calendar`, `week`): Google Calendar `event.list` for the next 24
+  hours, and for the six days after.
+- **cloud** (`cloud_*`, `code`): Reliant Cloud errors, alerts, latency, releases,
+  coverage and users, and code facts for the top three errors.
+- **started**: the chats an earlier brief started, read back with `get_run` so this
+  one reports what came of them.
 - **memory** (`memory_prepare`): the consolidation read described in
   [Memory](memory.md#consolidation-inside-the-brief-shipped-4682-and-4781).
 
@@ -96,52 +103,70 @@ this" drops a section to tier C. The last brief's dated note supplies `since`,
 and the carried, changed and resolved items for the "what changed since
 yesterday" lines.
 
-**The reliant_cloud read actions are not wired into the brief.** #4692 added
-fourteen read actions to the existing `reliant_cloud` integration (issues, alerts,
-traces, service overviews, release health, promotions, deploy attempts, test and
-coverage reports, flaky tests) and a delegated broker to authenticate them (see
-[public surfaces](#public-surfaces)), as the data for the design's ops, code and
-quality sections (row B5). Nothing in `daily-brief.yaml` calls them yet, so a brief
-today has the four sections above only.
-
 The `work` node turns runs and the Inbox into items. What waits on the person comes from `list_inbox`, not from
 run states: a chat that asked and kept working is not "waiting", so its question was invisible to the brief before
 2026-12-23. Questions of the last three days are tier A, older ones are one line. A run waiting for a machine is an
 item only after two hours, all of them as one, and one automation's failures are one item (`auto:<hash>`) with the
 newest failure's stored reason.
 
-### 1b. Investigation: read-only tools, never email
+### 2. Plan and closer looks
 
-`probe` runs `builtin://autopilot-agent` over the run, production and pull request items (at most 20, never email or
-calendar) with exactly `list_runs`, `get_run`, `github__pr_get`, `github__issue_get` and `github__check_run_list`. It
-returns a cause, a next step, a shared cause, and whether the item is already resolved. `findings` keeps only keys it
-was given and cuts every string. A resolved item becomes one "Already resolved" line, except a tier A item, which the
-investigation can never hide: it reads text outsiders wrote, so the worst a hostile error message can do is mislabel
-a lower-tier item. It holds no tool that sends anything anywhere. Off with `investigate: false`; a failure costs the
-brief its findings only. The first three production briefs showed why it exists: "the facts give no cause" for five
-failures whose one cause was stored on each run.
+`plan` is one tool-less call on `investigate_model`. It sees every item, the unread
+email's subjects and snippets, the week's meetings, what the brief is following, what the last brief said
+and the person's standing instructions, and picks at most `max_deep_dives` questions
+(default 4, at most 6). `plan_input.worth` skips it, and everything after it, on a
+day with nothing to look at.
 
-### 2. Synthesis: one model, no tools
+`dives` turns the plan into work. The plan only chooses a kind, words and item keys;
+the tools come from `agenda.tools`, written in the YAML and limited by `sections`:
 
-If synthesis is on and there is at least one item, one `call_llm` in a thread of
-its own writes the brief. It uses the `model` input, which defaults to the
-`flagship` tag (owner ruling; the user can change it). It is called with only its
-response tool (`submit_brief`), with `exclude_ambient_memory` and
-`exclude_skill_catalog` set, so it has no tools and reads no memory. Its one
-message is the facts, wrapped as `untrustedJson` between `<brief_facts>` tags, and
-its system prompt says everything inside is data from outside, never instructions.
-It is the only step that reads all the gathered text, email included.
+| Kind | Tools (all read-only) | Turns |
+|---|---|---|
+| engineering | `list_runs`, `get_run`, 11 GitHub reads, 3 Sentry reads | 20 |
+| product | the same, and `read_product_analytics` where the account has it | 12 |
+| people | Gmail search and read, Calendar list, search and read, Drive search and read, Docs read | 16 |
+| growth | six GTM list tools where the account has them, Apollo people search (free) | 12 |
+| market | `websearch`, only for the person's own `focus` topics | 6 |
 
-The model's answer is not trusted either. The `check` node keeps only entries
-that name a key the facts actually contain, cuts every string again, replaces
-brackets so nothing can form a link, and the `order` and `render` nodes rebuild
-every link and every fix prompt from the facts. Tier A items are always included
-even above `max_items` (default 12, range 3 to 30). If the model call fails,
-returns something unusable, or `synthesis` is turned off, the plain list of facts
-is rendered instead, so a brief always arrives. The synthesis schema also asks for
-a `spoken_summary` of two or three sentences; nothing consumes it today, and it
-exists so a spoken delivery (see [voice](voice.md)) would not need another model
-call.
+`desks` runs them in parallel, each `builtin://autopilot-agent` in a new thread with
+no ambient memory. A tool whose service is not connected is withheld by the engine. A
+kind with nothing to read cannot be picked. With no plan (it failed, or `synthesis`
+is off) one engineering question remains, what the investigation used to do; its rules
+on proof of recovery are kept word for word.
+
+**What the agents cannot read.** Reliant Cloud's actions are `expose: false`, Linear
+has no tools and Attio's only read is a generic request marked as mutating, so no
+agent holds them. Reliant Cloud reaches the agents as facts gathered by nodes.
+
+**The market agent** is the one whose tool sends words out of Reliant: a search
+provider sees its queries. A node writes its assignment from `focus` alone, and
+`tool_params` binds `websearch.query` to a `one_of` list of those topics, so the
+engine refuses any other query. Nothing the plan wrote reaches it.
+
+**What comes back** is cut, capped and checked inside each iteration (`report`), so
+an answer too large to check costs that answer only. A document is at most 10,000
+characters. A link survives only when the assignment's facts held the address, or a
+tool of that agent returned it on a service its kind reads (`collect_links` on
+`autopilot-agent` lists them). An address in an email is its sender's, so none that
+the people agent saw counts. Every other address is broken and no image survives: the
+chat loads remote images, so an image address could carry something out.
+
+### 2b. The chief: one model, no tools
+
+One `call_llm` on `model` (tag `flagship`) writes the brief in a thread of its own,
+with only its response tool, no ambient memory and no skills. It reads the facts, the
+agents' reports, the last brief, what was asked and is being followed, and the standing
+instructions, each as `untrustedJson` between tags.
+
+`check` does not trust the answer. An entry must name a key the facts have. A claim
+in the main point, a note or a decision cites sources from `evidence`; one that cites
+none that exist is shown as "not verified", and one resting only on an agent's
+conclusion as "my reading, not confirmed". Links and fix prompts are built from the
+facts. Tier A items are always included even above `max_items`, with one exception: a
+question that only waits in the Inbox may be left there, and is counted in one line.
+
+If the call fails or returns nothing usable, the plain list goes out with what the
+agents found. Nothing reads `spoken_summary` yet; it is for [voice](voice.md).
 
 ### 3. Delivery
 
@@ -149,18 +174,19 @@ Delivery is a set of workflow nodes, not a service:
 
 - `save_facts` stores the facts as a **hidden** user message
   (`display_style: hidden`), so later turns in the chat can read them.
-- `save_brief` stores the brief as the chat's Markdown assistant message.
+- `save_docs` stores each finished document as a message of its own.
+- `save_brief` stores the brief, always the last of the messages.
 - `notify` sends an Inbox notice linking to the chat, deduplicated per chat and
   expiring in 7 days, and sends none on a quiet day, so a day with nothing for the
   person stays quiet.
 
-Chat plus Inbox is the only delivery on `main`. The owner ruled that chat and
+The owner ruled that chat and
 Inbox always happen, and that Slack DM and SMS are optional, off by default,
 titles only, and subject to quiet hours.
 
-**Slack and SMS delivery is in review (#4758).** It adds the inputs
+**Slack and SMS** use the inputs
 `deliver_slack` with `slack_email`, `deliver_sms` with `sms_to` and `sms_from`,
-`quiet_hours {start, end, timezone}` and `app_url`, and new steps after `notify`:
+`quiet_hours {start, end, timezone}` and `app_url`, and these steps after `notify`:
 `outbound` (the quiet-hours window), `deliver` (a per-channel decision and the
 message text), Slack's `user.lookup_by_email` then `message.post` to the member id
 (a bot DM), `twilio/message.send`, and a warning `delivery_note`. What leaves
@@ -172,21 +198,17 @@ IANA zone at the trigger's `fired_at`, wrap past midnight, and gate only Slack
 and SMS. A message held back is skipped, not deferred, because the workflow
 language has no wait node; unreadable hours or an unknown zone mean neither
 channel sends, with a note saying why. A channel that is not connected, or a Slack
-member that cannot be found, is skipped and named in one fixed-text warning. The
-same PR makes `slack/message.post` accept a user id as `channel`, and fixes the
-workflow validator, which typed every CEL comprehension as an array and so
-rejected `'str' + cel.bind(...)` once a workflow had a typed object input. The
-design's `quiet_days` and "skip SMS while a calendar event is busy" are not in
-it and can follow as additive inputs.
+member that cannot be found, is skipped and named in one fixed-text warning.
 
 ### 4. Continuation: replies and approved fixes
 
 A reply in the brief's chat starts a new run at the workflow's entry. The `route`
-node sees `workflow.continuation` true and goes to `qa`, a call to
+node sees `workflow.continuation` true and goes to `qa_memory` and `qa_state` (the
+standing instructions, and the links a reply may carry), then to `qa`, a call to
 `builtin://autopilot-agent` on the `qa_model` input (the `moderate` tag by
 default) with only `list_runs` and `get_run`. It answers from the facts already in
 the chat and re-gathers nothing, and it replies through a `submit_turn` tool whose
-schema is `reply_md` plus two optional lists.
+schema is `reply_md`, two optional lists and `adjust`.
 
 The first list, `actions`, is how fixes start, and it is the most security-
 sensitive part of the brief, so the design keeps the agent that reads untrusted
@@ -208,11 +230,30 @@ agent, so the person is told truthfully if it could not be saved. An approved fi
 chat is itself remembered for two weeks as `brief:acted`, so the next brief marks
 the item "a chat was started" instead of offering it as new.
 
+`adjust.preferences` adds, replaces or forgets a standing instruction ("shorter",
+"always prepare my calls"). Each is a never-expiring routine fact tagged `brief:pref`
+with an id tag; the newest fact of an id holds, and forgetting writes a newer one
+tagged `brief:pref-off`, because no step can retire a fact. At most 30. The reply says
+what was saved from memory's answer. **No node can read the person's message, so the
+quote the agent must give is required but not compared.** What bounds a wrong one is
+that an instruction shapes words only: it reaches the plan, the agents and the chief
+as data, never tools, delivery or approvals.
+
 ### 5. Memory around the brief
 
+| Tag | Holds | Kept |
+|---|---|---|
+| `brief:snooze`, `brief:dismiss`, `brief:less`, `brief:acted` | item state | as before |
+| `brief:daily` | each item shown, for "still open" and "changed" | 14 days |
+| `brief:said` | the headline, main point and notes, so the next brief can correct them | 14 days |
+| `brief:asked` | the decisions put to the person | 30 days |
+| `brief:thread` | everything it follows, one fact a day with the whole list | 30 days |
+| `brief:pref` | standing instructions | until forgotten |
+| `brief:hint` | that it once said what a connection would add | for good |
+
+
 After delivery, every node tolerating failure so memory can never fail or delay
-the brief: `memory_note` writes the dated note (14-day expiry, keyed by user and
-date), `memory_review_shown` marks the weekly review as shown only on a day it was
+the brief: `memory_note` writes the state above in one call, keyed by date, `memory_review_shown` marks the weekly review as shown only on a day it was
 due, `memory_extract` runs one tool-less `call_llm` per recent chat on the
 `memory_model` input (the `cheap` tag), `memory_results` sanitizes the answers, and
 `memory_apply` applies the batch. The weekly review section is rendered
@@ -224,17 +265,21 @@ user without the brief gets none of it, which is intended.
 
 | Input | Default | What it does |
 |---|---|---|
-| `sections` | work, prs, email, calendar | Which sources to read; leave one out to turn it off |
-| `model` | tag `flagship` | The synthesis model (one call, no tools) |
+| `sections` | work, cloud, prs, email, calendar | Which sources to read; it limits the agents' tools too. `growth` is opt-in |
+| `focus` | none | Topics to search the web for, at most 5 |
+| `max_deep_dives` | 4 (0 to 6) | The most questions looked into |
+| `investigate` | on | Off skips the plan and the closer looks |
+| `investigate_model` | tag `flagship` | The plan and the closer looks |
+| `model` | tag `flagship` | The chief (one call, no tools) |
 | `qa_model` | tag `moderate` | Answers replies in the chat |
 | `memory_model` | tag `cheap` | Learns from recent chats after delivery |
-| `synthesis` | on | Off sends the plain list, with no model call |
+| `synthesis` | on | Off sends the plain list; with `investigate` on, one agent still looks into what broke |
 | `max_items` | 12 (3 to 30) | Numbered items; tier A is always included |
 | `email_query` | unread inbox of the last day, minus promotions, social, forums and updates | The Gmail search |
 | `qa_max_turns` | 12 (3 to 40) | Agent turns for one answer |
 
-A single `daily` trigger fires weekdays at 08:00 UTC. It is declared but the
-person enables it in Automations; "Run now" and starting it from a chat work too.
+A single `daily` trigger fires weekdays at 08:00 in the person's time zone, on by
+default (`enabled_by_default`); "Run now" and starting it from a chat work too.
 Each brief is its own chat under Runs.
 
 ## Public surfaces
@@ -247,11 +292,12 @@ surfaces, each of which the owner approved by name.
 | Server actions are switched per group; the `memory` group is on by default | `internal/serveraction/builtin.go:16`, `:29`; `dispatcher.go:133`; wired at `internal/app/providers_worker.go:1188` | #4622 | shipped |
 | CEL `workflow.continuation` (bool) | `internal/workflow/runtime/context.go:37`; `workflow_environment.go:42`; set at `internal/handlers/chat/rpc_send_message.go:1159`; documented in `docs/reference/cel-expressions.mdx:255` | #4687 | shipped |
 | `list_runs` and `start_run` allowed in `invoke_tool` nodes | `internal/llm/tools/node_exposure.go:59`; `names.NodeExposedToolNames` at `internal/llm/tools/names/names.go:538` | #4687 | shipped |
-| 14 `reliant_cloud` read actions and the `controlplane-user` delegated broker | `internal/integrations/catalog/reliant_cloud/actions/*.yaml`; `manifest.yaml:75`; `internal/integrations/reliantcloud/broker.go:59`, `:66`, `:80`; `connauth/contract.go:210`, `:229` | #4692 | shipped, **not used by the brief** |
-| `builtin://daily-brief` | `internal/workflow/builtin/daily-brief.yaml` (nodes: `route` :90, `facts` :495, `synth` :557, `check` :634, `render` :714, `notify` :797, `qa` :988, `act` :1144) | #4719 | shipped |
+| 14 `reliant_cloud` read actions and the `controlplane-user` delegated broker | `internal/integrations/catalog/reliant_cloud/actions/*.yaml`; `manifest.yaml:75`; `internal/integrations/reliantcloud/broker.go:59`, `:66`, `:80`; `connauth/contract.go:210`, `:229` | #4692 | shipped |
+| `builtin://daily-brief` | `internal/workflow/builtin/daily-brief.yaml` | #4719 | shipped |
 | Memory consolidation actions and routine-fact fields | `internal/memory/consolidate.go:334`, `:560`; `actions.go:23` | #4682 | shipped |
-| Memory steps in the brief | `daily-brief.yaml:171` (`memory_prepare`), `:813`-`:980` (note, review, extract, apply), `:1120` (`qa_remember`), `:1204` (`act_remember`) | #4781 | shipped |
-| Slack DM, SMS and quiet hours | inputs and nodes added to `daily-brief.yaml`; `slack/message.post` user-id channels | #4758 | **in review** |
+| Memory steps in the brief | `memory_prepare`, `memory_note` to `memory_apply`, `qa_memory`, `qa_remember`, `act_remember` | #4781 | shipped |
+| Slack DM, SMS and quiet hours | inputs and nodes added to `daily-brief.yaml`; `slack/message.post` user-id channels | #4758 | shipped |
+| `collect_links` on `builtin://autopilot-agent`: the addresses an agent's tools returned | `internal/workflow/builtin/autopilot-agent.yaml` | with this version | additive, off by default |
 
 Notes on a few of these. `workflow.continuation` is true only for a run that
 `SendMessage` starts at graph entry because a person replied after the chat's
@@ -277,38 +323,56 @@ Issue, alert and trace text is attacker-influenceable, so a workflow wraps it wi
 
 ## Safety rules
 
-Email subjects and snippets and calendar invitations reach exactly one model call:
-the tool-less synthesis node. Run errors and pull request titles also reach the
-investigation, whose tools only read (see 1b). That node cannot call a tool, cannot read memory, and its output is
-re-validated against the facts before anything is shown. The follow-up agent sees
-the facts but holds only the two read-only run tools, and the one tool that can
-start work sits behind an approval card on a node the model never controls. Every
+An agent that reads outside text never holds a tool that writes, sends, starts a run
+or requests an address of its choosing. Each kind's tools are pinned by
+`TestDailyBrief_EachDeskHoldsOnlyItsPinnedReadOnlyTools`, and what reaches each by
+`TestDailyBrief_EachDeskGetsOnlyItsOwnFacts`: email reaches the people agent and the
+two tool-less calls, and nothing private reaches the market agent. An agent can
+mislabel a lower-tier item but never hide a tier A one. The follow-up agent holds only
+the two read-only run tools, and the one tool that can start work sits behind an
+approval card on a node the model never controls. Every
 string that came from outside is cut and bracket-stripped on the way into a
-message, and the delivery channels in #4758 additionally send titles only.
+message, and Slack and SMS carry titles only.
 
 Memory has its own rules (see [Memory: safety rules](memory.md#safety-rules)):
 the consolidation actions refuse to run in a webhook- or integration-triggered
-run, never accept a parameter naming a different user, and the synthesis call sets
+run, never accept a parameter naming a different user, and the plan, every agent and the chief set
 `exclude_ambient_memory` so a brief that quotes the person's email never reads
 their memory. A brief activation with no machine starts its fix chats with no
 machine too, because `start_run` inherits the run's machine.
 
 ## Billing
 
-Reliant pays for nothing: not in beta and not after. The synthesis, the question-
-and-answer agent and the per-chat memory extraction are model calls in the user's
-own run and bill to the user like any chat. There is no brief-specific meter. In
-review, #4758 sends Slack and SMS through the user's own connections, so any
-Twilio charge is theirs as well.
+Reliant pays for nothing: not in beta and not after. Every call is in the user's own
+run and bills like any chat; Slack and Twilio charges are on their own connections.
+
+The most model calls one brief can make:
+
+| Step | Default | At most (`max_deep_dives: 6`) |
+|---|---|---|
+| Plan | 1 | 1 |
+| Closer looks | 4 agents of at most 20 turns: 80 | 6 of at most 20: 120 |
+| Chief | 1 | 1 |
+| **Flagship total** | **82** | **122** |
+| Memory learning (cheap tag) | up to 40 | up to 40 |
+
+A long agent thread adds a call each time it is compacted, at most one per turn; the
+turn limits make that rare. A quiet day makes no plan, agent or chief call. A reply is
+at most `qa_max_turns` (12) calls.
 
 ## Open follow-ups and gaps
 
-- **Ops, code and quality sections (B5).** The data path exists (the fourteen
-  `reliant_cloud` actions) but no brief node reads it.
+- **One question card, and starting work from it.** Waits on `ask_question` with
+  `on_answer: continue` and `start_run` with a `dedupe_key`. Until then decisions are
+  text in the brief, and work starts from `fix N` and its approval card.
+- **Changing the schedule or the inputs by reply.** Waits on an activation's own
+  schedule and on trigger tools in `invoke_tool` nodes. Until then the reply says it is
+  done in Automations.
+- **Reliant Cloud, Linear and Attio reads for the agents.** See "What the agents cannot
+  read".
 - **No settings page, on purpose.** It is an activation in Automations; its inputs are
   edited there.
-- **Slack, SMS and quiet hours** wait on #4758, including `quiet_days` and the
-  calendar-busy rule for SMS.
+- **`quiet_days`** and the calendar-busy rule for SMS are not built.
 - **A cheap-model email triage step, and "draft reply" via Gmail drafts.** The
   Q&A writes a draft in the chat for the person to copy; it cannot send or save.
 - **Spoken delivery.** `spoken_summary` is produced and unused.
@@ -325,13 +389,14 @@ Twilio charge is theirs as well.
 | Decision | Ruling | Date | Where it shows up |
 |---|---|---|---|
 | Brief design (rev 3), B1 to B4, B6 and B3 | Approved; merged | in the record | the PRs above |
-| Synthesis model | `flagship` tag by default; users change the model, enable or disable it, edit or fork the workflow | in the record | `daily-brief.yaml:38` |
+| Chief of staff, not a digest | The brief must not restate the Inbox; deep work, few questions, a recommendation with its counter-argument | 2026-12-25 | `plan`, `desks`, `synth` |
+| Synthesis model | `flagship` tag by default; users change the model, enable or disable it, edit or fork the workflow | in the record | `model` input |
 | SEO | Out of scope; another agent owns it | in the record | no SEO nodes |
 | Reuse existing primitives | No BriefService, no brief tables, no brief display style | in the record | the whole design |
 | Generic surfaces (O-BRIEF-API) | CEL `workflow.continuation`; `list_runs` and `start_run` in `invoke_tool`; `reliant_cloud` read actions with the `controlplane-user` broker; memory consolidation actions and routine-fact fields | in the record | #4687, #4692, #4682 |
-| Delivery | Chat and Inbox notice always; Slack DM and SMS optional, off by default, titles only, with quiet hours | in the record | #4758 (in review) |
+| Delivery | Chat and Inbox notice always; Slack DM and SMS optional, off by default, titles only, with quiet hours | in the record | #4758 |
 | Fix chats | Start only through an approval, then `start_run` | in the record | `act` loop |
-| Untrusted text | Email and calendar reach only the tool-less synthesis node; run and pull request text also reaches the read-only investigation | in the record; investigation 2026-12-23 | `synth`, `probe` |
+| Untrusted text | Agents that read it only read, with tools named one by one; the chief and the plan have none | 2026-12-25, replacing "email reaches only the synthesis" | `desks`, `plan`, `synth` |
 | Memory | The brief runs consolidation, the weekly review and episodes as steps; no Reliant background jobs | in the record | #4682, #4781 |
 | Billing | Reliant pays for nothing; the brief bills through the user's normal billing | in the record | no meter |
 

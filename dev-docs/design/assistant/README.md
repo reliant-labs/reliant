@@ -15,7 +15,7 @@ is only a prototype.
 | Doc | What it covers | State |
 |---|---|---|
 | [memory.md](memory.md) | The memory store: scopes, namespaces, the core block, agent tools, consolidation, the weekly review, and the no-leak rules | Core shipped; Memory page, importer and org-membership fix in review |
-| [daily-brief.md](daily-brief.md) | The weekday brief: sources, synthesis, delivery, and the continuation that handles replies, snoozes and approved fixes | Chat and Inbox shipped; Slack and SMS in review; ops sections not built |
+| [daily-brief.md](daily-brief.md) | The weekday brief: sources, the plan and its closer looks, the chief that writes it, delivery, and the continuation that handles replies, standing instructions and approved fixes | Shipped; the question card and changing the schedule by reply are not built |
 | [voice.md](voice.md) | Voice calls: the composer's mic, the call bar, the voice chat behind each call, its saved transcript, and the streaming pipeline (Deepgram STT, a `fast` model, Deepgram TTS) behind one WebSocket | Reliant side in review (transcript RPC; call UI); control-plane session being productionised; a LiteLLM upgrade is merged; Flux support is in review |
 
 Read memory first: the brief stores its state in memory, and voice is meant to
