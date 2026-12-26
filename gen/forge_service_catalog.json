@@ -87,8 +87,10 @@
         "Messagewrite",
         "ModelEndpoint",
         "NATSConn",
+        "Notification",
         "Notifications",
         "NotifyPushchannel",
+        "NotifySlackchannel",
         "ORM",
         "OrgCredentialSweep",
         "OrgPolicyAttendance",
@@ -371,6 +373,13 @@
         {
           "component": "ModelEndpoint",
           "service": "reliant.v1.ModelEndpointService",
+          "route_set": "UserRoutes",
+          "audience": "user",
+          "resolution": "declared_route_set"
+        },
+        {
+          "component": "Notification",
+          "service": "reliant.v1.NotificationService",
           "route_set": "UserRoutes",
           "audience": "user",
           "resolution": "declared_route_set"
@@ -28695,7 +28704,7 @@
               "TargetKind": "gtm_item",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "UpdateItem edits an item, its schedule or its status. Unset fields are\nleft alone. Who may make which change is the lifecycle on GtmItemStatus;\na change it does not allow is PermissionDenied (an agent) or\nFailedPrecondition (a transition no one may make). In short:\n\n  - An agent edits content and sets or clears scheduled_at only on a\n    DRAFT or REVIEW item, moves status only between DRAFT and REVIEW, and\n    never touches an item in any other status.\n  - A content edit by a person on an APPROVED or SCHEDULED item returns\n    it to REVIEW (it must be approved again).\n  - PUBLISHED on an item whose channel is MANUAL needs published_url, set\n    in the same UpdateItem or before (FailedPrecondition otherwise).\n  - SENT is never set here: only the approved email path writes it, and a\n    SENT item is not edited."
+            "Description": "UpdateItem edits an item, its schedule or its status. Unset fields are\nleft alone. Who may make which change is the lifecycle on GtmItemStatus;\na change it does not allow is PermissionDenied (an agent) or\nFailedPrecondition (a transition no one may make). In short:\n\n  - An agent edits content and sets or clears scheduled_at only on a\n    DRAFT or REVIEW item, moves status only between DRAFT and REVIEW, and\n    never touches an item in any other status.\n  - A content edit by a person on an APPROVED or SCHEDULED item returns\n    it to REVIEW (it must be approved again).\n  - PUBLISHED on an item whose channel is MANUAL needs published_url, set\n    in the same UpdateItem or before (FailedPrecondition otherwise).\n  - SENT is never set here: only the approved email path writes it, and a\n    SENT item is not edited.\n  - An email is APPROVED by its reviewer only (reviewer_user_id), already\n    so before this update (FailedPrecondition otherwise).\n  - An agent never makes the person it acts for the reviewer of an email\n    that was not theirs (PermissionDenied)."
           },
           {
             "Name": "ResolveItemSend",
@@ -28767,7 +28776,7 @@
               "TargetKind": "gtm_item",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition."
+            "Description": "MarkItemEmailSent records that a person sent an approved email from\ntheir own mail app: they opened it there with its recipients, subject\nand body filled in (a mailto: link), sent it, and pressed \"Mark as sent\".\nNothing is sent from Reliant. It is the way out for a person with no\nGmail connection; SendItemEmail stays the Gmail path.\n\nThe item becomes SENT, sent_via MAIL_APP, sent by the caller now, under\nthe hash of the approved text (approval_hash): as a Gmail send, its\ncontact moves to SENT in its campaign, its follow-ups fall due and the\nCRM outbox records it. It has no Gmail message or thread, so no reply is\nrecorded for it. A person's act only; an agent is PermissionDenied.\n\n  - The item is EMAIL or COLD_OUTREACH and APPROVED, with recipients\n    and a subject; anything else is FailedPrecondition (status) or\n    InvalidArgument (format, no recipients or subject).\n  - expected_revision must be the item's revision: the approved text the\n    person opened in their mail app (Aborted otherwise).\n  - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it\n    with ResolveItemSend. A SENT one is FailedPrecondition.\n  - Only its reviewer marks it (FailedPrecondition otherwise)."
           },
           {
             "Name": "GetPositioning",
@@ -31803,6 +31812,16 @@
               "Name": "utm_tagging",
               "ProtoType": "enum",
               "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_enforced",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "CreateItemResponse": [
@@ -32643,6 +32662,12 @@
               "ProtoType": "message",
               "IsOptional": false,
               "MessageType": "reliant.v1.GtmItem"
+            },
+            {
+              "Name": "caller",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.GtmItemCaller"
             }
           ],
           "GetItemThreadRequest": [
@@ -33567,6 +33592,11 @@
               "Name": "send_in_doubt",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
+              "IsOptional": false
             }
           ],
           "ListItemsResponse": [
@@ -33579,6 +33609,11 @@
             {
               "Name": "next_page_token",
               "ProtoType": "string",
+              "IsOptional": false
+            },
+            {
+              "Name": "for_me",
+              "ProtoType": "bool",
               "IsOptional": false
             }
           ],
@@ -35358,6 +35393,11 @@
             {
               "Name": "utm_tagging",
               "ProtoType": "enum",
+              "IsOptional": true
+            },
+            {
+              "Name": "reviewer_user_id",
+              "ProtoType": "string",
               "IsOptional": true
             }
           ],
@@ -37304,6 +37344,18 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
+            },
+            {
+              "name": "reviewer_enforced",
+              "kind": "bool"
             }
           ],
           "reliant.v1.CreateItemResponse": [
@@ -38216,6 +38268,11 @@
               "name": "item",
               "kind": "message",
               "type_name": "reliant.v1.GtmItem"
+            },
+            {
+              "name": "caller",
+              "kind": "message",
+              "type_name": "reliant.v1.GtmItemCaller"
             }
           ],
           "reliant.v1.GetItemThreadRequest": [
@@ -41274,6 +41331,28 @@
               "kind": "message",
               "type_name": "reliant.v1.GtmUnfinishedMarker",
               "repeated": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string"
+            },
+            {
+              "name": "reviewer_enforced",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.GtmItemCaller": [
+            {
+              "name": "user_id",
+              "kind": "string"
+            },
+            {
+              "name": "sends_from",
+              "kind": "string"
+            },
+            {
+              "name": "sends_from_problem",
+              "kind": "string"
             }
           ],
           "reliant.v1.GtmItemFormatList": [
@@ -43400,6 +43479,10 @@
             {
               "name": "send_in_doubt",
               "kind": "bool"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListItemsResponse": [
@@ -43412,6 +43495,10 @@
             {
               "name": "next_page_token",
               "kind": "string"
+            },
+            {
+              "name": "for_me",
+              "kind": "bool"
             }
           ],
           "reliant.v1.ListMetricSnapshotsRequest": [
@@ -45510,6 +45597,14 @@
               "kind": "enum",
               "type_name": "reliant.v1.GtmUtmTagging",
               "optional": true
+            },
+            {
+              "name": "reviewer_user_id",
+              "kind": "string",
+              "optional": true,
+              "validate": {
+                "max_len": 200
+              }
             }
           ],
           "reliant.v1.UpdateItemResponse": [
@@ -47006,6 +47101,7 @@
           "reliant.v1.GtmFirstPartySources": "reliant/v1/gtm.proto",
           "reliant.v1.GtmIdea": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItem": "reliant/v1/gtm.proto",
+          "reliant.v1.GtmItemCaller": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemFormatList": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemStatusCount": "reliant/v1/gtm.proto",
           "reliant.v1.GtmItemThreadState": "reliant/v1/gtm_outcomes.proto",
@@ -55209,6 +55305,460 @@
           "reliant.v1.ModelEndpointRoute": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ModelEndpointRoute"
+          }
+        }
+      }
+    },
+    {
+      "name": "reliant.v1.NotificationService",
+      "proto_file": "reliant/v1/notification.proto",
+      "methods": [
+        {
+          "id": "reliant.v1.NotificationService/GetNotificationSettings",
+          "name": "GetNotificationSettings",
+          "input": "reliant.v1.GetNotificationSettingsRequest",
+          "output": "reliant.v1.GetNotificationSettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "NO_SIDE_EFFECTS",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.NotificationService/SendTestNotification",
+          "name": "SendTestNotification",
+          "input": "reliant.v1.SendTestNotificationRequest",
+          "output": "reliant.v1.SendTestNotificationResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        },
+        {
+          "id": "reliant.v1.NotificationService/UpdateNotificationSettings",
+          "name": "UpdateNotificationSettings",
+          "input": "reliant.v1.UpdateNotificationSettingsRequest",
+          "output": "reliant.v1.UpdateNotificationSettingsResponse",
+          "client_streaming": false,
+          "server_streaming": false,
+          "idempotency": "UNKNOWN",
+          "auth_required": true
+        }
+      ],
+      "descriptor": {
+        "Name": "NotificationService",
+        "Package": "reliant.v1",
+        "GoPackage": "github.com/reliant-labs/reliant/gen/reliant/v1",
+        "PkgName": "reliantv1",
+        "Methods": [
+          {
+            "Name": "GetNotificationSettings",
+            "InputType": "GetNotificationSettingsRequest",
+            "OutputType": "GetNotificationSettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "NoSideEffects": true,
+            "Idempotency": "NO_SIDE_EFFECTS",
+            "InputTypeFQ": "reliant.v1.GetNotificationSettingsRequest",
+            "OutputTypeFQ": "reliant.v1.GetNotificationSettingsResponse",
+            "InputProtoFile": "reliant/v1/notification.proto",
+            "OutputProtoFile": "reliant/v1/notification.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": false
+            },
+            "Description": "GetNotificationSettings returns the caller's settings for every channel\nthis server has, the defaults for one they never saved, and what each can\nsend with."
+          },
+          {
+            "Name": "UpdateNotificationSettings",
+            "InputType": "UpdateNotificationSettingsRequest",
+            "OutputType": "UpdateNotificationSettingsResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.UpdateNotificationSettingsRequest",
+            "OutputTypeFQ": "reliant.v1.UpdateNotificationSettingsResponse",
+            "InputProtoFile": "reliant/v1/notification.proto",
+            "OutputProtoFile": "reliant/v1/notification.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "the caller's own notification settings; they change nothing others can see"
+            },
+            "Description": "UpdateNotificationSettings stores the caller's settings for one channel, all\nof them. Turning a channel on looks the caller up in the connection, and is\nFAILED_PRECONDITION when it cannot reach them, the problem its reason\n(not_connected, needs_reconnect, no_address, not_allowed). Turning one off\nalways works. What was open before a channel was turned on is not sent."
+          },
+          {
+            "Name": "SendTestNotification",
+            "InputType": "SendTestNotificationRequest",
+            "OutputType": "SendTestNotificationResponse",
+            "ClientStreaming": false,
+            "ServerStreaming": false,
+            "AuthRequired": true,
+            "Errors": null,
+            "Custom": true,
+            "Idempotency": "IDEMPOTENCY_UNKNOWN",
+            "InputTypeFQ": "reliant.v1.SendTestNotificationRequest",
+            "OutputTypeFQ": "reliant.v1.SendTestNotificationResponse",
+            "InputProtoFile": "reliant/v1/notification.proto",
+            "OutputProtoFile": "reliant/v1/notification.proto",
+            "InputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "OutputGoImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "Activity": {
+              "Mutating": true,
+              "Declared": true,
+              "None": "a message the caller sends to themselves"
+            },
+            "Description": "SendTestNotification sends a fixed test message to the caller through a\nchannel they turned on. FAILED_PRECONDITION when it is off;\nRESOURCE_EXHAUSTED when one was sent in the last few seconds. What became of\nit is the response's outcome, not an error."
+          }
+        ],
+        "ProtoFile": "reliant/v1/notification.proto",
+        "ModulePath": "github.com/reliant-labs/reliant",
+        "Messages": {
+          "GetNotificationSettingsRequest": [
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "GetNotificationSettingsResponse": [
+            {
+              "Name": "sending",
+              "ProtoType": "bool",
+              "IsOptional": false
+            },
+            {
+              "Name": "channels",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.NotificationChannelState"
+            }
+          ],
+          "SendTestNotificationRequest": [
+            {
+              "Name": "channel",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "SendTestNotificationResponse": [
+            {
+              "Name": "outcome",
+              "ProtoType": "enum",
+              "IsOptional": false
+            },
+            {
+              "Name": "problem",
+              "ProtoType": "enum",
+              "IsOptional": false
+            }
+          ],
+          "UpdateNotificationSettingsRequest": [
+            {
+              "Name": "settings",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.NotificationSettings"
+            },
+            {
+              "Name": "org_id",
+              "ProtoType": "string",
+              "IsOptional": false
+            }
+          ],
+          "UpdateNotificationSettingsResponse": [
+            {
+              "Name": "channel",
+              "ProtoType": "message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.NotificationChannelState"
+            }
+          ]
+        },
+        "Audience": "user",
+        "Schemas": {
+          "reliant.v1.GetNotificationSettingsRequest": [
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 128
+              }
+            }
+          ],
+          "reliant.v1.GetNotificationSettingsResponse": [
+            {
+              "name": "sending",
+              "kind": "bool"
+            },
+            {
+              "name": "channels",
+              "kind": "message",
+              "type_name": "reliant.v1.NotificationChannelState",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.NotificationChannelState": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.NotificationSettings"
+            },
+            {
+              "name": "problem",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationProblem"
+            },
+            {
+              "name": "problem_at",
+              "kind": "message",
+              "type_name": "google.protobuf.Timestamp"
+            },
+            {
+              "name": "connections",
+              "kind": "message",
+              "type_name": "reliant.v1.NotificationConnection",
+              "repeated": true
+            }
+          ],
+          "reliant.v1.NotificationConnection": [
+            {
+              "name": "id",
+              "kind": "string"
+            },
+            {
+              "name": "name",
+              "kind": "string"
+            },
+            {
+              "name": "account_label",
+              "kind": "string"
+            },
+            {
+              "name": "org_id",
+              "kind": "string"
+            },
+            {
+              "name": "needs_reconnect",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.NotificationSettings": [
+            {
+              "name": "channel",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationChannel"
+            },
+            {
+              "name": "enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "connection_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 128
+              }
+            },
+            {
+              "name": "blocked",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationDelivery"
+            },
+            {
+              "name": "needs_you",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationDelivery"
+            },
+            {
+              "name": "automations",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationDelivery"
+            },
+            {
+              "name": "notices",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationDelivery"
+            },
+            {
+              "name": "time_zone",
+              "kind": "string",
+              "validate": {
+                "max_len": 64
+              }
+            },
+            {
+              "name": "quiet_hours_enabled",
+              "kind": "bool"
+            },
+            {
+              "name": "quiet_start_minute",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "1439"
+              }
+            },
+            {
+              "name": "quiet_end_minute",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "1439"
+              }
+            },
+            {
+              "name": "quiet_allow_blocked",
+              "kind": "bool"
+            },
+            {
+              "name": "digest_minute",
+              "kind": "int32",
+              "validate": {
+                "gte": "0",
+                "lte": "1439"
+              }
+            },
+            {
+              "name": "include_chat_titles",
+              "kind": "bool"
+            }
+          ],
+          "reliant.v1.SendTestNotificationRequest": [
+            {
+              "name": "channel",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationChannel"
+            }
+          ],
+          "reliant.v1.SendTestNotificationResponse": [
+            {
+              "name": "outcome",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationOutcome"
+            },
+            {
+              "name": "problem",
+              "kind": "enum",
+              "type_name": "reliant.v1.NotificationProblem"
+            }
+          ],
+          "reliant.v1.UpdateNotificationSettingsRequest": [
+            {
+              "name": "settings",
+              "kind": "message",
+              "type_name": "reliant.v1.NotificationSettings",
+              "validate": {
+                "required": true
+              }
+            },
+            {
+              "name": "org_id",
+              "kind": "string",
+              "validate": {
+                "max_len": 128
+              }
+            }
+          ],
+          "reliant.v1.UpdateNotificationSettingsResponse": [
+            {
+              "name": "channel",
+              "kind": "message",
+              "type_name": "reliant.v1.NotificationChannelState"
+            }
+          ]
+        },
+        "SchemaFiles": {
+          "reliant.v1.GetNotificationSettingsRequest": "reliant/v1/notification.proto",
+          "reliant.v1.GetNotificationSettingsResponse": "reliant/v1/notification.proto",
+          "reliant.v1.NotificationChannelState": "reliant/v1/notification.proto",
+          "reliant.v1.NotificationConnection": "reliant/v1/notification.proto",
+          "reliant.v1.NotificationSettings": "reliant/v1/notification.proto",
+          "reliant.v1.SendTestNotificationRequest": "reliant/v1/notification.proto",
+          "reliant.v1.SendTestNotificationResponse": "reliant/v1/notification.proto",
+          "reliant.v1.UpdateNotificationSettingsRequest": "reliant/v1/notification.proto",
+          "reliant.v1.UpdateNotificationSettingsResponse": "reliant/v1/notification.proto"
+        },
+        "Enums": {
+          "reliant.v1.NotificationChannel": [
+            "NOTIFICATION_CHANNEL_UNSPECIFIED",
+            "NOTIFICATION_CHANNEL_SLACK"
+          ],
+          "reliant.v1.NotificationDelivery": [
+            "NOTIFICATION_DELIVERY_UNSPECIFIED",
+            "NOTIFICATION_DELIVERY_OFF",
+            "NOTIFICATION_DELIVERY_NOW",
+            "NOTIFICATION_DELIVERY_DIGEST"
+          ],
+          "reliant.v1.NotificationOutcome": [
+            "NOTIFICATION_OUTCOME_UNSPECIFIED",
+            "NOTIFICATION_OUTCOME_SENT",
+            "NOTIFICATION_OUTCOME_UNCERTAIN",
+            "NOTIFICATION_OUTCOME_NOT_SENT"
+          ],
+          "reliant.v1.NotificationProblem": [
+            "NOTIFICATION_PROBLEM_UNSPECIFIED",
+            "NOTIFICATION_PROBLEM_NOT_CONNECTED",
+            "NOTIFICATION_PROBLEM_NEEDS_RECONNECT",
+            "NOTIFICATION_PROBLEM_NO_ADDRESS",
+            "NOTIFICATION_PROBLEM_NOT_ALLOWED",
+            "NOTIFICATION_PROBLEM_RATE_LIMITED",
+            "NOTIFICATION_PROBLEM_UNAVAILABLE",
+            "NOTIFICATION_PROBLEM_REJECTED"
+          ]
+        },
+        "EnumNumbers": {
+          "reliant.v1.NotificationChannel": [
+            0,
+            1
+          ],
+          "reliant.v1.NotificationDelivery": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.NotificationOutcome": [
+            0,
+            1,
+            2,
+            3
+          ],
+          "reliant.v1.NotificationProblem": [
+            0,
+            1,
+            2,
+            3,
+            4,
+            5,
+            6,
+            7
+          ]
+        },
+        "EnumGoRefs": {
+          "reliant.v1.NotificationChannel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "NotificationChannel"
+          },
+          "reliant.v1.NotificationDelivery": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "NotificationDelivery"
+          },
+          "reliant.v1.NotificationOutcome": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "NotificationOutcome"
+          },
+          "reliant.v1.NotificationProblem": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "NotificationProblem"
           }
         }
       }
@@ -76672,6 +77222,11 @@
               "Name": "skip_total",
               "ProtoType": "bool",
               "IsOptional": false
+            },
+            {
+              "Name": "snapshot_messages",
+              "ProtoType": "int32",
+              "IsOptional": false
             }
           ],
           "StreamOrgUpdatesRequest": [
@@ -77277,6 +77832,10 @@
             {
               "name": "skip_total",
               "kind": "bool"
+            },
+            {
+              "name": "snapshot_messages",
+              "kind": "int32"
             }
           ],
           "reliant.v1.StreamOrgUpdatesRequest": [
@@ -96547,6 +97106,18 @@
       "implementation_candidates": []
     },
     {
+      "id": "Notification",
+      "name": "Notification",
+      "kind": "component",
+      "type": "*github.com/reliant-labs/reliant/internal/handlers/notification.Service",
+      "source": {
+        "path": "internal/handlers/notification/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": []
+    },
+    {
       "id": "Notifications",
       "name": "Notifications",
       "kind": "provider",
@@ -96589,6 +97160,43 @@
           "type": "*github.com/reliant-labs/reliant/internal/notify/pushchannel.service",
           "source": {
             "path": "internal/notify/pushchannel/service.go",
+            "symbol": "service"
+          },
+          "methods": []
+        }
+      ]
+    },
+    {
+      "id": "NotifySlackchannel",
+      "name": "NotifySlackchannel",
+      "kind": "component",
+      "type": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Service",
+      "source": {
+        "path": "internal/notify/slackchannel/service.go",
+        "symbol": "New"
+      },
+      "methods": [],
+      "implementation_candidates": [
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/notify/slackchannel.MockService",
+          "source": {
+            "path": "internal/notify/slackchannel/mock_gen.go",
+            "symbol": "MockService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/notify/slackchannel.forgeMiddlewareService",
+          "source": {
+            "path": "internal/notify/slackchannel/middleware_gen.go",
+            "symbol": "forgeMiddlewareService"
+          },
+          "methods": []
+        },
+        {
+          "type": "*github.com/reliant-labs/reliant/internal/notify/slackchannel.service",
+          "source": {
+            "path": "internal/notify/slackchannel/service.go",
             "symbol": "service"
           },
           "methods": []
@@ -101871,6 +102479,41 @@
       "resolution": "unresolved"
     },
     {
+      "consumer": "Notification",
+      "field": "Connections",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/notification.Connections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Notification",
+      "field": "Settings",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/notification.Settings",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Notification",
+      "field": "Slack",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/notification.Slack",
+      "methods": [],
+      "candidates": [
+        "NotifySlackchannel"
+      ],
+      "providers": [
+        "NotifySlackchannel"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
       "consumer": "Notifications",
       "field": "DB",
       "interface": "github.com/reliant-labs/forge/pkg/orm.Context",
@@ -101880,6 +102523,19 @@
       ],
       "providers": [
         "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Notifications",
+      "field": "Slack",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Service",
+      "methods": [],
+      "candidates": [
+        "NotifySlackchannel"
+      ],
+      "providers": [
+        "NotifySlackchannel"
       ],
       "resolution": "composition_expression"
     },
@@ -101904,6 +102560,37 @@
       ],
       "providers": [
         "Webpush"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "NotifySlackchannel",
+      "field": "Actions",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Actions",
+      "methods": [],
+      "candidates": [],
+      "providers": [],
+      "resolution": "unresolved"
+    },
+    {
+      "consumer": "NotifySlackchannel",
+      "field": "Connections",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Connections",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "APIConnections"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "NotifySlackchannel",
+      "field": "Runner",
+      "interface": "github.com/reliant-labs/reliant/internal/notify/slackchannel.Runner",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "IntegrationsWriteledger"
       ],
       "resolution": "composition_expression"
     },
@@ -107429,6 +108116,14 @@
       "source": {
         "path": "internal/app/providers.go",
         "symbol": "NewNATSConn"
+      }
+    },
+    {
+      "code": "binding_unresolved",
+      "component": "NotifySlackchannel.Actions",
+      "source": {
+        "path": "internal/notify/slackchannel/service.go",
+        "symbol": "New"
       }
     },
     {

@@ -57,17 +57,16 @@ func (b *recoveryBoundedBuffer) Write(p []byte) (int, error) {
 // Error text deliberately omits command output, paths and user content.
 func recoveryCaptureGit(ctx context.Context, path string, extra []string, input []byte, args ...string) ([]byte, error) {
 	prefix := []string{"--no-replace-objects", "-c", "protocol.allow=never", "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false", "-c", "core.untrackedCache=false", "-c", "commit.gpgSign=false", "-c", "maintenance.auto=false", "-c", "gc.auto=0"}
-	cmd := gitCommand(ctx, append(prefix, args...))
-	cmd.Dir = path
+	var env []string
 	for _, v := range os.Environ() { //nolint:forbidigo // sanitize the inherited child process environment, not application configuration
 		k, _, _ := strings.Cut(v, "=")
 		if strings.HasPrefix(k, "GIT_") {
 			continue
 		}
-		cmd.Env = append(cmd.Env, v)
+		env = append(env, v)
 	}
-	cmd.Env = append(cmd.Env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_ATTR_NOSYSTEM=1", "LC_ALL=C")
-	cmd.Env = append(cmd.Env, extra...)
+	env = append(env, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null", "GIT_TERMINAL_PROMPT=0", "GIT_NO_LAZY_FETCH=1", "GIT_ATTR_NOSYSTEM=1", "LC_ALL=C")
+	cmd := gitCommand(ctx, path, append(env, extra...), append(prefix, args...))
 	cmd.Stdin = bytes.NewReader(input)
 	out := &recoveryBoundedBuffer{limit: recoveryMaxBytes + 8<<20}
 	cmd.Stdout = out

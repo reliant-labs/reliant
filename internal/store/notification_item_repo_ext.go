@@ -25,7 +25,8 @@ type NotificationItemExtra struct {
 // person's Inbox and returns what s's channel did about each so far, by item id.
 // A skipped one is never sent, unless a message about it is on its way. With
 // baseline, the pass is the channel's first since it was turned on. It records
-// nothing for a channel that was turned off or deleted meanwhile.
+// nothing for a channel that was deleted, or whose settings the person changed,
+// since s was read: a group that was off may be on now, and skipping is final.
 func RecordNotificationSightings(ctx context.Context, db orm.Context, s *core.NotificationChannel, items []core.NotificationSighting, baseline bool, now time.Time) (map[string]core.NotificationItem, error) {
 	if s == nil || s.UserID == "" || s.Channel == "" {
 		return nil, errors.New("notification items: no person or channel")
@@ -38,7 +39,7 @@ func RecordNotificationSightings(ctx context.Context, db orm.Context, s *core.No
 	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		if baseline {
 			if _, err := db.Bun().NewRaw(`UPDATE notification_channels SET baseline_at = ?2
-WHERE user_id = ?0 AND channel = ?1 AND enabled AND baseline_at IS NULL`, s.UserID, s.Channel, now).Exec(ctx); err != nil {
+WHERE user_id = ?0 AND channel = ?1 AND enabled AND updated_at = ?3 AND baseline_at IS NULL`, s.UserID, s.Channel, now, s.UpdatedAt).Exec(ctx); err != nil {
 				return err
 			}
 		}
@@ -51,7 +52,7 @@ WHERE user_id = ?0 AND channel = ?1 AND enabled AND baseline_at IS NULL`, s.User
 INSERT INTO notification_items AS n (user_id, channel, item_id, state, first_seen_at, last_seen_at, state_at)
 SELECT c.user_id, c.channel, seen.item_id, CASE WHEN seen.skip THEN 'skipped' ELSE 'waiting' END, ?4, ?4, ?4
 FROM unnest(?2::text[], ?3::boolean[]) AS seen(item_id, skip)
-JOIN notification_channels c ON c.user_id = ?0 AND c.channel = ?1 AND c.enabled
+JOIN notification_channels c ON c.user_id = ?0 AND c.channel = ?1 AND c.enabled AND c.updated_at = ?5
 ORDER BY seen.item_id
 ON CONFLICT (user_id, channel, item_id) DO UPDATE SET
     last_seen_at = EXCLUDED.last_seen_at,
@@ -59,7 +60,7 @@ ON CONFLICT (user_id, channel, item_id) DO UPDATE SET
     state_at = CASE WHEN EXCLUDED.state = 'skipped' AND n.state IN ('waiting', 'uncertain') THEN EXCLUDED.state_at ELSE n.state_at END
 WHERE n.last_seen_at < EXCLUDED.last_seen_at - interval '1 day'
    OR (EXCLUDED.state = 'skipped' AND n.state IN ('waiting', 'uncertain'))`,
-			s.UserID, s.Channel, orm.Arg(ids), orm.Arg(skip), now).Exec(ctx); err != nil {
+			s.UserID, s.Channel, orm.Arg(ids), orm.Arg(skip), now, s.UpdatedAt).Exec(ctx); err != nil {
 			return err
 		}
 		var rows []NotificationItem

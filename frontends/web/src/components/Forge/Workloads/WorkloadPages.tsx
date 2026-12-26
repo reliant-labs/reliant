@@ -49,6 +49,7 @@ import { ProjectChats } from "../../Projects/ProjectChats";
 import { NoAppLanding } from "../../Projects/NoAppLanding";
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
 import { TourOfferCard } from "../../Onboarding/TourOffer";
+import { ClaimedBanner, useClaimedApp } from "../../Apps/ClaimedBanner";
 
 /** The roster's recorded, deployed environments as the Overview's strip needs them: prod first, previews last. */
 export function useStripEnvs(): { envs: StripEnv[]; loading: boolean } {
@@ -185,14 +186,33 @@ export function useHostedByEnv(envs: StripEnv[]): { hosted: HostedByEnv; loading
 export function OverviewPage() {
   const { roster, projectId, forgeProject } = useForgeConsole();
   const { catalog } = useSelectorCatalog(undefined);
+  // A claim finished in the forge shell lands here (Claim/useClaimFlow.ts). Read
+  // above both pages, so it outlives the switch when the claimed environments arrive.
+  const claimed = useClaimedApp([forgeProject], roster.isLoading);
+  const claimCard =
+    claimed.name === forgeProject && forgeProject ? (
+      <div className="mb-4">
+        <ClaimedBanner name={claimed.name} listed loading={false} paused={claimed.paused} inConsole />
+      </div>
+    ) : null;
   if (!roster.isLoading && !roster.resolvingName && roster.envs.length === 0 && !rosterReadFailed(roster)) {
     const row = projectId ? rowForRef(catalog, { kind: "project", id: projectId }) : undefined;
-    return <NoAppLanding projectId={projectId} name={row?.name ?? forgeProject} app={forgeProject} />;
+    return (
+      <>
+        {claimCard}
+        <NoAppLanding projectId={projectId} name={row?.name ?? forgeProject} app={forgeProject} />
+      </>
+    );
   }
-  return <ProjectOverviewPage />;
+  return (
+    <>
+      {claimCard}
+      <ProjectOverviewPage offerTour={!claimCard} />
+    </>
+  );
 }
 
-function ProjectOverviewPage() {
+function ProjectOverviewPage({ offerTour }: { offerTour: boolean }) {
   const { forgeProject, env, roster, href, projectId } = useForgeConsole();
   // In the project shell the Overview is the summary; the full tables are Services' (U6b round 3).
   const { inShell } = useShellFrame();
@@ -225,7 +245,7 @@ function ProjectOverviewPage() {
       {/* A scheduled deletion stops every environment: the app's front page says so first. */}
       <AppDeletionBanner project={forgeProject} secretsHref={(envName) => href({ kind: "secrets" }, { env: envName })} />
       {/* The app's home is where a person with no machine lands from Projects: the tour, offered once. */}
-      <TourOfferCard />
+      {offerTour && <TourOfferCard />}
       <OverviewHome
         project={forgeProject}
         env={env}

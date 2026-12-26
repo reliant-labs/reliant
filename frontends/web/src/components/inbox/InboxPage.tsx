@@ -30,9 +30,11 @@ import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { InboxCategory, InboxItemKind, type InboxItem as InboxItemData } from "@/gen/reliant/v1/inbox_pb";
-import { useInbox, useInboxProjectId, useInboxScopeStore, type InboxScope } from "@/hooks/inbox-queries";
+import { useInbox, useInboxProjectId, useInboxScope, useInboxScopeStore, type InboxScope } from "@/hooks/inbox-queries";
 import { cn } from "@/lib/utils";
 import { useSurface } from "@/lib/surfaceContext";
+import { shellScopeNow } from "@/lib/urlState/shellScopeStore";
+import { navigateWithShellScope } from "../Layout/shellScopeNav";
 import { useShellCurrentProject } from "../Layout/sidebar/useShellCurrentProject";
 import Card from "../forge-ui/card";
 import PageHeader from "../forge-ui/page_header";
@@ -155,11 +157,18 @@ export function groupApprovalBatches(items: InboxItemData[]): InboxRow[] {
 const TOUCH_TARGET = "[@media(pointer:coarse)]:min-h-[44px]";
 
 export function InboxView({ titled = true }: { titled?: boolean } = {}) {
-  const scope = useInboxScopeStore((state) => state.scope);
-  const setScope = useInboxScopeStore((state) => state.setScope);
+  const scope = useInboxScope();
+  const chooseScope = useInboxScopeStore((state) => state.setScope);
   // The shell's project, also on a cold load, where no context project is
   // selected yet (reliant#3445).
   const currentProject = useShellCurrentProject();
+  const setScope = (next: InboxScope) => {
+    chooseScope(next);
+    // The shell shows every project: the list narrows only when it does too.
+    if (next === "project" && currentProject && shellScopeNow().mode === "all") {
+      navigateWithShellScope({ mode: "one", projectId: currentProject.id });
+    }
+  };
   const projectId = useInboxProjectId(currentProject?.id ?? null);
   const inbox = useInbox(projectId);
   const onDismiss = useDismissWithUndo();

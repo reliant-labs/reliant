@@ -365,6 +365,6 @@ describe("DeployUsageSection — immutable consent budget", () => {
     renderSection();
     expect(screen.queryByRole("button", { name: /save spending cap/i })).toBeNull();
     expect(screen.getByText(/set on the Reliant Cloud billing card above/)).toBeDefined();
-    expect(screen.getByText(/not a guaranteed maximum bill/)).toBeDefined();
+    expect(screen.getByText(/isn’t a hard limit on your bill/)).toBeDefined();
   });
 });
