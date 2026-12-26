@@ -6,10 +6,11 @@ import (
 	"encoding/json"
 	"runtime"
 	"testing"
-	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+
+	"github.com/reliant-labs/forge/pkg/testkit"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/daemon"
@@ -37,15 +38,15 @@ func newWaitingClient(t *testing.T) (*daemonClient, string) {
 	processID, err := local.StartBackground(context.Background(), &daemon.RunCommandRequest{
 		Command:    "exec sleep 30",
 		WorkingDir: t.TempDir(),
+		ChatID:     "chat-preempt", // waitRequest's: a call reaches only its own chat's processes
 	})
 	require.NoError(t, err)
 	t.Cleanup(func() { _ = local.KillProcess(context.Background(), processID) })
 	return d, processID
 }
 
-// startWait dispatches a shell_wait on processID and returns once the daemon
-// has registered it, so a cancel sent afterwards reaches it.
-func startWait(t *testing.T, d *daemonClient, callID, processID string) {
+// waitRequest is a shell_wait on processID, of the chat that started it.
+func waitRequest(t *testing.T, callID, processID string) *reliantv1.ToolRequest {
 	t.Helper()
 	input, err := json.Marshal(map[string]any{"process_id": processID, "timeout_seconds": 60})
 	require.NoError(t, err)
@@ -54,20 +55,14 @@ func startWait(t *testing.T, d *daemonClient, callID, processID string) {
 		"worktree": map[string]any{"path": t.TempDir()},
 	})
 	require.NoError(t, err)
-
-	go d.executeTool(nil, &reliantv1.ToolRequest{
+	return &reliantv1.ToolRequest{
 		RequestId:   callID,
 		ToolCallId:  callID,
 		ToolName:    tools.ToolShellWait,
 		ToolInput:   string(input),
 		ContextJson: string(ctxJSON),
 		TimeoutMs:   120_000,
-	})
-	require.Eventually(t, func() bool {
-		d.cancelMu.Lock()
-		defer d.cancelMu.Unlock()
-		return d.cancelByReq[callID] != nil
-	}, 5*time.Second, 5*time.Millisecond, "the wait never started")
+	}
 }
 
 func cancelWith(t *testing.T, d *daemonClient, callID, reason string) {
@@ -81,16 +76,32 @@ func cancelWith(t *testing.T, d *daemonClient, callID, reason string) {
 
 // A preempted wait sends back its OWN answer — "stopped waiting, still
 // running" — instead of the generic "cancelled" every other stop reports. That
-// answer is the whole point of ending the wait early.
+// answer is the whole point of ending the wait early, and it is the same
+// whether the cancel finds the call waiting or only just registered.
 func TestExecuteTool_PreemptedWaitSendsItsOwnAnswer(t *testing.T) {
-	d, processID := newWaitingClient(t)
-	startWait(t, d, "toolu_preempted", processID)
+	const callID = "toolu_preempted"
+	for name, preempt := range map[string]func(t *testing.T, d *daemonClient, call *toolCall, processID string){
+		"before the wait begins": func(t *testing.T, d *daemonClient, call *toolCall, _ string) {
+			cancelWith(t, d, callID, toolexec.PreemptedCancelReason)
+			go d.runCall(call)
+		},
+		"while it waits": func(t *testing.T, d *daemonClient, call *toolCall, processID string) {
+			started := lastActive(t, processID)
+			go d.runCall(call)
+			// It marks the process used as it begins to wait.
+			testkit.Eventually(t, "the wait to begin", func() bool { return lastActive(t, processID).After(started) })
+			cancelWith(t, d, callID, toolexec.PreemptedCancelReason)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			d, processID := newWaitingClient(t)
+			preempt(t, d, d.openCall(nil, waitRequest(t, callID, processID)), processID)
+			resp := toolResponse(t, d)
 
-	cancelWith(t, d, "toolu_preempted", toolexec.PreemptedCancelReason)
-	resp := toolResponse(t, d)
-
-	assert.True(t, resp.Success, "content: %s", resp.Content)
-	assert.False(t, resp.IsError, "content: %s", resp.Content)
-	assert.Contains(t, resp.Content, "Stopped waiting")
-	assert.Contains(t, resp.Content, "has not been killed")
+			assert.True(t, resp.Success, "content: %s", resp.Content)
+			assert.False(t, resp.IsError, "content: %s", resp.Content)
+			assert.Contains(t, resp.Content, "Stopped waiting")
+			assert.Contains(t, resp.Content, "has not been killed")
+		})
+	}
 }

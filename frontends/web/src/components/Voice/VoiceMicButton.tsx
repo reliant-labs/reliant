@@ -6,8 +6,9 @@
  * chat begun by typing never becomes a call. A phone chat other people can
  * read, or may be able to, asks first (SharedCallNotice).
  *
- * Hidden in the call's own composer (its call bar has the controls), and when
- * this app has no control plane: there is no voice service to call. A machine
+ * Hidden in the call's own composer (its call bar has the controls), when this
+ * app has no control plane (there is no voice service to call), and when the
+ * server says this person is not offered voice. A machine
  * that is asleep or offline does not disable it: the call talks while the chat
  * waits for its machine.
  */
@@ -17,6 +18,7 @@ import { Phone } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { COMPOSER_ROUND_BUTTON } from "../Chat/composerControl";
 import { useChat } from "../../hooks/chat-queries";
+import { useVoiceLimitStore } from "../../store/voiceLimitStore";
 import { WorkflowState } from "../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import { cn } from "../../lib/utils";
@@ -64,7 +66,8 @@ export function VoiceMicButton({ chatId, projectId, projectName, labelled = fals
   const answering = labelled && (asking || notice !== null);
   useEffect(() => (answering ? holdEndedNotice() : undefined), [answering]);
   const { data: chat } = useChat(chatId ?? undefined);
-  const canCall = !!chat?.phoneChat && voiceAvailable();
+  const refused = useVoiceLimitStore((s) => s.reason !== "");
+  const canCall = !!chat?.phoneChat && voiceAvailable() && !refused;
   useEffect(() => {
     if (canCall && !onCall) fetchMicrophone();
   }, [canCall, onCall]);

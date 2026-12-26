@@ -181,6 +181,34 @@ func TestClaimDueWaitsSkipsLockedRows(t *testing.T) {
 	}
 }
 
+// An open wait with no next check is due at once: it is claimed ahead of the
+// ones due at a time, and an event leaves it there.
+func TestClaimDueWaitsTakesAnUnscheduledWaitFirst(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	newWaitChat(t, env, "chat-1")
+	past := time.Now().Add(-time.Minute).UTC()
+	pr := core.WaitWatch{Provider: "github", Resource: "42", Family: "pull_request"}
+	mustInsertWait(t, env, openWait("w_due", "chat-1", "org-1", "call-1", past))
+	unscheduled := openWait("w_unscheduled", "chat-1", "org-1", "call-2", past)
+	unscheduled.NextCheckAt = nil
+	mustInsertWait(t, env, unscheduled, pr)
+
+	if n, err := store.NudgeWaitsByWatch(ctx, env.ORM, "github", "42", "pull_request"); err != nil || n != 0 {
+		t.Fatalf("nudged %d, %v; want none, it is already due", n, err)
+	}
+	for limit, want := range map[int][]string{1: {"w_unscheduled"}, 10: {"w_unscheduled", "w_due"}} {
+		claimed, err := store.ClaimDueWaits(ctx, env.ORM, limit)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := waitIDs(claimed); !slices.Equal(got, want) {
+			t.Errorf("limit %d claimed %v, want %v", limit, got, want)
+		}
+	}
+}
+
 func TestResolveWaitHasOneWinner(t *testing.T) {
 	t.Parallel()
 	env := storetest.New(t)

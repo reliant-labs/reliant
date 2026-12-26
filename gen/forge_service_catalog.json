@@ -6711,6 +6711,22 @@
               "repeated": true
             }
           ],
+          "reliant.v1.ActivationSchedule": [
+            {
+              "name": "cron",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "interval",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "timezone",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.AdoptTriggerRequest": [
             {
               "name": "trigger_id",
@@ -7015,6 +7031,16 @@
               "name": "concurrency",
               "kind": "message",
               "type_name": "reliant.v1.TriggerConcurrency"
+            },
+            {
+              "name": "own_schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.ActivationSchedule"
+            },
+            {
+              "name": "declared_schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.ScheduleSource"
             },
             {
               "name": "health",
@@ -7574,6 +7600,7 @@
         "SchemaFiles": {
           "reliant.v1.AcceptTriggerOfferRequest": "reliant/v1/automation_takeover.proto",
           "reliant.v1.AcceptTriggerOfferResponse": "reliant/v1/automation_takeover.proto",
+          "reliant.v1.ActivationSchedule": "reliant/v1/trigger.proto",
           "reliant.v1.AdoptTriggerRequest": "reliant/v1/automation_takeover.proto",
           "reliant.v1.AdoptTriggerResponse": "reliant/v1/automation_takeover.proto",
           "reliant.v1.IntegrationSource": "reliant/v1/trigger.proto",
@@ -8843,6 +8870,17 @@
               "ProtoType": "[]message",
               "IsOptional": false,
               "MessageType": "reliant.v1.TierResolution"
+            },
+            {
+              "Name": "unavailable_models",
+              "ProtoType": "[]message",
+              "IsOptional": false,
+              "MessageType": "reliant.v1.ModelInfo"
+            },
+            {
+              "Name": "voice_unavailable_reason",
+              "ProtoType": "string",
+              "IsOptional": false
             }
           ],
           "ListNodesRequest": [
@@ -9536,6 +9574,16 @@
               "kind": "message",
               "type_name": "reliant.v1.TierResolution",
               "repeated": true
+            },
+            {
+              "name": "unavailable_models",
+              "kind": "message",
+              "type_name": "reliant.v1.ModelInfo",
+              "repeated": true
+            },
+            {
+              "name": "voice_unavailable_reason",
+              "kind": "string"
             }
           ],
           "reliant.v1.ListNodesRequest": [
@@ -9671,6 +9719,10 @@
             {
               "name": "max_compaction_threshold",
               "kind": "int64"
+            },
+            {
+              "name": "unavailable_reason",
+              "kind": "string"
             }
           ],
           "reliant.v1.NodeCategory": [
@@ -84110,7 +84162,7 @@
               "TargetKind": "workflow",
               "Writer": "INTERCEPTOR"
             },
-            "Description": "EnableWorkflow turns on every trigger a workflow declares, as one act:\nthe user's choice of project, machine and connected accounts, applied to\nall of them. It is the one way a workflow's triggers start running; no\nagent tool can do it.\n\nAll or nothing. Every declared trigger is validated before anything is\nwritten, so a missing connection on one of them refuses the lot and\nnames it; the response says per trigger what happened, and when it is\nnot `enabled` nothing new is running.\n\nIt is also how an automation's settings change. A trigger the user\nalready has an activation of (in this project) is brought to the\nrequest's choices, re-validated exactly like a new one, and turned on:\nthe request describes the whole setup, so a per-trigger difference the\nrequest does not restate in `overrides` is replaced. Only the\nactivation's name, an unnamed connection and an unspecified acting\nidentity are kept from what it had. A failed write puts every changed\nactivation back as it was."
+            "Description": "EnableWorkflow turns on every trigger a workflow declares, as one act:\nthe user's choice of project, machine and connected accounts, applied to\nall of them. It is the one way a workflow's triggers start running; no\nagent tool can do it.\n\nAll or nothing. Every declared trigger is validated before anything is\nwritten, so a missing connection on one of them refuses the lot and\nnames it; the response says per trigger what happened, and when it is\nnot `enabled` nothing new is running.\n\nIt is also how an automation's settings change. A trigger the user\nalready has an activation of (in this project) is brought to the\nrequest's choices, re-validated exactly like a new one, and turned on:\nthe request describes the whole setup, so a per-trigger difference the\nrequest does not restate in `overrides` is replaced. Only the\nactivation's name, its own schedule, an unnamed connection and an\nunspecified acting identity are kept from what it had. A failed write puts\nevery changed activation back as it was."
           },
           {
             "Name": "DisableWorkflow",
@@ -84876,6 +84928,22 @@
               "type_name": "google.protobuf.Timestamp"
             }
           ],
+          "reliant.v1.ActivationSchedule": [
+            {
+              "name": "cron",
+              "kind": "string",
+              "repeated": true
+            },
+            {
+              "name": "interval",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "timezone",
+              "kind": "string"
+            }
+          ],
           "reliant.v1.AutomationDraft": [
             {
               "name": "definition",
@@ -85620,6 +85688,16 @@
               "type_name": "reliant.v1.TriggerConcurrency"
             },
             {
+              "name": "own_schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.ActivationSchedule"
+            },
+            {
+              "name": "declared_schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.ScheduleSource"
+            },
+            {
               "name": "health",
               "kind": "message",
               "type_name": "reliant.v1.TriggerHealth"
@@ -85911,6 +85989,15 @@
               "name": "unattended_funding",
               "kind": "enum",
               "type_name": "reliant.v1.UnattendedFunding"
+            },
+            {
+              "name": "own_schedule",
+              "kind": "message",
+              "type_name": "reliant.v1.ActivationSchedule"
+            },
+            {
+              "name": "clear_own_schedule",
+              "kind": "bool"
             }
           ],
           "reliant.v1.TriggerDefinitionSource": [
@@ -86417,6 +86504,7 @@
         },
         "SchemaFiles": {
           "reliant.v1.ActivationCarry": "reliant/v1/run.proto",
+          "reliant.v1.ActivationSchedule": "reliant/v1/trigger.proto",
           "reliant.v1.AutomationDraft": "reliant/v1/trigger.proto",
           "reliant.v1.CreateTriggerRequest": "reliant/v1/trigger.proto",
           "reliant.v1.CreateTriggerResponse": "reliant/v1/trigger.proto",
@@ -91459,6 +91547,11 @@
             {
               "name": "exclude_ambient_memory",
               "kind": "bool"
+            },
+            {
+              "name": "trial_withheld",
+              "kind": "string",
+              "repeated": true
             }
           ],
           "reliant.v1.ToolResultMsg": [
