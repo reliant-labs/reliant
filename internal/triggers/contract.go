@@ -43,6 +43,14 @@ type OwnerSource interface {
 	GetIntegrationAccessSubject(ctx context.Context, userID, integrationID string, freshAfter time.Time) (string, error)
 }
 
+// OwnerSettings reads the setting a schedule in its owner's time zone resolves
+// against. Stores satisfies it.
+type OwnerSettings interface {
+	// GetSetting reads a user's setting (user-level when projectID is nil);
+	// a missing one is svcerr.NotFound.
+	GetSetting(ctx context.Context, userID string, projectID *string, key string) (*core.Setting, error)
+}
+
 // ReceiptStore records an authenticated delivery's event together with its
 // receipt link. Intake requires it: a receipt-bearing Accept used to fail at
 // run time with "receipt-aware event store is required".
@@ -75,6 +83,7 @@ type IntakeRepo interface {
 // signatures match Stores exactly.
 type Repo interface {
 	OwnerSource
+	OwnerSettings
 	GetTrigger(ctx context.Context, id string) (*core.Trigger, error)
 	ListAllTriggers(ctx context.Context) ([]*core.Trigger, error)
 	// LockTrigger row-locks the trigger until the surrounding transaction ends.

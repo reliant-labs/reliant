@@ -54,7 +54,7 @@ func (r *CommandRegistry) Handle(ctx context.Context, commandType string, payloa
 			result, err = nil, fmt.Errorf("command %q failed internally: %v", commandType, rec)
 		}
 	}()
-	return handler(ctx, payload)
+	return withFileScope(ctx, commandType, payload, handler)
 }
 
 // unknownCommandError explains a registry miss as what it always is: version

@@ -34,7 +34,6 @@ import (
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/briefdefault"
 	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
@@ -87,6 +86,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runenv"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/signedin"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/temporal"
 	"github.com/reliant-labs/reliant/internal/temporal/claimcheck"
@@ -308,12 +308,11 @@ type UserChainDeps struct {
 	// ClientVersions is the client version policy the chain judges callers
 	// by (ServerProcessConfig.client_versions).
 	ClientVersions *configv1.ClientVersionPolicy
-	// BriefDefaults turns the daily brief on, once, for a person who never
-	// decided about it, on their authenticated calls (briefdefault); nil
-	// without a control plane.
+	// SignedIn records a person's time zone and turns on the default
+	// workflows, on their authenticated calls (signedin); nil looks at nobody.
 	//
 	// forge:optional-dep
-	BriefDefaults *BriefDefaults
+	SignedIn *signedin.Observer
 }
 
 // NewUserChain is the API listener's interceptor chain (grpcserver.NewUserChain).
@@ -321,8 +320,8 @@ type UserChainDeps struct {
 //forge:root-only api
 func NewUserChain(d UserChainDeps) (*grpcserver.UserChain, error) {
 	var afterAuth []connect.Interceptor
-	if d.BriefDefaults != nil {
-		afterAuth = append(afterAuth, d.BriefDefaults.Interceptor())
+	if d.SignedIn != nil {
+		afterAuth = append(afterAuth, d.SignedIn.Interceptor())
 	}
 	return grpcserver.NewUserChain(grpcserver.UserChainDeps{
 		Auth:                d.Auth,
@@ -333,32 +332,50 @@ func NewUserChain(d UserChainDeps) (*grpcserver.UserChain, error) {
 	})
 }
 
-// BriefDefaults turns the daily brief on, once, for each person who
-// onboarded before it was on by default (briefdefault.Ensurer), from the
-// paths every signed-in person hits: the user chain and /auth/session.
-type BriefDefaults struct{ *briefdefault.Ensurer }
+// TimezonesDeps is the settings and triggers a person's time zone moves, and
+// the schedule backend it moves them on.
+type TimezonesDeps struct {
+	DB catalogreads.DB
+	// forge:optional-dep
+	Syncer *triggers.Syncer
+}
 
-// BriefDefaultsDeps is the brief it turns on and the accounts it reads.
-type BriefDefaultsDeps struct {
-	Trigger *trigger.Service
-	// Accounts reads the person's control-plane account: whether, and
-	// when, they onboarded. Nil (self-hosted, no onboarding) turns nothing on.
+// NewTimezones keeps a person's `timezone: owner` schedules in their time
+// zone (triggers.Timezones): the settings rpcs and the sign-in observer.
+//
+//forge:root-only api
+func NewTimezones(d TimezonesDeps) (*triggers.Timezones, error) {
+	// A nil *triggers.Syncer must stay a nil interface.
+	var syncer triggers.ProjectionSyncer
+	if d.Syncer != nil {
+		syncer = d.Syncer
+	}
+	return triggers.NewTimezones(store.NewSettingExtStore(d.DB), store.NewTriggerExtStore(d.DB), syncer), nil
+}
+
+// SignedInDeps is what a look at a signed-in person does, and the accounts it
+// reads.
+type SignedInDeps struct {
+	Timezones *triggers.Timezones
+	Trigger   *trigger.Service
+	// Accounts reads the person's control-plane account: whether they
+	// onboarded. Nil (self-hosted, no onboarding) turns no workflow on.
 	//
 	// forge:optional-dep
 	Accounts *ControlPlaneAccounts
 	Logger   *slog.Logger
 }
 
-// NewBriefDefaults is the ensurer, or nothing (nil) without a control plane,
-// whose account says whether the person onboarded.
+// NewSignedIn is the sign-in observer, on the paths every signed-in person
+// hits: the user chain and /auth/session.
 //
-//forge:optional-component: a self-hosted deployment has no onboarding to have completed
 //forge:root-only api
-func NewBriefDefaults(d BriefDefaultsDeps) (*BriefDefaults, error) {
-	if d.Accounts == nil || d.Trigger == nil {
-		return nil, nil
+func NewSignedIn(d SignedInDeps) (*signedin.Observer, error) {
+	deps := signedin.Deps{Timezones: d.Timezones, Defaults: d.Trigger, Logger: d.Logger}
+	if d.Accounts != nil {
+		deps.Accounts = d.Accounts
 	}
-	return &BriefDefaults{briefdefault.New(briefdefault.Deps{Brief: d.Trigger, Accounts: d.Accounts, Logger: d.Logger})}, nil
+	return signedin.New(deps), nil
 }
 
 // HTTPRoutesDeps is what the API's plain-HTTP routes serve and
@@ -549,12 +566,11 @@ type APIListenerDeps struct {
 	//
 	// forge:optional-dep
 	Accounts *ControlPlaneAccounts
-	// BriefDefaults is told of each /auth/session that read an account, so
-	// a cookie session's person gets the daily brief default too; nil
-	// without a control plane.
+	// SignedIn is told of each /auth/session that read an account, so a
+	// cookie session's person is looked at too.
 	//
 	// forge:optional-dep
-	BriefDefaults *BriefDefaults
+	SignedIn *signedin.Observer
 	// Auth verifies the tokens the session resolver hands out (the managed
 	// identity's validator).
 	Auth *grpcserver.UserAuth
@@ -591,8 +607,8 @@ func NewAPIListener(d APIListenerDeps) (*grpcserver.APIListener, error) {
 				if d.Accounts != nil {
 					opts = append(opts, WithAccounts(d.Accounts.GetCurrentAccount))
 				}
-				if d.BriefDefaults != nil {
-					opts = append(opts, WithSessionSeen(d.BriefDefaults.Seen))
+				if d.SignedIn != nil {
+					opts = append(opts, WithSessionSeen(d.SignedIn.Seen))
 				}
 				RegisterLoginBroker(mux, d.API, d.Logger, opts...)
 				d.Logger.Info("native sign-in enabled", "routes", "/auth/* (internal/app/login_broker.go)")

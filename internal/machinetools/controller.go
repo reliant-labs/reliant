@@ -9,8 +9,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math"
 	"strings"
+	"time"
 
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/svcerr"
@@ -20,9 +22,11 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/automationcred"
+	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
+	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -51,12 +55,20 @@ type machinePoolReader interface {
 // does. The caller's id is on the ctx, as the auth middleware puts it. The
 // writes carry no request credential here, so the registry refuses them
 // unless the tool marked the ctx with the card a person approved for exactly
-// that write (auth.WithApprovedCard, which asUser keeps).
+// that write (auth.WithApprovedCard), or with the owner's standing approval
+// (auth.WithStandingApproval); asUser keeps both.
 type machinePoolAdmin interface {
+	// ListDaemons is read for each machine's latest load (machineLoads).
+	ListDaemons(context.Context, *connect.Request[pb.ListDaemonsRequest]) (*connect.Response[pb.ListDaemonsResponse], error)
 	SetMachineLabels(context.Context, *connect.Request[pb.SetMachineLabelsRequest]) (*connect.Response[pb.SetMachineLabelsResponse], error)
 	ListMachinePools(context.Context, *connect.Request[pb.ListMachinePoolsRequest]) (*connect.Response[pb.ListMachinePoolsResponse], error)
 	PutMachinePool(context.Context, *connect.Request[pb.PutMachinePoolRequest]) (*connect.Response[pb.PutMachinePoolResponse], error)
 	DeleteMachinePool(context.Context, *connect.Request[pb.DeleteMachinePoolRequest]) (*connect.Response[pb.DeleteMachinePoolResponse], error)
+}
+
+// settingsReader reads the owner's settings rows for a key.
+type settingsReader interface {
+	ListSettingsByKey(ctx context.Context, userID, keyPattern string) ([]*core.Setting, error)
 }
 
 // machineWaker wakes one machine; *toolexec.NATSDaemonRouter is it.
@@ -84,6 +96,9 @@ type Deps struct {
 	// Pools labels machines and defines pools; nil leaves those tools
 	// unavailable.
 	Pools machinePoolAdmin
+	// Settings reads the owner's approvals setting; nil asks for every card.
+	// forge:optional-dep
+	Settings settingsReader
 }
 
 // Controller is tools.MachineController for the worker.
@@ -100,6 +115,7 @@ type Controller struct {
 	waker    machineWaker
 	actions  machineActions
 	pools    machinePoolAdmin
+	settings settingsReader
 }
 
 var _ tools.MachineController = (*Controller)(nil)
@@ -107,7 +123,7 @@ var _ tools.MachineController = (*Controller)(nil)
 // New is the controller over d. It is never nil: a runtime with no control
 // plane (self-hosted) does not build one, and the tools say so.
 func New(d Deps) *Controller {
-	return &Controller{repo: d.Registry, poolRows: d.PoolRows, waker: d.Waker, actions: d.Actions, pools: d.Pools}
+	return &Controller{repo: d.Registry, poolRows: d.PoolRows, waker: d.Waker, actions: d.Actions, pools: d.Pools, settings: d.Settings}
 }
 
 func (m *Controller) ListMachines(ctx context.Context, userID string) ([]tools.MachineSummary, error) {
@@ -116,16 +132,39 @@ func (m *Controller) ListMachines(ctx context.Context, userID string) ([]tools.M
 		return nil, err
 	}
 	pools, live := m.poolMembership(ctx, userID)
+	loads := m.machineLoads(ctx, userID)
 	out := make([]tools.MachineSummary, 0, len(daemons))
 	for _, d := range daemons {
 		s := tools.MachineSummary{ID: d.ID, Name: d.Name, Type: deref(d.DaemonType), State: deref(d.LifecyclePhase), Size: deref(d.Size),
-			Labels: d.Labels, Pools: pools[d.ID], LiveRuns: live[d.ID]}
+			Labels: d.Labels, Pools: pools[d.ID], LiveRuns: live[d.ID], Load: loads[d.ID]}
 		if s.Name == "" {
 			s.Name = deref(d.Hostname)
 		}
 		out = append(out, s)
 	}
 	return out, nil
+}
+
+// machineLoads is, per connected machine, what its daemon last reported of its
+// CPU, memory and disk (machinehealth.Summary). Best effort, like
+// poolMembership: a failed read shows no load rather than failing the listing.
+func (m *Controller) machineLoads(ctx context.Context, userID string) map[string]string {
+	if m.pools == nil {
+		return nil
+	}
+	resp, err := m.pools.ListDaemons(asUser(ctx, userID), connect.NewRequest(&pb.ListDaemonsRequest{}))
+	if err != nil {
+		slog.WarnContext(ctx, "the machines' load could not be read; listing them without it", "error", err)
+		return nil
+	}
+	out := make(map[string]string, len(resp.Msg.GetDaemons()))
+	for _, d := range resp.Msg.GetDaemons() {
+		// Resources is the live session's: a stored disk report alone may be old.
+		if d.GetResources() != nil {
+			out[d.GetDaemonId()] = machinehealth.Summary(d.GetResources(), d.GetDisk(), time.Now())
+		}
+	}
+	return out
 }
 
 // poolMembership is, per machine, the names of the pools it is a member of
@@ -308,6 +347,27 @@ func (m *Controller) ActivationMachine(ctx context.Context, chatID string) (stri
 		return *chat.ActiveDaemonID, nil
 	}
 	return trigger.DaemonID, nil
+}
+
+// ApprovalMode is the chat owner's approvals setting for the chat's project,
+// raised to the floor of the chat's organization. A chat with no organization
+// has a floor nobody can read, so it is an error, never "no floor".
+func (m *Controller) ApprovalMode(ctx context.Context, chat *db.Chat) (automationpolicy.ApprovalMode, error) {
+	if m.settings == nil {
+		return "", errors.New("the approvals setting is not available in this runtime")
+	}
+	settings, err := m.settings.ListSettingsByKey(ctx, chat.UserID, automationpolicy.ApprovalSettingKey)
+	if err != nil {
+		return "", err
+	}
+	mode := automationpolicy.ResolveApprovalMode(settings, chat.ProjectID)
+	if mode != automationpolicy.ApprovalNever {
+		return mode, nil
+	}
+	if deref(chat.OrgID) == "" {
+		return "", errors.New("the chat has no organization, so its approval floor is unknown")
+	}
+	return automationpolicy.WithOrgFloor(ctx, mode, *chat.OrgID), nil
 }
 
 // owned refuses a machine that is not the user's. The control plane checks

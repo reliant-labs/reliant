@@ -144,6 +144,45 @@ function libraryDeclaring(...triggers: ReturnType<typeof declaration>[]) {
 }
 
 describe("WorkflowDetailPage", () => {
+  // A built-in can turn a trigger on for a person (`enabled_by_default`): it is
+  // an ordinary activation with no machine, and must be as easy to turn off.
+  it("lets a person pause, set up or remove a trigger that was turned on for them", async () => {
+    const user = userEvent.setup();
+    const daily = create(WorkflowTriggerSchema, {
+      name: "daily",
+      enabledByDefault: true,
+      source: { case: "schedule", value: create(ScheduleSourceSchema, { cron: ["0 8 * * 1-5"], timezone: "owner" }) },
+    });
+    const activation = create(TriggerSchema, {
+      ...protoTrigger("a1", "triage", "Triage daily"),
+      daemonId: "",
+      daemonName: "",
+      noMachine: true,
+      workflowTrigger: "daily",
+      source: daily.source,
+    });
+    mocks.listWorkflows.mockResolvedValue(libraryDeclaring(daily));
+    mocks.getWorkflow.mockResolvedValue(
+      create(GetWorkflowResponseSchema, { source: "project", workflow: create(WorkflowSchema, { name: "triage", triggers: [daily] }) }),
+    );
+    mocks.listTriggers.mockResolvedValue({ triggers: [activation] });
+    mocks.setTriggerEnabled.mockResolvedValue({ trigger: activation });
+    renderDetail();
+
+    const row = await screen.findByTestId("trigger-row-a1");
+    expect(row).toHaveTextContent("Every weekday at 8:00 AM · Your time zone");
+    await user.click(within(row).getByRole("button", { expanded: false }));
+    expect(within(row).getByTestId("trigger-definition")).toHaveTextContent("web & integrations only");
+    expect(within(row).getByRole("button", { name: "Settings" })).toBeInTheDocument();
+
+    await user.click(within(row).getByRole("button", { name: "Remove trigger" }));
+    expect(screen.getByRole("dialog")).toHaveTextContent("It is not turned on again by itself.");
+    await user.click(within(screen.getByRole("dialog")).getByRole("button", { name: "Cancel" }));
+
+    await user.click(within(row).getByRole("switch", { name: "daily on" }));
+    await waitFor(() => expect(mocks.setTriggerEnabled).toHaveBeenCalledWith(expect.objectContaining({ id: "a1", enabled: false })));
+  });
+
   it("shows the workflow's recent runs, filtered to it", async () => {
     renderDetail();
     expect(await screen.findByRole("heading", { level: 1, name: "Triage" })).toBeInTheDocument();

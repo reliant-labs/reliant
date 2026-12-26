@@ -228,10 +228,14 @@ message GitHubTagContainsCondition {
   string tag = 5;
 }
 
-// ReleaseContainsCondition holds when an app's current release in an
-// environment contains a commit. Not supported yet: a wait naming it is
-// refused at registration until the control plane's release read ships.
+// ReleaseContainsCondition holds when the release an app's environment runs
+// now, in the wait's organization, contains a commit: the commit the
+// release recorded for the component built from repository has the target
+// as an ancestor (or is it). The release is read from the hosted control
+// plane (DeployInternalService.GetCurrentRelease), polled; a release whose
+// commit is dirty or unrecorded never meets it.
 message ReleaseContainsCondition {
+  // The app: the forge project the environment belongs to.
   string app = 1;
   string env = 2;
   oneof target {
@@ -243,6 +247,10 @@ message ReleaseContainsCondition {
   // owner/name, for pull_number and the containment check.
   string repository = 5;
   string repository_id = 6;
+  // The release component whose commit is compared: "head" (the app's own
+  // repository), "forge", or a source-pinned artifact's name
+  // ("reliant-web"). Empty picks the one component built from repository.
+  string component = 7;
 }
 
 // TimeAtCondition holds from a time on. A duration given to wait_for is

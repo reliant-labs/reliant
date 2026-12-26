@@ -160,7 +160,7 @@ type BackgroundProcess struct {
 	// leader's at start, journaled to prove the pid later
 	// (background_survive.go).
 	child    *hotswap.Child
-	crosses  bool // child is set; fixed at start, where child is replaced by a failed exec
+	crosses  bool // child is set and can be handed over; fixed at start, where child is replaced by a failed exec
 	outputs  [2]*outputLineWriter
 	identity osutil.ProcessIdentity
 	// fileOut and handoff are the output and ownership of a process an older
@@ -505,7 +505,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	cmd.Env = daemonpolicy.ChildEnv(ctx, env, opts.Credentials)
 	// A chat's command finds the gh shim first on PATH (internal/ghshim).
 	cmd.Env = ghshim.Default().Env(cmd.Env)
-	if _, err := opts.HeavyGate.Prepare(cmd, heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}); err != nil {
+	job := heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}
+	var laneNote string
+	cmd.Env, laneNote = opts.HeavyGate.HoldLane(cmd.Env, job)
+	if _, err := opts.HeavyGate.Prepare(cmd, job); err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		cancel()
 		return nil, err
@@ -559,6 +562,9 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// ahead of the output it completes. Or, where the process is to survive
 	// a self-update, pipes hotswap.Child reads (background_survive.go).
 	pipes := m.attachOutput(process, cmd)
+	if laneNote != "" {
+		_, _ = process.outputs[1].Write([]byte(laneNote))
+	}
 
 	// Its own process group, so a kill reaches every child (e.g. npm run dev),
 	// and — where the machine allows — its own cgroup with a process limit,
@@ -605,7 +611,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 
 	// Start goroutine to wait for process completion
 	if pipes != nil {
-		process.crosses, process.child = true, pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
+		process.crosses, process.child = hotswap.CanHandOver(cmd.Process.Pid), pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
 		go m.waitForProcess(process, process.child.Wait)
 	} else {
 		go m.waitForProcess(process, cmd.Wait)

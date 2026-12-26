@@ -117,9 +117,6 @@ const pay: Move = {
   },
 };
 
-/** The daily brief offer, answered (BriefStep's Continue). Costs nothing: it only records the answer. */
-const answerBrief = choose({ brief: "on" }, "brief=on");
-
 const COMPUTE_CHOICES: ComputeChoice[] = [
   "cloud_free_trial",
   "cloud_paid",
@@ -165,13 +162,9 @@ describe("F2 — a Back that changes the bill must re-ask for payment", () => {
     // The user buys AI credit. Wallet funded, credit leg settled.
     world = pay.apply(world);
     expect(world.facts.walletFunded).toBe(true);
-    expect(deriveStep(world.plan, world.facts)).toBe("brief");
-    world = answerBrief.apply(world);
     expect(deriveStep(world.plan, world.facts)).toBe("finish");
 
-    // Back three times: to the brief offer, the model step, then the compute step.
-    world = back.apply(world);
-    expect(deriveStep(world.plan, world.facts)).toBe("brief");
+    // Back twice: to the model step, then to the compute step.
     world = back.apply(world);
     expect(deriveStep(world.plan, world.facts)).toBe("model");
     world = back.apply(world);
@@ -202,13 +195,9 @@ describe("F2 — a Back that changes the bill must re-ask for payment", () => {
 
     world = pay.apply(world);
     expect(world.facts.computeEligible).toBe(true);
-    expect(deriveStep(world.plan, world.facts)).toBe("brief");
-    world = answerBrief.apply(world);
     expect(deriveStep(world.plan, world.facts)).toBe("project-choice");
 
     // Back to the model step and switch to Reliant's models on an empty wallet.
-    world = back.apply(world);
-    expect(deriveStep(world.plan, world.facts)).toBe("brief");
     world = back.apply(world);
     expect(deriveStep(world.plan, world.facts)).toBe("model");
     world = choose({ modelProvider: "reliant_credits" }, "Reliant's models").apply(
@@ -228,17 +217,12 @@ describe("F2 — a Back that changes the bill must re-ask for payment", () => {
     world = choose({ compute: "cloud_paid" }, "cloud").apply(world);
     world = choose({ modelProvider: "anthropic" }, "own key").apply(world);
     world = pay.apply(world);
-    world = answerBrief.apply(world);
 
-    world = back.apply(world); // → brief
     world = back.apply(world); // → model
     world = back.apply(world); // → compute
     world = choose({ compute: "cloud_free_trial" }, "cloud again").apply(world);
     world = choose({ modelProvider: "anthropic" }, "own key again").apply(world);
 
-    // Past checkout, to the brief offer Back un-answered, and nothing owed.
-    expect(deriveStep(world.plan, world.facts)).toBe("brief");
-    world = answerBrief.apply(world);
     expect(deriveStep(world.plan, world.facts)).toBe("project-choice");
   });
 });
@@ -289,7 +273,6 @@ describe("F2 — no walk of the UI reaches the app owing money", () => {
       ...PROVIDERS.map((modelProvider) =>
         choose({ modelProvider }, `provider=${modelProvider}`),
       ),
-      answerBrief,
       pay,
       back,
     ];
@@ -307,7 +290,6 @@ describe("F2 — no walk of the UI reaches the app owing money", () => {
         world.plan.compute,
         world.plan.modelProvider,
         world.plan.intent,
-        world.plan.brief,
         world.plan.computeSettled,
         world.plan.creditSettled,
         world.facts.computeEligible,
@@ -341,8 +323,6 @@ describe("F2 — no walk of the UI reaches the app owing money", () => {
     world = pay.apply(world);
     expect(deriveStep(world.plan, world.facts)).toBe("checkout");
     world = pay.apply(world);
-    expect(deriveStep(world.plan, world.facts)).toBe("brief");
-    world = answerBrief.apply(world);
     expect(TERMINAL_STEPS).toContain(deriveStep(world.plan, world.facts));
     expect(owesMoneyAtTerminal(world)).toBeNull();
   });
@@ -360,7 +340,6 @@ describe("F2 — no walk of the UI reaches the app owing money", () => {
         compute: "cloud_paid",
         modelProvider: "anthropic",
         intent: "build_app",
-        brief: "on",
         computeSettled: true,
       },
       facts: NEW_USER,
