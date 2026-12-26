@@ -4964,7 +4964,7 @@ func (m *MockPersonTurns) ChatPersonTurnAtCalls() []MockPersonTurnsChatPersonTur
 var _ PersonTurns = (*MockPersonTurns)(nil)
 
 // forge:section MockChatRows
-// forge:hash=92afa6ac79dec8b553197ce6b4e935900df9525ce4bd828736174da5b0a5a694
+// forge:hash=9f348a370ef46a661dd726f767094fbe4b73e124855b6d22ec11d835cf682433
 
 // MockChatRows is a test mock for the ChatRows interface.
 //
@@ -4978,7 +4978,7 @@ type MockChatRows struct {
 	GetChatRowFunc              func(context.Context, string) (*db.ChatRow, error)
 	UpdateChatActiveDaemonFunc  func(context.Context, string, *string) error
 	SetChatPausedForMachineFunc func(context.Context, string, bool) (bool, error)
-	FindNoMachineBranchFunc     func(context.Context, string, []string) (string, error)
+	FindNoMachineBranchesFunc   func(context.Context, string, []string) ([]string, error)
 }
 
 // GetChatRow records the call and delegates to GetChatRowFunc when set.
@@ -5008,13 +5008,13 @@ func (m *MockChatRows) SetChatPausedForMachine(ctx context.Context, chatID strin
 	return false, contractkit.MockNotSet("MockChatRows", "SetChatPausedForMachine")
 }
 
-// FindNoMachineBranch records the call and delegates to FindNoMachineBranchFunc when set.
-func (m *MockChatRows) FindNoMachineBranch(ctx context.Context, userID string, forkPointIDs []string) (string, error) {
-	m.Recorder.Record("FindNoMachineBranch", ctx, userID, forkPointIDs)
-	if m.FindNoMachineBranchFunc != nil {
-		return m.FindNoMachineBranchFunc(ctx, userID, forkPointIDs)
+// FindNoMachineBranches records the call and delegates to FindNoMachineBranchesFunc when set.
+func (m *MockChatRows) FindNoMachineBranches(ctx context.Context, userID string, forkPointIDs []string) ([]string, error) {
+	m.Recorder.Record("FindNoMachineBranches", ctx, userID, forkPointIDs)
+	if m.FindNoMachineBranchesFunc != nil {
+		return m.FindNoMachineBranchesFunc(ctx, userID, forkPointIDs)
 	}
-	return "", contractkit.MockNotSet("MockChatRows", "FindNoMachineBranch")
+	return nil, contractkit.MockNotSet("MockChatRows", "FindNoMachineBranches")
 }
 
 // MockChatRowsGetChatRowCall is one recorded call of MockChatRows.GetChatRow, one
@@ -5081,20 +5081,20 @@ func (m *MockChatRows) SetChatPausedForMachineCalls() []MockChatRowsSetChatPause
 	return out
 }
 
-// MockChatRowsFindNoMachineBranchCall is one recorded call of MockChatRows.FindNoMachineBranch, one
+// MockChatRowsFindNoMachineBranchesCall is one recorded call of MockChatRows.FindNoMachineBranches, one
 // field per parameter.
-type MockChatRowsFindNoMachineBranchCall struct {
+type MockChatRowsFindNoMachineBranchesCall struct {
 	Ctx          context.Context
 	UserID       string
 	ForkPointIDs []string
 }
 
-// FindNoMachineBranchCalls returns every recorded FindNoMachineBranch call, oldest first, with
-// its arguments typed. It reads the same log as Calls("FindNoMachineBranch").
-func (m *MockChatRows) FindNoMachineBranchCalls() []MockChatRowsFindNoMachineBranchCall {
-	var out []MockChatRowsFindNoMachineBranchCall
-	for _, c := range m.Recorder.Calls("FindNoMachineBranch") {
-		var r MockChatRowsFindNoMachineBranchCall
+// FindNoMachineBranchesCalls returns every recorded FindNoMachineBranches call, oldest first, with
+// its arguments typed. It reads the same log as Calls("FindNoMachineBranches").
+func (m *MockChatRows) FindNoMachineBranchesCalls() []MockChatRowsFindNoMachineBranchesCall {
+	var out []MockChatRowsFindNoMachineBranchesCall
+	for _, c := range m.Recorder.Calls("FindNoMachineBranches") {
+		var r MockChatRowsFindNoMachineBranchesCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
 		r.ForkPointIDs, _ = c.Args[2].([]string)

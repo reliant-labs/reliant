@@ -289,10 +289,9 @@ type ChatRows interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
 	UpdateChatActiveDaemon(ctx context.Context, chatID string, daemonID *string) error
 	SetChatPausedForMachine(ctx context.Context, chatID string, paused bool) (bool, error)
-	// FindNoMachineBranch is the user's branch with no machine forked at one of
-	// the messages, "" when there is none (a repeated "Continue without
-	// machine").
-	FindNoMachineBranch(ctx context.Context, userID string, forkPointIDs []string) (string, error)
+	// FindNoMachineBranches is the user's live branches with no machine forked
+	// at one of these messages, newest first.
+	FindNoMachineBranches(ctx context.Context, userID string, forkPointIDs []string) ([]string, error)
 }
 
 // ChatViews reads a chat with its computed state (activity, main thread, run).

@@ -108,29 +108,26 @@ func (s *Service) strandedQueuedMessages(ctx context.Context, fromChat *db.Chat,
 }
 
 // carriedMessageNamespace derives the id of the first queued message a branch
-// carries from the message it was branched at.
+// carries from the branch and the message it was branched at.
 var carriedMessageNamespace = uuid.MustParse("7b0e2f6a-91d4-4c8e-a53b-2d6c4e1f8a90")
 
-func carriedMessageID(forkPointID string) string {
-	return uuid.NewSHA1(carriedMessageNamespace, []byte(forkPointID)).String()
+func carriedMessageID(branchID, forkPointID string) string {
+	return uuid.NewSHA1(carriedMessageNamespace, []byte(branchID+"\x00"+forkPointID)).String()
 }
 
 // saveQueuedToBranch writes those messages to the branch's thread, oldest
-// first, shown or hidden as they were queued. The first is named after the fork
-// point, which is how a repeat of the request finds this branch once the
-// source chat's rows are gone (branchCarryingQueued).
+// first, shown or hidden as they were queued. The first is named after the branch
+// and its fork point, which is how a repeat of the request tells this branch
+// from an idle one there once the source chat's rows are gone
+// (branchCarryingQueued).
 func (s *Service) saveQueuedToBranch(ctx context.Context, chatID, thread, forkPointID string, queued []*db.AgentMessage) error {
 	for i, m := range queued {
 		role := int32(reliantv1.MessageRole_MESSAGE_ROLE_USER)
 		if i == 0 {
-			_, created, err := s.deps.Writer.SaveMessageToThreadOnce(ctx, chatID, thread, role, m.Body, &thread, m.Attachments, m.DisplayStyle, carriedMessageID(forkPointID))
-			if err != nil {
+			if _, _, err := s.deps.Writer.SaveMessageToThreadOnce(ctx, chatID, thread, role, m.Body, &thread, m.Attachments, m.DisplayStyle, carriedMessageID(chatID, forkPointID)); err != nil {
 				return fmt.Errorf("failed to carry a queued message to the branch: %w", err)
 			}
-			if created {
-				continue
-			}
-			// An earlier branch of this point, since archived, holds the id.
+			continue
 		}
 		if _, err := s.deps.Writer.SaveMessageToThread(ctx, chatID, thread, role, m.Body, &thread, m.Attachments, m.DisplayStyle); err != nil {
 			return fmt.Errorf("failed to carry a queued message to the branch: %w", err)
@@ -139,21 +136,35 @@ func (s *Service) saveQueuedToBranch(ctx context.Context, chatID, thread, forkPo
 	return nil
 }
 
-// branchCarryingQueued is the live branch that took the queued messages waiting
-// behind forkPointID, "" when none did.
-func (s *Service) branchCarryingQueued(ctx context.Context, forkPointID string) (string, error) {
-	carried, err := s.deps.Messages.FindMessage(ctx, carriedMessageID(forkPointID))
-	if err != nil || carried == nil {
+// newestNoMachineBranch is userID's newest live branch with no machine at one
+// of forkPointIDs, "" when there is none. A message queued after a branch was
+// made gets a branch of its own, so the newest one holds the latest request.
+func (s *Service) newestNoMachineBranch(ctx context.Context, userID string, forkPointIDs []string) (string, error) {
+	branches, err := s.chatRows().FindNoMachineBranches(ctx, userID, forkPointIDs)
+	if err != nil || len(branches) == 0 {
 		return "", err
 	}
-	branch, err := s.chatViews().GetChat(ctx, carried.ChatID)
+	return branches[0], nil
+}
+
+// branchCarryingQueued is userID's newest live branch that took queued messages
+// waiting behind forkPointID, "" when none did. A branch there that took none
+// is idle, and is not the answer to a request to carry on.
+func (s *Service) branchCarryingQueued(ctx context.Context, userID, forkPointID string) (string, error) {
+	branches, err := s.chatRows().FindNoMachineBranches(ctx, userID, []string{forkPointID})
 	if err != nil {
 		return "", err
 	}
-	if !branch.NoMachine || branch.State == db.ChatStateArchived {
-		return "", nil
+	for _, id := range branches {
+		carried, err := s.deps.Messages.FindMessage(ctx, carriedMessageID(id, forkPointID))
+		if err != nil {
+			return "", err
+		}
+		if carried != nil {
+			return id, nil
+		}
 	}
-	return branch.ID, nil
+	return "", nil
 }
 
 // queuedSince reports whether any of queued arrived after at.

@@ -208,9 +208,9 @@ func (s *Service) BranchChat(
 	if leavingMachine {
 		var existing string
 		if len(unanswered) > 0 {
-			existing, err = s.chatRows().FindNoMachineBranch(ctx, sourceChat.UserID, unanswered)
+			existing, err = s.newestNoMachineBranch(ctx, sourceChat.UserID, unanswered)
 		} else {
-			existing, err = s.branchCarryingQueued(ctx, branchPointMsg.ID)
+			existing, err = s.branchCarryingQueued(ctx, sourceChat.UserID, branchPointMsg.ID)
 		}
 		if err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to look for an earlier branch"))

@@ -4,6 +4,7 @@ package chat
 import (
 	"context"
 	"errors"
+	"fmt"
 	"sync"
 	"testing"
 
@@ -267,6 +268,46 @@ func TestContinueWithoutMachineAnswersAQueuedMessage(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, branchID, again.GetChat().GetId())
 	assert.Len(t, e.temporal.inputs, runs, "a repeated request starts nothing")
+}
+
+// Each batch of messages queued at the same point is a request of its own: the
+// repeat of the latest finds the branch that holds it, not an earlier one, and
+// not a branch its owner archived.
+func TestContinueWithoutMachineRepeatFindsTheLatestQueuedBranch(t *testing.T) {
+	for _, answered := range []bool{true, false} {
+		t.Run(fmt.Sprintf("answered=%t", answered), func(t *testing.T) {
+			e := newBranchContinueEnv(t)
+			e.waitForMachine(t)
+			if answered {
+				_, err := e.svc.deps.Writer.SaveMessageToThread(e.ctx, e.sourceID, e.sourceID,
+					int32(reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT), "hi", &e.sourceID, nil, nil)
+				require.NoError(t, err)
+			}
+			at := e.lastMessageID(t)
+			continueAt := func() string {
+				resp, err := e.continueWithoutMachine(e.ctx, at)
+				require.NoError(t, err)
+				return resp.GetChat().GetId()
+			}
+
+			e.queue(t, "first")
+			first := continueAt()
+			e.queue(t, "second")
+			second := continueAt()
+			require.NotEqual(t, first, second, "a message queued since is a new request")
+			assert.Equal(t, "second", e.userTexts(t, second)[len(e.userTexts(t, second))-1])
+			assert.Equal(t, second, continueAt(), "the repeat is the latest branch")
+
+			require.NoError(t, e.svc.deps.Repo.UpdateChatState(e.ctx, first, db.ChatStateArchived, "put away"))
+			assert.Equal(t, second, continueAt(), "archiving the earlier one changes nothing")
+
+			require.NoError(t, e.svc.deps.Repo.UpdateChatState(e.ctx, second, db.ChatStateArchived, "put away"))
+			e.queue(t, "third")
+			third := continueAt()
+			assert.NotContains(t, []string{first, second}, third)
+			assert.Equal(t, third, continueAt(), "a branch made after archived ones is found too")
+		})
+	}
 }
 
 func TestContinueWithoutMachineLeavesAnAnsweredChatIdle(t *testing.T) {
