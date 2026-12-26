@@ -72,12 +72,6 @@ func TestPutAndListMachinePools(t *testing.T) {
 		ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) {
 			return []*core.MachinePool{put}, nil
 		},
-		GetMachinePoolByNameFunc: func(context.Context, string, string) (*core.MachinePool, error) {
-			if put == nil {
-				return nil, core.ErrMachinePoolNotFound
-			}
-			return put, nil
-		},
 		ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 			return []core.MachinePoolMemberRow{{DaemonID: "d-1", Name: "cicd", Phase: "connected", LiveRuns: 2}}, nil
 		},
@@ -179,14 +173,6 @@ func TestPoolMembersTakeTheMemberIdleTimeout(t *testing.T) {
 		ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) {
 			return pools, nil
 		},
-		GetMachinePoolByNameFunc: func(_ context.Context, _, name string) (*core.MachinePool, error) {
-			for _, p := range pools {
-				if p.Name == name {
-					return p, nil
-				}
-			}
-			return nil, core.ErrMachinePoolNotFound
-		},
 		ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 			return nil, nil
 		},
@@ -223,13 +209,6 @@ func TestPutMachinePoolReservedSlots(t *testing.T) {
 	t.Parallel()
 	stored := map[string]*core.MachinePool{}
 	pools := &daemon_registry.MockPools{
-		GetMachinePoolByNameFunc: func(_ context.Context, _, name string) (*core.MachinePool, error) {
-			if p, ok := stored[name]; ok {
-				copied := *p
-				return &copied, nil
-			}
-			return nil, core.ErrMachinePoolNotFound
-		},
 		PutMachinePoolFunc: func(_ context.Context, p *core.MachinePool, _ string, _ time.Time) (*core.MachinePool, error) {
 			copied := *p
 			if current := stored[p.Name]; current != nil {

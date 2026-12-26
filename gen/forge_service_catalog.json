@@ -732,6 +732,7 @@
         "WaitReader",
         "WaitScanner",
         "WebhookRelay",
+        "WebhookoutSender",
         "WorkerCatalogSearch",
         "WorkerChat",
         "WorkerDaemonRouter",
@@ -13248,6 +13249,12 @@
             {
               "name": "phone_chat",
               "kind": "bool"
+            },
+            {
+              "name": "access_level",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatAccessLevel",
+              "optional": true
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -15281,6 +15288,12 @@
             "AGENT_MESSAGE_KIND_RUN_MESSAGE",
             "AGENT_MESSAGE_KIND_WAIT_RESULT"
           ],
+          "reliant.v1.ChatAccessLevel": [
+            "CHAT_ACCESS_LEVEL_UNSPECIFIED",
+            "CHAT_ACCESS_LEVEL_VIEW",
+            "CHAT_ACCESS_LEVEL_REPLY",
+            "CHAT_ACCESS_LEVEL_MANAGE"
+          ],
           "reliant.v1.ChatActivity": [
             "CHAT_ACTIVITY_IDLE",
             "CHAT_ACTIVITY_RUNNING",
@@ -15427,6 +15440,12 @@
             6,
             7
           ],
+          "reliant.v1.ChatAccessLevel": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.ChatActivity": [
             0,
             1,
@@ -15566,6 +15585,10 @@
           "reliant.v1.AgentMessageKind": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "AgentMessageKind"
+          },
+          "reliant.v1.ChatAccessLevel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatAccessLevel"
           },
           "reliant.v1.ChatActivity": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -29225,7 +29248,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding the defaults first."
+            "Description": "ListWorkflowTemplates lists the org's workflow templates by key,\nseeding defaults and refreshing still-seeded definitions first."
           },
           {
             "Name": "GetWorkflowTemplate",
@@ -29247,7 +29270,7 @@
               "Declared": true,
               "None": "read; a first read seeds the org's default templates"
             },
-            "Description": "GetWorkflowTemplate returns one template by key, seeding as\nListWorkflowTemplates does."
+            "Description": "GetWorkflowTemplate returns one template by key, seeding and refreshing\nas ListWorkflowTemplates does."
           },
           {
             "Name": "UpsertWorkflowTemplate",
@@ -75670,6 +75693,12 @@
             {
               "name": "phone_chat",
               "kind": "bool"
+            },
+            {
+              "name": "access_level",
+              "kind": "enum",
+              "type_name": "reliant.v1.ChatAccessLevel",
+              "optional": true
             }
           ],
           "reliant.v1.ChatMember": [
@@ -76234,6 +76263,12 @@
           "reliant.v1.WorktreeSummary": "reliant/v1/worktree.proto"
         },
         "Enums": {
+          "reliant.v1.ChatAccessLevel": [
+            "CHAT_ACCESS_LEVEL_UNSPECIFIED",
+            "CHAT_ACCESS_LEVEL_VIEW",
+            "CHAT_ACCESS_LEVEL_REPLY",
+            "CHAT_ACCESS_LEVEL_MANAGE"
+          ],
           "reliant.v1.ChatActivity": [
             "CHAT_ACTIVITY_IDLE",
             "CHAT_ACTIVITY_RUNNING",
@@ -76309,6 +76344,12 @@
           ]
         },
         "EnumNumbers": {
+          "reliant.v1.ChatAccessLevel": [
+            0,
+            1,
+            2,
+            3
+          ],
           "reliant.v1.ChatActivity": [
             0,
             1,
@@ -76384,6 +76425,10 @@
           ]
         },
         "EnumGoRefs": {
+          "reliant.v1.ChatAccessLevel": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "ChatAccessLevel"
+          },
           "reliant.v1.ChatActivity": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ChatActivity"
@@ -86919,6 +86964,10 @@
             },
             {
               "name": "repository_id",
+              "kind": "string"
+            },
+            {
+              "name": "component",
               "kind": "string"
             }
           ],
@@ -99037,7 +99086,7 @@
     {
       "consumer": "Catalog",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/catalog.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -99230,6 +99279,17 @@
     },
     {
       "consumer": "Chat",
+      "field": "FundingLeases",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.FundingLeases",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
       "field": "GroupMembers",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.GroupMembers",
       "methods": [],
@@ -99270,6 +99330,19 @@
       "providers": [
         "ORM",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Members",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.MemberDirectory",
+      "methods": [],
+      "candidates": [
+        "OrgResolver"
+      ],
+      "providers": [
+        "OrgResolver"
       ],
       "resolution": "composition_expression"
     },
@@ -99318,6 +99391,17 @@
       ],
       "providers": [
         "PauseService"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "PersonPicks",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.PersonPicks",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
       ],
       "resolution": "composition_expression"
     },
@@ -99441,6 +99525,17 @@
       "consumer": "Chat",
       "field": "Senders",
       "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.Senders",
+      "methods": [],
+      "candidates": [],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Chat",
+      "field": "Settings",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/chat.SettingsReader",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -100161,7 +100256,7 @@
     {
       "consumer": "EngineEndUser",
       "field": "EndUsers",
-      "interface": "github.com/reliant-labs/reliant/internal/endusers.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_end_user.EndUsers",
       "methods": [],
       "candidates": [
         "Endusers"
@@ -100296,7 +100391,7 @@
     {
       "consumer": "EngineRun",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_run.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100361,7 +100456,7 @@
     {
       "consumer": "EngineWebhookEndpoint",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_webhook_endpoint.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -100401,7 +100496,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Catalog",
-      "interface": "github.com/reliant-labs/reliant/internal/workflowcatalog.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Catalog",
       "methods": [],
       "candidates": [
         "Workflowcatalog"
@@ -100414,7 +100509,7 @@
     {
       "consumer": "EngineWorkflow",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/engine_workflow.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",
@@ -102038,7 +102133,7 @@
     {
       "consumer": "OrgProviderAccount",
       "field": "Seats",
-      "interface": "github.com/reliant-labs/reliant/internal/seatmatch.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/org_provider_account.Seats",
       "methods": [],
       "candidates": [
         "Seatmatch"
@@ -102881,7 +102976,7 @@
     {
       "consumer": "ProviderAccount",
       "field": "Chats",
-      "interface": "github.com/reliant-labs/reliant/internal/chataccess.Service",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/provider_account.Chats",
       "methods": [],
       "candidates": [],
       "providers": [
@@ -103099,6 +103194,20 @@
       "providers": [
         "ORM",
         "UpdatePublisher"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Question",
+      "field": "Replies",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/question.ReplyGate",
+      "methods": [],
+      "candidates": [
+        "Chat",
+        "WorkerChat"
+      ],
+      "providers": [
+        "Chat"
       ],
       "resolution": "composition_expression"
     },
@@ -104572,6 +104681,19 @@
     },
     {
       "consumer": "TemporalWorker",
+      "field": "WebhookSender",
+      "interface": "github.com/reliant-labs/reliant/internal/webhookout/sender.Service",
+      "methods": [],
+      "candidates": [
+        "WebhookoutSender"
+      ],
+      "providers": [
+        "WebhookoutSender"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "TemporalWorker",
       "field": "WriteLedger",
       "interface": "github.com/reliant-labs/reliant/internal/integrations/writeledger.Service",
       "methods": [],
@@ -105073,7 +105195,7 @@
     {
       "consumer": "Trigger",
       "field": "Gate",
-      "interface": "github.com/reliant-labs/reliant/internal/featuregate.Gate",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/trigger.Gate",
       "methods": [],
       "candidates": [
         "EngineGate",

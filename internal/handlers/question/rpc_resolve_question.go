@@ -57,7 +57,10 @@ func (s *Service) ResolveQuestion(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to get question"))
 	}
-	if !authz.CanOwnChat(ctx, userID, chat) {
+	// With collaboration on, a chat's reply and manage members answer too
+	// (control-plane docs/design/chat-collaboration.md §2.3); a view-level
+	// member, an org-wide viewer and everyone else are NotFound.
+	if !s.mayAnswer(ctx, userID, chat) {
 		return nil, svcerr.NotFound("question")
 	}
 
@@ -78,6 +81,23 @@ func (s *Service) resolvePending(
 	question *db.Question,
 	userID, action, response string,
 ) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
+	// A member's answer drives the owner's run as their message would, so it
+	// meets the same funding rule (chat-collaboration.md §5.3), and it is
+	// recorded as theirs: the question's answered_by, and the author of any
+	// message it saves (§6.1). Only collaboration lets a member this far
+	// (mayAnswer); the owner never reaches the gate.
+	if !authz.IsChatOwner(userID, chat) {
+		if s.deps.Replies == nil {
+			return nil, svcerr.NotFound("question")
+		}
+		if err := s.deps.Replies.MemberReplyRefusal(ctx, chat, userID); err != nil {
+			return nil, err
+		}
+	}
+	if s.deps.Replies != nil {
+		ctx = db.WithMessageAuthor(ctx, s.deps.Replies.ReplyAuthor(ctx, chat, userID))
+	}
+
 	// An async ask_question node's question with on_answer: record (the
 	// default): the node reads the answer from the row on a later run, so it
 	// is recorded and messaged to nobody — a message would restart the
@@ -90,7 +110,7 @@ func (s *Service) resolvePending(
 	// thread that asked, or, for a node's on_answer: continue question, to
 	// the chat, which acts on it.
 	if question.Async {
-		return s.resolveAsyncQuestion(ctx, chat, question, response)
+		return s.resolveAsyncQuestion(ctx, chat, question, userID, response)
 	}
 
 	// Resolve the question in the database
@@ -99,8 +119,14 @@ func (s *Service) resolvePending(
 		responseData = &response
 	}
 
-	if err := s.deps.Resolver.ResolveQuestion(ctx, question.ID, responseData); err != nil {
+	resolved, err := s.resolve(ctx, chat, question.ID, responseData, userID)
+	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to resolve question"))
+	}
+	if !resolved {
+		// Another person's answer resolved it first: theirs is the one
+		// recorded and signalled, and nothing of this one is saved.
+		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
 
 	// For "reply" action with response_data and ask_user metadata: save user message to thread
@@ -126,6 +152,32 @@ func (s *Service) resolvePending(
 	return connect.NewResponse(&reliantv1.ResolveQuestionResponse{
 		Success: true,
 	}), nil
+}
+
+// resolve resolves the question id with responseData as userID's answer,
+// and reports whether it did. With collaboration on, the answer is recorded
+// as the answerer's (questions.answered_by; NULL for the chat's owner) and
+// only a question still pending is answered, so of two people answering
+// exactly one wins (chat-collaboration.md §6.1, §7). Off, only the owner
+// answers and the question resolves as it always has.
+func (s *Service) resolve(ctx context.Context, chat *db.Chat, id string, responseData *string, userID string) (bool, error) {
+	if !s.deps.Collaboration.GetEnabled() {
+		return true, s.deps.Resolver.ResolveQuestion(ctx, id, responseData)
+	}
+	answeredBy := ""
+	if !authz.IsChatOwner(userID, chat) {
+		answeredBy = userID
+	}
+	return s.deps.Resolver.AnswerQuestion(ctx, id, responseData, answeredBy)
+}
+
+// mayAnswer reports whether userID may answer chat's questions: its owner,
+// and with chat collaboration on a member holding reply or manage.
+func (s *Service) mayAnswer(ctx context.Context, userID string, chat *db.Chat) bool {
+	if s.deps.Collaboration.GetEnabled() {
+		return authz.CanReplyChat(ctx, userID, chat)
+	}
+	return authz.CanOwnChat(ctx, userID, chat)
 }
 
 // signalQuestion sends a signal to the workflow using PauseService.SignalWithRecovery

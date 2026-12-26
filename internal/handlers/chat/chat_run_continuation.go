@@ -50,19 +50,21 @@ func (s *Service) routeRunContinuation(
 	req *connect.Request[reliantv1.SendMessageRequest],
 	chat *db.Chat,
 	prior *priorSend,
-	userID, clientID string,
+	sender, clientID string,
 	systemMessages []*reliantv1.InputMessage,
 	userContent string,
 ) (runContinuation, error) {
 	none := runContinuation{}
 	workflowID := chat.MainThreadID()
-	// Answering to continue takes the run into the person's chats (adoption):
-	// an automation's archived chat comes back, where an archived one would
-	// hide the approvals the continuation may need; a launch run still
-	// finishing does not archive it afterwards
-	// (archiveSucceededAutomationRun); and the reply is listed where the
-	// person can find it.
-	adopted, err := s.setChatAdopted(ctx, chat.ID, true)
+	// Answering to continue takes the run into its owner's chats (adoption),
+	// whether the owner answered or a member did: an automation's archived
+	// chat comes back, where an archived one would hide the approvals the
+	// continuation may need; a launch run still finishing does not archive it
+	// afterwards (archiveSucceededAutomationRun); and the reply is listed
+	// where the owner can find it.
+	adopted, err := s.writeChatAdopted(ctx, chat.ID, chat.UserID, true, func() (*db.Chat, error) {
+		return s.chatForSend(ctx, chat.ID, sender)
+	})
 	if err != nil {
 		return none, err
 	}
@@ -99,7 +101,7 @@ func (s *Service) routeRunContinuation(
 		if prior != nil {
 			return prior.messageID(), nil
 		}
-		row, err := s.queueIncomingMessage(ctx, req, chat, userID, clientID, thread, workflowID, systemMessages, userContent)
+		row, err := s.queueIncomingMessage(ctx, req, chat, sender, clientID, thread, workflowID, systemMessages, userContent)
 		if err != nil {
 			return "", svcerr.WrapOr(err, svcerr.Internal("failed to save message"))
 		}
@@ -166,7 +168,7 @@ func (s *Service) routeRunContinuation(
 	startRun := runContinuation{startRun: true, savedMessageID: messageID, thread: thread, queued: queued}
 
 	if root.Status == db.Paused() {
-		outcome, err := s.resumePausedRun(ctx, userID, chat, root.WorkflowName, thread, nil, nil)
+		outcome, err := s.resumePausedRun(ctx, chat.UserID, chat, root.WorkflowName, thread, nil, nil)
 		if err != nil {
 			return none, svcerr.WrapOr(err, svcerr.Internal("failed to resume paused workflow"))
 		}

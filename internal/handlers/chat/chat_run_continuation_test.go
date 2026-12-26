@@ -14,6 +14,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/questions"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
@@ -160,4 +161,30 @@ func TestRunContinuation_PausedRunIsResumed(t *testing.T) {
 	wf, err := store.LoadWorkflow(f.ctx, f.repo.ORM(), f.chatID)
 	require.NoError(t, err)
 	assert.Equal(t, db.Active(), wf.Status)
+}
+
+// A chat's reply member answers: the run that continues is the owner's, the
+// message is the member's, and the owner's archived chat comes back as it
+// does for the owner's own answer.
+func TestRunContinuation_AMembersAnswerContinuesTheOwnersRun(t *testing.T) {
+	f := newCollabFixture(t, core.TriggerEventKindSchedule, db.Completed())
+	ctx := context.Background()
+	launchByTrigger(t, ctx, f.repo, f.chatID)
+	require.NoError(t, f.deps.Repo.UpdateChatState(ctx, f.chatID, db.ChatStateArchived, "automation finished"))
+	f.deps.Questions = &MockQuestions{PendingQuestionsByThreadFunc: func(context.Context, string) (map[string]*db.Question, error) {
+		return nil, nil
+	}}
+
+	_, err := sendRunContinuation(f.as(collabReply), f.service(), continuationSend(f.chatID))
+	require.NoError(t, err)
+
+	require.Len(t, f.temporal.inputs, 1)
+	assert.True(t, f.temporal.inputs[0].ExecContext.Continuation)
+	msgs := f.userMessages(t)
+	require.Len(t, msgs, 1)
+	assert.Equal(t, collabReply, ptrValue(msgs[0].AuthorUserID))
+	chat, err := f.deps.ChatViews.GetChat(ctx, f.chatID)
+	require.NoError(t, err)
+	assert.NotEqual(t, db.ChatStateArchived, chat.State)
+	assert.NotNil(t, chat.AdoptedAt)
 }
