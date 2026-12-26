@@ -17,6 +17,11 @@ import (
 type stubRepo struct {
 	*project.MockRepository
 	GetProjectFunc func(ctx context.Context, id string) (*db.Project, error)
+	// DeleteProjectDaemonFunc observes the checkout row a settled remove
+	// deletes: the fixture's SettleCheckoutTeardown calls it, as the store's
+	// settle deletes the row in the same transaction. Repository has no
+	// DeleteProjectDaemon of its own; the handlers never delete the row.
+	DeleteProjectDaemonFunc func(ctx context.Context, projectID, daemonID string) error
 }
 
 func (r *stubRepo) GetProject(ctx context.Context, id string) (*db.Project, error) {
@@ -30,15 +35,15 @@ func (r *stubRepo) GetProject(ctx context.Context, id string) (*db.Project, erro
 // composition root wires them: the stores over d.Repo's database when it has
 // one, else d.Repo itself when it answers the read (a fixture).
 func withDeps(d project.Deps) project.TestOption {
-	if r, ok := d.Repo.(interface{ ORM() *orm.Client }); ok {
+	if r, ok := d.Repo.(orm.Context); ok {
 		if d.ProjectRows == nil {
-			d.ProjectRows = store.NewProjectExtStore(r.ORM())
+			d.ProjectRows = store.NewProjectExtStore(r)
 		}
 		if d.Machines == nil {
-			d.Machines = store.NewDaemonExtStore(r.ORM())
+			d.Machines = store.NewDaemonExtStore(r)
 		}
 		if d.Repos == nil {
-			d.Repos = store.NewRepoExtStore(r.ORM())
+			d.Repos = store.NewRepoExtStore(r)
 		}
 	}
 	if p, ok := d.Repo.(project.ProjectReader); ok && d.ProjectRows == nil {

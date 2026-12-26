@@ -496,6 +496,35 @@ export async function listMachineDirectory(path: string, worktreeId?: string): P
   };
 }
 
+export interface FilePathList {
+  /** Workspace-relative, "/"-separated paths. */
+  paths: string[];
+  /** Not every file (or every match): ask again with a query for the rest. */
+  truncated: boolean;
+}
+
+/**
+ * The workspace's files as one flat list of workspace-relative paths, or only
+ * the best matches of `query` (the quick file open's candidates). The machine
+ * serves it from a walk that honours .gitignore and skips dependency folders.
+ * A machine too old for it fails with the `file_list_unsupported` reason
+ * (lib/errorReasons); the caller falls back to {@link getFileTree}.
+ */
+export async function listFilePaths(
+  worktreeId?: string,
+  options: { query?: string; limit?: number } = {},
+): Promise<FilePathList> {
+  const projectId = requireProjectId();
+  const response = await client.listFilePaths({
+    projectId,
+    worktreeId,
+    chatId: await activeChatIdForAPI(),
+    query: options.query || undefined,
+    limit: options.limit,
+  });
+  return { paths: response.paths, truncated: response.truncated };
+}
+
 export function isBinaryFileError(error: unknown): boolean {
   return error instanceof ConnectError && error.code === Code.FailedPrecondition;
 }

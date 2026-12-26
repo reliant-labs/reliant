@@ -57,7 +57,7 @@ func TestSavedWorkflows_OrgIsVerifiedAndListed(t *testing.T) {
 	ctx := authz.WithMembership(context.WithValue(context.Background(), auth.UserIDContextKey, userID), resolver)
 	now := time.Now().UTC()
 	projectID := "org-project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "P", Path: t.TempDir(),
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))

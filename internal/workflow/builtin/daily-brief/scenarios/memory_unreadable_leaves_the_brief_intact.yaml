@@ -1,0 +1,44 @@
+name: memory_unreadable_leaves_the_brief_intact
+description: >-
+  Memory answers with a routine fact whose expiry is not a real time, so reading the brief's state fails. That
+  step's failure is tolerated: the brief goes out without memory (nothing hidden, no review, no note), and no
+  memory write runs on a state the brief could not read.
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-14T08:00:00Z", fired_at: "2026-12-14T08:00:01Z", trigger_name: daily, manual: false}
+inputs:
+  investigate: false
+events:
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: []}}
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: prs_mine
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: mail
+    output: {uses: gmail/message.list@1, is_error: false, data: {items: []}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+  - node: memory_prepare
+    output:
+      uses: reliant/memory.prepare_consolidation@1
+      is_error: false
+      data:
+        batch_id: "memcons:u1:2026-12-14:1"
+        threads: []
+        routine:
+          - {id: f1, kind: preference, subject: "s", body: "b", tags: ["brief:snooze", "brief-item:run:r1"], expires_at: "2026-13-45T99:00:00Z", created_at: "2026-12-13T09:00:00Z"}
+expect:
+  outcome: completed
+  completed: [save_facts, save_brief]
+  skipped: [memory_note, memory_review_shown, memory_extract, memory_results, memory_apply]
+  messages:
+    save_brief:
+      count: 1
+      content_contains: ["Nothing needs you today"]

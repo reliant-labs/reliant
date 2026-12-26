@@ -9,8 +9,8 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/secretredact"
 	"github.com/reliant-labs/reliant/internal/vault"
-	"github.com/reliant-labs/reliant/pkg/secretredact"
 )
 
 // allowedAPIKeyHeaders is the closed set of headers an api_key connection may

@@ -13,6 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 	"github.com/reliant-labs/reliant/internal/workflow/model"
 )
 
@@ -32,7 +33,7 @@ func TestWorkflowStatus_DeclaredSkipIsNotAFailure(t *testing.T) {
 		Outcome: model.OutcomeSkipped, OutcomeNode: "unhealthy", LaunchRun: true,
 	}
 	var out WorkflowStatusOutput
-	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(f.h.Repo()))).Execute, in, &out))
+	require.NoError(t, f.h.ExecuteActivity(NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, f.h.Repo()))).Execute, in, &out))
 
 	var runStatus, eventOutcome, rowOutcome sql.NullString
 	require.NoError(t, f.h.DB().QueryRowContext(ctx,
@@ -48,7 +49,7 @@ func TestWorkflowStatus_DeclaredSkipIsNotAFailure(t *testing.T) {
 	assert.False(t, chat.Unread, "a skip notifies nobody")
 	assert.Equal(t, db.ChatStateArchived, chat.State, "a skipped automation run is archived like a success")
 
-	messages, err := f.h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	messages, err := rowreads.Of(f.h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	assert.Empty(t, messages, "a skip writes no failure message")
 }

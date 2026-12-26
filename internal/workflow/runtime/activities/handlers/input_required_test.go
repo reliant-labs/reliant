@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/toolinput"
 )
@@ -101,7 +102,7 @@ func TestApprovalCreateActivity_RecordsInputCard(t *testing.T) {
 	require.NoError(t, json.Unmarshal(b, &input))
 
 	var output ApprovalCreateOutput
-	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(h.Repo())).Execute, input, &output))
+	require.NoError(t, h.ExecuteActivity(NewApprovalCreateActivity(approvalCreateDeps(rowreads.WithRepo(h.Repo()))).Execute, input, &output))
 	stored, err := store.GetApproval(ctx, h.Repo().ORM(), output.ApprovalID)
 	require.NoError(t, err)
 	require.NotNil(t, stored.Metadata)

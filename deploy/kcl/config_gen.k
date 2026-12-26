@@ -31,8 +31,20 @@ schema ApiServerConfigChatCollaboration:
     # Let chat owners and managers grant people view, reply or manage on a chat
     enabled: bool = False
 
+# forge:section schema ApiServerConfigNotifications
+# forge:hash=b352b0e19e28eb0140850e88639717bb16198c6151891342bcb7ba7f75ca1d01
+# ApiServerConfigNotifications is the notifications block (NotificationsConfig) — author its values in config.k as `notifications.<field> = ...`.
+schema ApiServerConfigNotifications:
+    # Send people the Inbox notifications they turned on (default true; false sends none)
+    enabled: bool = True
+    # Origin of the web app that links in notifications open (https://<host>, no path)
+    app_url: str = "https://app.reliantlabs.io"
+
+    check:
+        app_url != "", "app_url = \"\" cannot reach the process: an empty NOTIFICATIONS_APP_URL counts as unset, so it would load the default \"https://app.reliantlabs.io\" — set a value, or change its default in the proto"
+
 # forge:section schema ApiServerConfig
-# forge:hash=897954105beb96f3e4682eb0f1a4279e5096728f45bd206cd2c2fe74f1993ff2
+# forge:hash=71d6243ab27daf5096704d45e1083b03be07f08c0b4e3f45859e422d927e8105
 schema ApiServerConfig:
     # JWT public key PEM for token validation
     jwt_public_key: str = ""
@@ -158,6 +170,8 @@ schema ApiServerConfig:
     orgs: ApiServerConfigOrgs = ApiServerConfigOrgs {}
     # chat_collaboration config block (ChatCollaborationConfig). Set its fields as `chat_collaboration.<field> = ...`.
     chat_collaboration: ApiServerConfigChatCollaboration = ApiServerConfigChatCollaboration {}
+    # notifications config block (NotificationsConfig). Set its fields as `notifications.<field> = ...`.
+    notifications: ApiServerConfigNotifications = ApiServerConfigNotifications {}
 
     check:
         jwt_signing_method != "", "jwt_signing_method = \"\" cannot reach the process: an empty JWT_SIGNING_METHOD counts as unset, so it would load the default \"RS256\" — set a value, or pass --jwt-signing-method= in the workload's args to make it empty"
@@ -311,6 +325,11 @@ apiServerConfigEnvMap = lambda c: ApiServerConfig, config_secrets: [str] -> {str
         # forge:section apiServerConfigEnvMap values chat_collaboration
         # forge:hash=9d5a48d18189f5ffa38880550f528bbddb25a42a614391c2accb388a02181435
         "RELIANT_CHAT_COLLABORATION_ENABLED" = "true" if c.chat_collaboration.enabled else "false"
+
+        # forge:section apiServerConfigEnvMap values notifications
+        # forge:hash=31c164c2bc882b0183d509bdc1d3fd833b2232569f02eda0f05ad61f81aaac54
+        "NOTIFICATIONS_ENABLED" = "true" if c.notifications.enabled else "false"
+        "NOTIFICATIONS_APP_URL" = c.notifications.app_url
 
         # forge:section apiServerConfigEnvMap values (root) #2
         # forge:hash=7d6c8837d2757c2f8208c6cb9c8097ed25a4ed813af8966a631671515270614f
@@ -732,7 +751,7 @@ schema DaemonConfigInstance:
     workspace: str = ""
 
 # forge:section schema DaemonConfig
-# forge:hash=c925840c989fbba7a761a94f780b0cfe7b7f98a45d1891f38cc4b0966bdfda91
+# forge:hash=101d39f5ee37ea7c4e2c9f9579a70e46f5c15dffc06dd2c8fe5ffdff0d325dae
 schema DaemonConfig:
     # Daemon gateway URL to dial (default: the credential's gateway, else localhost on --port)
     gateway_url: str = ""
@@ -800,6 +819,12 @@ schema DaemonConfig:
     heavy_cpu_weight: int = 0
     # memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)
     heavy_memory_high: str = ""
+    # memory.high of all the daemon's commands together: off, or a size such as 96G (unset: all but max(4GiB, 15%) of the memory the daemon can see)
+    commands_memory_high: str = ""
+    # memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as large
+    daemon_memory_min: str = ""
+    # CPU tiers of the daemon's commands and the cpu.weight of each: off (unset), on (release=10000,gate=2500,pr=600,automation=200,chat=100,default=100), or <tier>=<weight>,...
+    cpu_tiers: str = ""
     # Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)
     gate_trusted_go_cache: str = ""
     # Window over which an auto-updating daemon spreads its installs of one release, by a per-machine delay (0: install at the first quiet moment)
@@ -808,6 +833,10 @@ schema DaemonConfig:
     go_tree_cache: str = ""
     # How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)
     auto_update_within: str = "30m"
+    # Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)
+    no_trace_relay: bool = False
+    # Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yet
+    no_preview_tunnel: bool = False
     # instance config block (DaemonInstanceConfig). Set its fields as `instance.<field> = ...`.
     instance: DaemonConfigInstance = DaemonConfigInstance {}
 
@@ -869,7 +898,7 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_INSTANCE_WORKSPACE" = c.instance.workspace
 
         # forge:section daemonConfigEnvMap values (root)
-        # forge:hash=f851bbd6a9029f1941ca4503a9dda197c94efcb0add085c30f0f34952daba6a7
+        # forge:hash=e143a87f3e49ff1920dab5829dde7613300896fe76be74a912a5e06e7a640ae8
         "DAEMON_GRPC_URL" = c.gateway_url
         "TOOLS_DAEMON_PORT" = str(c.gateway_port)
         "DAEMON_TLS_MODE" = c.tls_mode
@@ -903,10 +932,15 @@ daemonConfigEnvMap = lambda c: DaemonConfig, config_secrets: [str] -> {str: str 
         "RELIANT_DAEMON_GATE_VULN_DB_DIR" = c.gate_vuln_db_dir
         "RELIANT_HEAVY_CPU_WEIGHT" = str(c.heavy_cpu_weight)
         "RELIANT_HEAVY_MEMORY_HIGH" = c.heavy_memory_high
+        "RELIANT_COMMANDS_MEMORY_HIGH" = c.commands_memory_high
+        "RELIANT_DAEMON_MEMORY_MIN" = c.daemon_memory_min
+        "RELIANT_CPU_TIERS" = c.cpu_tiers
         "RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE" = c.gate_trusted_go_cache
         "RELIANT_DAEMON_AUTO_UPDATE_SOAK" = c.auto_update_soak
         "RELIANT_GO_TREE_CACHE" = c.go_tree_cache
         "RELIANT_DAEMON_AUTO_UPDATE_WITHIN" = c.auto_update_within
+        "RELIANT_DAEMON_NO_TRACE_RELAY" = "true" if c.no_trace_relay else "false"
+        "RELIANT_DAEMON_NO_PREVIEW_TUNNEL" = "true" if c.no_preview_tunnel else "false"
 
         # forge:section daemonConfigEnvMap values (end)
         # forge:hash=06d93ea6019c14e6397469374bab99b5c2725f7353c6e9a894aa0b0ce1f5d421
@@ -1353,7 +1387,7 @@ databaseConfigEnvMap = lambda c: DatabaseConfig, config_secrets: [str] -> {str: 
 }
 
 # forge:section schema GatewayConfig
-# forge:hash=ec0b55452fbe13b9fb1f54eda11e7c3d4b97c7992c1ab98537926ec7e890733b
+# forge:hash=2f7a087d11e0e40b19dbf801373dad344f1ef77ff2799812652b648333c39952
 schema GatewayConfig:
     # Daemon bidi-streaming gRPC listen port
     daemon_port: int = 9190
@@ -1375,6 +1409,22 @@ schema GatewayConfig:
     machine_stats_orgs: str = ""
     # Durable machine label (key=value) that opts a self-hosted machine in MACHINE_STATS_ORGS into heartbeat machine stats
     machine_stats_label: str = "monitor=platform"
+    # Preview tunnel HTTP listen port (cluster-internal: workspace-proxy forwards self-hosted machines' preview requests here)
+    preview_tunnel_port: int = 9192
+    # host:port workspace-proxy reaches this replica's preview tunnel listener at (unset: the replica's own non-loopback IP and PREVIEW_TUNNEL_PORT)
+    preview_tunnel_advertise_addr: str = ""
+    # Most preview connections (in-flight requests and WebSockets) one machine may have open through its tunnel at once
+    preview_tunnel_max_connections: int = 256
+    # Bandwidth one machine's preview tunnel may use, in bytes per second in each direction (traffic past it is slowed)
+    preview_tunnel_max_bytes_per_second: int = 16777216
+    # JSON Web Key Set of the EC P-256 public keys preview grants are signed with (unset: the preview tunnel listener refuses every request)
+    preview_grant_keys: str = ""
+    # Issuer (iss) every preview grant must carry
+    preview_grant_issuer: str = ""
+    # Audience (aud) every preview grant must carry
+    preview_grant_audience: str = ""
+    # Longest one connection through a preview tunnel (a WebSocket, an event stream) stays open
+    preview_tunnel_max_connection_age: str = "12h"
 
     check:
         bind_address != "", "bind_address = \"\" cannot reach the process: an empty BIND_ADDRESS counts as unset, so it would load the default \"0.0.0.0\" — set a value, or pass --bind-address= in the workload's args to make it empty"
@@ -1383,6 +1433,7 @@ schema GatewayConfig:
         liveness_paths != "", "liveness_paths = \"\" cannot reach the process: an empty LIVENESS_PATHS counts as unset, so it would load the default \"/health,/healthz\" — set a value, or change its default in the proto"
         readiness_paths != "", "readiness_paths = \"\" cannot reach the process: an empty READINESS_PATHS counts as unset, so it would load the default \"/ready,/readyz\" — set a value, or change its default in the proto"
         machine_stats_label != "", "machine_stats_label = \"\" cannot reach the process: an empty MACHINE_STATS_LABEL counts as unset, so it would load the default \"monitor=platform\" — set a value, or change its default in the proto"
+        preview_tunnel_max_connection_age != "", "preview_tunnel_max_connection_age = \"\" cannot reach the process: an empty PREVIEW_TUNNEL_MAX_CONNECTION_AGE counts as unset, so it would load the default \"12h\" — set a value"
 
 # forge:section env-map gatewayConfigEnvMap
 # forge:hash=75338f8396ade46e7bb1b1e73e8d3602328b23801bc177205a4e6967b731288c
@@ -1429,7 +1480,7 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "gatewayConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of GatewayConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section gatewayConfigEnvMap values (root)
-        # forge:hash=988996283a5d12316eb58bb27b4086d9e4ffeaf6d05d0babc97aca3202b66263
+        # forge:hash=7887663cb7a6e0c765ffec00c32df371fdd0a10e0580224e3c7cacc613d2784c
         "TOOLS_DAEMON_PORT" = str(c.daemon_port)
         "HEALTH_PORT" = str(c.health_port)
         "BIND_ADDRESS" = c.bind_address
@@ -1440,6 +1491,14 @@ gatewayConfigEnvMap = lambda c: GatewayConfig, config_secrets: [str] -> {str: st
         "READINESS_PATHS" = c.readiness_paths
         "MACHINE_STATS_ORGS" = c.machine_stats_orgs
         "MACHINE_STATS_LABEL" = c.machine_stats_label
+        "PREVIEW_TUNNEL_PORT" = str(c.preview_tunnel_port)
+        "PREVIEW_TUNNEL_ADVERTISE_ADDR" = c.preview_tunnel_advertise_addr
+        "PREVIEW_TUNNEL_MAX_CONNECTIONS" = str(c.preview_tunnel_max_connections)
+        "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND" = str(c.preview_tunnel_max_bytes_per_second)
+        "PREVIEW_GRANT_KEYS" = c.preview_grant_keys
+        "PREVIEW_GRANT_ISSUER" = c.preview_grant_issuer
+        "PREVIEW_GRANT_AUDIENCE" = c.preview_grant_audience
+        "PREVIEW_TUNNEL_MAX_CONNECTION_AGE" = c.preview_tunnel_max_connection_age
 
         # forge:section gatewayConfigEnvMap values (end)
         # forge:hash=2b8f6204f2c68402c876fd8d54a8c388e760c33f13a08e1ad2b5ed8fa2dc72af
@@ -1556,7 +1615,7 @@ schema ServerProcessConfigTLS:
     disable: bool = False
 
 # forge:section schema ServerProcessConfigIntegrations
-# forge:hash=6f7cc9b91c60afbd9b6b18b4c1a1ff6f06d5ef16301abcf41bbe310084043f7a
+# forge:hash=d901f63908e309375bc82889df45f5910ddb86e9a017b4facb4e6c9ab6b85770
 # ServerProcessConfigIntegrations is the integrations block (IntegrationsConfig) — author its values in config.k as `integrations.<field> = ...`.
 schema ServerProcessConfigIntegrations:
     # Externally reachable base URL of this deployment
@@ -1583,6 +1642,8 @@ schema ServerProcessConfigIntegrations:
     oauth_client_secrets: {str: ConfigSecretRef} = {}
     # Comma-separated owner/name repositories whose pull requests are recorded (none records none)
     pr_record_repositories: str = ""
+    # Linear app webhook signing secret (unset: Linear events are not received)
+    linear_webhook_secret: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "reliant_linear_webhook_secret" }
 
     check:
         all _k in oauth_client_ids { regex.match(_k, r"^[A-Za-z0-9_]+$") }, "oauth_client_ids: ${[_k for _k in oauth_client_ids if not regex.match(_k, r'^[A-Za-z0-9_]+$')]} cannot be a KEY of RELIANT_OAUTH_<KEY>_CLIENT_ID — a KEY is letters, digits and underscores"
@@ -1610,7 +1671,7 @@ schema ServerProcessConfigAnalytics:
     disabled: bool = False
 
 # forge:section schema ServerProcessConfigLLM
-# forge:hash=a835a5739e99e33d2c064b2e85b1afd0a0d1b0a76ba9cce9d9208df619d35ff0
+# forge:hash=1bb046ec447afaada450960b695d7e5626b3a8c08b1628543b8debee04957973
 # ServerProcessConfigLLM is the llm block (LLMConfig) — author its values in config.k as `llm.<field> = ...`.
 schema ServerProcessConfigLLM:
     # Reliant LLM gateway base URL
@@ -1631,12 +1692,15 @@ schema ServerProcessConfigLLM:
     debug_openai_responses_input: bool = False
     # Log each OpenAI function tool schema as sent
     debug_openai_tool_schemas: bool = False
+    # A Claude subscription's thread that resumes after 5 to 60 minutes moves to Anthropic's 1-hour prompt cache (on), or every thread stays on the 5-minute one (off)
+    idle_cache_upgrade: str = "on"
 
     check:
         vertexai_location != "", "vertexai_location = \"\" cannot reach the process: an empty VERTEXAI_LOCATION counts as unset, so it would load the default \"us-central1\" — set a value, or change its default in the proto"
         stream_idle_timeout != "", "stream_idle_timeout = \"\" cannot reach the process: an empty RELIANT_LLM_STREAM_IDLE_TIMEOUT counts as unset, so it would load the default \"90s\" — set a value"
         stream_content_stall_timeout != "", "stream_content_stall_timeout = \"\" cannot reach the process: an empty RELIANT_LLM_STREAM_CONTENT_STALL_TIMEOUT counts as unset, so it would load the default \"5m\" — set a value"
         stream_progress_timeout != "", "stream_progress_timeout = \"\" cannot reach the process: an empty RELIANT_LLM_STREAM_PROGRESS_TIMEOUT counts as unset, so it would load the default \"10m\" — set a value"
+        idle_cache_upgrade != "", "idle_cache_upgrade = \"\" cannot reach the process: an empty RELIANT_LLM_IDLE_CACHE_UPGRADE counts as unset, so it would load the default \"on\" — set a value, or change its default in the proto"
 
 # forge:section schema ServerProcessConfigPreview
 # forge:hash=43bc82941f38a4b31437b6aaaab68d97d89457841a64212badd3f4618f8bc260
@@ -1792,8 +1856,17 @@ schema ServerProcessConfigGtmAssets:
     check:
         backend != "", "backend = \"\" cannot reach the process: an empty GTM_ASSETS_BACKEND counts as unset, so it would load the default \"s3\" — set a value, or change its default in the proto"
 
+# forge:section schema ServerProcessConfigWebPush
+# forge:hash=3d1fed6b12e920c246d438e46485a5faed743c88e008c97899525f5e05bef512
+# ServerProcessConfigWebPush is the web_push block (WebPushConfig) — author its values in config.k as `web_push.<field> = ...`.
+schema ServerProcessConfigWebPush:
+    # Web Push VAPID private key, base64url (unset: push notifications are unavailable)
+    vapid_private_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "reliant_web_push_vapid_private_key" }
+    # Web Push contact given to push services: an https: URL or a mailto: address
+    subject: str = ""
+
 # forge:section schema ServerProcessConfig
-# forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
+# forge:hash=e982c0d68fa0a3d35329486fa0a1cde01c5027720467ee5595e1308f1ac8f39a
 schema ServerProcessConfig:
     # Data directory for logs and certs
     data_dir: str = "./data"
@@ -1831,6 +1904,8 @@ schema ServerProcessConfig:
     gtm: ServerProcessConfigGtm = ServerProcessConfigGtm {}
     # gtm_assets config block (GtmAssetsConfig). Set its fields as `gtm_assets.<field> = ...`.
     gtm_assets: ServerProcessConfigGtmAssets = ServerProcessConfigGtmAssets {}
+    # web_push config block (WebPushConfig). Set its fields as `web_push.<field> = ...`.
+    web_push: ServerProcessConfigWebPush = ServerProcessConfigWebPush {}
 
     check:
         data_dir != "", "data_dir = \"\" cannot reach the process: an empty DATA_DIR counts as unset, so it would load the default \"./data\" — set a value, or pass --data-dir= in the workload's args to make it empty"
@@ -1855,11 +1930,12 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     "NATS_PASSWORD"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV integrations
-    # forge:hash=4863a9310da224bb33d9ea1f2461b451dba0d1f4effff4b94b4493688d734c8c
+    # forge:hash=5c2eaf8c9dbaecf5589b7624b112efc654d057e31058ed2e393c733ad2da5265
     "RELIANT_VAULT_KEY"
     "RELIANT_SLACK_SIGNING_SECRET"
     "RELIANT_GITHUB_WEBHOOK_SECRET"
     "RELIANT_TEST_INTEGRATION_SECRET"
+    "RELIANT_LINEAR_WEBHOOK_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV pipeline
     # forge:hash=6594ffda7535afb64244644b45d9c43800553c8535ee696b11b5ab413288d403
@@ -1873,6 +1949,10 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     # forge:hash=b76e797a4ae665eca1b9153c5a896ecb939bf286da7d9e94975d61ed9a7e90af
     "GTM_ASSETS_ACCESS_KEY_ID"
     "GTM_ASSETS_SECRET_ACCESS_KEY"
+
+    # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV web_push
+    # forge:hash=f54dc55e53a699fce2f4df895d508b03e928fa36c38421299875dad2b46685dc
+    "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
 
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV (root)
     # forge:hash=fa807b1957f7aadf24512d851ee31f0a3cce8a592088aa1c8c31993baf88d46c
@@ -1898,11 +1978,12 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     "NATS_PASSWORD"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV integrations
-    # forge:hash=fc79f672b43160b266c40151720aa63e6628d18869bc3f3d4e13d376f0d9f36d
+    # forge:hash=4f66ef156bc841c0c9cb50d7f75e85dd046b22977df0778cc28430289557866a
     "RELIANT_VAULT_KEY"
     "RELIANT_SLACK_SIGNING_SECRET"
     "RELIANT_GITHUB_WEBHOOK_SECRET"
     "RELIANT_TEST_INTEGRATION_SECRET"
+    "RELIANT_LINEAR_WEBHOOK_SECRET"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV pipeline
     # forge:hash=c7f4d0012220917673ad816e9119ec61101768b73e2b640f49ba438c01fc155a
@@ -1916,6 +1997,10 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:hash=abb328fde80908a32fd07c053b7f092c8cc66fa7299339a1567e228bc455ba45
     "GTM_ASSETS_ACCESS_KEY_ID"
     "GTM_ASSETS_SECRET_ACCESS_KEY"
+
+    # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV web_push
+    # forge:hash=e0d504a5e6ddf215bdfc2513bafa75f13dc2eb624e0bfb77ac2e86abd17be46c
+    "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV (root)
     # forge:hash=ba93ebc6a133877e7d793fafefbd1983453237ac12c4626f0f9d7b18d2613c3f
@@ -1952,11 +2037,12 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "NATS_PASSWORD" = forge.SecretRef {name = c.nats.password.name, key = c.nats.password.key, store_key = "NATS_PASSWORD", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets integrations
-        # forge:hash=caaff2795620f0c43f00320cdf8182dd1b4aaea6a382951b7933fa85bf89fd8b
+        # forge:hash=2cd72a29dc53ff1fcd5d904d2ffcbb9459ba73bc8a131cd7bfcbedf145993285
         "RELIANT_VAULT_KEY" = forge.SecretRef {name = c.integrations.vault_key.name, key = c.integrations.vault_key.key, store_key = "RELIANT_VAULT_KEY", optional = True}
         "RELIANT_SLACK_SIGNING_SECRET" = forge.SecretRef {name = c.integrations.slack_signing_secret.name, key = c.integrations.slack_signing_secret.key, store_key = "RELIANT_SLACK_SIGNING_SECRET", optional = True}
         "RELIANT_GITHUB_WEBHOOK_SECRET" = forge.SecretRef {name = c.integrations.github_webhook_secret.name, key = c.integrations.github_webhook_secret.key, store_key = "RELIANT_GITHUB_WEBHOOK_SECRET", optional = True}
         "RELIANT_TEST_INTEGRATION_SECRET" = forge.SecretRef {name = c.integrations.test_integration_secret.name, key = c.integrations.test_integration_secret.key, store_key = "RELIANT_TEST_INTEGRATION_SECRET", optional = True}
+        "RELIANT_LINEAR_WEBHOOK_SECRET" = forge.SecretRef {name = c.integrations.linear_webhook_secret.name, key = c.integrations.linear_webhook_secret.key, store_key = "RELIANT_LINEAR_WEBHOOK_SECRET", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets pipeline
         # forge:hash=7943ac5c471d0f0980b001af916026aca87ecfb896d6016baed95fec58c48cdd
@@ -1970,6 +2056,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:hash=ffd7fb8597bd133f210554cdc98cdf46703f6f69076b5697006534d9a29275e1
         "GTM_ASSETS_ACCESS_KEY_ID" = forge.SecretRef {name = c.gtm_assets.access_key_id.name, key = c.gtm_assets.access_key_id.key, store_key = "GTM_ASSETS_ACCESS_KEY_ID", optional = True}
         "GTM_ASSETS_SECRET_ACCESS_KEY" = forge.SecretRef {name = c.gtm_assets.secret_access_key.name, key = c.gtm_assets.secret_access_key.key, store_key = "GTM_ASSETS_SECRET_ACCESS_KEY", optional = True}
+
+        # forge:section serverProcessConfigEnvMap secrets web_push
+        # forge:hash=ab59488427d238f1a7102c7c437ba716b8df6b833ab0d6c441f66fb8337a5bce
+        "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY" = forge.SecretRef {name = c.web_push.vapid_private_key.name, key = c.web_push.vapid_private_key.key, store_key = "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets (end)
         # forge:hash=efede3d8161a204eb8a0d16899c8d3af3adbc86ab32cabf0dd06f8ee1f72642c
@@ -2026,7 +2116,7 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_ANALYTICS_DISABLED" = "true" if c.analytics.disabled else "false"
 
         # forge:section serverProcessConfigEnvMap values llm
-        # forge:hash=6f8aceb596a9e53896d1365d9a7b72dab91f833d2037192155773273aac20eed
+        # forge:hash=30f1b28d78e40919b48e631746840c145bdf0491734f9160dea94710c8b6da9f
         "RELIANT_API_BASE_URL" = c.llm.reliant_api_base_url
         "VERTEXAI_PROJECT" = c.llm.vertexai_project
         "VERTEXAI_LOCATION" = c.llm.vertexai_location
@@ -2036,6 +2126,7 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT" = c.llm.stream_mid_block_stall_timeout
         "RELIANT_DEBUG_OPENAI_RESPONSES_INPUT" = "true" if c.llm.debug_openai_responses_input else "false"
         "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS" = "true" if c.llm.debug_openai_tool_schemas else "false"
+        "RELIANT_LLM_IDLE_CACHE_UPGRADE" = c.llm.idle_cache_upgrade
 
         # forge:section serverProcessConfigEnvMap values preview
         # forge:hash=c54e1edbe538b84bc3dacd949d2f9bdcfe8db733b864ccc06270084cc57750e0
@@ -2107,6 +2198,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
         "GTM_ASSETS_BACKEND" = c.gtm_assets.backend
 
+        # forge:section serverProcessConfigEnvMap values web_push
+        # forge:hash=6f78eac4b2d88c7b75e822994895cc5110f4b88aa26228884b4d451de083ff96
+        "RELIANT_WEB_PUSH_SUBJECT" = c.web_push.subject
+
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
     } | {"RELIANT_OAUTH_" + _k + "_CLIENT_ID": _v for _k, _v in c.integrations.oauth_client_ids} | {_k: _sensitive[_k] for _k in _sensitive if _k in config_secrets} | {_k: _v for _n in config_secrets if _n in _families for _k, _v in _families[_n]}
@@ -2173,7 +2268,7 @@ vaultMaintenanceConfigEnvMap = lambda c: VaultMaintenanceConfig, config_secrets:
 }
 
 # forge:section schema WorkerConfig
-# forge:hash=8a99dc8e766e9c0e7d876979f320c9bafbf4f5e8a01ca383a7204ddcb99c1879
+# forge:hash=f68e8275a651285054c6c177d878dfbdde15754001cf48e8b7877d7636289ac6
 schema WorkerConfig:
     # Private HTTPS workspace-controller endpoint for fixed hosted actions
     hosted_actions_url: str = ""
@@ -2219,6 +2314,14 @@ schema WorkerConfig:
     run_event_log_retention: str = "2160h"
     # API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)
     gtm_assets_api_url: str = ""
+    # Open waits (wait_for) one chat may have (0: the default, 5)
+    wait_max_open_per_chat: int = 5
+    # Open waits (wait_for) one org's chats may have together (0: the default, 200)
+    wait_max_open_per_org: int = 200
+    # Conditions one wait (wait_for) may combine (0: the default, 10)
+    wait_max_conditions: int = 10
+    # Longest timeout a wait (wait_for) may ask for (0: the default, 14 days)
+    wait_max_timeout: str = "336h"
 
     check:
         pre_stop_delay != "", "pre_stop_delay = \"\" cannot reach the process: an empty PRE_STOP_DELAY counts as unset, so it would load the default \"5s\" — set a value"
@@ -2230,6 +2333,7 @@ schema WorkerConfig:
         ledger_retention_start_delay != "", "ledger_retention_start_delay = \"\" cannot reach the process: an empty RELIANT_WORKER_LEDGER_RETENTION_START_DELAY counts as unset, so it would load the default \"1h\" — set a value"
         node_observation_retention != "", "node_observation_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_NODE_OBSERVATION_RETENTION counts as unset, so it would load the default \"0s\" — set a value"
         run_event_log_retention != "", "run_event_log_retention = \"\" cannot reach the process: an empty RELIANT_WORKER_RUN_EVENT_LOG_RETENTION counts as unset, so it would load the default \"2160h\" — set a value"
+        wait_max_timeout != "", "wait_max_timeout = \"\" cannot reach the process: an empty RELIANT_WORKER_WAIT_MAX_TIMEOUT counts as unset, so it would load the default \"336h\" — set a value"
 
 # forge:section env-map workerConfigEnvMap
 # forge:hash=73c8553dedb9f5b3bcefc972bda5c8ae27cb0bf15a6e1addcc5f36ef1a92c4d7
@@ -2276,7 +2380,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "workerConfigEnvMap: config_secrets names ${[_n for _n in config_secrets if _n not in _sensitive]}, which is not a `sensitive` field of WorkerConfig. Sensitive fields: ${sorted([_k for _k in _sensitive])}. Add `sensitive: true` to the field's (forge.v1.config) annotation in its config proto, or drop the name from this workload's config_secrets."
     {
         # forge:section workerConfigEnvMap values (root)
-        # forge:hash=58ca6da1a95e191df96705ed8c5349d8f28657027a0c1b34591cf9a4ac72b2e5
+        # forge:hash=0ad396620a29a84d60160b2a12f958459b74b363e5ff3b13756e8392316ab34e
         if c.hosted_actions_url != "":
             "RELIANT_WORKER_HOSTED_ACTIONS_URL" = c.hosted_actions_url
         if c.hosted_actions_ca_file != "":
@@ -2302,6 +2406,10 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
         "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION" = c.run_event_log_retention
         if c.gtm_assets_api_url != "":
             "RELIANT_WORKER_GTM_ASSETS_API_URL" = c.gtm_assets_api_url
+        "RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT" = str(c.wait_max_open_per_chat)
+        "RELIANT_WORKER_WAIT_MAX_OPEN_PER_ORG" = str(c.wait_max_open_per_org)
+        "RELIANT_WORKER_WAIT_MAX_CONDITIONS" = str(c.wait_max_conditions)
+        "RELIANT_WORKER_WAIT_MAX_TIMEOUT" = c.wait_max_timeout
 
         # forge:section workerConfigEnvMap values (end)
         # forge:hash=fa178fe4044cdbd75d3e720bd63a7af32e878a5551d581a0f83e855bb2cb706b
@@ -2309,7 +2417,7 @@ workerConfigEnvMap = lambda c: WorkerConfig, config_secrets: [str] -> {str: str 
 }
 
 # forge:section process-selector ReliantProcess
-# forge:hash=e9fcd18369dd5a6a551e61df4b016a449d26298df5017db74cbce5d6f4cf4483
+# forge:hash=78959202c9ce6a3880062e08f19cd1501ac9eadcfadf1540b3b19ba55b1ff1f1
 # The `reliant` binary binds a config per subcommand, so a workload's env is the
 # binary's root config PLUS the config of the subcommand its process runs.
 # ReliantProcess carries the instances (config.k declares one); reliantProcessEnvMap
@@ -2319,7 +2427,7 @@ schema ReliantProcess:
     reliant_config?: ReliantConfig
     # Every process at or below `reliant auth`, `reliant update`.
     auth_config?: AuthConfig
-    # Every process at or below `reliant auth`, `reliant chat`, `reliant daemon`, `reliant github`, `reliant integrations`, `reliant machine`, `reliant mcp`, `reliant models`, `reliant pipeline`, `reliant preview`, `reliant project`, `reliant providers`, `reliant trigger`, `reliant workflow`, `reliant worktree`.
+    # Every process at or below `reliant auth`, `reliant chat`, `reliant daemon`, `reliant github`, `reliant integrations`, `reliant machine`, `reliant mcp`, `reliant models`, `reliant pipeline`, `reliant preview`, `reliant project`, `reliant providers`, `reliant secret`, `reliant trigger`, `reliant wait`, `reliant workflow`, `reliant worktree`.
     cli_config?: CLIConfig
     # Every process at or below `reliant server`, `reliant db migrate`, `reliant db vault`.
     database_config?: DatabaseConfig
@@ -2375,7 +2483,7 @@ reliantProcessEnvMap = lambda p: ReliantProcess, argv: [str], config_secrets: [s
     _cmd = "api_server_config" if _path[:2] == ["server", "api"] else "daemon_config" if _path[:2] == ["daemon", "start"] else "daemon_status_config" if _path[:2] == ["daemon", "status"] else "daemon_stop_config" if _path[:2] == ["daemon", "stop"] else "daemon_restart_config" if _path[:2] == ["daemon", "restart"] else "daemon_logs_config" if _path[:2] == ["daemon", "logs"] else "daemon_register_config" if _path[:2] == ["daemon", "register"] else "gateway_config" if _path[:2] == ["server", "gateway"] else "worker_config" if _path[:2] == ["server", "worker"] else "preview_url_config" if _path[:1] == ["preview-url"] else ""
     _root_sensitive: [str] = RELIANT_CONFIG_SENSITIVE_ENV
     _in_auth_config = any _p in [["auth"], ["update"]] { _path[:len(_p)] == _p }
-    _in_cli_config = any _p in [["auth"], ["chat"], ["daemon"], ["github"], ["integrations"], ["machine"], ["mcp"], ["models"], ["pipeline"], ["preview"], ["project"], ["providers"], ["trigger"], ["workflow"], ["worktree"]] { _path[:len(_p)] == _p }
+    _in_cli_config = any _p in [["auth"], ["chat"], ["daemon"], ["github"], ["integrations"], ["machine"], ["mcp"], ["models"], ["pipeline"], ["preview"], ["project"], ["providers"], ["secret"], ["trigger"], ["wait"], ["workflow"], ["worktree"]] { _path[:len(_p)] == _p }
     _in_database_config = any _p in [["server"], ["db", "migrate"], ["db", "vault"]] { _path[:len(_p)] == _p }
     _in_server_process_config = any _p in [["server"]] { _path[:len(_p)] == _p }
     _in_vault_maintenance_config = any _p in [["db", "vault"]] { _path[:len(_p)] == _p }
@@ -2528,6 +2636,11 @@ ROOTS: {str: Root} = {
             # forge:hash=cbc82a94dea7cbff8d8b3de9ad7fb7a6194ab045a3e50a62e4a4fa13b35eabf7
             "RELIANT_CHAT_COLLABORATION_ENABLED",
 
+            # forge:section root api env notifications
+            # forge:hash=785dc1b124720140614f315f26b5495b85c7e68507249db0d26b0d8df5ea1c70
+            "NOTIFICATIONS_ENABLED",
+            "NOTIFICATIONS_APP_URL",
+
             # forge:section root api env (root) #2
             # forge:hash=9c4e6907220dd4614b7cfd8936341edbfc3d4ca3fae1254eb701a9a87e16f1ca
             "RELIANT_SERVICE_ACCOUNT_KEY_STARTS_PER_MINUTE",
@@ -2588,7 +2701,7 @@ ROOTS: {str: Root} = {
             "RELIANT_ANALYTICS_DISABLED",
 
             # forge:section root api env llm
-            # forge:hash=5aae59ca293ac18a340a9f8480dd797d172362c0b488bc7df3dae56903a77199
+            # forge:hash=6b269afbd9020b5b42e049c3e53dcce3e3c7a031f986a0544fe1917aab2fd7e5
             "RELIANT_API_BASE_URL",
             "VERTEXAI_PROJECT",
             "VERTEXAI_LOCATION",
@@ -2598,6 +2711,7 @@ ROOTS: {str: Root} = {
             "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT",
             "RELIANT_DEBUG_OPENAI_RESPONSES_INPUT",
             "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS",
+            "RELIANT_LLM_IDLE_CACHE_UPGRADE",
 
             # forge:section root api env preview
             # forge:hash=3a387a13449fb50de1c9ce705a09131ba5d7cb1689e3b3df9ad57d66cd1dcb53
@@ -2668,6 +2782,10 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_PATH_STYLE",
             "GTM_ASSETS_BACKEND",
 
+            # forge:section root api env web_push
+            # forge:hash=94c0889a812852b806b94f6047a0775bf21ae74025340afa88f182f07fd23b69
+            "RELIANT_WEB_PUSH_SUBJECT",
+
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
         ]
@@ -2693,11 +2811,12 @@ ROOTS: {str: Root} = {
             "NATS_PASSWORD",
 
             # forge:section root api secrets integrations
-            # forge:hash=36c0423e1715ba45484395cb0d8c50525fa673490f57a31656949ae124efe28b
+            # forge:hash=0249b6e03a18ce8c95698d49d5f6384b048f3901055e3ddffd41dfb42900a729
             "RELIANT_VAULT_KEY",
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
+            "RELIANT_LINEAR_WEBHOOK_SECRET",
 
             # forge:section root api secrets gtm
             # forge:hash=28385b00489d9b52f48b32775bcee9609c20935ad7c2434fbdfa12bd77b4c48d
@@ -2707,6 +2826,10 @@ ROOTS: {str: Root} = {
             # forge:hash=22fe72bbecf20bae01492c2ccdfb3a75139bb8a34bf0ca1d2bcc8781a87cbeed
             "GTM_ASSETS_ACCESS_KEY_ID",
             "GTM_ASSETS_SECRET_ACCESS_KEY",
+
+            # forge:section root api secrets web_push
+            # forge:hash=af96a580c233f69fb63909d342a2ad40bfda6e3a1fcb904d39005d0a0800cd1c
+            "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY",
 
             # forge:section root api secrets (end)
             # forge:hash=51508a9c3d2d78952b193ba57b93e4722f3b40806cc9fe70a9e5e1a9d74571e5
@@ -2770,7 +2893,7 @@ ROOTS: {str: Root} = {
             "RELIANT_IDLE_RECLAIM_STALE_WORK",
 
             # forge:section root gateway env (root)
-            # forge:hash=751acacff603d412b87b85659d2724d1b9ea693dd4d7863993d4f5276f14383d
+            # forge:hash=4c5010083e7abb0b31b82663f64ed7f71a7bc907a0b8256bbfd0443a6059ca55
             "DATABASE_DRIVER",
             "RELIANT_DB_MAX_OPEN_CONNS",
             "RELIANT_DB_MAX_IDLE_CONNS",
@@ -2786,6 +2909,14 @@ ROOTS: {str: Root} = {
             "READINESS_PATHS",
             "MACHINE_STATS_ORGS",
             "MACHINE_STATS_LABEL",
+            "PREVIEW_TUNNEL_PORT",
+            "PREVIEW_TUNNEL_ADVERTISE_ADDR",
+            "PREVIEW_TUNNEL_MAX_CONNECTIONS",
+            "PREVIEW_TUNNEL_MAX_BYTES_PER_SECOND",
+            "PREVIEW_GRANT_KEYS",
+            "PREVIEW_GRANT_ISSUER",
+            "PREVIEW_GRANT_AUDIENCE",
+            "PREVIEW_TUNNEL_MAX_CONNECTION_AGE",
 
             # forge:section root gateway env control_plane
             # forge:hash=34ed4a7a45395dcc94e4614ba28a406b9b390755ba94e07fb069c8a3e4440263
@@ -2973,7 +3104,7 @@ ROOTS: {str: Root} = {
             "RELIANT_ANALYTICS_DISABLED",
 
             # forge:section root worker env llm
-            # forge:hash=22a677bf9bd3eb41ea1ed3605e196eec1a2fa81774bcc280f30c9542d118cb20
+            # forge:hash=a7c3203e811c7cabd421b75e92b85f5c0eb8d33126fc45fcc597d2a10c8a0dc4
             "RELIANT_API_BASE_URL",
             "VERTEXAI_PROJECT",
             "VERTEXAI_LOCATION",
@@ -2983,6 +3114,7 @@ ROOTS: {str: Root} = {
             "RELIANT_LLM_STREAM_MID_BLOCK_STALL_TIMEOUT",
             "RELIANT_DEBUG_OPENAI_RESPONSES_INPUT",
             "RELIANT_DEBUG_OPENAI_TOOL_SCHEMAS",
+            "RELIANT_LLM_IDLE_CACHE_UPGRADE",
 
             # forge:section root worker env preview
             # forge:hash=7ffdb75b8dc99628eead43a085c240f490ae9ed58812f79e201aacd04dbf06d8
@@ -3025,7 +3157,7 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_BACKEND",
 
             # forge:section root worker env (root) #3
-            # forge:hash=ac34e8338e4853dcff88b819b3cb25b4b24e4460684ffcc623ae5b89797dac32
+            # forge:hash=b4e8f2716a0fd47307e5fa6c21db33e8e009e30717a874243374ab6ab64da239
             "RELIANT_WORKER_HOSTED_ACTIONS_URL",
             "RELIANT_WORKER_HOSTED_ACTIONS_CA_FILE",
             "HEALTH_PORT",
@@ -3048,6 +3180,10 @@ ROOTS: {str: Root} = {
             "RELIANT_WORKER_NODE_OBSERVATION_RETENTION",
             "RELIANT_WORKER_RUN_EVENT_LOG_RETENTION",
             "RELIANT_WORKER_GTM_ASSETS_API_URL",
+            "RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT",
+            "RELIANT_WORKER_WAIT_MAX_OPEN_PER_ORG",
+            "RELIANT_WORKER_WAIT_MAX_CONDITIONS",
+            "RELIANT_WORKER_WAIT_MAX_TIMEOUT",
 
             # forge:section root worker env (end)
             # forge:hash=870d2e1cb19ff2c9d8d3359b10e1fe506b0ea907940a4ad023f3f6bc6b0cdf3d
@@ -3069,11 +3205,12 @@ ROOTS: {str: Root} = {
             "NATS_PASSWORD",
 
             # forge:section root worker secrets integrations
-            # forge:hash=62be97f89fd7f0be9795ed41c7097671ba89ca495adf2e8dee7c7c44c8e4800d
+            # forge:hash=9e9bc4639d97d0a033cdc52994ca2a651e42c9ba99dc7aa53683f1637e64187e
             "RELIANT_VAULT_KEY",
             "RELIANT_SLACK_SIGNING_SECRET",
             "RELIANT_GITHUB_WEBHOOK_SECRET",
             "RELIANT_TEST_INTEGRATION_SECRET",
+            "RELIANT_LINEAR_WEBHOOK_SECRET",
 
             # forge:section root worker secrets pipeline
             # forge:hash=a077fb7d21011d7bf8648cfea9e6441e8f0bcb0e42a7d2a101cdd2ffc8d6aaa9

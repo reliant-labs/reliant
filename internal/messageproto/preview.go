@@ -302,7 +302,7 @@ func shortenStrings(v any, limit int) any {
 // tell a finished call from a running one.
 //
 // In every mode a REDACTED_THINKING block's content is blanked
-// (db.ProviderOnlyContent), in every block list a client reads (blockLists:
+// (core.ProviderOnlyContent), in every block list a client reads (blockLists:
 // both levels, both field spellings). New updates are written blank; this also covers the rows
 // written before they were. Whether a payload holds such a block is decided
 // by decoding it (holdsSealedBlock), never by searching its bytes: JSON spells
@@ -534,7 +534,7 @@ func isThinkingBlockType(v any) bool {
 }
 
 // isBlockType reports whether a live update's block "type" is want, spelled
-// as its number (what db.ContentBlockPayloadsWithToolCalls writes) or its
+// as its number (what core.ContentBlockPayloadsWithToolCalls writes) or its
 // name.
 func isBlockType(v any, want reliantv1.ContentBlockType) bool {
 	switch t := v.(type) {

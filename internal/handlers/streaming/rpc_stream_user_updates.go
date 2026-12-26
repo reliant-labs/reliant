@@ -132,7 +132,7 @@ func (s *Service) StreamUserUpdates(
 	// subscription has delivered up to; the live loop continues from it.
 	lastUserSeq := sinceSeq
 	if latestSeq > sinceSeq {
-		if err := s.sendUserUpdateBatches(ctx, userID, sinceSeq, latestSeq, filter, stream); err != nil {
+		if err := s.sendUserUpdateBatches(ctx, userID, sinceSeq, latestSeq, filter, refetchesSkipped, stream); err != nil {
 			return svcerr.WrapOr(err, svcerr.Internal("failed to send updates"))
 		}
 		lastUserSeq = latestSeq
@@ -183,7 +183,7 @@ func (s *Service) StreamUserUpdates(
 			// the hole from the DB here, in order, before the event that
 			// revealed it. The client never infers loss from a skip.
 			if event.SequenceNumber > lastUserSeq+1 {
-				if err := s.sendUserUpdateBatches(ctx, userID, lastUserSeq, event.SequenceNumber-1, filter, stream); err != nil {
+				if err := s.sendUserUpdateBatches(ctx, userID, lastUserSeq, event.SequenceNumber-1, filter, refetchesOnce, stream); err != nil {
 					return svcerr.WrapOr(err, svcerr.Internal("failed to backfill dropped updates"))
 				}
 			}
@@ -1080,17 +1080,47 @@ func formatChatUpdateDataJSON(updateType reliantv1.ChatUpdateType, rawData json.
 	return `{"message":` + string(rawData) + `}`
 }
 
+// refetchReplay says what sendUserUpdateBatches does with the REFETCH updates
+// ("re-fetch this data now") in the range it replays.
+type refetchReplay int
+
+const (
+	// refetchesSkipped is a (re)connect's catch-up: the client re-reads
+	// everything the stream invalidates by itself after a disconnect, and
+	// replaying hours of signals would be hundreds of redundant calls.
+	refetchesSkipped refetchReplay = iota
+	// refetchesOnce is a gap in a live stream, which the client cannot see
+	// and so re-reads nothing for: each distinct signal is sent once.
+	refetchesOnce
+)
+
+// refetchSignal identifies what a REFETCH update asks the client to re-read:
+// two with the same signal are one.
+type refetchSignal struct {
+	projectID, entityID, data string
+	entityType                reliantv1.EntityType
+}
+
+func refetchSignalOf(update *db.UserUpdate) refetchSignal {
+	sig := refetchSignal{entityID: update.EntityID, data: string(update.Data), entityType: update.EntityType}
+	if update.ProjectID != nil {
+		sig.projectID = *update.ProjectID
+	}
+	return sig
+}
+
 // sendUserUpdateBatches replays the user updates in (startSeq, latestSeq]
 // that this subscription should see, and leaves the client's cursor at
-// latestSeq.
+// latestSeq. refetches says what becomes of the REFETCH updates among them.
 //
 // Every batch carries latest_sequence: the cursor after it. A batch whose rows
-// were all filtered out (another project, REFETCH) is still sent when it is
+// were all left out (another project, REFETCH) is still sent when it is
 // the last one, with no updates — its only content is the cursor, and without
 // it a client whose project saw nothing new would resume from a stale cursor
 // and re-read the same rows on every reconnect.
-func (s *Service) sendUserUpdateBatches(ctx context.Context, userID string, startSeq, latestSeq int64, filter userUpdateFilter, stream *connect.ServerStream[reliantv1.UserStreamEvent]) error {
+func (s *Service) sendUserUpdateBatches(ctx context.Context, userID string, startSeq, latestSeq int64, filter userUpdateFilter, refetches refetchReplay, stream *connect.ServerStream[reliantv1.UserStreamEvent]) error {
 	currentSeq := startSeq
+	signalled := map[refetchSignal]bool{}
 
 	for currentSeq < latestSeq {
 		updates, err := s.deps.UserLog.UserUpdatesSince(ctx, userID, currentSeq, batchSize)
@@ -1098,9 +1128,6 @@ func (s *Service) sendUserUpdateBatches(ctx context.Context, userID string, star
 			return err
 		}
 
-		// Convert updates, skipping ephemeral types that should not be replayed.
-		// REFETCH events are real-time signals ("re-fetch this data now"); replaying
-		// historical ones on catch-up causes hundreds of redundant API calls.
 		// Rows past latestSeq are left for the caller: in the live loop they are
 		// the event being backfilled for, or ones still in flight on the hub.
 		protoUpdates := make([]*reliantv1.UserUpdateData, 0, len(updates))
@@ -1111,11 +1138,18 @@ func (s *Service) sendUserUpdateBatches(ctx context.Context, userID string, star
 				break
 			}
 			currentSeq = update.SequenceNumber
-			if update.UpdateType == db.UserUpdateRefetch {
+			if update.UpdateType == db.UserUpdateRefetch && refetches == refetchesSkipped {
 				continue
 			}
 			if !filter.matches(ctx, &update) {
 				continue
+			}
+			if update.UpdateType == db.UserUpdateRefetch {
+				sig := refetchSignalOf(&update)
+				if signalled[sig] {
+					continue
+				}
+				signalled[sig] = true
 			}
 			protoUpdates = append(protoUpdates, s.userUpdateToProto(update))
 		}

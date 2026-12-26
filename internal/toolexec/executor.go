@@ -107,6 +107,12 @@ type ToolRequest struct {
 	// (RunCPUWeightContextKey), never in ToolInput. 0 for none.
 	CPUWeight int
 
+	// CPUTier is the CPU tier of the run the call belongs to
+	// (internal/cputier): the daemon starts the commands the call runs
+	// under the machine's cgroup for it. Server-built like CPUWeight
+	// (RunCPUTierContextKey). "" for none.
+	CPUTier string
+
 	// BoundParams names the parameters the run's configuration bound for
 	// this call (tools.ApplyBindings already merged their values into
 	// ToolInput and refused a model value that differs). Only execute_tools
@@ -114,6 +120,13 @@ type ToolRequest struct {
 	// context map (BoundParamsContextKey) as rctx.ToolContext.BoundParams, so
 	// a tool can tell a bound value from one the model wrote.
 	BoundParams []string
+
+	// FileScope limits the call's file access to what the agent's shell,
+	// bound to `credentials: none`, may do (daemonpolicy.FileScope). Only
+	// execute_tools sets it, from the turn's capability set; it travels in
+	// the server-built context map (daemonpolicy.FileScopeKey), never in
+	// ToolInput. nil for every other call.
+	FileScope *daemonpolicy.FileScope
 
 	// Repos lists every repo in the project. Tools with a `repo` param resolve
 	// it to workspaceRoot/repo.relative_path. Empty for legacy single-repo /

@@ -6,7 +6,7 @@ import { renderWithApi } from "../../__tests__/obsTestUtils";
 import { DashboardPage, DashboardsPage } from "../DashboardsPages";
 
 const route = vi.hoisted(() => ({ params: { kind: "builtin", key: "org-costs" }, search: { env: "unrecorded", service: "worker", range: "7d", rpcMethod: "Get", version: 9 } }));
-vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), useParams: () => route.params, useSearch: () => route.search, useNavigate: () => vi.fn() }));
+vi.mock("@tanstack/react-router", async (original) => ({ ...(await original<typeof import("@tanstack/react-router")>()), useParams: () => route.params, useSearch: () => route.search, useLocation: () => ({ pathname: "/forge/p/shop/observability/dashboards" }), useNavigate: () => vi.fn() }));
 const EMPTY_ROSTER = { envs: [], isLoading: false, resolvingName: false, live: {} as Record<string, unknown> };
 const consoleState = vi.hoisted(() => ({ roster: { envs: [], isLoading: false, resolvingName: false, live: {} as Record<string, unknown> } }));
 vi.mock("../../../Console/consoleContext", async (original) => ({ ...(await original<typeof import("../../../Console/consoleContext")>()), useForgeConsole: () => ({ forgeProject: "shop", env: "unrecorded", setEnv: vi.fn(), href: () => "/dashboard", roster: consoleState.roster }) }));

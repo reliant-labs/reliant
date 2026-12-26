@@ -29,7 +29,7 @@ type DefinitionReader interface {
 }
 
 // FiringDefinitionReader is what a firing decides against: it pins the
-// catalog as it is now (db.Repo.PinProjectCatalog) and describes the
+// catalog as it is now (catalogpin.Service) and describes the
 // definition t resolves to in that snapshot, carrying the pin
 // (TriggerEventDefinition.CatalogPin). The firing then reads its declaration
 // through PinnedTo and launches on the pin (launch.Spec.CatalogPin), so the
@@ -39,13 +39,13 @@ type FiringDefinitionReader interface {
 	FiringDefinition(ctx context.Context, t *core.Trigger) (*core.TriggerEventDefinition, error)
 }
 
-// catalogPinner snapshots a project's catalog (db.Repo.PinProjectCatalog).
+// catalogPinner snapshots a project's catalog (catalogpin.Service).
 type catalogPinner interface {
 	PinProjectCatalog(ctx context.Context, scope db.CatalogPinScope) (string, error)
 }
 
 // workflowProvenanceStore says which machine's copy of a project workflow is
-// which (db.Repo.ProjectWorkflowProvenance).
+// which (catalogreads.Catalog.ProjectWorkflowProvenance).
 type workflowProvenanceStore interface {
 	ProjectWorkflowProvenance(ctx context.Context, projectID string) ([]config.WorkflowProvenance, error)
 }
@@ -61,17 +61,14 @@ func (w LaunchWorkflows) TriggerDefinition(ctx context.Context, t *core.Trigger)
 	return describeDefinition(ctx, w.Repo, w, t, w.CatalogPin)
 }
 
-// FiringDefinition implements FiringDefinitionReader. A store that cannot
-// snapshot the catalog describes the live one and leaves the pin empty.
+// FiringDefinition implements FiringDefinitionReader. Without a Pinner it
+// describes the live catalog and leaves the pin empty.
 func (w LaunchWorkflows) FiringDefinition(ctx context.Context, t *core.Trigger) (*core.TriggerEventDefinition, error) {
 	if t == nil || t.Workflow == "" {
 		return nil, nil
 	}
 	pin := w.CatalogPin
 	pinner := w.Pinner
-	if pinner == nil {
-		pinner, _ = w.Repo.(catalogPinner)
-	}
 	if pinner != nil && pin == "" && t.ProjectID != "" {
 		p, err := pinner.PinProjectCatalog(ctx, db.CatalogPinScope{ProjectID: t.ProjectID, DaemonID: catalogMachine(t), UserID: t.UserID})
 		if err != nil {
@@ -290,7 +287,7 @@ func retryableRead(err error) bool {
 //
 // A machine that cannot be named leaves the fields empty: provenance is
 // evidence, and a failure to read it never decides a firing.
-func attributeMachine(ctx context.Context, store any, t *core.Trigger, def *core.TriggerEventDefinition, pin string) {
+func attributeMachine(ctx context.Context, store launch.WorkflowResolver, t *core.Trigger, def *core.TriggerEventDefinition, pin string) {
 	if pin != "" {
 		attributePinned(ctx, store, t, def, pin)
 		return
@@ -322,18 +319,17 @@ func attributeMachine(ctx context.Context, store any, t *core.Trigger, def *core
 	}
 }
 
-// machineNamer names a machine for display (db.Repo.MachineDisplayName).
+// machineNamer names a machine for display (catalogreads.Catalog.MachineDisplayName).
 type machineNamer interface {
 	MachineDisplayName(ctx context.Context, daemonID string) string
 }
 
 // attributePinned is attributeMachine for a definition read in snapshot pin.
-func attributePinned(ctx context.Context, store any, t *core.Trigger, def *core.TriggerEventDefinition, pin string) {
-	pinned, ok := store.(workflowsource.PinnedStore)
-	if !ok {
+func attributePinned(ctx context.Context, store launch.WorkflowResolver, t *core.Trigger, def *core.TriggerEventDefinition, pin string) {
+	catalog, found, err := store.GetPinnedProjectCatalog(ctx, pin)
+	if errors.Is(err, workflowsource.ErrNoPinnedCatalogs) {
 		return
 	}
-	catalog, found, err := pinned.GetPinnedProjectCatalog(ctx, pin)
 	if err != nil || !found {
 		logging.WarnContext(ctx, "Could not read the pinned catalog a trigger fired against; recording the definition without its machine",
 			"trigger_id", t.ID, "catalog_pin", pin, "error", err)

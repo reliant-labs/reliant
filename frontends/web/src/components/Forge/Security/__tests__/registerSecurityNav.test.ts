@@ -3,8 +3,8 @@
 /**
  * Security ▾ (U6 follow-up): the Security pages' rows join the shell nav's
  * Security group, Vulnerabilities then SBOMs, linking to #3085's paths and lit
- * on them; without them the group is not drawn. forgeConsoleRoutes registers
- * them at load.
+ * on them, before Secrets and Activity (U17); without them the group holds
+ * those two alone. forgeConsoleRoutes registers them at load.
  */
 
 import { afterEach, describe, expect, it } from "vitest";
@@ -43,12 +43,13 @@ afterEach(() => {
 });
 
 describe("Security ▾", () => {
-  it("is not drawn until the Security rows register", () => {
+  it("holds Secrets and Activity alone until the Security rows register", () => {
     const ctx = ctxAt("/forge/p/shopfront/secrets");
-    expect(flattenIds(hybridNav.items, ctx)).not.toContain("security");
+    expect(flattenIds(hybridNav.items, ctx)).toContain("security");
+    expect(rows(ctx).map((row) => row.id)).toEqual(["secrets", "activity"]);
   });
 
-  it("lists Vulnerabilities then SBOMs, before Configure, linking to the Security pages", () => {
+  it("lists Vulnerabilities then SBOMs, before Secrets and Activity, linking to the Security pages", () => {
     unregister = registerSecurityNav();
     const ctx = ctxAt("/forge/p/shopfront/secrets");
     const top = visibleItems(hybridNav.items, ctx).map((item) => item.id);
@@ -56,10 +57,12 @@ describe("Security ▾", () => {
     expect(rows(ctx).map((row) => [row.id, row.kind === "row" ? row.label : null, hrefOf(row, ctx)])).toEqual([
       ["registered-vulnerabilities", "Vulnerabilities", `${VULNS}?env=prod`],
       ["registered-sboms", "SBOMs", `${SBOMS}?env=prod`],
+      ["secrets", "Secrets", "/forge/p/shopfront/secrets?env=prod"],
+      ["activity", "Activity", "/forge/p/shopfront/activity?env=prod"],
     ]);
-    // A Security row joins Security alone, not Analytics.
-    const analytics = hybridNav.items.find((item) => item.id === "analytics")!;
-    expect(childrenOf(analytics, ctx).map((item) => item.id)).not.toContain("registered-vulnerabilities");
+    // A Security row joins Security alone, not Insights.
+    const insights = hybridNav.items.find((item) => item.id === "insights")!;
+    expect(childrenOf(insights, ctx).map((item) => item.id)).not.toContain("registered-vulnerabilities");
   });
 
   it("lights Vulnerabilities on the list and on one advisory, and SBOMs on its page", () => {
@@ -71,7 +74,8 @@ describe("Security ▾", () => {
     expect(lit(VULNS)).toEqual({ group: true, rows: ["registered-vulnerabilities"] });
     expect(lit(ADVISORY)).toEqual({ group: true, rows: ["registered-vulnerabilities"] });
     expect(lit(SBOMS)).toEqual({ group: true, rows: ["registered-sboms"] });
-    expect(lit("/forge/p/shopfront/secrets")).toEqual({ group: false, rows: [] });
+    expect(lit("/forge/p/shopfront/secrets")).toEqual({ group: true, rows: ["secrets"] });
+    expect(lit("/forge/p/shopfront/domains")).toEqual({ group: false, rows: [] });
     // The Security pages are top-level pages, not a drill-in.
     expect(activeArea(hybridNav, ctxAt(VULNS))).toBeNull();
   });
@@ -79,6 +83,7 @@ describe("Security ▾", () => {
   it("is registered by the module that mounts the console's routes", async () => {
     expect(consoleNavEntries().map((entry) => entry.id)).toEqual([]);
     await import("../../../../forgeConsoleRoutes");
-    expect(consoleNavEntries().map((entry) => entry.id)).toEqual(["vulnerabilities", "sboms"]);
+    // Security's rows, then Observability › Uptime & Status page (registerStatusPageNav), registered beside it.
+    expect(consoleNavEntries().map((entry) => entry.id)).toEqual(["vulnerabilities", "sboms", "status-page"]);
   });
 });

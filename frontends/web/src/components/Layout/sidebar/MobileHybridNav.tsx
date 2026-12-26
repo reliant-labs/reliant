@@ -16,8 +16,9 @@
  * responsive page, so there is one nav and no legacy one to fall back to.
  *
  * What the phone adds is only what `/m/*` lacks: no keyboard host (Find opens
- * the phone's Search screen), its own drawer to close (`onClose`), and Back
- * from a drill-in shown in place (reliant #3264).
+ * the phone's Search screen), its own drawer to close (`onClose`), Back
+ * from a drill-in shown in place (reliant #3264), and a last footer row, Add
+ * to Home Screen (Mobile/MobileInstallMenuItem).
  */
 
 import { useCallback, useMemo, useState } from "react";
@@ -35,12 +36,14 @@ import {
   mobileInboxPath,
   mobileMachinesPath,
   mobileNewChatPath,
+  mobilePhonePath,
   mobileRunsPath,
   mobileSearchPath,
   mobileSettingsPath,
   mobileWorkflowPath,
   mobileWorkflowsPath,
   newChatPath,
+  phonePath,
   runPath,
   runsPath,
   sandboxesPath,
@@ -51,14 +54,24 @@ import {
 import { orgFreePath } from "@/lib/paths/org";
 
 import { InboxNavItem, SandboxesHousekeepingDot } from "../../inbox/InboxNavItem";
+import { PhoneNavItem } from "../../Phone/PhoneNavItem";
+import { MobileInstallMenuItem } from "../../Mobile/MobileInstallMenuItem";
 import { MobileNavChatList } from "../../Mobile/MobileNavChatList";
 import { hybridNav } from "./navConfig";
 import { releaseNavDrawerHold } from "./navDrawerHold";
 import { isAtOrBelow } from "./navLocation";
+import { slot } from "./navConfig/items";
+import type { NavConfig } from "./navConfig/types";
 import type { NavigateOptions, NavSlots } from "./NavRenderer";
 import { SidebarSubRow } from "./primitives";
 import { ShellNavColumn } from "./ShellNavColumn";
 import { useShellProject } from "./shellProject";
+
+/** The app's nav, with the phone's own row at the end of its footer. */
+const phoneNav: NavConfig = {
+  ...hybridNav,
+  footer: [...hybridNav.footer, slot("host-actions")],
+};
 
 const atOrBelow = (path: string, base: string) => path === base || path.startsWith(`${base}/`);
 
@@ -76,6 +89,7 @@ export function desktopPathOfMobile(pathname: string): string {
   if (path === mobileHomePath() || path === mobileChatsPath()) return homePath();
   if (path === mobileNewChatPath()) return newChatPath();
   if (atOrBelow(path, mobileInboxPath())) return inboxPath();
+  if (atOrBelow(path, mobilePhonePath())) return phonePath();
   if (atOrBelow(path, mobileRunsPath())) return runsPath();
   // One workflow's screen is that workflow's page in the Library; the catalog is the Library.
   const workflowPrefix = mobileWorkflowPath("");
@@ -143,13 +157,15 @@ export function MobileHybridNav({
       // The chats inline, as the shell's drawer lists them under Agents (the phone's own list: Mobile/MobileNavChatList).
       "chat-list": (layout) => <MobileNavChatList {...layout} onOpen={(href) => navigate(href)} />,
       inbox: () => <InboxNavItem href={inboxPath()} onOpen={() => navigate(inboxPath())} current={isAtOrBelow(pathname, inboxPath())} />,
+      phone: () => <PhoneNavItem pathname={pathname} onOpen={(href) => navigate(href)} onCall={closeAfterPick} />,
       "sandboxes-housekeeping": () => <SandboxesHousekeepingDot />,
+      "host-actions": () => <MobileInstallMenuItem />,
     }),
-    [navigate, pathname],
+    [navigate, pathname, closeAfterPick],
   );
   return (
     <ShellNavColumn
-      config={hybridNav}
+      config={phoneNav}
       slots={slots}
       shell={shell}
       pathname={pathname}

@@ -95,6 +95,13 @@ export interface CoalescedInvalidator {
   reset(): void;
 }
 
+/**
+ * How many narrowed signals one refetch remembers before it covers everything
+ * under its key instead. A visible page refetches long before; a hidden one
+ * collects signals for hours, and each would be kept and asked of every query.
+ */
+export const MAX_PENDING_PREDICATES = 100;
+
 interface KeyState {
   queryKey: QueryKey;
   /** A signal arrived that no started refetch has seen yet. */
@@ -242,7 +249,7 @@ export function createCoalescedInvalidator(
       }
       state.dirty = true;
       if (!predicate) state.pending = "all";
-      else if (state.pending !== "all") state.pending.push(predicate);
+      else if (state.pending !== "all" && state.pending.push(predicate) > MAX_PENDING_PREDICATES) state.pending = "all";
       // Hidden: the refetch is already waiting for the page to be shown.
       if (state.parked) return;
       // A signal after the page was shown may postdate a read in flight, so

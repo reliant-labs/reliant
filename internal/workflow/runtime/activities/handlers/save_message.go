@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/threads"
@@ -166,8 +167,16 @@ func (a *SaveMessageActivity) WriteMessage(
 
 	// Create DB attachments for inject files and merge their IDs into the attachments list
 	attachments := protoArgs.GetResolvedAttachments()
+	var injectOwner *db.Chat
+	if len(protoArgs.GetResolvedInjectFiles()) > 0 {
+		chat, err := a.repo.GetChat(ctx, rtx.ChatID)
+		if err != nil {
+			return nil, fmt.Errorf("failed to read chat %s to own its inject files: %w", rtx.ChatID, err)
+		}
+		injectOwner = chat
+	}
 	for _, f := range protoArgs.GetResolvedInjectFiles() {
-		attID, err := a.createInjectFileAttachment(ctx, f)
+		attID, err := a.createInjectFileAttachment(ctx, injectOwner, f)
 		if err != nil {
 			slog.WarnContext(ctx, "Failed to create inject file attachment", "filename", f.GetFilename(), "error", err)
 			continue
@@ -247,8 +256,15 @@ func convertToolResults(results []message.ToolResult) []threads.ToolResult {
 	return result
 }
 
-// createInjectFileAttachment creates a DB attachment from inject file data and returns the attachment ID.
-func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, f *reliantv1.InjectFileMsg) (string, error) {
+// createInjectFileAttachment creates a DB attachment from inject file data and
+// returns the attachment ID. It is the chat's owner's, stamped with the org an
+// attachment made in the chat gets (chatattach.Org), like every attachment a
+// run makes: the message it is saved in keeps only attachments its chat may
+// use (chatattach.UsableInChat), and an ownerless one is no one's.
+func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, chat *db.Chat, f *reliantv1.InjectFileMsg) (string, error) {
+	if chat == nil || chat.UserID == "" {
+		return "", fmt.Errorf("the chat has no owner for %s", f.GetFilename())
+	}
 	attID := uuid.New().String()
 	now := time.Now().UTC()
 
@@ -260,6 +276,8 @@ func (a *SaveMessageActivity) createInjectFileAttachment(ctx context.Context, f 
 
 	att := &db.Attachment{
 		ID:             attID,
+		UserID:         chat.UserID,
+		OrgID:          chatattach.Org(ctx, chat.UserID, chat),
 		Filename:       f.GetFilename(),
 		Size:           int64(len(f.GetData())),
 		MimeType:       f.GetMimeType(),

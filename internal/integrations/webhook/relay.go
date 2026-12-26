@@ -59,9 +59,45 @@ type DeliveryConsumer interface {
 }
 
 // WithDeliveryConsumer registers the consumer of integration deliveries.
+// Several consumers are one Consumers.
 func (r *Relay) WithDeliveryConsumer(c DeliveryConsumer) *Relay {
 	r.consumer = c
 	return r
+}
+
+// Consumers is one DeliveryConsumer that hands each delivery to every one
+// of cs, in order (nil ones skipped). Every consumer sees the delivery even
+// when an earlier one fails, and the failures are returned joined, so the
+// delivery retries whole: each consumer must be idempotent per delivery, as
+// DeliveryConsumer requires. A consumer that must never retry a delivery
+// (waits' nudge) returns nil whatever happens. With no consumer left it is
+// nil.
+func Consumers(cs ...DeliveryConsumer) DeliveryConsumer {
+	var live consumers
+	for _, c := range cs {
+		if c != nil {
+			live = append(live, c)
+		}
+	}
+	switch len(live) {
+	case 0:
+		return nil
+	case 1:
+		return live[0]
+	}
+	return live
+}
+
+type consumers []DeliveryConsumer
+
+func (cs consumers) ConsumeDelivery(ctx context.Context, provider, deliveryKey string, receivedAt time.Time, events []Event) error {
+	var errs []error
+	for _, c := range cs {
+		if err := c.ConsumeDelivery(ctx, provider, deliveryKey, receivedAt, events); err != nil {
+			errs = append(errs, err)
+		}
+	}
+	return errors.Join(errs...)
 }
 
 func NewRelay(store RelayStore, intake Intake, connections PollConnectionReader, pause *triggers.AutoPause) *Relay {

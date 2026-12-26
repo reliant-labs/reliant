@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -340,7 +341,6 @@ func ensureDaemonCredentials(ctx context.Context, cmd *cobra.Command, conn *conn
 				fmt.Fprintln(cmd.OutOrStdout(), "Daemon credentials expired. Re-registering...")
 			}
 			_ = auth.DeleteDaemonCredentials(apiURL, account)
-			creds = nil
 		} else {
 			// Update gateway URL if it changed (e.g. flag override). The in-memory
 			// creds are authoritative for this boot; persisting the drift back to
@@ -422,15 +422,13 @@ var daemonCredentialPollInterval = 3 * time.Second
 // watchShutdownSignals, so this loop stays responsive to graceful shutdown).
 func waitForCredentialsNonInteractive(ctx context.Context, cmd *cobra.Command, conn *connection, account, dataDir string) (*auth.DaemonCredentials, error) {
 	fmt.Fprintln(cmd.OutOrStdout(), "No daemon credentials found and running non-interactively — waiting for sign-in...")
-	if err := daemonstate.SetStream(dataDir, daemonstate.StreamAwaitingCredentials, "waiting for credentials to appear on disk"); err != nil {
-		logging.WarnContext(ctx, "failed to publish awaiting-credentials daemon state", "error", err)
-	}
+	w := credentialWait{dataDir: dataDir, started: time.Now()}
 
 	// Check immediately before the first tick: a credential can already be on
 	// disk (e.g. a slow registerDaemon call lost a race with Electron's own
 	// pre-mint), and there is no reason to make that case wait a full poll
 	// interval.
-	if creds := pollDaemonCredentials(cmd, conn, account); creds != nil {
+	if creds := w.poll(ctx, cmd, conn, account); creds != nil {
 		return creds, nil
 	}
 
@@ -442,36 +440,84 @@ func waitForCredentialsNonInteractive(ctx context.Context, cmd *cobra.Command, c
 		case <-ctx.Done():
 			return nil, ctx.Err()
 		case <-ticker.C:
-			if creds := pollDaemonCredentials(cmd, conn, account); creds != nil {
+			if creds := w.poll(ctx, cmd, conn, account); creds != nil {
 				return creds, nil
 			}
 		}
 	}
 }
 
-// pollDaemonCredentials is one credential-check attempt shared by the
-// immediate check and every subsequent tick in
-// waitForCredentialsNonInteractive. Returns nil (never an error) when there is
-// nothing usable yet — a bad read or a not-yet-valid credential is exactly the
-// same as "nothing yet" to the caller, which just waits for the next tick.
-func pollDaemonCredentials(cmd *cobra.Command, conn *connection, account string) *auth.DaemonCredentials {
-	creds, err := auth.ReadDaemonCredentials(conn.ServerURL, account)
-	if err != nil {
-		logging.Warn("error re-checking daemon credentials while awaiting sign-in", "error", err)
+// credentialWait is one non-interactive wait for sign-in. It says why it is
+// still waiting: in the runtime record (the stream detail `reliant daemon
+// status` and Electron read) and in the log, once per change of reason.
+//
+// A daemon that sat at "waiting for credentials to appear on disk" could be
+// waiting for a file that was never written, one written for another account
+// or server, one already expired, or one it could not read. Each has a
+// different fix, and the record used to say the same thing for all of them.
+type credentialWait struct {
+	dataDir  string
+	started  time.Time
+	attempts int
+	reason   string
+}
+
+// poll is one check: the credential when there is a usable one, else nil
+// with the reason recorded.
+func (w *credentialWait) poll(ctx context.Context, cmd *cobra.Command, conn *connection, account string) *auth.DaemonCredentials {
+	w.attempts++
+	creds, reason, err := checkDaemonCredentials(conn.ServerURL, account, time.Now())
+	if creds != nil {
+		logging.InfoContext(ctx, "daemon credentials found — resuming startup",
+			"waited_ms", time.Since(w.started).Milliseconds(), "attempts", w.attempts)
+		fmt.Fprintln(cmd.OutOrStdout(), "Daemon credentials found — resuming startup")
+		return creds
+	}
+	if reason == w.reason {
 		return nil
 	}
+	w.reason = reason
+	attrs := []any{"reason", reason, "server", conn.ServerURL, "account", account,
+		"waited_ms", time.Since(w.started).Milliseconds(), "attempts", w.attempts}
+	if err != nil {
+		logging.WarnContext(ctx, "waiting for daemon credentials", append(attrs, "error", err)...)
+	} else {
+		logging.InfoContext(ctx, "waiting for daemon credentials", attrs...)
+	}
+	if err := daemonstate.SetStream(w.dataDir, daemonstate.StreamAwaitingCredentials, reason); err != nil {
+		logging.WarnContext(ctx, "failed to publish awaiting-credentials daemon state", "error", err)
+	}
+	return nil
+}
+
+// checkDaemonCredentials reads the stored daemon credential for serverURL and
+// account: the credential when it is usable at now, else nil and why not
+// (err is a failure to read the store, which reason also names).
+func checkDaemonCredentials(serverURL, account string, now time.Time) (*auth.DaemonCredentials, string, error) {
+	where := "the daemon credential store"
+	if p, err := auth.DaemonCredentialsFilePath(); err == nil {
+		where = p
+	}
+	who := "the default account"
+	if strings.TrimSpace(account) != "" {
+		who = "account " + account
+	}
+	creds, err := auth.ReadDaemonCredentials(serverURL, account)
+	if err != nil {
+		return nil, fmt.Sprintf("cannot read %s: %v", where, err), err
+	}
 	if creds == nil {
-		return nil
+		return nil, fmt.Sprintf("waiting for sign-in: %s holds no daemon credential for %s on %s", where, who, serverURL), nil
 	}
 	// A credential can appear on disk already past its expiry (a stale mount,
 	// a slow write racing a clock) — keep waiting for a good one rather than
 	// handing the caller something that will fail the very first gateway
 	// reach-out.
-	if daemonCredsExpiringSoon(creds, time.Now()) {
-		return nil
+	if daemonCredsExpiringSoon(creds, now) {
+		return nil, fmt.Sprintf("waiting for a fresh credential: the one in %s for %s on %s expires %s, too soon to use; its supervisor (the desktop app, or `reliant daemon start` at a terminal) must sign in again",
+			where, who, serverURL, creds.ExpiresAt.UTC().Format(time.RFC3339)), nil
 	}
-	fmt.Fprintln(cmd.OutOrStdout(), "Daemon credentials found — resuming startup")
-	return creds
+	return creds, "", nil
 }
 
 // resolveOrAwaitCredentials calls ensureDaemonCredentials and, when running
@@ -940,8 +986,7 @@ RELIANT_DAEMON_LABELS (comma-separated) declares the same without the flag.
 releases by itself: it stages each one in the background and installs it at a
 quiet moment (no tool call running and no activity for ten minutes),
 restarting in place. Background processes keep running across the restart,
-and the new daemon goes on tracking them; it waits only for a credentials-none
-one, which cannot outlive the old daemon. Only a reliant nothing else owns does: one
+and the new daemon goes on tracking them. Only a reliant nothing else owns does: one
 unpacked from a release archive into a directory you can write. The desktop
 app's, Homebrew's or a system package's is left to them, and the log says so.
 Off by default; 'reliant update' updates by hand.
@@ -953,7 +998,12 @@ here; otherwise a local project is created. It prints one line naming the
 project. Re-running is harmless, and a failure is only a warning: the daemon
 keeps running.
   reliant daemon start --attach .`,
-		RunE: func(cmd *cobra.Command, args []string) error {
+		RunE: func(cmd *cobra.Command, args []string) (err error) {
+			// Swapped in by the daemon this process was: anything that keeps
+			// it from starting puts the previous binary back.
+			swap := bootSwappedDaemon()
+			defer func() { swap.revertOn(err) }()
+
 			base, err := loadRootConfig(cmd)
 			if err != nil {
 				return err
@@ -1011,7 +1061,10 @@ keeps running.
 			signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 			defer signal.Stop(sigCh)
 			started := time.Now()
-			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), cancel, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
+			var stopAsked atomic.Bool
+			swap.stopping = stopAsked.Load
+			stop := func() { stopAsked.Store(true); cancel() }
+			go watchShutdownSignals(sigCh, cmd.ErrOrStderr(), stop, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
 				return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
 			})
 			// Its owner's `reliant daemon restart` (daemon_restart.go), and
@@ -1089,6 +1142,9 @@ keeps running.
 			// rotate the same file.
 			setupToolsDaemonLogging(dataDir, verbose, host.Managed(), logSettings(base))
 			defer logging.Close() //nolint:errcheck
+			// Propagation always; the span relay (on unless --no-trace-relay
+			// or the OTEL_* switches turn it off) is the runtime's
+			// (daemonruntime/trace_relay.go).
 			observability.InstallPropagation()
 
 			// The daemon runtime publishes the record `daemon status` and
@@ -1097,11 +1153,13 @@ keeps running.
 
 			// Clean up background processes on shutdown.
 			defer shell.GetBackgroundManager().KillAllRunning()
+			// Before that: the previous binary takes them back.
+			defer func() { swap.revertOn(err) }()
 
 			// A person's daemon: confirm or revert a swap `reliant update` or
 			// an auto-update made, and update itself when its owner opted in
 			// (--auto-update). A cloud machine's image is its version.
-			selfUpdater := daemonSelfUpdater(ctx, host.Managed(), dcfg.GetAutoUpdate())
+			selfUpdater := daemonSelfUpdater(ctx, host.Managed(), dcfg.GetAutoUpdate(), swap.pending)
 			var selfUpdate daemonruntime.SelfUpdate
 			var selfExec selfUpdateExec
 			if selfUpdater != nil {
@@ -1144,8 +1202,10 @@ keeps running.
 						SelfUpdate:         selfUpdate,
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
+						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
-				}, selfExec, handOffBackgroundForSwap)
+				}, selfExec)
 				if errors.Is(err, daemonruntime.ErrUpgradeExit) {
 					// Drained and exited to be restarted for an update; the
 					// error carries its own exit code (75).
@@ -1220,8 +1280,10 @@ keeps running.
 						SelfUpdate:         selfUpdate,
 						RestartRequests:    restartRequests,
 						Supervisor:         supervisor,
+						NoTraceRelay:       dcfg.GetNoTraceRelay(),
+						NoPreviewTunnel:    dcfg.GetNoPreviewTunnel(),
 					})
-				}, selfExec, handOffBackgroundForSwap)
+				}, selfExec)
 			}
 
 			if attachDir != "" {
@@ -1371,6 +1433,22 @@ func printDaemonRuntimeRecord(w io.Writer, state daemonstate.State, recordPath s
 		fmt.Fprintf(w, "  Restart:  %s\n", line)
 		if up.Detail != "" {
 			fmt.Fprintf(w, "            %s\n", up.Detail)
+		}
+	}
+	if r := state.Rejected; r != nil {
+		// The stream line says "connecting"; this says it is the credential.
+		fmt.Fprintf(w, "  Auth:     the gateway has refused this daemon's credential %d times since %s ago (%s), last %s ago\n",
+			r.Count, now.Sub(r.Since).Round(time.Second), r.Code, now.Sub(r.Last).Round(time.Second))
+		fmt.Fprintln(w, "            the supervisor (the desktop app, or `reliant daemon start` at a terminal) must sign in again,")
+		fmt.Fprintln(w, "            or the gateway is checking tokens against another database than the one that minted it")
+	}
+	if st := state.LastStall; st != nil {
+		// The daemon's own side of a disconnect the gateway reads as the
+		// machine going away: it did not run (internal/stallwatch).
+		fmt.Fprintf(w, "  Stalls:   %d since this daemon started; the last, %s ago, for %s (%s)\n",
+			state.Stalls, now.Sub(st.At).Round(time.Second), (time.Duration(st.DurationMS) * time.Millisecond).Round(time.Second), st.Cause)
+		if st.Detail != "" {
+			fmt.Fprintf(w, "            %s\n", st.Detail)
 		}
 	}
 	fmt.Fprintf(w, "  Record:   %s\n", recordPath)

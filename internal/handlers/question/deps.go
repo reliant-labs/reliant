@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package question
 
 import (
@@ -35,7 +35,7 @@ type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
-// Repository is the slice of *db.Repo the question handlers use.
+// Repository is the slice of rowreads.Repo the question handlers use.
 type Repository interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
 }
@@ -78,4 +78,14 @@ type Mailbox interface {
 // user_updates refetch). chatupdates.Service satisfies it.
 type UserRefetch interface {
 	EmitUserRefetch(ctx context.Context, userID string, refetchType core.RefetchType, opts core.RefetchOpts) error
+}
+
+// ReplyGate is what the question service asks the chat service about a
+// person answering in someone else's chat (control-plane
+// docs/design/chat-collaboration.md §5.3, §6.1): whether a member's answer is
+// refused, and who an answer's message is recorded as from. *chat.Service
+// satisfies it.
+type ReplyGate interface {
+	MemberReplyRefusal(ctx context.Context, chat *db.Chat, sender string) error
+	ReplyAuthor(ctx context.Context, chat *db.Chat, sender string) db.MessageAuthor
 }

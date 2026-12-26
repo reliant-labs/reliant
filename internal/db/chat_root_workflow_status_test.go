@@ -32,7 +32,7 @@ import (
 // chatWithRootWorkflow creates a chat plus a root workflow row whose id is the
 // chat's workflow_id, matching production: a chat's root workflow is the row
 // chats.workflow_id points at.
-func chatWithRootWorkflow(t *testing.T, repo *Repo, chatID, workflowID string, status WorkflowStatus) {
+func chatWithRootWorkflow(t *testing.T, repo *TestDB, chatID, workflowID string, status WorkflowStatus) {
 	t.Helper()
 	ctx := context.Background()
 
@@ -47,7 +47,7 @@ func chatWithRootWorkflow(t *testing.T, repo *Repo, chatID, workflowID string, s
 		UpdatedAt:  time.Now(),
 		LastActive: time.Now(),
 	}
-	require.NoError(t, repo.CreateChat(ctx, chat))
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), chat))
 	createTestRootThread(t, repo, chatID)
 	insertTestWorkflow(t, repo, workflowID, chatID, "test-workflow", status)
 }

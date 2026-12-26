@@ -10,6 +10,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflowcatalog"
@@ -74,4 +75,11 @@ type Catalog interface {
 // on first use (store.EnsureEngineAppProject).
 type AppProjects interface {
 	EnsureEngineAppProject(ctx context.Context, userID, orgID string) (*core.Project, error)
+}
+
+// Gate is the part of featuregate.Gate that this package uses through Deps.Gate:
+// declared here, by its consumer, so the package knows only what it uses
+// (forge fix narrow-deps). Add a method when the package calls one.
+type Gate interface {
+	Allowed(ctx context.Context, f featuregate.Feature, userID string, orgID string) (bool, error)
 }

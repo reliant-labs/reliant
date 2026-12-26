@@ -39,6 +39,12 @@ interface AreaShellProps {
   learn?: LearnSection;
   /** A page that needs the width (a board, a calendar): up to 7xl, with a phone's narrower gutter. */
   wide?: boolean;
+  /**
+   * A dashboard that uses the whole window (the Projects page's Home, the
+   * Overview of several projects): no max width, the forge console's gutters
+   * (Forge/Console/ConsoleFrame.tsx), so it is as wide there as in the console.
+   */
+  full?: boolean;
   children: ReactNode;
 }
 
@@ -48,7 +54,7 @@ export function AreaShell(props: AreaShellProps) {
 }
 
 /** The area inside the one shell: no exit, no org switcher, no title-bar chrome of its own. */
-function ShellArea({ areaPath, areaLabel, learn, wide, children }: AreaShellProps) {
+function ShellArea({ areaPath, areaLabel, learn, wide, full, children }: AreaShellProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const isDetail = orgFreePath(pathname).startsWith(`${orgFreePath(areaPath)}/`);
@@ -74,7 +80,7 @@ function ShellArea({ areaPath, areaLabel, learn, wide, children }: AreaShellProp
         )}
       </ShellPageHeader>
       <PageMain className="relative min-h-0 flex-1 overflow-y-auto">
-        <div className={cn("mx-auto w-full pb-12 pt-2", wide ? "max-w-7xl px-4 sm:px-8" : "max-w-5xl px-8")}>
+        <div className={cn("mx-auto w-full pb-12 pt-2", full ? "px-8 max-md:px-4" : wide ? "max-w-7xl px-4 sm:px-8" : "max-w-5xl px-8")}>
           <ErrorBoundary layout="panel">{children}</ErrorBoundary>
         </div>
       </PageMain>
@@ -106,7 +112,7 @@ function useEscape(onEscape: (() => void) | null) {
   }, [onEscape]);
 }
 
-function StandaloneArea({ areaPath, areaLabel, areaNoun, learn, wide, children }: AreaShellProps) {
+function StandaloneArea({ areaPath, areaLabel, areaNoun, learn, wide, full, children }: AreaShellProps) {
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const { isElectron, trafficLightPadding, dragRegionStyle, noDragRegionStyle } =
@@ -177,7 +183,7 @@ function StandaloneArea({ areaPath, areaLabel, areaNoun, learn, wide, children }
           span) is contained by the scroller rather than stretching the
           document — without it the window scrolls past the content. */}
       <PageMain className="relative flex-1 overflow-y-auto">
-        <div className={cn("mx-auto w-full py-8", wide ? "max-w-7xl px-4 sm:px-6" : "max-w-5xl px-6")}>
+        <div className={cn("mx-auto w-full py-8", full ? "px-6 max-md:px-4" : wide ? "max-w-7xl px-4 sm:px-6" : "max-w-5xl px-6")}>
           {/* A crash in the area stays in the area: the title bar above keeps
               the way out, which in Electron is the only one. */}
           <ErrorBoundary layout="panel">{children}</ErrorBoundary>

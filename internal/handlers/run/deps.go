@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package run
 
 import (
@@ -15,15 +15,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/runlimit"
 	"github.com/reliant-labs/reliant/internal/runstart"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// Repository is the slice of *db.Repo the run handlers use.
+// Repository is the slice of rowreads.Repo the run handlers use.
 // OrgResolver answers the org questions of these rpcs. *orgs.Resolver is
 // one; nil (or a nil *orgs.Resolver) is a deployment with no orgs.
 type OrgResolver interface {
-	Named(ctx context.Context, userID, requested string) (string, error)
-	DefaultOrg(ctx context.Context, userID string) (string, error)
-	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 	ListScope(ctx context.Context, userID, requested string, stamp orgs.Backfill) (*core.OrgScope, error)
 }
 
@@ -40,10 +38,16 @@ type Repository interface {
 }
 
 // RunLists reads the run log's other halves: the trigger events that started
-// no run, and each workflow's newest run. store.RunListExtStore satisfies it.
+// no run, each workflow's newest run, and the orgs of the log's rows. store.RunListExtStore satisfies it.
+// CarryRuns reads one run's activation carry record (Workflow.carry).
+type CarryRuns interface {
+	GetCarryRun(ctx context.Context, runID string) (store.CarryRun, bool, error)
+}
+
 type RunLists interface {
 	ListUnlaunchedTriggerEvents(ctx context.Context, f db.RunListFilters) ([]*db.UnlaunchedTriggerEvent, bool, error)
 	LastRunPerWorkflowAndOrg(ctx context.Context, f db.RunListFilters) ([]*db.RunListItem, error)
+	ListRunLogOrgs(ctx context.Context, userID string, limit int) ([]string, error)
 }
 
 // WorkflowLoader reads one workflow row by id. store.WorkflowExtStore

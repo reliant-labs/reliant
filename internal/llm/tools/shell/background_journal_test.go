@@ -36,20 +36,14 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartProcess: %v", err)
 	}
-	if status, _ := awaitCompletion(t, before, proc.ID, 10*time.Second); status != "failed" {
-		t.Fatalf("status = %q, want failed", status)
+	// Done, not merely ended: its output and then its status are journaled.
+	select {
+	case <-proc.done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the process was not reported finished")
 	}
-	// The final output flush runs once the process is done; wait for it.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		data, _ := os.ReadFile(filepath.Join(dir, proc.ID+".out"))
-		if strings.Contains(string(data), "second") && strings.Contains(string(data), "third") {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("output never journaled; .out holds %q", data)
-		}
-		time.Sleep(10 * time.Millisecond)
+	if status := proc.StatusSafe(); status != "failed" {
+		t.Fatalf("status = %q, want failed", status)
 	}
 
 	after := newTestBGManager()
@@ -132,7 +126,6 @@ func TestBackgroundJournal_Retention(t *testing.T) {
 	old := time.Now().Add(-journalRetention - time.Hour)
 	recent := time.Now().Add(-time.Hour)
 	for id, end := range map[string]time.Time{"old-0000": old, "recent-0000": recent} {
-		end := end
 		if err := journal.recordStart(&BackgroundProcess{ID: id, Status: "completed", StartTime: end.Add(-time.Minute), EndTime: &end}); err != nil {
 			t.Fatal(err)
 		}

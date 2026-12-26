@@ -55,6 +55,9 @@ type Service interface {
 	// GetAccess reports whether the actor may use GTM at all. A refusal, and a
 	// gate outage, are Enabled false with a nil error.
 	GetAccess(ctx context.Context, actor Actor) (Access, error)
+	// GetAttention counts the org's GTM work that waits on a person: the
+	// nav's badges. Counts only, in one read.
+	GetAttention(ctx context.Context, actor Actor) (Attention, error)
 
 	// ListCampaigns lists the org's campaigns, newest first.
 	ListCampaigns(ctx context.Context, actor Actor, in ListCampaignsInput) (ListCampaignsResult, error)
@@ -150,6 +153,30 @@ type Service interface {
 	// approved posts waiting for a press are listed.
 	RunBlogPublisher(ctx context.Context, actor Actor) (BlogPublisherRun, error)
 
+	// ListAds lists the org's ads, newest first, each with the press it
+	// waits for, and the org's ad caps (ads.go).
+	ListAds(ctx context.Context, actor Actor, in ListAdsInput) (ListAdsResult, error)
+	// SaveAdDraft drafts an AD item's platform spec (or edits a DRAFT, or a
+	// FAILED one with no campaign): an agent or a person. The create call's
+	// status is forced paused and its budget checked against the caps and
+	// the org's (adspec). Nothing is called.
+	SaveAdDraft(ctx context.Context, actor Actor, in SaveAdDraftInput) (Ad, error)
+	// CreateAdPaused is a person's press creating the campaign, paused,
+	// exactly as the card showed it; it approves the AD item too.
+	CreateAdPaused(ctx context.Context, actor Actor, in AdPressInput) (Ad, error)
+	// ActivateAd is an org owner or admin's press starting a PAUSED
+	// campaign after a read-back; it arms one pause at the lifetime cap.
+	ActivateAd(ctx context.Context, actor Actor, in AdPressInput) (Ad, error)
+	// PauseAd is a person's press pausing a campaign.
+	PauseAd(ctx context.Context, actor Actor, in AdPressInput) (Ad, error)
+	// SetAdCaps sets the org's ad caps: an org owner or admin's act.
+	SetAdCaps(ctx context.Context, actor Actor, in SetAdCapsInput) (AdCaps, error)
+	// SyncAdResults is the ads-results workflow's step: each ad's daily
+	// spend, impressions and clicks read from its platform (read tools
+	// only) into gtm_ad_results, and the armed pause run for an ad whose
+	// spend reached its lifetime cap (ads_results.go).
+	SyncAdResults(ctx context.Context, actor Actor, in SyncAdResultsInput) (SyncAdResultsResult, error)
+
 	// EvaluateAutoSend reports the auto-send rule that covers sending the
 	// item at the revision named from the account named, and records what it
 	// bound (the rule and its revision, the item revision and the card hash)
@@ -184,8 +211,8 @@ type Service interface {
 	// GetItemThread returns a sent email's stored thread, oldest first, and
 	// its reply state; every member GTM admits reads it. With in.Refresh,
 	// and only for the person who sent it (a Person actor whose user is the
-	// item's sent_by), it first reads the thread from their own Gmail
-	// (Threads), stores the messages it has not seen and recomputes
+	// item's sent_by), it first reads the thread from the Gmail it went
+	// out from (Threads), stores the messages it has not seen and recomputes
 	// needs_response; anyone else gets the stored copy and a RefreshNote. A
 	// view by that person also backfills the thread id of an email sent
 	// before threads were recorded. A Gmail failure is a RefreshNote, never
@@ -208,7 +235,7 @@ type Service interface {
 	// record_gtm_reply) when it belongs to the thread of an email the actor
 	// sent: the actor's own SENT items in that thread are the only match,
 	// and no match stores nothing (Matched false). On a match it reads the
-	// thread from the actor's own Gmail, as N1's refresh does, through the
+	// thread from Gmail as the actor, as N1's refresh does, through the
 	// connection the send went out on, stores the messages not stored yet
 	// (idempotent on the Gmail message id), recomputes needs_response
 	// (auto-replies never set it) and moves the item's contact in its
@@ -579,6 +606,22 @@ type Service interface {
 	// MarkSignalsDigested records that a digest listed the org's ids.
 	MarkSignalsDigested(ctx context.Context, actor Actor, ids []string) (int64, error)
 
+	// The work ledger (work.go) and prospect source keys (prospects.go).
+	//
+	// ClaimWork claims a run's subjects in a workflow's ledger, skipping
+	// those leased by another run, BLOCKED or not eligible yet, and counts
+	// an attempt on each claimed.
+	ClaimWork(ctx context.Context, actor Actor, in ClaimWorkInput) (ClaimWorkResult, error)
+	// FinishWork closes the subjects the run claimed: DONE, or FAILED
+	// (BLOCKED at the attempt limit).
+	FinishWork(ctx context.Context, actor Actor, in FinishWorkInput) (FinishWorkResult, error)
+	// ResetWorkAttempt clears a subject's row in a workflow's ledger: a
+	// person's act.
+	ResetWorkAttempt(ctx context.Context, actor Actor, in ResetWorkAttemptInput) error
+	// FilterNewProspects returns those of a source's refs no contact of
+	// the org holds, in their order, once each.
+	FilterNewProspects(ctx context.Context, actor Actor, in FilterNewProspectsInput) ([]string, error)
+
 	// UpdateEventPreferences writes the event preferences at the settings
 	// revision read, moving it once; the other settings are kept. A
 	// person's.
@@ -799,31 +842,32 @@ type Email interface {
 	Send(ctx context.Context, actor Actor, run EmailRun, msg EmailMessage) (SendResult, error)
 }
 
-// Threads reads a Gmail thread through a person's own connection
-// (connauth's ForUser: their own connection and credential, read-only),
-// never anyone else's. internal/gtm/email's ThreadReader implements it.
+// Threads reads a Gmail thread through the actor's own connection, or one
+// of their org's (connauth.NewMemberReads, read-only), never another
+// person's. internal/gtm/email's ThreadReader implements it.
 type Threads interface {
-	// GetThread reads threadID through connectionID ("" is userID's default
-	// Gmail connection), each body cut to MaxThreadBodyChars. A connection
-	// that is not userID's, or none usable, is ErrNoGmailAccount.
-	GetThread(ctx context.Context, userID, connectionID, threadID string) (GmailThread, error)
+	// GetThread reads threadID through connectionID ("" is the actor's
+	// default Gmail connection), each body cut to MaxThreadBodyChars. A
+	// connection that is neither the actor's nor their org's, or none
+	// usable, is ErrNoGmailAccount.
+	GetThread(ctx context.Context, actor Actor, connectionID, threadID string) (GmailThread, error)
 	// MessageThreadID reads the thread id of messageID (message.get
 	// metadata), as GetThread reads.
-	MessageThreadID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	MessageThreadID(ctx context.Context, actor Actor, connectionID, messageID string) (string, error)
 	// MessageRFC822ID reads the Message-ID header of messageID (message.get
 	// metadata), as GetThread reads.
-	MessageRFC822ID(ctx context.Context, userID, connectionID, messageID string) (string, error)
+	MessageRFC822ID(ctx context.Context, actor Actor, connectionID, messageID string) (string, error)
 }
 
-// SendAs lists what a person's own Gmail connection can send as
-// (gmail/sendas.list@1, through connauth's ForUser: the user's own
-// connection and credential, read-only). internal/gtm/email's SendAsReader
+// SendAs lists what the actor's own Gmail connection, or one of their org's,
+// can send as (gmail/sendas.list@1, through connauth.NewMemberReads:
+// read-only). internal/gtm/email's SendAsReader
 // implements it.
 type SendAs interface {
-	// ListSendAs lists the addresses connectionID ("" is userID's default
-	// Gmail connection) can send as. A connection that is not userID's own
-	// is ErrNoGmailAccount.
-	ListSendAs(ctx context.Context, userID, connectionID string) ([]SendAsAddress, error)
+	// ListSendAs lists the addresses connectionID ("" is the actor's
+	// default Gmail connection) can send as. A connection that is neither
+	// the actor's nor their org's is ErrNoGmailAccount.
+	ListSendAs(ctx context.Context, actor Actor, connectionID string) ([]SendAsAddress, error)
 }
 
 // SentHeaders is what SentHeadersReader reads back of a sent message.
@@ -839,7 +883,7 @@ type SentHeaders struct {
 // (internal/gtm/email's Gmail, by message.get metadata). SendItemEmail reads
 // every sent message back with it, after SENT is recorded, through the
 // send's own run and connection (the run-owner check Send makes, not a
-// person's ForUser read): it checks that an alias send was not rewritten to
+// person's Threads read): it checks that an alias send was not rewritten to
 // the primary address, and stores the Message-ID, so a follow-up in thread
 // can reply to the message without anyone reading the thread from Gmail
 // first. A read whose From cannot be told returns an error and, when Gmail
@@ -892,6 +936,9 @@ type Store interface {
 	// ListItems returns the items f matches: scheduled ones soonest first,
 	// then the rest newest first.
 	ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem, error)
+	// CountAttention counts orgID's work that waits on a person; a send is
+	// in doubt when its hold was taken by heldBefore.
+	CountAttention(ctx context.Context, orgID string, heldBefore time.Time) (Attention, error)
 	// GetItem returns orgID's item id.
 	GetItem(ctx context.Context, orgID, id string) (*store.GtmItem, error)
 	// HoldItemSend puts a send hold on an APPROVED, unheld item at revision:
@@ -980,6 +1027,8 @@ type Store interface {
 	LatestAutoSend(ctx context.Context, orgID, itemID, contentHash string) (*store.GtmAutoAction, error)
 	// CreateItem inserts row, assigning its ID when empty.
 	CreateItem(ctx context.Context, row *store.GtmItem) error
+	// FindItemByIdempotencyKey returns orgID's item saved with key.
+	FindItemByIdempotencyKey(ctx context.Context, orgID, key string) (*store.GtmItem, error)
 	// UpdateItem is UpdateStrategy for an item.
 	UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error
 
@@ -1099,6 +1148,42 @@ type Store interface {
 	// channelID with no live publication there, soonest scheduled first, at
 	// most limit.
 	ListBlogReady(ctx context.Context, orgID, channelID string, limit int) ([]BlogReadyPost, error)
+
+	// GetAdSpec returns orgID's ad id; ErrNotFound when none.
+	GetAdSpec(ctx context.Context, orgID, id string) (*store.GtmAdSpec, error)
+	// GetAdSpecByItem returns the ad of orgID's item; ErrNotFound when none.
+	GetAdSpecByItem(ctx context.Context, orgID, itemID string) (*store.GtmAdSpec, error)
+	// ListAdSpecs returns orgID's ads, newest first, of one campaign or one
+	// item when named, at most limit.
+	ListAdSpecs(ctx context.Context, orgID string, campaignID, itemID *string, limit int) ([]*store.GtmAdSpec, error)
+	// ListAdSpecsToSync returns orgID's ads with a platform campaign whose
+	// results a sync reads: PAUSED, UPDATING, ACTIVE or FAILED, and ENDED
+	// ones updated since endedSince; all of them, however many.
+	ListAdSpecsToSync(ctx context.Context, orgID string, endedSince time.Time) ([]*store.GtmAdSpec, error)
+	// CreateAdSpec inserts an ad; one for the item already is
+	// ErrRevisionConflict.
+	CreateAdSpec(ctx context.Context, row *store.GtmAdSpec) error
+	// UpdateAdSpec writes the ad at expected (its revision moves on);
+	// ErrRevisionConflict when it moved.
+	UpdateAdSpec(ctx context.Context, row *store.GtmAdSpec, expected int32) error
+	// InsertAdAction records a press's calls before they are made.
+	InsertAdAction(ctx context.Context, row *store.GtmAdAction) error
+	// FinishAdAction records what the platform answered.
+	FinishAdAction(ctx context.Context, orgID, id, result, errText string, at time.Time) error
+	// ListAdActions returns every action recorded on the ad, oldest first.
+	ListAdActions(ctx context.Context, orgID, adID string) ([]*store.GtmAdAction, error)
+	// UpsertAdResults writes one ad's days, replacing the days it names.
+	UpsertAdResults(ctx context.Context, rows []*store.GtmAdResult) error
+	// AdSpendTotals sums each named ad's results over days in [from, to)
+	// (either zero: unbounded).
+	AdSpendTotals(ctx context.Context, orgID string, adIDs []string, from, to time.Time) (map[string]AdSpend, error)
+	// AdDailySpend returns one ad's spend per day over [from, to), oldest
+	// first.
+	AdDailySpend(ctx context.Context, orgID, adID string, from, to time.Time) ([]*store.GtmAdResult, error)
+	// GetAdCaps returns orgID's ad caps; ErrNotFound when none.
+	GetAdCaps(ctx context.Context, orgID string) (*store.GtmAdCap, error)
+	// PutAdCaps writes orgID's ad caps.
+	PutAdCaps(ctx context.Context, row *store.GtmAdCap) error
 
 	// GetPositioning returns orgID's positioning.
 	GetPositioning(ctx context.Context, orgID string) (*store.GtmPositioning, error)
@@ -1298,6 +1383,23 @@ type Store interface {
 	CreateContact(ctx context.Context, row *store.GtmContact) error
 	// UpdateContact is UpdateIdea for a contact.
 	UpdateContact(ctx context.Context, row *store.GtmContact, expected int32) error
+	// StoredContactSourceRefs returns those of refs orgID holds a contact
+	// of from source (a marked duplicate included).
+	StoredContactSourceRefs(ctx context.Context, orgID string, source ProspectSource, refs []string) ([]string, error)
+
+	// GetWorkAttempts returns orgID's rows in workflowKey's ledger for
+	// those of ids of kind it has.
+	GetWorkAttempts(ctx context.Context, orgID, workflowKey string, kind WorkSubjectKind, ids []string) ([]*store.GtmWorkAttempt, error)
+	// ListSubjectWorkAttempts returns every ledger's rows for those of ids
+	// of kind, by subject then workflow key.
+	ListSubjectWorkAttempts(ctx context.Context, orgID string, kind WorkSubjectKind, ids []string) ([]*store.GtmWorkAttempt, error)
+	// PutWorkAttempt inserts or replaces row (by its key).
+	PutWorkAttempt(ctx context.Context, row *store.GtmWorkAttempt) error
+	// DeleteWorkAttempt deletes one ledger row; a missing one is
+	// ErrNotFound.
+	DeleteWorkAttempt(ctx context.Context, orgID, workflowKey string, kind WorkSubjectKind, subjectID string) error
+	// DeleteSubjectWorkAttempts deletes a subject's rows in every ledger.
+	DeleteSubjectWorkAttempts(ctx context.Context, orgID string, kind WorkSubjectKind, subjectID string) error
 	// DeleteContact deletes orgID's contact id with its campaign rows, and
 	// unlinks its items; a missing one is ErrNotFound.
 	DeleteContact(ctx context.Context, orgID, id string) error
@@ -1359,6 +1461,9 @@ type Store interface {
 	// CreateDraftFeedback inserts row; an item, campaign, channel or angle
 	// the org does not hold is a *LinkError.
 	CreateDraftFeedback(ctx context.Context, row *store.GtmDraftFeedback) error
+	// ListDraftFeedbackReasons returns orgID's newest feedback rows that
+	// carry a reason, at most limit, in campaignID ("" for any).
+	ListDraftFeedbackReasons(ctx context.Context, orgID, campaignID string, limit int) ([]*store.GtmDraftFeedback, error)
 
 	// CreateCRMOutbox inserts an outbox row (its ID set by the caller).
 	CreateCRMOutbox(ctx context.Context, row *store.GtmCrmOutbox) error
@@ -1598,4 +1703,13 @@ type Deps struct {
 	// still can.
 	// forge:optional-dep
 	Evidence EvidenceChecker
+	// Ads makes ads' calls to their platforms through the org's Cogny
+	// connection; nil means this server makes none, and every press and
+	// sync is ErrAdsUnavailable (drafts still save).
+	// forge:optional-dep
+	Ads AdCalls
+	// Admins decides who is an org owner or admin (Activate, SetAdCaps);
+	// nil refuses both.
+	// forge:optional-dep
+	Admins OrgAdmins
 }

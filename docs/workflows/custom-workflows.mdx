@@ -449,6 +449,40 @@ The parameter is bound in `tools_config` on a `call_llm` node. A workflow that r
 
 The binding covers that agent's own tools. A sub-agent it spawns gets its preset's tools, unbound, so pass `spawn_presets: []` when the binding must hold for everything the agent does.
 
+**Limiting a parameter to a list (`one_of`).** Instead of fixing a parameter to one value, a binding can leave it to the
+model but limit it to a list: `{one_of: [...]}`. The model sees the parameter as a required choice among those values,
+and a call that sets any other value, or leaves it unset, is refused before it runs, with an error naming the allowed
+values. The check runs on the server where every tool call is dispatched, whichever machine or service then runs the
+tool, so a model cannot reach past the list by naming another value in its call.
+
+```yaml
+- id: review
+  type: workflow
+  ref: builtin://autopilot-agent
+  args:
+    tools: [github__repo_get_content, github__pr_get]
+    tool_params:
+      github__repo_get_content:
+        owner: reliant-labs                                # bound: the model never sees it
+        repo: {one_of: [control-plane, forge, reliant]}    # the model picks one of these
+      github__pr_get:
+        owner: reliant-labs
+        repo: {one_of: [control-plane, forge, reliant]}
+```
+
+A value is read as a constraint only when it is an object whose single key is `one_of` holding a list; any other
+value is fixed as before. The list holds 1 to 100 distinct strings, numbers or booleans, and `reliant workflow
+validate` reports an empty list, a repeated value or a list item that is an object or a list. Values compare as JSON:
+`3` and `3.0` are one value. A list that reaches a run another way (an input or preset expression) is checked when the
+run reaches it; an empty one there refuses every call. Pair a `one_of` limit on `owner`/`repo` with
+[reads as the Reliant bot](/automations/overview#who-an-automation-acts-as) to keep an agent's GitHub reads inside
+a set of repositories.
+
+**A setting Reliant can't apply.** If a workflow or preset sets a parameter the tool doesn't have, the agent's calls to
+that tool are refused, and the refusal names the setting. The tool is never run without a limit you asked for.
+`reliant workflow validate` reports such a setting when it is written in the workflow; one that arrives through an
+input or preset expression shows up when the agent calls the tool.
+
 On Linux, which every Reliant cloud machine runs, the command also starts in a sandbox: its own user,
 mount and PID namespaces, where the daemon's credential files (`~/.reliant/daemon.json`,
 `~/.git-credentials`, `~/.ssh`, `~/.config/gh`, cloud logins) are absent, the container engine's socket is
@@ -501,6 +535,11 @@ setting belongs to one agent node, so each agent gets only the connections it is
 that is not an integration whose agent tools take a connection, a value that is not a non-empty string, and an
 integration named both here and in a tool's own `tools_config.tools.<tool>.connection`. A workflow that runs
 `builtin://autopilot-agent` passes the map as its `connections` input.
+
+`github: controlplane:github-app` names the Reliant bot. In an automation that acts as the Reliant bot, the agent's
+GitHub reads are then made with the bot's token for the one repository each call names, with read-only permissions,
+and its writes with the bot's as before; anywhere else the call is refused. See
+[Who an automation acts as](/automations/overview#who-an-automation-acts-as).
 
 **Loop nodes** repeat a sub-workflow while a condition is true:
 

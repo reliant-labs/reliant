@@ -9,6 +9,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/gitpublish"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
@@ -390,6 +391,25 @@ func TestProcessRegistryReadsAreAnsweredDuringARecoveryFinalization(t *testing.T
 	}
 }
 
+// Asking the machine for its home directory reads $HOME and touches no file,
+// so a worktree finalizing anywhere on the machine does not refuse it.
+// Admitted as unknown scope, every viewer read of a "~/..." path (the file
+// viewer resolves one with skills.get_home_dir first) failed with the recovery
+// refusal for as long as any reclaim held a lease.
+func TestHomeDirIsAnsweredDuringARecoveryFinalization(t *testing.T) {
+	lease, err := recoveryAdmissions.acquireFor([]string{t.TempDir()}, time.Time{}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer lease.Release()
+
+	_, release, err := beginRecoveryCommand(context.Background(), "skills.get_home_dir", []byte(`{}`))
+	if err != nil {
+		t.Fatalf("skills.get_home_dir was refused during a recovery finalization: %v", err)
+	}
+	release()
+}
+
 // worktree.ensure and worktree.recreate are scoped to the workspace they check
 // or rebuild and the repositories they add its checkouts from, so a reclaim
 // finalizing ANOTHER worktree on the machine does not refuse them. Admitted
@@ -505,4 +525,46 @@ func TestWorkspaceRebuildCommandsAreScopedToTheirWorkspaceAndRepos(t *testing.T)
 		t.Fatalf("a plain ensure was refused by a lease over the repository it does not write: %v", err)
 	}
 	release()
+}
+
+// A listing that names no path lists the home directory, so it is scoped there:
+// a worktree finalizing below or outside it does not refuse the project picker,
+// which opens on the home directory by sending an empty path. A lease on the
+// home directory itself, a payload that does not parse, and a confined caller
+// (whose empty path means its grant, not the home directory) stay refused.
+func TestListingTheHomeDirectoryIsScopedToIt(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	t.Setenv("USERPROFILE", home)
+	confined := daemonpolicy.NewContext(context.Background(), &daemonpolicy.Policy{GrantID: "grant-1", PathRoot: t.TempDir()})
+
+	for _, name := range []string{"fs.list_dir", fsListMachineDirCommand} {
+		for _, tc := range []struct {
+			what    string
+			ctx     context.Context
+			leased  string
+			payload string
+			refused bool
+		}{
+			{"a worktree below home", context.Background(), filepath.Join(home, "worktrees", "wt"), `{"path":""}`, false},
+			{"a worktree outside home", context.Background(), t.TempDir(), `{}`, false},
+			{"home itself", context.Background(), home, `{"path":""}`, true},
+			{"an unparsable payload", context.Background(), t.TempDir(), `{`, true},
+			{"a confined caller", confined, t.TempDir(), `{"path":""}`, true},
+		} {
+			t.Run(name+" during a lease: "+tc.what, func(t *testing.T) {
+				lease, err := recoveryAdmissions.acquireFor([]string{tc.leased}, time.Time{}, nil)
+				if err != nil {
+					t.Fatal(err)
+				}
+				defer lease.Release()
+				_, release, err := beginRecoveryCommand(tc.ctx, name, []byte(tc.payload))
+				if tc.refused {
+					wantRefused(t, name, release, err)
+				} else {
+					wantAdmitted(t, name, release, err)
+				}
+			})
+		}
+	}
 }

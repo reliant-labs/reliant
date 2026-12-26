@@ -74,9 +74,6 @@ const STRIPE_FRAMES = ["https://js.stripe.com", "https://hooks.stripe.com"];
  * that brings jsDelivr back.
  */
 
-/** Icon CDNs used by the MCP server avatars (`Settings/mcpAvatar.tsx`). */
-const ICON_HOSTS = ["https://cdn.simpleicons.org"];
-
 /**
  * Loopback, with any port, for BOTH schemes and websockets.
  *
@@ -136,16 +133,17 @@ const LOOPBACK_HTTP = ["http://localhost:*", "http://127.0.0.1:*"];
 /** connect-src hosts that are not per environment. */
 const FIXED_CONNECT = [
   ...LOOPBACK,
-  ...ICON_HOSTS,
 ];
 
 /**
  * The inline bootstrap that appends policy 2 (see the file header). Plain
  * ES5 with no dependencies: it runs before any module, from <head>.
  *
- * For each origin key it allows the http(s) origin, plus wss:// for an https one — the
- * terminal WebSocket rides the API origin, and connect-src matches on scheme,
- * so an https entry alone does NOT authorise the upgrade. The GTM assets
+ * For each origin key it allows the http(s) origin, plus its WebSocket twin
+ * (wss:// for https, ws:// for a plain-http self-hosted backend) — the
+ * terminal WebSocket rides the API origin and a voice call's
+ * (/v1/voice/session) the control plane's, and connect-src matches on scheme,
+ * so an http(s) entry alone does NOT authorise the upgrade. The GTM assets
  * origin (GTM_ASSETS_ORIGIN_KEY) joins connect-src without a wss:// twin, and
  * media-src beside 'self', blob: and loopback. Anything absent, relative or
  * unparseable contributes nothing rather than a junk token, and so does a
@@ -173,7 +171,7 @@ export function runtimeConnectScript(): string {
     "catch(e){return\"\";}}" +
     "function loopback(o){return /^http:\\/\\/(localhost|127\\.0\\.0\\.1|\\[::1\\])(:\\d+)?$/.test(o);}" +
     `var k=${keys},f=${fixed},l=${loopback},i,o;` +
-    "for(i=0;i<k.length;i++){o=origin(c[k[i]]);add(o);if(o.indexOf(\"https://\")===0)add(\"wss://\"+o.slice(8));}" +
+    "for(i=0;i<k.length;i++){o=origin(c[k[i]]);add(o);if(o.indexOf(\"https://\")===0)add(\"wss://\"+o.slice(8));else if(o.indexOf(\"http://\")===0)add(\"ws://\"+o.slice(7));}" +
     `var g=origin(c[${JSON.stringify(GTM_ASSETS_ORIGIN_KEY)}]);if(g.indexOf("https://")!==0&&!loopback(g))g="";add(g);` +
     "for(i=0;i<f.length;i++)add(f[i]);" +
     "var media=[\"'self'\",\"blob:\"];if(g)media.push(g);for(i=0;i<l.length;i++)if(l[i]!==g)media.push(l[i]);" +
@@ -226,6 +224,9 @@ export function buildCSP(scriptHashes: string[]): string {
 
     "worker-src": ["'self'", "blob:"],
     "child-src": ["'self'", "blob:"],
+    // Named origins only, never a wildcard or a bare scheme: frame-src is also
+    // what keeps an outside site from loading when a link is followed inside
+    // the status page preview's sandboxed frame (StatusPage/PublicationDialogs.tsx).
     "frame-src": ["'self'", ...STRIPE_FRAMES],
 
     // Hard denials. object-src kills the plugin vector outright; base-uri

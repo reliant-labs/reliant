@@ -58,6 +58,7 @@ vi.mock("../../Billing/LowCreditSurface", () => ({
 vi.mock("../DaemonStatusDot", () => ({ DaemonStatusDot: () => null }));
 vi.mock("../DetectedPortsChip", () => ({ DetectedPortsChip: () => null }));
 
+import { useWorkspaceStateStore } from "../../../store/workspaceStateStore";
 import { Header } from "../Header";
 import { useTopBarSlot } from "../topBar";
 
@@ -100,6 +101,18 @@ describe("Header: the one top bar", () => {
     state.chrome = { isMac: true, isFullscreen: false };
     render(<Header windowAligned onToggleChatSidebar={vi.fn()} />);
     expect(screen.getByRole("button", { name: "Toggle Chat Sidebar" })).toBeInTheDocument();
+  });
+
+  // REL-46: the nav's top carries the brand while it is open (sidebar/shellBrand.tsx), so the
+  // bar's home mark is the one brand only while the nav is collapsed.
+  it("draws its home mark only while the nav is collapsed", () => {
+    useWorkspaceStateStore.getState().setLeftSidebarExpandedGlobal(false);
+    const { unmount } = render(<Header onNavigateHome={vi.fn()} />);
+    expect(screen.getByTestId("header-home-mark")).toHaveAccessibleName("Reliant home");
+    unmount();
+    useWorkspaceStateStore.getState().setLeftSidebarExpandedGlobal(true);
+    render(<Header onNavigateHome={vi.fn()} />);
+    expect(screen.queryByTestId("header-home-mark")).not.toBeInTheDocument();
   });
 
   it("drops its toggle in the macOS app while the docked nav has its own by the traffic lights", () => {

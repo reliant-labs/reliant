@@ -23,6 +23,7 @@ Put agents to work on your repository: run the built-in workflows, write your ow
 ### Review and fix code
 
 - [Review every pull request with an AI agent](/guides/workflows/review-pull-requests-with-ai): turn on Autopilot PR review, then read, skip or re-run its review
+- [Run CI and AI code review on your own machines or Reliant's](/guides/workflows/run-ci-and-review-on-your-machines): build, test and review every pull request on a machine pool, report one required check and arm auto-merge at the reviewed commit
 - [Add an AI security code review to every pull request](/guides/workflows/ai-security-review-pull-requests): findings by severity, with evidence and a fix
 - [Have an agent address pull request review comments](/guides/workflows/agent-addresses-review-comments): it changes the code, pushes and replies in each thread
 - [Turn labelled GitHub issues into pull requests with AI](/guides/workflows/github-issues-to-pull-requests): label an issue `agent:ready` and get a tested pull request
@@ -82,7 +83,7 @@ Choose where agents run: your own computer, a server or a Reliant cloud machine,
 - [Run the Reliant daemon headless on a server or Raspberry Pi](/guides/machines/run-agents-on-your-own-server): an always-on machine, kept up with systemd
 - [Choose which machine runs each workflow step](/guides/machines/pin-workflow-to-machine): route by name, kind or label with `daemon:`
 - [Start, stop and resize cloud machines from the CLI](/guides/machines/manage-cloud-machines-cli): stop one to save hours, resize it while suspended
-- [Share a localhost URL from a dev server on your machine](/guides/machines/share-dev-server-preview-url): a preview URL, private, public or token-only
+- [Share a localhost URL from a dev server on your machine](/guides/machines/share-dev-server-preview-url): a preview link from a cloud machine, and what to do from a computer you connected
 - [Run several daemons and accounts on one computer](/guides/machines/run-several-daemons-one-computer): one daemon per checkout or per account
 
 ### Keep machines safe and healthy
@@ -145,6 +146,7 @@ Build a Go and React app with Forge: start a project, add features from the sche
 - [Gate pull requests on lint, tests and generated-code drift](/guides/forge/gate-prs-forge-lint-tests): one gate, on your machine and in GitHub Actions
 - [Test a Go API against a real Postgres database](/guides/forge/test-go-api-real-postgres): table-driven handler tests with no Docker
 - [Keep your test suite fast: mark slow tests and enforce budgets](/guides/forge/keep-test-suite-fast): `testkit.Slow` and a budget CI enforces
+- [Track test runs, coverage and flaky tests in the Reliant app](/guides/forge/track-test-runs-coverage-and-flaky-tests): record each lane, upload from CI, quarantine a flake
 - [Find API endpoints that never check who is calling](/guides/forge/find-endpoints-missing-auth-checks): fix each with a role or owner check
 - [Scan Go, npm and container dependencies for vulnerabilities](/guides/forge/scan-dependencies-vulnerabilities): fail CI, and accept one advisory at a time
 - [Debug a running Go service from the terminal or an agent](/guides/forge/debug-go-service-delve-cli): stop on a breakpoint and read the locals
@@ -179,6 +181,7 @@ Deploy what you build to Reliant Cloud, release it safely across environments, a
 - [Promote a release from staging to production by digest](/guides/hosting/promote-release-staging-to-production): the exact bytes staging ran, with no rebuild
 - [Gate a production deploy on release health](/guides/hosting/gate-production-deploy-release-health): hold prod until staging proves the release healthy
 - [Recover from a bad deploy by redeploying an earlier release](/guides/hosting/recover-from-bad-deploy): the last good release, within the rollback floors
+- [Measure delivery with DORA metrics from your release ledger](/guides/hosting/measure-delivery-with-dora): what the four figures count and what they miss
 - [Detect drift between declared and live environments](/guides/hosting/detect-config-drift): what your checkout declares but never deployed
 
 ### Run an environment

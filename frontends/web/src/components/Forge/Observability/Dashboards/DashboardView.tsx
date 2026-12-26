@@ -46,7 +46,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useState, type ComponentProps, type ReactNode } from "react";
-import { useQueryClient } from "@tanstack/react-query";
+import { hashKey, useQueryClient } from "@tanstack/react-query";
 import { ConnectError, Code } from "@connectrpc/connect";
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, GripVertical, History, LayoutDashboard, LayoutGrid, Lock, Maximize2, MoreHorizontal, Plus, RefreshCw, Share2, Trash2, X } from "lucide-react";
 
@@ -65,7 +65,7 @@ import {
   useToggleDashboardStar,
 } from "@/hooks/dashboard-queries";
 import { useArchiveDashboard, usePromoteDashboardToCode, useRestoreDashboardVersion, useSaveAsCopy, useSaveDashboard } from "@/hooks/controlplane/dashboard-service-hooks_gen";
-import { panelRead, useAlertHistory, useObservabilityOrg, usePanelQuery, useReleases, useServiceOverview } from "@/hooks/observability-queries";
+import { panelQueryKey, panelRead, useAlertHistory, useObservabilityOrg, usePanelQuery, useReleases, useServiceOverview } from "@/hooks/observability-queries";
 import { useEscapeLayer } from "@/hooks/useEscapeLayer";
 import {
   dashboardRefRequest,
@@ -81,6 +81,8 @@ import type { Dashboard, DashboardSection, ObsScope, Panel } from "@/services/co
 import { bucketLabel, dashboardDefaultRange, RANGE_LABELS, RANGE_PRESETS, rangeForBucket, type RangePreset } from "@/services/controlPlane/observability/window";
 import { RangeCapNote } from "../RangeCapNote";
 import { cn } from "@/lib/utils";
+import { refreshIntervalOf } from "@/services/controlPlane/observability/panelCost";
+import { PanelCostBadge } from "./PanelCost";
 
 import { ENV_ALL, PLATFORM_SCOPE_LABEL } from "../../Console/envScope";
 import { ObsChartMarkersProvider, type ChartBand, type ChartMarker } from "../charts/UPlotChart";
@@ -1280,6 +1282,10 @@ function DashboardPanelCard({
   // A panel reads only once it is near the viewport: twenty panels do not all queue at mount.
   const [bodyRef, near] = useNearViewport();
   const rawQuery = usePanelQuery(scope, range, queryPanel, services, [], { refetchInterval: refreshEvery, enabled: near, dashboardId });
+  // A panel whose last read was slow or heavy is refreshed on demand (its badge, or the dashboard's Refresh), not on a timer:
+  // usePanelQuery stops its own polling, and its companion reads (comparison, sparkline, subtitle) stop with it.
+  const cost = rawQuery.data?.cost;
+  const companionEvery = refreshIntervalOf(cost, refreshEvery);
   // Not yet near is "not loaded yet", not "no data".
   const query = near || !panelRunsQuery(queryPanel.kind) ? rawQuery : { ...rawQuery, isLoading: true };
   // A sql panel compares only the figures it draws: its statement's windows
@@ -1290,28 +1296,48 @@ function DashboardPanelCard({
     (target.mode === "period" || target.mode === "release");
   const compareQuery = usePanelQuery(scope, range, queryPanel, services, [], {
     offset: read.compare?.offset,
-    refetchInterval: refreshEvery,
+    refetchInterval: companionEvery,
     enabled: comparable && near,
     dashboardId,
   });
   // A sql figure's sparkline: its trendSql, over the same window.
   const trendPanel = useMemo(() => sqlTrendPanel(queryPanel), [queryPanel]);
+  // A bar list's trend is a sparkline per row.
+  const trendEnabled = !!trendPanel && near && (drawsSqlFigures(queryPanel, rawQuery.data) || queryPanel.display?.style === "barlist");
   const trendQuery = usePanelQuery(scope, range, trendPanel ?? queryPanel, services, [], {
-    refetchInterval: refreshEvery,
-    // A bar list's trend is a sparkline per row.
-    enabled: !!trendPanel && near && (drawsSqlFigures(queryPanel, rawQuery.data) || queryPanel.display?.style === "barlist"),
+    refetchInterval: companionEvery,
+    enabled: trendEnabled,
     // Labelled like the figure's own read (Forge-Panel: <dashboard>/<panel>.trend), so query_log names the sparkline's statement too.
     dashboardId,
   });
   // A sql panel's subtitle ("since 14 Nov"): its subtitleSql's first cell, over the same window.
   const subtitlePanel = useMemo(() => sqlSubtitlePanel(queryPanel), [queryPanel]);
   const subtitleQuery = usePanelQuery(scope, range, subtitlePanel ?? queryPanel, services, [], {
-    refetchInterval: refreshEvery,
+    refetchInterval: companionEvery,
     enabled: !!subtitlePanel && near,
     // Forge-Panel: <dashboard>/<panel>.subtitle in query_log.
     dashboardId,
   });
   const subtitle = subtitlePanel ? subtitleOf(subtitleQuery.data) : null;
+  // Disabled observers may expose the primary read's cached data. Refresh only
+  // enabled reads, once per cache key, without restarting an in-flight request.
+  const refreshCard = () => {
+    if (!scope || !near || !panelRunsQuery(queryPanel.kind)) return;
+    const seen = new Set<string>();
+    const reads = [
+      { query: rawQuery, panel: queryPanel, enabled: true, offset: undefined },
+      { query: compareQuery, panel: queryPanel, enabled: comparable, offset: read.compare?.offset },
+      { query: trendQuery, panel: trendPanel ?? queryPanel, enabled: trendEnabled, offset: undefined },
+      { query: subtitleQuery, panel: subtitlePanel ?? queryPanel, enabled: !!subtitlePanel, offset: undefined },
+    ];
+    for (const entry of reads) {
+      if (!entry.enabled) continue;
+      const key = hashKey(panelQueryKey(scope, range, entry.panel, services, [], entry.offset, dashboardId));
+      if (seen.has(key)) continue;
+      seen.add(key);
+      void entry.query.refetch({ cancelRefetch: false });
+    }
+  };
   const span = spanOf(panel);
   // The chart shifts the comparison by what the read went back by (cardRead), not the dashboard's range.
   const offsetSec = read.compare ? Math.round(read.compare.shiftMs / 1000) : 0;
@@ -1363,6 +1389,13 @@ function DashboardPanelCard({
               </p>
             )}
             {query.data && <ObsAsOf updatedAt={query.dataUpdatedAt} className="mt-0.5" />}
+            <PanelCostBadge
+              cost={cost}
+              title={panel.title || panel.id}
+              onRefresh={refreshCard}
+              refreshing={rawQuery.isFetching}
+              testId={`dashboard-panel-cost-${panel.id}`}
+            />
             {panel.description && <p className="truncate text-xs text-ink-muted" title={panel.description}>{panel.description}</p>}
             {panelRunsQuery(queryPanel.kind) && (
               <RangeCapNote range={range} read={panelRead(queryPanel)} subject={queryPanel.signal === "logs" ? "Logs are" : "Traces are"} testId={`dashboard-panel-capped-${panel.id}`} />

@@ -16,6 +16,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
+	"github.com/reliant-labs/reliant/internal/integrations/linearissue"
+	"github.com/reliant-labs/reliant/internal/integrations/manifest"
 )
 
 // settleTimeout bounds completing a row after the call returned. The caller's
@@ -65,8 +67,56 @@ func (d *recorded) RunAuthenticated(ctx context.Context, m *reliantv1.Integratio
 	if !a.GetMutates() {
 		return d.inner.RunAuthenticated(ctx, m, a, params, src, site)
 	}
+	// Resolve workspace-local Linear identifiers before recording or sending a
+	// write. The same identifier can name unrelated issues in two workspaces;
+	// only the UUID is safe for an echo that beats the write's response.
+	if m.GetId() == "linear" && (a.GetId() == "comment.create" || a.GetId() == "issue.update") {
+		ref, _ := params["issue_id"].(string)
+		if _, err := uuid.Parse(ref); err != nil || len(ref) != 36 {
+			read, ok := manifest.Action(m, "issue.get")
+			if !ok {
+				return nil, errors.New("linear: cannot resolve issue identifier without issue.get; nothing was sent")
+			}
+			readParams := map[string]any{"issue_id": params["issue_id"]}
+			if connection, ok := params["connection"]; ok {
+				readParams["connection"] = connection
+			}
+			res, err := d.inner.RunAuthenticated(ctx, m, read, readParams, src, site)
+			if err != nil || (res != nil && res.IsError) {
+				return res, err
+			}
+			var id string
+			if res != nil {
+				id, _ = res.Data["id"].(string)
+			}
+			issueID, err := uuid.Parse(id)
+			if err != nil {
+				return nil, errors.New("linear: issue.get returned no issue UUID; nothing was sent")
+			}
+			resolved := make(map[string]any, len(params))
+			for k, v := range params {
+				resolved[k] = v
+			}
+			resolved["issue_id"] = issueID.String()
+			params = resolved
+		}
+	}
+	// A Linear issue's id is chosen before it is created, so the intent row
+	// names the issue its echo will be about. The id is the plan's only: the
+	// executor derives the same one from the same key.
+	planned := params
+	if m.GetId() == "linear" && a.GetId() == "issue.create" {
+		if site.ExecutionKey == "" {
+			site.ExecutionKey = uuid.NewString()
+		}
+		planned = make(map[string]any, len(params)+1)
+		for k, v := range params {
+			planned[k] = v
+		}
+		planned["id"] = linearissue.ID(site.ExecutionKey)
+	}
 	r := d.rec
-	p := planFor(m.GetId(), a.GetId(), params)
+	p := planFor(m.GetId(), a.GetId(), planned)
 	actor := core.IntegrationActorOwner
 	if site.ActingIdentity == httpaction.IdentityApp {
 		actor = core.IntegrationActorApp

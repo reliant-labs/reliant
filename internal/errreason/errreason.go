@@ -28,6 +28,10 @@ const (
 	// answered on it yet (toolexec.ErrDaemonReconnecting). Unavailable; the
 	// request was never sent, retry shortly.
 	DaemonReconnecting = "daemon_reconnecting"
+	// DaemonInterrupted: the machine's connection closed while the request
+	// was in flight (toolexec.ErrDaemonConnectionInterrupted). Unavailable; it
+	// may have run, so a client repeats it only when it is a read.
+	DaemonInterrupted = "daemon_interrupted"
 	// NoDaemon: no machine exists for the request at all
 	// (toolexec.ErrNoDaemon). FailedPrecondition; nothing to wait for.
 	NoDaemon = "no_daemon"
@@ -49,6 +53,31 @@ const (
 	// parallel that names none of them. FailedPrecondition; the message lists
 	// them, and the caller resends naming one (target thread).
 	RunRecipientAmbiguous = "run_recipient_ambiguous"
+	// ChatPersonallyFunded: a chat member's send to a chat its owner put on
+	// their own AI account (a live personal-funding lease, a personal_first
+	// funding order, or a provider the owner picked). FailedPrecondition;
+	// nothing was queued, and only the owner can send until the chat is back
+	// on the organization's accounts (control-plane
+	// docs/design/chat-collaboration.md §5.3).
+	ChatPersonallyFunded = "chat_personally_funded"
+	// NeedsManage: a chat member's request asked for something their level
+	// does not cover and a manager's does (a reply that sets the workflow,
+	// the mode, a parameter or a preset). PermissionDenied; resend without
+	// it (chat-collaboration.md §5.2).
+	NeedsManage = "needs_manage"
+	// NeedsOwner: a chat member's request asked for something only the
+	// chat's owner may do (a system-role message). PermissionDenied.
+	NeedsOwner = "needs_owner"
+	// MemberAttachmentsUnsupported: a chat member's send named an attachment.
+	// An attachment in a chat's message must be the chat owner's own, so a
+	// member's reply is text only. FailedPrecondition, the same answer
+	// whatever the ids are; resend without them (chat-collaboration.md §6.4).
+	MemberAttachmentsUnsupported = "member_attachments_unsupported"
+	// ReplyQueueFull: a chat member already has the most undelivered queued
+	// messages one person may hold in someone else's chat.
+	// ResourceExhausted; send again once the run has read some
+	// (chat-collaboration.md §7).
+	ReplyQueueFull = "reply_queue_full"
 	// StaleRevision: a save raced a newer revision of the same definition.
 	// Aborted; reload and retry.
 	StaleRevision = "stale_revision"
@@ -94,6 +123,9 @@ const (
 	// daemon predates it. FailedPrecondition; updating Reliant on that
 	// machine fixes it, and the Files tab says so instead of the machine view.
 	MachineBrowseUnsupported = "machine_browse_unsupported"
+	// FileListUnsupported: ListFilePaths on a machine whose daemon predates
+	// it. FailedPrecondition; the quick file open falls back to GetFileTree.
+	FileListUnsupported = "file_list_unsupported"
 	// NotADirectory: ListMachineDirectory on a path that is a file.
 	// FailedPrecondition; the client opens the path as a file instead.
 	NotADirectory = "not_a_directory"

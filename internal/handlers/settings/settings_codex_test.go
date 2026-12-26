@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -53,7 +54,7 @@ func TestSettingsService_ValidateProviderAPIKey_SubscriptionProvidersReportTheir
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 	userID := "test-user"
 	validate := func(provider string) *reliantv1.ValidateProviderAPIKeyResponse {
@@ -98,7 +99,7 @@ func TestSettingsService_GetProviderStatuses_ConfiguredMeansAnAccountCanServe(t 
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: repo})
+	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 	userID := "test-user"
 	statusOf := func(provider string) *reliantv1.ProviderStatus {

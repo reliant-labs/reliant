@@ -6,12 +6,12 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/reliant-labs/reliant/internal/chataccess/chataccesstest"
 	"github.com/reliant-labs/reliant/internal/chatselection"
 	"github.com/reliant-labs/reliant/internal/projectaccess/projectaccesstest"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"connectrpc.com/connect"
 	"github.com/google/uuid"
@@ -88,7 +88,7 @@ func TestGetWorkflowExecutions_BasicViewReturnsOnlyTimelineSteps(t *testing.T) {
 			OutputJSON: stepOutput(`{"note":"nothing saved"}`), CreatedAt: base.Add(5 * time.Millisecond)},
 	})
 
-	steps, counting := basicViewStepIDs(t, reliantv1.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC, rowreads.WithRepo(repo), ctx, chatID)
+	steps, counting := basicViewStepIDs(t, reliantv1.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC, catalogpintest.Repo(t, repo), ctx, chatID)
 
 	require.Equal(t, 1, counting.basicCalls, "BASIC must use exactly one chat-scoped query")
 	require.Zero(t, counting.chatScopedCalls, "BASIC must not run the FULL query")
@@ -123,7 +123,7 @@ func TestGetWorkflowExecutions_BasicViewSiblingIsLoopScoped(t *testing.T) {
 		loopStep("review", "Review", "loop-a", 3, base.Add(2*time.Millisecond), `{"i":3}`),
 	})
 
-	steps, _ := basicViewStepIDs(t, reliantv1.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC, rowreads.WithRepo(repo), ctx, chatID)
+	steps, _ := basicViewStepIDs(t, reliantv1.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_BASIC, catalogpintest.Repo(t, repo), ctx, chatID)
 
 	require.Contains(t, steps, "review#2")
 	require.Contains(t, steps, "review#3")
@@ -149,7 +149,7 @@ func TestGetWorkflowExecutions_FullViewReturnsInternalSteps(t *testing.T) {
 		{ID: uuid.NewString(), StepID: "compact", ActivityName: "Compact", OutputJSON: stepOutput(`{"t":1}`), CreatedAt: base.Add(time.Millisecond)},
 	})
 
-	steps, counting := basicViewStepIDs(t, reliantv1.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_FULL, rowreads.WithRepo(repo), ctx, chatID)
+	steps, counting := basicViewStepIDs(t, reliantv1.WorkflowExecutionView_WORKFLOW_EXECUTION_VIEW_FULL, catalogpintest.Repo(t, repo), ctx, chatID)
 	require.Len(t, steps, 3)
 	require.Equal(t, 1, counting.chatScopedCalls)
 	require.Zero(t, counting.basicCalls)
@@ -189,13 +189,13 @@ func TestGetWorkflowExecutions_ThreadTreeHasNoPerWorkflowQueries(t *testing.T) {
 		Status:         db.ThreadStatusRunning,
 	})
 	rootID := chatID
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: forkWorkflowID, ChatID: chatID, ParentID: &rootID,
 		WorkflowName: "builtin://agent", Thread: forkThreadID,
 		Status: db.Active(), CreatedAt: time.Now().UTC(),
 	}))
 
-	counting := &countingRepo{Repository: rowreads.WithRepo(repo)}
+	counting := &countingRepo{Repository: catalogpintest.Repo(t, repo)}
 	service := &Service{deps: Deps{Repo: counting, Chats: chataccesstest.For(counting), Projects: projectaccesstest.For(counting), Questions: &MockQuestions{}, Spawns: &MockSpawns{}, Selections: &chatselection.MockStore{}, Mailbox: &MockMailbox{}, AgentMessages: &MockAgentMessages{}, Messages: &MockMessages{}, ToolBlocks: &MockToolBlocks{}, Senders: &MockSenders{}}}
 	resp, err := service.GetWorkflowExecutions(ctx, connect.NewRequest(&reliantv1.GetWorkflowExecutionsRequest{ChatId: chatID}))
 	require.NoError(t, err)

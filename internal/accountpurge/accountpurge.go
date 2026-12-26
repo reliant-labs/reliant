@@ -86,7 +86,7 @@ type Credentials interface {
 // Deps are what a Purger runs on.
 type Deps struct {
 	// DB is the forge ORM handle the purge's transaction opens on.
-	DB orm.Context
+	DB DB
 	// Automation, Accounts and Connections own the person's credential rows: automation tokens,
 	// provider accounts and their grants, and connections with their OAuth flows and events.
 	// Every table that holds a credential belongs to exactly one of them; a new one is added here
@@ -194,6 +194,24 @@ type step struct {
 // here can only ever under-delete (leaving the user's own rows), never reach
 // another user's data.
 var purgeSteps = []step{
+	// --- Depth 0: what the user wrote in other people's chats. ---
+
+	// A chat member's messages, answers and queued messages in someone
+	// else's chat are that chat's history and stay (control-plane
+	// docs/design/chat-collaboration.md §6.1), still attributed to "not the
+	// owner": author_user_id keeps the opaque id, as share_events and
+	// chat_members.granted_by do, and is never set NULL, which would mean
+	// the chat's owner wrote them. Only the display name they were written
+	// under is personal, and goes: the transcript names them "a member" from
+	// here on. questions.answered_by and approvals.decided_by hold an id and
+	// nothing else, and stay for the same reason. Rows in the user's own
+	// chats are deleted below with the chats.
+	{"messages_author_name", `
+		UPDATE messages SET author_name = NULL
+		WHERE author_user_id = $1 AND author_user_id IS NOT NULL AND author_name IS NOT NULL`},
+	{"agent_messages_author_name", `
+		UPDATE agent_messages SET author_name = NULL WHERE author_user_id = $1 AND author_name IS NOT NULL`},
+
 	// --- Depth 1: rows that RESTRICT the deletion of messages/threads. ---
 
 	// Content blocks and tool-call results hang off messages by CASCADE, but
@@ -287,6 +305,52 @@ var purgeSteps = []step{
 		DELETE FROM background_process_output WHERE process_id IN (
 			SELECT id FROM background_processes WHERE user_id = $1)`},
 	{"background_processes", `DELETE FROM background_processes WHERE user_id = $1`},
+
+	// Memory (internal/memory; MEMORY_DESIGN.md §4.1). Every memory_* table
+	// is covered here (memory_test.go enumerates them from the catalog).
+	//
+	// Another person's fact learned in the user's chat keeps its fact but
+	// loses what quoted the user: the source's excerpt and pointers into the
+	// chat (chat_id itself is nulled by its foreign key with the chat).
+	{"memory_sources_scrub", `
+		UPDATE memory_sources SET excerpt = NULL, thread_id = NULL, message_id = NULL, run_id = NULL
+		WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	// Receipts belong to the user even when their org facts are retained.
+	{"memory_keyed_receipts", `DELETE FROM memory_keyed_receipts WHERE owner_user_id = $1`},
+	// Team knowledge outlives its author (owner decision O2): an org fact the
+	// user wrote and another person approved is reassigned to its approver.
+	// A copy the approver already holds wins (the dedupe index allows one),
+	// and the moved row drops the user's idempotency and import keys.
+	{"memory_items_org_dedupe", `
+		DELETE FROM memory_items m WHERE m.owner_user_id = $1 AND m.scope = 'org' AND m.status = 'active'
+		  AND m.approved_by IS NOT NULL AND m.approved_by <> $1
+		  AND EXISTS (SELECT 1 FROM memory_items x WHERE x.owner_user_id = m.approved_by AND x.scope = 'org'
+		      AND x.org_id = m.org_id AND x.namespace = m.namespace AND x.content_hash = m.content_hash
+		      AND x.status IN ('candidate', 'active'))`},
+	{"memory_items_org_reassign", `
+		UPDATE memory_items SET owner_user_id = approved_by, idempotency_key = NULL, legacy_ref = NULL, updated_at = now()
+		WHERE owner_user_id = $1 AND scope = 'org' AND status = 'active' AND approved_by IS NOT NULL AND approved_by <> $1`},
+	// Every other fact the user owns, of every scope and status, with its
+	// whole supersede history: sources, citations, uses and review flags go
+	// by cascade.
+	{"memory_items", `DELETE FROM memory_items WHERE owner_user_id = $1`},
+	{"memory_review_flags_resolver", `
+		UPDATE memory_review_flags SET resolved_by = NULL WHERE resolved_by = $1`},
+	// Episodes, uses and thread policies of the user's chats cascade from
+	// chats; deleted explicitly, as the other chat-keyed tables are, and
+	// episodes by owner too.
+	{"memory_episodes", `
+		DELETE FROM memory_episodes WHERE owner_user_id = $1 OR chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	{"memory_uses", `
+		DELETE FROM memory_uses WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	{"memory_thread_policies", `
+		DELETE FROM memory_thread_policies WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
+	{"memory_user_settings", `DELETE FROM memory_user_settings WHERE user_id = $1`},
+	{"memory_consolidation_state", `DELETE FROM memory_consolidation_state WHERE owner_user_id = $1`},
+	// memory_org_settings is the org's, not the person's: an admin's switch
+	// stays with updated_by naming who last flipped it, as an org project
+	// group keeps its created_by.
+
 	{"workflows", `
 		DELETE FROM workflows WHERE chat_id IN (SELECT id FROM chats WHERE user_id = $1)`},
 
@@ -390,6 +454,13 @@ var purgeSteps = []step{
 	// their runs sent to someone else: the text is theirs either way.
 	{"inbox_notices", `DELETE FROM inbox_notices WHERE user_id = $1 OR sender_user_id = $1`},
 	{"inbox_notice_nudges", `DELETE FROM inbox_notice_nudges WHERE user_id = $1`},
+	// The browsers and phones the person gets push notifications on.
+	{"push_subscriptions", `DELETE FROM push_subscriptions WHERE user_id = $1`},
+	// What the person was told outside the app. Their settings go first: the
+	// sender writes no message or item without them.
+	{"notification_channels", `DELETE FROM notification_channels WHERE user_id = $1`},
+	{"notification_messages", `DELETE FROM notification_messages WHERE user_id = $1`},
+	{"notification_items", `DELETE FROM notification_items WHERE user_id = $1`},
 	// The GitHub checks the person's automations posted (workflowcheck):
 	// where each was written, and the run's check output. Their firings
 	// cascade them too; this covers a firing kept.
@@ -506,7 +577,7 @@ func (p *Purger) exec(ctx context.Context, s step, userID string) (int64, error)
 	}
 	n, err := res.RowsAffected()
 	if err != nil {
-		return 0, nil
+		return 0, fmt.Errorf("accountpurge: %s: rows affected: %w", s.name, err)
 	}
 	return n, nil
 }

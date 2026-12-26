@@ -43,6 +43,13 @@ describe("classifyRpcFailure", () => {
     expect(classifyRpcFailure(new ConnectError(refused.rawMessage, Code.FailedPrecondition), reliant)).toBe("expected");
   });
 
+  it("reads a connection dropped mid-request as the machine's state, only with its reason", () => {
+    const text = "your machine's connection dropped before it answered";
+    const dropped = new Headers({ "x-forge-error-reason": "daemon_interrupted" });
+    expect(classifyRpcFailure(new ConnectError(text, Code.Unavailable, dropped), reliant)).toBe("machine-wait");
+    expect(classifyRpcFailure(new ConnectError(text, Code.Unavailable), reliant)).toBe("report");
+  });
+
   it("reads a worktree-recovery refusal as the machine busy for a moment, only with its reason", () => {
     const recovering = new Headers({ "x-forge-error-reason": "worktree_recovering" });
     const text = "daemon command exec.bg_list failed: workspace recovery finalization in progress; retry this operation";
@@ -78,6 +85,17 @@ describe("classifyRpcFailure", () => {
     // Other services still report, and a real failure on the probed service still reports.
     expect(classifyRpcFailure(new ConnectError("nope", Code.Unimplemented), reliant)).toBe("report");
     expect(classifyRpcFailure(new ConnectError("boom", Code.Internal), probed)).toBe("report");
+  });
+
+  it("treats Unimplemented as expected only on a read its caller marked optional", () => {
+    const waits = { serviceTypeName: "reliant.v1.WaitService", methodName: "ListWaits", signalAborted: false };
+    const refused = new ConnectError("ListWaits is not available yet", Code.Unimplemented);
+    expect(classifyRpcFailure(refused, { ...waits, optionalRead: true })).toBe("expected");
+    // An older server that does not route it: absent too, not an app to update.
+    expect(classifyRpcFailure(new ConnectError("HTTP 404", Code.Unimplemented), { ...waits, optionalRead: true })).toBe("expected");
+    // Unmarked, the same refusal is a defect; and a marked read's other failures still report.
+    expect(classifyRpcFailure(refused, waits)).toBe("report");
+    expect(classifyRpcFailure(new ConnectError("boom", Code.Internal), { ...waits, optionalRead: true })).toBe("report");
   });
 
   it("treats a control plane without the tests or vulnerability stores as a state, not a report", () => {

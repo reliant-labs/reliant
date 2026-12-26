@@ -23,9 +23,12 @@ type RunMachinePlacement struct {
 	// unnamed pool) or a pool deleted since.
 	MachinePoolID string
 	// Selector is the labels the member was chosen by.
-	Selector  map[string]string
-	DaemonID  string
-	CreatedAt time.Time
+	Selector map[string]string
+	DaemonID string
+	// DiskPerRunBytes is the disk kept for the run on its member while it is
+	// live (PlacementDisk.PerRunBytes).
+	DiskPerRunBytes uint64
+	CreatedAt       time.Time
 }
 
 // RunPlacementChat is what placing a run reads about its chat: whose it is,

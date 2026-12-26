@@ -87,14 +87,6 @@ func (s *Service) EnableWorkflow(
 	if len(declared) == 0 {
 		return nil, svcerr.FailedPrecondition(fmt.Sprintf("workflow %q declares no triggers, so there is nothing to enable", msg.Workflow))
 	}
-	declared, err = selectDeclaredTriggers(wf, msg.Triggers)
-	if err != nil {
-		return nil, err
-	}
-	if err := checkConnectionIntegrations(wf, declared, msg.ConnectionIds); err != nil {
-		return nil, err
-	}
-
 	mine, err := s.deps.Triggers.ListTriggersForUser(ctx, core.TriggerFilters{UserID: userID, ProjectID: &msg.ProjectId})
 	if err != nil {
 		return nil, triggerDBError("list triggers", err)
@@ -110,6 +102,18 @@ func (s *Service) EnableWorkflow(
 		}
 	}
 
+	if len(msg.Triggers) > 0 {
+		declared, err = selectDeclaredTriggers(wf, msg.Triggers)
+		if err != nil {
+			return nil, err
+		}
+	} else {
+		declared = defaultDeclaredTriggers(wf, activations)
+	}
+	if err := checkConnectionIntegrations(wf, declared, msg.ConnectionIds); err != nil {
+		return nil, err
+	}
+
 	overrides := map[string]*reliantv1.WorkflowTriggerOverride{}
 	for _, o := range msg.Overrides {
 		overrides[o.Trigger] = o
@@ -120,6 +124,13 @@ func (s *Service) EnableWorkflow(
 				name, msg.Workflow, strings.Join(triggers.DeclaredTriggerNames(wf), ", ")))
 		}
 		if !declaresSelected(declared, name) {
+			if len(msg.Triggers) == 0 {
+				// A client that sends an override for every declared
+				// trigger, deprecated ones included, enables what the
+				// default selects; the left-out trigger's override is moot.
+				delete(overrides, name)
+				continue
+			}
 			return nil, svcerr.InvalidArgument(fmt.Sprintf("override names %q, which this request does not enable (it enables: %s)",
 				name, strings.Join(msg.Triggers, ", ")))
 		}
@@ -631,6 +642,37 @@ func selectDeclaredTriggers(wf *reliantv1.Workflow, names []string) ([]*reliantv
 		}
 	}
 	return out, nil
+}
+
+// defaultDeclaredTriggers is what an enable that names no triggers enables:
+// every current trigger of wf. A deprecated trigger is left out, except
+// where the caller's setup in this project still runs on it: an activation of
+// it, and none of the trigger that replaces it, keeps it (and the replacement
+// is left out instead), so editing that setup changes what it asked for and
+// not what it listens to. triggers.Upgrader moves such an activation onto the
+// replacement once it can.
+func defaultDeclaredTriggers(wf *reliantv1.Workflow, activations map[string]*core.Trigger) []*reliantv1.WorkflowTrigger {
+	kept := map[string]bool{}     // deprecated triggers the caller's setup still runs on
+	replaced := map[string]bool{} // their replacements, left out in their place
+	for _, wt := range wf.GetTriggers() {
+		if !triggers.IsDeprecated(wt) || activations[wt.GetName()] == nil {
+			continue
+		}
+		if r := strings.TrimSpace(wt.GetReplacedBy()); r != "" && activations[r] != nil {
+			continue
+		}
+		kept[wt.GetName()] = true
+		if r := strings.TrimSpace(wt.GetReplacedBy()); r != "" {
+			replaced[r] = true
+		}
+	}
+	var out []*reliantv1.WorkflowTrigger
+	for _, wt := range wf.GetTriggers() {
+		if kept[wt.GetName()] || (!triggers.IsDeprecated(wt) && !replaced[wt.GetName()]) {
+			out = append(out, wt)
+		}
+	}
+	return out
 }
 
 // checkConnectionIntegrations refuses, before anything is written, a

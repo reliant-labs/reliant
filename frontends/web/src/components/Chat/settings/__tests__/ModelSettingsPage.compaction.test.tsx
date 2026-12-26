@@ -22,7 +22,7 @@ const mocks = vi.hoisted(() => ({
       contextWindow: 1_050_000,
       // 0.85 × 872,000: the codex prompt ceiling (/codex/models advertises
       // 872,000, below 1,050,000 − 128,000).
-      defaultCompactionThreshold: 741_200,
+      defaultCompactionThreshold: 500_000,
       maxCompactionThreshold: 741_200,
       capabilities: [],
       tags: ["moderate"],
@@ -90,7 +90,7 @@ describe("ModelSettingsPage compaction limits", () => {
 
   it("shows the selected model's default and the largest pin it honors", () => {
     renderPage({ id: "gpt-5.6-terra@codex" });
-    expect(compactionInput()).toHaveAttribute("placeholder", "741200");
+    expect(compactionInput()).toHaveAttribute("placeholder", "500000");
     expect(compactionInput()).toHaveAttribute("max", "741200");
     expect(screen.getByTestId("compaction-max")).toHaveTextContent("max 741,200");
     expect(screen.queryByTestId("compaction-capped")).toBeNull();

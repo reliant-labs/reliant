@@ -12,7 +12,8 @@
  * OutcomeBadge.
  */
 
-import { CalendarClock, CircleHelp, Plug, Webhook, Workflow } from "lucide-react";
+import { CalendarClock, CircleHelp, Plug, Webhook } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 
 import Status from "../forge-ui/status";
 import Tooltip from "../forge-ui/tooltip";
@@ -42,7 +43,7 @@ export function sourceIcon(source: TriggerSource | undefined) {
       const armCase = (source.arm as { case: string }).case;
       if (armCase === "webhook") return Webhook;
       if (armCase === "integration") return Plug;
-      if (armCase === "workflowEvent") return Workflow;
+      if (armCase === "workflowEvent") return WorkflowsIcon;
       return CircleHelp;
     }
     default:

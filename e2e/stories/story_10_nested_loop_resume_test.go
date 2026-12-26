@@ -19,6 +19,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 // nestedLoopYAML is a GENERIC nested loop: a top-level `outer` loop whose inline
@@ -122,7 +124,7 @@ func TestStory10_TerminateMidNestedLoopResumesAtInnerIteration(t *testing.T) {
 	h := newHarness(t, script)
 
 	now := time.Now().UTC()
-	require.NoError(t, h.Stack.Repo.CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, h.Stack.Repo).CreateWorkflowDraft(h.Ctx, &db.WorkflowDraft{
 		ID:         uuid.New().String(),
 		UserID:     h.UserID,
 		Name:       "resume-nested-loop",
@@ -146,7 +148,7 @@ func TestStory10_TerminateMidNestedLoopResumesAtInnerIteration(t *testing.T) {
 	// The FLAT checkpoint can only name the TOP-LEVEL loop: it records
 	// {outer, 0} and has no field for the inner iteration. This is exactly why
 	// the coarse restart cannot resume the inner loop and reset-and-replay must.
-	cp, err := h.Stack.Repo.GetWorkflowCheckpoint(h.Ctx, workflowID)
+	cp, err := rowreads.WorkflowsOf(h.Stack.Repo).GetWorkflowCheckpoint(h.Ctx, workflowID)
 	require.NoError(t, err)
 	require.NotNil(t, cp, "position checkpoint must exist mid-run")
 	assert.Equal(t, "outer", cp.NodeID, "the flat checkpoint records only the TOP-LEVEL loop node")

@@ -1,7 +1,7 @@
 // yours: scaffolded once, never touched again — forge will not overwrite this file.
 //
-// This is the custom-query seam for Message: the message reads and writes of
-// internal/db's Repository (P5b lane L1a). Every function
+// This is the custom-query seam for Message: the message reads and writes
+// internal/db's deleted Repository used to run (P5b lane L1a). Every function
 // takes and returns internal/db/core types; the generated Message row stays
 // inside this package (internal/db/SCHEMA.md, "Porting onto the forge ORM").
 //
@@ -34,6 +34,22 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
+
+// SaveMessageAtomic performs the whole message write: the durable rows in one
+// round trip (saveMessageAtomicSQL), then the chat_update ledger row through
+// the generated CreateChatUpdate. The ledger insert is a second statement only
+// because its payload embeds the ordinal and seq the first one allocates; it
+// is a plain INSERT with no reads, so it takes no predicate locks and cannot
+// raise a serialization conflict.
+//
+// It runs in a READ COMMITTED transaction (see saveMessageAtomicSQL for why
+// that is safe), or joins the one ctx carries. The block contents of w are
+// made valid UTF-8 in place. Publishing the chat_update is the caller's, after
+// the commit: a notification from inside would announce a sequence number a
+// reader could not yet SELECT.
+func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
+	return saveMessageAtomic(ctx, db, w)
+}
 
 // InsertMessage writes msg as a new row. The caller allocates ordinal and
 // seq; a collision on either is a unique violation the caller's transaction
@@ -207,6 +223,14 @@ func notTranscriptHidden(q *bun.SelectQuery) {
 	q.Where("? IS DISTINCT FROM ?", bun.Ident(MessageFieldDisplayStyle), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN))
 }
 
+// notTranscriptOnly leaves out the DISPLAY_STYLE_TRANSCRIPT rows: a voice
+// call's spoken turns, shown to people and never sent to a model
+// (core.Message.TranscriptOnly). A read about what a model saw or said must
+// not mistake one for a turn of its conversation.
+func notTranscriptOnly(q *bun.SelectQuery) {
+	q.Where("? IS DISTINCT FROM ?", bun.Ident(MessageFieldDisplayStyle), int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT))
+}
+
 // ListRecentTranscriptSiblingMessages is the chat snapshot's sibling-thread
 // rows, ascending: the newest limit messages at or above fromSeq that belong
 // to neither the main thread nor any spawn thread (see
@@ -274,6 +298,8 @@ func LatestMessageInThread(ctx context.Context, db orm.Context, threadID string)
 // is not a system note — or nil. Notes the server posts about a run, and the
 // hidden "params changed" note a send can write after the user's message,
 // are not turns, so they never make an unanswered message look answered.
+// Nor is a voice call's spoken turn (TRANSCRIPT): the thread's agent never
+// reads one, so one saved after a message does not answer it.
 func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*core.Message, error) {
 	if threadID == "" {
 		return nil, fmt.Errorf("thread ID cannot be empty")
@@ -281,6 +307,7 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 	return firstMessage(ListMessage(ctx, db,
 		orm.WhereEq(MessageFieldThreadID, threadID),
 		orm.WhereNotEq(MessageFieldRole, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM),
+		notTranscriptOnly,
 		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
 		orm.WithLimit(1)))
 }
@@ -290,7 +317,8 @@ func LatestTurnInThread(ctx context.Context, db orm.Context, threadID string) (*
 // call produced, found from its span's time window. A non-empty runID or
 // nodeID also keeps out a message that names another run or node; a message
 // that names none still matches. Hidden rows are not left out: the caller
-// decides on the message the call produced, not on a later one. Read against
+// decides on the message the call produced, not on a later one. TRANSCRIPT
+// rows are: no LLM call produced one. Read against
 // idx_messages_chat_created_at: the window is bounded (an hour and a minute
 // at most), so it is a short range of the chat whatever its thread's length.
 func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, threadID, runID, nodeID string, from, to time.Time) (*core.Message, error) {
@@ -302,6 +330,7 @@ func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, 
 		Where("chat_id = ?", chatID).
 		Where("thread_id = ?", threadID).
 		Where("role = ?", reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT).
+		Where("display_style IS DISTINCT FROM ?", int32(reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT)).
 		Where("created_at >= ?", from).
 		Where("created_at <= ?", to)
 	if runID != "" {
@@ -321,7 +350,8 @@ func FirstAssistantMessageInWindow(ctx context.Context, db orm.Context, chatID, 
 
 // ListRecentTurnsBeforeSeq is the newest limit user and assistant messages
 // of threadID strictly before beforeSeq that the transcript renders (no
-// HIDDEN rows), newest first: the conversation that led to one reply. Read
+// HIDDEN rows) and the model read (no TRANSCRIPT rows), newest first: the
+// conversation that led to one reply. Read
 // against idx_messages_thread_seq walked backward.
 func ListRecentTurnsBeforeSeq(ctx context.Context, db orm.Context, threadID string, beforeSeq int64, limit int) ([]*core.Message, error) {
 	if threadID == "" {
@@ -335,6 +365,7 @@ func ListRecentTurnsBeforeSeq(ctx context.Context, db orm.Context, threadID stri
 		orm.WhereLt(MessageFieldSeq, beforeSeq),
 		orm.WhereIn(MessageFieldRole, []reliantv1.MessageRole{reliantv1.MessageRole_MESSAGE_ROLE_USER, reliantv1.MessageRole_MESSAGE_ROLE_ASSISTANT}),
 		notTranscriptHidden,
+		notTranscriptOnly,
 		orm.WithOrderBy(MessageFieldSeq, orm.Desc),
 		orm.WithLimit(limit))
 	if err != nil {
@@ -521,6 +552,32 @@ func CountMessagesInChat(ctx context.Context, db orm.Context, chatID string) (in
 	return int(n), nil
 }
 
+// CountMessagesInThread is how many messages threadID holds, counted.
+func CountMessagesInThread(ctx context.Context, db orm.Context, threadID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldThreadID, threadID))
+}
+
+// CountMessagesInContextWindow is how many messages one context window holds,
+// counted: the window-chain totals add these up without fetching rows.
+func CountMessagesInContextWindow(ctx context.Context, db orm.Context, contextWindowID string) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID))
+}
+
+// CountMessagesInContextWindowUpToSeq is how many messages of one context
+// window have seq <= maxSeq: the count-only mirror of the fork filter that
+// resolves inherited messages.
+func CountMessagesInContextWindowUpToSeq(ctx context.Context, db orm.Context, contextWindowID string, maxSeq int64) (int, error) {
+	return countMessages(ctx, db, orm.WhereEq(MessageFieldContextWindowID, contextWindowID), orm.WhereLte(MessageFieldSeq, maxSeq))
+}
+
+func countMessages(ctx context.Context, db orm.Context, opts ...orm.QueryOption) (int, error) {
+	n, err := CountMessage(ctx, db, opts...)
+	if err != nil {
+		return 0, fmt.Errorf("failed to count messages: %w", err)
+	}
+	return int(n), nil
+}
+
 // CountMessagesInChatOutsideThread is how many messages of the chat sit on
 // threads other than threadID — exactly CountMessagesOutsideThreadSQL's
 // count: the chat's total less that thread's, from the maintained counts.
@@ -670,6 +727,7 @@ func messageRow(msg *core.Message) *Message {
 		SenderSubject:     msg.SenderSubject,
 		AuthorUserID:      msg.AuthorUserID,
 		AuthorName:        validUTF8Ptr(msg.AuthorName),
+		SentAt:            msg.SentAt,
 		CreatedAt:         msg.CreatedAt,
 		UpdatedAt:         msg.UpdatedAt,
 	}
@@ -701,6 +759,7 @@ func messageFromRow(row *Message) *core.Message {
 		SenderSubject:     row.SenderSubject,
 		AuthorUserID:      row.AuthorUserID,
 		AuthorName:        row.AuthorName,
+		SentAt:            row.SentAt,
 		CreatedAt:         row.CreatedAt,
 		UpdatedAt:         row.UpdatedAt,
 	}
@@ -769,4 +828,69 @@ func int64ToIntPtr(i *int64) *int {
 // persist them — `bun:"-"` is Bun's own idiom for a field it must never
 // bind or scan.
 type MessageExtra struct {
+}
+
+// LatestHumanTurnAuthor is who took chatID's latest human turn
+// (control-plane docs/design/chat-collaboration.md §5.3), and whether anyone
+// has. Each kind of turn is placed at the time that keeps a chat member's
+// span from ending early:
+//
+//   - the owner's own message (author_user_id NULL, author_name set) at
+//     sent_at, when the owner sent it. A message the owner queued into a
+//     running thread is written only when the thread drains it, so its
+//     created_at, the delivery, can follow a member's later turn; the send
+//     never does. An owner's row with no sent_at (written before the column,
+//     or drained by an older worker during a rollout) is no turn: it never
+//     ends a member's span;
+//   - a chat member's message (author_user_id set) at created_at, when it
+//     was delivered: the calls that answer it run from then, so an owner's
+//     message sent between a member's send and its delivery does not end the
+//     span those calls are in;
+//   - a chat member's answer to one of the chat's questions
+//     (questions.answered_by set) at resolved_at. A member's answer resumes
+//     the owner's run whether or not it saves a message (a bare Continue
+//     saves none), and it is committed before the run it resumes is
+//     signalled.
+//
+// So only an owner's message SENT after a member's turn ends the member's
+// span. Deliberately, a member's message and an owner's message drained in
+// one batch keep the span until the owner's next message: the batch's calls
+// answer the member too. On equal times a member's turn wins, so a tie never
+// ends a span.
+//
+// author is the member's id, or "" for the owner's own message; stamped is
+// false when the chat has no human turn at all. An owner's answer that saves
+// no message (answered_by NULL) is not a turn here: NULL also means a
+// question nobody answered as a person, so only the owner's message ends a
+// member's span. Model output, tool results, agent and workflow messages
+// carry no stamp and are never a turn. One probe each of
+// idx_messages_chat_author and idx_messages_chat_owner_turn, whose
+// predicates the message branches repeat, and one of the chat's questions
+// (idx_questions_chat_id).
+func LatestHumanTurnAuthor(ctx context.Context, db orm.Context, chatID string) (author string, stamped bool, err error) {
+	if chatID == "" {
+		return "", false, fmt.Errorf("chat ID cannot be empty")
+	}
+	var by sql.NullString
+	err = db.QueryRow(ctx, `SELECT author_user_id FROM (
+	(SELECT author_user_id, created_at AS at FROM messages
+	 WHERE chat_id = $1 AND author_user_id IS NOT NULL
+	 ORDER BY created_at DESC LIMIT 1)
+	UNION ALL
+	(SELECT author_user_id, sent_at FROM messages
+	 WHERE chat_id = $1 AND author_user_id IS NULL AND author_name IS NOT NULL AND sent_at IS NOT NULL
+	 ORDER BY sent_at DESC LIMIT 1)
+	UNION ALL
+	(SELECT answered_by, resolved_at FROM questions
+	 WHERE chat_id = $1 AND answered_by IS NOT NULL AND resolved_at IS NOT NULL
+	 ORDER BY resolved_at DESC LIMIT 1)
+) turns
+ORDER BY at DESC, (author_user_id IS NULL) ASC LIMIT 1`, chatID).Scan(&by)
+	if errors.Is(err, sql.ErrNoRows) || errors.Is(err, orm.ErrNoRows) {
+		return "", false, nil
+	}
+	if err != nil {
+		return "", false, fmt.Errorf("read the chat's latest human turn: %w", err)
+	}
+	return by.String, true, nil
 }

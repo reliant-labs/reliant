@@ -1,13 +1,14 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Releases list against the fixture ledger (releaseFixtures.ts): the
- * pipeline, the env columns, the DORA strip, the filters, the row menu's
- * env-naming actions, and the empty / loading / error / degraded states.
+ * The Releases list against the fixture ledger (releaseFixtures.ts): what is
+ * live where (one row of the console's matrix, with Promote), the one-line
+ * rows, the DORA strip, the filters, the row menu's env-naming actions, and
+ * the empty / loading / error / degraded states.
  */
 
 import { describe, expect, it, vi } from "vitest";
-import { act, screen, waitFor, within } from "@testing-library/react";
+import { act, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -17,7 +18,9 @@ import { ListDeployPromotionsResponseSchema } from "@/gen/controlplane/services/
 import { deployServiceKeys } from "@/hooks/controlplane/deploy-service-hooks_gen";
 import { promotionsRequest } from "@/hooks/release-queries";
 
-import { PROMOTIONS, RELEASES, createReleasesFixtureApi } from "../__fixtures__/releaseFixtures";
+import { PROMOTIONS, RELEASES, RELEASE_ENVS, createReleasesFixtureApi } from "../__fixtures__/releaseFixtures";
+import { Pipeline } from "../ReleasesList";
+import { buildReleaseModel } from "../releaseModel";
 import { wirePromotion } from "../__fixtures__/releaseFixtureTransport";
 import { fixtureObsApi, renderList } from "./releasesTestUtils";
 
@@ -29,34 +32,59 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
 const V = RELEASES.map((release) => release.version);
 const ready = async () => waitFor(() => expect(screen.getByTestId("releases")).toHaveAttribute("data-state", "ready"));
 const row = (version: string) => screen.getByTestId(`release-row-${version}`);
+const short = (version: string) => version.split("-")[0]!;
 
 describe("the list", () => {
-  it("shows what is where: the pipeline, one column per long-lived env, previews in one", async () => {
+  it("shows what is where: one line per long-lived env, previews in one, and one line per release", async () => {
     renderList(createReleasesFixtureApi());
     await ready();
     const pipeline = screen.getByTestId("releases-pipeline");
-    expect(within(pipeline).getByTestId("pipeline-prod")).toHaveTextContent(V[0]!);
-    // Names arrive from DeliveryInsights (the ledger records only user ids).
-    await waitFor(() => expect(within(pipeline).getByTestId("pipeline-prod")).toHaveTextContent("promoted by sean"));
-    expect(within(pipeline).getByTestId("pipeline-prod")).toHaveAttribute("data-selected", "true");
-    expect(within(pipeline).getByTestId("pipeline-e2e")).toHaveTextContent("3 behind prod");
-    expect(within(pipeline).getByTestId("pipeline-previews")).toHaveTextContent("3 running");
+    const prod = within(pipeline).getByTestId("pipeline-prod");
+    expect(prod).toHaveTextContent(short(V[0]!));
+    // Who promoted it is on hover; names arrive from DeliveryInsights (the ledger records only user ids).
+    await waitFor(() => expect(prod.querySelector("[title*='promoted by sean']")).not.toBeNull());
+    // The scoped environment is a tinted column, not a rule under the cell.
+    expect(prod).toHaveAttribute("data-selected", "true");
+    expect(within(pipeline).getByRole("columnheader", { name: "prod" })).toHaveAttribute("aria-current", "true");
+    // e2e runs an older release than prod: its dot warns, and the newer ones wait for it.
+    const e2e = within(pipeline).getByTestId("pipeline-e2e");
+    expect(e2e.querySelector("[title*='3 behind prod']")).not.toBeNull();
+    expect(e2e).toHaveTextContent("3 newer waiting");
+    expect(within(pipeline).getByTestId("pipeline-preview-aggregate")).toHaveTextContent("3 running");
 
     const table = screen.getByTestId("releases-table");
     expect(within(table).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
-      "Release",
+      "Version",
       "Commit",
       "Checks",
-      "prod",
-      "e2e",
-      "dev",
-      "previews",
+      "Live in",
       "Author",
+      "Age",
       "Actions",
     ]);
-    expect(within(row(V[0]!)).getByText("live in prod")).toBeInTheDocument();
-    expect(within(row(V[0]!)).getByText("Live in pr-984, pr-986")).toBeInTheDocument();
-    expect(within(row(V[1]!)).getByText("ran before in prod")).toBeInTheDocument();
+    const live = within(row(V[0]!)).getByTestId(`release-live-${V[0]}`);
+    expect(live).toHaveTextContent("prod");
+    expect(live).toHaveTextContent("dev");
+    expect(within(live).getByTitle("Live in pr-984, pr-986")).toHaveTextContent("2 previews");
+    expect(within(row(V[1]!)).getByTestId(`release-live-${V[1]}`)).toHaveTextContent("not live");
+  });
+
+  it("promotes the newest release to an environment it waits for, in one click", async () => {
+    const user = userEvent.setup();
+    const harness = renderList(createReleasesFixtureApi());
+    await ready();
+    // prod runs the newest release: nothing waits for it.
+    expect(within(screen.getByTestId("pipeline-prod")).queryByRole("button", { name: "Promote" })).toBeNull();
+    await user.click(screen.getByTestId("pipeline-promote-e2e"));
+    expect(harness.promote).toHaveBeenCalledWith({ version: V[0], env: "e2e", intent: "promote" });
+  });
+
+  it("disables Promote, saying why, when promoting is impossible here", async () => {
+    renderList(createReleasesFixtureApi(), { blocked: "Open the project in Reliant to promote." });
+    await ready();
+    const promote = screen.getByTestId("pipeline-promote-e2e");
+    expect(promote).toBeDisabled();
+    expect(promote).toHaveAttribute("title", "Open the project in Reliant to promote.");
   });
 
   it("carries the commit subject and author, and tags scoped and rolled-back releases", async () => {
@@ -67,10 +95,10 @@ describe("the list", () => {
     expect(row(V[0]!)).toHaveTextContent("scoped: admin-web +1");
     // Current-state scope remains visible, but promotion events live on the release.
     expect(screen.queryByTestId(`release-followup-${V[0]}`)).not.toBeInTheDocument();
+    // The row opens the release from its version, named by subject and version.
     const identity = within(row(V[0]!)).getAllByRole("cell")[0];
-    expect(identity.querySelector("a")).toHaveTextContent(RELEASES[0]!.subject);
+    expect(identity.querySelector("a")).toHaveTextContent(short(V[0]!));
     expect(identity.querySelector("a")).toHaveAttribute("aria-label", `${RELEASES[0]!.subject} · ${V[0]}`);
-    expect(identity).toHaveTextContent(V[0]!.split("-")[0]);
     expect(row(V[2]!)).toHaveTextContent("rolled back · prod");
     expect(row(V[2]!)).toHaveTextContent("1/2");
     // A release cut before subjects were recorded says so instead of inventing one.
@@ -80,10 +108,13 @@ describe("the list", () => {
   it("states the scoped environment's delivery figures, each with the server's definition", async () => {
     renderList(createReleasesFixtureApi());
     const dora = await screen.findByTestId("releases-dora");
-    expect(dora).toHaveTextContent("23 deployments to prod in the last 30 days");
-    expect(dora).toHaveTextContent("Lead time, median 32m");
-    expect(dora).toHaveTextContent("Change failure 2 of 23");
-    expect(within(dora).getByText(/Change failure/)).toHaveAttribute("title", "Deployments rolled back within 24 hours.");
+    await waitFor(() => expect(screen.getByTestId("releases-dora-deployments-figure")).toHaveTextContent("23"));
+    expect(screen.getByTestId("releases-dora-deployments")).toHaveTextContent("to prod, 30 days");
+    expect(screen.getByTestId("releases-dora-lead-time-figure")).toHaveTextContent("32m");
+    expect(screen.getByTestId("releases-dora-change-failure-figure")).toHaveTextContent("8.7%");
+    expect(screen.getByTestId("releases-dora-change-failure")).toHaveTextContent("2 of 23 deployments");
+    expect(screen.getByTestId("releases-dora-restore-figure")).toHaveTextContent("27m");
+    expect(within(dora).getByText("Change failure")).toHaveAttribute("title", "Deployments rolled back within 24 hours.");
   });
 
   it("says when the delivery figures cannot be read, without failing the page", async () => {
@@ -101,6 +132,10 @@ describe("the list", () => {
     await user.click(screen.getByTestId("releases-show-hidden"));
     expect(harness.current().every).toBe(true);
     expect(await screen.findByTestId(`release-row-${V[0]}`)).toBeInTheDocument();
+    // The segmented control says so, and narrows back in one click.
+    expect(screen.getByTestId("releases-chip-env-every")).toHaveAttribute("aria-pressed", "true");
+    await user.click(screen.getByTestId("releases-chip-env-ran"));
+    expect(harness.current().every).toBeUndefined();
   });
 
   it("filters by text, author and status, and clears", async () => {
@@ -125,13 +160,13 @@ describe("the list", () => {
     expect(await screen.findByTestId("releases-empty-filtered")).toHaveTextContent("No release matches these filters");
   });
 
-  it("uses the pipeline only for current state, leaving scope selection to the top bar", async () => {
+  it("uses the pipeline only for current state and Promote, leaving scope selection to the top bar", async () => {
     renderList(createReleasesFixtureApi());
     await ready();
     const pipeline = screen.getByTestId("releases-pipeline");
-    expect(within(pipeline).queryAllByRole("button")).toHaveLength(0);
+    expect(within(pipeline).queryAllByRole("button").every((button) => button.textContent === "Promote")).toBe(true);
     expect(pipeline.querySelector("[aria-pressed]")).toBeNull();
-    expect(within(pipeline).getByTestId("pipeline-e2e")).toHaveTextContent("e2e");
+    expect(within(pipeline).getByRole("columnheader", { name: "e2e" })).toBeInTheDocument();
     expect(within(pipeline).getAllByRole("link").length).toBeGreaterThan(0);
   });
 });
@@ -190,6 +225,30 @@ describe("row actions name their environment", () => {
 });
 
 describe("review edge cases", () => {
+  it.each([false, true])("keeps a long-lived previews environment separate from the preview aggregate (previews: %s)", async (withPreviews) => {
+    const user = userEvent.setup();
+    const promote = vi.fn();
+    const envs = RELEASE_ENVS
+      .filter((env) => env.name === "e2e" || (withPreviews && env.kind === "preview"))
+      .map((env) => env.name === "e2e" ? { ...env, name: "previews" } : env);
+    const model = buildReleaseModel(RELEASES, envs, new Map());
+    render(<Pipeline model={model} env="previews" releaseHref={(version) => `/r/${version}`} promote={{ onPromote: promote, blockedReason: null }} />);
+
+    const live = screen.getByTestId("pipeline-previews");
+    expect(live).toHaveTextContent(short(V[3]!));
+    expect(live).toHaveAttribute("data-selected", "true");
+    expect(within(live).getByRole("link")).toHaveAttribute("href", `/r/${V[3]}`);
+    await user.click(within(live).getByRole("button", { name: "Promote" }));
+    expect(promote).toHaveBeenCalledWith({ version: V[0], env: "previews", intent: "promote" });
+    if (withPreviews) {
+      expect(screen.getByTestId("pipeline-preview-aggregate")).toHaveTextContent("3 running");
+      expect(screen.getAllByRole("columnheader", { name: "previews" })).toHaveLength(2);
+    } else {
+      expect(screen.queryByTestId("pipeline-preview-aggregate")).not.toBeInTheDocument();
+      expect(screen.getAllByRole("columnheader")).toHaveLength(1);
+    }
+  });
+
   it("offers no rollback when the env's live release is outside the loaded list", async () => {
     const user = userEvent.setup();
     // prod runs V[0], which this list does not hold: nothing here is known to be older than it.
@@ -264,6 +323,6 @@ describe("states", () => {
       () => expect(screen.getByTestId("releases-ledger-failed")).toHaveTextContent("prod, e2e, dev"),
       { timeout: 5000 },
     );
-    expect(within(row(V[0]!)).getByText("live in prod")).toBeInTheDocument();
+    expect(within(row(V[0]!)).getByTestId(`release-live-${V[0]}`)).toHaveTextContent("prod");
   });
 });

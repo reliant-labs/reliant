@@ -1,13 +1,12 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the trigger handlers
-// read and write; mock_gen.go mocks it. *db.Repo satisfies it, and the
+// read and write; mock_gen.go mocks it. catalogpin.Repo satisfies it, and the
 // composition root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
 // every callee they hand the repository to (launch's workflow resolution,
 // daemonchoice, automationGrants), so a callee that needs more points the
-// compiler here. The connection store is still reached through
-// db.Repo.Connections by assertion (Service.connections) until P6 lane Y.
+// compiler here.
 package trigger
 
 import (
@@ -19,6 +18,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/orgs"
@@ -47,7 +47,6 @@ type SecretAskFiler interface {
 type OrgResolver interface {
 	Named(ctx context.Context, userID, requested string) (string, error)
 	DefaultOrg(ctx context.Context, userID string) (string, error)
-	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 	ListScope(ctx context.Context, userID, requested string, stamp orgs.Backfill) (*core.OrgScope, error)
 	// LiveMembersFresh is how many live members orgID has, asked now; known
 	// is false when the control plane gives no count.
@@ -113,6 +112,9 @@ type Triggers interface {
 type FiringReads interface {
 	ListTriggerEventsPage(ctx context.Context, f core.TriggerEventFilters) ([]*core.TriggerEventWithRun, bool, error)
 	GetTriggerEventByChatID(ctx context.Context, chatID string) (*core.TriggerEvent, error)
+	// ListTriggerEventsByDelivery reads the firings a trigger recorded for a
+	// set of source events (PreviewTriggerMatches' "what it did").
+	ListTriggerEventsByDelivery(ctx context.Context, userID, triggerID string, dedupeKeys, deliveryIDs []string, since time.Time) ([]*core.TriggerEventWithRun, error)
 }
 
 // RegistrationReads reads the integration registrations a trigger holds.
@@ -184,4 +186,11 @@ type DraftRequest struct {
 // Chats reads the chat a launch event belongs to, for the access check. store.ChatExtStore satisfies it.
 type Chats interface {
 	GetChatRow(ctx context.Context, id string) (*db.ChatRow, error)
+}
+
+// Gate is the part of featuregate.Gate that this package uses through Deps.Gate:
+// declared here, by its consumer, so the package knows only what it uses
+// (forge fix narrow-deps). Add a method when the package calls one.
+type Gate interface {
+	Allowed(ctx context.Context, f featuregate.Feature, userID string, orgID string) (bool, error)
 }

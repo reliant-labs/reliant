@@ -161,7 +161,7 @@ func main() {
 	}
 	if cmd == "run" {
 		r := &runner{root: mustAbs(*root), out: os.Stdout, errOut: os.Stderr, dry: *dry, goP: *gotestP, jobs: *jobs, webFull: *webFullFlag, webShard: *webShardFlag,
-			slot: strings.Fields(os.Getenv("TEST_AFFECTED_SLOT")), goVet: strings.Fields(os.Getenv("GO_TEST_VET")), capture: *captureFlag}
+			slot: strings.Fields(os.Getenv("TEST_AFFECTED_SLOT")), goVet: strings.Fields(os.Getenv("GO_TEST_VET")), capture: *captureFlag, testRun: os.Getenv("FORGE_TEST_RUN")}
 		if err := r.setBudget(ctx, *budgetFlag, pl.Base); err != nil {
 			fmt.Fprintln(os.Stderr, "test-affected:", err)
 			os.Exit(2)
@@ -657,6 +657,10 @@ type runner struct {
 	// capture` (lanes captureLaneGo and captureLaneWeb) and exits with the
 	// command's own status.
 	capture bool
+	// testRun is the $FORGE_TEST_RUN this process inherited (the merge
+	// gate's run): a budgeted package's step records into a run beside it
+	// (budgetedRunEnv).
+	testRun string
 }
 
 // The lanes -capture records the merge tier's steps as.
@@ -888,13 +892,17 @@ func (r *runner) rootGoStepsOf(pl *Plan) []step {
 		steps := []step{{name: "go (full)", dir: r.root, argv: r.heavy(r.goTest(captureLaneGo, append(append([]string{}, base...), rest...), false))}}
 		for i, p := range budgeted {
 			args := append(withTimeout(base, r.pkgTimeouts[p]), p)
-			steps = append(steps, step{name: budgetedStepName(p, r.pkgTimeouts[p]), dir: r.root, argv: r.heavy(r.goTest(budgetedLane(i), args, false))})
+			steps = append(steps, step{name: budgetedStepName(p, r.pkgTimeouts[p]), dir: r.root, env: r.budgetedRunEnv(i), argv: r.heavy(r.goTest(captureLaneGo, args, false))})
 		}
 		return steps
 	case len(pl.Go.Packages) == 0:
 		return nil
 	}
-	rest, budgeted := r.splitBudgeted(pl.Go.Packages)
+	whole, guards, run := splitGuards(pl.Go)
+	var rest, budgeted []string
+	if len(whole) > 0 { // splitBudgeted(nil) lists a FULL lane
+		rest, budgeted = r.splitBudgeted(whole)
+	}
 	// one is a scoped step over pkgs: under -test-budget, -json right after
 	// "test", and the filter turns it back into plain go test output and
 	// times each test.
@@ -911,9 +919,40 @@ func (r *runner) rootGoStepsOf(pl *Plan) []step {
 		steps = append(steps, one("go", captureLaneGo, append(append([]string{}, base...), rest...)))
 	}
 	for i, p := range budgeted {
-		steps = append(steps, one(budgetedStepName(p, r.pkgTimeouts[p]), budgetedLane(i), append(withTimeout(base, r.pkgTimeouts[p]), p)))
+		s := one(budgetedStepName(p, r.pkgTimeouts[p]), captureLaneGo, append(withTimeout(base, r.pkgTimeouts[p]), p))
+		s.env = r.budgetedRunEnv(i)
+		steps = append(steps, s)
+	}
+	if len(guards) > 0 {
+		// A shard of lane short too, recorded in a run beside the gate's.
+		s := one("go (tree guards)", captureLaneGo, append(append(append([]string{}, base...), "-run", run), guards...))
+		s.env = r.siblingRunEnv("guards")
+		steps = append(steps, s)
 	}
 	return steps
+}
+
+// splitGuards splits the Go lane's packages into those that run whole and
+// those GoPlan.Run limits to their tree-walking tests, with one -run pattern
+// for all of them: the union of their tests' names, as control-plane's PR
+// check runs them (a name another of those packages also declares runs
+// there too, which costs a test, never a miss).
+func splitGuards(gp GoPlan) (whole, guards []string, run string) {
+	var names []string
+	for _, p := range gp.Packages {
+		pat, ok := gp.Run[p]
+		if !ok {
+			whole = append(whole, p)
+			continue
+		}
+		guards = append(guards, p)
+		names = append(names, strings.Split(strings.TrimSuffix(strings.TrimPrefix(pat, "^("), ")$"), "|")...)
+	}
+	if len(guards) == 0 {
+		return whole, nil, ""
+	}
+	slices.Sort(names)
+	return whole, guards, "^(" + strings.Join(slices.Compact(names), "|") + ")$"
 }
 
 // splitBudgeted splits the Go lane's packages (nil: a FULL lane's ./...,
@@ -963,10 +1002,29 @@ func budgetedStepName(pkg string, d time.Duration) string {
 	return fmt.Sprintf("go (%s, its declared %ds budget)", pkg, int64(d/time.Second))
 }
 
-// budgetedLane is the record lane of the i-th budgeted package's step: lane
-// names are unique within a run (scripts/test-capture.sh), as the release
-// gate's unit-budget-<n> are.
-func budgetedLane(i int) string { return fmt.Sprintf("%s-budget-%d", captureLaneGo, i+1) }
+// budgetedRunEnv is the environment of the i-th budgeted package's step under
+// -capture: it records lane short like the lane's own step, in a run of its
+// own beside the gate's, $FORGE_TEST_RUN-budget-<n> (forge test begin makes a
+// run of a directory $FORGE_TEST_RUN names that has none yet). Lanes are
+// stable: a budgeted package is a shard of lane short, never a lane of its
+// own, as the release gate's test_go records its budgeted packages in lane
+// unit (go_test_run). A run holds one capture per lane (a second one
+// replaces the first), and a commit's runs merge by lane. With no gate's run
+// (testRun ""), each captured step begins a run of its own anyway: nil.
+func (r *runner) budgetedRunEnv(i int) []string {
+	return r.siblingRunEnv(fmt.Sprintf("budget-%d", i+1))
+}
+
+// siblingRunEnv is the environment of a step under -capture that records a
+// lane the gate's run already has (lane short: a budgeted package, the tree
+// guards): its run is the one beside the gate's, $FORGE_TEST_RUN-<tag>
+// (budgetedRunEnv). Nil without -capture or a gate's run.
+func (r *runner) siblingRunEnv(tag string) []string {
+	if !r.capture || r.testRun == "" {
+		return nil
+	}
+	return []string{"FORGE_TEST_RUN=" + r.testRun + "-" + tag}
+}
 
 func (r *runner) webSteps(pl *Plan) []step {
 	steps := r.webStepsOf(pl)

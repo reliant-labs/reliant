@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -22,7 +23,7 @@ import (
 // that is where an owner can be forgotten: a store test that sets OwnerUserID
 // itself passes whether or not any real write site does.
 
-func requireOwner(t *testing.T, repo *db.Repo, runID, want string) {
+func requireOwner(t *testing.T, repo *db.TestDB, runID, want string) {
 	t.Helper()
 	run, err := store.LoadWorkflow(context.Background(), repo.ORM(), runID)
 	require.NoError(t, err)
@@ -118,7 +119,7 @@ func TestWorkflowStatus_CreatedRunsCarryAnOwner(t *testing.T) {
 	h.CreateTestProject(ctx, projectID, "chat-user")
 	h.CreateTestChat(ctx, chatID, projectID, "chat-user")
 
-	activity := NewWorkflowStatusActivity(workflowStatusDeps(rowreads.WithRepo(h.Repo())))
+	activity := NewWorkflowStatusActivity(workflowStatusDeps(catalogpintest.Repo(t, h.Repo())))
 
 	rootID := uuid.NewString()
 	var out WorkflowStatusOutput

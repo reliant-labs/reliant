@@ -29,6 +29,8 @@
   --chart-5: 295 72% 40%;
   --chart-6: 215 19% 35%;
   --chart-danger-alt: 0 65% 32%;
+  /* The letter on an app's mark (Layout/ProjectMark.tsx): >= 4.5:1 on --chart-2…6 (ProjectMark.test.tsx). */
+  --chart-mark-foreground: 0 0% 100%;
 }
 
 .dark {
@@ -39,4 +41,6 @@
   --chart-5: 292 91% 73%;
   --chart-6: 215 20% 65%;
   --chart-danger-alt: 0 85% 72%;
+  /* Dark lifts the hues, so the letter is the canvas ink. */
+  --chart-mark-foreground: 240 20% 5%;
 }

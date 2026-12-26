@@ -97,7 +97,7 @@ func (q *fakeWaiters) EnrollMachinePoolWaiter(_ context.Context, w *core.Machine
 	defer q.mu.Unlock()
 	for i := range q.waiters {
 		if q.waiters[i].MachinePoolID == w.MachinePoolID && q.waiters[i].Key == w.Key {
-			q.waiters[i].Priority, q.waiters[i].LastSeenAt = w.Priority, now
+			q.waiters[i].Priority, q.waiters[i].Disk, q.waiters[i].LastSeenAt = w.Priority, w.Disk, now
 			return nil
 		}
 	}
@@ -156,6 +156,21 @@ func (q *fakeWaiters) RecordTriggerEventPlacementPriority(_ context.Context, eve
 }
 
 func (q *fakeWaiters) GetChatPlacementPriority(context.Context, string) (*int32, error) {
+	return nil, nil
+}
+
+func (q *fakeWaiters) RecordTriggerEventPlacementDisk(_ context.Context, eventID string, disk core.PlacementDisk) error {
+	q.repo.mu.Lock()
+	defer q.repo.mu.Unlock()
+	for _, ev := range q.repo.events {
+		if ev.ID == eventID {
+			ev.PlacementDisk = &disk
+		}
+	}
+	return nil
+}
+
+func (q *fakeWaiters) GetChatPlacementDisk(context.Context, string) (*core.PlacementDisk, error) {
 	return nil, nil
 }
 

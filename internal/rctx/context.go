@@ -123,6 +123,13 @@ type ToolContext struct {
 	// request's server-built context (toolexec.RunCPUWeightContextKey); 0
 	// for none.
 	CPUWeight int
+
+	// CPUTier is the CPU tier of the run this call belongs to
+	// (internal/cputier), which the shell tool hands the daemon with each
+	// command for the cgroup its own goes under. Set only from the
+	// request's server-built context (toolexec.RunCPUTierContextKey); ""
+	// for none.
+	CPUTier string
 }
 
 // RunMachine names the machine a run's selector routes it to.

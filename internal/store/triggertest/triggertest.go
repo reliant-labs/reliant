@@ -16,7 +16,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-// Database is anything that hands out the ORM client: *db.Repo, or a
+// Database is anything that hands out the ORM client: *db.TestDB, or a
 // storetest environment's repository.
 type Database interface {
 	ORM() *orm.Client

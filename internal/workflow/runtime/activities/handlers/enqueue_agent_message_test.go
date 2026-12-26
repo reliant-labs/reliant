@@ -11,8 +11,10 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -51,14 +53,14 @@ func TestEnqueueAgentMessage_Completion(t *testing.T) {
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 
 	parentThreadID := uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: parentThreadID, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: parentThreadID, ChatID: chatID})
 	require.NoError(t, err)
 
 	childThreadID := uuid.New().String()
-	_, err = h.Repo().CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID})
+	_, err = rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID})
 	require.NoError(t, err)
 
-	act := NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(h.Repo().ORM()), Announcer: h.Repo().UpdateWriter()})})
+	act := NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(h.Repo().ORM()), Announcer: chatupdates.Over(h.Repo())})})
 
 	var out EnqueueAgentMessageOutput
 	err = h.ExecuteActivity(act.Execute, EnqueueAgentMessageInput{
@@ -90,7 +92,7 @@ func TestEnqueueAgentMessage_RequiresToThreadID(t *testing.T) {
 	h := NewIdempotencyTestHelper(t)
 	defer h.Cleanup()
 
-	act := NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(h.Repo().ORM()), Announcer: h.Repo().UpdateWriter()})})
+	act := NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(h.Repo().ORM()), Announcer: chatupdates.Over(h.Repo())})})
 	var out EnqueueAgentMessageOutput
 	err := h.ExecuteActivity(act.Execute, EnqueueAgentMessageInput{
 		FromThreadID: "from",
@@ -118,9 +120,9 @@ func newSpawnReportFixture(t *testing.T) *spawnReportFixture {
 	h.CreateTestProject(ctx, projectID, userID)
 	h.CreateTestChat(ctx, chatID, projectID, userID)
 	parent, child := uuid.New().String(), uuid.New().String()
-	_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: parent, ChatID: chatID})
+	_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: parent, ChatID: chatID})
 	require.NoError(t, err)
-	_, err = h.Repo().CreateThread(ctx, &db.Thread{ID: child, ChatID: chatID, ParentThreadID: &parent})
+	_, err = rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: child, ChatID: chatID, ParentThreadID: &parent})
 	require.NoError(t, err)
 	return &spawnReportFixture{h: h, chatID: chatID, parentThreadID: parent, childThreadID: child}
 }
@@ -140,7 +142,7 @@ func (f *spawnReportFixture) seedPlaceholder(t *testing.T, toolCallID string) *c
 
 func (f *spawnReportFixture) report(t *testing.T, kind core.AgentMessageKind, toolCallID, body string) (EnqueueAgentMessageOutput, error) {
 	t.Helper()
-	act := NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Announcer: f.h.Repo().UpdateWriter()})})
+	act := NewEnqueueAgentMessageActivity(EnqueueAgentMessageDeps{Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(f.h.Repo().ORM()), Announcer: chatupdates.Over(f.h.Repo())})})
 	var out EnqueueAgentMessageOutput
 	err := f.h.ExecuteActivity(act.Execute, EnqueueAgentMessageInput{
 		ChatID: f.chatID, FromThreadID: f.childThreadID, ToThreadID: f.parentThreadID,

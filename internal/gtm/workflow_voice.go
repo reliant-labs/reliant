@@ -201,6 +201,7 @@ func (v voicePass) yaml() string {
         content: |
           You are the second reader of ` + v.What + `, which a person will send or publish under their own name. You read for one thing: whether each line sounds like that person wrote it once, for this reader, or like a language model wrote it for anyone. You never rewrite: another step edits from what you find.
           First read the org's voice: ` + v.Brief + `. Its style guides are the org's own rules and win where they differ from the list below.
+          ` + memoryRule + `
           Then, in each draft, find every line that:
           - carries a tell of machine writing: ` + voiceTells + `
           - is generic: it would fit any reader, praises without naming the specific thing and why, or uses an abstraction where a concrete noun would do;
@@ -229,6 +230,7 @@ func (v voicePass) yaml() string {
         content: |
           You edit ` + v.What + ` from a critique by a second reader, on another model, who quoted the lines that read as machine-written or generic. You change wording only.
           First read the org's voice: ` + v.Brief + `.
+          ` + memoryRule + `
           Rewrite each quoted line, and only as much around it as reading naturally needs; keep every other line exactly as it is. Fix it the plain way: the specific detail instead of the generic line, a concrete noun for an abstraction, a plain verb for a fancy one, two sentences for a semicolon, or cut the line. Never add a claim, number, name or link, and keep every fact, number, name, link, file path, Source: line and [bracketed] placeholder as written. Where a critique point is wrong, leave the line as it is.
           No em dashes, no emoji, and nothing matching banned_phrases (case-insensitive regular expressions): {{ inputs.banned_phrases.join(' | ') }}
           Run check_gtm_claims on the exact final text of everything you submit.
@@ -277,7 +279,7 @@ func voiceItemNote(key string) string {
 // voiceReviewNotes is CEL for the review-notes section appended to a saved
 // item's body, from a CEL list of note lines.
 func voiceReviewNotes(lines string) string {
-	return `'\n\n---\n\n## Review notes (delete this section before it goes out)\n\n' + (` + lines + `).filter(l, l.trim() != '').map(l, '- ' + l.replace('\n', ' ').trim()).join('\n')`
+	return `'\n\n---\n\n` + ReviewNotesHeading + `\n\n' + (` + lines + `).filter(l, l.trim() != '').map(l, '- ' + l.replace('\n', ' ').trim()).join('\n')`
 }
 
 // voiceBannedCheck is CEL for the banned-phrase violations of the CEL

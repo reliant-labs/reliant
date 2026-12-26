@@ -1,9 +1,12 @@
 package runtime
 
 import (
+	"errors"
 	"fmt"
 	"regexp"
 	"strings"
+
+	"github.com/jackc/pgx/v5/pgconn"
 
 	"github.com/reliant-labs/reliant/internal/chatmarkers"
 	"github.com/reliant-labs/reliant/internal/dbconn"
@@ -41,6 +44,21 @@ var knownErrorPatterns = []struct {
 	{"bad gateway", "The AI provider returned a bad gateway error"},
 	{"gateway timeout", "The AI provider timed out"},
 	{"timeout", "Request to the AI provider timed out"},
+}
+
+// firstTokenTimeoutSummary is what we tell a user whose turn Reliant cut
+// because the model had shown no output for too long
+// (llm.ErrStreamFirstTokenTimeout). The limit is ours and the model may well
+// have been thinking, so the text says who stopped the call and blames no
+// provider. It names no duration: the cut comes at 3 minutes, or later when
+// the turn was held. What happens next is added by the row that shows it.
+const firstTokenTimeoutSummary = "Reliant stopped this model call because no output appeared for several minutes. " +
+	"If this keeps happening, choose a lower thinking level or another model"
+
+// isFirstTokenTimeout reports whether Reliant's own first-token limit ended
+// the call.
+func isFirstTokenTimeout(errLower string) bool {
+	return strings.Contains(errLower, drivererrors.StreamNoOutputTimeoutText)
 }
 
 // networkFailureSummary is what we tell a user whose transport never reached the
@@ -263,8 +281,9 @@ func extractInfrastructureSummary(errLower string) string {
 	case strings.Contains(errLower, "sqlstate 40001"),
 		strings.Contains(errLower, "sqlstate 40p01"),
 		strings.Contains(errLower, "could not serialize"),
-		strings.Contains(errLower, "deadlock detected"):
-		return "Busy saving several things at once — retrying automatically"
+		strings.Contains(errLower, "deadlock detected"),
+		strings.Contains(errLower, ormConflictText):
+		return transactionConflictSummary
 
 	case strings.Contains(errLower, "context canceled"):
 		return "Stopped before this step finished"
@@ -288,6 +307,25 @@ func extractInfrastructureSummary(errLower string) string {
 	// network diagnosis as a database problem and send the user the wrong way.
 	// Only the database's own timeout wording (isDatabaseTimeout) is claimed.
 	return ""
+}
+
+// transactionConflictSummary is a serialization failure or deadlock: a
+// transient write conflict the step retries on its own.
+const transactionConflictSummary = "Busy saving several things at once — retrying automatically"
+
+// ormConflictText is the message forge's transactions give a conflict they
+// could not retry away: svcerr.Aborted, with the driver error as its cause
+// (orm.Client.RunTx). That cause is server-only, so the error's text does not
+// carry the SQLSTATE; once the error is only a string (a Temporal activity
+// failure), this message is all that is left of it.
+const ormConflictText = "conflicted with concurrent changes"
+
+// isTransactionConflict reports a serialization failure (40001) or deadlock
+// (40P01) anywhere in err's chain: a raw driver error, or forge's Aborted
+// with the driver error as its cause.
+func isTransactionConflict(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && (pgErr.Code == "40001" || pgErr.Code == "40P01")
 }
 
 // databaseTimeoutSummary is a statement the database did not finish before
@@ -376,6 +414,16 @@ func extractLLMErrorSummary(errMsg string) string {
 	return extractActivityErrorSummary(failedActivityType(errMsg), errMsg)
 }
 
+// extractActivityFailureSummary is extractActivityErrorSummary for a failure
+// still held as an error value, so a transaction conflict is recognised by its
+// type before any text is matched.
+func extractActivityFailureSummary(activityType string, err error) string {
+	if isTransactionConflict(err) {
+		return transactionConflictSummary
+	}
+	return extractActivityErrorSummary(activityType, err.Error())
+}
+
 // extractActivityErrorSummary is extractLLMErrorSummary for a failure of
 // activityType ("" when unknown). Knowing the activity decides what a
 // timeout means: only an activity that calls an AI provider can have timed
@@ -394,6 +442,12 @@ func extractActivityErrorSummary(activityType, errMsg string) string {
 	}
 
 	errLower := strings.ToLower(errMsg)
+
+	// Our own limit, not the provider's: matched on "timeout" below it read
+	// as "Request to the AI provider timed out".
+	if isFirstTokenTimeout(errLower) {
+		return firstTokenTimeoutSummary
+	}
 
 	// Infrastructure failures first. They are not provider errors at all, and
 	// the provider-shaped patterns below would mis-describe them — a 40001

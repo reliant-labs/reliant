@@ -4,6 +4,7 @@ package drivers
 
 import (
 	"github.com/reliant-labs/reliant/internal/llm"
+	"github.com/reliant-labs/reliant/internal/llm/cache"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 	"github.com/reliant-labs/reliant/internal/llm/drivers/vertexai"
 )
@@ -24,6 +25,9 @@ type Settings struct {
 	// Responses payloads (RELIANT_DEBUG_OPENAI_*).
 	DebugOpenAIResponsesInput bool
 	DebugOpenAIToolSchemas    bool
+	// IdleCacheUpgradeOff keeps every thread on Anthropic's 5-minute prompt
+	// cache (RELIANT_LLM_IDLE_CACHE_UPGRADE=off).
+	IdleCacheUpgradeOff bool
 }
 
 // Configure applies s to the process. A server role calls it once at boot,
@@ -32,5 +36,6 @@ func Configure(s Settings) {
 	llm.ConfigureStreamTimeouts(s.StreamTimeouts)
 	ConfigureReliantBaseURL(s.ReliantBaseURL)
 	vertexai.Configure(s.VertexProject, s.VertexLocation)
+	cache.ConfigureIdleUpgrade(s.IdleCacheUpgradeOff)
 	openai.ConfigureDebug(s.DebugOpenAIResponsesInput, s.DebugOpenAIToolSchemas)
 }

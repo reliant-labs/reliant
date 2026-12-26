@@ -5,7 +5,7 @@
 // move to their own package (research/forge-migration/05-p3a-handler-map.md).
 // Only _test.go files import it.
 //
-//forge:exclude-contract: test fixtures that seed db.Repo, imported only by tests; nothing to fake behind them
+//forge:exclude-contract: test fixtures that seed the test database (db.TestDB), imported only by tests; nothing to fake behind them
 package dbtest
 
 import (
@@ -18,13 +18,15 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // ToolCall is what SeedToolCall created: a chat with one thread, one
 // assistant message, and on it one tool_call content block.
 type ToolCall struct {
-	Repo       *db.Repo
+	Repo       *db.TestDB
 	ChatID     string
 	ThreadID   string
 	MessageID  string
@@ -34,7 +36,7 @@ type ToolCall struct {
 // SeedToolCall creates a chat owned by "test-user" in the seeded
 // "test-project", with one assistant message carrying a "bash" tool_call
 // block whose input is toolInput. It creates no tool_calls row.
-func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput string) ToolCall {
+func SeedToolCall(t *testing.T, ctx context.Context, repo *db.TestDB, toolInput string) ToolCall {
 	t.Helper()
 	now := time.Now().UTC()
 
@@ -46,7 +48,7 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 	toolCallID := "toolu_" + uuid.New().String()
 	toolName := "bash"
 
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, store.InsertChat(ctx, repo.ORM(), &db.Chat{
 		ID:         chatID,
 		Title:      "durable status",
 		ProjectID:  "test-project",
@@ -56,13 +58,13 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 		LastActive: now,
 	}))
 
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
+	_, err := store.InsertThread(ctx, repo.ORM(), &db.Thread{ID: threadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{ID: cwID, ThreadID: threadID, Sequence: 0, CreatedAt: now})
 	require.NoError(t, err)
 
-	require.NoError(t, repo.CreateMessage(ctx, &db.Message{
+	require.NoError(t, messagewrite.Over(repo).CreateMessage(ctx, &db.Message{
 		ID:              messageID,
 		ChatID:          chatID,
 		Ordinal:         1,
@@ -74,7 +76,7 @@ func SeedToolCall(t *testing.T, ctx context.Context, repo *db.Repo, toolInput st
 		UpdatedAt:       now,
 	}))
 
-	require.NoError(t, repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	require.NoError(t, messagewrite.Over(repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID:         blockID,
 		MessageID:  messageID,
 		Position:   0,

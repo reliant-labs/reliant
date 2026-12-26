@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package forge
 
 import (
@@ -17,7 +17,6 @@ import (
 // default resolution: the path it carries is that machine's path, and on any
 // other machine it names nothing. *toolexec.NATSDaemonRouter satisfies it.
 type Router interface {
-	SendDaemonCommand(ctx context.Context, userID, commandType string, payload []byte, timeoutMs int32) ([]byte, error)
 	// SendDaemonCommandToDaemon sends to the machine holding the checkout.
 	SendDaemonCommandToDaemon(ctx context.Context, userID, daemonID, commandType string, payload []byte, timeoutMs int32) ([]byte, error)
 	// PlacementDaemonID ranks the machines holding a checkout the way the
@@ -38,7 +37,7 @@ type Router interface {
 //
 // A narrow dependency is what makes the handler testable without a database —
 // which is what lets the secret-safety and reachability tests run as plain
-// unit tests. *db.Repo satisfies it.
+// unit tests. rowreads.Repo satisfies it.
 type Repository interface {
 	// ListProjects lists the caller's projects: a read whose machine is not
 	// reachable is asked of another checkout of the same forge project

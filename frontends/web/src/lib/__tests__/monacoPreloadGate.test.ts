@@ -1,11 +1,10 @@
 /**
- * `main.tsx` prefetches Monaco once the page is idle. Monaco is its own
+ * `monacoPrefetch` loads Monaco once the first page is up. Monaco is its own
  * chunk of this build (see `lib/monacoManager`), so on a phone that is multiple
  * megabytes for something no `/m/*` screen ever renders — mobile diffs and file
  * views go through the Prism-based `LightweightDiffViewer`.
  *
- * The gate uses `surfaceForPath(window.location.pathname)` rather than the
- * router, because it runs before the router exists. These tests pin the
+ * The gate is `surfaceForPath` over the pathname. These tests pin the
  * predicate against the real mobile URLs, since a wrong answer here is either
  * a silent multi-MB download on mobile or a missing editor on desktop —
  * neither of which surfaces as a test failure anywhere else.

@@ -1,0 +1,155 @@
+{
+  "run": {
+    "id": "00000000-0000-0000-0000-000000000001",
+    "name": "ray-train",
+    "project": "ray",
+    "state": "ML_RUN_STATE_SUCCEEDED",
+    "createdAt": "2026-12-01T12:00:00Z",
+    "startedAt": "2026-12-01T12:00:41Z",
+    "endedAt": "2026-12-01T12:03:06Z",
+    "currentPhaseKey": "train",
+    "step": "30",
+    "totalSteps": "30",
+    "goodput": 0.1025213523275862,
+    "restarts": 1,
+    "summary": {
+      "b": 1.2210683876364108,
+      "loss": 0.013537300934146445,
+      "w": 2.8874392671725793
+    },
+    "params": {
+      "example": "ray_train_example",
+      "lr": "0.05",
+      "python.version": "3.11.11",
+      "ray.submission_mode": "K8sJobMode",
+      "ray.version": "2.52.0",
+      "world_size": "2"
+    },
+    "phases": [
+      {
+        "key": "train",
+        "kind": "ML_PHASE_KIND_CUSTOM",
+        "label": "train",
+        "state": "ML_PHASE_STATE_SUCCEEDED",
+        "clusterId": "ml-ray-e2e",
+        "orchestrator": "RayJob",
+        "startedAt": "2026-12-01T12:00:41Z",
+        "endedAt": "2026-12-01T12:03:06Z",
+        "fromStep": "1",
+        "step": "30",
+        "totalSteps": "30",
+        "attempts": [
+          {
+            "n": 1,
+            "state": "ML_PHASE_STATE_FAILED",
+            "endReason": "ML_ATTEMPT_END_REASON_UNKNOWN",
+            "endDetail": "raycluster ray-train-00001 ended; KubeRay retried rayjob ray-train on a new RayCluster",
+            "queuedAt": "2026-12-01T12:00:00Z",
+            "admittedAt": "2026-12-01T12:00:00Z",
+            "runningAt": "2026-12-01T12:00:41Z",
+            "endedAt": "2026-12-01T12:01:33.104511612Z",
+            "startStep": "1",
+            "endStep": "30",
+            "stepsLost": "20",
+            "worldSize": 2,
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:00:00Z",
+                "end": "2026-12-01T12:00:00Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:00:00Z",
+                "end": "2026-12-01T12:00:41Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:00:41Z",
+                "end": "2026-12-01T12:01:33.104511612Z"
+              }
+            ]
+          },
+          {
+            "n": 2,
+            "state": "ML_PHASE_STATE_SUCCEEDED",
+            "endReason": "ML_ATTEMPT_END_REASON_COMPLETED",
+            "endDetail": "rayjob ray-train succeeded",
+            "queuedAt": "2026-12-01T12:01:33.104511612Z",
+            "admittedAt": "2026-12-01T12:01:33.104511612Z",
+            "runningAt": "2026-12-01T12:02:15Z",
+            "endedAt": "2026-12-01T12:03:06Z",
+            "startStep": "1",
+            "endStep": "30",
+            "worldSize": 2,
+            "spans": [
+              {
+                "state": "queued",
+                "start": "2026-12-01T12:01:33.104511612Z",
+                "end": "2026-12-01T12:01:33.104511612Z"
+              },
+              {
+                "state": "starting",
+                "start": "2026-12-01T12:01:33.104511612Z",
+                "end": "2026-12-01T12:02:15Z"
+              },
+              {
+                "state": "running",
+                "start": "2026-12-01T12:02:15Z",
+                "end": "2026-12-01T12:03:06Z"
+              }
+            ]
+          }
+        ],
+        "worldSize": 2,
+        "goodput": 0.1025213523275862,
+        "summary": {
+          "b": 1.2210683876364108,
+          "loss": 0.013537300934146445,
+          "w": 2.8874392671725793
+        }
+      }
+    ],
+    "clusterIds": [
+      "ml-ray-e2e"
+    ],
+    "launchedVia": "observed",
+    "orchestrator": "RayJob"
+  },
+  "checkpoints": [
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/10",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 1,
+      "step": "10",
+      "sizeBytes": "62",
+      "saveSeconds": 0.00970776,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "savedAt": "2026-12-01T12:01:04.814489392Z"
+    },
+    {
+      "id": "00000000-0000-0000-0000-000000000001/train/15",
+      "runId": "00000000-0000-0000-0000-000000000001",
+      "phaseKey": "train",
+      "attempt": 2,
+      "step": "15",
+      "sizeBytes": "62",
+      "saveSeconds": 0.04201076,
+      "status": "ML_CHECKPOINT_STATUS_DURABLE",
+      "savedAt": "2026-12-01T12:02:39.035648949Z"
+    }
+  ],
+  "stepBreakdown": [
+    {
+      "stage": "forward",
+      "msP50": 2500,
+      "share": 0.6219856637370642
+    },
+    {
+      "stage": "optimizer",
+      "msP50": 2500,
+      "share": 0.37801433626293574
+    }
+  ]
+}

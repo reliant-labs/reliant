@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package workflow
 
 import (
@@ -25,14 +25,12 @@ type ProjectReader interface {
 	GetProject(ctx context.Context, id string) (*db.Project, error)
 }
 
-// Repository is the slice of *db.Repo the workflow handlers use. The
+// Repository is the slice of rowreads.Repo the workflow handlers use. The
 // last three are what workflowcatalog, workflowsource and launch read
 // through it when they resolve a workflow's refs.
 // OrgResolver answers the org questions of these rpcs. *orgs.Resolver is
 // one; nil (or a nil *orgs.Resolver) is a deployment with no orgs.
 type OrgResolver interface {
-	Named(ctx context.Context, userID, requested string) (string, error)
-	DefaultOrg(ctx context.Context, userID string) (string, error)
 	ActingOrg(ctx context.Context, userID, requested string) (string, error)
 	ListScope(ctx context.Context, userID, requested string, stamp orgs.Backfill) (*core.OrgScope, error)
 }

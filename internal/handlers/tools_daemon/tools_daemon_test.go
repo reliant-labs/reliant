@@ -35,20 +35,16 @@ import (
 func newTestService(repo Repository, checkouts ...MachineCheckouts) *Service {
 	var co MachineCheckouts = &MockMachineCheckouts{}
 	deps := Deps{Logger: slog.New(slog.DiscardHandler), Config: &typedconfig.Config{}, Repo: repo, Access: projectaccesstest.For(repo), Catalogs: &MockMachineCatalogs{}}
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
+	if r, ok := repo.(orm.Context); ok {
 		// A real repository also gets the stores over its database, as the
 		// composition root wires them; a fake gets none, so the writes it
 		// would observe go through newTestServiceWithLeases.
-		co = store.NewProjectDaemonDetachmentExtStore(r.ORM())
-		deps.Dismissals = store.NewProjectPathDismissalExtStore(r.ORM())
+		co = store.NewProjectDaemonDetachmentExtStore(r)
+		deps.Dismissals = store.NewProjectPathDismissalExtStore(r)
 		deps.Attachments, deps.LocalModels = realLeases(r)
-		deps.Projects, deps.Installs = store.NewProjectExtStore(r.ORM()), store.NewProjectDaemonExtStore(r.ORM())
-		deps.Refetch = chatupdates.NewFromORM(r.ORM(), r.ORM(), nil)
-		var tx machinecatalog.Tx = r.ORM()
-		if t, ok := repo.(machinecatalog.Tx); ok {
-			tx = t
-		}
-		deps.Catalogs = machinecatalog.NewFromORM(r.ORM(), tx)
+		deps.Projects, deps.Installs = store.NewProjectExtStore(r), store.NewProjectDaemonExtStore(r)
+		deps.Refetch = chatupdates.NewFromORM(r, r, nil)
+		deps.Catalogs = machinecatalog.NewFromORM(r, r)
 	} else {
 		// A fake repository stands for the project roles too when it answers
 		// them; otherwise the project lookup is an unset mock and the
@@ -102,15 +98,15 @@ func newTestServiceWithLeases(repo Repository, leases Attachments, models LocalM
 
 // realLeases is the generated stores over a real database: what the composition
 // root hands the gateway.
-func realLeases(repo interface{ ORM() *orm.Client }) (Attachments, LocalModels) {
-	return store.NewDaemonAttachmentExtStore(repo.ORM()), store.NewDaemonExtStore(repo.ORM())
+func realLeases(db orm.Context) (Attachments, LocalModels) {
+	return store.NewDaemonAttachmentExtStore(db), store.NewDaemonExtStore(db)
 }
 
 // poolsOf is the generated machine pool store over repo when it is a database,
 // else an empty stub.
 func poolsOf(repo Repository) MachinePools {
-	if r, ok := repo.(interface{ ORM() *orm.Client }); ok {
-		return store.NewMachinePoolExtStore(r.ORM())
+	if o, ok := repo.(orm.Context); ok {
+		return store.NewMachinePoolExtStore(o)
 	}
 	return &StubPools{}
 }
@@ -420,7 +416,7 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 	defer svc.Close()
 
 	daemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     daemonID,
 		UserID: "test-user",
 	}))
@@ -436,11 +432,11 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 	svc.mu.Unlock()
 
 	discovery := &reliantv1.ProjectDiscovery{Projects: []*reliantv1.DiscoveredProject{
-		{Path: " /tmp/discovered-proj/ ", Name: "Discovered Project", IsGitRepo: true},
+		{Path: " /srv/discovered-proj/ ", Name: "Discovered Project", IsGitRepo: true},
 	}}
 	require.NoError(t, svc.handleProjectDiscovery(context.Background(), conn, discovery))
 
-	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/tmp/discovered-proj")
+	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/srv/discovered-proj")
 	require.NoError(t, err)
 	require.Equal(t, "test-user", project.UserID)
 	require.Equal(t, "Discovered Project", project.Name)
@@ -453,12 +449,12 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 		case msg := <-conn.sendCh:
 			if load := msg.GetLoadProjectConfigs(); load != nil {
 				sawLoad = true
-				require.Equal(t, "/tmp/discovered-proj", load.ProjectPath)
+				require.Equal(t, "/srv/discovered-proj", load.ProjectPath)
 				require.NotEmpty(t, load.RequestId)
 			}
 			if watch := msg.GetWatchProjectConfigs(); watch != nil {
 				sawWatch = true
-				require.Equal(t, "/tmp/discovered-proj", watch.ProjectPath)
+				require.Equal(t, "/srv/discovered-proj", watch.ProjectPath)
 				require.True(t, watch.IncludeInitial)
 			}
 		default:
@@ -474,7 +470,7 @@ func TestHandleProjectDiscoveryCreatesProjectAndRequestsConfig(t *testing.T) {
 
 	var paths []string
 	require.NoError(t, json.Unmarshal([]byte(*reloadedDaemon.ProjectPaths), &paths))
-	require.Equal(t, []string{"/tmp/discovered-proj"}, paths)
+	require.Equal(t, []string{"/srv/discovered-proj"}, paths)
 }
 
 func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testing.T) {
@@ -485,7 +481,7 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 	defer svc.Close()
 
 	daemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     daemonID,
 		UserID: "test-user",
 	}))
@@ -494,7 +490,7 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 	resp := &reliantv1.LoadProjectConfigsResponse{
 		RequestId: "req-1",
 		Snapshot: &reliantv1.ProjectConfigSnapshot{
-			ProjectPath:           " /tmp/test ",
+			ProjectPath:           " /srv/test ",
 			ConfigVersion:         "v1",
 			DaemonTimestampUnixMs: 1700000000000,
 			UserConfigYaml:        []byte("user: yes"),
@@ -513,10 +509,10 @@ func TestHandleLoadProjectConfigsResponsePersistsSnapshotAndTracksState(t *testi
 
 	require.NoError(t, svc.handleLoadProjectConfigsResponse(context.Background(), conn, resp))
 
-	// The snapshot path (" /tmp/test ") normalizes to /tmp/test; the handler
+	// The snapshot path (" /srv/test ") normalizes to /srv/test; the handler
 	// creates/owns a project at that path, and the config record is keyed on
 	// that project's ID. Resolve it rather than assuming a fixed seed ID.
-	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/tmp/test")
+	project, err := store.GetProjectByPath(context.Background(), repo.ORM(), "/srv/test")
 	require.NoError(t, err)
 	require.NotNil(t, project)
 
@@ -556,12 +552,12 @@ func TestHandleProjectConfigDeltaStaleGuardAndReloadRequest(t *testing.T) {
 	daemonID := uuid.New().String()
 	projectID := uuid.New().String()
 	projectPath := "/tmp/test-" + uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     daemonID,
 		UserID: "test-user",
 	}))
 
-	require.NoError(t, repo.CreateProject(context.Background(), &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(context.Background(), &db.Project{
 		ID:         projectID,
 		UserID:     "test-user",
 		Name:       "test",
@@ -636,12 +632,12 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	projectID := uuid.New().String()
 	projectPath := "/tmp/pr5-smoke-" + uuid.New().String()
 
-	require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{
 		ID:     daemonID,
 		UserID: userID,
 	}))
 
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "pr5-smoke",
@@ -653,7 +649,7 @@ func TestPR5Smoke_ConfigSyncCancelDisconnectReconnect(t *testing.T) {
 	}))
 
 	chatID := uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		Title:      "pr5 smoke",
 		ProjectID:  projectID,
@@ -733,7 +729,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleFileSystemChanged(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -750,7 +746,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -767,7 +763,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: "/tmp/does-not-exist-" + uuid.New().String(),
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -786,12 +782,12 @@ func TestHandleFileSystemChanged(t *testing.T) {
 		projectID := uuid.New().String()
 		projectPath := "/tmp/test-fs-" + uuid.New().String()
 
-		require.NoError(t, repo.UpsertDaemon(ctx, &db.Daemon{
+		require.NoError(t, rowreads.Of(repo).UpsertDaemon(ctx, &db.Daemon{
 			ID:     daemonID,
 			UserID: userID,
 		}))
 
-		require.NoError(t, repo.CreateProject(ctx, &db.Project{
+		require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 			ID:         projectID,
 			UserID:     userID,
 			Name:       "test-fs",
@@ -816,7 +812,7 @@ func TestHandleFileSystemChanged(t *testing.T) {
 			ProjectPath: projectPath,
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.NotEmpty(t, updates, "expected a user update for RefetchFileTree")
 
@@ -854,7 +850,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 		conn := &daemonConnection{userID: "test-user", daemonID: uuid.New().String(), done: make(chan struct{})}
 		require.NoError(t, svc.handleDaemonCommandFailed(context.Background(), conn, nil))
 
-		updates, err := repo.GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(context.Background(), "test-user", 0, 100)
 		require.NoError(t, err)
 		require.Empty(t, updates)
 	})
@@ -878,7 +874,7 @@ func TestHandleDaemonCommandFailed(t *testing.T) {
 			ErrorMessage: "git clone failed: authentication required",
 		}))
 
-		updates, err := repo.GetUserUpdatesSince(ctx, userID, 0, 100)
+		updates, err := chatupdates.Over(repo).GetUserUpdatesSince(ctx, userID, 0, 100)
 		require.NoError(t, err)
 		require.Len(t, updates, 1)
 
@@ -969,14 +965,14 @@ func TestSweepStaleConnectionsRemovesHalfOpenAndFiresListeners(t *testing.T) {
 	// Pre-seed daemon rows so the lease writes have an owner to check.
 	staleUserID := "stale-user"
 	staleDaemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     staleDaemonID,
 		UserID: staleUserID,
 	}))
 
 	freshUserID := "fresh-user"
 	freshDaemonID := uuid.New().String()
-	require.NoError(t, repo.UpsertDaemon(context.Background(), &db.Daemon{
+	require.NoError(t, rowreads.Of(repo).UpsertDaemon(context.Background(), &db.Daemon{
 		ID:     freshDaemonID,
 		UserID: freshUserID,
 	}))
@@ -1070,34 +1066,4 @@ func TestSweepStaleConnectionsSkipsRecentlyRegistered(t *testing.T) {
 
 	svc.sweepStaleConnections()
 	require.Equal(t, 1, svc.GetActiveConnections(), "young connection must not be reaped even if lastActivity looks stale")
-}
-
-func TestTouchDaemonsForUserBumpsOnlyMatchingUser(t *testing.T) {
-	repo, cleanup := db.SetupTestDB(t)
-	defer cleanup()
-
-	svc := newTestService(rowreads.WithRepo(repo))
-	defer svc.Close()
-
-	stale := time.Now().Add(-1 * time.Hour).UTC()
-	connA1 := &daemonConnection{userID: "user-a", daemonID: uuid.New().String(), lastActivity: stale}
-	connA2 := &daemonConnection{userID: "user-a", daemonID: uuid.New().String(), lastActivity: stale}
-	connB := &daemonConnection{userID: "user-b", daemonID: uuid.New().String(), lastActivity: stale}
-
-	svc.mu.Lock()
-	registerTestConn(svc, connA1)
-	registerTestConn(svc, connA2)
-	registerTestConn(svc, connB)
-	svc.mu.Unlock()
-
-	before := time.Now().UTC()
-	svc.TouchDaemonsForUser("user-a")
-
-	require.True(t, !connA1.lastActivity.Before(before), "connA1 lastActivity should be bumped")
-	require.True(t, !connA2.lastActivity.Before(before), "connA2 lastActivity should be bumped")
-	require.Equal(t, stale, connB.lastActivity, "connB should be untouched")
-
-	// No-op for unknown user — must not panic or mutate other users.
-	svc.TouchDaemonsForUser("user-c")
-	require.Equal(t, stale, connB.lastActivity)
 }

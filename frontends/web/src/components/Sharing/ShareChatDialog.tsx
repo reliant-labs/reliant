@@ -23,6 +23,7 @@ export const SHARED_CHAT_SEES = [
   "The conversation, as it happens",
   "Each tool call and its input: commands, file paths and edits",
   "Plans, tasks and questions",
+  "What was said in voice calls",
 ] as const;
 
 export const SHARED_CHAT_DOES_NOT_SEE = [

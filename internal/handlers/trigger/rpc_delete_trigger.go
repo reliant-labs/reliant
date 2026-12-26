@@ -13,10 +13,11 @@ func (s *Service) DeleteTrigger(
 	ctx context.Context,
 	req *connect.Request[reliantv1.DeleteTriggerRequest],
 ) (*connect.Response[reliantv1.DeleteTriggerResponse], error) {
-	trigger, err := s.ownedTrigger(ctx, req.Msg.Id)
+	trigger, release, err := s.ownedTriggerForBriefDecision(ctx, req.Msg.Id)
 	if err != nil {
 		return nil, err
 	}
+	defer release()
 
 	// Drop the schedule FIRST. A schedule outliving its row keeps firing for a
 	// trigger nobody can see or stop; a row outliving its schedule merely
@@ -33,5 +34,6 @@ func (s *Service) DeleteTrigger(
 		s.retireAlerting(ctx, trigger.ID)
 	}
 	s.grants.releaseIfUnused(ctx, trigger.UserID, trigger.DaemonID)
+	s.noteBriefTurnedOff(ctx, trigger)
 	return connect.NewResponse(&reliantv1.DeleteTriggerResponse{}), nil
 }

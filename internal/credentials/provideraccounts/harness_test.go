@@ -12,13 +12,15 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/vault"
 )
 
 // env is one test's database, its credential vault and the store over both.
 type env struct {
 	provideraccounts.Service
-	repo  *db.Repo
+	repo  *db.TestDB
 	vault vault.Service
 }
 
@@ -40,7 +42,7 @@ func createTestChat(t *testing.T, e *env) string {
 	t.Helper()
 	chatID := uuid.New().String()
 	now := time.Now()
-	if err := e.repo.CreateChat(context.Background(), &db.Chat{
+	if err := rowreads.Of(e.repo).CreateChat(context.Background(), &db.Chat{
 		ID: chatID, Title: "Test Chat", ProjectID: "test-project", UserID: "test-user",
 		State: db.ChatStateIdle, CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}); err != nil {
@@ -52,7 +54,7 @@ func createTestChat(t *testing.T, e *env) string {
 func insertTestThread(t *testing.T, e *env, id, chatID, workflowID string) {
 	t.Helper()
 	wf := workflowID
-	if _, err := e.repo.CreateThread(context.Background(), &db.Thread{
+	if _, err := store.InsertThread(context.Background(), e.repo.ORM(), &db.Thread{
 		ID: id, ChatID: chatID, WorkflowID: &wf, CreatedAt: time.Now(), Status: db.ThreadStatusRunning,
 	}); err != nil {
 		t.Fatalf("insert thread %s: %v", id, err)

@@ -107,13 +107,19 @@ func (p pgStore) InTx(ctx context.Context, fn func(ctx context.Context) error) e
 	if batch, _ := ctx.Value(prospectBatchKey{}).(bool); batch {
 		return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
 			switch orm.ConstraintName(err) {
-			case store.GtmAccountConstraintOrgIDDomainKey, store.GtmContactConstraintOrgIDEmailKey, gtmCampaignContactsPkey:
+			case store.GtmAccountConstraintOrgIDDomainKey, store.GtmContactConstraintOrgIDEmailKey,
+				store.GtmContactConstraintOrgIDSourceRefKey, gtmCampaignContactsPkey:
 				return orm.IsUniqueViolation(err)
 			}
 			return false
 		}), fn)
 	}
-	return p.db.RunTx(ctx, orm.Serializable, fn)
+	// A save with an idempotency key the org holds returns that item, and
+	// finds it by the key before it inserts: a unique violation there is
+	// only a race with a save of the same key, and the re-run finds it.
+	return p.db.RunTx(ctx, orm.Serializable.WithRetryOn(func(err error) bool {
+		return orm.ConstraintName(err) == store.GtmItemConstraintOrgIDIdempotencyKeyKey && orm.IsUniqueViolation(err)
+	}), fn)
 }
 
 // --- campaigns ---
@@ -225,6 +231,10 @@ func (p pgStore) ListItems(ctx context.Context, f ItemFilter) ([]*store.GtmItem,
 		opts = append(opts, orm.WhereEq(store.GtmItemFieldGmailThreadID, f.GmailThreadID))
 	}
 	opts = append(opts, linkFilter(store.GtmItemFieldEventID, f.EventID)...)
+	if f.HeldBefore != nil {
+		opts = append(opts, orm.WhereEq(store.GtmItemFieldStatus, string(ItemApproved)),
+			orm.WhereNotEq(store.GtmItemFieldApprovalHash, ""), orm.WhereLte(store.GtmItemFieldUpdatedAt, *f.HeldBefore))
+	}
 	opts = append(opts, calendarOrder, pageOpts(f.Limit, f.Offset))
 	rows, err := store.ListGtmItem(ctx, p.db, opts...)
 	if err != nil {
@@ -273,6 +283,12 @@ func execUpdated(res sql.Result, err error, op string) error {
 
 func (p pgStore) CreateItem(ctx context.Context, row *store.GtmItem) error {
 	return classify(store.CreateGtmItem(ctx, p.db, row), "create gtm item")
+}
+
+func (p pgStore) FindItemByIdempotencyKey(ctx context.Context, orgID, key string) (*store.GtmItem, error) {
+	rows, err := store.ListGtmItem(ctx, p.db,
+		orm.WhereEq(store.GtmItemFieldOrgID, orgID), orm.WhereEq(store.GtmItemFieldIdempotencyKey, key), orm.WithLimit(1))
+	return one(rows, err, "gtm item")
 }
 
 func (p pgStore) UpdateItem(ctx context.Context, row *store.GtmItem, expected int32) error {

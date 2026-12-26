@@ -1,7 +1,7 @@
 // Copyright (c) 2026 Reliant Labs
 
 /**
- * ML › (navConfig/items.tsx mlArea): placed right after Observability, shown
+ * ML › (navConfig/items.tsx mlArea): placed in Insights ▾ (U17), shown
  * to every signed-in org with or without an app, its rows in order, each
  * lit on its page, and Runs, Models and Inference labelled "Early access".
  * Where the rest of the nav sits is navConfig.test.tsx's.
@@ -36,14 +36,19 @@ function ctxAt(href: string, over: Partial<NavCtx> = {}): NavCtx {
 const rows = (ctx: NavCtx) => childrenOf(mlArea, ctx);
 
 describe("the ML nav area", () => {
-  it("sits right after Observability", () => {
-    const ids = visibleItems(hybridNav.items, ctxAt(inboxPath())).map((item) => item.id);
-    expect(ids.indexOf("ml")).toBe(ids.indexOf("observability") + 1);
+  const insights = () => hybridNav.items.find((item) => item.id === "insights")!;
+
+  it("sits in Insights, after Product analytics and Experiments, before Sessions (U17)", () => {
+    const ids = childrenOf(insights(), ctxAt(inboxPath())).map((item) => item.id);
+    expect(ids.indexOf("ml")).toBe(ids.indexOf("obs-sessions") - 1);
+    expect(ids.indexOf("ml")).toBeGreaterThan(ids.indexOf("analytics"));
   });
 
   it("shows for every signed-in org: one app, several, none chosen", () => {
     for (const over of [{}, { mode: "all" as const, app: null }, { app: null, projectId: null }] satisfies Partial<NavCtx>[]) {
-      expect(visibleItems(hybridNav.items, ctxAt(inboxPath(), over)).map((item) => item.id)).toContain("ml");
+      const ctx = ctxAt(inboxPath(), over);
+      expect(visibleItems(hybridNav.items, ctx).map((item) => item.id)).toContain("insights");
+      expect(childrenOf(insights(), ctx).map((item) => item.id)).toContain("ml");
     }
   });
 
@@ -78,7 +83,7 @@ describe("the ML nav area", () => {
     expect(activeArea(hybridNav, ctx)?.id).toBe("ml");
   });
 
-  it("does not claim Observability's org pages", () => {
-    expect(activeArea(hybridNav, ctxAt(orgPath({ kind: "observability" })))?.id).toBe("observability");
+  it("does not claim Observability's org pages (Observability opens in place there)", () => {
+    expect(activeArea(hybridNav, ctxAt(orgPath({ kind: "observability" })))).toBeNull();
   });
 });

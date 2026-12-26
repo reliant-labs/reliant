@@ -9,7 +9,7 @@ A preview environment is a copy of one of your environments, made for a single p
 Forge builds this out of parts it already has. A preview is an ordinary environment from the moment it is created, so `forge env deploy`, `forge env status` and `forge obs check` work on it unchanged. What makes it a preview is a marker that says which environment it copies and when it expires.
 
 <Note>
-This is not the same as [Preview a running app](/cli/previews). That page covers `reliant preview-url`, the browser URL of a dev server listening on a machine, which exists only while the server runs. A preview environment is a deployed copy of your project, with its own hosted workloads and database, that lives until it expires or you delete it.
+This is not the same as [Preview a running app](/cli/previews). That page covers `reliant preview-url`, the browser URL of a dev server listening on a machine, which exists only while the server runs, and which reaches only cloud machines today. A preview environment is a deployed copy of your project, with its own hosted workloads and database, that lives until it expires or you delete it.
 </Note>
 
 ## How it works
@@ -144,6 +144,17 @@ The same three commands work from anywhere that has a checkout of the project an
 When the template binds its workloads to [Reliant Cloud](/hosting/overview) (`forge.OnHosted`), nothing else needs configuring. Each instance becomes its own hosted environment with its own generated URL, its own managed Postgres database and its own secrets.
 
 The database is created for that environment and the deploy runs your migrations against it, so a preview starts with your schema and no data. Forge copies the template's configuration, not anything from a running environment: no rows come over from staging or prod.
+
+### Who can open a preview
+
+**A hosted preview's URL is public today.** Reliant Cloud puts no sign-in or password in front of a hosted deployment, and a preview is a deployment, so anyone who has the link can load it. The URL is generated and not listed anywhere, but it is not a secret: it appears in the pull request comment from the workflow above, in your CI logs and in the browser history of everyone who opens it. Access protection for hosted deployments is coming. Until it ships, a protection setting that a forge version lets you declare is recorded with the release but is not enforced.
+
+The one sign-in gate Reliant Cloud does enforce today covers the ports of a cloud machine ([Preview a running app](/cli/previews)), not deployments, and a preview environment is not covered by it.
+
+To keep a preview private now, put the access control in your app or in front of a cluster you run:
+
+- **Sign-in inside your app.** Put the pages behind your app's own sign-in, using the frontend route guard, and leave `auth_required` on for every RPC that returns private data ([Forge auth](/forge/auth), [Add sign-in with passkeys](/guides/forge/add-sign-in-passkeys)). This protects what the preview returns, not the files it serves: a static site's HTML, scripts and assets are still delivered to anyone who requests them, and the route guard only decides what a signed-out visitor sees. So do not put anything in a static preview's bundle that you would not publish.
+- **A cluster you run, behind your own access proxy.** Bind the preview template to a cluster you operate ([Environments](/forge/deploy/environments#connecting-a-cluster-you-operate)) and put your identity-aware proxy, VPN or ingress authentication in front of it. Then the preview is only as public as that proxy lets it be.
 
 Secrets are per environment and are **not** copied from the template. Give each instance the secrets it needs with `reliant forge env secret set --env preview-pr-123 <NAME>` (see [Secrets](/hosting/secrets)), or keep previews on configuration that needs none.
 

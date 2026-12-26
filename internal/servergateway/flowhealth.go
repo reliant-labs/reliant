@@ -63,7 +63,7 @@ import (
 // `control-plane doctor daemon-flow` CLI, not here.
 
 // flowHealthAttachmentLister is the narrow read the flow-health assertion
-// needs: the attachment registry. Satisfied by *db.Repo.
+// needs: the attachment registry. Satisfied by rowreads.Reads.
 type flowHealthAttachmentLister interface {
 	ListAllDaemonAttachments(ctx context.Context) ([]*db.DaemonAttachment, error)
 }

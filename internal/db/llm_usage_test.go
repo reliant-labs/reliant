@@ -207,10 +207,11 @@ func TestLLMUsageTablesHoldNoContent(t *testing.T) {
 		"insights_tool_calls_daily":         insightsToolColumns(false),
 		"insights_tool_calls_member_daily":  insightsToolColumns(true),
 	}
-	for table, cols := range want {
+	columns := func(table string) map[string]string {
 		rows, err := raw.Query(`SELECT column_name, data_type FROM information_schema.columns
 			WHERE table_schema = 'public' AND table_name = $1`, table)
 		require.NoError(t, err)
+		defer rows.Close()
 		got := map[string]string{}
 		for rows.Next() {
 			var name, typ string
@@ -218,7 +219,10 @@ func TestLLMUsageTablesHoldNoContent(t *testing.T) {
 			got[name] = typ
 		}
 		require.NoError(t, rows.Err())
-		rows.Close()
+		return got
+	}
+	for table, cols := range want {
+		got := columns(table)
 		assert.Equal(t, cols, got, "%s: the column set is the privacy page's list of what is recorded", table)
 	}
 
@@ -407,7 +411,7 @@ func TestLLMUsageDaily_PurposeSplitsTheRollup(t *testing.T) {
 	defer cleanup()
 	ctx := context.Background()
 	at := day(2026, 10, 29)
-	for i, purpose := range []string{store.LLMPurposeChat, store.LLMPurposeChat, store.LLMPurposeCompaction, store.LLMPurposeTitle, store.LLMPurposeDraftAutomation} {
+	for i, purpose := range []string{store.LLMPurposeChat, store.LLMPurposeChat, store.LLMPurposeCompaction, store.LLMPurposeTitle, store.LLMPurposeDraftAutomation, store.LLMPurposeVoice} {
 		r := usageRec(fmt.Sprintf("p%d", i), at)
 		r.Purpose = purpose
 		_, err := llmusagetest.New(t, repo).RecordLLMCallUsage(ctx, r)
@@ -419,8 +423,8 @@ func TestLLMUsageDaily_PurposeSplitsTheRollup(t *testing.T) {
 	for _, r := range rows {
 		calls[r.Purpose] += r.Calls
 	}
-	assert.Equal(t, map[string]int64{"chat": 2, "compaction": 1, "title": 1, "draft_automation": 1}, calls)
-	assert.Len(t, rows, 4, "one rollup row per purpose")
+	assert.Equal(t, map[string]int64{"chat": 2, "compaction": 1, "title": 1, "draft_automation": 1, "voice": 1}, calls)
+	assert.Len(t, rows, 5, "one rollup row per purpose")
 
 	bad := usageRec("bad", at)
 	bad.Purpose = "chatting"

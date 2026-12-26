@@ -13,6 +13,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/daemonmirror/daemonmirrortest"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/store/storetest"
 )
@@ -50,14 +51,14 @@ func TestDaemonQueries(t *testing.T) {
 	}
 
 	// Written by the Repository, listed by the store, newest update first.
-	if err := env.Repo.UpsertDaemon(ctx, &core.Daemon{ID: "d2", UserID: "u1", Hostname: strp("host-2")}); err != nil {
+	if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, &core.Daemon{ID: "d2", UserID: "u1", Hostname: strp("host-2")}); err != nil {
 		t.Fatalf("Repo.UpsertDaemon: %v", err)
 	}
 	list, err := store.ListDaemonsByUserID(ctx, env.ORM, "u1")
 	if err != nil || len(list) != 2 || list[0].ID != "d2" || list[1].ID != "d1" {
 		t.Fatalf("ListDaemonsByUserID = %+v, %v", list, err)
 	}
-	if twins, _ := env.Repo.ListDaemonsByUserID(ctx, "u1"); len(twins) != 2 || twins[0].ID != list[0].ID {
+	if twins, _ := rowreads.Of(env.Repo).ListDaemonsByUserID(ctx, "u1"); len(twins) != 2 || twins[0].ID != list[0].ID {
 		t.Fatalf("Repo.ListDaemonsByUserID = %+v", twins)
 	}
 
@@ -72,7 +73,7 @@ func TestDaemonQueries(t *testing.T) {
 	}
 	oom := base.Add(time.Second)
 	newer := core.DaemonLifecycleUpdate{DaemonID: "d1", Phase: "suspended", ChangedAt: base.Add(time.Minute), LastOOMKilledAt: &oom, OOMKillCount: 1}
-	if applied, err := env.Repo.ApplyDaemonLifecycle(ctx, newer); err != nil || !applied {
+	if applied, err := rowreads.Of(env.Repo).ApplyDaemonLifecycle(ctx, newer); err != nil || !applied {
 		t.Fatalf("Repo.ApplyDaemonLifecycle = %v, %v", applied, err)
 	}
 	got, _ = store.GetDaemon(ctx, env.ORM, "d1")
@@ -84,13 +85,13 @@ func TestDaemonQueries(t *testing.T) {
 	if err := store.SetDaemonLocalModels(ctx, env.ORM, "d1", `{"models":[]}`); err != nil {
 		t.Fatalf("SetDaemonLocalModels: %v", err)
 	}
-	if m, err := env.Repo.ListDaemonLocalModels(ctx, "u1"); err != nil || len(m) != 1 || m["d1"] != `{"models":[]}` {
+	if m, err := rowreads.Of(env.Repo).ListDaemonLocalModels(ctx, "u1"); err != nil || len(m) != 1 || m["d1"] != `{"models":[]}` {
 		t.Fatalf("Repo.ListDaemonLocalModels = %v, %v", m, err)
 	}
 	if m, err := store.ListDaemonLocalModels(ctx, env.ORM, "u1"); err != nil || len(m) != 1 {
 		t.Fatalf("ListDaemonLocalModels = %v, %v", m, err)
 	}
-	if err := env.Repo.SetDaemonStorageState(ctx, "d2", `{"free":1}`); err != nil {
+	if err := rowreads.Of(env.Repo).SetDaemonStorageState(ctx, "d2", `{"free":1}`); err != nil {
 		t.Fatalf("Repo.SetDaemonStorageState: %v", err)
 	}
 	if s, err := store.GetDaemonStorageState(ctx, env.ORM, "d2"); err != nil || s != `{"free":1}` {
@@ -142,7 +143,7 @@ func TestDaemonQueries(t *testing.T) {
 	if err := store.ReleaseDaemonAttachment(ctx, env.ORM, "d1", base); err != nil {
 		t.Fatalf("ReleaseDaemonAttachment: %v", err)
 	}
-	if seen, err := env.Repo.DaemonLastSeenAt(ctx, "u1", "d1"); err != nil || !seen.Equal(base.Add(time.Minute)) {
+	if seen, err := rowreads.Of(env.Repo).DaemonLastSeenAt(ctx, "u1", "d1"); err != nil || !seen.Equal(base.Add(time.Minute)) {
 		t.Fatalf("Repo.DaemonLastSeenAt(released) = %v, %v", seen, err)
 	}
 	if seen, err := store.DaemonLastSeenAt(ctx, env.ORM, "u2", "d1"); err != nil || !seen.IsZero() {
@@ -188,7 +189,7 @@ func TestDaemonQueries(t *testing.T) {
 	if _, removed, err := store.DeleteDaemonRow(ctx, env.ORM, "d4"); err != nil || removed {
 		t.Fatalf("DeleteDaemonRow(again) = %v, %v; want not removed", removed, err)
 	}
-	if all, _ := env.Repo.ListAllDaemonAttachments(ctx); len(all) != 0 {
+	if all, _ := rowreads.Of(env.Repo).ListAllDaemonAttachments(ctx); len(all) != 0 {
 		t.Fatalf("lease of removed daemon survived: %+v", all)
 	}
 }
@@ -200,7 +201,7 @@ func TestDaemonAttachmentQueries(t *testing.T) {
 	ctx := context.Background()
 	now := time.Now().UTC().Truncate(time.Microsecond)
 	for _, d := range []*core.Daemon{{ID: "a1", UserID: "u1"}, {ID: "a2", UserID: "u1"}, {ID: "b1", UserID: "u2"}} {
-		if err := env.Repo.UpsertDaemon(ctx, d); err != nil {
+		if err := rowreads.Of(env.Repo).UpsertDaemon(ctx, d); err != nil {
 			t.Fatalf("Repo.UpsertDaemon(%s): %v", d.ID, err)
 		}
 	}
@@ -233,7 +234,7 @@ func TestDaemonAttachmentQueries(t *testing.T) {
 	if err := store.SetDaemonAttachmentPorts(ctx, env.ORM, "none", nil); err != nil {
 		t.Fatalf("SetDaemonAttachmentPorts(missing): %v", err)
 	}
-	fresh, err := env.Repo.ListFreshDaemonAttachmentsForUser(ctx, "u1", time.Minute)
+	fresh, err := rowreads.Of(env.Repo).ListFreshDaemonAttachmentsForUser(ctx, "u1", time.Minute)
 	if err != nil || len(fresh) != 1 || fresh[0].MemoryUsedBytes != 100 || !fresh[0].MemoryPressure || len(fresh[0].DetectedPorts) != 2 || !fresh[0].LastStreamActivity.Equal(now) {
 		t.Fatalf("Repo.ListFreshDaemonAttachmentsForUser = %+v, %v", fresh, err)
 	}
@@ -281,7 +282,7 @@ func TestDaemonAttachmentQueries(t *testing.T) {
 	if ok, err := store.IsDaemonIDAttached(ctx, env.ORM, "a2", now.Add(time.Minute)); err != nil || ok {
 		t.Fatalf("IsDaemonIDAttached(stale) = %v, %v", ok, err)
 	}
-	if ok, err := env.Repo.IsDaemonIDAttached(ctx, "a2", time.Hour); err != nil || !ok {
+	if ok, err := rowreads.Of(env.Repo).IsDaemonIDAttached(ctx, "a2", time.Hour); err != nil || !ok {
 		t.Fatalf("Repo.IsDaemonIDAttached = %v, %v", ok, err)
 	}
 	ids, err := store.ListAttachedDaemonIDsForUser(ctx, env.ORM, "u1", cutoff)
@@ -299,14 +300,14 @@ func TestDaemonAttachmentQueries(t *testing.T) {
 	if err := store.ReleaseDaemonAttachment(ctx, env.ORM, "a2", now.Add(-time.Second)); err != nil {
 		t.Fatalf("ReleaseDaemonAttachment(older session): %v", err)
 	}
-	if ok, _ := env.Repo.IsDaemonIDAttached(ctx, "a2", time.Hour); !ok {
+	if ok, _ := rowreads.Of(env.Repo).IsDaemonIDAttached(ctx, "a2", time.Hour); !ok {
 		t.Fatal("an older session's release deleted a newer lease")
 	}
 	// The reaper deletes leases not renewed since its cutoff.
 	if n, err := store.DeleteStaleDaemonAttachments(ctx, env.ORM, now.Add(time.Hour)); err != nil || n != 2 {
 		t.Fatalf("DeleteStaleDaemonAttachments = %d, %v", n, err)
 	}
-	if n, err := env.Repo.DeleteStaleDaemonAttachments(ctx, time.Minute); err != nil || n != 0 {
+	if n, err := rowreads.Of(env.Repo).DeleteStaleDaemonAttachments(ctx, time.Minute); err != nil || n != 0 {
 		t.Fatalf("Repo.DeleteStaleDaemonAttachments = %d, %v", n, err)
 	}
 }
@@ -334,7 +335,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.InsertBackgroundProcess(ctx, env.ORM, p1); err != nil {
 		t.Fatalf("InsertBackgroundProcess: %v", err)
 	}
-	twin, err := env.Repo.GetBackgroundProcess(ctx, "p1")
+	twin, err := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p1")
 	if err != nil || *twin.PID != 42 || *twin.PackageType != "2" || twin.SourceType != core.BgProcessSourcePackageCommand || twin.Status != running || !twin.UpdatedAt.Equal(base) {
 		t.Fatalf("Repo.GetBackgroundProcess = %+v, %v", twin, err)
 	}
@@ -354,7 +355,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.InsertBackgroundProcess(ctx, env.ORM, &core.BackgroundProcess{ID: "p3", Command: "x", WorkingDir: "/", UserID: "u2", Status: completed, StartedAt: base.Add(-time.Minute)}); err != nil {
 		t.Fatalf("InsertBackgroundProcess(defaults): %v", err)
 	}
-	if p, _ := env.Repo.GetBackgroundProcess(ctx, "p3"); p.SourceType != core.BgProcessSourceLLM {
+	if p, _ := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p3"); p.SourceType != core.BgProcessSourceLLM {
 		t.Fatalf("defaulted source type = %q, want llm", p.SourceType)
 	}
 
@@ -394,7 +395,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.SetBackgroundProcessStatus(ctx, env.ORM, "p1", completed, &exit, &ended); err != nil {
 		t.Fatalf("SetBackgroundProcessStatus: %v", err)
 	}
-	if p, _ := env.Repo.GetBackgroundProcess(ctx, "p1"); p.Status != completed || *p.ExitCode != 0 || !p.EndedAt.Equal(ended) || !p.UpdatedAt.After(base) {
+	if p, _ := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p1"); p.Status != completed || *p.ExitCode != 0 || !p.EndedAt.Equal(ended) || !p.UpdatedAt.After(base) {
 		t.Fatalf("after status = %+v", p)
 	}
 	runningRows, err := store.ListRunningBackgroundProcesses(ctx, env.ORM)
@@ -409,7 +410,7 @@ func TestBackgroundProcessQueries(t *testing.T) {
 	if err := store.MarkStaleBackgroundProcesses(ctx, env.ORM, nil); err != nil {
 		t.Fatalf("MarkStaleBackgroundProcesses(none): %v", err)
 	}
-	if p, _ := env.Repo.GetBackgroundProcess(ctx, "p2"); p.Status != reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_STALE || p.EndedAt == nil {
+	if p, _ := store.GetBackgroundProcess(ctx, env.Repo.ORM(), "p2"); p.Status != reliantv1.BackgroundProcessStatus_BACKGROUND_PROCESS_STATUS_STALE || p.EndedAt == nil {
 		t.Fatalf("after stale = %+v", p)
 	}
 	// p3 has no ended_at, so only p1 (ended in the past) and p2 (ended now) qualify.

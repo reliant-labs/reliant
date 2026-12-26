@@ -54,7 +54,8 @@ type Markers interface {
 	ListOrgCapacityWakeTargets(ctx context.Context, orgID string) ([]string, error)
 }
 
-// TxRunner opens the transaction a marker write runs in. *db.Repo satisfies it.
+// TxRunner opens the transaction a marker write runs in. *orm.Client
+// satisfies it.
 type TxRunner interface {
 	RunTx(ctx context.Context, policy orm.TxPolicy, fn func(ctx context.Context) error) error
 }

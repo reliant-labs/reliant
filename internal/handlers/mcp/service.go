@@ -44,6 +44,13 @@ type Deps struct {
 	// daemon fail through their existing error paths.
 	// forge:optional-dep
 	Router Router
+	// SetUserSetting writes a user-level setting. It records that one of the
+	// user's MCP servers was started, stopped or restarted
+	// (mcp.ToolsChangedSettingKey), so that no agent goes on with a list of
+	// its tools from before. nil records nothing: an agent then sees the
+	// change within minutes.
+	// forge:optional-dep
+	SetUserSetting func(ctx context.Context, userID, key, value string) error
 }
 
 // validateDeps returns an error if any required Deps field is nil. The

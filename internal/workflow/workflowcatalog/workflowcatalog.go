@@ -58,8 +58,8 @@ func NewReads(drafts DraftLister, projects workflowsource.ProjectStore) Reads {
 // prod each project read was a full 18 MB config row. That is what put
 // ListWorkflows at 5–10s p90. The user's workflows are already in hand (the
 // listing reads them all), so the snapshot serves the slug lookups from them,
-// with exactly db.Repo's GetUsableWorkflowBySlug / GetWorkflowDraftBySlug
-// semantics.
+// with exactly workflowdrafts.Service's GetUsableWorkflowBySlug /
+// GetWorkflowDraftBySlug semantics.
 type Catalog struct {
 	userID    string
 	projectID string
@@ -76,6 +76,13 @@ type Catalog struct {
 }
 
 var _ workflowsource.Store = (*Catalog)(nil)
+
+// GetPinnedProjectCatalog reads no pin: a catalog is a listing's snapshot of
+// the live workflows, and a pinned scope resolved through it fails as through
+// any store that cannot read pins.
+func (c *Catalog) GetPinnedProjectCatalog(context.Context, string) (*db.PinnedCatalog, bool, error) {
+	return nil, false, workflowsource.ErrNoPinnedCatalogs
+}
 
 // Load reads the user's workflows and the project's synced
 // workflows, concurrently. Read failures are kept, not returned: a listing
@@ -128,7 +135,7 @@ func (c *Catalog) GetProjectWorkflowsJSON(_ context.Context, projectID string) (
 	return c.projectWorkflows, c.projectErr
 }
 
-// GetWorkflowDraftBySlug is db.Repo's: the user's workflow with this slug,
+// GetWorkflowDraftBySlug is workflowdrafts.Service's: the user's workflow with this slug,
 // whatever its status, or nil.
 func (c *Catalog) GetWorkflowDraftBySlug(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	if err := c.checkUser(userID); err != nil {
@@ -137,7 +144,7 @@ func (c *Catalog) GetWorkflowDraftBySlug(_ context.Context, userID, slug string)
 	return c.bySlug[slug], nil
 }
 
-// GetUsableWorkflowBySlug is db.Repo's: a complete, visible workflow; a
+// GetUsableWorkflowBySlug is workflowdrafts.Service's: a complete, visible workflow; a
 // *db.WorkflowDraftNotRunnableError for a visible draft; otherwise nil.
 func (c *Catalog) GetUsableWorkflowBySlug(_ context.Context, userID, slug string) (*db.WorkflowDraft, error) {
 	if err := c.checkUser(userID); err != nil {

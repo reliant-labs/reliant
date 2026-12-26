@@ -19,10 +19,12 @@
  * fixtures need not set them.
  */
 
-import { timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
+import { timestampMs, type Duration, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 import type {
   CommitReport,
+  CostRequest,
+  CostStat,
   Coverage,
   CoverageNode,
   CoverageNodeKind,
@@ -35,6 +37,7 @@ import type {
   FileCoverageRequest,
   FlakyRequest,
   HostHealth,
+  LaneCost,
   LanguageCoverage,
   LineCoverage,
   PackageCoverage,
@@ -49,6 +52,8 @@ import type {
   StatementCoverage,
   SummaryRequest,
   TestCaseStatus,
+  TestCost,
+  TestCostReport,
   TestDetail,
   TestEvidenceStatus,
   TestFailure,
@@ -174,6 +179,10 @@ export interface WireRunSummary {
   forgeVersion: string;
   uploadedBy: string;
   createdAt?: Timestamp;
+  event?: string;
+  resources?: { cpuUserMs: bigint; cpuSystemMs: bigint; maxRssKb: bigint };
+  host?: string;
+  noTests?: boolean;
 }
 
 export interface WireReleaseMarker {
@@ -421,6 +430,82 @@ export interface WirePortfolioResponse {
   truncated: boolean;
 }
 
+/**
+ * GetTestCost (costService.ts describes it by hand until it is vendored):
+ * the contract's fields, every one optional where a server could leave it
+ * out. `prFailedRuns` and `prFailures` arrived later in the contract (06:55Z):
+ * absent reads as 0.
+ */
+export interface WireCostStat {
+  totalMs: bigint;
+  medianMs: bigint;
+  p90Ms: bigint;
+}
+
+export interface WireLaneCost {
+  project: string;
+  lane: string;
+  event: string;
+  runs: bigint;
+  runsPerDay: number;
+  wall?: WireCostStat;
+  cpu?: WireCostStat;
+  cpuRuns: bigint;
+  failedRuns: bigint;
+  realFailedRuns: bigint;
+  flakyRuns: bigint;
+  lastRealFailureAt?: Timestamp;
+  hosts: string[];
+  costShare: number;
+  costBasis: string;
+  candidate: boolean;
+  noTests: boolean;
+  prFailedRuns?: bigint;
+}
+
+export interface WireCaseCost {
+  test?: WireTestKey;
+  project: string;
+  lanes: string[];
+  runs: bigint;
+  runsPerDay: number;
+  duration?: WireCostStat;
+  failures: bigint;
+  realFailures: bigint;
+  flakeState: number;
+  lastRealFailureAt?: Timestamp;
+  costShare: number;
+  candidate: boolean;
+  prFailures?: bigint;
+}
+
+export interface WireCostTotals {
+  runs: bigint;
+  wallMs: bigint;
+  cpuMs: bigint;
+  cpuRuns: bigint;
+  testMs: bigint;
+}
+
+export interface WireCostResponse {
+  since?: Timestamp;
+  lanes: WireLaneCost[];
+  tests: WireCaseCost[];
+  totals?: WireCostTotals;
+  minTestMs: bigint;
+  notes: string[];
+}
+
+export interface WireCostRequest {
+  project: string;
+  projects: string[];
+  window?: Duration;
+  lane?: string;
+  event?: string;
+  top: number;
+  orgId?: string;
+}
+
 // ── Responses → plain types ─────────────────────────────────────────────────
 
 function ms(ts: Timestamp | undefined): number | null {
@@ -531,6 +616,11 @@ export function runOf(r: WireRunSummary): TestRun {
     forgeVersion: r.forgeVersion,
     uploadedBy: r.uploadedBy,
     createdMs: ms(r.createdAt),
+    // A server before these fields sends none: no event, no host, a lane with tests, no CPU.
+    event: r.event ?? "",
+    host: r.host ?? "",
+    noTests: r.noTests ?? false,
+    resources: r.resources ? { cpuUserMs: n(r.resources.cpuUserMs), cpuSystemMs: n(r.resources.cpuSystemMs), maxRssKb: n(r.resources.maxRssKb) } : null,
   };
 }
 
@@ -749,6 +839,63 @@ export function testDetailOf(res: WireTestResponse): TestDetail {
   };
 }
 
+function costStatOf(s: WireCostStat | undefined): CostStat | null {
+  return s ? { totalMs: n(s.totalMs), medianMs: n(s.medianMs), p90Ms: n(s.p90Ms) } : null;
+}
+
+export function costOf(res: WireCostResponse): TestCostReport {
+  const t = res.totals;
+  const cpuRuns = n(t?.cpuRuns);
+  return {
+    sinceMs: ms(res.since),
+    lanes: res.lanes.map((l): LaneCost => {
+      const laneCpuRuns = n(l.cpuRuns);
+      return {
+        project: l.project,
+        lane: l.lane,
+        event: l.event,
+        runs: n(l.runs),
+        runsPerDay: l.runsPerDay,
+        wall: costStatOf(l.wall),
+        // A CPU figure over no run that carried one is no figure: proto3 writes it as zeros.
+        cpu: laneCpuRuns > 0 ? costStatOf(l.cpu) : null,
+        cpuRuns: laneCpuRuns,
+        failedRuns: n(l.failedRuns),
+        realFailedRuns: n(l.realFailedRuns),
+        prFailedRuns: n(l.prFailedRuns),
+        flakyRuns: n(l.flakyRuns),
+        lastRealFailureMs: ms(l.lastRealFailureAt),
+        hosts: [...l.hosts],
+        costShare: l.costShare,
+        // Only a row the server says is CPU reads as CPU: anything else is wall time, labelled so.
+        costBasis: l.costBasis === "cpu" ? "cpu" : "wall",
+        candidate: l.candidate,
+        noTests: l.noTests,
+      };
+    }),
+    tests: res.tests.map(
+      (c): TestCost => ({
+        test: keyOf(c.test),
+        project: c.project,
+        lanes: [...c.lanes],
+        runs: n(c.runs),
+        runsPerDay: c.runsPerDay,
+        duration: costStatOf(c.duration),
+        failures: n(c.failures),
+        realFailures: n(c.realFailures),
+        prFailures: n(c.prFailures),
+        flakeState: flakeStateOf(c.flakeState),
+        lastRealFailureMs: ms(c.lastRealFailureAt),
+        costShare: c.costShare,
+        candidate: c.candidate,
+      })
+    ),
+    totals: { runs: n(t?.runs), wallMs: n(t?.wallMs), cpuMs: cpuRuns > 0 ? n(t?.cpuMs) : null, cpuRuns, testMs: n(t?.testMs) },
+    minTestMs: n(res.minTestMs),
+    notes: [...res.notes],
+  };
+}
+
 // ── Requests ────────────────────────────────────────────────────────────────
 
 /** The request filters' enums as their wire numbers (exported for the fixtures, which read requests back). */
@@ -862,4 +1009,23 @@ export function testRequest(req: TestRequest) {
 /** GetTestPortfolio's request: the projects each once (the server refuses a repeat), in the order given. */
 export function portfolioRequest(req: PortfolioRequest) {
   return { projects: [...new Set(req.projects)], ...defined({ orgId: req.orgId ?? undefined }) };
+}
+
+const DAY_SECONDS = 86_400;
+
+/**
+ * GetTestCost's request: the window as a Duration (whole days; the server
+ * takes at most 90), the projects as the list reads send them, and only the
+ * filters that are set.
+ */
+export function costRequest(req: CostRequest): WireCostRequest {
+  const projects = [...new Set(req.projects ?? [])].sort();
+  return {
+    // One project, or several (each once, sorted) with `project` empty: the server takes exactly one.
+    project: projects.length > 0 ? "" : req.project,
+    projects,
+    window: { $typeName: "google.protobuf.Duration", seconds: BigInt(Math.round(req.windowDays) * DAY_SECONDS), nanos: 0 },
+    top: req.top ?? 0,
+    ...defined({ lane: req.lane, event: req.event, orgId: req.orgId ?? undefined }),
+  };
 }

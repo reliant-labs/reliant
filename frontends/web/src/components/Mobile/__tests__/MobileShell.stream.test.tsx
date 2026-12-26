@@ -70,6 +70,7 @@ let screen: () => React.ReactNode = () => null;
 vi.mock("@tanstack/react-router", () => ({
   Outlet: () => <>{screen()}</>,
   useNavigate: () => vi.fn(),
+  useRouter: () => ({ latestLocation: { pathname: "/m/chats" } }),
   // The onboarding redirect asks which route this is (onboardingGatePolicy.ts).
   useRouterState: ({ select }: { select: (s: { location: { pathname: string } }) => unknown }) =>
     select({ location: { pathname: "/m/chats" } }),

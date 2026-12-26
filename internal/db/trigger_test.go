@@ -35,10 +35,10 @@ import (
 // createTestTriggerProject inserts a project owned by userID, for the
 // project-scoped filtering and CASCADE tests. The seeded "test-project"
 // belongs to "test-user" and must not be deleted, since the template is shared.
-func createTestTriggerProject(t *testing.T, repo *Repo, projectID, userID string) {
+func createTestTriggerProject(t *testing.T, repo *TestDB, projectID, userID string) {
 	t.Helper()
 	now := time.Now().UTC()
-	if err := repo.CreateProject(context.Background(), &Project{
+	if err := store.InsertProject(context.Background(), repo.ORM(), &Project{
 		ID:         projectID,
 		Name:       projectID,
 		Path:       "/tmp/" + projectID,
@@ -351,7 +351,7 @@ func TestCreateTriggerEventDedupes(t *testing.T) {
 	}
 
 	first := newTestTriggerEvent("ev-dedupe-1", trigger.ID, "test-user", "fire-key-1", time.Now())
-	created, err := repo.CreateTriggerEvent(ctx, first)
+	created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), first)
 	if err != nil {
 		t.Fatalf("CreateTriggerEvent(first): %v", err)
 	}
@@ -361,7 +361,7 @@ func TestCreateTriggerEventDedupes(t *testing.T) {
 
 	// A retried fire: different event id, same (kind, dedupe_key).
 	second := newTestTriggerEvent("ev-dedupe-2", trigger.ID, "test-user", "fire-key-1", time.Now())
-	created, err = repo.CreateTriggerEvent(ctx, second)
+	created, err = store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), second)
 	if err != nil {
 		t.Fatalf("CreateTriggerEvent(duplicate): %v", err)
 	}
@@ -384,7 +384,7 @@ func TestCreateTriggerEventDedupes(t *testing.T) {
 	// namespace.
 	otherKind := newTestTriggerEvent("ev-dedupe-3", "", "test-user", "fire-key-1", time.Now())
 	otherKind.Kind = core.TriggerEventKindChatStart
-	created, err = repo.CreateTriggerEvent(ctx, otherKind)
+	created, err = store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), otherKind)
 	if err != nil {
 		t.Fatalf("CreateTriggerEvent(other kind): %v", err)
 	}
@@ -406,11 +406,11 @@ func TestGetTriggerEventByDedupe(t *testing.T) {
 	}
 	occurred := time.Now().UTC().Truncate(time.Microsecond)
 	event := newTestTriggerEvent("ev-bydedupe", trigger.ID, "test-user", "fire-key-lookup", occurred)
-	if _, err := repo.CreateTriggerEvent(ctx, event); err != nil {
+	if _, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), event); err != nil {
 		t.Fatalf("CreateTriggerEvent: %v", err)
 	}
 
-	got, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, "fire-key-lookup")
+	got, err := store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindSchedule, "fire-key-lookup")
 	if err != nil {
 		t.Fatalf("GetTriggerEventByDedupe: %v", err)
 	}
@@ -433,7 +433,7 @@ func TestGetTriggerEventByDedupe(t *testing.T) {
 		t.Errorf("ChatID: got %v, want nil", *got.ChatID)
 	}
 
-	_, err = repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, "never-fired")
+	_, err = store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindSchedule, "never-fired")
 	if !errors.Is(err, core.ErrTriggerEventNotFound) {
 		t.Errorf("GetTriggerEventByDedupe(miss): got %v, want ErrTriggerEventNotFound", err)
 	}
@@ -451,7 +451,7 @@ func TestUpdateTriggerEventOutcome(t *testing.T) {
 		t.Fatalf("CreateTrigger: %v", err)
 	}
 	event := newTestTriggerEvent("ev-outcome", trigger.ID, "test-user", "fire-key-outcome", time.Now())
-	if _, err := repo.CreateTriggerEvent(ctx, event); err != nil {
+	if _, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), event); err != nil {
 		t.Fatalf("CreateTriggerEvent: %v", err)
 	}
 
@@ -461,7 +461,7 @@ func TestUpdateTriggerEventOutcome(t *testing.T) {
 		t.Fatalf("UpdateTriggerEventOutcome(launched): %v", err)
 	}
 
-	got, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, "fire-key-outcome")
+	got, err := store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindSchedule, "fire-key-outcome")
 	if err != nil {
 		t.Fatalf("GetTriggerEventByDedupe: %v", err)
 	}
@@ -475,7 +475,7 @@ func TestUpdateTriggerEventOutcome(t *testing.T) {
 	if err := store.UpdateTriggerEventOutcome(ctx, repo.ORM(), event.ID, core.TriggerEventFailed, "workflow not found", nil); err != nil {
 		t.Fatalf("UpdateTriggerEventOutcome(failed): %v", err)
 	}
-	got, err = repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, "fire-key-outcome")
+	got, err = store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindSchedule, "fire-key-outcome")
 	if err != nil {
 		t.Fatalf("GetTriggerEventByDedupe: %v", err)
 	}
@@ -512,13 +512,13 @@ func TestListTriggerEventsOrderAndLimit(t *testing.T) {
 		ev := newTestTriggerEvent(
 			fmt.Sprintf("ev-list-%d", i), trigger.ID, "test-user",
 			fmt.Sprintf("fire-key-list-%d", i), base.Add(time.Duration(i)*time.Minute))
-		if _, err := repo.CreateTriggerEvent(ctx, ev); err != nil {
+		if _, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), ev); err != nil {
 			t.Fatalf("CreateTriggerEvent(%d): %v", i, err)
 		}
 	}
 	// A firing of a different trigger must not appear.
 	foreign := newTestTriggerEvent("ev-list-foreign", other.ID, "test-user", "fire-key-foreign", base.Add(time.Hour))
-	if _, err := repo.CreateTriggerEvent(ctx, foreign); err != nil {
+	if _, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), foreign); err != nil {
 		t.Fatalf("CreateTriggerEvent(foreign): %v", err)
 	}
 
@@ -568,7 +568,7 @@ func TestGetLatestTriggerEvent(t *testing.T) {
 	skipped := newTestTriggerEvent("ev-latest-skipped", trigger.ID, "test-user", "fire-key-latest-2", base.Add(time.Minute))
 	skipped.Outcome = core.TriggerEventSkipped
 	for _, ev := range []*core.TriggerEvent{launched, skipped} {
-		if _, err := repo.CreateTriggerEvent(ctx, ev); err != nil {
+		if _, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), ev); err != nil {
 			t.Fatalf("CreateTriggerEvent(%s): %v", ev.ID, err)
 		}
 	}
@@ -619,7 +619,7 @@ func TestDeleteTriggerNullsEventTriggerID(t *testing.T) {
 		t.Fatalf("CreateTrigger: %v", err)
 	}
 	event := newTestTriggerEvent("ev-ondelete", trigger.ID, "test-user", "fire-key-ondelete", time.Now())
-	if _, err := repo.CreateTriggerEvent(ctx, event); err != nil {
+	if _, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), event); err != nil {
 		t.Fatalf("CreateTriggerEvent: %v", err)
 	}
 
@@ -627,7 +627,7 @@ func TestDeleteTriggerNullsEventTriggerID(t *testing.T) {
 		t.Fatalf("DeleteTrigger: %v", err)
 	}
 
-	surviving, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, "fire-key-ondelete")
+	surviving, err := store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindSchedule, "fire-key-ondelete")
 	if err != nil {
 		t.Fatalf("GetTriggerEventByDedupe after trigger delete: %v", err)
 	}
@@ -690,7 +690,7 @@ func TestCreateTriggerEventRollsBackWithTransaction(t *testing.T) {
 
 	sentinel := errors.New("launch failed after the event row was written")
 	err := repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
-		created, err := repo.CreateTriggerEvent(txCtx, newTestTriggerEvent(
+		created, err := store.InsertTriggerEventIfAbsent(txCtx, repo.ORM(), newTestTriggerEvent(
 			"ev-runtx", trigger.ID, "test-user", "fire-key-runtx", time.Now()))
 		if err != nil {
 			return err
@@ -700,7 +700,7 @@ func TestCreateTriggerEventRollsBackWithTransaction(t *testing.T) {
 		}
 		// Prove the write is visible to the rest of the transaction — that is
 		// what makes "same transaction as the chat" meaningful.
-		if _, err := repo.GetTriggerEventByDedupe(txCtx, core.TriggerEventKindSchedule, "fire-key-runtx"); err != nil {
+		if _, err := store.GetTriggerEventByDedupe(txCtx, repo.ORM(), core.TriggerEventKindSchedule, "fire-key-runtx"); err != nil {
 			return fmt.Errorf("read-own-write inside RunTx: %w", err)
 		}
 		return sentinel
@@ -709,12 +709,12 @@ func TestCreateTriggerEventRollsBackWithTransaction(t *testing.T) {
 		t.Fatalf("RunTx: got %v, want the sentinel error", err)
 	}
 
-	if _, err := repo.GetTriggerEventByDedupe(ctx, core.TriggerEventKindSchedule, "fire-key-runtx"); !errors.Is(err, core.ErrTriggerEventNotFound) {
+	if _, err := store.GetTriggerEventByDedupe(ctx, repo.ORM(), core.TriggerEventKindSchedule, "fire-key-runtx"); !errors.Is(err, core.ErrTriggerEventNotFound) {
 		t.Errorf("after rollback: got %v, want ErrTriggerEventNotFound", err)
 	}
 
 	// And the dedupe key is still free, so the retry can launch.
-	created, err := repo.CreateTriggerEvent(ctx, newTestTriggerEvent(
+	created, err := store.InsertTriggerEventIfAbsent(ctx, repo.ORM(), newTestTriggerEvent(
 		"ev-runtx-retry", trigger.ID, "test-user", "fire-key-runtx", time.Now()))
 	if err != nil {
 		t.Fatalf("CreateTriggerEvent(retry): %v", err)
@@ -728,7 +728,7 @@ func TestCreateTriggerEventRollsBackWithTransaction(t *testing.T) {
 // assert on what is PHYSICALLY in the table — a duplicate insert writing no
 // second row, and the ON DELETE behaviors. Those are claims about the
 // database, and asking the repo would only re-ask the code under test.
-func setupTriggerTestDB(t *testing.T) (*Repo, func(), *sql.DB) {
+func setupTriggerTestDB(t *testing.T) (*TestDB, func(), *sql.DB) {
 	t.Helper()
 	repo, rawDB, cleanup := SetupTestDBWithRawDB(t)
 	return repo, cleanup, rawDB

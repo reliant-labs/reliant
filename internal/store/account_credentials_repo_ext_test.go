@@ -214,17 +214,25 @@ func TestAccessTokenQueries(t *testing.T) {
 			q += ` AND $2 = ANY(scopes)`
 			args = append(args, scope)
 		}
-		rows, err := env.SQL.Query(q+` ORDER BY created_at DESC`, args...)
-		if err != nil {
-			t.Fatalf("previous release's list: %v", err)
-		}
-		var twin []string
-		for rows.Next() {
-			var id string
-			_ = rows.Scan(&id)
-			twin = append(twin, id)
-		}
-		_ = rows.Close()
+		twin := func() []string {
+			rows, err := env.SQL.Query(q+` ORDER BY created_at DESC`, args...)
+			if err != nil {
+				t.Fatalf("previous release's list: %v", err)
+			}
+			defer rows.Close()
+			var twin []string
+			for rows.Next() {
+				var id string
+				if err := rows.Scan(&id); err != nil {
+					t.Fatalf("previous release's list: %v", err)
+				}
+				twin = append(twin, id)
+			}
+			if err := rows.Err(); err != nil {
+				t.Fatalf("previous release's list: %v", err)
+			}
+			return twin
+		}()
 		ids := make([]string, len(got))
 		for i, r := range got {
 			ids[i] = r.ID

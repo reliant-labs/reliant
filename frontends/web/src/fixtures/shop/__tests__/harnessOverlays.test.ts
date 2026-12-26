@@ -9,13 +9,14 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { DeployService } from "@/gen/controlplane/services/deploy/v1/deploy_pb";
 import { TestsService } from "@/gen/controlplane/services/tests/v1/tests_pb";
 import { BackgroundService } from "@/gen/reliant/v1/background_pb";
-import { ChatService } from "@/gen/reliant/v1/chat_pb";
-import { DaemonRegistryService } from "@/gen/reliant/v1/daemon_registry_pb";
+import { AgentMessageKind, ChatService } from "@/gen/reliant/v1/chat_pb";
+import { DaemonRegistryService, DaemonStatus } from "@/gen/reliant/v1/daemon_registry_pb";
 import { ProjectService } from "@/gen/reliant/v1/project_pb";
 import { SettingsService } from "@/gen/reliant/v1/settings_pb";
 import { StreamingService } from "@/gen/reliant/v1/streaming_pb";
 import { TokenService } from "@/gen/reliant/v1/token_pb";
 import { UsageService } from "@/gen/reliant/v1/usage_pb";
+import { WaitService, WaitState } from "@/gen/reliant/v1/wait_pb";
 
 import { createFixtureTransport, defineFixturePack } from "../../transport";
 import { shopAppPack } from "../app";
@@ -39,6 +40,24 @@ afterEach(() => {
 });
 
 describe("the shop app pack's overlays", () => {
+  it("chat-waits: a chat with a met, a timed-out and an open wait; -degraded loses GitHub on the open one", async () => {
+    const chatId = "shop-chat-waits";
+    expect((await createClient(WaitService, served()).listWaits({ chatId })).waits).toEqual([]);
+    const { waits } = await createClient(WaitService, served("chat-waits")).listWaits({ chatId });
+    expect(waits.map((w) => w.state)).toEqual([WaitState.OPEN, WaitState.DELIVERED, WaitState.DELIVERED]);
+    expect(waits[0].degraded).toBe("");
+    const degraded = await createClient(WaitService, served("chat-waits-degraded")).listWaits({ chatId });
+    expect(degraded.waits[0].degraded).toBe("github_reconnect_needed");
+    const { messages } = await createClient(ChatService, served("chat-waits")).listMessages({ chatId });
+    const results = messages.filter((m) => m.sender?.kind === AgentMessageKind.WAIT_RESULT).map((m) => m.id);
+    expect(results).toEqual(waits.filter((w) => w.deliveredMessageId).map((w) => w.deliveredMessageId).reverse());
+  });
+
+  it("daemons-offline: Alex's machines are there, none is connected", async () => {
+    const { daemons } = await createClient(DaemonRegistryService, served("daemons-offline")).listDaemons({});
+    expect(daemons.map((d) => d.status)).toEqual([DaemonStatus.DISCONNECTED, DaemonStatus.DISCONNECTED]);
+  });
+
   it("no-daemons: Alex has no machine", async () => {
     expect((await createClient(DaemonRegistryService, served()).listDaemons({})).daemons.length).toBeGreaterThan(0);
     expect((await createClient(DaemonRegistryService, served("no-daemons")).listDaemons({})).daemons).toEqual([]);

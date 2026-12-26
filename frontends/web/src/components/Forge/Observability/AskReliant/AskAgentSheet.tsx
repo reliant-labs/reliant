@@ -56,6 +56,8 @@ export function openInReliantHref(subject: AskSubject, forgeProject: string | un
       return at({ kind: "tests-flaky-test", test: subject.testId });
     case "coverage":
       return at({ kind: "tests-coverage" }, { path: subject.package });
+    case "add":
+      return at({ kind: subject.resource === "database" ? "data" : subject.resource === "bucket" ? "storage" : "domains" });
     default:
       return at({ kind: "overview" });
   }

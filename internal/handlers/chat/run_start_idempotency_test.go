@@ -12,6 +12,7 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/handlers/run"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runstart"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -23,7 +24,7 @@ func TestStartRunCorrectedDelegatedRefusalReusesKey(t *testing.T) {
 	testkit.Slow(t, "starts a run through the chat handler and Postgres")
 	e := newStartDaemonEnv(t)
 	svc, err := run.New(run.Deps{
-		Logger: testkit.Logger(t), Config: &config.Config{}, Repo: e.repo,
+		Logger: testkit.Logger(t), Config: &config.Config{}, Repo: rowreads.WithRepo(e.repo),
 		RunLists:  store.NewRunListExtStore(e.repo.ORM()),
 		Workflows: store.NewWorkflowExtStore(e.repo.ORM()),
 		ChatRows:  store.NewChatExtStore(e.repo.ORM()),

@@ -6,10 +6,12 @@ import (
 	"errors"
 	"fmt"
 	"reflect"
+	"slices"
 	"sort"
 	"strings"
 
 	"github.com/invopop/jsonschema"
+	"github.com/reliant-labs/reliant/internal/llm/tools/toolcatalog"
 	rctxpkg "github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -31,6 +33,14 @@ import (
 //
 // A tool must be fully functional with ZERO bindings. Binding is refinement,
 // never activation.
+//
+// A parameter can also be CONSTRAINED rather than bound: `{one_of: [...]}`
+// in a workflow's tools_config.tools. It stays in the model's schema, as an
+// enum of the allowed values (and required), and a call whose value is not
+// one of them, or that leaves it unset, is refused before it runs
+// (checkConstraints): never run, and never run with another value. It is
+// enforced where bound values are merged, so in execute_tools on the server,
+// whatever runs the tool.
 
 // ErrBindingsUnsupported is returned by BindTool when bindings are requested
 // for a tool that cannot accept them — an MCP tool, whose schema comes from a
@@ -72,13 +82,18 @@ func (e *BoundParamSetError) Error() string {
 // "assets/{{nodes.plan.slug}}.png" is fixed from the model's point of view —
 // it cannot set it — while still being resolved per call.
 //
-// Exactly one of the two forms is in use. Expr wins when non-empty.
+// Exactly one of the three forms is in use. OneOf wins when set, then Expr.
 type BoundValue struct {
 	// Literal is a constant value, JSON-encodable, merged in as-is.
 	Literal any `json:"literal,omitempty"`
 	// Expr is an expression evaluated at call time by a BindingResolver.
 	// Structurally expressible today; evaluation is wired separately.
 	Expr string `json:"expr,omitempty"`
+	// OneOf constrains the parameter instead of fixing it: the model sets it,
+	// to one of these values. Non-nil marks a constraint; an empty list
+	// admits no value at all (workflow validation refuses one). Omit only nil,
+	// not an empty list: persistence must preserve deny-all constraints.
+	OneOf []any `json:"one_of,omitzero"`
 }
 
 // LiteralBinding binds a parameter to a constant.
@@ -88,7 +103,120 @@ func LiteralBinding(value any) BoundValue { return BoundValue{Literal: value} }
 func ExprBinding(expr string) BoundValue { return BoundValue{Expr: expr} }
 
 // IsExpr reports whether this binding needs a resolver.
-func (b BoundValue) IsExpr() bool { return b.Expr != "" }
+func (b BoundValue) IsExpr() bool { return b.OneOf == nil && b.Expr != "" }
+
+// OneOfBinding constrains a parameter to values. nil is taken as the empty
+// list, which admits nothing: a constraint is never silently dropped.
+func OneOfBinding(values []any) BoundValue {
+	if values == nil {
+		values = []any{}
+	}
+	return BoundValue{OneOf: values}
+}
+
+// IsConstraint reports whether this binding constrains the parameter
+// (one_of) rather than fixing its value.
+func (b BoundValue) IsConstraint() bool { return b.OneOf != nil }
+
+// IsEmpty reports whether the binding carries nothing: no literal, no
+// expression and no constraint.
+func (b BoundValue) IsEmpty() bool { return b.Literal == nil && b.Expr == "" && b.OneOf == nil }
+
+// OneOfFromValue reads a tools_config.tools value as a constraint
+// (toolcatalog.OneOfFromValue, where the workflow validator reads it too).
+func OneOfFromValue(v any) ([]any, bool) { return toolcatalog.OneOfFromValue(v) }
+
+// ConstrainedParamError is a call that set a constrained parameter to a value
+// outside its list, or left it unset. Its text is written for the model, which
+// was shown the list as the parameter's enum.
+type ConstrainedParamError struct {
+	Tool    string
+	Param   string
+	Allowed []any
+	// Got is the call's value; Missing when it set none.
+	Got     any
+	Missing bool
+}
+
+func (e *ConstrainedParamError) Error() string {
+	allowed := make([]string, len(e.Allowed))
+	for i, v := range e.Allowed {
+		allowed[i] = shortJSON(v)
+	}
+	list := strings.Join(allowed, ", ")
+	if len(e.Allowed) == 0 {
+		// Nothing the model sends can pass, so it is not told to try again.
+		// Either the list was written empty, or the tool cannot take the
+		// parameter at all (toolbindings.Recorded).
+		_, unbindable := toolcatalog.UnbindableReason(e.Tool, e.Param)
+		if !unbindable && !toolcatalog.IsBindable(e.Tool, e.Param) {
+			return fmt.Sprintf("This agent's workflow sets '%s' on '%s', which this server cannot apply, so '%s' cannot be used here and the call was not run. Calling it again gives the same answer.",
+				e.Param, e.Tool, e.Tool)
+		}
+		return fmt.Sprintf("Parameter '%s' of '%s' allows no value for this agent, so '%s' cannot be used here and the call was not run. Calling it again gives the same answer.",
+			e.Param, e.Tool, e.Tool)
+	}
+	if e.Missing {
+		return fmt.Sprintf("Parameter '%s' of '%s' is required here and must be one of: %s. The call was not run; call '%s' again with one of them.",
+			e.Param, e.Tool, list, e.Tool)
+	}
+	return fmt.Sprintf("Parameter '%s' of '%s' must be one of: %s; got %s, so the call was not run. Call '%s' again with one of them.",
+		e.Param, e.Tool, list, shortJSON(e.Got), e.Tool)
+}
+
+func shortJSON(v any) string {
+	raw, err := json.Marshal(v)
+	if err != nil {
+		return fmt.Sprintf("%v", v)
+	}
+	if s := string(raw); len(s) > 120 {
+		return s[:117] + "..."
+	}
+	return string(raw)
+}
+
+// constrained returns the bindings that constrain, by name; nil when none do.
+func (b Bindings) constrained() Bindings {
+	var out Bindings
+	for name, value := range b {
+		if value.IsConstraint() {
+			if out == nil {
+				out = Bindings{}
+			}
+			out[name] = value
+		}
+	}
+	return out
+}
+
+// checkConstraints refuses a call whose value for a constrained parameter is
+// not one of its list, or that sets none, with a *ConstrainedParamError for
+// the first such parameter by name. Input that is not a JSON object is
+// refused too when anything is constrained: there is no value to check, and
+// a constraint fails closed.
+func checkConstraints(toolName, input string, bindings Bindings) error {
+	constrained := bindings.constrained()
+	if len(constrained) == 0 {
+		return nil
+	}
+	fields := map[string]any{}
+	if trimmed := trimJSONWhitespace(input); trimmed != "" {
+		if err := json.Unmarshal([]byte(trimmed), &fields); err != nil {
+			fields = map[string]any{}
+		}
+	}
+	for _, name := range constrained.Names() {
+		allowed := constrained[name].OneOf
+		got, present := fields[name]
+		if !present {
+			return &ConstrainedParamError{Tool: toolName, Param: name, Allowed: allowed, Missing: true}
+		}
+		if !slices.ContainsFunc(allowed, func(v any) bool { return sameJSONValue(got, v) }) {
+			return &ConstrainedParamError{Tool: toolName, Param: name, Allowed: allowed, Got: got}
+		}
+	}
+	return nil
+}
 
 // Bindings maps a top-level parameter name — the JSON key as it appears in the
 // tool's schema — to its bound value.
@@ -190,24 +318,38 @@ func withoutBoundParams(schema *jsonschema.Schema, bindings Bindings) *jsonschem
 	}
 
 	if schema.Properties != nil {
-		for name := range bindings {
+		for name, value := range bindings {
+			if value.IsConstraint() {
+				// Shown, as an enum of what is allowed: the model sets it.
+				if prop, ok := schema.Properties.Get(name); ok && prop != nil {
+					prop.Enum = append([]any(nil), value.OneOf...)
+				}
+				continue
+			}
 			schema.Properties.Delete(name)
 		}
 	}
 
-	if len(schema.Required) > 0 {
-		open := make([]string, 0, len(schema.Required))
-		for _, name := range schema.Required {
-			if _, bound := bindings[name]; bound {
-				continue
+	open := make([]string, 0, len(schema.Required))
+	for _, name := range schema.Required {
+		if bound, ok := bindings[name]; ok && !bound.IsConstraint() {
+			continue
+		}
+		open = append(open, name)
+	}
+	// A constrained parameter is required: left unset, the tool's own
+	// default could be a value outside the list.
+	for _, name := range bindings.constrained().Names() {
+		if schema.Properties != nil {
+			if _, ok := schema.Properties.Get(name); ok && !slices.Contains(open, name) {
+				open = append(open, name)
 			}
-			open = append(open, name)
 		}
-		if len(open) == 0 {
-			schema.Required = nil
-		} else {
-			schema.Required = open
-		}
+	}
+	if len(open) == 0 {
+		schema.Required = nil
+	} else {
+		schema.Required = open
 	}
 
 	return schema
@@ -222,6 +364,10 @@ func resolveBindings(bindings Bindings, resolver BindingResolver, tc *rctxpkg.To
 	resolved := make(map[string]any, len(bindings))
 	for _, name := range bindings.Names() {
 		bound := bindings[name]
+		if bound.IsConstraint() {
+			// Not a value: the call's own, judged by checkConstraints.
+			continue
+		}
 		if !bound.IsExpr() {
 			resolved[name] = bound.Literal
 			continue
@@ -240,7 +386,8 @@ func resolveBindings(bindings Bindings, resolver BindingResolver, tc *rctxpkg.To
 
 // ApplyBindings is a bound parameter's execution half: the model's call input
 // with every bound value merged in, or a *BoundParamSetError when the call
-// set a bound parameter to anything else. execute_tools runs it before
+// set a bound parameter to anything else, or a *ConstrainedParamError when a
+// constrained parameter's value is not one of its list. execute_tools runs it before
 // dispatch, so the executor — which builds a fresh, unbound tool — receives a
 // complete input on every path, the daemon's included, whatever its version.
 //
@@ -249,6 +396,9 @@ func resolveBindings(bindings Bindings, resolver BindingResolver, tc *rctxpkg.To
 func ApplyBindings(toolName, input string, bindings Bindings) (string, error) {
 	if len(bindings) == 0 {
 		return input, nil
+	}
+	if err := checkConstraints(toolName, input, bindings); err != nil {
+		return "", err
 	}
 	resolved, err := resolveBindings(bindings, nil, nil)
 	if err != nil {

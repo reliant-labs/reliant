@@ -1,7 +1,7 @@
 /**
  * Settings → Providers, account-aware: the account list (desktop and mobile
- * variants), collapsed rows (every account is one line until the user opens
- * it; a limited or signed-out one says why on that line), rename / pause / reorder /
+ * variants), collapsed rows (identity, status and usage stay visible until
+ * the user opens the full detail), rename / pause / reorder /
  * remove through ProviderAccountService, and the list-query gate.
  *
  * ProviderAccountService is answered at the transport (test/providerAccountTransport),
@@ -151,7 +151,7 @@ function renderList(accounts: ProviderAccount[], variant: "desktop" | "mobile" =
   return renderWithQuery(<AccountList accounts={accounts} variant={variant} />);
 }
 
-/** The account's row in its provider's table. */
+/** The account's row in its provider's list. */
 function rowFor(label: string): HTMLElement {
   const row = screen.getAllByTestId("account-row").find((r) => within(r).queryByText(label) !== null);
   if (!row) throw new Error(`no account row for ${label}`);
@@ -160,8 +160,8 @@ function rowFor(label: string): HTMLElement {
 
 /** The row's expanded detail: the full usage bars and identity line. */
 function detailFor(label: string): HTMLElement {
-  const detail = rowFor(label).nextElementSibling;
-  if (!(detail instanceof HTMLElement) || detail.getAttribute("data-row-detail") !== "true") {
+  const detail = rowFor(label).querySelector('[data-row-detail="true"]');
+  if (!(detail instanceof HTMLElement)) {
     throw new Error(`${label} is not expanded`);
   }
   return detail;
@@ -190,7 +190,7 @@ afterEach(() => {
 });
 
 describe("account rows", () => {
-  it("keeps a healthy account to one line: label, plan as text, small meters, no status", () => {
+  it("keeps a healthy account compact: label, plan as text, small meters, no status", () => {
     renderList([alice, bob, carol, dave]);
 
     const a = within(rowFor("alice@example.com"));
@@ -204,7 +204,7 @@ describe("account rows", () => {
     expect(a.getByRole("img", { name: "Weekly 60% used" })).toBeInTheDocument();
   });
 
-  it("keeps a limited or signed-out account collapsed, says what is wrong on its line, and opens on click", async () => {
+  it("keeps a limited or signed-out account collapsed, says what is wrong, and opens on click", async () => {
     renderList([alice, bob, carol, dave]);
 
     const b = within(rowFor("bob@work.example"));
@@ -514,7 +514,10 @@ describe("mobile variant", () => {
     const user = userEvent.setup();
     renderList([alice, bob], "mobile");
 
-    expect(within(rowFor("alice@example.com")).queryByTestId("account-status")).not.toBeInTheDocument();
+    const healthy = within(rowFor("alice@example.com"));
+    expect(healthy.queryByTestId("account-status")).not.toBeInTheDocument();
+    expect(healthy.getByRole("img", { name: "5-hour 42% used" })).toBeInTheDocument();
+    expect(healthy.getByRole("img", { name: "Weekly 60% used" })).toBeInTheDocument();
     expect(within(rowFor("bob@work.example")).getByTestId("account-status")).toHaveTextContent(/^Limited: /);
     expect(screen.queryByRole("button", { name: /^Reorder / })).not.toBeInTheDocument();
 

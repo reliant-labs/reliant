@@ -46,6 +46,9 @@ func (s *Service) GetServer(
 	}
 
 	server := mcpServerFromConfig(name, scoped)
+	setRecommendedName(server, scoped.Config)
+	setAttention(server, scoped)
+	setMachine(server, scoped, s.machineMCPServers(ctx, projectID, checkout), checkout.DaemonID)
 	status := s.serverStatus(ctx, userID, checkout)
 	if !scoped.Config.IsEnabled() {
 		// A disabled server reports why it last failed, if it did.

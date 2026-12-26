@@ -291,7 +291,7 @@ func TestRecorded_RecordsWhatTookEffectAndKeepsSettingValuesOut(t *testing.T) {
 		},
 		Workflow: ByTool{
 			"mixed": {"prompt": tools.LiteralBinding("from-workflow")},
-			"typo":  {"no_such_param": tools.LiteralBinding(1)},
+			"typo":  {"no_such_param": tools.LiteralBinding(1), "model": tools.LiteralBinding("kept")},
 		},
 	}
 	bound, _ := Apply([]tools.Tool{
@@ -310,6 +310,10 @@ func TestRecorded_RecordsWhatTookEffectAndKeepsSettingValuesOut(t *testing.T) {
 			"model":  {Global: true},
 			"prompt": {Value: tools.LiteralBinding("from-workflow")},
 		},
+		"typo": {
+			"model":         {Value: tools.LiteralBinding("kept")},
+			"no_such_param": {Value: tools.OneOfBinding(nil)},
+		},
 	}
 	if fmt.Sprint(got) != fmt.Sprint(want) {
 		t.Fatalf("Recorded:\n got %v\nwant %v", got, want)
@@ -320,9 +324,57 @@ func TestRecorded_RecordsWhatTookEffectAndKeepsSettingValuesOut(t *testing.T) {
 			t.Errorf("a global setting's value %q was recorded: %s", leaked, encoded)
 		}
 	}
-	// typo: the binding failed, so the tool kept the parameter open and
-	// nothing is recorded. untouched: a tool default, which the executor's
-	// fresh tool applies itself. remote: an MCP-shaped tool cannot be bound.
+	// typo: the workflow's binding failed, so it is recorded as one no call can
+	// meet. untouched: a tool default, which the executor's fresh tool applies
+	// itself. remote: an MCP-shaped tool cannot be bound, and a global setting
+	// that cannot apply leaves the tool as it is.
+}
+
+// A workflow's or preset's binding the tool cannot take refuses every call to
+// that tool, the one the model makes without it included. A stale global
+// setting does not.
+func TestRecorded_ABindingThatCannotApplyRefusesTheCall(t *testing.T) {
+	shell := tools.NewShellTool(tools.ShellPlatformUnknown)
+	mcpish := tools.NewSchemaOnlyTool("mcp__x__y", "remote tool", map[string]any{"type": "object"})
+	unknown := tools.Bindings{"credentials": tools.LiteralBinding("none"), "no_such_param": tools.LiteralBinding("x")}
+	for name, tc := range map[string]struct {
+		tool    tools.Tool
+		scopes  Scopes
+		refused string // the parameter named; "" when the call runs
+	}{
+		"workflow":       {shell, Scopes{Workflow: ByTool{"shell": unknown}}, "no_such_param"},
+		"preset":         {shell, Scopes{Preset: ByTool{"shell": unknown}}, "no_such_param"},
+		"unbindable":     {mcpish, Scopes{Workflow: ByTool{"mcp__x__y": {"p": tools.LiteralBinding(1)}}}, "p"},
+		"global setting": {shell, Scopes{Global: ByTool{"shell": unknown}}, ""},
+	} {
+		t.Run(name, func(t *testing.T) {
+			bound, problems := Apply([]tools.Tool{tc.tool}, tc.scopes)
+			if len(problems) != 1 {
+				t.Fatalf("problems = %v, want one", problems)
+			}
+			caps := &tools.Capabilities{Permission: tools.PermissionMutating}
+			caps.RecordBoundParams(Recorded(bound, tc.scopes))
+			// Through history, as execute_tools reads it.
+			bindings, err := tools.CapabilitiesFromProto(caps.Proto()).ExecutionBindings(tc.tool.Name(), tc.scopes.Global[tc.tool.Name()])
+			if err != nil {
+				t.Fatal(err)
+			}
+			input, err := tools.ApplyBindings(tc.tool.Name(), `{"command":"env"}`, bindings)
+			if tc.refused == "" {
+				if err != nil || !strings.Contains(input, `"credentials":"none"`) {
+					t.Fatalf("input = %s, err = %v; want the call to run with the setting's other binding", input, err)
+				}
+				return
+			}
+			var refused *tools.ConstrainedParamError
+			if !errors.As(err, &refused) || refused.Param != tc.refused {
+				t.Fatalf("err = %v, want a refusal naming %s", err, tc.refused)
+			}
+			if msg := err.Error(); !strings.Contains(msg, "cannot apply") || strings.Contains(msg, "again with") {
+				t.Errorf("the refusal should say the call cannot be repaired: %s", msg)
+			}
+		})
+	}
 }
 
 // TestLoadGlobal_ReadsEveryToolInOneQuery is the server-side read. It also
@@ -445,6 +497,59 @@ func TestEncodeDecodeBindings_RoundTrip(t *testing.T) {
 	}
 }
 
+func TestEncodeDecodeBindings_Constraints(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		binding tools.BoundValue
+		want    string
+	}{
+		{"nil list", tools.OneOfBinding(nil), `{"endpoint":{"one_of":[]}}`},
+		{"empty list", tools.OneOfBinding([]any{}), `{"endpoint":{"one_of":[]}}`},
+		{"nonempty list", tools.OneOfBinding([]any{"staging"}), `{"endpoint":{"one_of":["staging"]}}`},
+		{"absent", tools.LiteralBinding("prod"), `{"endpoint":{"literal":"prod"}}`},
+		{"expression", tools.ExprBinding("inputs.endpoint"), `{"endpoint":{"expr":"inputs.endpoint"}}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			encoded, err := EncodeBindings(tools.Bindings{"endpoint": tc.binding})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if encoded != tc.want {
+				t.Fatalf("encoded = %s, want %s", encoded, tc.want)
+			}
+			decoded, err := DecodeBindings(encoded)
+			if err != nil {
+				t.Fatal(err)
+			}
+			bound, present := decoded["endpoint"]
+			if !present || bound.IsConstraint() != tc.binding.IsConstraint() {
+				t.Fatalf("round trip changed constraint: %v", decoded)
+			}
+			if !bound.IsConstraint() {
+				return
+			}
+			for _, value := range []string{`"staging"`, `"prod"`, `null`, `0`, `false`, `[]`, `{}`} {
+				_, err := tools.ApplyBindings("test_tool", `{"endpoint":`+value+`}`, decoded)
+				if len(bound.OneOf) > 0 && value == `"staging"` {
+					if err != nil {
+						t.Fatalf("allowed value refused: %v", err)
+					}
+					continue
+				}
+				var refused *tools.ConstrainedParamError
+				if !errors.As(err, &refused) {
+					t.Errorf("value %s was not refused by constraint: %v", value, err)
+				}
+			}
+			_, err = tools.ApplyBindings("test_tool", `{}`, decoded)
+			var refused *tools.ConstrainedParamError
+			if !errors.As(err, &refused) {
+				t.Errorf("missing value was not refused: %v", err)
+			}
+		})
+	}
+}
+
 // TestDecodeBindings_EmptyValueClearsRatherThanErrors is how the UI removes a
 // preference without deleting the row.
 func TestDecodeBindings_EmptyValueClearsRatherThanErrors(t *testing.T) {
@@ -502,5 +607,20 @@ func TestScopes_ToolNames(t *testing.T) {
 	got := scopes.ToolNames()
 	if len(got) != 2 || got[0] != "a" || got[1] != "b" {
 		t.Errorf("want [a b], got %v", got)
+	}
+}
+
+// A parameter a tool does not have costs it that binding, not the others on it.
+func TestApply_UnknownParamLeavesTheToolsOtherBindings(t *testing.T) {
+	bound, problems := Apply([]tools.Tool{tools.NewShellTool(tools.ShellPlatformUnknown)}, Scopes{Workflow: ByTool{"shell": tools.Bindings{
+		"credentials":   tools.LiteralBinding("none"),
+		"no_such_param": tools.LiteralBinding("x"),
+	}}})
+
+	if len(problems) != 1 || !errors.Is(problems[0], tools.ErrUnknownBoundParam) {
+		t.Fatalf("problems = %v", problems)
+	}
+	if got := bound[0].(tools.BindableTool).Bindings().Names(); len(got) != 1 || got[0] != "credentials" {
+		t.Fatalf("bound = %v, want credentials", got)
 	}
 }

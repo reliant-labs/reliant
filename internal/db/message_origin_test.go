@@ -9,6 +9,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -30,11 +31,11 @@ func TestSaveMessageToThread_OriginAttributesTheMessageToTheSendingRun(t *testin
 	require.NoError(t, err)
 
 	ctx := WithMessageOrigin(context.Background(), MessageOrigin{ThreadID: sender, Subject: "PR stuck"})
-	msg, err := repo.SaveMessageToThread(ctx, target, target,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, target, target,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_USER), "[pr-fix] Your PR is stuck", nil, nil, nil)
 	require.NoError(t, err)
 
-	stored, err := repo.GetMessage(context.Background(), msg.ID)
+	stored, err := store.FindMessage(context.Background(), repo.ORM(), msg.ID)
 	require.NoError(t, err)
 	require.NotNil(t, stored.SenderThreadID, "a run's message must not be stored as the human's")
 	assert.Equal(t, sender, *stored.SenderThreadID)
@@ -63,10 +64,10 @@ func TestSaveMessageToThread_OriginLeavesNonUserMessagesAlone(t *testing.T) {
 	createActivityTestChat(t, repo, chatID)
 
 	ctx := WithMessageOrigin(context.Background(), MessageOrigin{ThreadID: chatID})
-	msg, err := repo.SaveMessageToThread(ctx, chatID, chatID,
+	msg, err := messagewrite.Over(repo).SaveMessageToThread(ctx, chatID, chatID,
 		int32(reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM), "note", nil, nil, nil)
 	require.NoError(t, err)
-	stored, err := repo.GetMessage(context.Background(), msg.ID)
+	stored, err := store.FindMessage(context.Background(), repo.ORM(), msg.ID)
 	require.NoError(t, err)
 	assert.Nil(t, stored.SenderThreadID, "only the user-role message an agent sent is attributed")
 }
@@ -84,9 +85,9 @@ func TestSenderTitles_ThreadTitleThenRunTitle(t *testing.T) {
 	require.NoError(t, err)
 
 	spawnTitle := "probe-A"
-	_, err = repo.CreateThread(ctx, &Thread{ID: "thread-sender-titles-spawn", ChatID: run, ParentThreadID: &run, Title: &spawnTitle, CreatedAt: time.Now()})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: "thread-sender-titles-spawn", ChatID: run, ParentThreadID: &run, Title: &spawnTitle, CreatedAt: time.Now()})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &Thread{ID: "thread-sender-titles-untitled", ChatID: run, ParentThreadID: &run, CreatedAt: time.Now()})
+	_, err = store.InsertThread(ctx, repo.ORM(), &Thread{ID: "thread-sender-titles-untitled", ChatID: run, ParentThreadID: &run, CreatedAt: time.Now()})
 	require.NoError(t, err)
 
 	titles, err := store.SenderTitlesByThreadIDs(ctx, repo.ORM(), []string{run, "thread-sender-titles-spawn", "thread-sender-titles-untitled", "missing"})

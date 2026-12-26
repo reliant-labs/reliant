@@ -20,11 +20,17 @@
  * screen that reloads from an effect — once, after it commits, whatever renders
  * follow. Nothing reloads until the screen is actually shown: the mobile shell
  * warms every screen's chunk in the background, and a stale chunk found that
- * way must not reload the page out from under the user.
+ * way must not reload the page out from under the user. Nor does anything reload
+ * during a voice call, which the reload would end (holdReloads).
+ *
+ * The chunks the first page itself needs (the route tree, a fixture pack) also
+ * go through importWithRetry: they load on every visit, so a connection that
+ * drops for a moment must not cost the visit.
  */
 
-import { useEffect } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { lazyRouteComponent } from "@tanstack/react-router";
+import { DEPLOYED_BUILD_URL } from "./deployedBuild";
 
 const RELOAD_KEY_PREFIX = "reliant:stale-chunk-reload:";
 
@@ -36,8 +42,14 @@ export function isChunkLoadError(error: unknown): error is Error {
     message.startsWith("Failed to fetch dynamically imported module") || // Chromium
     message.startsWith("error loading dynamically imported module") || // Firefox
     message.startsWith("Importing a module script failed") || // Safari
-    message.startsWith("Unable to preload CSS") // Vite's __vitePreload
+    message.includes("is not a valid JavaScript MIME type") || // Safari, answered index.html
+    isStylesheetError(error)
   );
+}
+
+/** Vite's __vitePreload: a stylesheet of the chunk did not load. */
+function isStylesheetError(error: Error): boolean {
+  return error.message.startsWith("Unable to preload CSS");
 }
 
 /**
@@ -53,6 +65,77 @@ export class StaleBuildError extends Error {
     );
     this.name = "StaleBuildError";
   }
+}
+
+/** A chunk that did not load, whether or not a reload may still help. */
+export function isChunkFailure(error: unknown): error is Error {
+  return isChunkLoadError(error) || error instanceof StaleBuildError;
+}
+
+/** The waits before each further try of importWithRetry: five seconds in all. */
+const RETRY_WAITS_MS = [500, 1_500, 3_000];
+const SERVER_CHECK_TIMEOUT_MS = 5_000;
+
+/** Whether the app's own server answers now, so that a reload would find the page. */
+async function serverAnswers(): Promise<boolean> {
+  try {
+    const res = await fetch(`${DEPLOYED_BUILD_URL}?t=${Date.now()}`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(SERVER_CHECK_TIMEOUT_MS),
+    });
+    return res.status < 500;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Import a chunk the first page needs, over a connection that may drop for a
+ * moment. Rejects with the import's own error once a reload can help, and with
+ * a StaleBuildError while the server cannot be reached: a reload then would only
+ * swap the app for the browser's error page. staleChunkModule takes either.
+ *
+ * Trying again is not enough alone. Until 2026 browsers remembered a failed
+ * module for the life of the page and answered the next import() of it, or of a
+ * module it imports, without a request. Chrome 156 and Firefox 155 ask again; the
+ * older ones, and the Chromium in our desktop app, need the reload.
+ */
+export async function importWithRetry<T>(importer: () => Promise<T>): Promise<T> {
+  let failure: Error;
+  try {
+    return await importer();
+  } catch (error) {
+    if (!isChunkLoadError(error)) throw error;
+    failure = error;
+  }
+  for (const wait of RETRY_WAITS_MS) {
+    await new Promise((resolve) => setTimeout(resolve, wait));
+    // Vite does not ask for a failed stylesheet again: a second import would
+    // succeed without it, and the page would come up unstyled.
+    if (!isStylesheetError(failure)) {
+      try {
+        return await importer();
+      } catch (error) {
+        if (!isChunkLoadError(error)) throw error;
+        failure = error;
+      }
+    }
+    if (await serverAnswers()) throw failure;
+  }
+  throw new StaleBuildError(failure);
+}
+
+/** Why the page must not reload by itself now. */
+export interface ReloadHold {
+  held(): boolean;
+  subscribe(onChange: () => void): () => void;
+}
+
+let reloadHold: ReloadHold = { held: () => false, subscribe: () => () => {} };
+
+/** Registered by the voice call (Voice/voiceCallStore.ts), which the entry chunk cannot import. */
+export function holdReloads(hold: ReloadHold): void {
+  reloadHold = hold;
 }
 
 /**
@@ -73,22 +156,24 @@ function claimReload(error: Error): boolean {
 }
 
 function ReloadingScreen() {
+  const held = useSyncExternalStore(reloadHold.subscribe, reloadHold.held);
   useEffect(() => {
-    window.location.reload();
-  }, []);
+    if (!held) window.location.reload();
+  }, [held]);
   return (
     <div className="flex h-screen items-center justify-center bg-background text-sm text-muted-foreground" role="status">
-      Reliant was updated. Reloading…
+      {held ? "This screen needs a reload, which would end your call. It reloads after the call." : "Reloading Reliant…"}
     </div>
   );
 }
 
 /** The module a route import resolves to when its chunk is gone. */
 export function staleChunkModule(error: Error, exportName: PropertyKey) {
-  const Screen = claimReload(error)
+  const unreachable = error instanceof StaleBuildError;
+  const Screen = !unreachable && claimReload(error)
     ? ReloadingScreen
     : function StaleBuildScreen(): never {
-        throw new StaleBuildError(error);
+        throw unreachable ? error : new StaleBuildError(error);
       };
   return { [exportName]: Screen };
 }

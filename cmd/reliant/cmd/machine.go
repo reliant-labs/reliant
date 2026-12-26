@@ -2,12 +2,16 @@
 package cmd
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
+	"slices"
 	"sort"
+	"strconv"
 	"strings"
 	"text/tabwriter"
 	"time"
@@ -15,6 +19,7 @@ import (
 	"connectrpc.com/connect"
 	"github.com/reliant-labs/forge/pkg/oauth2"
 	"github.com/spf13/cobra"
+	"google.golang.org/protobuf/proto"
 
 	controlplanev1 "github.com/reliant-labs/reliant/gen/controlplane/controlplane/v1"
 	daemonv1 "github.com/reliant-labs/reliant/gen/controlplane/services/daemon/v1"
@@ -22,6 +27,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/machinehealth"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 )
 
@@ -219,21 +225,43 @@ func newMachineListCmd() *cobra.Command {
 			if err != nil {
 				return explainMachineErr(err)
 			}
-			return printMachines(cmd.OutOrStdout(), resp.Msg.GetDaemons())
+			return printMachines(cmd.OutOrStdout(), resp.Msg.GetDaemons(), machineLoads(cmd))
 		},
 	}
 }
 
-func printMachines(out io.Writer, daemons []*controlplanev1.Daemon) error {
+// machineLoads is, per connected machine, what its daemon last reported of its
+// CPU, memory and disk. Best effort: the list is still printed without it.
+func machineLoads(cmd *cobra.Command) map[string]string {
+	conn, err := resolveConnection(cmd)
+	if err != nil {
+		return nil
+	}
+	resp, err := newDaemonRegistryClient(conn).ListDaemons(cmd.Context(), connect.NewRequest(&reliantv1.ListDaemonsRequest{}))
+	if err != nil {
+		fmt.Fprintln(cmd.ErrOrStderr(), "The machines' load could not be read:", err)
+		return nil
+	}
+	out := map[string]string{}
+	for _, d := range resp.Msg.GetDaemons() {
+		// Resources is the live session's: a stored disk report alone may be old.
+		if d.GetResources() != nil {
+			out[d.GetDaemonId()] = machinehealth.Summary(d.GetResources(), d.GetDisk(), time.Now())
+		}
+	}
+	return out
+}
+
+func printMachines(out io.Writer, daemons []*controlplanev1.Daemon, loads map[string]string) error {
 	if len(daemons) == 0 {
 		_, err := fmt.Fprintln(out, "You have no machines.")
 		return err
 	}
 	w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "NAME\tID\tTYPE\tSTATUS\tSIZE")
+	fmt.Fprintln(w, "NAME\tID\tTYPE\tSTATUS\tSIZE\tNOW")
 	for _, d := range daemons {
-		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", d.GetName(), d.GetId(), machineTypeName(d.GetDaemonType()),
-			machineStatusName(d.GetStatus()), machineSizeName(d.GetSize()))
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\t%s\n", d.GetName(), d.GetId(), machineTypeName(d.GetDaemonType()),
+			machineStatusName(d.GetStatus()), machineSizeName(d.GetSize()), cmp.Or(loads[d.GetId()], "-"))
 	}
 	return w.Flush()
 }
@@ -577,9 +605,9 @@ func printMachinePools(out io.Writer, pools []*reliantv1.MachinePool) error {
 			fmt.Fprintf(out, "  no members: label a machine %s\n", formatLabels(p.GetSpec().GetSelector()))
 		} else {
 			w := tabwriter.NewWriter(out, 0, 0, 2, ' ', 0)
-			fmt.Fprintln(w, "  MEMBER\tID\tSTATE\tLIVE RUNS\tSIZE")
+			fmt.Fprintln(w, "  MEMBER\tID\tSTATE\tLIVE RUNS\tSIZE\tMAX RUNS")
 			for _, m := range p.GetMembers() {
-				fmt.Fprintf(w, "  %s\t%s\t%s\t%d\t%s\n", m.GetName(), m.GetDaemonId(), m.GetState(), m.GetLiveRuns(), m.GetSize())
+				fmt.Fprintf(w, "  %s\t%s\t%s\t%d\t%s\t%s\n", m.GetName(), m.GetDaemonId(), m.GetState(), m.GetLiveRuns(), m.GetSize(), uintOrDash(m.GetMaxRuns()))
 			}
 			if err := w.Flush(); err != nil {
 				return err
@@ -588,6 +616,9 @@ func printMachinePools(out io.Writer, pools []*reliantv1.MachinePool) error {
 		if reserved := p.GetSpec().GetReservedSlots(); reserved > 0 {
 			fmt.Fprintf(out, "  reserved %d for priority ≥ %d: a run below it uses at most %d slot(s) of a member\n",
 				reserved, p.GetSpec().GetReservedMinPriority(), p.GetSpec().GetMaxRunsPerMember()-min(reserved, p.GetSpec().GetMaxRunsPerMember()))
+		}
+		for _, line := range memberLimitLines(p) {
+			fmt.Fprintf(out, "  %s\n", line)
 		}
 		if err := printPoolWaiters(out, p.GetWaiting()); err != nil {
 			return err
@@ -629,6 +660,93 @@ func printPoolWaiters(out io.Writer, waiting []*reliantv1.MachinePoolWaiter) err
 	return w.Flush()
 }
 
+// memberLimitLines is one line per machine the pool gives limits of its own,
+// a member by its name and any other machine by its id.
+func memberLimitLines(p *reliantv1.MachinePool) []string {
+	names := map[string]string{}
+	for _, m := range p.GetMembers() {
+		names[m.GetDaemonId()] = m.GetName()
+	}
+	limits := p.GetSpec().GetMemberLimits().GetByMachine()
+	var lines []string
+	for _, id := range slices.Sorted(maps.Keys(limits)) {
+		who := names[id]
+		if who == "" {
+			who = id + " (not a member now)"
+		}
+		reserved := p.GetSpec().GetReservedSlots()
+		if limits[id].ReservedSlots != nil {
+			reserved = limits[id].GetReservedSlots()
+		}
+		lines = append(lines, fmt.Sprintf("own limit for %s: %d run(s), %d reserved", who, limits[id].GetMaxRuns(), reserved))
+	}
+	return lines
+}
+
+// memberLimitFlag is one --member-limit value: a machine and its limit, nil to
+// take its entry away.
+type memberLimitFlag struct {
+	machine string
+	limit   *reliantv1.MachinePoolMemberLimit
+}
+
+// parseMemberLimit reads <machine>=<runs>[:<reserved>] or <machine>=none.
+func parseMemberLimit(raw string) (memberLimitFlag, error) {
+	bad := fmt.Errorf("--member-limit %q: use <machine>=<runs>, <machine>=<runs>:<reserved>, or <machine>=none", raw)
+	// A machine's name may hold "=", its limit cannot.
+	at := strings.LastIndex(raw, "=")
+	if at < 1 || strings.TrimSpace(raw[:at]) == "" {
+		return memberLimitFlag{}, bad
+	}
+	f, value := memberLimitFlag{machine: strings.TrimSpace(raw[:at])}, strings.TrimSpace(raw[at+1:])
+	if value == "none" {
+		return f, nil
+	}
+	runs, reserved, hasReserved := strings.Cut(value, ":")
+	n, err := strconv.ParseUint(runs, 10, 32)
+	if err != nil || n < 1 {
+		return memberLimitFlag{}, bad
+	}
+	f.limit = &reliantv1.MachinePoolMemberLimit{MaxRuns: uint32(n)}
+	if hasReserved {
+		r, err := strconv.ParseUint(reserved, 10, 32)
+		if err != nil {
+			return memberLimitFlag{}, bad
+		}
+		f.limit.ReservedSlots = proto.Uint32(uint32(r))
+	}
+	return f, nil
+}
+
+// applyMemberLimits writes flags into spec: the machines they name change, the
+// others keep their entries.
+func applyMemberLimits(ctx context.Context, client machineLister, spec *reliantv1.MachinePoolSpec, flags []memberLimitFlag) error {
+	if spec.MemberLimits == nil {
+		spec.MemberLimits = &reliantv1.MachinePoolMemberLimits{}
+	}
+	if spec.MemberLimits.ByMachine == nil {
+		spec.MemberLimits.ByMachine = map[string]*reliantv1.MachinePoolMemberLimit{}
+	}
+	limits := spec.MemberLimits.ByMachine
+	for _, f := range flags {
+		// An entry outlives its machine: it can be taken away by its id.
+		if _, stored := limits[f.machine]; stored && f.limit == nil {
+			delete(limits, f.machine)
+			continue
+		}
+		machine, err := resolveRegistryMachine(ctx, client, f.machine)
+		if err != nil {
+			return err
+		}
+		if f.limit == nil {
+			delete(limits, machine.GetDaemonId())
+		} else {
+			limits[machine.GetDaemonId()] = f.limit
+		}
+	}
+	return nil
+}
+
 func newMachinePoolPutCmd() *cobra.Command {
 	var (
 		selector         = &labelsFlag{name: "selector"}
@@ -639,6 +757,7 @@ func newMachinePoolPutCmd() *cobra.Command {
 		idleTimeout      string
 		reserved         uint32
 		reservedMinPrio  int32
+		memberLimits     []string
 	)
 	cmd := &cobra.Command{
 		Use:   "put <name>",
@@ -648,8 +767,9 @@ the flags you pass change; the rest keep their current values.
 
 --selector is the labels a member's labels must contain (repeatable, or
 comma-separated key=value); without one a new pool selects pool=<name>.
---max-runs-per-member bounds the live runs the pool places on one member (0:
-no bound). --min-members is advisory (warned about when unmet);
+--max-runs-per-member bounds the live runs this pool places on one member,
+regardless of CPU size or unrelated runs (0: no bound).
+--min-members is advisory (warned about when unmet);
 --max-members and --member-size are how far, and at what size, a scale-up
 may grow the pool. --member-idle-timeout is how long a member may sit idle
 before it sleeps (1m-4h; default 10m). --reserved holds that many of each
@@ -657,8 +777,15 @@ member's --max-runs-per-member slots back for runs of placement priority at
 least --reserved-min-priority (a workflow's placement.priority, or an
 activation's --placement-priority); 0 reserves none.
 
+--member-limit <machine>=<runs>[:<reserved>] gives one machine, by name or id,
+a limit of its own in place of --max-runs-per-member (and, after the colon, its
+own reserved slots in place of --reserved): for a member smaller or larger than
+the rest. Repeatable; machines you do not name keep theirs, and <machine>=none
+takes one away.
+
   reliant machine pool put pipeline --max-runs-per-member 2
   reliant machine pool put pipeline --max-runs-per-member 10 --reserved 2 --reserved-min-priority 10
+  reliant machine pool put pipeline --member-limit small-box=2:0
   reliant machine pool put gate --selector pool=pipeline,gate=yes`,
 		Args:    cobra.ExactArgs(1),
 		PreRunE: refuseLabelsFromAgentShell,
@@ -670,6 +797,14 @@ activation's --placement-priority); 0 reserves none.
 			sel, err := selector.labels()
 			if err != nil {
 				return err
+			}
+			var own []memberLimitFlag
+			for _, raw := range memberLimits {
+				f, err := parseMemberLimit(raw)
+				if err != nil {
+					return err
+				}
+				own = append(own, f)
 			}
 			client, err := registryClient(cmd)
 			if err != nil {
@@ -714,9 +849,23 @@ activation's --placement-priority); 0 reserves none.
 			if flags.Changed("reserved-min-priority") {
 				spec.ReservedMinPriority = &reservedMinPrio
 			}
+			if len(own) > 0 {
+				if err := applyMemberLimits(cmd.Context(), client, spec, own); err != nil {
+					return err
+				}
+			}
 			resp, err := client.PutMachinePool(cmd.Context(), connect.NewRequest(&reliantv1.PutMachinePoolRequest{Pool: spec}))
 			if err != nil {
 				return explainRegistryErr(err)
+			}
+			if len(own) > 0 {
+				limits := resp.Msg.GetPool().GetSpec().GetMemberLimits()
+				if limits == nil {
+					return fmt.Errorf("server does not support --member-limit; upgrade the server (other pool changes may have been applied)")
+				}
+				if !proto.Equal(limits, spec.GetMemberLimits()) {
+					return fmt.Errorf("server did not apply the requested --member-limit changes (other pool changes may have been applied)")
+				}
 			}
 			return printMachinePools(cmd.OutOrStdout(), []*reliantv1.MachinePool{resp.Msg.GetPool()})
 		},
@@ -729,6 +878,7 @@ activation's --placement-priority); 0 reserves none.
 	cmd.Flags().StringVar(&idleTimeout, "member-idle-timeout", "", "How long a member may sit idle before it sleeps, 1m-4h (default 10m)")
 	cmd.Flags().Uint32Var(&reserved, "reserved", 0, "Slots of each member held back for high-priority runs (0: none; below --max-runs-per-member)")
 	cmd.Flags().Int32Var(&reservedMinPrio, "reserved-min-priority", 0, "Placement priority a run needs to use the reserved slots (at least 1 when --reserved is set)")
+	cmd.Flags().StringArrayVar(&memberLimits, "member-limit", nil, "One machine's own limit, <machine>=<runs>[:<reserved>]; <machine>=none takes it away (repeatable)")
 	return cmd
 }
 

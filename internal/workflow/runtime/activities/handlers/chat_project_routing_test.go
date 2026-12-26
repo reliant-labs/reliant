@@ -4,6 +4,7 @@ package handlers
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/groupworkspace"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/projectcheckout"
@@ -48,9 +50,9 @@ func (f *multiProjectChat) attach(t *testing.T, name, machine, dir string) *db.P
 	t.Helper()
 	ctx := context.Background()
 	p := &db.Project{ID: uuid.NewString(), UserID: f.user, Name: name, Path: "/creator/" + name}
-	require.NoError(t, f.h.Repo().CreateProject(ctx, p))
+	require.NoError(t, rowreads.Of(f.h.Repo()).CreateProject(ctx, p))
 	if dir != "" {
-		require.NoError(t, f.h.Repo().UpsertProjectDaemon(ctx, p.ID, machine, dir, nil))
+		require.NoError(t, rowreads.Of(f.h.Repo()).UpsertProjectDaemon(ctx, p.ID, machine, dir, nil))
 	}
 	require.NoError(t, store.AttachChatProject(ctx, f.h.Repo().ORM(), &core.ChatProject{ChatID: f.chat, ProjectID: p.ID, DaemonID: &machine, CreatedAt: time.Now()}))
 	return p
@@ -141,6 +143,7 @@ func TestRouteCallProject_AnUnknownProjectIsRefusedWithTheAcceptedValues(t *test
 	assert.Contains(t, result.GetContent(), `"web" is not one of this chat's projects`)
 	assert.Contains(t, result.GetContent(), `"Test Project" (the primary)`)
 	assert.Contains(t, result.GetContent(), `"api"`)
+	assert.Contains(t, result.GetContent(), "ask the user to attach that project to this chat", "the way to reach another project")
 }
 
 // The one-machine rule is re-checked per call: an attached project the chat's
@@ -240,9 +243,10 @@ func TestGroupCallNeedsProject(t *testing.T) {
 	group := "g"
 	main := projectcheckout.Target{Path: "/checkouts/app"}
 	for _, tc := range []struct {
-		name  string
-		tec   toolExecutionContext
-		needs string
+		name                 string
+		tec                  toolExecutionContext
+		onBranches, inFolder bool
+		needs                string
 	}{
 		{name: "path-only shell call starts in the folder",
 			tec: toolExecutionContext{toolName: tools.ShellToolName, dispatchInput: `{"command":"ls api/"}`}},
@@ -266,9 +270,20 @@ func TestGroupCallNeedsProject(t *testing.T) {
 			needs: "prove_test works in one project's tree"},
 		{name: "a tool that does not route by project",
 			tec: toolExecutionContext{toolName: tools.ToolCreatePlan, dispatchInput: `{"repo":"web"}`}},
-		{name: "the chat's branch worktree",
+		{name: "the chat's branch worktree without its folder",
 			tec:   toolExecutionContext{toolName: tools.ShellToolName, dispatchInput: `{"command":"ls"}`, worktree: &rctx.WorktreeInfo{Path: "/worktrees/feat"}},
 			needs: "branch workspace of its primary project"},
+		{name: "the chat's branch worktree from its folder",
+			tec:      toolExecutionContext{toolName: tools.ShellToolName, dispatchInput: `{"command":"ls"}`, worktree: &rctx.WorktreeInfo{Path: "/worktrees/feat"}},
+			inFolder: true},
+		{name: "an edit while the chat works on branches",
+			tec:        toolExecutionContext{toolName: tools.ToolEdit, dispatchInput: `{"file_path":"api/a.go","old_string":"a","new_string":"b"}`},
+			onBranches: true, inFolder: true,
+			needs: "an edit names the project whose branch it changes"},
+		{name: "a read while the chat works on branches",
+			tec:        toolExecutionContext{toolName: tools.ToolView, dispatchInput: `{"file_path":"api/a.go"}`},
+			onBranches: true, inFolder: true},
+
 		{name: "the thread's own workspace, main included",
 			tec:   toolExecutionContext{toolName: tools.ShellToolName, dispatchInput: `{"command":"ls"}`, worktreeThreadBound: true},
 			needs: "branch workspace of its primary project"},
@@ -286,7 +301,7 @@ func TestGroupCallNeedsProject(t *testing.T) {
 			if tec.worktree == nil {
 				tec.worktree = &rctx.WorktreeInfo{}
 			}
-			got := groupCallNeedsProject(&tec)
+			got := groupCallNeedsProject(&tec, tc.onBranches, tc.inFolder)
 			if tc.needs == "" {
 				assert.Empty(t, got)
 			} else {
@@ -294,7 +309,7 @@ func TestGroupCallNeedsProject(t *testing.T) {
 			}
 
 			tec.chat = &db.Chat{ID: "c"}
-			assert.Empty(t, groupCallNeedsProject(&tec), "a chat that is not a group routes as before")
+			assert.Empty(t, groupCallNeedsProject(&tec, tc.onBranches, tc.inFolder), "a chat that is not a group routes as before")
 		})
 	}
 }
@@ -362,12 +377,41 @@ func TestRouteCallProject_AGroupChatNamesItsProjectWhereACallNeedsOne(t *testing
 	})
 }
 
-// A group chat working in a branch workspace of its primary has no folder
-// there, so every call names its project: the primary's runs in the
-// workspace, another's in its main checkout.
-func TestRouteCallProject_AGroupChatInABranchWorkspaceNamesEveryCallsProject(t *testing.T) {
+// A group chat working in a branch workspace of its primary works from its
+// folder there too, which links the branch workspace in place of the
+// primary's main checkout; a call naming another project runs in that
+// project's main checkout while it has no branch workspace.
+func TestRouteCallProject_AGroupChatInABranchWorkspaceWorksFromItsFolder(t *testing.T) {
 	t.Parallel()
 	f, router := groupChat(t)
+	branchDir := t.TempDir()
+	f.h.CreateTestWorktree(context.Background(), f.project, f.chat, branchDir)
+
+	result, req := f.callWith(t, router, tools.ShellToolName, `{"command":"ls"}`)
+	require.False(t, result.IsError, result.Content)
+	require.NotNil(t, req)
+	assert.Equal(t, router.folder, req.GroupFolder)
+	assert.Equal(t, branchDir, req.WorktreePath)
+	sent := router.sent()
+	require.NotEmpty(t, sent)
+	assert.Equal(t, []groupworkspace.Link{{Name: "Test-Project", Target: branchDir}, {Name: "api", Target: f.apiDir}}, sent[len(sent)-1].Links)
+
+	result, req = f.callWith(t, router, tools.ShellToolName, `{"command":"ls","project":"api"}`)
+	require.False(t, result.IsError, result.Content)
+	require.NotNil(t, req)
+	assert.Empty(t, req.GroupFolder)
+	assert.Equal(t, f.apiDir, req.WorktreePath)
+}
+
+// Without its folder (a machine that cannot make one), a group chat in a
+// branch workspace of its primary names every call's project, as before.
+func TestRouteCallProject_AGroupChatInABranchWorkspaceWithoutItsFolderNamesEveryCallsProject(t *testing.T) {
+	t.Parallel()
+	f, router := groupChat(t)
+	router.respond = func(groupworkspace.EnsureRequest) (*groupworkspace.EnsureResponse, error) {
+		return nil, errors.New(`this machine is running an older version of Reliant that doesn't support "group_workspace.ensure"`)
+	}
+
 	f.h.CreateTestWorktree(context.Background(), f.project, f.chat, t.TempDir())
 
 	result, req := f.callWith(t, router, tools.ShellToolName, `{"command":"ls"}`)
@@ -386,5 +430,5 @@ func TestRouteCallProject_AGroupChatInABranchWorkspaceNamesEveryCallsProject(t *
 	require.False(t, result.IsError, result.Content)
 	require.NotNil(t, req)
 	assert.Equal(t, f.apiDir, req.WorktreePath)
-	assert.Empty(t, router.sent(), "a branch workspace is the primary's alone: no folder")
+	assert.NotEmpty(t, router.sent(), "the folder was attempted, but the old machine refused it")
 }

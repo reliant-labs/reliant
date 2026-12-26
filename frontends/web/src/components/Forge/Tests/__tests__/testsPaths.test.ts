@@ -73,6 +73,7 @@ describe("Tests paths", () => {
     expect(consolePageOf("/forge/p/shop/tests/runs")?.page).toEqual({ kind: "tests-runs" });
     expect(consolePageOf("/forge/p/shop/tests/runs/01JD7Q")?.page).toEqual({ kind: "tests-run", run: "01JD7Q" });
     expect(consolePageOf("/forge/p/shop/tests/flaky")?.page).toEqual({ kind: "tests-flaky" });
+    expect(consolePageOf("/forge/p/shop/tests/cost")?.page).toEqual({ kind: "tests-cost" });
     expect(consolePageOf(flakyTestPath("shop", TEST_ID))?.page).toEqual({ kind: "tests-flaky-test", test: TEST_ID });
   });
 
@@ -88,6 +89,7 @@ describe("Tests paths", () => {
   it("is no page for a path it does not know", () => {
     expect(consolePageOf("/forge/p/shop/tests/nope")).toBeNull();
     expect(consolePageOf("/forge/p/shop/tests/coverage/internal")).toBeNull();
+    expect(consolePageOf("/forge/p/shop/tests/cost/e2e")).toBeNull();
     expect(consolePageOf("/forge/p/shop/tests/runs/a/b")).toBeNull();
     expect(isTestsPage({ kind: "releases" })).toBe(false);
   });

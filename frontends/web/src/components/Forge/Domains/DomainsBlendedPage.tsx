@@ -16,21 +16,24 @@
  */
 
 import { useState } from "react";
-import { Plus } from "lucide-react";
+import { Globe, Plus } from "lucide-react";
 
 import ConfirmationDialog from "@/components/forge-ui/confirmation_dialog";
 import Tag from "@/components/forge-ui/tag";
 import { useApps } from "@/hooks/apps-queries";
 import { useForgeDomains, useRemoveDomain, useUnbindDomain, useVerifyDomain } from "@/hooks/forge-domain-queries";
-import { DOMAIN_AVAILABILITY_EXPLANATIONS, domainIsStuck, type ForgeDomain } from "@/services/forge/domains";
+import { DOMAIN_AVAILABILITY_EXPLANATIONS, boundTo, domainIsStuck, type ForgeDomain } from "@/services/forge/domains";
 
-import { AppTag, BlendHeader, blendApps, useBlendScope, useOpenOneApp, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AppTag, BlendHeader, blendApps, blendTagged, useBlendScope, useOpenOneApp, type BlendScope, type BlendedApp, type BlendedPageProps } from "../Console/blend";
+import { AddWithAgent } from "../Console/blend/AddWithAgent";
+import { BlendAppLines } from "../Console/blend/AppLines";
 import { ENV_ALL } from "../Console/envScope";
 import { consolePath } from "../Console/paths";
+import { GettingStarted } from "../GettingStarted";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { ChooseAppMenu } from "../Secrets/ChooseAppMenu";
 import { DomainDetail } from "./DomainDetail";
-import { DomainRow } from "./ForgeDomainsPage";
+import { CUSTOM_DOMAINS_DOCS_URL, DomainRow } from "./ForgeDomainsPage";
 
 export interface BlendedDomain {
   app: BlendedApp;
@@ -62,6 +65,14 @@ export function domainsOfApps(domains: readonly ForgeDomain[], apps: readonly Bl
     );
 }
 
+/** What an app no custom domain serves has, in a few words: the environments one could point at. */
+export function domainsFacts(app: Pick<BlendedApp, "summary">): string {
+  const names = (app.summary?.envs ?? []).filter((env) => !env.preview).map((env) => env.name);
+  if (names.length === 0) return "No custom domain";
+  const list = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} or ${names[names.length - 1]}`;
+  return `No custom domain on ${list}`;
+}
+
 export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
   const chosen = useBlendScope({ apps, mode });
   const { apps: summaries } = useApps();
@@ -82,6 +93,7 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
   const availability = data?.availability ?? "available";
   const envNameFor = (environmentId: string) => rows.find((row) => row.domain.binding?.environmentId === environmentId)?.envName ?? environmentId;
   const loading = scope.loading || (isLoading && all.length === 0);
+  const tagged = blendTagged(scope);
 
   return (
     <div className="min-w-0 space-y-4" data-testid="domains-blended">
@@ -109,9 +121,25 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
       ) : loading ? (
         <div className="h-32 animate-pulse rounded-xl border border-border bg-surface motion-reduce:animate-none" aria-label="Loading domains" />
       ) : rows.length === 0 ? (
-        <p className="rounded-xl border border-dashed border-border px-4 py-6 text-ui text-ink-muted" data-testid="domains-blended-empty">
-          No custom domain serves these apps yet. Add one to serve an app on a hostname you own.
-        </p>
+        <>
+          <GettingStarted
+            icon={<Globe />}
+            title={scope.shown.length === 1 ? `No custom domain serves ${scope.shown[0].name} yet` : "No custom domain serves these apps yet"}
+            about="Serve an app on a hostname you own: add it, publish the DNS records it asks for, and it is live with HTTPS once they verify."
+            // The header's Add domain is the page's one primary action; the agent is the other way to it.
+            agent={scope.shown.length > 0 && !lock.readOnly ? <AddWithAgent resource="domain" env={null} apps={scope.shown} variant="outline" /> : undefined}
+            projectCta={false}
+            docs={{ href: CUSTOM_DOMAINS_DOCS_URL, label: "How custom domains work" }}
+            testId="domains-blended-empty"
+          />
+          <BlendAppLines
+            title="In each app"
+            lines={scope.shown.map((app) => ({ app, facts: domainsFacts(app) }))}
+            href={(app) => consolePath(app.app, { kind: "domains" })}
+            linkLabel="Domains page"
+            testId="domains-blended-apps"
+          />
+        </>
       ) : (
         <ul className="flex flex-col gap-2" aria-label="Custom domains">
           {rows.map(({ app, envName, domain }) => {
@@ -123,9 +151,16 @@ export function DomainsBlendedPage({ apps, mode }: BlendedPageProps) {
                 domain={domain}
                 open={open}
                 onToggle={() => setExpanded(open ? null : domain.id)}
-                lead={<AppTag app={app} href={consolePath(app.app, { kind: "domains" })} />}
+                lead={
+                  // A fixed slot, so every hostname starts at one edge whatever its app's name.
+                  tagged ? (
+                    <span className="flex w-32 shrink-0">
+                      <AppTag app={app} href={consolePath(app.app, { kind: "domains" })} className="max-w-full" />
+                    </span>
+                  ) : undefined
+                }
                 testId={`domain-row-${app.app}-${domain.hostname}`}
-                binding={binding.redirectTo ? `Redirects to ${binding.redirectTo}` : `${binding.target} in ${envName}`}
+                binding={binding.redirectTo ? `Redirects to ${binding.redirectTo}` : boundTo(binding, envName)}
               >
                 <DomainDetail
                   domain={domain}

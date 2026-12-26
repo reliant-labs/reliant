@@ -39,7 +39,8 @@ import { TestPortfolioProjectSchema, TestPortfolioTotalsSchema, TestsService, ty
 import { portfolioRowWire, portfolioWire } from "@/components/Forge/Tests/portfolioFixtures";
 
 import { SHOP_PACK_SERVICES, shopScenario } from "./index";
-import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
+import { ORG_ACTOR_IDS } from "./model/activity";
+import { DEMO_CAST, DEMO_ORG, demoNow, MINUTE } from "./shopStory";
 
 /** An app the multi-app world tells, and how its ids are minted. */
 export interface GroupApp {
@@ -290,11 +291,18 @@ function asMessage(method: DescMethod, answer: unknown): Message | null {
 }
 
 /**
+ * The ids every app shares, never minted per app: the org, and its people,
+ * CI token and platform (an actor is the org's, so the same person in each
+ * app's activity is one actor, as it is live).
+ */
+const ORG_IDS: readonly string[] = [DEMO_ORG, ...DEMO_CAST.map((person) => person.id), ...ORG_ACTOR_IDS];
+
+/**
  * The multi-app scenario over `apps`: one shopScenario per app, each read
  * routed to the apps it concerns and answered with their merged answers.
  */
 export function multiAppScenario(apps: readonly GroupApp[] = GROUP_APPS, services: readonly DescService[] = SHOP_PACK_SERVICES): MockScenario {
-  const scenarios = apps.map((app) => ({ app, handlers: shopScenario(undefined, { scope: { app: app.app, org: DEMO_ORG }, idPrefix: app.prefix, keep: [DEMO_ORG] }).handlers as unknown as Record<string, Handler> }));
+  const scenarios = apps.map((app) => ({ app, handlers: shopScenario(undefined, { scope: { app: app.app, org: DEMO_ORG }, idPrefix: app.prefix, keep: ORG_IDS }).handlers as unknown as Record<string, Handler> }));
   const methods = new Map(services.flatMap((s) => s.methods.map((m): [string, DescMethod] => [key(s, m.name), m])));
   const handlers: Record<string, Handler> = {};
   for (const k of Object.keys(scenarios[0].handlers)) {

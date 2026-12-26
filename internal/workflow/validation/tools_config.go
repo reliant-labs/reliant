@@ -77,9 +77,10 @@ func validateToolsConfigBindings(wf *reliantv1.Workflow, result *Result) {
 			// This is a real and deliberate reduction in what this layer
 			// catches, limited to the entry that opted into it. The runtime
 			// still rejects an unknown parameter when the binding is applied
-			// (ToolWrapper.WithBindings), so a bad preset key degrades to a
-			// logged, unapplied binding rather than a silent success. Every
-			// literal entry beside it is still checked in full.
+			// (ToolWrapper.WithBindings) and refuses the agent's calls to
+			// that tool (toolbindings.Recorded), so a bad preset key never
+			// runs the tool without it. Every literal entry beside it is
+			// still checked in full.
 			if toolName == wfyaml.CELExprSentinelKey {
 				continue
 			}
@@ -115,6 +116,14 @@ func validateToolsConfigBindings(wf *reliantv1.Workflow, result *Result) {
 
 			for _, paramName := range paramNames {
 				if toolcatalog.IsBindable(toolName, paramName) {
+					// `{one_of: [...]}` constrains the parameter instead of
+					// fixing it: its list must be one the model can meet.
+					value := toolBindings[toolName].GetFields()[paramName].AsInterface()
+					if values, ok := toolcatalog.OneOfFromValue(value); ok {
+						if err := toolcatalog.ValidateOneOf(values); err != nil {
+							result.AddError(CategoryToolBinding, append(path, toolName), paramName, err.Error())
+						}
+					}
 					continue
 				}
 				result.AddError(

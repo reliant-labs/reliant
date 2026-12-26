@@ -37,12 +37,18 @@ func personApprovals() *approval.MockApprovals {
 
 func personRepo() *approval.MockRepository {
 	return &approval.MockRepository{
+		RunTxFunc:            func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) },
+		CreateChatUpdateFunc: func(context.Context, string, pb.ChatUpdateType, string, string) error { return nil },
+	}
+}
+
+// personWrites resolves personRepo's approval, recording nothing.
+func personWrites() *approval.MockApprovalWriter {
+	return &approval.MockApprovalWriter{
 		GetApprovalFunc: personApprovals().GetApprovalFunc,
-		RunTxFunc:       func(ctx context.Context, _ orm.TxPolicy, f func(context.Context) error) error { return f(ctx) },
-		UpdateApprovalStatusFunc: func(context.Context, string, int32, *string, *string, *string) error {
+		DecideApprovalFunc: func(context.Context, string, int32, *string, *string, *string, string) error {
 			return nil
 		},
-		CreateChatUpdateFunc: func(context.Context, string, pb.ChatUpdateType, string, string) error { return nil },
 	}
 }
 
@@ -112,8 +118,8 @@ func TestDecisionsRefuseCredentialsSoftwareHolds(t *testing.T) {
 		for _, d := range decisions {
 			t.Run(d.name+" with "+cred.String(), func(t *testing.T) {
 				t.Parallel()
-				repo, approvals := personRepo(), personApprovals()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, Approvals: approvals, Chats: personChats()}))
+				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
 
 				err := d.call(svc, asCaller(cred))
 
@@ -123,7 +129,7 @@ func TestDecisionsRefuseCredentialsSoftwareHolds(t *testing.T) {
 				require.Equal(t, auth.ReasonPersonRequired, ce.Meta().Get(svcerr.ReasonHeader))
 				require.Contains(t, ce.Message(), "Reliant app")
 				require.Zero(t, approvals.CallCount("GetApproval"), "nothing is read for a refused caller")
-				require.Zero(t, repo.CallCount("UpdateApprovalStatus"), "nothing is written for a refused caller")
+				require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 			})
 		}
 	}
@@ -137,11 +143,11 @@ func TestDecisionsAcceptAPerson(t *testing.T) {
 		for _, d := range decisions {
 			t.Run(d.name+" with "+cred.String(), func(t *testing.T) {
 				t.Parallel()
-				repo, approvals := personRepo(), personApprovals()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, Approvals: approvals, Chats: personChats()}))
+				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
 
 				require.NoError(t, d.call(svc, asCaller(cred)))
-				require.NotZero(t, repo.CallCount("UpdateApprovalStatus"))
+				require.NotZero(t, writes.CallCount("DecideApproval"))
 			})
 		}
 	}
@@ -152,7 +158,7 @@ func TestDecisionsAcceptAPerson(t *testing.T) {
 func TestListApprovalsAcceptsAnAccessToken(t *testing.T) {
 	t.Parallel()
 	repo, approvals := personRepo(), personApprovals()
-	svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, Approvals: approvals, Chats: personChats()}))
+	svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: personWrites(), Approvals: approvals, Chats: personChats()}))
 
 	_, err := svc.ListApprovalsByChat(asCaller(auth.CredentialAccessToken),
 		connect.NewRequest(&pb.ListApprovalsByChatRequest{ChatId: "chat-1"}))
@@ -195,14 +201,14 @@ func TestDecisionsCredentialMatrix(t *testing.T) {
 		for _, d := range decisions {
 			t.Run(tc.name+"/"+d.name, func(t *testing.T) {
 				t.Parallel()
-				repo, approvals := personRepo(), personApprovals()
-				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, Approvals: approvals, Chats: personChats()}))
+				repo, approvals, writes := personRepo(), personApprovals(), personWrites()
+				svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
 
 				err := d.call(svc, tc.ctx)
 
 				if tc.reason == "" {
 					require.NoError(t, err)
-					require.NotZero(t, repo.CallCount("UpdateApprovalStatus"))
+					require.NotZero(t, writes.CallCount("DecideApproval"))
 					return
 				}
 				require.Error(t, err)
@@ -211,7 +217,7 @@ func TestDecisionsCredentialMatrix(t *testing.T) {
 				require.Equal(t, tc.reason, ce.Meta().Get(svcerr.ReasonHeader))
 				require.Equal(t, tc.scopes, ce.Meta().Get(fat.ScopesHeader))
 				require.Zero(t, approvals.CallCount("GetApproval"), "nothing is read for a refused caller")
-				require.Zero(t, repo.CallCount("UpdateApprovalStatus"), "nothing is written for a refused caller")
+				require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 			})
 		}
 	}
@@ -239,15 +245,15 @@ func TestDecisionsRefuseAnIntrospectedWildcard(t *testing.T) {
 	for _, d := range decisions {
 		t.Run(d.name, func(t *testing.T) {
 			t.Parallel()
-			repo, approvals := personRepo(), personApprovals()
-			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, Approvals: approvals, Chats: personChats()}))
+			repo, approvals, writes := personRepo(), personApprovals(), personWrites()
+			svc := approval.NewTestApproval(t, approval.WithApprovalDeps(approval.Deps{Repo: repo, ApprovalWrites: writes, Approvals: approvals, Chats: personChats()}))
 
 			err := d.call(svc, asToken(p))
 
 			require.Error(t, err)
 			require.Equal(t, connect.CodePermissionDenied, svcerr.Code(err), "err = %v", err)
 			require.Equal(t, auth.ReasonMachineCredentialCannotDecide, svcerr.ToConnect(err).Meta().Get(svcerr.ReasonHeader))
-			require.Zero(t, repo.CallCount("UpdateApprovalStatus"), "nothing is written for a refused caller")
+			require.Zero(t, writes.CallCount("DecideApproval"), "nothing is written for a refused caller")
 		})
 	}
 }

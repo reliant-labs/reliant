@@ -26,6 +26,11 @@ export interface OAuthHelperPanelProps {
   /** The availability check gave up polling; only Retry asks again. */
   stopped?: boolean;
   /**
+   * This browser cannot check for the helper (Safari), so `available` is true
+   * without proof: Login is offered, and the instructions stay on screen.
+   */
+  unverified?: boolean;
+  /**
    * A way out that works without the helper (an API key, Reliant credit).
    * Offered beside the instructions so a user without a computer to run them
    * on is never left with only a Retry button.
@@ -113,6 +118,7 @@ export function OAuthHelperPanel({
   onRetry,
   problem = null,
   stopped = false,
+  unverified = false,
   alternative,
   secondaryAlternative,
   later,
@@ -304,7 +310,7 @@ export function OAuthHelperPanel({
                 then looks exactly like one that is not. */}
             {problem !== "machine_offline" && (
               <p data-testid="oauth-helper-browser-hint">
-                Already running it? Your browser may be blocking localhost: allow Chrome&apos;s local network prompt, lower Brave Shields for this site, or try a browser other than Safari.
+                Already running it? Your browser may be blocking localhost: allow Chrome&apos;s local network prompt, or lower Brave Shields for this site.
               </p>
             )}
             {later && (
@@ -341,7 +347,18 @@ export function OAuthHelperPanel({
             )}
           </div>
         )}
-        {!available && !loading && (
+        {unverified && !loading && !connecting && (
+          <p
+            data-testid="oauth-helper-unverified"
+            className={cn(bodyText, "text-muted-foreground")}
+          >
+            This browser can&apos;t check whether the sign-in helper is running. If the Reliant
+            desktop app or daemon isn&apos;t running on this computer, start the helper with the
+            command below, then log in: sign-in continues in a new tab. If that tab can&apos;t
+            connect to 127.0.0.1, the helper isn&apos;t running.
+          </p>
+        )}
+        {(!available || (unverified && !connecting)) && !loading && (
           <div className="space-y-3">
             {/* ── STEP 1: install ────────────────────────────────────────
             

@@ -59,7 +59,13 @@ message CLIConfig {
         path: ["providers"]
       },
       {
+        path: ["secret"]
+      },
+      {
         path: ["trigger"]
+      },
+      {
+        path: ["wait"]
       },
       {
         path: ["workflow"]

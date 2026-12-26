@@ -176,7 +176,7 @@ func TestHasStaleReliantKey_FalseWithoutKey(t *testing.T) {
 }
 
 // seedCodex connects userID to Codex with the given tokens.
-func seedCodex(t *testing.T, repo *db.Repo, userID, access, refresh string) {
+func seedCodex(t *testing.T, repo *db.TestDB, userID, access, refresh string) {
 	t.Helper()
 	_, _, err := db.TestAccounts(t, repo).UpsertProviderAccount(context.Background(), core.AccountUpsert{
 		UserID: userID, Provider: "codex", AuthKind: core.AuthKindOAuth,

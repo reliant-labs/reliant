@@ -70,7 +70,7 @@ var projectPathAllowed = map[string]struct {
 	count  int
 	reason projectPathReason
 }{
-	"internal/db/repository_impl.go:CreateProject":                                     {1, reasonProjectRow},
+	"internal/rowreads/projects.go:CreateProject":                                      {1, reasonProjectRow},
 	"internal/handlers/project/rpc_get_project_metadata.go:GetProjectMetadata":         {1, reasonProjectRow},
 	"internal/handlers/project/rpc_create_project.go:CreateProject":                    {3, reasonCreate},
 	"internal/handlers/project/project_daemons_helpers.go:ensureProjectDirsOnDaemon":   {7, reasonHeal},

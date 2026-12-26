@@ -71,6 +71,9 @@ type RunExecutorContext struct {
 	// CPUWeight is the run's cpu.weight (its root workflow's
 	// placement.cpu_weight), for the command's cgroup; 0 for none.
 	CPUWeight int
+	// CPUTier is the run's CPU tier, for the cgroup the command's goes
+	// under; "" for none.
+	CPUTier string
 
 	// project is the chat's project, for resolveRunCheckout.
 	project *db.Project
@@ -243,6 +246,7 @@ func (e *RemoteRunExecutor) toolRequest(command, workingDir string, timeoutMs in
 		RunStep: true,
 		// The run's CPU weight, for the command's cgroup.
 		CPUWeight: e.execCtx.CPUWeight,
+		CPUTier:   e.execCtx.CPUTier,
 	}
 	return req, nil
 }

@@ -11,7 +11,6 @@ package messageconv
 import (
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
@@ -389,40 +388,28 @@ func userOnlyMedia(att *message.Attachment) bool {
 	return strings.HasPrefix(att.MimeType, "video/") || attachutil.AttachmentType(att.Type).IsDisplay()
 }
 
-// LoadFileReference loads a file reference and returns its text content.
-// Content is read from the DB (captured at attach time). Falls back to
-// reading from the filesystem for legacy records that pre-date content capture.
+// LoadFileReference loads a file reference and returns its text content, from
+// the bytes the database captured when it was attached.
+//
+// A record with no stored content (one that predates content capture) is not
+// read from att.FilePath: that path was the user's, named in the request that
+// made the record, and this runs on a server, which holds none of the user's
+// files and must touch no file a request names. It is reported unreadable,
+// which the caller turns into a note to the model.
 func LoadFileReference(ctx context.Context, chatID string, attachmentID string, repo AttachmentReader) (content string, filename string, err error) {
-	// Get the attachment metadata from database
 	att, err := repo.GetAttachment(ctx, attachmentID)
 	if err != nil {
 		return "", "", fmt.Errorf("failed to get attachment: %w", err)
 	}
-
-	var data []byte
-
-	if len(att.Content) > 0 {
-		// Content was captured at attach time — use it directly
-		data = att.Content
-	} else {
-		// Legacy fallback: read from filesystem
-		logging.WarnContext(ctx, "File reference has no stored content, falling back to filesystem read",
-			"attachment_id", attachmentID,
-			"filename", att.Filename)
-
-		filePath := att.FilePath
-		if filePath == "" {
-			return "", "", fmt.Errorf("attachment has no file path and no stored content")
-		}
-
-		data, err = os.ReadFile(filePath)
-		if err != nil {
-			if os.IsNotExist(err) {
-				return "", att.Filename, fmt.Errorf("file no longer exists: %s", filePath)
-			}
-			return "", att.Filename, fmt.Errorf("failed to read file: %w", err)
-		}
+	if att == nil {
+		return "", "", fmt.Errorf("attachment not found: %s", attachmentID)
 	}
+	if len(att.Content) == 0 {
+		logging.WarnContext(ctx, "File reference has no stored content; it is not read from its path",
+			"attachment_id", attachmentID, "chat_id", chatID)
+		return "", att.Filename, fmt.Errorf("file reference %s has no stored content: attach the file again", att.Filename)
+	}
+	data := att.Content
 
 	extracted, err := attachutil.ExtractTextFromFile(att.Filename, data)
 	if err != nil {

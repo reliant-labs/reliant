@@ -58,9 +58,10 @@ const LABELS: Record<StatusSlotItemId, string> = {
   "org-moved": "In Globex",
   queued: "2 queued",
   background: "3 running",
+  waiting: "Waiting for PR #5180 to merge",
 };
 
-const UPPER: StatusSlotItemId[] = ["queued", "background"];
+const UPPER: StatusSlotItemId[] = ["queued", "background", "waiting"];
 
 function renderSlot({
   active,

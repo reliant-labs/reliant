@@ -59,9 +59,23 @@ type Message struct {
 	// id. docs/design/chat-collaboration.md §6 (control-plane).
 	AuthorUserID *string
 	AuthorName   *string
+	// SentAt is when the human who wrote the message sent it
+	// (messages.sent_at): set exactly when the row carries an author stamp,
+	// nil otherwise. For a message queued into a running thread it is the
+	// queue time, and CreatedAt, the delivery, can be much later.
+	SentAt *time.Time
 
 	CreatedAt time.Time
 	UpdatedAt time.Time
+}
+
+// TranscriptOnly reports whether the message is shown to people and never
+// sent to a model: a DISPLAY_STYLE_TRANSCRIPT row (a voice call's spoken
+// turns, ChatService.AppendVoiceTranscript), the inverse of HIDDEN. Every
+// read that turns a thread into model input, or picks the reply an agent
+// gave, leaves these out.
+func (m *Message) TranscriptOnly() bool {
+	return m != nil && m.DisplayStyle != nil && *m.DisplayStyle == reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT
 }
 
 // MessageContentBlock represents granular message content.

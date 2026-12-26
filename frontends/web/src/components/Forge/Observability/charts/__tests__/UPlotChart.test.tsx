@@ -156,6 +156,36 @@ describe("stackValues", () => {
   });
 });
 
+describe("legend: a key, not a readout", () => {
+  const two = [series("Combined", [70, 71, 72, 73, 74]), series("unit", [60, 61, 62, 63, 64])];
+
+  it("is uPlot's static key: no time column and no values, so nothing reads '--' at rest", () => {
+    render(<UPlotChart timestamps={TIMES} series={two} height={120} label="Coverage" />);
+    expect(last().opts.legend).toEqual({ show: true, live: false });
+  });
+
+  it("names the series of a chart of several, and none of a chart of one or a sparkline", () => {
+    render(<UPlotChart timestamps={TIMES} series={[two[0]!]} height={120} label="one" />);
+    expect(last().opts.legend.show).toBe(false);
+    render(<UPlotChart timestamps={TIMES} series={two} height={40} label="spark" compact />);
+    expect(last().opts.legend.show).toBe(false);
+  });
+
+  it("lets a caller ask for the key or drop it, and it stays static either way", () => {
+    render(<UPlotChart timestamps={TIMES} series={[two[0]!]} height={120} label="asked" legend />);
+    expect(last().opts.legend).toEqual({ show: true, live: false });
+    render(<UPlotChart timestamps={TIMES} series={two} height={120} label="dropped" legend={false} />);
+    expect(last().opts.legend).toEqual({ show: false, live: false });
+  });
+
+  it("puts the values under the pointer in the tooltip", () => {
+    render(<UPlotChart timestamps={TIMES} series={two} unit="percent" height={120} label="Coverage" />);
+    expect(screen.queryByTestId("chart-tooltip-row")).toBeNull();
+    fireEvent.keyDown(screen.getByRole("group", { name: "Coverage" }), { key: "End" });
+    expect(screen.getAllByTestId("chart-tooltip-row")).toHaveLength(2);
+  });
+});
+
 describe("area", () => {
   const two = [series("a", [1, 2, 3, 2, 1]), series("b", [2, 2, 2, 2, 2])];
 
@@ -188,9 +218,9 @@ describe("area", () => {
     expect(last().opts.bands[0].series).toEqual([2, 1]);
     expect(last().opts.series[1].fill).toBeDefined();
     expect(last().opts.series[2].fill).toBeUndefined();
-    // The cursor shows b's own 2, not the total 3 or 5.
-    expect(last().opts.series[2].value({}, 5, 2, 0)).toBe("2");
-    expect(last().opts.series[2].value({}, 3, 2, null)).toBe("—");
+    // The cursor shows b's own 2, not the total 3.
+    fireEvent.keyDown(screen.getByRole("group", { name: "stack" }), { key: "Home" });
+    expect(screen.getAllByTestId("chart-tooltip-row").map((r) => r.textContent)).toEqual(["a1", "b2"]);
   });
 
   it("describes each series' own figures in the caption, not the running total", () => {
@@ -379,7 +409,6 @@ describe("a day bucket in a short window (the empty-dashboards audit's workflow 
     // uPlot reads local fields of what tzDate returns: for 00:00Z the UTC date must be 29 October in every zone.
     const shifted = opts.tzDate(day) as Date;
     expect([shifted.getFullYear(), shifted.getMonth(), shifted.getDate(), shifted.getHours()]).toEqual([2026, 9, 29, 0]);
-    expect(opts.series[0].value).toBe("{YYYY}-{MM}-{DD}");
     expect(screen.getByTestId("chart-bucket-note")).toHaveTextContent("1-day buckets: UTC calendar dates");
     expect(screen.getByRole("group", { name: "runs" }).querySelector("figcaption")).toHaveTextContent("1-day buckets: UTC calendar dates.");
   }
@@ -562,15 +591,11 @@ describe("hover: the sample under the pointer", () => {
     expect(screen.queryByTestId("chart-sample-live")).toBeNull();
   });
 
-  it("writes every value through `format` when one is given: the tooltip, the axis, the legend and the caption", () => {
+  it("writes every value through `format` when one is given: the tooltip, the axis and the caption", () => {
     const toTenth = (v: number) => `${v.toFixed(1)}%`;
     render(<UPlotChart timestamps={TIMES} series={[series("Coverage", [74.2, 74.1, null, 75, 75.5])]} format={toTenth} height={36} label="Coverage" compact />);
     fireEvent.keyDown(screen.getByRole("group", { name: "Coverage" }), { key: "Home" });
     expect(screen.getAllByTestId("chart-tooltip-row").map((r) => r.textContent)).toEqual(["74.2%"]);
-    const { opts } = last();
-    expect(opts.series[1].value({}, 74.1)).toBe("74.1%");
-    // A gap still reads as no value, not as format(NaN).
-    expect(opts.series[1].value({}, null)).toBe("—");
     expect(document.querySelector("figcaption")).toHaveTextContent("Coverage: latest 75.5%, between 74.1% and 75.5%.");
   });
 });

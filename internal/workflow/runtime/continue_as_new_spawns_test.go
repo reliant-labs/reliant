@@ -56,6 +56,11 @@ type canSpawnEnv struct {
 	// onLLM, when set, runs inside CallLLM (after counting) — used to flip
 	// the pressure seam at a precise point in a thread's progress.
 	onLLM func(thread string, n int)
+	// onTools, when set, runs inside ExecuteTools: how a test holds a tool
+	// batch in flight (continue_as_new_waits_test.go).
+	onTools func(ctx context.Context, input types.ActivityInput)
+	// released are the wait release keys the run recorded.
+	released map[string]releasedWaits
 
 	enqueued     []map[string]interface{}
 	toolStatuses []map[string]interface{}
@@ -92,7 +97,6 @@ func newCANSpawnEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSp
 		return map[string]interface{}{}, nil
 	}, activity.RegisterOptions{Name: "LoadPresetParams"})
 	for _, name := range []string{"WorkflowStatus", "Cleanup", "EmitThreadEvent", "WorkflowError", "ValidateThreadOwnership", "SaveMessage"} {
-		name := name
 		switch name {
 		case "ValidateThreadOwnership":
 			env.RegisterActivityWithOptions(func(_ context.Context, _ map[string]interface{}) (map[string]interface{}, error) {
@@ -130,9 +134,16 @@ func newCANSpawnEnv(t *testing.T, env *testsuite.TestWorkflowEnvironment) *canSp
 		e.mu.Unlock()
 		return map[string]interface{}{"id": "am-" + input["tool_call_id"].(string)}, nil
 	}, activity.RegisterOptions{Name: "EnqueueAgentMessage"})
-	env.RegisterActivityWithOptions(func(_ context.Context, _ types.ActivityInput) (map[string]interface{}, error) {
+	env.RegisterActivityWithOptions(func(ctx context.Context, input types.ActivityInput) (map[string]interface{}, error) {
+		e.mu.Lock()
+		hook := e.onTools
+		e.mu.Unlock()
+		if hook != nil {
+			hook(ctx, input)
+		}
 		return map[string]interface{}{"tool_results": []interface{}{}}, nil
 	}, activity.RegisterOptions{Name: "ExecuteTools"})
+	env.RegisterActivityWithOptions(e.releaseThreadWaits, activity.RegisterOptions{Name: ReleaseThreadWaitsActivityName})
 	env.RegisterActivityWithOptions(func(_ context.Context, input types.ActivityInput) (map[string]interface{}, error) {
 		return e.callLLM(input)
 	}, activity.RegisterOptions{Name: "CallLLM"})

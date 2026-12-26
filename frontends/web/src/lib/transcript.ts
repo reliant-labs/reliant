@@ -52,7 +52,9 @@ export function formatTranscript(
     const label = message.sender
       ? message.sender.kind === AgentMessageKind.RUN_MESSAGE
         ? `Message from run ${message.sender.title || "another run"}`
-        : `Message from ${message.sender.title || "another agent"}`
+        : message.sender.kind === AgentMessageKind.WAIT_RESULT
+          ? "Wait result"
+          : `Message from ${message.sender.title || "another agent"}`
       : roleLabel(message.role);
     if (!label) continue;
 

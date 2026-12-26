@@ -19,7 +19,7 @@ import (
 	fat "github.com/reliant-labs/forge/pkg/accesstoken"
 )
 
-// An MCP client that authorized at the control plane for the Reliant Forge
+// An MCP client that authorized at the control plane for the Reliant Cloud
 // connector presents an `rlat_` holding mcp:forge, issued for this endpoint's
 // RFC 8707 resource. These tests pin when /forge/mcp accepts one (the control
 // plane is a listed authorization server, the audience is exactly this
@@ -379,5 +379,5 @@ func TestForgeOpenAccessTokenSessionFollowsTheCurrentBinding(t *testing.T) {
 	res, err = call()
 	require.NoError(t, err)
 	require.True(t, res.IsError, "the open session kept acting through the grant its client is no longer bound to")
-	assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, "reconnect Reliant Forge")
+	assert.Contains(t, res.Content[0].(*mcp.TextContent).Text, "reconnect Reliant Cloud")
 }

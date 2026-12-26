@@ -24,7 +24,8 @@ const resourceSampleInterval = 10 * time.Second
 // machine_stats has always been the kernel's view of the machine (load,
 // MemTotal, MemAvailable), not the pod's; the pod's memory is the workspace
 // cgroup's, which cgroupmem reports. Nothing here is exported over OTLP: the
-// heartbeat is the daemon's only telemetry path.
+// heartbeat is the only path for these figures (the daemon's relayed spans,
+// trace_relay.go, carry none of them).
 func newResources() *machinehealth.Resources {
 	s, err := resmetrics.Start(context.Background(), resmetrics.Options{
 		Groups:   resmetrics.GroupAll,

@@ -14,8 +14,14 @@
 
 import { Link } from "@tanstack/react-router";
 import { Loader2, MessageSquare, SearchX } from "lucide-react";
-import { useMobileChatScope } from "./mobileScope";
+import { useMemo } from "react";
+import { useMobileView } from "./mobileScope";
 import { useChatSearch } from "../../hooks/chat-pull-queries";
+import { useProjectGroups } from "../../hooks/project-group-queries";
+import { scopeListsGroupChat } from "../../lib/sidebarGroups";
+import { chatScopeOf, groupSectionScopeOf, lensGroupOf } from "../../lib/urlState/shellScopeStore";
+import type { Chat } from "../../types/chat";
+import { ChatListFailed } from "../Layout/ChatListFailed";
 import { relativeTime } from "./relativeTime";
 import {
   MOBILE_PRIMARY_ACTION,
@@ -28,9 +34,14 @@ import {
 import { mobileChatPath, mobileNewChatPath } from "@/lib/paths";
 
 export function MobileChatSearchTab({ query }: { query: string }) {
-  // The chat list's scope: the URL's one project (`?projects=`), or every project.
-  const scope = useMobileChatScope();
-  const { results, isLoading, titleOnly } = useChatSearch(scope, query);
+  // The chat list's scope and its rule for a project group's chats, as desktop's ChatSearch has them.
+  const { scope, lens, ready, failure } = useMobileView();
+  const { groups } = useProjectGroups();
+  const within = useMemo(() => {
+    const sections = groupSectionScopeOf(scope, lens);
+    return { groupId: lensGroupOf(scope, lens), listed: (chat: Chat) => scopeListsGroupChat(chat, groups, sections) };
+  }, [scope, lens, groups]);
+  const { results, isLoading, titleOnly, listFailed, retry, retrying } = useChatSearch(chatScopeOf(scope), query, ready, within);
   // The server search failed or timed out: these are title matches alone.
   const titleOnlyNotice = titleOnly && (
     <p role="status" className="px-4 pt-3 text-meta text-muted-foreground">
@@ -38,13 +49,18 @@ export function MobileChatSearchTab({ query }: { query: string }) {
     </p>
   );
 
-  if (isLoading && results.length === 0) {
+  // A tag whose projects could not be read: there is nothing to search yet.
+  if (failure) return <ChatListFailed className="m-4" onRetry={failure.retry} retrying={failure.retrying} />;
+
+  if ((!ready || isLoading) && results.length === 0) {
     return (
       <div className="flex flex-1 items-center justify-center py-10">
         <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
       </div>
     );
   }
+
+  if (results.length === 0 && listFailed) return <ChatListFailed className="m-4" onRetry={retry} retrying={retrying} />;
 
   if (results.length === 0) {
     return query.trim() ? (

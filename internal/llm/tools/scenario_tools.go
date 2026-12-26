@@ -55,8 +55,9 @@ type ListScenariosParams struct {
 }
 
 type listScenariosTool struct {
-	repo   listScenariosStore
-	drafts scenarioRunDrafts
+	repo      listScenariosStore
+	drafts    scenarioRunDrafts
+	scenarios scenarioLister
 }
 
 const (
@@ -70,8 +71,8 @@ Pass id (required): the workflow UUID, slug, or name, as returned by
 create_workflow or list_workflows.`
 )
 
-func NewListScenariosTool(repo listScenariosStore, drafts scenarioRunDrafts) Tool {
-	tool := &listScenariosTool{repo: repo, drafts: drafts}
+func NewListScenariosTool(repo listScenariosStore, drafts scenarioRunDrafts, scenarios scenarioLister) Tool {
+	tool := &listScenariosTool{repo: repo, drafts: drafts, scenarios: scenarios}
 	return NewToolWrapper[ListScenariosParams, ToolResponse](tool)
 }
 
@@ -88,7 +89,7 @@ func (t *listScenariosTool) RequiresPermission(args ListScenariosParams) (bool, 
 }
 
 func (t *listScenariosTool) Execute(ctx *rctx.ToolContext, args ListScenariosParams) (ToolResponse, error) {
-	if t.repo == nil || t.drafts == nil {
+	if t.repo == nil || t.scenarios == nil || t.drafts == nil {
 		return NewTextErrorResponse("This tool requires a database connection and is not available in daemon-only mode"), nil
 	}
 
@@ -97,7 +98,7 @@ func (t *listScenariosTool) Execute(ctx *rctx.ToolContext, args ListScenariosPar
 		return NewTextErrorResponse(err.Error()), nil
 	}
 
-	scenarios, err := t.repo.ListWorkflowScenariosByDraft(ctx, draft.ID)
+	scenarios, err := t.scenarios.ListDraftWorkflowScenarios(ctx, draft.ID)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to list scenarios: %v", err)), nil
 	}
@@ -538,7 +539,7 @@ func (t *writeScenarioTool) Execute(ctx *rctx.ToolContext, args WriteScenarioPar
 			UpdatedAt:       now,
 		}
 
-		if err := t.repo.CreateWorkflowScenario(ctx, scenario); err != nil {
+		if err := t.scenarios.InsertWorkflowScenario(ctx, scenario); err != nil {
 			return NewTextErrorResponse(fmt.Sprintf("Failed to create scenario: %v", err)), nil
 		}
 	}
@@ -561,7 +562,7 @@ type DeleteScenarioParams struct {
 type deleteScenarioTool struct {
 	repo      deleteScenarioStore
 	drafts    scenarioRunDrafts
-	scenarios scenarioFinder
+	scenarios scenarioDeleteRows
 }
 
 const (
@@ -574,7 +575,7 @@ Pass id (required): the workflow UUID, slug, or name, as returned by
 create_workflow or list_workflows.`
 )
 
-func NewDeleteScenarioTool(repo deleteScenarioStore, drafts scenarioRunDrafts, scenarios scenarioFinder) Tool {
+func NewDeleteScenarioTool(repo deleteScenarioStore, drafts scenarioRunDrafts, scenarios scenarioDeleteRows) Tool {
 	tool := &deleteScenarioTool{repo: repo, drafts: drafts, scenarios: scenarios}
 	return NewToolWrapper[DeleteScenarioParams, ToolResponse](tool)
 }
@@ -613,7 +614,7 @@ func (t *deleteScenarioTool) Execute(ctx *rctx.ToolContext, args DeleteScenarioP
 		return NewTextErrorResponse(fmt.Sprintf("Scenario not found: %s", args.Name)), nil
 	}
 
-	if err := t.repo.DeleteWorkflowScenario(ctx, scenario.ID); err != nil {
+	if err := t.scenarios.RemoveWorkflowScenario(ctx, scenario.ID); err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to delete scenario: %v", err)), nil
 	}
 
@@ -632,7 +633,7 @@ type RunScenarioParams struct {
 type runScenarioTool struct {
 	repo      runScenarioStore
 	drafts    scenarioRunDrafts
-	scenarios scenarioFinder
+	scenarios scenarioRunRows
 	runner    ScenarioRunner
 }
 
@@ -655,7 +656,7 @@ Pass id (required): the workflow UUID, slug, or name, as returned by
 create_workflow or list_workflows.`
 )
 
-func NewRunScenarioTool(repo runScenarioStore, drafts scenarioRunDrafts, scenarios scenarioFinder, runner ScenarioRunner) Tool {
+func NewRunScenarioTool(repo runScenarioStore, drafts scenarioRunDrafts, scenarios scenarioRunRows, runner ScenarioRunner) Tool {
 	tool := &runScenarioTool{repo: repo, drafts: drafts, scenarios: scenarios, runner: runner}
 	return NewToolWrapper[RunScenarioParams, ToolResponse](tool)
 }
@@ -698,7 +699,7 @@ func (t *runScenarioTool) Execute(ctx *rctx.ToolContext, args RunScenarioParams)
 // =============================================================================
 
 // runScenarioByName runs a scenario and returns the formatted result
-func runScenarioByName(ctx *rctx.ToolContext, repo scenarioExecStore, drafts scenarioRunDrafts, scenarios scenarioFinder, runner ScenarioRunner, draft *db.WorkflowDraft, name string) (ToolResponse, error) {
+func runScenarioByName(ctx *rctx.ToolContext, repo scenarioExecStore, drafts scenarioRunDrafts, scenarios scenarioRunRows, runner ScenarioRunner, draft *db.WorkflowDraft, name string) (ToolResponse, error) {
 	scenario, err := scenarios.FindWorkflowScenarioByName(ctx, draft.ID, name)
 	if err != nil {
 		return NewTextErrorResponse(fmt.Sprintf("Failed to find scenario: %v", err)), nil
@@ -723,7 +724,7 @@ func runScenarioByName(ctx *rctx.ToolContext, repo scenarioExecStore, drafts sce
 	// Update the result in the database
 	resultJSON, err := result.ToJSON()
 	if err == nil {
-		if updateErr := repo.UpdateWorkflowScenarioResult(ctx, scenario.ID, string(result.Status), resultJSON); updateErr != nil {
+		if updateErr := scenarios.RecordWorkflowScenarioResult(ctx, scenario.ID, string(result.Status), resultJSON); updateErr != nil {
 			logging.Warn("Failed to update scenario result", "error", updateErr)
 		}
 	}

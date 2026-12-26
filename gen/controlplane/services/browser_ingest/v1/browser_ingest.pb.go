@@ -40,7 +40,10 @@ type BrowserIngestKey struct {
 	CreatedAt      *timestamppb.Timestamp `protobuf:"bytes,7,opt,name=created_at,json=createdAt,proto3" json:"created_at,omitempty"`
 	UpdatedAt      *timestamppb.Timestamp `protobuf:"bytes,8,opt,name=updated_at,json=updatedAt,proto3" json:"updated_at,omitempty"`
 	// Set once revoked.
-	RevokedAt     *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	RevokedAt *timestamppb.Timestamp `protobuf:"bytes,9,opt,name=revoked_at,json=revokedAt,proto3" json:"revoked_at,omitempty"`
+	// Set for an APP key: the app the key is bound to. `frontend` is then the
+	// ClientApp's name and allowed_origins is empty. Unset for a browser key.
+	App           *ClientApp `protobuf:"bytes,10,opt,name=app,proto3" json:"app,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -138,22 +141,318 @@ func (x *BrowserIngestKey) GetRevokedAt() *timestamppb.Timestamp {
 	return nil
 }
 
+func (x *BrowserIngestKey) GetApp() *ClientApp {
+	if x != nil {
+		return x.App
+	}
+	return nil
+}
+
+// ClientApp is the mobile app an APP key is bound to (forge.ClientApp).
+type ClientApp struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// ios, android or react-native.
+	Platform string `protobuf:"bytes,1,opt,name=platform,proto3" json:"platform,omitempty"`
+	// The app's store identity: the iOS bundle id or the Android package name
+	// (com.example.app).
+	AppId string `protobuf:"bytes,2,opt,name=app_id,json=appId,proto3" json:"app_id,omitempty"`
+	// attestation is the app's optional attestation (forge.ClientApp
+	// attestation; internal/clientattest): unset or mode off verifies nothing.
+	// EnsureKey holds the key at it on every call, and the answer echoes the
+	// normalized declaration, so a control plane that predates the field (and
+	// drops it) is told apart by its missing echo.
+	Attestation   *ClientAppAttestation `protobuf:"bytes,3,opt,name=attestation,proto3" json:"attestation,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientApp) Reset() {
+	*x = ClientApp{}
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientApp) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientApp) ProtoMessage() {}
+
+func (x *ClientApp) ProtoReflect() protoreflect.Message {
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientApp.ProtoReflect.Descriptor instead.
+func (*ClientApp) Descriptor() ([]byte, []int) {
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{1}
+}
+
+func (x *ClientApp) GetPlatform() string {
+	if x != nil {
+		return x.Platform
+	}
+	return ""
+}
+
+func (x *ClientApp) GetAppId() string {
+	if x != nil {
+		return x.AppId
+	}
+	return ""
+}
+
+func (x *ClientApp) GetAttestation() *ClientAppAttestation {
+	if x != nil {
+		return x.Attestation
+	}
+	return nil
+}
+
+// ClientAppAttestation is how an app key's ingest treats attestation, and the
+// facts each platform's proof is checked against. Validated by the handler
+// (clientattest.Policy.Normalize), which names the field that is wrong.
+type ClientAppAttestation struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// off (the default), audit (admit everything, label each batch attested or
+	// not) or enforce (admit only batches with a valid attestation session).
+	Mode string `protobuf:"bytes,1,opt,name=mode,proto3" json:"mode,omitempty"`
+	// App Attest: an ios app's, or a react-native app's that attests on iOS.
+	Ios *ClientAppAttestationIOS `protobuf:"bytes,2,opt,name=ios,proto3" json:"ios,omitempty"`
+	// Play Integrity: an android app's, or a react-native app's on Android.
+	Android       *ClientAppAttestationAndroid `protobuf:"bytes,3,opt,name=android,proto3" json:"android,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientAppAttestation) Reset() {
+	*x = ClientAppAttestation{}
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientAppAttestation) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientAppAttestation) ProtoMessage() {}
+
+func (x *ClientAppAttestation) ProtoReflect() protoreflect.Message {
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientAppAttestation.ProtoReflect.Descriptor instead.
+func (*ClientAppAttestation) Descriptor() ([]byte, []int) {
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{2}
+}
+
+func (x *ClientAppAttestation) GetMode() string {
+	if x != nil {
+		return x.Mode
+	}
+	return ""
+}
+
+func (x *ClientAppAttestation) GetIos() *ClientAppAttestationIOS {
+	if x != nil {
+		return x.Ios
+	}
+	return nil
+}
+
+func (x *ClientAppAttestation) GetAndroid() *ClientAppAttestationAndroid {
+	if x != nil {
+		return x.Android
+	}
+	return nil
+}
+
+type ClientAppAttestationIOS struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// The 10-character Apple Developer Team ID.
+	TeamId string `protobuf:"bytes,1,opt,name=team_id,json=teamId,proto3" json:"team_id,omitempty"`
+	// Defaults to the app's app_id.
+	BundleId string `protobuf:"bytes,2,opt,name=bundle_id,json=bundleId,proto3" json:"bundle_id,omitempty"`
+	// production (App Store, TestFlight; the default) or development.
+	Environment   string `protobuf:"bytes,3,opt,name=environment,proto3" json:"environment,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ClientAppAttestationIOS) Reset() {
+	*x = ClientAppAttestationIOS{}
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientAppAttestationIOS) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientAppAttestationIOS) ProtoMessage() {}
+
+func (x *ClientAppAttestationIOS) ProtoReflect() protoreflect.Message {
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientAppAttestationIOS.ProtoReflect.Descriptor instead.
+func (*ClientAppAttestationIOS) Descriptor() ([]byte, []int) {
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{3}
+}
+
+func (x *ClientAppAttestationIOS) GetTeamId() string {
+	if x != nil {
+		return x.TeamId
+	}
+	return ""
+}
+
+func (x *ClientAppAttestationIOS) GetBundleId() string {
+	if x != nil {
+		return x.BundleId
+	}
+	return ""
+}
+
+func (x *ClientAppAttestationIOS) GetEnvironment() string {
+	if x != nil {
+		return x.Environment
+	}
+	return ""
+}
+
+type ClientAppAttestationAndroid struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Defaults to the app's app_id.
+	PackageName string `protobuf:"bytes,1,opt,name=package_name,json=packageName,proto3" json:"package_name,omitempty"`
+	// The Google Cloud project number linked to the app in Play Console.
+	CloudProjectNumber string `protobuf:"bytes,2,opt,name=cloud_project_number,json=cloudProjectNumber,proto3" json:"cloud_project_number,omitempty"`
+	// The env's managed secret holding a service account key of that project,
+	// which the platform decodes integrity tokens with.
+	CredentialSecret string `protobuf:"bytes,3,opt,name=credential_secret,json=credentialSecret,proto3" json:"credential_secret,omitempty"`
+	// The app signing certificates' SHA-256 digests (base64url, as Play
+	// reports them); empty accepts any certificate Play recognizes.
+	CertificateSha256 []string `protobuf:"bytes,4,rep,name=certificate_sha256,json=certificateSha256,proto3" json:"certificate_sha256,omitempty"`
+	// The weakest device verdict admitted: none, basic, device (the default)
+	// or strong.
+	DeviceIntegrity string `protobuf:"bytes,5,opt,name=device_integrity,json=deviceIntegrity,proto3" json:"device_integrity,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *ClientAppAttestationAndroid) Reset() {
+	*x = ClientAppAttestationAndroid{}
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ClientAppAttestationAndroid) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ClientAppAttestationAndroid) ProtoMessage() {}
+
+func (x *ClientAppAttestationAndroid) ProtoReflect() protoreflect.Message {
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ClientAppAttestationAndroid.ProtoReflect.Descriptor instead.
+func (*ClientAppAttestationAndroid) Descriptor() ([]byte, []int) {
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{4}
+}
+
+func (x *ClientAppAttestationAndroid) GetPackageName() string {
+	if x != nil {
+		return x.PackageName
+	}
+	return ""
+}
+
+func (x *ClientAppAttestationAndroid) GetCloudProjectNumber() string {
+	if x != nil {
+		return x.CloudProjectNumber
+	}
+	return ""
+}
+
+func (x *ClientAppAttestationAndroid) GetCredentialSecret() string {
+	if x != nil {
+		return x.CredentialSecret
+	}
+	return ""
+}
+
+func (x *ClientAppAttestationAndroid) GetCertificateSha256() []string {
+	if x != nil {
+		return x.CertificateSha256
+	}
+	return nil
+}
+
+func (x *ClientAppAttestationAndroid) GetDeviceIntegrity() string {
+	if x != nil {
+		return x.DeviceIntegrity
+	}
+	return ""
+}
+
 type EnsureKeyRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	EnvironmentId string                 `protobuf:"bytes,1,opt,name=environment_id,json=environmentId,proto3" json:"environment_id,omitempty"`
-	Frontend      string                 `protobuf:"bytes,2,opt,name=frontend,proto3" json:"frontend,omitempty"`
-	Origins       []string               `protobuf:"bytes,3,rep,name=origins,proto3" json:"origins,omitempty"`
+	// The forge frontend, or with `app` the ClientApp's name. Either way it is
+	// the key's name within the environment: one live key per name.
+	Frontend string `protobuf:"bytes,2,opt,name=frontend,proto3" json:"frontend,omitempty"`
+	// Required (at least one) for a browser key; must be empty with `app`. The
+	// handler enforces both: the field allows zero items so an app key can omit it.
+	Origins []string `protobuf:"bytes,3,rep,name=origins,proto3" json:"origins,omitempty"`
 	// The org this request acts in (docs/orgs.md). Unset: the caller's default
 	// org. A person must be a member of it; a machine credential may name only
 	// its own org.
-	OrgId         *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	OrgId *string `protobuf:"bytes,4,opt,name=org_id,json=orgId,proto3,oneof" json:"org_id,omitempty"`
+	// Set to mint an APP key for a mobile app instead of a browser key.
+	App           *ClientApp `protobuf:"bytes,5,opt,name=app,proto3,oneof" json:"app,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *EnsureKeyRequest) Reset() {
 	*x = EnsureKeyRequest{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -165,7 +464,7 @@ func (x *EnsureKeyRequest) String() string {
 func (*EnsureKeyRequest) ProtoMessage() {}
 
 func (x *EnsureKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -178,7 +477,7 @@ func (x *EnsureKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureKeyRequest.ProtoReflect.Descriptor instead.
 func (*EnsureKeyRequest) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{1}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{5}
 }
 
 func (x *EnsureKeyRequest) GetEnvironmentId() string {
@@ -209,6 +508,13 @@ func (x *EnsureKeyRequest) GetOrgId() string {
 	return ""
 }
 
+func (x *EnsureKeyRequest) GetApp() *ClientApp {
+	if x != nil {
+		return x.App
+	}
+	return nil
+}
+
 type EnsureKeyResponse struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	Key   *BrowserIngestKey      `protobuf:"bytes,1,opt,name=key,proto3" json:"key,omitempty"`
@@ -220,7 +526,7 @@ type EnsureKeyResponse struct {
 
 func (x *EnsureKeyResponse) Reset() {
 	*x = EnsureKeyResponse{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -232,7 +538,7 @@ func (x *EnsureKeyResponse) String() string {
 func (*EnsureKeyResponse) ProtoMessage() {}
 
 func (x *EnsureKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[2]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -245,7 +551,7 @@ func (x *EnsureKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use EnsureKeyResponse.ProtoReflect.Descriptor instead.
 func (*EnsureKeyResponse) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{2}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{6}
 }
 
 func (x *EnsureKeyResponse) GetKey() *BrowserIngestKey {
@@ -277,7 +583,7 @@ type ListKeysRequest struct {
 
 func (x *ListKeysRequest) Reset() {
 	*x = ListKeysRequest{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[7]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -289,7 +595,7 @@ func (x *ListKeysRequest) String() string {
 func (*ListKeysRequest) ProtoMessage() {}
 
 func (x *ListKeysRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[7]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -302,7 +608,7 @@ func (x *ListKeysRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysRequest.ProtoReflect.Descriptor instead.
 func (*ListKeysRequest) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{3}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{7}
 }
 
 func (x *ListKeysRequest) GetEnvironmentId() string {
@@ -335,7 +641,7 @@ type ListKeysResponse struct {
 
 func (x *ListKeysResponse) Reset() {
 	*x = ListKeysResponse{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[8]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -347,7 +653,7 @@ func (x *ListKeysResponse) String() string {
 func (*ListKeysResponse) ProtoMessage() {}
 
 func (x *ListKeysResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[4]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[8]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -360,7 +666,7 @@ func (x *ListKeysResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListKeysResponse.ProtoReflect.Descriptor instead.
 func (*ListKeysResponse) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{4}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{8}
 }
 
 func (x *ListKeysResponse) GetKeys() []*BrowserIngestKey {
@@ -383,7 +689,7 @@ type RevokeKeyRequest struct {
 
 func (x *RevokeKeyRequest) Reset() {
 	*x = RevokeKeyRequest{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[9]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -395,7 +701,7 @@ func (x *RevokeKeyRequest) String() string {
 func (*RevokeKeyRequest) ProtoMessage() {}
 
 func (x *RevokeKeyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[9]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -408,7 +714,7 @@ func (x *RevokeKeyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeKeyRequest.ProtoReflect.Descriptor instead.
 func (*RevokeKeyRequest) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{5}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{9}
 }
 
 func (x *RevokeKeyRequest) GetKeyId() string {
@@ -434,7 +740,7 @@ type RevokeKeyResponse struct {
 
 func (x *RevokeKeyResponse) Reset() {
 	*x = RevokeKeyResponse{}
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[10]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -446,7 +752,7 @@ func (x *RevokeKeyResponse) String() string {
 func (*RevokeKeyResponse) ProtoMessage() {}
 
 func (x *RevokeKeyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[6]
+	mi := &file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[10]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -459,7 +765,7 @@ func (x *RevokeKeyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RevokeKeyResponse.ProtoReflect.Descriptor instead.
 func (*RevokeKeyResponse) Descriptor() ([]byte, []int) {
-	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{6}
+	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP(), []int{10}
 }
 
 func (x *RevokeKeyResponse) GetKey() *BrowserIngestKey {
@@ -473,7 +779,7 @@ var File_services_browser_ingest_v1_browser_ingest_proto protoreflect.FileDescri
 
 const file_services_browser_ingest_v1_browser_ingest_proto_rawDesc = "" +
 	"\n" +
-	"/services/browser_ingest/v1/browser_ingest.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\xed\x02\n" +
+	"/services/browser_ingest/v1/browser_ingest.proto\x12\x0fcontrolplane.v1\x1a\x1fgoogle/protobuf/timestamp.proto\"\x9b\x03\n" +
 	"\x10BrowserIngestKey\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12%\n" +
 	"\x0eenvironment_id\x18\x02 \x01(\tR\renvironmentId\x12\x1a\n" +
@@ -486,13 +792,35 @@ const file_services_browser_ingest_v1_browser_ingest_proto_rawDesc = "" +
 	"\n" +
 	"updated_at\x18\b \x01(\v2\x1a.google.protobuf.TimestampR\tupdatedAt\x129\n" +
 	"\n" +
-	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\"\x96\x01\n" +
+	"revoked_at\x18\t \x01(\v2\x1a.google.protobuf.TimestampR\trevokedAt\x12,\n" +
+	"\x03app\x18\n" +
+	" \x01(\v2\x1a.controlplane.v1.ClientAppR\x03app\"\x87\x01\n" +
+	"\tClientApp\x12\x1a\n" +
+	"\bplatform\x18\x01 \x01(\tR\bplatform\x12\x15\n" +
+	"\x06app_id\x18\x02 \x01(\tR\x05appId\x12G\n" +
+	"\vattestation\x18\x03 \x01(\v2%.controlplane.v1.ClientAppAttestationR\vattestation\"\xae\x01\n" +
+	"\x14ClientAppAttestation\x12\x12\n" +
+	"\x04mode\x18\x01 \x01(\tR\x04mode\x12:\n" +
+	"\x03ios\x18\x02 \x01(\v2(.controlplane.v1.ClientAppAttestationIOSR\x03ios\x12F\n" +
+	"\aandroid\x18\x03 \x01(\v2,.controlplane.v1.ClientAppAttestationAndroidR\aandroid\"q\n" +
+	"\x17ClientAppAttestationIOS\x12\x17\n" +
+	"\ateam_id\x18\x01 \x01(\tR\x06teamId\x12\x1b\n" +
+	"\tbundle_id\x18\x02 \x01(\tR\bbundleId\x12 \n" +
+	"\venvironment\x18\x03 \x01(\tR\venvironment\"\xf9\x01\n" +
+	"\x1bClientAppAttestationAndroid\x12!\n" +
+	"\fpackage_name\x18\x01 \x01(\tR\vpackageName\x120\n" +
+	"\x14cloud_project_number\x18\x02 \x01(\tR\x12cloudProjectNumber\x12+\n" +
+	"\x11credential_secret\x18\x03 \x01(\tR\x10credentialSecret\x12-\n" +
+	"\x12certificate_sha256\x18\x04 \x03(\tR\x11certificateSha256\x12)\n" +
+	"\x10device_integrity\x18\x05 \x01(\tR\x0fdeviceIntegrity\"\xd1\x01\n" +
 	"\x10EnsureKeyRequest\x12%\n" +
 	"\x0eenvironment_id\x18\x01 \x01(\tR\renvironmentId\x12\x1a\n" +
 	"\bfrontend\x18\x02 \x01(\tR\bfrontend\x12\x18\n" +
 	"\aorigins\x18\x03 \x03(\tR\aorigins\x12\x1a\n" +
-	"\x06org_id\x18\x04 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
-	"\a_org_id\"b\n" +
+	"\x06org_id\x18\x04 \x01(\tH\x00R\x05orgId\x88\x01\x01\x121\n" +
+	"\x03app\x18\x05 \x01(\v2\x1a.controlplane.v1.ClientAppH\x01R\x03app\x88\x01\x01B\t\n" +
+	"\a_org_idB\x06\n" +
+	"\x04_app\"b\n" +
 	"\x11EnsureKeyResponse\x123\n" +
 	"\x03key\x18\x01 \x01(\v2!.controlplane.v1.BrowserIngestKeyR\x03key\x12\x18\n" +
 	"\acreated\x18\x02 \x01(\bR\acreated\"\xb9\x01\n" +
@@ -529,35 +857,44 @@ func file_services_browser_ingest_v1_browser_ingest_proto_rawDescGZIP() []byte {
 	return file_services_browser_ingest_v1_browser_ingest_proto_rawDescData
 }
 
-var file_services_browser_ingest_v1_browser_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 7)
+var file_services_browser_ingest_v1_browser_ingest_proto_msgTypes = make([]protoimpl.MessageInfo, 11)
 var file_services_browser_ingest_v1_browser_ingest_proto_goTypes = []any{
-	(*BrowserIngestKey)(nil),      // 0: controlplane.v1.BrowserIngestKey
-	(*EnsureKeyRequest)(nil),      // 1: controlplane.v1.EnsureKeyRequest
-	(*EnsureKeyResponse)(nil),     // 2: controlplane.v1.EnsureKeyResponse
-	(*ListKeysRequest)(nil),       // 3: controlplane.v1.ListKeysRequest
-	(*ListKeysResponse)(nil),      // 4: controlplane.v1.ListKeysResponse
-	(*RevokeKeyRequest)(nil),      // 5: controlplane.v1.RevokeKeyRequest
-	(*RevokeKeyResponse)(nil),     // 6: controlplane.v1.RevokeKeyResponse
-	(*timestamppb.Timestamp)(nil), // 7: google.protobuf.Timestamp
+	(*BrowserIngestKey)(nil),            // 0: controlplane.v1.BrowserIngestKey
+	(*ClientApp)(nil),                   // 1: controlplane.v1.ClientApp
+	(*ClientAppAttestation)(nil),        // 2: controlplane.v1.ClientAppAttestation
+	(*ClientAppAttestationIOS)(nil),     // 3: controlplane.v1.ClientAppAttestationIOS
+	(*ClientAppAttestationAndroid)(nil), // 4: controlplane.v1.ClientAppAttestationAndroid
+	(*EnsureKeyRequest)(nil),            // 5: controlplane.v1.EnsureKeyRequest
+	(*EnsureKeyResponse)(nil),           // 6: controlplane.v1.EnsureKeyResponse
+	(*ListKeysRequest)(nil),             // 7: controlplane.v1.ListKeysRequest
+	(*ListKeysResponse)(nil),            // 8: controlplane.v1.ListKeysResponse
+	(*RevokeKeyRequest)(nil),            // 9: controlplane.v1.RevokeKeyRequest
+	(*RevokeKeyResponse)(nil),           // 10: controlplane.v1.RevokeKeyResponse
+	(*timestamppb.Timestamp)(nil),       // 11: google.protobuf.Timestamp
 }
 var file_services_browser_ingest_v1_browser_ingest_proto_depIdxs = []int32{
-	7, // 0: controlplane.v1.BrowserIngestKey.created_at:type_name -> google.protobuf.Timestamp
-	7, // 1: controlplane.v1.BrowserIngestKey.updated_at:type_name -> google.protobuf.Timestamp
-	7, // 2: controlplane.v1.BrowserIngestKey.revoked_at:type_name -> google.protobuf.Timestamp
-	0, // 3: controlplane.v1.EnsureKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
-	0, // 4: controlplane.v1.ListKeysResponse.keys:type_name -> controlplane.v1.BrowserIngestKey
-	0, // 5: controlplane.v1.RevokeKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
-	1, // 6: controlplane.v1.BrowserIngestService.EnsureKey:input_type -> controlplane.v1.EnsureKeyRequest
-	3, // 7: controlplane.v1.BrowserIngestService.ListKeys:input_type -> controlplane.v1.ListKeysRequest
-	5, // 8: controlplane.v1.BrowserIngestService.RevokeKey:input_type -> controlplane.v1.RevokeKeyRequest
-	2, // 9: controlplane.v1.BrowserIngestService.EnsureKey:output_type -> controlplane.v1.EnsureKeyResponse
-	4, // 10: controlplane.v1.BrowserIngestService.ListKeys:output_type -> controlplane.v1.ListKeysResponse
-	6, // 11: controlplane.v1.BrowserIngestService.RevokeKey:output_type -> controlplane.v1.RevokeKeyResponse
-	9, // [9:12] is the sub-list for method output_type
-	6, // [6:9] is the sub-list for method input_type
-	6, // [6:6] is the sub-list for extension type_name
-	6, // [6:6] is the sub-list for extension extendee
-	0, // [0:6] is the sub-list for field type_name
+	11, // 0: controlplane.v1.BrowserIngestKey.created_at:type_name -> google.protobuf.Timestamp
+	11, // 1: controlplane.v1.BrowserIngestKey.updated_at:type_name -> google.protobuf.Timestamp
+	11, // 2: controlplane.v1.BrowserIngestKey.revoked_at:type_name -> google.protobuf.Timestamp
+	1,  // 3: controlplane.v1.BrowserIngestKey.app:type_name -> controlplane.v1.ClientApp
+	2,  // 4: controlplane.v1.ClientApp.attestation:type_name -> controlplane.v1.ClientAppAttestation
+	3,  // 5: controlplane.v1.ClientAppAttestation.ios:type_name -> controlplane.v1.ClientAppAttestationIOS
+	4,  // 6: controlplane.v1.ClientAppAttestation.android:type_name -> controlplane.v1.ClientAppAttestationAndroid
+	1,  // 7: controlplane.v1.EnsureKeyRequest.app:type_name -> controlplane.v1.ClientApp
+	0,  // 8: controlplane.v1.EnsureKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
+	0,  // 9: controlplane.v1.ListKeysResponse.keys:type_name -> controlplane.v1.BrowserIngestKey
+	0,  // 10: controlplane.v1.RevokeKeyResponse.key:type_name -> controlplane.v1.BrowserIngestKey
+	5,  // 11: controlplane.v1.BrowserIngestService.EnsureKey:input_type -> controlplane.v1.EnsureKeyRequest
+	7,  // 12: controlplane.v1.BrowserIngestService.ListKeys:input_type -> controlplane.v1.ListKeysRequest
+	9,  // 13: controlplane.v1.BrowserIngestService.RevokeKey:input_type -> controlplane.v1.RevokeKeyRequest
+	6,  // 14: controlplane.v1.BrowserIngestService.EnsureKey:output_type -> controlplane.v1.EnsureKeyResponse
+	8,  // 15: controlplane.v1.BrowserIngestService.ListKeys:output_type -> controlplane.v1.ListKeysResponse
+	10, // 16: controlplane.v1.BrowserIngestService.RevokeKey:output_type -> controlplane.v1.RevokeKeyResponse
+	14, // [14:17] is the sub-list for method output_type
+	11, // [11:14] is the sub-list for method input_type
+	11, // [11:11] is the sub-list for extension type_name
+	11, // [11:11] is the sub-list for extension extendee
+	0,  // [0:11] is the sub-list for field type_name
 }
 
 func init() { file_services_browser_ingest_v1_browser_ingest_proto_init() }
@@ -565,16 +902,16 @@ func file_services_browser_ingest_v1_browser_ingest_proto_init() {
 	if File_services_browser_ingest_v1_browser_ingest_proto != nil {
 		return
 	}
-	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[1].OneofWrappers = []any{}
-	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[3].OneofWrappers = []any{}
 	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[5].OneofWrappers = []any{}
+	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[7].OneofWrappers = []any{}
+	file_services_browser_ingest_v1_browser_ingest_proto_msgTypes[9].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_browser_ingest_v1_browser_ingest_proto_rawDesc), len(file_services_browser_ingest_v1_browser_ingest_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   7,
+			NumMessages:   11,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

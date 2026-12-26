@@ -66,6 +66,10 @@ type rpcCall func(ctx context.Context, s *gtm.Service, org, id string) error
 // TestGtmViewerMatrixCoversEveryRPC holds it to the proto.
 func everyRPC() map[string]rpcCall {
 	return map[string]rpcCall{
+		"GetGtmAttention": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.GetGtmAttention(ctx, connect.NewRequest(&pb.GetGtmAttentionRequest{OrgId: org}))
+			return err
+		},
 		"ListStrategies": func(ctx context.Context, s *gtm.Service, org, _ string) error {
 			_, err := s.ListStrategies(ctx, connect.NewRequest(&pb.ListStrategiesRequest{OrgId: org}))
 			return err
@@ -424,6 +428,10 @@ func everyRPC() map[string]rpcCall {
 			_, err := s.DeleteContact(ctx, connect.NewRequest(&pb.DeleteContactRequest{OrgId: org, Id: id, Suppress: true}))
 			return err
 		},
+		"ResetWorkAttempt": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ResetWorkAttempt(ctx, connect.NewRequest(&pb.ResetWorkAttemptRequest{OrgId: org, WorkflowKey: "teardown-outreach", SubjectKind: pb.GtmWorkSubjectKind_GTM_WORK_SUBJECT_KIND_CONTACT, SubjectId: id}))
+			return err
+		},
 		"AddContactsToCampaign": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.AddContactsToCampaign(ctx, connect.NewRequest(&pb.AddContactsToCampaignRequest{OrgId: org, CampaignId: id, ContactIds: []string{id}}))
 			return err
@@ -488,6 +496,31 @@ func everyRPC() map[string]rpcCall {
 		},
 		"UnpublishItemFromBlog": func(ctx context.Context, s *gtm.Service, org, id string) error {
 			_, err := s.UnpublishItemFromBlog(ctx, connect.NewRequest(&pb.UnpublishItemFromBlogRequest{OrgId: org, Id: id}))
+			return err
+		},
+		// Ads (gtm_ads.proto).
+		"ListAds": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.ListAds(ctx, connect.NewRequest(&pb.ListAdsRequest{OrgId: org}))
+			return err
+		},
+		"SaveAdDraft": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.SaveAdDraft(ctx, connect.NewRequest(&pb.SaveAdDraftRequest{OrgId: org, ItemId: id}))
+			return err
+		},
+		"CreateAdPaused": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.CreateAdPaused(ctx, connect.NewRequest(&pb.CreateAdPausedRequest{OrgId: org, Id: id, ExpectedHash: "h"}))
+			return err
+		},
+		"ActivateAd": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.ActivateAd(ctx, connect.NewRequest(&pb.ActivateAdRequest{OrgId: org, Id: id, ExpectedHash: "h"}))
+			return err
+		},
+		"PauseAd": func(ctx context.Context, s *gtm.Service, org, id string) error {
+			_, err := s.PauseAd(ctx, connect.NewRequest(&pb.PauseAdRequest{OrgId: org, Id: id, ExpectedHash: "h"}))
+			return err
+		},
+		"SetAdCaps": func(ctx context.Context, s *gtm.Service, org, _ string) error {
+			_, err := s.SetAdCaps(ctx, connect.NewRequest(&pb.SetAdCapsRequest{OrgId: org, Currency: "USD"}))
 			return err
 		},
 		// Voice and messaging (gtm_voice.proto).

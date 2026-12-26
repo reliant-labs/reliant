@@ -8,6 +8,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
 	"github.com/reliant-labs/reliant/internal/ptr"
 )
 
@@ -29,14 +30,14 @@ func (f *Fixture) SeedHiddenMessage(t *testing.T) HiddenMessage {
 		BlockID:   "hidden-block-" + f.ChatID,
 		Secret:    "HIDDEN_SENTINEL_SECRET=compaction-summary-of-the-owners-files",
 	}
-	if err := f.Repo.CreateNumberedMessage(ctx, &db.Message{
+	if err := messagewrite.Over(f.Repo).CreateNumberedMessage(ctx, &db.Message{
 		ID: h.MessageID, ChatID: f.ChatID, ThreadID: f.Transcript.ThreadID, ContextWindowID: f.Transcript.ContextWindowID,
 		Role: reliantv1.MessageRole_MESSAGE_ROLE_USER, DisplayStyle: reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN.Enum(),
 		CreatedAt: SeededAt, UpdatedAt: SeededAt,
 	}); err != nil {
 		t.Fatalf("viewertest: hidden message: %v", err)
 	}
-	if err := f.Repo.CreateContentBlock(ctx, &db.MessageContentBlock{
+	if err := messagewrite.Over(f.Repo).CreateContentBlock(ctx, &db.MessageContentBlock{
 		ID: h.BlockID, MessageID: h.MessageID, Position: 0, Version: ptr.Of(1),
 		BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: ptr.Of(h.Secret),
 		CreatedAt: SeededAt, UpdatedAt: SeededAt,

@@ -29,6 +29,10 @@ type fakeRunStore struct {
 	// slotCount is what the slot guard counts for a member, by attempt; nil
 	// counts the member's row.
 	slotCount func(daemonID string) int
+	// disks is each machine's stored disk report; diskReads counts the reads.
+	disks     map[string]core.MachineDiskRow
+	diskReads int
+	diskLocks int
 	locks     int
 	txs       int
 }
@@ -48,6 +52,29 @@ func (f *fakeRunStore) GetMachinePoolForUser(_ context.Context, userID, id strin
 		}
 	}
 	return nil, core.ErrMachinePoolNotFound
+}
+
+// ListMachineDisk adds the disk the recorded placements keep on each machine
+// to the row's own.
+func (f *fakeRunStore) ListMachineDisk(_ context.Context, _ string, daemonIDs []string) ([]core.MachineDiskRow, error) {
+	f.diskReads++
+	var out []core.MachineDiskRow
+	for _, id := range daemonIDs {
+		row := f.disks[id]
+		row.DaemonID = id
+		for _, p := range f.placed {
+			if p.DaemonID == id {
+				row.ReservedBytes += p.DiskPerRunBytes
+			}
+		}
+		out = append(out, row)
+	}
+	return out, nil
+}
+
+func (f *fakeRunStore) LockMachineDisk(context.Context, string) error {
+	f.diskLocks++
+	return nil
 }
 
 func (f *fakeRunStore) GetMachinePoolByName(_ context.Context, userID, name string) (*core.MachinePool, error) {
@@ -74,6 +101,16 @@ func (f *fakeRunStore) ListChatHeldPoolMembers(_ context.Context, poolID, chatID
 func (f *fakeRunStore) LockMachinePool(context.Context, string) error {
 	f.locks++
 	return nil
+}
+
+func (f *fakeRunStore) ListChatHeldMachines(_ context.Context, chatID string) ([]string, error) {
+	var ids []string
+	for _, p := range f.placed {
+		if p.ChatID == chatID {
+			ids = append(ids, p.DaemonID)
+		}
+	}
+	return ids, nil
 }
 
 func (f *fakeRunStore) CountMachinePoolMemberLiveRuns(_ context.Context, _, daemonID string) (int, error) {
@@ -156,6 +193,45 @@ func TestPlaceRun(t *testing.T) {
 			req:        poolRequest(""),
 			want:       PlaceRunOutput{DaemonID: "id-b", DaemonName: "b", PoolID: "pool-1", PoolName: "cicd"},
 			wantRecord: "id-b", wantRecordPool: "pool-1",
+		},
+		{
+			// cicd-style: a busy with runs pinned to it by id (or another
+			// pool's), which this pool did not place.
+			name: "a member busy with runs the pool did not place is passed over for an idle one",
+			store: func() *fakeRunStore {
+				a := memberRow("a", "connected", 0)
+				a.MachineLiveRuns = 1
+				return newFakeRunStore(a, memberRow("b", "connected", 0))
+			},
+			req:        poolRequest(""),
+			want:       PlaceRunOutput{DaemonID: "id-b", DaemonName: "b", PoolID: "pool-1", PoolName: "cicd"},
+			wantRecord: "id-b", wantRecordPool: "pool-1",
+		},
+		{
+			name: "unrelated runs do not consume pool slots; equal machine load prefers fewer pool runs",
+			store: func() *fakeRunStore {
+				a, b := memberRow("a", "connected", 0), memberRow("b", "connected", 1)
+				a.MachineLiveRuns, b.MachineLiveRuns = 2, 2
+				return newFakeRunStore(a, b)
+			},
+			req:        poolRequest(""),
+			want:       PlaceRunOutput{DaemonID: "id-a", DaemonName: "a", PoolID: "pool-1", PoolName: "cicd"},
+			wantRecord: "id-a", wantRecordPool: "pool-1",
+		},
+		{
+			name: "the machine the chat runs on counts the chat once, so its own run never fills it",
+			store: func() *fakeRunStore {
+				a, b := memberRow("a", "connected", 0), memberRow("b", "connected", 0)
+				a.MachineLiveRuns, b.MachineLiveRuns = 2, 2
+				return newFakeRunStore(a, b)
+			},
+			req: func() RunRequest {
+				r := poolRequest("")
+				r.ChatDaemonID = "id-a"
+				return r
+			}(),
+			want:       PlaceRunOutput{DaemonID: "id-a", DaemonName: "a", PoolID: "pool-1", PoolName: "cicd"},
+			wantRecord: "id-a", wantRecordPool: "pool-1",
 		},
 		{
 			name: "a recorded placement is the answer, whatever the members are now",

@@ -21,6 +21,8 @@ import (
 	provider_account "github.com/reliant-labs/reliant/internal/handlers/provider_account"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -30,7 +32,7 @@ import (
 
 type env struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	accounts provideraccounts.Service
 	svc      *provider_account.Service
 	valid    func(provider, key string) (bool, string)
@@ -43,7 +45,7 @@ func newEnv(t *testing.T) *env {
 	t.Cleanup(cleanup)
 	e := &env{t: t, repo: repo, accounts: db.TestAccounts(t, repo), valid: func(string, string) (bool, string) { return true, "ok" }}
 	e.svc = provider_account.NewTestProviderAccount(t, provider_account.WithProviderAccountDeps(provider_account.Deps{
-		Store:    repo,
+		Store:    rowreads.WithRepo(repo),
 		Chats:    chataccess.NewFromORM(repo.ORM()),
 		Accounts: e.accounts,
 		Funding:  store.NewChatPersonalFundingExtStore(repo.ORM()),
@@ -332,11 +334,11 @@ func TestGetChatProviderAccountFollowsTheAccountThatServedTheLastReply(t *testin
 	codex := e.oauthAccount(user, "codex", "carol")
 	chat, root := seedChat(t, e.repo, user)
 
-	cw, err := e.repo.CreateContextWindow(ctx, &db.ContextWindow{ID: "cw-" + chat, ThreadID: root, Sequence: 1, CreatedAt: time.Now().UTC()})
+	cw, err := store.InsertContextWindow(ctx, e.repo.ORM(), &db.ContextWindow{ID: "cw-" + chat, ThreadID: root, Sequence: 1, CreatedAt: time.Now().UTC()})
 	require.NoError(t, err)
 	reply := func(id, accountID string) {
 		t.Helper()
-		_, err := e.repo.SaveMessageAtomic(ctx, db.AtomicMessageWrite{
+		_, err := messagewrite.Over(e.repo).SaveMessageAtomic(ctx, db.AtomicMessageWrite{
 			MessageID: id, ChatID: chat, ThreadID: root, ContextWindowID: cw.ID,
 			Role: pb.MessageRole_MESSAGE_ROLE_ASSISTANT, CreatedAt: time.Now().UTC(), ProviderAccountID: ptr(accountID),
 			ChatUpdateData: func(_, _, _ int64) (string, error) { return "{}", nil },
@@ -407,11 +409,11 @@ func TestGetChatProviderAccountNamesTheOrgKeyItRunsOn(t *testing.T) {
 		t.Helper()
 		n++
 		chatID = fmt.Sprintf("chat-org-chip-%d", n)
-		require.NoError(t, e.repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(e.repo).CreateChat(ctx, &db.Chat{
 			ID: chatID, Title: "t", ProjectID: "test-project", UserID: user, OrgID: ptr(orgID),
 			CreatedAt: fixedNow, UpdatedAt: fixedNow, LastActive: fixedNow,
 		}))
-		_, err := e.repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: fixedNow})
+		_, err := rowreads.Of(e.repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: fixedNow})
 		require.NoError(t, err)
 		key := fmt.Sprintf("sk-ant-org-chip-key-%d-a1b2", n)
 		acct, _, err = e.accounts.UpsertProviderAccount(ctx, core.AccountUpsert{
@@ -477,16 +479,16 @@ func (m memberOf) IsMember(_ context.Context, userID, orgID string) (bool, bool,
 }
 
 // seedChat creates a chat for user with the root thread every real chat has (its id is the chat's).
-func seedChat(t *testing.T, repo *db.Repo, user string) (chatID, rootThreadID string) {
+func seedChat(t *testing.T, repo *db.TestDB, user string) (chatID, rootThreadID string) {
 	t.Helper()
 	ctx := as(user)
 	now := time.Now().UTC()
 	chatID = "chat-" + user
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "t", ProjectID: "test-project", UserID: user,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	th, err := repo.CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
+	th, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: chatID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
 	return chatID, th.ID
 }
@@ -507,7 +509,7 @@ func TestAccountThatAddsCapacityWakesTheUsersBlockedChats(t *testing.T) {
 	t.Cleanup(cleanup)
 	w := &wakes{}
 	svc := provider_account.NewTestProviderAccount(t, provider_account.WithProviderAccountDeps(provider_account.Deps{
-		Store:       repo,
+		Store:       rowreads.WithRepo(repo),
 		Chats:       chataccess.NewFromORM(repo.ORM()),
 		Accounts:    db.TestAccounts(t, repo),
 		ValidateKey: func(context.Context, models.Family, string) (bool, string) { return true, "ok" },

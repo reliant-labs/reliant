@@ -19,7 +19,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflowdraftstest"
 )
 
 const runNowAutomationOnlyYAML = `name: nightly-digest
@@ -57,7 +59,7 @@ nodes:
 func (f *builderTestFixture) saveWorkflow(t *testing.T, owner, slug, definition string) {
 	t.Helper()
 	now := time.Now().UTC()
-	require.NoError(t, f.repo.CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
+	require.NoError(t, workflowdraftstest.New(t, f.repo).CreateWorkflowDraft(f.ctx, &db.WorkflowDraft{
 		ID: uuid.NewString(), UserID: owner, Name: slug, Slug: slug,
 		Definition: definition, Status: db.WorkflowDraftStatusComplete, CreatedAt: now, UpdatedAt: now, Version: 1,
 	}))
@@ -67,13 +69,13 @@ func (f *builderTestFixture) saveWorkflow(t *testing.T, owner, slug, definition 
 // starts from.
 func (f *builderTestFixture) seedText(t *testing.T, chatID string) string {
 	t.Helper()
-	msgs, err := f.repo.ListMessages(f.ctx, chatID, db.MessageListOptions{Limit: 100})
+	msgs, err := rowreads.Of(f.repo).ListMessages(f.ctx, chatID, db.MessageListOptions{Limit: 100})
 	require.NoError(t, err)
 	for _, m := range msgs {
 		if m.Role != reliantv1.MessageRole_MESSAGE_ROLE_USER {
 			continue
 		}
-		blocks, err := f.repo.ListContentBlocks(f.ctx, m.ID)
+		blocks, err := rowreads.Of(f.repo).ListContentBlocks(f.ctx, m.ID)
 		require.NoError(t, err)
 		var text string
 		for _, b := range blocks {

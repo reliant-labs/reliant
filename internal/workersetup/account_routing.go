@@ -5,6 +5,7 @@ import (
 	"context"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/accountrouter"
@@ -74,8 +75,10 @@ func (s accountRouterStore) RecentAssignmentCounts(ctx context.Context, accountI
 // accountRouting is the multi-account routing a worker's call_llm and compact
 // activities share. It is inactive until a per-account driver builder is wired
 // (see handlers.AccountRouting.DriverFor): accounts are never assigned that
-// cannot then be used.
-func accountRouting(accounts AccountStore, noticeStore OrgKeyNoticeStore, repo AccountRoutingStore, recorder handlers.AccountLimitRecorder, notices ...orgKeyNoticeQueue) *handlers.AccountRouting {
+// cannot then be used. funding is the handle the funding stores (the chat's
+// question before it moves from its org's accounts to the person's own,
+// org-provider-accounts §10) bind.
+func accountRouting(accounts AccountStore, noticeStore OrgKeyNoticeStore, repo AccountRoutingStore, funding orm.Context, recorder handlers.AccountLimitRecorder, notices ...orgKeyNoticeQueue) *handlers.AccountRouting {
 	marker := credentialMarker{repo: markStore{AccountStore: accounts, notices: noticeStore}}
 	if len(notices) > 0 {
 		marker.notices = notices[0]
@@ -89,7 +92,7 @@ func accountRouting(accounts AccountStore, noticeStore OrgKeyNoticeStore, repo A
 		DriverFor:             accountDriverFor,
 		Recorder:              recorder,
 		Credentials:           marker,
-		Funding:               handlers.NewPersonalFundingStore(repo.ORM(), accounts),
+		Funding:               handlers.NewPersonalFundingStore(funding, accounts),
 	}
 }
 
@@ -149,7 +152,7 @@ func (m credentialMarker) notifyOrgAdmins(ctx context.Context, orgID string, acc
 }
 
 // markStore is what credentialMarker writes: the account mark (credentials/provideraccounts) and
-// the confirmation that a rejected org key's notice started (the facade, until orgaccounts).
+// the confirmation that a rejected org key's notice started (orgaccounts).
 type markStore struct {
 	AccountStore
 	notices interface {

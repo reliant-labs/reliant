@@ -48,6 +48,10 @@ const (
 	// included: fable-5.2 is served at its 1M window.
 	betaFable52 = betaOpus55
 
+	// Opus and Sonnet 5.6 send this same beta list in the successful 2.1.355
+	// follow-up captures. Both are natively 1M, without the context-1m beta.
+	beta56 = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,context-management-2025-06-27,prompt-caching-scope-2026-01-05,per-turn-control-2026-07-01,mid-conversation-tool-changes-2026-07-01,inline-tools-2026-09-15,advisor-tool-2026-03-01,thinking-token-count-2026-05-13,advanced-tool-use-2025-11-20,mid-conversation-system-clear-at-2026-08-21,effort-2025-11-24,fallback-credit-2026-06-01,thinking-binding-controls-2026-08-01,thinking-display-updates-2026-08-18,extended-cache-ttl-2025-04-11,cache-diagnosis-2026-04-07,message-threads-2026-08-12"
+
 	// betaDefault is retained for OLDER models not present in the captures
 	// (opus-4.5/4.6, sonnet-4.5/4.6). They still work with this set.
 	betaDefault = "claude-code-20250219,oauth-2025-04-20,interleaved-thinking-2025-05-14,redact-thinking-2026-02-12,context-management-2025-06-27,prompt-caching-scope-2026-01-05,advanced-tool-use-2025-11-20,effort-2025-11-24"
@@ -64,7 +68,7 @@ func claudeCodeMaxTokens(apiModel string) int64 {
 		return 32000
 	case "claude-sonnet-5", "claude-opus-4-8", "claude-opus-5", "claude-fable-5", apiModelFable51:
 		return 64000
-	case apiModelOpus55, apiModelFable52:
+	case apiModelOpus55, apiModelFable52, apiModelOpus56, apiModelSonnet56:
 		return 128000
 	default:
 		return 0
@@ -89,8 +93,10 @@ func claudeCodeBetaHeader(apiModel string) string {
 		return betaFable51
 	case apiModelOpus55:
 		return betaOpus55
-	case apiModelFable52:
+	case apiModelFable52, apiModelHaiku55:
 		return betaFable52
+	case apiModelOpus56, apiModelSonnet56:
+		return beta56
 	default:
 		return betaDefault
 	}

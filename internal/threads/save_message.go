@@ -14,6 +14,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/attachment"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/integrations/chatattach"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/models/message"
 	"github.com/reliant-labs/reliant/internal/ptr"
@@ -105,6 +107,16 @@ type SaveMessageOpts struct {
 	// SenderSubject is the sending agent's one-line subject (spawn_send's
 	// `subject`); empty when it gave none.
 	SenderSubject string
+	// AuthorUserID and AuthorName name the person who wrote a human message
+	// (messages.author_user_id / author_name): a collaborator's id and
+	// display name, or the owner's name alone. Empty records nothing (the
+	// owner). The mailbox drain copies them from the queued row.
+	AuthorUserID string
+	AuthorName   string
+	// SentAt is when that author sent the message (messages.sent_at): the
+	// drain passes the queue time. Nil records none; it is written only with
+	// an author.
+	SentAt *time.Time
 
 	// Context window control
 	// When true, creates a new context window with incremented sequence.
@@ -289,6 +301,9 @@ func (s *Service) SaveMessage(ctx context.Context, opts SaveMessageOpts) (*SaveM
 		SenderThreadID:    ptr.StringIfNotEmpty(opts.SenderThreadID),
 		SenderKind:        senderKindPtrIfNonZero(opts.SenderKind),
 		SenderSubject:     ptr.StringIfNotEmpty(opts.SenderSubject),
+		AuthorUserID:      ptr.StringIfNotEmpty(opts.AuthorUserID),
+		AuthorName:        ptr.StringIfNotEmpty(opts.AuthorName),
+		SentAt:            authorSentAt(opts),
 		TokenCount:        ptr.IntIfPositive(opts.TokenCount),
 		Cost:              ptr.Float64IfPositive(opts.Cost),
 		WorkflowID:        opts.WorkflowID,
@@ -358,7 +373,8 @@ func validateSaveMessageOpts(opts SaveMessageOpts) error {
 		case reliantv1.DisplayStyle_DISPLAY_STYLE_INFO,
 			reliantv1.DisplayStyle_DISPLAY_STYLE_WARNING,
 			reliantv1.DisplayStyle_DISPLAY_STYLE_SUCCESS,
-			reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN:
+			reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN,
+			reliantv1.DisplayStyle_DISPLAY_STYLE_TRANSCRIPT:
 			// valid
 		default:
 			return fmt.Errorf("invalid display_style value: %d", opts.DisplayStyle)
@@ -562,14 +578,41 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 		position++
 	}
 
-	// Create attachment blocks
+	// Create attachment blocks. Each id must name an attachment the chat may
+	// use (chatattach.UsableInChat): ids arrive from requests and from model
+	// output, and an id is not a capability. One that is missing or not
+	// usable here becomes a note in its place, the same for both so the
+	// message never says which, rather than failing the save: a mailbox
+	// drain or a workflow's save step that failed on it would retry the same
+	// ids forever and wedge the thread.
+	var chat *db.Chat
+	if len(opts.Attachments) > 0 {
+		var err error
+		if chat, err = s.repo.GetChat(ctx, opts.ChatID); err != nil {
+			return nil, fmt.Errorf("failed to read chat %s for its message's attachments: %w", opts.ChatID, err)
+		}
+	}
 	for _, attachmentID := range opts.Attachments {
 		att, err := s.repo.GetAttachment(ctx, attachmentID)
 		if err != nil {
 			return nil, fmt.Errorf("failed to get attachment metadata for %s: %w", attachmentID, err)
 		}
-		if att == nil {
-			return nil, fmt.Errorf("failed to get attachment metadata for %s: attachment not found", attachmentID)
+		if !chatattach.UsableInChat(ctx, chat, att) {
+			slog.WarnContext(ctx, "SaveMessage: attachment withheld from the message: missing, or not usable in this chat",
+				"attachment_id", attachmentID, "chat_id", opts.ChatID)
+			note := unavailableAttachmentNote(attachmentID)
+			blocks = append(blocks, db.MessageContentBlock{
+				ID:        uuid.New().String(),
+				MessageID: messageID,
+				Position:  position,
+				BlockType: reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT,
+				Content:   &note,
+				Version:   ptr.Of(1),
+				CreatedAt: timestamp,
+				UpdatedAt: timestamp,
+			})
+			position++
+			continue
 		}
 
 		var blockType reliantv1.ContentBlockType
@@ -599,6 +642,13 @@ func (s *Service) buildUserContentBlocks(ctx context.Context, messageID string, 
 	}
 
 	return blocks, nil
+}
+
+// unavailableAttachmentNote stands in a user message for an attachment id the
+// chat cannot use. It reads the same whether the id is missing or someone
+// else's.
+func unavailableAttachmentNote(attachmentID string) string {
+	return fmt.Sprintf("[Attachment %s is not available in this chat and was not attached.]", attachmentID)
 }
 
 // createAssistantContentBlocks creates content blocks for assistant messages.
@@ -861,7 +911,7 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 	}
 
 	// One serializer for a block's wire shape, shared with every other path
-	// that emits a live message update (db.ContentBlockPayloadsWithToolCalls). This is the
+	// that emits a live message update (core.ContentBlockPayloadsWithToolCalls). This is the
 	// PRIMARY live path: when it open-coded its own copy of the loop, a spawn's
 	// tool-call block shipped without the child_workflow_id that names the
 	// thread it owns, and the spawn's preview had nothing to render for the
@@ -874,8 +924,8 @@ func (s *Service) buildChatUpdateData(ctx context.Context, opts SaveMessageOpts,
 			toolCallsByID[call.ID] = call
 		}
 	}
-	contentBlocks := db.ContentBlockPayloadsWithToolCalls(blockPtrs, toolCallsByID)
-	attachmentIDs := db.AttachmentIDsFromBlocks(blockPtrs)
+	contentBlocks := core.ContentBlockPayloadsWithToolCalls(blockPtrs, toolCallsByID)
+	attachmentIDs := core.AttachmentIDsFromBlocks(blockPtrs)
 
 	// Fetch attachment metadata
 	attachments := []map[string]interface{}{}
@@ -981,4 +1031,14 @@ func (s *Service) senderTitle(ctx context.Context, threadID string) *string {
 		return nil
 	}
 	return &title
+}
+
+// authorSentAt is opts.SentAt for a message with an author stamp, nil for any
+// other: messages.sent_at is set exactly when the row names its author.
+func authorSentAt(opts SaveMessageOpts) *time.Time {
+	if opts.SentAt == nil || (opts.AuthorUserID == "" && opts.AuthorName == "") {
+		return nil
+	}
+	at := opts.SentAt.UTC()
+	return &at
 }

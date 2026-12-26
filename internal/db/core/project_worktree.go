@@ -78,8 +78,8 @@ type Project struct {
 	// DeleteAfter is set while the project is scheduled for deletion: when
 	// the purge may run. A scheduled project is hidden: internal/authz
 	// treats it as absent, and every list leaves it out. DeletedBy is who
-	// scheduled it; PurgeStartedAt when a purge claimed it, after which it
-	// cannot be restored.
+	// scheduled it; PurgeStartedAt when a purge claimed it, or last renewed
+	// its claim: once set, the project cannot be restored.
 	DeleteAfter    *time.Time `json:"delete_after,omitempty"`
 	DeletedBy      *string    `json:"deleted_by,omitempty"`
 	PurgeStartedAt *time.Time `json:"purge_started_at,omitempty"`
@@ -137,6 +137,19 @@ type ProjectDeletion struct {
 // a lock the deletion serializes with (migration
 // 20261118103211_project_delete_write_admission).
 var ErrProjectScheduledForDeletion = svcerr.FailedPrecondition("this project was deleted; restore it to work in it again")
+
+// ProjectPurgeClaim is one purge's hold on a project: At, the
+// purge_started_at it stamped, is what tells it from any other's.
+type ProjectPurgeClaim struct {
+	ProjectID string
+	// OwnerUserID is the owner the purge deletes as.
+	OwnerUserID string
+	At          time.Time
+}
+
+// ErrProjectPurgeClaimLost stops a purge whose claim is no longer its own:
+// another purge took the project, or it is gone, restored or another user's.
+var ErrProjectPurgeClaimLost = errors.New("the purge's claim on the project is no longer its own")
 
 // ErrProjectPurgeStarted refuses restoring a project whose purge has begun.
 var ErrProjectPurgeStarted = svcerr.FailedPrecondition("this project is already being deleted, so it can no longer be restored")
@@ -324,6 +337,12 @@ type CleanupMetadata struct {
 	// every connected machine is on it the row may be forgotten
 	// (worktreesweep.Forget). Cleared when a machine claims the row.
 	AbsentOn []string `json:"absent_on,omitempty"`
+	// LiveAbsent is, by machine, the last answer that the machine does not
+	// have the folder of a LIVE worktree, so the sweep does not ask it again
+	// on every pass (worktreesweep absent.go). It says nothing once the row is
+	// archived: that is AbsentOn, which lets the row be forgotten. Cleared
+	// when a machine finds the folder, or one is put back.
+	LiveAbsent map[string]AbsentAnswer `json:"live_absent,omitempty"`
 	// Forgotten says the user dropped the record of the folder of a row no
 	// machine was on record for and none connected had: DirectoryDeleted is
 	// set so nothing tracks it any more, but nothing was deleted.
@@ -348,6 +367,21 @@ type CleanupMetadata struct {
 	// in the Inbox: the grace wait is skipped, and every other check of the
 	// reclaim still applies (worktreesweep mark.go). Cleared with the mark.
 	ReclaimApprovedAt *time.Time `json:"reclaim_approved_at,omitempty"`
+}
+
+// AbsentAnswer is one machine's answer that it does not have a live
+// worktree's folder, with what was true of the row and the machine when it was
+// asked: the answer stands only while all of it still is.
+type AbsentAnswer struct {
+	At time.Time `json:"at"`
+	// Session is when the machine's connection that answered was made
+	// (DaemonAttachment.AttachedAt); a reconnect has another.
+	Session time.Time `json:"session"`
+	// Generation is the row's ActivityGeneration, which every run started in
+	// the worktree and every chat bound to it moves.
+	Generation int64 `json:"generation"`
+	// Owner is the machine on record for the row, "" for none.
+	Owner string `json:"owner,omitempty"`
 }
 
 // Marked reports whether the worktree carries a reclaim mark.

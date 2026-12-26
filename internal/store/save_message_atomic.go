@@ -54,6 +54,14 @@ type AtomicMessageWrite struct {
 	// ThinkingLevel (messages.thinking_level) is the effective thinking level
 	// an assistant turn ran at; nil when none was recorded.
 	ThinkingLevel *string
+	// AuthorUserID and AuthorName (messages.author_user_id/author_name) name
+	// a human message's author: a collaborator's id and name, or the owner's
+	// name alone (chat-collaboration.md §6.1); nil otherwise.
+	AuthorUserID *string
+	AuthorName   *string
+	// SentAt (messages.sent_at) is when that author sent the message; nil
+	// for a message with no author stamp.
+	SentAt *time.Time
 
 	Blocks []core.MessageContentBlock
 
@@ -141,7 +149,7 @@ msg AS (
         token_count, cost, workflow_id, run_id, activity_id,
         created_at, updated_at, provider_account_id,
         sender_thread_id, sender_kind, sender_subject,
-        thinking_level
+        thinking_level, author_user_id, author_name, sent_at
     )
     SELECT
         $3, $2, ord.last_assigned, sq.last_assigned, $1, $4,
@@ -149,7 +157,7 @@ msg AS (
         $11, $12, $13, $14, $15,
         $16, $16, $31,
         $32, $33, $34,
-        $35
+        $35, $36, $37, $38
     FROM ord, sq
 ),
 blocks AS (
@@ -184,19 +192,8 @@ SELECT ord.last_assigned, sq.last_assigned, upd.last_assigned_seq
 FROM ord, sq, upd
 `
 
-// SaveMessageAtomic performs the whole message write: the durable rows in one
-// round trip (saveMessageAtomicSQL), then the chat_update ledger row through
-// the generated CreateChatUpdate. The ledger insert is a second statement only
-// because its payload embeds the ordinal and seq the first one allocates; it
-// is a plain INSERT with no reads, so it takes no predicate locks and cannot
-// raise a serialization conflict.
-//
-// It runs in a READ COMMITTED transaction (see saveMessageAtomicSQL for why
-// that is safe), or joins the one ctx carries. The block contents of w are
-// made valid UTF-8 in place. Publishing the chat_update is the caller's, after
-// the commit: a notification from inside would announce a sequence number a
-// reader could not yet SELECT.
-func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
+// saveMessageAtomic is SaveMessageAtomic (message_repo_ext.go).
+func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite) (*AtomicMessageResult, error) {
 	if w.MessageID == "" {
 		return nil, errors.New("message ID is required")
 	}
@@ -241,6 +238,9 @@ func SaveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 			senderKindValue(w.SenderKind),
 			emptyNilPtr(w.SenderSubject),
 			emptyNilPtr(w.ThinkingLevel),
+			emptyNilPtr(w.AuthorUserID),
+			emptyNilPtr(validUTF8Ptr(w.AuthorName)),
+			w.SentAt,
 		).Scan(&result.Ordinal, &result.Seq, &result.UpdateSeq)
 		if err != nil {
 			return fmt.Errorf("failed to write message: %w", err)

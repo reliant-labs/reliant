@@ -4,6 +4,7 @@ package provetest
 import (
 	"bytes"
 	"context"
+
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 )
 
 // gitTimeout bounds one git invocation. cat-file --filters can run a smudge
@@ -27,6 +30,13 @@ const stateDirName = "reliant-prove-test"
 type repo struct {
 	top     string // working tree root, symlinks resolved
 	journal journal
+	// root is top, opened: every file is reached from it (rooted.go).
+	root *os.Root
+}
+
+func (r *repo) close() {
+	_ = r.root.Close()
+	_ = r.journal.git.Close()
 }
 
 // openRepo finds the one repository that holds every file and fills in each
@@ -79,9 +89,20 @@ func openRepo(ctx context.Context, files []*resolvedFile) (*repo, []*resolvedFil
 	if err != nil {
 		return nil, nil, err
 	}
+	git := strings.TrimSpace(string(gitDir))
+	root, err := os.OpenRoot(top)
+	if err != nil {
+		return nil, nil, err
+	}
+	gitRoot, err := os.OpenRoot(git)
+	if err != nil {
+		_ = root.Close()
+		return nil, nil, err
+	}
 	return &repo{
 		top:     top,
-		journal: journal{dir: filepath.Join(strings.TrimSpace(string(gitDir)), stateDirName)},
+		root:    root,
+		journal: journal{dir: filepath.Join(git, stateDirName), git: gitRoot},
 	}, unique, nil
 }
 
@@ -148,6 +169,12 @@ func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		"GIT_LITERAL_PATHSPECS=1", // a path is a path, not a glob
 		"GIT_TERMINAL_PROMPT=0",
 	)
+	cmd.Dir = dir
+	if err := credsandbox.WrapForFileScope(ctx, cmd); err != nil {
+		return nil, err
+	}
+	defer credsandbox.Release(cmd)
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1", "GIT_TERMINAL_PROMPT=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

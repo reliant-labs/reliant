@@ -1,6 +1,7 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from the database; mock_gen.go mocks them. *db.Repo satisfies both.
+// needs from the database; mock_gen.go mocks them. rowreads.Reads satisfies
+// both.
 package messageconv
 
 import (

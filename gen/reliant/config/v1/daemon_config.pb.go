@@ -247,6 +247,31 @@ type DaemonConfig struct {
 	// "off" sets none; otherwise a size, in bytes or with a binary suffix
 	// (16G, 16GiB, 512M).
 	HeavyMemoryHigh string `protobuf:"bytes,36,opt,name=heavy_memory_high,json=heavyMemoryHigh,proto3" json:"heavy_memory_high,omitempty"`
+	// The memory.high of the cgroup holding every command the daemon runs, so
+	// a machine full of agents slows its commands down instead of thrashing the
+	// whole machine, daemon included (internal/proctree, memory.go; Linux, in a
+	// delegated cgroup with the memory controller). Unset leaves everything
+	// else the larger of 4 GiB and 15% of the memory the daemon can see. "off"
+	// sets none; otherwise a size (96G, 96GiB).
+	CommandsMemoryHigh string `protobuf:"bytes,41,opt,name=commands_memory_high,json=commandsMemoryHigh,proto3" json:"commands_memory_high,omitempty"`
+	// The memory.min of the daemon's own cgroup (<unit>/self): what reclaim
+	// leaves the daemon however hard the machine is pressed. It holds only as
+	// far as the unit grants it (MemoryMin= at least as large). Unset is the
+	// smaller of 2 GiB and a tenth of the memory the daemon can see. "off" sets
+	// none; otherwise a size.
+	DaemonMemoryMin string `protobuf:"bytes,42,opt,name=daemon_memory_min,json=daemonMemoryMin,proto3" json:"daemon_memory_min,omitempty"`
+	// The CPU tiers of this machine's commands and the cpu.weight of each
+	// (internal/cputier; Linux, in a delegated cgroup with the cpu
+	// controller). The daemon makes one cgroup per tier under its commands
+	// cgroup and runs each command under its run's tier (a workflow's
+	// placement.tier; else "chat" for an interactive agent chat, "automation"
+	// for any other run), so a kind of work's share of a busy machine no longer
+	// grows with how many commands it runs. A tier this setting does not list
+	// runs in "default". Unset or "off": no tiers, every command cgroup a
+	// sibling of every other. "on": release=10000, gate=2500, pr=600,
+	// automation=200, chat=100, default=100. Otherwise
+	// "<tier>=<weight>,...", weights 1-10000, default 100 unless listed.
+	CpuTiers string `protobuf:"bytes,43,opt,name=cpu_tiers,json=cpuTiers,proto3" json:"cpu_tiers,omitempty"`
 	// The machine's trusted Go build cache (a plain GOCACHE directory that
 	// only main's seeding writes), bind-mounted read-only into each gate at
 	// /gate/trusted-go-build, where the gate image's GOCACHEPROG reads it
@@ -283,8 +308,23 @@ type DaemonConfig struct {
 	// it serves again and tries later. 0 waits for a quiet moment however long
 	// that takes.
 	AutoUpdateWithin *durationpb.Duration `protobuf:"bytes,40,opt,name=auto_update_within,json=autoUpdateWithin,proto3" json:"auto_update_within,omitempty"`
-	unknownFields    protoimpl.UnknownFields
-	sizeCache        protoimpl.SizeCache
+	// Turn off the span relay. By default the daemon records a span around
+	// each tool call and command the platform dispatches to it (name, ids,
+	// outcome, error code, timing; never inputs, outputs, paths or command
+	// lines) and sends it to the gateway over its existing stream, continuing
+	// the platform's trace; it starts no trace of its own. Set, the daemon
+	// records and sends no spans. OTEL_SDK_DISABLED=true or
+	// OTEL_TRACES_EXPORTER=none turn it off too.
+	NoTraceRelay bool `protobuf:"varint,44,opt,name=no_trace_relay,json=noTraceRelay,proto3" json:"no_trace_relay,omitempty"`
+	// Turn off preview links for this machine. By default a self-hosted daemon
+	// opens a preview tunnel to the gateway (ToolsDaemonService
+	// ConnectPreviewTunnel), so its owner's preview links reach the servers
+	// listening on this machine's loopback, behind the same sign-in and port
+	// rules as a cloud machine's. Set, the daemon opens none, and the server
+	// cannot turn it back on. A cloud machine never opens one.
+	NoPreviewTunnel bool `protobuf:"varint,45,opt,name=no_preview_tunnel,json=noPreviewTunnel,proto3" json:"no_preview_tunnel,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
 }
 
 func (x *DaemonConfig) Reset() {
@@ -555,6 +595,27 @@ func (x *DaemonConfig) GetHeavyMemoryHigh() string {
 	return ""
 }
 
+func (x *DaemonConfig) GetCommandsMemoryHigh() string {
+	if x != nil {
+		return x.CommandsMemoryHigh
+	}
+	return ""
+}
+
+func (x *DaemonConfig) GetDaemonMemoryMin() string {
+	if x != nil {
+		return x.DaemonMemoryMin
+	}
+	return ""
+}
+
+func (x *DaemonConfig) GetCpuTiers() string {
+	if x != nil {
+		return x.CpuTiers
+	}
+	return ""
+}
+
 func (x *DaemonConfig) GetGateTrustedGoCache() string {
 	if x != nil {
 		return x.GateTrustedGoCache
@@ -581,6 +642,20 @@ func (x *DaemonConfig) GetAutoUpdateWithin() *durationpb.Duration {
 		return x.AutoUpdateWithin
 	}
 	return nil
+}
+
+func (x *DaemonConfig) GetNoTraceRelay() bool {
+	if x != nil {
+		return x.NoTraceRelay
+	}
+	return false
+}
+
+func (x *DaemonConfig) GetNoPreviewTunnel() bool {
+	if x != nil {
+		return x.NoPreviewTunnel
+	}
+	return false
 }
 
 // DaemonStatusConfig is `reliant daemon status`'s config.
@@ -820,7 +895,7 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\aaccount\x18\x02 \x01(\tB|\x82\xce\x18x\n" +
 	"\x18RELIANT_INSTANCE_ACCOUNT\x12\aaccount*SAccount (user id) this daemon runs as; selects among several accounts on one serverR\aaccount\x12\xa6\x01\n" +
 	"\tworkspace\x18\x03 \x01(\tB\x87\x01\x82\xce\x18\x82\x01\n" +
-	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\xc35\n" +
+	"\x1aRELIANT_INSTANCE_WORKSPACE\x12\tworkspace*YWorkspace this daemon serves (defaults to the git worktree root of the current directory)R\tworkspace\"\x9d?\n" +
 	"\fDaemonConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance\x12\x9a\x01\n" +
 	"\vgateway_url\x18\x02 \x01(\tBy\x82\xce\x18u\n" +
@@ -898,7 +973,13 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\x10heavy_cpu_weight\x18# \x01(\x05B\x9d\x01\xbaH\a\x1a\x05\x18\x90N(\x00\x82\xce\x18\x8e\x01\n" +
 	"\x18RELIANT_HEAVY_CPU_WEIGHT*rcpu.weight of a heavy-slot command while it runs, against 100 for other commands (0: 25; 100 or more: not lowered)R\x0eheavyCpuWeight\x12\xd9\x01\n" +
 	"\x11heavy_memory_high\x18$ \x01(\tB\xac\x01\x82\xce\x18\xa7\x01\n" +
-	"\x19RELIANT_HEAVY_MEMORY_HIGH*\x89\x01memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)R\x0fheavyMemoryHigh\x12\xf4\x01\n" +
+	"\x19RELIANT_HEAVY_MEMORY_HIGH*\x89\x01memory.high of a heavy-slot command while it runs: off, or a size such as 16G (unset: 1.5x one slot's part of the memory, at least 12GiB)R\x0fheavyMemoryHigh\x12\xe7\x01\n" +
+	"\x14commands_memory_high\x18) \x01(\tB\xb4\x01\x82\xce\x18\xaf\x01\n" +
+	"\x1cRELIANT_COMMANDS_MEMORY_HIGH*\x8e\x01memory.high of all the daemon's commands together: off, or a size such as 96G (unset: all but max(4GiB, 15%) of the memory the daemon can see)R\x12commandsMemoryHigh\x12\xfd\x01\n" +
+	"\x11daemon_memory_min\x18* \x01(\tB\xd0\x01\x82\xce\x18\xcb\x01\n" +
+	"\x19RELIANT_DAEMON_MEMORY_MIN*\xad\x01memory.min of the daemon's own cgroup: off, or a size such as 2G (unset: min(2GiB, a tenth of the memory the daemon can see)); the unit must set MemoryMin= at least as largeR\x0fdaemonMemoryMin\x12\xe4\x01\n" +
+	"\tcpu_tiers\x18+ \x01(\tB\xc6\x01\x82\xce\x18\xc1\x01\n" +
+	"\x11RELIANT_CPU_TIERS*\xab\x01CPU tiers of the daemon's commands and the cpu.weight of each: off (unset), on (release=10000,gate=2500,pr=600,automation=200,chat=100,default=100), or <tier>=<weight>,...R\bcpuTiers\x12\xf4\x01\n" +
 	"\x15gate_trusted_go_cache\x18% \x01(\tB\xc0\x01\x82\xce\x18\xbb\x01\n" +
 	"$RELIANT_DAEMON_GATE_TRUSTED_GO_CACHE*\x92\x01Trusted Go build cache mounted read-only into merge-queue gates: off, or a directory (unset: /var/cache/workspace/go-build-trusted when it exists)R\x12gateTrustedGoCache\x12\x87\x02\n" +
 	"\x10auto_update_soak\x18& \x01(\v2\x19.google.protobuf.DurationB\xc1\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xb4\x01\n" +
@@ -906,7 +987,11 @@ const file_reliant_config_v1_daemon_config_proto_rawDesc = "" +
 	"\rgo_tree_cache\x18' \x01(\tB\xa8\x01\x82\xce\x18\xa3\x01\n" +
 	"\x15RELIANT_GO_TREE_CACHE*\x89\x01Per-tree Go build cache overlays for commands in worktrees and scratch trees when GOCACHEPROG is forge's cache prog: on, or off (default)R\vgoTreeCache\x12\xaa\x02\n" +
 	"\x12auto_update_within\x18( \x01(\v2\x19.google.protobuf.DurationB\xe0\x01\xbaH\x05\xaa\x01\x022\x00\x82\xce\x18\xd3\x01\n" +
-	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xa8\x01How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)R\x10autoUpdateWithin:\x1c\xca\xc1\x18\x18\n" +
+	"!RELIANT_DAEMON_AUTO_UPDATE_WITHIN\x1a\x0330m*\xa8\x01How long an auto-updating daemon waits for a quiet moment before it installs a staged release while busy, letting running tool calls finish (0: wait for a quiet moment)R\x10autoUpdateWithin\x12\xf5\x01\n" +
+	"\x0eno_trace_relay\x18, \x01(\bB\xce\x01\x82\xce\x18\xc9\x01\n" +
+	"\x1dRELIANT_DAEMON_NO_TRACE_RELAY\x12\x0eno-trace-relay*\x97\x01Record and send no spans to the gateway (the daemon otherwise relays a span per dispatched tool call and command: names, ids, outcomes and timing only)R\fnoTraceRelay\x12\x8e\x02\n" +
+	"\x11no_preview_tunnel\x18- \x01(\bB\xe1\x01\x82\xce\x18\xdc\x01\n" +
+	" RELIANT_DAEMON_NO_PREVIEW_TUNNEL\x12\x11no-preview-tunnel*\xa4\x01Open no preview tunnel to the gateway. A self-hosted daemon otherwise opens one for preview links to this machine's local servers; those links are not available yetR\x0fnoPreviewTunnel:\x1c\xca\xc1\x18\x18\n" +
 	"\areliant\x12\x06daemon\x12\x05start\"x\n" +
 	"\x12DaemonStatusConfig\x12C\n" +
 	"\binstance\x18\x01 \x01(\v2'.reliant.config.v1.DaemonInstanceConfigR\binstance:\x1d\xca\xc1\x18\x19\n" +

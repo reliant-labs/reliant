@@ -433,7 +433,7 @@ func (r *Resolver) ActingOrg(ctx context.Context, userID, requested string) (str
 }
 
 // Backfill stamps userID's rows that have no org with orgID (their default
-// org). *db.Repo's AssignUnassignedOrg is one.
+// org). rowreads.Reads' AssignUnassignedOrg is one.
 type Backfill func(ctx context.Context, userID, orgID string) error
 
 // ListScope is the org filter of a list request. nil, no filter, when an

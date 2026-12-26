@@ -265,6 +265,11 @@ export const RUNS = {
   sweep4: { id: "run_01JD4SWEEPLR04", name: "llama-8b-support-lr-sweep-t4" },
   dpo: { id: "run_01JDDPOABLATE01", name: "llama-8b-support-v3-dpo-ablation" },
   reranker: { id: "run_01JDRERANKNIGHT", name: "reranker-nightly-20261125" },
+  // KubeRay runs (ray.ts): control-plane derives one run per RayJob and one per RayCluster no RayJob owns.
+  rayDistill: { id: "run_01JDRAYDISTILL1", name: "reranker-distill-ray" },
+  rayEmbed: { id: "run_01JDRAYEMBEDSFT", name: "support-sft-embed-ray" },
+  rayDev: { id: "run_01JDRAYDEVPRIYA", name: "ray-dev-priya" },
+  rayTrain: { id: "run_01JDRAYTRAINSDK", name: "reranker-raytrain" },
 } as const;
 
 export const SWEEP_ID = "sweep_lr_2611";
@@ -567,6 +572,56 @@ export const PREEMPTOR_WORKLOAD = "batch-embed-refresh-1124";
 
 /** The DPO ablation waits here: insufficient quota in team-research (its phase "dpo", attempt 1). */
 export const DPO_PENDING = { queue: QUEUES.research.id, gpus: 32, priority: 100, priorityClass: "research-normal", waitingMs: 3 * HOUR + 12 * MINUTE } as const;
+
+// ── Ray (KubeRay) ─────────────────────────────────────────────────────────────
+
+/** The Ray version of every Ray cluster in the world (KubeRay 1.8.0's samples run Ray 2.52.0). */
+export const RAY_VERSION = "2.52.0";
+
+/**
+ * reranker-distill-ray: a RayJob on 4 A100s in the eval queue, 5 days ago.
+ * Its first Ray cluster's job failed (a worker OOMKilled); the RayJob retried
+ * on a new Ray cluster, which succeeded. One Kueue Workload admitted both.
+ */
+export const RAY_DISTILL = {
+  gpus: 4,
+  workers: 2,
+  workload: "rayjob-reranker-distill-ray-3c9e1",
+  attempts: [
+    { queuedAt: -5 * DAY, admittedAt: -5 * DAY + 40_000, runningAt: -5 * DAY + 3 * MINUTE, endedAt: -5 * DAY + 52 * MINUTE },
+    { queuedAt: -5 * DAY + 52 * MINUTE, admittedAt: -5 * DAY + 52 * MINUTE, runningAt: -5 * DAY + 55 * MINUTE, endedAt: -5 * DAY + 151 * MINUTE },
+  ],
+} as const;
+
+/** support-sft-embed-ray: a RayJob Kueue holds in team-research (8 H100s, behind the DPO ablation and sweep trial 5). */
+export const RAY_EMBED_PENDING = { gpus: 8, workers: 2, waitingMs: 25 * MINUTE, workload: "rayjob-support-sft-embed-ray-5f2c1" } as const;
+
+/**
+ * reranker-raytrain: a Ray Train RayJob on 4 A100s in the eval queue, 9 days
+ * ago, whose workers report through forge's SDK (reliant_forge.train.ray), so
+ * it has steps, loss and checkpoints. Its first Ray cluster died at step 1,400
+ * (checkpoint 1,000 durable); the RayJob retried on a new Ray cluster, which
+ * resumed from step 1,000 and finished at 3,000.
+ */
+export const RAY_TRAIN = {
+  gpus: 4,
+  workers: 3,
+  workload: "rayjob-reranker-raytrain-8d4a2",
+  totalSteps: 3000,
+  attempts: [
+    { queuedAt: -9 * DAY, admittedAt: -9 * DAY + 30_000, runningAt: -9 * DAY + 3 * MINUTE, endedAt: -9 * DAY + 41 * MINUTE, startStep: 1, endStep: 1400 },
+    { queuedAt: -9 * DAY + 41 * MINUTE, admittedAt: -9 * DAY + 41 * MINUTE, runningAt: -9 * DAY + 44 * MINUTE, endedAt: -9 * DAY + 124 * MINUTE, startStep: 1001, endStep: 3000 },
+  ],
+  /** Durable checkpoints: [attempt, step, minutes after the attempt began running]. */
+  checkpoints: [
+    [1, 1000, 27],
+    [2, 2000, 41],
+    [2, 3000, 80],
+  ],
+} as const;
+
+/** ray-dev-priya: priya's standalone RayCluster, CPU only and not queued by Kueue, up for 3 hours. */
+export const RAY_DEV = { createdAt: -3 * HOUR, readyAt: -3 * HOUR + 2 * MINUTE, workers: 2 } as const;
 
 /** priya's notebook pod (idle-allocated: 2 L4 at 0% for 19h). */
 export const NOTEBOOK_POD = { namespace: "ml-notebooks", pod: "jupyter-priya-0", gpus: 2, idleHours: 19 } as const;

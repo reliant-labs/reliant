@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
@@ -83,10 +84,15 @@ type toolExecutionContext struct {
 	// (toolexec.ToolRequest.BoundParams), which can then tell them from the
 	// model's.
 	boundParams []string
+	// fileScope limits the call's file access (ExecuteToolsActivity.fileScope).
+	fileScope *daemonpolicy.FileScope
 
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
 	cpuWeight int
+	// cpuTier is the run's CPU tier (RuntimeContext.CPUTier), for the
+	// cgroup those go under; "" for none.
+	cpuTier string
 
 	// projectPathOverride allows sub-workflows to specify a different working directory
 	// When set, this path is used (rebased onto the call machine's checkout)
@@ -106,6 +112,20 @@ type toolExecutionContext struct {
 	// that machine, where the call starts (toolexec.ToolRequest.GroupFolder);
 	// "" runs it in its checkout, as every call did before (callGroupFolder).
 	groupFolder string
+
+	// note goes in front of the call's result: a branch workspace its edit
+	// made (makeChatBranch).
+	note string
+	// branchTarget is the project a group chat's worktree call named, whose
+	// created worktree becomes the chat's (bindCreatedWorktree).
+	branchTarget *chatProject
+	// relinkFolder puts the group folder's links right again once a branch
+	// workspace is bound; nil when the batch has no folder.
+	relinkFolder func(ctx context.Context)
+	// chatPrimary is the chat's primary project when project is another of
+	// its projects: the one a call named (routeCallProject), or the one its
+	// thread is at home in (threadHome). Nil while project is the primary.
+	chatPrimary *db.Project
 }
 
 // loadToolExecutionContext loads all required context for tool execution
@@ -127,6 +147,7 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 		toolCallID:          toolCallID,
 		projectPathOverride: projectPathOverride,
 		cpuWeight:           runCPUWeightOf(ctx),
+		cpuTier:             runCPUTierOf(ctx),
 	}
 
 	// Load chat directly from chatID
@@ -166,6 +187,14 @@ func (a *ExecuteToolsActivity) loadToolExecutionContext(
 	}
 	tec.worktree = wt
 	tec.worktreeThreadBound = threadBound
+	if threadBound {
+		// A group chat's thread bound to a worktree of an attached project
+		// works as that project's: its checkout, repos and machine
+		// (threadHome). The chat's primary is still its primary.
+		if home := threadHome(ctx, a.rows, chat, project, wt.ID); home != nil {
+			tec.chatPrimary, tec.project, project = project, home, home
+		}
+	}
 
 	// Load nested repos. Failures degrade gracefully: tools fall back to
 	// single-repo behavior when repos is empty.
@@ -260,7 +289,9 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		FileScope:        tec.fileScope,
 		CPUWeight:        tec.cpuWeight,
+		CPUTier:          tec.cpuTier,
 	}
 }
 
@@ -313,6 +344,7 @@ type ExecuteToolsActivity struct {
 	triggers     AttendanceTriggers
 	updates      UserRefetcher
 	preemption   MailboxPreempter
+	releases     WaitReleaseReader
 	rows         WorkspaceRows
 	toolCalls    ToolCalls
 	toolExecutor toolexec.ToolExecutor
@@ -335,6 +367,9 @@ type ExecuteToolsActivity struct {
 	// preemptionPoll is how often a preemptable call checks for mail; zero
 	// means preemptionPollInterval. Only tests set it.
 	preemptionPoll time.Duration
+	// folderClock times the waits for a group chat's folder
+	// (awaitAdvertisedFolder); zero is the real clock. Only tests set it.
+	folderClock folderClock
 	// chatProjects reads the projects attached to a chat, which a call's
 	// `project` can route it to (routeCallProject). Set by WithChatProjects;
 	// nil makes every chat its primary project alone.
@@ -342,6 +377,9 @@ type ExecuteToolsActivity struct {
 	// usage records each call in the tool usage ledger. Set by
 	// WithToolUsage; nil records nothing.
 	usage ToolUsageRecorder
+	// branches makes a group chat's branch workspaces on demand. Set by
+	// WithChatBranches; nil makes none.
+	branches ChatBranchStore
 }
 
 // WithUpdates sets what tells the owner's clients a workspace changed; nil
@@ -435,6 +473,7 @@ func NewExecuteToolsActivityWithDeps(deps ExecuteToolsDeps) *ExecuteToolsActivit
 		rows:         deps.Rows,
 		toolCalls:    deps.ToolCalls,
 		preemption:   deps.Preemption,
+		releases:     deps.Releases,
 		toolExecutor: deps.ToolExecutor,
 	}
 }
@@ -491,6 +530,7 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	ctx = context.WithValue(ctx, runUserJWTKey{}, rtx.UserJWT)
 	// The run's CPU weight, for the cgroups of the commands its calls start.
 	ctx = context.WithValue(ctx, runCPUWeightKey{}, rtx.CPUWeight)
+	ctx = context.WithValue(ctx, runCPUTierKey{}, rtx.CPUTier)
 	protoArgs := model.GetExecuteToolsArgs(input.Node)
 	if protoArgs == nil {
 		return nil, fmt.Errorf("expected execute_tools node, got %s", model.NodeType(input.Node))
@@ -544,16 +584,23 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// gone missing — once, before any call runs. A retried attempt executes
 	// nothing (isActivityRetry), so it has nothing to check.
 	workspace := batchWorkspace{noteIndex: -1}
+	// A group chat's branch workspaces are checked once a batch, by its
+	// pre-flight or its first call to each (chat_branch_repair.go).
+	ctx = withBatchBranchRepairs(ctx, newBranchRepairs())
 	// An interrupted turn runs nothing either (settleInterruptedCall), so it
 	// must not wake or repair a machine.
 	if !isActivityRetry(attemptNumber) && !rtx.InterruptedTurn {
 		workspace = a.ensureBatchWorkspace(ctx, &rtx, resolvedToolCalls, func(call message.ToolCall) bool {
 			return responseToolSet[call.Name] || refusedByWorkflow[call.ID] != ""
-		})
+		}, advertisedFolder(protoArgs.GetResolvedToolCalls()))
 	}
 	// Never reinterpret calls generated for a group folder as primary-checkout
-	// calls, including when a pre-flight returned early or routing changed.
+	// calls, including when a pre-flight returned early or routing changed. A
+	// batch already blocked keeps its reason.
 	for _, call := range protoArgs.GetResolvedToolCalls() {
+		if workspace.blocked != "" {
+			break
+		}
 		if advertised := call.GetAdvertisedGroupFolder(); advertised != "" && !samePath(advertised, workspace.groupFolder) {
 			workspace.blocked = "The group folder advertised for this turn is unavailable. No machine tools ran. Obtain a fresh turn with the current working directory before trying again; do not replay these relative-path calls against the primary checkout."
 			break
@@ -567,9 +614,14 @@ func (a *ExecuteToolsActivity) Execute(ctx context.Context, input ActivityInput)
 	// chat's folder of its projects instead (callGroupFolder).
 	ctx = withBatchGroupFolder(ctx, workspace.groupFolder)
 
-	// Mail for the thread ends the batch's waits early; see
-	// execute_tools_preemption.go.
-	ctx = withBatchPreemption(ctx, newBatchPreemption(a.preemption, rtx.Thread, a.preemptionPoll))
+	// Mail for the thread, or a continue-as-new handoff waiting on this batch,
+	// ends the batch's waits early; see execute_tools_preemption.go.
+	preemption := newBatchPreemption(a.preemption, rtx.Thread, a.preemptionPoll)
+	if wait := firstWaitCall(resolvedToolCalls); wait != "" {
+		preemption = preemption.releasable(a.releases, rtx.ChatID,
+			types.WaitReleaseKey(workflowRunID, rtx.StepID, rtx.LoopIteration, wait))
+	}
+	ctx = withBatchPreemption(ctx, preemption)
 
 	// Each call's row in the tool usage ledger (tool_usage_record.go).
 	meter := newToolUsageMeter(a.usage, a.repo, rtx.ChatID, rtx.Thread)
@@ -986,6 +1038,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.dispatchInput = dispatchInput
+	tec.fileScope = a.fileScope(ctx, caps, tec)
 
 	// Daemon routing priority: explicit node/workflow selector > durable chat
 	// pin > the worktree's owner > default resolution, except that a chat pin
@@ -1072,6 +1125,10 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 
 	// Execute tool with status tracking
 	result := a.executeToolWithStatus(ctx, tec)
+	if tec.note != "" {
+		result.Content = tec.note + result.Content
+	}
+	result = a.bindCreatedWorktree(ctx, tec, result)
 
 	// A shell call that made a git worktree by hand is told — after it ran,
 	// never instead of running — that the worktree tool makes one the UI
@@ -1091,7 +1148,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 func (a *ExecuteToolsActivity) runScope(ctx context.Context, chat *db.Chat) func() (drivers.Scope, drivers.RunFunding) {
 	return func() (drivers.Scope, drivers.RunFunding) {
 		who := chatAttendance(ctx, a.repo, a.triggers, chat)
-		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource}.scope()
+		scope := llmCallSpec{UserID: chat.UserID, OrgID: chatOrgID(chat), Attended: who.attended, UnattendedAnySource: who.anySource, Collaborator: who.collaborator}.scope()
 		if scope.Personal() {
 			return scope, drivers.RunFunding{}
 		}
@@ -1112,7 +1169,9 @@ type runFundingOrderKey struct{}
 // (§11.3). A store that cannot answer is org_only: the person's own accounts
 // are never spent without their say.
 func runFunding(ctx context.Context, store RunFundingStore, chat *db.Chat, who attendance, runOrder string) drivers.RunFunding {
-	if store == nil {
+	if store == nil || who.collaborator {
+		// A chat member's message is the org's to fund (chat-collaboration
+		// §5.3): the owner's own accounts are not spent for it.
 		return drivers.RunFunding{OrgOnly: true}
 	}
 	orgID := chatOrgID(chat)
@@ -1216,6 +1275,16 @@ func runCPUWeightOf(ctx context.Context) int {
 	return w
 }
 
+// runCPUTierKey carries the batch's RuntimeContext.CPUTier to each call.
+type runCPUTierKey struct{}
+
+// runCPUTierOf is the run's CPU tier the batch carries (runCPUTierKey); ""
+// for none.
+func runCPUTierOf(ctx context.Context) string {
+	tier, _ := ctx.Value(runCPUTierKey{}).(string)
+	return tier
+}
+
 // runUserJWTKey carries the batch's RuntimeContext.UserJWT to each call.
 type runUserJWTKey struct{}
 
@@ -1279,12 +1348,12 @@ func (a *ExecuteToolsActivity) executeToolWithStatus(ctx context.Context, tec *t
 		// mail first). Starting it now would only race a stop the daemon may
 		// not yet know how to deliver, for a call with nothing to lose by
 		// not running.
-		execResult = preemptedOutcome(nil, nil)
+		execResult = batch.outcome(nil, nil)
 	case batch != nil && tools.IsPreemptable(toolName):
 		armedCtx, release := batch.arm(execCtx)
 		execResult, execErr = a.toolExecutor.ExecuteTool(armedCtx, tec.buildToolRequest())
 		if release() {
-			execResult, execErr = preemptedOutcome(execResult, execErr), nil
+			execResult, execErr = batch.outcome(execResult, execErr), nil
 		}
 	default:
 		execResult, execErr = a.toolExecutor.ExecuteTool(execCtx, tec.buildToolRequest())
@@ -1531,7 +1600,7 @@ func (a *ExecuteToolsActivity) upsertTerminalToolCall(
 	detached, cancel := detachedForTerminalWrite(ctx)
 	defer cancel()
 
-	if err := a.repo.RunTx(detached, orm.Serializable, func(txCtx context.Context) error {
+	if err := a.repo.RunTx(detached, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		if err := a.upsertToolCallTx(txCtx, tec, status, opts); err != nil {
 			return err
 		}
@@ -2222,6 +2291,7 @@ func goMapToProtoStruct(data map[string]interface{}) *structpb.Struct {
 }
 
 // emitWorktreeRefetch emits a refetch signal for worktree changes after a file-mutating tool completes.
+// It says so (FilesOnly): no workspace was made, renamed or archived.
 func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *toolExecutionContext) {
 	if tec.chat == nil {
 		return
@@ -2248,6 +2318,7 @@ func (a *ExecuteToolsActivity) emitWorktreeRefetch(ctx context.Context, tec *too
 	err := a.updates.EmitUserRefetch(ctx, tec.chat.UserID, db.RefetchWorktreeChanges, db.RefetchOpts{
 		ProjectID:  projectPtr,
 		WorktreeID: worktreePtr,
+		FilesOnly:  true,
 	})
 	if err != nil {
 		logging.WarnContext(ctx, "[ExecuteTools] Failed to emit worktree refetch", "error", err)

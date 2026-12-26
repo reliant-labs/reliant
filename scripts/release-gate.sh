@@ -36,7 +36,7 @@
 #       their version bump. It runs only what the picks can reach, the release
 #       gate's whole rigor on that: the merge gate against <base> with every
 #       dependent (MG_REACH=all), then the Go tests of every package with a
-#       changed .go file under -race with no -short (every slow test). Recorded
+#       changed .go file with no -short (every slow test). Recorded
 #       and published like a run, as {kind: "hotfix", base}. `check` passes such
 #       a record only while <base> is an ancestor of <rev> and is itself green:
 #       the whole release gate on prod's commit, a narrow one on the picks.
@@ -63,26 +63,44 @@
 #       scripts/release-gate-go-timings.json` refreshes the file.
 #
 # Everything the merge gate (scripts/merge-gate.sh) leaves out runs here:
-# golangci-lint and buf lint (lint), link errors (build), slow tests, the race
-# detector and every Go package and vitest file the merge tier deferred (test),
+# golangci-lint and buf lint (lint), link errors (build), slow tests and
+# every Go package and vitest file the merge tier deferred (test),
 # integration and e2e. dev-docs/merge-and-release-gates.md lists the split.
 #
-# Steps, in order (every step runs even after a failure; one table at the end):
+# Steps, in order (every step runs even after a failure, and so does every
+# independent check inside a step, so one round names every cause; one table
+# at the end):
 #   npm          pnpm install --frozen-lockfile (npm ci for a pre-pnpm
 #                checkout's package-lock.json) wherever node_modules is
-#                stale (frontends/web, electron, tools/protoc-gen-es)
+#                stale (frontends/web, electron, tools/protoc-gen-es); every
+#                one, even after one fails. A step that needs a failed one's
+#                node_modules (generate, webbuild, test-web, test-electron)
+#                does not run: UNJUDGED, "npm install of <dir> failed"
 #   generate     task generate:check  (pinned forge generate is a no-op, + conventions)
 #   docs         task generate:docs:check
-#   lint         forge lint --no-fix, UNSCOPED: golangci over the module, buf
-#                lint, every whole-project lane, the frontends
+#   lint         forge lint --no-fix --skip-frontends, UNSCOPED: golangci
+#                over the module (untagged, then a pass per build tag that
+#                gates files: e2e, integration, replayfixtures, ...; forge's
+#                golangci lane does both), buf lint, every whole-project lane; then,
+#                even when that fails, the static-export and seo lanes by name.
+#                The frontends' eslint and typecheck lanes are covered by
+#                webbuild's lint and production renderer build. Its lane
+#                timings go into the step's `timings`
 #   build        go build ./...
-#   webbuild     task build:web:verify (lint, production renderer, artifact verification)
-#   typecheck    frontends/web's `npm run typecheck` (tsgo -b, tests included)
-#   vet          go vet ./...
-#   test-go      task test -- <packages>  (Go -race -count=1 without -short:
-#                every slow test; ./..., or this shard's packages). A package
-#                scripts/go-test-budgets.txt gives a budget runs alone under
-#                it. A package that times out is named as a host/budget
+#   webbuild     task build:web:verify (lint; production renderer, whose `tsc -b`
+#                is the web type-check, tests included, even when the lint
+#                fails; artifact verification, skipped after a failed build)
+#   vet          the model-serialization vettool over ./... (scripts/vet.sh
+#                --model-only): go vet's own analyzers are golangci's govet,
+#                which lint runs over the module
+#   test-go      task test -- <packages>  (Go -count=1 without -short:
+#                every slow test; ./..., or this shard's packages). No -race
+#                unless RG_RACE=1, the nightly run's (ci.yml's schedule): in
+#                30 days it caught one product race, which a day's delay
+#                costs nothing, at several times the CPU of the run. The
+#                packages scripts/go-test-budgets.txt gives a budget run
+#                together, after the others, under the largest of them. A
+#                package that times out is named as a host/budget
 #                failure (the step's reason, the record's go_timeouts) and
 #                rerun once, alone; the step passes when timeouts were its
 #                only failures and every rerun passed (go_reruns). A package
@@ -91,8 +109,11 @@
 #   test-web     task test:web  (every vitest file)
 #   test-electron task test:electron
 #   integration  task test:integration  (packages with integration-tagged
-#                tests: none today, so it runs nothing and passes)
-#   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server)
+#                tests). A package that only lost the shared test Postgres
+#                is rerun once, alone, as in test-go (test_integration)
+#   e2e          task test:e2e  (e2e/stories, ephemeral Temporal dev server).
+#                A package that only lost the shared test Postgres is rerun
+#                once, alone, as in integration (test_e2e)
 #   coverage     total Go statement coverage of the run, held to the floor in
 #                coverage-floor.txt (scripts/coverage-floor.sh check): the union
 #                of every Go lane's cover profile (test-go's unit, integration,
@@ -105,9 +126,13 @@
 #                FAIL, when a package timed out (go_timeouts): its profile
 #                is missing, so there is no whole run to hold to the floor.
 #
+# Every step's go test skips the tests the judged commit's flake quarantine
+# names (ci/quarantine/, scripts/quarantine.sh, overdue entries included), and
+# the record's `quarantined` names that -skip.
+#
 # Parts (run --part; CI runs each as its own job, so the gate's wall time is
 # the slowest part, not the sum: ~70 min serial on one runner, 2026-10-30):
-#   static       npm generate docs build webbuild typecheck vet
+#   static       npm generate docs build webbuild vet
 #   lint         npm lint
 #   go           npm test-go     (sharded: --shard I/N; packages balanced on
 #                                 RG_GO_TIMINGS_FROM's record, else
@@ -117,12 +142,25 @@
 # ~220s) run side by side instead of one after another:
 #   generate     npm generate docs
 #   webbuild     npm webbuild
-#   compile      npm build typecheck vet
+#   compile      npm build vet
 # A record needs every step, not a fixed set of parts: static, or generate +
 # webbuild + compile (the RC train's rl-gate.sh runs the four above).
 # npm is in every part: each is a fresh runner that needs node_modules.
 # The go part records each package's `go test` seconds (go_seconds); the
 # assembled record carries them all, for the next run's shard split.
+#
+# Every step is also a lane of forge's test record (forge test begin in the
+# private checkout, joining the caller's FORGE_TEST_RUN when it set one), so
+# each one's duration and CPU reach the control plane's test reporting: the
+# test steps as test lanes (unit, frontend, integration, e2e), the hotfix
+# gate's merge step as the merge gate's phases, and npm, generate, docs,
+# lint, build, webbuild, vet and test-electron as lanes with no test results
+# (`forge test capture --format none`; a pinned forge without it records only
+# the test lanes). Lanes are stable, a fixed set
+# (tools/test-affected/gate_record_test.go): a part, a shard or an attempt is
+# never a lane of its own; one that finds its lane already in a shared run
+# records it into a run beside it (record_step, go_test_run). The record
+# never changes a step's result.
 #
 # Records: <git-common-dir>/release-gate/<sha>.{json,md} (outside every tree,
 # shared by every worktree of the clone), and a git note on the commit under
@@ -137,17 +175,17 @@
 #   FORGE_BIN          a prebuilt forge (must be the pin; check-forge-generate.sh refuses otherwise)
 set -uo pipefail
 
-STEPS=(npm generate docs lint build webbuild typecheck vet test-go test-web test-electron integration e2e coverage)
+STEPS=(npm generate docs lint build webbuild vet test-go test-web test-electron integration e2e coverage)
 PARTS=(static lint go web)
 declare -A PART_STEPS=(
-  [static]="npm generate docs build webbuild typecheck vet"
+  [static]="npm generate docs build webbuild vet"
   [lint]="npm lint"
   [go]="npm test-go"
   [web]="npm test-web test-electron integration e2e"
   # static, split three ways for CI (header).
   [generate]="npm generate docs"
   [webbuild]="npm webbuild"
-  [compile]="npm build typecheck vet"
+  [compile]="npm build vet"
 )
 # The hotfix gate's steps (release-gate.sh hotfix).
 HOTFIX_STEPS=(npm merge test-go)
@@ -160,7 +198,12 @@ cd "$(git rev-parse --show-toplevel)" || exit 2
 # This gate's own forge resolver (FORGE_BIN, a forge on PATH at the pin,
 # `reliant forge`, or `go run …@<pin>`), run in the private checkout: the pin
 # is that commit's, the resolver this one, which a checkout older than it lacks.
-forge_sh=$PWD/scripts/forge.sh
+# (RG_FORGE_SH: a step recorded as a forge test lane re-enters this script in
+# the private checkout, record_step, and keeps this resolver.)
+forge_sh=${RG_FORGE_SH:-$PWD/scripts/forge.sh}
+# This gate's own flake-quarantine reader, pointed at the private checkout
+# (QUARANTINE_ROOT): the list judged is that commit's, read by its pinned forge.
+quarantine_sh=$PWD/scripts/quarantine.sh
 common=$(cd "$(git rev-parse --git-common-dir)" && pwd)
 records="$common/release-gate"
 mkdir -p "$records"
@@ -359,7 +402,7 @@ cmd_steps() {
 }
 
 cmd_run() {
-  local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase="" res reason
+  local force=0 rev sha snap t0 rc fail=0 s e step json steps_json md slot_wait part="" shard="" steps hbase="" res reason timings
   while [ $# -gt 0 ]; do
     case "$1" in
       --force) force=1; shift ;;
@@ -395,10 +438,11 @@ cmd_run() {
   # PASS answers both a full and a hotfix run; a hotfix PASS answers only a
   # hotfix run on the same base (whose greenness was checked just above), never
   # a full run, which then runs the whole gate rather than reporting the narrow
-  # one as green.
+  # one as green. Race runs always execute: existing records do not certify
+  # race coverage, and main normally already has a non-race PASS by nightfall.
   local rkind
   rkind=$(kind_of "$sha")
-  if [ "$force" = 0 ] && [ -z "${RG_ONLY:-}" ] && [ "$(result_of "$sha")" = PASS ] \
+  if [ "$force" = 0 ] && [ -z "${RG_RACE:-}" ] && [ -z "${RG_ONLY:-}" ] && [ "$(result_of "$sha")" = PASS ] \
     && { [ "$rkind" != hotfix ] || { [ -n "$hbase" ] && [ "$(record_of "$sha" | jq -r '.base // empty' | tail -1)" = "$hbase" ]; }; }; then
     echo "release-gate: $(git rev-parse --short "$sha") already has a green record (--force re-runs it)"; return 0
   fi
@@ -418,41 +462,72 @@ cmd_run() {
     git worktree add -q --detach "$snap" "$sha" || die "cannot create the private checkout $snap"
   fi
   (cd "$snap" && git checkout -q --detach -f "$sha" && git clean -q -ffdx -e node_modules) || die "cannot check out $sha in $snap"
-  local L="$records/run-$(git rev-parse --short=12 "$sha").$(date -u +%Y%m%dT%H%M%SZ)"
-  mkdir -p "$L"
+  # This run's own directory, never another's: the parts of one sha run side
+  # by side (rl-gate.sh) and can start in the same second, and a step's
+  # markers ($L/npm-failed, $L/go-timeouts) judge only this run's steps.
+  local L
+  L=$(mktemp -d "$records/run-$(git rev-parse --short=12 "$sha").$(date -u +%Y%m%dT%H%M%SZ)${part:+.$part${shard:+-${shard%/*}of${shard#*/}}}.XXXXXX") \
+    || die "cannot create a log directory under $records"
   echo "release-gate: $(git log --oneline -1 "$sha" | cut -c1-100)"
   echo "release-gate: private checkout $snap, logs $L (queued ${slot_wait}s for a heavy slot)"
+  # The flake quarantine of the commit judged (ci/quarantine/, scripts/quarantine.sh):
+  # every step's go test (test-go, integration, e2e, the hotfix merge gate's
+  # test phase) skips the tests it names, through the GOFLAGS each step
+  # exports, so a quarantined test cannot turn the record red. The record and
+  # its summary name them (quarantined). A reader that fails runs every test.
+  local rg_goflags qskip
+  rg_goflags=$(QUARANTINE_ROOT="$snap" bash "$quarantine_sh" goflags "${GOFLAGS:+$GOFLAGS }-trimpath") \
+    || rg_goflags="${GOFLAGS:+$GOFLAGS }-trimpath"
+  qskip=$(sed -n 's/^.*-skip=\([^ ]*\).*$/\1/p' <<<"$rg_goflags")
+  [ -z "$qskip" ] || echo "release-gate: quarantined (go test -skip): $qskip"
   steps_json="[]"
   mapfile -t steps <<<"$selected"
-  # The test steps record into ONE run of forge's test record in the private
-  # checkout (.forge/tests/runs/<id>/: test-go as lane unit, test-web as
-  # frontend, integration, e2e; scripts/test-capture.sh). The record never
+  # Every step records into ONE run of forge's test record in the private
+  # checkout (.forge/tests/runs/<id>/), or into $FORGE_TEST_RUN when the
+  # caller began one (forge test begin joins it): the test steps as test
+  # lanes (test-go as unit, test-web as frontend, integration, e2e;
+  # scripts/test-capture.sh), the merge step as the merge gate's phases, and
+  # the rest as lanes with no test results (record_step). The record never
   # changes a step's result. On main, ci.yml's test-upload job sends the
   # parts' runs to the control plane (forge test report --upload).
-  local test_run=""
-  if [ "${FORGE_TESTS:-}" != off ] && [[ " ${steps[*]} " =~ \ (test-go|test-web|integration|e2e|merge)\  ]]; then
+  local test_run="" none_lanes=0
+  if [ "${FORGE_TESTS:-}" != off ]; then
     test_run=$(cd "$snap" && "$forge_sh" test begin 2>/dev/null) && [ -d "$test_run" ] || test_run=""
-    [ -z "$test_run" ] || echo "release-gate: test lanes record into $test_run"
+    # A lane with no test results needs the private checkout's pinned forge
+    # to record one (`forge test capture --format none`); an older pin runs
+    # those steps unrecorded, as before.
+    # grep -c, not -q: -q stops reading, and under pipefail the help's SIGPIPE
+    # would read as "no".
+    [ -n "$test_run" ] && (cd "$snap" && "$forge_sh" test capture --help 2>&1) | grep -c -- '--format.*none' >/dev/null && none_lanes=1
+    [ -z "$test_run" ] || echo "release-gate: steps record into $test_run$([ "$none_lanes" = 1 ] || echo " (test lanes only: this forge records no lane without test results)")"
   fi
   for step in "${steps[@]}"; do
     s=$(date +%s)
     echo "release-gate: [$(date -u +%H:%M:%SZ)] $step ..."
-    (cd "$snap" && export GOFLAGS="${GOFLAGS:+$GOFLAGS }-trimpath" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && run_step "$step") >"$L/$step.log" 2>&1
+    (cd "$snap" && export GOFLAGS="$rg_goflags" FORGE_NO_MERGE_DRIVER=1 RG_GO_SHARD="$shard" RG_HOTFIX_BASE="$hbase" && { [ -z "$test_run" ] || export FORGE_TEST_RUN="$test_run"; } && record_step "$step") >"$L/$step.log" 2>&1
     rc=$?; e=$(date +%s)
-    # A step's result: PASS, FAIL, or (the coverage step, exit 3) UNJUDGED:
-    # a Go package timed out, so the floor had no whole run to judge. Not
-    # PASS, so the record is red, but the red is test-go's timeout, never a
-    # coverage drop (control-plane's rc.sh names only FAIL steps as causes).
+    # A step's result: PASS, FAIL, or (exit 3) UNJUDGED: the coverage step
+    # when a Go package timed out, so the floor had no whole run to judge, or
+    # a step that needs node_modules the npm step failed to install (its
+    # $L/<step>.unjudged, npm_unjudged). Not PASS, so the record is red, but
+    # the red is test-go's timeout or npm's install, never a coverage drop or
+    # the step's code (control-plane's rc.sh names only FAIL steps as causes).
     res=FAIL reason=""
     [ "$rc" = 0 ] && res=PASS
     [ "$step" = coverage ] && [ "$rc" = 3 ] && res=UNJUDGED reason="a Go package timed out: no whole run to judge"
+    [ "$rc" = 3 ] && [ -s "$L/$step.unjudged" ] && res=UNJUDGED reason=$(cat "$L/$step.unjudged")
     [ "$step" = test-go ] && [ -s "$L/go-failures" ] && reason="failed: $(go_failures_text <"$L/go-failures")"
     [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="${reason:+$reason; }timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
     [ "$res" = PASS ] || fail=1
     echo "release-gate: $step $([ "$res" = PASS ] && echo PASS || echo "$res (rc $rc; $L/$step.log)")${reason:+: $reason} in $((e - s))s"
+    # forge's own lane timings (`⏱  lint took ...`, on stderr even under
+    # --quiet), in this output and the record's step, so a slow lint says
+    # where its time went without a rerun by hand.
+    timings=$(grep -m1 -o '⏱ *lint took .*' "$L/$step.log" 2>/dev/null | sed 's/^⏱ *//' || true)
+    [ -z "$timings" ] || echo "release-gate: $step: $timings"
     # What failed, in this log too (a CI job log shows only this output).
     [ "$res" = PASS ] || grep -E '^(--- FAIL|FAIL[[:space:]]|panic: test timed out|test-go: |coverage: )' "$L/$step.log" 2>/dev/null | head -40 | sed 's/^/  /'
-    steps_json=$(jq -c --arg n "$step" --arg r "$res" --arg why "$reason" --argjson s $((e - s)) '. + [{name: $n, result: $r, seconds: $s} + (if $why != "" then {reason: $why} else {} end)]' <<<"$steps_json")
+    steps_json=$(jq -c --arg n "$step" --arg r "$res" --arg why "$reason" --arg t "$timings" --argjson s $((e - s)) '. + [{name: $n, result: $r, seconds: $s} + (if $why != "" then {reason: $why} else {} end) + (if $t != "" then {timings: $t} else {} end)]' <<<"$steps_json")
   done
   e=$(date +%s)
   # What the next run's go shards balance on (go_shard_packages), and which
@@ -483,9 +558,10 @@ cmd_run() {
     --arg started "$(date -u -d "@$t0" +%Y-%m-%dT%H:%M:%SZ)" --arg finished "$(date -u -d "@$e" +%Y-%m-%dT%H:%M:%SZ)" \
     --argjson seconds $((e - t0)) --argjson slot_wait "$slot_wait" --arg forge "$(sed -n 's/^forge_version:[[:space:]]*//p' "$snap/forge.yaml" | head -1)" \
     --arg host "$(hostname)" --arg by "$(git config user.email || whoami)" \
-    --arg hbase "$hbase" \
+    --arg hbase "$hbase" --arg q "$qskip" \
     '{sha: $sha, result: $r, started: $started, finished: $finished, seconds: $seconds, slot_wait_seconds: $slot_wait, forge: $forge, host: $host, by: $by, steps: $steps} + $go
-     + (if $hbase != "" then {kind: "hotfix", base: $hbase} else {} end)')
+     + (if $hbase != "" then {kind: "hotfix", base: $hbase} else {} end)
+     + (if $q != "" then {quarantined: $q} else {} end)')
   md=$( {
     echo "### release-gate: $(git rev-parse --short "$sha") $([ "$fail" = 0 ] && echo PASSED || echo FAILED)${hbase:+ (the hotfix gate, on top of $(git rev-parse --short "$hbase"))}"
     echo
@@ -495,6 +571,7 @@ cmd_run() {
     echo
     jq -r 'select(.coverage) | "coverage: \(.coverage.percent)% of Go statements (floor \(.coverage.floor)%)\n"' <<<"$json"
     jq -r 'select(.go_reruns) | "reruns (a timed-out package, once): \(.go_reruns | to_entries | map("\(.key) \(.value)") | join(", "))\n"' <<<"$json"
+    jq -r 'select(.quarantined) | "quarantined (go test -skip): \(.quarantined)\n"' <<<"$json"
     echo "wall: $((e - t0))s after ${slot_wait}s queued for a heavy slot; forge $(jq -r .forge <<<"$json")"
   } )
   echo; echo "$md"
@@ -508,7 +585,7 @@ cmd_run() {
     # of this part's file goes first, so a part that recorded none leaves none.
     rm -f "${pf%.json}.cover.out"
     local -a profiles=()
-    [ -z "$test_run" ] || mapfile -t profiles < <(ls "$test_run"/*/cover.out 2>/dev/null)
+    [ -z "$test_run" ] || mapfile -t profiles < <(cover_profiles "$test_run")
     if [ "${#profiles[@]}" -gt 0 ]; then
       if (cd "$snap" && bash scripts/coverage-floor.sh merge "${profiles[@]}") >"${pf%.json}.cover.out"; then
         echo "release-gate: Go cover profile ${pf%.json}.cover.out (${#profiles[@]} lane(s))"
@@ -618,7 +695,8 @@ cmd_assemble() {
       + (if $coverage then {coverage: $coverage} else {} end)
       + ([$parts[].go_timeouts // [] | .[]] | unique | if length > 0 then {go_timeouts: .} else {} end)
       + ([$parts[].go_reruns // {}] | add | if length > 0 then {go_reruns: .} else {} end)
-      + ([$parts[].go_failures // {}] | add | if length > 0 then {go_failures: .} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
+      + ([$parts[].go_failures // {}] | add | if length > 0 then {go_failures: .} else {} end)
+      + ([$parts[].quarantined // empty] | unique | if length > 0 then {quarantined: join(" ")} else {} end)' <<<"$parts") || die "cannot assemble the parts (above)"
   md=$( {
     echo "### release-gate: $(git rev-parse --short "$sha") $([ "$(jq -r .result <<<"$json")" = PASS ] && echo PASSED || echo FAILED) (assembled from $(jq '.parts | length' <<<"$json") parallel parts)"
     echo
@@ -632,6 +710,7 @@ cmd_assemble() {
     echo
     jq -r 'select(.coverage) | "coverage: \(.coverage.percent)% of Go statements (floor \(.coverage.floor)%)\n"' <<<"$json"
     jq -r 'select(.go_reruns) | "reruns (a timed-out package, once): \(.go_reruns | to_entries | map("\(.key) \(.value)") | join(", "))\n"' <<<"$json"
+    jq -r 'select(.quarantined) | "quarantined (go test -skip): \(.quarantined)\n"' <<<"$json"
     echo "wall: $(jq -r .seconds <<<"$json")s from the first part's start to the last's finish; forge $(jq -r .forge <<<"$json")"
   } )
   echo "$md"
@@ -718,10 +797,52 @@ hotfix_packages() {
     | xargs -r go list -f '{{.Dir}}' 2>/dev/null | sed "s|^$PWD|.|" | sort -u
 }
 
+# none_lane <step>: the lane a step with no test results records as, or
+# nothing for a step that records itself (the test steps' lanes, the merge
+# gate's phases) or reads this run's own state (coverage: $L, the run's
+# profiles; seconds). The step's own name: lanes are stable (header).
+none_lane() {
+  case "$1" in
+    npm|generate|docs|lint|build|webbuild|vet|test-electron) echo "$1" ;;
+  esac
+}
+
+# none_run <lane>: the run a none lane records into: this run, unless the
+# lane is already in it, then the run beside it named for this part (and
+# shard), <run>-<part>[-<I>of<N>] (all: no part). npm runs in every part,
+# and a caller's FORGE_TEST_RUN may hold several parts, at once or one after
+# another; a run holds one capture per lane (a second one replaces the
+# first). The claim is atomic (scripts/test-capture.sh claim).
+none_run() {
+  bash scripts/test-capture.sh claim "$test_run" "$1" "${part:-all}${shard:+-${shard%/*}of${shard#*/}}"
+}
+
+# record_step <step>: run_step, in the private checkout, recorded as a lane
+# with no test results of this run when the forge records one (none_lanes):
+# `forge test capture --format none` runs this script again (_step), which
+# runs the step with the environment it has unrecorded. Capture passes the
+# output through and exits with the step's status, so the step's result,
+# log and reason are the same either way. The re-entry is a new process: it
+# sees only what is passed here, this resolver (RG_FORGE_SH) and this run's
+# log directory (RG_STEP_LOGS, the $L whose markers npm_failed writes and
+# npm_unjudged reads; unset, every such step died "L: unbound variable",
+# main red #2005).
+record_step() {
+  local lane=""
+  [ "${none_lanes:-0}" = 1 ] && lane=$(none_lane "$1")
+  [ -n "$lane" ] || { run_step "$1"; return; }
+  RG_FORGE_SH=$forge_sh RG_STEP_LOGS=$L "$forge_sh" test capture --format none --run "$(none_run "$lane")" --lane "$lane" -- bash "$self" _step "$1"
+}
+
 run_step() {
   case "$1" in
     npm)
-      local d scripts
+      # Every frontend installs even after one fails: a failed one is named in
+      # $L/npm-failed, and each step that needs its node_modules reports itself
+      # UNJUDGED naming the install (npm_unjudged) instead of a FAIL of its own,
+      # which blamed the code for the install (generate, webbuild, test-web and
+      # test-electron, a cascade of misleading reds behind the one cause).
+      local d scripts rc=0
       for d in frontends/web electron tools/protoc-gen-es; do
         # The install follows the checkout's own lockfile, not this runner's:
         # a hotfix gates a production commit that may predate the move to
@@ -742,25 +863,34 @@ run_step() {
             && { [ "$d" != electron ] || [ -f "$d/node_modules/electron/path.txt" ]; }; then
             continue
           fi
-          pnpm install --dir "$d" --frozen-lockfile $scripts --config.confirmModulesPurge=false --reporter=silent || return 1
+          pnpm install --dir "$d" --frozen-lockfile $scripts --config.confirmModulesPurge=false --reporter=silent || { npm_failed "$d"; rc=1; continue; }
           touch "$d/node_modules/.modules.yaml"
         elif [ -f "$d/package-lock.json" ]; then
           if [ "$d/node_modules/.package-lock.json" -nt "$d/package-lock.json" ] \
             && { [ "$d" != electron ] || [ -f "$d/node_modules/electron/path.txt" ]; }; then
             continue
           fi
-          npm ci --prefix "$d" $scripts --no-audit --no-fund --loglevel=error || return 1
+          npm ci --prefix "$d" $scripts --no-audit --no-fund --loglevel=error || { npm_failed "$d"; rc=1; continue; }
         else
-          echo "npm: $d has a package.json but neither pnpm-lock.yaml nor package-lock.json"; return 1
+          echo "npm: $d has a package.json but neither pnpm-lock.yaml nor package-lock.json"; npm_failed "$d"; rc=1
         fi
-      done ;;
-    generate) task generate:check ;;
+      done
+      return "$rc" ;;
+    generate) npm_unjudged generate tools/protoc-gen-es && return 3; task generate:check ;;
     docs) task generate:docs:check ;;
-    lint) "$forge_sh" lint --quiet --no-fix ;;
+    lint)
+      # Both runs, even after the first fails: chained, a Go lint finding hid
+      # every static-export and SEO finding until the next round.
+      local rc=0
+      "$forge_sh" lint --quiet --no-fix --skip-frontends || rc=1
+      "$forge_sh" lint --quiet --no-fix --static-export --seo || rc=1
+      return "$rc" ;;
     build) go build ./... ;;
-    webbuild) task build:web:verify ;;
-    typecheck) npm --prefix frontends/web run --silent typecheck ;;
-    vet) bash scripts/vet.sh ./... ;;
+    # The task runs its lint and its production build each even when the
+    # other fails, and verify-bundle only over a build that succeeded
+    # (Taskfile.yml).
+    webbuild) npm_unjudged webbuild frontends/web && return 3; task build:web:verify ;;
+    vet) bash scripts/vet.sh --model-only ./... ;;
     merge)
       # The merge gate against the hotfix's base, every dependent of a change included.
       MG_REACH=all bash scripts/merge-gate.sh --base "$RG_HOTFIX_BASE" ;;
@@ -774,16 +904,20 @@ run_step() {
       fi
       [ -n "${pkgs// /}" ] || { echo "test-go: shard $RG_GO_SHARD is empty; lower the shard count"; return 1; }
       echo "test-go${RG_GO_SHARD:+ shard $RG_GO_SHARD}: $(wc -w <<<"$pkgs") package pattern(s)"
-      pinned_forge_bin || { echo "test-go: could not build the pinned forge (go.mod's github.com/reliant-labs/forge/cmd/forge)"; return 1; }
+      # A FAIL, not UNJUDGED, though no test ran: the pin may be the commit's
+      # fault (a forge that does not build), and control-plane names a red's
+      # causes by its FAIL steps and reads only their logs as evidence.
+      pinned_forge_bin || { echo "test-go: FAILED before any test ran: could not build the pinned forge (go.mod's github.com/reliant-labs/forge/cmd/forge), which the tests that run forge need"; return 1; }
       # shellcheck disable=SC2086 # one word per package
       test_go $pkgs ;;
-    test-web) task test:web ;;
-    test-electron) task test:electron ;;
-    integration) task test:integration ;;
-    e2e) task test:e2e ;;
+    test-web) npm_unjudged test-web frontends/web && return 3; task test:web ;;
+    test-electron) npm_unjudged test-electron electron && return 3; task test:electron ;;
+    integration) test_integration ;;
+    e2e) test_e2e ;;
     coverage)
       # Every Go lane this run recorded (scripts/test-capture.sh: test-go's
-      # unit, integration, e2e), unioned and held to the floor (header).
+      # unit, integration, e2e), and test-go's runs beside it (go_test_run),
+      # unioned and held to the floor (header).
       local -a profiles=()
       # A package that timed out wrote no profile: the union is partial, and
       # the floor judges only a whole run. Unjudged (exit 3), never a drop;
@@ -792,7 +926,7 @@ run_step() {
         echo "coverage: UNJUDGED: $(paste -sd, "$L/go-timeouts") timed out in test-go, so this run measured no coverage for it; the floor judges a complete run only (the failure is test-go's timeout, a host/budget failure, not a coverage drop)"
         return 3
       fi
-      [ -z "${test_run:-}" ] || mapfile -t profiles < <(ls "$test_run"/*/cover.out 2>/dev/null)
+      [ -z "${test_run:-}" ] || mapfile -t profiles < <(cover_profiles "$test_run")
       if [ "${#profiles[@]}" -eq 0 ]; then
         echo "coverage: no Go cover profile in this run's test record${test_run:+ ($test_run)}: the test lanes ran unrecorded (FORGE_TESTS=off, or \`forge test begin\` failed), so nothing was measured"
         return 1
@@ -800,6 +934,26 @@ run_step() {
       bash scripts/coverage-floor.sh check --json-out "$L/coverage.json" "${profiles[@]}" ;;
     *) echo "unknown step $1"; return 2 ;;
   esac
+}
+
+# npm_failed <dir>: the npm step could not install <dir> (npm_unjudged).
+npm_failed() {
+  echo "npm: the install of $1 failed; the steps that need its node_modules report UNJUDGED"
+  echo "$1" >>"$L/npm-failed"
+}
+# npm_unjudged <step> <dir>...: true, having said so and written <step>'s
+# reason to $L/<step>.unjudged (cmd_run reads it on exit 3), when the npm
+# step could not install one of the <dir>s the step needs. Run anyway, the
+# step would fail on the missing node_modules: a red naming the code, not
+# the install the npm step already failed on.
+npm_unjudged() {
+  local step=$1 d bad=""; shift
+  for d in "$@"; do
+    grep -qxF "$d" "$L/npm-failed" 2>/dev/null && bad="${bad:+$bad, }$d"
+  done
+  [ -n "$bad" ] || return 1
+  echo "npm install of $bad failed" >"$L/$step.unjudged"
+  echo "$step: UNJUDGED, not run: the npm install of $bad failed (the npm step's log), and this step needs it"
 }
 
 # go_budgets: "<import path> <seconds>" for every package
@@ -830,8 +984,57 @@ timed_out_packages() { lane_packages 'select(.Action == "output" and ((.Output /
 # is forge pgtest's, shared by every test process of the user on the host;
 # v1.57.0-rc.1's lane lost it at 02:06 and every DB-backed test still running
 # failed on it, in 51 packages, while the 38 of them rerun alone (for a
-# timeout) all passed.
-pg_lost_packages() { attributed_failure_packages 'SQLSTATE 57P0[13]|pgtest-check: FAILED' "$@"; }
+# timeout) all passed. Once it is gone, pgtest's connects are refused or reset
+# and a clone's pool is closed under it: main at 7ca6ee2ed lost it at 21:28 and
+# its failed tests named all four, while two packages' binaries panicked in
+# pgtest on the server's nil *sql.DB (pg_panicked_packages).
+pg_lost_packages() {
+  local re='SQLSTATE 57P0[13]|pgtest-check: FAILED|pgtest: .*failed to connect to .*: (connect: connection refused|read: connection reset by peer)|test database \(template [^)]*\): sql: database is closed'
+  { attributed_failure_packages "$re" "$@"
+    pg_panicked_packages "$re" "$@"; } | sort -u
+}
+# pg_panicked_packages <loss regex> <lane dir>...: a pgtest nil-DB panic
+# explains interrupted tests, not independently completed failures. tRunner
+# flushes --- FAIL: for the panic victim and its parents immediately before the
+# panic output; other running tests get synthetic fail events without that
+# output. Earlier completed failures must carry their own database-loss evidence
+# (possibly from a failed descendant). Only the final contiguous FAIL-output
+# chain (the victim and its ancestors, in either order) belongs to the panic;
+# a preceding sibling failure is independent even if it printed nothing else.
+pg_panicked_packages() {
+  local re=$1 d; shift
+  for d in "$@"; do
+    [ -s "$d/results.json" ] || continue
+    jq -srR --arg re "$re" '
+      [split("\n")[] | fromjson? | select(type == "object")]
+      | group_by(.Package)[]
+      | . as $events
+      | select(any(.[]; .Action == "output" and ((.Output // "") | test("^database/sql\\.\\(\\*DB\\)\\.[A-Za-z]+\\(0x0,"))))
+      | select(any(.[]; .Action == "output" and ((.Output // "") | startswith("github.com/reliant-labs/forge/pkg/pgtest."))))
+      | [range(0; length) as $i | select(.[$i].Action == "output" and
+          ((.[$i].Output // "") | startswith("panic:"))) | $i][0] as $panic
+      | select($panic != null)
+      | (reduce $events[0:$panic][] as $e ([];
+          if $e.Action == "run" then []
+          elif $e.Action != "output" then .
+          elif (($e.Output // "") | test("^\\s*--- FAIL:")) then
+            if length > 0 and all(.[]; . as $t |
+                startswith($e.Test + "/") or ($e.Test | startswith($t + "/")))
+            then . + [$e.Test]
+            else [$e.Test] end
+          else [] end)) as $victims
+      | [$events[] | select(.Action == "fail" and (.Test // "") != "") | .Test] | unique as $failed
+      | [$events[] | select(.Action == "output" and ((.Output // "") | test($re)))
+         | .Test as $t | select($failed | index($t)) | $t] as $hit
+      | select(all($failed[]; . as $t |
+          any($hit[]; . == $t or startswith($t + "/")) or
+          (any($events[]; .Action == "run" and .Test == $t) and
+           (any($victims[]; . == $t) or
+            (any($events[]; .Action == "output" and .Test == $t and
+              ((.Output // "") | test("^\\s*--- FAIL:"))) | not)))))
+      | $events[0].Package' "$d/results.json" 2>/dev/null
+  done | sort -u
+}
 # A package whose output says a scenario's wall-clock budget ran out with no
 # loop spinning: the host's time, not the workflow (the scenario runner's
 # HostTimeBudgetMarker, internal/workflow/scenario/runner). Rerun once, alone,
@@ -882,22 +1085,47 @@ go_failures_text() {
   jq -r 'to_entries | map(.key + (if (.value | length) > 0 then " (" + (.value[:10] | join(", ")) + (if (.value | length) > 10 then ", …" else "" end) + ")" else "" end)) | join("; ")'
 }
 
-# go_test_lane <lane> <timeout or ""> <package>...: `task test` into lane
-# <lane> of this run's test record. -vet=off (GO_TEST_VET, Taskfile.yml): the
-# vet step's `vet.sh ./...` vets every root-module package these test, test
-# files included, and a record needs every step. A hotfix gate has no vet
+# go_test_run <attempt>: the run of forge's test record one `task test` of
+# test_go records into, always as lane unit. "" is the step's own run,
+# $FORGE_TEST_RUN; budget-1 (the budgeted packages, run together after it)
+# and rerun-<n> (the n-th rerun) are runs of their own beside it,
+# $FORGE_TEST_RUN-budget-1 and $FORGE_TEST_RUN-rerun-<n> (forge test begin
+# makes a run of a directory $FORGE_TEST_RUN names that has none yet). Lanes
+# are stable: a budgeted package is a shard of lane unit and a rerun an
+# attempt of it, never a lane of their own, since a commit's merged coverage
+# grows with its lanes (control-plane#5335: up to 27 lanes a commit
+# OOM-killed its workers). A run holds one capture per lane (a second one
+# replaces the first), so each extra capture of unit goes into a run of its
+# own. The control plane merges a commit's runs by lane, and a rerun that
+# passes where the first attempt failed, on the same tree, is a flake signal
+# on unit. No $FORGE_TEST_RUN (FORGE_TESTS=off): "", each `task test`
+# unrecorded as before.
+go_test_run() { [ -z "${FORGE_TEST_RUN:-}" ] || echo "$FORGE_TEST_RUN${1:+-$1}"; }
+# cover_profiles <run>: the Go cover profiles of <run>'s lanes and of the
+# runs test_go recorded beside it (go_test_run).
+cover_profiles() { ls "$1"/*/cover.out "$1"-*/*/cover.out 2>/dev/null; }
+
+# go_test_lane <run> <timeout or ""> <package>...: `task test` into lane unit
+# of <run> (go_test_run; "" leaves $FORGE_TEST_RUN as it is). -vet=off
+# (GO_TEST_VET, Taskfile.yml): the vet step's `vet.sh ./...` vets every
+# root-module package these test, test files included, and a record needs
+# every step. A hotfix gate has no vet
 # step, but its merge step's vet phase covers every package with a changed
 # .go file. Not integration or e2e: their build tags select files ./...
 # never vets. A <timeout> after `--` overrides the task's -timeout 300s.
 go_test_lane() {
-  local lane=$1 to=$2; shift 2
-  GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE="$lane" -- ${to:+-timeout "$to"} "$@"
+  local run=$1 to=$2; shift 2
+  # shellcheck disable=SC2030 # the run of this one `task test`, on purpose
+  ( [ -z "$run" ] || export FORGE_TEST_RUN="$run"
+    GO_TEST_VET=${GO_TEST_VET--vet=off} task test TEST_LANE=unit GOTESTRACE="${RG_RACE:+-race}" -- ${to:+-timeout "$to"} "$@" )
 }
 
 # test_go <package>...: the test-go step.
-#   1. A package scripts/go-test-budgets.txt gives a budget runs alone under
-#      it; the rest run together under task test's 300s. The global budget
-#      never moves for one package.
+#   1. The packages scripts/go-test-budgets.txt gives a budget run together,
+#      in one go test after the rest, under the largest of their budgets (go
+#      test takes one -timeout). One after another they took 637s of a gate's
+#      1000s on 2 of its 48 cores (v1.82.0-rc.2, 2026-12-25). The rest run
+#      under task test's 300s. The global budget never moves for one package.
 #   2. A package that TIMED OUT is a host/budget failure, not a test failure:
 #      it is named as one, written to $L/go-timeouts (the record's
 #      go_timeouts; the coverage step is then unjudged, never a drop), and
@@ -907,39 +1135,40 @@ go_test_lane() {
 #   3. A package whose failed tests all report the shared test Postgres
 #      going away (pg_lost_packages) is a host failure too: it is rerun once,
 #      alone, like a timeout, on a server that answers. Its rerun must pass.
-#      Mixed or unattributable failures are retained without a rerun.
+#      So is one whose binary panicked in pgtest on the lost server's nil
+#      *sql.DB. Mixed or unattributable failures are retained without a rerun.
 #   4. A package whose output carries the scenario runner's [host-time-budget]
 #      marker (a scenario cut off by its wall-clock budget with no loop
 #      spinning: host_budget_packages) is rerun once, alone, the same way.
 # Without a test record (FORGE_TESTS=off) there is no event stream to tell a
 # timeout from a failure, so a failure stays a failure.
 test_go() {
-  local p s i=0 rc=0 rest=() resolved
+  local p s i=0 rc=0 max=0 rest=() resolved
   local -A budget=()
-  local -a alone=() lanes=()
+  local -a budgeted=() runs=()
   while read -r p s; do budget[$p]=$s; done < <(go_budgets)
   if [ "${#budget[@]}" -gt 0 ] && resolved=$(go list "$@" 2>/dev/null); then
     for p in $resolved; do
-      if [ -n "${budget[$p]:-}" ]; then alone+=("$p"); else rest+=("$p"); fi
+      if [ -n "${budget[$p]:-}" ]; then budgeted+=("$p"); else rest+=("$p"); fi
     done
   fi
   # Nothing budgeted in this shard: the patterns exactly as given (go list
   # failing included: go test reports the error itself).
-  [ "${#alone[@]}" -gt 0 ] || rest=("$@")
+  [ "${#budgeted[@]}" -gt 0 ] || rest=("$@")
   if [ "${#rest[@]}" -gt 0 ]; then
-    go_test_lane unit "" "${rest[@]}" || rc=1
-    lanes+=(unit)
+    go_test_lane "$(go_test_run)" "" "${rest[@]}" || rc=1
+    runs+=("")
   fi
-  for p in "${alone[@]}"; do
-    i=$((i + 1))
-    echo "test-go: $p runs alone under its declared ${budget[$p]}s budget (scripts/go-test-budgets.txt)"
-    go_test_lane "unit-budget-$i" "${budget[$p]}s" "$p" || rc=1
-    lanes+=("unit-budget-$i")
-  done
+  if [ "${#budgeted[@]}" -gt 0 ]; then
+    for p in "${budgeted[@]}"; do [ "${budget[$p]}" -le "$max" ] || max=${budget[$p]}; done
+    echo "test-go: ${#budgeted[@]} package(s) with a declared budget run together under the largest, ${max}s (scripts/go-test-budgets.txt): ${budgeted[*]}"
+    go_test_lane "$(go_test_run budget-1)" "${max}s" "${budgeted[@]}" || rc=1
+    runs+=(budget-1)
+  fi
   [ "$rc" != 0 ] || return 0
   [ -n "${FORGE_TEST_RUN:-}" ] || return 1
   local -a dirs=() timed=() lost=() budget_hit=() failed=() rerun=() unexplained=()
-  for p in "${lanes[@]}"; do dirs+=("$FORGE_TEST_RUN/$p"); done
+  for p in "${runs[@]}"; do dirs+=("$(go_test_run "$p")/unit"); done
   mapfile -t timed < <(timed_out_packages "${dirs[@]}")
   mapfile -t failed < <(failed_packages "${dirs[@]}")
   mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "${dirs[@]}") | comm -23 - <(printf '%s\n' "${timed[@]}") | grep -v '^$')
@@ -953,17 +1182,17 @@ test_go() {
   [ "${#timed[@]}" -eq 0 ] || echo "test-go: TIMED OUT (host/budget, not a test failure): ${timed[*]}"
   [ "${#lost[@]}" -eq 0 ] || echo "test-go: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
   [ "${#budget_hit[@]}" -eq 0 ] || echo "test-go: A SCENARIO RAN OUT OF ITS WALL-CLOCK BUDGET (host time, not a test failure): ${budget_hit[*]}"
-  local reruns='{}' r to left=()
+  local reruns='{}' r to run left=()
   i=0
   for p in "${rerun[@]}"; do
-    i=$((i + 1)); to="${budget[$p]:-300}s"
+    i=$((i + 1)); to="${budget[$p]:-300}s"; run=$(go_test_run "rerun-$i")
     echo "test-go: rerunning $p once, alone, under ${to}"
-    if go_test_lane "unit-rerun-$i" "$to" "$p"; then
+    if go_test_lane "$run" "$to" "$p"; then
       r=PASS; echo "test-go: $p passed its one rerun"
-    elif [ -n "$(timed_out_packages "$FORGE_TEST_RUN/unit-rerun-$i")" ]; then
+    elif [ -n "$(timed_out_packages "$run/unit")" ]; then
       r=TIMEOUT; left+=("$p"); echo "test-go: $p timed out again on its rerun: give it a budget in scripts/go-test-budgets.txt or make it fast"
     else
-      r=FAIL; unexplained+=("$p"); dirs+=("$FORGE_TEST_RUN/unit-rerun-$i"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
+      r=FAIL; unexplained+=("$p"); dirs+=("$run/unit"); echo "test-go: $p FAILED on its rerun (a test failure, not only a timeout)"
     fi
     reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
   done
@@ -983,6 +1212,49 @@ test_go_failed() {
   [ "${#unexplained[@]}" -gt 0 ] || return 0
   go_failures "$(printf '%s\n' "${unexplained[@]}")" "$@" >"$L/go-failures"
   echo "test-go: FAILED (not a timeout): $(go_failures_text <"$L/go-failures")"
+}
+
+# test_integration: the integration step. A package whose failed tests all
+# report the shared test Postgres going away (pg_lost_packages) is a host
+# failure here as in test_go: it is rerun once, alone, into a run of its own
+# beside the step's (go_test_run rerun-integration-<n>, lane integration), and
+# its rerun must pass. Any other failure is the step's and is never rerun
+# (main at c45047e12: the server shut down under internal/gtm/assetstore's
+# integration tests, 57P03, and only test-go knew to rerun that).
+test_integration() { test_rerun_pg_lost integration test:integration; }
+
+# test_e2e: the e2e step, judged as test_integration (main at b6da5bfd4: the
+# shared server shut down under e2e/stories, 57P03, as the parallel lint part
+# exited, at a commit that changed no code the stories run).
+test_e2e() { test_rerun_pg_lost e2e test:e2e; }
+
+# test_rerun_pg_lost <lane> <task>: `task <task>`, recorded as lane <lane>;
+# a package whose failed tests all lost the shared test Postgres is rerun
+# once, alone (go_test_run rerun-<lane>-<n>), and its rerun must pass.
+test_rerun_pg_lost() {
+  local lane=$1 tsk=$2
+  task "$tsk" && return 0
+  [ -n "${FORGE_TEST_RUN:-}" ] || return 1
+  local dir="$FORGE_TEST_RUN/$lane" p r i=0 rc=0 reruns='{}'
+  local -a failed=() lost=()
+  mapfile -t failed < <(failed_packages "$dir")
+  mapfile -t lost < <(comm -12 <(printf '%s\n' "${failed[@]}") <(pg_lost_packages "$dir") | grep -v '^$')
+  # Nothing failed by name (the task itself), or a failure the server does not explain.
+  [ "${#failed[@]}" -gt 0 ] && [ "${#lost[@]}" -eq "${#failed[@]}" ] || return 1
+  echo "$lane: LOST THE SHARED TEST POSTGRES (host, not a test failure): ${lost[*]}"
+  for p in "${lost[@]}"; do
+    i=$((i + 1))
+    echo "$lane: rerunning $p once, alone"
+    if FORGE_TEST_RUN=$(go_test_run "rerun-$lane-$i") task "$tsk" -- "$p"; then
+      r=PASS; echo "$lane: $p passed its one rerun"
+    else
+      r=FAIL; rc=1; echo "$lane: $p FAILED on its rerun"
+    fi
+    reruns=$(jq -c --arg p "$p" --arg r "$r" '. + {($p): $r}' <<<"$reruns")
+  done
+  [ ! -s "$L/go-reruns" ] || reruns=$(jq -c --slurpfile o "$L/go-reruns" '$o[0] + .' <<<"$reruns")
+  echo "$reruns" >"$L/go-reruns"
+  return "$rc"
 }
 
 # pinned_forge_bin builds the forge go.mod pins ONCE, before the Go tests, and
@@ -1013,6 +1285,13 @@ case "$sub" in
     cmd_run --hotfix-base "$2" "$3" ;;
   go-timings-source) cmd_go_timings_source "$@" ;;
   go-timings) cmd_go_timings "$@" ;;
+  # record_step's re-entry: one step in the private checkout (the working
+  # directory), as run unrecorded, without the variables capture adds, and
+  # with the run's log directory record_step passed (RG_STEP_LOGS).
+  _step)
+    [ -d "${RG_STEP_LOGS:-}" ] || die "_step $1: RG_STEP_LOGS names no log directory (record_step passes the run's \$L)"
+    L=$RG_STEP_LOGS
+    unset FORGE_TEST_LANE FORGE_TEST_LANE_DIR; run_step "$1" ;;
   -h|--help|"") sed -n '2,/^set -uo pipefail$/p' "$0" | sed '$d' ;;
   *) die "unknown command '$sub' (run, steps, check, latest, coverage, show, assemble, go-timings-source, go-timings, hotfix)" ;;
 esac

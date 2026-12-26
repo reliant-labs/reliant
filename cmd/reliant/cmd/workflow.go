@@ -2003,7 +2003,7 @@ func printScenarioSummary(results []scenarioRunResult) {
 }
 
 // workflowSyncPending is the server's word for a project no machine has synced
-// workflows for yet (db.WorkflowSourceDiagnostic).
+// workflows for yet (catalogreads.Catalog.WorkflowSourceDiagnostic).
 const workflowSyncPending = "no machine has synced this project's workflows yet"
 
 // workflowSyncPoll is how often a run waiting for the sync tries again; a var

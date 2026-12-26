@@ -12,9 +12,12 @@ import (
 	"go.temporal.io/sdk/activity"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/threads"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -134,7 +137,8 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 	//   - the message rows and their chat_updates are SaveMessageAtomic's own
 	//     single-statement write, designed to run READ COMMITTED (its seq
 	//     allocation is self-healing on 23505, which the attempt budget below
-	//     retries);
+	//     retries: the inner write joins this transaction, so this one names
+	//     store.RetryRacedInsert);
 	//   - the delivered_message_id backfill touches only rows this transaction
 	//     already claimed.
 	// SERIALIZABLE turned that READ COMMITTED message write SERIALIZABLE
@@ -146,7 +150,8 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 	// queued messages missed the turn (prod 53e2370c, "failed to save mailbox
 	// envelope"; TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict).
 	var envelopeMessageID string
-	drainTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+	drainTx := orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).
+		WithRetryOn(store.RetryTxAborted).WithRetryOn(store.RetryRacedInsert)
 	err = a.repo.RunTx(ctx, drainTx, func(txCtx context.Context) error {
 		// Claim the rows BEFORE writing anything they would produce.
 		//
@@ -186,6 +191,25 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 			// rows, and either can land between the unguarded list above and this
 			// claim.
 			return errDrainBatchTaken
+		}
+
+		// What was said in the chat's voice calls since this agent's last
+		// turn, LLM-only like the envelope and before it, so the envelope's
+		// "the next N messages" still holds.
+		spoken, err := spokencontext.Take(txCtx, a.repo, input.ChatID, input.Thread)
+		if err != nil {
+			return err
+		}
+		if spoken != "" {
+			if _, err := a.threads.SaveMessage(txCtx, threads.SaveMessageOpts{
+				ChatID:       input.ChatID,
+				Thread:       input.Thread,
+				Role:         int32(reliantv1.MessageRole_MESSAGE_ROLE_USER),
+				Content:      spoken,
+				DisplayStyle: int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN),
+			}); err != nil {
+				return fmt.Errorf("failed to save the call's transcript for the agent: %w", err)
+			}
 		}
 
 		// The envelope is LLM-only framing, so it is written as its own
@@ -279,6 +303,18 @@ func (a *DrainAgentMessagesActivity) Execute(ctx context.Context, input DrainAge
 				opts.SenderThreadID = m.FromThreadID
 				opts.SenderKind = m.Kind
 				opts.SenderSubject = m.Subject
+			} else {
+				// The person who queued it rides the row, so the saved
+				// message keeps its author (chat-collaboration.md §6.1),
+				// and when they sent it: the row's created_at is the
+				// queue time, while the saved message's is now, the
+				// delivery. Whose turn came last is decided by the
+				// owner's send, never by this delivery
+				// (store.LatestHumanTurnAuthor).
+				opts.AuthorUserID = stringOrEmpty(m.AuthorUserID)
+				opts.AuthorName = stringOrEmpty(m.AuthorName)
+				sent := m.CreatedAt
+				opts.SentAt = &sent
 			}
 			if _, err := a.threads.SaveMessage(txCtx, opts); err != nil {
 				return fmt.Errorf("failed to save drained agent message %s: %w", m.ID, err)
@@ -366,6 +402,13 @@ func (a *DrainAgentMessagesActivity) buildEnvelope(ctx context.Context, queued [
 		case core.AgentMessageKindFailed:
 			fmt.Fprintf(&b, "\n%d. <agent_result agent_id=%q status=\"failed\">", i+1, m.FromThreadID)
 		case core.AgentMessageKindHumanMessage:
+			if m.AuthorUserID != nil && *m.AuthorUserID != "" {
+				// A collaborator's message: named as its body's tag names it
+				// (internal/authortag), never by an email or an id. The
+				// owner's rows keep the old bytes.
+				fmt.Fprintf(&b, "\n%d. <message from=%q queued_at=%q>", i+1, collaboratorLabel(m.AuthorName), queuedAt)
+				break
+			}
 			fmt.Fprintf(&b, "\n%d. <message from=\"user\" queued_at=%q>", i+1, queuedAt)
 		case core.AgentMessageKindRunMessage:
 			// Another top-level run (send_to_run), not the user and not a
@@ -451,4 +494,21 @@ func (a *DrainAgentMessagesActivity) spawnNotification(ctx context.Context, m *c
 	}
 
 	return fmt.Sprintf("spawn %q %s", label, verb)
+}
+
+// collaboratorLabel is the envelope's name for a collaborator's queued
+// message: their display name at send time, or authortag's fallback.
+func collaboratorLabel(name *string) string {
+	if name == nil || strings.TrimSpace(*name) == "" {
+		return authortag.FallbackMemberName
+	}
+	return strings.TrimSpace(*name)
+}
+
+// stringOrEmpty is *p, or "" for nil.
+func stringOrEmpty(p *string) string {
+	if p == nil {
+		return ""
+	}
+	return *p
 }

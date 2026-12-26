@@ -503,11 +503,13 @@ func (s *Service) gitReadOnDisk(ctx context.Context, userID string, worktree *db
 	go func() { verdict <- s.probeWorktreeDir(probeCtx, userID, worktree) }()
 	err := read()
 	if err == nil {
-		cancel()
-		<-verdict
+		cancel() // the read answered: stop the probe, then wait for it below
+	}
+	v := <-verdict
+	if err == nil {
 		return nil
 	}
-	if v := <-verdict; v != nil {
+	if v != nil {
 		return v
 	}
 	return err
@@ -611,6 +613,15 @@ func (s *Service) emitWorktreeChanged(ctx context.Context, userID, projectID, wo
 		ProjectID:  &projectID,
 		WorktreeID: &worktreeID,
 	}); err != nil {
+		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktreeID)
+	}
+}
+
+// emitWorktreeRemoved tells connected clients a worktree's row is gone. It
+// names the project alone: user_updates.worktree_id is a foreign key, so an
+// update naming the removed row could not be stored.
+func (s *Service) emitWorktreeRemoved(ctx context.Context, userID, projectID, worktreeID string) {
+	if err := s.deps.Refetch.EmitUserRefetch(ctx, userID, core.RefetchWorktreeChanges, core.RefetchOpts{ProjectID: &projectID}); err != nil {
 		logging.ErrorContext(ctx, "Failed to emit worktree refetch", "error", err, "worktreeID", worktreeID)
 	}
 }

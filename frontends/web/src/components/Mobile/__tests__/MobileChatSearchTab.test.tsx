@@ -13,13 +13,25 @@ import { mockTransport } from "@/lib/test-utils";
 
 /** The fake server: `search(projectId, query)` answers the matching chats. */
 const search = vi.fn();
+let routeSearch: Record<string, unknown> = { projects: "proj-1" };
 
+const GROUPS = vi.hoisted(() => [
+  { id: "g1", name: "Platform", visibility: "org", membership: "explicit", tagRule: [], memberIds: ["proj-1"], canEdit: true },
+]);
+vi.mock("@/hooks/project-group-queries", async (original) => ({
+  ...(await original<typeof import("@/hooks/project-group-queries")>()),
+  useProjectGroups: () => ({ groups: GROUPS, available: true }),
+}));
+vi.mock("@/hooks/project-queries", async (original) => ({
+  ...(await original<typeof import("@/hooks/project-queries")>()),
+  useProjects: () => ({ projects: [{ id: "proj-1", name: "shop" }], isLoading: false, error: null }),
+}));
 
 // The real Link needs a mounted router; this test only cares about the
 // resolved href, matching the pattern in MobileDaemonScreen.test.tsx.
 vi.mock("@tanstack/react-router", () => ({
   // The chat list's scope, from the URL (`?projects=`): one project here.
-  useSearch: () => ({ projects: "proj-1" }),
+  useSearch: () => routeSearch,
   Link: ({
     children,
     to,
@@ -46,13 +58,14 @@ vi.mock("@tanstack/react-router", () => ({
 
 const LISTED = {
   chats: [
-    { id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
+    { id: "c1", projectId: "proj-1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
     { id: "c2", title: "Add search screen", updatedAt: "2024-01-02T00:00:00Z" },
   ],
   mainWorktrees: [],
 };
 vi.mock("../../../hooks/chat-queries", () => ({
   useChatListWithWorkspaces: () => ({ data: LISTED }),
+  useGroupChatList: () => ({ data: undefined }),
 }));
 
 const { MobileChatSearchTab } = await import("../MobileChatSearchTab");
@@ -68,11 +81,12 @@ function renderTab(query: string) {
 
 beforeEach(() => {
   search.mockReset();
+  routeSearch = { projects: "proj-1" };
   setTransport(
     mockTransport({
       "ChatService.SearchChats": async (request: unknown) => {
-        const { projectId, query, limit } = request as SearchChatsRequest;
-        return { chats: (await search(projectId, query, limit)) ?? [] };
+        const { projectId, projectGroupId, query, limit } = request as SearchChatsRequest;
+        return { chats: (await search(projectId || projectGroupId, query, limit)) ?? [] };
       },
     }),
   );
@@ -87,13 +101,28 @@ describe("MobileChatSearchTab", () => {
     expect(screen.getByText("Fix login bug")).toBeInTheDocument();
   });
 
-  it("calls the server-side search for a non-empty query, asking for only the hits it shows", async () => {
+  it("calls the server-side search for a non-empty query, asking for some to spare for the group chats it drops", async () => {
     search.mockResolvedValue([
-      { id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
+      { id: "c1", projectId: "proj-1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" },
     ]);
     renderTab("login");
-    await waitFor(() => expect(search).toHaveBeenCalledWith("proj-1", "login", 15));
+    await waitFor(() => expect(search).toHaveBeenCalledWith("proj-1", "login", 30));
     expect(await screen.findByText("Fix login bug")).toBeInTheDocument();
+  });
+
+  it("leaves a project group's chat out of one project's hits, and finds it in the group's", async () => {
+    const own = { id: "c1", projectId: "proj-1", title: "Fix login bug", lastActive: "2024-01-01T00:00:00Z" };
+    const ofGroup = { id: "c9", projectId: "proj-1", projectGroupId: "g1", title: "Group login work", lastActive: "2024-01-02T00:00:00Z" };
+    search.mockImplementation((scope: string) => (scope === "g1" ? [ofGroup] : [own, ofGroup]));
+    const view = renderTab("login");
+    expect(await screen.findByText("Fix login bug")).toBeInTheDocument();
+    expect(screen.queryByText("Group login work")).not.toBeInTheDocument();
+    view.unmount();
+
+    routeSearch = { group: "g1" };
+    renderTab("login");
+    expect(await screen.findByText("Group login work")).toBeInTheDocument();
+    expect(search).toHaveBeenCalledWith("g1", "login", 30);
   });
 
   it("links each result to its chat", async () => {
@@ -109,7 +138,7 @@ describe("MobileChatSearchTab", () => {
   });
 
   it("does not call server hits title matches", async () => {
-    search.mockResolvedValue([{ id: "c1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" }]);
+    search.mockResolvedValue([{ id: "c1", projectId: "proj-1", title: "Fix login bug", updatedAt: "2024-01-01T00:00:00Z" }]);
     renderTab("login");
     expect(await screen.findByText("Fix login bug")).toBeInTheDocument();
     expect(screen.queryByText(/title matches only/i)).not.toBeInTheDocument();

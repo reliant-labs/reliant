@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. catalogpin.Repo satisfies Repository.
 package inbox
 
 import (
@@ -31,6 +31,13 @@ type OrgLister interface {
 // controlplane.Service satisfies it.
 type MlRemediations interface {
 	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.MlRemediation, error)
+}
+
+// AdminActionApprovals lists the admin action approvals of an org the
+// caller may decide now, from the control plane, as the caller (jwt is their
+// session). controlplane.Service satisfies it.
+type AdminActionApprovals interface {
+	ListPendingAdminActionApprovals(ctx context.Context, jwt, orgID string, now time.Time) ([]controlplane.AdminActionApproval, error)
 }
 
 // OrgMemberCounter is how many live members an org has, asked of the control
@@ -138,7 +145,7 @@ type DaemonReader interface {
 	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
 }
 
-// Repository is the slice of *db.Repo the inbox handlers use.
+// Repository is the slice of catalogpin.Repo the inbox handlers use.
 type Repository interface {
 	// WorkflowResolver reads an activation's workflow, to tell which
 	// automations still need setting up.

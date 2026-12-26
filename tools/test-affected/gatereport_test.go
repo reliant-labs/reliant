@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"encoding/json"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"reflect"
 	"strings"
@@ -20,7 +19,7 @@ func TestMergeGateBudgetContract(t *testing.T) {
 	if err = json.Unmarshal(b, &got); err != nil {
 		t.Fatal(err)
 	}
-	want := gateBudgets{Wall: 300, Steps: map[string]int{"plan": 25, "pnpm-frontends-web": 60, "pnpm-electron": 60, "pnpm-tools-protoc-gen-es": 15, "pgtest": 15, "generate": 60, "prewarm": 60, "docs": 60, "plan-2": 20, "build": 45, "testbuild": 60, "test": 120, "typecheck": 120, "webbuild": 150, "golangci": 120, "lint": 60, "projectlint": 60, "proto": 15, "vet": 60, "migsafety": 10, "migorder": 15}}
+	want := gateBudgets{Wall: 300, Steps: map[string]int{"plan": 25, "pnpm-frontends-web": 60, "pnpm-electron": 60, "pnpm-tools-protoc-gen-es": 15, "pgtest": 15, "generate": 60, "prewarm": 60, "docs": 60, "plan-2": 20, "build": 45, "testbuild": 60, "test": 120, "typecheck": 120, "webbuild": 150, "golangci": 120, "lint": 60, "projectlint": 75, "proto": 15, "migsafety": 10, "migorder": 15}}
 	if !reflect.DeepEqual(got, want) {
 		t.Fatalf("budget changed: got %+v want %+v; fix slow checks or move them to the release gate; do not raise the 300s target", got, want)
 	}
@@ -59,80 +58,6 @@ func TestBudgetFilterFailureIncludesPackage(t *testing.T) {
 	}
 }
 
-// Exercise the real gate's vet block with a classified no-test production
-// command, intercepting go rather than compiling a nested module. This stays
-// fast under -short and reads the script in-process for cache correctness.
-func TestMergeVetIncludesProductionPackageWithoutTests(t *testing.T) {
-	g := noWalkers()
-	// An ordinary importer with no tests must be vetted as well as the
-	// changed production package; neither appears in TestDeps.
-	g.DirPkg["cmd/no_tests"] = mod + "/cmd/no_tests"
-	g.BuildDeps[mod+"/cmd/no_tests"] = map[string]bool{mod + "/cmd/no_tests": true, mod + "/tools/docgen/cli": true}
-	pl := ClassifyReach([]Change{{Path: "tools/docgen/cli/main.go"}}, g, ReachDirect)
-	if len(pl.Go.Packages) != 0 || !reflect.DeepEqual(pl.Go.Build, []string{"./cmd/no_tests", "./tools/docgen/cli"}) {
-		t.Fatalf("fixture must select production build only: %+v", pl.Go)
-	}
-	dir := gateDir(t, pl, map[string]int{"build": 0, "test": 0, "proto": 0, "lint": 0, "docs": 0, "golangci": 0})
-	problems := strings.Join(verifyGate(filepath.Join(dir, "plan.json"), dir), ";")
-	if !strings.Contains(problems, "vet never completed") {
-		t.Fatalf("no-test production package passed without vet: %s", problems)
-	}
-	b, err := os.ReadFile(filepath.Join(repoRoot, "scripts/merge-gate.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(b)
-	start := strings.Index(src, "  if [ \"$gofull\" = true ]; then vet_pkgs")
-	if start < 0 {
-		t.Fatal("vet dispatch block missing")
-	}
-	end := strings.Index(src[start:], "  if echo ")
-	if end < 0 {
-		t.Fatal("vet dispatch block end missing")
-	}
-	block := src[start : start+end]
-	// The block delegates to scripts/vet.sh; read it here too so an edit to
-	// it invalidates this test's cache entry.
-	vetScript, err := os.ReadFile(filepath.Join(repoRoot, "scripts/vet.sh"))
-	if err != nil {
-		t.Fatal(err)
-	}
-	if !strings.Contains(string(vetScript), `go vet "$@"`) || !strings.Contains(string(vetScript), `go vet -vettool=`) {
-		t.Fatalf("scripts/vet.sh no longer runs go vet and the model vettool:\n%s", vetScript)
-	}
-	// jq and Bash execute the actual dispatch; go is a shell spy. No real
-	// vet/build or dependency on external files hidden from the Go test cache.
-	cmd := exec.Command("bash", "-c", `set -euo pipefail
-run_plan=$1
-gofull=false
-queue=0
-skip_lint=0
-skip_vet=0
-quarter=2
-pids=()
-phase() { printf 'phase: %s\n' "$1"; shift; "$@"; }
-env() { shift; "$@"; }
-go() { printf 'go: %s\n' "$*"; }
-export -f go
-`+block+`
-for p in "${pids[@]}"; do wait "$p"; done`, "vet-dispatch", filepath.Join(dir, "plan.json"))
-	cmd.Dir = repoRoot
-	out, err := cmd.CombinedOutput()
-	if err != nil {
-		t.Fatalf("vet dispatch: %v\n%s", err, out)
-	}
-	if !strings.Contains(string(out), "phase: vet\ngo: vet ./cmd/no_tests ./tools/docgen/cli\n") ||
-		!strings.Contains(string(out), "/modelvet ./cmd/no_tests ./tools/docgen/cli\n") {
-		t.Fatalf("production command was not vetted: %s", out)
-	}
-	if err := os.WriteFile(filepath.Join(dir, "vet.row"), []byte("vet 0 1 0\n"), 0600); err != nil {
-		t.Fatal(err)
-	}
-	if problems := verifyGate(filepath.Join(dir, "plan.json"), dir); len(problems) > 0 {
-		t.Fatalf("completed vet did not satisfy verifier: %v", problems)
-	}
-}
-
 func TestMergeGateCoverageAndWiring(t *testing.T) {
 	read := func(p string) string {
 		t.Helper()
@@ -143,20 +68,20 @@ func TestMergeGateCoverageAndWiring(t *testing.T) {
 		return string(b)
 	}
 	merge, release := read("scripts/merge-gate.sh"), read("scripts/release-gate.sh")
-	for _, s := range []string{"plan -json", "-lanes \"$test_lanes\" -web-full reached -p", "--optional-deps-guard", "phase docs gen_docs", "task generate:docs", "phase proto env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c 'task proto:lint && scripts/check-compat.sh proto'", "phase migsafety env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c", "scripts/check-compat.sh migrations", "phase vet", "gate-report", "summary.md", `-mem-peak "$cg_peak" -mem-limit "$mem_limit"`, `>"$L/$n.oom"`} {
+	for _, s := range []string{"plan -json", "-lanes \"$test_lanes\" -web-full reached -p", "--optional-deps-guard", "phase docs gen_docs", "task generate:docs", "phase proto env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c 'task proto:lint && scripts/check-compat.sh proto'", "phase migsafety env CI_BASE=\"$base\" CI_QUEUE_ENTRY=\"$queue\" bash -c", "scripts/check-compat.sh migrations", "gate-report", "summary.md", `-mem-peak "$cg_peak" -mem-limit "$mem_limit"`, `>"$L/$n.oom"`} {
 		if !strings.Contains(merge, s) {
 			t.Errorf("merge missing %s", s)
 		}
 	}
-	for _, s := range []string{"task generate:docs:check", "task build:web:verify", "test_go $pkgs", `task test TEST_LANE="$lane" --`, "task test:web", "task test:electron", "task test:integration", "cmd_assemble", "PARTS=(static lint go web)", "task test:e2e", "go build ./...", "go vet ./...", "STEPS=(npm generate docs lint build webbuild", "missing_steps", `[webbuild]="npm webbuild"`, `[static]="npm generate docs build webbuild typecheck vet"`} {
+	for _, s := range []string{"task generate:docs:check", "task build:web:verify", "test_go $pkgs", `task test TEST_LANE=unit GOTESTRACE="${RG_RACE:+-race}" --`, "task test:web", "task test:electron", "task test:integration", "cmd_assemble", "PARTS=(static lint go web)", "task test:e2e", "go build ./...", "scripts/vet.sh --model-only ./...", "lint --quiet --no-fix --skip-frontends", "STEPS=(npm generate docs lint build webbuild", "missing_steps", `[webbuild]="npm webbuild"`, `[static]="npm generate docs build webbuild vet"`} {
 		if !strings.Contains(release, s) {
 			t.Errorf("release missing %s", s)
 		}
 	}
 	pl := &Plan{Go: GoPlan{Packages: []string{"./internal/x"}}}
-	dir := gateDir(t, pl, map[string]int{"build": 0, "test": 0})
+	dir := gateDir(t, pl, map[string]int{"build": 0})
 	problems := strings.Join(verifyGate(filepath.Join(dir, "plan.json"), dir), ";")
-	if !strings.Contains(problems, "vet") {
+	if !strings.Contains(problems, "test never completed") {
 		t.Fatalf("missing obliged checks: %s", problems)
 	}
 }

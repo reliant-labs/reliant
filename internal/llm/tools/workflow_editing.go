@@ -26,6 +26,9 @@ type CreateWorkflowParams struct {
 	Name     *string `json:"name,omitempty" jsonschema:"description=Workflow name. If omitted a random name is generated."`
 	Content  *string `json:"content,omitempty" jsonschema:"description=Initial workflow YAML content. If omitted the default agent template is used."`
 	Complete *bool   `json:"complete,omitempty" jsonschema:"description=Mark the workflow complete (runnable). Rejected if it has validation errors. Default false: saved as a draft."`
+	// GtmTemplate starts the workflow from a GTM workflow template's
+	// definition, read on the server instead of copied through content.
+	GtmTemplate *string `json:"gtm_template,omitempty" jsonschema:"description=Instead of content: the key of one of the org's GTM workflow templates (get_gtm_workflow_template)\\, whose whole definition the workflow starts from. Tailor it after with edit_workflow."`
 }
 
 type CreateWorkflowResult struct {
@@ -36,10 +39,11 @@ type CreateWorkflowResult struct {
 }
 
 type createWorkflowTool struct {
-	repo    createWorkflowStore
-	drafts  createWorkflowDrafts
-	slugs   WorkflowSlugChecker
-	secrets DeclaredSecretFiler
+	repo         createWorkflowStore
+	drafts       createWorkflowDrafts
+	slugs        WorkflowSlugChecker
+	secrets      DeclaredSecretFiler
+	gtmTemplates GTMTemplateSource
 }
 
 const (
@@ -57,6 +61,7 @@ rejected while it has errors. YAML that does not parse is rejected either way.
 - name: (optional) Workflow name. A random name is generated if omitted.
 - content: (optional) Complete workflow YAML. The default agent template is used if omitted.
 - complete: (optional) true to mark it complete (runnable). Default: draft.
+- gtm_template: (optional, instead of content) a GTM workflow template's key: the workflow starts from its whole definition, read on the server. Tailor it after with edit_workflow.
 
 **Response:**
 The resulting status and every current validation error and warning, plus
@@ -73,7 +78,8 @@ JSON with id, name, slug, and status.
 )
 
 func NewCreateWorkflowTool(repo createWorkflowStore, drafts createWorkflowDrafts, slugs WorkflowSlugChecker, opts ...WorkflowToolOption) Tool {
-	tool := &createWorkflowTool{repo: repo, drafts: drafts, slugs: slugs, secrets: workflowToolOptionsOf(opts).secrets}
+	o := workflowToolOptionsOf(opts)
+	tool := &createWorkflowTool{repo: repo, drafts: drafts, slugs: slugs, secrets: o.secrets, gtmTemplates: o.gtmTemplates}
 	var callers runCallerStore
 	if repo != nil {
 		callers = repo
@@ -161,6 +167,21 @@ func (t *createWorkflowTool) plan(ctx *rctx.ToolContext, args CreateWorkflowPara
 	var workflowName string
 	if args.Name != nil && *args.Name != "" {
 		workflowName = *args.Name
+	}
+
+	// A GTM template's definition, read on the server, stands in for content.
+	if args.GtmTemplate != nil && strings.TrimSpace(*args.GtmTemplate) != "" {
+		if args.Content != nil && *args.Content != "" {
+			return fail("Give content or gtm_template, not both: create from the template, then tailor it with edit_workflow.")
+		}
+		if t.gtmTemplates == nil {
+			return fail("gtm_template is not available here: GTM workflow templates need the Reliant server. Pass the YAML as content instead.")
+		}
+		def, err := t.gtmTemplates(ctx, strings.TrimSpace(*args.GtmTemplate))
+		if err != nil {
+			return fail(err.Error())
+		}
+		args.Content = &def
 	}
 
 	// Determine content: param > default template

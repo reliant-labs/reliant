@@ -14,6 +14,8 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/copypath"
+	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -200,6 +202,11 @@ WORKING IN A WORKTREE:
 - Pass its name to spawn: spawn(worktree=<name>) runs the sub-agent inside it, so its shell and file tools work on that branch.
 - Or use the absolute paths from the result with commands that take a path (cd <path> && ...).
 - Commit and push from inside the worktree; each repository's checkout is on its own branch.
+
+WHICH PROJECT AND REPOSITORIES:
+- A worktree is always of one of this chat's projects, with a checkout of every repository of that project (a multi-repo project's nested repositories included).
+- In a chat with several projects (the system prompt lists them), pass project=<project> to create, list, get or delete that project's worktrees, and pass the same project to spawn: spawn(worktree=<name>, project=<project>) runs the sub-agent in that project's worktree.
+- A repository outside this chat's projects (a directory beside the project root, say) cannot get a worktree here. Ask the user to attach its project to this chat in the Reliant UI (or to start the chat on a project group that holds it), then use project=<it>.
 
 FILE COPYING:
 - copy_files: exact paths relative to the project root, for gitignored files a fresh checkout lacks (the new worktree mirrors the project's layout)
@@ -697,10 +704,21 @@ func (m *workspaceMachine) Send(ctx context.Context, commandType string, payload
 	if err != nil {
 		return fmt.Errorf("%s: marshal request: %w", commandType, err)
 	}
+	// What a workspace brings along (copy_files) is a read of the machine.
+	var scope *daemonpolicy.FileScope
+	if commandType == "worktree.copy_paths" {
+		scope = daemonpolicy.FileScopeFromContext(ctx)
+	}
+	if scope != nil {
+		if body, err = daemonpolicy.WithJSONKey(body, daemonpolicy.FileScopeKey, scope); err != nil {
+			return fmt.Errorf("%s: %w", commandType, err)
+		}
+	}
 	raw, err := m.RunMachine.Send(ctx, m.userID, m.daemonID, commandType, body, timeoutMs)
 	if err != nil {
 		return fmt.Errorf("%s: %w", commandType, err)
 	}
+	daemon.NoteFileScope(ctx, scope, commandType, raw)
 	if resp == nil {
 		return nil
 	}

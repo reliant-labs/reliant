@@ -34,6 +34,17 @@ const (
 	WaitOutcomeFailed    WaitOutcome = "failed"
 )
 
+// Who cancelled a wait: the "by" of a cancelled wait's outcome_detail, and
+// reliant.v1.Wait.cancelled_by.
+const (
+	// WaitCancelledByAgent is the chat's agent (cancel_wait).
+	WaitCancelledByAgent = "agent"
+	// WaitCancelledByUser is a person (WaitService.CancelWait).
+	WaitCancelledByUser = "user"
+	// WaitCancelledByChatArchived is the chat's archiving.
+	WaitCancelledByChatArchived = "chat_archived"
+)
+
 // WaitMode combines a wait's conditions (waits.mode).
 type WaitMode string
 
@@ -108,13 +119,11 @@ func (w *Wait) WaitedFor(now time.Time) time.Duration {
 // FormatWaited renders how long a wait lasted the way its result reads it:
 // the two largest units, "1d3h", "2h5m", "4m10s", "12s".
 func FormatWaited(d time.Duration) string {
-	d = d.Round(time.Second)
-	days := d / (24 * time.Hour)
-	d -= days * 24 * time.Hour
-	hours := d / time.Hour
-	d -= hours * time.Hour
-	minutes := d / time.Minute
-	seconds := (d - minutes*time.Minute) / time.Second
+	total := int64(d.Round(time.Second) / time.Second)
+	days := total / 86400
+	hours := total % 86400 / 3600
+	minutes := total % 3600 / 60
+	seconds := total % 60
 	switch {
 	case days > 0:
 		return fmt.Sprintf("%dd%dh", days, hours)
@@ -173,4 +182,36 @@ type WaitCursor struct {
 type OpenWaitCounts struct {
 	Chat int
 	Org  int
+}
+
+// WaitCaps bounds the open waits AdmitWait stores. A cap of 0 or less is
+// not checked.
+type WaitCaps struct {
+	// PerChat is the most open waits one chat may have.
+	PerChat int
+	// PerOrg is the most open waits one org's chats may have together.
+	PerOrg int
+}
+
+// WaitCap names the cap an admission was refused at.
+type WaitCap string
+
+const (
+	WaitCapChat WaitCap = "chat"
+	WaitCapOrg  WaitCap = "org"
+)
+
+// WaitAdmission is AdmitWait's answer: the stored wait, the chat's existing
+// wait for the same tool call, or a refusal: an archived chat, or a cap.
+type WaitAdmission struct {
+	// Wait is the stored or the existing wait; nil when refused.
+	Wait *Wait
+	// Created is true when Wait was stored by this admission.
+	Created bool
+	// Archived is true when it was refused because the chat is archived.
+	Archived bool
+	// Exceeded is the cap that refused it; empty when admitted.
+	Exceeded WaitCap
+	// Limit is Exceeded's value.
+	Limit int
 }

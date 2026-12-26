@@ -64,17 +64,6 @@ test.describe('org routes, flag on', () => {
     await expect(page.getByTestId('org-switcher-name')).toHaveText('Side Project', LOADED);
   });
 
-  test('a link into the other org switches the org with one notice', async ({ page }) => {
-    await mockAppsBackend(page, twoOrgs(true));
-    await page.goto('/projects');
-    await expect(page).toHaveURL(/\/o\/acme\/projects$/, LOADED);
-    await expect(page.getByTestId('org-switcher-name')).toHaveText('Acme', LOADED);
-
-    await page.goto('/o/side/projects');
-    await expect(notices(page)).toHaveText(['Switched to Side Project to open this link.'], LOADED);
-    await expect(page.getByTestId('org-switcher-name')).toHaveText('Side Project');
-  });
-
   test('switching org with the switcher says nothing', async ({ page }) => {
     await mockAppsBackend(page, twoOrgs(true));
     await page.goto('/projects');

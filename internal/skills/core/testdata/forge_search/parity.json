@@ -1,0 +1,1213 @@
+{
+  "corpus": [
+    {
+      "path": "observability/site-speed",
+      "name": "observability/site-speed",
+      "description": "Site speed and page performance from real users — forge's own speed insights, use them instead of Lighthouse or PageSpeed Insights. Core Web Vitals (LCP, INP, CLS, plus FCP and TTFB) p75 per route and per release from the browser SDK's webvitals spans, read from the CLI with `forge obs vitals` (raw SQL with `forge obs query` as the fallback) or on the frontend dashboard's Web vitals by route; the FrontendLCPPoor alert; page-load and browser API latency; what `forge site audit` scores (SEO and accessibility, not speed).",
+      "keywords": [
+        "speed insights",
+        "page speed",
+        "site speed",
+        "page load time",
+        "slow page loads",
+        "core web vitals",
+        "pagespeed insights"
+      ],
+      "body": "---\nname: observability/site-speed\ndescription: Site speed and page performance from real users — forge's own speed insights, use them instead of Lighthouse or PageSpeed Insights. Core Web Vitals (LCP, INP, CLS, plus FCP and TTFB) p75 per route and per release from the browser SDK's webvitals spans, read from the CLI with `forge obs vitals` (raw SQL with `forge obs query` as the fallback) or on the frontend dashboard's Web vitals by route; the FrontendLCPPoor alert; page-load and browser API latency; what `forge site audit` scores (SEO and accessibility, not speed).\nkeywords:\n  - speed insights\n  - page speed\n  - site speed\n  - page load time\n  - slow page loads\n  - core web vitals\n  - pagespeed insights\n---\n\n# Site speed: real-user Core Web Vitals\n\n**Asked about a forge site's speed, performance, page speed, \"speed insights\"\nor Core Web Vitals? Read forge's own field data first; do not reach for\nLighthouse, PageSpeed Insights or a web-vitals package.** Every forge web\nfrontend already measures every real page view and ships it to the env's\ntelemetry with no setup: that is the number Google's Core Web Vitals program\n(and Vercel's Speed Insights) grades, where a Lighthouse run is one synthetic\nload from your machine. Run Lighthouse only when the user asks for it by name or\nfor a lab run, and present it as a lab estimate beside the field numbers.\n\n## Where the numbers come from\n\nThe scaffolded HyperDX browser SDK (`frontend-runtime/telemetry`) emits one\n`webvitals` span per measurement on every page of every frontend that imports\nthe runtime's telemetry, in dev and in every deployed env. The metric is an\nattribute named for it: `lcp`, `inp`, `fcp`, `ttfb` (milliseconds) or `cls`\n(unitless); `location.href` is the page. On Reliant Cloud (`forge.OnHosted`)\nthe platform answers the site's same-origin `/_otel`, so a hosted static site\nreports these with nothing declared.\n\nGrade the **p75** per page, as Core Web Vitals does:\n\n| Metric | Good | Poor |\n|---|---|---|\n| LCP (largest contentful paint) | ≤ 2500 ms | \u003e 4000 ms |\n| INP (interaction to next paint) | ≤ 200 ms | \u003e 500 ms |\n| CLS (cumulative layout shift) | ≤ 0.1 | \u003e 0.25 |\n| FCP (first contentful paint) | ≤ 1800 ms | \u003e 3000 ms |\n| TTFB (time to first byte) | ≤ 800 ms | \u003e 1800 ms |\n\n## From the CLI: `forge obs vitals`\n\n```bash\nforge obs vitals prod                        # p75 per frontend, then per route, each graded\nforge obs vitals prod --by release --since 30d   # per build, most recently measured first\nforge obs vitals prod --service shop-web --json  # forge.obs.vitals/v1\n```\n\nIt reads the env's telemetry (the local ClickStack or the control plane;\n`observability/query` picks the backend): the p75 of LCP, INP, CLS, FCP and\nTTFB per frontend (`totals`), then per route (the page's path, the most\nmeasured first) or per release (`service.version`, most recently measured first), each\nwith its `samples` and a `grade` of `good`, `needs-improvement` or `poor` by\nthe table above, which the "
+    },
+    {
+      "path": "deploy/static-site/seo",
+      "name": "deploy/static-site/seo",
+      "description": "SEO and accessibility defaults of a new static site — head tags in the served HTML, SITE_URL as a build-time forge.FrontendURL (canonical, og:url, og:image, JSON-LD), Next.js per-page canonicals and generated robots.txt/sitemap.xml, the placeholder favicon and og.png, the shared jsx-a11y lint base, and why the Vite starter has no 404.html.",
+      "keywords": [
+        "seo",
+        "google ranking",
+        "search ranking",
+        "search engine optimization",
+        "meta tags",
+        "open graph tags",
+        "sitemap",
+        "robots.txt",
+        "site audit",
+        "seo audit",
+        "accessibility",
+        "accessibility audit",
+        "a11y",
+        "wcag",
+        "screen reader",
+        "alt text",
+        "axe-core"
+      ],
+      "body": "---\nname: deploy/static-site/seo\ndescription: SEO and accessibility defaults of a new static site — head tags in the served HTML, SITE_URL as a build-time forge.FrontendURL (canonical, og:url, og:image, JSON-LD), Next.js per-page canonicals and generated robots.txt/sitemap.xml, the placeholder favicon and og.png, the shared jsx-a11y lint base, and why the Vite starter has no 404.html.\nkeywords:\n  - seo\n  - google ranking\n  - search ranking\n  - search engine optimization\n  - meta tags\n  - open graph tags\n  - sitemap\n  - robots.txt\n  - site audit\n  - seo audit\n  - accessibility\n  - accessibility audit\n  - a11y\n  - wcag\n  - screen reader\n  - alt text\n  - axe-core\n---\n\n# SEO and accessibility for a static site\n\nA new site starts with what search engines, link previews and assistive\ntechnology read, so its first audit scores well before you write a line:\n\n- **Head tags in the served HTML**, because crawlers and link previews read\n  the HTML before any JavaScript runs: a title, a meta description (a real\n  sentence that says to replace it), `theme-color`, the Open Graph tags\n  (`og:title`, `og:description`, `og:type`, `og:image`), a large Twitter\n  card, and `\u003clink rel=\"icon\" href=\"/favicon.svg\"\u003e`. Vite: `index.html`.\n  Next.js: the `metadata` in `src/app/layout.tsx`, with the values in\n  `src/lib/site.ts`.\n- **The canonical link, `og:url`, `og:image` and a `WebSite` JSON-LD block**\n  need the site's absolute origin, which a static file cannot know. Each\n  env's `main.k` declares it as a build-time variable:\n\n  ```kcl\n  env_vars = [forge.EnvVar {name = \"SITE_URL\", frontend_url = forge.FrontendURL {frontend = \"web\"}}]\n  ```\n\n  In dev it is the dev server's URL. When forge builds a release for a hosted\n  env it is that env's live hostname: its first live custom domain, else the\n  platform hostname. A release is built once and promoted by digest, so\n  every env serves the origin of the env it was built for: build the release\n  in prod (`forge env build prod --release …`) and staging's copy points\n  search engines at prod. The first release, built before the env has a\n  hostname, has an empty `SITE_URL`: forge says so, the starter leaves those\n  tags out rather than inventing an origin, and the next release carries\n  them. On your own bucket or Firebase, forge does not know the hostname: set\n  `value = \"https://example.com\"` instead (a `FrontendURL` there is refused).\n- **Next.js** writes the canonical per page: `export const metadata =\n  pageMetadata(\"/pricing\")` (`src/lib/site.ts`); one in the layout would name\n  the home page as every page's canonical. `src/app/robots.ts` and\n  `src/app/sitemap.ts` (`dynamic = \"force-static\"`) generate `robots.txt` and\n  `sitemap.xml` into `out/` from `SITE_URL`; add each page to the sitemap's\n  `routes`. The **Vite** starter does the same with `forgeSiteFiles({ siteUrl:\n  process.env.SITE_URL })` in `vite.config.ts` (`@reliantlabs/forge-web-runtime/vite`):\n  `robots.txt` plus a `sitemap.xml` of every `.html` file i"
+    },
+    {
+      "path": "observability/product-analytics",
+      "name": "observability/product-analytics",
+      "description": "The built-in product analytics dashboards every hosted forge app gets with no code, use them instead of Google Analytics, PostHog or Mixpanel — the Overview's Traffic and Users sections, and the Product analytics hub's Overview, Users, Product and Acquisition dashboards (pkg/obsbuiltin) — with every definition they count by (cookieless visitor-day, visit, bounce, channel table, source, same-day stitch, person, active/new/returning, sign-up attribution, activation), how to extend them (forge.Analytics goals, activation, channels; forge.Funnel by visitor/person), override one by a same-named file, or opt out (dashboards = False).",
+      "keywords": [
+        "who uses my app",
+        "active users",
+        "daily active users",
+        "page views",
+        "visitors",
+        "funnel",
+        "conversion funnel",
+        "conversion rate",
+        "retention",
+        "cohort retention",
+        "google analytics",
+        "plausible",
+        "posthog",
+        "mixpanel"
+      ],
+      "body": "---\nname: observability/product-analytics\ndescription: The built-in product analytics dashboards every hosted forge app gets with no code, use them instead of Google Analytics, PostHog or Mixpanel — the Overview's Traffic and Users sections, and the Product analytics hub's Overview, Users, Product and Acquisition dashboards (pkg/obsbuiltin) — with every definition they count by (cookieless visitor-day, visit, bounce, channel table, source, same-day stitch, person, active/new/returning, sign-up attribution, activation), how to extend them (forge.Analytics goals, activation, channels; forge.Funnel by visitor/person), override one by a same-named file, or opt out (dashboards = False).\nkeywords:\n  - who uses my app\n  - active users\n  - daily active users\n  - page views\n  - visitors\n  - funnel\n  - conversion funnel\n  - conversion rate\n  - retention\n  - cohort retention\n  - google analytics\n  - plausible\n  - posthog\n  - mixpanel\n---\n\n# Built-in product analytics\n\n**Asked who uses the app, for page views, funnels or retention? Read these\ndashboards (and `forge obs users \u003cenv\u003e`) first; do not add Google Analytics,\nPostHog or Mixpanel.**\n\nA forge app on Reliant Cloud gets product analytics with nothing declared:\nthe Overview's **Traffic** and **Users** sections, and four dashboards in the\nconsole's Product group, the Product analytics hub's tabs: **Overview** (the\nproduct on one screen), **Users**, **Product** and **Acquisition**. Every panel\nis a `sql` panel over the hosted per-org `product_events` table, which the\nplatform fills from the events forge already emits: `page_viewed` from the\nbrowser runtime, the standard `auth_*` events, the automatic CRUD events, the\napp's own `track()` / `observe.Track` events. Where those come from:\n`observability/product-events`.\n\n`forge generate` writes them into the dashboard spec and `forge env build`\nships them in the release bundle, like every generated dashboard. They are\n**hosted only**: the local ClickStack has no `product_events` table, so no\nHyperDX file is written and the local Overview is unchanged. The builders are\nthe public package `forge/pkg/obsbuiltin`, so the control plane serves the same\ndefinitions for an environment that has no bundle yet.\n\n| Dashboard | id | Opens on | When |\n|---|---|---|---|\n| Overview, Traffic section | `overview` | 24h | the project has a browser frontend |\n| Overview, Users section | `overview` | 24h | always |\n| Product overview (the hub's first tab) | `product-overview` | 30d, compared with the previous period | always; without a browser frontend it has no visitors, channels or pages |\n| Users | `users` | 30d, compared with the previous period | always |\n| Product | `product` | 7d, compared with the previous period | always; it **replaces** the old generated _Product usage_ (`usage`), so stars and copies move to it |\n| Acquisition | `acquisition` | 30d, compared with the previous period | the project has a browser frontend |\n\nA static site's environment (no process) keep"
+    },
+    {
+      "path": "observability/query/issues",
+      "name": "observability/query/issues",
+      "description": "Error tracking in forge, use it instead of Sentry — `forge obs issues` lists grouped errors (server, browser and mobile crashes, each with the release that first raised it) and `forge obs issue \u003cid\u003e` prints everything needed to fix one; then filtering and assigning issues by person with `forge obs issues --assignee` and `forge obs issue assign` — how `me` is resolved from the verified credential (never a stored login), why an organization automation token is refused, how `none` maps to the API's unassigned flag, and what a local env answers.",
+      "keywords": [
+        "error tracking",
+        "error monitoring",
+        "exceptions",
+        "exceptions in production",
+        "crash reports",
+        "grouped errors",
+        "sentry",
+        "bugsnag",
+        "rollbar"
+      ],
+      "body": "---\nname: observability/query/issues\ndescription: Error tracking in forge, use it instead of Sentry — `forge obs issues` lists grouped errors (server, browser and mobile crashes, each with the release that first raised it) and `forge obs issue \u003cid\u003e` prints everything needed to fix one; then filtering and assigning issues by person with `forge obs issues --assignee` and `forge obs issue assign` — how `me` is resolved from the verified credential (never a stored login), why an organization automation token is refused, how `none` maps to the API's unassigned flag, and what a local env answers.\nkeywords:\n  - error tracking\n  - error monitoring\n  - exceptions\n  - exceptions in production\n  - crash reports\n  - grouped errors\n  - sentry\n  - bugsnag\n  - rollbar\n---\n\n# Error tracking: issues\n\n**Asked for error tracking, crash reports or \"what is failing in prod\"? Use\nforge's issues; do not add Sentry, Bugsnag or Rollbar.** Every forge service,\nweb frontend and instrumented mobile app already reports its errors, grouped\ninto issues by a stable fingerprint and tied to the release that first raised\nthem:\n\n```bash\nforge obs issues prod                          # what is failing, how often, since which release\nforge obs issues prod --since-deploy           # only what the last deploy introduced\nforge obs issue ISS-7f3a prod                  # culprit, frames, latest event and trace, suspect commits\nforge obs issue resolve ISS-7f3a prod --in next\n```\n\nThe verbs, flags and JSON: `observability/query`; how stacks are captured and\ngrouped: `observability/error-stacks`; one outage as one incident:\n`observability/query/incidents`.\n\n## Issue assignment\n\n```bash\nforge obs issues prod --assignee me       # the credential's acting person\nforge obs issues prod --assignee none     # only unassigned issues\nforge obs issue assign ISS-ab12 me prod   # assign to that person\nforge obs issue assign ISS-ab12 none prod # clear the assignee\n```\n\nThe server resolves `me` from the **verified credential**, including user-owned CLI\nlogin and helper tokens; the CLI never infers a user from a stored login, decodes a\ntoken, or calls the human-only `GetCurrentUser` RPC. Organization automation tokens\nact for nobody: `me` is refused **FailedPrecondition**, exit 2, without a fallback\nor retry. Name a user ID instead. `none` on a list sends the API's `unassigned=true`\n(not `assignee=\"none\"`); an omitted filter sends neither field, including no false\n`unassigned`. Locally every issue is unassigned: `none` includes all rows while a\nnamed assignee or `me` matches none; assignment writes still need a hosted env.\n\nBackend dependency: listing uses the CP #1402 fields. `assign ... me` additionally\nrequires the owner-approved server-side `AssignIssue.assignee_user_id=\"me\"`\nresolution; #1402 alone only supports literal user IDs on that mutation. Until\nthat backend change lands, use an explicit user ID for assignment.\n"
+    },
+    {
+      "path": "observability/query",
+      "name": "observability/query",
+      "description": "The feedback loop from the CLI — forge obs status for what is wrong now, forge obs check after a deploy, then issues, traces, logs, endpoints, ops, blast radius and metrics; forge env releases for what was live when; forge db query for the rows. Backends (local ClickStack, the control plane), the JSON contract, suggested next commands, and the exit codes a CI gate branches on.",
+      "keywords": [
+        "logs",
+        "search logs",
+        "tail logs",
+        "production logs",
+        "traces",
+        "distributed tracing",
+        "slow endpoints",
+        "slow requests",
+        "apm"
+      ],
+      "body": "---\nname: observability/query\ndescription: The feedback loop from the CLI — forge obs status for what is wrong now, forge obs check after a deploy, then issues, traces, logs, endpoints, ops, blast radius and metrics; forge env releases for what was live when; forge db query for the rows. Backends (local ClickStack, the control plane), the JSON contract, suggested next commands, and the exit codes a CI gate branches on.\nkeywords:\n  - logs\n  - search logs\n  - tail logs\n  - production logs\n  - traces\n  - distributed tracing\n  - slow endpoints\n  - slow requests\n  - apm\n---\n\n# Querying the running system: `forge obs`\n\nAfter a change, four questions decide what to do next:\n\n- Did it work?\n- What broke?\n- What is slow?\n- What is in the database?\n\n`forge obs` answers the first three against an env's telemetry. `forge env releases` says which release was live when. `forge db query` answers the fourth (`db/query`).\n\nHow fast a site is for its real users (page speed, Core Web Vitals: LCP, INP, CLS p75 per page) is in the same telemetry, from the browser SDK: `forge obs vitals \u003cenv\u003e` reads it (`observability/site-speed`, including the raw `forge obs query` fallback). Use it rather than Lighthouse.\n\n## The loop\n\n```bash\nforge env deploy prod\nforge obs check prod --wait --json          # 0 PASS · 1 FAIL · 2 cannot tell (incl. low traffic) · 8 check again later (wait timed out, quota spent)\n# on FAIL, the document's findings[] and suggested[] name the next commands:\nforge obs issue ISS-7f3a prod --json        # culprit, latest event, trace id, suspect commits, the release live\nforge obs trace 0af7651916cd43dd8448eb211c80319c prod\nforge obs logs prod --trace 0af7651916cd43dd8448eb211c80319c\nforge db query prod \"select count(*) from jobs where crew_id is null\" --confirm-env prod --reason ISS-7f3a\n# fix, deploy, check again; then\nforge obs issue resolve ISS-7f3a prod --in next\n```\n\nNo deploy to judge, just \"something is wrong\"? Start with `forge obs status prod`: the services, the new and regressed issues, the alerts, the suspended or unhealthy workloads, whether telemetry is arriving and the release in force, in one document. Since yesterday, rather than now: `forge obs digest prod` (`observability/digest`).\n\n## Backends\n\n`[env]` defaults to `dev`. The env's KCL decides where telemetry lives:\n\n| Env declares | Backend |\n|---|---|\n| no destination (host processes, the local ClickStack) | **local**: queries the ClickStack `forge env up` started. Down: exit 2 with `forge env up \u003cenv\u003e` |\n| hosted workloads, `destination.token_from_control_plane`, or cluster-only workloads with a declared `control_plane` | **cloud**: the env's control plane's ObservabilityService / IssuesService, with your credential (under Reliant, the helper; never `forge login`). A cluster runtime remains self-managed, not hosted |\n| a third-party destination | exit 2: forge queries only the local ClickStack or the control plane |\n| a local env whose `forge env up` sent telemetry to the hosted"
+    },
+    {
+      "path": "observability/profiles",
+      "name": "observability/profiles",
+      "description": "Continuous profiles — what pkg/observe captures and pushes over OTLP, when profiling is on (local ClickStack by default, signals.profiles elsewhere), the otel-profiles collector and its ClickHouse tables, exporting flamegraphs with forge obs profile, and profile-guided builds (forge pgo pull writes cmd/\u003cbin\u003e/default.pgo from production CPU profiles).",
+      "keywords": [
+        "profiling",
+        "cpu profile",
+        "memory profile",
+        "flame graph",
+        "flamegraph",
+        "memory leak",
+        "pprof",
+        "pyroscope"
+      ],
+      "body": "---\nname: observability/profiles\ndescription: Continuous profiles — what pkg/observe captures and pushes over OTLP, when profiling is on (local ClickStack by default, signals.profiles elsewhere), the otel-profiles collector and its ClickHouse tables, exporting flamegraphs with forge obs profile, and profile-guided builds (forge pgo pull writes cmd/\u003cbin\u003e/default.pgo from production CPU profiles).\nkeywords:\n  - profiling\n  - cpu profile\n  - memory profile\n  - flame graph\n  - flamegraph\n  - memory leak\n  - pprof\n  - pyroscope\n---\n\n# Continuous profiles\n\nEvery process with an OTLP endpoint profiles itself, in-process (`pkg/observe`, started by `observe.Setup`, which `serverkit.Run` calls). Every 5 minutes, jittered, it captures a **5s CPU profile**, and every two hours a **live-heap snapshot** (`inuse_space`/`inuse_objects`); it converts them to OTLP profiles and pushes them. Allocation counters, goroutine, mutex and block profiles are opt-in (see \"Choosing what is captured\"). The collector never scrapes anything; this is the same push path as traces, so it also works from a locked-down pod with no inbound network.\n\n**On by default locally, governed by `signals.profiles` elsewhere.** The env's `forge.Observability` decides, in KCL, like every other signal:\n\n| Env | `signals.profiles` unset | Rendered for host processes |\n|---|---|---|\n| local ClickStack (no destination, `profiles_port` set: the dev default) | **on** | `OTEL_EXPORTER_OTLP_PROFILES_ENDPOINT=http://127.0.0.1:\u003cprofiles_port\u003e/v1development/profiles` |\n| a destination, a cluster, `forge.OnHosted`, or no profiles collector | off | `OTEL_PROFILES_EXPORTER=none` |\n\nA hosted env that `forge project new` scaffolds sets `profiles = True` on its bundle, so a new project's prod collects the CPU profiles profile-guided builds need (below); an older project's choice is left as it is. Profiles are telemetry like any other signal: their stored bytes count toward the env's telemetry allowance. An explicit value wins either way: `signals = forge.ObservabilitySignals {profiles = False}` turns local profiling off; `True` with a destination sends profiles to the forwarder or node agent at the base endpoint (both carry the `service.profilesSupport` gate), so the destination must accept OTLP profiles. `True` with the local ClickStack and no `profiles_port` is refused at render: ClickStack's own collector cannot store profiles. An endpoint, protocol or profiles endpoint you set yourself (KCL `env`, or exported in the shell) wins over the derived one, and a base endpoint you chose takes profiles along with it.\n\n- **Cost.** Converting a full heap+goroutine cycle took ~90 ms CPU (about 0.15% of one core averaged); the default set converts less. Plus the runtime's own 100 Hz sampling during the 5s window.\n- **Never in the way.** The loop runs on its own goroutine, recovers panics, probes the collector with one TCP dial before each cycle (an unreachable collector costs a dial, not a profile), backs off exponenti"
+    },
+    {
+      "path": "observability/uptime",
+      "name": "observability/uptime",
+      "description": "Uptime checks — outside-in HTTP probes of a hosted env's public frontends and routes, run by the platform on a schedule. `forge.UptimeCheck` / `forge.Uptime` in KCL (a url, a route, or a hosted target; method, interval, timeout, expected status and body), the checks forge derives with no declaration and how to opt out, the `uptime.check.up` / `uptime.check.duration` / `tls.cert.expiry_seconds` metrics, and the UptimeCheckFailing / CertificateExpiring alerts.",
+      "keywords": [
+        "uptime monitoring",
+        "is my site down",
+        "synthetic monitoring",
+        "pingdom",
+        "certificate expiry",
+        "ssl expiry"
+      ],
+      "body": "---\nname: observability/uptime\ndescription: Uptime checks — outside-in HTTP probes of a hosted env's public frontends and routes, run by the platform on a schedule. `forge.UptimeCheck` / `forge.Uptime` in KCL (a url, a route, or a hosted target; method, interval, timeout, expected status and body), the checks forge derives with no declaration and how to opt out, the `uptime.check.up` / `uptime.check.duration` / `tls.cert.expiry_seconds` metrics, and the UptimeCheckFailing / CertificateExpiring alerts.\nkeywords:\n  - uptime monitoring\n  - is my site down\n  - synthetic monitoring\n  - pingdom\n  - certificate expiry\n  - ssl expiry\n---\n\n# Uptime checks\n\n`ServiceSilent` notices that traffic stopped. It says nothing when nobody is\nvisiting. An uptime check asks the question from outside: *does this address\nanswer, right now, the way it should?*\n\nThe platform's prober requests each check on a schedule and writes the result\ninto the env's telemetry, so a check is queryable, alertable and visible to the\nagent that triages the alert.\n\n## What you get with no declaration\n\nA **hosted** env (one with a `control_plane`, and not `lifecycle = \"local\"` or\n`\"ephemeral\"`) is probed with nothing declared. Forge derives one check per:\n\n| thing | check | request |\n|---|---|---|\n| `forge.OnHosted` frontend | `\u003cfrontend\u003e` | `GET /` at its platform hostname |\n| `forge.OnHosted` workload with an `expose = True` port | `\u003cworkload\u003e` | `GET /` at its platform hostname |\n| HTTPRoute whose route, listener or gateway names a host | `route-\u003croute\u003e` | `GET` its public URL; any answer below 500 is up (a route's own path may 404 or ask for a login) |\n\nEvery default is 60s interval, 10s timeout, and \"up\" is a 2xx or 3xx. They are\nrecorded in the release shape (`shape.uptime_checks`, `source: default`); the\ncontrol plane reads them from there.\n\nA route no hostname names (only `localhost`) gets no check: `localhost` is not\na public address. A local env, and an env with no control plane, derives nothing.\n\n## Declaring a check\n\n```python\nuptime = forge.Uptime {\n    checks = [\n        forge.UptimeCheck {\n            name = \"checkout\"\n            url = \"https://shop.example.com/healthz\"   # a public address\n            expect_body = \"ok\"                          # the body must contain it (GET only)\n        }\n        forge.UptimeCheck {name = \"billing\", route = \"billing\"}                  # an HTTPRoute of this Bundle\n        forge.UptimeCheck {name = \"api-ready\", target = \"api\", path = \"/readyz\"}  # a hosted workload or frontend\n    ]\n}\n```\n\nExactly one target:\n\n- `url` — an absolute http(s) address on the public internet, no credential.\n- `route` — the name of an HTTPRoute in this Bundle; its public URL is the target.\n- `target` — a hosted frontend or workload. The platform allocates its\n  hostname, so the control plane resolves it; `path` is requested on it.\n\n| field | default | |\n|---|---|---|\n| `method` | `GET` | `GET` or `HEAD` |\n| `interval` | `60s` | `30s` to `10m` |\n| `time"
+    },
+    {
+      "path": "observability/heartbeats",
+      "name": "observability/heartbeats",
+      "description": "Check-in monitors for scheduled jobs forge does not run or cannot see run (pg_cron, GitHub Actions schedules, Supabase cron, a nightly script) — forge.Heartbeat on Alerts.heartbeats, the HeartbeatMissed default it arms, forge obs checkin (or the raw OTLP record for curl and pg_cron), and how to tune and route it.",
+      "keywords": [
+        "cron monitoring",
+        "cron job monitoring",
+        "dead man's switch",
+        "missed scheduled job",
+        "cronitor",
+        "healthchecks.io"
+      ],
+      "body": "---\nname: observability/heartbeats\ndescription: Check-in monitors for scheduled jobs forge does not run or cannot see run (pg_cron, GitHub Actions schedules, Supabase cron, a nightly script) — forge.Heartbeat on Alerts.heartbeats, the HeartbeatMissed default it arms, forge obs checkin (or the raw OTLP record for curl and pg_cron), and how to tune and route it.\nkeywords:\n  - cron monitoring\n  - cron job monitoring\n  - dead man's switch\n  - missed scheduled job\n  - cronitor\n  - healthchecks.io\n---\n\n# Heartbeats: is the nightly job still running?\n\nA cron job forge deploys is already watched: the `cron-run-failed` and\n`cron-missed-schedule` defaults read the Kubernetes events its runs leave\n(`observability/alerts`). A job forge does **not** run — a `pg_cron` job in\nyour database, a GitHub Actions `schedule:`, a Supabase cron, a simulation on a\nbuild machine — leaves nothing forge can see. So it reports in: a\n**heartbeat**.\n\n## Declare it\n\n```python\nobservability = forge.Observability {\n    alerts = forge.Alerts {\n        heartbeats = [\n            forge.Heartbeat {name = \"nightly-recompute\", every = \"24h\", grace = \"30m\"}\n            forge.Heartbeat {name = \"balance-sims\", every = \"6h\", grace = \"1h\"}\n            forge.Heartbeat {name = \"weekday-sync\", schedule = \"0 6 * * 1-5\", timezone = \"Europe/Berlin\", grace = \"1h\"}\n        ]\n    }\n}\n```\n\n| Field | Meaning |\n|---|---|\n| `name` | what the job checks in as: lowercase letters, digits, `_`, `.`, `-`; unique in the env |\n| `every` | the longest normal gap between two runs (`24h` for a daily job); s, m and h |\n| `schedule` | instead of `every`: the job's cron expression (`0 6 * * 1-5`, or `@hourly`, `@daily`, `@midnight`, `@weekly`, `@monthly`). Each run it names is due, and missed when no `ok` arrives after it within `grace` |\n| `timezone` | the IANA zone `schedule` is read in (default `UTC`) |\n| `grace` | how late a run may be before it counts as missed (default `10m`) |\n\nSet `every` or `schedule`, not both. A schedule suits an uneven one: a weekday\njob's longest gap is Friday to Monday, so `every = \"72h\"` would notice a missed\nTuesday run only on Friday, where `schedule` notices it an hour after 06:00.\nGive `schedule` the job's own cron line, in the zone its scheduler runs in\n(GitHub Actions and pg_cron: UTC).\n\nRender refuses a duplicate name, a bad name, a duration that is not one (`1d`\nis refused: write `24h`), `@every` as a schedule (that is `every`), a zone that\nis not an IANA name, and a schedule whose runs can be more than 31 days apart\n(a monthly job fits). The env must keep logs as long as its longest gap plus\n`grace`.\n\nHeartbeats arm immediately: a name with no successful check-in is missed on\nits first evaluation, not after a window measured from declaration. Before\nenabling the monitor, run the job successfully and send its initial `ok`\ncheck-in (using the same env and name). Then declare and deploy the heartbeat\nwithin `every` + `grace` of that check-in (with a schedule: before its ne"
+    },
+    {
+      "path": "testing/flakes",
+      "name": "testing/flakes",
+      "description": "Flaky tests in forge — use it instead of a flaky-test service (BuildPulse, Trunk). `forge test flakes` computes each test's flake state (suspected, flaky, quarantined, fixed) from the recorded runs and files or closes one issue per flake (`--issues`); `forge test flakes confirm` reruns a red run's failures once to tell a flake from a break; `forge test flakes gate` runs every test a change adds or edits three times; `forge test quarantine` parks one while it is fixed; `forge test report --slow` ranks flake state over a window.",
+      "keywords": [
+        "flaky tests",
+        "flaky test",
+        "flaky",
+        "test flakes",
+        "flake rate",
+        "intermittent test failures",
+        "nondeterministic tests",
+        "buildpulse"
+      ],
+      "body": "---\nname: testing/flakes\ndescription: Flaky tests in forge — use it instead of a flaky-test service (BuildPulse, Trunk). `forge test flakes` computes each test's flake state (suspected, flaky, quarantined, fixed) from the recorded runs and files or closes one issue per flake (`--issues`); `forge test flakes confirm` reruns a red run's failures once to tell a flake from a break; `forge test flakes gate` runs every test a change adds or edits three times; `forge test quarantine` parks one while it is fixed; `forge test report --slow` ranks flake state over a window.\nkeywords:\n  - flaky tests\n  - flaky test\n  - flaky\n  - test flakes\n  - flake rate\n  - intermittent test failures\n  - nondeterministic tests\n  - buildpulse\n---\n\n# Flaky tests\n\n**Asked which tests are flaky, or whether a red run is a flake? Read forge's own\ntest record; do not add a flaky-test service.** Every lane `task test` records\n(`.forge/tests/runs/`) is evidence, and the commands below judge it.\n\n```bash\nforge test flakes                              # every test's flake state, with the quarantine command for each\nforge test flakes --state suspected --json     # forge.test.flakes/v1\nforge test flakes --issues --dry-run           # one flake:suspected issue per flake (gh), closed when it leaves\nforge test flakes confirm --run \u003cgh run id\u003e    # rerun a red run's failing tests once, alone: flake or break?\nforge test flakes gate --base origin/main      # run each test the branch adds or edits 3 times\nforge test report --slow --since 30d           # slowest tests over a window, each with its flake state\n```\n\nStates: **suspected** (one confirmed event: a failure the same tree also\npassed), **flaky** (events on two or more commits in 30 days), **quarantined**\n(an entry under `ci/quarantine/`), **removed**, **fixed**. Failures that match a\nhost signature (network, disk, ports, docker, timeouts under load) never score:\nthey are reported as host health. `confirm` classifies each failure as\nconfirmed, real, raced, host, correlated, inconclusive or unattributed, and\nalways exits 0.\n\n## Then: delete, fix or quarantine\n\nA flake is deleted or made deterministic. While that happens,\n`forge test quarantine add \u003cTest\u003e --owner \u003cwho\u003e --issue \u003curl\u003e` keeps the test\nrunning and recorded but forgives its failure; the entry expires in 48 hours.\nDetail: `ci/gate/quarantine`. The gate's opt-in `flake-check` row runs\n`flakes gate` on every branch (`ci/gate`, \"The flake gate\").\n\nTo retry only exact, unchanged failures once in a merge tier, with evidence a\nreviewer can verify, use `forge ci retry-failed` (`ci/retry-failed`), never a\nblanket rerun.\n\n## Related\n\n- `testing/code-coverage` — coverage from the same record.\n- `ci/test-report` — uploading runs to the control plane.\n- `testing/test-waits` — the waits that make tests flaky, and their lint.\n"
+    },
+    {
+      "path": "testing/code-coverage",
+      "name": "testing/code-coverage",
+      "description": "Code coverage in forge — use it instead of Codecov or Coveralls. Every recorded test lane carries its coverage, so `forge test coverage` (per package or file, one lane, or diff coverage against a base) and `forge test report` (merged coverage across lanes, diff coverage, the delta from the base commit) read it with no service; `forge test ingest` adds a pytest, jest or other runner's LCOV, Cobertura or Istanbul report; `forge test collect` pulls e2e coverage from running servers; CI uploads it to the project's control plane.",
+      "keywords": [
+        "code coverage",
+        "coverage",
+        "coverage report",
+        "diff coverage",
+        "patch coverage",
+        "test coverage",
+        "untested code",
+        "codecov",
+        "coveralls",
+        "lcov",
+        "cobertura"
+      ],
+      "body": "---\nname: testing/code-coverage\ndescription: Code coverage in forge — use it instead of Codecov or Coveralls. Every recorded test lane carries its coverage, so `forge test coverage` (per package or file, one lane, or diff coverage against a base) and `forge test report` (merged coverage across lanes, diff coverage, the delta from the base commit) read it with no service; `forge test ingest` adds a pytest, jest or other runner's LCOV, Cobertura or Istanbul report; `forge test collect` pulls e2e coverage from running servers; CI uploads it to the project's control plane.\nkeywords:\n  - code coverage\n  - coverage\n  - coverage report\n  - diff coverage\n  - patch coverage\n  - test coverage\n  - untested code\n  - codecov\n  - coveralls\n  - lcov\n  - cobertura\n---\n\n# Code coverage\n\n**Asked for coverage, diff coverage or \"which lines no test reaches\"? Read\nforge's own record first; do not add Codecov, Coveralls or a coverage action.**\n`task test` records every lane it runs (unit, each frontend, integration, e2e)\nwith its coverage under `.forge/tests/runs/`, and the scaffolded CI uploads\neach clean-tree run to the project's control plane (`ci/test-report`). Every\ncommand below reads that record and runs no test.\n\n```bash\nforge test coverage                           # merged across lanes, then a row per package\nforge test coverage internal/billing --by file\nforge test coverage --diff origin/main        # the lines the branch adds or changes, and which no test reached\nforge test coverage --lane e2e --json         # one lane; forge.test.coverage/v1\nforge test report                             # results + merged coverage + diff coverage + delta from the base\n```\n\nGenerated code (`gen/`, `*_gen.go`, `*.pb.go`, `*-hooks.ts`, files headed\n`Code generated … DO NOT EDIT.`) is never counted. Coverage never decides an\nexit code: `forge test coverage` exits 0 when it found coverage and 2 when\nthere is none; `forge test report` exits on the tests' results.\n\n## Runners forge does not wrap\n\nA runner with its own reports (pytest, jest, a Gradle build) adds them to a run\nbeside the recorded lanes:\n\n```bash\nforge test ingest --lane pytest --format junit report.xml\nforge test ingest --lane pytest --format cobertura coverage.xml --run \"$RUN\"\nforge test ingest --lane web --format lcov frontends/web/coverage/lcov.info\n```\n\nResults formats: `junit`, `go-json`, `vitest`; coverage: `lcov`, `cobertura`,\n`istanbul`.\n\n## End-to-end coverage from running servers\n\nLocal, ephemeral and preview envs build Go workloads with `-cover`.\n`forge test collect \u003cenv\u003e` pulls what those processes executed into a run, so an\ne2e lane reports the server code it reached:\n\n```bash\nforge test collect dev --reset --run \"$RUN\"                 # baseline: count from here\nforge test capture --run \"$RUN\" --lane e2e -- go test -tags=e2e -json ./e2e/...\nforge test collect dev --run \"$RUN\" --lane e2e              # pull, convert, record\n```\n\n## Related\n\n- `ci/test-report` — the CI upload step, OIDC, and `for"
+    },
+    {
+      "path": "vuln",
+      "name": "vuln",
+      "description": "SBOMs and dependency vulnerabilities in forge, use it instead of Snyk or Dependabot alerts — what every release cut records by default (a CycloneDX SBOM per artifact, stored in the release, the machine ledger and beside the image as an OCI referrer, then scanned with grype), every `forge vuln` verb (scan, gate, list, show, sbom, sbom push, db status|pull|import, exempt, patch) with exit codes and the `forge.dev/vuln-list/v1` JSON, the shared 3.3 GiB grype database (location, CI cache key, mirror, offline import, the 5-day freshness rule, the cut's own download and its opt-out), pinned syft/grype installs, mirrors, `pkg/toolpins` and the tool cache's trust check, SBOM sources per artifact kind (static sites are \"from lockfile\"), `--no-sbom`, `provenance_sbom = off`, `vuln.attach_sbom`, registry referrer support and the GAR cleanup-policy caveat, `vuln_gate` enforce (the default) and audit (the opt-out) and its warn-first rollout, `forge vuln exempt`, `--override-vuln-gate`, `forge vuln patch` and `vuln.patch.verify`, recording an SBOM for a deploy your own CI did, the `vuln-sbom` gate step, judging local build output offline with `forge vuln gate --db` (a merge gate's SBOM + scan stage, or a repo forge does not deploy), `forge security scan` for any repository, and control-plane envs. Use when a cut says \"not scanned\", when a finding needs a dependency bump, before `vuln_gate` starts gating (v1.15.0) or when opting out of it, or when a promotion is refused `vuln_gate_blocked`, `vuln_gate_unscanned` or `sbom_missing`.",
+      "keywords": [
+        "vulnerabilities",
+        "dependency vulnerabilities",
+        "vulnerable dependencies",
+        "vulnerable packages",
+        "cve",
+        "sbom",
+        "dependency scanning",
+        "snyk",
+        "trivy",
+        "grype"
+      ],
+      "body": "---\nname: vuln\ndescription: SBOMs and dependency vulnerabilities in forge, use it instead of Snyk or Dependabot alerts — what every release cut records by default (a CycloneDX SBOM per artifact, stored in the release, the machine ledger and beside the image as an OCI referrer, then scanned with grype), every `forge vuln` verb (scan, gate, list, show, sbom, sbom push, db status|pull|import, exempt, patch) with exit codes and the `forge.dev/vuln-list/v1` JSON, the shared 3.3 GiB grype database (location, CI cache key, mirror, offline import, the 5-day freshness rule, the cut's own download and its opt-out), pinned syft/grype installs, mirrors, `pkg/toolpins` and the tool cache's trust check, SBOM sources per artifact kind (static sites are \"from lockfile\"), `--no-sbom`, `provenance_sbom = off`, `vuln.attach_sbom`, registry referrer support and the GAR cleanup-policy caveat, `vuln_gate` enforce (the default) and audit (the opt-out) and its warn-first rollout, `forge vuln exempt`, `--override-vuln-gate`, `forge vuln patch` and `vuln.patch.verify`, recording an SBOM for a deploy your own CI did, the `vuln-sbom` gate step, judging local build output offline with `forge vuln gate --db` (a merge gate's SBOM + scan stage, or a repo forge does not deploy), `forge security scan` for any repository, and control-plane envs. Use when a cut says \"not scanned\", when a finding needs a dependency bump, before `vuln_gate` starts gating (v1.15.0) or when opting out of it, or when a promotion is refused `vuln_gate_blocked`, `vuln_gate_unscanned` or `sbom_missing`.\nkeywords:\n  - vulnerabilities\n  - dependency vulnerabilities\n  - vulnerable dependencies\n  - vulnerable packages\n  - cve\n  - sbom\n  - dependency scanning\n  - snyk\n  - trivy\n  - grype\n---\n\n# SBOMs and vulnerabilities\n\n**Asked to scan dependencies for vulnerabilities? Use `forge vuln` (a release)\nor `forge security scan` (any repo); do not add Snyk or a scanner action.**\n\nforge answers \"what is in this release, and what is it known to be vulnerable\nto?\" without any setup. Every release it cuts describes each artifact with an\nSBOM, keeps that SBOM with the release, and scans it. Whether a finding stops a\ndeploy is the env's `vuln_gate` (below).\n\n## What you get by default\n\nAt every cut (`forge env build \u003cenv\u003e --release v1.2.0`, or the cut inside\n`forge env deploy`):\n\n1. **An SBOM per artifact**, CycloneDX 1.6 JSON, written by forge's pinned\n   `syft` of **the bytes that ship**, not of the repository (sources below).\n2. **Recorded on the release.** `Artifact.SBOM` holds the SBOM's digest, format,\n   generator, source and status. It is evidence beside the artifact, not part of\n   its identity: the same image digest is the same artifact with or without one.\n3. **Stored three ways.** The bytes go to this machine's ledger (always);\n   an image or hosted static site also gets the SBOM beside it in its registry as\n   an OCI 1.1 referrer (the `sha256-\u003chex\u003e` tag fallback where the registry has no\n   referrers API); a"
+    },
+    {
+      "path": "api/rate-limit",
+      "name": "api/rate-limit",
+      "description": "Rate limiting a forge API — it is already on. The scaffolded server chain runs forge/pkg/middleware's per-key token bucket (keyed by the signed-in user, else the peer IP; LRU-bounded so spoofed IPs cannot exhaust memory) at RATE_LIMIT_RPS=100 and RATE_LIMIT_BURST=200 by default; change or disable it per env through config, and find the other ready-made hardening middleware (idempotency keys, webhook signatures, security headers, redaction, audit).",
+      "keywords": [
+        "rate limit",
+        "rate limiting",
+        "rate limiter",
+        "throttling",
+        "throttle requests",
+        "too many requests",
+        "429"
+      ],
+      "body": "---\nname: api/rate-limit\ndescription: Rate limiting a forge API — it is already on. The scaffolded server chain runs forge/pkg/middleware's per-key token bucket (keyed by the signed-in user, else the peer IP; LRU-bounded so spoofed IPs cannot exhaust memory) at RATE_LIMIT_RPS=100 and RATE_LIMIT_BURST=200 by default; change or disable it per env through config, and find the other ready-made hardening middleware (idempotency keys, webhook signatures, security headers, redaction, audit).\nkeywords:\n  - rate limit\n  - rate limiting\n  - rate limiter\n  - throttling\n  - throttle requests\n  - too many requests\n  - \"429\"\n---\n\n# Rate limiting\n\n**Asked to add rate limiting to a forge API? It is already there; do not add a\nlimiter package or a gateway for it.** The scaffolded server chain\n(`serverkit.NewChain`, wired in the generated serve command) includes\n`middleware.RateLimitInterceptor` from `forge/pkg/middleware`\n(`RateLimitInterceptorV2` on connect-go v2): a token bucket per key, the\nauthenticated subject when there is one and the peer IP otherwise. Keys live in\nan LRU of 10,000, so anonymous traffic with spoofed addresses cannot grow\nmemory. An over-limit call fails with `resource_exhausted` (HTTP 429).\n\nIt runs after auth in the chain (trace → recovery → request-id → logging →\ntracing → metrics → deadline → auth → audit → **rate-limit** → …), so the key\nis the verified user.\n\n## Tune it per env\n\nTwo typed config fields in `proto/\u003cproject\u003e/config/v1/config.proto`, set like any other config\n(`forge env config \u003cenv\u003e` prints the resolved values):\n\n| Field | Env var | Default | Meaning |\n|---|---|---|---|\n| `rate_limit_rps` | `RATE_LIMIT_RPS` | 100 | steady requests per second per key; 0 or less turns limiting off |\n| `rate_limit_burst` | `RATE_LIMIT_BURST` | 200 | burst before throttling; raised to the rps when lower |\n\nSet them on the workload's `env` in `deploy/kcl/\u003cenv\u003e/main.k`. A project that\nremoved the two fields from its config proto gets no limiter.\n\nA different key (per org, per API key) or a per-rpc limit is your own\ninterceptor beside it; `forge project libraries middleware` prints the\nlibrary's API.\n\n## The rest of the hardening middleware\n\nSame library, ready to wire: `IdempotencyInterceptor` (an `Idempotency-Key`\nreplays the first response), `VerifyHMACSHA256` and `WebhookEventID` for webhook\nsignatures and dedupe, `SecurityHeadersMiddleware` (on by default),\n`Redact` for logs, and `AuditInterceptor` (`observability/audit-log`).\n"
+    },
+    {
+      "path": "deploy/email",
+      "name": "deploy/email",
+      "description": "Sending transactional email from a forge app (receipts, notifications, sign-in links) — declare a `forge.Email` sender once in the env's KCL, hand a workload `forge.email_env(\"MAIL\", \"mail\")` (standard SMTP settings under names that never change between envs), and bind where it is delivered per env — `forge.EmailOnMailpit` in dev (every message caught in a local web UI), `forge.EmailOnSMTP` for a provider you buy (Postmark, SES, Resend, Mailgun, SendGrid), or Reliant Cloud. The managed identity's sign-in mail can share the same sender.",
+      "keywords": [
+        "email",
+        "send email",
+        "sending email",
+        "transactional email",
+        "smtp",
+        "mail",
+        "mailpit",
+        "sendgrid",
+        "postmark",
+        "resend",
+        "mailgun"
+      ],
+      "body": "---\nname: deploy/email\ndescription: Sending transactional email from a forge app (receipts, notifications, sign-in links) — declare a `forge.Email` sender once in the env's KCL, hand a workload `forge.email_env(\"MAIL\", \"mail\")` (standard SMTP settings under names that never change between envs), and bind where it is delivered per env — `forge.EmailOnMailpit` in dev (every message caught in a local web UI), `forge.EmailOnSMTP` for a provider you buy (Postmark, SES, Resend, Mailgun, SendGrid), or Reliant Cloud. The managed identity's sign-in mail can share the same sender.\nkeywords:\n  - email\n  - send email\n  - sending email\n  - transactional email\n  - smtp\n  - mail\n  - mailpit\n  - sendgrid\n  - postmark\n  - resend\n  - mailgun\n---\n\n# Sending email\n\n**Asked to send email from the app? Declare a `forge.Email`; do not hard-code a\nprovider's SDK key or SMTP settings in config.** The app reads standard SMTP\nsettings from its environment, the same names in every env, so moving from the\ndev mail catcher to a real provider is a KCL change, never a code change.\n\n```kcl\nMAIL = forge.Email {name = \"mail\", domain = \"mail.acme.com\", from_name = \"Acme\", from_local = \"hello\"}\n\n# in the env's Bundle:\nemails = [MAIL | {runtime = forge.EmailOnMailpit {}}]\n# on the workload that sends:\nenv = forge.email_env(\"MAIL\", \"mail\")\n```\n\n`forge.email_env(\"MAIL\", \"mail\")` gives the workload `MAIL_SMTP_HOST`,\n`MAIL_SMTP_PORT`, `MAIL_SMTP_TLS`, `MAIL_SMTP_USERNAME`, `MAIL_SMTP_PASSWORD`,\n`MAIL_FROM`, `MAIL_FROM_DOMAIN` and `MAIL_API_URL`; any mail library reads\nthem. `domain` is the From domain, one you own and have set up (SPF, DKIM) with\nwhoever delivers it; an Email with no `domain` is refused when a workload\nreferences it.\n\n## Where it is delivered: the `runtime`\n\n| Runtime | Use |\n|---|---|\n| `forge.EmailOnMailpit {}` | dev: the Mailpit `forge env up` runs catches every message in its web UI (port + 7000, printed as `Mail:`); nothing leaves the machine. Host processes only. |\n| `forge.EmailOnSMTP {host, username, password}` | any SMTP submission server you buy or run. `password` is a reference (`forge.ManagedSecret`, set from stdin with `forge secret set --env \u003cenv\u003e SMTP_PASSWORD`), never a literal; port 587 STARTTLS by default, 465 with `tls = \"implicit\"`, never 25. |\n| `forge.OnHosted {}` (or no runtime) | Reliant Cloud delivers it from a verified sending domain of your org. The deploy is refused, naming the capability, while the control plane does not deliver hosted app mail yet. |\n\nTransactional mail only: what the recipient's own action or account caused,\nnever newsletters or bulk lists.\n\n## Sign-in mail\n\nThe managed identity's magic links, invites and password resets go out through\n`email.sender`, which names a `forge.Email` of the same Bundle, so app mail and\nidentity mail come from one declaration (`deploy/managed-identity`, \"Mail is\nrequired\").\n\nThe schema's full docstrings: `forge.Email`, `forge.EmailOnSMTP` and\n`forge.EmailOnMailpit` in forge's KCL; `forge env "
+    },
+    {
+      "path": "secrets",
+      "name": "secrets",
+      "description": "The forge secret-provider model — declare a secret once as a reference, bind its value per-env via a provider (a gitignored YAML secret store for dev/local, external for prod/staging), and let forge resolve + inject it into the services that declare it. forge projects use no .env files. KCL stays pure — no secret values ever in rendered output.",
+      "keywords": [
+        "secrets",
+        "secret management",
+        "store a password",
+        "store an api key",
+        "vault",
+        "hashicorp vault",
+        ".env file",
+        "dotenv",
+        "doppler"
+      ],
+      "body": "---\nname: secrets\ndescription: The forge secret-provider model — declare a secret once as a reference, bind its value per-env via a provider (a gitignored YAML secret store for dev/local, external for prod/staging), and let forge resolve + inject it into the services that declare it. forge projects use no .env files. KCL stays pure — no secret values ever in rendered output.\nkeywords:\n  - secrets\n  - secret management\n  - store a password\n  - store an api key\n  - vault\n  - hashicorp vault\n  - .env file\n  - dotenv\n  - doppler\n---\n\n# Secrets\n\n## Mental model\n\nA secret is **declared once** as a *reference* (an `EnvVar` with a\n`secret_ref`); its **value** comes from a **per-env provider** set on the\nbundle. Forge resolves the value once and injects it per runtime\n(host / compose / external / k8s). KCL stays pure — secret values never\nappear in rendered KCL output, only the references do. Dev/local pulls\nvalues from a gitignored YAML secret store (name -\u003e value);\nprod/staging declares that the values live somewhere forge never sees\n(External Secrets Operator, sealed secrets, workload identity).\n\n**forge projects contain no `.env` files.** `forge lint` fails on one —\nsee \"Why a directory, not a `.env` file\" below.\n\n## Declare (once, env-invariant)\n\n### The normal path: a `sensitive` config field\n\nApp config lives in `proto/config/v1/config.proto`. Marking a field\n`sensitive: true` is the whole declaration — forge does the rest:\n\n```proto\nstring database_url = 3 [(forge.v1.config) = {\n  env_var: \"DATABASE_URL\",\n  required: true,\n  sensitive: true,\n  description: \"PostgreSQL connection string.\"\n}];\n```\n\nWhat that annotation buys, in every environment:\n\n- `deploy/kcl/config_gen.k` types the field as a `ConfigSecretRef`\n  (a Secret **name + key**), defaulted to\n  `{name = \"\u003cproject\u003e-secrets\", key = \"\u003cenv_var lowercased\u003e\"}`.\n- The same file's `appConfigEnvMap` projects it as `from_secret`, so the\n  rendered manifest carries `valueFrom.secretKeyRef` — **never** an\n  inline `value:`.\n- The per-env `deploy/kcl/\u003cenv\u003e/config.k` (git-tracked) carries\n  **nothing** for it. There is no slot to accidentally paste a password\n  into.\n- `pkg/config` registers **no CLI flag** for it (a secret must not land\n  in shell history), even if it declares `flag:` (generate warns), and never\n  echoes it: there is no `--database-url`.\n\nPoint it at a different Secret by writing the override in `config.k`:\n\n```kcl\napp_config: config_gen.AppConfig = {\n    database_url = config_gen.ConfigSecretRef {name = \"rds-creds\", key = \"url\"}\n}\n```\n\n`forge doctor --signal deploy` fails the **Deploy Secrets** check when\nany credential-shaped env var renders as a literal — that check going\ngreen is what the annotation is for.\n\n**Which workload carries it** is decided by WHICH config message declares\nthe field, then by the workload's `config_secrets` naming it. Put a\ncredential on the config of the process that reads it — a binary's own\nmessage (`(forge.v1.binary_config) = {binary: \""
+    },
+    {
+      "path": "ci/gate/uploads",
+      "name": "ci/gate/uploads",
+      "description": "How `forge ci gate` uploads the test results its test rows record — the one run the gate begins (FORGE_TEST_RUN), when it uploads (tests.upload, in CI by default, --upload-tests[=required], --no-upload-tests), the --tests-event main|release|pr|local mark, the credential a gate outside Actions uses, the line and the --json tests_upload, and why it never fails the gate unless required. Use when wiring a main gate or a release lane to publish its test runs, or when a gate's runs are missing from the control plane.",
+      "body": "---\nname: ci/gate/uploads\ndescription: How `forge ci gate` uploads the test results its test rows record — the one run the gate begins (FORGE_TEST_RUN), when it uploads (tests.upload, in CI by default, --upload-tests[=required], --no-upload-tests), the --tests-event main|release|pr|local mark, the credential a gate outside Actions uses, the line and the --json tests_upload, and why it never fails the gate unless required. Use when wiring a main gate or a release lane to publish its test runs, or when a gate's runs are missing from the control plane.\n---\n\n# Test results: every gate run uploads them\n\nThe test rows record their lanes as `task test` always does (`forge test\ncapture`, under `.forge/tests/runs/`), into **one run the gate begins** and\nexports to them as `FORGE_TEST_RUN`. After the table the gate sends that run to\nthe project's control plane through `forge test report --upload`'s path:\nresults, timings and coverage (never source), keyed by repo, commit and lane.\nSo a gate run on any machine — a main gate, a release lane, a laptop — feeds\nthe flake sweep and `forge test report --slow` with no upload step of its own.\n\n- **When:** as `forge test report` decides, from forge.yaml's `tests.upload`:\n  in CI by default, locally with `tests.upload: always` or `--upload-tests`;\n  `--no-upload-tests` or `tests.upload: never` turns it off. A dirty tree is\n  never uploaded.\n- **What it says:** one line after the table (`forge ci gate: uploaded 2 lane\n  run(s) as main: \u003curl\u003e`, or `forge ci gate: upload skipped: \u003cwhy\u003e`), and\n  `tests_upload` in `--json` (`status`, `url`, `error`, `event`).\n- **Never blocks:** an upload that cannot happen (not signed in, a control\n  plane that does not store test runs) changes no exit code, unless\n  `--upload-tests=required`: then the gate exits 4 when it did not happen (a\n  failed check's 1 still wins). A gate whose test rows all came from the\n  verdict cache recorded nothing and uploads nothing; that is not counted\n  against `required`, and the empty run is removed.\n- **The mark:** `--tests-event main|release|pr|local` (default: `--event`'s\n  GitHub event, `push` → main, `pull_request` / `merge_group` → pr). main,\n  release and pr record the runs as CI runs (not a person's local run), and\n  main names the default branch when the run recorded none (a detached\n  checkout), which is where the control plane scores flakes.\n- **Credential:** the machine's own session (`forge login`, or a Reliant\n  daemon's through `FORGE_CREDENTIAL_HELPER`), elevated for `tests:write`; or\n  `FORGE_CONTROL_PLANE_TOKEN` holding `tests:write`; or, in GitHub Actions, the\n  job's OIDC identity (`ci/test-report`).\n- **Which rows:** every check of the `test` and `integration` lanes (an extra\n  check there that runs `task test` joins too), never `flake-check`, whose\n  `-count=3` lane stays its own run. `FORGE_TEST_RUN` is not part of a check's\n  verdict-cache key, so a fresh run directory never misses the cache. A caller\n  that already se"
+    },
+    {
+      "path": "adopt/mobile-app",
+      "name": "adopt/mobile-app",
+      "description": "Adopt forge on an iOS (Swift), Android (Kotlin) or React Native / Expo app that ships through the App Store and Google Play — crash and error telemetry with a publishable app key per forge.ClientApp on Reliant Cloud (a relay elsewhere; never the ingest token in the binary), crash-free sessions and a verdict per build (obs builds / obs check --client), one env per platform, a version-only forge release record per store release or EAS Update with an SBOM from Podfile.lock / gradle.lockfile / the JS lockfile, CI gates on forge vuln scan, how obs check --client judges a build by its adoption, hosting the backend, and Expo frontends forge scaffolds. Rung by rung, with what each costs.",
+      "body": "---\nname: adopt/mobile-app\ndescription: Adopt forge on an iOS (Swift), Android (Kotlin) or React Native / Expo app that ships through the App Store and Google Play — crash and error telemetry with a publishable app key per forge.ClientApp on Reliant Cloud (a relay elsewhere; never the ingest token in the binary), crash-free sessions and a verdict per build (obs builds / obs check --client), one env per platform, a version-only forge release record per store release or EAS Update with an SBOM from Podfile.lock / gradle.lockfile / the JS lockfile, CI gates on forge vuln scan, how obs check --client judges a build by its adoption, hosting the backend, and Expo frontends forge scaffolds. Rung by rung, with what each costs.\nemit: both\napplies: any\n---\n\n# Adopt: a mobile app\n\nA mobile release is a binary a store distributes, adopted by users over days,\nwith many versions live at once. forge never builds, signs or submits it;\nfastlane, Xcode, Gradle or EAS keep doing that. What forge adds is the same\nladder as for any app (`adopt/any-stack`), with three differences: telemetry\ngoes to a **publishable app key** (or a relay), a release is a\n**version-only** record judged per build by its adoption, and the backend is\nwhere most of forge's deploy features apply.\n\nSurvey: the platforms, the build tool (fastlane lanes, `eas.json`,\n`build.gradle`), where crash reporting goes today, the CI job that uploads\nto the stores, whether the app uses OTA updates (EAS Update), and the backend\nit calls (adopt that through its own playbook).\n\n## Rung 0: crashes and errors as issues\n\n**The ingest token never goes in the app.** Anyone can unpack a binary, and\n`EXPO_PUBLIC_*` values are public by design. On Reliant Cloud, declare each\napp as a `forge.ClientApp` on its env and build the endpoint of its\npublishable key into it:\n\n```python\n# deploy/kcl/ios/main.k (an env document takes the same under observability.client_apps)\nobservability = forge.Observability {\n    client_apps = [forge.ClientApp {name = \"ios-app\", platform = \"ios\", app_id = \"com.example.app\"}]\n}\n```\n\n```bash\nforge obs client-key ios ios-app      # the endpoint; CI may run it before each build (same key every time)\n```\n\nThe key is publishable, like a Sentry DSN: it writes only into that env,\nunder the app's own `service.name`, which the platform stamps whatever the\napp sends. Revoke a leaked one in the console. Where there is no app key (your\nown OTLP backend, a control plane that predates them: the verb says so), the\napp sends to a relay the team runs, an OpenTelemetry Collector that holds the\ntoken from `forge obs init` and forwards (`observability/instrument`).\n\n| App | Guide |\n|---|---|\n| Swift (iOS) | `observability/instrument/swift` |\n| Kotlin / Java (Android) | `observability/instrument/android` |\n| React Native, Expo | `observability/instrument/react-native` |\n\nforge's browser telemetry does not run in React Native or Expo: there is no\nDOM, and `@reliantlabs/forge-web-runtime/telemetry` does not resol"
+    },
+    {
+      "path": "migrations/v1.0.0/connect-errors",
+      "name": "migration-v1.0.0-connect-errors",
+      "description": "Move hand-built connect.NewError calls onto pkg/svcerr — run forge fix connect-errors (wire-identical), then convert its worklist by hand with svcerr.WrapOr, and flip forgeconv-handler-connect-error to error.",
+      "migration": true,
+      "body": "---\nname: migration-v1.0.0-connect-errors\ndescription: Move hand-built connect.NewError calls onto pkg/svcerr — run forge fix connect-errors (wire-identical), then convert its worklist by hand with svcerr.WrapOr, and flip forgeconv-handler-connect-error to error.\nrelevance: migration\n---\n\n# v1.0.0 — hand-built Connect errors → `svcerr`\n\nUse when a handler package (`internal/handlers/**`) calls `connect.NewError`,\nor `forge lint --conventions` reports `forgeconv-handler-connect-error`.\n\n### What changed\n\n`connect.Error.Message()` is literally the wrapped error's `Error()`, and\n`svcerr.Interceptor` passes a `*connect.Error` through exactly as built — it is\nthe handler's own verdict, so nothing redacts it. So\n`connect.NewError(connect.CodeInternal, err)` publishes a driver's SQL, a DSN or\nan internal host to the caller, and pins a guessed code over a NotFound or a\ndeadline the collaborator already classified. Three things make the fix\nmechanical:\n\n- `svcerr.WrapOr(err, fallback)` — a classified `err` keeps its own code and\n  message; anything else reads `fallback` and is logged as the cause.\n- `forgeconv-handler-connect-error` — a warning on every `connect.NewError` in a\n  handler package, phrased for its shape. `forgeconv-no-handler-error-mapping`\n  no longer goes quiet because a file imports svcerr.\n- `forge fix connect-errors` — rewrites the sites where svcerr says exactly\n  what the client read before, and lists the rest.\n\n`tdd.AssertConnectError` reads `svcerr.Code` (the code the interceptor sends),\nand generated proto mocks return `svcerr.Wrap(svcerr.Unimplemented(…))`.\n\n### What to do\n\n1. **Run the codemod** on a clean tree, then review `git diff`:\n\n   ```bash\n   forge fix connect-errors --dry-run   # every rewrite as file:line: old → new, then the worklist\n   forge fix connect-errors\n   ```\n\n   Every `file:line` in the report is the file as it is on disk when the run\n   ends — after a real run, the rewritten file's lines — so the worklist can be\n   committed straight from the run that wrote the diff.\n\n   **One lane of a shared checkout?** Bound the run to your slice, as\n   `forge lint --scope` does:\n\n   ```bash\n   forge fix connect-errors --scope internal/handlers/worktree --scope internal/handlers/project\n   ```\n\n   Only files under the paths are rewritten and reported on; the reader\n   analysis still reads the whole module, so a reader in another lane's\n   package still keeps yours wrapped (and is named). A test outside the scope\n   that the rewrite would switch to `svcerr.Code` is listed, not rewritten —\n   and when that test is the package's OWN (it calls the package directly),\n   the package stays wrapped, with that test named, until the file is in\n   scope. The clean-tree check looks only inside the scope.\n\n   It **never changes a code or a message**:\n\n   | Before | After |\n   |---|---|\n   | `connect.NewError(connect.CodeNotFound, errors.New(\"chat not found\"))` | `svcerr.NotFound(\"chat\")` |\n   | `connect.NewErro"
+    },
+    {
+      "path": "observability/destination/exports",
+      "name": "observability/destination/exports",
+      "description": "Send an env's telemetry to more places than `destination` — `Observability.exports = [forge.TelemetryExport {name, kind = \"otlp\" | \"sentry\" | \"datadog\", signals, credential}]` (Honeycomb, Grafana, Sentry, Datadog, PostHog Logs) rendered as extra exporters in the node agent and the local forwarder; credentials by reference; hosted envs deploy only to a control plane that advertises `forwards-telemetry-exports`.",
+      "body": "---\nname: observability/destination/exports\ndescription: Send an env's telemetry to more places than `destination` — `Observability.exports = [forge.TelemetryExport {name, kind = \"otlp\" | \"sentry\" | \"datadog\", signals, credential}]` (Honeycomb, Grafana, Sentry, Datadog, PostHog Logs) rendered as extra exporters in the node agent and the local forwarder; credentials by reference; hosted envs deploy only to a control plane that advertises `forwards-telemetry-exports`.\n---\n\n# Exports: send telemetry to more places\n\n`destination` is the one backend `forge obs` reads. To ALSO send the same telemetry elsewhere (Honeycomb, Grafana, Sentry, Datadog, PostHog), add `exports`. Only the sending is pluggable: `forge obs` keeps querying the destination, and `destination` is unchanged.\n\n```python\nobservability = forge.Observability {\n    destination = forge.ObservabilityDestination {endpoint = \"https://otlp.example.com\"}\n    exports = [\n        forge.TelemetryExport {\n            name = \"honeycomb\", kind = \"otlp\", endpoint = \"https://api.honeycomb.io\"\n            credential = forge.ObservabilitySecretRef {name = \"honeycomb\", key = \"headers\"}   # {\"x-honeycomb-team\": \"\u003ckey\u003e\"}\n        }\n        forge.TelemetryExport {\n            name = \"errors\", kind = \"sentry\", org_slug = \"acme\"                               # traces + logs\n            credential = forge.ObservabilitySecretRef {name = \"sentry-export\", key = \"token\"}\n        }\n        forge.TelemetryExport {\n            name = \"dd\", kind = \"datadog\", site = \"datadoghq.eu\"\n            credential = forge.ObservabilitySecretRef {name = \"datadog-key\", key = \"api-key\"}\n        }\n    ]\n}\n```\n\nEach export becomes one exporter in **every collector forge renders for the env** (the node agent on a cluster, the `otel-forwarder` of `forge env up`), added to the pipelines that carry its signals beside the destination. Apps are unchanged.\n\n| `kind` | Exporter (contrib 0.162.0) | `credential` holds | Signals |\n|---|---|---|---|\n| `otlp` | `otlphttp` (or `otlp` with `protocol = \"grpc\"`) | JSON object of headers, like `headers_secret`; optional | traces, metrics, logs |\n| `sentry` | `sentry` (alpha) | an auth token (`project:read` + `org:read`; `project:write` for `auto_create_projects`); `org_slug` required, `url` defaults to `https://sentry.io` | traces, logs |\n| `datadog` | `datadog` | the API key; `site` defaults to `datadoghq.com` | traces, metrics, logs |\n\n- **PostHog** is `kind = \"otlp\"`: PostHog Logs is OTLP-native, so `endpoint = \"https://us.i.posthog.com/i\"` (the collector appends `/v1/logs`), `signals = [\"logs\"]`, `credential` = `{\"authorization\": \"Bearer \u003cproject token\u003e\"}`. PostHog has no traces or metrics intake, so name `signals` explicitly. Verified from PostHog's docs, not run against a live project.\n- **Datadog's OTLP intake** also works as `kind = \"otlp\"`; use `kind = \"datadog\"` when you hold an API key and want the exporter's own handling.\n- `signals` unset means every signal the kind supports that the env s"
+    },
+    {
+      "path": "debug/frontend-logs",
+      "name": "frontend-logs",
+      "description": "When the dev frontend log (.forge/logs/\u003cenv\u003e/frontend_\u003cname\u003e.log) is empty, partly empty or late — dev only, a project that opted out, batched delivery, and an out-of-date /__forge/log endpoint printing empty [browser:...] lines, with the fix for Vite and Next.js.",
+      "body": "---\nname: frontend-logs\ndescription: When the dev frontend log (.forge/logs/\u003cenv\u003e/frontend_\u003cname\u003e.log) is empty, partly empty or late — dev only, a project that opted out, batched delivery, and an out-of-date /__forge/log endpoint printing empty [browser:...] lines, with the fix for Vite and Next.js.\n---\n\n# Frontend logs: when the file is empty or wrong\n\n`debug` says where browser lines land (`.forge/logs/\u003cenv\u003e/frontend_\u003cname\u003e.log`,\nprefixed `[browser:\u003clevel\u003e]`) and how to grep them. This is what to check when\nthat file does not show what you expected.\n\nThree caveats that will otherwise mislead you:\n\n- **Dev only.** The receiving endpoint is a `apply: \"serve\"` Vite plugin (or a\n  Next.js route that 404s in production), and `installDevLogging` no-ops\n  outside dev. An empty log in a deployed environment is expected, not a bug.\n- **A project may have opted out.** It is ordinary scaffolded code the project\n  owns — one call in `src/main.tsx` / `src/app/providers.tsx` and one plugin\n  entry. If the file has no `[browser:` lines at all, check those two places\n  before concluding the code never ran.\n- **Lines arrive in batches, up to ~250ms late.** Forwarding coalesces console\n  calls into one POST per quarter-second (errors flush immediately, and the\n  buffer is beaconed on page unload), so `tail -f` lags slightly behind the\n  browser. That is the fix for one-request-per-line saturating the browser's\n  six-connections-per-origin pool and slowing the app's own RPCs.\n\n### If the log shows empty `[browser:...]` lines, the endpoint is out of date\n\nThe endpoint is a **scaffold-once file the project owns**, so `forge generate`\nwill not update it — and a `@reliantlabs/forge-web-runtime` upgraded through npm\ncan outrun it. A pre-batch endpoint parses `{\"entries\":[…]}` as a single line,\nfinds no `msg`, and prints one empty line for the whole batch.\n\nThe client detects this (a 2xx with no `X-Forge-Devlog` response header), falls\nback to one request per line so nothing is lost, and says so once:\n\n```\n[browser:warn] [forge-devlog] this dev server's /__forge/log endpoint predates batched posts; update it\n```\n\nTo fix it, make the endpoint understand both shapes — a `{\"entries\":[…]}` batch\nand a bare `{\"level\",\"msg\"}` — print one `[browser:\u003clevel\u003e] \u003cmsg\u003e` line per\nentry in a single `console.log`, and answer `X-Forge-Devlog: 2`. On Vite the\nruntime ships that endpoint itself: `forgeDevLog()` from\n`@reliantlabs/forge-web-runtime/vite` (in the web-runtime releases after\n0.13.19), added to `plugins` in vite.config.ts, replaces a scaffolded\n`src/lib/devlog-plugin.ts`. A project keeps working on its own copy, and that\ncopy is how a frontend on an older runtime gets the endpoint. On Next.js the\ncurrent version is `src/app/%5F_forge/log/route.ts`; copy it from a freshly\nscaffolded frontend.\n\nRelated failure modes that produce the same silence: a malformed or oversized\npost now prints `[browser:warn] [forge-devlog] dropped …` rather than being\nswallowed, and "
+    },
+    {
+      "path": "debug/telemetry",
+      "name": "telemetry",
+      "description": "Local ClickStack telemetry, continuous profiles and live pprof when debugging a forge process.",
+      "body": "---\nname: telemetry\ndescription: Local ClickStack telemetry, continuous profiles and live pprof when debugging a forge process.\n---\n\n# Local telemetry and profiling\n## Observability (ClickStack)\n\n`forge env up dev` runs ClickStack (the `clickstack` compose service: ClickHouse, the HyperDX UI and an OTLP collector) with traces, metrics and logs. It is on by default and off with `_observability = False` in `deploy/kcl/dev/main.k`; see the `observability` skill.\n\n- **HyperDX UI:** the URL `forge env up dev` / `forge env status dev` lists under **Compose services**. No login.\n- **Traces:** HyperDX → Search → Traces. Find slow requests, trace cross-service calls.\n- **Metrics:** HyperDX → Search → Metrics. Query `rpc.server.call.duration` (the otelconnect RPC edge histogram; attributes `rpc.method`, `rpc.response.status_code`) etc.\n- **Logs:** HyperDX → Search → Logs. The collector tails `.forge/logs/\u003cenv\u003e/*.log`, so a host process's logs are here and in the file; a log with a `TraceId` links to its trace.\n- **Profiles:** continuous profiles are collected locally when enabled; export them with `forge obs profile \u003cenv\u003e` (a hosted env's through its control plane; with no env, the local ClickStack, where `--env` only filters samples). Load `forge skill load observability/profiles` for sample types, retention and collection settings. Use `--list` to discover services; no samples is not proof the process used no CPU. For a live process, pprof below remains available.\n\nHost processes are pointed at it by `forge env up`, which sets `OTEL_EXPORTER_OTLP_ENDPOINT` to the loopback OTLP/HTTP port the compose service publishes (`_otlp_http_port` in `dev/main.k`) and `OTEL_EXPORTER_OTLP_PROTOCOL=http/protobuf`, unless you set them yourself.\n\n**pprof is always on.** It binds its own listener, separate from the app port, defaulting to `127.0.0.1:6060` — live in every environment and routable from none (no k8s Service, no route, no published port). You never have to redeploy to start profiling:\n\n```bash\ngo tool pprof http://localhost:6060/debug/pprof/heap    # what is this process holding?\ngo tool pprof http://localhost:6060/debug/pprof/goroutine\ncurl -o cpu.pb.gz 'http://localhost:6060/debug/pprof/profile?seconds=30'\n\nkubectl port-forward \u003cpod\u003e 6060:6060                    # in a cluster, then the above\n```\n\nReach for the heap profile the moment a process is being OOMKilled: the cgroup's `memory.stat` tells you HOW MUCH it holds and never WHAT, and the answer only exists while the process is still alive.\n\nChange the address with `PPROF_ADDR` / `--pprof-addr`; the scaffolded `docker-compose.yml` sets `0.0.0.0:6060` for the container's own network namespace (nothing publishes it). Pass `--pprof-addr=` to switch pprof off: an empty `PPROF_ADDR` counts as unset, like every empty config env var, so it keeps the default.\n"
+    },
+    {
+      "path": "deploy/static-site",
+      "name": "deploy/static-site",
+      "description": "Ship a landing page, marketing/docs site, SPA or PWA with Reliant Forge — no backend needed. When forge is the right call for one, `project new --kind site` (new or adopted), the static export, Reliant Cloud static hosting (platform owns bucket + CDN; free in one organization per person, with no limit on its sites) or your own bucket, custom domains, and the build-once → promote release flow.",
+      "body": "---\nname: deploy/static-site\ndescription: Ship a landing page, marketing/docs site, SPA or PWA with Reliant Forge — no backend needed. When forge is the right call for one, `project new --kind site` (new or adopted), the static export, Reliant Cloud static hosting (platform owns bucket + CDN; free in one organization per person, with no limit on its sites) or your own bucket, custom domains, and the build-once → promote release flow.\napplies: any\n---\n\n# Static sites\n\n\u003c!-- @benefits glance site --\u003e\n\nA landing page, a marketing site, a docs site or a SPA over someone else's API\nis a **frontend with no backend**. Forge ships it the same way it ships an app:\ndeclared per env, built once, promoted by digest. What you get over dropping\nfiles on a host is the part that is hard to retrofit later:\n\n- **Environments from day 0**: a `staging` that promotes the exact bytes to\n  `prod`, not a rebuild that happens to look the same.\n- **Reliant Cloud static hosting.** `forge.OnHosted {}` publishes to the control\n  plane: the platform owns the bucket, the CDN and the hostname. Every hosted\n  site is served through the CDN edge: hashed assets cached at the edge, the\n  entry document and `config.js` revalidated on every load, so a deploy is\n  live on the next request. Custom domains are `forge domain`; one bound to a\n  site is served through the same CDN once its DNS points at the records\n  `forge domain show` prints, and `forge domain ls` / `forge env status` say\n  which path (edge or ingress) each hostname takes.\n- **Config without a rebuild.** A hosted site's `config.js` is written per env\n  by the platform, so one bundle serves every env.\n- **A path to an API.** When the site grows a waitlist, checkout or login,\n  the API is its own forge project, and the site reaches it by URL (see\n  \"Growing a backend\").\n\nIf none of that matters — a one-off page that will never have a second env —\na plain `index.html` is fine, and forge is the wrong shape for it.\n\nA PWA is a static site too: forge builds, hosts and ships it like any other.\nThe service worker and web manifest are yours to add; forge scaffolds neither.\n\n## 1. Start a new site\n\n```bash\nforge project new site --kind site                          # Next.js static export (the default)\nforge project new site --kind site --frontend-kind vite-spa # or a Vite single-page app\ncd site\n```\n\nThat is a frontend-only project: a starter app at the root (`package.json`,\n`src/`) plus `forge.yaml` and `deploy/kcl/{dev,staging,prod}/main.k`. No\n`go.mod`, `cmd/`, `proto/`, Dockerfile or server. `npm install` runs as part\nof it (`FORGE_SKIP_NPM_INSTALL=1` skips it), and a fresh directory outside any\nrepository gets `git init` and an initial commit. `--in-place` in an empty\ndirectory does the same there.\n\n- **`--frontend-kind nextjs`** (default): `npm run build` is a static export\n  into `out/` (`output: \"export\"` in `next.config.ts`), one HTML file per\n  route — what a landing page or marketing site wants for search engi"
+    },
+    {
+      "path": "deploy/hosting/cron",
+      "name": "deploy/hosting/cron",
+      "description": "Hosted cron jobs on Reliant Cloud — a `kind = \"cron\"` workload as a CronJob in the env's namespace, billed per second of each run, its smallest shape (125m CPU / 512 MiB; the hosted shape band refuses 125m / 128 MiB), a minimal working example, the bounds the control plane holds it to (UTC default, no overlapping runs, run time limit 1h default / 24h max, at most one run a minute), and the per-env switch it needs.",
+      "keywords": [
+        "scheduled job",
+        "cron job",
+        "scheduled task"
+      ],
+      "body": "---\nname: deploy/hosting/cron\ndescription: Hosted cron jobs on Reliant Cloud — a `kind = \"cron\"` workload as a CronJob in the env's namespace, billed per second of each run, its smallest shape (125m CPU / 512 MiB; the hosted shape band refuses 125m / 128 MiB), a minimal working example, the bounds the control plane holds it to (UTC default, no overlapping runs, run time limit 1h default / 24h max, at most one run a minute), and the per-env switch it needs.\nkeywords:\n  - scheduled job\n  - cron job\n  - scheduled task\n---\n\n# Hosted cron jobs\n\nA `kind = \"cron\"` workload runs hosted as a Kubernetes CronJob in the env's own\nnamespace: each run is a pod of its own, with the hosted pod contract every\nworkload gets, billed per second it holds its requests at the usual compute\nrates, and nothing between runs. The env binds it `_hosted(wl.\u003cname\u003e)` like any\nother kind; dev runs it on the local k3d cluster (`_on_k3d`). forge renders the\nCronJob from your declaration; the control plane holds it to these bounds:\n\n| Field | Unset on Reliant Cloud | Bound |\n|---|---|---|\n| `schedule` | (required) | five-field cron or a macro (`@hourly`, `@daily`, …): at most one run a minute |\n| `timeZone` | `Etc/UTC` | any IANA zone, never `Local` |\n| `concurrencyPolicy` | `Forbid` (a tick is skipped while a run is still going) | `Replace` is kept; `Allow` (overlapping runs) is refused |\n| `startingDeadlineSeconds` | 300 | held to 10-3600, so a resume after an outage or a billing lapse starts at most one catch-up run |\n| `activeDeadlineSeconds` (one run's time limit) | 1 hour | 24 hours at most. It counts from the Job's start, so it includes time Pending (a node scale-up, the image pull) |\n| `successfulJobsHistoryLimit` / `failedJobsHistoryLimit` | 3 / 2 | at least 3 / 2 |\n| `ttlSecondsAfterFinished` | none | at least 600 |\n\nThese are Reliant Cloud's bounds only: on a cluster you operate (`_on_cluster`,\n`_on_k3d`) forge renders exactly what you declared, and Kubernetes' own\ndefaults apply to the rest.\n\n## Size: the hosted shape band\n\nEach run's pod is sized like any hosted workload's, on the hosted shape band:\nthe CPU request is a multiple of 125m, and the memory request is exactly 4 GiB\nper vCPU of it. Only requests are judged (they are what is reserved and\nbilled); a limit left unset equals its request.\n\n| CPU request | Memory request (exactly) |\n|---|---|\n| 125m (the smallest) | 512 MiB |\n| 250m (the default, `resources` omitted) | 1 GiB |\n| 375m | 1.5 GiB |\n| 500m | 2 GiB |\n| 1000m | 4 GiB |\n\nSo the smallest hosted cron is **125m / 512 MiB**. A shape off the band, such as\n125m / 128 MiB, is refused by `forge env render` and `forge env deploy` before\nanything is applied, and the refusal names the conformant `resources` block.\nWith sidecars the band judges the pod's total (`deploy/hosting/sidecars`).\n125m / 128 MiB is the unclaimed (`--claimable`) plan's fixed shape, which runs\nno cron.\n\nA run bills per second it holds its requests, so a run that takes 5 seconds at\n125m / "
+    },
+    {
+      "path": "migrations/v1.12.0/tests-capture",
+      "name": "migrations/v1.12.0/tests-capture",
+      "description": "Test runs are recorded (forge v1.12.0). A new project's Taskfile runs each test lane through `forge test capture`, which runs the command unchanged and exits with its status, and records results and coverage under .forge/tests/runs/ (gitignored) on every `task test`, `task test:integration` and `task test:e2e`; `task test:report` summarises them, and the scaffolded CI uploads them to the control plane with GitHub OIDC (no secret), never failing without a credential. An older project's Taskfile.yml and .github/workflows/ci.yml are its own (scaffold-once), so its tests keep running unrecorded, unchanged, until it opts in. `forge project upgrade` rewrites each lane still in forge's old scaffolded shape, adds `test:report` and the CI report step with its job's `id-token: write` (`forge fix tests-capture`), and names each lane you edited with the edit to make by hand. Opt out with FORGE_TESTS=off (one run) or `tests.upload: never` in forge.yaml. Use when Taskfile.yml has no `test:report` task, or a test lane runs `go test` without `forge test capture`.",
+      "migration": true,
+      "body": "---\nname: migrations/v1.12.0/tests-capture\ndescription: Test runs are recorded (forge v1.12.0). A new project's Taskfile runs each test lane through `forge test capture`, which runs the command unchanged and exits with its status, and records results and coverage under .forge/tests/runs/ (gitignored) on every `task test`, `task test:integration` and `task test:e2e`; `task test:report` summarises them, and the scaffolded CI uploads them to the control plane with GitHub OIDC (no secret), never failing without a credential. An older project's Taskfile.yml and .github/workflows/ci.yml are its own (scaffold-once), so its tests keep running unrecorded, unchanged, until it opts in. `forge project upgrade` rewrites each lane still in forge's old scaffolded shape, adds `test:report` and the CI report step with its job's `id-token: write` (`forge fix tests-capture`), and names each lane you edited with the edit to make by hand. Opt out with FORGE_TESTS=off (one run) or `tests.upload: never` in forge.yaml. Use when Taskfile.yml has no `test:report` task, or a test lane runs `go test` without `forge test capture`.\nversion: v1.12.0\nautomation: fix:tests-capture\ndetection: forge-detect tests-capture\n---\n\n# Test runs, recorded (v1.12.0)\n\nA project forge scaffolds from v1.12.0 records every test run. Each lane of its\nTaskfile runs its tests through `forge test capture`:\n\n```yaml\ntest:\n  vars:\n    RUN:\n      sh: \"{{.FORGE}} test begin\"\n  cmds:\n    - \"{{.SLOT}} {{.FORGE}} test capture --run \\\"{{.RUN}}\\\" --lane unit{{if contains \\\"-json\\\" .CLI_ARGS}} --render raw{{end}} -- go test {{.GOTESTRACE}} -count=1 -json -covermode=atomic -coverprofile=\\\"{{.RUN}}/unit/cover.out\\\" -timeout 120s {{if .CLI_ARGS}}{{.CLI_ARGS}}{{else}}./...{{end}}\"\n```\n\n`forge test begin` opens a run, `.forge/tests/runs/\u003cid\u003e/` (gitignored under\n`.forge/*`). `forge test capture` runs the command after `--` unchanged and exits\nwith its exit status, so `task test` passes and fails exactly as before. It prints\n`go test -json` as the text `go test` prints (raw when you pass `-json`\nyourself), and records the results, the coverage profile, the command and its\nexit status in the run. Since v1.23.0 a Go lane records coverage only with the\nrace detector off (`task test GOTESTRACE=`; -race with coverage slows CPU-bound\ntests over tenfold). Each Vitest frontend is recorded as lane\n`frontend-\u003cdir\u003e`, with coverage when `@vitest/coverage-v8` is installed.\n\n`task test:report` summarises the latest run: results, coverage merged across\nlanes, diff coverage against your base. `task test:report -- --upload` also sends\nthe clean-tree runs to the project's control plane (results, coverage counts and\nchanged line ranges, never source), where the Tests pages show them with merged\ncoverage and flaky tests. The scaffolded CI runs it after each test step. With no\ncredential the upload is one line on stderr and exit 0: it never fails a build.\n\n## What does not change by itself\n\nTaskfile.yml and .github/workflows/ci.yml are"
+    },
+    {
+      "path": "ci/test-report",
+      "name": "ci/test-report",
+      "description": "The Report test results step in the scaffolded ci.yml — uploading each test lane and its coverage to the project's control plane, GitHub OIDC (id-token: write, no secret, the Reliant GitHub App linked to the org), the FORGE_CONTROL_PLANE_TOKEN secret that overrides it, fork pull requests, and why the step never fails the job; uploading from a gate outside Actions (`forge test report --upload --event main|release|pr`), and ranking slow and flaky tests (`forge test report --slow --since 30d`).",
+      "keywords": [
+        "test results",
+        "test analytics",
+        "test history",
+        "slowest tests",
+        "test trends"
+      ],
+      "body": "---\nname: ci/test-report\ndescription: The Report test results step in the scaffolded ci.yml — uploading each test lane and its coverage to the project's control plane, GitHub OIDC (id-token: write, no secret, the Reliant GitHub App linked to the org), the FORGE_CONTROL_PLANE_TOKEN secret that overrides it, fork pull requests, and why the step never fails the job; uploading from a gate outside Actions (`forge test report --upload --event main|release|pr`), and ranking slow and flaky tests (`forge test report --slow --since 30d`).\nkeywords:\n  - test results\n  - test analytics\n  - test history\n  - slowest tests\n  - test trends\n---\n\n# Report test results\n\n`task test` and `task test:integration` record every lane they run, with its\ncoverage, under `.forge/tests/runs/` (gitignored). The scaffolded `ci.yml`'s\n`test` and `integration-test` jobs each end with a step that sends that record\nto the project's control plane:\n\n```yaml\ntest:\n  permissions:\n    contents: read\n    id-token: write\n  steps:\n    # ...\n    - name: Report test results\n      if: ${{ !cancelled() }}\n      run: task test:report -- --upload || echo \"forge test report exited $? (the test step above is the verdict)\"\n```\n\n## No secret: GitHub OIDC\n\nThe step needs no secret. The job's `id-token: write` lets GitHub mint an OIDC\ntoken for the run, and forge exchanges it with the control plane for a\n`tests:write` token that lasts minutes. A job-level `permissions` block replaces\nthe workflow's, so it repeats `contents: read`; no other job gets `id-token`.\n\nThe control plane accepts the exchange only for a repository it can tie to your\norg: the Reliant GitHub App must be installed on the repository's GitHub owner,\nwith the repository selected, and an org admin must link that installation to\nthe org in the web app's organization settings (Reliant cloud:\nhttps://app.reliantlabs.io). Until then the exchange is refused with the\nremedy in its message, and the step prints it on one line and stays green.\n\nA fork's pull request gets no OIDC token, so it skips the upload green. One\nexception: a private repository with \"Send write tokens to workflows from fork\npull requests\" enabled gives fork PRs a token, so their runs are recorded under\n`refs/pull/N/merge`. That is accepted; the org can turn the setting off.\n\nA workflow forge scaffolded before v1.12.0 gets the permission with `forge fix\nci-oidc-permissions` (`forge skill load migrations/v1.12.0/ci-oidc-uploads`).\n\n## Or a secret\n\nTo upload with a token instead (CI that is not GitHub Actions, or an org that\nhas not linked the App), store a token with the `tests:write` scope as a\nsecret and pass it to the step:\n\n```yaml\n      env:\n        FORGE_CONTROL_PLANE_TOKEN: ${{ secrets.FORGE_CONTROL_PLANE_TOKEN }}\n```\n\nThe secret, if set, overrides OIDC. A `deploy:write` token also works, so a CI\nthat already deploys needs no new one. A person signed in to the web app mints\nit under Settings → API tokens (Reliant cloud:\nhttps://app.reliantlabs.io/settings/tokens"
+    },
+    {
+      "path": "migrations/v1.11.0/sbom-vulnerabilities",
+      "name": "migrations/v1.11.0/sbom-vulnerabilities",
+      "description": "SBOMs and vulnerability scanning in an existing project (forge v1.10.0; this playbook and its codemod ship in v1.11.0). Every release cut now records a CycloneDX SBOM per artifact, keeps it in the release and this machine's ledger (and beside the image as an OCI referrer), and scans it with forge's pinned grype; nothing to opt in to. The scaffolded `.github/workflows/build-images.yml` of an older pin still runs anchore/sbom-action and aquasecurity/trivy-action. It is scaffold-once, so the pin bump does not rewrite it. `forge project upgrade` re-renders it with `forge vuln scan` and a cached grype database while it is unedited (`forge fix build-images-vuln-scan`); an edited one gets the steps to replace by hand. Also covers `vuln_gate` (audit by default; an `enforce` gates from v1.11.0), `forge vuln exempt` and `vuln.attach_sbom`. Use when build-images.yml still names anchore/sbom-action or aquasecurity/trivy-action.",
+      "migration": true,
+      "body": "---\nname: migrations/v1.11.0/sbom-vulnerabilities\ndescription: SBOMs and vulnerability scanning in an existing project (forge v1.10.0; this playbook and its codemod ship in v1.11.0). Every release cut now records a CycloneDX SBOM per artifact, keeps it in the release and this machine's ledger (and beside the image as an OCI referrer), and scans it with forge's pinned grype; nothing to opt in to. The scaffolded `.github/workflows/build-images.yml` of an older pin still runs anchore/sbom-action and aquasecurity/trivy-action. It is scaffold-once, so the pin bump does not rewrite it. `forge project upgrade` re-renders it with `forge vuln scan` and a cached grype database while it is unedited (`forge fix build-images-vuln-scan`); an edited one gets the steps to replace by hand. Also covers `vuln_gate` (audit by default; an `enforce` gates from v1.11.0), `forge vuln exempt` and `vuln.attach_sbom`. Use when build-images.yml still names anchore/sbom-action or aquasecurity/trivy-action.\nversion: v1.11.0\nautomation: fix:build-images-vuln-scan\ndetection: grep -qsE 'anchore/sbom-action|aquasecurity/trivy-action' .github/workflows/build-images.yml\n---\n\n# SBOMs and vulnerabilities by default (v1.10.0)\n\nFrom v1.10.0, forge answers \"what is in this release, and what is it known to\nbe vulnerable to?\" for every project, with no setup. The release cut does the\nwork, so most of it reaches an existing project with the pin bump alone. The\none file that does not change by itself is the image workflow forge scaffolded.\n\nThis playbook, and the codemod that rewrites that workflow, ship in v1.11.0:\nv1.10.0 was tagged before them. So it lives under v1.11.0, and a project that\nalready moved to v1.10.0 is offered it on its way to v1.11.0, like one still on\nan older pin.\n\n## What changes by itself\n\nAt every cut (`forge env build \u003cenv\u003e --release \u003cv\u003e`, or the cut inside\n`forge env deploy`):\n\n- **An SBOM per artifact.** forge's pinned syft describes the bytes that ship,\n  as CycloneDX 1.6 JSON: an image from the docker daemon or its registry, a host\n  binary from its Go buildinfo, a static site or npm package from its lockfile.\n- **Recorded on the release.** Each artifact's SBOM digest, source and status\n  sit beside the artifact (evidence, not identity: the same image digest is the\n  same artifact with or without one). The bytes go to this machine's ledger, and\n  an image or hosted static site also gets the SBOM beside it in its registry as\n  an OCI referrer. An env on a control plane uploads it there too.\n- **Scanned.** With forge's grype database (about 200 MB, once per machine), the\n  cut prints the findings and the env's `vuln_gate` verdict. Through v1.13.x the\n  cut never downloaded the first database (`forge vuln db pull` did); from v1.14.0\n  it does (`migrations/v1.14.0/vuln-gate-default`). A cut never fails over an SBOM\n  or a scan: an artifact forge could not describe is recorded `unavailable` and\n  reads as \"not scanned\", never clean.\n\n`forge vuln list \u003cenv\u003e`, `show`, "
+    },
+    {
+      "path": "ci/extending",
+      "name": "ci/extending",
+      "description": "How to extend the scaffolded CI — add a check to the gate (ci.gate.extra_checks), add a job that needs its own runner, add a parallel Tier-2 workflow (release, deploy previews, notifications, coverage upload, extra scanners), or switch one of forge's workflows off when the repo has its own (ci.workflows). Use before adding a job to ci.yml or a new file under .github/workflows/.",
+      "body": "---\nname: ci/extending\ndescription: How to extend the scaffolded CI — add a check to the gate (ci.gate.extra_checks), add a job that needs its own runner, add a parallel Tier-2 workflow (release, deploy previews, notifications, coverage upload, extra scanners), or switch one of forge's workflows off when the repo has its own (ci.workflows). Use before adding a job to ci.yml or a new file under .github/workflows/.\n---\n\n# Extending CI\n\n## Keeping your own workflow instead of forge's\n\nA repository adopting forge often already has a `deploy.yml` or `ci.yml`.\nSwitch forge's workflow of that name off, one at a time:\n\n```yaml\nci:\n  workflows:\n    deploy: false # the repo deploys with its own workflow\n    build-images: false\n    e2e: false\n    proto-breaking: false\n```\n\nThe names are the files under `.github/workflows/` without `.yml` (`ci`,\n`build-images`, `deploy`, `release` — with its vendored forge-deploy action —\n`e2e`, `proto-breaking`), plus `dependabot`; any other key is a forge.yaml\nload error. A switched-off workflow is one forge never writes: not in\n`forge project new`, `forge generate` or `forge project rescaffold` (which\nsays why), and the upgrade advisory stops offering it. `ci: false` still leaves\n`forge ci gate` planning from what ci.yml would run. `features: {ci: false}`\nturns every workflow off at once.\n\nForge never overwrites a workflow either way — CI files are scaffold-once.\nWhen a file forge would scaffold already exists with no forge banner and no\nbirth record (your own `deploy.yml`), forge leaves it alone and warns on every\ngenerate until forge.yaml says so: `ci.workflows: {deploy: false}`.\n\n## Adding a custom workflow\n\nThe Tier-2 path. Drop a new file under `.github/workflows/` with any\nname forge doesn't already own (`docs.yml`, `tag-release.yml`,\n`slack-notify.yml`, …). Convention: open with the canonical\n\"yours\" banner so future readers see at a glance that the file is\nuser-owned and forge will not touch it:\n\n```yaml\n# yours: scaffolded once, never touched again — forge will not overwrite this file\nname: Release\non:\n  push:\n    tags: [\"v*\"]\npermissions:\n  contents: write\njobs:\n  release:\n    runs-on: ubuntu-latest\n    steps:\n      - uses: actions/checkout@v4\n      - uses: actions/setup-go@v5\n        with:\n          go-version-file: go.mod\n      - name: GoReleaser\n        uses: goreleaser/goreleaser-action@v6\n        with:\n          version: latest\n          args: release --clean\n        env:\n          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}\n```\n\n`forge project audit` and `forge project map` will report the file as `user-owned`.\n`forge lint --banners` ignores user-owned files (the banner check only\nfires on forge templates).\n\n## Extending `ci.yml`\n\n`ci.yml` is scaffold-once: it is yours, `forge generate` never rewrites it, and\nthere is no forge.yaml key that appends jobs to it (the `ci:` block only feeds\nthe one-time render). Pick the seam by what you are adding:\n\n- **A check** (a codegen drift check, a custom lin"
+    },
+    {
+      "path": "db/generated-orm",
+      "name": "db/generated-orm",
+      "description": "What the generated ORM does — Go field types, plain INSERTs with RETURNING, defaults and managed timestamps, drift-guarded _orm.go files, column and constraint allowlists, bound statements, NotFound on by-key methods, transactions, the \u003cEntity\u003eStore interfaces — plus overriding generated CRUD and the one data-access path for custom queries (_repo_ext.go).",
+      "body": "---\nname: db/generated-orm\ndescription: What the generated ORM does — Go field types, plain INSERTs with RETURNING, defaults and managed timestamps, drift-guarded _orm.go files, column and constraint allowlists, bound statements, NotFound on by-key methods, transactions, the \u003cEntity\u003eStore interfaces — plus overriding generated CRUD and the one data-access path for custom queries (_repo_ext.go).\n---\n\n# The generated ORM\n\n## Generated ORM semantics\n\n- **Field types are Go's, as wide as the column** (`ID`, `int32`, `json.RawMessage`, `forge:go-type`): `db/orm-and-safety`.\n\n- `Create\u003cEntity\u003e` is a plain `INSERT`, never an upsert. A key the schema fills (serial, identity, any `DEFAULT`) is left to the database when zero and read back via `RETURNING`; a set key is inserted as set. A key with no default is the caller's (an empty string key gets `ulid.Make()`).\n- Writes scan database-computed values back via `RETURNING` — generated columns on every write, DB defaults on insert, unwritten columns on update — so never re-read a row you just wrote.\n- **A `NOT NULL` column's `DEFAULT` applies to an unset field**, and an explicit zero is still written: `db/write-policy`.\n- With stampable `created_at` / `updated_at` columns, Create/Upsert stamp each one left unset and keep one you set (`db/write-policy`); Update re-stamps `updated_at`; `created_at` is immutable on update. Stamps use the column's projected type: time columns get `time.Now().UTC()`, legacy `TEXT` columns get RFC3339Nano text, nullable columns are stamped through their pointer.\n- The `internal/db/\u003centity\u003e_orm_gen.go` files are Tier-1 self-certifying: each carries an embedded `forge:hash` marker, so hand-edits trip the drift guard in any clone or worktree. `forge project disown internal/db/\u003centity\u003e_orm_gen.go --reason ...` is the sanctioned one-way exit.\n- Each entity exports `\u003cEntity\u003eColumns`, the declared-column allowlist. `forge/pkg/crud` validates user-supplied `order_by` against it; an undeclared column is `InvalidArgument`, not a silent no-op.\n- Each entity also exports `\u003cEntity\u003eConstraint\u003cName\u003e` for every named UNIQUE / CHECK / FOREIGN KEY on its table — the value **postgres** reports in a violation, including the names it auto-derives for inline declarations (`UNIQUE` on `jobs.estimate_id` → `jobs_estimate_id_key`) that appear nowhere in your migration text. Branch on them with `orm.ConstraintName(err)` rather than a hand-written string, so renaming a constraint in a migration is a compile error instead of a branch that stops matching. No constant for the primary key: `pkg/crud` generates the id, so nothing branches on a duplicate-PK insert. See `service-layer` for the classification switch.\n- **Statements are sent with their values bound** — generated CRUD, bun builders and `NewRaw` alike — so each is one prepared statement per shape under pgx's default statement cache (keep it; `default_query_exec_mode=exec` re-plans every statement). An integer `?` argument binds only th"
+    },
+    {
+      "path": "auth/authorization",
+      "name": "authorization",
+      "description": "Turning an IdP identity into an application principal — the enrichClaims DB-backed seam and its rejection codes, why request validation belongs to protovalidate instead, app-owned provisioning via a public Register RPC, why binding an invitation or membership by email must require devidp.User.EmailVerified, and declaring an owner column so forge fails a build that ships unscoped.",
+      "body": "---\nname: authorization\ndescription: Turning an IdP identity into an application principal — the enrichClaims DB-backed seam and its rejection codes, why request validation belongs to protovalidate instead, app-owned provisioning via a public Register RPC, why binding an invitation or membership by email must require devidp.User.EmailVerified, and declaring an owner column so forge fails a build that ships unscoped.\n---\n\n# From identity to principal\n\nThe token says who the caller is; your database says what they are. `enrichClaims(ctx, claims)` in `internal/middleware/middleware.go` runs AFTER validation and BEFORE any handler sees the claims — the one chokepoint where an IdP identity becomes an application principal. Hydrate by `claims.Subject`/`UserID`, the stable IdP identifier, never by email (users change it, and two IdPs can assert the same one):\n\n```go\nfunc enrichClaims(ctx context.Context, claims *Claims) (*Claims, error) {\n    row, err := userStore.BySubject(ctx, claims.UserID)\n    if errors.Is(err, sql.ErrNoRows) {\n        // Authenticated by the IdP but unknown here — see Provisioning below.\n        return nil, connect.NewError(connect.CodeUnauthenticated, errors.New(\"no local account\"))\n    }\n    if err != nil { return nil, err }          // a DB outage is not a 401\n    if row.SuspendedAt != nil {\n        return nil, connect.NewError(connect.CodePermissionDenied, errors.New(\"account suspended\"))\n    }\n    claims.OrgID, claims.Roles = row.OrgID, row.Roles\n    return claims, nil\n}\n```\n\n**`Enrich` can REJECT, and it is the earliest place you can.** Return a `connect.Error` and its code is preserved verbatim (`PermissionDenied` stays `PermissionDenied`); return a plain error and it becomes `Unauthenticated` wrapped as `identity enrichment failed: …`. Rejecting here stops the request before any handler runs, which is right for whole-principal facts (suspended, no local account, org disabled) and wrong for per-resource decisions — \"may this user edit THAT row\" needs the row, so it belongs in the handler.\n\nEnrichment runs on every authenticated request, so a query here is on the hot path: index the subject lookup, and cache if it shows up in traces.\n\n**The first sign-in of an invited person is the one time email matters.** The person has a subject the app has never seen and an invitation keyed by address, so `enrichClaims` binds that subject to the invitation once and uses the subject from then on. A managed identity's access token (Zitadel) carries **no `email`**: only `sub`, the audience and roles. The scaffolded `SetupAuth` (`internal/app/auth.go`) therefore installs `authenticator.UseUserInfo(auth.NewUserInfo(...))`, which fills `claims.Email` from the issuer's OIDC userinfo endpoint. It fills only a **verified** address (`email_verified`), looks up only tokens whose `iss` is the configured issuer (a subject is unique only within its issuer), sends the access token over HTTPS only (plain HTTP to a loopback dev issuer excepted, "
+    },
+    {
+      "path": "deploy/external-secrets",
+      "name": "deploy/external-secrets",
+      "description": "The External Secrets Operator as a forge component (forge.ExternalSecretsOperator) — one hardened, cluster-wide install per cluster, what it renders, the three admission policies, how to bump the pin and verify the image, and the residual risk you accept by running it. Use when you declare the operator, when a SecretStore or ExternalSecret is refused at admission, or when you review what ESO can reach.",
+      "body": "---\nname: deploy/external-secrets\ndescription: The External Secrets Operator as a forge component (forge.ExternalSecretsOperator) — one hardened, cluster-wide install per cluster, what it renders, the three admission policies, how to bump the pin and verify the image, and the residual risk you accept by running it. Use when you declare the operator, when a SecretStore or ExternalSecret is refused at admission, or when you review what ESO can reach.\n---\n\n# External Secrets Operator\n\n```python\nexternal_secrets_operators = [\n    forge.ExternalSecretsOperator {cluster = _hub}            # a ClusterTarget (GKE) or a k3d Cluster\n    forge.ExternalSecretsOperator {cluster = _daemon_target}  # one per cluster, never two\n]\n```\n\nUnset renders nothing. A declaration lowers to ONE `forge.HelmChart`\n(`external-secrets`, apply it alone with `forge env deploy \u003cenv\u003e --target\nexternal-secrets`) bound to the cluster you named, plus the\n`external_secrets_operators` record the release shape reads. A\n`forge.ClusterTarget` is its own declaration: it needs no entry in\n`Bundle.clusters`, which is how the chart reaches a cluster forge does not\ncreate.\n\n## What is installed, and what is not\n\n| Control | Setting |\n|---|---|\n| Unused kinds | `ClusterSecretStore`, `ClusterExternalSecret`, `PushSecret`, `ClusterPushSecret`, `ClusterGenerator` and every generator have **no CRD** and are not processed. Only `ExternalSecret` and `SecretStore` can drive it. |\n| CRDs | forge supplies three (ExternalSecret, SecretStore, GeneratorState) from `pkg/deploy/eso/crds/\u003cversion\u003e/`, pinned to the chart. The chart renders with `installCRDs: false`: in chart 2.13 the CRDs are templates gated on `installCRDs`, so `--skip-crds` alone would still emit all twenty. |\n| Webhook | `webhook.create` and `certController.create` are off. See P1. |\n| Token creation | `rbac.serviceAccountTokenCreate: false`. The operator mints a token for no ServiceAccount until a Role with `resourceNames` names it (rendered per SecretStore namespace by the SecretStore component). |\n| Aggregation | `rbac.aggregateToView/Edit/Admin: false`, `rbac.servicebindings.create: false`: a namespace admin does not inherit access to ESO kinds. |\n| Pod | namespace Pod Security `restricted` (enforced); non-root, read-only root filesystem, seccomp `RuntimeDefault`, no privilege escalation, all capabilities dropped; 2 replicas, leader election, PDB, spread across nodes, kept off `reliant.dev/runtime=kata` nodes. |\n| Supply chain | image pinned by digest (`ESO_IMAGE`), the chart by version. See P2. |\n| Caching | `--enable-secrets-caching=false`, `--enable-configmaps-caching=false`, `--enable-managed-secrets-caching=true`: the informer holds only Secrets an ExternalSecret manages. |\n| Network | a NetworkPolicy: DNS, and egress on `admission.egress_ports` (443, 6443, 8200) to `admission.egress_cidrs`; ingress only metrics from `admission.scrape_namespaces`. Narrow `egress_cidrs` to your API server and store. |\n| Ownership | every object c"
+    }
+  ],
+  "golden": {
+    "codecov": [
+      {
+        "path": "testing/code-coverage",
+        "score": 8
+      }
+    ],
+    "cron monitoring": [
+      {
+        "path": "observability/heartbeats",
+        "score": 12
+      },
+      {
+        "path": "deploy/hosting/cron",
+        "score": 5
+      },
+      {
+        "path": "observability/query/issues",
+        "score": 4
+      },
+      {
+        "path": "observability/uptime",
+        "score": 4
+      }
+    ],
+    "error tracking": [
+      {
+        "path": "observability/query/issues",
+        "score": 13
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 2
+      },
+      {
+        "path": "auth/authorization",
+        "score": 1
+      },
+      {
+        "path": "ci/extending",
+        "score": 1
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 1
+      },
+      {
+        "path": "db/generated-orm",
+        "score": 1
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 1
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 5
+      }
+    ],
+    "flaky tests": [
+      {
+        "path": "testing/flakes",
+        "score": 13
+      },
+      {
+        "path": "ci/test-report",
+        "score": 7
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 2
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 6
+      }
+    ],
+    "flaky tests v1.12.0": [
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 11
+      },
+      {
+        "path": "testing/flakes",
+        "score": 10
+      },
+      {
+        "path": "ci/test-report",
+        "score": 8
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 2
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 1
+      }
+    ],
+    "google ranking": [
+      {
+        "path": "deploy/static-site/seo",
+        "score": 11
+      },
+      {
+        "path": "observability/product-analytics",
+        "score": 5
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 2
+      },
+      {
+        "path": "ci/test-report",
+        "score": 2
+      },
+      {
+        "path": "observability/site-speed",
+        "score": 1
+      }
+    ],
+    "grouped errors": [
+      {
+        "path": "observability/query/issues",
+        "score": 13
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 1
+      },
+      {
+        "path": "auth/authorization",
+        "score": 1
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 1
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 5
+      }
+    ],
+    "how do I": [
+      {
+        "path": "adopt/mobile-app",
+        "score": 12
+      },
+      {
+        "path": "observability/uptime",
+        "score": 11
+      },
+      {
+        "path": "observability/heartbeats",
+        "score": 9
+      },
+      {
+        "path": "secrets",
+        "score": 9
+      },
+      {
+        "path": "vuln",
+        "score": 9
+      },
+      {
+        "path": "ci/extending",
+        "score": 8
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 8
+      },
+      {
+        "path": "deploy/static-site",
+        "score": 8
+      },
+      {
+        "path": "observability/product-analytics",
+        "score": 8
+      },
+      {
+        "path": "observability/query/issues",
+        "score": 8
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 7
+      },
+      {
+        "path": "observability/query",
+        "score": 7
+      },
+      {
+        "path": "testing/flakes",
+        "score": 7
+      },
+      {
+        "path": "api/rate-limit",
+        "score": 6
+      },
+      {
+        "path": "auth/authorization",
+        "score": 6
+      },
+      {
+        "path": "deploy/email",
+        "score": 6
+      },
+      {
+        "path": "deploy/static-site/seo",
+        "score": 6
+      },
+      {
+        "path": "observability/profiles",
+        "score": 6
+      },
+      {
+        "path": "observability/site-speed",
+        "score": 6
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 6
+      },
+      {
+        "path": "ci/test-report",
+        "score": 5
+      },
+      {
+        "path": "deploy/external-secrets",
+        "score": 5
+      },
+      {
+        "path": "deploy/hosting/cron",
+        "score": 5
+      },
+      {
+        "path": "db/generated-orm",
+        "score": 4
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 4
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 4
+      },
+      {
+        "path": "migrations/v1.11.0/sbom-vulnerabilities",
+        "score": 8
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 7
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 6
+      }
+    ],
+    "is my site down": [
+      {
+        "path": "observability/uptime",
+        "score": 11
+      },
+      {
+        "path": "deploy/static-site",
+        "score": 5
+      },
+      {
+        "path": "deploy/static-site/seo",
+        "score": 5
+      },
+      {
+        "path": "observability/site-speed",
+        "score": 5
+      },
+      {
+        "path": "vuln",
+        "score": 4
+      },
+      {
+        "path": "observability/query",
+        "score": 2
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 1
+      },
+      {
+        "path": "observability/product-analytics",
+        "score": 1
+      },
+      {
+        "path": "observability/profiles",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.11.0/sbom-vulnerabilities",
+        "score": 2
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 1
+      }
+    ],
+    "logs": [
+      {
+        "path": "observability/query",
+        "score": 8
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 5
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 2
+      },
+      {
+        "path": "api/rate-limit",
+        "score": 1
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 1
+      },
+      {
+        "path": "observability/heartbeats",
+        "score": 1
+      }
+    ],
+    "pprof": [
+      {
+        "path": "observability/profiles",
+        "score": 7
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 2
+      }
+    ],
+    "rate limiting": [
+      {
+        "path": "api/rate-limit",
+        "score": 13
+      },
+      {
+        "path": "db/generated-orm",
+        "score": 5
+      },
+      {
+        "path": "observability/product-analytics",
+        "score": 4
+      },
+      {
+        "path": "testing/flakes",
+        "score": 4
+      },
+      {
+        "path": "deploy/static-site/seo",
+        "score": 2
+      },
+      {
+        "path": "auth/authorization",
+        "score": 1
+      },
+      {
+        "path": "ci/extending",
+        "score": 1
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 1
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 1
+      },
+      {
+        "path": "deploy/hosting/cron",
+        "score": 1
+      },
+      {
+        "path": "secrets",
+        "score": 1
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 1
+      }
+    ],
+    "sbom": [
+      {
+        "path": "vuln",
+        "score": 8
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 2
+      },
+      {
+        "path": "migrations/v1.11.0/sbom-vulnerabilities",
+        "score": 5
+      }
+    ],
+    "secret management": [
+      {
+        "path": "secrets",
+        "score": 12
+      },
+      {
+        "path": "deploy/external-secrets",
+        "score": 5
+      },
+      {
+        "path": "ci/test-report",
+        "score": 2
+      },
+      {
+        "path": "ci/extending",
+        "score": 1
+      },
+      {
+        "path": "deploy/email",
+        "score": 1
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 2
+      }
+    ],
+    "send email": [
+      {
+        "path": "deploy/email",
+        "score": 13
+      },
+      {
+        "path": "auth/authorization",
+        "score": 3
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 2
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 1
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 1
+      },
+      {
+        "path": "ci/test-report",
+        "score": 1
+      },
+      {
+        "path": "observability/heartbeats",
+        "score": 1
+      },
+      {
+        "path": "observability/profiles",
+        "score": 1
+      },
+      {
+        "path": "observability/query/issues",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 1
+      }
+    ],
+    "sentry": [
+      {
+        "path": "observability/query/issues",
+        "score": 8
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 2
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 1
+      }
+    ],
+    "slow page loads": [
+      {
+        "path": "observability/site-speed",
+        "score": 16
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 6
+      },
+      {
+        "path": "ci/test-report",
+        "score": 6
+      },
+      {
+        "path": "observability/query",
+        "score": 6
+      },
+      {
+        "path": "observability/product-analytics",
+        "score": 4
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 2
+      },
+      {
+        "path": "deploy/static-site",
+        "score": 2
+      },
+      {
+        "path": "deploy/static-site/seo",
+        "score": 2
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 2
+      },
+      {
+        "path": "testing/flakes",
+        "score": 2
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 1
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 4
+      },
+      {
+        "path": "migrations/v1.11.0/sbom-vulnerabilities",
+        "score": 1
+      }
+    ],
+    "speed insights": [
+      {
+        "path": "observability/site-speed",
+        "score": 13
+      },
+      {
+        "path": "observability/query",
+        "score": 1
+      }
+    ],
+    "tail logs": [
+      {
+        "path": "observability/query",
+        "score": 12
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 6
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 2
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 2
+      },
+      {
+        "path": "api/rate-limit",
+        "score": 1
+      },
+      {
+        "path": "observability/heartbeats",
+        "score": 1
+      },
+      {
+        "path": "testing/flakes",
+        "score": 1
+      }
+    ],
+    "tests-capture": [
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 5
+      }
+    ],
+    "the": [
+      {
+        "path": "observability/uptime",
+        "score": 5
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 2
+      },
+      {
+        "path": "api/rate-limit",
+        "score": 2
+      },
+      {
+        "path": "auth/authorization",
+        "score": 2
+      },
+      {
+        "path": "ci/extending",
+        "score": 2
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 2
+      },
+      {
+        "path": "ci/test-report",
+        "score": 2
+      },
+      {
+        "path": "db/generated-orm",
+        "score": 2
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 2
+      },
+      {
+        "path": "deploy/email",
+        "score": 2
+      },
+      {
+        "path": "deploy/external-secrets",
+        "score": 2
+      },
+      {
+        "path": "deploy/hosting/cron",
+        "score": 2
+      },
+      {
+        "path": "deploy/static-site",
+        "score": 2
+      },
+      {
+        "path": "deploy/static-site/seo",
+        "score": 2
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 2
+      },
+      {
+        "path": "observability/heartbeats",
+        "score": 2
+      },
+      {
+        "path": "observability/product-analytics",
+        "score": 2
+      },
+      {
+        "path": "observability/profiles",
+        "score": 2
+      },
+      {
+        "path": "observability/query",
+        "score": 2
+      },
+      {
+        "path": "observability/query/issues",
+        "score": 2
+      },
+      {
+        "path": "observability/site-speed",
+        "score": 2
+      },
+      {
+        "path": "secrets",
+        "score": 2
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 2
+      },
+      {
+        "path": "testing/flakes",
+        "score": 2
+      },
+      {
+        "path": "vuln",
+        "score": 2
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 2
+      },
+      {
+        "path": "migrations/v1.11.0/sbom-vulnerabilities",
+        "score": 2
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 2
+      }
+    ],
+    "upgrade flaky tests": [
+      {
+        "path": "testing/flakes",
+        "score": 10
+      },
+      {
+        "path": "migrations/v1.12.0/tests-capture",
+        "score": 8
+      },
+      {
+        "path": "ci/test-report",
+        "score": 7
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 2
+      },
+      {
+        "path": "migrations/v1.11.0/sbom-vulnerabilities",
+        "score": 2
+      },
+      {
+        "path": "ci/extending",
+        "score": 1
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 1
+      },
+      {
+        "path": "testing/code-coverage",
+        "score": 1
+      }
+    ],
+    "who uses my app": [
+      {
+        "path": "observability/product-analytics",
+        "score": 16
+      },
+      {
+        "path": "adopt/mobile-app",
+        "score": 6
+      },
+      {
+        "path": "auth/authorization",
+        "score": 4
+      },
+      {
+        "path": "ci/gate/uploads",
+        "score": 4
+      },
+      {
+        "path": "deploy/hosting/cron",
+        "score": 4
+      },
+      {
+        "path": "deploy/email",
+        "score": 3
+      },
+      {
+        "path": "ci/extending",
+        "score": 2
+      },
+      {
+        "path": "ci/test-report",
+        "score": 2
+      },
+      {
+        "path": "debug/frontend-logs",
+        "score": 2
+      },
+      {
+        "path": "observability/heartbeats",
+        "score": 2
+      },
+      {
+        "path": "observability/query/issues",
+        "score": 2
+      },
+      {
+        "path": "secrets",
+        "score": 2
+      },
+      {
+        "path": "testing/flakes",
+        "score": 2
+      },
+      {
+        "path": "db/generated-orm",
+        "score": 1
+      },
+      {
+        "path": "debug/telemetry",
+        "score": 1
+      },
+      {
+        "path": "deploy/external-secrets",
+        "score": 1
+      },
+      {
+        "path": "deploy/static-site",
+        "score": 1
+      },
+      {
+        "path": "deploy/static-site/seo",
+        "score": 1
+      },
+      {
+        "path": "observability/destination/exports",
+        "score": 1
+      },
+      {
+        "path": "observability/query",
+        "score": 1
+      },
+      {
+        "path": "observability/uptime",
+        "score": 1
+      },
+      {
+        "path": "migrations/v1.0.0/connect-errors",
+        "score": 2
+      }
+    ]
+  }
+}

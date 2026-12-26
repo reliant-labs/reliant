@@ -5,6 +5,7 @@ package credsandbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,23 +22,31 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
 // Available reports why this machine cannot run the sandbox, or nil. The answer
-// is cached for the life of the process.
+// is cached for the life of the process. It waits for the probe that finds it
+// out, at most probeLimit; errProbeUnfinished is no answer, and a later call
+// asks again.
 func Available(self string) error {
-	probeOnce.Do(func() {
-		probeResult = runHelperProbe(self)
-		if probeResult != nil {
-			logging.Warn("credsandbox: this machine refused the sandbox, so every credentials-none command is refused "+
-				"and credentialed commands get no "+SignalEnv, "reason", probeResult.Error())
-		}
-	})
-	return probeResult
+	p := startProbe(self)
+	<-p.answered
+	return p.err
+}
+
+// StartProbe starts finding out, in the background, whether this machine allows
+// the sandbox, so that the first command rarely waits for it. For a program that
+// goes on to run commands, the daemon: any other leaves it to its first command.
+func StartProbe() {
+	if self, err := os.Executable(); err == nil && Enabled() {
+		startProbe(self)
+	}
 }
 
 // Apply rewrites cmd, which has not been started, to run inside the sandbox:
@@ -49,7 +58,7 @@ func Available(self string) error {
 // self is the program that dispatches HelperArg: os.Executable() in the daemon,
 // the test binary's own path in a test.
 func Apply(cmd *exec.Cmd, self string, plan Plan) (refusal string) {
-	return apply(cmd, self, plan, liveness)
+	return apply(cmd, self, plan, hotswap.Liveness)
 }
 
 // apply is Apply with the liveness pipe as a parameter, so a test can hand the
@@ -138,8 +147,8 @@ func apply(cmd *exec.Cmd, self string, plan Plan, alive func() (*os.File, error)
 	cmd.Path = self
 	cmd.Args = []string{self, HelperArg}
 	cmd.ExtraFiles = append(cmd.ExtraFiles, runDirFile, parentFile, r, aliveR)
-	// The liveness pipe is this process's, shared by every init it starts:
-	// Release never closes it.
+	// The liveness pipe is this process's, shared by every init it starts and
+	// by every image a self-update execs into: Release never closes it.
 	sandboxFiles.Store(cmd, []*os.File{runDirFile, parentFile, r})
 	cmd.Env = append(cmd.Env, specFDEnv+"="+strconv.Itoa(first+2), parentFDEnv+"="+strconv.Itoa(first+3))
 	if cmd.SysProcAttr == nil {
@@ -174,67 +183,89 @@ const specFDEnv = "RELIANT_CRED_SANDBOX_FD"
 // environment before the command starts.
 const parentFDEnv = "RELIANT_CRED_SANDBOX_PARENT_FD"
 
-// liveness is this process's liveness pipe. Its read end goes to every sandbox
-// init the process starts; its write end is held, close-on-exec, for the life
-// of the process and closed by nothing but the process's exit. An init that
-// finds the pipe hung up knows the process that started it is gone.
-//
-// The write end is a bare descriptor, never wrapped in an *os.File: an
-// *os.File that became unreachable would be closed by its finalizer, hanging
-// up the pipe under every live init.
-var liveness = sync.OnceValues(func() (*os.File, error) {
-	var fds [2]int
-	if err := unix.Pipe2(fds[:], unix.O_CLOEXEC); err != nil {
-		return nil, err
-	}
-	return os.NewFile(uintptr(fds[0]), "reliant-cred-sandbox-liveness"), nil
-})
+// parentDeathSignal is the signal the kernel sends an init whose starter is
+// gone. A variable for the tests, which prove the pipe alone.
+var parentDeathSignal = unix.SIGKILL
 
 // dieWithParent makes this init die with the process that started it (the
 // daemon, a test binary), so a sandbox is never left running with nobody to
 // end it: an orphaned init is uninspectable (undumpable) and holds every
 // worktree reclaim on the machine (Reliant bug e5c97001). A sandboxed command
-// therefore does not survive a restart of the daemon that started it (owner
-// decision, 2026-11-10).
+// therefore survives neither a stop nor a crash of the daemon that started it
+// (owner decision, 2026-11-10). It does survive the daemon replacing its own
+// image in a self-update, which is the same process (owner decision,
+// 2026-12-24; internal/hotswap's inits.go).
 //
-// The signal is SIGKILL, not SIGTERM: this init forwards SIGTERM to its
-// command and waits for it, so a command that ignores SIGTERM, or is stopped,
-// would keep the orphan alive with no parent left to escalate (the orphan on
-// 2026-11-10 was exactly that: its command stopped, SIGTERM forwarded and
-// pending). Killing a PID namespace's init kills every process in it, and the
-// daemon removes the run directory of a killed init (sweepRunDirs).
+// Two mechanisms, each enough alone. The first is the parent-death signal. It
+// is SIGKILL, not SIGTERM: this init forwards SIGTERM to its command and waits
+// for it, so a command that ignores SIGTERM, or is stopped, would keep the
+// orphan alive with no parent left to escalate (the orphan on 2026-11-10 was
+// exactly that: its command stopped, SIGTERM forwarded and pending). Killing a
+// PID namespace's init kills every process in it, and the daemon removes the
+// run directory of a killed init (sweepRunDirs). The kernel sends the signal
+// when the thread that forked this process ends: the daemon's main thread
+// (Start), or one that lives as long as the daemon, since Go does not end
+// unlocked threads (go.dev/issue/27505).
 //
-// The kernel sends the signal when the thread that forked this process exits;
-// the daemon never locks the goroutine that starts a command to its thread,
-// and Go does not end unlocked threads, so that thread lives as long as the
-// daemon (go.dev/issue/27505). A starter that exited before the prctl took
-// effect sends nothing: the liveness pipe catches that. getppid() cannot,
-// because the starter is outside this PID namespace, where it reads as 0.
+// The second is the liveness pipe (hotswap.Liveness): it hangs up when the
+// process holding its write end is gone. It is checked here, for a starter
+// that exited before the prctl took effect and so sends nothing (getppid()
+// cannot tell: the starter is outside this PID namespace, where it reads as
+// 0), and watched while the command runs (exitWithParent).
 func dieWithParent() error {
-	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(unix.SIGKILL), 0, 0, 0); err != nil {
+	if err := unix.Prctl(unix.PR_SET_PDEATHSIG, uintptr(parentDeathSignal), 0, 0, 0); err != nil {
 		return fmt.Errorf("setting the parent-death signal: %w", err)
 	}
-	fd, err := strconv.ParseInt(os.Getenv(parentFDEnv), 10, 32) //nolint:forbidigo // the helper's private channel from its parent; not configuration
-	if err != nil || fd < 3 {
+	fd, ok := parentFD()
+	if !ok {
 		// The availability probe: run and waited for by its starter, so it
 		// cannot outlive it; the prctl above still holds.
 		return nil
 	}
-	unix.CloseOnExec(int(fd))
+	unix.CloseOnExec(fd)
+	gone, err := hungUp(fd, 0)
+	if err != nil {
+		return fmt.Errorf("checking that the process that started this sandbox is alive: %w", err)
+	}
+	if gone {
+		return errors.New("the process that started this sandbox has exited")
+	}
+	return nil
+}
+
+// exitWithParent ends this init, and with it its whole PID namespace, when the
+// liveness pipe hangs up. It leaves at once: the starter that would read the
+// command's status is gone, and removes the run directory at its next start,
+// as a killed init's.
+func exitWithParent() {
+	fd, ok := parentFD()
+	if !ok {
+		return
+	}
+	go func() {
+		// An error leaves the parent-death signal alone in charge.
+		if gone, err := hungUp(fd, -1); err == nil && gone {
+			syscall.Exit(128 + int(unix.SIGKILL))
+		}
+	}()
+}
+
+// parentFD is the read end of the starter's liveness pipe.
+func parentFD() (int, bool) {
+	fd, err := strconv.ParseInt(os.Getenv(parentFDEnv), 10, 32) //nolint:forbidigo // the helper's private channel from its parent; not configuration
+	return int(fd), err == nil && fd >= 3
+}
+
+// hungUp waits up to timeout milliseconds (-1: for good) for the pipe at fd to
+// hang up. Nothing is ever written to it: any event is its hang-up.
+func hungUp(fd, timeout int) (bool, error) {
 	for {
 		fds := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLIN}}
-		n, err := unix.Poll(fds, 0)
+		n, err := unix.Poll(fds, timeout)
 		if errors.Is(err, unix.EINTR) {
 			continue
 		}
-		if err != nil {
-			return fmt.Errorf("checking that the process that started this sandbox is alive: %w", err)
-		}
-		// Nothing is ever written to the pipe: any event is its hang-up.
-		if n > 0 && fds[0].Revents != 0 {
-			return errors.New("the process that started this sandbox has exited")
-		}
-		return nil
+		return n > 0 && fds[0].Revents != 0, err
 	}
 }
 
@@ -260,11 +291,187 @@ type spec struct {
 	ProbeOverlay string `json:",omitempty"`
 }
 
+// probeSlow is how long a probe takes before the log says which step it is at,
+// and probeLimit how long before the commands waiting for it are refused.
+// Variables for the tests, as are the functions.
 var (
-	probeOnce     sync.Once
-	probeResult   error
+	probeSlow      = 5 * time.Second
+	probeLimit     = 2 * time.Minute
+	helperProbe    = runHelperProbe
+	removeProbeDir = removeTree
+	probeAfterFunc = func(d time.Duration, f func()) probeTimer { return time.AfterFunc(d, f) }
+)
+
+type probeTimer interface {
+	Stop() bool
+	Reset(time.Duration) bool
+}
+
+var (
+	probeMu       sync.Mutex // guards lastProbe
+	lastProbe     *hostProbe
 	overlayResult error
 )
+
+// The steps of a probe, as the log names them.
+const (
+	probeMakesDir = "making the probe directory"
+	probeStarts   = "starting the helper"
+	probeWaits    = "waiting for the helper"
+	probeRemoves  = "removing the probe directory"
+)
+
+// hostProbe is one run of the helper to learn whether this machine allows the
+// sandbox.
+type hostProbe struct {
+	// answered is closed once err is set: the machine's answer, or
+	// errProbeUnfinished.
+	answered chan struct{}
+	err      error
+	ended    chan struct{} // closed once its helper is gone
+	removed  chan struct{} // closed once its directory is gone too
+
+	mu      sync.Mutex // guards what follows
+	step    string
+	entered time.Time
+	pid     int      // the helper's, while the probe waits for it
+	took    []string // the steps before this one, each with its duration
+}
+
+// startProbe returns the probe whose answer holds for this process: the last
+// one, or a new one when there is none or the last ran out of time. A helper
+// that outlives its kill (stuck in the kernel) is never joined by a second.
+func startProbe(self string) *hostProbe {
+	probeMu.Lock()
+	defer probeMu.Unlock()
+	if lastProbe != nil && !lastProbe.over() {
+		return lastProbe
+	}
+	lastProbe = &hostProbe{answered: make(chan struct{}), ended: make(chan struct{}), removed: make(chan struct{})}
+	go lastProbe.run(self, probeSlow, probeLimit)
+	return lastProbe
+}
+
+// over reports whether p ran out of time and its helper is gone.
+func (p *hostProbe) over() bool {
+	select {
+	case <-p.ended:
+	default:
+		return false
+	}
+	select {
+	case <-p.answered:
+		return errors.Is(p.err, errProbeUnfinished)
+	default:
+		return false
+	}
+}
+
+func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
+	began := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), limit) // kills the helper
+	defer cancel()
+	slow := probeAfterFunc(slowAfter, p.reportSlow)
+	defer slow.Stop()
+
+	type answer struct{ overlay, err error }
+	answers := make(chan answer, 1)
+	go func() {
+		defer close(p.removed)
+		p.enter(probeMakesDir, 0)
+		dir, dirErr := os.MkdirTemp("", "reliant-credsandbox-probe-")
+		overlay, err := helperProbe(ctx, self, dir, p)
+		if dirErr != nil {
+			overlay = dirErr
+		}
+		p.enter(probeRemoves, 0)
+		answers <- answer{overlay, err}
+		close(p.ended)
+		if dirErr == nil {
+			_ = removeProbeDir(dir)
+		}
+	}()
+
+	unfinished := func(at string) error { return fmt.Errorf("%w after %s, at %s", errProbeUnfinished, limit, at) }
+	var a answer
+	select {
+	case a = <-answers:
+	case <-ctx.Done():
+		at := p.at()
+		select {
+		case a = <-answers: // both at once: the answer counts
+		default:
+			a.err = unfinished(at)
+		}
+	}
+	if a.err != nil && ctx.Err() != nil && !errors.Is(a.err, errProbeUnfinished) {
+		a.err = unfinished(probeWaits) // the kill's doing, not the machine's answer
+	}
+	p.err, overlayResult = a.err, a.overlay
+	close(p.answered)
+	switch {
+	case errors.Is(a.err, errProbeUnfinished):
+		logging.Warn("credsandbox: the sandbox probe ran out of time; credentials-none commands are refused until one finishes, "+
+			"and the next command starts another once this one's helper is gone", "reason", a.err.Error())
+	case a.err != nil:
+		logging.Warn("credsandbox: this machine refused the sandbox, so every credentials-none command is refused "+
+			"and credentialed commands get no "+SignalEnv, "reason", a.err.Error())
+	case a.overlay != nil:
+		logging.Warn("credsandbox: this kernel refused an unprivileged overlay mount, so credentials-none commands "+
+			"get private, empty Go caches (seeded from the shared module cache) and the shared tool caches read-only; "+
+			"builds in them start cold", "reason", a.overlay.Error())
+	}
+
+	// Nothing waits for the directory's removal.
+	slow.Reset(slowAfter)
+	<-p.removed
+	if total := time.Since(began); total > slowAfter {
+		p.enter("", 0)
+		logging.Info("credsandbox: the slow sandbox probe is over", "took", total.Round(time.Millisecond).String(), "steps", strings.Join(p.took, ", "))
+	}
+}
+
+// enter records that p is at step, with the helper pid if it waits for one.
+func (p *hostProbe) enter(step string, pid int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	if p.step != "" {
+		p.took = append(p.took, p.step+" "+now.Sub(p.entered).Round(time.Millisecond).String())
+	}
+	p.step, p.entered, p.pid = step, now, pid
+}
+
+// at is the step p is at. For the helper it adds what the kernel says of it: a
+// process that waits for the disk or a lock shows it there.
+func (p *hostProbe) at() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pid == 0 {
+		return p.step
+	}
+	dir := filepath.Join("/proc", strconv.Itoa(p.pid))
+	state, wchan := "unknown", "unknown"
+	if raw, err := os.ReadFile(filepath.Join(dir, "stat")); err == nil {
+		if f := strings.Fields(string(raw[bytes.LastIndexByte(raw, ')')+1:])); len(f) > 0 {
+			state = f[0]
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "wchan")); err == nil && len(raw) > 0 && string(raw) != "0" {
+		wchan = string(raw)
+	}
+	return fmt.Sprintf("%s (pid %d, state %s, in the kernel at %s)", p.step, p.pid, state, wchan)
+}
+
+func (p *hostProbe) reportSlow() {
+	waiting := true
+	select {
+	case <-p.answered:
+		waiting = false
+	default:
+	}
+	logging.Warn("credsandbox: the sandbox probe is slow", "step", p.at(), "commands_wait_for_it", waiting)
+}
 
 // overlayAvailable reports why the kernel refused the probe's unprivileged
 // overlay mount, or nil. Only meaningful once Available returned nil.
@@ -276,22 +483,18 @@ const overlayProbeOK = "overlay: ok"
 // runHelperProbe runs the helper once on /bin/true with an empty plan, to learn
 // whether this machine allows the namespaces at all, and whether it allows an
 // overlay mount inside them (the private caches; see withoutOverlays).
-func runHelperProbe(self string) error {
-	probeDir, err := os.MkdirTemp("", "reliant-credsandbox-probe-")
-	if err != nil {
-		overlayResult = err
-	} else {
-		defer func() { _ = removeTree(probeDir) }()
-	}
+// It returns the overlay's refusal and the machine's. The end of ctx kills the
+// helper.
+func runHelperProbe(ctx context.Context, self, probeDir string, p *hostProbe) (overlay, err error) {
 	payload, _ := json.Marshal(spec{Path: "/bin/true", Argv: []string{"true"}, Dir: "/", ProbeOverlay: probeDir})
 	r, w, err := os.Pipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, _ = w.Write(payload)
 	_ = w.Close()
 
-	cmd := exec.Command(self)
+	cmd := exec.CommandContext(ctx, self)
 	cmd.Args = []string{self, HelperArg}
 	cmd.ExtraFiles = []*os.File{r}
 	cmd.Env = []string{"PATH=/usr/bin:/bin", specFDEnv + "=3"}
@@ -304,29 +507,26 @@ func runHelperProbe(self string) error {
 	// credentials-none command's caches read-only.
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	err = cmd.Run()
+	p.enter(probeStarts, 0)
+	if err = cmd.Start(); err == nil {
+		p.enter(probeWaits, cmd.Process.Pid)
+		err = cmd.Wait()
+	}
 	_ = r.Close()
 	if err != nil {
 		msg := strings.TrimSpace(errOut.String() + "\n" + out.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return errors.New(msg)
+		return nil, errors.New(msg)
 	}
-	if overlayResult == nil {
-		if got := strings.TrimSpace(out.String()); got != overlayProbeOK {
-			if got == "" {
-				got = strings.TrimSpace(errOut.String())
-			}
-			overlayResult = errors.New(strings.TrimPrefix(got, "overlay: "))
+	if got := strings.TrimSpace(out.String()); got != overlayProbeOK {
+		if got == "" {
+			got = strings.TrimSpace(errOut.String())
 		}
+		return errors.New(strings.TrimPrefix(got, "overlay: ")), nil
 	}
-	if overlayResult != nil {
-		logging.Warn("credsandbox: this kernel refused an unprivileged overlay mount, so credentials-none commands "+
-			"get private, empty Go caches (seeded from the shared module cache) and the shared tool caches read-only; "+
-			"builds in them start cold", "reason", overlayResult.Error())
-	}
-	return nil
+	return nil, nil
 }
 
 // Dispatch runs this process as the sandbox helper and exits when its first
@@ -461,6 +661,7 @@ func runHelper() int {
 	if err := dieWithParent(); err != nil {
 		return fail("%v", err)
 	}
+	exitWithParent()
 	// Not on a terminal: an interactive shell is not a step, and the line
 	// would sit above its prompt on every terminal an org's policy opens.
 	if !s.Plan.Terminal {
@@ -600,9 +801,10 @@ var scratchDirs = map[string]bool{"/tmp": true, "/var/tmp": true, "/dev/shm": tr
 
 // applyPlan builds the command's view of the filesystem: the hidden paths
 // first (they rebuild directories, which would drop a mount made inside them
-// earlier), then the read-only paths and the carve-outs inside them, the
-// shallowest first, then the private overlays, and last the private /tmp and
-// /var/tmp (privateTmp), which cover whatever the steps before did there.
+// earlier), then the read-only paths, the carve-outs inside them and the
+// directories above them all (keepInPlace), the shallowest first, then the
+// private overlays, and last the private /tmp and /var/tmp (privateTmp), which
+// cover whatever the steps before did there.
 func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 	mounts, err := readMounts()
 	if err != nil {
@@ -614,24 +816,30 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 	}
 
 	type op struct {
-		path     string
-		writable bool
+		path  string
+		apply func(string) error
 	}
 	ro := readOnlyPaths(p.ReadOnly, mounts)
+	fixed := append(append([]string(nil), ro...), masked...)
+	for _, o := range p.Overlay {
+		path := canonical(o.Path)
+		fixed = append(append(fixed, path), overlayAliases(path, mounts)...)
+	}
+	// The directories to keep in place come first at each depth: one that is
+	// also a carve-out is bound again, writable.
 	var ops []op
+	for _, d := range parentsOf(fixed) {
+		ops = append(ops, op{d, keepInPlace})
+	}
 	for _, r := range ro {
-		ops = append(ops, op{path: r})
+		ops = append(ops, op{r, makeReadOnly})
 	}
 	for _, w := range p.Writable {
-		ops = append(ops, op{path: canonical(w), writable: true})
+		ops = append(ops, op{canonical(w), makeWritable})
 	}
 	sort.SliceStable(ops, func(i, j int) bool { return depthOf(ops[i].path) < depthOf(ops[j].path) })
 	for _, o := range ops {
-		apply := makeReadOnly
-		if o.writable {
-			apply = makeWritable
-		}
-		if err := apply(o.path); err != nil {
+		if err := o.apply(o.path); err != nil {
 			return err
 		}
 	}
@@ -643,6 +851,47 @@ func applyPlan(p Plan, runDir, cwd, tmpRoot string) error {
 		return nil
 	}
 	return privateTmp(runDir, cwd, tmpRoot, mounts)
+}
+
+// parentsOf is every directory above each of paths that exists, "/" excepted.
+func parentsOf(paths []string) []string {
+	var out []string
+	for _, p := range paths {
+		p = canonicalDir(p)
+		if _, err := os.Lstat(p); err != nil {
+			continue
+		}
+		for d := filepath.Dir(p); d != "/"; d = filepath.Dir(d) {
+			out = append(out, d)
+		}
+	}
+	return dedupe(out)
+}
+
+// keepInPlace binds dir onto itself: the kernel neither renames nor removes a
+// mount point, so what the sandbox built below dir stays at its path. A
+// directory whose parent the command cannot change needs nothing, nor does a
+// mount point. The price is that a rename or a hard link between dir and what
+// is outside it fails with EXDEV.
+func keepInPlace(dir string) error {
+	parent := filepath.Dir(dir)
+	if err := unix.Access(parent, unix.W_OK); err != nil {
+		// Its owner can make it writable first, except on a read-only mount.
+		var st unix.Stat_t
+		if errors.Is(err, unix.EROFS) || unix.Stat(parent, &st) != nil || int(st.Uid) != os.Getuid() {
+			return nil
+		}
+	}
+	// A kernel before 5.8 does not say whether dir is a mount point: bound
+	// once more, which changes nothing.
+	var st unix.Statx_t
+	if err := unix.Statx(unix.AT_FDCWD, dir, unix.AT_SYMLINK_NOFOLLOW, 0, &st); err == nil && st.Attributes&unix.STATX_ATTR_MOUNT_ROOT != 0 {
+		return nil
+	}
+	if err := unix.Mount(dir, dir, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
+		return fmt.Errorf("keeping %s in place: %w", dir, err)
+	}
+	return nil
 }
 
 // applyOverlays mounts the private overlays, the shallowest first; one inside
@@ -1121,11 +1370,29 @@ func rebuildWithout(dir string, names []string) error {
 			}
 			_ = f.Close()
 			if err := unix.Mount(from, to, "", unix.MS_BIND, ""); err != nil {
-				return fmt.Errorf("binding %s: %w", to, err)
+				if !errors.Is(err, unix.ENOENT) || !deleted(from) {
+					return fmt.Errorf("binding %s: %w", to, err)
+				}
+				// Deleted since it was listed; or this sandbox runs inside
+				// another one (a PR check's tests do) whose bind still holds a
+				// file the host has replaced by rename, and the kernel binds
+				// no deleted file. The command goes without the entry.
+				if err := os.Remove(to); err != nil {
+					return fmt.Errorf("leaving out %s: %w", to, err)
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// deleted reports whether the file at path is gone: nothing is there, or only a
+// mount still holds it and it has no name left on its filesystem, which a stat
+// of it does not fail on.
+func deleted(path string) bool {
+	var st unix.Stat_t
+	err := unix.Lstat(path, &st)
+	return errors.Is(err, unix.ENOENT) || (err == nil && st.Nlink == 0)
 }
 
 // makeReadOnly remounts path read-only, keeping the flags its mount already has

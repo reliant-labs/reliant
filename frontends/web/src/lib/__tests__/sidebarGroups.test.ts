@@ -5,12 +5,17 @@ import { WorktreeStatus, type WorktreeSummary } from "../../gen/reliant/v1/workt
 import {
   ACTIVE_PROJECT_WINDOW_DAYS,
   activeWorkspaceChats,
+  chatGroupOf,
   groupByProject,
   groupByWorkspace,
   isProjectHiddenFromSidebar,
   isRecentlyActive,
   listProjectGroups,
+  needsYouCounts,
+  scopeListsGroupChat,
+  splitGroupChats,
   type GroupableChat,
+  type GroupScopedChat,
   type ProjectListing,
 } from "../sidebarGroups";
 
@@ -199,5 +204,90 @@ describe("listProjectGroups", () => {
   it("lists a chat's project that is not loaded yet", () => {
     const result = listProjectGroups(groupsWith(chat("unloaded")), projects, listing());
     expect(ids(result.listed)).toContain("unloaded");
+  });
+});
+
+describe("splitGroupChats: a group chat lives under its group", () => {
+  const groups = [
+    { id: "g1", name: "Platform" },
+    { id: "g2", name: "Mobile" },
+  ];
+  const at = (minute: number) => `2025-01-01T00:${String(minute).padStart(2, "0")}:00Z`;
+  const onGroup = (projectId: string, projectGroupId: string, minute: number): GroupScopedChat => ({
+    ...chat(projectId, undefined, at(minute)),
+    projectGroupId,
+  });
+  const plainA = chat("a", undefined, at(1));
+  const g1OnA = onGroup("a", "g1", 2);
+  const g1OnB = onGroup("b", "g1", 5);
+  const g2OnC = onGroup("c", "g2", 9);
+  const gone = onGroup("a", "deleted", 7);
+  const all: GroupScopedChat[] = [plainA, g1OnA, g1OnB, g2OnC, gone];
+  const sectionIds = (split: ReturnType<typeof splitGroupChats<GroupScopedChat>>) =>
+    split.sections.map((section) => [section.groupName, section.chats.map((c) => c.id)]);
+
+  it("lists every seen group's chats in their own section across all projects, newest section first", () => {
+    const split = splitGroupChats(all, groups, { mode: "all" }, options);
+    expect(sectionIds(split)).toEqual([
+      ["Mobile", [g2OnC.id]],
+      ["Platform", [g1OnB.id, g1OnA.id]],
+    ]);
+    expect(split.rest).toEqual([plainA, gone]);
+  });
+
+  it("leaves group chats out of one project's list", () => {
+    const split = splitGroupChats(all, groups, { mode: "one" }, options);
+    expect(split.sections).toEqual([]);
+    expect(split.rest).toEqual([plainA, gone]);
+  });
+
+  it("in a group's lens lists the lens's group first, whatever the primary, and other groups' only on a listed project", () => {
+    const split = splitGroupChats(all, groups, { mode: "many", projectIds: ["a", "c"], lensGroupId: "g1" }, options);
+    expect(sectionIds(split)).toEqual([
+      ["Platform", [g1OnB.id, g1OnA.id]],
+      ["Mobile", [g2OnC.id]],
+    ]);
+    const several = splitGroupChats(all, groups, { mode: "many", projectIds: ["a"] }, options);
+    expect(sectionIds(several)).toEqual([["Platform", [g1OnA.id]]]);
+  });
+
+  it("a group not seen (deleted, not shared, or still loading) leaves its chats under their project", () => {
+    expect(chatGroupOf(gone, groups)).toBeNull();
+    expect(chatGroupOf(g1OnA, undefined)).toBeNull();
+    expect(splitGroupChats(all, undefined, { mode: "all" }, options).rest).toEqual(all);
+  });
+
+  it("scopeListsGroupChat is the split's rule for one chat, a chat of no seen group always listed", () => {
+    const scopes = [
+      { mode: "all" as const },
+      { mode: "one" as const },
+      { mode: "many" as const, projectIds: ["a", "c"], lensGroupId: "g1" },
+      { mode: "many" as const, projectIds: ["a"] },
+    ];
+    for (const scope of scopes) {
+      const split = splitGroupChats(all, groups, scope, options);
+      const listed = new Set([...split.sections.flatMap((section) => section.chats), ...split.rest].map((c) => c.id));
+      for (const c of all) expect(scopeListsGroupChat(c, groups, scope), `${c.id} in ${JSON.stringify(scope)}`).toBe(listed.has(c.id));
+    }
+    expect(scopeListsGroupChat(g1OnA, undefined, { mode: "one" })).toBe(true);
+  });
+});
+
+describe("needsYouCounts: a group chat counts toward its group", () => {
+  const groups = [{ id: "g1", name: "Platform" }];
+  const waiting = (projectId: string, projectGroupId?: string): GroupScopedChat => ({ ...chat(projectId), projectGroupId });
+
+  it("counts a seen group's chats toward the group, never their primary, and any other chat toward its project", () => {
+    const chats = [waiting("a", "g1"), waiting("b", "g1"), waiting("a"), waiting("a", "deleted"), waiting("c")];
+    const quiet = chats[4]!;
+    const counts = needsYouCounts(chats, groups, (c) => c !== quiet);
+    expect([...counts.byGroup]).toEqual([["g1", 2]]);
+    expect([...counts.byProject]).toEqual([["a", 2]]);
+  });
+
+  it("counts every chat toward its project while the groups load", () => {
+    const counts = needsYouCounts([waiting("a", "g1")], undefined, () => true);
+    expect([...counts.byProject]).toEqual([["a", 1]]);
+    expect(counts.byGroup.size).toBe(0);
   });
 });

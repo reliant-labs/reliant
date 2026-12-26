@@ -55,7 +55,7 @@ const KNOWN_REFUSALS: Record<string, { why: string; surfaces?: string[]; except?
     why: 'projectStore touches the selected project on every selection, fire-and-forget (hooks/project-queries touchProject; reliant#3458)',
     except: [
       'projects', 'projects-all-overview', 'projects-project-page', 'billing', 'usage', 'hosting', 'shell-usage-billing', 'shell-settings (desktop)',
-      'shell-inbox (desktop)', 'gtm-overview', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-connectors', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
+      'shell-inbox (desktop)', 'gtm-overview', 'gtm-review', 'gtm-strategy', 'gtm-strategy-first-run', 'gtm-strategy-library', 'gtm-channels', 'gtm-campaigns', 'gtm-campaign-detail', 'gtm-campaign-workflows', 'gtm-calendar', 'gtm-positioning', 'shell-apps', 'shell-empty-cta', 'shell-daemonless-home (desktop)',
       'observability-overview', 'settings-appearance', 'settings-org-github',
     ],
     // The desktop daemonless home sends Alex to Projects; a project selected
@@ -113,6 +113,15 @@ const FIXTURE_LAST_SERVER_LINE = 'The branch is ready'
 const transcript = (page: Page) => page.locator('[data-context="transcript"]')
 /** Shown once the reader is away from the end; it fades in, so wait for it. */
 const scrollToBottomButton = (page: Page) => page.getByRole('button', { name: 'Scroll to bottom' })
+
+/**
+ * Wait for the scroll-to-bottom pill to rest: it dims after two idle seconds
+ * (ScrollToBottomButton's IDLE_FADE_MS), and its shadow falls outside the
+ * mask, so a capture taken before the fade and one after it differ.
+ */
+async function scrollToBottomAtRest(page: Page) {
+  await expect(scrollToBottomButton(page)).toHaveCSS('opacity', '0.6', { timeout: 10_000 })
+}
 
 /** Two animation frames: long enough for the virtualizer to measure and correct. */
 const frames = (page: Page) =>
@@ -295,6 +304,7 @@ const SURFACES: Surface[] = [
           return page.getByTestId('pinned-user-message-header').filter({ visible: true }).count()
         })
         .toBe(0)
+      await scrollToBottomAtRest(page)
     },
   },
   {
@@ -308,6 +318,7 @@ const SURFACES: Surface[] = [
       await openFixtureChat(page)
       await scrollToText(page, 'Reviewed the change')
       await expect(scrollToBottomButton(page)).toBeVisible()
+      await scrollToBottomAtRest(page)
     },
   },
   {
@@ -469,6 +480,8 @@ const SURFACES: Surface[] = [
       await expect(page.getByText(FAILURE_FIRST_LINE).first()).toBeVisible({ timeout: 20_000 })
       await settle(page)
       await transcript(page).getByRole('button', { name: /^Activity/ }).first().click()
+      // Finished tool groups stay folded even when a call failed.
+      await transcript(page).getByRole('button', { name: /Upgrade stripe and 1 other tool, 1 failed/ }).click()
       await transcript(page).getByRole('button', { name: /Toggle tool details for shell/ }).last().click()
       await transcript(page).getByRole('button', { name: /Click for details/ }).first().click()
       // The click leaves focus on the error row, which reveals its Copy: blur
@@ -614,6 +627,20 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['project-groups-new-chat'] },
   },
   {
+    // A project group's section in the chat list, under the pointer: the
+    // fixture chat was started on Platform, so it is listed under Platform,
+    // and the heading shows its `+` (New chat in Platform), as a project's does.
+    name: 'sidebar-group-new-chat',
+    path: '/?group=shop-group-platform',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('sidebar-group-header-shop-group-platform'),
+    beforeShot: async (page) => {
+      await page.getByTestId('sidebar-group-header-shop-group-platform').hover()
+      await expect(page.getByRole('button', { name: 'New chat in Platform' })).toBeVisible()
+    },
+    harness: { overlays: ['chat-scope'] },
+  },
+  {
     // The chat list once three projects are chosen, from the URL: the
     // switcher names them; the Chats heading has no filter of its own.
     name: 'chat-list-several',
@@ -645,10 +672,12 @@ const SURFACES: Surface[] = [
     harness: { overlays: ['projects-page'] },
   },
   {
+    // The Projects page's Home with every project in scope: the blended
+    // Overview (Console/ProjectsOverview.tsx), its header carrying Add project.
     name: 'projects-all-overview',
     path: '/projects?projects=all',
     on: ['desktop', 'mobile'],
-    ready: (page) => page.getByTestId('projects-overview').getByRole('button', { name: 'Add project' }),
+    ready: (page) => page.locator('[data-testid="projects-page"][data-mode="home"]').getByRole('button', { name: 'Add project' }),
     harness: { overlays: ['projects-page'] },
   },
   {
@@ -740,6 +769,13 @@ const SURFACES: Surface[] = [
     path: '/gtm',
     on: ['desktop', 'mobile'],
     ready: (page) => page.getByTestId('gtm-overview-decisions').getByText('Explain roast dates in one post'),
+  },
+  {
+    // What the nav's number counts: posts and emails in review, and sends whose outcome is unknown.
+    name: 'gtm-review',
+    path: '/gtm/review',
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('gtm-review-list').getByRole('button').first(),
   },
   {
     // Strategies opens on Proposed while proposals wait for a decision.
@@ -905,18 +941,18 @@ const SURFACES: Surface[] = [
     harness: { storage: { 'reliant.shell': 'forge' } },
   },
   {
-    // The hybrid nav at its top level: switcher, Find, the rows and their drill-in chevrons, Settings.
+    // The nav at its top level, folded (U17): switcher, Find, the eight console groups, Settings.
     name: 'shell-nav-top',
     path: '/forge/p/shop',
     on: ['desktop'],
     ready: (page) => page.getByTestId('shell-nav').getByText('Configure', { exact: true }),
   },
   {
-    // Drilled into Observability by the route: Back, the views, the Performance & issues divider.
+    // Observability open in place on one of its views (U17): its rows, Alerts lit, the More views fold.
     name: 'shell-nav-observability',
     path: '/forge/p/shop/observability/alerts',
     on: ['desktop'],
-    ready: (page) => page.getByTestId('shell-nav').getByText('Performance & issues', { exact: true }),
+    ready: (page) => page.getByTestId('shell-nav').getByText('More views', { exact: true }),
   },
   {
     // On a phone the nav is a drawer: the page header's Show sidebar opens it over the page.
@@ -952,6 +988,18 @@ const SURFACES: Surface[] = [
     },
   },
   {
+    // Add to Home Screen, from the drawer's footer: the steps in a card of their own, the nav under it as it was.
+    name: 'shell-m-drawer-install',
+    path: '/m/chats',
+    on: ['mobile'],
+    ready: (page) => page.getByRole('list', { name: 'Steps for Android' }),
+    act: async (page) => {
+      await expect(page.getByText('Write the webhooks guide').first()).toBeVisible({ timeout: 20_000 })
+      await openNavDrawer(page)
+      await page.getByTestId('mobile-nav-install').click()
+    },
+  },
+  {
     // The phone's new chat: the Project row names the machine the project is on.
     name: 'mobile-new-chat',
     path: '/m/new',
@@ -976,11 +1024,25 @@ const SURFACES: Surface[] = [
     name: 'shell-m-drawer-observability',
     path: '/forge/p/shop',
     on: ['mobile'],
-    ready: (page) => page.getByTestId('nav-drill-in'),
+    ready: (page) => page.getByTestId('nav-obs-more'),
     act: async (page) => {
       await openNavDrawer(page)
-      await page.getByTestId('nav-observability').click()
-      await expect(page.getByTestId('nav-drill-in')).toBeVisible()
+      await page.getByTestId('nav-observability-toggle').click()
+      await expect(page.getByTestId('nav-observability-toggle')).toHaveAttribute('aria-expanded', 'true')
+      // After the click the rows were left scrolled by about a group's height
+      // in most runs and at the top in others, on one commit (likely the
+      // click's scroll-into-view while the drawer still slides in). Capture
+      // the drawer from its top, as it opens for a person.
+      const rows = page.getByTestId('sidebar-regions').filter({ visible: true }).first()
+      await expect
+        .poll(async () => {
+          await rows.evaluate((el) => {
+            el.scrollTop = 0
+          })
+          await frames(page)
+          return rows.evaluate((el) => el.scrollTop)
+        })
+        .toBe(0)
     },
   },
   {
@@ -1093,16 +1155,40 @@ const SURFACES: Surface[] = [
     ready: (page) => page.getByTestId('usage-billing-total'),
   },
   {
+    // Accounts and MCP servers in one list, two of them needing attention
+    // (overlays/connectors.ts), whole, in one tall capture.
     name: 'shell-connectors',
     path: '/connectors',
-    on: ['desktop'],
-    ready: (page) => page.getByTestId('connectors-page'),
+    on: ['desktop', 'mobile'],
+    ready: (page) => page.getByTestId('connector-github'),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors'] },
   },
   {
-    name: 'shell-connectors-mcp',
-    path: '/connectors?tab=mcp',
+    name: 'shell-connectors-open',
+    path: '/connectors',
     on: ['desktop'],
-    ready: (page) => page.locator('[data-testid="connectors-page"][data-tab="mcp"]'),
+    act: (page) => page.getByTestId('connector-github').getByRole('button').first().click(),
+    ready: (page) => page.getByRole('list', { name: 'GitHub accounts' }),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors'] },
+  },
+  {
+    // A phone opens a connector as a screen of its own.
+    name: 'shell-connectors-screen',
+    path: '/connectors?connector=github',
+    on: ['mobile'],
+    ready: (page) => page.getByRole('list', { name: 'GitHub accounts' }),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors'] },
+  },
+  {
+    name: 'shell-connectors-first-visit',
+    path: '/connectors',
+    on: ['desktop'],
+    ready: (page) => page.getByRole('heading', { name: 'More connectors' }),
+    beforeShot: fitViewportToContent,
+    harness: { overlays: ['connectors-new'] },
   },
   {
     // Agents with no sandbox to run a chat: ListDaemons answers empty. The
@@ -1156,6 +1242,15 @@ const SURFACES: Surface[] = [
     on: ['desktop'],
     ready: (page) => page.getByText("This control plane doesn't store test runs yet").first(),
     harness: { overlays: ['tests-unimplemented'] },
+  },
+  {
+    // Tests › Cost: lanes and tests by their share of CI time, and the costly ones that caught
+    // nothing (src/fixtures/shop/overlays/testsCost.ts; shop's story ranks no CI cost).
+    name: 'shell-tests-cost',
+    path: '/forge/p/shop/tests/cost',
+    on: ['desktop'],
+    ready: (page) => page.getByTestId('tests-cost-lanes'),
+    harness: { overlays: ['tests-cost'] },
   },
 ]
 

@@ -51,7 +51,7 @@ type Signal struct {
 }
 
 // TargetLister lists the root runs of a user's chats that a provider may have
-// blocked. *db.Repo satisfies it (ListCapacityWakeTargets).
+// blocked. providerbackoff.Service satisfies it (ListCapacityWakeTargets).
 type TargetLister interface {
 	ListCapacityWakeTargets(ctx context.Context, userID string) ([]string, error)
 }
@@ -64,7 +64,8 @@ type Signaler interface {
 // WakeUser sends a plain capacity wake to every chat of userID whose run may
 // have a thread blocked on a provider, and reports how many it reached. It is
 // called when the user's providers gain capacity: an account added, re-authed
-// or un-paused, or a usage reading that lifts an account's limit.
+// or un-paused, a usage reading that lifts an account's limit, or the Reliant
+// key synced, which the web app does once the user has added credit.
 //
 // Each chat is best-effort. A run that cannot be signalled (it ended
 // meanwhile) is logged and skipped. A run with nothing blocked treats the

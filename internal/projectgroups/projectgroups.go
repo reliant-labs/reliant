@@ -62,13 +62,38 @@ type TagCount struct {
 	Count int
 }
 
+// Resolved is one group as a caller reads it.
+type Resolved struct {
+	// Members are the projects of the group the caller may read, in group
+	// order.
+	Members []Member
+	// Unreadable is true when an explicit group lists a live project of its
+	// org the caller may not read (someone else's private project). It never
+	// says which, or how many.
+	Unreadable bool
+}
+
 // Resolve returns each group's members userID may read, by group id, in
 // group order: an explicit group's listed order, a tag-rule group's projects
 // by name. A member must be in its group's org (a project that moved org
 // since it was listed is not a member any more). It reads every explicit
 // member in one query and every tag rule of one org in one more.
 func (r Resolver) Resolve(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string][]Member, error) {
-	out := make(map[string][]Member, len(groups))
+	resolved, err := r.ResolveGroups(ctx, userID, groups)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string][]Member, len(resolved))
+	for id, g := range resolved {
+		out[id] = g.Members
+	}
+	return out, nil
+}
+
+// ResolveGroups is Resolve with, for each group, whether it lists projects
+// the caller may not read (Resolved.Unreadable).
+func (r Resolver) ResolveGroups(ctx context.Context, userID string, groups []*core.ProjectGroup) (map[string]Resolved, error) {
+	out := make(map[string]Resolved, len(groups))
 	var ids []string
 	seenID := map[string]bool{}
 	ruleTags := map[string]map[string]bool{} // org -> tags of its rules
@@ -93,10 +118,16 @@ func (r Resolver) Resolve(ctx context.Context, userID string, groups []*core.Pro
 	}
 
 	var candidates []*core.Project
+	listedByID := map[string]*core.Project{}
 	if len(ids) > 0 {
 		listed, err := r.ByID.ListProjectsByIDs(ctx, ids)
 		if err != nil {
 			return nil, err
+		}
+		for _, p := range listed {
+			if p != nil {
+				listedByID[p.ID] = p
+			}
 		}
 		candidates = append(candidates, listed...)
 	}
@@ -121,6 +152,7 @@ func (r Resolver) Resolve(ctx context.Context, userID string, groups []*core.Pro
 	for _, g := range groups {
 		org := orgOf(g.OrgID)
 		members := []Member{}
+		unreadable := false
 		switch g.Membership {
 		case core.ProjectGroupTagRule:
 			rule := make(map[string]bool, len(g.TagRule))
@@ -143,12 +175,21 @@ func (r Resolver) Resolve(ctx context.Context, userID string, groups []*core.Pro
 			for _, id := range g.MemberIDs {
 				if m, ok := readable[id]; ok && orgOf(m.Project.OrgID) == org {
 					members = append(members, m)
+				} else if !ok && unreadableMember(listedByID[id], org) {
+					unreadable = true
 				}
 			}
 		}
-		out[g.ID] = members
+		out[g.ID] = Resolved{Members: members, Unreadable: unreadable}
 	}
 	return out, nil
+}
+
+// unreadableMember reports whether p, a listed member the caller may not
+// read, still counts as one of the group's projects: a live project of its
+// org (not purged, moved away, scheduled for deletion or a system project).
+func unreadableMember(p *core.Project, org string) bool {
+	return p != nil && org != "" && orgOf(p.OrgID) == org && p.DeleteAfter == nil && !p.SystemGeneralChat
 }
 
 // Readable returns the projects of ids that userID may read, by id, each

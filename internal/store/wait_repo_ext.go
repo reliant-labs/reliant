@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"time"
 
 	"github.com/uptrace/bun"
@@ -50,8 +51,8 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		INSERT INTO waits (id, org_id, user_id, chat_id, thread_id, tool_call_id, title, mode,
 			conditions, leaf_state, resume_note, deadline, state, outcome, outcome_detail,
 			next_check_at, acting_identity, automation, unattended, resolved_at, delivered_at,
-			delivered_message_id)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?)
+			delivered_message_id, last_error, degraded)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?::jsonb, ?::jsonb, ?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 		ON CONFLICT (chat_id, tool_call_id) DO NOTHING
 		RETURNING id
 	), watched AS (
@@ -66,6 +67,7 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 		waitNullText(string(w.Outcome)), waitNullJSON(w.OutcomeDetail),
 		waitNullTime(w.NextCheckAt), w.ActingIdentity, w.Automation, w.Unattended,
 		waitNullTime(w.ResolvedAt), waitNullTime(w.DeliveredAt), waitNullText(w.DeliveredMessageID),
+		waitNullText(w.LastError), waitNullText(w.Degraded),
 		orm.Arg(providers), orm.Arg(resources), orm.Arg(families),
 	).Scan(ctx, &ids)
 	if err != nil {
@@ -85,10 +87,86 @@ func InsertWait(ctx context.Context, db orm.Context, w *core.Wait, watches []cor
 	return waitToCore(&row), created, nil
 }
 
-// GetWait returns one wait, or (nil, nil) when there is none.
-func GetWait(ctx context.Context, db orm.Context, id string) (*core.Wait, error) {
+// AdmitWait stores a new wait under the open-wait caps, in one READ
+// COMMITTED transaction (it opens one, or joins the one ctx carries):
+//
+//  1. Take the transaction-scoped advisory lock of the wait's org (of its
+//     chat, when it has no org), so concurrent registrations in one org
+//     count and write one at a time on every replica.
+//  2. Return the chat's existing wait for w.ToolCallID, if any (a retried
+//     tool call): it was admitted once, and is not counted again.
+//  3. Lock the chat's row and refuse when it is archived. The caller read the
+//     chat before evaluating the conditions; archiving updates the row and
+//     then cancels the chat's waits (chatwrite.UpdateChatState), so an
+//     archive either committed first and is seen here, or waits for this
+//     transaction and cancels the wait it stored.
+//  4. Refuse when the chat already has caps.PerChat open waits, or the org
+//     caps.PerOrg (no org: no org cap).
+//  5. Otherwise store it and its watches (InsertWait).
+func AdmitWait(ctx context.Context, db orm.Context, w *core.Wait, watches []core.WaitWatch, caps core.WaitCaps) (core.WaitAdmission, error) {
+	if w.ChatID == "" || w.ToolCallID == "" {
+		return core.WaitAdmission{}, errors.New("admit wait: chat and tool call are required")
+	}
+	var out core.WaitAdmission
+	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		lockKey := "waits:chat:" + w.ChatID
+		if w.OrgID != "" {
+			lockKey = "waits:org:" + w.OrgID
+		}
+		if _, err := db.Exec(ctx, `SELECT pg_advisory_xact_lock(hashtextextended($1, 0))`, lockKey); err != nil {
+			return fmt.Errorf("lock waits: %w", err)
+		}
+		existing, err := GetWaitByToolCall(ctx, db, w.ChatID, w.ToolCallID)
+		if err != nil {
+			return err
+		}
+		if existing != nil {
+			out = core.WaitAdmission{Wait: existing}
+			return nil
+		}
+		var state core.ChatState
+		err = db.Bun().NewRaw(`SELECT state FROM chats WHERE id = ? FOR SHARE`, w.ChatID).Scan(ctx, &state)
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("%w: %s", core.ErrChatNotFound, w.ChatID)
+		}
+		if err != nil {
+			return fmt.Errorf("lock the wait's chat: %w", err)
+		}
+		if state == core.ChatStateArchived {
+			out = core.WaitAdmission{Archived: true}
+			return nil
+		}
+		counts, err := CountOpenWaits(ctx, db, w.ChatID, w.OrgID)
+		if err != nil {
+			return err
+		}
+		if caps.PerChat > 0 && counts.Chat >= caps.PerChat {
+			out = core.WaitAdmission{Exceeded: core.WaitCapChat, Limit: caps.PerChat}
+			return nil
+		}
+		if w.OrgID != "" && caps.PerOrg > 0 && counts.Org >= caps.PerOrg {
+			out = core.WaitAdmission{Exceeded: core.WaitCapOrg, Limit: caps.PerOrg}
+			return nil
+		}
+		got, created, err := InsertWait(ctx, db, w, watches)
+		if err != nil {
+			return err
+		}
+		out = core.WaitAdmission{Wait: got, Created: created}
+		return nil
+	})
+	if err != nil {
+		return core.WaitAdmission{}, err
+	}
+	return out, nil
+}
+
+// GetWaitByToolCall returns the wait a chat's tool call registered, or
+// (nil, nil) when there is none.
+func GetWaitByToolCall(ctx context.Context, db orm.Context, chatID, toolCallID string) (*core.Wait, error) {
 	var row Wait
-	err := db.Bun().NewSelect().Model(&row).Where("id = ?", id).Scan(ctx)
+	err := db.Bun().NewSelect().Model(&row).
+		Where("chat_id = ? AND tool_call_id = ?", chatID, toolCallID).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -98,12 +176,10 @@ func GetWait(ctx context.Context, db orm.Context, id string) (*core.Wait, error)
 	return waitToCore(&row), nil
 }
 
-// GetWaitByToolCall returns the wait a chat's tool call registered, or
-// (nil, nil) when there is none. A wait's result names it this way in the
-// chat's mailbox (the row's tool_call_id is the wait_for call's).
-func GetWaitByToolCall(ctx context.Context, db orm.Context, chatID, toolCallID string) (*core.Wait, error) {
+// GetWait returns one wait, or (nil, nil) when there is none.
+func GetWait(ctx context.Context, db orm.Context, id string) (*core.Wait, error) {
 	var row Wait
-	err := db.Bun().NewSelect().Model(&row).Where("chat_id = ? AND tool_call_id = ?", chatID, toolCallID).Scan(ctx)
+	err := db.Bun().NewSelect().Model(&row).Where("id = ?", id).Scan(ctx)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
@@ -144,6 +220,65 @@ func ClaimDueWaits(ctx context.Context, db orm.Context, limit int) ([]*core.Wait
 		return nil, err
 	}
 	return waitsToCore(rows), nil
+}
+
+// WithDueWaits claims up to limit due open waits (ClaimDueWaits) in one READ
+// COMMITTED transaction and calls fn with them, the database's now() and a
+// context carrying the transaction, so fn's RecordWaitCheck and ResolveWait
+// commit with the claim, or roll back with it: a scan that fails leaves its
+// rows due for the next. fn is not called when nothing is due. Rows stay
+// locked while fn runs, so an event's nudge of one of them waits for the
+// scan to finish, and is never lost to it.
+func WithDueWaits(ctx context.Context, db orm.Context, limit int, fn func(ctx context.Context, now time.Time, due []*core.Wait) error) error {
+	return db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
+		due, err := ClaimDueWaits(ctx, db, limit)
+		if err != nil || len(due) == 0 {
+			return err
+		}
+		var now time.Time
+		if err := db.Bun().NewRaw(`SELECT now()`).Scan(ctx, &now); err != nil {
+			return err
+		}
+		return fn(ctx, now, due)
+	})
+}
+
+// DeferOwnerWaits pushes every open wait of one owner that would be checked
+// before until to until (or its deadline, if sooner): GitHub rate-limited
+// the owner, and no read of theirs can succeed before then. Waits another
+// scan holds are skipped (SKIP LOCKED); that scan reschedules them. It
+// returns how many it moved.
+func DeferOwnerWaits(ctx context.Context, db orm.Context, userID string, until time.Time) (int64, error) {
+	res, err := db.Bun().NewRaw(`UPDATE waits SET next_check_at = least(?, deadline)
+		WHERE id IN (SELECT id FROM waits
+			WHERE user_id = ? AND state = ? AND next_check_at < least(?, deadline)
+			FOR UPDATE SKIP LOCKED)`,
+		until.UTC(), userID, string(core.WaitOpen), until.UTC()).Exec(ctx)
+	if err != nil {
+		return 0, err
+	}
+	return res.RowsAffected()
+}
+
+// CountOpenWaitsByKind counts the open waits' conditions by kind: the
+// stored protojson field of each condition's kind ("githubPullRequest",
+// "timeAt", …), so a wait on two kinds counts once under each.
+func CountOpenWaitsByKind(ctx context.Context, db orm.Context) (map[string]int, error) {
+	var rows []struct {
+		Kind  string `bun:"kind"`
+		Count int    `bun:"count"`
+	}
+	if err := db.Bun().NewRaw(`SELECT k.kind, count(DISTINCT w.id) AS count
+		FROM waits w, jsonb_array_elements(w.conditions) c, jsonb_object_keys(c) AS k(kind)
+		WHERE w.state = ?
+		GROUP BY k.kind`, string(core.WaitOpen)).Scan(ctx, &rows); err != nil {
+		return nil, err
+	}
+	out := make(map[string]int, len(rows))
+	for _, r := range rows {
+		out[r.Kind] = r.Count
+	}
+	return out, nil
 }
 
 // RecordWaitCheck records an evaluation of an open wait that did not decide

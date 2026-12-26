@@ -229,6 +229,23 @@ func TestChannelMustBeAConversationID(t *testing.T) {
 	assert.Empty(t, f.requests())
 }
 
+// A member's user id is a direct message from the bot (Slack opens the DM),
+// which is how a workflow DMs the person Find user by email returned. Only a
+// new message takes one: a reply or an edit needs the conversation's id.
+func TestMessagePostToAUserIDIsADirectMessage(t *testing.T) {
+	f := newFake(t)
+	f.on("POST", "/chat.postMessage", slackReply(`{"ok": true, "channel": "D0DM", "ts": "1700000003.000400",
+	  "message": {"text": "Your brief", "ts": "1700000003.000400"}}`))
+	out := data(t, f.run("message.post", map[string]any{"channel": "U0123ABCDEF", "text": "Your brief"}))
+	assert.Equal(t, map[string]any{"channel": "U0123ABCDEF", "text": "Your brief"}, f.only().Body)
+	assert.Equal(t, "D0DM", out["channel"])
+
+	_, err := f.try("message.reply", map[string]any{"channel": "U0123ABCDEF", "thread_ts": "1700000003.000400", "text": "x"})
+	assert.Error(t, err, "a thread reply needs the conversation id")
+	_, err = f.try("message.update", map[string]any{"channel": "U0123ABCDEF", "ts": "1700000003.000400", "text": "x"})
+	assert.Error(t, err, "an edit needs the conversation id")
+}
+
 func TestMessageReply(t *testing.T) {
 	f := newFake(t)
 	f.on("POST", "/chat.postMessage", slackReply(`{"ok": true, "channel": "C0GENERAL", "ts": "1700000002.000300",

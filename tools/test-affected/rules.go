@@ -450,6 +450,10 @@ var rules = []rule{
 			// it. Unclaimed, it ran every lane in full (cp#2189: 19 of 60).
 			"generated/**", "examples/**", "gen/forge_descriptor.json", "gen/forge_service_catalog.json", ".forge/**",
 			"bindings_generated.go", "proto/public-api.txt",
+			// The flake quarantine (scripts/quarantine.sh): an entry only
+			// narrows what the gates run, so it selects no test of its own.
+			// Unclaimed, every quarantine PR ran every lane in full.
+			"ci/quarantine/**",
 		},
 		note: "data a test reads only if its sources name it",
 	},

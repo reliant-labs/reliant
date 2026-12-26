@@ -1150,7 +1150,12 @@ type SaveDashboardResponse struct {
 	state   protoimpl.MessageState `protogen:"open.v1"`
 	Summary *DashboardSummary      `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
 	// The version just written.
-	Version       *DashboardVersionInfo `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	Version *DashboardVersionInfo `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// What the save-time cost check says about the dashboard's sql panels:
+	// statements that will be slow or expensive to draw. The save went ahead;
+	// one the check judged undrawable is refused instead (InvalidArgument,
+	// reason panel_cost, with a field violation per statement).
+	Warnings      []*PanelWarning `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -1199,6 +1204,89 @@ func (x *SaveDashboardResponse) GetVersion() *DashboardVersionInfo {
 	return nil
 }
 
+func (x *SaveDashboardResponse) GetWarnings() []*PanelWarning {
+	if x != nil {
+		return x.Warnings
+	}
+	return nil
+}
+
+// PanelWarning is the cost check's finding on one statement of a sql panel:
+// the static lint of its text, or its EXPLAIN ESTIMATE at the dashboard's
+// default range.
+type PanelWarning struct {
+	state protoimpl.MessageState `protogen:"open.v1"`
+	// Where the statement is in the spec: "panels[2].sql" (or .trendSql,
+	// .subtitleSql).
+	Path    string `protobuf:"bytes,1,opt,name=path,proto3" json:"path,omitempty"`
+	PanelId string `protobuf:"bytes,2,opt,name=panel_id,json=panelId,proto3" json:"panel_id,omitempty"`
+	// What was found: unbounded_scan, derived_table, min_step, metric_name,
+	// estimate, estimate_failed. New rules may be added.
+	Rule string `protobuf:"bytes,3,opt,name=rule,proto3" json:"rule,omitempty"`
+	// For the author: what is expensive and what would be cheaper.
+	Message       string `protobuf:"bytes,4,opt,name=message,proto3" json:"message,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *PanelWarning) Reset() {
+	*x = PanelWarning{}
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[13]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *PanelWarning) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*PanelWarning) ProtoMessage() {}
+
+func (x *PanelWarning) ProtoReflect() protoreflect.Message {
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[13]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use PanelWarning.ProtoReflect.Descriptor instead.
+func (*PanelWarning) Descriptor() ([]byte, []int) {
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{13}
+}
+
+func (x *PanelWarning) GetPath() string {
+	if x != nil {
+		return x.Path
+	}
+	return ""
+}
+
+func (x *PanelWarning) GetPanelId() string {
+	if x != nil {
+		return x.PanelId
+	}
+	return ""
+}
+
+func (x *PanelWarning) GetRule() string {
+	if x != nil {
+		return x.Rule
+	}
+	return ""
+}
+
+func (x *PanelWarning) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
 type SaveAsCopyRequest struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	OrgId string                 `protobuf:"bytes,1,opt,name=org_id,json=orgId,proto3" json:"org_id,omitempty"`
@@ -1221,7 +1309,7 @@ type SaveAsCopyRequest struct {
 
 func (x *SaveAsCopyRequest) Reset() {
 	*x = SaveAsCopyRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[13]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[14]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1233,7 +1321,7 @@ func (x *SaveAsCopyRequest) String() string {
 func (*SaveAsCopyRequest) ProtoMessage() {}
 
 func (x *SaveAsCopyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[13]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[14]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1246,7 +1334,7 @@ func (x *SaveAsCopyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAsCopyRequest.ProtoReflect.Descriptor instead.
 func (*SaveAsCopyRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{13}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{14}
 }
 
 func (x *SaveAsCopyRequest) GetOrgId() string {
@@ -1299,16 +1387,20 @@ func (x *SaveAsCopyRequest) GetMessage() string {
 }
 
 type SaveAsCopyResponse struct {
-	state         protoimpl.MessageState `protogen:"open.v1"`
-	Summary       *DashboardSummary      `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
-	Version       *DashboardVersionInfo  `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	state   protoimpl.MessageState `protogen:"open.v1"`
+	Summary *DashboardSummary      `protobuf:"bytes,1,opt,name=summary,proto3" json:"summary,omitempty"`
+	Version *DashboardVersionInfo  `protobuf:"bytes,2,opt,name=version,proto3" json:"version,omitempty"`
+	// The static cost lint of the copy's sql panels (see
+	// SaveDashboardResponse.warnings). A copy is never refused for cost: its
+	// panels are the source's, which already draw.
+	Warnings      []*PanelWarning `protobuf:"bytes,3,rep,name=warnings,proto3" json:"warnings,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
 
 func (x *SaveAsCopyResponse) Reset() {
 	*x = SaveAsCopyResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[14]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[15]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1320,7 +1412,7 @@ func (x *SaveAsCopyResponse) String() string {
 func (*SaveAsCopyResponse) ProtoMessage() {}
 
 func (x *SaveAsCopyResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[14]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[15]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1333,7 +1425,7 @@ func (x *SaveAsCopyResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SaveAsCopyResponse.ProtoReflect.Descriptor instead.
 func (*SaveAsCopyResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{14}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{15}
 }
 
 func (x *SaveAsCopyResponse) GetSummary() *DashboardSummary {
@@ -1346,6 +1438,13 @@ func (x *SaveAsCopyResponse) GetSummary() *DashboardSummary {
 func (x *SaveAsCopyResponse) GetVersion() *DashboardVersionInfo {
 	if x != nil {
 		return x.Version
+	}
+	return nil
+}
+
+func (x *SaveAsCopyResponse) GetWarnings() []*PanelWarning {
+	if x != nil {
+		return x.Warnings
 	}
 	return nil
 }
@@ -1363,7 +1462,7 @@ type ListDashboardVersionsRequest struct {
 
 func (x *ListDashboardVersionsRequest) Reset() {
 	*x = ListDashboardVersionsRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[15]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[16]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1375,7 +1474,7 @@ func (x *ListDashboardVersionsRequest) String() string {
 func (*ListDashboardVersionsRequest) ProtoMessage() {}
 
 func (x *ListDashboardVersionsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[15]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[16]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1388,7 +1487,7 @@ func (x *ListDashboardVersionsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDashboardVersionsRequest.ProtoReflect.Descriptor instead.
 func (*ListDashboardVersionsRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{15}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{16}
 }
 
 func (x *ListDashboardVersionsRequest) GetOrgId() string {
@@ -1429,7 +1528,7 @@ type ListDashboardVersionsResponse struct {
 
 func (x *ListDashboardVersionsResponse) Reset() {
 	*x = ListDashboardVersionsResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[16]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[17]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1441,7 +1540,7 @@ func (x *ListDashboardVersionsResponse) String() string {
 func (*ListDashboardVersionsResponse) ProtoMessage() {}
 
 func (x *ListDashboardVersionsResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[16]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[17]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1454,7 +1553,7 @@ func (x *ListDashboardVersionsResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDashboardVersionsResponse.ProtoReflect.Descriptor instead.
 func (*ListDashboardVersionsResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{16}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{17}
 }
 
 func (x *ListDashboardVersionsResponse) GetVersions() []*DashboardVersionInfo {
@@ -1485,7 +1584,7 @@ type RestoreDashboardVersionRequest struct {
 
 func (x *RestoreDashboardVersionRequest) Reset() {
 	*x = RestoreDashboardVersionRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[17]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[18]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1497,7 +1596,7 @@ func (x *RestoreDashboardVersionRequest) String() string {
 func (*RestoreDashboardVersionRequest) ProtoMessage() {}
 
 func (x *RestoreDashboardVersionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[17]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[18]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1510,7 +1609,7 @@ func (x *RestoreDashboardVersionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreDashboardVersionRequest.ProtoReflect.Descriptor instead.
 func (*RestoreDashboardVersionRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{17}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{18}
 }
 
 func (x *RestoreDashboardVersionRequest) GetOrgId() string {
@@ -1551,7 +1650,7 @@ type RestoreDashboardVersionResponse struct {
 
 func (x *RestoreDashboardVersionResponse) Reset() {
 	*x = RestoreDashboardVersionResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[18]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[19]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1563,7 +1662,7 @@ func (x *RestoreDashboardVersionResponse) String() string {
 func (*RestoreDashboardVersionResponse) ProtoMessage() {}
 
 func (x *RestoreDashboardVersionResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[18]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[19]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1576,7 +1675,7 @@ func (x *RestoreDashboardVersionResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RestoreDashboardVersionResponse.ProtoReflect.Descriptor instead.
 func (*RestoreDashboardVersionResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{18}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{19}
 }
 
 func (x *RestoreDashboardVersionResponse) GetSummary() *DashboardSummary {
@@ -1603,7 +1702,7 @@ type ArchiveDashboardRequest struct {
 
 func (x *ArchiveDashboardRequest) Reset() {
 	*x = ArchiveDashboardRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[19]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[20]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1615,7 +1714,7 @@ func (x *ArchiveDashboardRequest) String() string {
 func (*ArchiveDashboardRequest) ProtoMessage() {}
 
 func (x *ArchiveDashboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[19]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[20]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1628,7 +1727,7 @@ func (x *ArchiveDashboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveDashboardRequest.ProtoReflect.Descriptor instead.
 func (*ArchiveDashboardRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{19}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{20}
 }
 
 func (x *ArchiveDashboardRequest) GetOrgId() string {
@@ -1653,7 +1752,7 @@ type ArchiveDashboardResponse struct {
 
 func (x *ArchiveDashboardResponse) Reset() {
 	*x = ArchiveDashboardResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[20]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1665,7 +1764,7 @@ func (x *ArchiveDashboardResponse) String() string {
 func (*ArchiveDashboardResponse) ProtoMessage() {}
 
 func (x *ArchiveDashboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[20]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1678,7 +1777,7 @@ func (x *ArchiveDashboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ArchiveDashboardResponse.ProtoReflect.Descriptor instead.
 func (*ArchiveDashboardResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{20}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{21}
 }
 
 type StarDashboardRequest struct {
@@ -1691,7 +1790,7 @@ type StarDashboardRequest struct {
 
 func (x *StarDashboardRequest) Reset() {
 	*x = StarDashboardRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[21]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[22]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1703,7 +1802,7 @@ func (x *StarDashboardRequest) String() string {
 func (*StarDashboardRequest) ProtoMessage() {}
 
 func (x *StarDashboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[21]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[22]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1716,7 +1815,7 @@ func (x *StarDashboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StarDashboardRequest.ProtoReflect.Descriptor instead.
 func (*StarDashboardRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{21}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{22}
 }
 
 func (x *StarDashboardRequest) GetOrgId() string {
@@ -1741,7 +1840,7 @@ type StarDashboardResponse struct {
 
 func (x *StarDashboardResponse) Reset() {
 	*x = StarDashboardResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[22]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[23]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1753,7 +1852,7 @@ func (x *StarDashboardResponse) String() string {
 func (*StarDashboardResponse) ProtoMessage() {}
 
 func (x *StarDashboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[22]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[23]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1766,7 +1865,7 @@ func (x *StarDashboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use StarDashboardResponse.ProtoReflect.Descriptor instead.
 func (*StarDashboardResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{22}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{23}
 }
 
 type UnstarDashboardRequest struct {
@@ -1779,7 +1878,7 @@ type UnstarDashboardRequest struct {
 
 func (x *UnstarDashboardRequest) Reset() {
 	*x = UnstarDashboardRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[23]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[24]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1791,7 +1890,7 @@ func (x *UnstarDashboardRequest) String() string {
 func (*UnstarDashboardRequest) ProtoMessage() {}
 
 func (x *UnstarDashboardRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[23]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[24]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1804,7 +1903,7 @@ func (x *UnstarDashboardRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnstarDashboardRequest.ProtoReflect.Descriptor instead.
 func (*UnstarDashboardRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{23}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{24}
 }
 
 func (x *UnstarDashboardRequest) GetOrgId() string {
@@ -1829,7 +1928,7 @@ type UnstarDashboardResponse struct {
 
 func (x *UnstarDashboardResponse) Reset() {
 	*x = UnstarDashboardResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[24]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[25]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1841,7 +1940,7 @@ func (x *UnstarDashboardResponse) String() string {
 func (*UnstarDashboardResponse) ProtoMessage() {}
 
 func (x *UnstarDashboardResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[24]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[25]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1854,7 +1953,7 @@ func (x *UnstarDashboardResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UnstarDashboardResponse.ProtoReflect.Descriptor instead.
 func (*UnstarDashboardResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{24}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{25}
 }
 
 type RecordDashboardViewRequest struct {
@@ -1867,7 +1966,7 @@ type RecordDashboardViewRequest struct {
 
 func (x *RecordDashboardViewRequest) Reset() {
 	*x = RecordDashboardViewRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[25]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[26]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1879,7 +1978,7 @@ func (x *RecordDashboardViewRequest) String() string {
 func (*RecordDashboardViewRequest) ProtoMessage() {}
 
 func (x *RecordDashboardViewRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[25]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[26]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1892,7 +1991,7 @@ func (x *RecordDashboardViewRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDashboardViewRequest.ProtoReflect.Descriptor instead.
 func (*RecordDashboardViewRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{25}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{26}
 }
 
 func (x *RecordDashboardViewRequest) GetOrgId() string {
@@ -1917,7 +2016,7 @@ type RecordDashboardViewResponse struct {
 
 func (x *RecordDashboardViewResponse) Reset() {
 	*x = RecordDashboardViewResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[26]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[27]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1929,7 +2028,7 @@ func (x *RecordDashboardViewResponse) String() string {
 func (*RecordDashboardViewResponse) ProtoMessage() {}
 
 func (x *RecordDashboardViewResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[26]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[27]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1942,7 +2041,7 @@ func (x *RecordDashboardViewResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecordDashboardViewResponse.ProtoReflect.Descriptor instead.
 func (*RecordDashboardViewResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{26}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{27}
 }
 
 type ListDashboardTemplatesRequest struct {
@@ -1954,7 +2053,7 @@ type ListDashboardTemplatesRequest struct {
 
 func (x *ListDashboardTemplatesRequest) Reset() {
 	*x = ListDashboardTemplatesRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[27]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[28]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1966,7 +2065,7 @@ func (x *ListDashboardTemplatesRequest) String() string {
 func (*ListDashboardTemplatesRequest) ProtoMessage() {}
 
 func (x *ListDashboardTemplatesRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[27]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[28]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1979,7 +2078,7 @@ func (x *ListDashboardTemplatesRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDashboardTemplatesRequest.ProtoReflect.Descriptor instead.
 func (*ListDashboardTemplatesRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{27}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{28}
 }
 
 func (x *ListDashboardTemplatesRequest) GetOrgId() string {
@@ -1999,7 +2098,7 @@ type ListDashboardTemplatesResponse struct {
 
 func (x *ListDashboardTemplatesResponse) Reset() {
 	*x = ListDashboardTemplatesResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[28]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[29]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2011,7 +2110,7 @@ func (x *ListDashboardTemplatesResponse) String() string {
 func (*ListDashboardTemplatesResponse) ProtoMessage() {}
 
 func (x *ListDashboardTemplatesResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[28]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[29]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2024,7 +2123,7 @@ func (x *ListDashboardTemplatesResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListDashboardTemplatesResponse.ProtoReflect.Descriptor instead.
 func (*ListDashboardTemplatesResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{28}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{29}
 }
 
 func (x *ListDashboardTemplatesResponse) GetTemplates() []*DashboardSummary {
@@ -2046,7 +2145,7 @@ type PromoteDashboardToCodeRequest struct {
 
 func (x *PromoteDashboardToCodeRequest) Reset() {
 	*x = PromoteDashboardToCodeRequest{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[29]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[30]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2058,7 +2157,7 @@ func (x *PromoteDashboardToCodeRequest) String() string {
 func (*PromoteDashboardToCodeRequest) ProtoMessage() {}
 
 func (x *PromoteDashboardToCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[29]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[30]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2071,7 +2170,7 @@ func (x *PromoteDashboardToCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromoteDashboardToCodeRequest.ProtoReflect.Descriptor instead.
 func (*PromoteDashboardToCodeRequest) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{29}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{30}
 }
 
 func (x *PromoteDashboardToCodeRequest) GetOrgId() string {
@@ -2107,7 +2206,7 @@ type DashboardFile struct {
 
 func (x *DashboardFile) Reset() {
 	*x = DashboardFile{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[30]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[31]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2119,7 +2218,7 @@ func (x *DashboardFile) String() string {
 func (*DashboardFile) ProtoMessage() {}
 
 func (x *DashboardFile) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[30]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[31]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2132,7 +2231,7 @@ func (x *DashboardFile) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use DashboardFile.ProtoReflect.Descriptor instead.
 func (*DashboardFile) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{30}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{31}
 }
 
 func (x *DashboardFile) GetPath() string {
@@ -2165,7 +2264,7 @@ type PromoteDashboardToCodeResponse struct {
 
 func (x *PromoteDashboardToCodeResponse) Reset() {
 	*x = PromoteDashboardToCodeResponse{}
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[31]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[32]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2177,7 +2276,7 @@ func (x *PromoteDashboardToCodeResponse) String() string {
 func (*PromoteDashboardToCodeResponse) ProtoMessage() {}
 
 func (x *PromoteDashboardToCodeResponse) ProtoReflect() protoreflect.Message {
-	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[31]
+	mi := &file_services_dashboard_v1_dashboard_proto_msgTypes[32]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2190,7 +2289,7 @@ func (x *PromoteDashboardToCodeResponse) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PromoteDashboardToCodeResponse.ProtoReflect.Descriptor instead.
 func (*PromoteDashboardToCodeResponse) Descriptor() ([]byte, []int) {
-	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{31}
+	return file_services_dashboard_v1_dashboard_proto_rawDescGZIP(), []int{32}
 }
 
 func (x *PromoteDashboardToCodeResponse) GetFile() *DashboardFile {
@@ -2315,10 +2414,16 @@ const file_services_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x04spec\x18\x04 \x01(\v2\x17.google.protobuf.StructR\x04spec\x126\n" +
 	"\tenv_scope\x18\x05 \x01(\v2\x19.controlplane.v1.EnvScopeR\benvScope\x12!\n" +
 	"\fbase_version\x18\x06 \x01(\x05R\vbaseVersion\x12\x18\n" +
-	"\amessage\x18\a \x01(\tR\amessage\"\x95\x01\n" +
+	"\amessage\x18\a \x01(\tR\amessage\"\xd0\x01\n" +
 	"\x15SaveDashboardResponse\x12;\n" +
 	"\asummary\x18\x01 \x01(\v2!.controlplane.v1.DashboardSummaryR\asummary\x12?\n" +
-	"\aversion\x18\x02 \x01(\v2%.controlplane.v1.DashboardVersionInfoR\aversion\"\x8c\x02\n" +
+	"\aversion\x18\x02 \x01(\v2%.controlplane.v1.DashboardVersionInfoR\aversion\x129\n" +
+	"\bwarnings\x18\x03 \x03(\v2\x1d.controlplane.v1.PanelWarningR\bwarnings\"k\n" +
+	"\fPanelWarning\x12\x12\n" +
+	"\x04path\x18\x01 \x01(\tR\x04path\x12\x19\n" +
+	"\bpanel_id\x18\x02 \x01(\tR\apanelId\x12\x12\n" +
+	"\x04rule\x18\x03 \x01(\tR\x04rule\x12\x18\n" +
+	"\amessage\x18\x04 \x01(\tR\amessage\"\x8c\x02\n" +
 	"\x11SaveAsCopyRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x121\n" +
 	"\x04from\x18\x02 \x01(\v2\x1d.controlplane.v1.DashboardRefR\x04from\x12\"\n" +
@@ -2328,10 +2433,11 @@ const file_services_dashboard_v1_dashboard_proto_rawDesc = "" +
 	"\x05title\x18\x05 \x01(\tR\x05title\x126\n" +
 	"\tenv_scope\x18\x06 \x01(\v2\x19.controlplane.v1.EnvScopeR\benvScope\x12\x18\n" +
 	"\amessage\x18\a \x01(\tR\amessageB\r\n" +
-	"\v_project_id\"\x92\x01\n" +
+	"\v_project_id\"\xcd\x01\n" +
 	"\x12SaveAsCopyResponse\x12;\n" +
 	"\asummary\x18\x01 \x01(\v2!.controlplane.v1.DashboardSummaryR\asummary\x12?\n" +
-	"\aversion\x18\x02 \x01(\v2%.controlplane.v1.DashboardVersionInfoR\aversion\"\xa2\x01\n" +
+	"\aversion\x18\x02 \x01(\v2%.controlplane.v1.DashboardVersionInfoR\aversion\x129\n" +
+	"\bwarnings\x18\x03 \x03(\v2\x1d.controlplane.v1.PanelWarningR\bwarnings\"\xa2\x01\n" +
 	"\x1cListDashboardVersionsRequest\x12\x15\n" +
 	"\x06org_id\x18\x01 \x01(\tR\x05orgId\x12/\n" +
 	"\x03ref\x18\x02 \x01(\v2\x1d.controlplane.v1.DashboardRefR\x03ref\x12\x1b\n" +
@@ -2424,7 +2530,7 @@ func file_services_dashboard_v1_dashboard_proto_rawDescGZIP() []byte {
 }
 
 var file_services_dashboard_v1_dashboard_proto_enumTypes = make([]protoimpl.EnumInfo, 2)
-var file_services_dashboard_v1_dashboard_proto_msgTypes = make([]protoimpl.MessageInfo, 32)
+var file_services_dashboard_v1_dashboard_proto_msgTypes = make([]protoimpl.MessageInfo, 33)
 var file_services_dashboard_v1_dashboard_proto_goTypes = []any{
 	(DashboardSource)(0),                    // 0: controlplane.v1.DashboardSource
 	(DashboardViewKind)(0),                  // 1: controlplane.v1.DashboardViewKind
@@ -2441,98 +2547,101 @@ var file_services_dashboard_v1_dashboard_proto_goTypes = []any{
 	(*EnvScope)(nil),                        // 12: controlplane.v1.EnvScope
 	(*SaveDashboardRequest)(nil),            // 13: controlplane.v1.SaveDashboardRequest
 	(*SaveDashboardResponse)(nil),           // 14: controlplane.v1.SaveDashboardResponse
-	(*SaveAsCopyRequest)(nil),               // 15: controlplane.v1.SaveAsCopyRequest
-	(*SaveAsCopyResponse)(nil),              // 16: controlplane.v1.SaveAsCopyResponse
-	(*ListDashboardVersionsRequest)(nil),    // 17: controlplane.v1.ListDashboardVersionsRequest
-	(*ListDashboardVersionsResponse)(nil),   // 18: controlplane.v1.ListDashboardVersionsResponse
-	(*RestoreDashboardVersionRequest)(nil),  // 19: controlplane.v1.RestoreDashboardVersionRequest
-	(*RestoreDashboardVersionResponse)(nil), // 20: controlplane.v1.RestoreDashboardVersionResponse
-	(*ArchiveDashboardRequest)(nil),         // 21: controlplane.v1.ArchiveDashboardRequest
-	(*ArchiveDashboardResponse)(nil),        // 22: controlplane.v1.ArchiveDashboardResponse
-	(*StarDashboardRequest)(nil),            // 23: controlplane.v1.StarDashboardRequest
-	(*StarDashboardResponse)(nil),           // 24: controlplane.v1.StarDashboardResponse
-	(*UnstarDashboardRequest)(nil),          // 25: controlplane.v1.UnstarDashboardRequest
-	(*UnstarDashboardResponse)(nil),         // 26: controlplane.v1.UnstarDashboardResponse
-	(*RecordDashboardViewRequest)(nil),      // 27: controlplane.v1.RecordDashboardViewRequest
-	(*RecordDashboardViewResponse)(nil),     // 28: controlplane.v1.RecordDashboardViewResponse
-	(*ListDashboardTemplatesRequest)(nil),   // 29: controlplane.v1.ListDashboardTemplatesRequest
-	(*ListDashboardTemplatesResponse)(nil),  // 30: controlplane.v1.ListDashboardTemplatesResponse
-	(*PromoteDashboardToCodeRequest)(nil),   // 31: controlplane.v1.PromoteDashboardToCodeRequest
-	(*DashboardFile)(nil),                   // 32: controlplane.v1.DashboardFile
-	(*PromoteDashboardToCodeResponse)(nil),  // 33: controlplane.v1.PromoteDashboardToCodeResponse
-	(*timestamppb.Timestamp)(nil),           // 34: google.protobuf.Timestamp
-	(*structpb.Struct)(nil),                 // 35: google.protobuf.Struct
+	(*PanelWarning)(nil),                    // 15: controlplane.v1.PanelWarning
+	(*SaveAsCopyRequest)(nil),               // 16: controlplane.v1.SaveAsCopyRequest
+	(*SaveAsCopyResponse)(nil),              // 17: controlplane.v1.SaveAsCopyResponse
+	(*ListDashboardVersionsRequest)(nil),    // 18: controlplane.v1.ListDashboardVersionsRequest
+	(*ListDashboardVersionsResponse)(nil),   // 19: controlplane.v1.ListDashboardVersionsResponse
+	(*RestoreDashboardVersionRequest)(nil),  // 20: controlplane.v1.RestoreDashboardVersionRequest
+	(*RestoreDashboardVersionResponse)(nil), // 21: controlplane.v1.RestoreDashboardVersionResponse
+	(*ArchiveDashboardRequest)(nil),         // 22: controlplane.v1.ArchiveDashboardRequest
+	(*ArchiveDashboardResponse)(nil),        // 23: controlplane.v1.ArchiveDashboardResponse
+	(*StarDashboardRequest)(nil),            // 24: controlplane.v1.StarDashboardRequest
+	(*StarDashboardResponse)(nil),           // 25: controlplane.v1.StarDashboardResponse
+	(*UnstarDashboardRequest)(nil),          // 26: controlplane.v1.UnstarDashboardRequest
+	(*UnstarDashboardResponse)(nil),         // 27: controlplane.v1.UnstarDashboardResponse
+	(*RecordDashboardViewRequest)(nil),      // 28: controlplane.v1.RecordDashboardViewRequest
+	(*RecordDashboardViewResponse)(nil),     // 29: controlplane.v1.RecordDashboardViewResponse
+	(*ListDashboardTemplatesRequest)(nil),   // 30: controlplane.v1.ListDashboardTemplatesRequest
+	(*ListDashboardTemplatesResponse)(nil),  // 31: controlplane.v1.ListDashboardTemplatesResponse
+	(*PromoteDashboardToCodeRequest)(nil),   // 32: controlplane.v1.PromoteDashboardToCodeRequest
+	(*DashboardFile)(nil),                   // 33: controlplane.v1.DashboardFile
+	(*PromoteDashboardToCodeResponse)(nil),  // 34: controlplane.v1.PromoteDashboardToCodeResponse
+	(*timestamppb.Timestamp)(nil),           // 35: google.protobuf.Timestamp
+	(*structpb.Struct)(nil),                 // 36: google.protobuf.Struct
 }
 var file_services_dashboard_v1_dashboard_proto_depIdxs = []int32{
 	0,  // 0: controlplane.v1.DashboardRef.source:type_name -> controlplane.v1.DashboardSource
-	34, // 1: controlplane.v1.DashboardReleaseInfo.shipped_at:type_name -> google.protobuf.Timestamp
+	35, // 1: controlplane.v1.DashboardReleaseInfo.shipped_at:type_name -> google.protobuf.Timestamp
 	3,  // 2: controlplane.v1.DashboardWorkspaceInfo.created_by:type_name -> controlplane.v1.DashboardUser
 	3,  // 3: controlplane.v1.DashboardWorkspaceInfo.updated_by:type_name -> controlplane.v1.DashboardUser
-	34, // 4: controlplane.v1.DashboardWorkspaceInfo.created_at:type_name -> google.protobuf.Timestamp
-	34, // 5: controlplane.v1.DashboardWorkspaceInfo.updated_at:type_name -> google.protobuf.Timestamp
+	35, // 4: controlplane.v1.DashboardWorkspaceInfo.created_at:type_name -> google.protobuf.Timestamp
+	35, // 5: controlplane.v1.DashboardWorkspaceInfo.updated_at:type_name -> google.protobuf.Timestamp
 	2,  // 6: controlplane.v1.DashboardSummary.ref:type_name -> controlplane.v1.DashboardRef
 	0,  // 7: controlplane.v1.DashboardSummary.source:type_name -> controlplane.v1.DashboardSource
-	34, // 8: controlplane.v1.DashboardSummary.last_viewed_at:type_name -> google.protobuf.Timestamp
-	35, // 9: controlplane.v1.DashboardSummary.preview_panels:type_name -> google.protobuf.Struct
+	35, // 8: controlplane.v1.DashboardSummary.last_viewed_at:type_name -> google.protobuf.Timestamp
+	36, // 9: controlplane.v1.DashboardSummary.preview_panels:type_name -> google.protobuf.Struct
 	4,  // 10: controlplane.v1.DashboardSummary.release:type_name -> controlplane.v1.DashboardReleaseInfo
 	5,  // 11: controlplane.v1.DashboardSummary.workspace:type_name -> controlplane.v1.DashboardWorkspaceInfo
 	1,  // 12: controlplane.v1.DashboardSummary.view_kind:type_name -> controlplane.v1.DashboardViewKind
 	3,  // 13: controlplane.v1.DashboardVersionInfo.author:type_name -> controlplane.v1.DashboardUser
-	34, // 14: controlplane.v1.DashboardVersionInfo.created_at:type_name -> google.protobuf.Timestamp
+	35, // 14: controlplane.v1.DashboardVersionInfo.created_at:type_name -> google.protobuf.Timestamp
 	0,  // 15: controlplane.v1.ListDashboardsRequest.source:type_name -> controlplane.v1.DashboardSource
 	6,  // 16: controlplane.v1.ListDashboardsResponse.dashboards:type_name -> controlplane.v1.DashboardSummary
 	2,  // 17: controlplane.v1.GetDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
 	6,  // 18: controlplane.v1.GetDashboardResponse.summary:type_name -> controlplane.v1.DashboardSummary
-	35, // 19: controlplane.v1.GetDashboardResponse.spec:type_name -> google.protobuf.Struct
-	35, // 20: controlplane.v1.SaveDashboardRequest.spec:type_name -> google.protobuf.Struct
+	36, // 19: controlplane.v1.GetDashboardResponse.spec:type_name -> google.protobuf.Struct
+	36, // 20: controlplane.v1.SaveDashboardRequest.spec:type_name -> google.protobuf.Struct
 	12, // 21: controlplane.v1.SaveDashboardRequest.env_scope:type_name -> controlplane.v1.EnvScope
 	6,  // 22: controlplane.v1.SaveDashboardResponse.summary:type_name -> controlplane.v1.DashboardSummary
 	7,  // 23: controlplane.v1.SaveDashboardResponse.version:type_name -> controlplane.v1.DashboardVersionInfo
-	2,  // 24: controlplane.v1.SaveAsCopyRequest.from:type_name -> controlplane.v1.DashboardRef
-	12, // 25: controlplane.v1.SaveAsCopyRequest.env_scope:type_name -> controlplane.v1.EnvScope
-	6,  // 26: controlplane.v1.SaveAsCopyResponse.summary:type_name -> controlplane.v1.DashboardSummary
-	7,  // 27: controlplane.v1.SaveAsCopyResponse.version:type_name -> controlplane.v1.DashboardVersionInfo
-	2,  // 28: controlplane.v1.ListDashboardVersionsRequest.ref:type_name -> controlplane.v1.DashboardRef
-	7,  // 29: controlplane.v1.ListDashboardVersionsResponse.versions:type_name -> controlplane.v1.DashboardVersionInfo
-	2,  // 30: controlplane.v1.RestoreDashboardVersionRequest.ref:type_name -> controlplane.v1.DashboardRef
-	6,  // 31: controlplane.v1.RestoreDashboardVersionResponse.summary:type_name -> controlplane.v1.DashboardSummary
-	7,  // 32: controlplane.v1.RestoreDashboardVersionResponse.version:type_name -> controlplane.v1.DashboardVersionInfo
-	2,  // 33: controlplane.v1.ArchiveDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
-	2,  // 34: controlplane.v1.StarDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
-	2,  // 35: controlplane.v1.UnstarDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
-	2,  // 36: controlplane.v1.RecordDashboardViewRequest.ref:type_name -> controlplane.v1.DashboardRef
-	6,  // 37: controlplane.v1.ListDashboardTemplatesResponse.templates:type_name -> controlplane.v1.DashboardSummary
-	2,  // 38: controlplane.v1.PromoteDashboardToCodeRequest.ref:type_name -> controlplane.v1.DashboardRef
-	32, // 39: controlplane.v1.PromoteDashboardToCodeResponse.file:type_name -> controlplane.v1.DashboardFile
-	8,  // 40: controlplane.v1.DashboardService.ListDashboards:input_type -> controlplane.v1.ListDashboardsRequest
-	10, // 41: controlplane.v1.DashboardService.GetDashboard:input_type -> controlplane.v1.GetDashboardRequest
-	13, // 42: controlplane.v1.DashboardService.SaveDashboard:input_type -> controlplane.v1.SaveDashboardRequest
-	15, // 43: controlplane.v1.DashboardService.SaveAsCopy:input_type -> controlplane.v1.SaveAsCopyRequest
-	17, // 44: controlplane.v1.DashboardService.ListDashboardVersions:input_type -> controlplane.v1.ListDashboardVersionsRequest
-	19, // 45: controlplane.v1.DashboardService.RestoreDashboardVersion:input_type -> controlplane.v1.RestoreDashboardVersionRequest
-	21, // 46: controlplane.v1.DashboardService.ArchiveDashboard:input_type -> controlplane.v1.ArchiveDashboardRequest
-	23, // 47: controlplane.v1.DashboardService.StarDashboard:input_type -> controlplane.v1.StarDashboardRequest
-	25, // 48: controlplane.v1.DashboardService.UnstarDashboard:input_type -> controlplane.v1.UnstarDashboardRequest
-	27, // 49: controlplane.v1.DashboardService.RecordDashboardView:input_type -> controlplane.v1.RecordDashboardViewRequest
-	29, // 50: controlplane.v1.DashboardService.ListDashboardTemplates:input_type -> controlplane.v1.ListDashboardTemplatesRequest
-	31, // 51: controlplane.v1.DashboardService.PromoteDashboardToCode:input_type -> controlplane.v1.PromoteDashboardToCodeRequest
-	9,  // 52: controlplane.v1.DashboardService.ListDashboards:output_type -> controlplane.v1.ListDashboardsResponse
-	11, // 53: controlplane.v1.DashboardService.GetDashboard:output_type -> controlplane.v1.GetDashboardResponse
-	14, // 54: controlplane.v1.DashboardService.SaveDashboard:output_type -> controlplane.v1.SaveDashboardResponse
-	16, // 55: controlplane.v1.DashboardService.SaveAsCopy:output_type -> controlplane.v1.SaveAsCopyResponse
-	18, // 56: controlplane.v1.DashboardService.ListDashboardVersions:output_type -> controlplane.v1.ListDashboardVersionsResponse
-	20, // 57: controlplane.v1.DashboardService.RestoreDashboardVersion:output_type -> controlplane.v1.RestoreDashboardVersionResponse
-	22, // 58: controlplane.v1.DashboardService.ArchiveDashboard:output_type -> controlplane.v1.ArchiveDashboardResponse
-	24, // 59: controlplane.v1.DashboardService.StarDashboard:output_type -> controlplane.v1.StarDashboardResponse
-	26, // 60: controlplane.v1.DashboardService.UnstarDashboard:output_type -> controlplane.v1.UnstarDashboardResponse
-	28, // 61: controlplane.v1.DashboardService.RecordDashboardView:output_type -> controlplane.v1.RecordDashboardViewResponse
-	30, // 62: controlplane.v1.DashboardService.ListDashboardTemplates:output_type -> controlplane.v1.ListDashboardTemplatesResponse
-	33, // 63: controlplane.v1.DashboardService.PromoteDashboardToCode:output_type -> controlplane.v1.PromoteDashboardToCodeResponse
-	52, // [52:64] is the sub-list for method output_type
-	40, // [40:52] is the sub-list for method input_type
-	40, // [40:40] is the sub-list for extension type_name
-	40, // [40:40] is the sub-list for extension extendee
-	0,  // [0:40] is the sub-list for field type_name
+	15, // 24: controlplane.v1.SaveDashboardResponse.warnings:type_name -> controlplane.v1.PanelWarning
+	2,  // 25: controlplane.v1.SaveAsCopyRequest.from:type_name -> controlplane.v1.DashboardRef
+	12, // 26: controlplane.v1.SaveAsCopyRequest.env_scope:type_name -> controlplane.v1.EnvScope
+	6,  // 27: controlplane.v1.SaveAsCopyResponse.summary:type_name -> controlplane.v1.DashboardSummary
+	7,  // 28: controlplane.v1.SaveAsCopyResponse.version:type_name -> controlplane.v1.DashboardVersionInfo
+	15, // 29: controlplane.v1.SaveAsCopyResponse.warnings:type_name -> controlplane.v1.PanelWarning
+	2,  // 30: controlplane.v1.ListDashboardVersionsRequest.ref:type_name -> controlplane.v1.DashboardRef
+	7,  // 31: controlplane.v1.ListDashboardVersionsResponse.versions:type_name -> controlplane.v1.DashboardVersionInfo
+	2,  // 32: controlplane.v1.RestoreDashboardVersionRequest.ref:type_name -> controlplane.v1.DashboardRef
+	6,  // 33: controlplane.v1.RestoreDashboardVersionResponse.summary:type_name -> controlplane.v1.DashboardSummary
+	7,  // 34: controlplane.v1.RestoreDashboardVersionResponse.version:type_name -> controlplane.v1.DashboardVersionInfo
+	2,  // 35: controlplane.v1.ArchiveDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
+	2,  // 36: controlplane.v1.StarDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
+	2,  // 37: controlplane.v1.UnstarDashboardRequest.ref:type_name -> controlplane.v1.DashboardRef
+	2,  // 38: controlplane.v1.RecordDashboardViewRequest.ref:type_name -> controlplane.v1.DashboardRef
+	6,  // 39: controlplane.v1.ListDashboardTemplatesResponse.templates:type_name -> controlplane.v1.DashboardSummary
+	2,  // 40: controlplane.v1.PromoteDashboardToCodeRequest.ref:type_name -> controlplane.v1.DashboardRef
+	33, // 41: controlplane.v1.PromoteDashboardToCodeResponse.file:type_name -> controlplane.v1.DashboardFile
+	8,  // 42: controlplane.v1.DashboardService.ListDashboards:input_type -> controlplane.v1.ListDashboardsRequest
+	10, // 43: controlplane.v1.DashboardService.GetDashboard:input_type -> controlplane.v1.GetDashboardRequest
+	13, // 44: controlplane.v1.DashboardService.SaveDashboard:input_type -> controlplane.v1.SaveDashboardRequest
+	16, // 45: controlplane.v1.DashboardService.SaveAsCopy:input_type -> controlplane.v1.SaveAsCopyRequest
+	18, // 46: controlplane.v1.DashboardService.ListDashboardVersions:input_type -> controlplane.v1.ListDashboardVersionsRequest
+	20, // 47: controlplane.v1.DashboardService.RestoreDashboardVersion:input_type -> controlplane.v1.RestoreDashboardVersionRequest
+	22, // 48: controlplane.v1.DashboardService.ArchiveDashboard:input_type -> controlplane.v1.ArchiveDashboardRequest
+	24, // 49: controlplane.v1.DashboardService.StarDashboard:input_type -> controlplane.v1.StarDashboardRequest
+	26, // 50: controlplane.v1.DashboardService.UnstarDashboard:input_type -> controlplane.v1.UnstarDashboardRequest
+	28, // 51: controlplane.v1.DashboardService.RecordDashboardView:input_type -> controlplane.v1.RecordDashboardViewRequest
+	30, // 52: controlplane.v1.DashboardService.ListDashboardTemplates:input_type -> controlplane.v1.ListDashboardTemplatesRequest
+	32, // 53: controlplane.v1.DashboardService.PromoteDashboardToCode:input_type -> controlplane.v1.PromoteDashboardToCodeRequest
+	9,  // 54: controlplane.v1.DashboardService.ListDashboards:output_type -> controlplane.v1.ListDashboardsResponse
+	11, // 55: controlplane.v1.DashboardService.GetDashboard:output_type -> controlplane.v1.GetDashboardResponse
+	14, // 56: controlplane.v1.DashboardService.SaveDashboard:output_type -> controlplane.v1.SaveDashboardResponse
+	17, // 57: controlplane.v1.DashboardService.SaveAsCopy:output_type -> controlplane.v1.SaveAsCopyResponse
+	19, // 58: controlplane.v1.DashboardService.ListDashboardVersions:output_type -> controlplane.v1.ListDashboardVersionsResponse
+	21, // 59: controlplane.v1.DashboardService.RestoreDashboardVersion:output_type -> controlplane.v1.RestoreDashboardVersionResponse
+	23, // 60: controlplane.v1.DashboardService.ArchiveDashboard:output_type -> controlplane.v1.ArchiveDashboardResponse
+	25, // 61: controlplane.v1.DashboardService.StarDashboard:output_type -> controlplane.v1.StarDashboardResponse
+	27, // 62: controlplane.v1.DashboardService.UnstarDashboard:output_type -> controlplane.v1.UnstarDashboardResponse
+	29, // 63: controlplane.v1.DashboardService.RecordDashboardView:output_type -> controlplane.v1.RecordDashboardViewResponse
+	31, // 64: controlplane.v1.DashboardService.ListDashboardTemplates:output_type -> controlplane.v1.ListDashboardTemplatesResponse
+	34, // 65: controlplane.v1.DashboardService.PromoteDashboardToCode:output_type -> controlplane.v1.PromoteDashboardToCodeResponse
+	54, // [54:66] is the sub-list for method output_type
+	42, // [42:54] is the sub-list for method input_type
+	42, // [42:42] is the sub-list for extension type_name
+	42, // [42:42] is the sub-list for extension extendee
+	0,  // [0:42] is the sub-list for field type_name
 }
 
 func init() { file_services_dashboard_v1_dashboard_proto_init() }
@@ -2542,15 +2651,15 @@ func file_services_dashboard_v1_dashboard_proto_init() {
 	}
 	file_services_dashboard_v1_dashboard_proto_msgTypes[6].OneofWrappers = []any{}
 	file_services_dashboard_v1_dashboard_proto_msgTypes[8].OneofWrappers = []any{}
-	file_services_dashboard_v1_dashboard_proto_msgTypes[13].OneofWrappers = []any{}
-	file_services_dashboard_v1_dashboard_proto_msgTypes[29].OneofWrappers = []any{}
+	file_services_dashboard_v1_dashboard_proto_msgTypes[14].OneofWrappers = []any{}
+	file_services_dashboard_v1_dashboard_proto_msgTypes[30].OneofWrappers = []any{}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_services_dashboard_v1_dashboard_proto_rawDesc), len(file_services_dashboard_v1_dashboard_proto_rawDesc)),
 			NumEnums:      2,
-			NumMessages:   32,
+			NumMessages:   33,
 			NumExtensions: 0,
 			NumServices:   1,
 		},

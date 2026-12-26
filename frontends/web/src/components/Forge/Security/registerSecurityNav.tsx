@@ -2,8 +2,8 @@
 
 /**
  * Security ▾'s rows (U6 follow-up): the Security pages register into the
- * nav's Security group (consoleNavRegistry.ts, `group: "security"`), which the
- * shell's nav draws only once a row has joined it. Two rows, in this order:
+ * nav's Security group (consoleNavRegistry.ts, `group: "security"`), first,
+ * before its Secrets and Activity (U17). Two rows, in this order:
  *
  *   Vulnerabilities   /forge/p/<app>/security/vulnerabilities   lit on the list and on one advisory
  *   SBOMs             /forge/p/<app>/security/sboms

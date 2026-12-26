@@ -126,7 +126,8 @@ export default function PageHeader({
           {subtitle ? <p className="text-sm text-ink-muted">{subtitle}</p> : null}
         </div>
         {(controls || actionButtons.length > 0) && (
-          <div className="flex shrink-0 flex-wrap items-center gap-2">
+          // min-w-0, not shrink-0: on a row of its own narrower than the buttons (a phone), they wrap instead of running off the edge.
+          <div className="flex min-w-0 flex-wrap items-center gap-2">
             {controls}
             {actionButtons}
           </div>

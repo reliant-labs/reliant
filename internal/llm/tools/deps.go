@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are each tool's own declaration of what it needs from
-// the database; mock_gen.go mocks them. *db.Repo satisfies every one, and
+// the database; mock_gen.go mocks them. RepoWithChats satisfies every one, and
 // ToolsFactory hands it to each tool as that tool's role (store, factory.go).
 //
 // A tool's store lists the methods the tool calls itself and embeds the role
@@ -233,17 +233,38 @@ type scenarioRunDrafts interface {
 	workflowDraftLookup
 }
 
-// ScenarioStore is the scenario rows the scenario tools find and rewrite.
-// store.WorkflowScenarioExtStore satisfies it.
+// ScenarioStore is the scenario rows the scenario tools list, find, write,
+// record results on and delete. store.WorkflowScenarioExtStore satisfies it.
 type ScenarioStore interface {
 	FindWorkflowScenarioByName(ctx context.Context, draftID string, name string) (*db.WorkflowScenario, error)
 	ReplaceWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error
+	InsertWorkflowScenario(ctx context.Context, s *db.WorkflowScenario) error
+	ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error)
+	RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
+	RemoveWorkflowScenario(ctx context.Context, id string) error
 }
 
-// scenarioFinder is the scenario read of view_scenario, delete_scenario and
-// run_scenario.
+// scenarioFinder is the scenario read of view_scenario.
 type scenarioFinder interface {
 	FindWorkflowScenarioByName(ctx context.Context, draftID string, name string) (*db.WorkflowScenario, error)
+}
+
+// scenarioLister is the scenario read of list_scenarios.
+type scenarioLister interface {
+	ListDraftWorkflowScenarios(ctx context.Context, draftID string) ([]*db.WorkflowScenario, error)
+}
+
+// scenarioRunRows is the scenario rows run_scenario finds and records the
+// outcome of a run on.
+type scenarioRunRows interface {
+	scenarioFinder
+	RecordWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
+}
+
+// scenarioDeleteRows is the scenario rows delete_scenario finds and deletes.
+type scenarioDeleteRows interface {
+	scenarioFinder
+	RemoveWorkflowScenario(ctx context.Context, id string) error
 }
 
 // LaunchedRunCounter counts the runs a user's agents have launched and that
@@ -269,11 +290,10 @@ type WorkflowSlugChecker interface {
 	WorkflowSlugExists(ctx context.Context, userID string, slug string) (bool, error)
 }
 
-// scenarioExecStore is what runScenarioByName writes and loads with: the
-// scenario's recorded result and the loader the run resolves refs with.
+// scenarioExecStore is what runScenarioByName loads with: the loader the run
+// resolves refs with.
 type scenarioExecStore interface {
 	scenarioLoaderStore
-	UpdateWorkflowScenarioResult(ctx context.Context, id string, status string, result string) error
 }
 
 // --- planning and task tools ---------------------------------------------
@@ -328,9 +348,11 @@ type listReadyTasksStore interface {
 
 // --- attachment and media tools -------------------------------------------
 
-// readAttachmentStore is read_attachment's store.
+// readAttachmentStore is read_attachment's store: the attachment, and the
+// calling chat it is authorized against.
 type readAttachmentStore interface {
 	GetAttachment(ctx context.Context, id string) (*db.Attachment, error)
+	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
 // saveAttachmentStore is save_attachment's store.
@@ -525,7 +547,6 @@ type workflowWriteStore interface {
 
 // listScenariosStore is list_scenarios' store.
 type listScenariosStore interface {
-	ListWorkflowScenariosByDraft(ctx context.Context, workflowDraftID string) ([]*db.WorkflowScenario, error)
 }
 
 // viewScenarioStore is view_scenario's store.
@@ -539,12 +560,10 @@ type editScenarioStore interface {
 // writeScenarioStore is write_scenario's store; it runs the scenario it saves.
 type writeScenarioStore interface {
 	scenarioExecStore
-	CreateWorkflowScenario(ctx context.Context, scenario *db.WorkflowScenario) error
 }
 
 // deleteScenarioStore is delete_scenario's store.
 type deleteScenarioStore interface {
-	DeleteWorkflowScenario(ctx context.Context, id string) error
 }
 
 // runScenarioStore is run_scenario's store.

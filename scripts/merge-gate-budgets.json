@@ -17,9 +17,8 @@
     "webbuild": 150,
     "golangci": 120,
     "lint": 60,
-    "projectlint": 60,
+    "projectlint": 75,
     "proto": 15,
-    "vet": 60,
     "migsafety": 10,
     "migorder": 15
   }

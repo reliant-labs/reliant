@@ -47,6 +47,10 @@ The token is stored hashed and shown once: `reliant trigger activate` prints it 
 
 ## Your organization's alerts
 
+<Warning>
+**Deprecated.** Alerts and errors are [platform events](/automations/platform-events) now: `integration: {integration: reliant_cloud, events: [alert.firing, issue.new, ...]}`. Their fields are typed and filterable in CEL, a silenced alert is marked rather than dropped, and they need no Alertmanager route. `source: alerting` keeps working, and validation warns on it. A trigger you keep only for the activations made of it can say so with `deprecated:` and `replaced_by:` (below); the built-in Autopilot on-call and runbook ingest workflows do.
+</Warning>
+
 A webhook declared with `source: alerting` is delivered to by Reliant's own alerting rather than by a sender you configure:
 
 ```yaml
@@ -56,6 +60,41 @@ triggers:
 ```
 
 On Reliant's hosted platform, enabling it connects the automation to your organization's alerts: every critical or error alert of the project's environments, and the platform's new, regressed and spiking issue alerts, reaches it as an Alertmanager notification. There is no URL or token to copy and no alert route to write, and your other receivers and routes are unchanged. Disabling or deleting the automation disconnects it; rotating its token reconnects it with a new one. Two projects in one organization each receive only their own environments' alerts. Self-hosted, without the control plane, it is a plain webhook: point Alertmanager's `webhook_config` at it with the token shown at Enable. The built-in Autopilot on-call workflow declares its trigger this way.
+
+
+To receive other severities, list them. `severities` replaces the default, so name `critical` and `error` too if you still want them; `["*"]` alone takes every alert, whatever its severity. The platform's new, regressed and spiking issue alerts arrive whatever you list:
+
+```yaml
+triggers:
+  - name: alertmanager
+    webhook: {source: alerting, severities: [critical, error, warning]}
+```
+
+`severities` is only valid with `source: alerting`. Each value is an alert's `severity` label, lowercased: letters, digits, `_` and `-`, at most 10 of them. Enabling, editing or rotating the automation applies a changed list at once; after you edit the workflow's YAML of an automation that is already on, the receiver picks up the new list within about fifteen minutes.
+
+
+### Moving a trigger to platform events
+
+Keep the old trigger declared, mark it deprecated, and name the one that replaces it:
+
+```yaml
+triggers:
+  - name: platform-events
+    integration:
+      integration: reliant_cloud
+      events: [alert.firing, issue.new, issue.regressed, issue.spiking]
+      match: {project: {input: forge_projects}}
+    filter: trigger.payload.data.silenced != true
+  - name: alertmanager
+    deprecated: Alerts now arrive as Reliant Cloud platform events.
+    replaced_by: platform-events
+    webhook: {source: alerting}
+```
+
+- Every activation of `alertmanager` keeps firing as before: none goes broken. Its row in the app says it is deprecated and shows the `deprecated:` text.
+- Turning the workflow on enables `platform-events` and leaves `alertmanager` off; a setup that still runs on `alertmanager` keeps it until it moves.
+- Reliant moves each activation onto `platform-events` in place (same automation, history and settings) once it can: its owner has a Reliant Cloud connection whose token Reliant minted, that is still live, reads every family the replacement listens to (`obs:read` or `events:read` for alerts and issues) and is not bound to one environment, and the project has a forge project to follow. A `reliant_cloud.project` input the activation does not set takes the project's forge project name. A pasted token is never moved onto, because Reliant cannot tell which events it reads. Until then the activation stays on the webhook. To switch sooner, remove it and turn the workflow on again.
+- `replaced_by` must name a current trigger of the same workflow, and needs `deprecated:`.
 
 ## What the run sees
 
@@ -91,13 +130,15 @@ triggers:
     dedupe_window: 4h
 ```
 
-`dedupe_key` is a template over `trigger`, the same root a filter reads. It replaces the header-or-body default for this trigger. Deliveries that render the same key within one `dedupe_window` are **one event**: the first starts a run, and the rest are recorded in the automation's history as duplicates and start nothing. Here a re-sent `firing` notification for a group is one run, while its `resolved` notification (a different key) is another.
+`dedupe_key` is a template over `trigger`, the same root a filter reads. It replaces the header-or-body default for this trigger. Deliveries that render the same key within one `dedupe_window` are **one event**: the first starts a run, and each later one is recorded in the automation's history as **skipped**, with `deduplicated:` and the event that ran, and starts nothing (its `202` says `"outcome": "skipped"`). Here a re-sent `firing` notification for a group is one run, while its `resolved` notification (a different key) is another.
 
 The window is explicit:
 
 - **Default 1 hour, at most 24 hours** (at least one second). Write it as a duration: `30m`, `4h`.
 - It is a **fixed clock bucket** aligned to UTC, not a sliding window. Two deliveries that straddle a bucket boundary are two events, so the window is the *longest* a repeat can be suppressed, and may be shorter. An alert that is still firing after the window is reported again, which is usually what you want.
-- It needs a `dedupe_key`, and applies to webhook triggers only. Integration, schedule and workflow-event triggers already dedupe by their own event id.
+- It needs a `dedupe_key`, and applies to webhook and integration triggers. Schedule and workflow-event triggers are keyed by what fired them.
+
+To cap how many runs a burst of distinct deliveries can start, add a `rate_limit` (`{runs: 6, per: 1h}`); see [Storm control](/automations/overview#storm-control-dedupe-and-rate-limits).
 
 A key that cannot be rendered for a delivery (the payload has no `groupKey`, or it renders empty) falls back to the default key for that delivery, so a key that does not fit the payload never drops or merges events. Save-time validation checks that the template compiles, has a `{{ }}`, and that the window is a duration in range. To see what a key renders to before you enable anything:
 

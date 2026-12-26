@@ -590,7 +590,7 @@ func (m *MockRepoLister) ListReposByProjectCalls() []MockRepoListerListReposByPr
 var _ RepoLister = (*MockRepoLister)(nil)
 
 // forge:section MockRepository
-// forge:hash=70afb24fef210c63038d25f9d04f100cf4e3bfd3ff8546f0d35a6512bc4755a7
+// forge:hash=0734933b1c238164e3e865345d285c2e3b78d8a3224a93904f13ef985721c5d7
 
 // MockRepository is a test mock for the Repository interface.
 //
@@ -603,20 +603,16 @@ type MockRepository struct {
 	contractkit.Recorder
 	AssignUnassignedOrgFunc                func(context.Context, string, string) error
 	CreateProjectFunc                      func(context.Context, *db.Project) error
-	GetProjectByPathAndUserFunc            func(context.Context, string, string) (*db.Project, error)
-	GetProjectByRemoteURLAndUserFunc       func(context.Context, string, string) (*db.Project, error)
 	ListProjectsFunc                       func(context.Context, db.ProjectFilters) ([]*db.Project, error)
 	UpdateProjectFunc                      func(context.Context, *db.Project, string) error
 	SetProjectForgeNameFunc                func(context.Context, string, string, string) (bool, error)
 	TouchProjectFunc                       func(context.Context, string, string) error
-	DeleteProjectFunc                      func(context.Context, string, string) error
 	UpsertProjectDaemonFunc                func(context.Context, string, string, string, *string) error
 	RecordObservedProjectDaemonInScopeFunc func(context.Context, string, string, string, *string, *core.OrgScope) (bool, error)
 	UpsertQueuedProjectDaemonFunc          func(context.Context, string, string, string, *string, string, []string) error
 	IsDaemonIDAttachedFunc                 func(context.Context, string, time.Duration) (bool, error)
 	ListProjectDaemonsForProjectFunc       func(context.Context, string) ([]*core.ProjectDaemon, error)
 	GetDaemonFunc                          func(context.Context, string) (*db.Daemon, error)
-	DeleteProjectDaemonFunc                func(context.Context, string, string) error
 	BeginCheckoutTeardownFunc              func(context.Context, string, string, string, string, func(ctx context.Context) error) (*db.CheckoutTeardown, error)
 	SettleCheckoutTeardownFunc             func(context.Context, string, string, string) (*db.CheckoutTeardown, error)
 	CreateRepoFunc                         func(context.Context, *core.Repo) error
@@ -654,24 +650,6 @@ func (m *MockRepository) CreateProject(ctx context.Context, project *db.Project)
 	return contractkit.MockNotSet("MockRepository", "CreateProject")
 }
 
-// GetProjectByPathAndUser records the call and delegates to GetProjectByPathAndUserFunc when set.
-func (m *MockRepository) GetProjectByPathAndUser(ctx context.Context, path string, userID string) (*db.Project, error) {
-	m.Recorder.Record("GetProjectByPathAndUser", ctx, path, userID)
-	if m.GetProjectByPathAndUserFunc != nil {
-		return m.GetProjectByPathAndUserFunc(ctx, path, userID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "GetProjectByPathAndUser")
-}
-
-// GetProjectByRemoteURLAndUser records the call and delegates to GetProjectByRemoteURLAndUserFunc when set.
-func (m *MockRepository) GetProjectByRemoteURLAndUser(ctx context.Context, remoteURL string, userID string) (*db.Project, error) {
-	m.Recorder.Record("GetProjectByRemoteURLAndUser", ctx, remoteURL, userID)
-	if m.GetProjectByRemoteURLAndUserFunc != nil {
-		return m.GetProjectByRemoteURLAndUserFunc(ctx, remoteURL, userID)
-	}
-	return nil, contractkit.MockNotSet("MockRepository", "GetProjectByRemoteURLAndUser")
-}
-
 // ListProjects records the call and delegates to ListProjectsFunc when set.
 func (m *MockRepository) ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error) {
 	m.Recorder.Record("ListProjects", ctx, filters)
@@ -706,15 +684,6 @@ func (m *MockRepository) TouchProject(ctx context.Context, id string, userID str
 		return m.TouchProjectFunc(ctx, id, userID)
 	}
 	return contractkit.MockNotSet("MockRepository", "TouchProject")
-}
-
-// DeleteProject records the call and delegates to DeleteProjectFunc when set.
-func (m *MockRepository) DeleteProject(ctx context.Context, id string, userID string) error {
-	m.Recorder.Record("DeleteProject", ctx, id, userID)
-	if m.DeleteProjectFunc != nil {
-		return m.DeleteProjectFunc(ctx, id, userID)
-	}
-	return contractkit.MockNotSet("MockRepository", "DeleteProject")
 }
 
 // UpsertProjectDaemon records the call and delegates to UpsertProjectDaemonFunc when set.
@@ -769,15 +738,6 @@ func (m *MockRepository) GetDaemon(ctx context.Context, id string) (*db.Daemon, 
 		return m.GetDaemonFunc(ctx, id)
 	}
 	return nil, contractkit.MockNotSet("MockRepository", "GetDaemon")
-}
-
-// DeleteProjectDaemon records the call and delegates to DeleteProjectDaemonFunc when set.
-func (m *MockRepository) DeleteProjectDaemon(ctx context.Context, projectID string, daemonID string) error {
-	m.Recorder.Record("DeleteProjectDaemon", ctx, projectID, daemonID)
-	if m.DeleteProjectDaemonFunc != nil {
-		return m.DeleteProjectDaemonFunc(ctx, projectID, daemonID)
-	}
-	return contractkit.MockNotSet("MockRepository", "DeleteProjectDaemon")
 }
 
 // BeginCheckoutTeardown records the call and delegates to BeginCheckoutTeardownFunc when set.
@@ -975,50 +935,6 @@ func (m *MockRepository) CreateProjectCalls() []MockRepositoryCreateProjectCall 
 	return out
 }
 
-// MockRepositoryGetProjectByPathAndUserCall is one recorded call of MockRepository.GetProjectByPathAndUser, one
-// field per parameter.
-type MockRepositoryGetProjectByPathAndUserCall struct {
-	Ctx    context.Context
-	Path   string
-	UserID string
-}
-
-// GetProjectByPathAndUserCalls returns every recorded GetProjectByPathAndUser call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetProjectByPathAndUser").
-func (m *MockRepository) GetProjectByPathAndUserCalls() []MockRepositoryGetProjectByPathAndUserCall {
-	var out []MockRepositoryGetProjectByPathAndUserCall
-	for _, c := range m.Recorder.Calls("GetProjectByPathAndUser") {
-		var r MockRepositoryGetProjectByPathAndUserCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.Path, _ = c.Args[1].(string)
-		r.UserID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryGetProjectByRemoteURLAndUserCall is one recorded call of MockRepository.GetProjectByRemoteURLAndUser, one
-// field per parameter.
-type MockRepositoryGetProjectByRemoteURLAndUserCall struct {
-	Ctx       context.Context
-	RemoteURL string
-	UserID    string
-}
-
-// GetProjectByRemoteURLAndUserCalls returns every recorded GetProjectByRemoteURLAndUser call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetProjectByRemoteURLAndUser").
-func (m *MockRepository) GetProjectByRemoteURLAndUserCalls() []MockRepositoryGetProjectByRemoteURLAndUserCall {
-	var out []MockRepositoryGetProjectByRemoteURLAndUserCall
-	for _, c := range m.Recorder.Calls("GetProjectByRemoteURLAndUser") {
-		var r MockRepositoryGetProjectByRemoteURLAndUserCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.RemoteURL, _ = c.Args[1].(string)
-		r.UserID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
 // MockRepositoryListProjectsCall is one recorded call of MockRepository.ListProjects, one
 // field per parameter.
 type MockRepositoryListProjectsCall struct {
@@ -1099,28 +1015,6 @@ func (m *MockRepository) TouchProjectCalls() []MockRepositoryTouchProjectCall {
 	var out []MockRepositoryTouchProjectCall
 	for _, c := range m.Recorder.Calls("TouchProject") {
 		var r MockRepositoryTouchProjectCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.UserID, _ = c.Args[2].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryDeleteProjectCall is one recorded call of MockRepository.DeleteProject, one
-// field per parameter.
-type MockRepositoryDeleteProjectCall struct {
-	Ctx    context.Context
-	ID     string
-	UserID string
-}
-
-// DeleteProjectCalls returns every recorded DeleteProject call, oldest first, with
-// its arguments typed. It reads the same log as Calls("DeleteProject").
-func (m *MockRepository) DeleteProjectCalls() []MockRepositoryDeleteProjectCall {
-	var out []MockRepositoryDeleteProjectCall
-	for _, c := range m.Recorder.Calls("DeleteProject") {
-		var r MockRepositoryDeleteProjectCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
 		r.UserID, _ = c.Args[2].(string)
@@ -1270,28 +1164,6 @@ func (m *MockRepository) GetDaemonCalls() []MockRepositoryGetDaemonCall {
 		var r MockRepositoryGetDaemonCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockRepositoryDeleteProjectDaemonCall is one recorded call of MockRepository.DeleteProjectDaemon, one
-// field per parameter.
-type MockRepositoryDeleteProjectDaemonCall struct {
-	Ctx       context.Context
-	ProjectID string
-	DaemonID  string
-}
-
-// DeleteProjectDaemonCalls returns every recorded DeleteProjectDaemon call, oldest first, with
-// its arguments typed. It reads the same log as Calls("DeleteProjectDaemon").
-func (m *MockRepository) DeleteProjectDaemonCalls() []MockRepositoryDeleteProjectDaemonCall {
-	var out []MockRepositoryDeleteProjectDaemonCall
-	for _, c := range m.Recorder.Calls("DeleteProjectDaemon") {
-		var r MockRepositoryDeleteProjectDaemonCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ProjectID, _ = c.Args[1].(string)
-		r.DaemonID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
@@ -1900,7 +1772,7 @@ func (m *MockProjectAppDeletions) PurgeNowCalls() []MockProjectAppDeletionsPurge
 var _ ProjectAppDeletions = (*MockProjectAppDeletions)(nil)
 
 // forge:section MockProjectPurges
-// forge:hash=418f288b12e65f12a558acc4249e9cd3a09eeae9bc39d24d8aeea89ae16edca2
+// forge:hash=80db3d132a18401816514ec3891e4ac9d73ae7cafdce803169fc22594d8b1fd1
 
 // MockProjectPurges is a test mock for the ProjectPurges interface.
 //
@@ -1913,8 +1785,8 @@ type MockProjectPurges struct {
 	contractkit.Recorder
 	ScheduleProjectDeletionFunc func(context.Context, string, string, time.Time, core.ProjectDecision) (core.ProjectDeletion, error)
 	RestoreProjectFunc          func(context.Context, string, core.ProjectDecision) ([]string, error)
-	ClaimProjectPurgeNowFunc    func(context.Context, string, core.ProjectDecision) error
-	PurgeClaimedProjectFunc     func(context.Context, string, string) ([]string, error)
+	ClaimProjectPurgeNowFunc    func(context.Context, string, core.ProjectDecision) (core.ProjectPurgeClaim, error)
+	PurgeClaimedProjectFunc     func(context.Context, core.ProjectPurgeClaim) ([]string, error)
 	ListDeletedProjectsFunc     func(context.Context, string, *core.OrgScope, bool) ([]*core.Project, error)
 }
 
@@ -1937,19 +1809,19 @@ func (m *MockProjectPurges) RestoreProject(ctx context.Context, id string, decid
 }
 
 // ClaimProjectPurgeNow records the call and delegates to ClaimProjectPurgeNowFunc when set.
-func (m *MockProjectPurges) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) error {
+func (m *MockProjectPurges) ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error) {
 	m.Recorder.Record("ClaimProjectPurgeNow", ctx, id, decided)
 	if m.ClaimProjectPurgeNowFunc != nil {
 		return m.ClaimProjectPurgeNowFunc(ctx, id, decided)
 	}
-	return contractkit.MockNotSet("MockProjectPurges", "ClaimProjectPurgeNow")
+	return *new(core.ProjectPurgeClaim), contractkit.MockNotSet("MockProjectPurges", "ClaimProjectPurgeNow")
 }
 
 // PurgeClaimedProject records the call and delegates to PurgeClaimedProjectFunc when set.
-func (m *MockProjectPurges) PurgeClaimedProject(ctx context.Context, id string, owner string) ([]string, error) {
-	m.Recorder.Record("PurgeClaimedProject", ctx, id, owner)
+func (m *MockProjectPurges) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
+	m.Recorder.Record("PurgeClaimedProject", ctx, claim)
 	if m.PurgeClaimedProjectFunc != nil {
-		return m.PurgeClaimedProjectFunc(ctx, id, owner)
+		return m.PurgeClaimedProjectFunc(ctx, claim)
 	}
 	return nil, contractkit.MockNotSet("MockProjectPurges", "PurgeClaimedProject")
 }
@@ -2037,8 +1909,7 @@ func (m *MockProjectPurges) ClaimProjectPurgeNowCalls() []MockProjectPurgesClaim
 // field per parameter.
 type MockProjectPurgesPurgeClaimedProjectCall struct {
 	Ctx   context.Context
-	ID    string
-	Owner string
+	Claim core.ProjectPurgeClaim
 }
 
 // PurgeClaimedProjectCalls returns every recorded PurgeClaimedProject call, oldest first, with
@@ -2048,8 +1919,7 @@ func (m *MockProjectPurges) PurgeClaimedProjectCalls() []MockProjectPurgesPurgeC
 	for _, c := range m.Recorder.Calls("PurgeClaimedProject") {
 		var r MockProjectPurgesPurgeClaimedProjectCall
 		r.Ctx, _ = c.Args[0].(context.Context)
-		r.ID, _ = c.Args[1].(string)
-		r.Owner, _ = c.Args[2].(string)
+		r.Claim, _ = c.Args[1].(core.ProjectPurgeClaim)
 		out = append(out, r)
 	}
 	return out

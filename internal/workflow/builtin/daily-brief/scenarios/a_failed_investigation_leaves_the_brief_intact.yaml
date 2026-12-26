@@ -1,0 +1,34 @@
+name: a_failed_investigation_leaves_the_brief_intact
+description: The investigating agent ends without an answer. The brief still arrives, with the stored facts and no findings.
+inputs:
+  sections: [work]
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: probe
+    black_box: true
+    output: {completed: false, response: null}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    findings: {items: []}
+    order: {keys: ["run:imp"]}
+  messages:
+    save_brief:
+      content_contains: ["1. ❌ Nightly import — disk full on host-1"]
+      content_not_contains: ["Already resolved"]

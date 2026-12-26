@@ -15,7 +15,7 @@ import (
 
 // setupPresetTestDB creates a database with migrations for preset testing.
 // Returns a Repo and a cleanup function.
-func setupPresetTestRepo(t *testing.T) (*Repo, func()) {
+func setupPresetTestRepo(t *testing.T) (*TestDB, func()) {
 	t.Helper()
 	return SetupTestDB(t)
 }
@@ -43,7 +43,7 @@ func TestPresetCRUD(t *testing.T) {
 			},
 		}
 
-		saved, err := repo.CreatePreset(ctx, preset)
+		saved, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -75,7 +75,7 @@ func TestPresetCRUD(t *testing.T) {
 			},
 		}
 
-		saved, err := repo.CreatePreset(ctx, preset)
+		saved, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -99,13 +99,13 @@ func TestPresetCRUD(t *testing.T) {
 			Tag:    "agent",
 			Params: map[string]interface{}{"model": "test"},
 		}
-		_, err := repo.CreatePreset(ctx, preset)
+		_, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
 
 		// Get it back
-		found, err := repo.GetPresetBySlug(ctx, userID, "get-test")
+		found, err := store.GetPresetBySlug(ctx, repo.ORM(), userID, "get-test")
 		if err != nil {
 			t.Fatalf("GetPresetBySlug failed: %v", err)
 		}
@@ -118,7 +118,7 @@ func TestPresetCRUD(t *testing.T) {
 	})
 
 	t.Run("GetPresetBySlug_NotFound", func(t *testing.T) {
-		found, err := repo.GetPresetBySlug(ctx, userID, "nonexistent")
+		found, err := store.GetPresetBySlug(ctx, repo.ORM(), userID, "nonexistent")
 		// Should return sql.ErrNoRows when not found
 		if err == nil {
 			t.Error("expected error for nonexistent preset")
@@ -142,7 +142,7 @@ func TestPresetCRUD(t *testing.T) {
 				Tag:    "agent",
 				Params: map[string]interface{}{},
 			}
-			_, err := repo.CreatePreset(ctx, preset)
+			_, err := store.InsertPreset(ctx, repo.ORM(), preset)
 			if err != nil {
 				t.Fatalf("CreatePreset failed: %v", err)
 			}
@@ -170,13 +170,13 @@ func TestPresetCRUD(t *testing.T) {
 			Tag:    "orchestrator",
 			Params: map[string]interface{}{},
 		}
-		_, err := repo.CreatePreset(ctx, orchPreset)
+		_, err := store.InsertPreset(ctx, repo.ORM(), orchPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
 
 		// List by tag "orchestrator"
-		presets, err := repo.ListPresetsByTag(ctx, userID, "orchestrator", "")
+		presets, err := store.ListPresetsByTag(ctx, repo.ORM(), userID, "orchestrator", "")
 		if err != nil {
 			t.Fatalf("ListPresetsByTag failed: %v", err)
 		}
@@ -204,7 +204,7 @@ func TestPresetCRUD(t *testing.T) {
 			Tag:         "agent",
 			Params:      map[string]interface{}{"model": "original"},
 		}
-		saved, err := repo.CreatePreset(ctx, preset)
+		saved, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -214,7 +214,7 @@ func TestPresetCRUD(t *testing.T) {
 		saved.Description = ptr.Of("Updated description")
 		saved.Params = map[string]interface{}{"model": "updated"}
 
-		updated, err := repo.UpdatePreset(ctx, saved)
+		updated, err := store.ReplacePreset(ctx, repo.ORM(), saved)
 		if err != nil {
 			t.Fatalf("UpdatePreset failed: %v", err)
 		}
@@ -240,13 +240,13 @@ func TestPresetCRUD(t *testing.T) {
 			Tag:    "agent",
 			Params: map[string]interface{}{},
 		}
-		saved, err := repo.CreatePreset(ctx, preset)
+		saved, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
 
 		// Delete it
-		err = repo.DeletePreset(ctx, saved.ID)
+		err = store.RemovePreset(ctx, repo.ORM(), saved.ID)
 		if err != nil {
 			t.Fatalf("DeletePreset failed: %v", err)
 		}
@@ -294,7 +294,7 @@ func TestPresetCRUD(t *testing.T) {
 			Tag:    "agent",
 			Params: map[string]interface{}{"model": "initial"},
 		}
-		_, err := repo.CreatePreset(ctx, preset)
+		_, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -336,7 +336,7 @@ func TestPresetProjectScope(t *testing.T) {
 
 	// Create a project for project-scoped tests
 	now := time.Now().UTC()
-	err := repo.CreateProject(ctx, &Project{
+	err := store.InsertProject(ctx, repo.ORM(), &Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Test Project",
@@ -360,7 +360,7 @@ func TestPresetProjectScope(t *testing.T) {
 			Params:    map[string]interface{}{"model": "claude-sonnet"},
 		}
 
-		saved, err := repo.CreatePreset(ctx, preset)
+		saved, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -384,7 +384,7 @@ func TestPresetProjectScope(t *testing.T) {
 			Tag:       "agent",
 			Params:    map[string]interface{}{},
 		}
-		_, err := repo.CreatePreset(ctx, globalPreset)
+		_, err := store.InsertPreset(ctx, repo.ORM(), globalPreset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
@@ -405,7 +405,7 @@ func TestPresetProjectScope(t *testing.T) {
 
 	t.Run("ListUserPresetsByProject", func(t *testing.T) {
 		// List presets for specific project
-		presets, err := repo.ListUserPresetsByProject(ctx, userID, projectID)
+		presets, err := store.ListUserPresetsByProject(ctx, repo.ORM(), userID, projectID)
 		if err != nil {
 			t.Fatalf("ListUserPresetsByProject failed: %v", err)
 		}
@@ -440,13 +440,13 @@ func TestPresetProjectScope(t *testing.T) {
 			Tag:       "agent",
 			Params:    map[string]interface{}{},
 		}
-		_, err := repo.CreatePreset(ctx, preset)
+		_, err := store.InsertPreset(ctx, repo.ORM(), preset)
 		if err != nil {
 			t.Fatalf("CreatePreset failed: %v", err)
 		}
 
 		// Find it with project scope
-		found, err := repo.GetPresetBySlugAndProject(ctx, userID, "project-lookup-test", projectID)
+		found, err := store.GetPresetBySlugAndProject(ctx, repo.ORM(), userID, "project-lookup-test", projectID)
 		if err != nil {
 			t.Fatalf("GetPresetBySlugAndProject failed: %v", err)
 		}

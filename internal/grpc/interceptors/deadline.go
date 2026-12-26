@@ -50,6 +50,12 @@ func ProcedureTimeouts(owned ...map[string]time.Duration) map[string]time.Durati
 		// Chat operations that involve workflows - initial setup can take time
 		"/reliant.v1.ChatService/StartChat":   30 * time.Second,
 		"/reliant.v1.ChatService/SendMessage": 30 * time.Second,
+		// A light tool runs up to 12s (light_tool.runTimeout) and answers in its
+		// own words when it does not; under the gateway's 15s for a unary RPC.
+		"/reliant.v1.LightToolService/RunLightTool": 14 * time.Second,
+		// A test push waits up to 10s for the browser's push service
+		// (webpush.RequestTimeout), then writes down what became of it.
+		"/reliant.v1.PushService/SendTestPush": 14 * time.Second,
 		// Provider API key validation - Gemini requires minimum 10s deadline
 		"/reliant.v1.SettingsService/ValidateProviderAPIKey":            20 * time.Second,
 		"/reliant.v1.ProviderAccountService/AddProviderAPIKey":          20 * time.Second,

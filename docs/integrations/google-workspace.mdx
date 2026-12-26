@@ -1,0 +1,91 @@
+---
+title: "Google Workspace"
+description: "Google Drive, Docs, Slides, Tasks and Chat for Reliant agents, through one Google connection and Google's own MCP servers."
+---
+
+Google Drive, Google Docs, Google Slides, Google Tasks and Google Chat give an agent tools that work as the Google account you connect. They all go through **one Google connection**: you connect Google once, and each product asks for its own access the first time you turn it on. Their tools come from Google's hosted MCP servers (`https://<product>mcp.googleapis.com/mcp/v1`), and Reliant calls them on its servers, so they work in [no-machine runs](/automations/no-machine-runs) too.
+
+They are **agent tools only**. In a chat an agent loads them with `load_tool`; in a workflow or preset, list them in `preloaded_tools` or `loadable_tools` by name or by glob, such as `google_tasks__*` (see [the LLM guide](/reference/llm-guide)). A workflow `action` node can't use them: such a step is refused with a message naming the agent tool to use instead.
+
+[Gmail](/integrations/gmail), [Google Calendar](/integrations/google-calendar) and [Google Sheets](/integrations/google-sheets) keep their own connections and are not part of this one.
+
+## Connecting
+
+1. Open **Connectors** and choose **Connect** beside **Google**. You sign in with Google and approve only the basic sign-in permissions that tell Reliant which account you are. The connection is labelled with the account's email address.
+2. Open the **Google** row under **Your connectors** and choose **Allow access** beside each product you want. Google asks for that product's permissions on top of what you have already allowed, and the same connection is widened in place: there is never a second Google connection to manage, and allowing one product never takes access away from another.
+
+Until a product's access is allowed, its tools are hidden from agents, and a run that names one is told to allow access in Settings. If Google stops accepting the stored sign-in, the panel at the top of **Connectors** offers **Sign in again**.
+
+| Product | What Google asks you to allow |
+|---------|-------------------------------|
+| Google Drive | See, edit, create and delete all of your Drive files |
+| Google Docs | See, edit, create and delete your Google Docs |
+| Google Slides | See, edit, create and delete your Google Slides presentations |
+| Google Tasks | Create, edit, organise and delete your tasks |
+| Google Chat | See your conversations and messages, send messages and reactions, create conversations, manage their members, and change your read state and notification settings |
+
+Deleting the Google connection makes Reliant forget its sign-in, but leaves your grant with Google in place, because the same Google sign-in may also back your Gmail, Calendar or Sheets connection. To remove the grant itself, use [your Google account's third-party access page](https://myaccount.google.com/permissions).
+
+## Approvals
+
+When Google's server asks you to confirm a change before it makes it, for example before a file is shared, Reliant shows that question as an approval card in the chat, with Google's own wording and options; a workflow run pauses on it the same way. If you decline, nothing is changed.
+
+## Tools
+
+Each tool is named `<product>__<tool>`.
+
+### Google Drive
+
+| Tools | What they do |
+|-------|--------------|
+| `google_drive__search_files`, `google_drive__list_recent_files`, `google_drive__get_file_metadata`, `google_drive__get_file_permissions` | Find files and read their details and sharing |
+| `google_drive__read_file_content`, `google_drive__download_file_content`, `google_drive__list_file_revisions` | Read a file's text, download it, and list its revisions |
+| `google_drive__create_file`, `google_drive__copy_file`, `google_drive__update_file`, `google_drive__upload_file_revision`, `google_drive__trash_file` | Create, copy, change, replace and trash files |
+| `google_drive__share_file`, `google_drive__request_access` | Share a file, or ask its owner for access |
+| `google_drive__add_comment_reply`, `google_drive__resolve_comment_thread` | Reply to and resolve comments |
+| `google_drive__list_shared_drives`, `google_drive__get_shared_drive_metadata` | Read shared drives |
+
+### Google Docs
+
+| Tools | What they do |
+|-------|--------------|
+| `google_docs__read_doc` | Read a document, its structure and optionally its comments |
+| `google_docs__update_doc` | Edit a document with Docs API requests: insert and replace text, formatting, tables, images, comments and suggestions |
+
+### Google Slides
+
+| Tools | What they do |
+|-------|--------------|
+| `google_slides__read_presentation`, `google_slides__read_slide_page` | Read a presentation, or one slide, with the fields you ask for |
+| `google_slides__read_slide_page_thumbnail` | Get a link to an image of a slide, to see how it looks |
+| `google_slides__update_presentation` | Edit a presentation with Slides API requests: add, move and delete slides; add and style text, shapes, tables, images and lines; comments |
+
+### Google Tasks
+
+| Tools | What they do |
+|-------|--------------|
+| `google_tasks__list_task_lists`, `google_tasks__list_tasks`, `google_tasks__get_task` | Read task lists and tasks |
+| `google_tasks__create_task`, `google_tasks__update_task`, `google_tasks__move_task`, `google_tasks__complete_task`, `google_tasks__uncomplete_task` | Add, change, reorder and tick off tasks |
+| `google_tasks__delete_task`, `google_tasks__undelete_task` | Delete a task, or restore a deleted one |
+| `google_tasks__create_task_list`, `google_tasks__update_task_list` | Add and rename task lists |
+
+### Google Chat
+
+| Tools | What they do |
+|-------|--------------|
+| `google_chat__search_messages`, `google_chat__list_messages` | Search messages across your conversations, or read one conversation or thread in order |
+| `google_chat__search_conversations` | Find a space by name, or a direct message or group chat by its members' email addresses |
+| `google_chat__send_message`, `google_chat__add_reaction` | Send a message (optionally in a thread) and react to one |
+| `google_chat__create_conversation` | Create a named space, a direct message or a group chat |
+| `google_chat__list_memberships`, `google_chat__add_membership`, `google_chat__update_membership`, `google_chat__remove_membership` | See, add and remove members, and change their role |
+| `google_chat__mark_as_read`, `google_chat__mark_as_unread` | Change your read state |
+| `google_chat__get_notification_settings`, `google_chat__update_notification_settings` | Read and change your notification and mute settings, or follow a thread |
+
+`google_chat__create_conversation` can't set a new conversation's history setting, because Reliant doesn't ask for the broader permission to edit spaces that it needs.
+
+## Related topics
+
+- [Integrations overview](/integrations/overview)
+- [Gmail](/integrations/gmail)
+- [Google Calendar](/integrations/google-calendar)
+- [Google Sheets](/integrations/google-sheets)

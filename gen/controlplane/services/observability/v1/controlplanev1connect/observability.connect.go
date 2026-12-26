@@ -99,6 +99,9 @@ const (
 	// ObservabilityServiceListFrontendReplayProcedure is the fully-qualified name of the
 	// ObservabilityService's ListFrontendReplay RPC.
 	ObservabilityServiceListFrontendReplayProcedure = "/controlplane.v1.ObservabilityService/ListFrontendReplay"
+	// ObservabilityServiceGetReleaseSkewProcedure is the fully-qualified name of the
+	// ObservabilityService's GetReleaseSkew RPC.
+	ObservabilityServiceGetReleaseSkewProcedure = "/controlplane.v1.ObservabilityService/GetReleaseSkew"
 )
 
 // ObservabilityServiceClient is a client for the controlplane.v1.ObservabilityService service.
@@ -269,6 +272,29 @@ type ObservabilityServiceClient interface {
 	// forge:custom — a read over runtime configs and the release ledger; a
 	// FrontendReplay row is not a stored entity.
 	ListFrontendReplay(context.Context, *connect.Request[v1.ListFrontendReplayRequest]) (*connect.Response[v1.ListFrontendReplayResponse], error)
+	// GetReleaseSkew answers "which releases are the browsers still running":
+	// for one environment over scope.time_range, one row per release the
+	// callers sent (the x-forge-release handshake, forge serverkit
+	// ReleaseInterceptor), with the sessions and requests on it, its share of
+	// the traffic, how many of its requests reached a service running another
+	// release (skewed) or were refused as older than the service's floor
+	// (outdated, `skew.min_client_release`), when it was last seen, and how
+	// many releases behind the environment's current one it is. Beside them,
+	// the release each service answered with: the backend release in force.
+	//
+	// Read from the server spans forge records the handshake on
+	// (forge.client_release, forge.release, forge.release.skew), weighted for
+	// tail sampling, so requests are estimates; sessions count the browser
+	// session ids those spans carry (none when browser telemetry is off).
+	// The releases-behind count comes from the environment's promotion ledger.
+	//
+	// scope must name exactly one environment (scope.env_ids has one id);
+	// scope.filters is refused. Max range 7 days. Same admission as every
+	// read here: a member of the org, or a machine credential with obs:read.
+	//
+	// forge:custom — a read over spans and the promotion ledger; a release row
+	// is not a stored entity.
+	GetReleaseSkew(context.Context, *connect.Request[v1.GetReleaseSkewRequest]) (*connect.Response[v1.GetReleaseSkewResponse], error)
 }
 
 // NewObservabilityServiceClient constructs a client for the controlplane.v1.ObservabilityService
@@ -436,6 +462,13 @@ func NewObservabilityServiceClient(httpClient connect.HTTPClient, baseURL string
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		getReleaseSkew: connect.NewClient[v1.GetReleaseSkewRequest, v1.GetReleaseSkewResponse](
+			httpClient,
+			baseURL+ObservabilityServiceGetReleaseSkewProcedure,
+			connect.WithSchema(observabilityServiceMethods.ByName("GetReleaseSkew")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -463,6 +496,7 @@ type observabilityServiceClient struct {
 	getReleaseHealth          *connect.Client[v1.GetReleaseHealthRequest, v1.GetReleaseHealthResponse]
 	getUserActivity           *connect.Client[v1.GetUserActivityRequest, v1.GetUserActivityResponse]
 	listFrontendReplay        *connect.Client[v1.ListFrontendReplayRequest, v1.ListFrontendReplayResponse]
+	getReleaseSkew            *connect.Client[v1.GetReleaseSkewRequest, v1.GetReleaseSkewResponse]
 }
 
 // SearchLogs calls controlplane.v1.ObservabilityService.SearchLogs.
@@ -573,6 +607,11 @@ func (c *observabilityServiceClient) GetUserActivity(ctx context.Context, req *c
 // ListFrontendReplay calls controlplane.v1.ObservabilityService.ListFrontendReplay.
 func (c *observabilityServiceClient) ListFrontendReplay(ctx context.Context, req *connect.Request[v1.ListFrontendReplayRequest]) (*connect.Response[v1.ListFrontendReplayResponse], error) {
 	return c.listFrontendReplay.CallUnary(ctx, req)
+}
+
+// GetReleaseSkew calls controlplane.v1.ObservabilityService.GetReleaseSkew.
+func (c *observabilityServiceClient) GetReleaseSkew(ctx context.Context, req *connect.Request[v1.GetReleaseSkewRequest]) (*connect.Response[v1.GetReleaseSkewResponse], error) {
+	return c.getReleaseSkew.CallUnary(ctx, req)
 }
 
 // ObservabilityServiceHandler is an implementation of the controlplane.v1.ObservabilityService
@@ -744,6 +783,29 @@ type ObservabilityServiceHandler interface {
 	// forge:custom — a read over runtime configs and the release ledger; a
 	// FrontendReplay row is not a stored entity.
 	ListFrontendReplay(context.Context, *connect.Request[v1.ListFrontendReplayRequest]) (*connect.Response[v1.ListFrontendReplayResponse], error)
+	// GetReleaseSkew answers "which releases are the browsers still running":
+	// for one environment over scope.time_range, one row per release the
+	// callers sent (the x-forge-release handshake, forge serverkit
+	// ReleaseInterceptor), with the sessions and requests on it, its share of
+	// the traffic, how many of its requests reached a service running another
+	// release (skewed) or were refused as older than the service's floor
+	// (outdated, `skew.min_client_release`), when it was last seen, and how
+	// many releases behind the environment's current one it is. Beside them,
+	// the release each service answered with: the backend release in force.
+	//
+	// Read from the server spans forge records the handshake on
+	// (forge.client_release, forge.release, forge.release.skew), weighted for
+	// tail sampling, so requests are estimates; sessions count the browser
+	// session ids those spans carry (none when browser telemetry is off).
+	// The releases-behind count comes from the environment's promotion ledger.
+	//
+	// scope must name exactly one environment (scope.env_ids has one id);
+	// scope.filters is refused. Max range 7 days. Same admission as every
+	// read here: a member of the org, or a machine credential with obs:read.
+	//
+	// forge:custom — a read over spans and the promotion ledger; a release row
+	// is not a stored entity.
+	GetReleaseSkew(context.Context, *connect.Request[v1.GetReleaseSkewRequest]) (*connect.Response[v1.GetReleaseSkewResponse], error)
 }
 
 // NewObservabilityServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -907,6 +969,13 @@ func NewObservabilityServiceHandler(svc ObservabilityServiceHandler, opts ...con
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	observabilityServiceGetReleaseSkewHandler := connect.NewUnaryHandler(
+		ObservabilityServiceGetReleaseSkewProcedure,
+		svc.GetReleaseSkew,
+		connect.WithSchema(observabilityServiceMethods.ByName("GetReleaseSkew")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/controlplane.v1.ObservabilityService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case ObservabilityServiceSearchLogsProcedure:
@@ -953,6 +1022,8 @@ func NewObservabilityServiceHandler(svc ObservabilityServiceHandler, opts ...con
 			observabilityServiceGetUserActivityHandler.ServeHTTP(w, r)
 		case ObservabilityServiceListFrontendReplayProcedure:
 			observabilityServiceListFrontendReplayHandler.ServeHTTP(w, r)
+		case ObservabilityServiceGetReleaseSkewProcedure:
+			observabilityServiceGetReleaseSkewHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -1048,4 +1119,8 @@ func (UnimplementedObservabilityServiceHandler) GetUserActivity(context.Context,
 
 func (UnimplementedObservabilityServiceHandler) ListFrontendReplay(context.Context, *connect.Request[v1.ListFrontendReplayRequest]) (*connect.Response[v1.ListFrontendReplayResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ObservabilityService.ListFrontendReplay is not implemented"))
+}
+
+func (UnimplementedObservabilityServiceHandler) GetReleaseSkew(context.Context, *connect.Request[v1.GetReleaseSkewRequest]) (*connect.Response[v1.GetReleaseSkewResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.ObservabilityService.GetReleaseSkew is not implemented"))
 }

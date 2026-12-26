@@ -4,8 +4,10 @@ package app
 import (
 	"log/slog"
 
+	"github.com/reliant-labs/forge/pkg/orm"
+	"github.com/reliant-labs/reliant/internal/catalogreads"
 	"github.com/reliant-labs/reliant/internal/daemonmirror"
-	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/handlers/daemon_registry"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/machinetools"
@@ -25,9 +27,11 @@ type machineStores struct {
 
 // MachineControllerDeps are what NewMachineController reads.
 type MachineControllerDeps struct {
-	DB     *db.Repo
-	Router *WorkerDaemonRouter
-	Mirror daemonmirror.Service
+	// Publisher is where the updates its writes commit go out (the hubs).
+	Publisher core.UpdatePublisher
+	DB        catalogreads.DB
+	Router    *WorkerDaemonRouter
+	Mirror    daemonmirror.Service
 	// Logger and Config build the daemon registry service the machine label
 	// and pool tools write through (machinePoolAdmin).
 	Logger *slog.Logger
@@ -44,7 +48,7 @@ func NewMachineController(d MachineControllerDeps) (tools.MachineController, err
 	// The registry service is a library here, not a mount: the label and
 	// pool tools call its rpcs in-process, as the run's owner. Its
 	// IdleTimeouts is the worker's control plane (nil when self-hosted).
-	registryDeps := daemon_registry.Deps{Logger: d.Logger, Config: d.Config, Repo: rowreads.WithRepo(repo), Pools: store.NewMachinePoolExtStore(repo.ORM()), Queues: store.NewMachinePoolWaiterExtStore(repo.ORM()), Mirror: d.Mirror}
+	registryDeps := daemon_registry.Deps{Logger: d.Logger, Config: d.Config, Repo: rowreads.Publishing(repo, d.Publisher), Pools: store.NewMachinePoolExtStore(repo), Queues: store.NewMachinePoolWaiterExtStore(repo), Mirror: d.Mirror}
 	if d.Router != nil && d.Router.ControlPlane != nil {
 		registryDeps.IdleTimeouts = d.Router.ControlPlane
 	}
@@ -56,11 +60,11 @@ func NewMachineController(d MachineControllerDeps) (tools.MachineController, err
 }
 
 // newMachineController is nil when self-hosted (an untyped nil interface).
-func newMachineController(repo *db.Repo, router *WorkerDaemonRouter, pools *daemon_registry.Service) tools.MachineController {
+func newMachineController(repo orm.Context, router *WorkerDaemonRouter, pools *daemon_registry.Service) tools.MachineController {
 	if router == nil || router.NATSDaemonRouter == nil || router.ControlPlane == nil {
 		return nil
 	}
-	orm := repo.ORM()
+	orm := repo
 	return machinetools.New(machinetools.Deps{
 		Registry: machineStores{
 			DaemonExtStore:            store.NewDaemonExtStore(orm),
@@ -72,5 +76,6 @@ func newMachineController(repo *db.Repo, router *WorkerDaemonRouter, pools *daem
 		Waker:    router.NATSDaemonRouter,
 		Actions:  router.ControlPlane,
 		Pools:    pools,
+		Settings: store.NewSettingExtStore(orm),
 	})
 }

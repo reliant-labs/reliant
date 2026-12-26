@@ -1,0 +1,13 @@
+version: "v1.73.3"
+date: "2026-12-21"
+title: "1 fix and 1 other change"
+summary: "Every pull request merged since v1.73.2, grouped by its conventional-commit type."
+sections:
+  - title: "Changed"
+    items:
+      - title: "quarantine flaky TestPastedTokensFromTwoAccountsGetSeparateIdentities (cmd/reliant/cmd)"
+        description: "[#4899](https://github.com/reliant-labs/reliant/pull/4899)"
+  - title: "Fixed"
+    items:
+      - title: "cmd: finish the KCL fixture prewarm before tests run"
+        description: "[#4900](https://github.com/reliant-labs/reliant/pull/4900)"

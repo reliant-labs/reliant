@@ -7,7 +7,7 @@ keywords: ["AI on-call alert triage", "alerts to GitHub issues", "AI incident tr
 
 By the end of this guide, each new production alert or error becomes one GitHub issue, investigated read-only and written up with a severity, evidence, a suspected cause and a proposed fix. A repeat of the same alert comments on that issue instead of opening another.
 
-There is no alert route or token to set up: on Reliant Cloud the on-call trigger is declared `webhook: {source: alerting}`, so turning it on connects it to your organization's alerts ([Webhooks](/automations/webhooks#your-organizations-alerts)).
+There is no alert route or token to set up: on-call listens for your forge projects' alerts and errors as Reliant Cloud [platform events](/automations/platform-events), through a [Reliant Cloud connection](/integrations/reliant-cloud). Turning it on asks for the connection and the projects to follow. (The steps below use the earlier Alertmanager trigger, `webhook: {source: alerting}`, which is deprecated and keeps working; see [Alerts and errors](/guides/autopilot#alerts-and-errors).)
 
 ## Before you begin
 
@@ -52,10 +52,10 @@ There is no alert route or token to set up: on Reliant Cloud the on-call trigger
   </Step>
 
   <Step title="Turn on-call on">
-    In the app, open **Workflows → Library → Autopilot · on-call** and choose **Set up**. From the terminal, inside the project folder:
+    This guide turns on the Alertmanager trigger by name, the path it was recorded with. The app's **Set up** (**Workflows → Library → Autopilot · on-call**) turns on the platform-events trigger instead, which asks for a Reliant Cloud connection and the forge projects to follow. From the terminal, inside the project folder:
 
     ```bash terminal
-    reliant trigger activate --workflow builtin://autopilot-oncall \
+    reliant trigger activate --workflow builtin://autopilot-oncall --trigger alertmanager \
       --machine <machine id or hostname> --name-prefix "acme-app" \
       --params-json '{"service_repos": {"web": "acme/app"}, "default_repo": "acme/app"}'
     ```
@@ -169,4 +169,5 @@ There is no alert route or token to set up: on Reliant Cloud the on-call trigger
 - [Autopilot: alerts and errors](/guides/autopilot#alerts-and-errors): deduplication and what the investigator sees
 - [Go from a production error to a reviewed fix](/guides/workflows/production-error-to-fix): from an on-call issue to a merged fix
 - [Dashboards and alerts](/hosting/observability/dashboards-and-alerts): default alert rules and error issues
-- [Webhooks](/automations/webhooks): the `source: alerting` trigger, and self-hosted Alertmanager
+- [Platform events](/automations/platform-events): the alerts and errors on-call listens for
+- [Webhooks](/automations/webhooks): the deprecated `source: alerting` trigger, and self-hosted Alertmanager

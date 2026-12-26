@@ -171,6 +171,30 @@ func TestGoAnyGoChangeSelectsTreeWalkers(t *testing.T) {
 	}
 }
 
+// A walker that only walking selected runs its walking tests (GoPlan.Run),
+// not its whole suite: internal/db's two guards took 109-247s of its suite
+// in every merge gate. A walker a change reaches runs whole.
+func TestGoWalkerSelectedOnlyForWalkingRunsItsWalkingTests(t *testing.T) {
+	g := testGraph()
+	g.WalkerRun = map[string]string{mod + "/internal/guard": "^(TestEveryFileIsGuarded)$"}
+	pl := classifyIn(g, "internal/other/other.go")
+	if got := pl.Go.Run["./internal/guard"]; got != "^(TestEveryFileIsGuarded)$" || !slices.Contains(goPkgs(pl), "./internal/guard") {
+		t.Fatalf("walker selected only for walking: run %q, packages %v", got, goPkgs(pl))
+	}
+	if _, ok := pl.Go.Run["./internal/other"]; ok {
+		t.Fatalf("a changed package runs whole: %v", pl.Go.Run)
+	}
+	pl = classifyIn(g, "internal/guard/guard.go")
+	if _, ok := pl.Go.Run["./internal/guard"]; ok {
+		t.Fatalf("a changed walker runs whole, got run %v", pl.Go.Run)
+	}
+	// A walker with a walking helper (no WalkerRun entry) runs whole.
+	g.WalkerRun = nil
+	if pl = classifyIn(g, "internal/other/other.go"); len(pl.Go.Run) != 0 {
+		t.Fatalf("a helper-walker runs whole, got run %v", pl.Go.Run)
+	}
+}
+
 func TestIsTreeWalker(t *testing.T) {
 	// The markers are split across literals, as the opt-out is: this file's
 	// package stays a walker by its other files, not by this table.
@@ -432,6 +456,16 @@ func TestForgeInputClaimsNothingForTheTestLanes(t *testing.T) {
 	pl := classify("deploy/observability/x.json")
 	if pl.Go.Full || pl.Web.Full || pl.Electron.Full {
 		t.Fatalf("a forge input must not widen the test lanes: go=%v web=%v electron=%v", pl.Go.Full, pl.Web.Full, pl.Electron.Full)
+	}
+}
+
+// A flake quarantine entry only narrows what the gates run (every go test
+// skips it): it must not trip the fail-safe that runs every lane in full.
+func TestQuarantineEntryWidensNoLane(t *testing.T) {
+	pl := classify("ci/quarantine/go/internal/leaf/TestFlaky.yaml")
+	if pl.Go.Full || pl.Web.Full || pl.Electron.Full {
+		t.Fatalf("a quarantine entry must not widen the test lanes: go=%v %v web=%v electron=%v",
+			pl.Go.Full, pl.Go.Reasons, pl.Web.Full, pl.Electron.Full)
 	}
 }
 

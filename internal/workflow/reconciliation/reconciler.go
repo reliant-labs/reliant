@@ -20,7 +20,6 @@ import (
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/observe"
-	"github.com/reliant-labs/forge/pkg/orm"
 	commonpb "go.temporal.io/api/common/v1"
 	"go.temporal.io/api/enums/v1"
 	failurepb "go.temporal.io/api/failure/v1"
@@ -35,8 +34,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/observability"
+	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/telemetry"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
+	"github.com/reliant-labs/reliant/internal/terminaltx"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	v2workflow "github.com/reliant-labs/reliant/internal/workflow"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/handlers"
@@ -108,6 +109,10 @@ type Reconciler struct {
 	mailbox    Mailbox
 	orphans    Orphans
 	tempClient client.Client
+
+	// runLocks is the run-control lock resolveOrphanedAgentMessages marks
+	// mail under (SetRunControlLocks).
+	runLocks runs.RunControlLocks
 
 	// owners answers whose chat a pass is working on, so the records it logs
 	// name a user (see scope).
@@ -192,6 +197,7 @@ type Reconciler struct {
 	stallMaxIdle      time.Duration
 	runs              RunTerminator
 	observations      StallRecorder
+	usageLimits       UsageLimitWaits
 	dataConverter     converter.DataConverter
 	clock             func() time.Time
 	stallMu           sync.Mutex
@@ -201,6 +207,10 @@ type Reconciler struct {
 // SetApprovals gives the approval sweep the store it reads and closes through;
 // without it the sweep does nothing.
 func (r *Reconciler) SetApprovals(a Approvals) { r.approvals = a }
+
+// SetRunControlLocks gives the orphaned-mailbox sweep the lock it shares with
+// everything that starts a run for a chat; without it the sweep does nothing.
+func (r *Reconciler) SetRunControlLocks(l runs.RunControlLocks) { r.runLocks = l }
 
 // SetResetGuard installs the shared reset-attempt guard (see
 // v2workflow.ResetAttemptGuard). Nil-safe: an unset guard always allows resets.
@@ -406,13 +416,6 @@ const (
 	silentTimeoutSummary          = "This run ran past its time limit and was stopped. Send a message to continue from where it left off."
 )
 
-// pollerRecencyWindow bounds how old a poller's LastAccessTime may be to
-// still count as "active". Temporal's DescribeTaskQueue keeps poller history
-// for ~5 minutes after the last poll, so a dead worker is still listed for a
-// while; a live worker long-polls at least once a minute, so 2 minutes
-// comfortably covers a live worker while aging out a dead one sooner.
-const pollerRecencyWindow = 2 * time.Minute
-
 // ReconcilerConfig contains configuration for the Reconciler
 type ReconcilerConfig struct {
 	// PollInterval is how often the background reconciliation runs
@@ -588,6 +591,7 @@ func New(deps Deps) *Reconciler {
 		stallMaxIdle:            stallMaxIdle,
 		runs:                    deps.Runs,
 		observations:            deps.Observations,
+		usageLimits:             deps.UsageLimits,
 		dataConverter:           dataConverter,
 		clock:                   time.Now,
 		stallObservations:       make(map[string]*stallObservation),
@@ -860,9 +864,9 @@ type pollerState struct {
 // pollersActive reports whether the reconciler's task queue has active
 // pollers for the given stuck task type ("workflow" or "activity"). Results
 // are fetched once per reconcile pass and cached. A poller only counts as
-// active if it polled within pollerRecencyWindow (Temporal lists pollers for
-// ~5 minutes after their last poll, so a freshly-dead worker is still
-// listed).
+// active if it polled within rtemporal.PollerRecencyWindow (Temporal lists
+// pollers for ~5 minutes after their last poll, so a freshly-dead worker is
+// still listed).
 func (r *Reconciler) pollersActive(ctx context.Context, ps *pollerState, taskType string) (bool, error) {
 	ps.mu.Lock()
 	defer ps.mu.Unlock()
@@ -904,17 +908,7 @@ func (r *Reconciler) pollersActive(ctx context.Context, ps *pollerState, taskTyp
 // queryPollers returns whether the task queue has at least one recently
 // active poller of the given type.
 func (r *Reconciler) queryPollers(ctx context.Context, taskQueueType enums.TaskQueueType) (bool, error) {
-	resp, err := r.tempClient.DescribeTaskQueue(ctx, r.taskQueue, taskQueueType)
-	if err != nil {
-		return false, fmt.Errorf("DescribeTaskQueue(%s, %s): %w", r.taskQueue, taskQueueType, err)
-	}
-	cutoff := time.Now().Add(-pollerRecencyWindow)
-	for _, p := range resp.GetPollers() {
-		if p.GetLastAccessTime().AsTime().After(cutoff) {
-			return true, nil
-		}
-	}
-	return false, nil
+	return rtemporal.HasActivePoller(ctx, r.tempClient, r.taskQueue, taskQueueType, time.Now())
 }
 
 // getTemporalWorkflowState queries Temporal for the actual workflow state.
@@ -1696,7 +1690,7 @@ func (r *Reconciler) recoverWedgedWorkflow(ctx context.Context, wf *db.Workflow,
 //     repair, or neither does, and only the pass whose CAS wins emits it.
 func (r *Reconciler) swapStatus(ctx context.Context, wf *db.Workflow, to db.WorkflowStatus, temporalRunID string) (bool, error) {
 	var swapped bool
-	err := r.repo.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := terminaltx.Run(ctx, r.repo, wf.ID, func(txCtx context.Context) error {
 		var err error
 		swapped, err = r.repo.CompareAndSwapWorkflowStatus(txCtx, wf.ID, to, wf.Status)
 		if err != nil || !swapped {
@@ -2902,6 +2896,13 @@ func strandedBackgroundSpawnBody(call *db.StrandedBackgroundSpawn, recipientDead
 // queue would destroy a message that was about to arrive — strictly worse
 // and unrecoverable, where a missed orphan is simply caught next pass.
 //
+// The answer can go stale before the UPDATE: a wait's result is queued on a
+// thread whose run has closed, and a run is started to read it. Both happen
+// under the chat's run-control lock (ChatService.DeliverWaitResult), so the
+// sweep asks again under that lock before it marks anything. The first,
+// unlocked question only keeps it from locking the chats of live runs. No
+// lock, no marking: the thread is left for the next pass.
+//
 // Rows are marked, never deleted: the row is the only surviving record that
 // the user said something, and it is what lets the UI report "never
 // delivered" honestly instead of showing a promise it cannot keep.
@@ -2911,7 +2912,7 @@ func (r *Reconciler) resolveOrphanedAgentMessages(ctx context.Context, stats *pa
 		logPassFailure(ctx, "[Reconciler] Failed to list threads with orphaned agent messages", err)
 		return 0, fmt.Errorf("failed to list threads with orphaned agent messages: %w", err)
 	}
-	if len(threadIDs) == 0 {
+	if len(threadIDs) == 0 || r.runLocks == nil {
 		return 0, nil
 	}
 
@@ -2921,7 +2922,7 @@ func (r *Reconciler) resolveOrphanedAgentMessages(ctx context.Context, stats *pa
 		if r.mailboxMayStillBeDelivered(ctx, threadID) {
 			continue
 		}
-		rows, err := r.orphans.MarkQueuedAgentMessagesUndeliveredForThread(ctx, threadID)
+		rows, err := r.markOrphanedMailbox(ctx, threadID)
 		if err != nil {
 			logging.ErrorContext(ctx, "[Reconciler] Failed to resolve orphaned agent messages",
 				"threadID", threadID, "error", err)
@@ -2945,6 +2946,28 @@ func (r *Reconciler) resolveOrphanedAgentMessages(ctx context.Context, stats *pa
 		)
 	}
 	return resolved, nil
+}
+
+// markOrphanedMailbox marks the thread's queued rows undelivered, under its
+// chat's run-control lock, unless a run that may read them has started since
+// the caller looked. It returns how many rows it marked.
+func (r *Reconciler) markOrphanedMailbox(ctx context.Context, threadID string) (int64, error) {
+	thread, err := r.repo.GetThread(ctx, threadID)
+	if err != nil {
+		return 0, fmt.Errorf("load thread: %w", err)
+	}
+	if thread == nil {
+		return 0, nil
+	}
+	release, err := r.runLocks.LockChatRunControl(ctx, thread.ChatID)
+	if err != nil {
+		return 0, fmt.Errorf("lock chat %s's run control: %w", thread.ChatID, err)
+	}
+	defer release()
+	if r.mailboxMayStillBeDelivered(ctx, threadID) {
+		return 0, nil
+	}
+	return r.orphans.MarkQueuedAgentMessagesUndeliveredForThread(ctx, threadID)
 }
 
 // mailboxMayStillBeDelivered reports whether a terminal thread's queued rows

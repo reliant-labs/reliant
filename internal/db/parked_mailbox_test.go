@@ -39,7 +39,7 @@ func TestMailboxOfAThreadParkedOnABlockingQuestionIsNotSwept(t *testing.T) {
 	}))
 
 	now := time.Now().UTC()
-	_, err := repo.UpdateThreadStatus(ctx, "th-pm-spawn", ThreadStatusFailed, &now)
+	_, err := statusWrites(repo).UpdateThreadStatus(ctx, "th-pm-spawn", ThreadStatusFailed, &now)
 	require.NoError(t, err)
 	requireQuestionStatus(t, repo, "q-blocking", QuestionStatusPending)
 

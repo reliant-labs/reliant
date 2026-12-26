@@ -58,6 +58,12 @@ vi.mock("@/hooks/forge-queries", () => ({
   useCloudEnvStatuses: () => consoleState.statuses,
 }));
 
+// Which environments' status pages a domain may serve (@status): none here; the picker's
+// status-page option is AddDomainDialog.statusPage.test.tsx's.
+vi.mock("@/hooks/status-queries", () => ({
+  useStatusPageTargets: () => new Map(),
+}));
+
 /** A control-plane env as GetLiveView returns it, in the roster's shape. */
 function backendEnv(name: string, id: string, kind = "persistent") {
   return {

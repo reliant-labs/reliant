@@ -166,7 +166,11 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := heavyGateRef.Load().Prepare(cmd, heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy})
+	gate := heavyGateRef.Load()
+	job := heavyjob.Job{Command: req.Command, Argv: req.Argv, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = gate.HoldLane(cmd.Env, job)
+	heavy, err := gate.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		secretAudit.refuse(err.Error())
@@ -190,6 +194,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
@@ -214,7 +219,7 @@ func handleExecRun(ctx context.Context, payload []byte) ([]byte, error) {
 	// escalation reaches everything it started, wherever it went (below).
 	// After the heavy-slot and sandbox rewrites above, which change what cmd
 	// execs.
-	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command, CPUWeight: req.CPUWeight})
+	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command, CPUWeight: req.CPUWeight, CPUTier: req.CPUTier})
 
 	// Cancellation terminates the process GROUP (set just above) and escalates
 	// to a kill only after ExecGraceDelay, instead of os/exec's default of an
@@ -393,8 +398,9 @@ func handleExecBGStart(ctx context.Context, payload []byte) ([]byte, error) {
 		ChatID:    req.ChatID,
 		ThreadID:  req.ThreadID,
 		KeepAlive: req.KeepAlive,
-		// Its run's CPU weight, for its cgroup.
+		// Its run's CPU weight and tier, for its cgroup.
 		CPUWeight: req.CPUWeight,
+		CPUTier:   req.CPUTier,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("start background: %w", err)

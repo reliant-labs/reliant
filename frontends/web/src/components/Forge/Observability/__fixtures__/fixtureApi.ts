@@ -1266,6 +1266,11 @@ export function createFixtureApi(options: FixtureOptions = {}): ObservabilityApi
     ...createAlertingFixture(options, call),
     listReleases: delivery.listReleases,
     getDoraMetrics: delivery.getDoraMetrics,
+    // As a control plane from before the read: the views say nothing (the shop pack tells a real one).
+    getReleaseSkew: (req) =>
+      call("GetReleaseSkew", req, () => {
+        throw new ConnectError("unknown procedure controlplane.v1.ObservabilityService/GetReleaseSkew", Code.Unimplemented);
+      }),
     ...createIssuesFixture(options, call, delivery.ledger),
     ...createSessionsFixture(options, call),
     listMetricCatalog: (req) => call("ListMetrics", req, () => (options.empty ? { metrics: [], truncated: false } : fixtureMetricCatalog(req.window.endMs, req.name, req.limit))),

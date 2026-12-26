@@ -6,7 +6,7 @@ import (
 	forgecli "github.com/reliant-labs/forge/cli"
 )
 
-// ForgeTool is one tool of the Reliant Forge connector, as the consent screen
+// ForgeTool is one tool of the Reliant Cloud connector, as the consent screen
 // shows it. The tools themselves are forge's (forgecli.AddHostedTools): this
 // package mounts them, it does not define them.
 type ForgeTool struct {
@@ -17,7 +17,7 @@ type ForgeTool struct {
 	Mutating bool
 }
 
-// ForgeTools is the grantable catalog of the Reliant Forge connector, in
+// ForgeTools is the grantable catalog of the Reliant Cloud connector, in
 // forge's order.
 func ForgeTools() []ForgeTool {
 	hosted := forgecli.HostedTools()
@@ -28,7 +28,7 @@ func ForgeTools() []ForgeTool {
 	return out
 }
 
-// ForgeToolByName looks a Reliant Forge tool up by name.
+// ForgeToolByName looks a Reliant Cloud tool up by name.
 func ForgeToolByName(name string) (ForgeTool, bool) {
 	for _, t := range ForgeTools() {
 		if t.Name == name {

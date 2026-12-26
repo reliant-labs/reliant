@@ -99,13 +99,11 @@ func TestTitleModel_ResolvesForEachProviderAlone(t *testing.T) {
 	}
 }
 
-// The compatibility property, asserted rather than assumed: definition order in
-// models.yaml puts claude-4.5-haiku first among fast models, so an Anthropic
-// user keeps the exact model titling used before this change.
+// Anthropic users title with the current Haiku, which leads the fast tier.
 func TestTitleModel_AnthropicUserStillGetsHaiku(t *testing.T) {
 	t.Parallel()
 
-	assert.Equal(t, string(models.Claude45Haiku), resolveTitleModel(t, "anthropic").Definition.ID)
+	assert.Equal(t, string(models.Claude55Haiku), resolveTitleModel(t, "anthropic").Definition.ID)
 }
 
 // Which model titles, per provider set. Pinned because the answer is invisible
@@ -125,7 +123,7 @@ func TestTitleModel_PinsTheModelPerProvider(t *testing.T) {
 		providers []string
 		wantModel models.ModelID
 	}{
-		{"anthropic and antigravity", []string{"anthropic", "antigravity"}, models.Claude45Haiku},
+		{"anthropic and antigravity", []string{"anthropic", "antigravity"}, models.Claude55Haiku},
 		{"openai", []string{"openai"}, models.GPT54Mini},
 		{"antigravity only", []string{"antigravity"}, models.Gemini38Flash},
 		{"codex only", []string{"codex"}, models.GPT6Luna},

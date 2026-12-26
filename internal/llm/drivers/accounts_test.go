@@ -10,12 +10,14 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/models"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
-func addClaude(t *testing.T, repo *db.Repo, user, name string) core.ProviderAccount {
+func addClaude(t *testing.T, repo *db.TestDB, user, name string) core.ProviderAccount {
 	t.Helper()
 	a, _, err := db.TestAccounts(t, repo).UpsertProviderAccount(context.Background(), core.AccountUpsert{
 		UserID: user, Provider: "claude", AuthKind: core.AuthKindOAuth,
@@ -28,7 +30,7 @@ func addClaude(t *testing.T, repo *db.Repo, user, name string) core.ProviderAcco
 	return a
 }
 
-func availableFor(t *testing.T, repo *db.Repo, user string) models.AvailableDrivers {
+func availableFor(t *testing.T, repo *db.TestDB, user string) models.AvailableDrivers {
 	t.Helper()
 	available, err := buildAvailableDrivers(context.Background(), db.TestAccounts(t, repo), PersonalScope(user), noReportClients)
 	require.NoError(t, err)
@@ -164,7 +166,7 @@ func TestAvailableDrivers_CodexAccountsCarryDistinctInstallationDiscriminators(t
 func TestImageGenerationUsesTheDefaultAccount(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
-	InitializeAPIKeyProvider(db.TestAccounts(t, repo), repo)
+	InitializeAPIKeyProvider(db.TestAccounts(t, repo), rowreads.WithRepo(repo))
 	previous := AccountAvailabilityClient
 	AccountAvailabilityClient = noReportClients
 	t.Cleanup(func() { AccountAvailabilityClient = previous })

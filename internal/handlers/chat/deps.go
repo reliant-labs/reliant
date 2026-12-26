@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // Repository is this package's own declaration of what the chat handlers read
-// and write; mock_gen.go mocks it. *db.Repo satisfies it, and the composition
+// and write; mock_gen.go mocks it. catalogpin.Repo satisfies it, and the composition
 // root hands it to New.
 //
 // It lists the methods the handlers call directly, then embeds the role of
@@ -15,6 +15,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 
+	"github.com/reliant-labs/reliant/internal/accesstokenclient"
 	"github.com/reliant-labs/reliant/internal/daemonchoice"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -24,6 +25,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/projectgroups"
 	"github.com/reliant-labs/reliant/internal/runs"
+	"github.com/reliant-labs/reliant/internal/spokencontext"
 	"github.com/reliant-labs/reliant/internal/threads"
 )
 
@@ -142,6 +144,14 @@ type Plans interface {
 	CopyChatPlansToThread(ctx context.Context, sourceChatID, targetThreadID string) (plans, tasks int, err error)
 }
 
+// Locks are the named database locks the chat's runs and launches take:
+// a chat's run-control lock (runs.Service.LockRunControl) and the owner's
+// org lock a launch holds. locks.Service satisfies it.
+type Locks interface {
+	runs.RunControlLocks
+	launch.OrgLocks
+}
+
 // Repository is everything the chat handlers read and write.
 type Repository interface {
 	EnsureGeneralChatProject(ctx context.Context, userID, orgID string) (string, error)
@@ -207,14 +217,18 @@ type Repository interface {
 	// branch repair), numbered from the counters.
 	CreateNumberedMessage(ctx context.Context, msg *db.Message) error
 
+	// What was said in the chat's voice calls since its agent's last turn,
+	// written before the message a send contributes.
+	spokencontext.Transcripts
+
 	// GetChat, CreateChat, UpdateChat, GetThread, SaveMessageToThread,
 	// GetWorkflow, RunTx and the rest of the 74 methods the handlers call
 	// directly are declared by the roles below.
 	threads.Repository
 	runs.Repository
 	launch.Store
-	// GetChat is the chat read launch.Store and runs.Repository no longer
-	// carry; the handlers read it through ChatViews.
+	// threads.Repository carries GetChat for the attachment check a saved
+	// user message makes; the handlers read chats through ChatViews.
 	// GetProject reads a project the handler already authorized (the
 	// workspace-machine and move-to-project paths).
 	GetProject(ctx context.Context, id string) (*db.Project, error)
@@ -247,6 +261,9 @@ type AgentMessages interface {
 	DeleteUndeliveredAgentMessage(ctx context.Context, id, chatID string) (deleted bool, err error)
 	CountQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) (int64, error)
 	ListQueuedAgentMessagesForThread(ctx context.Context, toThreadID string) ([]*db.AgentMessage, error)
+	// CountQueuedHumanMessagesByAuthor counts a chat member's undelivered
+	// queued messages in a chat: the per-author queue cap.
+	CountQueuedHumanMessagesByAuthor(ctx context.Context, chatID, authorUserID string) (int64, error)
 }
 
 // WaitDeliveries reads the waits whose results DeliverWaitResult brings into
@@ -284,16 +301,19 @@ type ChatViews interface {
 	GetChat(ctx context.Context, id string) (*db.Chat, error)
 }
 
-// QuestionResolver resolves a question and announces the chat's activity.
-// *questions.Service satisfies it.
+// QuestionResolver resolves a question and announces the chat's activity;
+// AnswerQuestion also records who answered (answered_by), and only a question
+// still pending. *questions.Service satisfies it.
 type QuestionResolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
+	AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error)
 }
 
 // ChatLists lists, searches and pages chats with their computed state.
 // store.ChatsWithActivityExtStore satisfies it.
 type ChatLists interface {
 	ListChats(ctx context.Context, filters db.ChatFilters) ([]*db.Chat, error)
+	ListChatOrgs(ctx context.Context, userID string, limit int) ([]string, error)
 	SearchChats(ctx context.Context, filters db.ChatSearchFilters) ([]*db.Chat, error)
 	ListArchivedChats(ctx context.Context, userID string, org *core.OrgScope, page db.ArchivedChatPage) ([]*db.ArchivedChatInfo, bool, error)
 }
@@ -302,4 +322,29 @@ type ChatLists interface {
 // store.StepExecutionExtStore satisfies it.
 type StepExecutions interface {
 	ListStepExecutionRecordsForChat(ctx context.Context, chatID, nodePath string, limit int) ([]*db.StepExecution, error)
+}
+
+// MemberDirectory answers who a person is in an org: their display name,
+// recorded on the messages they send (chat-collaboration.md §6.2).
+// *orgs.Resolver satisfies it.
+type MemberDirectory interface {
+	Membership(ctx context.Context, userID, orgID string) (accesstokenclient.OrgMembership, bool, error)
+}
+
+// FundingLeases reads a chat's personal-funding question and lease
+// (chat_personal_funding). store.ChatPersonalFundingExtStore satisfies it.
+type FundingLeases interface {
+	GetChatPersonalFunding(ctx context.Context, chatID string) (*core.PersonalFunding, error)
+}
+
+// PersonPicks reads the provider the owner picked for a chat in the composer
+// (chat_person_picks), "" for none. store.ChatPersonPickExtStore satisfies it.
+type PersonPicks interface {
+	ChatPersonPickDriver(ctx context.Context, chatID, orgID string) (string, error)
+}
+
+// SettingsReader reads a person's user-level setting. rowreads.Reads
+// satisfies it.
+type SettingsReader interface {
+	GetSettingValue(ctx context.Context, userID, key string) (string, bool)
 }

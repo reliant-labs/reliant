@@ -16,6 +16,12 @@
 //
 //	go run ./tools/mcpsnapshot -id <id>               reads mcp.url from catalog/<id>/manifest.yaml
 //	go run ./tools/mcpsnapshot -url <endpoint> -out <file>
+//	go run ./tools/mcpsnapshot -id <id> -from-file <tools.json> -source <url>
+//
+// A templated mcp.url (a per-connection path segment, Cogny's workspace)
+// has no endpoint of its own: pass -url with one connection's endpoint, or
+// -from-file with a saved tools/list answer. The file's header then names
+// -source, default the template, so a connection's params never land in it.
 //
 // A server that needs a token (Attio) gets MCP_SNAPSHOT_BEARER as a bearer,
 // or -oauth: a browser sign-in with the developer's own account, by the MCP
@@ -27,6 +33,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"flag"
 	"fmt"
@@ -52,6 +59,11 @@ const snapshotFile = "mcp_tools.yaml"
 // options are one run's inputs.
 type options struct {
 	id, url, out, catalog string
+	// source is the endpoint the snapshot's header names; default url, or
+	// the manifest's template when its mcp.url is templated.
+	source string
+	// fromFile reads a saved tools/list answer instead of asking a server.
+	fromFile string
 	// timeout bounds the tools/list exchange (not the browser sign-in).
 	timeout time.Duration
 	// bearer is MCP_SNAPSHOT_BEARER.
@@ -72,6 +84,8 @@ func main() {
 	o := options{bearer: os.Getenv(bearerEnv)}
 	flag.StringVar(&o.id, "id", "", "integration id: read mcp.url from <catalog>/<id>/manifest.yaml and write <catalog>/<id>/"+snapshotFile)
 	flag.StringVar(&o.url, "url", "", "the MCP endpoint (streamable HTTP); overrides the manifest's mcp.url")
+	flag.StringVar(&o.source, "source", "", "the endpoint the snapshot's header names; default -url, or the manifest's mcp.url when it is templated")
+	flag.StringVar(&o.fromFile, "from-file", "", "read a saved tools/list answer (a JSON array of tools, or an object with a tools array) instead of asking the server")
 	flag.StringVar(&o.out, "out", "", "the file to write (- for stdout); default <catalog>/<id>/"+snapshotFile)
 	flag.StringVar(&o.catalog, "catalog", filepath.Join("internal", "integrations", "catalog"), "the catalog directory")
 	flag.DurationVar(&o.timeout, "timeout", 60*time.Second, "the timeout for the tools/list exchange")
@@ -98,9 +112,16 @@ func run(o options) error {
 		if err != nil {
 			return err
 		}
-		if o.url == "" {
+		templated := strings.Contains(m.MCP.URL, "{{")
+		if templated && o.source == "" {
+			o.source = m.MCP.URL
+		}
+		if o.url == "" && o.fromFile == "" {
 			if m.MCP.URL == "" {
 				return fmt.Errorf("%s has no mcp.url", filepath.Join(o.catalog, o.id, "manifest.yaml"))
+			}
+			if templated {
+				return fmt.Errorf("%s's mcp.url %s is templated: pass -url with one connection's endpoint (its params filled in), or -from-file", o.id, m.MCP.URL)
 			}
 			o.url = m.MCP.URL
 		}
@@ -108,6 +129,23 @@ func run(o options) error {
 			o.out = filepath.Join(o.catalog, o.id, snapshotFile)
 		}
 		auth = m.oauthConfig()
+	}
+	if o.source == "" {
+		o.source = o.url
+	}
+	if o.fromFile != "" {
+		if o.source == "" || o.out == "" {
+			return errors.New("-from-file needs -id <integration>, or -source <endpoint> and -out <file>")
+		}
+		data, err := os.ReadFile(o.fromFile)
+		if err != nil {
+			return err
+		}
+		tools, err := decodeToolsList(data)
+		if err != nil {
+			return fmt.Errorf("%s: %w", o.fromFile, err)
+		}
+		return write(o, tools)
 	}
 	if o.url == "" || o.out == "" {
 		return errors.New("give -id <integration>, or -url <endpoint> and -out <file>")
@@ -142,7 +180,12 @@ func run(o options) error {
 	if err != nil {
 		return err
 	}
-	data, err := render(o.url, tools)
+	return write(o, tools)
+}
+
+// write renders tools under o.source's header to o.out.
+func write(o options, tools []json.RawMessage) error {
+	data, err := render(o.source, tools)
 	if err != nil {
 		return err
 	}
@@ -156,8 +199,33 @@ func run(o options) error {
 	if err := os.WriteFile(o.out, data, 0o644); err != nil {
 		return err
 	}
-	fmt.Fprintf(os.Stderr, "mcpsnapshot: wrote %d tools from %s to %s\n", len(tools), o.url, o.out)
+	fmt.Fprintf(os.Stderr, "mcpsnapshot: wrote %d tools from %s to %s\n", len(tools), o.source, o.out)
 	return nil
+}
+
+// decodeToolsList reads a saved tools/list answer: the tools array itself,
+// the result object ({"tools": [...]}) or the whole JSON-RPC response.
+func decodeToolsList(data []byte) ([]json.RawMessage, error) {
+	var tools []json.RawMessage
+	if err := json.Unmarshal(data, &tools); err == nil {
+		return tools, nil
+	}
+	var res struct {
+		Tools  []json.RawMessage `json:"tools"`
+		Result *struct {
+			Tools []json.RawMessage `json:"tools"`
+		} `json:"result"`
+	}
+	if err := json.Unmarshal(data, &res); err != nil {
+		return nil, err
+	}
+	if res.Result != nil {
+		return res.Result.Tools, nil
+	}
+	if res.Tools == nil {
+		return nil, errors.New("no tools array")
+	}
+	return res.Tools, nil
 }
 
 // manifestFields is what the tool reads from a manifest, without the manifest

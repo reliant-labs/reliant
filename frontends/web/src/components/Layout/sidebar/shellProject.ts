@@ -8,9 +8,9 @@
  *            1. the route — an app's console (`/forge/p/<app>`,
  *               `/o/<org>/apps/<app>`) is the project whose app it is, else
  *               the app alone (an app-only row); `/project/<id>` and
- *               `/projects/<id>` name it; a chat (`/c/<chatId>`) is in its
- *               own project, so a chat always shows its own project; `/new`
- *               carries it in `?project=`;
+ *               `/projects/<id>` name it; a project chat (`/c/<chatId>`)
+ *               names its own project (or its group's lens, below). A general
+ *               chat names neither; `/new` carries it in `?project=`;
  *            2. the person's last pick in this tab;
  *            3. the project the app is working in (projectStore), else the
  *               most recently active one.
@@ -25,7 +25,9 @@
  * for the viewer, or every listed project carrying the tag) and shows them as
  * `many`, so every page across several shows a group. With a lens,
  * `?projects=<id>` is one project zoomed into from it (`one`), the lens kept as
- * the breadcrumb's way back up.
+ * the breadcrumb's way back up. A chat started on a project group
+ * (Chat.project_group_id) implies its group's lens where its project would
+ * have implied one project: a group chat lives under its group.
  *
  * In `many` and `all` the nav's Chats group by project and an app page shows
  * every project in scope (Forge/Console/severalProjects.tsx); the FOCUSED
@@ -48,7 +50,7 @@ import { useChat } from "@/hooks/chat-queries";
 import { chatShellRouteOf } from "@/lib/chatRoute";
 import { orgFreePath } from "@/lib/paths/org";
 import { useProjectGroups } from "@/hooks/project-group-queries";
-import { resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
+import { groupNotSharedWithViewer, resolveLens, type ScopeGroup, type ScopeProject } from "@/lib/projectGroups";
 import { focusOfSearch, lensKey, lensOfKey, lensOfSearch, scopeOfSearch, type ScopeLens } from "@/lib/urlState/shellScope";
 import { publishShellScope, seededScope, useShellScopeStore } from "@/lib/urlState/shellScopeStore";
 import { useActiveOrgStore } from "@/store/activeOrgStore";
@@ -64,6 +66,7 @@ import {
 import { useProjectStore } from "@/store/projectStore";
 
 import { useSelectorCatalog } from "../../Projects/ProjectSelector";
+import type { MarkPeer } from "../ProjectMark";
 import { consolePageOf, type ConsolePage } from "../../Forge/Console/paths";
 import { isSampleApp, SAMPLE_APP, SAMPLE_APP_LABEL } from "../../Forge/Sample/sampleApp";
 
@@ -290,7 +293,10 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const route = useMemo(() => routeProjectOf(pathname, search), [pathname, search]);
   const chatId = route && "chatId" in route ? route.chatId : undefined;
   const { data: chat } = useChat(chatId);
-  const chatProjectId = chatId && chat?.id === chatId ? chat.projectId : undefined;
+  // A general chat's backing project is hidden, not a picker selection.
+  const scopedChat = chatId && chat?.id === chatId && !chat.generalChat ? chat : undefined;
+  const chatProjectId = scopedChat?.projectId;
+  const chatGroupId = scopedChat?.projectGroupId || undefined;
   const lastPick = useShellLastPick((state) => state.key);
   const pickedFocus = useShellLastPick((state) => state.focus);
   const setLastPick = useShellLastPick((state) => state.set);
@@ -304,10 +310,26 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const urlAll = urlScope?.mode === "all";
   const urlProjectId = urlScope?.mode === "one" ? urlScope.projectId : null;
   const urlFocus = focusOfSearch(search) ?? null;
+  // Until a URL of this page load names a scope, the tab's pick fills a page that names none.
+  const urlDecided = useShellLastPick((state) => state.urlDecided);
+  const severalPick = useShellLastPick((state) => state.several);
+  const fromPick = !urlScope && !urlDecided;
   // The lens (a group or a tag) and the projects it shows.
-  const lens = useMemo(() => lensOfSearch(search) ?? null, [search]);
-  const lensId = lens ? lensKey(lens) : null;
+  const urlLens = useMemo(() => lensOfSearch(search) ?? null, [search]);
   const { groups } = useProjectGroups();
+  // A group chat lives under its group (owner, 2026-12-16): where the chat's
+  // own project would decide the scope (the URL names no scope or lens, and
+  // the tab's pick is not All or several), its group's lens does instead.
+  // A group the viewer does not see (deleted, or not shared with them) falls
+  // back to the chat's project; while the groups load it is taken as seen.
+  const pickedSeveral = fromPick && (lastPick === ALL_PROJECTS_PICK || (lastPick === SEVERAL_PROJECTS_PICK && severalPick.length >= 2));
+  const chatGroupSeen = !!chatGroupId && (groups === undefined || groups.some((group) => group.id === chatGroupId));
+  const chatLensId = !urlLens && !urlScope && !pickedSeveral && chatGroupSeen ? chatGroupId : undefined;
+  const lens = useMemo(
+    (): ScopeLens | null => urlLens ?? (chatLensId ? { kind: "group", groupId: chatLensId } : null),
+    [urlLens, chatLensId],
+  );
+  const lensId = lens ? lensKey(lens) : null;
   const scopeProjects = useMemo(() => scopeProjectsOf(catalog), [catalog]);
   const lensView = useMemo(
     () => (lens ? resolveLens(lens, groups, scopeProjects) : null),
@@ -324,10 +346,6 @@ export function useShellProject(pathname: string, search: Record<string, unknown
   const routeRefKey = routeRef ? refKey(routeRef) : null;
   const explicit = !!route && "explicit" in route && route.explicit;
 
-  // Until a URL of this page load names a scope, the tab's pick fills a page that names none.
-  const urlDecided = useShellLastPick((state) => state.urlDecided);
-  const severalPick = useShellLastPick((state) => state.several);
-  const fromPick = !urlScope && !urlDecided;
   // A lens shows its projects, unless the URL zooms into one of them.
   const lensSeveral = !!lens && !explicit && urlScope?.mode !== "one";
   const severalIds = lensSeveral
@@ -474,4 +492,69 @@ export function useShellSeveral(): { mode: "many" | "all" | null; rows: ProjectC
     );
   }, [mode, catalog, filterKey]);
   return { mode, rows };
+}
+
+/**
+ * The name of the lens the nav on screen publishes (usePublishShellScope): a
+ * group's name, or its tags; null with no lens, or a group not known (yet).
+ * What a page across several calls the scope (ConsoleFrame's breadcrumb).
+ */
+export function useShellLensName(): string | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  const lensId = lens ? lensKey(lens) : "";
+  return useMemo(
+    () => (lens ? resolveLens(lens, groups, scopeProjectsOf(catalog)).name : null),
+    // The lens object is rebuilt on each publish; its key is what changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [lensId, groups, catalog],
+  );
+}
+
+/**
+ * The group the nav on screen shows (its published lens) when it is an org
+ * group none of whose projects is shared with the viewer
+ * (lib/projectGroups.ts groupNotSharedWithViewer): the page says so instead
+ * of showing an empty scope. Null for any other scope.
+ */
+export function useShellLensNotShared(): ScopeGroup | null {
+  const lens = useShellScopeStore((state) => state.published?.lens ?? null);
+  const { groups } = useProjectGroups();
+  const groupId = lens?.kind === "group" ? lens.groupId : null;
+  return useMemo(() => {
+    const group = groupId ? groups?.find((candidate) => candidate.id === groupId) : undefined;
+    return group && groupNotSharedWithViewer(group) ? group : null;
+  }, [groupId, groups]);
+}
+
+/**
+ * The projects the scope on screen shows together, as their marks read them
+ * (Layout/ProjectMark.tsx ProjectMarkScope: two letters where initials
+ * collide, no colour twice): the lens's projects (also while zoomed into one
+ * of them), the several chosen, or every project under All; null for one
+ * project alone. The nav, the breadcrumb and the console page all read it, so
+ * a project wears the same mark in each.
+ */
+export function useScopeMarkPeers(): MarkPeer[] | null {
+  const published = useShellScopeStore((state) => state.published);
+  const { groups } = useProjectGroups();
+  const { catalog } = useSelectorCatalog(undefined);
+  return useMemo(() => {
+    if (!published || !catalog) return null;
+    const projects = catalog.rows.filter((row): row is ProjectCatalogRow => row.kind === "project");
+    const ids = published.lens
+      ? resolveLens(published.lens, groups, scopeProjectsOf(catalog)).ids
+      : published.scope.mode === "many"
+        ? published.scope.projectIds
+        : published.scope.mode === "all"
+          ? projects.map((row) => row.project.id)
+          : [];
+    if (ids.length < 2) return null;
+    const byId = new Map(projects.map((row) => [row.project.id, row]));
+    return ids.flatMap((id) => {
+      const row = byId.get(id);
+      return row ? [{ key: row.key, name: row.name }] : [];
+    });
+  }, [published, groups, catalog]);
 }

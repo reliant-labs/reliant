@@ -2,10 +2,12 @@
 
 /**
  * The blended Releases page (dev-docs/design/group-console.md) over two
- * deployed apps and one that is not: the group's DORA facts from ONE read
- * naming the apps, a pipeline row per app, and ONE newest-first release list
- * from ONE ListReleases.projects read, every row tagged with its app and live
- * where its own app runs it. `?only=` narrows it to one app.
+ * deployed apps and one that is not: the group's DORA figures from ONE read
+ * naming the apps, a link to the Environments page's one "what's live where"
+ * matrix, and ONE newest-first release list from ONE ListReleases.projects
+ * read, in the one-app list's columns plus each row's app, live where its own
+ * app runs it. `?only=` narrows it to one app, whose own row of what is live
+ * where it then draws.
  */
 
 import { cleanup, render, screen, within } from "@testing-library/react";
@@ -32,6 +34,11 @@ vi.mock("../../../Layout/sidebar/shellProject", () => ({
 }));
 vi.mock("../../Console/severalProjectSections", () => ({ useProjectConsoleValue: () => ({ value: null, listed: false }) }));
 vi.mock("@/fixtures/scope", () => ({ AppScopeProvider: ({ children }: { children: React.ReactNode }) => <>{children}</> }));
+// The Tests column answers for the newest release; each cell is its own app's release.
+vi.mock("../../Tests/surfaces/ReleaseTestsColumn", () => ({
+  useReleaseTestsColumn: () => ({ key: "tests", header: "Tests", render: () => null }),
+  ReleaseTestsMark: ({ project, version }: { project: string; version: string }) => <span data-testid={`tests-mark-${project}-${version}`} />,
+}));
 
 const env = (app: string, release: string) => ({
   id: `${app}-prod`,
@@ -121,24 +128,41 @@ describe("ReleasesBlendedPage", () => {
       "release-blend-row-blog/r-blog-v1.0.0",
       "release-blend-row-shop/r-shop-v1.9.0",
     ]);
+    // The one-app list's columns, the app right after the version: one line per release.
+    expect(within(screen.getByTestId("releases-blend-table")).getAllByRole("columnheader").map((th) => th.textContent)).toEqual([
+      "Version",
+      "App",
+      "Commit",
+      "Tests",
+      "Checks",
+      "Live in",
+      "Author",
+      "Age",
+      "Actions",
+    ]);
     const shop = screen.getByTestId("release-blend-row-shop/r-shop-v2.0.0");
     expect(within(shop).getByTestId("app-tag-shop")).toHaveAttribute("href", "/forge/p/shop/releases");
-    expect(within(shop).getByTestId("release-blend-live")).toHaveTextContent("prod");
+    expect(within(shop).getByTestId("release-live-shop/r-shop-v2.0.0")).toHaveTextContent("prod");
+    // Each row's tests are its own app's release's.
+    expect(within(shop).getByTestId("tests-mark-shop-v2.0.0")).toBeInTheDocument();
     expect(within(screen.getByTestId("release-blend-row-blog/r-blog-v1.0.0")).getByTestId("app-tag-blog")).toBeInTheDocument();
     // One read across the deployed apps: never the undeployed one.
     expect(state.across.at(-1)).toEqual(["shop", "blog"]);
   });
 
-  it("draws a pipeline row per app and reads the group's DORA once, in the chosen environment across the apps", async () => {
+  it("links to the Environments page's one matrix and reads the group's DORA once, in the chosen environment across the apps", async () => {
     render(<ReleasesBlendedPage page={{ kind: "releases" }} apps={APPS} mode="many" />);
-    expect(await screen.findByTestId("releases-pipeline-shop")).toHaveTextContent("v2.0.0");
-    expect(screen.getByTestId("releases-pipeline-blog")).toHaveTextContent("v1.0.0");
+    // Several apps: what is live where is the Environments page's matrix, not a second one here.
+    expect(await screen.findByTestId("releases-blend-where-live")).toHaveAttribute("href", "/forge/p/shop/environments?env=prod");
+    expect(screen.queryByTestId("releases-pipeline")).toBeNull();
     expect(state.dora.at(-1)).toEqual({ orgId: "org-1", projectIds: ["shop", "blog"], envIds: ["shop-prod", "blog-prod"] });
   });
 
-  it("names the undeployed app in the notes and never asks to select one project", async () => {
+  it("names the undeployed app on its pill and never asks to select one project", async () => {
     render(<ReleasesBlendedPage page={{ kind: "releases" }} apps={APPS} mode="many" />);
-    expect(await screen.findByTestId("blend-notes")).toHaveTextContent("Not deployed: Docs");
+    // A muted pill that says so (Console/severalProjects.tsx ProjectFilter), not a notes line repeating it.
+    expect(await screen.findByTestId("project-filter-docs")).toHaveAccessibleDescription("Not deployed");
+    expect(screen.queryByTestId("blend-notes")).toBeNull();
     expect(screen.queryByText(/select one project/i)).toBeNull();
   });
 
@@ -147,7 +171,12 @@ describe("ReleasesBlendedPage", () => {
     render(<ReleasesBlendedPage page={{ kind: "releases" }} apps={APPS} mode="many" />);
     await screen.findByTestId("releases-blend-table");
     expect(rowsOf().map((row) => row.getAttribute("data-app"))).toEqual(["blog"]);
-    expect(screen.queryByTestId("releases-pipeline-shop")).toBeNull();
+    // One app shown: its own row of what is live where, as on its own page, and no link to a matrix of one.
+    expect(await screen.findByTestId("pipeline-prod")).toHaveTextContent("v1.0.0");
+    expect(screen.queryByTestId("releases-blend-where-live")).toBeNull();
+    // Nor does the list repeat its tag, or keep an App column.
+    expect(screen.queryByTestId(/^app-tag-/)).toBeNull();
+    expect(screen.queryByRole("columnheader", { name: "App" })).toBeNull();
     expect(state.across.at(-1)).toEqual(["blog"]);
   });
 
@@ -163,6 +192,9 @@ describe("ReleasesBlendedPage", () => {
     // v1.9.0 never ran in prod (no ledger, not live there): held back, and counted.
     expect(rowsOf()).toHaveLength(2);
     expect(screen.getByTestId("releases-blend-show-hidden")).toHaveTextContent("Show 1 more");
+    // The ink-wash segmented control says which releases show: the ones that ran in prod.
+    expect(screen.getByTestId("releases-blend-chip-env-ran")).toHaveAttribute("aria-pressed", "true");
+    expect(screen.getByTestId("releases-blend-chip-env-every")).toHaveAttribute("aria-pressed", "false");
   });
 
   it("says the list may miss releases when the server answered one bounded page without paging", async () => {

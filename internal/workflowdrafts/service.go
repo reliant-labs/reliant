@@ -16,6 +16,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
 
@@ -30,7 +31,11 @@ var ErrVersionConflict = svcerr.Aborted("workflow draft changed since it was rea
 
 // Deps holds dependencies for the workflowdrafts package.
 type Deps struct {
+	// Logger is the observe chain's logger; nil keeps the chain's default.
+	// forge:optional-dep
 	Logger *slog.Logger
+	// Config is unused; nil is fine.
+	// forge:optional-dep
 	Config *config.Config
 
 	Tx      TxRunner
@@ -42,9 +47,10 @@ type Deps struct {
 // txPolicy is the level every draft write runs at: each is one single-row
 // write plus the user_updates insert, which allocates from the per-user
 // counter row and so needs READ COMMITTED (under SERIALIZABLE it would abort
-// against any concurrent update for the same user). The Repo's ladder still
-// re-runs it on the failures it retries.
-var txPolicy = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts)
+// against any concurrent update for the same user). It is re-run on the
+// failures store.RetryTxAborted names, never on 23505: mapSlugConflict makes
+// a taken slug the caller's answer.
+var txPolicy = orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts).WithRetryOn(store.RetryTxAborted)
 
 // The package is the one writer of workflow_drafts and the one reader that
 // decides what its caller may see of a row: every read is scoped to the

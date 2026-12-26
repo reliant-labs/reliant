@@ -134,8 +134,18 @@ type WorkerConfig struct {
 	// fetch and HTTP requests holds no bucket credential. Unset (the default):
 	// the worker opens the GTM_ASSETS_* bucket itself, as before.
 	GtmAssetsApiUrl string `protobuf:"bytes,37,opt,name=gtm_assets_api_url,json=gtmAssetsApiUrl,proto3" json:"gtm_assets_api_url,omitempty"`
-	unknownFields   protoimpl.UnknownFields
-	sizeCache       protoimpl.SizeCache
+	// Waits (wait_for, internal/waits): the caps a new wait is admitted under.
+	// The worker reads them because both the wait_for tool, which registers
+	// waits, and the scanner, which checks them, run here. Counted in Postgres
+	// under the org's advisory lock, so they hold across replicas. 0 is the
+	// built-in default (waits.DefaultLimits). A lowered cap refuses new waits
+	// only: the open ones keep waiting.
+	WaitMaxOpenPerChat int32                `protobuf:"varint,38,opt,name=wait_max_open_per_chat,json=waitMaxOpenPerChat,proto3" json:"wait_max_open_per_chat,omitempty"`
+	WaitMaxOpenPerOrg  int32                `protobuf:"varint,39,opt,name=wait_max_open_per_org,json=waitMaxOpenPerOrg,proto3" json:"wait_max_open_per_org,omitempty"`
+	WaitMaxConditions  int32                `protobuf:"varint,42,opt,name=wait_max_conditions,json=waitMaxConditions,proto3" json:"wait_max_conditions,omitempty"`
+	WaitMaxTimeout     *durationpb.Duration `protobuf:"bytes,43,opt,name=wait_max_timeout,json=waitMaxTimeout,proto3" json:"wait_max_timeout,omitempty"`
+	unknownFields      protoimpl.UnknownFields
+	sizeCache          protoimpl.SizeCache
 }
 
 func (x *WorkerConfig) Reset() {
@@ -322,11 +332,39 @@ func (x *WorkerConfig) GetGtmAssetsApiUrl() string {
 	return ""
 }
 
+func (x *WorkerConfig) GetWaitMaxOpenPerChat() int32 {
+	if x != nil {
+		return x.WaitMaxOpenPerChat
+	}
+	return 0
+}
+
+func (x *WorkerConfig) GetWaitMaxOpenPerOrg() int32 {
+	if x != nil {
+		return x.WaitMaxOpenPerOrg
+	}
+	return 0
+}
+
+func (x *WorkerConfig) GetWaitMaxConditions() int32 {
+	if x != nil {
+		return x.WaitMaxConditions
+	}
+	return 0
+}
+
+func (x *WorkerConfig) GetWaitMaxTimeout() *durationpb.Duration {
+	if x != nil {
+		return x.WaitMaxTimeout
+	}
+	return nil
+}
+
 var File_reliant_config_v1_worker_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\n" +
-	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\x96\"\n" +
+	"%reliant/config/v1/worker_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a\x1egoogle/protobuf/duration.proto\"\xdd'\n" +
 	"\fWorkerConfig\x12\x9d\x01\n" +
 	"\x12hosted_actions_url\x18\x1e \x01(\tBo\x82\xce\x18k\n" +
 	"!RELIANT_WORKER_HOSTED_ACTIONS_URL*DPrivate HTTPS workspace-controller endpoint for fixed hosted actionsP\x01R\x10hostedActionsUrl\x12\xbd\x01\n" +
@@ -375,7 +413,15 @@ const file_reliant_config_v1_worker_config_proto_rawDesc = "" +
 	"\x17run_event_log_retention\x18$ \x01(\v2\x19.google.protobuf.DurationB\x9e\x01\x82\xce\x18\x99\x01\n" +
 	"&RELIANT_WORKER_RUN_EVENT_LOG_RETENTION\x1a\x052160h*hAge past which a finished run's event log (run_event_log) is deleted; its seq counter is kept (0: never)R\x14runEventLogRetention\x12\x9e\x02\n" +
 	"\x12gtm_assets_api_url\x18% \x01(\tB\xf0\x01\x82\xce\x18\xeb\x01\n" +
-	"!RELIANT_WORKER_GTM_ASSETS_API_URL*\xc3\x01API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)P\x01R\x0fgtmAssetsApiUrl:\x1d\xca\xc1\x18\x19\n" +
+	"!RELIANT_WORKER_GTM_ASSETS_API_URL*\xc3\x01API server base URL the worker stores GTM assets through (the internal asset relay) instead of opening GTM_ASSETS_BUCKET itself; needs INTERNAL_SERVICE_SECRET (unset: the worker opens the bucket)P\x01R\x0fgtmAssetsApiUrl\x12\xa6\x01\n" +
+	"\x16wait_max_open_per_chat\x18& \x01(\x05Br\xbaH\x04\x1a\x02(\x00\x82\xce\x18g\n" +
+	"%RELIANT_WORKER_WAIT_MAX_OPEN_PER_CHAT\x1a\x015*;Open waits (wait_for) one chat may have (0: the default, 5)R\x12waitMaxOpenPerChat\x12\xb8\x01\n" +
+	"\x15wait_max_open_per_org\x18' \x01(\x05B\x85\x01\xbaH\x04\x1a\x02(\x00\x82\xce\x18z\n" +
+	"$RELIANT_WORKER_WAIT_MAX_OPEN_PER_ORG\x1a\x03200*MOpen waits (wait_for) one org's chats may have together (0: the default, 200)R\x11waitMaxOpenPerOrg\x12\xa4\x01\n" +
+	"\x13wait_max_conditions\x18* \x01(\x05Bt\xbaH\x04\x1a\x02(\x00\x82\xce\x18i\n" +
+	"\"RELIANT_WORKER_WAIT_MAX_CONDITIONS\x1a\x0210*?Conditions one wait (wait_for) may combine (0: the default, 10)R\x11waitMaxConditions\x12\xb9\x01\n" +
+	"\x10wait_max_timeout\x18+ \x01(\v2\x19.google.protobuf.DurationBt\x82\xce\x18p\n" +
+	"\x1fRELIANT_WORKER_WAIT_MAX_TIMEOUT\x1a\x04336h*GLongest timeout a wait (wait_for) may ask for (0: the default, 14 days)R\x0ewaitMaxTimeout:\x1d\xca\xc1\x18\x19\n" +
 	"\areliant\x12\x06server\x12\x06workerJ\x04\b\x01\x10\x02J\x04\b\n" +
 	"\x10\vJ\x04\b\v\x10\fJ\x04\b\f\x10\rJ\x04\b\r\x10\x0eJ\x04\b\x10\x10\x11J\x04\b\x11\x10\x12J\x04\b(\x10)J\x04\b2\x103J\x04\b3\x104J\x04\b<\x10=J\x04\bF\x10GJ\x04\bZ\x10[R\rcontrol_planeR\bdatabaseR\x04natsR\btemporalR\x05drainR\bdata_dirR\x10streaming_driverR\fintegrationsR\robservabilityR\x06sentryR\tanalyticsR\x03llmR\apreviewB@Z>github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1b\x06proto3"
 
@@ -404,11 +450,12 @@ var file_reliant_config_v1_worker_config_proto_depIdxs = []int32{
 	1, // 4: reliant.config.v1.WorkerConfig.ledger_retention_start_delay:type_name -> google.protobuf.Duration
 	1, // 5: reliant.config.v1.WorkerConfig.node_observation_retention:type_name -> google.protobuf.Duration
 	1, // 6: reliant.config.v1.WorkerConfig.run_event_log_retention:type_name -> google.protobuf.Duration
-	7, // [7:7] is the sub-list for method output_type
-	7, // [7:7] is the sub-list for method input_type
-	7, // [7:7] is the sub-list for extension type_name
-	7, // [7:7] is the sub-list for extension extendee
-	0, // [0:7] is the sub-list for field type_name
+	1, // 7: reliant.config.v1.WorkerConfig.wait_max_timeout:type_name -> google.protobuf.Duration
+	8, // [8:8] is the sub-list for method output_type
+	8, // [8:8] is the sub-list for method input_type
+	8, // [8:8] is the sub-list for extension type_name
+	8, // [8:8] is the sub-list for extension extendee
+	0, // [0:8] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_worker_config_proto_init() }

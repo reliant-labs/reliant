@@ -23,6 +23,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/fileutil"
 	"github.com/reliant-labs/reliant/internal/ghshim"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
@@ -799,16 +800,22 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 		return nil, fmt.Errorf("command is required")
 	}
 
+	timeoutMs := req.TimeoutMs
+	if timeoutMs <= 0 {
+		timeoutMs = 60000 // 60s default
+	}
+
+	// The daemon updated itself while this command ran: it runs on (carry.go).
+	carry := carryFrom(ctx)
+	if res, resumed, err := c.resumeCommand(ctx, req, carry, time.Duration(timeoutMs)*time.Millisecond); resumed {
+		return res, err
+	}
+
 	// Name a bad working directory before spawning, or the kernel's ENOENT
 	// comes back attributed to the shell binary instead of the directory.
 	if wdErr := osutil.ValidateWorkingDir(req.WorkingDir); wdErr != nil {
 		msg := wdErr.Error()
 		return &CommandResult{ExitCode: 1, Stderr: msg, Combined: msg}, nil
-	}
-
-	timeoutMs := req.TimeoutMs
-	if timeoutMs <= 0 {
-		timeoutMs = 60000 // 60s default
 	}
 
 	// Not context.WithTimeout: that deadline runs on the monotonic clock, which
@@ -837,7 +844,10 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := c.heavy.Prepare(cmd, heavyjob.Job{Command: req.Command, Declared: req.Heavy})
+	job := heavyjob.Job{Command: req.Command, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = c.heavy.HoldLane(cmd.Env, job)
+	heavy, err := c.heavy.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		return &CommandResult{ExitCode: heavyjob.RefusedExitCode, Stderr: err.Error(), Combined: err.Error()}, nil
@@ -851,6 +861,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
@@ -865,12 +876,25 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// handler so the two paths cannot bound it differently.
 	cmd.WaitDelay = ExecWaitDelay
 
+	// A call that may cross a self-update runs its command so that it can
+	// (carry.go).
+	var run *carriedRun
+	var pipes *hotswap.Pipes
+	if carry != nil {
+		if pipes, err = hotswap.Attach(cmd); err != nil {
+			logging.WarnContext(ctx, "This command's output pipes could not be made; an update waits for it", "error", err)
+		} else {
+			run = newCarriedRun(carry)
+			run.stderr.WriteString(laneNote)
+		}
+	}
+
 	// Its own cgroup with a process limit where the machine allows, so a
 	// runaway command fails alone (internal/proctree), and a cancel's
 	// escalation reaches everything it started, wherever it went (below).
 	// After the heavy-slot and sandbox rewrites above, which change what cmd
 	// execs.
-	tree := proctree.Default().Prepare(cmd, proctree.Owner{ChatID: req.ChatID, Command: req.Command, CPUWeight: req.CPUWeight})
+	tree := proctree.Default().Prepare(cmd, treeOwner(req))
 
 	// Cancellation terminates the process GROUP and escalates to a kill only
 	// after ExecGraceDelay, instead of os/exec's default of SIGKILL with no
@@ -894,6 +918,9 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	err = tree.Start(deadline.Context(), cmd)
 	// The child holds its own copies of the sandbox's descriptors now.
 	credsandbox.Release(cmd)
+	if err != nil && pipes != nil {
+		pipes.Close()
+	}
 	if err == nil {
 		// Steer the kernel OOM killer toward the workload (and descendants,
 		// which inherit the score) rather than the daemon. No-op outside
@@ -909,6 +936,23 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 			if err := osutil.LowerChildIOPriority(cmd.Process.Pid); err != nil {
 				logging.DebugContext(ctx, "Failed to lower command I/O priority", "pid", cmd.Process.Pid, "error", err)
 			}
+		}
+
+		if run != nil {
+			run.cmd, run.tree = cmd, tree
+			run.meta = carriedCommand{Start: start.Round(0), Heavy: heavy, Cgroup: tree.Cgroup(), Footprint: tree.Footprint()}
+			run.child = pipes.Watch(cmd, run.activity.Writer(run.stdout), run.activity.Writer(run.stderr), ExecWaitDelay)
+			detached, waitErr := run.wait(ctx, deadline, detachOptions(req))
+			if detached != nil || errors.Is(waitErr, hotswap.ErrFrozen) {
+				return detached, waitErr
+			}
+			tree.Release()
+			deadline.Release()
+			stopGrace()
+			return commandResult(commandEnd{
+				err: waitErr, deadline: deadline, stdout: run.stdout.String(), stderr: run.stderr.String(),
+				oomSnap: oomSnap, heavy: heavy, tree: tree, duration: time.Since(start),
+			}), nil
 		}
 
 		// Wait in a goroutine so the command can be detached into a background
@@ -948,25 +992,40 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// was stopped, if it was.
 	deadline.Release()
 	stopGrace()
-	duration := time.Since(start)
+	return commandResult(commandEnd{
+		err: err, deadline: deadline, stdout: stdoutBuf.String(), stderr: stderrBuf.String(),
+		oomSnap: oomSnap, heavy: heavy, tree: tree, duration: time.Since(start),
+	}), nil
+}
 
+// commandEnd is how a foreground command ended.
+type commandEnd struct {
+	err            error // from Start or Wait
+	deadline       *ExecDeadline
+	stdout, stderr string
+	oomSnap        cgroupmem.OOMSnapshot
+	heavy          bool
+	tree           *proctree.Tree
+	duration       time.Duration
+}
+
+func commandResult(end commandEnd) *CommandResult {
 	// Shared with the daemon's exec.run handler so the two exec paths cannot
 	// drift on what a failure looks like — see daemon.ClassifyExecOutcome.
-	stdout := stdoutBuf.String()
-	outcome := ClassifyExecOutcome(err, deadline.Err(), stdout, stderrBuf.String(), localMemReader, oomSnap, diskwatch.Default())
-	outcome.NoteHeavyTimeout(heavy)
-	outcome.NoteThreadLimit(tree.LimitNote())
+	outcome := ClassifyExecOutcome(end.err, end.deadline.Err(), end.stdout, end.stderr, localMemReader, end.oomSnap, diskwatch.Default())
+	outcome.NoteHeavyTimeout(end.heavy)
+	outcome.NoteThreadLimit(end.tree.LimitNote())
 
 	return &CommandResult{
 		ExitCode:         outcome.ExitCode,
-		Stdout:           stdout,
+		Stdout:           end.stdout,
 		Stderr:           outcome.Stderr,
-		Combined:         CombineOutput(stdout, outcome.Stderr),
-		DurationMs:       duration.Milliseconds(),
+		Combined:         CombineOutput(end.stdout, outcome.Stderr),
+		DurationMs:       end.duration.Milliseconds(),
 		TimedOut:         outcome.TimedOut,
 		OOMKilled:        outcome.OOMKilled,
 		OutputIncomplete: outcome.OutputIncomplete,
-	}, nil
+	}
 }
 
 // StartBackground starts a command in the background via the BackgroundManager.
@@ -984,8 +1043,9 @@ func (c *LocalClient) StartBackground(ctx context.Context, req *RunCommandReques
 	}
 	bgm := shell.GetBackgroundManager()
 	process, err := bgm.StartProcess(ctx, shell.StartProcessOptions{
-		// Its run's CPU weight, for its cgroup.
+		// Its run's CPU weight and tier, for its cgroup.
 		CPUWeight:   req.CPUWeight,
+		CPUTier:     req.CPUTier,
 		Command:     req.Command,
 		WorkingDir:  req.WorkingDir,
 		Env:         req.Env,

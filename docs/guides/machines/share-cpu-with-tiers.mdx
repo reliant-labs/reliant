@@ -1,0 +1,96 @@
+---
+title: "Give release work, merge gates and PR checks the CPU first with CPU tiers"
+sidebarTitle: "Share the CPU with tiers"
+description: "On a machine shared by agents' chats and a CI pipeline, group the daemon's commands into CPU tiers so release work and merge gates win a busy machine, however many commands each kind of work runs."
+keywords: ["reliant cpu tiers", "RELIANT_CPU_TIERS", "cgroup cpu.weight", "prioritize CI over agents", "placement tier", "reliant daemon cgroup"]
+---
+
+One machine often runs several kinds of work at once: agents' chats, a review pipeline checking pull requests, the merge gate of `main` and the release train. When the machine is busy, the work you need first should get the CPU first. CPU tiers do that on Linux.
+
+## How the daemon shares the CPU
+
+The daemon runs each command in a cgroup of its own (see [Keep it running](/cli/run-a-machine#3-keep-it-running) for the `Delegate=yes` it needs). A workflow can set that cgroup's `cpu.weight` with `placement.cpu_weight`. `cpu.weight` only divides the CPU that commands contend for. An idle machine still gives every command all it asks for.
+
+Without tiers, every command's cgroup is a sibling of every other. A kind of work's share then grows with how many commands it runs: eight PR checks at weight 100 outweigh one merge gate at 400.
+
+With tiers, the daemon makes one cgroup per tier and runs each command under its run's tier:
+
+```text
+reliant-daemon.service/
+├── self/                   the daemon
+└── commands/               every command, together
+    ├── release/            cpu.weight 10000
+    │   └── cmd-<pid>-<n>/  one command; cpu.weight: its run's placement.cpu_weight
+    ├── gate/               cpu.weight 2500
+    ├── pr/                 cpu.weight 600
+    ├── automation/         cpu.weight 200
+    ├── chat/               cpu.weight 100
+    └── default/            cpu.weight 100
+```
+
+Each tier's share of a saturated machine is set by its weight, whatever number of commands it runs. Inside a tier, `placement.cpu_weight` still divides the tier's share among its commands.
+
+## Which tier a command runs in
+
+The tier belongs to the run, like `cpu_weight`. A run's sub-agents, inline children and `ref:` workflows run in the run's tier.
+
+| The run | Its tier |
+|---|---|
+| A workflow whose root declares `placement: {tier: <name>}` | that tier |
+| An interactive agent chat (`builtin://agent`, started by a person, not by a trigger) | `chat` |
+| Any other workflow run | `automation` |
+| A command from a server or daemon that predates tiers | `default` |
+
+A tier the machine does not configure runs in the machine's `default` tier.
+
+Declare the tier in the workflow's YAML:
+
+```yaml .reliant/workflows/main-gate.yaml
+name: main-gate
+placement:
+  tier: gate
+  cpu_weight: 2500   # optional: the weight inside the tier
+```
+
+The well-known tiers are `release`, `gate`, `pr`, `automation`, `chat` and `default`. Any other name of lowercase letters, digits, `-` and `_` works too, on a machine that lists it; the workflow validator warns about one that is not well known.
+
+## Turn tiers on for a machine
+
+Tiers are off until the machine's daemon setting `cpu_tiers` (environment variable `RELIANT_CPU_TIERS`) turns them on. Off is the behaviour before tiers existed.
+
+| Value | Effect |
+|---|---|
+| unset, `off` | No tiers: every command's cgroup is a sibling of every other. |
+| `on` | `release=10000,gate=2500,pr=600,automation=200,chat=100,default=100` |
+| `<tier>=<weight>,...` | Those tiers at those weights (1-10000). `default` is 100 unless listed. |
+
+For a systemd service, add it to the unit (or a drop-in) and restart the daemon:
+
+```ini
+[Service]
+Delegate=yes
+DelegateSubgroup=self
+Environment=RELIANT_CPU_TIERS=release=10000,gate=2500,pr=600,automation=200,chat=100
+```
+
+The daemon reads it at start-up. Its log says how the tiers were applied:
+
+```text
+... each command runs in a cgroup of its own under .../commands, ...; grouped by CPU tier (cpu.weight release=10000,gate=2500,pr=600,automation=200,chat=100,default=100; cpu_tiers, env RELIANT_CPU_TIERS)
+```
+
+Check a tier's weight on the machine:
+
+```bash
+cat /sys/fs/cgroup/system.slice/reliant-daemon.service/commands/*/cpu.weight
+```
+
+## Where tiers do not apply
+
+Tiers need Linux with cgroup v2, a cgroup delegated to the daemon (`Delegate=yes`), and the `cpu` controller in it. Where any of that is missing, the daemon logs one line, `CPU tiers are configured but not applied`, with the reason, and runs commands as it does without tiers. A missing tier never stops a command.
+
+- **System service:** `Delegate=yes` delegates every controller, `cpu` included.
+- **User service** (`systemctl --user`): the user manager delegates only what `user@.service` grants it. Recent systemd grants `cpu` (`Delegate=pids memory cpu`, as systemd 255 on Ubuntu 24.04 does); where it does not, tiers are not applied. Check with `cat /sys/fs/cgroup/user.slice/user-$(id -u).slice/user@$(id -u).service/cgroup.controllers`.
+- **macOS and Windows:** there are no cgroups, so tiers are ignored.
+
+A daemon older than tiers ignores `placement.tier`, and its commands keep their `cpu_weight` alone.

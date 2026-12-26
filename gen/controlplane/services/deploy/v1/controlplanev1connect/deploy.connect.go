@@ -142,6 +142,39 @@ const (
 	// DeployServiceListRollbackFloorsProcedure is the fully-qualified name of the DeployService's
 	// ListRollbackFloors RPC.
 	DeployServiceListRollbackFloorsProcedure = "/controlplane.v1.DeployService/ListRollbackFloors"
+	// DeployServiceSetDeployFreezeProcedure is the fully-qualified name of the DeployService's
+	// SetDeployFreeze RPC.
+	DeployServiceSetDeployFreezeProcedure = "/controlplane.v1.DeployService/SetDeployFreeze"
+	// DeployServiceLiftDeployFreezeProcedure is the fully-qualified name of the DeployService's
+	// LiftDeployFreeze RPC.
+	DeployServiceLiftDeployFreezeProcedure = "/controlplane.v1.DeployService/LiftDeployFreeze"
+	// DeployServiceListDeployFreezesProcedure is the fully-qualified name of the DeployService's
+	// ListDeployFreezes RPC.
+	DeployServiceListDeployFreezesProcedure = "/controlplane.v1.DeployService/ListDeployFreezes"
+	// DeployServiceGetDeployProtectionProcedure is the fully-qualified name of the DeployService's
+	// GetDeployProtection RPC.
+	DeployServiceGetDeployProtectionProcedure = "/controlplane.v1.DeployService/GetDeployProtection"
+	// DeployServiceCreateProtectionBypassTokenProcedure is the fully-qualified name of the
+	// DeployService's CreateProtectionBypassToken RPC.
+	DeployServiceCreateProtectionBypassTokenProcedure = "/controlplane.v1.DeployService/CreateProtectionBypassToken"
+	// DeployServiceListProtectionBypassTokensProcedure is the fully-qualified name of the
+	// DeployService's ListProtectionBypassTokens RPC.
+	DeployServiceListProtectionBypassTokensProcedure = "/controlplane.v1.DeployService/ListProtectionBypassTokens"
+	// DeployServiceRevokeProtectionBypassTokenProcedure is the fully-qualified name of the
+	// DeployService's RevokeProtectionBypassToken RPC.
+	DeployServiceRevokeProtectionBypassTokenProcedure = "/controlplane.v1.DeployService/RevokeProtectionBypassToken"
+	// DeployServiceRotateProtectionBypassTokenProcedure is the fully-qualified name of the
+	// DeployService's RotateProtectionBypassToken RPC.
+	DeployServiceRotateProtectionBypassTokenProcedure = "/controlplane.v1.DeployService/RotateProtectionBypassToken"
+	// DeployServiceCreateProtectionShareLinkProcedure is the fully-qualified name of the
+	// DeployService's CreateProtectionShareLink RPC.
+	DeployServiceCreateProtectionShareLinkProcedure = "/controlplane.v1.DeployService/CreateProtectionShareLink"
+	// DeployServiceGetTelemetryExportStatusProcedure is the fully-qualified name of the DeployService's
+	// GetTelemetryExportStatus RPC.
+	DeployServiceGetTelemetryExportStatusProcedure = "/controlplane.v1.DeployService/GetTelemetryExportStatus"
+	// DeployServiceCheckTelemetryExportCredentialsProcedure is the fully-qualified name of the
+	// DeployService's CheckTelemetryExportCredentials RPC.
+	DeployServiceCheckTelemetryExportCredentialsProcedure = "/controlplane.v1.DeployService/CheckTelemetryExportCredentials"
 	// DeployServiceScaleProcedure is the fully-qualified name of the DeployService's Scale RPC.
 	DeployServiceScaleProcedure = "/controlplane.v1.DeployService/Scale"
 	// DeployServiceSetEnvironmentRunStateProcedure is the fully-qualified name of the DeployService's
@@ -266,7 +299,8 @@ type DeployServiceClient interface {
 	// `name` deployed in the org — with where each was cut and deployed from
 	// (docs/design/unified-shell-and-projects.md §8.1, §8.3). Read authority is
 	// ListEnvironments': deploy:read in the org. The reliant project id a source
-	// was reported with is never returned.
+	// was reported with is never returned. Apps scheduled for deletion are
+	// listed only as ListDeployAppsRequest.include_scheduled_for_deletion says.
 	ListApps(context.Context, *connect.Request[v1.ListDeployAppsRequest]) (*connect.Response[v1.ListDeployAppsResponse], error)
 	UpdateEnvironment(context.Context, *connect.Request[v1.UpdateDeployEnvironmentRequest]) (*connect.Response[v1.UpdateDeployEnvironmentResponse], error)
 	// DeleteEnvironment tears down the environment: its deployments, workloads,
@@ -431,6 +465,63 @@ type DeployServiceClient interface {
 	// ListRollbackFloors returns an environment's floors, oldest first: the
 	// active ones, or every one with include_lifted.
 	ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error)
+	// SetDeployFreeze sets an ad-hoc freeze on an environment, from starts_at
+	// (unset: now) until ends_at, at most 31 days (`forge env freeze set`).
+	SetDeployFreeze(context.Context, *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error)
+	// LiftDeployFreeze lifts ad-hoc freezes, named or every standing one
+	// (`forge env freeze lift`), in one transaction. Each lifted freeze is its
+	// own activity event. A declared window is lifted by changing the
+	// environment's KCL.
+	LiftDeployFreeze(context.Context, *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error)
+	// ListDeployFreezes returns an environment's freezes and what they add up
+	// to now (`forge env freeze show`): the declared policy, the ad-hoc
+	// freezes, the periods in force, when they clear, and the next one.
+	// forge:custom
+	ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error)
+	// GetDeployProtection returns the effective gate of each protected hosted
+	// workload and frontend of an environment, from its current release. A
+	// ledger read of that environment.
+	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
+	// CreateProtectionBypassToken mints a bypass token for one environment and
+	// returns its plaintext once. A PERSON's act (an org admin, or a member
+	// holding deploy:write for the environment): machine credentials are
+	// refused, so no automation mints its own way past a gate.
+	CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error)
+	// ListProtectionBypassTokens lists an environment's bypass tokens and share
+	// links, live ones only unless include_inactive. Never a plaintext.
+	ListProtectionBypassTokens(context.Context, *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error)
+	// RevokeProtectionBypassToken revokes a bypass token or share link at once.
+	// Idempotent. A person who may mint one may revoke it, and so may a
+	// machine credential holding deploy:write for the environment: revoking a
+	// leaked token is never harder than minting it.
+	RevokeProtectionBypassToken(context.Context, *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error)
+	// RotateProtectionBypassToken mints a replacement for a live token (same
+	// name and lifetime) and keeps the old one working for a grace window
+	// (default 24h, at most 7d), so the pipeline holding it can be updated
+	// first. A person's act, like minting.
+	RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error)
+	// CreateProtectionShareLink returns url with a short-lived (default 24h,
+	// at most 7d) bypass credential for the environment in its query, for a
+	// person without an account to open. Any member may share, as a person.
+	// The link is listed and revocable like a token.
+	CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error)
+	// GetTelemetryExportStatus reports the health of each hosted telemetry
+	// export the environment's current deploy shape declares (forge
+	// Observability.exports): what the export tier delivered and dropped in
+	// the last 24 hours, when it last succeeded or failed and in which class,
+	// whether its credential is readable where the environment's export reader
+	// role reads it, and whether the export path is live at all. A ledger read
+	// of that environment. `forge env status` shows it. Advertised as
+	// reports-telemetry-export-status (with CheckTelemetryExportCredentials).
+	// forge:custom
+	GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error)
+	// CheckTelemetryExportCredentials judges credential NAMES exactly as the
+	// environment's export reader role would read them: whether each holds a
+	// live current version at the environment's own store path. Never a value.
+	// forge asks it before a deploy that declares exports writes anything, and
+	// refuses the deploy for a missing or deleted credential. A ledger read of
+	// that environment.
+	CheckTelemetryExportCredentials(context.Context, *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error)
 	// Scale changes the RUN STATE (running / suspended) and nothing else.
 	// Narrow on purpose: this is the button on a detail page, and a request
 	// shape that could also change reserved capacity would let a mis-wired
@@ -1055,6 +1146,77 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		setDeployFreeze: connect.NewClient[v1.SetDeployFreezeRequest, v1.SetDeployFreezeResponse](
+			httpClient,
+			baseURL+DeployServiceSetDeployFreezeProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("SetDeployFreeze")),
+			connect.WithClientOptions(opts...),
+		),
+		liftDeployFreeze: connect.NewClient[v1.LiftDeployFreezeRequest, v1.LiftDeployFreezeResponse](
+			httpClient,
+			baseURL+DeployServiceLiftDeployFreezeProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("LiftDeployFreeze")),
+			connect.WithClientOptions(opts...),
+		),
+		listDeployFreezes: connect.NewClient[v1.ListDeployFreezesRequest, v1.ListDeployFreezesResponse](
+			httpClient,
+			baseURL+DeployServiceListDeployFreezesProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListDeployFreezes")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getDeployProtection: connect.NewClient[v1.GetDeployProtectionRequest, v1.GetDeployProtectionResponse](
+			httpClient,
+			baseURL+DeployServiceGetDeployProtectionProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("GetDeployProtection")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		createProtectionBypassToken: connect.NewClient[v1.CreateProtectionBypassTokenRequest, v1.CreateProtectionBypassTokenResponse](
+			httpClient,
+			baseURL+DeployServiceCreateProtectionBypassTokenProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CreateProtectionBypassToken")),
+			connect.WithClientOptions(opts...),
+		),
+		listProtectionBypassTokens: connect.NewClient[v1.ListProtectionBypassTokensRequest, v1.ListProtectionBypassTokensResponse](
+			httpClient,
+			baseURL+DeployServiceListProtectionBypassTokensProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("ListProtectionBypassTokens")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		revokeProtectionBypassToken: connect.NewClient[v1.RevokeProtectionBypassTokenRequest, v1.RevokeProtectionBypassTokenResponse](
+			httpClient,
+			baseURL+DeployServiceRevokeProtectionBypassTokenProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("RevokeProtectionBypassToken")),
+			connect.WithClientOptions(opts...),
+		),
+		rotateProtectionBypassToken: connect.NewClient[v1.RotateProtectionBypassTokenRequest, v1.RotateProtectionBypassTokenResponse](
+			httpClient,
+			baseURL+DeployServiceRotateProtectionBypassTokenProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("RotateProtectionBypassToken")),
+			connect.WithClientOptions(opts...),
+		),
+		createProtectionShareLink: connect.NewClient[v1.CreateProtectionShareLinkRequest, v1.CreateProtectionShareLinkResponse](
+			httpClient,
+			baseURL+DeployServiceCreateProtectionShareLinkProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CreateProtectionShareLink")),
+			connect.WithClientOptions(opts...),
+		),
+		getTelemetryExportStatus: connect.NewClient[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse](
+			httpClient,
+			baseURL+DeployServiceGetTelemetryExportStatusProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("GetTelemetryExportStatus")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		checkTelemetryExportCredentials: connect.NewClient[v1.CheckTelemetryExportCredentialsRequest, v1.CheckTelemetryExportCredentialsResponse](
+			httpClient,
+			baseURL+DeployServiceCheckTelemetryExportCredentialsProcedure,
+			connect.WithSchema(deployServiceMethods.ByName("CheckTelemetryExportCredentials")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		scale: connect.NewClient[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse](
 			httpClient,
 			baseURL+DeployServiceScaleProcedure,
@@ -1297,78 +1459,89 @@ func NewDeployServiceClient(httpClient connect.HTTPClient, baseURL string, opts 
 
 // deployServiceClient implements DeployServiceClient.
 type deployServiceClient struct {
-	resolveHostedProject         *connect.Client[v1.ResolveHostedProjectRequest, v1.ResolveHostedProjectResponse]
-	getCapabilities              *connect.Client[v1.GetDeployCapabilitiesRequest, v1.GetDeployCapabilitiesResponse]
-	getTenant                    *connect.Client[v1.GetDeployTenantRequest, v1.GetDeployTenantResponse]
-	createTenant                 *connect.Client[v1.CreateDeployTenantRequest, v1.CreateDeployTenantResponse]
-	createEnvironment            *connect.Client[v1.CreateDeployEnvironmentRequest, v1.CreateDeployEnvironmentResponse]
-	getEnvironment               *connect.Client[v1.GetDeployEnvironmentRequest, v1.GetDeployEnvironmentResponse]
-	listEnvironments             *connect.Client[v1.ListDeployEnvironmentsRequest, v1.ListDeployEnvironmentsResponse]
-	listApps                     *connect.Client[v1.ListDeployAppsRequest, v1.ListDeployAppsResponse]
-	updateEnvironment            *connect.Client[v1.UpdateDeployEnvironmentRequest, v1.UpdateDeployEnvironmentResponse]
-	deleteEnvironment            *connect.Client[v1.DeleteDeployEnvironmentRequest, v1.DeleteDeployEnvironmentResponse]
-	listRetainedDatabases        *connect.Client[v1.ListRetainedDatabasesRequest, v1.ListRetainedDatabasesResponse]
-	deleteRetainedDatabase       *connect.Client[v1.DeleteRetainedDatabaseRequest, v1.DeleteRetainedDatabaseResponse]
-	setRetainedDatabaseRetention *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
-	getManagedDatabase           *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
-	getManagedKeyValueStore      *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
-	restoreManagedDatabase       *connect.Client[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse]
-	listDatabaseRestores         *connect.Client[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse]
-	discardRestoredDatabase      *connect.Client[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse]
-	extendRestoredDatabase       *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
-	beginAppStepUp               *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
-	completeAppStepUp            *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
-	beginAppsStepUp              *connect.Client[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse]
-	completeAppsStepUp           *connect.Client[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse]
-	scheduleAppDeletion          *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
-	cancelAppDeletion            *connect.Client[v1.CancelAppDeletionRequest, v1.CancelAppDeletionResponse]
-	getAppDeletion               *connect.Client[v1.GetAppDeletionRequest, v1.GetAppDeletionResponse]
-	ensureEnvironment            *connect.Client[v1.EnsureDeployEnvironmentRequest, v1.EnsureDeployEnvironmentResponse]
-	createDeployment             *connect.Client[v1.CreateDeploymentRequest, v1.CreateDeploymentResponse]
-	getDeployment                *connect.Client[v1.GetDeploymentRequest, v1.GetDeploymentResponse]
-	listDeployments              *connect.Client[v1.ListDeploymentsRequest, v1.ListDeploymentsResponse]
-	updateDeployment             *connect.Client[v1.UpdateDeploymentRequest, v1.UpdateDeploymentResponse]
-	deleteDeployment             *connect.Client[v1.DeleteDeploymentRequest, v1.DeleteDeploymentResponse]
-	promote                      *connect.Client[v1.PromoteReleaseRequest, v1.PromoteReleaseResponse]
-	setRollbackFloor             *connect.Client[v1.SetRollbackFloorRequest, v1.SetRollbackFloorResponse]
-	liftRollbackFloor            *connect.Client[v1.LiftRollbackFloorRequest, v1.LiftRollbackFloorResponse]
-	listRollbackFloors           *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
-	scale                        *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
-	setEnvironmentRunState       *connect.Client[v1.SetEnvironmentRunStateRequest, v1.SetEnvironmentRunStateResponse]
-	wakeEnvironment              *connect.Client[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse]
-	restartWorkload              *connect.Client[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse]
-	getStatus                    *connect.Client[v1.GetDeploymentStatusRequest, v1.GetDeploymentStatusResponse]
-	streamLogs                   *connect.Client[v1.StreamDeploymentLogsRequest, v1.StreamDeploymentLogsResponse]
-	cutRelease                   *connect.Client[v1.CutReleaseRequest, v1.CutReleaseResponse]
-	recordReleaseMigrations      *connect.Client[v1.RecordReleaseMigrationsRequest, v1.RecordReleaseMigrationsResponse]
-	listReleases                 *connect.Client[v1.ListDeployReleasesRequest, v1.ListDeployReleasesResponse]
-	getRelease                   *connect.Client[v1.GetDeployReleaseRequest, v1.GetDeployReleaseResponse]
-	listPromotions               *connect.Client[v1.ListDeployPromotionsRequest, v1.ListDeployPromotionsResponse]
-	compareReleases              *connect.Client[v1.CompareDeployReleasesRequest, v1.CompareDeployReleasesResponse]
-	getRollout                   *connect.Client[v1.GetDeployRolloutRequest, v1.GetDeployRolloutResponse]
-	recordGate                   *connect.Client[v1.RecordDeployGateRequest, v1.RecordDeployGateResponse]
-	listGates                    *connect.Client[v1.ListDeployGatesRequest, v1.ListDeployGatesResponse]
-	getRun                       *connect.Client[v1.GetDeployRunRequest, v1.GetDeployRunResponse]
-	listUsage                    *connect.Client[v1.ListDeployUsageRequest, v1.ListDeployUsageResponse]
-	recordBundle                 *connect.Client[v1.RecordDeployBundleRequest, v1.RecordDeployBundleResponse]
-	getBundle                    *connect.Client[v1.GetDeployBundleRequest, v1.GetDeployBundleResponse]
-	listBundles                  *connect.Client[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse]
-	getWorkloadConfig            *connect.Client[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse]
-	listConvergences             *connect.Client[v1.ListDeployConvergencesRequest, v1.ListDeployConvergencesResponse]
-	openDeployAttempt            *connect.Client[v1.OpenDeployAttemptRequest, v1.OpenDeployAttemptResponse]
-	reportDeployAttempt          *connect.Client[v1.ReportDeployAttemptRequest, v1.ReportDeployAttemptResponse]
-	closeDeployAttempt           *connect.Client[v1.CloseDeployAttemptRequest, v1.CloseDeployAttemptResponse]
-	listDeployAttempts           *connect.Client[v1.ListDeployAttemptsRequest, v1.ListDeployAttemptsResponse]
-	getDeployAttempt             *connect.Client[v1.GetDeployAttemptRequest, v1.GetDeployAttemptResponse]
-	getLiveView                  *connect.Client[v1.GetDeployLiveViewRequest, v1.GetDeployLiveViewResponse]
-	getEnvironmentShape          *connect.Client[v1.GetDeployEnvironmentShapeRequest, v1.GetDeployEnvironmentShapeResponse]
-	getProjectTopology           *connect.Client[v1.GetDeployProjectTopologyRequest, v1.GetDeployProjectTopologyResponse]
-	planDeploy                   *connect.Client[v1.PlanDeployRequest, v1.PlanDeployResponse]
-	checkDeployCapacity          *connect.Client[v1.CheckDeployCapacityRequest, v1.CheckDeployCapacityResponse]
-	reportLocalSession           *connect.Client[v1.ReportLocalSessionRequest, v1.ReportLocalSessionResponse]
-	mintLocalTelemetryToken      *connect.Client[v1.MintLocalTelemetryTokenRequest, v1.MintLocalTelemetryTokenResponse]
-	importLedger                 *connect.Client[v1.ImportLedgerRequest, v1.ImportLedgerResponse]
-	getDrift                     *connect.Client[v1.GetDeployDriftRequest, v1.GetDeployDriftResponse]
+	resolveHostedProject            *connect.Client[v1.ResolveHostedProjectRequest, v1.ResolveHostedProjectResponse]
+	getCapabilities                 *connect.Client[v1.GetDeployCapabilitiesRequest, v1.GetDeployCapabilitiesResponse]
+	getTenant                       *connect.Client[v1.GetDeployTenantRequest, v1.GetDeployTenantResponse]
+	createTenant                    *connect.Client[v1.CreateDeployTenantRequest, v1.CreateDeployTenantResponse]
+	createEnvironment               *connect.Client[v1.CreateDeployEnvironmentRequest, v1.CreateDeployEnvironmentResponse]
+	getEnvironment                  *connect.Client[v1.GetDeployEnvironmentRequest, v1.GetDeployEnvironmentResponse]
+	listEnvironments                *connect.Client[v1.ListDeployEnvironmentsRequest, v1.ListDeployEnvironmentsResponse]
+	listApps                        *connect.Client[v1.ListDeployAppsRequest, v1.ListDeployAppsResponse]
+	updateEnvironment               *connect.Client[v1.UpdateDeployEnvironmentRequest, v1.UpdateDeployEnvironmentResponse]
+	deleteEnvironment               *connect.Client[v1.DeleteDeployEnvironmentRequest, v1.DeleteDeployEnvironmentResponse]
+	listRetainedDatabases           *connect.Client[v1.ListRetainedDatabasesRequest, v1.ListRetainedDatabasesResponse]
+	deleteRetainedDatabase          *connect.Client[v1.DeleteRetainedDatabaseRequest, v1.DeleteRetainedDatabaseResponse]
+	setRetainedDatabaseRetention    *connect.Client[v1.SetRetainedDatabaseRetentionRequest, v1.SetRetainedDatabaseRetentionResponse]
+	getManagedDatabase              *connect.Client[v1.GetManagedDatabaseRequest, v1.GetManagedDatabaseResponse]
+	getManagedKeyValueStore         *connect.Client[v1.GetManagedKeyValueStoreRequest, v1.GetManagedKeyValueStoreResponse]
+	restoreManagedDatabase          *connect.Client[v1.RestoreManagedDatabaseRequest, v1.RestoreManagedDatabaseResponse]
+	listDatabaseRestores            *connect.Client[v1.ListDatabaseRestoresRequest, v1.ListDatabaseRestoresResponse]
+	discardRestoredDatabase         *connect.Client[v1.DiscardRestoredDatabaseRequest, v1.DiscardRestoredDatabaseResponse]
+	extendRestoredDatabase          *connect.Client[v1.ExtendRestoredDatabaseRequest, v1.ExtendRestoredDatabaseResponse]
+	beginAppStepUp                  *connect.Client[v1.BeginAppStepUpRequest, v1.BeginAppStepUpResponse]
+	completeAppStepUp               *connect.Client[v1.CompleteAppStepUpRequest, v1.CompleteAppStepUpResponse]
+	beginAppsStepUp                 *connect.Client[v1.BeginAppsStepUpRequest, v1.BeginAppsStepUpResponse]
+	completeAppsStepUp              *connect.Client[v1.CompleteAppsStepUpRequest, v1.CompleteAppsStepUpResponse]
+	scheduleAppDeletion             *connect.Client[v1.ScheduleAppDeletionRequest, v1.ScheduleAppDeletionResponse]
+	cancelAppDeletion               *connect.Client[v1.CancelAppDeletionRequest, v1.CancelAppDeletionResponse]
+	getAppDeletion                  *connect.Client[v1.GetAppDeletionRequest, v1.GetAppDeletionResponse]
+	ensureEnvironment               *connect.Client[v1.EnsureDeployEnvironmentRequest, v1.EnsureDeployEnvironmentResponse]
+	createDeployment                *connect.Client[v1.CreateDeploymentRequest, v1.CreateDeploymentResponse]
+	getDeployment                   *connect.Client[v1.GetDeploymentRequest, v1.GetDeploymentResponse]
+	listDeployments                 *connect.Client[v1.ListDeploymentsRequest, v1.ListDeploymentsResponse]
+	updateDeployment                *connect.Client[v1.UpdateDeploymentRequest, v1.UpdateDeploymentResponse]
+	deleteDeployment                *connect.Client[v1.DeleteDeploymentRequest, v1.DeleteDeploymentResponse]
+	promote                         *connect.Client[v1.PromoteReleaseRequest, v1.PromoteReleaseResponse]
+	setRollbackFloor                *connect.Client[v1.SetRollbackFloorRequest, v1.SetRollbackFloorResponse]
+	liftRollbackFloor               *connect.Client[v1.LiftRollbackFloorRequest, v1.LiftRollbackFloorResponse]
+	listRollbackFloors              *connect.Client[v1.ListRollbackFloorsRequest, v1.ListRollbackFloorsResponse]
+	setDeployFreeze                 *connect.Client[v1.SetDeployFreezeRequest, v1.SetDeployFreezeResponse]
+	liftDeployFreeze                *connect.Client[v1.LiftDeployFreezeRequest, v1.LiftDeployFreezeResponse]
+	listDeployFreezes               *connect.Client[v1.ListDeployFreezesRequest, v1.ListDeployFreezesResponse]
+	getDeployProtection             *connect.Client[v1.GetDeployProtectionRequest, v1.GetDeployProtectionResponse]
+	createProtectionBypassToken     *connect.Client[v1.CreateProtectionBypassTokenRequest, v1.CreateProtectionBypassTokenResponse]
+	listProtectionBypassTokens      *connect.Client[v1.ListProtectionBypassTokensRequest, v1.ListProtectionBypassTokensResponse]
+	revokeProtectionBypassToken     *connect.Client[v1.RevokeProtectionBypassTokenRequest, v1.RevokeProtectionBypassTokenResponse]
+	rotateProtectionBypassToken     *connect.Client[v1.RotateProtectionBypassTokenRequest, v1.RotateProtectionBypassTokenResponse]
+	createProtectionShareLink       *connect.Client[v1.CreateProtectionShareLinkRequest, v1.CreateProtectionShareLinkResponse]
+	getTelemetryExportStatus        *connect.Client[v1.GetTelemetryExportStatusRequest, v1.GetTelemetryExportStatusResponse]
+	checkTelemetryExportCredentials *connect.Client[v1.CheckTelemetryExportCredentialsRequest, v1.CheckTelemetryExportCredentialsResponse]
+	scale                           *connect.Client[v1.ScaleDeploymentRequest, v1.ScaleDeploymentResponse]
+	setEnvironmentRunState          *connect.Client[v1.SetEnvironmentRunStateRequest, v1.SetEnvironmentRunStateResponse]
+	wakeEnvironment                 *connect.Client[v1.WakeEnvironmentRequest, v1.WakeEnvironmentResponse]
+	restartWorkload                 *connect.Client[v1.RestartWorkloadRequest, v1.RestartWorkloadResponse]
+	getStatus                       *connect.Client[v1.GetDeploymentStatusRequest, v1.GetDeploymentStatusResponse]
+	streamLogs                      *connect.Client[v1.StreamDeploymentLogsRequest, v1.StreamDeploymentLogsResponse]
+	cutRelease                      *connect.Client[v1.CutReleaseRequest, v1.CutReleaseResponse]
+	recordReleaseMigrations         *connect.Client[v1.RecordReleaseMigrationsRequest, v1.RecordReleaseMigrationsResponse]
+	listReleases                    *connect.Client[v1.ListDeployReleasesRequest, v1.ListDeployReleasesResponse]
+	getRelease                      *connect.Client[v1.GetDeployReleaseRequest, v1.GetDeployReleaseResponse]
+	listPromotions                  *connect.Client[v1.ListDeployPromotionsRequest, v1.ListDeployPromotionsResponse]
+	compareReleases                 *connect.Client[v1.CompareDeployReleasesRequest, v1.CompareDeployReleasesResponse]
+	getRollout                      *connect.Client[v1.GetDeployRolloutRequest, v1.GetDeployRolloutResponse]
+	recordGate                      *connect.Client[v1.RecordDeployGateRequest, v1.RecordDeployGateResponse]
+	listGates                       *connect.Client[v1.ListDeployGatesRequest, v1.ListDeployGatesResponse]
+	getRun                          *connect.Client[v1.GetDeployRunRequest, v1.GetDeployRunResponse]
+	listUsage                       *connect.Client[v1.ListDeployUsageRequest, v1.ListDeployUsageResponse]
+	recordBundle                    *connect.Client[v1.RecordDeployBundleRequest, v1.RecordDeployBundleResponse]
+	getBundle                       *connect.Client[v1.GetDeployBundleRequest, v1.GetDeployBundleResponse]
+	listBundles                     *connect.Client[v1.ListDeployBundlesRequest, v1.ListDeployBundlesResponse]
+	getWorkloadConfig               *connect.Client[v1.GetWorkloadConfigRequest, v1.GetWorkloadConfigResponse]
+	listConvergences                *connect.Client[v1.ListDeployConvergencesRequest, v1.ListDeployConvergencesResponse]
+	openDeployAttempt               *connect.Client[v1.OpenDeployAttemptRequest, v1.OpenDeployAttemptResponse]
+	reportDeployAttempt             *connect.Client[v1.ReportDeployAttemptRequest, v1.ReportDeployAttemptResponse]
+	closeDeployAttempt              *connect.Client[v1.CloseDeployAttemptRequest, v1.CloseDeployAttemptResponse]
+	listDeployAttempts              *connect.Client[v1.ListDeployAttemptsRequest, v1.ListDeployAttemptsResponse]
+	getDeployAttempt                *connect.Client[v1.GetDeployAttemptRequest, v1.GetDeployAttemptResponse]
+	getLiveView                     *connect.Client[v1.GetDeployLiveViewRequest, v1.GetDeployLiveViewResponse]
+	getEnvironmentShape             *connect.Client[v1.GetDeployEnvironmentShapeRequest, v1.GetDeployEnvironmentShapeResponse]
+	getProjectTopology              *connect.Client[v1.GetDeployProjectTopologyRequest, v1.GetDeployProjectTopologyResponse]
+	planDeploy                      *connect.Client[v1.PlanDeployRequest, v1.PlanDeployResponse]
+	checkDeployCapacity             *connect.Client[v1.CheckDeployCapacityRequest, v1.CheckDeployCapacityResponse]
+	reportLocalSession              *connect.Client[v1.ReportLocalSessionRequest, v1.ReportLocalSessionResponse]
+	mintLocalTelemetryToken         *connect.Client[v1.MintLocalTelemetryTokenRequest, v1.MintLocalTelemetryTokenResponse]
+	importLedger                    *connect.Client[v1.ImportLedgerRequest, v1.ImportLedgerResponse]
+	getDrift                        *connect.Client[v1.GetDeployDriftRequest, v1.GetDeployDriftResponse]
 }
 
 // ResolveHostedProject calls controlplane.v1.DeployService.ResolveHostedProject.
@@ -1549,6 +1722,62 @@ func (c *deployServiceClient) LiftRollbackFloor(ctx context.Context, req *connec
 // ListRollbackFloors calls controlplane.v1.DeployService.ListRollbackFloors.
 func (c *deployServiceClient) ListRollbackFloors(ctx context.Context, req *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error) {
 	return c.listRollbackFloors.CallUnary(ctx, req)
+}
+
+// SetDeployFreeze calls controlplane.v1.DeployService.SetDeployFreeze.
+func (c *deployServiceClient) SetDeployFreeze(ctx context.Context, req *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error) {
+	return c.setDeployFreeze.CallUnary(ctx, req)
+}
+
+// LiftDeployFreeze calls controlplane.v1.DeployService.LiftDeployFreeze.
+func (c *deployServiceClient) LiftDeployFreeze(ctx context.Context, req *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error) {
+	return c.liftDeployFreeze.CallUnary(ctx, req)
+}
+
+// ListDeployFreezes calls controlplane.v1.DeployService.ListDeployFreezes.
+func (c *deployServiceClient) ListDeployFreezes(ctx context.Context, req *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error) {
+	return c.listDeployFreezes.CallUnary(ctx, req)
+}
+
+// GetDeployProtection calls controlplane.v1.DeployService.GetDeployProtection.
+func (c *deployServiceClient) GetDeployProtection(ctx context.Context, req *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error) {
+	return c.getDeployProtection.CallUnary(ctx, req)
+}
+
+// CreateProtectionBypassToken calls controlplane.v1.DeployService.CreateProtectionBypassToken.
+func (c *deployServiceClient) CreateProtectionBypassToken(ctx context.Context, req *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error) {
+	return c.createProtectionBypassToken.CallUnary(ctx, req)
+}
+
+// ListProtectionBypassTokens calls controlplane.v1.DeployService.ListProtectionBypassTokens.
+func (c *deployServiceClient) ListProtectionBypassTokens(ctx context.Context, req *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error) {
+	return c.listProtectionBypassTokens.CallUnary(ctx, req)
+}
+
+// RevokeProtectionBypassToken calls controlplane.v1.DeployService.RevokeProtectionBypassToken.
+func (c *deployServiceClient) RevokeProtectionBypassToken(ctx context.Context, req *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error) {
+	return c.revokeProtectionBypassToken.CallUnary(ctx, req)
+}
+
+// RotateProtectionBypassToken calls controlplane.v1.DeployService.RotateProtectionBypassToken.
+func (c *deployServiceClient) RotateProtectionBypassToken(ctx context.Context, req *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error) {
+	return c.rotateProtectionBypassToken.CallUnary(ctx, req)
+}
+
+// CreateProtectionShareLink calls controlplane.v1.DeployService.CreateProtectionShareLink.
+func (c *deployServiceClient) CreateProtectionShareLink(ctx context.Context, req *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error) {
+	return c.createProtectionShareLink.CallUnary(ctx, req)
+}
+
+// GetTelemetryExportStatus calls controlplane.v1.DeployService.GetTelemetryExportStatus.
+func (c *deployServiceClient) GetTelemetryExportStatus(ctx context.Context, req *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error) {
+	return c.getTelemetryExportStatus.CallUnary(ctx, req)
+}
+
+// CheckTelemetryExportCredentials calls
+// controlplane.v1.DeployService.CheckTelemetryExportCredentials.
+func (c *deployServiceClient) CheckTelemetryExportCredentials(ctx context.Context, req *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error) {
+	return c.checkTelemetryExportCredentials.CallUnary(ctx, req)
 }
 
 // Scale calls controlplane.v1.DeployService.Scale.
@@ -1752,7 +1981,8 @@ type DeployServiceHandler interface {
 	// `name` deployed in the org — with where each was cut and deployed from
 	// (docs/design/unified-shell-and-projects.md §8.1, §8.3). Read authority is
 	// ListEnvironments': deploy:read in the org. The reliant project id a source
-	// was reported with is never returned.
+	// was reported with is never returned. Apps scheduled for deletion are
+	// listed only as ListDeployAppsRequest.include_scheduled_for_deletion says.
 	ListApps(context.Context, *connect.Request[v1.ListDeployAppsRequest]) (*connect.Response[v1.ListDeployAppsResponse], error)
 	UpdateEnvironment(context.Context, *connect.Request[v1.UpdateDeployEnvironmentRequest]) (*connect.Response[v1.UpdateDeployEnvironmentResponse], error)
 	// DeleteEnvironment tears down the environment: its deployments, workloads,
@@ -1917,6 +2147,63 @@ type DeployServiceHandler interface {
 	// ListRollbackFloors returns an environment's floors, oldest first: the
 	// active ones, or every one with include_lifted.
 	ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error)
+	// SetDeployFreeze sets an ad-hoc freeze on an environment, from starts_at
+	// (unset: now) until ends_at, at most 31 days (`forge env freeze set`).
+	SetDeployFreeze(context.Context, *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error)
+	// LiftDeployFreeze lifts ad-hoc freezes, named or every standing one
+	// (`forge env freeze lift`), in one transaction. Each lifted freeze is its
+	// own activity event. A declared window is lifted by changing the
+	// environment's KCL.
+	LiftDeployFreeze(context.Context, *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error)
+	// ListDeployFreezes returns an environment's freezes and what they add up
+	// to now (`forge env freeze show`): the declared policy, the ad-hoc
+	// freezes, the periods in force, when they clear, and the next one.
+	// forge:custom
+	ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error)
+	// GetDeployProtection returns the effective gate of each protected hosted
+	// workload and frontend of an environment, from its current release. A
+	// ledger read of that environment.
+	GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error)
+	// CreateProtectionBypassToken mints a bypass token for one environment and
+	// returns its plaintext once. A PERSON's act (an org admin, or a member
+	// holding deploy:write for the environment): machine credentials are
+	// refused, so no automation mints its own way past a gate.
+	CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error)
+	// ListProtectionBypassTokens lists an environment's bypass tokens and share
+	// links, live ones only unless include_inactive. Never a plaintext.
+	ListProtectionBypassTokens(context.Context, *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error)
+	// RevokeProtectionBypassToken revokes a bypass token or share link at once.
+	// Idempotent. A person who may mint one may revoke it, and so may a
+	// machine credential holding deploy:write for the environment: revoking a
+	// leaked token is never harder than minting it.
+	RevokeProtectionBypassToken(context.Context, *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error)
+	// RotateProtectionBypassToken mints a replacement for a live token (same
+	// name and lifetime) and keeps the old one working for a grace window
+	// (default 24h, at most 7d), so the pipeline holding it can be updated
+	// first. A person's act, like minting.
+	RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error)
+	// CreateProtectionShareLink returns url with a short-lived (default 24h,
+	// at most 7d) bypass credential for the environment in its query, for a
+	// person without an account to open. Any member may share, as a person.
+	// The link is listed and revocable like a token.
+	CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error)
+	// GetTelemetryExportStatus reports the health of each hosted telemetry
+	// export the environment's current deploy shape declares (forge
+	// Observability.exports): what the export tier delivered and dropped in
+	// the last 24 hours, when it last succeeded or failed and in which class,
+	// whether its credential is readable where the environment's export reader
+	// role reads it, and whether the export path is live at all. A ledger read
+	// of that environment. `forge env status` shows it. Advertised as
+	// reports-telemetry-export-status (with CheckTelemetryExportCredentials).
+	// forge:custom
+	GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error)
+	// CheckTelemetryExportCredentials judges credential NAMES exactly as the
+	// environment's export reader role would read them: whether each holds a
+	// live current version at the environment's own store path. Never a value.
+	// forge asks it before a deploy that declares exports writes anything, and
+	// refuses the deploy for a missing or deleted credential. A ledger read of
+	// that environment.
+	CheckTelemetryExportCredentials(context.Context, *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error)
 	// Scale changes the RUN STATE (running / suspended) and nothing else.
 	// Narrow on purpose: this is the button on a detail page, and a request
 	// shape that could also change reserved capacity would let a mis-wired
@@ -2537,6 +2824,77 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	deployServiceSetDeployFreezeHandler := connect.NewUnaryHandler(
+		DeployServiceSetDeployFreezeProcedure,
+		svc.SetDeployFreeze,
+		connect.WithSchema(deployServiceMethods.ByName("SetDeployFreeze")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceLiftDeployFreezeHandler := connect.NewUnaryHandler(
+		DeployServiceLiftDeployFreezeProcedure,
+		svc.LiftDeployFreeze,
+		connect.WithSchema(deployServiceMethods.ByName("LiftDeployFreeze")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceListDeployFreezesHandler := connect.NewUnaryHandler(
+		DeployServiceListDeployFreezesProcedure,
+		svc.ListDeployFreezes,
+		connect.WithSchema(deployServiceMethods.ByName("ListDeployFreezes")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceGetDeployProtectionHandler := connect.NewUnaryHandler(
+		DeployServiceGetDeployProtectionProcedure,
+		svc.GetDeployProtection,
+		connect.WithSchema(deployServiceMethods.ByName("GetDeployProtection")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCreateProtectionBypassTokenHandler := connect.NewUnaryHandler(
+		DeployServiceCreateProtectionBypassTokenProcedure,
+		svc.CreateProtectionBypassToken,
+		connect.WithSchema(deployServiceMethods.ByName("CreateProtectionBypassToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceListProtectionBypassTokensHandler := connect.NewUnaryHandler(
+		DeployServiceListProtectionBypassTokensProcedure,
+		svc.ListProtectionBypassTokens,
+		connect.WithSchema(deployServiceMethods.ByName("ListProtectionBypassTokens")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceRevokeProtectionBypassTokenHandler := connect.NewUnaryHandler(
+		DeployServiceRevokeProtectionBypassTokenProcedure,
+		svc.RevokeProtectionBypassToken,
+		connect.WithSchema(deployServiceMethods.ByName("RevokeProtectionBypassToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceRotateProtectionBypassTokenHandler := connect.NewUnaryHandler(
+		DeployServiceRotateProtectionBypassTokenProcedure,
+		svc.RotateProtectionBypassToken,
+		connect.WithSchema(deployServiceMethods.ByName("RotateProtectionBypassToken")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCreateProtectionShareLinkHandler := connect.NewUnaryHandler(
+		DeployServiceCreateProtectionShareLinkProcedure,
+		svc.CreateProtectionShareLink,
+		connect.WithSchema(deployServiceMethods.ByName("CreateProtectionShareLink")),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceGetTelemetryExportStatusHandler := connect.NewUnaryHandler(
+		DeployServiceGetTelemetryExportStatusProcedure,
+		svc.GetTelemetryExportStatus,
+		connect.WithSchema(deployServiceMethods.ByName("GetTelemetryExportStatus")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	deployServiceCheckTelemetryExportCredentialsHandler := connect.NewUnaryHandler(
+		DeployServiceCheckTelemetryExportCredentialsProcedure,
+		svc.CheckTelemetryExportCredentials,
+		connect.WithSchema(deployServiceMethods.ByName("CheckTelemetryExportCredentials")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	deployServiceScaleHandler := connect.NewUnaryHandler(
 		DeployServiceScaleProcedure,
 		svc.Scale,
@@ -2848,6 +3206,28 @@ func NewDeployServiceHandler(svc DeployServiceHandler, opts ...connect.HandlerOp
 			deployServiceLiftRollbackFloorHandler.ServeHTTP(w, r)
 		case DeployServiceListRollbackFloorsProcedure:
 			deployServiceListRollbackFloorsHandler.ServeHTTP(w, r)
+		case DeployServiceSetDeployFreezeProcedure:
+			deployServiceSetDeployFreezeHandler.ServeHTTP(w, r)
+		case DeployServiceLiftDeployFreezeProcedure:
+			deployServiceLiftDeployFreezeHandler.ServeHTTP(w, r)
+		case DeployServiceListDeployFreezesProcedure:
+			deployServiceListDeployFreezesHandler.ServeHTTP(w, r)
+		case DeployServiceGetDeployProtectionProcedure:
+			deployServiceGetDeployProtectionHandler.ServeHTTP(w, r)
+		case DeployServiceCreateProtectionBypassTokenProcedure:
+			deployServiceCreateProtectionBypassTokenHandler.ServeHTTP(w, r)
+		case DeployServiceListProtectionBypassTokensProcedure:
+			deployServiceListProtectionBypassTokensHandler.ServeHTTP(w, r)
+		case DeployServiceRevokeProtectionBypassTokenProcedure:
+			deployServiceRevokeProtectionBypassTokenHandler.ServeHTTP(w, r)
+		case DeployServiceRotateProtectionBypassTokenProcedure:
+			deployServiceRotateProtectionBypassTokenHandler.ServeHTTP(w, r)
+		case DeployServiceCreateProtectionShareLinkProcedure:
+			deployServiceCreateProtectionShareLinkHandler.ServeHTTP(w, r)
+		case DeployServiceGetTelemetryExportStatusProcedure:
+			deployServiceGetTelemetryExportStatusHandler.ServeHTTP(w, r)
+		case DeployServiceCheckTelemetryExportCredentialsProcedure:
+			deployServiceCheckTelemetryExportCredentialsHandler.ServeHTTP(w, r)
 		case DeployServiceScaleProcedure:
 			deployServiceScaleHandler.ServeHTTP(w, r)
 		case DeployServiceSetEnvironmentRunStateProcedure:
@@ -3071,6 +3451,50 @@ func (UnimplementedDeployServiceHandler) LiftRollbackFloor(context.Context, *con
 
 func (UnimplementedDeployServiceHandler) ListRollbackFloors(context.Context, *connect.Request[v1.ListRollbackFloorsRequest]) (*connect.Response[v1.ListRollbackFloorsResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListRollbackFloors is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) SetDeployFreeze(context.Context, *connect.Request[v1.SetDeployFreezeRequest]) (*connect.Response[v1.SetDeployFreezeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.SetDeployFreeze is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) LiftDeployFreeze(context.Context, *connect.Request[v1.LiftDeployFreezeRequest]) (*connect.Response[v1.LiftDeployFreezeResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.LiftDeployFreeze is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListDeployFreezes(context.Context, *connect.Request[v1.ListDeployFreezesRequest]) (*connect.Response[v1.ListDeployFreezesResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListDeployFreezes is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) GetDeployProtection(context.Context, *connect.Request[v1.GetDeployProtectionRequest]) (*connect.Response[v1.GetDeployProtectionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetDeployProtection is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CreateProtectionBypassToken(context.Context, *connect.Request[v1.CreateProtectionBypassTokenRequest]) (*connect.Response[v1.CreateProtectionBypassTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CreateProtectionBypassToken is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) ListProtectionBypassTokens(context.Context, *connect.Request[v1.ListProtectionBypassTokensRequest]) (*connect.Response[v1.ListProtectionBypassTokensResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.ListProtectionBypassTokens is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) RevokeProtectionBypassToken(context.Context, *connect.Request[v1.RevokeProtectionBypassTokenRequest]) (*connect.Response[v1.RevokeProtectionBypassTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.RevokeProtectionBypassToken is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) RotateProtectionBypassToken(context.Context, *connect.Request[v1.RotateProtectionBypassTokenRequest]) (*connect.Response[v1.RotateProtectionBypassTokenResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.RotateProtectionBypassToken is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CreateProtectionShareLink(context.Context, *connect.Request[v1.CreateProtectionShareLinkRequest]) (*connect.Response[v1.CreateProtectionShareLinkResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CreateProtectionShareLink is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) GetTelemetryExportStatus(context.Context, *connect.Request[v1.GetTelemetryExportStatusRequest]) (*connect.Response[v1.GetTelemetryExportStatusResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.GetTelemetryExportStatus is not implemented"))
+}
+
+func (UnimplementedDeployServiceHandler) CheckTelemetryExportCredentials(context.Context, *connect.Request[v1.CheckTelemetryExportCredentialsRequest]) (*connect.Response[v1.CheckTelemetryExportCredentialsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("controlplane.v1.DeployService.CheckTelemetryExportCredentials is not implemented"))
 }
 
 func (UnimplementedDeployServiceHandler) Scale(context.Context, *connect.Request[v1.ScaleDeploymentRequest]) (*connect.Response[v1.ScaleDeploymentResponse], error) {

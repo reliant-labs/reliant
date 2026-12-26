@@ -16,6 +16,11 @@ description: |
     fix.check_rounds failed checks (default 3).
   The loop ends on anything but fix; its `next` is push or escalate.
 
+# The PR-review family files and reads review memory (what reviewers here insist on, recurring
+# findings) in the pr-review namespace, then general.
+memory:
+  namespace: pr-review
+
 inputs:
   record_id:
     type: string

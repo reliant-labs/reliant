@@ -69,6 +69,13 @@ type Service interface {
 	// can tell an org without the "ml" entitlement (PermissionDenied) or a
 	// control plane without the service (Unimplemented) from an outage.
 	ListPendingMlRemediations(ctx context.Context, jwt, orgID string, now time.Time) ([]MlRemediation, error)
+	// ListPendingAdminActionApprovals is the admin action approvals of orgID
+	// the caller (jwt, a person's session) may decide now
+	// (AdminActionsService.ListAdminActionApprovals, as the caller), every
+	// page, dropping any past its expiry at now. The error keeps its Connect
+	// code: a control plane without the rpc answers Unimplemented, a caller
+	// outside the org PermissionDenied.
+	ListPendingAdminActionApprovals(ctx context.Context, jwt, orgID string, now time.Time) ([]AdminActionApproval, error)
 
 	// PreviewAccountDeletionWallet asks the control plane what deleting the
 	// caller's account would refund and forfeit. Changes nothing. The error
@@ -155,8 +162,9 @@ type Service interface {
 	// UpsertAutopilotReceiver creates or replaces the control plane's alert
 	// receiver for one Autopilot automation (a webhook trigger declared
 	// `source: alerting`), in its owner's primary organization: every alert of
-	// the scoped environments that passes the receiver's default filter is
-	// delivered to r.URL with r.Token as the bearer. Signed with this
+	// the scoped environments that passes the receiver's filter (r.Severities,
+	// else the control plane's default) is delivered to r.URL with r.Token as
+	// the bearer. Signed with this
 	// process's internal-service identity (Deps.Sign).
 	//
 	// Errors: ErrAutopilotUnsupported when the control plane has no such
@@ -168,10 +176,10 @@ type Service interface {
 	// one that does not exist succeeds.
 	DeleteAutopilotReceiver(ctx context.Context, activationID string) error
 
-	// ListAutopilotReceivers returns the activation id of every autopilot
-	// receiver the control plane holds, across every organization, for the
-	// reconcile sweep.
-	ListAutopilotReceivers(ctx context.Context) ([]string, error)
+	// ListAutopilotReceivers returns every autopilot receiver the control
+	// plane holds, across every organization, with the severities it
+	// delivers, for the reconcile sweep.
+	ListAutopilotReceivers(ctx context.Context) ([]ListedAutopilotReceiver, error)
 
 	// PrepareProjectOrgMove, AbortProjectOrgMove and RecordProjectOrgMove
 	// are control-plane's steps of moving a project to another org
@@ -295,7 +303,8 @@ type Service interface {
 	// name deployed in it — with where each was deployed from
 	// (DeployService.ListApps), read as the caller: jwt is their own bearer,
 	// so control-plane's deploy:read decides what they may see. orgID "" is
-	// the caller's default org there. ErrHostedAppsDenied when the caller may
+	// the caller's default org there. Apps scheduled for deletion are listed
+	// too, each with PurgeAfter set. ErrHostedAppsDenied when the caller may
 	// not read the org's apps (or the bearer is refused); any other error is
 	// the control plane being unreachable or failing.
 	ListHostedApps(ctx context.Context, jwt, orgID string) ([]HostedApp, error)
@@ -328,6 +337,19 @@ type Service interface {
 	// *ProjectOrgMoveError carrying control-plane's code, or a transport
 	// failure (NodeExecutionReportRetryable tells them apart).
 	ReportNodeExecution(ctx context.Context, r NodeExecutionReport) (NodeExecutionReceipt, error)
+
+	// GetCurrentRelease reads the release orgID's environment of project
+	// runs now (its newest promotion) and the source commits it was built
+	// from (DeployInternalService.GetCurrentRelease), for a wait on
+	// release.contains. Signed with this process's internal-service
+	// identity; control-plane confines the read to orgID, so the caller MUST
+	// pass only the org the asking chat belongs to. nil, nil is an
+	// environment nothing was ever promoted to. Errors:
+	// ErrCurrentReleaseUnsupported when the control plane has no such
+	// service or this adapter cannot sign; ErrEnvironmentNotFound for no such
+	// environment in orgID; otherwise a *ProjectOrgMoveError carrying
+	// control-plane's code, or a transport failure.
+	GetCurrentRelease(ctx context.Context, orgID, project, environment string) (*CurrentRelease, error)
 	// ScheduleAppDeletionForProjectDelete, CancelAppDeletionForProjectRestore
 	// and AdvanceAppPurgeForProjectPurge are control-plane's half of deleting
 	// a project's hosted apps with it (ProjectAppDeletionInternalService),
@@ -368,6 +390,26 @@ type MyOrganization struct {
 	ID, Role string
 	// Slug is the org's URL slug (MyOrganization.slug), for links into it.
 	Slug string
+}
+
+// AdminActionApproval is one admin action approval request waiting on the
+// caller (controlplane.v1.PendingAdminActionApproval): a run, or a batch's
+// runs, of one action in one environment. It carries neither the request
+// body nor the requester's reason.
+type AdminActionApproval struct {
+	ApprovalID, RunID, OrgID           string
+	EnvironmentID, EnvironmentName     string
+	Procedure, Label                   string
+	RequesterKind, RequesterID         string
+	RequesterName                      string
+	ReasonPresent, RequesterCounts     bool
+	ApprovalsReceived, ApprovalsNeeded int32
+	BatchID                            string
+	RunCount                           int32
+	DryRun                             bool
+	Via, ActAsUserID, Workload         string
+	ReleaseID                          string
+	CreatedAt, ExpiresAt               time.Time
 }
 
 // MlRemediation is one ML remediation action the control plane holds

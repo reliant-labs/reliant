@@ -12,7 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func insertTestSpawnToolCall(t *testing.T, repo *Repo, id, chatID, threadID string, childWorkflowID *string, status core.ToolCallStatus) {
+func insertTestSpawnToolCall(t *testing.T, repo *TestDB, id, chatID, threadID string, childWorkflowID *string, status core.ToolCallStatus) {
 	t.Helper()
 	now := time.Now().UTC()
 	call := &ToolCall{

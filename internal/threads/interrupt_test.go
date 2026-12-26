@@ -7,8 +7,6 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/assert"
@@ -19,6 +17,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 )
@@ -98,49 +97,49 @@ func (c *recordingThreadInterruptCanceler) cancelledIDs() []string {
 	return out
 }
 
-func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFixture {
+func newInterruptFixture(t *testing.T, repo *db.TestDB, userID string) interruptFixture {
 	t.Helper()
 	ctx := context.Background()
 	now := time.Now().UTC()
 	projectID := "test-project-interrupt-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: projectID, UserID: userID, Name: "Interrupt Test",
 		Path: t.TempDir(), CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
 
 	chatID := uuid.NewString()
 	rootThreadID := uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, UserID: userID, Title: "Test Chat", ProjectID: projectID,
 		State: db.ChatStateIdle, WorkflowID: &rootThreadID,
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: rootThreadID, ChatID: chatID, WorkflowID: &rootThreadID,
 		Origin: db.ThreadOriginMain, Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: rootThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: rootThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: rootThreadID, Status: db.Active(), CreatedAt: now,
 	}))
 
 	childThreadID := uuid.NewString()
-	_, err = repo.CreateThread(ctx, &db.Thread{
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childThreadID, ChatID: chatID, ParentThreadID: &rootThreadID,
 		WorkflowID: &childThreadID, Origin: db.ThreadOriginSpawn,
 		Status: db.ThreadStatusRunning, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	_, err = repo.CreateContextWindow(ctx, &db.ContextWindow{
+	_, err = store.InsertContextWindow(ctx, repo.ORM(), &db.ContextWindow{
 		ID: uuid.NewString(), ThreadID: childThreadID, Sequence: 0, CreatedAt: now,
 	})
 	require.NoError(t, err)
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childThreadID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childThreadID, ParentID: &rootThreadID,
 		Status: db.Active(), CreatedAt: now,
@@ -154,7 +153,7 @@ func newInterruptFixture(t *testing.T, repo *db.Repo, userID string) interruptFi
 	}
 }
 
-func insertInterruptToolCall(t *testing.T, repo *db.Repo, id, chatID, threadID, toolName string, status core.ToolCallStatus) {
+func insertInterruptToolCall(t *testing.T, repo *db.TestDB, id, chatID, threadID, toolName string, status core.ToolCallStatus) {
 	t.Helper()
 	now := time.Now().UTC()
 	var completedAt *time.Time
@@ -631,12 +630,19 @@ func TestInterruptThread_DurableCancelIsScopedToTheThread(t *testing.T) {
 // taken away, so a test learns if interrupt or pause still reads every tool
 // call a chat ever made to find the few in flight.
 type historyRefusingRepo struct {
-	*db.Repo
+	*db.TestDB
 	rowreads.Reads
+	rowreads.Workflows
+	rowreads.MessageWrites
+	rowreads.Updates
 }
 
 func (historyRefusingRepo) ListToolCallsByChat(context.Context, string) ([]*db.ToolCall, error) {
 	return nil, errors.New("interrupt and pause must read only the chat's live calls, not its whole tool-call history")
+}
+
+func (r historyRefusingRepo) GetChat(ctx context.Context, id string) (*db.Chat, error) {
+	return rowreads.WithRepo(r.TestDB).GetChat(ctx, id)
 }
 
 // TestInterruptThread_ReadsOnlyLiveCalls pins the read behind a prod
@@ -654,7 +660,7 @@ func TestInterruptThread_ReadsOnlyLiveCalls(t *testing.T) {
 	ctx := context.Background()
 	fx := newInterruptFixture(t, repo, "test-user")
 	canceler := newRecordingThreadInterruptCanceler()
-	svc := New(Deps{Repo: historyRefusingRepo{Repo: repo, Reads: rowreads.Of(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
+	svc := New(Deps{Repo: historyRefusingRepo{TestDB: repo, Reads: rowreads.Of(repo), Workflows: rowreads.WorkflowsOf(repo), MessageWrites: rowreads.MessageWritesOf(repo), Updates: rowreads.UpdatesOf(repo)}, Chats: chataccess.NewFromORM(repo.ORM()), Signaler: &recordingThreadInterruptSignaler{}, ToolCanceler: canceler})
 
 	executing := "toolu_" + uuid.NewString()
 	pending := "toolu_" + uuid.NewString()

@@ -66,6 +66,14 @@ var unattendedWithheld = []struct {
 		reason:    "unattended runs can't launch, ramp or roll out Forge Changes",
 	},
 	{
+		// stop_change_arm stops only a change a person opted in, but an
+		// agent fed outside text must not pick which one: autopilot-oncall
+		// runs it as its own invoke_tool node, from its own attribution
+		// (not withheld: no agent turn).
+		withholds: toolNamed(ToolStopChangeArm),
+		reason:    "unattended runs can't stop Forge Changes unless their step names the tool",
+	},
+	{
 		// A GTM email goes out under the user's name to people outside
 		// Reliant. A send needs the owner's approval card, which an
 		// unattended run cannot show, unless an auto-send rule a person set

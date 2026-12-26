@@ -62,7 +62,7 @@ func TestValidatePathScopedUNCWorkspace(t *testing.T) {
 		t.Fatalf("got %q, want %q", got, want)
 	}
 
-	if _, err := ValidatePathScoped(base, `\\server\other\proj`, ScopeBaseOnly); err != ErrAbsolutePathOutsideBase {
+	if _, err := ValidatePathScoped(base, `\\server\elsewhere\proj`, ScopeBaseOnly); err != ErrAbsolutePathOutsideBase {
 		t.Fatalf("error = %v, want %v", err, ErrAbsolutePathOutsideBase)
 	}
 }

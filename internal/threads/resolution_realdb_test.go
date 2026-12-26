@@ -8,13 +8,13 @@ import (
 	"testing"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/rowreads"
-
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/messagewrite"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -22,7 +22,7 @@ import (
 type testContext struct {
 	t       *testing.T
 	ctx     context.Context
-	repo    *db.Repo
+	repo    *db.TestDB
 	svc     *Service
 	cleanup func()
 }
@@ -43,7 +43,7 @@ func setupTest(t *testing.T) *testContext {
 func (tc *testContext) createChat(title string) string {
 	tc.t.Helper()
 	chatID := uuid.New().String()
-	err := tc.repo.CreateChat(tc.ctx, &db.Chat{
+	err := rowreads.Of(tc.repo).CreateChat(tc.ctx, &db.Chat{
 		ID:        chatID,
 		Title:     title,
 		ProjectID: "test-project",
@@ -64,7 +64,7 @@ func (tc *testContext) createThread(chatID string, parentThreadID *string) *db.T
 		ParentThreadID: parentThreadID,
 		CreatedAt:      time.Now(),
 	}
-	created, err := tc.repo.CreateThread(tc.ctx, thread)
+	created, err := rowreads.Of(tc.repo).CreateThread(tc.ctx, thread)
 	require.NoError(tc.t, err)
 	return created
 }
@@ -78,7 +78,7 @@ func (tc *testContext) createContextWindow(threadID string, sequence int, parent
 	tc.t.Helper()
 	var forkAtMessageID *string
 	if forkAtOrdinal != nil {
-		msgs, err := tc.repo.GetMessagesByContextWindow(tc.ctx, *parentCWID, nil)
+		msgs, err := rowreads.Of(tc.repo).GetMessagesByContextWindow(tc.ctx, *parentCWID, nil)
 		require.NoError(tc.t, err)
 		for _, m := range msgs {
 			if m.Ordinal == *forkAtOrdinal {
@@ -96,7 +96,7 @@ func (tc *testContext) createContextWindow(threadID string, sequence int, parent
 		ForkAtMessageID:       forkAtMessageID,
 		CreatedAt:             time.Now(),
 	}
-	created, err := tc.repo.CreateContextWindow(tc.ctx, cw)
+	created, err := store.InsertContextWindow(tc.ctx, tc.repo.ORM(), cw)
 	require.NoError(tc.t, err)
 	return created
 }
@@ -104,7 +104,7 @@ func (tc *testContext) createContextWindow(threadID string, sequence int, parent
 // createMessage creates a message in a context window
 func (tc *testContext) createMessage(chatID, threadID, cwID string, ordinal int64, role reliantv1.MessageRole) *db.Message {
 	tc.t.Helper()
-	_, seq, err := tc.repo.AllocateMessageOrder(tc.ctx, threadID, chatID)
+	_, seq, err := messagewrite.Over(tc.repo).AllocateMessageOrder(tc.ctx, threadID, chatID)
 	require.NoError(tc.t, err)
 	msg := &db.Message{
 		ID:              uuid.New().String(),
@@ -117,7 +117,7 @@ func (tc *testContext) createMessage(chatID, threadID, cwID string, ordinal int6
 		CreatedAt:       time.Now(),
 		UpdatedAt:       time.Now(),
 	}
-	err = tc.repo.CreateMessage(tc.ctx, msg)
+	err = messagewrite.Over(tc.repo).CreateMessage(tc.ctx, msg)
 	require.NoError(tc.t, err)
 	return msg
 }
@@ -269,7 +269,7 @@ func TestRealDB_CompactionStopsTraversal(t *testing.T) {
 	tc.createMessage(chatID, thread.ID, cw2.ID, 4, reliantv1.MessageRole_MESSAGE_ROLE_USER)
 
 	// Set compaction summary
-	_, err := tc.repo.SetCompactionSummaryMessage(tc.ctx, cw2.ID, summaryMsg.ID)
+	_, err := store.SetCompactionSummaryMessage(tc.ctx, tc.repo.ORM(), cw2.ID, summaryMsg.ID)
 	require.NoError(t, err)
 
 	// Resolve from CW2
@@ -302,7 +302,7 @@ func TestRealDB_BranchFromCompactedCW(t *testing.T) {
 	summaryMsg := tc.createMessage(chatA, threadA.ID, cwA1.ID, 2, reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM)
 	tc.createMessage(chatA, threadA.ID, cwA1.ID, 3, reliantv1.MessageRole_MESSAGE_ROLE_USER)
 
-	_, err := tc.repo.SetCompactionSummaryMessage(tc.ctx, cwA1.ID, summaryMsg.ID)
+	_, err := store.SetCompactionSummaryMessage(tc.ctx, tc.repo.ORM(), cwA1.ID, summaryMsg.ID)
 	require.NoError(t, err)
 
 	// Thread B forks from A's compacted CW

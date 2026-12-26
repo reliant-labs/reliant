@@ -90,7 +90,7 @@ edges:
     default: bench
 ```
 
-**`daemon: {pool: <name>}`** places the work on one member of your machine pool of that name. It is chosen the way a pool-bound automation's run is: the least-loaded member that can take work, skipping members that are not synced to the pool's agreed workflow catalog, and never more than the pool's `max_runs_per_member` live runs on one member. When every member is full the run waits for a slot, and a sleeping member is woken. `pool` stands alone: combined with `id`, `name`, `type` or `labels` it is a validation error, because the pool chooses the machine itself. Naming a pool you do not have fails validation when the workflow is saved, and fails the run if the pool is deleted afterwards.
+**`daemon: {pool: <name>}`** places the work on one member of your machine pool of that name. It is chosen the way a pool-bound automation's run is: the least-loaded member that can take work, skipping members that are not synced to the pool's agreed workflow catalog, and never more than the pool's `max_runs_per_member` live runs on one member. The limit counts only this pool's placements and is uniform across CPU sizes. Machine-wide live runs, weighted by CPU share, inform ranking but do not consume another pool's capacity. When every member is full the run waits for a slot, and a sleeping member is woken. `pool` stands alone: combined with `id`, `name`, `type` or `labels` it is a validation error, because the pool chooses the machine itself. Naming a pool you do not have fails validation when the workflow is saved, and fails the run if the pool is deleted afterwards.
 Placement happens **once**. A workflow-level `pool` picks a machine when the run starts, and every later step of the run uses that machine. A node-level one picks a machine the first time the node runs, and every iteration of a loop around it reuses that machine. A `pool` on a `loop` or `workflow` node places the node itself, once, and every step inside it runs on that machine unless the step names its own `daemon:`. A run whose only machine work is placed on pools this way never waits for the chat's own machine, so an asleep or removed chat machine does not hold it up. The placement holds one of the member's `max_runs_per_member` slots for as long as the run is live, and a run's later placements on a member it already holds take no second slot.
 
 The order is the one above: a node's `daemon:` wins over the workflow's, which wins over the chat's or automation's machine. A run an automation already placed on a pool stays on the member it was placed on when the workflow names the same pool, so the run never leaves its checkout.
@@ -110,7 +110,38 @@ A run that has waited a long time moves up one priority level for every 15 minut
 
 A pool can also hold slots back for urgent work: with `reserved_slots: 2` and `reserved_min_priority: 10`, runs below priority 10 use at most `max_runs_per_member - 2` slots on each member, and the last 2 are kept for runs at priority 10 or above (`reliant machine pool put <name> --reserved 2 --reserved-min-priority 10`). `reliant machine pool ls` shows the reservation and the runs waiting, in order. A waiting run says where it is, for example `waiting for a machine in pool pipeline (3 runs ahead at priority ≥ 0; build-1: full (8/8 runs, 2 reserved for priority ≥ 10))`.
 
+### Give a smaller machine its own limit
+
+`max_runs_per_member` holds for every machine in the pool. When the machines differ in size, give one its own limit:
+
+```bash
+reliant machine pool put pipeline --max-runs-per-member 8 --member-limit build-2=2:0
+```
+
+`build-2` then takes at most 2 of the pool's runs at once, with none held back for urgent work, and every other machine keeps the pool's 8. The part after the colon is that machine's own `reserved_slots`; leave it out to use the pool's. At least one slot on each machine must stay open to every run, so a machine whose limit is not above the pool's `reserved_slots` needs its own.
+
+Repeat the flag for more machines. The machines you do not name keep their limits, and `--member-limit build-2=none` takes a machine's own limit away. `reliant machine pool ls` shows the limit that applies on each machine.
+
+### Keep runs off a machine that is short of disk
+
+A pool places a run on its least-loaded member, whatever that member's disk. A workflow whose runs build or check out a lot can say how much room it needs, and a member without it is passed over:
+
+```yaml
+placement:
+  min_free_disk: 100GiB   # or a CEL expression over `trigger`, e.g. "'urgent' in trigger.payload.labels ? '30GiB' : '100GiB'"
+  disk_per_run: 10GiB
+```
+
+- **`min_free_disk`** is the free disk a member must have to be given a run. An expression that yields `'0'` asks for none.
+- **`disk_per_run`** is what each run may still write once it is placed. It is kept free on the run's machine until the run ends, so several runs placed together, none of which has written much yet, do not all count on the same free space. With 130 GiB free and the values above, a machine takes four runs at once: the fifth would leave less than 100 GiB once the first four have written theirs.
+
+Both are sizes with a unit, such as `100GiB` or `500MB`. The disk judged is the one that holds the machine's home and worktrees, as the machine last reported it. A machine that has not reported its disk in the last 15 minutes is taken as having room, so keep a check in the run itself if a full disk must never be written to. The check is made once, when the run is placed.
+
+When no member has the room, the run waits in the pool's queue, keeps its place, and says why, for example `waiting for a machine in pool pipeline (build-1: not enough disk (85 GiB free, 20 GiB of it kept for runs already here; the run needs 100 GiB); build-2: full (8/8 runs))`. Runs behind it that need less disk, or none, are not held back. A pool keeps a queue only when it sets `max_runs_per_member`; without one the run still waits, but in no particular order. If every member's whole disk is smaller than `min_free_disk`, no wait can help, so the run fails and names each member's disk size.
+
 <Note>
+[Run CI and review on your own machines](/guides/workflows/run-ci-and-review-on-your-machines) puts a pool to work on every pull request.
+
 Pinning a machine by name or id keeps working unchanged. [`reliant workflow lint`](/workflows/lint#daemon-machine-pin) warns about it, so a workflow that should survive a machine swap moves to a pool.
 </Note>
 

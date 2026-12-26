@@ -11,17 +11,21 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/forge/pkg/svcerr"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/approvalclose"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // latestApprovalFeedStatus is the status the chat feed's newest update for an
 // approval names: what a client rebuilding the chat's approvals reads.
-func latestApprovalFeedStatus(t *testing.T, repo *db.Repo, chatID, approvalID string) string {
+func latestApprovalFeedStatus(t *testing.T, repo *db.TestDB, chatID, approvalID string) string {
 	t.Helper()
-	updates, err := repo.GetLatestNonMessageUpdatesPerEntity(context.Background(), chatID)
+	updates, _, err := store.SnapshotUpdateHeads(context.Background(), repo.ORM(), chatID)
 	require.NoError(t, err)
 	for _, u := range updates {
 		if u.EntityID != approvalID || u.UpdateType != db.UpdateTypeApproval {
@@ -108,7 +112,7 @@ func TestApprove_LegacyTimedOutDenialSaysExpired(t *testing.T) {
 	chatID, workflowID := createApprovalTestData(t, repo)
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
 	timeout := "timeout"
-	require.NoError(t, repo.UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
 
 	_, err := service.Approve(approvalTestCtx(), connect.NewRequest(&reliantv1.ApproveRequest{RequestId: approvalID}))
 	assert.Contains(t, notActionableErr(t, err), "This request expired")
@@ -148,18 +152,18 @@ func (r poolApprovalReader) GetApproval(_ context.Context, id string) (*db.Appro
 	return r.Approvals.GetApproval(context.Background(), id)
 }
 
-type competingResolutionRepo struct {
-	Repository
+type competingResolutionWriter struct {
+	ApprovalWriter
 	beforeUpdate func()
 }
 
-func (r *competingResolutionRepo) UpdateApprovalStatus(ctx context.Context, id string, status int32, reason, action, metadata *string) error {
+func (r *competingResolutionWriter) DecideApproval(ctx context.Context, id string, status int32, reason, action, metadata *string, decidedBy string) error {
 	if r.beforeUpdate != nil {
 		f := r.beforeUpdate
 		r.beforeUpdate = nil
 		f()
 	}
-	return r.Repository.UpdateApprovalStatus(ctx, id, status, reason, action, metadata)
+	return r.ApprovalWriter.DecideApproval(ctx, id, status, reason, action, metadata, decidedBy)
 }
 
 // A competing resolver commits between the handler's pending read and write.
@@ -171,8 +175,8 @@ func TestApprove_PoolReaderCannotOverwriteCompetingResolution(t *testing.T) {
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
 	service.deps.Approvals = poolApprovalReader{Approvals: service.deps.Approvals}
 	competed := false
-	service.deps.Repo = &competingResolutionRepo{
-		Repository: repo,
+	service.deps.ApprovalWrites = &competingResolutionWriter{
+		ApprovalWriter: approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)),
 		beforeUpdate: func() {
 			closed, err := approvalclose.NewFromRepo(repo).ResolvePendingApproval(context.Background(), approvalID,
 				int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_EXPIRED), "competing timeout", "timeout")
@@ -204,7 +208,7 @@ func TestListStaleApprovals_ArchivedChat(t *testing.T) {
 	require.NoError(t, err)
 	assert.NotContains(t, staleIDs(stale), approvalID, "a live run's approval is not stale")
 
-	require.NoError(t, repo.UpdateChatState(ctx, chatID, db.ChatStateArchived, "test"))
+	require.NoError(t, rowreads.WithRepo(repo).UpdateChatState(ctx, chatID, db.ChatStateArchived, "test"))
 	stale, err = store.NewApprovalExtStore(repo.ORM()).ListStaleApprovals(ctx, 100)
 	require.NoError(t, err)
 	require.Contains(t, staleIDs(stale), approvalID)
@@ -230,9 +234,9 @@ func TestListUnannouncedApprovalResolutions(t *testing.T) {
 	ctx := context.Background()
 	chatID, workflowID := createApprovalTestData(t, repo)
 	approvalID := createTestApproval(t, repo, chatID, workflowID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING))
-	require.NoError(t, repo.CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, chatID, db.UpdateTypeApproval, approvalID, `{"update_type":"approval","id":"`+approvalID+`","status":"pending"}`))
 	timeout := "timeout"
-	require.NoError(t, repo.UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).UpdateApprovalStatus(ctx, approvalID, int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_DENIED), nil, &timeout, nil))
 	require.Equal(t, "pending", latestApprovalFeedStatus(t, repo, chatID, approvalID))
 
 	rows, err := store.NewApprovalExtStore(repo.ORM()).ListUnannouncedApprovalResolutions(ctx, 100)

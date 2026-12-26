@@ -164,7 +164,7 @@ func TestChatUpdatesHaveOnlyTheKnownWriters(t *testing.T) {
 						note(rel, name) // store.CreateChatUpdate(...) and friends
 						return true
 					}
-					// db.Repo.CreateChatUpdate goes through AppendChatUpdate; every
+					// chatupdates.Service.CreateChatUpdate goes through AppendChatUpdate; every
 					// other mutator name is the generated store's alone.
 					if name != "CreateChatUpdate" {
 						note(rel, name)

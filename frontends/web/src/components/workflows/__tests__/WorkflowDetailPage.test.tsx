@@ -478,6 +478,33 @@ describe("WorkflowDetailPage", () => {
       expect(within(row).getByTestId("trigger-history")).toBeInTheDocument();
     });
 
+    it("marks an activation of a deprecated trigger, still running, with what replaces it", async () => {
+      const deprecated = create(WorkflowTriggerSchema, {
+        ...declaration("morning", "0 6 * * *"),
+        deprecated: "Mornings now run on the evening trigger.",
+        replacedBy: "evening",
+      });
+      mocks.getWorkflow.mockImplementation(async (request: { name: string }) =>
+        request.name === "triage"
+          ? create(GetWorkflowResponseSchema, {
+              source: "project",
+              workflow: create(WorkflowSchema, { name: "triage", inputs: {}, triggers: [deprecated, declaration("evening", "0 18 * * *")] }),
+            })
+          : getWorkflowByName(request),
+      );
+      mocks.listWorkflows.mockResolvedValue(libraryDeclaring(deprecated, declaration("evening", "0 18 * * *")));
+      mocks.listTriggers.mockResolvedValue({ triggers: [activation("a1", "morning", true)] });
+      renderDetail();
+
+      const row = await screen.findByTestId("trigger-row-a1");
+      const note = await within(row).findByTestId("trigger-deprecated");
+      expect(note).toHaveAttribute("role", "note");
+      expect(note).toHaveTextContent("Deprecated. Mornings now run on the evening trigger.");
+      expect(note).toHaveTextContent("turns on evening");
+      // Deprecated is not broken: it keeps firing.
+      expect(within(row).queryByTestId("trigger-broken-reason")).toBeNull();
+    });
+
     it("calls out a trigger that needs you under the header, with its one call to action", async () => {
       const broken = activation("a1", "morning", true);
       broken.health = create(TriggerHealthSchema, {

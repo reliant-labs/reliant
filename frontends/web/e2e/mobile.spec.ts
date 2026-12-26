@@ -1,5 +1,6 @@
 import { test, expect, type Page } from '@playwright/test';
 import { devHarnessPresent } from './devHarness';
+import { LOADING_TEST_TIMEOUT_MS, onceLoaded } from './helpers/onceLoaded';
 import { mockMobileBackend, PHONE, STREAM_ERROR_MESSAGE } from './mobileMocks';
 
 // The phone: 390×844, touch. Every surface the desktop sidebar offers must be
@@ -9,9 +10,9 @@ import { mockMobileBackend, PHONE, STREAM_ERROR_MESSAGE } from './mobileMocks';
 // backend, no session. research/MOBILE_AUDIT.md has the audit this pins.
 
 test.use(PHONE);
-// A cold dev server compiles each lazy screen on first request; the first
-// assertion on a screen waits for that, not for the app.
-const LOADED = { timeout: 20_000 };
+// The first assertion on a screen goes through onceLoaded: it waits for the
+// screen's code, however slowly the machine loads it, not for the app.
+test.setTimeout(LOADING_TEST_TIMEOUT_MS);
 
 function collectErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -38,13 +39,13 @@ test.describe('mobile surface', () => {
 
     // Three blocking items in the mocks: the hamburger says so before it is opened.
     const menu = page.getByRole('button', { name: /Open menu, 3 items need you/ });
-    await expect(menu).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(menu).toBeVisible(t));
     await menu.click();
 
     const drawer = page.getByRole('dialog', { name: 'Navigation' });
     const nav = drawer.getByRole('navigation', { name: 'Main navigation' });
     const inbox = nav.getByRole('link', { name: /^Inbox/ });
-    await expect(inbox).toHaveAttribute('href', '/inbox');
+    await onceLoaded(page, (t) => expect(inbox).toHaveAttribute('href', '/inbox', t));
     await expect(inbox).toContainText('3 items need you');
     // Apps are Projects now (U6): the shell's Overview lands there.
     await expect(nav.getByRole('link', { name: /^Overview/ })).toHaveAttribute('href', '/projects');
@@ -52,21 +53,21 @@ test.describe('mobile surface', () => {
     await expect(drawer.getByRole('link', { name: /^Settings/ })).toBeVisible();
 
     await inbox.click();
-    await expect(page).toHaveURL(/\/m\/inbox$/, LOADED);
-    await expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(page).toHaveURL(/\/m\/inbox$/, t));
+    await onceLoaded(page, (t) => expect(page.getByRole('heading', { level: 1, name: 'Inbox' })).toBeVisible(t));
     expect(errors).toEqual([]);
   });
 
   test('a desktop Inbox link lands on the mobile Inbox, not the chat list', async ({ page }) => {
     await mockMobileBackend(page);
     await page.goto('/inbox');
-    await expect(page).toHaveURL(/\/m\/inbox$/, LOADED);
+    await onceLoaded(page, (t) => expect(page).toHaveURL(/\/m\/inbox$/, t));
   });
 
   test('a run link opens the run as its chat', async ({ page }) => {
     await mockMobileBackend(page);
     await page.goto('/workflows/runs/chat_a');
-    await expect(page).toHaveURL(/\/m\/chats\/chat_a$/, LOADED);
+    await onceLoaded(page, (t) => expect(page).toHaveURL(/\/m\/chats\/chat_a$/, t));
   });
 
   test('the Apps console stays on a phone instead of bouncing to the chat list', async ({ page }) => {
@@ -88,7 +89,7 @@ test.describe('mobile surface', () => {
 
     const approval = page.getByTestId('inbox-item-approval:ap_1');
     const approve = approval.getByRole('button', { name: 'Approve' });
-    await expect(approve).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(approve).toBeVisible(t));
     const box = await approve.boundingBox();
     expect(box!.height).toBeGreaterThanOrEqual(44);
     await approve.click();
@@ -109,7 +110,7 @@ test.describe('mobile surface', () => {
   test('every control in the chat timeline and composer is a 44px target', async ({ page }) => {
     await mockMobileBackend(page);
     await page.goto('/m/chats/chat_a');
-    await expect(page.getByTestId('ask-user-card')).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(page.getByTestId('ask-user-card')).toBeVisible(t));
     const small = await page.evaluate(() =>
       Array.from(document.querySelectorAll('button, a[href], [role="button"], [role="radio"], textarea, select'))
         .filter((el) => {
@@ -134,7 +135,7 @@ test.describe('mobile surface', () => {
     const mock = await mockMobileBackend(page);
     await page.goto('/m/chats/chat_a');
     const card = page.getByTestId('ask-user-card');
-    await expect(card).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(card).toBeVisible(t));
     await card.getByRole('radio', { name: /Login only/ }).click();
     const submit = card.getByRole('button', { name: /Submit/ });
     expect((await submit.boundingBox())!.height).toBeGreaterThanOrEqual(44);
@@ -143,7 +144,7 @@ test.describe('mobile surface', () => {
     expect(mock.answered[0]).toMatchObject({ questionId: 'q_timeline', action: 'reply' });
 
     const summary = card.getByTestId('ask-user-summary');
-    await expect(summary).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(summary).toBeVisible(t));
     await expect(summary).toHaveAttribute('aria-expanded', 'false');
     await expect(summary).toContainText('Should the retry fix cover the signup flow too?');
     await expect(summary).toContainText('Login only');
@@ -157,7 +158,7 @@ test.describe('mobile surface', () => {
     await mockMobileBackend(page, { stream: 'unavailable' });
     await page.goto('/m/diagnostics');
     const screen = page.getByTestId('mobile-diagnostics');
-    await expect(screen.getByText('Update stream', { exact: true })).toBeVisible(LOADED);
+    await onceLoaded(page, (t) => expect(screen.getByText('Update stream', { exact: true })).toBeVisible(t));
     // The mocked stream fails, and the failure is recorded on the device.
     await expect(screen.getByTestId('diagnostics-error').filter({ hasText: STREAM_ERROR_MESSAGE }).first()).toBeVisible();
     await screen.getByRole('button', { name: 'Copy diagnostics' }).click();

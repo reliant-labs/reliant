@@ -150,7 +150,7 @@ func TestShutdownReleasesCallbackPort(t *testing.T) {
 // (TestInferConfigCodexUsesRegisteredFixedPort).
 func fixedPortFlow(port int) flowRunner {
 	addr := fmt.Sprintf("127.0.0.1:%d", port)
-	return func(ctx context.Context, _ string) (*oauthcallback.Result, error) {
+	return func(ctx context.Context, _ string, _ oauthcallback.Hooks) (*oauthcallback.Result, error) {
 		var ln net.Listener
 		for {
 			var err error

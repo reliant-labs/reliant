@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/ptr"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 )
 
 // reclaimMachine is a user with one connected machine whose disk is fine.
@@ -21,8 +22,8 @@ func reclaimMachine(t *testing.T) (*inboxFixture, string) {
 	t.Helper()
 	f := newHousekeepingFixture(t)
 	daemonID := "d-" + uuid.NewString()
-	require.NoError(t, f.repo.UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("default")}))
-	require.NoError(t, f.repo.UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: daemonID, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemon(f.ctx, &db.Daemon{ID: daemonID, UserID: f.userID, Hostname: ptr.Of("default")}))
+	require.NoError(t, rowreads.Of(f.repo).UpsertDaemonAttachment(f.ctx, &db.DaemonAttachment{DaemonID: daemonID, UserID: f.userID, Source: db.DaemonAttachmentSourceInbound}))
 	return f, daemonID
 }
 
@@ -127,7 +128,7 @@ func putProposalsInEpisode(t *testing.T, f *inboxFixture, daemonID string, since
 		WorktreeReclaim: &reliantv1.WorktreeReclaimProposals{Mode: "on", Total: int32(len(proposals)), Proposals: proposals},
 	})
 	require.NoError(t, err)
-	require.NoError(t, f.repo.SetDaemonStorageState(f.ctx, daemonID, stored))
+	require.NoError(t, rowreads.Of(f.repo).SetDaemonStorageState(f.ctx, daemonID, stored))
 }
 
 // A dismissed set of proposals is asked about again when the machine starts

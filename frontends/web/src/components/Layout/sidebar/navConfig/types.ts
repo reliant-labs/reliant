@@ -8,8 +8,9 @@
  *            it is the page on screen
  *   group    an accordion (Workflows ▾): its rows open in place; clicking an
  *            open one closes it, and the group holding the page on screen
- *            opens on every navigation
- *   area     a drill-in (Agents ›, Observability ›): on any route
+ *            opens on every navigation. With an `href` (Services,
+ *            Observability) its label opens its page and its chevron folds it
+ *   area     a drill-in (Agents ›, ML ›): on any route
  *            the area's `match` claims, the area's rows REPLACE the nav under a
  *            "‹ Area" back header. Its row links to its first page, so being
  *            "in" an area is always a URL (Back, refresh and share restore it)
@@ -38,6 +39,15 @@ import type { ConsolePage, OrgPage } from "../../../Forge/Console/paths";
 import type { GroupedNavInput } from "../../../Forge/Console/consoleNavModel";
 import type { ShellMode } from "../shellProject";
 
+/** GetGtmAttention's counts, as the nav reads them. */
+export interface GtmAttentionCounts {
+  inReview: number;
+  needsResponse: number;
+  sendsInDoubt: number;
+  proposedStrategies: number;
+  newSignals: number;
+}
+
 /** Everything an item's href, match or availability reads: the route and the shell's scope. */
 export interface NavCtx {
   /** The page on screen (either form, `/x` or `/o/<org>/x`). */
@@ -61,6 +71,8 @@ export interface NavCtx {
    * fail-closed: absent, or a feature not named, is hidden.
    */
   features?: { gtm?: boolean; engineApps?: boolean; gtmSwitch?: boolean };
+  /** GTM work waiting on a person (Gtm/shared/attention.ts); absent until the server answers, and for an org without GTM. */
+  gtmAttention?: GtmAttentionCounts;
 }
 
 export type NavHref = (ctx: NavCtx) => string | undefined;
@@ -75,6 +87,8 @@ export type NavSlotId =
   | "chat-list"
   /** The Inbox row, with its count. */
   | "inbox"
+  /** The Phone row: its page, a call in one tap, and the time of the one that is on. */
+  | "phone"
   /** A row's trail: the live automations pill (Workflows). */
   | "workflows-pill"
   /** A row's trail: a dot while a chat waits on the person (Agents). */
@@ -142,6 +156,11 @@ export interface NavRow extends NavItemBase {
    * console page, or several kinds, leave it unset.
    */
   page?: ConsolePage["kind"];
+  /**
+   * The row's full name, when its label is the short one: its tooltip and
+   * accessible name (Activity: "Activity (audit log)").
+   */
+  hint?: string;
   /** Leaves the current area for another place (AI providers ↗ in Settings). */
   external?: boolean;
   badge?: NavBadgeOf;
@@ -162,8 +181,21 @@ export interface NavGroup extends NavItemBase {
    */
   flatIcon?: ReactNode;
   children: NavChildren;
-  /** Routes the group holds beyond its rows' own (a slot's: the chat pages for Agents ▾). */
+  /**
+   * Routes the group holds beyond its rows' own (a slot's: the chat pages for
+   * Agents ▾). With `href`, these are the group's own page: its label is lit
+   * on them.
+   */
   match?: NavMatch;
+  /**
+   * The group's own page (U17: Services opens the Services list,
+   * Observability its Overview). Its label is then a link there and its
+   * chevron a toggle of its own, which folds the group; without one, the
+   * whole row toggles. A group with a page and no rows is drawn as a link.
+   */
+  href?: NavHref;
+  /** The kind of console page `href` opens, as NavRow `page` (what a host disables by). */
+  page?: ConsolePage["kind"];
   trail?: NavSlotId;
   /** A count or a dot after the group's label, open or closed. */
   badge?: NavBadgeOf;

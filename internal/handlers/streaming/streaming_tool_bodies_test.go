@@ -7,6 +7,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 
 	"github.com/stretchr/testify/assert"
@@ -17,6 +18,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/messageproto"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -47,20 +49,20 @@ type toolBodiesStreamFixture struct {
 	updates []db.ChatUpdate
 }
 
-func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.Repo) toolBodiesStreamFixture {
+func seedToolBodiesStream(t *testing.T, ctx context.Context, repo *db.TestDB) toolBodiesStreamFixture {
 	t.Helper()
 	f := toolBodiesStreamFixture{TranscriptBodies: dbtest.SeedTranscriptBodies(t, ctx, repo, raceTestUserID)}
-	require.NoError(t, repo.CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_TOOL_CALL, "filler", `{}`))
+	require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_TOOL_CALL, "filler", `{}`))
 	for _, msgID := range []string{f.AssistantMessageID, f.ToolMessageID} {
-		blocks, err := repo.ListContentBlocks(ctx, msgID)
+		blocks, err := rowreads.Of(repo).ListContentBlocks(ctx, msgID)
 		require.NoError(t, err)
 		data, err := json.Marshal(map[string]any{
-			"id": msgID, "chat_id": f.ChatID, "content_blocks": db.ContentBlockPayloadsWithToolCalls(blocks, nil),
+			"id": msgID, "chat_id": f.ChatID, "content_blocks": core.ContentBlockPayloadsWithToolCalls(blocks, nil),
 		})
 		require.NoError(t, err)
-		require.NoError(t, repo.CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, msgID, string(data)))
+		require.NoError(t, chatupdates.Over(repo).CreateChatUpdate(ctx, f.ChatID, reliantv1.ChatUpdateType_CHAT_UPDATE_TYPE_MESSAGE, msgID, string(data)))
 	}
-	updates, err := repo.GetUpdatesSince(ctx, f.ChatID, 0, 0)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, f.ChatID, 0, 0)
 	require.NoError(t, err)
 	require.Len(t, updates, 3)
 	f.updates = updates

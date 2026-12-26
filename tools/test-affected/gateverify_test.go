@@ -169,7 +169,8 @@ func TestMigrationChangeRequiresMigsafetyAndLintOnAPinMove(t *testing.T) {
 }
 
 // testbuild (every test package compiles) and projectlint (forge lint
-// --graph --closed-sets --proto-format) are obliged on every diff, whatever it
+// --graph --closed-sets --proto-format and the other fast whole-project
+// lanes, merge-gate.sh's projectlint_lanes) are obliged on every diff, whatever it
 // touches: a fixture broken two imports away (#3489), an unreachable provider
 // (#3483), a closed set a pin bump grew (#3382) and an unformatted proto
 // (#3397, #3480) each fail on files the diff need not touch. projectlint
@@ -224,14 +225,12 @@ func TestPinOnlyChangeDoesNotRequireLint(t *testing.T) {
 	}
 }
 
-// --skip-lint leaves vet and the scoped forge lint to the release gate. The
-// merge queue's tier (merge-gate.sh --queue) leaves vet to it but runs the
-// scoped forge lint: with none, #2696 and #2662 reached main on findings it
-// names. Everything else both are obliged to keep. golangci (the queue's
-// golangci (changed) job, run by the gate) is obliged on a .go change unless
-// the gate marked golangci-elsewhere (--queue, --skip-golangci): such a job
-// runs beside it.
-func TestQueueTierRequiresLintButNotVet(t *testing.T) {
+// --skip-lint leaves the scoped forge lint to the release gate; everything
+// else it is obliged to keep. No tier is obliged to vet: golangci's govet
+// covers the changed packages, the release gate's vet the module. golangci is
+// obliged on a .go change unless the gate marked golangci-elsewhere
+// (--skip-golangci): such a job runs beside it.
+func TestTiersObligeLintButNotVet(t *testing.T) {
 	pl := &Plan{
 		Files: []FileReport{{Path: "internal/x/x.go"}, {Path: "db/migrations/1_a.up.sql"}},
 		Go:    GoPlan{Build: []string{"./internal/x"}, Packages: []string{"./internal/x"}},
@@ -246,8 +245,8 @@ func TestQueueTierRequiresLintButNotVet(t *testing.T) {
 		{"queue", true, []string{"migsafety", "testbuild", "projectlint", "lint"}, []string{"vet", "golangci"}},
 		{"skip-lint", true, []string{"migsafety", "testbuild", "projectlint"}, []string{"vet", "lint", "golangci"}},
 		{"skip-lint", false, []string{"migsafety", "testbuild", "projectlint", "golangci"}, []string{"vet", "lint"}},
-		{"", true, []string{"migsafety", "testbuild", "projectlint", "lint", "vet"}, []string{"golangci"}},
-		{"", false, []string{"migsafety", "testbuild", "projectlint", "lint", "vet", "golangci"}, nil},
+		{"", true, []string{"migsafety", "testbuild", "projectlint", "lint"}, []string{"vet", "golangci"}},
+		{"", false, []string{"migsafety", "testbuild", "projectlint", "lint", "golangci"}, []string{"vet"}},
 	} {
 		_ = os.Remove(filepath.Join(dir, "tier"))
 		_ = os.Remove(filepath.Join(dir, "golangci-elsewhere"))

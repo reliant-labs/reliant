@@ -12,7 +12,9 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 )
 
 // TestLoadBuiltinWorkflow tests that builtin:// prefix loads from embedded FS
@@ -77,7 +79,7 @@ nodes:
 
 	now := time.Now().UTC()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Project Workflows",
@@ -99,7 +101,7 @@ nodes:
 	}))
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     userID,
 		ProjectID:  projectID,
@@ -110,7 +112,7 @@ nodes:
 		LastActive: now,
 	}))
 
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 	output, err := activity.Execute(ctx, LoadWorkflowInput{
 		ChatID:       chatID,
 		WorkflowName: "get-it-right",
@@ -147,7 +149,7 @@ nodes:
 
 	now := time.Now().UTC()
 	projectID := "project-" + uuid.NewString()
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID:         projectID,
 		UserID:     userID,
 		Name:       "Project Workflows",
@@ -169,7 +171,7 @@ nodes:
 	}))
 
 	chatID := "chat-" + uuid.NewString()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID:         chatID,
 		UserID:     userID,
 		ProjectID:  projectID,
@@ -180,7 +182,7 @@ nodes:
 		LastActive: now,
 	}))
 
-	activity := NewLoadWorkflowActivity(repo, workspaceRowsOf(repo))
+	activity := NewLoadWorkflowActivity(catalogpintest.Repo(t, repo), workspaceRowsOf(repo))
 
 	// Looking up by the YAML name should work even though slug differs
 	output, err := activity.Execute(ctx, LoadWorkflowInput{

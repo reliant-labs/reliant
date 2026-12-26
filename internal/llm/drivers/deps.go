@@ -1,6 +1,8 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from the database; mock_gen.go mocks them. *db.Repo satisfies them.
+// needs from the database; mock_gen.go mocks them.
+// credentials/provideraccounts.Service satisfies the account roles, and
+// rowreads.Reads SettingsStore.
 package drivers
 
 import (
@@ -52,8 +54,8 @@ type AccountStore interface {
 }
 
 // SettingsStore is the user's per-tag model preferences' reader
-// (modelprefs.SettingsReader): it is handed to modelprefs.LoadAll. *db.Repo
-// satisfies it.
+// (modelprefs.SettingsReader): it is handed to modelprefs.LoadAll.
+// rowreads.Reads satisfies it.
 type SettingsStore interface {
 	ListSettingsByKey(ctx context.Context, userID string, keyPattern string) ([]*db.Setting, error)
 }

@@ -51,6 +51,9 @@ var Matrix = map[string]Viewer{
 	// Questions as read-only cards; answering stays the owner's.
 	"reliant.v1.QuestionService/ListPendingQuestions": Answered,
 	"reliant.v1.QuestionService/ListAsyncQuestions":   Answered,
+	// A chat's waits as read-only cards, without each check's evidence and
+	// errors; cancelling stays the owner's and its members'.
+	"reliant.v1.WaitService/ListWaits": Answered,
 	// The project card, without its path.
 	"reliant.v1.ProjectService/GetProject": Answered,
 
@@ -61,6 +64,19 @@ var Matrix = map[string]Viewer{
 	// The chat's Trace/Cost tab: stubbed spans and model calls, no cost
 	// (dev-docs/design/agent-analytics.md §2.2, D4).
 	"reliant.v1.ChatTraceService/GetChatTrace": Answered,
+
+	// Memory read in a chat as its agent would: a viewer reads the shared
+	// chat's team memory, never anyone's personal facts (memory.ScopeFor is
+	// a registered viewer read site, MEMORY_DESIGN.md §3.2).
+	"reliant.v1.MemoryService/Recall":       Answered,
+	"reliant.v1.MemoryService/ListMemories": Answered,
+	// Writing memory from a chat is acting in it: its owner and reply
+	// members only.
+	"reliant.v1.MemoryService/Remember":      AsOutsider,
+	"reliant.v1.MemoryService/Revise":        AsOutsider,
+	"reliant.v1.MemoryService/ResolveReview": AsOutsider,
+	// Forgetting what a chat taught is acting in it, too.
+	"reliant.v1.MemoryService/ForgetChatMemories": AsOutsider,
 
 	"reliant.v1.StreamingService/StreamChatUpdates": Stream,
 	"reliant.v1.StreamingService/StreamUserUpdates": Stream,
@@ -76,11 +92,9 @@ var Matrix = map[string]Viewer{
 	// (GetToolResult), the run's live inputs
 	// (GetThreadWorkflowInputs), its updates feed (GetChatUpdates), its
 	// approvals, branches and machine, and every write.
-	"reliant.v1.SecretExecService/RequestSecretExec": AsOutsider,
-	// Refused to everyone until the WaitService handlers land; they answer
-	// a viewer the chat's waits read-only (Answered), cancel staying with
-	// the owner and reply-capable members.
-	"reliant.v1.WaitService/ListWaits":                      AsOutsider,
+	"reliant.v1.SecretExecService/RequestSecretExec":        AsOutsider,
+	"reliant.v1.LightToolService/ListLightTools":            AsOutsider,
+	"reliant.v1.LightToolService/RunLightTool":              AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
 	"reliant.v1.BackgroundService/ListProcesses":            AsOutsider,
 	"reliant.v1.ChatService/AdoptChat":                      AsOutsider,
@@ -108,6 +122,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ChatService/RetryUsageLimitWait":            AsOutsider,
 	"reliant.v1.ChatService/RunNow":                         AsOutsider,
 	"reliant.v1.ChatService/SearchChats":                    AsOutsider,
+	"reliant.v1.ChatService/AppendVoiceTranscript":          AsOutsider,
 	"reliant.v1.ChatService/SendAgentMessage":               AsOutsider,
 	"reliant.v1.ChatService/SendMessage":                    AsOutsider,
 	"reliant.v1.ChatService/SetChatDaemon":                  AsOutsider,
@@ -136,6 +151,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.FileSystemService/GetFilePreview":           AsOutsider,
 	"reliant.v1.FileSystemService/GetFilePreviewInfo":       AsOutsider,
 	"reliant.v1.FileSystemService/GetFileTree":              AsOutsider,
+	"reliant.v1.FileSystemService/ListFilePaths":            AsOutsider,
 	"reliant.v1.FileSystemService/ListMachineDirectory":     AsOutsider,
 	"reliant.v1.FileSystemService/ReplaceInFiles":           AsOutsider,
 	"reliant.v1.FileSystemService/SaveFileContent":          AsOutsider,
@@ -239,6 +255,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.SettingsService/UpdateSetting":                       AsOutsider,
 	"reliant.v1.TaskService/CreateTask":                              AsOutsider,
 	"reliant.v1.TaskService/ListReadyTasks":                          AsOutsider,
+	"reliant.v1.TriggerService/ChooseDailyBrief":                     AsOutsider,
 	"reliant.v1.TriggerService/DisableWorkflow":                      AsOutsider,
 	"reliant.v1.TriggerService/DraftAutomation":                      AsOutsider,
 	"reliant.v1.TriggerService/EnableWorkflow":                       AsOutsider,
@@ -246,10 +263,12 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.TriggerService/ListReplayEvents":                     AsOutsider,
 	"reliant.v1.TriggerService/ListTriggers":                         AsOutsider,
 	"reliant.v1.TriggerService/PreviewReplay":                        AsOutsider,
-	"reliant.v1.WorkflowService/CopyWorkflow":                        AsOutsider,
-	"reliant.v1.WorkflowService/CreateWorkflowDraft":                 AsOutsider,
-	"reliant.v1.WorkflowService/DeleteWorkflow":                      AsOutsider,
-	"reliant.v1.WorkflowService/ExportWorkflow":                      AsOutsider,
+	"reliant.v1.TriggerService/PreviewTriggerMatches":                AsOutsider,
+
+	"reliant.v1.WorkflowService/CopyWorkflow":        AsOutsider,
+	"reliant.v1.WorkflowService/CreateWorkflowDraft": AsOutsider,
+	"reliant.v1.WorkflowService/DeleteWorkflow":      AsOutsider,
+	"reliant.v1.WorkflowService/ExportWorkflow":      AsOutsider,
 	// Org admins only (a fresh role), and only for a saved workflow whose
 	// creator LEFT the org: a viewer of a shared project forks nothing.
 	"reliant.v1.WorkflowService/ForkOrphanedWorkflow":   AsOutsider,

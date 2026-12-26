@@ -134,7 +134,8 @@ service DeployService {
   // `name` deployed in the org — with where each was cut and deployed from
   // (docs/design/unified-shell-and-projects.md §8.1, §8.3). Read authority is
   // ListEnvironments': deploy:read in the org. The reliant project id a source
-  // was reported with is never returned.
+  // was reported with is never returned. Apps scheduled for deletion are
+  // listed only as ListDeployAppsRequest.include_scheduled_for_deletion says.
   rpc ListApps(ListDeployAppsRequest) returns (ListDeployAppsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
@@ -677,6 +678,194 @@ service DeployService {
   // ListRollbackFloors returns an environment's floors, oldest first: the
   // active ones, or every one with include_lifted.
   rpc ListRollbackFloors(ListRollbackFloorsRequest) returns (ListRollbackFloorsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+
+  // --- Deploy freezes -------------------------------------------------
+  //
+  // A deploy freeze refuses promotions into an environment for a while
+  // (controlplane.v1.DeployFreeze): its declared windows
+  // (delivery_policy.freeze, recorded in its declared shape) and its ad-hoc
+  // freezes, judged together by Promote with this server's clock, refusal
+  // `deploy_frozen` with eligible_at. A redeploy of what the environment runs
+  // is never frozen, and with allow_rollback (the default) a rollback to a
+  // release it ran with a PASS verdict is admitted. A person promotes
+  // through one with PromoteReleaseRequest.freeze_override_reason, recorded
+  // on the promotion. Setting, lifting and overriding a freeze are a
+  // PERSON's acts, each with a reason and an activity event: a machine
+  // credential is refused (PermissionDenied). A server that enforces freezes
+  // advertises the capability `enforces-deploy-freeze`.
+
+  // SetDeployFreeze sets an ad-hoc freeze on an environment, from starts_at
+  // (unset: now) until ends_at, at most 31 days (`forge env freeze set`).
+  rpc SetDeployFreeze(SetDeployFreezeRequest) returns (SetDeployFreezeResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "set_freeze"
+        target: {
+          kind: "deploy_freeze"
+          id: "response.freeze.id"
+        }
+        env: "environment_id"
+        detail: [
+          "reason",
+          "response.freeze.id"
+        ]
+      }
+    };
+  }
+  // LiftDeployFreeze lifts ad-hoc freezes, named or every standing one
+  // (`forge env freeze lift`), in one transaction. Each lifted freeze is its
+  // own activity event. A declared window is lifted by changing the
+  // environment's KCL.
+  rpc LiftDeployFreeze(LiftDeployFreezeRequest) returns (LiftDeployFreezeResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "lift_freeze"
+        target: {
+          kind: "environment"
+          id: "environment_id"
+        }
+        env: "environment_id"
+        detail: ["reason"]
+        writer: ACTIVITY_WRITER_HANDLER
+      }
+    };
+  }
+  // ListDeployFreezes returns an environment's freezes and what they add up
+  // to now (`forge env freeze show`): the declared policy, the ad-hoc
+  // freezes, the periods in force, when they clear, and the next one.
+  // forge:custom
+  rpc ListDeployFreezes(ListDeployFreezesRequest) returns (ListDeployFreezesResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+
+  // --- Access protection ----------------------------------------------
+  //
+  // An environment's access gate is declared in KCL (forge.Protection on a
+  // forge.OnHosted binding; previews are gated by default) and recorded in
+  // its release shape; the console never overrides it. These rpcs read the
+  // effective gate and manage the credentials that pass it: bypass tokens
+  // (CI, end-to-end tests, webhooks, probes) and share links (a short-lived
+  // URL for a person). A bypass token is NOT an API credential: it admits a
+  // request past one environment's gate and authenticates nothing else.
+  //
+  // DECLARED IS NOT ENFORCED until the control plane advertises the
+  // enforces-protection capability (GetDeployProtectionResponse.enforced):
+  // until then the gate is recorded and these credentials are minted, but
+  // the proxy serves every URL publicly.
+
+  // GetDeployProtection returns the effective gate of each protected hosted
+  // workload and frontend of an environment, from its current release. A
+  // ledger read of that environment.
+  rpc GetDeployProtection(GetDeployProtectionRequest) returns (GetDeployProtectionResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // CreateProtectionBypassToken mints a bypass token for one environment and
+  // returns its plaintext once. A PERSON's act (an org admin, or a member
+  // holding deploy:write for the environment): machine credentials are
+  // refused, so no automation mints its own way past a gate.
+  rpc CreateProtectionBypassToken(CreateProtectionBypassTokenRequest) returns (CreateProtectionBypassTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "protection_bypass_token"
+          id: "response.token.id"
+          label: "response.token.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+  // ListProtectionBypassTokens lists an environment's bypass tokens and share
+  // links, live ones only unless include_inactive. Never a plaintext.
+  rpc ListProtectionBypassTokens(ListProtectionBypassTokensRequest) returns (ListProtectionBypassTokensResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // RevokeProtectionBypassToken revokes a bypass token or share link at once.
+  // Idempotent. A person who may mint one may revoke it, and so may a
+  // machine credential holding deploy:write for the environment: revoking a
+  // leaked token is never harder than minting it.
+  rpc RevokeProtectionBypassToken(RevokeProtectionBypassTokenRequest) returns (RevokeProtectionBypassTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      idempotent: true
+      activity: {
+        verb: "revoke"
+        target: {
+          kind: "protection_bypass_token"
+          id: "id"
+          label: "response.token.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+  // RotateProtectionBypassToken mints a replacement for a live token (same
+  // name and lifetime) and keeps the old one working for a grace window
+  // (default 24h, at most 7d), so the pipeline holding it can be updated
+  // first. A person's act, like minting.
+  rpc RotateProtectionBypassToken(RotateProtectionBypassTokenRequest) returns (RotateProtectionBypassTokenResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "rotate"
+        target: {
+          kind: "protection_bypass_token"
+          id: "id"
+          label: "response.token.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+  // CreateProtectionShareLink returns url with a short-lived (default 24h,
+  // at most 7d) bypass credential for the environment in its query, for a
+  // person without an account to open. Any member may share, as a person.
+  // The link is listed and revocable like a token.
+  rpc CreateProtectionShareLink(CreateProtectionShareLinkRequest) returns (CreateProtectionShareLinkResponse) {
+    option (forge.v1.method) = {
+      auth_required: true
+      activity: {
+        verb: "create"
+        target: {
+          kind: "protection_share_link"
+          id: "response.link.id"
+          label: "response.link.name"
+        }
+        env: "environment_id"
+      }
+    };
+  }
+
+  // GetTelemetryExportStatus reports the health of each hosted telemetry
+  // export the environment's current deploy shape declares (forge
+  // Observability.exports): what the export tier delivered and dropped in
+  // the last 24 hours, when it last succeeded or failed and in which class,
+  // whether its credential is readable where the environment's export reader
+  // role reads it, and whether the export path is live at all. A ledger read
+  // of that environment. `forge env status` shows it. Advertised as
+  // reports-telemetry-export-status (with CheckTelemetryExportCredentials).
+  // forge:custom
+  rpc GetTelemetryExportStatus(GetTelemetryExportStatusRequest) returns (GetTelemetryExportStatusResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+    option (forge.v1.method) = {auth_required: true};
+  }
+  // CheckTelemetryExportCredentials judges credential NAMES exactly as the
+  // environment's export reader role would read them: whether each holds a
+  // live current version at the environment's own store path. Never a value.
+  // forge asks it before a deploy that declares exports writes anything, and
+  // refuses the deploy for a missing or deleted credential. A ledger read of
+  // that environment.
+  rpc CheckTelemetryExportCredentials(CheckTelemetryExportCredentialsRequest) returns (CheckTelemetryExportCredentialsResponse) {
     option idempotency_level = NO_SIDE_EFFECTS;
     option (forge.v1.method) = {auth_required: true};
   }
@@ -1447,8 +1636,27 @@ message GetDeployCapabilitiesResponse {
   //   "refuses-cover-variant": Promote refuses a release's coverage-
   //   instrumented ("cover") digest on a persistent environment, so forge's
   //   own refusal is not the only one.
+  //   "lane-resources": RecordTestRun accepts resources, host and no_tests,
+  //   TestRunSummary returns them, and a no_tests run with no case is judged
+  //   by its exit code; forge uploads them, and its no-tests lanes, only
+  //   where this is advertised.
+  //   "test-cost": GetTestCost serves each lane's and test's cost over a
+  //   window.
   // A forge that sees none of them keeps its local test record.
   repeated string test_features = 8;
+
+  // Implemented resource semantics: what the CR payloads a deploy publishes may
+  // carry. A client must require a named feature before it sends the optional
+  // spec field it gates; absent means unsupported, never ignored. Named only
+  // once the behaviour behind each is live in the environment that answers:
+  //   "static-site-well-known": the StaticSite CRD, the static-site operator
+  //   AND the workspace-proxy origin all serve spec.wellKnown at the host
+  //   root's /.well-known/ as application/json, byte for byte, never
+  //   redirected. Advertised only where static_site.well_known_ready attests
+  //   that rollout (docs/static-app-verification-files.md).
+  // forge reads this by its JSON name, resourceFeatures; the number is the
+  // next free one (6 is rollback_floors here).
+  repeated string resource_features = 9;
 }
 
 message ResolveHostedProjectRequest {
@@ -1575,12 +1783,27 @@ message ListDeployAppsRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 1;
+  // Whether apps scheduled for deletion (ScheduleAppDeletion, within their
+  // grace window) are listed, each with its purge_after set.
+  //
+  //   false  left out: the org's live apps only.
+  //   true   listed with the live ones, in the same order, so a client can
+  //          show them apart ("recently deleted") and reach Cancel deletion.
+  //   unset  listed, exactly as before this field existed: an older client
+  //          reaches a scheduled app's page, and its Cancel deletion, through
+  //          this list, and nothing tells it to look anywhere else. A client
+  //          that knows the field sets it.
+  optional bool include_scheduled_for_deletion = 2;
 }
 
 message ListDeployAppsResponse {
   // Newest activity first (last_deployed_at, else created_at), then by name.
   // An app an org move retired (docs/design/org-app-move.md §8.3) is not the
-  // org's any more and is not listed.
+  // org's any more and is not listed. An app with no live environment IS
+  // listed, with `environments` empty: it still holds its name and its
+  // history, and a client groups it apart from the deployed ones. An app
+  // scheduled for deletion is listed only as include_scheduled_for_deletion
+  // says.
   repeated DeployApp apps = 1;
 }
 
@@ -1593,7 +1816,9 @@ message DeployApp {
   // deployed, or every environment it was deployed to has been deleted.
   google.protobuf.Timestamp last_deployed_at = 3;
   // Its live environments' names, persistent first (prod, staging, then by
-  // name), then previews and local ones by name.
+  // name), then previews and local ones by name. Empty for an app with no
+  // live environment (never deployed, or every environment deleted); such an
+  // app is still listed.
   repeated string environments = 4;
   // True when one of its live environments serves a static site (a frontend
   // on hosted static hosting): the Projects page's Sites filter. Read from
@@ -1604,6 +1829,10 @@ message DeployApp {
   // Where it was cut and deployed from; unset when no source was recorded.
   // Never carries a reliant_project_id.
   controlplane.v1.DeployAppCodeSources code_sources = 6;
+  // Set only on an app scheduled for deletion: when the app-deletion worker
+  // may purge it, the end of its grace window. Until then CancelAppDeletion
+  // keeps it (GetAppDeletion has the schedule's detail). Unset on a live app.
+  google.protobuf.Timestamp purge_after = 7;
 }
 
 message UpdateDeployEnvironmentRequest {
@@ -2413,6 +2642,57 @@ message EnsureDeployEnvironmentRequest {
   // org. A person must be a member of it; a machine credential may name only
   // its own org.
   optional string org_id = 2;
+
+  // Why this declaration LOOSENS the environment's delivery_policy, admin
+  // actions or URL protection (`forge env deploy <env> --policy-change-reason
+  // "<why>"`). Read only when spec.shape weakens what the stored declaration
+  // enforces: a control's mode lowered, an env dropped from health_gate.after,
+  // a freeze window removed, approvals.required lowered or its approvers
+  // widened, admin actions enabled, a protected URL made public, and the rest
+  // of the table in docs/design/delivery-policy-ratchet.md. Such a
+  // declaration is refused, with a DeliveryPolicyWeakenings error detail,
+  // unless the caller is a PERSON (signed in, or through their own personal
+  // token; never an org automation token) who is an org owner or admin, and
+  // this reason is set. The reason and the diff are recorded as the
+  // weaken_delivery_policy activity event. Strengthening needs nothing.
+  // Empty: no reason. A value that is only whitespace is no reason.
+  string policy_change_reason = 3 [(buf.validate.field).string.max_len = 1024];
+}
+
+// DeliveryPolicyWeakenings is the error detail (svcerr.WithDetail) on an
+// EnsureEnvironment refused because its shape LOOSENS the environment's stored
+// controls (reasons delivery_policy_change_reason_required,
+// delivery_policy_change_quorum_required, person_login_required,
+// admin_required). The message text names the same loosenings, in the same
+// order, for a client that ignores details: `loosening the delivery policy of
+// environment "<name>" (<summary>; <summary>) needs …`.
+message DeliveryPolicyWeakenings {
+  // The environment whose stored declaration the shape loosens.
+  string environment_id = 1;
+  string environment_name = 2;
+  // Every loosening, in the ratchet's order (delivery_policy's controls,
+  // then admin_actions, then protection).
+  repeated DeliveryPolicyWeakening weakenings = 3;
+  // The number of approvers whose sign-off the change needs: the stored
+  // delivery_policy.approvals.required while approvals are enforced, else 1.
+  int32 required_approvals = 4;
+}
+
+// DeliveryPolicyWeakening is one way a declaration loosens an environment's
+// stored controls.
+message DeliveryPolicyWeakening {
+  // The control or block: "health_gate", "freeze", "approvals",
+  // "admin_actions", "protection", …
+  string control = 1;
+  // The field within it: "after", "windows", "required", "<target>.modes", …
+  string field = 2;
+  // Display values. An empty from is something added (an approver, a mode);
+  // an empty to is something removed (an env from health_gate.after).
+  string from = 3;
+  string to = 4;
+  // The loosening as the message names it: "health_gate.after: removed
+  // staging", "approvals.required: 2 → 1".
+  string summary = 5;
 }
 
 message EnsureDeployEnvironmentResponse {
@@ -2659,6 +2939,35 @@ message PromoteReleaseRequest {
   // this one promotion; the durable answer is an exemption in the env's KCL.
   // Empty: no override. A value that is only whitespace is refused.
   string vuln_gate_override_reason = 18;
+
+  // Promote through the deploy freezes in force (`forge env deploy <env> <v>
+  // --override-freeze "<why>"`): the environment's declared windows and its
+  // ad-hoc freezes (reason `deploy_frozen`). A PERSON's act: a machine
+  // credential sending it is refused (PermissionDenied), whether or not a
+  // freeze is in force. Admitted only where the environment's
+  // delivery_policy.freeze.override is "reason" (the default); the reason is
+  // recorded on the promotion's @forge/deploy_freeze gate with who overrode,
+  // and as an override_freeze activity event. It relaxes the freeze only, for
+  // this one promotion. A field of its own, as vuln_gate_override_reason is:
+  // the note is shared. Empty: no override. Only whitespace is refused.
+  string freeze_override_reason = 19;
+
+  // Promote through the environment's spent error budget (`forge env deploy
+  // <env> <v> --override-error-budget "<why>"`): delivery_policy.error_budget
+  // refusing slo_budget_exhausted, slo_burning, slo_thin or slo_status_stale.
+  // A PERSON's act: a machine credential sending it is refused
+  // (PermissionDenied), whether or not the budget refuses. The reason is
+  // recorded on the promotion's @forge/error_budget gate with who overrode,
+  // and as an override_error_budget activity event. Empty: no override. Only
+  // whitespace is refused.
+  string error_budget_override_reason = 20;
+
+  // Declare this promotion a fix for the SLOs whose budget is spent (`forge
+  // env deploy <env> <v> --slo-fix "<why>"`): admitted while the
+  // environment's delivery_policy.error_budget.freeze is "features" (the
+  // default), recorded on the @forge/error_budget gate. A pipeline may send
+  // it; it is a declaration, audited, not an override. Empty: none.
+  string slo_fix_reason = 21;
 }
 
 message PromoteReleaseResponse {
@@ -2737,6 +3046,159 @@ message LiftRollbackFloorResponse {
   controlplane.v1.DeployRollbackFloor set = 2;
 }
 
+message GetDeployProtectionRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 2;
+}
+
+message GetDeployProtectionResponse {
+  // targets is every PROTECTED hosted workload and frontend, sorted by
+  // target. One that is absent is public; empty means the whole environment
+  // is public.
+  repeated DeployProtectionTarget targets = 1;
+  // enforced is whether this control plane's proxy enforces the gates
+  // (it advertises enforces-protection). False: they are declared and
+  // recorded, and every URL is still served publicly.
+  bool enforced = 2;
+}
+
+// DeployProtectionTarget is one protected target's effective gate.
+message DeployProtectionTarget {
+  // target is the hosted frontend's or workload's name, as main.k names it.
+  string target = 1;
+  // modes admit a visitor, any one sufficing: org_members, bypass_token,
+  // password. Sorted.
+  repeated string modes = 2;
+  // exempt_paths are path prefixes served without the gate. Sorted.
+  repeated string exempt_paths = 3;
+  // session_hours is how long a visitor stays admitted after passing.
+  int32 session_hours = 4;
+  // source is "declared" (main.k declares it) or "preview_default" (an
+  // undeclared binding of a preview, which forge gates by default).
+  string source = 5;
+  // password_secret names the environment secret holding the shared
+  // password, when modes has password. A name, never a value.
+  string password_secret = 6;
+  // password_requires_paid_plan is true when modes has password and the
+  // org has no paid hosting: password mode is a paid-plan feature, and the
+  // gate then admits nobody by password (its other modes still apply).
+  bool password_requires_paid_plan = 7;
+  // password_set is true when modes has password and the platform holds a
+  // hash of the secret password_secret names. The hash is taken when the
+  // secret is written while the gate is declared, so a secret set before
+  // the first deploy that declares the gate must be set again: until then
+  // the gate admits nobody by password.
+  bool password_set = 8;
+}
+
+// ProtectionBypassToken is a bypass token's or share link's record. Never
+// its plaintext.
+message ProtectionBypassToken {
+  string id = 1;
+  string environment_id = 2;
+  // kind is "token" or "share_link".
+  string kind = 3;
+  string name = 4;
+  // display_prefix ("rlpb_A3f9Kd2") identifies the token without the secret.
+  string display_prefix = 5;
+  string created_by_user_id = 6;
+  google.protobuf.Timestamp created_at = 7;
+  // Unset: does not expire.
+  google.protobuf.Timestamp expires_at = 8;
+  // Unset: never used. Sampled, at most once a minute.
+  google.protobuf.Timestamp last_used_at = 9;
+  // Unset: live (unless expired).
+  google.protobuf.Timestamp revoked_at = 10;
+  // The token this one replaced, when it was minted by a rotation.
+  string rotated_from_id = 11;
+}
+
+message CreateProtectionBypassTokenRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // name says what the token is for ("github-actions e2e"), 1..100 chars.
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 100
+  }];
+  // ttl is the token's lifetime, up to 365 days. Unset: it does not expire
+  // (revocation, and last_used_at, bound its exposure).
+  google.protobuf.Duration ttl = 3;
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 4;
+}
+
+message CreateProtectionBypassTokenResponse {
+  ProtectionBypassToken token = 1;
+  // secret is the plaintext, returned exactly once. Send it as the
+  // X-Reliant-Protection-Bypass header, or once as the __reliant_bypass
+  // query parameter (which the proxy trades for a cookie).
+  string secret = 2;
+}
+
+message ListProtectionBypassTokensRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // Also list revoked and expired tokens and links.
+  bool include_inactive = 2;
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 3;
+}
+
+message ListProtectionBypassTokensResponse {
+  // Newest first.
+  repeated ProtectionBypassToken tokens = 1;
+}
+
+message RevokeProtectionBypassTokenRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 3;
+}
+
+message RevokeProtectionBypassTokenResponse {
+  ProtectionBypassToken token = 1;
+}
+
+message RotateProtectionBypassTokenRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  string id = 2 [(buf.validate.field).required = true];
+  // grace is how long the old token keeps working beside the new one, up to
+  // 7 days. Unset: 24 hours.
+  google.protobuf.Duration grace = 3;
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 4;
+}
+
+message RotateProtectionBypassTokenResponse {
+  // token is the replacement; secret its plaintext, returned exactly once.
+  ProtectionBypassToken token = 1;
+  string secret = 2;
+  // previous is the rotated token, its expires_at now the end of its grace.
+  ProtectionBypassToken previous = 3;
+}
+
+message CreateProtectionShareLinkRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // url is the page to share: an absolute https URL on one of the
+  // environment's hosts. The link admits on this environment's hosts only.
+  string url = 2 [(buf.validate.field).required = true];
+  // ttl is the link's lifetime, up to 7 days. Unset: 24 hours.
+  google.protobuf.Duration ttl = 3;
+  // name labels the link in the token list. Unset: "share link".
+  string name = 4 [(buf.validate.field).string.max_len = 100];
+  // org_id names the organization to act in (docs/orgs.md). Unset: the caller's default.
+  optional string org_id = 5;
+}
+
+message CreateProtectionShareLinkResponse {
+  // url is the requested URL with the credential in its __reliant_bypass
+  // query parameter. Opening it sets the gate's cookie for the host.
+  string url = 1;
+  // link is the credential's record (kind share_link), to list or revoke.
+  ProtectionBypassToken link = 2;
+}
+
 message ListRollbackFloorsRequest {
   string environment_id = 1 [(buf.validate.field).required = true];
   // Also return lifted floors, with their lifts. Unset: active floors only.
@@ -2746,6 +3208,175 @@ message ListRollbackFloorsRequest {
 
 message ListRollbackFloorsResponse {
   repeated controlplane.v1.DeployRollbackFloor floors = 1;
+}
+
+message SetDeployFreezeRequest {
+  string environment_id = 1 [(buf.validate.field).string.min_len = 1];
+  // When it starts; unset (or already past) is now, by the server's clock.
+  google.protobuf.Timestamp starts_at = 2;
+  // When it ends: after starts_at, at most 31 days later (a freeze with no
+  // end in sight is the PINNED reconcile policy). Required.
+  google.protobuf.Timestamp ends_at = 3 [(buf.validate.field).required = true];
+  // Why. Required; shown to whoever the freeze refuses, and recorded.
+  string reason = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  // The client's name for itself, recorded beside the person.
+  string set_by_actor = 5;
+  // The org this request acts in (docs/orgs.md). Unset: the caller's default
+  // org. A person must be a member of it.
+  optional string org_id = 6;
+}
+
+message SetDeployFreezeResponse {
+  controlplane.v1.DeployFreeze freeze = 1;
+}
+
+message LiftDeployFreezeRequest {
+  string environment_id = 1 [(buf.validate.field).string.min_len = 1];
+  // Ad-hoc freezes to lift, by id.
+  repeated string freeze_ids = 2;
+  // Lift every standing ad-hoc freeze (in force or yet to start).
+  bool all = 3;
+  // Why. Required; recorded on every lift and in the activity stream.
+  string reason = 4 [(buf.validate.field).string = {
+    min_len: 1
+    max_len: 1024
+  }];
+  string lifted_by_actor = 5;
+  optional string org_id = 6;
+}
+
+message LiftDeployFreezeResponse {
+  // The freezes lifted, as they read after the lift.
+  repeated controlplane.v1.DeployFreeze lifted = 1;
+}
+
+message ListDeployFreezesRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  // Also return ad-hoc freezes that ended or were lifted. Unset: standing
+  // ones only (in force, or yet to start).
+  optional bool include_ended = 2;
+  optional string org_id = 3;
+}
+
+message ListDeployFreezesResponse {
+  // The environment's declared delivery_policy.freeze; unset when it
+  // declares none (it is then judged by the defaults: enforce, rollbacks
+  // allowed, a person's reason overrides).
+  controlplane.v1.DeployFreezePolicy declared = 1;
+  // Its ad-hoc freezes, oldest first.
+  repeated controlplane.v1.DeployFreeze freezes = 2;
+  // The periods in force now, declared and ad hoc, whatever the mode.
+  repeated controlplane.v1.DeployFreezePeriod active = 3;
+  // When every period in force will have cleared; unset when none is.
+  google.protobuf.Timestamp clears_at = 4;
+  // The next period to start; unset when none is scheduled.
+  controlplane.v1.DeployFreezePeriod next = 5;
+  // The server's clock, which judges every freeze.
+  google.protobuf.Timestamp now = 6;
+}
+
+// === Hosted telemetry exports ===
+
+// TelemetryExportCredentialState is whether an export's credential can be
+// read where the environment's export reader role reads it:
+// tenants/<org>/<environment>/<NAME> in the environment's secret store.
+enum TelemetryExportCredentialState {
+  // No credential is declared (an otlp export that sends no headers).
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_UNSPECIFIED = 0;
+  // A live current version is there.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_READABLE = 1;
+  // Nothing is there, or every version was destroyed: set it with
+  // `forge env secret set --env <env> <NAME>`.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_MISSING = 2;
+  // The current version is soft-deleted, so the reader reads nothing: set it
+  // again, or undelete it.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_DELETED = 3;
+  // The store could not be asked; detail says why.
+  TELEMETRY_EXPORT_CREDENTIAL_STATE_UNKNOWN = 4;
+}
+
+message GetTelemetryExportStatusRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  optional string org_id = 2;
+}
+
+// TelemetryExportDrop is items an export did not deliver for one reason.
+message TelemetryExportDrop {
+  // queue_full, failed, unavailable, shutdown, or delta_baseline (datadog's
+  // delta conversion held a stream's first point back as its baseline: not
+  // a loss).
+  string reason = 1;
+  int64 items = 2;
+}
+
+// TelemetryExportStatus is one declared export's health.
+message TelemetryExportStatus {
+  string name = 1;
+  // otlp, sentry or datadog.
+  string kind = 2;
+  repeated string signals = 3;
+  // The NAME of the secret-store value holding the credential; never a value.
+  string credential = 4;
+  TelemetryExportCredentialState credential_state = 5;
+  string credential_detail = 6;
+  // Delivered since GetTelemetryExportStatusResponse.window_start.
+  int64 sent_items = 7;
+  int64 sent_bytes = 8;
+  repeated TelemetryExportDrop dropped = 9;
+  google.protobuf.Timestamp last_success_at = 10;
+  google.protobuf.Timestamp last_failure_at = 11;
+  // auth, rate_limited, rejected, server, timeout, dns, connection,
+  // egress_refused, tls, credential, config or other. Never an error text.
+  string last_failure_class = 12;
+  // When an export-tier pod last reported on this export.
+  google.protobuf.Timestamp last_reported_at = 13;
+  // not_forwarding, credential_missing, credential_deleted, failing,
+  // healthy or idle. See GetTelemetryExportStatusResponse.
+  string state = 14;
+}
+
+// GetTelemetryExportStatusResponse: state is, in order of precedence,
+// not_forwarding (the export path is not live, so nothing is forwarded),
+// credential_missing, credential_deleted, failing (the newest failure in the
+// window is newer than any success), healthy (a success in the window, newer
+// than any failure) or idle (nothing sent or failed in the window).
+message GetTelemetryExportStatusResponse {
+  // Whether the export path is live now (what forwards-telemetry-exports
+  // advertises).
+  bool forwarding = 1;
+  // Counts cover [window_start, now]: the last 24 hours, hour-aligned.
+  google.protobuf.Timestamp window_start = 2;
+  // The current deploy shape's exports, by name.
+  repeated TelemetryExportStatus exports = 3;
+  // Why exports is empty although the shape declares some (an invalid export
+  // leaves the environment's exports out whole).
+  string detail = 4;
+}
+
+message CheckTelemetryExportCredentialsRequest {
+  string environment_id = 1 [(buf.validate.field).required = true];
+  repeated string credentials = 2 [(buf.validate.field).repeated = {
+    min_items: 1
+    max_items: 16
+    items: {
+      string: {pattern: "^[A-Za-z_][A-Za-z0-9_]*$"}
+    }
+  }];
+  optional string org_id = 3;
+}
+
+message TelemetryExportCredentialCheck {
+  string name = 1;
+  TelemetryExportCredentialState state = 2;
+  string detail = 3;
+}
+
+message CheckTelemetryExportCredentialsResponse {
+  // One per requested name, in request order.
+  repeated TelemetryExportCredentialCheck credentials = 1;
 }
 
 // === Scale and status ===
@@ -3009,6 +3640,28 @@ message CutReleaseRequest {
   // Recorded only for a caller with deploy:write (a person: that grant, or
   // admin where grants are not configured); otherwise silently not recorded.
   controlplane.v1.DeployCodeSource code_source = 14;
+
+  // The versions of the separately versioned products this release ships
+  // (DeployRelease.component_versions), name -> version, e.g.
+  // {"reliant": "v1.60.0"} on a control-plane release. Allowed beside
+  // snapshot_release, which forge sends without it, as with migrations.
+  // Evidence, not identity: a retry with different versions is still a
+  // retry. A retry that carries them for a release recorded without them
+  // fills them; it never replaces recorded ones. A name is
+  // ^[a-z0-9][a-z0-9._-]{0,62}$; a version is non-empty, at most 128 bytes,
+  // with no whitespace or control characters; at most 16 entries. Anything
+  // else is InvalidArgument.
+  map<string, string> component_versions = 15;
+
+  // Which committed CPU profile each Go binary of the release's images was
+  // compiled with (DeployRelease.pgo), keyed by the image's artifact name.
+  // Allowed beside snapshot_release, which forge sends without it, as with
+  // migrations. Evidence, not identity: a retry with another record is still
+  // a retry, one that carries it for a release recorded without it fills it,
+  // and a recorded one is never replaced. A name is 1 to 512 bytes, a value
+  // is "off" or a canonical sha256 digest, an image names at least one
+  // binary, and a release at most 256. Anything else is InvalidArgument.
+  map<string, controlplane.v1.DeployImagePGO> pgo = 16;
 }
 
 // RecordReleaseMigrationsRequest records the migration manifest of a release

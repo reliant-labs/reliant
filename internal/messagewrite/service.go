@@ -12,6 +12,7 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Deps contains the transaction and generated-store roles used by the writer.
@@ -25,6 +26,10 @@ type Deps struct {
 	Blocks      Blocks
 	Attachments Attachments
 	Updates     Updates
+	// Publisher announces the chat update SaveMessageAtomic commits; with
+	// none, that update is written and not announced.
+	// forge:optional-dep
+	Publisher Publisher
 }
 
 // ─── The contract ───────────────────────────────────────────────────
@@ -155,7 +160,7 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 
 	var savedMsg *core.Message
 	created := true
-	err := s.deps.Tx.RunTx(ctx, orm.Serializable, func(txCtx context.Context) error {
+	err := s.deps.Tx.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {
 		// The transaction is retried on a serialization conflict, and a retry
 		// starts over.
 		savedMsg, created = nil, true
@@ -225,6 +230,18 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 				msg.SenderSubject = &origin.Subject
 			}
 		}
+		// A human message names its author when the send path put one on
+		// ctx (core.WithMessageAuthor): a chat member's id and name, or the
+		// owner's name alone (chat-collaboration.md §6.1).
+		// Saved by the send itself, so it was sent now (messages.sent_at),
+		// set with the stamp and only with it.
+		if reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER {
+			msg.AuthorUserID, msg.AuthorName = core.AuthorColumns(ctx)
+			if msg.AuthorUserID != nil || msg.AuthorName != nil {
+				sent := now
+				msg.SentAt = &sent
+			}
+		}
 
 		if once {
 			// Under SERIALIZABLE a repeat whose twin committed after this
@@ -242,6 +259,11 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 			}
 		} else if err := s.deps.Messages.InsertMessage(txCtx, msg); err != nil {
 			return fmt.Errorf("failed to create message: %w", err)
+		}
+		if msg.TranscriptOnly() {
+			if err := s.deps.Threads.NoteUnreadTranscript(txCtx, thread, seq); err != nil {
+				return err
+			}
 		}
 
 		position := 0

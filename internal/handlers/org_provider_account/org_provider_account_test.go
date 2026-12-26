@@ -73,7 +73,7 @@ func (r *roles) RoleFresh(_ context.Context, userID, orgID string) (string, bool
 
 type env struct {
 	t        *testing.T
-	repo     *db.Repo
+	repo     *db.TestDB
 	accounts provideraccounts.Service
 	roles    *roles
 	svc      *org_provider_account.Service

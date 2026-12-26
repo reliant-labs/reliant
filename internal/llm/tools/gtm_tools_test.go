@@ -124,10 +124,13 @@ var gtmToolNames = []string{
 	ToolListGtmEvents, ToolSaveGtmEvent, ToolLinkGtmEventContact, ToolGetGtmEventFinderConfig, ToolSaveGtmEvents,
 	ToolRunGtmBlogPublisher,
 	ToolParseGtmEventFeed,
+	ToolSaveGtmAdDraft, ToolListGtmAds, ToolSyncGtmAdResults,
 	ToolRecordGtmPublishPR,
+	ToolClaimGtmWork, ToolFinishGtmWork, ToolFilterNewGtmProspects,
 }
 
 var gtmReadTools = map[string]bool{
+	ToolListGtmAds:        true,
 	ToolListGtmStrategies: true, ToolListGtmStrategyLibrary: true, ToolListGtmCampaigns: true,
 	ToolListGtmCalendar: true, ToolListGtmChannels: true, ToolGetGtmPositioning: true, ToolCheckGtmClaims: true,
 	ToolReadProductAnalytics: true, ToolListGtmFacts: true, ToolListGtmMetrics: true,
@@ -138,6 +141,7 @@ var gtmReadTools = map[string]bool{
 	ToolListGtmProspects: true,
 	ToolListGtmCrmOutbox: true,
 	ToolListGtmEvents:    true, ToolGetGtmEventFinderConfig: true,
+	ToolFilterNewGtmProspects: true,
 	ToolListGtmSignalMonitors: true, ToolFilterNewGtmSignals: true, ToolListGtmSignals: true,
 }
 
@@ -240,7 +244,9 @@ func decodeGTM(t *testing.T, resp ToolResponse) map[string]any {
 
 func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 	registry := registryIndex()
-	gated := FeatureGatedTools()
+	// The registry's gated tools only: a feature-gated integration's
+	// (cogny__*) are catalog actions.
+	gated := featureGatedTools
 	factory := NewToolsFactory(&ToolsOptions{})
 	for _, name := range gtmToolNames {
 		def, ok := registry[name]
@@ -258,7 +264,13 @@ func TestGTMTools_RegisteredServerPlacedAndGated(t *testing.T) {
 		assert.Equal(t, name, tool.Name())
 		assert.Contains(t, tool.Description(), "connect", "%s says what an agent can't do", name)
 	}
-	assert.Len(t, gated, len(gtmToolNames), "every gated tool is a GTM tool")
+	gtmGated := 0
+	for _, f := range gated {
+		if f == featuregate.GTM {
+			gtmGated++
+		}
+	}
+	assert.Equal(t, len(gtmToolNames), gtmGated, "every GTM-gated tool is a GTM tool")
 	_, isApproval := factory.GetToolByName(ToolSendGtmEmail, nil).(AutomationApprovalTool)
 	assert.True(t, isApproval, "send_gtm_email raises an approval card")
 }

@@ -11,33 +11,35 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/chatupdates"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
-func seedThreads(t *testing.T, repo *db.Repo, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
+func seedThreads(t *testing.T, repo *db.TestDB, ctx context.Context) (chatID, parentThreadID, childThreadID string) {
 	t.Helper()
 	now := time.Now().UTC()
 	chatID = uuid.New().String()
 	parentThreadID = chatID
 	childThreadID = uuid.New().String()
-	require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+	require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 		ID: chatID, Title: "mailbox", ProjectID: "test-project", UserID: "test-user",
 		CreatedAt: now, UpdatedAt: now, LastActive: now,
 	}))
-	_, err := repo.CreateThread(ctx, &db.Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: parentThreadID, ChatID: chatID, CreatedAt: now})
 	require.NoError(t, err)
-	_, err = repo.CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
+	_, err = rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: childThreadID, ChatID: chatID, ParentThreadID: &parentThreadID, CreatedAt: now})
 	require.NoError(t, err)
 	return chatID, parentThreadID, childThreadID
 }
 
 // refetches counts the chat-scoped "agent_mailbox" refetches the chat's update
 // stream carries.
-func refetches(t *testing.T, repo *db.Repo, ctx context.Context, chatID string) int {
+func refetches(t *testing.T, repo *db.TestDB, ctx context.Context, chatID string) int {
 	t.Helper()
-	updates, err := repo.GetUpdatesSince(ctx, chatID, 0, 1000)
+	updates, err := chatupdates.Over(repo).GetUpdatesSince(ctx, chatID, 0, 1000)
 	require.NoError(t, err)
 	n := 0
 	for _, u := range updates {
@@ -65,7 +67,7 @@ func TestMailbox_AnnouncesEveryEnqueueThatWrote(t *testing.T) {
 	chatID, parentThreadID, childThreadID := seedThreads(t, repo, ctx)
 	now := time.Now().UTC()
 	ams := store.NewAgentMessageExtStore(repo.ORM())
-	mb := New(Deps{Store: ams, Announcer: repo.UpdateWriter()})
+	mb := New(Deps{Store: ams, Announcer: chatupdates.Over(repo)})
 
 	require.Equal(t, 0, refetches(t, repo, ctx, chatID))
 

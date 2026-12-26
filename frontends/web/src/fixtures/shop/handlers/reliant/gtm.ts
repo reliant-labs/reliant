@@ -5,7 +5,7 @@
  * items (the calendar), assets, the strategy library (a subset of the real
  * embedded idea bank, read-only), positioning and the claims registry,
  * from the sample pack (../../data/gtm.ts) held IN MEMORY. Every rpc is
- * answered. The reads honour their filters; the writes (GTM_ANSWERS, the
+ * answered. The reads honour their filters; the writes (gtmAccess.ts GTM_ANSWERS, the
  * pack's `answers`) change that memory, so accept, edit, approve, record a
  * URL, resolve a held send, use a library strategy and drag-to-reschedule
  * visibly work and reset on reload. Nothing here sends, publishes or reaches
@@ -16,7 +16,7 @@
  *   - GTM is early access, gated per org by GetGtmAccess (Gtm/shared/access.ts),
  *     and the shop world shows only GA surfaces: GetGtmAccess says no, so the
  *     nav has no GTM row and /gtm shows its gate. The `early-access` overlay
- *     (../../overlays.ts, gtmAccess below) grants it to the shop user's org
+ *     (../../overlays.ts, gtmAccess.ts) grants it to the shop user's org
  *     alone, for the screenshot harness and `?fixtures=early-access`;
  *   - every write bumps the row's revision, and one that names a stale
  *     expected_revision is Aborted with a GtmRevisionConflict detail (edit a
@@ -70,7 +70,7 @@
  *
  * App layer only (../../app.ts): the demo pack never imports this.
  */
-import { create, type DescService } from "@bufbuild/protobuf";
+import { create } from "@bufbuild/protobuf";
 import { timestampFromMs, timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 import { Code, ConnectError } from "@connectrpc/connect";
 
@@ -209,109 +209,14 @@ import { gtmAssetImageUrl, gtmSampleData, GTM_SAMPLE_PERSON } from "../../data/g
 import { APP_USER } from "../../user";
 import { DEMO_ORG, demoNow, MINUTE } from "../../shopStory";
 import { serve } from "../serve";
+import { gtmAccess } from "./gtmAccess";
+import { gtmAdHandlers } from "./gtmAds";
 import { isComposeNetwork, isPostUrlFor } from "@/components/Gtm/shared/compose";
 
 /** The org's link settings before any is saved: off, forum and community skipped, emails by step. */
 function defaultLinkSettings() {
   return create(GtmLinkSettingsSchema, { taggingEnabled: false, skipChannelTypes: ["forum", "community"], emailContent: GtmUtmEmailContent.CAMPAIGN });
 }
-
-/**
- * The GtmService rpcs the pack answers although its transport is read-only:
- * every one not declared NO_SIDE_EFFECTS (the writes, and GetAssetDownload,
- * which mints a short-lived URL on every call). Each is checked against the
- * proto.
- */
-export const GTM_ANSWERS = [
-  "reliant.v1.GtmService/CreateStrategy",
-  "reliant.v1.GtmService/UpdateStrategy",
-  "reliant.v1.GtmService/CreateChannel",
-  "reliant.v1.GtmService/UpdateChannel",
-  "reliant.v1.GtmService/CreateAssetUpload",
-  "reliant.v1.GtmService/ConfirmAssetUpload",
-  "reliant.v1.GtmService/DeleteAsset",
-  "reliant.v1.GtmService/GetAssetDownload",
-  "reliant.v1.GtmService/UseLibraryStrategy",
-  "reliant.v1.GtmService/CreateIdea",
-  "reliant.v1.GtmService/UpdateIdea",
-  "reliant.v1.GtmService/SetIdeaStatus",
-  "reliant.v1.GtmService/CreateCampaign",
-  "reliant.v1.GtmService/UpdateCampaign",
-  "reliant.v1.GtmService/CreateItem",
-  "reliant.v1.GtmService/UpdateItem",
-  "reliant.v1.GtmService/ResolveItemSend",
-  "reliant.v1.GtmService/RecordItemPublication",
-  "reliant.v1.GtmService/SaveGtmBlog",
-  "reliant.v1.GtmService/PublishItemToBlog",
-  "reliant.v1.GtmService/UnpublishItemFromBlog",
-  "reliant.v1.GtmService/MarkItemEmailSent",
-  "reliant.v1.GtmService/UpdatePositioning",
-  "reliant.v1.GtmService/RestorePositioningRevision",
-  "reliant.v1.GtmService/UpdateFirstPartySources",
-  "reliant.v1.GtmService/UpsertClaim",
-  "reliant.v1.GtmService/UpsertMetricSnapshot",
-  "reliant.v1.GtmService/SetAutoRulesPaused",
-  "reliant.v1.GtmService/SetAutoSendCaps",
-  "reliant.v1.GtmService/CreateAutoRule",
-  "reliant.v1.GtmService/UpdateAutoRule",
-  "reliant.v1.GtmService/DeleteAutoRule",
-  "reliant.v1.GtmService/AddSuppression",
-  "reliant.v1.GtmService/RemoveSuppression",
-  // Linked workflows (gtm_workflows.proto): the template reads seed, so they count as writes.
-  "reliant.v1.GtmService/LinkCampaignWorkflow",
-  "reliant.v1.GtmService/UnlinkCampaignWorkflow",
-  "reliant.v1.GtmService/ListWorkflowTemplates",
-  "reliant.v1.GtmService/GetWorkflowTemplate",
-  "reliant.v1.GtmService/UpsertWorkflowTemplate",
-  "reliant.v1.GtmService/UpsertCampaignTemplate",
-  "reliant.v1.GtmService/ApplyCampaignTemplate",
-  "reliant.v1.GtmService/UpdateCampaignStep",
-  "reliant.v1.GtmService/ReorderCampaignSteps",
-  "reliant.v1.GtmService/AddCampaignStep",
-  "reliant.v1.GtmService/UpsertAccount",
-  "reliant.v1.GtmService/UpsertContact",
-  "reliant.v1.GtmService/DeleteContact",
-  "reliant.v1.GtmService/AddContactsToCampaign",
-  "reliant.v1.GtmService/SetCampaignContactStatus",
-  "reliant.v1.GtmService/ImportContactsCSV",
-  "reliant.v1.GtmService/UpdateStyleGuide",
-  "reliant.v1.GtmService/CreateAngle",
-  "reliant.v1.GtmService/UpdateAngle",
-  "reliant.v1.GtmService/SetCampaignDefaultAngle",
-  // Outcomes (gtm_outcomes.proto): a refresh stores what it reads, so it counts as a write.
-  "reliant.v1.GtmService/GetItemThread",
-  "reliant.v1.GtmService/DismissItemResponse",
-  // CRM sync (gtm_crm.proto); ListCrmConnectors seeds an org's default connectors, so it counts as a write.
-  "reliant.v1.GtmService/AckCrmSync",
-  "reliant.v1.GtmService/RetryCrmSync",
-  "reliant.v1.GtmService/ListCrmConnectors",
-  "reliant.v1.GtmService/UpsertCrmConnector",
-  "reliant.v1.GtmService/UpdateGtmSettings",
-  // Signals (gtm_signals.proto).
-  "reliant.v1.GtmService/UpsertSignalMonitor",
-  "reliant.v1.GtmService/DeleteSignalMonitor",
-  "reliant.v1.GtmService/UpdateSignal",
-  "reliant.v1.GtmService/CreateSignal",
-  // Share links (gtm_share.proto).
-  "reliant.v1.GtmService/CreateShareLink",
-  "reliant.v1.GtmService/ActivateShareLink",
-  "reliant.v1.GtmService/RevokeShareLink",
-  "reliant.v1.GtmService/UpdateShareLink",
-  // The org switch (GtmService.SetGtmOrgEnabled): refused, the preview offers no switch.
-  "reliant.v1.GtmService/SetGtmOrgEnabled",
-  // Events (gtm_events.proto).
-  "reliant.v1.GtmService/UpdateGtmEventPreferences",
-  "reliant.v1.GtmService/UpsertEvent",
-  "reliant.v1.GtmService/SetEventStatus",
-  "reliant.v1.GtmService/DeleteEvent",
-  "reliant.v1.GtmService/AddEventContacts",
-  "reliant.v1.GtmService/RemoveEventContact",
-  "reliant.v1.GtmService/UpsertEventSource",
-  "reliant.v1.GtmService/DeleteEventSource",
-] as const;
-
-/** The services GTM_ANSWERS names, for the app pack's check of its answers (../../app.ts). */
-export const GTM_SERVICES: readonly DescService[] = [GtmService];
 
 const SLUG = /^[a-z0-9-]{1,32}$/;
 /** A campaign template's key (gtm_campaign_templates.key). */
@@ -579,14 +484,6 @@ function checkTransition(format: GtmItemFormat, from: GtmItemStatus, to: GtmItem
 }
 
 const contentOf = (i: GtmItem) => JSON.stringify([i.format, i.title, i.bodyMd, i.channelId, i.emailSubject, i.emailTo]);
-
-/**
- * GetGtmAccess's answer: with `granted`, enabled for the shop user's org
- * alone (any other org is never allowlisted); without, enabled for none.
- */
-export function gtmAccess(granted: boolean) {
-  return (req: { orgId: string }) => ({ enabled: granted && req.orgId === DEMO_ORG });
-}
 
 /**
  * `firstRun`: the org has no strategy yet (the gtm-first-run overlay): its
@@ -1095,7 +992,18 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
   };
 
   return serve(GtmService, {
+    ...gtmAdHandlers({ org, nowTs }),
     getGtmAccess: gtmAccess(false),
+    getGtmAttention: (req) => {
+      const { items, strategies } = org(req.orgId);
+      return {
+        inReview: items.filter((i) => i.status === GtmItemStatus.REVIEW).length,
+        needsResponse: items.filter((i) => i.status === GtmItemStatus.SENT && i.needsResponse).length,
+        sendsInDoubt: items.filter(isHeld).length,
+        proposedStrategies: strategies.filter((s) => s.status === GtmStrategyStatus.PROPOSED).length,
+        newSignals: signalState().signals.filter((s) => s.status === GtmSignalStatus.NEW).length,
+      };
+    },
     // The org switch: like the default deployment, the preview does not offer it
     // (self_serve false), so Settings › Features is not listed.
     getGtmOrgEnablement: (req) => {
@@ -1152,6 +1060,10 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
       if (!approvals.suppressions.includes(entry)) throw notFound("suppression");
       approvals.suppressions = approvals.suppressions.filter((e) => e !== entry);
       return {};
+    },
+    resetWorkAttempt: (req) => {
+      org(req.orgId);
+      throw notFound("work attempt");
     },
     listAutoActions: (req) => {
       org(req.orgId);
@@ -1727,6 +1639,7 @@ export function gtmHandlers({ firstRun = false }: { firstRun?: boolean } = {}) {
         if (req.channelId !== undefined && i.channelId !== req.channelId) return false;
         if (req.format !== undefined && i.format !== req.format) return false;
         if (req.status !== undefined && i.status !== req.status) return false;
+        if (req.sendInDoubt && !isHeld(i)) return false;
         if (!ranged) return true;
         if (!i.scheduledAt) return false;
         const at = ms(i.scheduledAt);

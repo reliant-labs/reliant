@@ -15,16 +15,16 @@ import (
 	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
-// startShell starts session's shell on its PTY. A credentials-none shell is
+// startShell starts session's shell on ptty. A credentials-none shell is
 // started as a plain exec.Cmd on the PTY's slave, so the credential sandbox
 // (which needs the descriptors go-pty's Cmd cannot pass) can wrap it: the
 // sandbox's init becomes the session leader with the PTY as its controlling
 // terminal, and runs the shell in the terminal's foreground
 // (credsandbox.WrapTerminal). Where the sandbox is not in force the shell
 // still starts that way, with the credentials-none environment only.
-func startShell(session *Session, shell string, args []string, dir string, env []string, opts SessionOptions) error {
+func startShell(session *Session, ptty pty.Pty, shell string, args []string, dir string, env []string, opts SessionOptions) error {
 	if !opts.CredentialsNone {
-		cmd := session.PTY.Command(shell, args...)
+		cmd := ptty.Command(shell, args...)
 		cmd.Dir, cmd.Env = dir, env
 		if err := cmd.Start(); err != nil {
 			return fmt.Errorf("failed to start command: %w", err)
@@ -32,7 +32,7 @@ func startShell(session *Session, shell string, args []string, dir string, env [
 		session.CMD = cmd
 		return nil
 	}
-	upty, ok := session.PTY.(pty.UnixPty)
+	upty, ok := ptty.(pty.UnixPty)
 	if !ok {
 		return errors.New("failed to start command: the terminal is not a Unix PTY")
 	}
@@ -46,12 +46,12 @@ func startShell(session *Session, shell string, args []string, dir string, env [
 	if refusal := credsandbox.WrapTerminal(cmd); refusal != "" {
 		return fmt.Errorf("credentials-none terminal not started: %s", refusal)
 	}
-	err := cmd.Start()
+	err := credsandbox.Start(cmd)
 	if err == nil {
 		// The init is undumpable: enter what it holds in the daemon's
 		// ledger, or it holds every worktree reclaim on the machine for as
 		// long as the terminal is open (internal/procledger).
-		session.forgetInit = proctree.AccountInit(cmd)
+		session.forgetInit, session.footprint = proctree.AccountInit(cmd), proctree.InitFootprint(cmd)
 	}
 	// The sandbox's descriptors are the started process's now, or nobody's.
 	credsandbox.Release(cmd)

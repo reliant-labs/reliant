@@ -16,6 +16,8 @@ import type { QueryClient } from "@tanstack/react-query";
 
 import { ConfigScope } from "../gen/reliant/v1/common_pb";
 import {
+  MCPAttentionFix,
+  MCPAttentionSeverity,
   MCPServerStatus,
   type ConfigField as ProtoConfigField,
   type MCPServer as ProtoMCPServer,
@@ -27,7 +29,7 @@ import {
 } from "../gen/reliant/v1/mcp_pb";
 import { mcpServiceKeys, mcpServiceQueries, useListRecommended, useListServers } from "./mcp-service-hooks_gen";
 
-export { ConfigScope, MCPServerStatus };
+export { ConfigScope, MCPAttentionFix, MCPAttentionSeverity, MCPServerStatus };
 
 // ── Frontend types ──────────────────────────────────────────────────────────
 
@@ -63,6 +65,50 @@ export interface MCPServer {
   resourcesEnabled: boolean;
   promptsEnabled: boolean;
   lastError?: string;
+  /**
+   * The recommended server this one's config runs, as the server decides it
+   * (same command and args, or URL). Unset for a custom server, one that only
+   * shares a recommended name, or one installed from an older entry.
+   */
+  recommendedName?: string;
+  /**
+   * Why this server needs attention and what fixing it does, worded by the
+   * server: set only for an enabled install of something Reliant once
+   * recommended and now knows to be broken or unsafe (MCPServer.attention).
+   */
+  attention?: MCPServerAttention;
+  /**
+   * The machine whose own config declares this server: the one it runs on.
+   * Unset when the server can't tell (no machine, or one that has not synced
+   * the config, or a server from before this field).
+   */
+  daemonId?: string;
+}
+
+export interface MCPServerAttention {
+  severity: MCPAttentionSeverity;
+  /** Lowest first: the worst problem first. */
+  rank: number;
+  reason: string;
+  detail: string;
+  fix: MCPAttentionFix;
+  /** What the fix button does, written to follow its name. */
+  fixNote: string;
+  /** REPLACE: the recommended entry whose config replaces this one. */
+  replacement?: string;
+  /** REPLACE: a required setting has no stored value, so Replace opens setup. */
+  needsSetup: boolean;
+  /** REPLACE with setup: what the setup window says first. */
+  setupNote?: string;
+}
+
+/**
+ * The machine gave no report on an enabled server (offline, or too slow to
+ * answer), so whether it runs is not known. It is neither connected nor
+ * disconnected, and is shown and counted as neither.
+ */
+export function isMcpServerStatusUnknown(server: Pick<MCPServer, "enabled" | "connected" | "status">): boolean {
+  return server.enabled && !server.connected && server.status === MCPServerStatus.MCP_SERVER_STATUS_UNSPECIFIED;
 }
 
 export interface ConfigField {
@@ -124,6 +170,21 @@ function serverFromProto(proto: ProtoMCPServer): MCPServer {
     resourcesEnabled: proto.resourcesEnabled,
     promptsEnabled: proto.promptsEnabled,
     lastError: proto.lastError || undefined,
+    recommendedName: proto.recommendedName || undefined,
+    daemonId: proto.daemonId || undefined,
+    attention: proto.attention
+      ? {
+          severity: proto.attention.severity,
+          rank: proto.attention.rank,
+          reason: proto.attention.reason,
+          detail: proto.attention.detail,
+          fix: proto.attention.fix,
+          fixNote: proto.attention.fixNote,
+          replacement: proto.attention.replacement || undefined,
+          needsSetup: proto.attention.needsSetup,
+          setupNote: proto.attention.setupNote || undefined,
+        }
+      : undefined,
   };
 }
 

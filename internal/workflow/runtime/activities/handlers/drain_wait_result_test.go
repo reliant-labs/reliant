@@ -14,7 +14,9 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/threads"
 )
 
 // A wait's result is attributed in the drain envelope as what it is — the
@@ -51,17 +53,25 @@ func TestDrainAgentMessages_WaitResultIsAttributedAsTheWait(t *testing.T) {
 		Status: core.AgentMessageStatusQueued, CreatedAt: time.Now().UTC(),
 	}))
 
-	act := newDrainTestActivity(h)
-	act.waits = store.NewWaitExtStore(h.Repo().ORM())
+	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{
+		Store:   rowreads.WithRepo(h.Repo()),
+		Mailbox: store.NewAgentMessageExtStore(h.Repo().ORM()),
+		Threads: threads.New(threads.Deps{
+			Repo: rowreads.WithRepo(h.Repo()), Messages: store.NewMessageExtStore(h.Repo().ORM()), Senders: store.NewThreadExtStore(h.Repo().ORM()),
+			// This drain only saves messages; it never interrupts or cancels tools.
+			Chats: nil, Signaler: &threads.MockTemporalSignaler{}, ToolCanceler: &threads.MockToolCanceler{},
+		}),
+		Waits: store.NewWaitExtStore(h.Repo().ORM()),
+	})
 	var output DrainAgentMessagesOutput
 	require.NoError(t, h.ExecuteActivity(act.Execute, DrainAgentMessagesInput{ChatID: chatID, Thread: chatID}, &output))
 	require.Equal(t, 1, output.Count)
 
-	msgs, err := h.Repo().ListMessages(ctx, chatID, db.MessageListOptions{})
+	msgs, err := rowreads.Of(h.Repo()).ListMessages(ctx, chatID, db.MessageListOptions{})
 	require.NoError(t, err)
 	require.Len(t, msgs, 2, "the hidden envelope, then the result's body")
 	contentOf := func(m *db.Message) string {
-		blocks, err := h.Repo().ListContentBlocks(ctx, m.ID)
+		blocks, err := rowreads.Of(h.Repo()).ListContentBlocks(ctx, m.ID)
 		require.NoError(t, err)
 		require.Len(t, blocks, 1)
 		return *blocks[0].Content

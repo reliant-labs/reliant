@@ -136,6 +136,22 @@ type Thread struct {
 	ExcludeAmbientMemory bool `json:"exclude_ambient_memory,omitempty"`
 }
 
+// UnreadTranscript is what was said in a voice call that a thread's agent has
+// not been given yet (threads.unread_transcript_seq).
+type UnreadTranscript struct {
+	// Lines are the newest lines, oldest first.
+	Lines []TranscriptLine
+	// Earlier is how many older unread lines the limit left out.
+	Earlier int
+}
+
+// TranscriptLine is one spoken line.
+type TranscriptLine struct {
+	// Person is true for what the person said, false for the voice agent.
+	Person bool
+	Text   string
+}
+
 // ContextWindow represents an atomic unit for LLM context.
 type ContextWindow struct {
 	ID                    string  `json:"id"`

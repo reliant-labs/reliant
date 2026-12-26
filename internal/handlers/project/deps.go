@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package project
 
 import (
@@ -74,19 +74,16 @@ type RepoLister interface {
 	ListReposByProject(ctx context.Context, projectID string) ([]*core.Repo, error)
 }
 
-// Repository is the slice of *db.Repo the project handlers use.
+// Repository is the slice of rowreads.Repo the project handlers use.
 type Repository interface {
 	// AssignUnassignedOrg stamps the caller's projects and chats that have
 	// no org with their default org (the lazy backfill, orgs.ListScope).
 	AssignUnassignedOrg(ctx context.Context, userID, orgID string) error
 	CreateProject(ctx context.Context, project *db.Project) error
-	GetProjectByPathAndUser(ctx context.Context, path, userID string) (*db.Project, error)
-	GetProjectByRemoteURLAndUser(ctx context.Context, remoteURL, userID string) (*db.Project, error)
 	ListProjects(ctx context.Context, filters db.ProjectFilters) ([]*db.Project, error)
 	UpdateProject(ctx context.Context, project *db.Project, userID string) error
 	SetProjectForgeName(ctx context.Context, id, userID, forgeProjectName string) (bool, error)
 	TouchProject(ctx context.Context, id string, userID string) error
-	DeleteProject(ctx context.Context, id string, userID string) error
 	UpsertProjectDaemon(ctx context.Context, projectID, daemonID, path string, defaultBranch *string) error
 	// RecordObservedProjectDaemonInScope records a checkout the platform
 	// made or found, only while the project is in the machine's scope
@@ -101,7 +98,6 @@ type Repository interface {
 	// GetDaemon completes projectcheckout.Reader: whose machine an install
 	// is, and what to call it in a sentence.
 	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
-	DeleteProjectDaemon(ctx context.Context, projectID, daemonID string) error
 	// BeginCheckoutTeardown and SettleCheckoutTeardown record a remove or
 	// reclone of a checkout by the op id its machine acknowledges.
 	BeginCheckoutTeardown(ctx context.Context, projectID, daemonID, kind, path string, guard func(ctx context.Context) error) (*db.CheckoutTeardown, error)
@@ -170,8 +166,8 @@ type ProjectAppDeletions interface {
 type ProjectPurges interface {
 	ScheduleProjectDeletion(ctx context.Context, id, by string, deleteAfter time.Time, decided core.ProjectDecision) (core.ProjectDeletion, error)
 	RestoreProject(ctx context.Context, id string, decided core.ProjectDecision) ([]string, error)
-	ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) error
-	PurgeClaimedProject(ctx context.Context, id, owner string) ([]string, error)
+	ClaimProjectPurgeNow(ctx context.Context, id string, decided core.ProjectDecision) (core.ProjectPurgeClaim, error)
+	PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error)
 	ListDeletedProjects(ctx context.Context, userID string, org *core.OrgScope, includePurging bool) ([]*core.Project, error)
 }
 

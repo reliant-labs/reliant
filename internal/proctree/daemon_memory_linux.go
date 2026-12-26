@@ -10,8 +10,6 @@ import (
 	"path/filepath"
 	"strconv"
 	"strings"
-
-	"golang.org/x/sys/unix"
 )
 
 // The daemon's own memory, protected from the commands it runs.
@@ -63,7 +61,13 @@ type memoryProtection struct {
 // operator's) is left as it is.
 func protectDaemonMemory(fsRoot, own string, hostBytes uint64) (memoryProtection, error) {
 	dir := filepath.Join(fsRoot, own)
-	want := daemonMemoryProtection(memoryLimit(fsRoot, dir, hostBytes))
+	return claimDaemonMemory(fsRoot, own, daemonMemoryProtection(memoryLimit(fsRoot, dir, hostBytes)))
+}
+
+// claimDaemonMemory also applies an explicitly configured reservation, keeping
+// the soft protection and ancestor diagnostics without replacing that policy.
+func claimDaemonMemory(fsRoot, own string, want uint64) (memoryProtection, error) {
+	dir := filepath.Join(fsRoot, own)
 	if want == 0 {
 		return memoryProtection{}, nil
 	}
@@ -129,15 +133,6 @@ func readCgroupBytes(path string) (uint64, error) {
 		return ^uint64(0), nil
 	}
 	return strconv.ParseUint(s, 10, 64)
-}
-
-// hostMemoryBytes is the machine's RAM; 0 when it cannot be read.
-func hostMemoryBytes() uint64 {
-	var si unix.Sysinfo_t
-	if unix.Sysinfo(&si) != nil {
-		return 0
-	}
-	return uint64(si.Totalram) * uint64(si.Unit)
 }
 
 // ownCgroup is this process's cgroup v2 path; "" off cgroup v2.

@@ -571,10 +571,12 @@ const injectReliantConfig = async () => {
       };
     };
 
-    // Check if the daemon is running (has a valid port)
+    // A port means the daemon is starting or up; it need not be connected yet
     if (typeof daemonPort === 'number' && daemonPort > 0) {
-      // Daemon is ready, store config in preload context
+      // Store config in preload context
       reliantConfig = buildConfig(backendStatus, appInfo);
+      // The status was read when this started, possibly before the port was known.
+      reliantConfig.daemonPort = daemonPort;
 
       // Notify renderer that config is ready via postMessage (works with context isolation)
       window.postMessage({ type: 'reliant-config-ready', config: reliantConfig }, window.location.origin);

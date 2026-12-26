@@ -2,12 +2,18 @@
 title: "Deploy a Vite or Next.js static site with a CDN"
 sidebarTitle: "Deploy a static site"
 description: "Put a Vite or Next.js static site on Reliant's free static hosting behind a CDN: build one release, deploy it to prod, check the live URL, then clean up."
-keywords: ["free static site hosting", "deploy vite app", "deploy next.js static export", "static site cdn", "host a landing page", "forge env deploy"]
+keywords: ["publish one HTML file", "share an HTML file link", "free static site hosting", "deploy vite app", "deploy next.js static export", "static site cdn", "host a landing page", "forge env deploy"]
 ---
 
 By the end of this guide you will have a Vite single-page app live on a generated `*.sites.reliantlabs.dev` hostname, served from [Reliant Cloud](/hosting/overview)'s static hosting and CDN, with a recorded release you can deploy again or promote. The same steps work for a Next.js static export.
 
 A static site is a complete Forge project with no backend. Reliant owns the bucket, the CDN and the hostname, and static sites are free in one organization per person, with no limit on how many.
+
+Have one finished HTML file and want a link to it? Skip to [Publish one HTML file](#publish-one-html-file).
+
+<Warning>
+  A hosted URL is public. Access protection for hosted deployments is not enforced yet, so anyone who has the link can open the site. Don't publish anything you would not post openly.
+</Warning>
 
 ## Before you begin
 
@@ -136,13 +142,110 @@ A static site is a complete Forge project with no backend. Reliant owns the buck
   </Step>
 </Steps>
 
+## Publish one HTML file
+
+You have a page that is already finished, such as a report, on a computer you connected or a cloud machine. This puts it on a public URL with no framework and no packages.
+
+You need the `reliant` CLI, signed in, plus Node.js with npm, and git with a name and email set. The commands are for macOS and Linux.
+
+<Steps>
+  <Step title="Make a small project around the file">
+    Make a new folder with these files. `site/index.html` is your page, renamed. Replace `my-page` with a name that no other project in your organization uses.
+
+    ```text
+    my-page/
+      .gitignore
+      forge.yaml
+      deploy/kcl/kcl.mod
+      deploy/kcl/prod/main.k
+      site/index.html
+      site/package.json
+    ```
+
+    ```text .gitignore
+    .forge/
+    .forge-kcl/
+    dist/
+    node_modules/
+    package-lock.json
+    ```
+
+    `forge_version` is the version `reliant forge --version` prints:
+
+    ```yaml forge.yaml
+    name: my-page
+    forge_version: <version>
+    harness: reliant
+    ```
+
+    ```toml deploy/kcl/kcl.mod
+    [package]
+    name = "my-page-deploy"
+    edition = "v0.11.0"
+    version = "0.0.1"
+
+    [dependencies]
+    ```
+
+    ```python deploy/kcl/prod/main.k
+    import forge
+
+    output = forge.render(forge.Bundle {
+        project = "my-page"
+        control_plane = forge.ControlPlane {}    # Reliant Cloud
+        frontends = [forge.Frontend {
+            name = "web"
+            type = "vite"
+            path = "site"
+            public_dir = "dist"
+            image = "web"
+            runtime = forge.OnHosted {}
+        }]
+    })
+    ```
+
+    ```json site/package.json
+    {
+      "name": "my-page",
+      "version": "1.0.0",
+      "private": true,
+      "scripts": {
+        "build": "mkdir -p dist && cp index.html dist/index.html"
+      }
+    }
+    ```
+
+    The project does not use Vite. `type = "vite"` tells forge to run `npm run build` and publish what lands in `dist/`, and here the build only copies your file. If the page loads other files, such as images, copy them into `dist/` in the same script.
+  </Step>
+  <Step title="Commit and deploy">
+    ```bash terminal
+    cd my-page
+    git init && git add -A && git commit -m "Publish one page"
+    reliant forge env deploy prod --yes
+    ```
+
+    ```text Output (trimmed, names replaced)
+      url web: https://<generated-name>.sites.reliantlabs.dev (served through the CDN edge)
+    Rollout of <release> to prod: SUCCEEDED
+    [deploy] timings — ok in 1m24s
+    ```
+
+    Send the `url web` address. To change the page, replace `site/index.html`, commit and deploy again. The address stays the same.
+  </Step>
+  <Step title="Take it down">
+    ```bash terminal
+    reliant forge env delete prod --yes
+    ```
+  </Step>
+</Steps>
+
 ## The free tier and a second environment
 
 Without Reliant Cloud billing, the free tier covers every static site, in every environment, of your free hosting organization (one per person), up to 1 GiB per site and 10 GiB in total. A site in another organization without billing is recorded but held: `env deploy` prints the billing link and exits **7**, and the site goes live by itself once billing is set up, with nothing to re-run. [Queued deploys](/hosting/overview#queued-deploys) has the details and the free tier's storage and traffic limits.
 
 ## What this does not do
 
-- **No rollback command.** To go back, deploy an earlier release, or cut a new one with the fix. [Releases and promotion](/forge/deploy/releases-and-promotion) covers rollback floors.
+- **No separate rollback command.** To roll back, deploy an earlier release, within the environment's rollback floors, or cut a new one with the fix. [Releases and promotion](/forge/deploy/releases-and-promotion#rolling-back-is-a-deploy-not-an-undo) covers both.
 - **No code at request time.** There are no server-rendered pages, API routes or middleware. A site that needs a backend gets its own Forge project, reached by URL.
 - **No host redirects in the build.** A redirect from one hostname to another, such as www to the bare domain, is a domain binding (`forge domain bind www.example.com --env prod --redirect-to example.com`), not a file. Path redirects and response headers are files at the root of the build (`public/` in a Vite app, which the build copies into `dist/`), in the Netlify and Cloudflare Pages format: `_redirects` declares redirects such as `/docs/* https://docs.example.com/:splat 301`, and `_headers` adds headers such as a `Content-Security-Policy`. Rewrites (`200`) and proxying are not supported. See [the static edge and origin](/deep-dives/inside-reliant-hosting#the-static-edge-and-origin).
 - **Replay is masked and off until consent.** The starter's `main.k` sets `_session_replay = True`, but nothing records until a visitor consents, and text and inputs are always masked. Set it to `False` to turn replay off. See [Session timelines and replay](/hosting/observability/session-timelines).

@@ -14,6 +14,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/providerbackoff/providerbackofftest"
 	"github.com/reliant-labs/reliant/internal/rctx"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -137,10 +138,10 @@ func TestSpawnStatus_Listing_RunningFirstDedupedAndFilterable(t *testing.T) {
 }
 
 // addSpawnChild seeds one more spawn child under an existing parent.
-func addSpawnChild(t *testing.T, repo *db.Repo, ctx context.Context, chatID, parentID string, status db.ThreadStatus, at time.Time) string {
+func addSpawnChild(t *testing.T, repo *db.TestDB, ctx context.Context, chatID, parentID string, status db.ThreadStatus, at time.Time) string {
 	t.Helper()
 	childID := uuid.New().String()
-	_, err := repo.CreateThread(ctx, &db.Thread{
+	_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{
 		ID: childID, ChatID: chatID, ParentThreadID: &parentID,
 		Origin: db.ThreadOriginSpawn, Status: status, CreatedAt: at,
 	})
@@ -149,7 +150,7 @@ func addSpawnChild(t *testing.T, repo *db.Repo, ctx context.Context, chatID, par
 	if status == db.ThreadStatusCompleted {
 		wfStatus = db.Completed()
 	}
-	require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+	require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 		ID: childID, ChatID: chatID, WorkflowName: "builtin://agent",
 		Thread: childID, Status: wfStatus, CreatedAt: at,
 	}))

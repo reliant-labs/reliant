@@ -116,14 +116,12 @@ export function subjectHref(subject: Pick<MlSubject, "kind" | "id"> & { label?: 
       return mlHref("evals", ["runs", id]);
     case MlSubjectKind.INFERENCE_SERVICE:
       return mlHref("inference", [id]);
-    case MlSubjectKind.REVISION: {
-      const [service] = parts(id);
-      return mlHref("inference", [service], { tab: "revisions", sel: id });
-    }
-    case MlSubjectKind.REPLICA: {
-      const [service] = parts(id);
-      return mlHref("inference", [service], { tab: "replicas", sel: id });
-    }
+    // A revision or replica id is "<service id>/<child>", and a service id may
+    // itself hold "/" (a Ray Serve service's "ray:<cluster>/<namespace>/<name>").
+    case MlSubjectKind.REVISION:
+      return mlHref("inference", [id.slice(0, Math.max(0, id.lastIndexOf("/")))], { tab: "revisions", sel: id });
+    case MlSubjectKind.REPLICA:
+      return mlHref("inference", [id.slice(0, Math.max(0, id.lastIndexOf("/")))], { tab: "replicas", sel: id });
     case MlSubjectKind.QUEUE:
     case MlSubjectKind.WORKLOAD:
       return mlHref("queues", [], { sel: id });

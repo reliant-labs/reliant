@@ -60,7 +60,7 @@ func (m deleteMembers) ResolveOrgMembership(_ context.Context, userID, orgID str
 
 type deleteAuthFixture struct {
 	t                              *testing.T
-	repo                           *db.Repo
+	repo                           *db.TestDB
 	purges                         projectpurge.Service
 	owner, admin, member, outsider string
 	project, trigger               string
@@ -105,7 +105,7 @@ func newDeleteAuthFixture(t *testing.T) *deleteAuthFixture {
 	ctx := context.Background()
 	now := deleteNow
 	org := deleteOrg
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{ID: f.project, UserID: f.owner, OrgID: &org, Name: "doomed",
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{ID: f.project, UserID: f.owner, OrgID: &org, Name: "doomed",
 		Path: "/home/owner/doomed-" + s, CreatedAt: now, UpdatedAt: now, LastActive: now}))
 	require.NoError(t, triggertest.Create(ctx, repo, &core.Trigger{ID: f.trigger, UserID: f.owner, OrgID: &org, ProjectID: f.project,
 		Name: "nightly", Kind: core.TriggerKindSchedule, Enabled: true, Workflow: "builtin://agent",
@@ -304,7 +304,7 @@ type heldPurge struct {
 	fail             error
 }
 
-func (h heldPurge) PurgeClaimedProject(ctx context.Context, id, owner string) ([]string, error) {
+func (h heldPurge) PurgeClaimedProject(ctx context.Context, claim core.ProjectPurgeClaim) ([]string, error) {
 	close(h.started)
 	select {
 	case <-h.release:
@@ -314,7 +314,7 @@ func (h heldPurge) PurgeClaimedProject(ctx context.Context, id, owner string) ([
 	if h.fail != nil {
 		return nil, h.fail
 	}
-	return h.Service.PurgeClaimedProject(ctx, id, owner)
+	return h.Service.PurgeClaimedProject(ctx, claim)
 }
 
 // PurgeProjectNow answers once the project is claimed, before its batches
@@ -380,7 +380,7 @@ func TestPurgeProjectNowAnswersBeforeItsBatchesRun(t *testing.T) {
 // commits the project's restamp to another org, as MoveProjectOrg would.
 type movesBeforeWrite struct {
 	projectpurge.Service
-	repo *db.Repo
+	repo *db.TestDB
 	to   string
 }
 

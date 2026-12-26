@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, useCallback } from "react";
-import { Loader2, ShieldAlert, ExternalLink } from "lucide-react";
+import { Loader2, ShieldAlert, ExternalLink, RefreshCw } from "lucide-react";
 import { supabase } from "../../lib/supabase";
+import { isForgeAuth } from "@/lib/auth/forge-api";
 import Button from "@/components/forge-ui/button";
 import { logger } from "../../lib/logger";
 import { ConnectorConsent } from "../Settings/ConnectorConsent";
@@ -49,6 +50,16 @@ import { authPath, oauthConsentPath } from "@/lib/paths";
  * `Approve()` mints the code without extending it — the token exchange checks
  * that same `expires_at`. Approving early therefore buys nothing, and the
  * expiry is handled explicitly below.
+ *
+ * ## Forge sign-in
+ *
+ * Only Supabase's OAuth server sends anyone here, and the pending
+ * authorization belongs to a Supabase session. With forge sign-in
+ * (AUTH_PROVIDER "forge") this browser never holds one, so sending the person
+ * to sign in would bring them straight back to the same question, forever.
+ * Instead the page says what works: remove the connector in the application
+ * and add it again, which now goes through the control plane's own OAuth
+ * server (api_server_config.mcp_oauth_issuers) and never comes here.
  */
 
 type AuthorizationDetails = {
@@ -82,6 +93,34 @@ const SCOPE_LABELS: Record<string, string> = {
 type Step = "identity" | "connector";
 
 export function OAuthConsent() {
+  // A config value read once per page load: it does not change under a mounted page.
+  if (isForgeAuth()) return <ReconnectApp />;
+  return <SupabaseOAuthConsent />;
+}
+
+/** The forge sign-in answer to an old connector's authorization request (see the header). */
+function ReconnectApp() {
+  return (
+    <div className="flex items-center justify-center min-h-screen bg-background px-6" data-testid="oauth-consent-reconnect">
+      <div className="max-w-md w-full space-y-4 text-center">
+        <div className="mx-auto w-12 h-12 rounded-full bg-primary/10 text-primary-ink flex items-center justify-center">
+          <RefreshCw className="w-6 h-6" aria-hidden="true" />
+        </div>
+        <h1 className="text-title">Reconnect this app</h1>
+        <p className="text-ui text-muted-foreground">
+          This connection request was started with Reliant's previous sign-in, which this page can no longer
+          finish. Signing in again won't complete it.
+        </p>
+        <p className="text-ui text-muted-foreground">
+          In the application you were connecting, remove the Reliant connector and add it again. It will ask you to
+          sign in and approve it once more. Nothing you set up in Reliant is lost.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function SupabaseOAuthConsent() {
   const params = new URLSearchParams(window.location.search);
   const authorizationId = params.get("authorization_id");
 
@@ -284,7 +323,7 @@ export function OAuthConsent() {
             something the client controls would follow a rename. */}
         {/* What the application connects to: a machine (the Reliant
             Workspace connector, /mcp) or the account's forge monitoring and
-            releases (the Reliant Forge connector, /forge/mcp). The OAuth
+            releases (the Reliant Cloud connector, /forge/mcp). The OAuth
             request does not say which, so the person does; each records its
             own binding, and either endpoint asks again if this was the
             other. */}
@@ -301,7 +340,7 @@ export function OAuthConsent() {
             size="sm"
             onClick={() => setConnectKind("forge")}
           >
-            Monitoring and releases (Reliant Forge)
+            Monitoring and releases (Reliant Cloud)
           </Button>
         </div>
         {connectKind === "forge" ? (

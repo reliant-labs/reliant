@@ -1,0 +1,89 @@
+syntax = "proto3";
+
+// A miniature of control-plane's platform_events.proto: the envelope, the
+// platform_event_type option and three payloads, two of them shared by two
+// arms. It exercises every shape the generator maps.
+package controlplane.v1;
+
+import "google/protobuf/descriptor.proto";
+import "google/protobuf/timestamp.proto";
+
+extend google.protobuf.FieldOptions {
+  string platform_event_type = 51801;
+}
+
+message PlatformEvent {
+  // Unique across every org.
+  string id = 1;
+  // "<family>.<event>".
+  string type = 3;
+  // When the change happened.
+  google.protobuf.Timestamp occurred_at = 4;
+  string project = 7;
+  // The environment, unset for an event of no environment.
+  PlatformEventEnvironment environment = 8;
+  // The change's own identity. UNTRUSTED when a best effort source sets it.
+  string dedupe_key = 13;
+  bool agent_eligible = 14;
+
+  oneof payload {
+    ReleaseHealthVerdictEvent release_health_verdict = 104 [(platform_event_type) = "release.health_verdict"];
+    // Alert started firing: an alert rule's condition became true.
+    AlertTransitionEvent alert_firing = 120 [(platform_event_type) = "alert.firing"];
+    AlertTransitionEvent alert_resolved = 121 [(platform_event_type) = "alert.resolved"];
+    TestRunRecordedEvent test_run_recorded = 140 [(platform_event_type) = "test_run.recorded"];
+  }
+}
+
+// PlatformEventEnvironment is the environment an event happened in.
+message PlatformEventEnvironment {
+  string id = 1;
+  string name = 2;
+  // "persistent", "preview" or "self_managed".
+  string kind = 3;
+}
+
+// ReleaseHealthVerdictEvent: a release's health verdict in the envelope's
+// environment was decided (`forge obs check`). It covers every service.
+message ReleaseHealthVerdictEvent {
+  // "pass", "fail", "inconclusive" or "expired".
+  string verdict = 1;
+  // How many checks failed.
+  int32 failing_count = 2;
+  // Why: one entry per failing check.
+  repeated PlatformEventFinding findings = 3;
+  repeated string services = 5;
+}
+
+// PlatformEventFinding is one finding of a verdict.
+message PlatformEventFinding {
+  // What was checked, e.g. "error_rate".
+  string check = 1;
+  // A one-line summary. UNTRUSTED when it quotes an error.
+  string summary = 3;
+}
+
+// AlertTransitionEvent: an alert started firing or resolved. alert.firing
+// and alert.resolved share it; the type says which.
+message AlertTransitionEvent {
+  // The rule's name.
+  string rule = 2;
+  // "critical", "warning" or "info".
+  string severity = 3;
+  // The alert's labels. UNTRUSTED values.
+  map<string, string> labels = 4;
+  bool silenced = 7;
+  // Set on alert.resolved.
+  google.protobuf.Timestamp resolved_at = 9;
+}
+
+// TestRunRecordedEvent: a test run was recorded.
+message TestRunRecordedEvent {
+  // The lane, e.g. "unit", "integration", "e2e".
+  string lane = 2;
+  string branch = 3;
+  int64 passed = 6;
+  // Line coverage, percent, when the run recorded it.
+  optional double coverage = 9;
+  bytes digest = 12;
+}

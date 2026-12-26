@@ -235,9 +235,10 @@ message MachinePoolSpec {
   uint32 max_members = 4;
   // The machine size a scale-up creates ("2xl"); empty when it never grows.
   string member_size = 5;
-  // At most this many live runs placed by the pool on one member; 0 is no
-  // limit. A full member is passed over; a pool with every member full
-  // queues the run.
+  // At most this many live runs this pool places on each member, uniformly
+  // regardless of CPU size; unrelated runs do not consume this limit.
+  // 0 is no limit. A full member is passed over; a pool with every member
+  // full queues the run.
   uint32 max_runs_per_member = 6;
   // How long a member may sit idle before it sleeps, as a duration ("10m").
   // Empty means 10m: a CI pool's members wake per burst of work, and the
@@ -260,6 +261,30 @@ message MachinePoolSpec {
   // places first. Absent on PutMachinePool keeps the stored value;
   // ListMachinePools always sets it.
   optional int32 reserved_min_priority = 9;
+  // The machines whose limits differ from max_runs_per_member and
+  // reserved_slots, so a smaller machine can share a pool with a larger one.
+  // Absent on PutMachinePool keeps the stored entries (a client that predates
+  // the field sends it absent); present replaces them all, and an empty message
+  // clears them. ListMachinePools always sets it.
+  MachinePoolMemberLimits member_limits = 10;
+}
+
+// MachinePoolMemberLimits is a pool's limits for single machines.
+message MachinePoolMemberLimits {
+  // By machine id (MachinePoolMember.daemon_id). A machine with no entry keeps
+  // the pool's values. An entry may name a machine that is not a member yet:
+  // its limit then holds from its first run.
+  map<string, MachinePoolMemberLimit> by_machine = 1;
+}
+
+// MachinePoolMemberLimit is one machine's limits in a pool.
+message MachinePoolMemberLimit {
+  // Replaces the pool's max_runs_per_member on this machine; at least 1. The
+  // pool needs a max_runs_per_member of its own.
+  uint32 max_runs = 1;
+  // Replaces the pool's reserved_slots on this machine; absent is the pool's
+  // own. Must be below max_runs, so every machine keeps a slot for every run.
+  optional uint32 reserved_slots = 2;
 }
 
 // MachinePool is a pool with its members as placement sees them now.
@@ -312,6 +337,10 @@ message MachinePoolMember {
   // Live runs the pool placed on this member.
   uint32 live_runs = 4;
   string size = 5;
+  // The limits placement uses on this member: its entry in member_limits, else
+  // the pool's max_runs_per_member (0 is no limit) and reserved_slots.
+  uint32 max_runs = 6;
+  uint32 reserved_slots = 7;
 }
 
 message SetDefaultDaemonRequest {

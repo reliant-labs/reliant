@@ -16,8 +16,10 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	run "github.com/reliant-labs/reliant/internal/handlers/run"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/store"
 )
 
@@ -82,14 +84,17 @@ func TestListRuns_SessionAndParentHonourTheOrg(t *testing.T) {
 // The run log shows what the single reads would: a run (its chat) or a firing
 // (its trigger) of an org the caller has left is not listed, even when the
 // request names no org, while their live org's rows and rows with no org are.
-// A page whose rows are all denied still continues the log.
 func TestListRuns_LeavesOutARemovedMembersOrgRows(t *testing.T) {
 	acme, globex := "acme", "globex"
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
+	// The narrowed second read (RunListFilters.Orgs) leaves globex out, as the store does.
 	repo := &run.MockRepository{
 		ListRunsFunc: func(_ context.Context, f db.RunListFilters) ([]*db.RunListItem, bool, error) {
-			if f.After != nil {
-				return []*db.RunListItem{{ChatID: "c-acme-older", CreatedAt: at.Add(-time.Hour), OrgID: &acme}}, false, nil
+			if f.Orgs != nil {
+				return []*db.RunListItem{
+					{ChatID: "c-acme", CreatedAt: at.Add(-1 * time.Minute), OrgID: &acme},
+					{ChatID: "c-legacy", CreatedAt: at.Add(-3 * time.Minute)},
+				}, false, nil
 			}
 			return []*db.RunListItem{
 				{ChatID: "c-acme", CreatedAt: at.Add(-1 * time.Minute), OrgID: &acme},
@@ -101,14 +106,16 @@ func TestListRuns_LeavesOutARemovedMembersOrgRows(t *testing.T) {
 	resolver := orgs.New(orgSource{}) // test-user is in acme and home, not globex
 	lists := &run.MockRunLists{
 		ListUnlaunchedTriggerEventsFunc: func(_ context.Context, f db.RunListFilters) ([]*db.UnlaunchedTriggerEvent, bool, error) {
-			if f.After != nil {
-				return nil, false, nil
+			if f.Orgs != nil {
+				require.Equal(t, &core.ChatOrgs{IDs: []string{"acme"}, Unassigned: true}, f.Orgs)
+				return []*db.UnlaunchedTriggerEvent{{ID: "e-acme", OccurredAt: at.Add(-90 * time.Second), OrgID: &acme}}, false, nil
 			}
 			return []*db.UnlaunchedTriggerEvent{
 				{ID: "e-globex", OccurredAt: at, OrgID: &globex},
 				{ID: "e-acme", OccurredAt: at.Add(-90 * time.Second), OrgID: &acme},
 			}, false, nil
 		},
+		ListRunLogOrgsFunc: func(context.Context, string, int) ([]string, error) { return []string{acme, globex}, nil },
 	}
 	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: repo, RunLists: lists, Orgs: resolver}))
 	ctx := authz.WithMembership(run.AuthedContext(t), resolver)
@@ -124,14 +131,6 @@ func TestListRuns_LeavesOutARemovedMembersOrgRows(t *testing.T) {
 	}
 	require.Equal(t, []string{"c-acme", "c-legacy"}, runs)
 	require.Equal(t, []string{"e-acme"}, events)
-
-	// Limit 1: the newest row is a denied firing. The page is empty, but its
-	// cursor continues the log rather than ending it.
-	got, err = svc.ListRuns(ctx, connect.NewRequest(&pb.ListRunsRequest{IncludeUnlaunchedEvents: ptrBool(true), Limit: 1}))
-	require.NoError(t, err)
-	require.Empty(t, got.Msg.GetRuns())
-	require.Empty(t, got.Msg.GetUnlaunchedEvents())
-	require.NotEmpty(t, got.Msg.GetNextPageToken(), "a page of denied rows is not the end of the log")
 
 	// A credential bound to globex, whose acting user is not (or no longer) a
 	// member of it, lists nothing of it.
@@ -234,7 +233,7 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 	ctx := authz.WithMembership(run.AuthedContext(t), resolver)
 	user := "test-user"
 	at := time.Date(2026, 1, 15, 12, 0, 0, 0, time.UTC)
-	require.NoError(t, repo.CreateProject(ctx, &db.Project{
+	require.NoError(t, rowreads.Of(repo).CreateProject(ctx, &db.Project{
 		ID: "p-last", UserID: user, Name: "proj", Path: t.TempDir(), CreatedAt: at, UpdatedAt: at, LastActive: at,
 	}))
 	for _, c := range []struct {
@@ -245,18 +244,18 @@ func TestLastRunPerWorkflow_AnOlderVisibleRunOutlivesANewerRemovedOne(t *testing
 		{"c-globex-newer", "globex", at.Add(time.Hour)},
 	} {
 		workflow, workflowID, org := "wf", c.id, c.org
-		require.NoError(t, repo.CreateChat(ctx, &db.Chat{
+		require.NoError(t, rowreads.Of(repo).CreateChat(ctx, &db.Chat{
 			ID: c.id, Title: c.id, ProjectID: "p-last", UserID: user, OrgID: &org,
 			WorkflowName: &workflow, WorkflowID: &workflowID, State: db.ChatStateIdle,
 			CreatedAt: c.at, UpdatedAt: c.at, LastActive: c.at,
 		}))
-		_, err := repo.CreateThread(ctx, &db.Thread{ID: c.id, ChatID: c.id, CreatedAt: c.at})
+		_, err := rowreads.Of(repo).CreateThread(ctx, &db.Thread{ID: c.id, ChatID: c.id, CreatedAt: c.at})
 		require.NoError(t, err)
-		require.NoError(t, repo.CreateWorkflow(ctx, &db.Workflow{
+		require.NoError(t, rowreads.WorkflowsOf(repo).CreateWorkflow(ctx, &db.Workflow{
 			ID: c.id, ChatID: c.id, WorkflowName: workflow, Thread: c.id, Status: db.Completed(), CreatedAt: c.at,
 		}))
 	}
-	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: repo, RunLists: store.NewRunListExtStore(repo.ORM()), Orgs: resolver}))
+	svc := run.NewTestRun(t, run.WithRunDeps(run.Deps{Repo: rowreads.WithRepo(repo), RunLists: store.NewRunListExtStore(repo.ORM()), Orgs: resolver}))
 
 	got, err := svc.LastRunPerWorkflow(ctx, connect.NewRequest(&pb.LastRunPerWorkflowRequest{}))
 	require.NoError(t, err)

@@ -159,7 +159,7 @@ func applyStub(b *db.MessageContentBlock, p *reliantv1.ContentBlock, opts *Optio
 	case reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_THINKING,
 		reliantv1.ContentBlockType_CONTENT_BLOCK_TYPE_REDACTED_THINKING:
 		// p, not b: a REDACTED_THINKING block's content is already blank
-		// (db.ProviderOnlyContent), so it has no body to elide or fetch.
+		// (core.ProviderOnlyContent), so it has no body to elide or fetch.
 		if !stubThinking || p.Content == nil || *p.Content == "" {
 			return
 		}

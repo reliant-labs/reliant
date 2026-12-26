@@ -65,16 +65,17 @@ func NormalizeSpec(p *core.MachinePool) error {
 	}
 	// A partial reservation must be validated after merging under the store's
 	// write lock, not against zero values for omitted fields.
-	if p.KeepReservedSlots || p.KeepReservedMinPriority {
+	if p.KeepReservedSlots || p.KeepReservedMinPriority || p.KeepMemberLimits {
 		return nil
 	}
 	return ValidateReservation(p)
 }
 
 // ValidateReservation refuses reserved slots the schema would not store
-// (machine_pools_reserved_slots_valid): slots are reserved out of a member's
-// run limit, so they need one, must leave at least one slot for every run,
-// and need a placement priority above the default 0 to be usable.
+// (machine_pools_reserved_slots_valid) and member limits placement could not
+// use: slots are reserved out of a member's run limit, so they need one, must
+// leave at least one slot for every run, and need a placement priority above
+// the default 0 to be usable.
 func ValidateReservation(p *core.MachinePool) error {
 	if err := p.ValidateReservation(); err != nil {
 		return svcerr.InvalidArgument(err.Error())

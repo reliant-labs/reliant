@@ -13,6 +13,7 @@ import (
 	"github.com/stretchr/testify/suite"
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/reliant-labs/reliant/internal/chatmarkers"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
@@ -29,6 +30,15 @@ import (
 func creditExhausted() error {
 	return temporal.NewNonRetryableApplicationError(
 		`POST "https://api.openai.com/v1/responses": 429 Too Many Requests: You exceeded your current quota, please check your plan and billing details (insufficient_quota)`,
+		"ProviderCreditExhaustion", nil)
+}
+
+// reliantCreditExhausted is the Reliant gateway refusing a request because the
+// person's credit is spent, as the Reliant driver words it.
+func reliantCreditExhausted() error {
+	return temporal.NewNonRetryableApplicationError(
+		"failed to stream LLM response: "+chatmarkers.Wrap(chatmarkers.KindReliantManagedQuotaExhausted, "/billing/plans",
+			"You're out of Reliant credit. Add credit to your account to continue."),
 		"ProviderCreditExhaustion", nil)
 }
 
@@ -132,10 +142,19 @@ func (s *CapacityWakeSuite) TestLiveWaits_OneWakeContinuesEveryThread() {
 // the root's pause and resumes both agents on their own threads; each reports
 // a completion under a fresh slot and the run completes.
 func (s *CapacityWakeSuite) TestStoppedThreads_OneWakeResumesTheWholeChat() {
+	s.oneWakeResumesStoppedChat("chat-capacity-wake-stopped", creditExhausted)
+}
+
+// The same when what ran out is the person's Reliant credit: the wake a top-up
+// sends brings the whole chat back.
+func (s *CapacityWakeSuite) TestSpentReliantCredit_OneWakeResumesTheWholeChat() {
+	s.oneWakeResumesStoppedChat("chat-capacity-wake-reliant-credit", reliantCreditExhausted)
+}
+
+func (s *CapacityWakeSuite) oneWakeResumesStoppedChat(chatID string, spent func() error) {
 	env := s.NewTestWorkflowEnvironment()
 	env.SetTestTimeout(30 * time.Second)
 
-	const chatID = "chat-capacity-wake-stopped"
 	input := spawnE2EWorkflowInput(chatID)
 	e := newSubAgentFailureEnv(s.T(), env, input.ExecContext.Thread)
 
@@ -148,13 +167,13 @@ func (s *CapacityWakeSuite) TestStoppedThreads_OneWakeResumesTheWholeChat() {
 			}, nil
 		}
 		if !c.ok() {
-			return nil, creditExhausted()
+			return nil, spent()
 		}
 		return nil, nil
 	}
 	e.childTurn = func(_ string, _ int) (map[string]interface{}, error) {
 		if !c.ok() {
-			return nil, creditExhausted()
+			return nil, spent()
 		}
 		return map[string]interface{}{"response_text": "done after the top-up", "tool_calls": nil}, nil
 	}
@@ -210,10 +229,17 @@ func (s *CapacityWakeSuite) TestStoppedThreads_OneWakeResumesTheWholeChat() {
 // cannot fix stays stopped (its parent, or a message, decides), and a pause the
 // user asked for stays paused.
 func (s *CapacityWakeSuite) TestWakeLeavesOtherStopsAndUserPausesAlone() {
+	s.wakeLeavesOtherStopsAndUserPauses("chat-capacity-wake-selective", creditExhausted)
+}
+
+func (s *CapacityWakeSuite) TestSpentReliantCredit_WakeLeavesOtherStopsAndUserPausesAlone() {
+	s.wakeLeavesOtherStopsAndUserPauses("chat-capacity-wake-reliant-selective", reliantCreditExhausted)
+}
+
+func (s *CapacityWakeSuite) wakeLeavesOtherStopsAndUserPauses(chatID string, spent func() error) {
 	env := s.NewTestWorkflowEnvironment()
 	env.SetTestTimeout(30 * time.Second)
 
-	const chatID = "chat-capacity-wake-selective"
 	input := spawnE2EWorkflowInput(chatID)
 	e := newSubAgentFailureEnv(s.T(), env, input.ExecContext.Thread)
 
@@ -228,7 +254,7 @@ func (s *CapacityWakeSuite) TestWakeLeavesOtherStopsAndUserPausesAlone() {
 			}, nil
 		}
 		if !c.ok() {
-			return nil, creditExhausted()
+			return nil, spent()
 		}
 		return nil, nil
 	}
@@ -237,7 +263,7 @@ func (s *CapacityWakeSuite) TestWakeLeavesOtherStopsAndUserPausesAlone() {
 			return nil, providerBadRequest()
 		}
 		if !c.ok() {
-			return nil, creditExhausted()
+			return nil, spent()
 		}
 		return map[string]interface{}{"response_text": "done", "tool_calls": nil}, nil
 	}
@@ -344,6 +370,65 @@ func (s *CapacityWakeSuite) TestResumeWake_ResumesEveryStoppedAgent() {
 	}
 }
 
+// A wake that finds the Reliant credit still spent (a top-up of another org,
+// say) costs each blocked thread one refused request and no more: each pauses
+// or stops again and stays so until the next wake.
+func (s *CapacityWakeSuite) TestSpentReliantCredit_WakeWithNoCreditPausesAgain() {
+	env := s.NewTestWorkflowEnvironment()
+	env.SetTestTimeout(30 * time.Second)
+
+	const chatID = "chat-capacity-wake-still-spent"
+	input := spawnE2EWorkflowInput(chatID)
+	e := newSubAgentFailureEnv(s.T(), env, input.ExecContext.Thread)
+
+	var c capacity
+	e.parentTurn = func(turn int) ([]map[string]interface{}, error) {
+		if turn == 1 {
+			return []map[string]interface{}{spawnToolCall("tc-a", "implement the feature")}, nil
+		}
+		if !c.ok() {
+			return nil, reliantCreditExhausted()
+		}
+		return nil, nil
+	}
+	e.childTurn = func(string, int) (map[string]interface{}, error) {
+		if !c.ok() {
+			return nil, reliantCreditExhausted()
+		}
+		return map[string]interface{}{"response_text": "done", "tool_calls": nil}, nil
+	}
+	// The root's refused turns each land after the agent has stopped. Its
+	// pause holds every thread at its next step, so a root that is refused
+	// first at the empty wake keeps the resumed agent from making its call
+	// until the next wake.
+	e.hold = func(toolCallID string, turn int) string {
+		if toolCallID != "" {
+			return ""
+		}
+		return map[int]string{2: "stopped", 3: "stopped-again"}[turn]
+	}
+	go awaitReports(e, "stopped", "tc-a")
+	go awaitFailures(e, "stopped-again", "tc-a", 2)
+
+	var rootCalls, agentCalls, pauses int
+	env.RegisterDelayedCallback(func() { env.SignalWorkflow(CapacityWakeSignalName, nil) }, 10*time.Minute)
+	env.RegisterDelayedCallback(func() {
+		rootCalls, agentCalls = e.turns(e.parentThread), e.turns(e.threadOf("tc-a"))
+		pauses = len(e.pausedStatuses())
+		c.restore()
+		env.SignalWorkflow(CapacityWakeSignalName, nil)
+	}, 6*time.Hour)
+
+	env.ExecuteWorkflow(DynamicWorkflow, input)
+
+	s.Require().True(env.IsWorkflowCompleted(), "the wake after the top-up finishes the chat")
+	s.Require().NoError(env.GetWorkflowError())
+	s.Equal(3, rootCalls, "spawn, the refused turn, and one refused retry at the empty wake")
+	s.Equal(2, agentCalls, "the refused turn and one refused retry at the empty wake")
+	s.Equal(2, pauses, "the root paused again")
+	s.Equal(3, e.turns(e.threadOf("tc-a")), "the second wake resumed the agent once")
+}
+
 // startOf is the mock-clock time of the run's first call.
 func startOf(e *subAgentFailureEnv) time.Time {
 	at, _ := e.callAt("parent", 1)
@@ -352,23 +437,42 @@ func startOf(e *subAgentFailureEnv) time.Time {
 
 // awaitReports reaches milestone once every one of toolCallIDs has reported.
 func awaitReports(e *subAgentFailureEnv, milestone string, toolCallIDs ...string) {
-	for {
-		done := true
+	awaitThat(e, milestone, func() bool {
 		for _, id := range toolCallIDs {
 			if e.reportFor(id) == nil {
-				done = false
+				return false
 			}
 		}
-		if done {
-			e.reach(milestone)
-			return
+		return true
+	})
+}
+
+// awaitFailures reaches milestone once the agent spawned by toolCallID has
+// stopped on a failure n times. Its reports do not count them: a resumed agent
+// that fails with the report its parent already has is not reported again.
+func awaitFailures(e *subAgentFailureEnv, milestone, toolCallID string, n int) {
+	awaitThat(e, milestone, func() bool {
+		e.mu.Lock()
+		defer e.mu.Unlock()
+		failed := 0
+		for _, st := range e.statuses {
+			if st["spawned_by_tool_call_id"] == toolCallID && st["status"] == "failed" {
+				failed++
+			}
 		}
+		return failed >= n
+	})
+}
+
+func awaitThat(e *subAgentFailureEnv, milestone string, done func() bool) {
+	for !done() {
 		select {
 		case <-e.testDone:
 			return
 		case <-time.After(5 * time.Millisecond):
 		}
 	}
+	e.reach(milestone)
 }
 
 func TestProviderCapacityError(t *testing.T) {

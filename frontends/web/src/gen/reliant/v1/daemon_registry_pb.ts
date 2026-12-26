@@ -18,7 +18,7 @@ import type { Message } from "@bufbuild/protobuf";
  * Describes the file reliant/v1/daemon_registry.proto.
  */
 export const file_reliant_v1_daemon_registry: GenFile = /*@__PURE__*/
-  fileDesc("CiByZWxpYW50L3YxL2RhZW1vbl9yZWdpc3RyeS5wcm90bxIKcmVsaWFudC52MSI3ChRSZW5hbWVNYWNoaW5lUmVxdWVzdBIRCglkYWVtb25faWQYASABKAkSDAoEbmFtZRgCIAEoCSI/ChVSZW5hbWVNYWNoaW5lUmVzcG9uc2USJgoGZGFlbW9uGAEgASgLMhYucmVsaWFudC52MS5EYWVtb25JbmZvIpwBChdTZXRNYWNoaW5lTGFiZWxzUmVxdWVzdBIRCglkYWVtb25faWQYASABKAkSPwoGbGFiZWxzGAIgAygLMi8ucmVsaWFudC52MS5TZXRNYWNoaW5lTGFiZWxzUmVxdWVzdC5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkIKGFNldE1hY2hpbmVMYWJlbHNSZXNwb25zZRImCgZkYWVtb24YASABKAsyFi5yZWxpYW50LnYxLkRhZW1vbkluZm8iGQoXTGlzdE1hY2hpbmVQb29sc1JlcXVlc3QiQgoYTGlzdE1hY2hpbmVQb29sc1Jlc3BvbnNlEiYKBXBvb2xzGAEgAygLMhcucmVsaWFudC52MS5NYWNoaW5lUG9vbCJCChVQdXRNYWNoaW5lUG9vbFJlcXVlc3QSKQoEcG9vbBgBIAEoCzIbLnJlbGlhbnQudjEuTWFjaGluZVBvb2xTcGVjIj8KFlB1dE1hY2hpbmVQb29sUmVzcG9uc2USJQoEcG9vbBgBIAEoCzIXLnJlbGlhbnQudjEuTWFjaGluZVBvb2wiKAoYRGVsZXRlTWFjaGluZVBvb2xSZXF1ZXN0EgwKBG5hbWUYASABKAkiGwoZRGVsZXRlTWFjaGluZVBvb2xSZXNwb25zZSL0AgoPTWFjaGluZVBvb2xTcGVjEgwKBG5hbWUYASABKAkSOwoIc2VsZWN0b3IYAiADKAsyKS5yZWxpYW50LnYxLk1hY2hpbmVQb29sU3BlYy5TZWxlY3RvckVudHJ5EhMKC21pbl9tZW1iZXJzGAMgASgNEhMKC21heF9tZW1iZXJzGAQgASgNEhMKC21lbWJlcl9zaXplGAUgASgJEhsKE21heF9ydW5zX3Blcl9tZW1iZXIYBiABKA0SGwoTbWVtYmVyX2lkbGVfdGltZW91dBgHIAEoCRIbCg5yZXNlcnZlZF9zbG90cxgIIAEoDUgAiAEBEiIKFXJlc2VydmVkX21pbl9wcmlvcml0eRgJIAEoBUgBiAEBGi8KDVNlbGVjdG9yRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIRCg9fcmVzZXJ2ZWRfc2xvdHNCGAoWX3Jlc2VydmVkX21pbl9wcmlvcml0eSKWAgoLTWFjaGluZVBvb2wSCgoCaWQYASABKAkSKQoEc3BlYxgCIAEoCzIbLnJlbGlhbnQudjEuTWFjaGluZVBvb2xTcGVjEi4KB21lbWJlcnMYAyADKAsyHS5yZWxpYW50LnYxLk1hY2hpbmVQb29sTWVtYmVyEhAKCHdhcm5pbmdzGAQgAygJEi4KCmNyZWF0ZWRfYXQYBSABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KCnVwZGF0ZWRfYXQYBiABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEi4KB3dhaXRpbmcYByADKAsyHS5yZWxpYW50LnYxLk1hY2hpbmVQb29sV2FpdGVyIvkBChFNYWNoaW5lUG9vbFdhaXRlchIQCghwb3NpdGlvbhgBIAEoDRIQCghwcmlvcml0eRgCIAEoBRIaChJlZmZlY3RpdmVfcHJpb3JpdHkYAyABKAUSLwoLZW5xdWV1ZWRfYXQYBCABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEhgKEHRyaWdnZXJfZXZlbnRfaWQYBSABKAkSEgoKdHJpZ2dlcl9pZBgGIAEoCRITCgt3b3JrZmxvd19pZBgHIAEoCRINCgVzY29wZRgIIAEoCRIQCgh3b3JrZmxvdxgJIAEoCRIPCgdjaGF0X2lkGAogASgJImQKEU1hY2hpbmVQb29sTWVtYmVyEhEKCWRhZW1vbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBXN0YXRlGAMgASgJEhEKCWxpdmVfcnVucxgEIAEoDRIMCgRzaXplGAUgASgJIiwKF1NldERlZmF1bHREYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSIaChhTZXREZWZhdWx0RGFlbW9uUmVzcG9uc2UiPQoZQ2xlYXJNYWNoaW5lQ2FjaGVzUmVxdWVzdBIRCglkYWVtb25faWQYASABKAkSDQoFa2luZHMYAiADKAkiYgoaQ2xlYXJNYWNoaW5lQ2FjaGVzUmVzcG9uc2USDwoHc3RhcnRlZBgBIAMoCRIzCgdza2lwcGVkGAIgAygLMiIucmVsaWFudC52MS5DbGVhck1hY2hpbmVDYWNoZXNTa2lwIjYKFkNsZWFyTWFjaGluZUNhY2hlc1NraXASDAoEa2luZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiFAoSTGlzdERhZW1vbnNSZXF1ZXN0Ij4KE0xpc3REYWVtb25zUmVzcG9uc2USJwoHZGFlbW9ucxgBIAMoCzIWLnJlbGlhbnQudjEuRGFlbW9uSW5mbyIlChBHZXREYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSI7ChFHZXREYWVtb25SZXNwb25zZRImCgZkYWVtb24YASABKAsyFi5yZWxpYW50LnYxLkRhZW1vbkluZm8iwAEKFFJlc29sdmVEYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCRITCgtkYWVtb25fbmFtZRgCIAEoCRITCgtkYWVtb25fdHlwZRgDIAEoCRI8CgZsYWJlbHMYBCADKAsyLC5yZWxpYW50LnYxLlJlc29sdmVEYWVtb25SZXF1ZXN0LkxhYmVsc0VudHJ5Gi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTgoVUmVzb2x2ZURhZW1vblJlc3BvbnNlEiYKBmRhZW1vbhgBIAEoCzIWLnJlbGlhbnQudjEuRGFlbW9uSW5mbxINCgVmb3VuZBgCIAEoCCIoChNSZXN1bWVEYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSI+ChRSZXN1bWVEYWVtb25SZXNwb25zZRIPCgdyZXN1bWVkGAEgASgIEhUKDWVycm9yX21lc3NhZ2UYAiABKAkiIQoMRGFlbW9uV2FraW5nEhEKCWRhZW1vbl9pZBgBIAEoCSIuChlSZWZyZXNoTG9jYWxNb2RlbHNSZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSJTChpSZWZyZXNoTG9jYWxNb2RlbHNSZXNwb25zZRI1Cgxsb2NhbF9tb2RlbHMYASABKAsyHy5yZWxpYW50LnYxLkxvY2FsTW9kZWxJbnZlbnRvcnkiRQodU2V0TG9jYWxNb2RlbEVuZHBvaW50c1JlcXVlc3QSEQoJZGFlbW9uX2lkGAEgASgJEhEKCWJhc2VfdXJscxgCIAMoCSJXCh5TZXRMb2NhbE1vZGVsRW5kcG9pbnRzUmVzcG9uc2USNQoMbG9jYWxfbW9kZWxzGAEgASgLMh8ucmVsaWFudC52MS5Mb2NhbE1vZGVsSW52ZW50b3J5IroJCgpEYWVtb25JbmZvEhEKCWRhZW1vbl9pZBgBIAEoCRIPCgd1c2VyX2lkGAIgASgJEhAKCGhvc3RuYW1lGAMgASgJEhAKCHBsYXRmb3JtGAQgASgJEigKBnN0YXR1cxgFIAEoDjIYLnJlbGlhbnQudjEuRGFlbW9uU3RhdHVzEi8KCHByb2plY3RzGAYgAygLMh0ucmVsaWFudC52MS5EaXNjb3ZlcmVkUHJvamVjdBIwCgxjb25uZWN0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDmxhc3RfaGVhcnRiZWF0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkYWVtb25fdHlwZRgJIAEoCRIZChFtZW1vcnlfdXNlZF9ieXRlcxgKIAEoBBIaChJtZW1vcnlfbGltaXRfYnl0ZXMYCyABKAQSFwoPbWVtb3J5X3ByZXNzdXJlGAwgASgIEhYKDmRldGVjdGVkX3BvcnRzGA0gAygNEjkKD2xpZmVjeWNsZV9waGFzZRgOIAEoDjIgLnJlbGlhbnQudjEuRGFlbW9uTGlmZWN5Y2xlUGhhc2USDAoEc2l6ZRgPIAEoCRIbChNsYXN0X3N0YXR1c19tZXNzYWdlGBAgASgJEjoKFmxhc3Rfc3RhdHVzX2NoYW5nZWRfYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjYKEmxhc3Rfb29tX2tpbGxlZF9hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOb29tX2tpbGxfY291bnQYEyABKAUSLgoKY3JlYXRlZF9hdBgUIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoMbG9jYWxfbW9kZWxzGBUgASgLMh8ucmVsaWFudC52MS5Mb2NhbE1vZGVsSW52ZW50b3J5EgwKBG5hbWUYFiABKAkSJAoEZGlzaxgXIAEoCzIWLnJlbGlhbnQudjEuRGlza1JlcG9ydBIPCgd2ZXJzaW9uGBggASgJEg4KBmNvbW1pdBgZIAEoCRIYChBjb21taXRfdGltZV91bml4GBogASgDEhUKDWZvcmdlX3ZlcnNpb24YGyABKAkSEgoKaXNfZGVmYXVsdBgcIAEoCBIyCgZsYWJlbHMYHSADKAsyIi5yZWxpYW50LnYxLkRhZW1vbkluZm8uTGFiZWxzRW50cnkSDQoFcG9vbHMYHiADKAkSKQoGaGVhbHRoGB8gASgLMhkucmVsaWFudC52MS5NYWNoaW5lSGVhbHRoEjIKCXJlc291cmNlcxggIAEoCzIfLnJlbGlhbnQudjEuRGFlbW9uUmVzb3VyY2VTdGF0cxIWCg5sYXRlc3RfdmVyc2lvbhghIAEoCRIYChB1cGRhdGVfYXZhaWxhYmxlGCIgASgIEjAKB3VwZ3JhZGUYIyABKAsyHy5yZWxpYW50LnYxLkRhZW1vblVwZ3JhZGVTdGF0dXMaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASrRAQoMRGFlbW9uU3RhdHVzEh0KGURBRU1PTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIYChREQUVNT05fU1RBVFVTX0FDVElWRRABEhYKEkRBRU1PTl9TVEFUVVNfSURMRRACEh4KGkRBRU1PTl9TVEFUVVNfRElTQ09OTkVDVEVEEAMSGQoVREFFTU9OX1NUQVRVU19QRU5ESU5HEAQSGwoXREFFTU9OX1NUQVRVU19TVVNQRU5ERUQQBRIYChREQUVNT05fU1RBVFVTX0ZBSUxFRBAGKp0CChREYWVtb25MaWZlY3ljbGVQaGFzZRImCiJEQUVNT05fTElGRUNZQ0xFX1BIQVNFX1VOU1BFQ0lGSUVEEAASJwojREFFTU9OX0xJRkVDWUNMRV9QSEFTRV9QUk9WSVNJT05JTkcQARIiCh5EQUVNT05fTElGRUNZQ0xFX1BIQVNFX0NMT05JTkcQAhIgChxEQUVNT05fTElGRUNZQ0xFX1BIQVNFX1JFQURZEAMSJQohREFFTU9OX0xJRkVDWUNMRV9QSEFTRV9TVVNQRU5ESU5HEAQSJAogREFFTU9OX0xJRkVDWUNMRV9QSEFTRV9TVVNQRU5ERUQQBRIhCh1EQUVNT05fTElGRUNZQ0xFX1BIQVNFX0ZBSUxFRBAGMpYOChVEYWVtb25SZWdpc3RyeVNlcnZpY2USUwoLTGlzdERhZW1vbnMSHi5yZWxpYW50LnYxLkxpc3REYWVtb25zUmVxdWVzdBofLnJlbGlhbnQudjEuTGlzdERhZW1vbnNSZXNwb25zZSIDkAIBEk0KCUdldERhZW1vbhIcLnJlbGlhbnQudjEuR2V0RGFlbW9uUmVxdWVzdBodLnJlbGlhbnQudjEuR2V0RGFlbW9uUmVzcG9uc2UiA5ACARJZCg1SZXNvbHZlRGFlbW9uEiAucmVsaWFudC52MS5SZXNvbHZlRGFlbW9uUmVxdWVzdBohLnJlbGlhbnQudjEuUmVzb2x2ZURhZW1vblJlc3BvbnNlIgOQAgESxwEKDFJlc3VtZURhZW1vbhIfLnJlbGlhbnQudjEuUmVzdW1lRGFlbW9uUmVxdWVzdBogLnJlbGlhbnQudjEuUmVzdW1lRGFlbW9uUmVzcG9uc2UidKK7GHA6bjpscmVwb3J0cyB3aGV0aGVyIHRoZSBkYWVtb24gaXMgcm91dGFibGU6IHRoaXMgc2VydmVyIGNhbm5vdCB3YWtlIGEgbWFjaGluZSwgY29udHJvbC1wbGFuZSdzIFJlc3VtZURhZW1vbiBkb2VzEtABChJSZWZyZXNoTG9jYWxNb2RlbHMSJS5yZWxpYW50LnYxLlJlZnJlc2hMb2NhbE1vZGVsc1JlcXVlc3QaJi5yZWxpYW50LnYxLlJlZnJlc2hMb2NhbE1vZGVsc1Jlc3BvbnNlImuiuxhnOmU6Y3JlLXByb2JlcyB0aGUgbWFjaGluZSdzIGxvY2FsIG1vZGVsIHNlcnZlcnM6IHJlZnJlc2hlcyBhbiBvYnNlcnZlZCBpbnZlbnRvcnkgYW5kIGNvbmZpZ3VyZXMgbm90aGluZxKnAQoWU2V0TG9jYWxNb2RlbEVuZHBvaW50cxIpLnJlbGlhbnQudjEuU2V0TG9jYWxNb2RlbEVuZHBvaW50c1JlcXVlc3QaKi5yZWxpYW50LnYxLlNldExvY2FsTW9kZWxFbmRwb2ludHNSZXNwb25zZSI2orsYMjowChlzZXRfbG9jYWxfbW9kZWxfZW5kcG9pbnRzEhMKBmRhZW1vbhIJZGFlbW9uX2lkEo4BChJDbGVhck1hY2hpbmVDYWNoZXMSJS5yZWxpYW50LnYxLkNsZWFyTWFjaGluZUNhY2hlc1JlcXVlc3QaJi5yZWxpYW50LnYxLkNsZWFyTWFjaGluZUNhY2hlc1Jlc3BvbnNlIimiuxglOiMKDGNsZWFyX2NhY2hlcxITCgZkYWVtb24SCWRhZW1vbl9pZBKHAQoQU2V0RGVmYXVsdERhZW1vbhIjLnJlbGlhbnQudjEuU2V0RGVmYXVsdERhZW1vblJlcXVlc3QaJC5yZWxpYW50LnYxLlNldERlZmF1bHREYWVtb25SZXNwb25zZSIoorsYJDoiCgtzZXRfZGVmYXVsdBITCgZkYWVtb24SCWRhZW1vbl9pZBKOAQoQU2V0TWFjaGluZUxhYmVscxIjLnJlbGlhbnQudjEuU2V0TWFjaGluZUxhYmVsc1JlcXVlc3QaJC5yZWxpYW50LnYxLlNldE1hY2hpbmVMYWJlbHNSZXNwb25zZSIvorsYKzopChJzZXRfbWFjaGluZV9sYWJlbHMSEwoGZGFlbW9uEglkYWVtb25faWQSgQEKDVJlbmFtZU1hY2hpbmUSIC5yZWxpYW50LnYxLlJlbmFtZU1hY2hpbmVSZXF1ZXN0GiEucmVsaWFudC52MS5SZW5hbWVNYWNoaW5lUmVzcG9uc2UiK6K7GCc6JQoOcmVuYW1lX21hY2hpbmUSEwoGZGFlbW9uEglkYWVtb25faWQSYgoQTGlzdE1hY2hpbmVQb29scxIjLnJlbGlhbnQudjEuTGlzdE1hY2hpbmVQb29sc1JlcXVlc3QaJC5yZWxpYW50LnYxLkxpc3RNYWNoaW5lUG9vbHNSZXNwb25zZSIDkAIBEowBCg5QdXRNYWNoaW5lUG9vbBIhLnJlbGlhbnQudjEuUHV0TWFjaGluZVBvb2xSZXF1ZXN0GiIucmVsaWFudC52MS5QdXRNYWNoaW5lUG9vbFJlc3BvbnNlIjOiuxgvOi0KEHB1dF9tYWNoaW5lX3Bvb2wSGQoMbWFjaGluZV9wb29sEglwb29sLm5hbWUSkwEKEURlbGV0ZU1hY2hpbmVQb29sEiQucmVsaWFudC52MS5EZWxldGVNYWNoaW5lUG9vbFJlcXVlc3QaJS5yZWxpYW50LnYxLkRlbGV0ZU1hY2hpbmVQb29sUmVzcG9uc2UiMaK7GC06KwoTZGVsZXRlX21hY2hpbmVfcG9vbBIUCgxtYWNoaW5lX3Bvb2wSBG5hbWVCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_forge_v1_forge, file_google_protobuf_timestamp, file_reliant_v1_tools_daemon]);
+  fileDesc("CiByZWxpYW50L3YxL2RhZW1vbl9yZWdpc3RyeS5wcm90bxIKcmVsaWFudC52MSI3ChRSZW5hbWVNYWNoaW5lUmVxdWVzdBIRCglkYWVtb25faWQYASABKAkSDAoEbmFtZRgCIAEoCSI/ChVSZW5hbWVNYWNoaW5lUmVzcG9uc2USJgoGZGFlbW9uGAEgASgLMhYucmVsaWFudC52MS5EYWVtb25JbmZvIpwBChdTZXRNYWNoaW5lTGFiZWxzUmVxdWVzdBIRCglkYWVtb25faWQYASABKAkSPwoGbGFiZWxzGAIgAygLMi8ucmVsaWFudC52MS5TZXRNYWNoaW5lTGFiZWxzUmVxdWVzdC5MYWJlbHNFbnRyeRotCgtMYWJlbHNFbnRyeRILCgNrZXkYASABKAkSDQoFdmFsdWUYAiABKAk6AjgBIkIKGFNldE1hY2hpbmVMYWJlbHNSZXNwb25zZRImCgZkYWVtb24YASABKAsyFi5yZWxpYW50LnYxLkRhZW1vbkluZm8iGQoXTGlzdE1hY2hpbmVQb29sc1JlcXVlc3QiQgoYTGlzdE1hY2hpbmVQb29sc1Jlc3BvbnNlEiYKBXBvb2xzGAEgAygLMhcucmVsaWFudC52MS5NYWNoaW5lUG9vbCJCChVQdXRNYWNoaW5lUG9vbFJlcXVlc3QSKQoEcG9vbBgBIAEoCzIbLnJlbGlhbnQudjEuTWFjaGluZVBvb2xTcGVjIj8KFlB1dE1hY2hpbmVQb29sUmVzcG9uc2USJQoEcG9vbBgBIAEoCzIXLnJlbGlhbnQudjEuTWFjaGluZVBvb2wiKAoYRGVsZXRlTWFjaGluZVBvb2xSZXF1ZXN0EgwKBG5hbWUYASABKAkiGwoZRGVsZXRlTWFjaGluZVBvb2xSZXNwb25zZSKwAwoPTWFjaGluZVBvb2xTcGVjEgwKBG5hbWUYASABKAkSOwoIc2VsZWN0b3IYAiADKAsyKS5yZWxpYW50LnYxLk1hY2hpbmVQb29sU3BlYy5TZWxlY3RvckVudHJ5EhMKC21pbl9tZW1iZXJzGAMgASgNEhMKC21heF9tZW1iZXJzGAQgASgNEhMKC21lbWJlcl9zaXplGAUgASgJEhsKE21heF9ydW5zX3Blcl9tZW1iZXIYBiABKA0SGwoTbWVtYmVyX2lkbGVfdGltZW91dBgHIAEoCRIbCg5yZXNlcnZlZF9zbG90cxgIIAEoDUgAiAEBEiIKFXJlc2VydmVkX21pbl9wcmlvcml0eRgJIAEoBUgBiAEBEjoKDW1lbWJlcl9saW1pdHMYCiABKAsyIy5yZWxpYW50LnYxLk1hY2hpbmVQb29sTWVtYmVyTGltaXRzGi8KDVNlbGVjdG9yRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4AUIRCg9fcmVzZXJ2ZWRfc2xvdHNCGAoWX3Jlc2VydmVkX21pbl9wcmlvcml0eSK3AQoXTWFjaGluZVBvb2xNZW1iZXJMaW1pdHMSRgoKYnlfbWFjaGluZRgBIAMoCzIyLnJlbGlhbnQudjEuTWFjaGluZVBvb2xNZW1iZXJMaW1pdHMuQnlNYWNoaW5lRW50cnkaVAoOQnlNYWNoaW5lRW50cnkSCwoDa2V5GAEgASgJEjEKBXZhbHVlGAIgASgLMiIucmVsaWFudC52MS5NYWNoaW5lUG9vbE1lbWJlckxpbWl0OgI4ASJaChZNYWNoaW5lUG9vbE1lbWJlckxpbWl0EhAKCG1heF9ydW5zGAEgASgNEhsKDnJlc2VydmVkX3Nsb3RzGAIgASgNSACIAQFCEQoPX3Jlc2VydmVkX3Nsb3RzIpYCCgtNYWNoaW5lUG9vbBIKCgJpZBgBIAEoCRIpCgRzcGVjGAIgASgLMhsucmVsaWFudC52MS5NYWNoaW5lUG9vbFNwZWMSLgoHbWVtYmVycxgDIAMoCzIdLnJlbGlhbnQudjEuTWFjaGluZVBvb2xNZW1iZXISEAoId2FybmluZ3MYBCADKAkSLgoKY3JlYXRlZF9hdBgFIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoKdXBkYXRlZF9hdBgGIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASLgoHd2FpdGluZxgHIAMoCzIdLnJlbGlhbnQudjEuTWFjaGluZVBvb2xXYWl0ZXIi+QEKEU1hY2hpbmVQb29sV2FpdGVyEhAKCHBvc2l0aW9uGAEgASgNEhAKCHByaW9yaXR5GAIgASgFEhoKEmVmZmVjdGl2ZV9wcmlvcml0eRgDIAEoBRIvCgtlbnF1ZXVlZF9hdBgEIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASGAoQdHJpZ2dlcl9ldmVudF9pZBgFIAEoCRISCgp0cmlnZ2VyX2lkGAYgASgJEhMKC3dvcmtmbG93X2lkGAcgASgJEg0KBXNjb3BlGAggASgJEhAKCHdvcmtmbG93GAkgASgJEg8KB2NoYXRfaWQYCiABKAkijgEKEU1hY2hpbmVQb29sTWVtYmVyEhEKCWRhZW1vbl9pZBgBIAEoCRIMCgRuYW1lGAIgASgJEg0KBXN0YXRlGAMgASgJEhEKCWxpdmVfcnVucxgEIAEoDRIMCgRzaXplGAUgASgJEhAKCG1heF9ydW5zGAYgASgNEhYKDnJlc2VydmVkX3Nsb3RzGAcgASgNIiwKF1NldERlZmF1bHREYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSIaChhTZXREZWZhdWx0RGFlbW9uUmVzcG9uc2UiPQoZQ2xlYXJNYWNoaW5lQ2FjaGVzUmVxdWVzdBIRCglkYWVtb25faWQYASABKAkSDQoFa2luZHMYAiADKAkiYgoaQ2xlYXJNYWNoaW5lQ2FjaGVzUmVzcG9uc2USDwoHc3RhcnRlZBgBIAMoCRIzCgdza2lwcGVkGAIgAygLMiIucmVsaWFudC52MS5DbGVhck1hY2hpbmVDYWNoZXNTa2lwIjYKFkNsZWFyTWFjaGluZUNhY2hlc1NraXASDAoEa2luZBgBIAEoCRIOCgZyZWFzb24YAiABKAkiFAoSTGlzdERhZW1vbnNSZXF1ZXN0Ij4KE0xpc3REYWVtb25zUmVzcG9uc2USJwoHZGFlbW9ucxgBIAMoCzIWLnJlbGlhbnQudjEuRGFlbW9uSW5mbyIlChBHZXREYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSI7ChFHZXREYWVtb25SZXNwb25zZRImCgZkYWVtb24YASABKAsyFi5yZWxpYW50LnYxLkRhZW1vbkluZm8iwAEKFFJlc29sdmVEYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCRITCgtkYWVtb25fbmFtZRgCIAEoCRITCgtkYWVtb25fdHlwZRgDIAEoCRI8CgZsYWJlbHMYBCADKAsyLC5yZWxpYW50LnYxLlJlc29sdmVEYWVtb25SZXF1ZXN0LkxhYmVsc0VudHJ5Gi0KC0xhYmVsc0VudHJ5EgsKA2tleRgBIAEoCRINCgV2YWx1ZRgCIAEoCToCOAEiTgoVUmVzb2x2ZURhZW1vblJlc3BvbnNlEiYKBmRhZW1vbhgBIAEoCzIWLnJlbGlhbnQudjEuRGFlbW9uSW5mbxINCgVmb3VuZBgCIAEoCCIoChNSZXN1bWVEYWVtb25SZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSI+ChRSZXN1bWVEYWVtb25SZXNwb25zZRIPCgdyZXN1bWVkGAEgASgIEhUKDWVycm9yX21lc3NhZ2UYAiABKAkiIQoMRGFlbW9uV2FraW5nEhEKCWRhZW1vbl9pZBgBIAEoCSIuChlSZWZyZXNoTG9jYWxNb2RlbHNSZXF1ZXN0EhEKCWRhZW1vbl9pZBgBIAEoCSJTChpSZWZyZXNoTG9jYWxNb2RlbHNSZXNwb25zZRI1Cgxsb2NhbF9tb2RlbHMYASABKAsyHy5yZWxpYW50LnYxLkxvY2FsTW9kZWxJbnZlbnRvcnkiRQodU2V0TG9jYWxNb2RlbEVuZHBvaW50c1JlcXVlc3QSEQoJZGFlbW9uX2lkGAEgASgJEhEKCWJhc2VfdXJscxgCIAMoCSJXCh5TZXRMb2NhbE1vZGVsRW5kcG9pbnRzUmVzcG9uc2USNQoMbG9jYWxfbW9kZWxzGAEgASgLMh8ucmVsaWFudC52MS5Mb2NhbE1vZGVsSW52ZW50b3J5IroJCgpEYWVtb25JbmZvEhEKCWRhZW1vbl9pZBgBIAEoCRIPCgd1c2VyX2lkGAIgASgJEhAKCGhvc3RuYW1lGAMgASgJEhAKCHBsYXRmb3JtGAQgASgJEigKBnN0YXR1cxgFIAEoDjIYLnJlbGlhbnQudjEuRGFlbW9uU3RhdHVzEi8KCHByb2plY3RzGAYgAygLMh0ucmVsaWFudC52MS5EaXNjb3ZlcmVkUHJvamVjdBIwCgxjb25uZWN0ZWRfYXQYByABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjIKDmxhc3RfaGVhcnRiZWF0GAggASgLMhouZ29vZ2xlLnByb3RvYnVmLlRpbWVzdGFtcBITCgtkYWVtb25fdHlwZRgJIAEoCRIZChFtZW1vcnlfdXNlZF9ieXRlcxgKIAEoBBIaChJtZW1vcnlfbGltaXRfYnl0ZXMYCyABKAQSFwoPbWVtb3J5X3ByZXNzdXJlGAwgASgIEhYKDmRldGVjdGVkX3BvcnRzGA0gAygNEjkKD2xpZmVjeWNsZV9waGFzZRgOIAEoDjIgLnJlbGlhbnQudjEuRGFlbW9uTGlmZWN5Y2xlUGhhc2USDAoEc2l6ZRgPIAEoCRIbChNsYXN0X3N0YXR1c19tZXNzYWdlGBAgASgJEjoKFmxhc3Rfc3RhdHVzX2NoYW5nZWRfYXQYESABKAsyGi5nb29nbGUucHJvdG9idWYuVGltZXN0YW1wEjYKEmxhc3Rfb29tX2tpbGxlZF9hdBgSIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASFgoOb29tX2tpbGxfY291bnQYEyABKAUSLgoKY3JlYXRlZF9hdBgUIAEoCzIaLmdvb2dsZS5wcm90b2J1Zi5UaW1lc3RhbXASNQoMbG9jYWxfbW9kZWxzGBUgASgLMh8ucmVsaWFudC52MS5Mb2NhbE1vZGVsSW52ZW50b3J5EgwKBG5hbWUYFiABKAkSJAoEZGlzaxgXIAEoCzIWLnJlbGlhbnQudjEuRGlza1JlcG9ydBIPCgd2ZXJzaW9uGBggASgJEg4KBmNvbW1pdBgZIAEoCRIYChBjb21taXRfdGltZV91bml4GBogASgDEhUKDWZvcmdlX3ZlcnNpb24YGyABKAkSEgoKaXNfZGVmYXVsdBgcIAEoCBIyCgZsYWJlbHMYHSADKAsyIi5yZWxpYW50LnYxLkRhZW1vbkluZm8uTGFiZWxzRW50cnkSDQoFcG9vbHMYHiADKAkSKQoGaGVhbHRoGB8gASgLMhkucmVsaWFudC52MS5NYWNoaW5lSGVhbHRoEjIKCXJlc291cmNlcxggIAEoCzIfLnJlbGlhbnQudjEuRGFlbW9uUmVzb3VyY2VTdGF0cxIWCg5sYXRlc3RfdmVyc2lvbhghIAEoCRIYChB1cGRhdGVfYXZhaWxhYmxlGCIgASgIEjAKB3VwZ3JhZGUYIyABKAsyHy5yZWxpYW50LnYxLkRhZW1vblVwZ3JhZGVTdGF0dXMaLQoLTGFiZWxzRW50cnkSCwoDa2V5GAEgASgJEg0KBXZhbHVlGAIgASgJOgI4ASrRAQoMRGFlbW9uU3RhdHVzEh0KGURBRU1PTl9TVEFUVVNfVU5TUEVDSUZJRUQQABIYChREQUVNT05fU1RBVFVTX0FDVElWRRABEhYKEkRBRU1PTl9TVEFUVVNfSURMRRACEh4KGkRBRU1PTl9TVEFUVVNfRElTQ09OTkVDVEVEEAMSGQoVREFFTU9OX1NUQVRVU19QRU5ESU5HEAQSGwoXREFFTU9OX1NUQVRVU19TVVNQRU5ERUQQBRIYChREQUVNT05fU1RBVFVTX0ZBSUxFRBAGKp0CChREYWVtb25MaWZlY3ljbGVQaGFzZRImCiJEQUVNT05fTElGRUNZQ0xFX1BIQVNFX1VOU1BFQ0lGSUVEEAASJwojREFFTU9OX0xJRkVDWUNMRV9QSEFTRV9QUk9WSVNJT05JTkcQARIiCh5EQUVNT05fTElGRUNZQ0xFX1BIQVNFX0NMT05JTkcQAhIgChxEQUVNT05fTElGRUNZQ0xFX1BIQVNFX1JFQURZEAMSJQohREFFTU9OX0xJRkVDWUNMRV9QSEFTRV9TVVNQRU5ESU5HEAQSJAogREFFTU9OX0xJRkVDWUNMRV9QSEFTRV9TVVNQRU5ERUQQBRIhCh1EQUVNT05fTElGRUNZQ0xFX1BIQVNFX0ZBSUxFRBAGMpYOChVEYWVtb25SZWdpc3RyeVNlcnZpY2USUwoLTGlzdERhZW1vbnMSHi5yZWxpYW50LnYxLkxpc3REYWVtb25zUmVxdWVzdBofLnJlbGlhbnQudjEuTGlzdERhZW1vbnNSZXNwb25zZSIDkAIBEk0KCUdldERhZW1vbhIcLnJlbGlhbnQudjEuR2V0RGFlbW9uUmVxdWVzdBodLnJlbGlhbnQudjEuR2V0RGFlbW9uUmVzcG9uc2UiA5ACARJZCg1SZXNvbHZlRGFlbW9uEiAucmVsaWFudC52MS5SZXNvbHZlRGFlbW9uUmVxdWVzdBohLnJlbGlhbnQudjEuUmVzb2x2ZURhZW1vblJlc3BvbnNlIgOQAgESxwEKDFJlc3VtZURhZW1vbhIfLnJlbGlhbnQudjEuUmVzdW1lRGFlbW9uUmVxdWVzdBogLnJlbGlhbnQudjEuUmVzdW1lRGFlbW9uUmVzcG9uc2UidKK7GHA6bjpscmVwb3J0cyB3aGV0aGVyIHRoZSBkYWVtb24gaXMgcm91dGFibGU6IHRoaXMgc2VydmVyIGNhbm5vdCB3YWtlIGEgbWFjaGluZSwgY29udHJvbC1wbGFuZSdzIFJlc3VtZURhZW1vbiBkb2VzEtABChJSZWZyZXNoTG9jYWxNb2RlbHMSJS5yZWxpYW50LnYxLlJlZnJlc2hMb2NhbE1vZGVsc1JlcXVlc3QaJi5yZWxpYW50LnYxLlJlZnJlc2hMb2NhbE1vZGVsc1Jlc3BvbnNlImuiuxhnOmU6Y3JlLXByb2JlcyB0aGUgbWFjaGluZSdzIGxvY2FsIG1vZGVsIHNlcnZlcnM6IHJlZnJlc2hlcyBhbiBvYnNlcnZlZCBpbnZlbnRvcnkgYW5kIGNvbmZpZ3VyZXMgbm90aGluZxKnAQoWU2V0TG9jYWxNb2RlbEVuZHBvaW50cxIpLnJlbGlhbnQudjEuU2V0TG9jYWxNb2RlbEVuZHBvaW50c1JlcXVlc3QaKi5yZWxpYW50LnYxLlNldExvY2FsTW9kZWxFbmRwb2ludHNSZXNwb25zZSI2orsYMjowChlzZXRfbG9jYWxfbW9kZWxfZW5kcG9pbnRzEhMKBmRhZW1vbhIJZGFlbW9uX2lkEo4BChJDbGVhck1hY2hpbmVDYWNoZXMSJS5yZWxpYW50LnYxLkNsZWFyTWFjaGluZUNhY2hlc1JlcXVlc3QaJi5yZWxpYW50LnYxLkNsZWFyTWFjaGluZUNhY2hlc1Jlc3BvbnNlIimiuxglOiMKDGNsZWFyX2NhY2hlcxITCgZkYWVtb24SCWRhZW1vbl9pZBKHAQoQU2V0RGVmYXVsdERhZW1vbhIjLnJlbGlhbnQudjEuU2V0RGVmYXVsdERhZW1vblJlcXVlc3QaJC5yZWxpYW50LnYxLlNldERlZmF1bHREYWVtb25SZXNwb25zZSIoorsYJDoiCgtzZXRfZGVmYXVsdBITCgZkYWVtb24SCWRhZW1vbl9pZBKOAQoQU2V0TWFjaGluZUxhYmVscxIjLnJlbGlhbnQudjEuU2V0TWFjaGluZUxhYmVsc1JlcXVlc3QaJC5yZWxpYW50LnYxLlNldE1hY2hpbmVMYWJlbHNSZXNwb25zZSIvorsYKzopChJzZXRfbWFjaGluZV9sYWJlbHMSEwoGZGFlbW9uEglkYWVtb25faWQSgQEKDVJlbmFtZU1hY2hpbmUSIC5yZWxpYW50LnYxLlJlbmFtZU1hY2hpbmVSZXF1ZXN0GiEucmVsaWFudC52MS5SZW5hbWVNYWNoaW5lUmVzcG9uc2UiK6K7GCc6JQoOcmVuYW1lX21hY2hpbmUSEwoGZGFlbW9uEglkYWVtb25faWQSYgoQTGlzdE1hY2hpbmVQb29scxIjLnJlbGlhbnQudjEuTGlzdE1hY2hpbmVQb29sc1JlcXVlc3QaJC5yZWxpYW50LnYxLkxpc3RNYWNoaW5lUG9vbHNSZXNwb25zZSIDkAIBEowBCg5QdXRNYWNoaW5lUG9vbBIhLnJlbGlhbnQudjEuUHV0TWFjaGluZVBvb2xSZXF1ZXN0GiIucmVsaWFudC52MS5QdXRNYWNoaW5lUG9vbFJlc3BvbnNlIjOiuxgvOi0KEHB1dF9tYWNoaW5lX3Bvb2wSGQoMbWFjaGluZV9wb29sEglwb29sLm5hbWUSkwEKEURlbGV0ZU1hY2hpbmVQb29sEiQucmVsaWFudC52MS5EZWxldGVNYWNoaW5lUG9vbFJlcXVlc3QaJS5yZWxpYW50LnYxLkRlbGV0ZU1hY2hpbmVQb29sUmVzcG9uc2UiMaK7GC06KwoTZGVsZXRlX21hY2hpbmVfcG9vbBIUCgxtYWNoaW5lX3Bvb2wSBG5hbWVCOlo4Z2l0aHViLmNvbS9yZWxpYW50LWxhYnMvcmVsaWFudC9nZW4vcmVsaWFudC92MTtyZWxpYW50djFiBnByb3RvMw", [file_forge_v1_forge, file_google_protobuf_timestamp, file_reliant_v1_tools_daemon]);
 
 /**
  * @generated from message reliant.v1.RenameMachineRequest
@@ -239,9 +239,10 @@ export type MachinePoolSpec = Message<"reliant.v1.MachinePoolSpec"> & {
   memberSize: string;
 
   /**
-   * At most this many live runs placed by the pool on one member; 0 is no
-   * limit. A full member is passed over; a pool with every member full
-   * queues the run.
+   * At most this many live runs this pool places on each member, uniformly
+   * regardless of CPU size; unrelated runs do not consume this limit.
+   * 0 is no limit. A full member is passed over; a pool with every member
+   * full queues the run.
    *
    * @generated from field: uint32 max_runs_per_member = 6;
    */
@@ -282,6 +283,17 @@ export type MachinePoolSpec = Message<"reliant.v1.MachinePoolSpec"> & {
    * @generated from field: optional int32 reserved_min_priority = 9;
    */
   reservedMinPriority?: number | undefined;
+
+  /**
+   * The machines whose limits differ from max_runs_per_member and
+   * reserved_slots, so a smaller machine can share a pool with a larger one.
+   * Absent on PutMachinePool keeps the stored entries (a client that predates
+   * the field sends it absent); present replaces them all, and an empty message
+   * clears them. ListMachinePools always sets it.
+   *
+   * @generated from field: reliant.v1.MachinePoolMemberLimits member_limits = 10;
+   */
+  memberLimits?: MachinePoolMemberLimits | undefined;
 };
 
 /**
@@ -290,6 +302,59 @@ export type MachinePoolSpec = Message<"reliant.v1.MachinePoolSpec"> & {
  */
 export const MachinePoolSpecSchema: GenMessage<MachinePoolSpec> = /*@__PURE__*/
   messageDesc(file_reliant_v1_daemon_registry, 10);
+
+/**
+ * MachinePoolMemberLimits is a pool's limits for single machines.
+ *
+ * @generated from message reliant.v1.MachinePoolMemberLimits
+ */
+export type MachinePoolMemberLimits = Message<"reliant.v1.MachinePoolMemberLimits"> & {
+  /**
+   * By machine id (MachinePoolMember.daemon_id). A machine with no entry keeps
+   * the pool's values. An entry may name a machine that is not a member yet:
+   * its limit then holds from its first run.
+   *
+   * @generated from field: map<string, reliant.v1.MachinePoolMemberLimit> by_machine = 1;
+   */
+  byMachine: { [key: string]: MachinePoolMemberLimit };
+};
+
+/**
+ * Describes the message reliant.v1.MachinePoolMemberLimits.
+ * Use `create(MachinePoolMemberLimitsSchema)` to create a new message.
+ */
+export const MachinePoolMemberLimitsSchema: GenMessage<MachinePoolMemberLimits> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_daemon_registry, 11);
+
+/**
+ * MachinePoolMemberLimit is one machine's limits in a pool.
+ *
+ * @generated from message reliant.v1.MachinePoolMemberLimit
+ */
+export type MachinePoolMemberLimit = Message<"reliant.v1.MachinePoolMemberLimit"> & {
+  /**
+   * Replaces the pool's max_runs_per_member on this machine; at least 1. The
+   * pool needs a max_runs_per_member of its own.
+   *
+   * @generated from field: uint32 max_runs = 1;
+   */
+  maxRuns: number;
+
+  /**
+   * Replaces the pool's reserved_slots on this machine; absent is the pool's
+   * own. Must be below max_runs, so every machine keeps a slot for every run.
+   *
+   * @generated from field: optional uint32 reserved_slots = 2;
+   */
+  reservedSlots?: number | undefined;
+};
+
+/**
+ * Describes the message reliant.v1.MachinePoolMemberLimit.
+ * Use `create(MachinePoolMemberLimitSchema)` to create a new message.
+ */
+export const MachinePoolMemberLimitSchema: GenMessage<MachinePoolMemberLimit> = /*@__PURE__*/
+  messageDesc(file_reliant_v1_daemon_registry, 12);
 
 /**
  * MachinePool is a pool with its members as placement sees them now.
@@ -343,7 +408,7 @@ export type MachinePool = Message<"reliant.v1.MachinePool"> & {
  * Use `create(MachinePoolSchema)` to create a new message.
  */
 export const MachinePoolSchema: GenMessage<MachinePool> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 11);
+  messageDesc(file_reliant_v1_daemon_registry, 13);
 
 /**
  * MachinePoolWaiter is one run waiting for a slot on a pool: a trigger
@@ -431,7 +496,7 @@ export type MachinePoolWaiter = Message<"reliant.v1.MachinePoolWaiter"> & {
  * Use `create(MachinePoolWaiterSchema)` to create a new message.
  */
 export const MachinePoolWaiterSchema: GenMessage<MachinePoolWaiter> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 12);
+  messageDesc(file_reliant_v1_daemon_registry, 14);
 
 /**
  * @generated from message reliant.v1.MachinePoolMember
@@ -465,6 +530,19 @@ export type MachinePoolMember = Message<"reliant.v1.MachinePoolMember"> & {
    * @generated from field: string size = 5;
    */
   size: string;
+
+  /**
+   * The limits placement uses on this member: its entry in member_limits, else
+   * the pool's max_runs_per_member (0 is no limit) and reserved_slots.
+   *
+   * @generated from field: uint32 max_runs = 6;
+   */
+  maxRuns: number;
+
+  /**
+   * @generated from field: uint32 reserved_slots = 7;
+   */
+  reservedSlots: number;
 };
 
 /**
@@ -472,7 +550,7 @@ export type MachinePoolMember = Message<"reliant.v1.MachinePoolMember"> & {
  * Use `create(MachinePoolMemberSchema)` to create a new message.
  */
 export const MachinePoolMemberSchema: GenMessage<MachinePoolMember> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 13);
+  messageDesc(file_reliant_v1_daemon_registry, 15);
 
 /**
  * @generated from message reliant.v1.SetDefaultDaemonRequest
@@ -491,7 +569,7 @@ export type SetDefaultDaemonRequest = Message<"reliant.v1.SetDefaultDaemonReques
  * Use `create(SetDefaultDaemonRequestSchema)` to create a new message.
  */
 export const SetDefaultDaemonRequestSchema: GenMessage<SetDefaultDaemonRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 14);
+  messageDesc(file_reliant_v1_daemon_registry, 16);
 
 /**
  * @generated from message reliant.v1.SetDefaultDaemonResponse
@@ -504,7 +582,7 @@ export type SetDefaultDaemonResponse = Message<"reliant.v1.SetDefaultDaemonRespo
  * Use `create(SetDefaultDaemonResponseSchema)` to create a new message.
  */
 export const SetDefaultDaemonResponseSchema: GenMessage<SetDefaultDaemonResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 15);
+  messageDesc(file_reliant_v1_daemon_registry, 17);
 
 /**
  * @generated from message reliant.v1.ClearMachineCachesRequest
@@ -528,7 +606,7 @@ export type ClearMachineCachesRequest = Message<"reliant.v1.ClearMachineCachesRe
  * Use `create(ClearMachineCachesRequestSchema)` to create a new message.
  */
 export const ClearMachineCachesRequestSchema: GenMessage<ClearMachineCachesRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 16);
+  messageDesc(file_reliant_v1_daemon_registry, 18);
 
 /**
  * @generated from message reliant.v1.ClearMachineCachesResponse
@@ -555,7 +633,7 @@ export type ClearMachineCachesResponse = Message<"reliant.v1.ClearMachineCachesR
  * Use `create(ClearMachineCachesResponseSchema)` to create a new message.
  */
 export const ClearMachineCachesResponseSchema: GenMessage<ClearMachineCachesResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 17);
+  messageDesc(file_reliant_v1_daemon_registry, 19);
 
 /**
  * @generated from message reliant.v1.ClearMachineCachesSkip
@@ -577,7 +655,7 @@ export type ClearMachineCachesSkip = Message<"reliant.v1.ClearMachineCachesSkip"
  * Use `create(ClearMachineCachesSkipSchema)` to create a new message.
  */
 export const ClearMachineCachesSkipSchema: GenMessage<ClearMachineCachesSkip> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 18);
+  messageDesc(file_reliant_v1_daemon_registry, 20);
 
 /**
  * @generated from message reliant.v1.ListDaemonsRequest
@@ -590,7 +668,7 @@ export type ListDaemonsRequest = Message<"reliant.v1.ListDaemonsRequest"> & {
  * Use `create(ListDaemonsRequestSchema)` to create a new message.
  */
 export const ListDaemonsRequestSchema: GenMessage<ListDaemonsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 19);
+  messageDesc(file_reliant_v1_daemon_registry, 21);
 
 /**
  * @generated from message reliant.v1.ListDaemonsResponse
@@ -607,7 +685,7 @@ export type ListDaemonsResponse = Message<"reliant.v1.ListDaemonsResponse"> & {
  * Use `create(ListDaemonsResponseSchema)` to create a new message.
  */
 export const ListDaemonsResponseSchema: GenMessage<ListDaemonsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 20);
+  messageDesc(file_reliant_v1_daemon_registry, 22);
 
 /**
  * @generated from message reliant.v1.GetDaemonRequest
@@ -624,7 +702,7 @@ export type GetDaemonRequest = Message<"reliant.v1.GetDaemonRequest"> & {
  * Use `create(GetDaemonRequestSchema)` to create a new message.
  */
 export const GetDaemonRequestSchema: GenMessage<GetDaemonRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 21);
+  messageDesc(file_reliant_v1_daemon_registry, 23);
 
 /**
  * @generated from message reliant.v1.GetDaemonResponse
@@ -641,7 +719,7 @@ export type GetDaemonResponse = Message<"reliant.v1.GetDaemonResponse"> & {
  * Use `create(GetDaemonResponseSchema)` to create a new message.
  */
 export const GetDaemonResponseSchema: GenMessage<GetDaemonResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 22);
+  messageDesc(file_reliant_v1_daemon_registry, 24);
 
 /**
  * @generated from message reliant.v1.ResolveDaemonRequest
@@ -681,7 +759,7 @@ export type ResolveDaemonRequest = Message<"reliant.v1.ResolveDaemonRequest"> & 
  * Use `create(ResolveDaemonRequestSchema)` to create a new message.
  */
 export const ResolveDaemonRequestSchema: GenMessage<ResolveDaemonRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 23);
+  messageDesc(file_reliant_v1_daemon_registry, 25);
 
 /**
  * @generated from message reliant.v1.ResolveDaemonResponse
@@ -703,7 +781,7 @@ export type ResolveDaemonResponse = Message<"reliant.v1.ResolveDaemonResponse"> 
  * Use `create(ResolveDaemonResponseSchema)` to create a new message.
  */
 export const ResolveDaemonResponseSchema: GenMessage<ResolveDaemonResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 24);
+  messageDesc(file_reliant_v1_daemon_registry, 26);
 
 /**
  * @generated from message reliant.v1.ResumeDaemonRequest
@@ -720,7 +798,7 @@ export type ResumeDaemonRequest = Message<"reliant.v1.ResumeDaemonRequest"> & {
  * Use `create(ResumeDaemonRequestSchema)` to create a new message.
  */
 export const ResumeDaemonRequestSchema: GenMessage<ResumeDaemonRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 25);
+  messageDesc(file_reliant_v1_daemon_registry, 27);
 
 /**
  * @generated from message reliant.v1.ResumeDaemonResponse
@@ -744,7 +822,7 @@ export type ResumeDaemonResponse = Message<"reliant.v1.ResumeDaemonResponse"> & 
  * Use `create(ResumeDaemonResponseSchema)` to create a new message.
  */
 export const ResumeDaemonResponseSchema: GenMessage<ResumeDaemonResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 26);
+  messageDesc(file_reliant_v1_daemon_registry, 28);
 
 /**
  * DaemonWaking says a request found the machine it needed asleep, and woke it.
@@ -771,7 +849,7 @@ export type DaemonWaking = Message<"reliant.v1.DaemonWaking"> & {
  * Use `create(DaemonWakingSchema)` to create a new message.
  */
 export const DaemonWakingSchema: GenMessage<DaemonWaking> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 27);
+  messageDesc(file_reliant_v1_daemon_registry, 29);
 
 /**
  * @generated from message reliant.v1.RefreshLocalModelsRequest
@@ -788,7 +866,7 @@ export type RefreshLocalModelsRequest = Message<"reliant.v1.RefreshLocalModelsRe
  * Use `create(RefreshLocalModelsRequestSchema)` to create a new message.
  */
 export const RefreshLocalModelsRequestSchema: GenMessage<RefreshLocalModelsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 28);
+  messageDesc(file_reliant_v1_daemon_registry, 30);
 
 /**
  * @generated from message reliant.v1.RefreshLocalModelsResponse
@@ -805,7 +883,7 @@ export type RefreshLocalModelsResponse = Message<"reliant.v1.RefreshLocalModelsR
  * Use `create(RefreshLocalModelsResponseSchema)` to create a new message.
  */
 export const RefreshLocalModelsResponseSchema: GenMessage<RefreshLocalModelsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 29);
+  messageDesc(file_reliant_v1_daemon_registry, 31);
 
 /**
  * @generated from message reliant.v1.SetLocalModelEndpointsRequest
@@ -831,7 +909,7 @@ export type SetLocalModelEndpointsRequest = Message<"reliant.v1.SetLocalModelEnd
  * Use `create(SetLocalModelEndpointsRequestSchema)` to create a new message.
  */
 export const SetLocalModelEndpointsRequestSchema: GenMessage<SetLocalModelEndpointsRequest> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 30);
+  messageDesc(file_reliant_v1_daemon_registry, 32);
 
 /**
  * @generated from message reliant.v1.SetLocalModelEndpointsResponse
@@ -848,7 +926,7 @@ export type SetLocalModelEndpointsResponse = Message<"reliant.v1.SetLocalModelEn
  * Use `create(SetLocalModelEndpointsResponseSchema)` to create a new message.
  */
 export const SetLocalModelEndpointsResponseSchema: GenMessage<SetLocalModelEndpointsResponse> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 31);
+  messageDesc(file_reliant_v1_daemon_registry, 33);
 
 /**
  * @generated from message reliant.v1.DaemonInfo
@@ -1175,7 +1253,7 @@ export type DaemonInfo = Message<"reliant.v1.DaemonInfo"> & {
  * Use `create(DaemonInfoSchema)` to create a new message.
  */
 export const DaemonInfoSchema: GenMessage<DaemonInfo> = /*@__PURE__*/
-  messageDesc(file_reliant_v1_daemon_registry, 32);
+  messageDesc(file_reliant_v1_daemon_registry, 34);
 
 /**
  * DaemonStatus is the SINGLE status vocabulary for a daemon in this registry.

@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/approvalwrite"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -21,7 +22,7 @@ var prodLaunch = core.ChangeApprovalCard{ChangeID: "chg-1", Action: "launch", Ex
 
 // createToolApproval records a pending tool-call card, as the ApprovalCreate
 // activity does; card is its Forge Change approval, or nil for another tool's.
-func createToolApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, card *core.ChangeApprovalCard) string {
+func createToolApproval(t *testing.T, repo *db.TestDB, chatID, workflowID string, card *core.ChangeApprovalCard) string {
 	t.Helper()
 	meta := map[string]any{"workflow_id": workflowID, "tool_call_id": "call-" + uuid.NewString()}
 	if card != nil {
@@ -31,7 +32,7 @@ func createToolApproval(t *testing.T, repo *db.Repo, chatID, workflowID string, 
 	require.NoError(t, err)
 	metadata := string(raw)
 	id := uuid.New().String()
-	require.NoError(t, repo.CreateApproval(context.Background(), &db.Approval{
+	require.NoError(t, approvalwrite.NewFromRepo(repo, db.ChatActivity(repo)).CreateApproval(context.Background(), &db.Approval{
 		ID: id, ChatID: chatID, ApprovalType: int32(reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL), EntityID: workflowID + ":" + id,
 		Status: int32(reliantv1.ApprovalStatus_APPROVAL_STATUS_PENDING), Title: "Launch experiment new-checkout in prod to 25% of users?", Metadata: &metadata,
 		TemporalWorkflowID: workflowID, CreatedAt: time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC),

@@ -71,21 +71,7 @@ func (s *Service) ListInbox(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to list inbox"))
 	}
-	items := make([]*reliantv1.InboxItem, 0, len(read.pending)+len(read.failing)+len(read.storage)+len(read.declarations))
-	for _, p := range read.pending {
-		// Pending items do not identify a trigger's failure streak. A
-		// prior failure may precede a successful run, so it cannot make
-		// a new launch failure or paused run habitual.
-		items = append(items, inboxItemFromPending(p))
-	}
-	// The read may be shared with concurrent calls (sharedRead): this
-	// response gets its own copies.
-	for _, shared := range [][]*reliantv1.InboxItem{read.failing, read.storage, read.declarations, read.recovery, read.orgKeys, read.automationNotices, read.notices, read.mlRemediations, read.connectionGrants} {
-		for _, it := range shared {
-			items = append(items, proto.CloneOf(it))
-		}
-	}
-	items = append(items, s.secretRequestItems(readCtx, userID, scope)...)
+	items := append(read.items(), s.secretRequestItems(readCtx, userID, scope)...)
 	items = dropSupersededByBroken(items)
 
 	items, err = s.dropDismissed(ctx, userID, items)
@@ -99,10 +85,11 @@ func (s *Service) ListInbox(
 	inProject := func(it *reliantv1.InboxItem) bool {
 		// A machine's storage, and its worktrees, are not any project's:
 		// they show in every scope.
-		// Nor is an org's ML fleet.
+		// Nor is an org's ML fleet, nor an app environment's admin action.
 		return it.ProjectId == projectID || it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE ||
 			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM ||
-			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL
 	}
 	// What the Inbox lists of what is left: the categories asked for, or the
 	// person's filters. Every count below is of what is listed. Unscoped,
@@ -122,6 +109,9 @@ func (s *Service) ListInbox(
 				scoped = append(scoped, it)
 			} else {
 				resp.OtherProjectsCount++
+				if inboxItemBlocks(it) {
+					resp.OtherProjectsBlockingCount++
+				}
 			}
 		}
 		items = scoped
@@ -153,6 +143,24 @@ func (s *Service) ListInbox(
 	}
 	resp.Items = items
 	return connect.NewResponse(resp), nil
+}
+
+// items is every item of the read. It may be shared with concurrent calls
+// (sharedRead), so each call gets its own copies.
+func (r *inboxReads) items() []*reliantv1.InboxItem {
+	items := make([]*reliantv1.InboxItem, 0, len(r.pending)+len(r.failing)+len(r.storage)+len(r.declarations))
+	for _, p := range r.pending {
+		// Pending items do not identify a trigger's failure streak. A
+		// prior failure may precede a successful run, so it cannot make
+		// a new launch failure or paused run habitual.
+		items = append(items, inboxItemFromPending(p))
+	}
+	for _, shared := range [][]*reliantv1.InboxItem{r.failing, r.storage, r.declarations, r.recovery, r.orgKeys, r.automationNotices, r.notices, r.mlRemediations, r.adminApprovals, r.connectionGrants} {
+		for _, it := range shared {
+			items = append(items, proto.CloneOf(it))
+		}
+	}
+	return items
 }
 
 // inboxReadTimeout bounds a shared read (sharedRead), which runs detached
@@ -316,6 +324,11 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 	g.Go(func() error {
 		// No pool connection: control-plane calls only.
 		out.mlRemediations = s.mlRemediationItems(gctx, userID)
+		return nil
+	})
+	g.Go(func() error {
+		// No pool connection: control-plane calls only.
+		out.adminApprovals = s.adminApprovalItems(gctx, userID)
 		return nil
 	})
 	// Recoveries are durable catalog entries, NOT machine storage observations.

@@ -77,7 +77,11 @@ type ServerProcessConfig struct {
 	// The GTM assets bucket (gtm_config.proto). Here, not on the root config,
 	// so only the server roles whose graph reads it (the API server and the
 	// worker) are handed its credentials; the gateway never is.
-	GtmAssets     *GtmAssetsConfig `protobuf:"bytes,19,opt,name=gtm_assets,json=gtmAssets,proto3" json:"gtm_assets,omitempty"`
+	GtmAssets *GtmAssetsConfig `protobuf:"bytes,19,opt,name=gtm_assets,json=gtmAssets,proto3" json:"gtm_assets,omitempty"`
+	// The key browser and phone push notifications are sent with
+	// (web_push_config.proto). The API server registers devices and sends the
+	// test notification with it.
+	WebPush       *WebPushConfig `protobuf:"bytes,20,opt,name=web_push,json=webPush,proto3" json:"web_push,omitempty"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
 }
@@ -234,6 +238,13 @@ func (x *ServerProcessConfig) GetGtm() *GtmConfig {
 func (x *ServerProcessConfig) GetGtmAssets() *GtmAssetsConfig {
 	if x != nil {
 		return x.GtmAssets
+	}
+	return nil
+}
+
+func (x *ServerProcessConfig) GetWebPush() *WebPushConfig {
+	if x != nil {
+		return x.WebPush
 	}
 	return nil
 }
@@ -714,7 +725,7 @@ var File_reliant_config_v1_server_config_proto protoreflect.FileDescriptor
 
 const file_reliant_config_v1_server_config_proto_rawDesc = "" +
 	"\n" +
-	"%reliant/config/v1/server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a(reliant/config/v1/analytics_config.proto\x1a-reliant/config/v1/client_version_config.proto\x1a,reliant/config/v1/control_plane_config.proto\x1a\"reliant/config/v1/gtm_config.proto\x1a+reliant/config/v1/integrations_config.proto\x1a\"reliant/config/v1/llm_config.proto\x1a,reliant/config/v1/observability_config.proto\x1a&reliant/config/v1/preview_config.proto\"\xba\n" +
+	"%reliant/config/v1/server_config.proto\x12\x11reliant.config.v1\x1a\x1bbuf/validate/validate.proto\x1a\x14forge/v1/forge.proto\x1a(reliant/config/v1/analytics_config.proto\x1a-reliant/config/v1/client_version_config.proto\x1a,reliant/config/v1/control_plane_config.proto\x1a\"reliant/config/v1/gtm_config.proto\x1a+reliant/config/v1/integrations_config.proto\x1a\"reliant/config/v1/llm_config.proto\x1a,reliant/config/v1/observability_config.proto\x1a&reliant/config/v1/preview_config.proto\x1a'reliant/config/v1/web_push_config.proto\"\xf7\n" +
 	"\n" +
 	"\x13ServerProcessConfig\x12J\n" +
 	"\rcontrol_plane\x18\x01 \x01(\v2%.reliant.config.v1.ControlPlaneConfigR\fcontrolPlane\x121\n" +
@@ -740,7 +751,8 @@ const file_reliant_config_v1_server_config_proto_rawDesc = "" +
 	"reconciler\x12.\n" +
 	"\x03gtm\x18\x12 \x01(\v2\x1c.reliant.config.v1.GtmConfigR\x03gtm\x12A\n" +
 	"\n" +
-	"gtm_assets\x18\x13 \x01(\v2\".reliant.config.v1.GtmAssetsConfigR\tgtmAssets:\x17\xca\xc1\x18\x13\n" +
+	"gtm_assets\x18\x13 \x01(\v2\".reliant.config.v1.GtmAssetsConfigR\tgtmAssets\x12;\n" +
+	"\bweb_push\x18\x14 \x01(\v2 .reliant.config.v1.WebPushConfigR\awebPush:\x17\xca\xc1\x18\x13\n" +
 	"\areliant\x1a\b\n" +
 	"\x06serverJ\x04\b\t\x10\n" +
 	"R\x06sentry\"\xfc\x01\n" +
@@ -820,6 +832,7 @@ var file_reliant_config_v1_server_config_proto_goTypes = []any{
 	(*ClientVersionPolicy)(nil),        // 14: reliant.config.v1.ClientVersionPolicy
 	(*GtmConfig)(nil),                  // 15: reliant.config.v1.GtmConfig
 	(*GtmAssetsConfig)(nil),            // 16: reliant.config.v1.GtmAssetsConfig
+	(*WebPushConfig)(nil),              // 17: reliant.config.v1.WebPushConfig
 }
 var file_reliant_config_v1_server_config_proto_depIdxs = []int32{
 	8,  // 0: reliant.config.v1.ServerProcessConfig.control_plane:type_name -> reliant.config.v1.ControlPlaneConfig
@@ -838,11 +851,12 @@ var file_reliant_config_v1_server_config_proto_depIdxs = []int32{
 	1,  // 13: reliant.config.v1.ServerProcessConfig.reconciler:type_name -> reliant.config.v1.ReconcilerConfig
 	15, // 14: reliant.config.v1.ServerProcessConfig.gtm:type_name -> reliant.config.v1.GtmConfig
 	16, // 15: reliant.config.v1.ServerProcessConfig.gtm_assets:type_name -> reliant.config.v1.GtmAssetsConfig
-	16, // [16:16] is the sub-list for method output_type
-	16, // [16:16] is the sub-list for method input_type
-	16, // [16:16] is the sub-list for extension type_name
-	16, // [16:16] is the sub-list for extension extendee
-	0,  // [0:16] is the sub-list for field type_name
+	17, // 16: reliant.config.v1.ServerProcessConfig.web_push:type_name -> reliant.config.v1.WebPushConfig
+	17, // [17:17] is the sub-list for method output_type
+	17, // [17:17] is the sub-list for method input_type
+	17, // [17:17] is the sub-list for extension type_name
+	17, // [17:17] is the sub-list for extension extendee
+	0,  // [0:17] is the sub-list for field type_name
 }
 
 func init() { file_reliant_config_v1_server_config_proto_init() }
@@ -858,6 +872,7 @@ func file_reliant_config_v1_server_config_proto_init() {
 	file_reliant_config_v1_llm_config_proto_init()
 	file_reliant_config_v1_observability_config_proto_init()
 	file_reliant_config_v1_preview_config_proto_init()
+	file_reliant_config_v1_web_push_config_proto_init()
 	type x struct{}
 	out := protoimpl.TypeBuilder{
 		File: protoimpl.DescBuilder{

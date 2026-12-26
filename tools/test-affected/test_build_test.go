@@ -20,10 +20,12 @@ func TestTestBuild(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	only := func(s string) *string { return &s }
 	for _, tc := range []struct {
 		name    string
 		broken  string
 		exclude string
+		only    *string // nil means no filter; an empty file selects no untagged packages.
 		wantErr bool
 	}{
 		{name: "valid untagged external and tagged tests"},
@@ -35,6 +37,15 @@ func TestTestBuild(t *testing.T) {
 		{name: "full untagged exclusion", broken: "plain", exclude: "./...\n"},
 		{name: "exact exclusion keeps tagged checks", broken: "tagged", exclude: "./tagged\n", wantErr: true},
 		{name: "full exclusion keeps tagged checks", broken: "tagged", exclude: "./...\n", wantErr: true},
+		{name: "only includes broken deferred package", broken: "plain", only: only("./plain\n"), wantErr: true},
+		{name: "only includes external tests", broken: "external", only: only("./external\n"), wantErr: true},
+		{name: "only omits unselected broken package", broken: "plain", only: only("./external\n")},
+		{name: "empty only selects none", broken: "plain", only: only("")},
+		{name: "only composes with exact exclusion", broken: "plain", only: only("./external\n./plain\n./plain\n"), exclude: "./plain\n"},
+		{name: "only exclusion retains other selected packages", broken: "external", only: only("./plain\n./external\n"), exclude: "./plain\n", wantErr: true},
+		{name: "only composes with full exclusion", broken: "plain", only: only("./plain\n"), exclude: "./...\n"},
+		{name: "only retains tagged checks", broken: "tagged", only: only("./plain\n"), wantErr: true},
+		{name: "empty only and full exclusion retain tagged checks", broken: "tagged", only: only(""), exclude: "./...\n", wantErr: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := t.TempDir()
@@ -75,6 +86,10 @@ func TestTestBuild(t *testing.T) {
 				}
 			}
 			args := []string{"test-build.sh", "-p", "2"}
+			if tc.only != nil {
+				write("only", *tc.only)
+				args = append(args, "--only", "only")
+			}
 			if tc.exclude != "" {
 				write("exclude", tc.exclude)
 				args = append(args, "--exclude", "exclude")

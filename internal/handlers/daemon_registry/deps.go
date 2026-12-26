@@ -1,6 +1,6 @@
 // forge:deps — consumer-declared interfaces for this package's Deps.
 // The interfaces below are this package's own declarations of what it
-// needs from its Deps; mock_gen.go mocks them. *db.Repo satisfies Repository.
+// needs from its Deps; mock_gen.go mocks them. rowreads.Repo satisfies Repository.
 package daemon_registry
 
 import (
@@ -13,7 +13,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
-// Repository is the slice of *db.Repo the daemon_registry handlers use.
+// Repository is the slice of rowreads.Repo the daemon_registry handlers use.
 type Repository interface {
 	GetDaemon(ctx context.Context, id string) (*db.Daemon, error)
 	ListDaemonsByUserID(ctx context.Context, userID string) ([]*db.Daemon, error)
@@ -29,7 +29,6 @@ type Repository interface {
 type Pools interface {
 	SetDaemonLabels(ctx context.Context, userID, daemonID string, labels map[string]string) (bool, error)
 	ListMachinePoolsForUser(ctx context.Context, userID string) ([]*core.MachinePool, error)
-	GetMachinePoolByName(ctx context.Context, userID, name string) (*core.MachinePool, error)
 	PutMachinePool(ctx context.Context, p *core.MachinePool, newID string, now time.Time) (*core.MachinePool, error)
 	DeleteMachinePoolByName(ctx context.Context, userID, name string) error
 	ListMachinePoolMembers(ctx context.Context, pool *core.MachinePool, projectID string) ([]core.MachinePoolMemberRow, error)

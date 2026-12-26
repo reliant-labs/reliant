@@ -9,37 +9,36 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/db/dbtest"
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	dbstore "github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/threads"
+	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
 
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/reliant-labs/reliant/internal/threads"
-
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
 )
 
 // coordinatedDrainStore pauses only the first two claims, after their SQL has
-// established transaction snapshots. Retries bypass the barrier. The embedded
+// run, so both drains hold an open transaction at once. Retries bypass the
+// barrier. The embedded
 // store and the thread service share the real Repo, including its transaction.
 type coordinatedDrainStore struct {
 	DrainAgentMessagesStore
 	MailboxQueue
-	serializable bool
-	claims       atomic.Int32
-	arrived      chan struct{}
-	release      chan struct{}
+	attempts *dbtest.TxCounter
+	claims   atomic.Int32
+	arrived  chan struct{}
+	release  chan struct{}
 }
 
 func (s *coordinatedDrainStore) RunTx(ctx context.Context, policy orm.TxPolicy, f func(context.Context) error) error {
-	if s.serializable {
-		policy = orm.Serializable.WithMaxAttempts(orm.DefaultTxMaxAttempts)
-	}
-	return s.DrainAgentMessagesStore.RunTx(ctx, policy, f)
+	return s.attempts.RunTx(ctx, policy, f)
 }
 
 func (s *coordinatedDrainStore) MarkAgentMessagesDelivered(ctx context.Context, ids []string, at time.Time, messageID string) ([]string, error) {
@@ -72,17 +71,13 @@ func (s *coordinatedDrainStore) MarkAgentMessagesDelivered(ctx context.Context, 
 // is a row lock (the claim is one conditional UPDATE), so under READ COMMITTED
 // no attempt conflicts: counting retries, not timing them, keeps this exact on
 // a loaded host.
+//
+// It runs the drain's own transaction policy only. A second half that forced
+// SERIALIZABLE, to show the old isolation conflicting, was the half that flaked
+// (reliant#4944): which statement meets the conflict varies, and one whose
+// error is not returned leaves 25P02, which that half's policy did not retry.
 func TestDrainAgentMessages_ConcurrentDrainsInOneChatDoNotConflict(t *testing.T) {
 	t.Parallel()
-	for _, serializable := range []bool{false, true} {
-		t.Run(fmt.Sprintf("serializable=%t", serializable), func(t *testing.T) {
-			t.Parallel()
-			testCoordinatedDrains(t, serializable)
-		})
-	}
-}
-
-func testCoordinatedDrains(t *testing.T, serializable bool) {
 	const threadsInChat = 2
 
 	h := NewIdempotencyTestHelper(t)
@@ -98,9 +93,9 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 	threadIDs := make([]string, threadsInChat)
 	for i := range threadIDs {
 		threadIDs[i] = uuid.New().String()
-		_, err := h.Repo().CreateThread(ctx, &db.Thread{ID: threadIDs[i], ChatID: chatID})
+		_, err := rowreads.Of(h.Repo()).CreateThread(ctx, &db.Thread{ID: threadIDs[i], ChatID: chatID})
 		require.NoError(t, err)
-		_, err = h.Repo().CreateContextWindow(ctx, &db.ContextWindow{
+		_, err = dbstore.InsertContextWindow(ctx, h.Repo().ORM(), &db.ContextWindow{
 			ID:       chatID + ":" + threadIDs[i] + ":0",
 			ThreadID: threadIDs[i],
 			Sequence: 0,
@@ -109,15 +104,23 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 		enqueueDrainTestMessage(t, h.Repo(), chatID, chatID, threadIDs[i], fmt.Sprintf("message for agent %d", i), time.Date(2026, time.January, 15, 12, 0, 0, 0, time.UTC))
 	}
 
-	retries := db.RecordRetryBackoffs(h.Repo())
+	pinned := catalogpintest.Repo(t, h.Repo())
+	attempts := dbtest.CountTx(pinned)
 	store := &coordinatedDrainStore{
-		DrainAgentMessagesStore: rowreads.WithRepo(h.Repo()),
+		DrainAgentMessagesStore: pinned,
 		MailboxQueue:            dbstore.NewAgentMessageExtStore(h.Repo().ORM()),
-		serializable:            serializable,
+		attempts:                attempts,
 		arrived:                 make(chan struct{}, threadsInChat),
 		release:                 make(chan struct{}),
 	}
-	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{Store: store, Mailbox: store, Threads: threads.New(threads.Deps{Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM())})})
+	act := NewDrainAgentMessagesActivity(DrainAgentMessagesDeps{
+		Store: store, Mailbox: store,
+		Threads: threads.New(threads.Deps{
+			Repo: rowreads.WithRepo(h.Repo()), Messages: dbstore.NewMessageExtStore(h.Repo().ORM()), Senders: dbstore.NewThreadExtStore(h.Repo().ORM()),
+			// This drain only saves messages; it never interrupts or cancels tools.
+			Chats: nil, Signaler: &threads.MockTemporalSignaler{}, ToolCanceler: &threads.MockToolCanceler{},
+		}),
+	})
 	start := make(chan struct{})
 	outputs := make([]DrainAgentMessagesOutput, threadsInChat)
 	errs := make([]error, threadsInChat)
@@ -140,7 +143,7 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 	}
 	close(start)
 	// MarkAgentMessagesDelivered has executed a statement in each transaction,
-	// establishing its snapshot, but neither may write the shared chat yet.
+	// but neither may write the shared chat yet.
 	for range threadsInChat {
 		select {
 		case <-store.arrived:
@@ -155,11 +158,8 @@ func testCoordinatedDrains(t *testing.T, serializable bool) {
 		require.NoError(t, err, "drain of thread %d of %d", i+1, threadsInChat)
 		assert.Equal(t, 1, outputs[i].Count, "drain of thread %d delivered its message", i+1)
 	}
-	if serializable {
-		assert.Positive(t, retries.Len(), "the old isolation must conflict on the overlapping snapshots")
-	} else {
-		assert.Zero(t, retries.Len(), "no drain transaction conflicted and had to be retried")
-	}
+	assert.Equal(t, threadsInChat, attempts.Transactions(), "each drain ran one transaction")
+	assert.Zero(t, attempts.Retries(), "no drain transaction conflicted and had to be retried")
 	for _, thread := range threadIDs {
 		queued, err := dbstore.ListQueuedAgentMessagesForThread(ctx, h.Repo().ORM(), thread)
 		require.NoError(t, err)

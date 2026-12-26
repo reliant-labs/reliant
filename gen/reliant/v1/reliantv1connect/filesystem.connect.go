@@ -107,6 +107,9 @@ const (
 	// FileSystemServiceListMachineDirectoryProcedure is the fully-qualified name of the
 	// FileSystemService's ListMachineDirectory RPC.
 	FileSystemServiceListMachineDirectoryProcedure = "/reliant.v1.FileSystemService/ListMachineDirectory"
+	// FileSystemServiceListFilePathsProcedure is the fully-qualified name of the FileSystemService's
+	// ListFilePaths RPC.
+	FileSystemServiceListFilePathsProcedure = "/reliant.v1.FileSystemService/ListFilePaths"
 )
 
 // FileSystemServiceClient is a client for the reliant.v1.FileSystemService service.
@@ -207,6 +210,23 @@ type FileSystemServiceClient interface {
 	// FailedPrecondition with the error reason "machine_browse_unsupported";
 	// a path that is a file is FailedPrecondition with "not_a_directory".
 	ListMachineDirectory(context.Context, *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error)
+	// ListFilePaths lists the workspace's files as one flat list of
+	// workspace-relative paths: the candidates of a find-a-file-by-name picker
+	// (the web's quick file open), which GetFileTree served badly. A tree is
+	// shaped for a person expanding folders; bounded by depth and a 50k-node
+	// budget, it left folders unexpanded that the picker had to count as
+	// missing files.
+	//
+	// It lists what a person looking for a file should find: the repository's
+	// .gitignore rules apply everywhere (a tracked .github/workflows/ci.yml is
+	// listed, an ignored .env or .forge/ is not), dependency and build folders
+	// (node_modules, vendor, dist, ...) are skipped, and symlinked folders are
+	// not followed. With `query` it returns only the best matches, so a
+	// project with more files than one response holds is still searched
+	// whole. A machine whose daemon predates this rpc is FailedPrecondition
+	// with the error reason "file_list_unsupported"; GetFileTree still works
+	// there.
+	ListFilePaths(context.Context, *connect.Request[v1.ListFilePathsRequest]) (*connect.Response[v1.ListFilePathsResponse], error)
 }
 
 // NewFileSystemServiceClient constructs a client for the reliant.v1.FileSystemService service. By
@@ -369,6 +389,13 @@ func NewFileSystemServiceClient(httpClient connect.HTTPClient, baseURL string, o
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
+		listFilePaths: connect.NewClient[v1.ListFilePathsRequest, v1.ListFilePathsResponse](
+			httpClient,
+			baseURL+FileSystemServiceListFilePathsProcedure,
+			connect.WithSchema(fileSystemServiceMethods.ByName("ListFilePaths")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 	}
 }
 
@@ -398,6 +425,7 @@ type fileSystemServiceClient struct {
 	getFolderArchiveStatus *connect.Client[v1.GetFolderArchiveStatusRequest, v1.GetFolderArchiveStatusResponse]
 	releaseFolderArchive   *connect.Client[v1.ReleaseFolderArchiveRequest, v1.ReleaseFolderArchiveResponse]
 	listMachineDirectory   *connect.Client[v1.ListMachineDirectoryRequest, v1.ListMachineDirectoryResponse]
+	listFilePaths          *connect.Client[v1.ListFilePathsRequest, v1.ListFilePathsResponse]
 }
 
 // GetFileTree calls reliant.v1.FileSystemService.GetFileTree.
@@ -520,6 +548,11 @@ func (c *fileSystemServiceClient) ListMachineDirectory(ctx context.Context, req 
 	return c.listMachineDirectory.CallUnary(ctx, req)
 }
 
+// ListFilePaths calls reliant.v1.FileSystemService.ListFilePaths.
+func (c *fileSystemServiceClient) ListFilePaths(ctx context.Context, req *connect.Request[v1.ListFilePathsRequest]) (*connect.Response[v1.ListFilePathsResponse], error) {
+	return c.listFilePaths.CallUnary(ctx, req)
+}
+
 // FileSystemServiceHandler is an implementation of the reliant.v1.FileSystemService service.
 type FileSystemServiceHandler interface {
 	// GetFileTree returns the file tree structure for a project
@@ -618,6 +651,23 @@ type FileSystemServiceHandler interface {
 	// FailedPrecondition with the error reason "machine_browse_unsupported";
 	// a path that is a file is FailedPrecondition with "not_a_directory".
 	ListMachineDirectory(context.Context, *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error)
+	// ListFilePaths lists the workspace's files as one flat list of
+	// workspace-relative paths: the candidates of a find-a-file-by-name picker
+	// (the web's quick file open), which GetFileTree served badly. A tree is
+	// shaped for a person expanding folders; bounded by depth and a 50k-node
+	// budget, it left folders unexpanded that the picker had to count as
+	// missing files.
+	//
+	// It lists what a person looking for a file should find: the repository's
+	// .gitignore rules apply everywhere (a tracked .github/workflows/ci.yml is
+	// listed, an ignored .env or .forge/ is not), dependency and build folders
+	// (node_modules, vendor, dist, ...) are skipped, and symlinked folders are
+	// not followed. With `query` it returns only the best matches, so a
+	// project with more files than one response holds is still searched
+	// whole. A machine whose daemon predates this rpc is FailedPrecondition
+	// with the error reason "file_list_unsupported"; GetFileTree still works
+	// there.
+	ListFilePaths(context.Context, *connect.Request[v1.ListFilePathsRequest]) (*connect.Response[v1.ListFilePathsResponse], error)
 }
 
 // NewFileSystemServiceHandler builds an HTTP handler from the service implementation. It returns
@@ -776,6 +826,13 @@ func NewFileSystemServiceHandler(svc FileSystemServiceHandler, opts ...connect.H
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
+	fileSystemServiceListFilePathsHandler := connect.NewUnaryHandler(
+		FileSystemServiceListFilePathsProcedure,
+		svc.ListFilePaths,
+		connect.WithSchema(fileSystemServiceMethods.ByName("ListFilePaths")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	return "/reliant.v1.FileSystemService/", http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		switch r.URL.Path {
 		case FileSystemServiceGetFileTreeProcedure:
@@ -826,6 +883,8 @@ func NewFileSystemServiceHandler(svc FileSystemServiceHandler, opts ...connect.H
 			fileSystemServiceReleaseFolderArchiveHandler.ServeHTTP(w, r)
 		case FileSystemServiceListMachineDirectoryProcedure:
 			fileSystemServiceListMachineDirectoryHandler.ServeHTTP(w, r)
+		case FileSystemServiceListFilePathsProcedure:
+			fileSystemServiceListFilePathsHandler.ServeHTTP(w, r)
 		default:
 			http.NotFound(w, r)
 		}
@@ -929,4 +988,8 @@ func (UnimplementedFileSystemServiceHandler) ReleaseFolderArchive(context.Contex
 
 func (UnimplementedFileSystemServiceHandler) ListMachineDirectory(context.Context, *connect.Request[v1.ListMachineDirectoryRequest]) (*connect.Response[v1.ListMachineDirectoryResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.ListMachineDirectory is not implemented"))
+}
+
+func (UnimplementedFileSystemServiceHandler) ListFilePaths(context.Context, *connect.Request[v1.ListFilePathsRequest]) (*connect.Response[v1.ListFilePathsResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.FileSystemService.ListFilePaths is not implemented"))
 }
