@@ -148,7 +148,7 @@ export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWri
   const [variant, setVariant] = useState(change.everyoneVariant || change.rolloutVariant || newVariant);
   const [percent, setPercent] = useState(() => percentOf(change));
   const [draft, setDraft] = useState<Draft>(() => draftOf(change, variants));
-  const [confirming, setConfirming] = useState<"everyone" | "end" | null>(null);
+  const [confirming, setConfirming] = useState<"everyone" | "share" | "ramp" | "end" | null>(null);
 
   // A new revision from the server (a write, a conflict refetch) updates the
   // fields the reader has not edited and keeps the ones they have. Keyed on
@@ -197,6 +197,8 @@ export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWri
 
   const share = `${formatBp(percentBp ?? 0)}%`;
   const shareLabel = plainSwitch ? `Turn on for ${share}` : `Give ${share} ${variant}`;
+  // A percentage of 100 is the same step as "on for everyone", so it asks the same.
+  const asksAtFull = change.approvalRequired && percentBp === 10000;
 
   /** Save the draft if it changed; the revision the next write must name. Null when the save failed. */
   const saveDraft = async (): Promise<number | null> => {
@@ -439,11 +441,11 @@ export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWri
             {variantSelect}
             {percentInput}
             {rampsRollout ? (
-              <Button variant="primary" onClick={() => void ramp()} disabled={isBusy || !!actionReason} loading={busy?.startsWith("Change to")}>
+              <Button variant="primary" onClick={() => (asksAtFull ? setConfirming("ramp") : void ramp())} disabled={isBusy || !!actionReason} loading={busy?.startsWith("Change to")}>
                 Change to {formatBp(percentBp ?? 0)}%
               </Button>
             ) : (
-              <Button variant="primary" onClick={() => void rollOut(false)} disabled={isBusy || !!actionReason || !variant} loading={busy === shareLabel}>
+              <Button variant="primary" onClick={() => (asksAtFull ? setConfirming("share") : void rollOut(false))} disabled={isBusy || !!actionReason || !variant} loading={busy === shareLabel}>
                 {shareLabel}
               </Button>
             )}
@@ -482,19 +484,26 @@ export function WhoGetsIt({ change, unreadable, envName, initialWho, busy, onWri
       </div>
 
       <TurnOnConfirm
-        open={confirming === "everyone"}
+        open={confirming === "everyone" || confirming === "share" || confirming === "ramp"}
         flagKey={change.key}
         envName={envName}
-        confirmLabel={everyoneLabel}
+        confirmLabel={confirming === "ramp" ? `Change to ${share}` : confirming === "share" ? shareLabel : everyoneLabel}
         version={plainSwitch ? undefined : variant}
+        // An open run keeps its own targeting; a new one freezes the draft's.
+        among={confirming === "everyone" ? undefined : targetingLocked && change.currentRun ? change.currentRun : { unit: draft.unit, audience }}
         onCancel={() => setConfirming(null)}
-        onPercentage={() => {
-          setConfirming(null);
-          setWho("some");
-        }}
+        onPercentage={
+          confirming === "everyone"
+            ? () => {
+                setConfirming(null);
+                setWho("some");
+              }
+            : undefined
+        }
         onConfirm={() => {
+          const asked = confirming;
           setConfirming(null);
-          void rollOut(true);
+          void (asked === "ramp" ? ramp() : rollOut(asked === "everyone"));
         }}
       />
       <ConfirmationDialog
