@@ -14,6 +14,7 @@ vi.mock('@tanstack/react-router', () => ({
 }))
 
 vi.mock('@/hooks/apps-queries', () => ({
+  useOrgEnvironments: () => ({ data: undefined }),
   useApps: () => ({
     apps: [{ name: 'storefront', envs: [], previews: 0 }],
     loading: false,

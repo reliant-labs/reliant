@@ -1,0 +1,22 @@
+name: dates_are_the_persons_own
+description: >-
+  08:00 on Monday in Tokyo is still Sunday in UTC. The brief is dated Monday, looks back over the weekend, and
+  keeps its note under Monday's date.
+inputs:
+  investigate: false
+  sections: [work]
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-13T23:00:00Z", timezone: Asia/Tokyo}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {items: [], total: 0}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+expect:
+  outcome: completed
+  node_outputs:
+    route: {day: "2026-12-14", label: "Mon 14 Dec", since: "2026-12-10T23:00:00Z"}

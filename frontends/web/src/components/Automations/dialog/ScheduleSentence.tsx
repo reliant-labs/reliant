@@ -15,7 +15,9 @@
 
 import { useMemo, useState } from "react";
 
+import { useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
 import { describeSchedule } from "@/lib/cronText";
+import { isOwnerTimeZone, ownerTimeZoneLabel, resolveTimeZone } from "@/lib/timeZone";
 import { cn } from "@/lib/utils";
 import { errorTextClass, fieldClass, hintClass, textareaClass } from "../../workflow/run/runFormStyles";
 import {
@@ -68,6 +70,7 @@ export function ScheduleSentence({
   const [examplesOpen, setExamplesOpen] = useState(false);
   const localError = validateScheduleForm(value);
   const zoneError = validateTimezone(timezone);
+  const ownerZone = useOwnerTimeZone();
   // Problems show once the parent says so (on submit); until then the preview
   // line says the schedule is unfinished, which is enough while typing.
   const shownError = error;
@@ -75,13 +78,14 @@ export function ScheduleSentence({
 
   const preview = useMemo(() => {
     if (localError || zoneError) return null;
-    const zone = timezone.trim() || "UTC";
+    const zone = resolveTimeZone(timezone, ownerZone);
     const runs = nextRuns(value, zone, now ?? new Date());
     if (runs && runs.length > 0) {
-      return `Next runs: ${runs.map((r) => formatRun(r, zone)).join(", ")} (${friendlyZoneName(zone)})`;
+      const named = isOwnerTimeZone(timezone) ? ` · ${ownerTimeZoneLabel(ownerZone)}` : ` (${friendlyZoneName(zone)})`;
+      return `Next runs: ${runs.map((r) => formatRun(r, zone)).join(", ")}${named}`;
     }
-    return `Runs: ${describeSchedule({ ...scheduleFromForm(value), timezone: zone })}`;
-  }, [value, timezone, now, localError, zoneError]);
+    return `Runs: ${describeSchedule({ ...scheduleFromForm(value), timezone: timezone.trim() || "UTC" }, ownerZone)}`;
+  }, [value, timezone, now, localError, zoneError, ownerZone]);
 
   return (
     <fieldset className="min-w-0 space-y-2" disabled={disabled}>

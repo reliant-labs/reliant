@@ -114,3 +114,21 @@ describe("describeSchedule", () => {
     expect(describeSchedule({ cron: [] })).toBe("No schedule");
   });
 });
+
+describe("a `timezone: owner` schedule", () => {
+  const schedule = { cron: ["0 8 * * 1-5"], timezone: "owner" };
+
+  it("names the person's zone, never the word", () => {
+    expect(describeSchedule(schedule, "America/Chicago")).toBe("Every weekday at 8:00 AM · Your time zone (America/Chicago)");
+    expect(describeSchedule(schedule, "")).toBe("Every weekday at 8:00 AM · Your time zone (UTC until set)");
+    // Not read yet: no zone is claimed.
+    expect(describeSchedule(schedule)).toBe("Every weekday at 8:00 AM · Your time zone");
+    expect(timezoneLabel("owner", "Europe/Berlin")).toBe("Your time zone (Europe/Berlin)");
+  });
+
+  it("names it on a cron it cannot put in words too", () => {
+    expect(describeSchedule({ cron: ["0 8 1 * 1"], timezone: "owner" }, "Asia/Tokyo")).toBe(
+      "Cron 0 8 1 * 1 · Your time zone (Asia/Tokyo)",
+    );
+  });
+});

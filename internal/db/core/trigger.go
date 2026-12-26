@@ -588,6 +588,37 @@ type ScheduleConfig struct {
 	CatchupWindow string `json:"catchup_window,omitempty"`
 }
 
+// MarshalJSON keeps the persisted zone readable by older workers. Owner-following
+// intent is additive metadata; older releases run the UTC projection.
+func (c ScheduleConfig) MarshalJSON() ([]byte, error) {
+	type plain ScheduleConfig
+	owner := c.Timezone == "owner"
+	if owner {
+		c.Timezone = "UTC"
+	}
+	return json.Marshal(struct {
+		plain
+		OwnerTimezone bool `json:"owner_timezone,omitempty"`
+	}{plain(c), owner})
+}
+
+// UnmarshalJSON restores owner-following intent for workers that support it.
+func (c *ScheduleConfig) UnmarshalJSON(data []byte) error {
+	type plain ScheduleConfig
+	var stored struct {
+		plain
+		OwnerTimezone bool `json:"owner_timezone,omitempty"`
+	}
+	if err := json.Unmarshal(data, &stored); err != nil {
+		return err
+	}
+	*c = ScheduleConfig(stored.plain)
+	if stored.OwnerTimezone {
+		c.Timezone = "owner"
+	}
+	return nil
+}
+
 // Schedule overlap policies.
 const (
 	ScheduleOverlapSkip  = "skip"

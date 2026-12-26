@@ -88,9 +88,10 @@ type SourceKind string
 
 // The surfaces.
 const (
-	SourceChat          SourceKind = "chat"
-	SourceTool          SourceKind = "tool"
-	SourceBrief         SourceKind = "brief"
+	SourceChat SourceKind = "chat"
+	SourceTool SourceKind = "tool"
+	// SourceWorkflow is a workflow's own step writing for the run's owner.
+	SourceWorkflow      SourceKind = "workflow"
 	SourceVoice         SourceKind = "voice"
 	SourceConsolidation SourceKind = "consolidation"
 	SourceImportFile    SourceKind = "import_file"
@@ -101,7 +102,7 @@ const (
 
 func (k SourceKind) valid() bool {
 	switch k {
-	case SourceChat, SourceTool, SourceBrief, SourceVoice, SourceConsolidation, SourceImportFile, SourceUserUI, SourceAPI, SourceReview:
+	case SourceChat, SourceTool, SourceWorkflow, SourceVoice, SourceConsolidation, SourceImportFile, SourceUserUI, SourceAPI, SourceReview:
 		return true
 	}
 	return false
@@ -264,7 +265,7 @@ type ScopeRequest struct {
 	// ActorUserID is the person reading, or the person an agent acts for.
 	ActorUserID string
 	// ChatID is the chat the read happens in; "" for the actor's own
-	// surfaces (the Memory page, the brief acting for its owner).
+	// surfaces (the Memory page, a run acting for its owner).
 	ChatID string
 	// ThreadID picks the thread whose memory policy sets the default read
 	// set; "" uses general.
@@ -320,7 +321,7 @@ type RememberRequest struct {
 	ProjectID   string
 	Source      SourceKind
 	// ByPerson is true only for a person's direct act (the UI, voice
-	// "remember that", a brief button). It approves what it writes.
+	// "remember that"). It approves what it writes.
 	ByPerson bool
 	// Scope "" is inferred: a preference or feedback is the person's own,
 	// a fact with a repo is the repo's, else the project's, else personal.
@@ -331,10 +332,8 @@ type RememberRequest struct {
 	RepoKey   string
 	Subject   string
 	Body      string
-	// Tags are keys a workflow matches facts on, each 1 to 100 characters:
-	// the daily brief's routine state is tagged "brief:snooze",
-	// "brief:dismiss", "brief:less", "brief:acted" and "brief-item:<key>"
-	// (BriefTag*).
+	// Tags are keys a workflow matches facts on, each 1 to 100
+	// characters. They are the workflow's own; memory reads no meaning in them.
 	Tags      []string
 	Citations []Citation
 	// Supersedes replaces that fact atomically with this one.
@@ -346,7 +345,7 @@ type RememberRequest struct {
 	// author's default: none for a person, 90 days for an agent, 30 for
 	// untrusted input.
 	ExpiresAt *time.Time
-	// neverExpires is reserved for service-owned, user-requested routine preferences.
+	// neverExpires is a routine preference's (RoutineFact.NeverExpires).
 	// It does not override the lifetime of untrusted input.
 	neverExpires bool
 	// Untrusted marks a fact derived from outside-authored text: it stays a
@@ -406,7 +405,7 @@ type ReviseRequest struct {
 	ByPerson bool
 }
 
-// ListRequest pages what Actor may read (the Memory page, the brief).
+// ListRequest pages what Actor may read (the Memory page, a run).
 type ListRequest struct {
 	ActorUserID string
 	ChatID      string

@@ -48,7 +48,7 @@ func TestSettingsService_SyncReliantProvider_PersistsKeyAndEmitsRefetch(t *testi
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_abcdef0123456789abcdef0123456789"}
 	wakes := &chatWakes{}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
 
 	ctx := newSettingsServiceTestContext()
 
@@ -91,7 +91,7 @@ func TestSettingsService_SyncReliantProvider_RotationComesFromControlPlane(t *te
 	require.NoError(t, err)
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_next000000000000000000000000000000", issueRotated: true}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
 	resp, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.NoError(t, err)
 	assert.True(t, resp.Msg.RotatedKey)
@@ -117,7 +117,7 @@ func TestSettingsService_SyncReliantProvider_MissingJWTUnauthenticated(t *testin
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "user-without-jwt")
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_should_not_be_used"}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
 
 	_, err := svc.SyncReliantProvider(ctx, connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.Error(t, err)
@@ -134,7 +134,7 @@ func TestSettingsService_SyncReliantProvider_ControlPlaneErrorPropagates(t *test
 
 	fake := &fakeControlPlaneClient{issueErr: errors.New("boom")}
 	wakes := &chatWakes{}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
 
 	_, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.Error(t, err)

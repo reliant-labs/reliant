@@ -11,7 +11,6 @@ import { connectGitHub } from "@/lib/github-connect";
 import { useEventBus } from "@/lib/event-context";
 import { useCompleteOnboarding } from "@/hooks/useOnboardingQueries";
 import { trackEvent } from "@/lib/analytics";
-import { applyBriefChoice } from "../applyBriefChoice";
 import { finalizeOnboardingSideEffects } from "../useOnboardingComplete";
 import { leaveOnboarding } from "../leaveOnboarding";
 import { markOnboardingFinalized } from "../analytics";
@@ -143,8 +142,6 @@ export function GitHubConnectStep({ plan, updatePlan, returnTo }: StepProps) {
       // This path always shows the gate below, so the exit is always the
       // gate's job.
       await finalizeOnboardingSideEffects();
-      // The brief offer's answer, now that onboarding is complete. Never fails the flow.
-      await applyBriefChoice(plan, added.projectId || opened?.id);
       await runCommit(plan);
     } catch (err) {
       if (isMissingGitCredentialError(err)) {

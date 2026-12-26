@@ -59,7 +59,7 @@ nodes:
       tools_config:
 ` + toolsConfig))
 	require.NoError(t, err)
-	svc := NewTestTrigger(t, WithTriggerDeps(Deps{
+	svc := NewTestTrigger(t, WithTriggerDeps(Deps{DefaultDecisions: &StubDefaultDecisions{},
 		Logger:         testkit.Logger(t),
 		Config:         &config.Config{},
 		Repo:           repo,

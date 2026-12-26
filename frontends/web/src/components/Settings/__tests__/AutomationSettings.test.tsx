@@ -24,6 +24,8 @@ vi.mock("@/hooks/settings-service-hooks_gen", () => ({
   useBatchUpsertSettings: () => ({ isPending: false, error: null, mutate: state.save }),
   useDeleteSetting: () => ({ isPending: false, error: null, mutate: state.remove }),
 }));
+// Has its own test (TimeZoneSetting.test.tsx).
+vi.mock("../TimeZoneSetting", () => ({ TimeZoneSetting: () => null }));
 vi.mock("@/store/projectStore", () => ({
   useProjectStore: (select: (s: { currentProject: typeof state.currentProject }) => unknown) =>
     select({ currentProject: state.currentProject }),

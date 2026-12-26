@@ -6,7 +6,7 @@
  * (`allowed_daemon_sizes`). Marking S1 "Covered" would promise a machine the
  * daemon service refuses at the last step of onboarding.
  */
-import { render, screen } from "@testing-library/react";
+import { render, screen, within } from "@testing-library/react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { describe, expect, it, vi } from "vitest";
 import type { ReactNode } from "react";
@@ -111,7 +111,8 @@ describe("ComputeStep — a coupon covers the coupon unit", () => {
 
     // Nothing picked yet: the selected tile is the one the coupon runs. S1
     // would be refused by the daemon service at the last onboarding step.
-    const selected = screen.getAllByRole("button").filter((el) => el.getAttribute("aria-pressed") === "true");
+    const sizes = within(screen.getByRole("group", { name: "Sandbox size" }));
+    const selected = sizes.getAllByRole("button").filter((el) => el.getAttribute("aria-pressed") === "true");
     expect(selected).toHaveLength(1);
     expect(selected[0]).toHaveTextContent(/Covered/);
     expect(selected[0]).toHaveTextContent(/^M/);
