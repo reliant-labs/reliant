@@ -180,6 +180,7 @@ func TestMachineOfAnotherOwner(t *testing.T) {
 	env, ctx := storetest.New(t), context.Background()
 	now := time.Date(2026, 12, 26, 8, 0, 0, 0, time.UTC)
 	full := 0.9
+	seedMachine(t, env, "m", "ann", "self_hosted", "m")
 	for i := range 5 {
 		require.NoError(t, store.RecordMachineSample(ctx, env.ORM, core.MachineSample{
 			DaemonID: "m", UserID: "ann", SampledAt: now.Add(-time.Duration(i+1) * time.Minute), IOFull: &full,
@@ -187,11 +188,18 @@ func TestMachineOfAnotherOwner(t *testing.T) {
 	}
 	alert := core.MachineAlert{ID: "anns", UserID: "ann", DaemonID: "m", Kind: core.MachineAlertDiskSaturated, StartedAt: now, UpdatedAt: now}
 	require.NoError(t, store.SaveMachineAlert(ctx, env.ORM, alert))
+	mustExec(t, env, `DELETE FROM daemons WHERE id = 'm'`)
 	seedMachine(t, env, "m", "bob", "self_hosted", "m")
+	points, err := store.MachineHistory(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), now.Add(time.Minute), time.Minute)
+	require.NoError(t, err)
+	assert.Empty(t, points)
+	inbox, err := store.ListInboxMachineAlerts(ctx, env.ORM, "bob", now.Add(-time.Hour))
+	require.NoError(t, err)
+	assert.Empty(t, inbox)
 	quiet := 0.01
 	require.NoError(t, store.RecordMachineSample(ctx, env.ORM, core.MachineSample{DaemonID: "m", UserID: "bob", SampledAt: now, IOFull: &quiet}))
 
-	points, err := store.MachineHistory(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), now.Add(time.Minute), time.Minute)
+	points, err = store.MachineHistory(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), now.Add(time.Minute), time.Minute)
 	require.NoError(t, err)
 	assert.Len(t, points, 1)
 	alerts, err := store.ListMachineAlerts(ctx, env.ORM, "bob", "m", now.Add(-time.Hour), 10)
@@ -204,7 +212,16 @@ func TestMachineOfAnotherOwner(t *testing.T) {
 	assert.Equal(t, 1, readings[0].IOFullSamples)
 	assert.InDelta(t, quiet, readings[0].IOFull, 1e-9)
 
-	// The previous owner's alert ends, which makes room for one of the new's.
+	// Not even by its id is the previous owner's alert changed.
+	stolen := alert
+	stolen.UserID, stolen.Value = "bob", 0.7
+	require.NoError(t, store.SaveMachineAlert(ctx, env.ORM, stolen))
+	theirs, err := store.ListMachineAlerts(ctx, env.ORM, "ann", "m", now.Add(-time.Hour), 10)
+	require.NoError(t, err)
+	require.Len(t, theirs, 1)
+	assert.Zero(t, theirs[0].Value)
+
+	// It ends, which makes room for one of the new owner's.
 	require.NoError(t, store.EndAlertsOfRemovedMachines(ctx, env.ORM, now))
 	alert.ID, alert.UserID = "bobs", "bob"
 	require.NoError(t, store.SaveMachineAlert(ctx, env.ORM, alert))

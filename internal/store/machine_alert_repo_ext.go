@@ -28,7 +28,8 @@ import (
 type MachineAlertExtra struct {
 }
 
-// SaveMachineAlert writes a, new or changed, by its id. A second open alert
+// SaveMachineAlert writes a, new or changed, by its id; it never changes one of
+// another owner or machine. A second open alert
 // of one machine, kind and volume is refused by the table.
 func SaveMachineAlert(ctx context.Context, db orm.Context, a core.MachineAlert) error {
 	if a.ID == "" || a.UserID == "" || a.DaemonID == "" {
@@ -38,7 +39,8 @@ func SaveMachineAlert(ctx context.Context, db orm.Context, a core.MachineAlert) 
 INSERT INTO machine_alerts (id, user_id, daemon_id, kind, volume, value, peak, started_at, updated_at, ended_at)
 VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
 ON CONFLICT (id) DO UPDATE SET volume = EXCLUDED.volume, value = EXCLUDED.value, peak = EXCLUDED.peak,
-    updated_at = EXCLUDED.updated_at, ended_at = EXCLUDED.ended_at`,
+    updated_at = EXCLUDED.updated_at, ended_at = EXCLUDED.ended_at
+WHERE machine_alerts.user_id = EXCLUDED.user_id AND machine_alerts.daemon_id = EXCLUDED.daemon_id`,
 		a.ID, a.UserID, a.DaemonID, string(a.Kind), a.Volume, a.Value, a.Peak, a.StartedAt, a.UpdatedAt, a.EndedAt)
 	if err != nil {
 		return fmt.Errorf("failed to save a machine alert: %w", err)
