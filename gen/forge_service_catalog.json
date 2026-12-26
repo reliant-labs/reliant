@@ -13327,6 +13327,12 @@
               "kind": "enum",
               "type_name": "reliant.v1.ChatAccessLevel",
               "optional": true
+            },
+            {
+              "name": "usage_limit_wait_reason",
+              "kind": "enum",
+              "type_name": "reliant.v1.UsageLimitWaitReason",
+              "optional": true
             }
           ],
           "reliant.v1.ChatErrorUpdate": [
@@ -14299,6 +14305,16 @@
               "name": "thinking_level",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MessageSender": [
@@ -14401,6 +14417,16 @@
               "name": "attachments",
               "kind": "string",
               "repeated": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.ReplayEvent": [
@@ -15469,6 +15495,10 @@
             "TOOL_CALL_STATUS_CANCELLED",
             "TOOL_CALL_STATUS_BACKGROUNDED"
           ],
+          "reliant.v1.UsageLimitWaitReason": [
+            "USAGE_LIMIT_WAIT_REASON_UNSPECIFIED",
+            "USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS"
+          ],
           "reliant.v1.VoiceSpeaker": [
             "VOICE_SPEAKER_UNSPECIFIED",
             "VOICE_SPEAKER_PERSON",
@@ -15621,6 +15651,10 @@
             5,
             6
           ],
+          "reliant.v1.UsageLimitWaitReason": [
+            0,
+            1
+          ],
           "reliant.v1.VoiceSpeaker": [
             0,
             1,
@@ -15721,6 +15755,10 @@
           "reliant.v1.ToolCallStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ToolCallStatus"
+          },
+          "reliant.v1.UsageLimitWaitReason": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "UsageLimitWaitReason"
           },
           "reliant.v1.VoiceSpeaker": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -54604,6 +54642,16 @@
               "name": "thinking_level",
               "kind": "string",
               "optional": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
+              "kind": "string",
+              "optional": true
             }
           ],
           "reliant.v1.MessageSender": [
@@ -76312,6 +76360,12 @@
               "kind": "enum",
               "type_name": "reliant.v1.ChatAccessLevel",
               "optional": true
+            },
+            {
+              "name": "usage_limit_wait_reason",
+              "kind": "enum",
+              "type_name": "reliant.v1.UsageLimitWaitReason",
+              "optional": true
             }
           ],
           "reliant.v1.ChatMember": [
@@ -76928,6 +76982,10 @@
             "RESOURCE_VISIBILITY_PRIVATE",
             "RESOURCE_VISIBILITY_ORG"
           ],
+          "reliant.v1.UsageLimitWaitReason": [
+            "USAGE_LIMIT_WAIT_REASON_UNSPECIFIED",
+            "USAGE_LIMIT_WAIT_REASON_COLLABORATOR_ORG_ACCOUNTS"
+          ],
           "reliant.v1.WorkflowDraftStatus": [
             "WORKFLOW_DRAFT_STATUS_UNSPECIFIED",
             "WORKFLOW_DRAFT_STATUS_DRAFT",
@@ -77009,6 +77067,10 @@
             1,
             2
           ],
+          "reliant.v1.UsageLimitWaitReason": [
+            0,
+            1
+          ],
           "reliant.v1.WorkflowDraftStatus": [
             0,
             1,
@@ -77069,6 +77131,10 @@
           "reliant.v1.ResourceVisibility": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
             "GoName": "ResourceVisibility"
+          },
+          "reliant.v1.UsageLimitWaitReason": {
+            "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
+            "GoName": "UsageLimitWaitReason"
           },
           "reliant.v1.WorkflowDraftStatus": {
             "ImportPath": "github.com/reliant-labs/reliant/gen/reliant/v1",
@@ -77687,6 +77753,16 @@
             },
             {
               "name": "thinking_level",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_user_id",
+              "kind": "string",
+              "optional": true
+            },
+            {
+              "name": "author_name",
               "kind": "string",
               "optional": true
             }
@@ -104937,6 +105013,17 @@
       "candidates": [
         "ORM"
       ],
+      "providers": [
+        "ORM"
+      ],
+      "resolution": "composition_expression"
+    },
+    {
+      "consumer": "Streaming",
+      "field": "ChatActivity",
+      "interface": "github.com/reliant-labs/reliant/internal/handlers/streaming.ChatActivityReader",
+      "methods": [],
+      "candidates": [],
       "providers": [
         "ORM"
       ],

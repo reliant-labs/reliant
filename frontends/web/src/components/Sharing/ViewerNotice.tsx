@@ -68,8 +68,11 @@ export function ViewerNotice({ chat }: { chat: Chat }) {
             {org ? ` with ${org.name}` : ""} · Read only
           </p>
           <p className="text-xs text-muted-foreground">
-            You can read along as it runs. Only {actor} can send messages, approve tool calls or answer questions. Tool
-            results stay on their machine.
+            {chat.accessLevel === undefined
+              ? `You can read along as it runs. Only ${actor} can send messages, approve tool calls or answer questions. Tool results stay on their machine.`
+              : // A server with chat collaboration names the level: members at
+                // reply may write here too, so "only the owner" would be wrong.
+                `You can read along as it runs, but you can't send messages, approve tool calls or answer questions in it. Tool results stay on ${ownerName ? `${ownerName}'s` : "the owner's"} machine.`}
           </p>
         </div>
         {moderate && (

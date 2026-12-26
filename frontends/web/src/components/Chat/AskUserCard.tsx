@@ -48,6 +48,11 @@ import { memo, useId, useMemo, useState } from "react";
 import { CheckCircle2, ChevronDown, ChevronRight, CircleSlash, ListTodo, MessageCircleQuestion, Undo2 } from "lucide-react";
 import { toast } from "sonner";
 import { answerQuestion, useAsyncQuestions, type QuestionInfo } from "@/hooks/question-queries";
+import { chatKeys, useChat } from "@/hooks/chat-queries";
+import { questionServiceKeys } from "@/hooks/question-service-hooks_gen";
+import { isReplyingMember } from "@/lib/chatAccess";
+import { memberRefusal } from "@/lib/memberReplies";
+import { queryClient } from "@/lib/query-client";
 import { cn } from "@/lib/utils";
 import { LinkifiedText } from "./LinkifiedText";
 import { SafeMarkdown } from "./SafeMarkdown";
@@ -162,14 +167,25 @@ function AskUserCardComponent({ chatId, toolCallId, input, finished = false }: A
   const [expanded, setExpanded] = useState(false);
   const bodyId = useId();
 
+  // Who may answer: the owner, and a member at reply or manage
+  // (lib/chatAccess). Anyone else reading the chat sees the question, not a form.
+  const chat = useChat(chatId).data;
+  const canAnswer = !chat?.viewerAccess || isReplyingMember(chat);
   const onSubmit = async (answer: { answers: QuestionAnswer[] }) => {
     if (!chatId || !question) return;
     try {
       await answerQuestion(chatId, question.questionId, answer);
     } catch (error) {
-      toast.error(isTask ? "Could not send your update" : "Could not send your answer", {
-        description: error instanceof Error ? error.message : String(error),
-      });
+      let description = error instanceof Error ? error.message : String(error);
+      if (chat?.viewerAccess) {
+        // A member's answer: say why plainly, and re-read what changed
+        // (another person answered first, or their access went away).
+        const refusal = memberRefusal(error, "answer");
+        description = refusal.text;
+        if (refusal.questionTaken) void queryClient.invalidateQueries({ queryKey: questionServiceKeys.all });
+        if (refusal.accessLost) void queryClient.invalidateQueries({ queryKey: chatKeys.detail(chatId) });
+      }
+      toast.error(isTask ? "Could not send your update" : "Could not send your answer", { description });
       setAttempt((n) => n + 1);
     }
   };
@@ -385,7 +401,7 @@ function AskUserCardComponent({ chatId, toolCallId, input, finished = false }: A
               </li>
             ))}
           </ul>
-        ) : mode === "async" && items ? (
+        ) : mode === "async" && items && canAnswer ? (
           <div className="mt-3">
             {isTask ? (
               <TaskPrompt

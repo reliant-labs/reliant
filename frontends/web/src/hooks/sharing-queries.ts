@@ -122,6 +122,23 @@ export function useOrgMemberNames(orgId: string | null): ReadonlyMap<string, str
 }
 
 /**
+ * Display names of `orgId`'s members by user id, names only: a member with no
+ * name is left out (never their email), so a label falls back to the name a
+ * message recorded (lib/messageAuthors). Null reads nothing.
+ */
+export function useOrgMemberDisplayNames(orgId: string | null): ReadonlyMap<string, string> {
+  const members = useMembers(hasControlPlane && orgId ? orgId : "");
+  return useMemo(() => {
+    const names = new Map<string, string>();
+    for (const m of (members.data?.pages ?? []).flatMap((page) => page.members)) {
+      const name = m.name?.trim();
+      if (m.externalId && name) names.set(m.externalId, name);
+    }
+    return names;
+  }, [members.data]);
+}
+
+/**
  * Share a chat with its org, or make it private: the owner's toggle, and an
  * org admin's "make private". On success the chat's own caches carry the new
  * visibility at once (the header and the sidebar row read them), and every
