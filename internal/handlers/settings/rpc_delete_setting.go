@@ -44,6 +44,11 @@ func (s *Service) DeleteSetting(ctx context.Context, req *connect.Request[relian
 		logging.WarnContext(ctx, "Failed to emit config_health refetch after DeleteSetting", "error", err)
 	}
 
+	// With no time zone, `timezone: owner` schedules go back to UTC.
+	if err := s.applyTimezone(ctx, userID, projectID, req.Msg.Key); err != nil {
+		return nil, err
+	}
+
 	return connect.NewResponse(&reliantv1.DeleteSettingResponse{
 		Success: true,
 		Message: "Setting deleted successfully",

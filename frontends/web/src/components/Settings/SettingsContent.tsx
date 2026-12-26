@@ -31,7 +31,6 @@ import { PresetsSettings } from "./PresetsSettings";
 import { useProjectStore } from "../../store/projectStore";
 import { ProjectsSection } from "./ProjectsSection";
 import { AutomationSettings } from "./AutomationSettings";
-import { DailyBriefSettings } from "./DailyBriefSettings";
 import { MemorySettings } from "./memory/MemorySettings";
 
 // Cloud settings sections are lazy-loaded so they code-split out of the main
@@ -92,8 +91,6 @@ export function SettingsContent({ activeSection }: SettingsContentProps) {
         return <ChatEditorSettings />;
       case "notifications":
         return <NotificationSettings />;
-      case "daily-brief":
-        return <DailyBriefSettings />;
       case "privacy":
         return <PrivacySettings />;
       case "memory":

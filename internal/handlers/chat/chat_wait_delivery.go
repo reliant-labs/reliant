@@ -120,7 +120,7 @@ func (s *Service) DeliverWaitResult(ctx context.Context, waitID string) (WaitDel
 		return WaitNothingOwed, nil
 	}
 	if chat.State == db.ChatStateArchived {
-		if _, err := s.deps.Waits.CancelChatWaits(ctx, chat.ID, "chat_archived", "the chat was archived before the wait's result was delivered"); err != nil {
+		if _, err := s.deps.Waits.CancelChatWaits(ctx, chat.ID, core.WaitCancelledByChatArchived, "the chat was archived before the wait's result was delivered"); err != nil {
 			return WaitNothingOwed, fmt.Errorf("cancel the archived chat's waits: %w", err)
 		}
 		logging.InfoContext(ctx, "[DeliverWaitResult] The chat is archived; cancelled its waits instead of delivering",

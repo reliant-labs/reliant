@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { cn } from "../../lib/utils";
-import { BarChart3, Brain, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, Sunrise, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
+import { BarChart3, Brain, Building2, CircleUser, Sparkles, Keyboard, Info, List, Monitor, Code, User, Shield, ShieldCheck, Lock, FolderOpen, Globe, GitBranch, Bell, KeyRound, Github, CreditCard, Server, Layers, Zap, MessageSquare, Plug, ChevronRight, Boxes, ToggleRight } from "lucide-react";
 import Tooltip from "../forge-ui/tooltip";
 import { McpIcon } from "../icons/McpIcon";
 import { hasControlPlane } from "../../services/controlPlane/config";
@@ -177,7 +177,7 @@ const sectionGroups: SectionGroup[] = [
       { id: "navigation", label: "Navigation & scope", icon: Layers },
       { id: "chat-editor", label: "Chat & editor", icon: MessageSquare },
       { id: "notifications", label: "Notifications", icon: Bell },
-      { id: "daily-brief", label: "Daily brief", icon: Sunrise },
+      { id: "automations", label: "Automations", icon: Zap },
       { id: "shortcuts", label: "Keyboard shortcuts", icon: Keyboard },
     ],
   },
@@ -187,7 +187,6 @@ const sectionGroups: SectionGroup[] = [
     items: [
       { id: "prompts", label: "Prompts", icon: List },
       { id: "presets", label: "Presets", icon: Layers },
-      { id: "automations", label: "Approve agent changes", icon: Zap },
       { id: "branches", label: "Workspaces", icon: GitBranch },
       // Tokens exist to let a self-hosted machine or headless daemon connect.
       { id: "tokens", label: "Access tokens", icon: KeyRound },

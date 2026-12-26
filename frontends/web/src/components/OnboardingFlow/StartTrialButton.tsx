@@ -61,10 +61,9 @@ export function StartTrialButton({
         compute: "cloud_free_trial",
         computePlanId: undefined,
         computeSettled: true,
-        // Straight to a chat: with this intent derivation skips the brief
-        // offer and the "what first" question (isTrialStart).
+        // Straight to a chat: with this intent derivation skips the "what
+        // first" question (isTrialStart).
         intent: "chat",
-        brief: undefined,
         modelProvider: onCredit ? "reliant_credits" : undefined,
         creditSettled: onCredit ? true : undefined,
         aiCreditCents: undefined,

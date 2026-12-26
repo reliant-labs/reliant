@@ -42,15 +42,17 @@ import { useFireTrigger, triggerServiceKeys } from "@/hooks/trigger-service-hook
 import { runServiceKeys } from "@/hooks/run-service-hooks_gen";
 import { useRunList } from "@/hooks/run-queries";
 import { useDaemonStatus } from "@/hooks/useDaemonStatus";
+import { useDescribeSchedule, useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
 import { useProjects } from "@/hooks/project-queries";
 import { useProjectStore } from "@/store/projectStore";
 import { automationHealth } from "@/lib/automationHealth";
 import { automationUnits, type AutomationUnit } from "@/lib/automationUnits";
-import { describeSchedule, describeTriggerSource } from "@/lib/cronText";
+import { describeTriggerSource } from "@/lib/cronText";
 import { deprecationOf, describeDeclaredSource, isAlertingWebhook, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { formatAbsoluteTime, formatRelativeTime } from "@/lib/relativeTime";
 import { triggerRunsWorkflow } from "@/lib/triggerRail";
 import { automationAnchorId, triggerAnchorId } from "@/lib/workflowsArea";
+import { isOwnerTimeZone, ownerTimeZoneLabel } from "@/lib/timeZone";
 import { cn } from "@/lib/utils";
 import Card, { CardInset } from "../../forge-ui/card";
 import ConfirmationDialog from "../../forge-ui/confirmation_dialog";
@@ -113,6 +115,7 @@ export function TriggersCard({
   const triggers = useTriggers();
   const { projects } = useProjects();
   const naming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
 
   const mine = useMemo(() => (triggers.data ?? []).filter((t) => triggerRunsWorkflow(t, workflowRef)), [triggers.data, workflowRef]);
@@ -361,8 +364,12 @@ function TriggerRow({
   onToggleExpanded: () => void;
 }) {
   const { switchTriggers, isPending } = useSwitchTriggers();
+  const describeSchedule = useDescribeSchedule();
+  const ownerZone = useOwnerTimeZone();
   const health = automationHealth(trigger);
-  const what = declared ? describeDeclaredSource(declared, describeSchedule, naming) : describeTriggerSource(trigger.source, naming);
+  const what = declared
+    ? describeDeclaredSource(declared, describeSchedule, naming)
+    : describeTriggerSource(trigger.source, naming, ownerZone);
   const label = triggerLabel(trigger);
   const panelId = `${triggerAnchorId(trigger.id)}-detail`;
   const deprecation = declared ? deprecationOf(declared) : undefined;
@@ -438,7 +445,7 @@ function TriggerRow({
       )}
       {expanded && (
         <div id={panelId} className="space-y-3 border-t border-border/60 px-3 py-3">
-          <TriggerActions trigger={trigger} />
+          <TriggerActions trigger={trigger} onByDefault={!!declared?.enabledByDefault} />
           <TriggerDefinition trigger={trigger} />
           {hasTriggerEvents(trigger) ? <TriggerHistoryTabs trigger={trigger} /> : <TriggerHistory trigger={trigger} />}
           <ActivationCarry triggerId={trigger.id} />
@@ -457,16 +464,18 @@ const FIRE_REFRESH_MS = [2_000, 5_000, 10_000, 20_000];
  * settings, recorded as a trigger event. (Run… on the page header is the
  * attended start, a different thing.) Then Edit — a hand-made trigger's own
  * form; a declared one's settings are its project's — and Delete, or Remove
- * for a declared one that is broken.
+ * for a declared one that is broken, or that was turned on for the person
+ * (`enabled_by_default`): they did not ask for it, so they may remove it, and
+ * the server does not turn it on again.
  */
-function TriggerActions({ trigger }: { trigger: Trigger }) {
+function TriggerActions({ trigger, onByDefault }: { trigger: Trigger; onByDefault: boolean }) {
   const queryClient = useQueryClient();
   const fire = useFireTrigger();
   const deleteTrigger = useDeleteTrigger();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const label = triggerLabel(trigger);
   const declared = !!trigger.workflowTrigger;
-  const canRemove = !declared || automationHealth(trigger).key === "broken";
+  const canRemove = !declared || onByDefault || automationHealth(trigger).key === "broken";
 
   const onFire = () =>
     fire.mutate(
@@ -516,7 +525,7 @@ function TriggerActions({ trigger }: { trigger: Trigger }) {
       <ConfirmationDialog
         open={confirmingDelete}
         title={declared ? `Remove ${label}?` : `Delete ${label}?`}
-        description="It will stop running. Runs it already started are kept."
+        description={`It will stop running.${onByDefault ? " It is not turned on again by itself." : ""} Runs it already started are kept.`}
         confirmLabel={declared ? "Remove trigger" : "Delete trigger"}
         loading={deleteTrigger.isPending}
         onConfirm={onDelete}
@@ -529,6 +538,8 @@ function TriggerActions({ trigger }: { trigger: Trigger }) {
 function TriggerDefinition({ trigger }: { trigger: Trigger }) {
   const schedule = triggerSchedule(trigger);
   const naming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
+  const ownerZone = useOwnerTimeZone();
   const { daemons } = useDaemonStatus();
   const daemon = daemons.find((d) => d.daemonId === trigger.daemonId);
   const inputCount = Object.keys(trigger.presets).length + Object.keys(trigger.params).length;
@@ -552,7 +563,7 @@ function TriggerDefinition({ trigger }: { trigger: Trigger }) {
           {describeSchedule(schedule)}
           <span className="mt-0.5 block font-mono text-xs text-muted-foreground">
             {[...schedule.cron, ...(schedule.interval ? [`every ${schedule.interval}`] : [])].join(" · ")}
-            {` · ${schedule.timezone}`}
+            {` · ${isOwnerTimeZone(schedule.timezone) ? ownerTimeZoneLabel(ownerZone) : schedule.timezone}`}
           </span>
         </span>
       ) : (

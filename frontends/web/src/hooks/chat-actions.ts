@@ -369,7 +369,7 @@ export async function compactChat(chatId: string, threadId: string): Promise<{
 export async function branchChat(
   chatId: string,
   request: BranchChatRequest & { worktreeId?: string; noMachine?: boolean },
-): Promise<{ chat: Chat }> {
+): Promise<{ chat: Chat; startError?: string }> {
   if (!request.messageId) {
     throw new Error("messageId is required for branching");
   }
@@ -380,7 +380,7 @@ export async function branchChat(
     worktreeId: request.worktreeId,
     noMachine: request.noMachine || undefined,
   });
-  return { chat: chatOf(response) };
+  return { chat: chatOf(response), startError: response.startError };
 }
 
 /**

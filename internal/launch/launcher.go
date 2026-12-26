@@ -253,7 +253,11 @@ func (l *Launcher) launch(ctx context.Context, ev Event, spec Spec) (*Result, er
 	// alone: Engine's StartRun carries no message, and with none there is
 	// nothing to title.
 	workflowStart := ev.Kind == core.TriggerEventKindAgentStartRun && spec.Workflow != ""
-	if !hasUserContent && len(spec.Attachments) == 0 {
+	if spec.AnswerHeld {
+		if spec.ChatID == "" || len(spec.Messages) > 0 || len(spec.Attachments) > 0 {
+			return nil, &ValidationError{Reason: "answering a held message starts an existing chat and adds no message to it"}
+		}
+	} else if !hasUserContent && len(spec.Attachments) == 0 {
 		published := db.IsPublishedPin(spec.CatalogPin)
 		if !workflowStart && !published {
 			return nil, &ValidationError{Reason: "at least one user message or attachment is required"}
@@ -839,7 +843,10 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 	existing, err := l.events.GetTriggerEventByDedupe(ctx, ev.Kind, ev.DedupeKey)
 	switch {
 	case err == nil:
-		if isRetryOf(existing, ev.Kind, fingerprint) {
+		// Answering what the thread holds says nothing new, so it finishes
+		// whatever start is recorded, a send of the person's own that failed
+		// included, rather than overwrite its record.
+		if spec.AnswerHeld || isRetryOf(existing, ev.Kind, fingerprint) {
 			if !pending {
 				return nil, &AlreadyLaunchedError{ChatID: chat.ID, EventID: existing.ID}
 			}
@@ -956,7 +963,7 @@ func (l *Launcher) launchPending(ctx context.Context, ev Event, spec Spec, seed 
 			if err != nil {
 				return fmt.Errorf("failed to load earlier trigger event: %w", err)
 			}
-			if isRetryOf(stored, ev.Kind, fingerprint) {
+			if spec.AnswerHeld || isRetryOf(stored, ev.Kind, fingerprint) {
 				// A concurrent identical start committed first; its messages
 				// are already on the thread.
 				return nil

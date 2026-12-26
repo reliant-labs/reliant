@@ -19,7 +19,7 @@ const claimed: Partial<LaunchPlan> = {
 };
 
 describe("a claimed trial", () => {
-  it("with credit goes straight to finishing: no payment, brief or project question", () => {
+  it("with credit goes straight to finishing: no payment or project question", () => {
     const plan: Partial<LaunchPlan> = { ...claimed, modelProvider: "reliant_credits", creditSettled: true };
     expect(deriveStep(plan, facts)).toBe("finish");
     expect(getStepsForPlan(plan, facts)).toEqual(["compute", "model", "finish"]);
@@ -37,7 +37,7 @@ describe("a claimed trial", () => {
 
   it("leaves every other plan's steps and Back as they were", () => {
     const paid: Partial<LaunchPlan> = { compute: "cloud_paid", modelProvider: "anthropic" };
-    expect(deriveStep({ ...paid, computeSettled: true }, facts)).toBe("brief");
+    expect(deriveStep({ ...paid, computeSettled: true }, facts)).toBe("project-choice");
     expect(backClears("model", paid)).toBe(BACK_CLEARS.model);
   });
 });

@@ -71,7 +71,7 @@ func TestServerActionsActForTheRunOwner(t *testing.T) {
 			"batch_id": "memcons:ada:2026-12-17:1", "model_cost_usd": 0.02, "review_shown_on": "2026-12-17",
 			"results": []any{map[string]any{"thread_id": "t1", "episode": map[string]any{"summary": "s"},
 				"decisions": []any{map[string]any{"op": "add", "fact": map[string]any{"kind": "fact", "subject": "a", "body": "b"}}}}},
-			"daily_note": map[string]any{"local_date": "2026-12-17", "subject": "Brief", "body": "top: x"},
+			"routine_facts": []any{map[string]any{"kind": "preference", "subject": "Less mail", "body": "x", "never_expires": true}},
 		}})
 	require.Nil(t, out.Err)
 	require.Equal(t, "ada", apply.ActorUserID)
@@ -80,7 +80,7 @@ func TestServerActionsActForTheRunOwner(t *testing.T) {
 	require.InDelta(t, 0.02, *apply.ModelCostUSD, 1e-9)
 	require.Equal(t, briefDay, *apply.ReviewShownOn)
 	require.Equal(t, memory.OpAdd, apply.Results[0].Decisions[0].Op)
-	require.Equal(t, "Brief", apply.DailyNote.Subject)
+	require.True(t, apply.RoutineFacts[0].NeverExpires)
 	require.EqualValues(t, 3, out.Result.Data["added"])
 	require.Equal(t, "Memory: learned 3 facts from 1 chats, retired 2 expired, flagged 0 for review", out.Result.Content)
 

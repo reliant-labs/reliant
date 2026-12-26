@@ -8,7 +8,6 @@ export const ONBOARDING_STEPS = [
   'compute',
   'model',
   'checkout',
-  'brief',
   'project-choice',
   'github-connect',
   'finish',
@@ -28,7 +27,6 @@ export const STEP_LABELS: Record<OnboardingStepId, string> = {
   'compute': 'Machine',
   'model': 'Model',
   'checkout': 'Payment',
-  'brief': 'Brief',
   'project-choice': 'Project',
   'github-connect': 'GitHub',
   'finish': 'Finish',
@@ -104,10 +102,7 @@ export function getStepsForPlan(
   // the bar can never show a step derivation will not route to.
   if (checkoutIsOwed(plan, facts)) steps.push('checkout');
 
-  // A trial goes straight to a chat: no brief offer, which would also spend
-  // its credit every day. Nothing is recorded, so it can be turned on later.
-  if (!isTrialStart(plan)) steps.push('brief');
-
+  // A trial goes straight to a chat, through the finish step.
   if (isCloudCompute(plan.compute) && !isTrialStart(plan)) {
     steps.push('project-choice');
     if (plan.intent === 'existing_codebase') {
@@ -211,11 +206,6 @@ export function deriveStep(
   // /settings/billing here instead; that is what this clause replaces.
   if (checkoutIsOwed(plan, facts)) return 'checkout';
 
-  // The daily brief offer: on, off or skipped, the answer is only recorded
-  // here (`plan.brief`). Its trigger is created by the terminal step, after
-  // onboarding completes (applyBriefChoice.ts), never by this step.
-  if (!plan.brief && !isTrialStart(plan)) return 'brief';
-
   if (!isCloudCompute(plan.compute) || isTrialStart(plan)) return 'finish';
 
   if (!plan.intent) return 'project-choice';
@@ -280,11 +270,8 @@ export const BACK_CLEARS: Record<OnboardingStepId, (keyof LaunchPlan)[]> = {
     'computeSettled',
     'creditSettled',
   ],
-  // Back from the brief offer returns to the model step, as the terminal
-  // steps did before it; Back from a terminal step returns to the offer.
-  'brief': ['modelProvider'],
-  'project-choice': ['brief'],
-  'finish': ['brief'],
+  'project-choice': ['modelProvider'],
+  'finish': ['modelProvider'],
   'github-connect': ['intent'],
 };
 

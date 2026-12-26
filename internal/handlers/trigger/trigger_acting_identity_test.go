@@ -24,15 +24,14 @@ import (
 func TestActingIdentityFor_SourceDefaultsAndStoredChoices(t *testing.T) {
 	github := &triggers.Source{Kind: core.TriggerKindIntegration, Integration: "github"}
 	for _, tc := range []struct {
-		name       string
-		source     *triggers.Source
-		chosen     reliantv1.ActingIdentity
-		existing   *core.Trigger
-		workflow   string
-		activation string
-		hosted     bool
-		want       core.ActingIdentity
-		refused    bool
+		name     string
+		source   *triggers.Source
+		chosen   reliantv1.ActingIdentity
+		existing *core.Trigger
+		declared reliantv1.ActingIdentity
+		hosted   bool
+		want     core.ActingIdentity
+		refused  bool
 	}{
 		{name: "new GitHub defaults app", source: github, hosted: true, want: core.ActingIdentityApp},
 		{name: "explicit app", source: github, chosen: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, hosted: true, want: core.ActingIdentityApp},
@@ -53,13 +52,14 @@ func TestActingIdentityFor_SourceDefaultsAndStoredChoices(t *testing.T) {
 		{name: "no control plane: schedule owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, want: core.ActingIdentityOwner},
 		{name: "no control plane: webhook owner", source: &triggers.Source{Kind: core.TriggerKindWebhook}, want: core.ActingIdentityOwner},
 		{name: "no control plane: workflow event owner", source: &triggers.Source{Kind: core.TriggerKindWorkflowEvent}, want: core.ActingIdentityOwner},
-		// The daily brief acts as its owner unless app is chosen: its memory
-		// step consolidates only in an owner-private run.
-		{name: "new daily brief defaults owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, workflow: BriefWorkflow, hosted: true, want: core.ActingIdentityOwner},
-		{name: "new daily brief activation defaults owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, workflow: BriefWorkflow, activation: "daily", hosted: true, want: core.ActingIdentityOwner},
-		{name: "daily brief explicit app", source: &triggers.Source{Kind: core.TriggerKindSchedule}, workflow: BriefWorkflow, chosen: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, hosted: true, want: core.ActingIdentityApp},
-		{name: "stored app daily brief unchanged", source: &triggers.Source{Kind: core.TriggerKindSchedule}, workflow: BriefWorkflow, existing: &core.Trigger{ActingIdentity: core.ActingIdentityApp}, hosted: true, want: core.ActingIdentityApp},
-		{name: "daily brief without control plane owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, workflow: BriefWorkflow, want: core.ActingIdentityOwner},
+		// A declaration's acting_identity is the default of a new activation,
+		// never a change to a stored one, and never over a choice.
+		{name: "new activation takes the declared owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, declared: reliantv1.ActingIdentity_ACTING_IDENTITY_OWNER, hosted: true, want: core.ActingIdentityOwner},
+		{name: "new activation takes the declared app", source: &triggers.Source{Kind: core.TriggerKindSchedule}, declared: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, hosted: true, want: core.ActingIdentityApp},
+		{name: "explicit app over a declared owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, declared: reliantv1.ActingIdentity_ACTING_IDENTITY_OWNER, chosen: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, hosted: true, want: core.ActingIdentityApp},
+		{name: "explicit owner over a declared app", source: &triggers.Source{Kind: core.TriggerKindSchedule}, declared: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, chosen: reliantv1.ActingIdentity_ACTING_IDENTITY_OWNER, hosted: true, want: core.ActingIdentityOwner},
+		{name: "stored app unchanged by a declared owner", source: &triggers.Source{Kind: core.TriggerKindSchedule}, declared: reliantv1.ActingIdentity_ACTING_IDENTITY_OWNER, existing: &core.Trigger{ActingIdentity: core.ActingIdentityApp}, hosted: true, want: core.ActingIdentityApp},
+		{name: "declared app without control plane fails closed", source: &triggers.Source{Kind: core.TriggerKindSchedule}, declared: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, refused: true},
 		{name: "missing bot infrastructure fails closed", source: github, refused: true},
 		{name: "explicit app without control plane fails closed", source: &triggers.Source{Kind: core.TriggerKindSchedule}, chosen: reliantv1.ActingIdentity_ACTING_IDENTITY_APP, refused: true},
 	} {
@@ -68,11 +68,8 @@ func TestActingIdentityFor_SourceDefaultsAndStoredChoices(t *testing.T) {
 			if tc.hosted {
 				svc.deps.ControlPlane = &fakeControlPlaneClient{}
 			}
-			def := &reliantv1.TriggerDefinition{ActingIdentity: tc.chosen, Workflow: tc.workflow}
-			if tc.activation != "" {
-				def.Source = &reliantv1.TriggerDefinition_WorkflowTrigger{WorkflowTrigger: tc.activation}
-			}
-			got, err := svc.actingIdentityFor(def, tc.existing, tc.source)
+			def := &reliantv1.TriggerDefinition{ActingIdentity: tc.chosen}
+			got, err := svc.actingIdentityFor(def, tc.existing, tc.source, tc.declared)
 			if tc.refused {
 				require.Error(t, err)
 				assert.Equal(t, connect.CodeFailedPrecondition, svcerr.Code(err))
