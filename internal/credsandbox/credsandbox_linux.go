@@ -1112,14 +1112,6 @@ func rebuildWithout(dir string, names []string) error {
 				return fmt.Errorf("recreating %s: %w", to, err)
 			}
 			if err := unix.Mount(from, to, "", unix.MS_BIND|unix.MS_REC, ""); err != nil {
-				// Entries can disappear after Lstat while the host is writing.
-				// Leave them absent rather than failing the whole sandbox.
-				if _, statErr := os.Lstat(from); errors.Is(err, unix.ENOENT) && errors.Is(statErr, os.ErrNotExist) {
-					if err := os.Remove(to); err != nil {
-						return fmt.Errorf("removing vanished entry %s: %w", to, err)
-					}
-					continue
-				}
 				return fmt.Errorf("binding %s: %w", to, err)
 			}
 		default:
@@ -1129,12 +1121,6 @@ func rebuildWithout(dir string, names []string) error {
 			}
 			_ = f.Close()
 			if err := unix.Mount(from, to, "", unix.MS_BIND, ""); err != nil {
-				if _, statErr := os.Lstat(from); errors.Is(err, unix.ENOENT) && errors.Is(statErr, os.ErrNotExist) {
-					if err := os.Remove(to); err != nil {
-						return fmt.Errorf("removing vanished entry %s: %w", to, err)
-					}
-					continue
-				}
 				return fmt.Errorf("binding %s: %w", to, err)
 			}
 		}
