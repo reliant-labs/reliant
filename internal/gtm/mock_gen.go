@@ -5949,7 +5949,7 @@ func (m *MockSentHeadersReader) SentHeadersCalls() []MockSentHeadersReaderSentHe
 var _ SentHeadersReader = (*MockSentHeadersReader)(nil)
 
 // forge:section MockStore
-// forge:hash=250562f343b52de7db7eae6da1469de4840e17d627cf48fb8f0c2ef45e2874b9
+// forge:hash=6a867701da0589871e24ea32614c14941f9028486b7af9b0e3d76c0749fe3284
 
 // MockStore is a test mock for the Store interface.
 //
@@ -5975,6 +5975,7 @@ type MockStore struct {
 	CountAttentionFunc                func(context.Context, string, time.Time, []string) (Attention, error)
 	ReviewQueuesFunc                  func(context.Context, string, time.Time, time.Duration) (map[string]ReviewQueue, error)
 	RecordArrivalFunc                 func(context.Context, string, string, string, time.Time) error
+	RecordTakeoverFunc                func(context.Context, string, string, string, time.Time) error
 	ListReviewersFunc                 func(context.Context, string) ([]string, error)
 	GetItemFunc                       func(context.Context, string, string) (*store.GtmItem, error)
 	HoldItemSendFunc                  func(context.Context, string, string, int32, string, time.Time) error
@@ -6348,6 +6349,15 @@ func (m *MockStore) RecordArrival(ctx context.Context, orgID string, itemID stri
 		return m.RecordArrivalFunc(ctx, orgID, itemID, reviewer, at)
 	}
 	return contractkit.MockNotSet("MockStore", "RecordArrival")
+}
+
+// RecordTakeover records the call and delegates to RecordTakeoverFunc when set.
+func (m *MockStore) RecordTakeover(ctx context.Context, orgID string, itemID string, reviewer string, at time.Time) error {
+	m.Recorder.Record("RecordTakeover", ctx, orgID, itemID, reviewer, at)
+	if m.RecordTakeoverFunc != nil {
+		return m.RecordTakeoverFunc(ctx, orgID, itemID, reviewer, at)
+	}
+	return contractkit.MockNotSet("MockStore", "RecordTakeover")
 }
 
 // ListReviewers records the call and delegates to ListReviewersFunc when set.
@@ -8816,6 +8826,32 @@ func (m *MockStore) RecordArrivalCalls() []MockStoreRecordArrivalCall {
 	var out []MockStoreRecordArrivalCall
 	for _, c := range m.Recorder.Calls("RecordArrival") {
 		var r MockStoreRecordArrivalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.OrgID, _ = c.Args[1].(string)
+		r.ItemID, _ = c.Args[2].(string)
+		r.Reviewer, _ = c.Args[3].(string)
+		r.At, _ = c.Args[4].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreRecordTakeoverCall is one recorded call of MockStore.RecordTakeover, one
+// field per parameter.
+type MockStoreRecordTakeoverCall struct {
+	Ctx      context.Context
+	OrgID    string
+	ItemID   string
+	Reviewer string
+	At       time.Time
+}
+
+// RecordTakeoverCalls returns every recorded RecordTakeover call, oldest first, with
+// its arguments typed. It reads the same log as Calls("RecordTakeover").
+func (m *MockStore) RecordTakeoverCalls() []MockStoreRecordTakeoverCall {
+	var out []MockStoreRecordTakeoverCall
+	for _, c := range m.Recorder.Calls("RecordTakeover") {
+		var r MockStoreRecordTakeoverCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.OrgID, _ = c.Args[1].(string)
 		r.ItemID, _ = c.Args[2].(string)
