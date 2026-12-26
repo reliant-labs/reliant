@@ -549,7 +549,8 @@ func TestDeliverWaitResult_ArchivedChatCancelsTheWait(t *testing.T) {
 
 	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 	w := f.resolvedWait(t, botRun)
-	require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, f.chatID, db.ChatStateArchived, "test"))
+	// The row alone: the archive clients use (chatwrite) cancels the wait itself.
+	require.NoError(t, store.UpdateChatState(f.ctx, f.repo.ORM(), f.chatID, core.ChatStateArchived, nil, time.Now()))
 
 	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
 

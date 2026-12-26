@@ -40,23 +40,24 @@ import (
 //     alive that the swap would stop, and no tool or terminal activity for
 //     quietIdle (10 minutes). A background process survives the swap: it is
 //     handed to the new image, which takes it over (R5,
-//     shell/background_survive.go), so it never holds an update back. One
-//     that cannot survive it — on Windows, where there is no exec in place,
-//     every one; a credentials-none command — is never killed by an update,
-//     with one exception: a RestartRequested of security or emergency
-//     urgency whose deadline has passed installs even while such processes
-//     run (they are stopped, as at any restart) and without waiting out the
-//     idle time. A RestartRequested of any other urgency changes nothing:
-//     the daemon was going to install anyway.
+//     shell/background_survive.go), so it never holds an update back; a
+//     credentials-none one is, in its sandbox. One that cannot survive it —
+//     on Windows, where there is no exec in place, every one; a
+//     credentials-none command whose sandbox cannot cross
+//     (hotswap.CanHandOver) — is never killed by an update, with one
+//     exception: a RestartRequested of security or emergency urgency whose
+//     deadline has passed installs even while such processes run (they are
+//     stopped, as at any restart) and without waiting out the idle time. A
+//     RestartRequested of any other urgency changes nothing: the daemon was
+//     going to install anyway.
 //  3. Or, when no quiet moment came within Host.AutoUpdateWithin (30 minutes
 //     by default) of the release becoming installable (staged, and past its
 //     soak), install while busy: an overdue install. It needs only that no
 //     background process the swap would stop is running, and that no open
 //     terminal the swap would end was typed in for quietIdle; running tool
 //     calls do not hold it back. A terminal survives the swap
-//     (terminal_survive.go), except a credentials-none one, and any on
-//     macOS. It
-//     drains for up to selfOverdueDrain instead. 0 turns the bound off.
+//     (terminal_survive.go), except on macOS. It drains for up to
+//     selfOverdueDrain instead. 0 turns the bound off.
 //  4. Drain (UPDATING): new tool calls and daemon commands are refused with
 //     the code their senders re-send on after the restart, and running ones
 //     that cannot cross the swap (blockingWork) may finish: until selfQuietDrain after a quiet moment (only a request

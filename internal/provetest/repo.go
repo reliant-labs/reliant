@@ -4,6 +4,7 @@ package provetest
 import (
 	"bytes"
 	"context"
+
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 )
 
 // gitTimeout bounds one git invocation. cat-file --filters can run a smudge
@@ -166,6 +169,12 @@ func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		"GIT_LITERAL_PATHSPECS=1", // a path is a path, not a glob
 		"GIT_TERMINAL_PROMPT=0",
 	)
+	cmd.Dir = dir
+	if err := credsandbox.WrapForFileScope(ctx, cmd); err != nil {
+		return nil, err
+	}
+	defer credsandbox.Release(cmd)
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1", "GIT_TERMINAL_PROMPT=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

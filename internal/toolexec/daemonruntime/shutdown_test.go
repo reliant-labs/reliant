@@ -107,6 +107,27 @@ func TestStartRefusesWhenAnotherDaemonHoldsTheDataDir(t *testing.T) {
 	require.Contains(t, err.Error(), "already running")
 }
 
+// The sandbox probe starts with the daemon, not with its first command, and only
+// for the daemon that runs: one that is refused starts none.
+func TestStartStartsTheSandboxProbe(t *testing.T) {
+	probes := 0
+	saved := startSandboxProbe
+	startSandboxProbe = func() { probes++ }
+	t.Cleanup(func() { startSandboxProbe = saved })
+	dir := t.TempDir()
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel() // Start returns as soon as it reaches the run loop
+
+	claim, err := daemonstate.Acquire(dir)
+	require.NoError(t, err)
+	require.ErrorIs(t, Start(ctx, StartOptions{BootstrapConfig: testBootstrapConfig(dir)}), daemonstate.ErrLocked)
+	require.Zero(t, probes)
+	require.NoError(t, claim.Release())
+
+	_ = Start(ctx, StartOptions{BootstrapConfig: testBootstrapConfig(dir)})
+	require.Equal(t, 1, probes)
+}
+
 // The claim is released on exit, so restarting is never blocked by the daemon
 // that just stopped.
 func TestStartReleasesTheClaimWhenItReturns(t *testing.T) {

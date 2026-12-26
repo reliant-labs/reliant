@@ -844,7 +844,10 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	// A heavy command runs under the slot wrapper, waiting for one of the
 	// machine's heavy slots first; its timeout counts the wait. On a nearly
 	// full disk a heavy command is refused instead.
-	heavy, err := c.heavy.Prepare(cmd, heavyjob.Job{Command: req.Command, Declared: req.Heavy})
+	job := heavyjob.Job{Command: req.Command, Declared: req.Heavy, Timeout: time.Duration(timeoutMs) * time.Millisecond}
+	var laneNote string
+	cmd.Env, laneNote = c.heavy.HoldLane(cmd.Env, job)
+	heavy, err := c.heavy.Prepare(cmd, job)
 	if err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		return &CommandResult{ExitCode: heavyjob.RefusedExitCode, Stderr: err.Error(), Combined: err.Error()}, nil
@@ -858,6 +861,7 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	defer credsandbox.Release(cmd)
 
 	var stdoutBuf, stderrBuf bytes.Buffer
+	stderrBuf.WriteString(laneNote)
 	// Output stamps activity, so if the command is detached into the
 	// background its idle time starts from its last output, not the detach.
 	activity := shell.NewOutputActivity(nil)
@@ -873,14 +877,15 @@ func (c *LocalClient) RunCommand(ctx context.Context, req *RunCommandRequest) (*
 	cmd.WaitDelay = ExecWaitDelay
 
 	// A call that may cross a self-update runs its command so that it can
-	// (carry.go). Not a sandboxed one: it dies with the daemon image.
+	// (carry.go).
 	var run *carriedRun
 	var pipes *hotswap.Pipes
-	if carry != nil && !credsandbox.IsInit(cmd) {
+	if carry != nil {
 		if pipes, err = hotswap.Attach(cmd); err != nil {
 			logging.WarnContext(ctx, "This command's output pipes could not be made; an update waits for it", "error", err)
 		} else {
 			run = newCarriedRun(carry)
+			run.stderr.WriteString(laneNote)
 		}
 	}
 
