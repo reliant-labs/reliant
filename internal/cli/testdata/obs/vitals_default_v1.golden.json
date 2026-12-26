@@ -1,0 +1,107 @@
+{
+  "schema": "forge.obs.vitals/v1",
+  "ok": true,
+  "exit_code": 0,
+  "scope": {
+    "env": "prod",
+    "backend": "cloud",
+    "env_id": "env-prod",
+    "from": "2026-10-15T12:00:00Z",
+    "to": "2026-10-22T12:00:00Z"
+  },
+  "query_mode": "structured",
+  "by": "route",
+  "thresholds": [
+    {
+      "metric": "lcp",
+      "unit": "ms",
+      "good": 2500,
+      "poor": 4000
+    },
+    {
+      "metric": "inp",
+      "unit": "ms",
+      "good": 200,
+      "poor": 500
+    },
+    {
+      "metric": "cls",
+      "unit": "",
+      "good": 0.1,
+      "poor": 0.25
+    },
+    {
+      "metric": "fcp",
+      "unit": "ms",
+      "good": 1800,
+      "poor": 3000
+    },
+    {
+      "metric": "ttfb",
+      "unit": "ms",
+      "good": 800,
+      "poor": 1800
+    }
+  ],
+  "totals": [
+    {
+      "service": "shop-web",
+      "lcp": {
+        "p75": 2100,
+        "samples": 412,
+        "grade": "good"
+      },
+      "inp": {
+        "samples": 0
+      },
+      "cls": {
+        "p75": 0.18,
+        "samples": 398,
+        "grade": "needs-improvement"
+      },
+      "fcp": {
+        "p75": 1500,
+        "samples": 415,
+        "grade": "good"
+      },
+      "ttfb": {
+        "p75": 1900,
+        "samples": 415,
+        "grade": "poor"
+      }
+    }
+  ],
+  "rows": [
+    {
+      "service": "shop-web",
+      "key": "/pricing",
+      "lcp": {
+        "p75": 2100,
+        "samples": 412,
+        "grade": "good"
+      },
+      "inp": {
+        "samples": 0
+      },
+      "cls": {
+        "p75": 0.18,
+        "samples": 398,
+        "grade": "needs-improvement"
+      },
+      "fcp": {
+        "p75": 1500,
+        "samples": 415,
+        "grade": "good"
+      },
+      "ttfb": {
+        "p75": 1900,
+        "samples": 415,
+        "grade": "poor"
+      }
+    }
+  ],
+  "truncated": false,
+  "suggested": [
+    "forge obs vitals prod --by release"
+  ]
+}

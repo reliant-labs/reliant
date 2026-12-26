@@ -1,0 +1,36 @@
+description: With publish pr and the health branch already there with its pull request open, the run commits on top of the branch head and pushes without force, and opens no second pull request.
+inputs:
+  repository: acme/shop
+  publish: pr
+  health_path: docs/ops/health.md
+events:
+- node: digest
+  output: {exit_code: 0, stdout: '{"schema":"forge.obs.digest/v1","ok":true,"exit_code":0,"health":"healthy","new_issues":[],"regressed_issues":[],"open_issues":[]}', stderr: ''}
+- node: report
+  output: {exit_code: 0, stdout: "# Health: prod", stderr: ''}
+- node: find
+  output: {is_error: false, data: {items: []}}
+- node: repo_info
+  output: {is_error: false, data: {default_branch: main}}
+- node: wt
+  output: {path: /work/wt, branch: forge-obs-health-prod}
+- node: wdir
+  output: {exit_code: 0, stdout: /work/wt, stderr: ''}
+- node: write_health
+  output: {exit_code: 0, stdout: '', stderr: ''}
+- node: health_branch
+  output: {is_error: false, data: {exists: true, sha: '2222222222222222222222222222222222222222'}}
+- node: health_base
+  output: {exit_code: 0, stdout: '', stderr: ''}
+- node: publish_health
+  output: {pushed: true, refused: false, branch: forge-obs/health-prod, sha: '3333333333333333333333333333333333333333'}
+- node: health_pr_open
+  output: {is_error: false, data: {items: [{number: 12, title: 'docs(health): the prod health digest'}]}}
+expect:
+  outcome: completed
+  completed: [health_head, health_base, write_health, publish_health, done]
+  skipped: [health_pr]
+  not_reached: [update_digest, create_digest, not_filed]
+  node_outputs:
+    health_head:
+      sha: '2222222222222222222222222222222222222222'
