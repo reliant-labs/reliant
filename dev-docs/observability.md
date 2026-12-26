@@ -127,6 +127,24 @@ watched by default and a customer cannot push lines into tenant zero:
 
 Turning it off is unsetting `MACHINE_STATS_ORGS`, or removing the label.
 
+## Machine history and alerts in the product
+
+Separate from the lines above, every connected machine has a history and alerts
+of its own, for its owner, with no label and no `MACHINE_STATS_ORGS`
+(`internal/machinemonitor`). They are product data in Postgres, not telemetry:
+
+- The gateway stores one `machine_samples` row a minute per machine from the
+  same heartbeats (`tools_daemon_machine_samples.go`), kept 7 days.
+- One worker pass a minute (`dblock.MachineMonitor`) judges them into
+  `machine_alerts`, kept 30 days after they end. `judge.go` holds the
+  thresholds and why each is what it is.
+- The owner sees them as Inbox items (`MACHINE_ALERT`) and in the machine
+  page's History card (`DaemonRegistryService.GetMachineHistory`).
+
+The host's pressure (`/proc/pressure`) and its disks' busy time
+(`/proc/diskstats`) are read by the daemon, so a machine on an older daemon, or
+on macOS or Windows, has none and never raises the overloaded-disk alert.
+
 ## Known gaps
 
 - Temporal: the worker's `NewOTelWorkerInterceptor` (`internal/observability/temporal.go`)

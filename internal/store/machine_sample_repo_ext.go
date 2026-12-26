@@ -1,0 +1,149 @@
+// yours: scaffolded once, never touched again — forge will not overwrite this file.
+//
+// The custom-query seam for MachineSample (machine_samples): the gateway
+// writes a sample a minute per connected machine, internal/machinemonitor
+// judges alerts from them and prunes them, and the machine page reads their
+// history.
+package store
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"time"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+
+	"github.com/reliant-labs/reliant/internal/db/core"
+)
+
+// MachineSampleExtra carries fields on MachineSample that are NOT columns — computed
+// values, transient state, anything derived rather than stored. MachineSample is
+// embedded on MachineSampleExtra (see machine_sample_orm.go), so a field added here is a field on
+// every MachineSample value.
+//
+// Every field MUST carry the `bun:"-"` tag. Bun otherwise treats an
+// embedded struct's fields as columns of the parent table and tries to
+// persist them — `bun:"-"` is Bun's own idiom for a field it must never
+// bind or scan.
+type MachineSampleExtra struct {
+}
+
+// RecordMachineSample stores one sample. The values are bound, not formatted:
+// every call's differ (internal/db/SCHEMA.md, rule 2).
+func RecordMachineSample(ctx context.Context, db orm.Context, m core.MachineSample) error {
+	if m.DaemonID == "" || m.UserID == "" {
+		return errors.New("machine sample: no machine or owner")
+	}
+	_, err := db.Exec(ctx, `
+INSERT INTO machine_samples (daemon_id, sampled_at, user_id, cpus, load1, cpu_busy, cpu_some,
+    mem_total_bytes, mem_available_bytes, mem_some, io_some, io_full, disk_busy, disk_request_ms,
+    disk_total_bytes, disk_free_bytes, disk_volume)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+ON CONFLICT (daemon_id, sampled_at) DO NOTHING`,
+		m.DaemonID, m.SampledAt, m.UserID, m.CPUs, m.Load1, m.CPUBusy, m.CPUSome,
+		m.MemTotalBytes, m.MemAvailable, m.MemSome, m.IOSome, m.IOFull, m.DiskBusy, m.DiskRequestMs,
+		m.DiskTotalBytes, m.DiskFreeBytes, m.DiskVolume)
+	if err != nil {
+		return fmt.Errorf("failed to record a machine sample: %w", err)
+	}
+	return nil
+}
+
+// ListMachineReadings is what the alerts of every machine heard from since
+// since, or with an alert open, are judged from at now: its newest sample, the
+// mean IO pressure of the last window, and, for one silent for silent, how
+// much of the day before it was reporting. A machine that was removed is not
+// listed.
+func ListMachineReadings(ctx context.Context, db orm.Context, now, since time.Time, window, silent time.Duration) ([]core.MachineReading, error) {
+	rows, err := db.Query(ctx, `
+SELECT d.id, d.user_id, COALESCE(d.daemon_type, '') = 'self_hosted', last.sampled_at,
+    COALESCE(last.disk_total_bytes, 0), COALESCE(last.disk_free_bytes, 0), COALESCE(last.disk_volume, ''),
+    COALESCE(recent.io_full, 0), COALESCE(recent.n, 0), COALESCE(day.share, 0)
+FROM daemons d
+LEFT JOIN LATERAL (
+    SELECT s.sampled_at, s.disk_total_bytes, s.disk_free_bytes, s.disk_volume
+    FROM machine_samples s WHERE s.daemon_id = d.id AND s.sampled_at <= $1
+    ORDER BY s.sampled_at DESC LIMIT 1
+) last ON true
+LEFT JOIN LATERAL (
+    SELECT avg(s.io_full) AS io_full, count(s.io_full) AS n
+    FROM machine_samples s WHERE s.daemon_id = d.id AND s.sampled_at > $3 AND s.sampled_at <= $1
+) recent ON last.sampled_at > $3
+LEFT JOIN LATERAL (
+    SELECT count(DISTINCT date_bin('5 minutes', s.sampled_at, last.sampled_at)) / 288.0::float8 AS share
+    FROM machine_samples s
+    WHERE s.daemon_id = d.id AND s.sampled_at > last.sampled_at - interval '1 day' AND s.sampled_at < last.sampled_at
+) day ON last.sampled_at <= $4
+WHERE last.sampled_at > $2
+   OR EXISTS (SELECT 1 FROM machine_alerts a WHERE a.daemon_id = d.id AND a.ended_at IS NULL)
+ORDER BY d.id`, now, since, now.Add(-window), now.Add(-silent))
+	if err != nil {
+		return nil, fmt.Errorf("failed to list machine readings: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []core.MachineReading
+	for rows.Next() {
+		var r core.MachineReading
+		var last *time.Time
+		if err := rows.Scan(&r.DaemonID, &r.UserID, &r.SelfHosted, &last, &r.DiskTotalBytes, &r.DiskFreeBytes, &r.DiskVolume,
+			&r.IOFull, &r.IOFullSamples, &r.ActiveShare); err != nil {
+			return nil, fmt.Errorf("failed to read a machine reading: %w", err)
+		}
+		if last != nil {
+			r.LastAt = *last
+		}
+		out = append(out, r)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to list machine readings: %w", err)
+	}
+	return out, nil
+}
+
+// MachineHistory is daemonID's samples from from up to to, in steps of step
+// counted from from, oldest first. It checks no owner: the caller decides
+// whose machine it is.
+func MachineHistory(ctx context.Context, db orm.Context, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error) {
+	if daemonID == "" || step < time.Second {
+		return nil, errors.New("machine history: no machine or step")
+	}
+	rows, err := db.Query(ctx, `
+SELECT date_bin(make_interval(secs => $4::float8), sampled_at, $2::timestamptz) AS at,
+    avg(cpu_busy), avg(load1 / NULLIF(cpus, 0)),
+    avg(1 - mem_available_bytes::float8 / NULLIF(mem_total_bytes, 0)),
+    avg(1 - disk_free_bytes::float8 / NULLIF(disk_total_bytes, 0)),
+    max(cpu_some), max(mem_some), max(io_some), max(io_full), max(disk_busy), max(disk_request_ms)
+FROM machine_samples
+WHERE daemon_id = $1 AND sampled_at >= $2 AND sampled_at < $3
+GROUP BY 1 ORDER BY 1`, daemonID, from, to, step.Seconds())
+	if err != nil {
+		return nil, fmt.Errorf("failed to read a machine's history: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	var out []core.MachineHistoryPoint
+	for rows.Next() {
+		var p core.MachineHistoryPoint
+		if err := rows.Scan(&p.At, &p.CPUBusy, &p.LoadPerCPU, &p.MemUsed, &p.DiskUsed,
+			&p.CPUSome, &p.MemSome, &p.IOSome, &p.IOFull, &p.DiskBusy, &p.DiskRequestMs); err != nil {
+			return nil, fmt.Errorf("failed to read a machine's history: %w", err)
+		}
+		out = append(out, p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read a machine's history: %w", err)
+	}
+	return out, nil
+}
+
+// PruneMachineSamples deletes at most limit samples taken before before, and
+// returns how many it deleted.
+func PruneMachineSamples(ctx context.Context, db orm.Context, before time.Time, limit int) (int64, error) {
+	res, err := db.Exec(ctx, `
+DELETE FROM machine_samples WHERE ctid = ANY(ARRAY(
+    SELECT ctid FROM machine_samples WHERE sampled_at < $1 ORDER BY sampled_at LIMIT $2))`, before, limit)
+	if err != nil {
+		return 0, fmt.Errorf("failed to prune machine samples: %w", err)
+	}
+	return res.RowsAffected()
+}

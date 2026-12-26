@@ -273,6 +273,7 @@ func (g *Graph) newToolsDaemon() (*tools_daemon.Service, error) {
 		Installs:        store.NewProjectDaemonExtStore(g.ORM()),
 		Catalogs:        machinecatalog.NewFromORM(g.ORM(), g.ORM()),
 		Attachments:     store.NewDaemonAttachmentExtStore(g.ORM()),
+		Samples:         store.NewMachineSampleExtStore(g.ORM()),
 		LocalModels:     store.NewDaemonExtStore(g.ORM()),
 		Checkouts:       store.NewProjectDaemonDetachmentExtStore(g.ORM()),
 		Dismissals:      store.NewProjectPathDismissalExtStore(g.ORM()),
@@ -912,6 +913,14 @@ func (g *Graph) newLedgerRetention() (*LedgerRetention, error) {
 		StepExecutionRetention: g.WorkerConfig.GetStepExecutionRetention().AsDuration(),
 		ObservationRetention:   g.WorkerConfig.GetNodeObservationRetention().AsDuration(),
 		StartDelay:             g.WorkerConfig.GetLedgerRetentionStartDelay().AsDuration(),
+	})
+}
+
+func (g *Graph) newMachineMonitor() (*MachineMonitor, error) {
+	return NewMachineMonitor(MachineMonitorDeps{
+		DB:      g.ORM(),
+		Updates: g.UpdatePublisher(),
+		Locks:   g.DBLocks(),
 	})
 }
 
@@ -1670,6 +1679,8 @@ func (g *Graph) newDaemonRegistry() (*daemon_registry.Service, error) {
 		Repo:         rowreads.Publishing(g.ORM(), g.UpdatePublisher()),
 		Pools:        store.NewMachinePoolExtStore(g.ORM()),
 		Queues:       store.NewMachinePoolWaiterExtStore(g.ORM()),
+		Samples:      store.NewMachineSampleExtStore(g.ORM()),
+		Alerts:       store.NewMachineAlertExtStore(g.ORM()),
 		Mirror:       g.Daemonmirror(),
 		Router:       g.APIDaemonRouter().NATSDaemonRouter,
 		IdleTimeouts: g.CallerControlPlane().Client(),
@@ -1720,6 +1731,7 @@ func (g *Graph) newInbox() (*inbox.Service, error) {
 		Firings:       store.NewTriggerEventExtStore(g.ORM()),
 		Notices:       store.NewTriggerExtStore(g.ORM()),
 		InboxNotices:  store.NewInboxNoticeExtStore(g.ORM()),
+		MachineAlerts: store.NewMachineAlertExtStore(g.ORM()),
 		Registrations: store.NewTriggerRegistrationExtStore(g.ORM()),
 		Recoveries:    store.NewWorktreeRecoveryExtStore(g.ORM()),
 		Marks:         worktreesweep.NewInboxMarks(g.ORM(), g.UpdatePublisher()),

@@ -40,6 +40,10 @@ var howKindsAreAnnounced = map[reliantv1.InboxItemKind]string{
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_MARKED: announced,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_RECOVERY:        announced, // worktreesweep.InboxRecoveries
 
+	// Opened and over (machinemonitor.Monitor). Leaving the list a day later
+	// is silent.
+	reliantv1.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT: announced,
+
 	// Nothing sends core.RefetchInbox for these.
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE:                          safetyNet,
 	reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM:                 safetyNet,
