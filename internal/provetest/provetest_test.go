@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/testkit"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 )
@@ -36,6 +37,7 @@ var gitRepoTemplate struct {
 }
 
 func TestMain(m *testing.M) {
+	credsandbox.DispatchForTest()
 	code := m.Run()
 	if gitRepoTemplate.dir != "" {
 		_ = os.RemoveAll(gitRepoTemplate.dir)

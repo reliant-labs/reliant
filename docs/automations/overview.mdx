@@ -296,6 +296,26 @@ Some steps should not happen without a person, even in an automation: opening a 
 
 The approval or question is in the owner's [Inbox](#the-inbox), and the run fires its `blocked` [workflow event](/automations/workflow-events), so a [Slack or SMS notification](/guides/workflows/require-human-approval) reaches them. If nobody decides within `timeout`, an approval resolves as `timeout` and a question with no answer, so a step gated on `status == 'approved'` does not run. While it waits, the run keeps its `concurrency.max_running` slot, and later firings queue behind it. Only these steps wait: the agent's own `ask_user` still resolves at once, and the tools refused in unattended runs stay refused.
 
+### Ask without waiting, and act on the answer
+
+An `ask_question` step with `async: true` puts the question in your Inbox and completes at once, so the run goes on and ends without you. By default your answer is only stored, for a later run to read by `key`. With `on_answer: continue`, answering also sends the answer to the chat that asked: it comes back to your chat list, and a new run starts there with `workflow.continuation` true.
+
+```yaml
+- id: offer
+  type: ask_question
+  args:
+    async: true
+    on_answer: continue
+    key: "fix:{{ inputs.issue }}"
+    metadata: '{"type":"ask_user","questions":[{"question":"Start a fix?","options":[{"label":"Start","description":"Starts a run","preview":"Fix the failing test in store"},{"label":"Skip","description":"Do nothing"}]}]}'
+```
+
+An option's `preview` is shown under it exactly as written. The step that acts on the answer reads the card back with `mode: get` (the `questions` output), so it runs the text you saw. Give `start_run` a `dedupe_key` so a second answer or a second run cannot start the same work twice.
+
+### A workflow that adjusts its own automation
+
+`invoke_tool` steps may call `list_triggers`, `update_trigger_activation` and `pause_trigger`, so a workflow can find its own automation and change its inputs or pause it, with no model making the change. Your [Automation approvals](/cli/workflows#put-it-on-a-schedule) setting still decides. A step cannot show an approval card, so a change that needs one is refused, and every change is recorded with the run that made it.
+
 ### Declare what a run needs: `requires:`
 
 A run that needs something from outside its definition says so, and checks it before its first node:

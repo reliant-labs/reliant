@@ -2,11 +2,18 @@
 package tools
 
 import (
+	"context"
 	"fmt"
+	"io"
+	"time"
+
 	"os"
 	"path/filepath"
 
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 	"gopkg.in/yaml.v3"
@@ -46,23 +53,24 @@ func (t *MetadataWriterTool) Execute(rctx *rctx.ToolContext, params MetadataWrit
 		return nil, fmt.Errorf("no project context available")
 	}
 
+	ctx := rctx.Context
 	path := filepath.Join(rctx.Project.Checkout, ".reliant", "project-meta.yaml")
 
 	switch params.Action {
 	case "write":
-		return t.writeMetadata(params.Metadata, path)
+		return t.writeMetadata(ctx, params.Metadata, path)
 	case "update":
-		return t.updateMetadata(params.Metadata, path)
+		return t.updateMetadata(ctx, params.Metadata, path)
 	case "validate":
-		return t.validateMetadata(path)
+		return t.validateMetadata(ctx, path)
 	case "read":
-		return t.readMetadata(path)
+		return t.readMetadata(ctx, path)
 	default:
 		return nil, fmt.Errorf("unknown action: %s", params.Action)
 	}
 }
 
-func (t *MetadataWriterTool) writeMetadata(meta config.ProjectMeta, path string) (map[string]interface{}, error) {
+func (t *MetadataWriterTool) writeMetadata(ctx context.Context, meta config.ProjectMeta, path string) (map[string]interface{}, error) {
 	// Convert the metadata parameter to ProjectMeta struct
 	// Validate the metadata
 	if err := meta.Validate(); err != nil {
@@ -70,11 +78,11 @@ func (t *MetadataWriterTool) writeMetadata(meta config.ProjectMeta, path string)
 	}
 
 	// Save the metadata
-	if err := config.SaveProjectMetaTo(&meta, path); err != nil {
+	if err := saveScopedMetadata(ctx, &meta, path); err != nil {
 		return nil, fmt.Errorf("failed to save metadata: %w", err)
 	}
 
-	logging.Debug("Project metadata written", "path", path)
+	logging.DebugContext(ctx, "Project metadata written", "path", path)
 
 	return map[string]interface{}{
 		"success": true,
@@ -83,13 +91,13 @@ func (t *MetadataWriterTool) writeMetadata(meta config.ProjectMeta, path string)
 	}, nil
 }
 
-func (t *MetadataWriterTool) updateMetadata(metadataParam config.ProjectMeta, path string) (map[string]interface{}, error) {
+func (t *MetadataWriterTool) updateMetadata(ctx context.Context, metadataParam config.ProjectMeta, path string) (map[string]interface{}, error) {
 	// Load existing metadata
-	existing, err := config.LoadProjectMetaFrom(path)
+	existing, err := loadScopedMetadata(ctx, path)
 	if err != nil {
 		// If file doesn't exist, treat as write
 		if os.IsNotExist(err) {
-			return t.writeMetadata(metadataParam, path)
+			return t.writeMetadata(ctx, metadataParam, path)
 		}
 		return nil, fmt.Errorf("failed to load existing metadata: %w", err)
 	}
@@ -104,11 +112,11 @@ func (t *MetadataWriterTool) updateMetadata(metadataParam config.ProjectMeta, pa
 	}
 
 	// Save the updated metadata
-	if err := config.SaveProjectMetaTo(existing, path); err != nil {
+	if err := saveScopedMetadata(ctx, existing, path); err != nil {
 		return nil, fmt.Errorf("failed to save updated metadata: %w", err)
 	}
 
-	logging.Debug("Project metadata updated", "path", path)
+	logging.DebugContext(ctx, "Project metadata updated", "path", path)
 
 	return map[string]interface{}{
 		"success": true,
@@ -117,8 +125,8 @@ func (t *MetadataWriterTool) updateMetadata(metadataParam config.ProjectMeta, pa
 	}, nil
 }
 
-func (t *MetadataWriterTool) validateMetadata(path string) (map[string]interface{}, error) {
-	meta, err := config.LoadProjectMetaFrom(path)
+func (t *MetadataWriterTool) validateMetadata(ctx context.Context, path string) (map[string]interface{}, error) {
+	meta, err := loadScopedMetadata(ctx, path)
 	if err != nil {
 		return map[string]interface{}{
 			"valid":   false,
@@ -143,8 +151,8 @@ func (t *MetadataWriterTool) validateMetadata(path string) (map[string]interface
 	}, nil
 }
 
-func (t *MetadataWriterTool) readMetadata(path string) (interface{}, error) {
-	meta, err := config.LoadProjectMetaFrom(path)
+func (t *MetadataWriterTool) readMetadata(ctx context.Context, path string) (interface{}, error) {
+	meta, err := loadScopedMetadata(ctx, path)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read metadata: %w", err)
 	}
@@ -161,6 +169,66 @@ func (t *MetadataWriterTool) readMetadata(path string) (interface{}, error) {
 	}
 
 	return result, nil
+}
+
+func loadScopedMetadata(ctx context.Context, path string) (*config.ProjectMeta, error) {
+	if daemonpolicy.FileScopeFromContext(ctx) == nil {
+		return config.LoadProjectMetaFrom(path)
+	}
+	f, err := credsandbox.OpenFileRead(ctx, path)
+	if err != nil {
+		return nil, err
+	}
+	defer f.Close()
+	data, err := io.ReadAll(f)
+	if err != nil {
+		return nil, err
+	}
+	var meta config.ProjectMeta
+	if err := yaml.Unmarshal(data, &meta); err != nil {
+		return nil, err
+	}
+	return &meta, nil
+}
+
+func saveScopedMetadata(ctx context.Context, meta *config.ProjectMeta, path string) error {
+	scope := daemonpolicy.FileScopeFromContext(ctx)
+	if scope == nil {
+		return config.SaveProjectMetaTo(meta, path)
+	}
+	if meta.Version == "" {
+		meta.Version = "1.0"
+	}
+	meta.GeneratedAt = time.Now()
+	data, err := yaml.Marshal(meta)
+	if err != nil {
+		return err
+	}
+	target, err := credsandbox.FileRulesFor(ctx, scope).Target(path)
+	if err != nil {
+		return err
+	}
+	defer target.Close()
+	return writeMetadataTarget(target, data)
+}
+
+// Keep all mutation on the authorized handle, including truncation.
+func writeMetadataTarget(target *credsandbox.WriteTarget, data []byte) error {
+	f, err := target.Open()
+	if os.IsNotExist(err) {
+		f, err = target.Create()
+	}
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	if err := f.Truncate(0); err != nil {
+		return err
+	}
+	if _, err := f.Write(data); err != nil {
+		return err
+	}
+	return f.Close()
 }
 
 func (t *MetadataWriterTool) mergeMetadata(existing, updates *config.ProjectMeta) {

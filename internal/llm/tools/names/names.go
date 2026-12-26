@@ -551,6 +551,7 @@ var NodeExposedToolNames = []string{
 	ToolParseGtmEventFeed, ToolPlanGtmCrmSetup, ToolRecordGtmPublishPR, ToolRecordGtmReply, ToolReportBug, ToolResolveGtmCrmStage, ToolRunGtmBlogPublisher, ToolSaveGtmEvent, ToolSaveGtmEvents, ToolSaveGtmSignals,
 	ToolSendToRun, ToolStartRun, ToolStopChangeArm, ToolSyncGtmAdResults,
 	ToolListWorkflows,
+	ToolListTriggers, ToolPauseTrigger, ToolUpdateTriggerActivation,
 }
 
 // IsNodeExposedToolName reports whether an invoke_tool node may name tool.

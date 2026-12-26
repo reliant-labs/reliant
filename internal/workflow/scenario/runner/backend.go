@@ -2356,7 +2356,8 @@ func (r *Runner) registerActivities(
 	// answer, else pending), and for an answer response and/or selected — or
 	// response_data verbatim — turned into the answer payload the question
 	// service stores, so the runtime derives has_feedback, response and
-	// selected from it as it does in production.
+	// selected from it as it does in production. questions is the card the
+	// node's metadata posts, unless the mock gives its own.
 	env.RegisterActivityWithOptions(
 		func(_ context.Context, in handlers.QuestionAsyncInput) (map[string]interface{}, error) {
 			if err := guard.check(); err != nil {
@@ -2371,7 +2372,7 @@ func (r *Runner) registerActivities(
 			}
 			out := events.next(id)
 			rec.recordCompleted(id, out)
-			return scenarioAsyncQuestionState(id, out)
+			return scenarioAsyncQuestionState(id, in.Metadata, out)
 		},
 		activity.RegisterOptions{Name: "QuestionAsync"},
 	)

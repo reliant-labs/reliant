@@ -39,6 +39,9 @@ import (
 	"fmt"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // Verdict is the outcome of a proof.
@@ -222,6 +225,12 @@ type Report struct {
 // earlier interrupted proof, and the restore of anything already swapped. A
 // panic inside Prove is converted to such an error after the restore runs.
 func Prove(ctx context.Context, opts Options) (report *Report, err error) {
+	// The engine's snapshot, swap and orphan recovery use host pathnames.
+	// Do not enter any of them for a scoped caller until the entire engine
+	// uses authorized handles (including journal targets and directories).
+	if daemonpolicy.FileScopeFromContext(ctx) != nil {
+		return nil, fmt.Errorf("%w: prove_test is unavailable with credentials: none until proof and journal recovery are scope-safe", credsandbox.ErrFileScope)
+	}
 	if opts.Run == nil {
 		return nil, errors.New("provetest: no runner")
 	}

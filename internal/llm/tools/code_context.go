@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -222,7 +224,7 @@ func (t *codeContextTool) Execute(tc *rctx.ToolContext, params CodeContextParams
 
 	scope := parseScope(params.Scope)
 
-	ctx, cancel := context.WithTimeout(context.Background(), codeContextTimeout)
+	ctx, cancel := context.WithTimeout(daemonpolicy.WithFileScope(context.Background(), daemonpolicy.FileScopeFromContext(tc.Context)), codeContextTimeout)
 	defer cancel()
 
 	// Locating the declaration is the prerequisite for every other question:
@@ -314,7 +316,9 @@ func (t *codeContextTool) Execute(tc *rctx.ToolContext, params CodeContextParams
 		// so the preview stops at the real end of the declaration.
 		previewLoc := decl
 		previewLoc.EndLine = graph.DefinitionEndLine
-		if body, ok := readSourcePreview(previewLoc, codeContextSourceLines); ok {
+		if credsandbox.CheckFileRead(tc.Context, previewLoc.Path) != nil {
+			out.WriteString("\n  (source not shown: this agent may not read the file)\n")
+		} else if body, ok := readScopedSourcePreview(tc.Context, previewLoc, codeContextSourceLines); ok {
 			out.WriteString("\n")
 			out.WriteString(body)
 		}
@@ -697,6 +701,10 @@ func runTool(ctx context.Context, root, name string, args ...string) (string, er
 	}
 	cmd := exec.CommandContext(ctx, name, args...)
 	cmd.Dir = root
+	if err := credsandbox.WrapForFileScope(ctx, cmd); err != nil {
+		return "", err
+	}
+	defer credsandbox.Release(cmd)
 	out, err := cmd.Output()
 
 	var sb strings.Builder

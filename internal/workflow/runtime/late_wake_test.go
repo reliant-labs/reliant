@@ -2,14 +2,18 @@
 package runtime
 
 import (
+	"context"
 	"errors"
 	"testing"
 
 	"github.com/stretchr/testify/require"
+	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/converter"
+	"go.temporal.io/sdk/testsuite"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/temporal/temporaltest"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
 
@@ -151,4 +155,138 @@ func TestContinueAsNewWhileParked_AWokenThreadTakesItsTurnFirst(t *testing.T) {
 	require.NoError(t, env.GetWorkflowResult(&d))
 	require.False(t, d.Woken, "a woken thread's successor takes its turn before waiting on its spawns")
 	require.True(t, d.Unwoken, "with nothing unread, the successor re-parks on its spawns as before")
+}
+
+// deliverAnswerWake rings the doorbell of a question's answer the run must act
+// on (ask_question on_answer: continue).
+func deliverAnswerWake(ctx workflow.Context, thread string) {
+	ch := workflow.GetSignalChannel(ctx, ThreadWakeSignalName).(workflow.Channel)
+	ch.SendAsync(ThreadWakeSignal{Thread: thread, Reason: threadwake.ReasonMailbox, ContinuesRun: true})
+}
+
+type answerWakeDecision struct {
+	ContinuedAsNew bool
+	Successor      WorkflowInput
+	Drained        []string
+}
+
+// runAnswerWakeCheck runs the end-of-run check of an unattended launch run
+// after setup, recording the threads whose mailbox it drained.
+func runAnswerWakeCheck(
+	t *testing.T,
+	setup func(ctx workflow.Context, tracker *ChildWorkflowTracker),
+	configure func(env *testsuite.TestWorkflowEnvironment),
+) answerWakeDecision {
+	t.Helper()
+	wf := func(ctx workflow.Context) (answerWakeDecision, error) {
+		tracker := &ChildWorkflowTracker{rootThread: "t"}
+		setupThreadWakeHandler(ctx, tracker, "wf")
+		yieldToRunnableCoroutines(ctx)
+		setup(ctx, tracker)
+
+		var d answerWakeDecision
+		input := WorkflowInput{ChatID: "c", WorkflowName: "graph", ExecContext: &ExecutionContext{Thread: "t"},
+			Inputs: map[string]interface{}{InputKeyUnattended: true, InputKeyLaunchRun: true, "model": "m"}}
+		var contErr *workflow.ContinueAsNewError
+		if errors.As(continueAsNewForLateWake(ctx, input, "t", tracker), &contErr) {
+			d.ContinuedAsNew = true
+			require.NoError(t, converter.GetDefaultDataConverter().FromPayloads(contErr.Input, &d.Successor))
+		}
+		return d, nil
+	}
+	var s temporaltest.WorkflowTestSuite
+	env := s.NewTestWorkflowEnvironment()
+	env.RegisterWorkflow(wf)
+	var drained []string
+	env.RegisterActivityWithOptions(func(_ context.Context, in types.DrainAgentMessagesInput) error {
+		drained = append(drained, in.Thread)
+		return nil
+	}, activity.RegisterOptions{Name: "DrainAgentMessages"})
+	if configure != nil {
+		configure(env)
+	}
+	env.ExecuteWorkflow(wf)
+	require.True(t, env.IsWorkflowCompleted())
+	var d answerWakeDecision
+	require.NoError(t, env.GetWorkflowResult(&d))
+	d.Drained = drained
+	return d
+}
+
+// A question's answer is acted on by a run of any shape: one with no agent on
+// its root thread takes the answer into the transcript and continues as the
+// run an answer arriving after it would have started.
+func TestLateWakeCheck_AnUnreadAnswerContinuesAGraphRun(t *testing.T) {
+	t.Parallel()
+	d := runAnswerWakeCheck(t, func(ctx workflow.Context, _ *ChildWorkflowTracker) {
+		deliverAnswerWake(ctx, "t")
+	}, nil)
+
+	require.True(t, d.ContinuedAsNew)
+	require.Equal(t, []string{"t"}, d.Drained)
+	require.NotNil(t, d.Successor.ExecContext)
+	require.True(t, d.Successor.ExecContext.Continuation, "workflow.continuation is true in the successor")
+	require.Equal(t, "t", d.Successor.ExecContext.Thread)
+	require.Equal(t, "m", d.Successor.Inputs["model"])
+	require.NotContains(t, d.Successor.Inputs, InputKeyUnattended, "a person answered")
+	require.NotContains(t, d.Successor.Inputs, InputKeyLaunchRun)
+	require.Equal(t, &ResumeInput{RecoveryOnly: true, ResumeAllStopped: true}, d.Successor.Resume)
+}
+
+// A turn of an agent loop on the thread is what reads an answer. A loop that
+// never calls the model records turns too, and reads nothing.
+func TestLateWakeCheck_OnlyAnAgentTurnReadsAnAnswer(t *testing.T) {
+	t.Parallel()
+	read := runAnswerWakeCheck(t, func(ctx workflow.Context, tracker *ChildWorkflowTracker) {
+		deliverAnswerWake(ctx, "t")
+		yieldToRunnableCoroutines(ctx)
+		release := tracker.registerAgentLoop("t", "agent_loop")
+		tracker.recordTurnStart("t")
+		release()
+	}, nil)
+	require.False(t, read.ContinuedAsNew, "the agent's turn answered it")
+	require.Empty(t, read.Drained)
+
+	unread := runAnswerWakeCheck(t, func(ctx workflow.Context, tracker *ChildWorkflowTracker) {
+		deliverAnswerWake(ctx, "t")
+		yieldToRunnableCoroutines(ctx)
+		tracker.recordTurnStart("t") // a loop with no call_llm
+	}, nil)
+	require.True(t, unread.ContinuedAsNew)
+}
+
+// A history recorded before the change completes where it did.
+func TestLateWakeCheck_HistoryWithoutTheAnswerMarkerCompletes(t *testing.T) {
+	t.Parallel()
+	d := runAnswerWakeCheck(t, func(ctx workflow.Context, _ *ChildWorkflowTracker) {
+		deliverAnswerWake(ctx, "t")
+	}, func(env *testsuite.TestWorkflowEnvironment) {
+		env.OnGetVersion(answerContinuesRunChangeID, workflow.DefaultVersion, workflow.Version(1)).Return(workflow.DefaultVersion)
+	})
+	require.False(t, d.ContinuedAsNew)
+}
+
+// An answer still unread at a continue-as-new handoff is still owed a turn.
+func TestContinueAsNew_CarriesAnUnreadAnswer(t *testing.T) {
+	t.Parallel()
+	wf := func(ctx workflow.Context) ([]bool, error) {
+		owed := func(tracker *ChildWorkflowTracker) bool {
+			err := newContinueAsNewError(ctx, WorkflowInput{ChatID: "c", ExecContext: &ExecutionContext{Thread: "t"}}, "agent_loop", 3, tracker, false)
+			var contErr *workflow.ContinueAsNewError
+			require.True(t, errors.As(err, &contErr))
+			var next WorkflowInput
+			require.NoError(t, converter.GetDefaultDataConverter().FromPayloads(contErr.Input, &next))
+			return next.Resume.AnswerOwed
+		}
+		unread := &ChildWorkflowTracker{}
+		unread.recordThreadWake(ThreadWakeSignal{Thread: "t", ContinuesRun: true})
+		return []bool{owed(unread), owed(&ChildWorkflowTracker{})}, nil
+	}
+	var s temporaltest.WorkflowTestSuite
+	env := s.NewTestWorkflowEnvironment()
+	env.RegisterWorkflow(wf)
+	env.ExecuteWorkflow(wf)
+	var got []bool
+	require.NoError(t, env.GetWorkflowResult(&got))
+	require.Equal(t, []bool{true, false}, got)
 }

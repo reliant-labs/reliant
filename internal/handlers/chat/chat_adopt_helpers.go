@@ -13,14 +13,23 @@ func (s *Service) setChatAdopted(ctx context.Context, chatID string, adopted boo
 	if chatID == "" {
 		return nil, svcerr.InvalidArgument("chat_id is required")
 	}
-	owned, err := s.deps.Repo.SetChatAdopted(ctx, chatID, userID, adopted)
+	return s.writeChatAdopted(ctx, chatID, userID, adopted, func() (*db.Chat, error) {
+		return s.getChatForUser(ctx, chatID, userID)
+	})
+}
+
+// writeChatAdopted writes the adoption of ownerID's chat and returns the chat
+// read, which answers for the caller: the owner, or a member whose send takes
+// the owner's run into the owner's chats.
+func (s *Service) writeChatAdopted(ctx context.Context, chatID, ownerID string, adopted bool, read func() (*db.Chat, error)) (*db.Chat, error) {
+	owned, err := s.deps.Repo.SetChatAdopted(ctx, chatID, ownerID, adopted)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to update chat"))
 	}
 	if !owned {
 		return nil, svcerr.NotFound("chat")
 	}
-	chat, err := s.getChatForUser(ctx, chatID, userID)
+	chat, err := read()
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to reload chat"))
 	}
@@ -31,7 +40,7 @@ func (s *Service) setChatAdopted(ctx context.Context, chatID string, adopted boo
 		if err := s.deps.Repo.UpdateChatState(ctx, chatID, db.ChatStateIdle, "adopted"); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to update chat"))
 		}
-		if chat, err = s.getChatForUser(ctx, chatID, userID); err != nil {
+		if chat, err = read(); err != nil {
 			return nil, svcerr.WrapOr(err, svcerr.Internal("failed to reload chat"))
 		}
 	}

@@ -4706,7 +4706,7 @@ The run belongs to the user, who can see it in the sidebar and stop it. It is NO
 
 RETURNS the new chat id (also its run id for list_runs, get_run, control_run and send_to_run). The run is started, not finished — check on it with get_run.
 
-Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one.
+Calling this again with the same tool call (a retry) attaches to the run already started instead of starting a second one. To attach across different calls, pass dedupe_key: every start_run from this chat with that key returns the first run it started (already_started: true) and changes nothing about it, for as long as that run's chat exists.
 
 MACHINE: the run executes on the machine you are executing on, unless machine_id names another of the user's machines (list_machines lists them).
 

@@ -493,7 +493,8 @@ no_machine) and connection_id. The approval card shows the resolved workflow, id
 Use update_trigger_activation to re-point an existing activation, enable_trigger to resume, pause_trigger
 to pause, and delete_trigger to remove one for good. Never claim success before approval and a successful tool result. list_triggers shows the result and health.
 The app remains an alternative: **Workflows → Library → open the workflow → Enable** turns on all declared triggers.
-Unattended runs are refused: they cannot grant themselves standing privileges.
+Unattended runs are refused: they cannot grant themselves standing privileges. (An `invoke_tool` node may still pause
+an activation, or change one without widening its power, below.)
 
 **Editing the YAML changes every activation.** An activation reads its declaration from the workflow
 each time it fires, so a new cron, filter or input mapping applies on the next event. Renaming or
@@ -663,7 +664,8 @@ max_running slot while it waits. No decision by `timeout` is status `timeout` (a
 
 To ask a person without stopping the run, make the question **async**: it goes to the run owner's Inbox, the node completes at once, and
 the run goes on. A `key` names the question for the owner across runs, so a later run of the same automation reads the
-answer (or withdraws the question) instead of asking again:
+answer (or withdraws the question) instead of asking again. With `on_answer: continue` answering also brings the chat
+back to act on it:
 
 ```yaml
 - id: ask
@@ -672,6 +674,7 @@ answer (or withdraws the question) instead of asking again:
     async: true
     key: "pr:{{ inputs.repo }}#{{ inputs.pr }}@{{ inputs.head_sha }}:review"
     mode: ask            # ask (default): post it unless the key already names one | get: read only | withdraw
+    on_answer: record    # record (default): only store the answer | continue: also deliver it to this chat
     withdraw_reason: "The head moved; a new question asks about the new head."   # with mode: withdraw
     metadata: '{"type":"ask_user","questions":[{"question":"Merge it?","options":[{"label":"Approve","description":"Merge"},{"label":"Fix","description":"Say what to change"}]}]}'
 - id: decide
@@ -688,11 +691,61 @@ answer (or withdraws the question) instead of asking again:
   is `pending` and its owner dismissed it from their Inbox: they saw it and did not answer, so do not ask again at once.
 - **The key** is unique per owner (at most 256 characters): an ask with a key that already names a question, in any
   status, asks nothing and reports it. Put what makes the question new in the key (a head sha), and withdraw the old one.
-  `get` and `withdraw` need a key; `key`, `mode` and `withdraw_reason` need `async: true`.
-- **The answer is only recorded.** Answering wakes no run and messages no chat; the next run reads it. The question
-  stays in the owner's Inbox, even after the asking run's chat is archived, until it is answered or withdrawn.
+  `get` and `withdraw` need a key; `key`, `mode`, `withdraw_reason` and `on_answer` need `async: true`.
+- **What answering does: `on_answer`.** `record` (the default) only records the answer: it wakes no run and messages no
+  chat, and a later run reads it by key. `continue` also delivers it to the asking chat as a message naming the question
+  (`question_id`, `key`) with each question, the picked labels and the typed text, so the chat acts on it: a run still
+  going reads it (a paused one is resumed), and when the run has ended a new one starts with `workflow.continuation` true.
+  An agent reading the chat's main thread gets it in the run that is open; otherwise the run that follows does. An
+  archived chat comes back into the chat list. A bare "Continue" with no pick or text only records. `on_answer` is fixed
+  when the question is posted, so set it on the node that asks. A run already going when the answer arrives can still
+  `get` it.
+- **`questions`** is the posted card, in every status but `none`: each `{question, allow_multiple, options: [{label,
+  description, preview}]}`, every key present. An option's `preview` is shown under it verbatim (not as markdown): put
+  there the exact text that choosing it stands for, such as the prompt a later node will run, and read it back with
+  `mode: get` so the node runs what the person saw.
+- **More than one question.** `selected` is the FIRST question's labels; read the others from the stored answer:
+  `parseJson(nodes.ask.response_data).answers[1].selected`.
+- The question stays in the owner's Inbox, even after the asking run's chat is archived, until it is answered or
+  withdrawn.
 - **Allowed in `on_failure` and `finally`**, since it waits for nobody. A scenario mocks it with the state:
   `{status: answered, selected: [Approve]}`, `{response: "rename it", selected: [Fix]}` or `{status: pending}`.
+
+### Acting without a model: `invoke_tool` on runs and activations
+
+A graph can act on what a person chose with no model holding the write. `start_run` takes a `dedupe_key` (at most 200
+characters): a second start from the same chat with that key starts nothing and returns the first run, with
+`data.already_started` true (read it as `data.?already_started.orValue(false)`), however many runs of the chat reach
+the node, for as long as the started chat exists.
+
+`list_triggers`, `update_trigger_activation` and `pause_trigger` let a workflow find its own activation and change it:
+
+```yaml
+- id: find
+  type: invoke_tool
+  args:
+    tool: list_triggers
+    params: {workflow: "{{ workflow.name }}"}
+- id: quieten
+  type: invoke_tool
+  condition: "nodes.find.data.triggers.exists(t, t.id == trigger.?trigger_id.orValue(''))"
+  args:
+    tool: update_trigger_activation
+    params:
+      trigger_id: "{{ trigger.trigger_id }}"
+      params: "{{ merge(nodes.find.data.triggers.filter(t, t.id == trigger.trigger_id)[0].params, {'quiet': true}) }}"
+```
+
+- **`list_triggers`** takes `workflow`, `project_id`, `health`, `limit`, `page_token`. `data` is
+  `{triggers: [{id, name, workflow, workflow_trigger, enabled, project_id, params}], next_page_token}`; `enabled` false
+  means paused, and no match is `triggers: []`.
+  `workflow.name` is the activation's workflow in the graph the trigger starts, but not inside a `workflow` node that refs another.
+- **`update_trigger_activation`** (`trigger_id` and what changes) and **`pause_trigger`** (`trigger_id`) return the
+  activation in `data`, the same shape as one item. `params` REPLACES the activation's params: `merge` into the listed ones.
+- **The owner's automation-approvals setting decides**, as for an agent's call. A node shows no card, so a change that
+  needs one (by default, one that widens the activation's power) is refused: `is_error` true, nothing changed. Every
+  change is audit logged with the run's chat and node. A node cannot resume, create or delete an activation.
+- **The changed params reach the NEXT firing.** This run, and later replies in its chat, keep the inputs it started with.
 
 ### Remembering between runs: `carry`
 

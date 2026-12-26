@@ -3,10 +3,13 @@ package tools
 
 import (
 	"bufio"
+	"context"
 	"fmt"
-	"os"
+
 	"strings"
 	"unicode"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 )
 
 // Source preview for code_context.
@@ -33,10 +36,14 @@ const codeContextSourceLines = 30
 // the declaration position and re-parsing the file to find a body is a lot of
 // machinery for a preview that is capped anyway.
 func readSourcePreview(loc codeLocation, maxLines int) (string, bool) {
+	return readScopedSourcePreview(context.Background(), loc, maxLines)
+}
+
+func readScopedSourcePreview(ctx context.Context, loc codeLocation, maxLines int) (string, bool) {
 	if maxLines <= 0 {
 		maxLines = codeContextSourceLines
 	}
-	lines, err := readFileLines(loc.Path)
+	lines, err := readFileLines(ctx, loc.Path)
 	if err != nil || loc.Line <= 0 || loc.Line > len(lines) {
 		return "", false
 	}
@@ -155,8 +162,8 @@ func indentWidth(line string) int {
 // generated file can be enormous, and a preview never needs more than its head.
 const codeContextMaxFileBytes = 4 << 20
 
-func readFileLines(path string) ([]string, error) {
-	f, err := os.Open(path)
+func readFileLines(ctx context.Context, path string) ([]string, error) {
+	f, err := credsandbox.OpenFileRead(ctx, path)
 	if err != nil {
 		return nil, err
 	}

@@ -97,11 +97,18 @@ const (
 // nothing else keeps the acting identity it had, instead of the owner's
 // (runtime late_wake.go). It names no identity, so it cannot give a run one.
 // A signal from before the field existed decodes as false.
+//
+// ContinuesRun marks input the run itself must act on even when no agent of it
+// reads the thread: the answer to a question a workflow node asked with
+// on_answer: continue. A root run that ends without an agent loop having read
+// it continues as a fresh run (runtime late_wake.go), for any workflow shape.
+// A signal from before the field existed decodes as false.
 type Signal struct {
 	Thread           string `json:"thread,omitempty"`
 	Reason           Reason `json:"reason,omitempty"`
 	FromUser         bool   `json:"from_user,omitempty"`
 	KeepsRunIdentity bool   `json:"keeps_run_identity,omitempty"`
+	ContinuesRun     bool   `json:"continues_run,omitempty"`
 	UserJWT          string `json:"user_jwt,omitempty"`
 }
 
@@ -147,4 +154,24 @@ func WithRunIdentity(ctx context.Context) context.Context {
 func KeepsRunIdentity(ctx context.Context) bool {
 	keep, _ := ctx.Value(keepIdentityKey{}).(bool)
 	return keep
+}
+
+// continuesRunKey marks a context whose send must be acted on by the run
+// (WithRunContinuation).
+type continuesRunKey struct{}
+
+// WithRunContinuation marks ctx as the delivery of a node question's answer
+// (ask_question on_answer: continue): the send goes to the chat's main thread
+// whatever agents are running, a run that is not live is followed by a fresh
+// one (workflow.continuation), and the doorbells rung under it say
+// ContinuesRun. Only the question service's in-process delivery asks for it, so
+// it is a context value no client can set.
+func WithRunContinuation(ctx context.Context) context.Context {
+	return context.WithValue(ctx, continuesRunKey{}, true)
+}
+
+// ContinuesRun reports whether WithRunContinuation marked ctx.
+func ContinuesRun(ctx context.Context) bool {
+	continues, _ := ctx.Value(continuesRunKey{}).(bool)
+	return continues
 }

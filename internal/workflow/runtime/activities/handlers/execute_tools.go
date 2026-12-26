@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/reliant-labs/reliant/internal/chatviews"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 
 	"github.com/reliant-labs/forge/pkg/orm"
 	"go.temporal.io/sdk/activity"
@@ -83,6 +84,8 @@ type toolExecutionContext struct {
 	// (toolexec.ToolRequest.BoundParams), which can then tell them from the
 	// model's.
 	boundParams []string
+	// fileScope limits the call's file access (ExecuteToolsActivity.fileScope).
+	fileScope *daemonpolicy.FileScope
 
 	// cpuWeight is the cpu.weight the run declared (RuntimeContext.CPUWeight),
 	// for the cgroups of the commands the call starts; 0 for none.
@@ -286,6 +289,7 @@ func (tec *toolExecutionContext) buildToolRequest() *toolexec.ToolRequest {
 		DaemonSelector:   tec.daemonSelector,
 		Repos:            tec.repos,
 		BoundParams:      tec.boundParams,
+		FileScope:        tec.fileScope,
 		CPUWeight:        tec.cpuWeight,
 		CPUTier:          tec.cpuTier,
 	}
@@ -1034,6 +1038,7 @@ func (a *ExecuteToolsActivity) executeSingleTool(
 		return result
 	}
 	tec.dispatchInput = dispatchInput
+	tec.fileScope = a.fileScope(ctx, caps, tec)
 
 	// Daemon routing priority: explicit node/workflow selector > durable chat
 	// pin > the worktree's owner > default resolution, except that a chat pin

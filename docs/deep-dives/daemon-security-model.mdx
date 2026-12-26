@@ -102,7 +102,7 @@ There is one fixed guard that applies to every caller. The daemon's file tools, 
 
 ### 6. `credentials: none`
 
-A workflow can set `credentials: none` on a `run` node, or bind it on the `shell` tool an agent uses, where the model is never shown the parameter ([Custom workflows](/workflows/custom-workflows)). This setting has two parts.
+A workflow can set `credentials: none` on a `run` node, or bind it on the `shell` tool an agent uses, where the model is never shown the parameter ([Custom workflows](/workflows/custom-workflows)). This setting has two parts for commands, and an agent whose shell is bound to it gets a matching limit on its file tools.
 
 **The environment, on every operating system.** The command doesn't inherit the daemon's environment wholesale. It starts from a short allowlist of variables a build needs. The allowlist then drops anything that looks like a secret, by name (`token`, `secret`, `key`, `dsn`, `password`, …) or by shape (a JWT, a PEM private key, a URL with a password in it, a GitHub, OpenAI or Anthropic key, an `rlat_` token). GitHub, git, ssh, cloud and forge credential variables are removed by name. Git's credential helpers and askpass are reset, `GIT_TERMINAL_PROMPT=0` is set, `GH_CONFIG_DIR` points at an empty read-only directory, and `GIT_SSH_COMMAND` is `/bin/false`. A `git push` or `gh pr merge` fails to authenticate and returns at once instead of prompting.
 
@@ -118,6 +118,13 @@ A workflow can set `credentials: none` on a `run` node, or bind it on the `shell
 The sandbox fails closed. On a host that doesn't allow unprivileged user namespaces, such as a hardened kernel or a container whose seccomp profile blocks them, the command is not run, and the refusal says why (exit status 126). Every Reliant cloud machine is Linux, so a `credentials: none` command there always gets the sandbox or doesn't run at all.
 
 The sandbox keeps the network, because a `git fetch` or a package install has to work, so services on loopback stay reachable. The command can also write the checkout it was given. It is a boundary around your credentials, not around your code.
+
+**The agent's file tools, on every operating system.** The daemon applies the limit itself, to the file it opened rather than the path it was given, so a symlink doesn't lead around it:
+
+- Reads are refused for the credential files and directories the sandbox hides. Everything else stays readable, the machine's `/tmp` included.
+- Writes work only in the agent's own workspace, the directories bound to its shell as `writable_checkouts`, and the chat's scratch directory. Shared checkouts, shell startup files and git config stay read-only, and so does the machine's `/tmp`. A refusal names the directories the agent may write.
+
+An agent whose shell isn't bound to `credentials: none` keeps the file access it always had. So does any agent on a machine whose Reliant is older than this limit, until you update it.
 
 ### 7. Process groups and machine limits
 
@@ -145,7 +152,7 @@ A cloud machine is different in one way. Its whole disk is on Reliant's infrastr
 
 ## Limits and what it does not do
 
-- **On macOS and Windows, `credentials: none` only cleans the environment.** A command that goes looking can still read `~/.config/gh/hosts.yml`, `~/.git-credentials` or `~/.ssh` there. The daemon's file tools still refuse Reliant's own credential files.
+- **On macOS and Windows, `credentials: none` only cleans the environment.** A command that goes looking can still read `~/.config/gh/hosts.yml`, `~/.git-credentials` or `~/.ssh` there. The file tools of an agent bound to `credentials: none` don't open them.
 - **A default shell has your whole user account.** Without `credentials: none`, an agent's command can read every file you can, `daemon.json` included. Use approval modes and `credentials: none` for runs that read untrusted text.
 - **The sandbox doesn't isolate the network or the workspace.** A sandboxed command can still make outbound requests, reach services on loopback and change or delete files in the checkout it was given.
 - **Revocation doesn't recall what was already exchanged.** A forge token exchanged from a daemon credential can stay usable until it expires, at most an hour after the parent is revoked ([Forge sign-in](/forge/sign-in)).

@@ -1857,7 +1857,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 	// model here is the parameter execute_tools merges over its call. The
 	// tool instances bound above only shape the schema — the executor builds
 	// a fresh tool for every call.
-	caps.RecordBoundParams(toolbindings.Recorded(availableTools, bindingScopes))
+	caps.RecordBoundParams(toolbindings.WithShellLimits(toolbindings.Recorded(availableTools, bindingScopes), bindingScopes))
 
 	// Generate system prompts
 	// Always include base prompts for the driver (claude-code requires specific prompts for sk-ant-oat keys)

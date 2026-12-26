@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/config"
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -75,6 +76,9 @@ func (t *ProjectAnalyzerTool) Execute(rctx *rctx.ToolContext, params ProjectAnal
 			return nil, fmt.Errorf("no project context available and no path provided")
 		}
 		path = rctx.Project.Checkout
+	}
+	if err := credsandbox.CheckFileRead(rctx.Context, path); err != nil {
+		return nil, err
 	}
 
 	switch params.Action {

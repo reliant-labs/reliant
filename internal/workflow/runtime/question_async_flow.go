@@ -15,8 +15,11 @@ import (
 // key, finds the one a previous run posted, or withdraws it) and the node
 // completes at once with the question's state. It runs in an unattended run
 // too — that is its point: a trigger-started automation asks a person and a
-// later run reads the answer by key. The answer is recorded on the question
-// and messaged to no thread. See handlers/question_async.go.
+// later run reads the answer by key. With on_answer: record (the default) the
+// answer is recorded on the question and messaged to no thread; with continue
+// it is also delivered to the asking chat, which acts on it
+// (threadwake.Signal.ContinuesRun, late_wake.go). See
+// handlers/question_async.go.
 
 // askQuestionAsyncChangeID gates the async path. A history recorded before it
 // (by a build that did not know async, and so took the blocking path or, in
@@ -35,15 +38,26 @@ const (
 	askQuestionMaxKeyLen    = 256
 )
 
+// The values of on_answer (handlers' AsyncQuestionOnAnswer*).
+const (
+	askQuestionOnAnswerRecord   = "record"
+	askQuestionOnAnswerContinue = "continue"
+)
+
 // askQuestionIsAsync reports whether this run takes an async ask_question's
 // async path. Reached only for a node with async: true.
 func askQuestionIsAsync(ctx workflow.Context) bool {
 	return workflow.GetVersion(ctx, askQuestionAsyncChangeID, workflow.DefaultVersion, askQuestionAsyncVersion) >= askQuestionAsyncVersion
 }
 
-// validateAskQuestionAsync checks the evaluated mode and key, which a
-// template may have produced; validation judges only literals.
-func validateAskQuestionAsync(mode, key string) error {
+// validateAskQuestionAsync checks the evaluated mode, key and on_answer,
+// which a template may have produced; validation judges only literals.
+func validateAskQuestionAsync(mode, key, onAnswer string) error {
+	switch onAnswer {
+	case "", askQuestionOnAnswerRecord, askQuestionOnAnswerContinue:
+	default:
+		return fmt.Errorf("ask_question on_answer %q is not one of record, continue", onAnswer)
+	}
 	switch mode {
 	case "", askQuestionModeAsk:
 	case askQuestionModeGet, askQuestionModeWithdraw:
@@ -67,10 +81,12 @@ type askQuestionAsyncState struct {
 	AnsweredBy   string `json:"answered_by"`
 	AnsweredAt   string `json:"answered_at"`
 	Dismissed    bool   `json:"dismissed"`
+	// Questions is the posted card, passed through as the activity wrote it.
+	Questions []interface{} `json:"questions"`
 }
 
 func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (map[string]interface{}, error) {
-	if err := validateAskQuestionAsync(input.Mode, input.Key); err != nil {
+	if err := validateAskQuestionAsync(input.Mode, input.Key, input.OnAnswer); err != nil {
 		return nil, err
 	}
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
@@ -91,6 +107,7 @@ func executeAskQuestionAsync(ctx workflow.Context, input askQuestionExecution) (
 		"key":                  input.Key,
 		"mode":                 input.Mode,
 		"withdraw_reason":      input.WithdrawReason,
+		"on_answer":            input.OnAnswer,
 	}).Get(ctx, &state); err != nil {
 		return nil, fmt.Errorf("QuestionAsync failed: %w", err)
 	}
@@ -113,6 +130,10 @@ func asyncQuestionOutput(state askQuestionAsyncState) map[string]interface{} {
 		"dismissed":     state.Dismissed,
 		"selected":      []interface{}{},
 		"response_data": "",
+		"questions":     []interface{}{},
+	}
+	if state.Questions != nil {
+		out["questions"] = state.Questions
 	}
 	if state.Status != "answered" {
 		return out

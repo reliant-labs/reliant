@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 )
 
 // Engines for code_context. Each answers the same questions for one language
@@ -465,7 +467,12 @@ func startTSSession(ctx context.Context, serverPath, file string) (*tsSession, e
 	cmd.Stdout = outW
 	cmd.Stderr = nil
 
-	if err := cmd.Start(); err != nil {
+	err = credsandbox.WrapForFileScope(ctx, cmd)
+	if err == nil {
+		err = cmd.Start()
+		credsandbox.Release(cmd)
+	}
+	if err != nil {
 		inR.Close()
 		inW.Close()
 		outR.Close()

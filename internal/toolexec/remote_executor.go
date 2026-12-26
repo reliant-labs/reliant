@@ -11,6 +11,7 @@ import (
 
 	"github.com/reliant-labs/reliant/internal/cputier"
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/nomachine"
@@ -434,6 +435,9 @@ func (req *ToolRequest) toolContextMap() map[string]interface{} {
 	}
 	if len(req.BoundParams) > 0 {
 		contextMap[BoundParamsContextKey] = append([]string(nil), req.BoundParams...)
+	}
+	if scope := req.FileScope.ContextValue(); scope != nil {
+		contextMap[daemonpolicy.FileScopeKey] = scope
 	}
 	if sel := req.DaemonSelector; sel != nil && (sel.ID != "" || sel.Name != "") {
 		contextMap[RunMachineContextKey] = map[string]interface{}{"id": sel.ID, "name": sel.Name}

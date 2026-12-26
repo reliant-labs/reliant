@@ -55,6 +55,9 @@ type recordingMessenger struct {
 	// llmOnly records, per send, whether it ran as an LLM-only delivery
 	// (db.LLMOnlyDelivery): the answer is saved hidden, shown on its card.
 	llmOnly []bool
+	// continuesRun records, per send, whether it asked for the run to act on
+	// it (threadwake.ContinuesRun on its ctx).
+	continuesRun []bool
 
 	// agentReply answers SendAgentMessage; nil accepts it.
 	agentReply func(*reliantv1.SendAgentMessageRequest) (*reliantv1.SendAgentMessageResponse, error)
@@ -67,6 +70,7 @@ func (m *recordingMessenger) SendAgentMessage(ctx context.Context, req *connect.
 	m.agentSends = append(m.agentSends, req.Msg)
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
+	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
 	reply := m.agentReply
 	m.mu.Unlock()
 	if reply == nil {
@@ -85,6 +89,7 @@ func (m *recordingMessenger) SendMessage(ctx context.Context, req *connect.Reque
 	m.mainSends = append(m.mainSends, req.Msg)
 	m.yielded = append(m.yielded, threadwake.YieldsQuestions(ctx))
 	m.llmOnly = append(m.llmOnly, db.LLMOnlyDelivery(ctx))
+	m.continuesRun = append(m.continuesRun, threadwake.ContinuesRun(ctx))
 	if m.mainErr != nil {
 		return nil, m.mainErr
 	}

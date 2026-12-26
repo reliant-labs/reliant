@@ -176,10 +176,13 @@ func TestAsyncAskQuestion_HistoryWithoutTheMarkerKeepsTheOldPath(t *testing.T) {
 
 func TestValidateAskQuestionAsync(t *testing.T) {
 	t.Parallel()
-	require.NoError(t, validateAskQuestionAsync("", ""))
-	require.NoError(t, validateAskQuestionAsync("withdraw", "k"))
-	require.Error(t, validateAskQuestionAsync("get", ""))
-	require.Error(t, validateAskQuestionAsync("remove", "k"))
+	require.NoError(t, validateAskQuestionAsync("", "", ""))
+	require.NoError(t, validateAskQuestionAsync("withdraw", "k", ""))
+	require.NoError(t, validateAskQuestionAsync("ask", "", "record"))
+	require.NoError(t, validateAskQuestionAsync("ask", "k", "continue"))
+	require.Error(t, validateAskQuestionAsync("get", "", ""))
+	require.Error(t, validateAskQuestionAsync("remove", "k", ""))
+	require.Error(t, validateAskQuestionAsync("ask", "k", "resume"))
 }
 
 func TestSelectedOptions(t *testing.T) {

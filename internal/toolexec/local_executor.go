@@ -202,6 +202,12 @@ func (e *LocalToolExecutor) executeTool(
 	if repos, ok := reposFromContext(contextMap); ok {
 		toolContext.Repos = repos
 	}
+	// The limit on this call's file access, when the server set one: on the
+	// daemon client, and on the context for a tool that opens files itself.
+	if scope := fileScopeOf(toolContext, contextMap, inputMap); scope != nil {
+		toolContext = toolContext.WithContext(daemonpolicy.WithFileScope(toolContext.Context, scope))
+		daemonClient = daemon.WithFileScope(daemonClient, scope)
+	}
 	if daemonClient != nil {
 		// An org that forces `credentials: none` on its runs' commands
 		// (the worker's OrgStamp; RemoteExecutor.applyMachinePolicy) gets it
@@ -316,6 +322,26 @@ func (e *LocalToolExecutor) executeTool(
 		ErrorMessage: "",
 		ErrorCode:    "",
 	}
+}
+
+// fileScopeOf is the file scope of the call (daemonpolicy.FileScope), nil when
+// the server set none. Its directory is where the agent's shell would start
+// for the same call: the repo it names, else the call's own directory.
+func fileScopeOf(tc *rctx.ToolContext, contextMap, input map[string]interface{}) *daemonpolicy.FileScope {
+	scope := daemonpolicy.FileScopeFrom(contextMap)
+	if scope == nil {
+		return nil
+	}
+	repo, _ := input["repo"].(string)
+	dir, err := tools.ResolveRepoPath(tc, repo)
+	if err != nil {
+		dir = tc.CallDir()
+	}
+	scope.Dir = dir
+	if scope.Machine = tc.RunMachine.ID; scope.Machine == "" {
+		scope.Machine = tc.RunMachine.Name
+	}
+	return scope
 }
 
 // boundParamsFrom is the parameters the run's configuration bound, as the

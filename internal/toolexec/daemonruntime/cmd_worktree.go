@@ -817,7 +817,7 @@ type worktreeCopyPathsResponse struct {
 	Error string            `json:"error,omitempty"`
 }
 
-func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) {
+func handleWorktreeCopyPaths(ctx context.Context, payload []byte) ([]byte, error) {
 	var req worktreeCopyPathsRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid payload: %w", err)
@@ -832,9 +832,11 @@ func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) 
 		return json.Marshal(worktreeCopyPathsResponse{Error: err.Error()})
 	}
 
+	paths, refused := scopedCopyPaths(ctx, req.SourceRoot, paths)
+
 	start := time.Now()
-	result := copypath.Copy(req.SourceRoot, req.DestRoot, paths)
-	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing}
+	result := copyPathsWithScope(ctx, req.SourceRoot, req.DestRoot, paths)
+	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing, Failed: refused}
 	for _, failure := range result.Failed {
 		if resp.Failed == nil {
 			resp.Failed = make(map[string]string, len(result.Failed))
@@ -847,7 +849,7 @@ func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) 
 		}
 		resp.Stale[stale.Path] = stale.Reason
 	}
-	logging.Info("worktree paths copied",
+	logging.InfoContext(ctx, "worktree paths copied",
 		"dest_root", req.DestRoot,
 		"elapsed", time.Since(start).Round(time.Millisecond).String(),
 		"copied", resp.Copied, "missing", resp.Missing, "failed", resp.Failed, "stale", resp.Stale)
