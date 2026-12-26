@@ -1,0 +1,10 @@
+{
+  "name": "bare",
+  "scripts": {
+    "build": "next build"
+  },
+  "dependencies": {
+    "next": "^15",
+    "react": "^19"
+  }
+}

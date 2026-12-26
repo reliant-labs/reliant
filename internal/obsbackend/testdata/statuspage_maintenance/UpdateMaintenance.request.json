@@ -1,0 +1,11 @@
+{
+  "componentIds": [
+    "api"
+  ],
+  "endsAt": "2026-12-20T05:00:00Z",
+  "expectedRevision": "3",
+  "maintenanceId": "sm_1",
+  "silenceAlerts": false,
+  "startsAt": "2026-12-20T03:00:00Z",
+  "title": "Bigger upgrade"
+}

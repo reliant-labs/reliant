@@ -1,0 +1,126 @@
+// OpenTelemetry bootstrap for Reliant: traces and logs over OTLP/HTTP.
+//
+// Call Telemetry.start() first thing at launch (the App initializer, or
+// application(_:didFinishLaunchingWithOptions:)), and Telemetry.flush() when
+// the app moves to the background. Report a caught error with
+// AppLog.error("sync failed", error, group: "sync.workouts"): it exports an
+// ERROR log record carrying exception.type, exception.message,
+// code.function.name and error.group, in the active trace, which is what
+// Reliant groups into issues.
+//
+// Every setting is read from the environment first, then from the app's
+// Info.plist (set them per configuration through build settings):
+//
+//   OTEL_EXPORTER_OTLP_ENDPOINT  an app on Reliant Cloud: the endpoint
+//                                `forge obs client-key <env> <app>` prints (a
+//                                publishable app key); elsewhere YOUR RELAY.
+//                                Never the ingest token: it is a server-side
+//                                secret and must not ship in an app (forge
+//                                skill load observability/instrument).
+//   DEPLOYMENT_ENVIRONMENT       the forge env name given to `forge obs init`
+//   OTEL_SERVICE_NAME            defaults to "@@SERVICE@@"
+//   OTEL_RESOURCE_ATTRIBUTES     read too, as `forge obs init` prints it
+//
+// service.version is CFBundleShortVersionString+CFBundleVersion (1.4.0+412: one
+// release per build); a binary with no bundle version (a command-line tool, a
+// server) reads SERVICE_VERSION, else GIT_SHA, else GITHUB_SHA, set by CI.
+// OTEL_EXPORTER_OTLP_HEADERS is honoured from the environment only, for a
+// server or tool that holds the token itself.
+import Foundation
+import OpenTelemetryApi
+import OpenTelemetryProtocolExporterHttp
+import OpenTelemetrySdk
+#if canImport(ResourceExtension)
+  import ResourceExtension
+#endif
+
+enum Telemetry {
+  private static var tracerProvider: TracerProviderSdk?
+  private static var logProcessor: BatchLogRecordProcessor?
+
+  static func setting(_ key: String) -> String? {
+    if let value = ProcessInfo.processInfo.environment[key], !value.isEmpty { return value }
+    if let value = Bundle.main.object(forInfoDictionaryKey: key) as? String, !value.isEmpty { return value }
+    return nil
+  }
+
+  static func start() {
+    guard tracerProvider == nil else { return }
+    var attributes: [String: AttributeValue] = [
+      "service.name": .string(setting("OTEL_SERVICE_NAME") ?? "@@SERVICE@@"),
+    ]
+    let info = Bundle.main.infoDictionary ?? [:]
+    if let short = info["CFBundleShortVersionString"] as? String, let build = info["CFBundleVersion"] as? String {
+      attributes["service.version"] = .string("\(short)+\(build)")
+    } else if let version = setting("SERVICE_VERSION") ?? setting("GIT_SHA") ?? setting("GITHUB_SHA") {
+      attributes["service.version"] = .string(version)
+    }
+    if let env = setting("DEPLOYMENT_ENVIRONMENT") {
+      attributes["deployment.environment.name"] = .string(env)
+    }
+    var resource = EnvVarResource.get()  // telemetry.sdk.* and OTEL_RESOURCE_ATTRIBUTES
+    #if canImport(ResourceExtension)
+      resource = resource.merging(other: DefaultResources().get())  // device, os, app bundle
+    #endif
+    resource = resource.merging(other: Resource(attributes: attributes))
+
+    let endpoint = URL(string: setting("OTEL_EXPORTER_OTLP_ENDPOINT") ?? "http://localhost:4318")!
+    let tracer = TracerProviderBuilder()
+      .with(resource: resource)
+      .add(spanProcessor: BatchSpanProcessor(
+        spanExporter: OtlpHttpTraceExporter(endpoint: endpoint.appendingPathComponent("v1/traces"))))
+      .build()
+    OpenTelemetry.registerTracerProvider(tracerProvider: tracer)
+    let logs = BatchLogRecordProcessor(
+      logRecordExporter: OtlpHttpLogExporter(endpoint: endpoint.appendingPathComponent("v1/logs")))
+    OpenTelemetry.registerLoggerProvider(loggerProvider: LoggerProviderBuilder()
+      .with(resource: resource)
+      .with(processors: [logs])
+      .build())
+    tracerProvider = tracer
+    logProcessor = logs
+  }
+
+  /// Exports what is buffered: call it when the app goes to the background,
+  /// and before a command-line tool exits.
+  static func flush() {
+    tracerProvider?.forceFlush()
+    _ = logProcessor?.forceFlush(explicitTimeout: 5)
+  }
+}
+
+enum AppLog {
+  static var logger: OpenTelemetryApi.Logger {
+    OpenTelemetry.instance.loggerProvider.get(instrumentationScopeName: "app")
+  }
+
+  /// An ERROR record Reliant makes an issue of. message is a template (ids go
+  /// in attributes); group pins the issue whatever the message says.
+  static func error(_ message: String, _ error: Error, group: String? = nil,
+                    attributes: [String: AttributeValue] = [:],
+                    function: String = #function, fileID: String = #fileID) {
+    var all = attributes
+    all["exception.type"] = .string(String(reflecting: type(of: error)))
+    all["exception.message"] = .string(String(describing: error))
+    all["code.function.name"] = .string("\(fileID):\(function)")
+    if let group { all["error.group"] = .string(group) }
+    logger.logRecordBuilder()
+      .setSeverity(.error)
+      .setBody(.string(message))
+      .setAttributes(all)
+      .emit()
+  }
+
+  /// A product event: AppLog.event("workout_logged", ["kind": .string("strength")])
+  /// sends event.name product.workout_logged with product.kind. Counts and
+  /// categories only: nothing the user typed, no email in user.id.
+  static func event(_ name: String, _ properties: [String: AttributeValue] = [:]) {
+    var all: [String: AttributeValue] = ["event.name": .string("product.\(name)")]
+    for (key, value) in properties { all["product.\(key)"] = value }
+    logger.logRecordBuilder()
+      .setSeverity(.info)
+      .setBody(.string(name))
+      .setAttributes(all)
+      .emit()
+  }
+}
