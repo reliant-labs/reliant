@@ -4,6 +4,7 @@ package hotswap
 
 import (
 	"errors"
+	"fmt"
 	"slices"
 	"sync"
 
@@ -20,6 +21,12 @@ const (
 	KindTerminal = "terminal"
 )
 
+// ErrNotHandedOver is an update that was not made because what the next image
+// needs of the running commands could not be written down: the output one has
+// printed (Process.Stash), or the handoff itself. That image would have to end
+// them. This one goes on with them.
+var ErrNotHandedOver = errors.New("hotswap: the running commands could not be handed over")
+
 // Owner is a part of the daemon whose processes cross a swap.
 type Owner interface {
 	// HandOff stops reading and waiting for the owner's processes and
@@ -27,7 +34,7 @@ type Owner interface {
 	// nothing more. With canTake false the next image does not take them: the
 	// owner returns none, and ends what cannot outlive the exec; so it does
 	// with a process CanHandOver refuses. takeBack undoes it when the exec
-	// failed and this image runs on.
+	// failed or was not made, and this image runs on.
 	HandOff(canTake bool) (procs []Process, takeBack func())
 }
 
@@ -69,9 +76,10 @@ func setOwnerLocked(kind string, o Owner) {
 
 // SwapExec execs the binary a self-update installed, handing it every owner's
 // processes (selfupdate.Config.Exec). A binary a daemon updates to is newer
-// than this one, so it takes every kind.
+// than this one, so it takes every kind. It does not exec when that would cost
+// a command its output (ErrNotHandedOver).
 func SwapExec(path string, argv, env []string) error {
-	return swap(path, argv, env, Version, takes())
+	return swap(path, argv, env, Version, takes(), true)
 }
 
 // RevertExec execs the previous binary, put back because this one did not
@@ -79,15 +87,19 @@ func SwapExec(path string, argv, env []string) error {
 // takes, in the format it wrote itself. One that wrote no handoff reads none:
 // it gets back only what it handed over by other means (the background
 // journal), and everything else ends.
+//
+// A command whose output could not be written down does not stop a revert, and
+// ends in the previous image: this one does not reach the gateway, or is just
+// exiting, so staying would cost the machine its daemon.
 func RevertExec(path string, argv, env []string) error {
 	version, previousTakes := received()
-	return swap(path, argv, env, version, previousTakes)
+	return swap(path, argv, env, version, previousTakes, false)
 }
 
 // takes is what this image says it takes over.
 func takes() []string { return append(slices.Clone(kinds), kindSandboxInit) }
 
-func swap(path string, argv, env []string, version int, next []string) error {
+func swap(path string, argv, env []string, version int, next []string, mayDecline bool) error {
 	if StopAsked() {
 		return ErrStopping
 	}
@@ -98,6 +110,16 @@ func swap(path string, argv, env []string, version int, next []string) error {
 	setInitsStay(!keepInits)
 	defer setInitsStay(false)
 	h := &Handoff{Version: version, Kinds: takes()}
+	add := func(procs []Process) error {
+		if err := allStored(procs); err != nil {
+			if mayDecline {
+				return err
+			}
+			logging.Warn("A running command is handed over without the output it printed", "error", err)
+		}
+		h.Processes = append(h.Processes, procs...)
+		return nil
+	}
 	for _, kind := range kinds {
 		o := owners.byKind[kind]
 		if o == nil {
@@ -105,11 +127,16 @@ func swap(path string, argv, env []string, version int, next []string) error {
 		}
 		procs, takeBack := o.HandOff(slices.Contains(next, kind))
 		if takeBack != nil {
-			defer takeBack() // reached only when the exec failed
+			defer takeBack() // reached only when there was no exec
 		}
-		h.Processes = append(h.Processes, procs...)
+		// Before the next owner ends what cannot cross.
+		if err := add(procs); err != nil {
+			return err
+		}
 	}
-	h.Processes = append(h.Processes, untaken(remaining, h.Processes)...)
+	if err := add(untaken(remaining, h.Processes)); err != nil {
+		return err
+	}
 	logging.Info("Replacing the daemon's image", "path", path, "processes_handed_over", len(h.Processes), "credentials_none_cross", keepInits)
 	if version == 0 {
 		return execPlain(path, argv, env)
@@ -122,6 +149,17 @@ func swap(path string, argv, env []string, version int, next []string) error {
 		logging.Warn("A command start is stuck: the credentials-none commands handed over end with this image")
 	}
 	return Exec(path, argv, env, h)
+}
+
+// allStored is ErrNotHandedOver when the output of one of procs is in memory
+// only.
+func allStored(procs []Process) error {
+	for _, p := range procs {
+		if len(p.unstored) > 0 {
+			return fmt.Errorf("%w: the output of %s %s: %w", ErrNotHandedOver, p.Kind, p.ID, p.unstoredErr)
+		}
+	}
+	return nil
 }
 
 // untaken is remaining, read before the owners were asked, without what one

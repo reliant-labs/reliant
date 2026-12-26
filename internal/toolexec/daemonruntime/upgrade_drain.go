@@ -467,12 +467,16 @@ func (d *daemonClient) handleRestartRequested(ctx context.Context, req *reliantv
 			}
 			fmt.Fprint(logging.Notices(), notice)
 		}
+		detail := "this machine is updated by its owner's app or package manager; the daemon keeps serving until then. Upgrade: " + advice
+		if _, waits := d.awaitsRestart(); waits != "" {
+			detail = waits
+		}
 		u.publish(&reliantv1.DaemonUpgradeStatus{
 			State:          reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_AWAITING_OWNER,
 			DeadlineUnixMs: req.GetDeadlineUnixMs(),
 			RolloutId:      req.GetRolloutId(),
 			TargetVersion:  req.GetTargetVersion(),
-			Detail:         "this machine is updated by its owner's app or package manager; the daemon keeps serving until then. Upgrade: " + advice,
+			Detail:         detail,
 		})
 		// The desktop app that spawned this daemon is its owner's updater:
 		// tell it on stdout (upgrade_supervisor.go).

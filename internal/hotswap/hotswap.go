@@ -87,6 +87,10 @@ type Process struct {
 	// name. In the new image they are fresh *os.File values over the same
 	// descriptors.
 	Files map[string]*os.File `json:"-"`
+
+	// unstored is what Stash could not write to a file, and unstoredErr why.
+	unstored    map[string][]byte
+	unstoredErr error
 }
 
 // Handoff is everything one image hands the next.
@@ -177,7 +181,7 @@ func Exec(path string, argv, env []string, h *Handoff) error {
 	}
 	stateFile, err := Stash(state)
 	if err != nil {
-		return fmt.Errorf("hotswap: store the handoff: %w", err)
+		return fmt.Errorf("%w: store the handoff: %w", ErrNotHandedOver, err)
 	}
 	defer stateFile.Close()
 	stateFD, err := rawFD(stateFile)
@@ -271,6 +275,36 @@ func Stash(data []byte) (*os.File, error) {
 		}
 	}
 	return fill(f, data)
+}
+
+// Stash holds data for the next image as p's file name. When it cannot be
+// written, p keeps it in memory, where only this image can read it: SwapExec
+// then does not exec (ErrNotHandedOver), and p is taken back with it.
+func (p *Process) Stash(name string, data []byte) {
+	f, err := Stash(data)
+	if err != nil {
+		if p.unstored == nil {
+			p.unstored = map[string][]byte{}
+		}
+		p.unstored[name], p.unstoredErr = data, err
+		return
+	}
+	p.Files[name] = f
+}
+
+// ReadStash returns what Stash kept as name, once, and an error when there is
+// nothing.
+func (p *Process) ReadStash(name string) ([]byte, error) {
+	if data, ok := p.unstored[name]; ok {
+		delete(p.unstored, name)
+		return data, nil
+	}
+	f := p.Files[name]
+	if f == nil {
+		return nil, fmt.Errorf("hotswap: %s was not handed over", name)
+	}
+	delete(p.Files, name)
+	return ReadStash(f)
 }
 
 // ReadStash reads all of a Stash and closes it.

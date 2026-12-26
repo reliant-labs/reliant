@@ -103,7 +103,9 @@ type selfUpdateExec interface {
 // with no daemon (D6).
 //
 // The running commands are handed over inside that exec, and taken back when
-// it fails (hotswap.SwapExec). A daemon told to stop meanwhile stops: its
+// it fails or is not made (hotswap.SwapExec): when a command's output cannot be
+// kept, the runtime starts again too, but the new binary stays for the next
+// start. A daemon told to stop meanwhile stops: its
 // record in dataDir no longer says it comes back.
 func runSelfUpdating(dataDir string, start func() error, su selfUpdateExec) error {
 	for {
@@ -127,7 +129,11 @@ func runSelfUpdating(dataDir string, start func() error, su selfUpdateExec) erro
 			}
 			return nil
 		}
-		logging.Error("The update could not be installed; the daemon keeps running the version it has", "error", execErr)
+		if errors.Is(execErr, hotswap.ErrNotHandedOver) {
+			logging.Error("The update was not made, to keep a running command; the daemon runs on, with auto-update off, and its next start runs the new version", "error", execErr)
+		} else {
+			logging.Error("The update could not be installed; the daemon keeps running the version it has", "error", execErr)
+		}
 		su.Disable(execErr)
 	}
 }

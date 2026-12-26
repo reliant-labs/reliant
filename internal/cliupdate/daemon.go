@@ -64,6 +64,8 @@ type DaemonOptions struct {
 	Pending *selfupdate.Pending
 	// GOOS replaces runtime.GOOS (tests).
 	GOOS string
+	// Exec replaces hotswap.SwapExec (tests).
+	Exec selfupdate.ExecFunc
 	// Detect replaces selfupdate.Detect of the running binary (tests).
 	Detect func(managed func() (string, bool)) (selfupdate.Install, error)
 }
@@ -94,7 +96,10 @@ type Daemon struct {
 	// failed is why the last install failed after the runtime stopped for
 	// it; set, the daemon installs nothing more until it restarts.
 	failed error
-	staged *selfupdate.Staged
+	// inPlace is the release on disk that this image did not exec
+	// (hotswap.ErrNotHandedOver): the next start runs it.
+	inPlace string
+	staged  *selfupdate.Staged
 	// apply is the request in progress; the Drainer forge calls reads it.
 	apply *ApplyRequest
 	// swap is the install in progress, from the drain's end on.
@@ -111,12 +116,14 @@ type Daemon struct {
 // torn down only in there, so the daemon is off the gateway for no longer than
 // the exec and the new image's start.
 type swap struct {
+	version  string
 	shutdown func()
 	stopping bool          // shutdown was called (Daemon.mu)
 	placed   chan struct{} // closed once the new binary is in place and recorded
 	tornDown chan struct{} // closed by ExecPending
 	once     sync.Once
-	stopped  chan struct{} // closed when the exec was not made because the daemon is stopping
+	stopped  chan struct{} // closed when the exec was not made; notMade is why
+	notMade  error
 	done     chan struct{} // closed when the exec failed; err is why
 	err      error
 }
@@ -152,6 +159,9 @@ func NewDaemon(o DaemonOptions) (*Daemon, error) {
 		goos = runtime.GOOS
 	}
 	d := &Daemon{install: install, auto: o.AutoUpdate, goos: goos, pending: o.Pending, log: log, execBinary: hotswap.SwapExec}
+	if o.Exec != nil {
+		d.execBinary = o.Exec
+	}
 	if o.Pending == nil {
 		d.pending = &selfupdate.Pending{}
 	}
@@ -192,6 +202,15 @@ func (d *Daemon) Disable(err error) {
 	d.mu.Lock()
 	d.failed = err
 	d.mu.Unlock()
+}
+
+// AwaitsRestart is the release that is in place on disk and waits for the
+// daemon's next start, and why this image did not exec it; "" when there is
+// none.
+func (d *Daemon) AwaitsRestart() (version string, why error) {
+	d.mu.Lock()
+	defer d.mu.Unlock()
+	return d.inPlace, d.failed
 }
 
 // Install is what Detect found about the running binary.
@@ -290,7 +309,7 @@ func (d *Daemon) Apply(ctx context.Context, req ApplyRequest) error {
 	if err := ctx.Err(); err != nil {
 		return err // told to stop as the drain ended: nothing is swapped
 	}
-	s := &swap{shutdown: req.Shutdown, placed: make(chan struct{}), tornDown: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{})}
+	s := &swap{version: staged.Release.Version, shutdown: req.Shutdown, placed: make(chan struct{}), tornDown: make(chan struct{}), stopped: make(chan struct{}), done: make(chan struct{})}
 	d.mu.Lock()
 	d.swap = s
 	d.mu.Unlock()
@@ -322,11 +341,17 @@ func (d *Daemon) exec(path string, argv, env []string) error {
 	}
 	<-s.tornDown
 	err := d.execBinary(path, argv, env)
-	if errors.Is(err, hotswap.ErrStopping) {
+	if errors.Is(err, hotswap.ErrStopping) || errors.Is(err, hotswap.ErrNotHandedOver) {
 		// Not a failure of the release, which forge would put back and never
 		// offer again: it stays in place, and the next start runs it.
+		s.notMade = err
+		if errors.Is(err, hotswap.ErrNotHandedOver) {
+			d.mu.Lock()
+			d.inPlace = s.version
+			d.mu.Unlock()
+		}
 		close(s.stopped)
-		select {} // the process is exiting
+		select {} // the process is exiting, or installs nothing more (Disable)
 	}
 	return err
 }
@@ -357,8 +382,9 @@ func (d *Daemon) Armed() bool {
 
 // ExecPending says the runtime is torn down, so that the armed swap execs the
 // new binary; it returns nil at once when none is armed, and otherwise only on
-// failure, with the old binary in place, or with hotswap.ErrStopping, with the
-// new one in place for the next start.
+// failure, with the old binary in place, or when the exec was not made
+// (hotswap.ErrStopping, hotswap.ErrNotHandedOver), with the new one in place for
+// the next start.
 func (d *Daemon) ExecPending() error {
 	d.mu.Lock()
 	s := d.swap
@@ -367,15 +393,17 @@ func (d *Daemon) ExecPending() error {
 		return nil
 	}
 	s.once.Do(func() { close(s.tornDown) })
+	var err error
 	select {
 	case <-s.done:
+		err = s.err
 	case <-s.stopped:
-		return hotswap.ErrStopping
+		err = s.notMade
 	}
 	d.mu.Lock()
 	d.swap = nil
 	d.mu.Unlock()
-	return s.err
+	return err
 }
 
 // Confirm marks a just-swapped binary healthy. Called when the gateway

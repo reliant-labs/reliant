@@ -21,6 +21,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/reliant-labs/reliant/internal/hotswap"
+	"github.com/reliant-labs/reliant/internal/hotswap/hotswaptest"
 	"github.com/reliant-labs/reliant/internal/osutil"
 )
 
@@ -334,6 +335,38 @@ func TestBackgroundHandOffTakenBackWhenTheExecFails(t *testing.T) {
 			require.Equal(t, []string{"one two"}, texts(t, m, proc.ID, 0))
 		})
 	}
+}
+
+// An update that cannot take all of a process's output along is not made: the
+// journal has only the end of it. The process goes on here.
+func TestBackgroundProcessWhoseOutputCannotBeStoredGoesOn(t *testing.T) {
+	m := survivingManager(t, filepath.Join(t.TempDir(), "journal"))
+	hotswap.SetOwner(hotswap.KindBackground, m)
+	t.Cleanup(func() { hotswap.SetOwner(hotswap.KindBackground, nil) })
+	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
+	const n = 40000
+	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
+		Command:    fmt.Sprintf(`seq 1 %d; echo > %s; read _ < %s; echo end; exit 7`, n, ready, gate),
+		WorkingDir: t.TempDir(),
+	})
+	require.NoError(t, err)
+	ready.awaitSignal(t)
+
+	lift := hotswaptest.LimitFileSize(t, 20_000)
+	err = hotswap.SwapExec("/nonexistent/reliant", []string{"reliant"}, nil)
+	lift()
+	require.ErrorIs(t, err, hotswap.ErrNotHandedOver)
+	gate.open(t)
+	_, exitCode := waitDone(t, proc)
+	require.Equal(t, 7, *exitCode)
+	stdout, _, err := m.GetOutput(proc.ID)
+	require.NoError(t, err)
+	var want strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintln(&want, i)
+	}
+	want.WriteString("end\n")
+	require.True(t, want.String() == stdout, "output lost or repeated: %d bytes, want %d", len(stdout), want.Len())
 }
 
 // What cannot cross is stopped and says why: every process when the next

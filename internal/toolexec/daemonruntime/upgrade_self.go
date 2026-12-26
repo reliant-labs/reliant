@@ -98,6 +98,9 @@ type SelfUpdate interface {
 	Stage(ctx context.Context) (string, error)
 	// Apply drains through req.Drain, then calls req.Shutdown.
 	Apply(ctx context.Context, req cliupdate.ApplyRequest) error
+	// AwaitsRestart is the release that is in place on disk, but that the
+	// daemon did not exec so as to keep a running command, and why. "" is none.
+	AwaitsRestart() (version string, why error)
 	// Confirm marks a just-swapped binary healthy.
 	Confirm()
 }
@@ -340,10 +343,26 @@ func (d *daemonClient) autoUpdating() bool {
 // daemon installs releases itself.
 func (d *daemonClient) startSelfUpdate(ctx context.Context) {
 	if !d.autoUpdating() {
+		if version, detail := d.awaitsRestart(); version != "" {
+			d.publishSelf(reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED, version, detail, 0)
+		}
 		return
 	}
 	d.upgrade.markActivity() // a start is the first activity: never install right after one
 	go d.runSelfUpdate(ctx)
+}
+
+// awaitsRestart is the release only a restart of this daemon still installs, and
+// what its owner is told about it; "" when there is none.
+func (d *daemonClient) awaitsRestart() (version, detail string) {
+	if d.host.Managed() || d.selfUpdate == nil {
+		return "", ""
+	}
+	version, why := d.selfUpdate.AwaitsRestart()
+	if version == "" {
+		return "", ""
+	}
+	return version, fmt.Sprintf("%s is on disk and runs once this daemon is restarted; until then auto-update is off. It was not started, to keep a running command (%v)", version, why)
 }
 
 // selfRestartRequested takes a RestartRequested on a daemon that installs
@@ -796,7 +815,7 @@ func (d *daemonClient) selfDrain(ctx context.Context, deadline time.Time, forced
 					hotswap.ReleaseStashes()
 					return running, fmt.Errorf("%w: %w", errNoStashes, err)
 				}
-				logging.WarnContext(ctx, logPrefix+" Auto-update: the forced install goes on without all the files its handoff needs; a running command may be lost", "error", err)
+				logging.WarnContext(ctx, logPrefix+" Auto-update: the forced install goes on without all the files its handoff needs; if they cannot be made then either, it is not made", "error", err)
 			}
 			if err := ctx.Err(); err != nil { // the runtime stops, and swaps nothing
 				hotswap.ReleaseStashes()

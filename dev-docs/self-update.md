@@ -182,10 +182,10 @@ Windows), the runtime:
    at a quiet moment, and drains again after `selfOverdueRetry`, doubling as
    above. The log names the reason. So a daemon that never gets the files stays
    on its version; nothing is cut off for it, however overdue. A forced install
-   goes on with what it got, and a revert, which has no drain, makes its files
-   as it needs them. Writing into a file can still fail (no memory left; on
-   macOS, a full disk). Then the next image stops that command and reports the
-   error.
+   goes on with what it got and makes the rest at the handoff, and a revert,
+   which has no drain, makes all its files there. Making one there can fail, and so can writing into
+   any of them (no memory left; on macOS, a full disk). Then an update is not
+   made, forced or not (step 8).
 8. **`DRAINED`**, and the new binary is put in place **while the daemon stays
    connected** (2026-12-24): forge copies and hashes both binaries, which takes
    seconds, and all that time the daemon answers what a drain admits. If it
@@ -198,6 +198,16 @@ Windows), the runtime:
    (`hotswap.SwapExec`). If the exec fails, forge puts the old binary back, the
    handoff is undone and the runtime starts again on it with auto-update off
    for that process (`Disable`). An unsupervised daemon is never left down.
+   When the output a command has printed, or the handoff itself, cannot be
+   written down for the next image, there is no exec (`hotswap.ErrNotHandedOver`):
+   that image would have to end the command. The old one goes on with every command, its output, its time
+   limit and its cancel. The runtime starts again with auto-update off, but the
+   new binary stays in place, as after a stop, and the next start runs it. Forge
+   would otherwise take it for a failed release and never offer it again. The
+   daemon reports it (`FAILED`, with the version and that it waits for a restart),
+   to the gateway and in `reliant daemon status`. A
+   revert is made all the same, and costs that command: the image it leaves does
+   not reach the gateway.
 
 **A stop wins over an install** (2026-12-24). A daemon told to stop while the
 binary is being copied waits for that to end (`Settle`). One told to stop after

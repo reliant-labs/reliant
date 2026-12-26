@@ -2,7 +2,8 @@
 
 //go:build linux || darwin
 
-// Package hotswaptest puts a test's process where it has no descriptors left.
+// Package hotswaptest puts a test's process where it has no descriptors left, or
+// cannot write long files.
 package hotswaptest
 
 import (
@@ -38,23 +39,36 @@ func OpenStashes() int {
 // the test's end. What is open stays usable. The limit is the whole process's.
 func LimitFiles(t testing.TB, free int) (lift func()) {
 	t.Helper()
-	var was unix.Rlimit
-	if err := unix.Getrlimit(unix.RLIMIT_NOFILE, &was); err != nil {
-		t.Fatal(err)
-	}
 	limit := 0
 	for ; free > 0 && limit < maxFD; limit++ {
 		if !isOpen(limit) {
 			free--
 		}
 	}
+	return setLimit(t, unix.RLIMIT_NOFILE, uint64(limit))
+}
+
+// LimitFileSize makes every write past size bytes of a file fail, until lift or
+// the test's end: a longer hotswap.Stash is cut off in the middle. The limit is
+// the whole process's, and that of the commands it starts meanwhile.
+func LimitFileSize(t testing.TB, size int) (lift func()) {
+	t.Helper()
+	return setLimit(t, unix.RLIMIT_FSIZE, uint64(size))
+}
+
+func setLimit(t testing.TB, resource int, limit uint64) (lift func()) {
+	t.Helper()
+	var was unix.Rlimit
+	if err := unix.Getrlimit(resource, &was); err != nil {
+		t.Fatal(err)
+	}
 	now := was
-	now.Cur = uint64(limit)
-	if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &now); err != nil {
+	now.Cur = limit
+	if err := unix.Setrlimit(resource, &now); err != nil {
 		t.Fatal(err)
 	}
 	lift = sync.OnceFunc(func() {
-		if err := unix.Setrlimit(unix.RLIMIT_NOFILE, &was); err != nil {
+		if err := unix.Setrlimit(resource, &was); err != nil {
 			t.Error(err)
 		}
 	})

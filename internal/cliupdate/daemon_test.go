@@ -199,10 +199,17 @@ func TestDaemonApplyShutsDownWithTheNewBinaryInPlace(t *testing.T) {
 	require.NoError(t, d.ExecPending(), "nothing is armed any more")
 }
 
-// A daemon told to stop once its runtime is down stops with the new binary in
-// place: forge hears of no failed exec, for which it would put the old one back
-// and never offer the release again.
-func TestDaemonExecPendingKeepsAStop(t *testing.T) {
+// An exec that is not made, because the daemon was told to stop once its runtime
+// was down or because a command would be lost, leaves the new binary in place:
+// forge hears of no failed exec, for which it would put the old one back and
+// never offer the release again.
+func TestDaemonExecPendingKeepsTheBinaryWhenThereIsNoExec(t *testing.T) {
+	for _, why := range []error{hotswap.ErrStopping, fmt.Errorf("%w: no space", hotswap.ErrNotHandedOver)} {
+		t.Run(why.Error(), func(t *testing.T) { testNoExec(t, why) })
+	}
+}
+
+func testNoExec(t *testing.T, why error) {
 	plainHost(t)
 	d, _ := testDaemon(t, "v1.26.0", true, selfOwnedInstall)
 	_, err := d.Stage(context.Background())
@@ -212,11 +219,16 @@ func TestDaemonExecPendingKeepsAStop(t *testing.T) {
 		t.Errorf("forge was told the exec failed: %v", err)
 		return err
 	}
-	d.execBinary = func(string, []string, []string) error { return hotswap.ErrStopping }
+	d.execBinary = func(string, []string, []string) error { return why }
 	stopped := make(chan struct{})
 	go func() { _ = d.Apply(context.Background(), ApplyRequest{Shutdown: func() { close(stopped) }}) }()
 	testkit.Receive(t, "the runtime's shutdown", stopped)
-	require.ErrorIs(t, d.ExecPending(), hotswap.ErrStopping)
+	require.Equal(t, why, d.ExecPending())
+	require.False(t, d.Armed(), "the runtime that runs on is not stopped for it again")
+	d.Disable(why)
+	version, reason := d.AwaitsRestart()
+	require.Equal(t, errors.Is(why, hotswap.ErrNotHandedOver), version != "", "a daemon that stops has nobody to tell")
+	require.Equal(t, why, reason)
 }
 
 // A daemon told to stop as its drain ends installs nothing.

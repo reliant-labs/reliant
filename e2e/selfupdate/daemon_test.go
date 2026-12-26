@@ -154,7 +154,8 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 		"RELIANT_STORAGE_REAPER=off", "RELIANT_WORKTREE_RECLAIM=off", "RELIANT_IDLE_RECLAIM=off",
 		"RELIANT_DAEMON_AUTO_UPDATE_SOAK=0s", "RELIANT_DAEMON_AUTO_UPDATE_WITHIN=" + opts.installWithin.String(),
 		"SELFUPDATE_E2E_MANIFEST_URL=" + d.releases.manifestURL(), "SELFUPDATE_E2E_CA_FILE=" + ca,
-		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
+		"SELFUPDATE_E2E_CRASH_FILE=" + d.crashFile(), "SELFUPDATE_E2E_FULL_FILE=" + d.fullFile(),
+		"SELFUPDATE_E2E_CONFIRM_WITHIN=" + opts.confirmWithin.String(),
 	}
 	t.Cleanup(d.cleanup)
 	d.start()
@@ -163,6 +164,9 @@ func startDaemon(t *testing.T, opts daemonOpts) *daemon {
 }
 
 func (d *daemon) crashFile() string { return filepath.Join(d.root, "crash") }
+
+// fullFile, while it exists, lets the daemon write no file from a handoff on.
+func (d *daemon) fullFile() string { return filepath.Join(d.root, "full") }
 
 func copyExecutable(from, to string) error {
 	in, err := os.Open(from)

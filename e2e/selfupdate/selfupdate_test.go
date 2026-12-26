@@ -358,6 +358,43 @@ func TestAFailedExecKeepsServing(t *testing.T) {
 	c.requireFinishes(process)
 }
 
+// When a command's output cannot be written down for the next image, the update
+// is not made: the command goes on in the same process and image. The daemon
+// tells the gateway that the new build waits for a restart, and its next start
+// runs it.
+func TestAnUpdateThatWouldLoseOutputWaitsForARestart(t *testing.T) {
+	slow(t)
+	d := startDaemon(t, daemonOpts{})
+	if err := os.WriteFile(d.fullFile(), nil, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	d.counter("kept").requireForeground(nil, func() {
+		d.publish(good)
+		d.requireImage(2, oldVersion)
+	})
+	st := d.wait("the upgrade status", time.Minute, func(r received) bool {
+		return r.stream == 2 && r.msg.GetHeartbeat().GetUpgrade().GetState() == reliantv1.DaemonUpgradeState_DAEMON_UPGRADE_STATE_FAILED
+	}).msg.GetHeartbeat().GetUpgrade()
+	if st.GetTargetVersion() != newVersion || !strings.Contains(st.GetDetail(), "runs once this daemon is restarted") {
+		t.Fatalf("the daemon reports %v", st)
+	}
+	if state, err := daemonstate.Read(d.dataDir); err != nil || state.Upgrade == nil || state.Upgrade.Detail != st.GetDetail() {
+		t.Fatalf("`daemon status` reads %+v (%v)", state.Upgrade, err)
+	}
+
+	if err := os.Remove(d.fullFile()); err != nil {
+		t.Fatal(err)
+	}
+	if err := d.run.process.Signal(syscall.SIGTERM); err != nil {
+		t.Fatal(err)
+	}
+	if code := d.waitExit(); code != 0 {
+		t.Fatalf("the daemon exited %d", code)
+	}
+	d.start()
+	d.requireImage(3, newVersion)
+}
+
 // A build the gateway never accepts is put back by the watchdog, in the same
 // process, and the previous build serves. It takes the background process back
 // with every line and its real exit code.
