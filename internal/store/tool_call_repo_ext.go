@@ -902,6 +902,9 @@ func ListInheritedSpawnChildren(ctx context.Context, db orm.Context, threadID st
 			// had no messages yet) — and so nothing from further up either.
 			return inherited, nil
 		}
+		if err := RequireInheritable(ctx, db, thread.ChatID, *parentChatID); err != nil {
+			return nil, err
+		}
 
 		forkPoint, err := getMessageOrNotFound(ctx, db, *thread.ForkAtMessageID)
 		if err != nil {

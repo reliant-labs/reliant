@@ -319,7 +319,7 @@ func (s *Service) startAfterClosedRun(ctx context.Context, chat *db.Chat, root *
 	if jwt, ok := auth.GetUserJWT(chat.UserID); ok {
 		execContext.UserJWT = jwt
 	}
-	run, err := s.deps.Temporal.ExecuteWorkflow(ctx, s.newRunOptions(workflowID), v2.DynamicWorkflow, v2.WorkflowInput{
+	run, err := s.startChatRun(ctx, s.newRunOptions(workflowID), v2.WorkflowInput{
 		ChatID:       chat.ID,
 		WorkflowName: workflowName,
 		Inputs:       inputs,

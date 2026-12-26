@@ -143,9 +143,9 @@ func (s *Service) countMessagesFromCWOpts(
 		return localCount, nil
 	}
 
-	parentCW, err := s.repo.GetContextWindow(ctx, *cw.ParentContextWindowID)
+	parentCW, err := s.parentWindow(ctx, cw)
 	if err != nil {
-		return 0, fmt.Errorf("failed to get parent CW %s: %w", *cw.ParentContextWindowID, err)
+		return 0, err
 	}
 
 	// The parent CW's own fully-resolved count (its local messages plus
