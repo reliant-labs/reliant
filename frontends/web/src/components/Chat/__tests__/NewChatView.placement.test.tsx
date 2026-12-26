@@ -48,6 +48,7 @@ function storeMock(state: () => any) {
   });
 }
 
+vi.mock("@/hooks/useNewChatMachine", () => ({ useNewChatMachine: () => undefined }));
 vi.mock("@/hooks/useMakeDefaultMachine", () => ({
   useMakeDefaultMachine: () => ({ makeDefault: vi.fn(), isPending: false }),
 }));

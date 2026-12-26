@@ -63,6 +63,13 @@
 //	}
 package store
 
+import (
+	"context"
+	"fmt"
+
+	"github.com/reliant-labs/forge/pkg/orm"
+)
+
 // GtmItemExtra carries fields on GtmItem that are NOT columns — computed
 // values, transient state, anything derived rather than stored. GtmItem is
 // embedded on GtmItemExtra (see gtm_item_orm.go), so a field added here is a field on
@@ -73,4 +80,38 @@ package store
 // persist them — `bun:"-"` is Bun's own idiom for a field it must never
 // bind or scan.
 type GtmItemExtra struct {
+}
+
+// ListGtmReviewOrgIDs is the orgs with GTM work waiting that may be userID's:
+// among orgIDs, the orgs of their projects and those where they review
+// something. It is where to ask, not who may see it: the caller checks the
+// person's access to each. A held send counts before it is in doubt.
+func ListGtmReviewOrgIDs(ctx context.Context, db orm.Context, userID string, orgIDs []string) ([]string, error) {
+	if userID == "" {
+		return nil, fmt.Errorf("user ID cannot be empty")
+	}
+	rows, err := db.Query(ctx, `SELECT c.org_id FROM (
+		SELECT unnest($2::text[]) AS org_id
+		UNION SELECT org_id FROM projects WHERE user_id = $1
+		UNION SELECT org_id FROM gtm_items WHERE reviewer_user_id = $1
+	) c
+	WHERE EXISTS (SELECT 1 FROM gtm_items i WHERE i.org_id = c.org_id AND i.status = 'GTM_ITEM_STATUS_REVIEW')
+		OR EXISTS (SELECT 1 FROM gtm_items i WHERE i.org_id = c.org_id AND i.status = 'GTM_ITEM_STATUS_APPROVED' AND i.approval_hash <> '')
+	ORDER BY c.org_id`, userID, orgIDs)
+	if err != nil {
+		return nil, fmt.Errorf("list orgs with gtm work waiting: %w", err)
+	}
+	defer rows.Close()
+	var out []string
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, fmt.Errorf("list orgs with gtm work waiting: %w", err)
+		}
+		out = append(out, id)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("list orgs with gtm work waiting: %w", err)
+	}
+	return out, nil
 }
