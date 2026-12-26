@@ -8,6 +8,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -179,9 +180,11 @@ const CancelledToolResultContent = "Tool execution cancelled by user. The tool w
 // may abandon the instant it has its response, and a write that loses its
 // context leaves the row EXECUTING forever -- the exact state this exists to
 // prevent.
-func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall, reason string) {
+//
+// It returns the row it wrote, nil when it wrote none.
+func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall, reason string) *db.ToolCall {
 	if s.repo == nil || call == nil {
-		return
+		return nil
 	}
 
 	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelRecordTimeout)
@@ -211,6 +214,26 @@ func (s *Service) recordToolCallCancelled(ctx context.Context, call *db.ToolCall
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not record tool cancellation durably; the activity will write it when it unwinds",
 			"error", err, "toolCallID", call.ID)
+		return nil
+	}
+	return &updated
+}
+
+// recordStopUndelivered makes the row recordToolCallCancelled wrote say that
+// the command was not stopped. Only the text changes: the result stays as it
+// is recorded.
+func (s *Service) recordStopUndelivered(ctx context.Context, cancelled *db.ToolCall) {
+	if cancelled == nil {
+		return
+	}
+	detached, cancel := context.WithTimeout(context.WithoutCancel(ctx), cancelRecordTimeout)
+	defer cancel()
+
+	errMsg := callmachine.NotConnectedMessage
+	cancelled.ErrorMessage = &errMsg
+	if err := s.repo.UpsertToolCall(detached, cancelled); err != nil {
+		logging.WarnContext(ctx, "Could not record that a tool cancel was not delivered",
+			"error", err, "toolCallID", cancelled.ID)
 	}
 }
 
@@ -289,8 +312,13 @@ type cancelOutcome struct {
 // mechanism both InterruptThread and CancelChatToolCalls use, so pause and
 // interrupt genuinely share it rather than each keeping their own copy of
 // the loop.
+//
+// Each cancel goes to the machine the call's row names. A machine that turned
+// out not to be connected is not asked about again for its other calls: the
+// question can take the whole liveness timeout, and the user waits for the sum.
 func (s *Service) cancelToolCalls(ctx context.Context, userID string, calls []*db.ToolCall, reason string) cancelOutcome {
 	var outcome cancelOutcome
+	away := map[string]bool{}
 	for _, call := range calls {
 		// Record the cancellation durably FIRST, before the daemon push.
 		//
@@ -311,16 +339,27 @@ func (s *Service) cancelToolCalls(ctx context.Context, userID string, calls []*d
 		//
 		// The durable row is also the only carrier that works across processes:
 		// this runs in the API server, the guard reads in the worker.
-		s.recordToolCallCancelled(ctx, call, reason)
+		cancelled := s.recordToolCallCancelled(ctx, call, reason)
 
+		machine := ""
+		if call.DaemonID != nil {
+			machine = *call.DaemonID
+		}
 		delivered := true
-		if s.toolCanceler != nil {
-			if err := s.toolCanceler.SendToolExecutionCancel(ctx, userID, call.ID, reason); err != nil {
+		if away[machine] {
+			delivered = false
+			s.recordStopUndelivered(ctx, cancelled)
+		} else if s.toolCanceler != nil {
+			if err := s.toolCanceler.SendToolExecutionCancel(callmachine.With(ctx, machine), userID, call.ID, reason); err != nil {
 				// Not fatal, and not silently swallowed either. The tool may run to
 				// completion and report a real outcome rather than a cancel.
 				logging.WarnContext(ctx, "Could not deliver tool cancel to daemon",
 					"error", err, "toolCallID", call.ID)
 				delivered = false
+				if callmachine.IsNotConnected(err) {
+					away[machine] = machine != ""
+					s.recordStopUndelivered(ctx, cancelled)
+				}
 			}
 		}
 		if delivered {
