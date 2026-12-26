@@ -1,0 +1,58 @@
+name: nobody_used_it_is_a_fact
+description: >-
+  Production had no active users this week, nor the week before. That is a number the brief can say, not a missing
+  one, and it reaches the chief with the week's merged work.
+inputs:
+  sections: [work, cloud]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {total: 0, items: []}}
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: [{id: env-1, name: prod, project: shop}]}}
+  - node: cloud_issues
+    output: {uses: reliant_cloud/issue.list@1, is_error: false, data: {issues: []}}
+  - node: cloud_alerts
+    output: {uses: reliant_cloud/alert.list@1, is_error: false, data: {alerts: []}}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: [{envId: env-1, current: {active: "0", new: "0"}, previous: {active: "0"}}]}}
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: []}}
+  - node: cloud_env.day
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: cloud_env.week
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Get the first people to the shop"
+        main: {text: "The import failed again.", recommendation: "Free space.", against: "It may pass alone.", sources: ["run:imp"], status: checked}
+        top: []
+        notes: [{heading: direction, text: "Nobody opened the shop in two weeks.", sources: ["week:users:env-1"], status: checked}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    from_week:
+      items: [{key: "week:users:env-1", what: "active users of shop prod in the last seven days, and in the seven before", now: 0, before: 0, new: 0}]
+  messages:
+    save_brief:
+      content_contains: ["**This week**\nNobody opened the shop in two weeks.\n"]

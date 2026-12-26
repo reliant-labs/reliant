@@ -1,0 +1,42 @@
+name: reply_card_still_unread_starts_nothing
+description: >-
+  The card still reads as unanswered. Nothing is guessed from the message: nothing starts, and the agent is told so.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: qa_card
+    output:
+        status: pending
+        question_id: q-7
+        answered_at: "2099-01-01T00:00:00Z"
+        answered_by_owner: true
+        questions:
+          - {question: "Keep the nightly import?", allow_multiple: false, options: [{label: "Keep it (Recommended)", description: "", preview: ""}, {label: "Weekly", description: "", preview: ""}]}
+          - question: "Start any of these? Each opens a chat of its own, with exactly the message shown."
+            allow_multiple: true
+            options:
+              - {label: "Repair the import", description: "", preview: "Workflow: import-doctor\n\nThe nightly import failed.\n\nFind what fills the disk."}
+              - {label: "Write a plan", description: "", preview: "Workflow: builtin://agent\n\nWrite a one page plan."}
+  - node: qa_find
+    output:
+      tool: list_triggers
+      is_error: false
+      data:
+        next_page_token: ""
+        triggers:
+          - {id: t-1, name: Daily brief, workflow: "builtin://daily-brief", workflow_trigger: daily, enabled: true, project_id: p1, params: {sections: [work, prs], max_deep_dives: 2, quiet_hours: {start: "22:00"}}, schedule: {cron: ["0 8 * * 1-5"], timezone: owner}, has_own_schedule: false}
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "I could not read your answer, so nothing was started."
+expect:
+  outcome: completed
+  skipped: [qa_start, qa_card_note]
+  node_outputs:
+    qa_picked: {status: pending, fresh: false, starts: [], answers: []}
+  messages:
+    qa_reply:
+      content_contains: ["I could not read your answer"]

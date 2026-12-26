@@ -1,0 +1,44 @@
+name: reply_changes_the_settings
+description: >-
+  "Read my email too, look into three things, and come at 7": the brief's one automation is found by its workflow.
+  The new values are merged over the ones it has, and the new time keeps its days. The reply says what the tools say
+  changed, with the old values. A setting outside the list, or out of range, is dropped.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: qa_card
+    output: {status: none}
+  - node: qa_find
+    output:
+      tool: list_triggers
+      is_error: false
+      data:
+        next_page_token: ""
+        triggers:
+          - {id: t-1, name: Daily brief, workflow: "builtin://daily-brief", workflow_trigger: daily, enabled: true, project_id: p1, params: {sections: [work, prs], max_deep_dives: 2, quiet_hours: {start: "22:00"}}, schedule: {cron: ["0 8 * * 1-5"], timezone: owner}, has_own_schedule: false}
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Done."
+        adjust:
+          settings: {quote: "read my email too, look into three things", sections: [prs, work, email, everything], max_deep_dives: 3, model: cheap, max_items: 400, deliver_slack: true, focus: ["secret words"]}
+          schedule: {quote: "come at 7", time: "07:00"}
+  - node: qa_set
+    output: {tool: update_trigger_activation, is_error: false, data: {id: t-1, name: Daily brief, enabled: true, params: {sections: [prs, work, email], max_deep_dives: 3, model: {tags: [cheap]}, investigate_model: {tags: [cheap]}, quiet_hours: {start: "22:00"}}}}
+  - node: qa_set_time
+    output: {tool: update_trigger_activation, is_error: false, data: {id: t-1, enabled: true, params: {}, schedule: {cron: ["0 7 * * 1-5"], timezone: owner}, has_own_schedule: true}}
+expect:
+  outcome: completed
+  completed: [qa_find, qa_own, qa_change, qa_set, qa_set_time, qa_changed]
+  skipped: [qa_start, qa_pause, qa_remember]
+  node_outputs:
+    qa_own: {can: "", id: t-1, cron: {time: "08:00", days: "1-5"}}
+    qa_change: {settings: {sections: [prs, work, email], max_deep_dives: 3, model: {tags: [cheap]}, investigate_model: {tags: [cheap]}}, cron: "0 7 * * 1-5", pause: false}
+  messages:
+    qa_reply:
+      content_contains:
+        - "- What it reads: prs, work, email (was work, prs)\n- Closer looks: 3 (was 2)\n- Models: cheap\n- It runs on Mon to Fri at 07:00 (was Mon to Fri at 08:00)"
+        - "This holds from the next brief on. To undo it, tell me the old value."

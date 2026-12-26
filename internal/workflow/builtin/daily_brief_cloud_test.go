@@ -450,6 +450,7 @@ func TestDailyBrief_FollowUpFactsFenceEveryOutsideString(t *testing.T) {
 	}
 	nodes["doc"] = map[string]any{"shown": shown}
 	nodes["order"] = map[string]any{"keys": keys}
+	nodes["used"] = map[string]any{"decisions": []any{}, "work": []any{}}
 	nodes["facts"] = map[string]any{"items": items, "calendar": []any{}, "resolved": []any{}}
 	nodes["sources"] = map[string]any{"status": map[string]any{"work": "off", "github": "ok", "gmail": "off", "calendar": "off"},
 		"cloud": map[string]any{"errors": "ok"}, "open_prs": int64(1)}

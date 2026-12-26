@@ -57,7 +57,7 @@ The order of the stages is what makes the safety story work:
 
     gather (no model) -> memory state -> plan (one call, no tools)
       -> closer looks (parallel agents, read-only tools by kind) -> facts
-      -> chief (one call, no tools) -> check (no model) -> documents, brief, notice
+      -> chief (one call, no tools) -> check (no model) -> documents, brief, card, notice
       -> outside delivery (opt-in) -> what the next brief reads -> memory learning
 
 ### 1. Sources: gather the facts, no model
@@ -160,7 +160,9 @@ what the people agent saw only one Gmail message and one Google Calendar event c
 exact address: never a page filled in to write or add something. A Google Meet link counts only as the
 calendar event of that meeting has it, never as an email or a file does. Every other address is broken and no image survives: the
 chat loads remote images, so an image address could carry something out. The reads that failed
-and did not succeed when made again (`collect_failed_calls`) are named in the brief and under the document.
+and did not succeed when made again (`collect_failed_calls`) stay in the facts. The person gets one plain
+sentence, the agent's own `missing`, on what the answer may lack; nothing when the agent says that nothing
+depended on them, and a fixed sentence when it does not say.
 
 ### 2b. The chief: one model, no tools
 
@@ -178,6 +180,41 @@ none that exist is shown as "not verified", and one resting only on an agent's
 conclusion as "my reading, not confirmed". Links and fix prompts are built from the
 facts. Tier A items are always included even above `max_items`, with one exception: a
 question that only waits in the Inbox may be left there, and is counted in one line.
+
+`used` keeps one question in one place: a question the main point or a decision is about is not listed
+again, and an item a claim rests on is not counted under "Left out above". The titles under "Do these
+first" are the chief's own; a source's title stands in only when it gave none, cut at a word.
+
+### 2c. The card and the work it starts
+
+`card` builds one question card per brief, posted by `ask` (key `brief:<chat id>`, `on_answer: continue`)
+after the brief. It holds the decisions that are the brief's own to ask, never one another chat already
+asked, and at most three pieces of work. `old_cards` first withdraws a card an earlier brief left
+unanswered, so one waits at a time.
+
+The chief proposes work as words and a workflow name. `startable` lists what `list_workflows` returns that
+is complete, runnable, has no required input, and is not automation-only, hidden or the brief itself.
+Names and descriptions reach the chief as untrusted data, and `check` accepts only an exact listed name,
+else `builtin://agent`. Each option's `preview` holds the workflow and the whole message.
+
+A reply run reads the card back with `mode: get`. `qa_picked` takes the picked options from the stored
+questions by label; `qa_start` starts exactly their workflow and message with `start_run`, under a
+`dedupe_key` of the question id and the option. No model and no message is read for this. The click is the
+approval, so it must be the owner's (`answered_by_owner`). An answer is acted on once: `qa_card_note`
+records it, and without that note an answer older than two days is ignored. A card that still reads as
+pending starts nothing.
+
+### 2d. Settings by reply
+
+`qa_find` lists the activations of this workflow. With none, or more than one, nothing changes and the
+reply says why. `qa_change` keeps only the listed settings within their ranges (`sections`,
+`max_deep_dives`, `max_items`, `investigate`, `synthesis`, a model tag) and a schedule of one time on days
+of the week, where a new time keeps the days. They are merged over the activation's own params, because
+`update_trigger_activation` replaces them. Slack, SMS, `focus` and the time zone cannot be changed by reply.
+
+A typed reply does not say who wrote it. Settings therefore change only where memory was read
+(`qa_state.owner_only`): memory refuses a chat anyone but its owner can read. Memory that is off answers in
+any chat and proves nothing, so with memory off the reply points to Automations.
 
 If the call fails or returns nothing usable, the plain list goes out with what the
 agents found. Nothing reads `spoken_summary` yet; it is for [voice](voice.md).
@@ -344,8 +381,8 @@ or requests an address of its choosing. Each kind's tools are pinned by
 `TestDailyBrief_EachDeskGetsOnlyItsOwnFacts`: email reaches the people agent and the
 two tool-less calls, and nothing private reaches the market agent. An agent can
 mislabel a lower-tier item but never hide a tier A one. The follow-up agent holds only
-the two read-only run tools, and the one tool that can start work sits behind an
-approval card on a node the model never controls. Every
+the two read-only run tools. Work starts from two nodes no model controls: behind the
+approval card of `fix N`, or from what the owner picked on the brief's stored card. Every
 string that came from outside is cut and bracket-stripped on the way into a
 message, and Slack and SMS carry titles only.
 
@@ -377,12 +414,7 @@ at most `qa_max_turns` (12) calls.
 
 ## Open follow-ups and gaps
 
-- **One question card, and starting work from it.** Waits on `ask_question` with
-  `on_answer: continue` and `start_run` with a `dedupe_key`. Until then decisions are
-  text in the brief, and work starts from `fix N` and its approval card.
-- **Changing the schedule or the inputs by reply.** Waits on an activation's own
-  schedule and on trigger tools in `invoke_tool` nodes. Until then the reply says it is
-  done in Automations.
+- **Settings by reply need memory on.** A run cannot see who sent the reply that started it.
 - **Reliant Cloud, Linear and Attio reads for the agents.** See "What the agents cannot
   read".
 - **No settings page, on purpose.** It is an activation in Automations; its inputs are

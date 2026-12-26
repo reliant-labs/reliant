@@ -48,15 +48,17 @@ func TestDailyBrief_MemoryStepsArePresentAndOrdered(t *testing.T) {
 	for at := "save_brief"; len(next[at]) == 1; at = next[at][0] {
 		chain = append(chain, next[at][0])
 	}
-	assert.Equal(t, []string{"notify", "outbound", "deliver", "slack_member", "slack_dm", "sms", "delivered", "delivery_note", "memory_note", "memory_review_shown", "memory_extract", "memory_results", "memory_apply"}, chain,
+	assert.Equal(t, []string{"old_cards", "ask", "ask_note", "notify", "outbound", "deliver", "slack_member", "slack_dm", "sms", "delivered", "delivery_note", "memory_note", "memory_review_shown", "memory_extract", "memory_results", "memory_apply"}, chain,
 		"the memory writes and the model step come after delivery")
-	assert.Equal(t, []string{"qa_remember"}, next["qa_answer"])
+	assert.Equal(t, []string{"qa_change"}, next["qa_answer"])
+	assert.Equal(t, []string{"qa_remember"}, next["qa_changed"])
 	assert.Equal(t, []string{"qa_reply"}, next["qa_remember"])
 	assert.Equal(t, []string{"act_remember"}, next["act"])
 
 	uses := map[string]string{
 		"memory_prepare":      "reliant/memory.prepare_consolidation@1",
 		"qa_memory":           "reliant/memory.prepare_consolidation@1",
+		"qa_card_note":        "reliant/memory.apply_consolidation@1",
 		"memory_note":         "reliant/memory.apply_consolidation@1",
 		"memory_review_shown": "reliant/memory.apply_consolidation@1",
 		"memory_apply":        "reliant/memory.apply_consolidation@1",

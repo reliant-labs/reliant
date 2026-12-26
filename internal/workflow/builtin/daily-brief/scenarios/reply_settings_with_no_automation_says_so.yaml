@@ -1,0 +1,29 @@
+name: reply_settings_with_no_automation_says_so
+description: >-
+  The brief was started by hand and no automation runs it. There is nothing to change, and the reply says so.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: []}}
+  - node: qa_card
+    output: {status: none}
+  - node: qa_find
+    output:
+      tool: list_triggers
+      is_error: false
+      data:
+        next_page_token: ""
+        triggers: []
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Weekends too?"
+        adjust: {schedule: {quote: "every day", days: [mon, tue, wed, thu, fri, sat, sun]}}
+expect:
+  outcome: completed
+  skipped: [qa_set, qa_set_time, qa_pause]
+  messages:
+    qa_reply:
+      content_contains: ["No automation runs this brief: it was started by hand. Nothing has changed."]

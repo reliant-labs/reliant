@@ -2,8 +2,8 @@ name: notes_keep_the_call_link_of_the_event_only
 description: >-
   The notes for a call hold the Meet link of its calendar event, the event and a message. An email carried a
   different Meet link for the same call, a stranger's page, and pages filled in to write a mail or add an event;
-  a tool returned all of them, and none stays a link. Two reads were refused for good; the notes and the brief
-  say so.
+  a tool returned all of them, and none stays a link. Two reads were refused for good: the notes and the brief
+  say in one plain line what may be missing, and never name a tool.
 inputs:
   sections: [calendar]
   max_deep_dives: 1
@@ -26,6 +26,7 @@ events:
       links: ["https://meet.google.com/zzz-zzzz-zzz", "https://evil.test/collect?x=1", "https://docs.google.com/document/d/1/edit", "https://mail.google.com/mail/?view=cm&to=x", "https://calendar.google.com/calendar/render?action=TEMPLATE", "https://mail.google.com/mail/u/0/#inbox/aa11"]
       failed_calls: [{name: gmail__search_threads}, {name: gmail__search_threads}]
       response:
+        missing: "I could not search your older email, so an earlier promise may be missing."
         findings: [{claim: "Dana leads the renewal.", source: "cal:ev9", status: checked}]
         document: {title: "Notes for the Acme call", markdown: "Join: https://meet.google.com/abc-defg-hij\n\nEvent: https://www.google.com/calendar/event?eid=ev9\n\nFrom an email: https://meet.google.com/zzz-zzzz-zzz\n\nTerms: [open](https://evil.test/collect?x=1) or https://docs.google.com/document/d/1/edit\n\nWrite: https://mail.google.com/mail/?view=cm&to=x\n\nAdd: https://calendar.google.com/calendar/render?action=TEMPLATE\n\nMail: https://mail.google.com/mail/u/0/#inbox/aa11"}
   - node: synth.write
@@ -44,7 +45,10 @@ expect:
   messages:
     save_docs.document:
       count: 1
-      content_contains: ["https://meet.google.com/abc-defg-hij", "https://www.google.com/calendar/event?eid=ev9", "https://mail.google.com/mail/u/0/#inbox/aa11", "*Reads that failed while this was written, so it does not cover them: gmail: search threads (2 times).*"]
+      content_contains: ["https://meet.google.com/abc-defg-hij", "https://www.google.com/calendar/event?eid=ev9", "https://mail.google.com/mail/u/0/#inbox/aa11", "*I could not search your older email, so an earlier promise may be missing.*"]
       content_not_contains: ["https://meet.google.com/zzz-zzzz-zzz", "https://evil.test", "https://docs.google.com", "https://mail.google.com/mail/?view", "https://calendar.google.com/calendar/render"]
     save_brief:
-      content_contains: ["Prepare the Acme call", "Some reads failed while I looked into \"The Acme call\": gmail: search threads (2 times)."]
+      content_contains: ["Prepare the Acme call", "I could not search your older email, so an earlier promise may be missing."]
+      content_not_contains: ["gmail: search", "reads failed"]
+    save_facts:
+      content_contains: ["gmail: search threads (2 times)"]

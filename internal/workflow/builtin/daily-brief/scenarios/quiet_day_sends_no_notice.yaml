@@ -32,5 +32,5 @@ expect:
   messages:
     save_brief:
       count: 1
-      content_contains: ["Nothing needs you today", "Every source answered.", "Ask me anything about today."]
+      content_contains: ["Nothing needs you today", "Every source answered.", "Reply to ask about any of this"]
       content_not_contains: ["**Top**", "Reply with"]

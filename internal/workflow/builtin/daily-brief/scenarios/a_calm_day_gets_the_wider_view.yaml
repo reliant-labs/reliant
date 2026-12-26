@@ -42,4 +42,4 @@ expect:
     save_facts:
       content_contains: ["What this week adds up to"]
     save_brief:
-      content_contains: ["**Direction**\nAll of this week's work went to checkout.\n"]
+      content_contains: ["**This week**\nAll of this week's work went to checkout.\n"]

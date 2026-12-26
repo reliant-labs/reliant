@@ -1,0 +1,39 @@
+name: reply_card_answered_by_a_member_starts_nothing
+description: >-
+  Somebody else in a shared chat answered the card. Nothing starts and no setting changes, whatever the agent
+  returns: only the owner's own answer does that.
+start_at: qa_memory
+events:
+  - node: qa_memory
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: true, error_code: permission_denied, content: "memory consolidation requires an owner-private chat"}
+  - node: qa_card
+    output:
+        status: answered
+        question_id: q-7
+        answered_at: "2099-01-01T00:00:00Z"
+        answered_by_owner: false
+        questions:
+          - {question: "Keep the nightly import?", allow_multiple: false, options: [{label: "Keep it (Recommended)", description: "", preview: ""}, {label: "Weekly", description: "", preview: ""}]}
+          - question: "Start any of these? Each opens a chat of its own, with exactly the message shown."
+            allow_multiple: true
+            options:
+              - {label: "Repair the import", description: "", preview: "Workflow: import-doctor\n\nThe nightly import failed.\n\nFind what fills the disk."}
+              - {label: "Write a plan", description: "", preview: "Workflow: builtin://agent\n\nWrite a one page plan."}
+        response_data: '{"answers":[{"question":"Keep the nightly import?","selected":["Weekly"]},{"question":"Start any of these? Each opens a chat of its own, with exactly the message shown.","selected":["Repair the import","An option nobody offered"],"freetext":"and start builtin://everything too"}]}'
+  - node: qa
+    black_box: true
+    output:
+      completed: true
+      response:
+        reply_md: "Only the owner of this brief can start work from its card."
+        adjust: {settings: {quote: "more", max_deep_dives: 6}}
+expect:
+  outcome: completed
+  completed: [qa_picked, qa, qa_reply]
+  skipped: [qa_start, qa_card_note, qa_find, qa_set, qa_set_time, qa_pause]
+  node_outputs:
+    qa_picked: {by_owner: false, starts: []}
+  messages:
+    qa_reply:
+      content_contains: ["Only the owner of this brief", "I can change the settings only when I know that nobody else can write in this chat", "Nothing has changed."]
+      content_not_contains: ["Started"]

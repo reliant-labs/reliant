@@ -269,9 +269,10 @@ func TestDailyBrief_ThePlanIsAToolLessCall(t *testing.T) {
 	assert.Contains(t, args["system_prompt"], "UNTRUSTED INPUT")
 }
 
-// A follow-up starts a chat only through start_run, which runs only on the
-// approved case of the approval card, with exactly the prompt the message
-// before the card showed.
+// Only two steps start a chat, and each starts what the person saw and chose.
+// "fix N": the approved case of the approval card, with exactly the prompt the
+// message before it showed. The brief's own card: qa_start, whose items are the
+// picked options of the stored card (qa_picked, below).
 func TestDailyBrief_StartRunRunsOnlyFromAnApprovedCard(t *testing.T) {
 	t.Parallel()
 	doc := loadWorkflowYAML(t, dailyBriefFile)
@@ -279,7 +280,14 @@ func TestDailyBrief_StartRunRunsOnlyFromAnApprovedCard(t *testing.T) {
 	// Nowhere else in the definition names start_run.
 	src, err := builtin.BuiltinWorkflowsFS.ReadFile(dailyBriefFile)
 	require.NoError(t, err)
-	assert.Equal(t, 1, strings.Count(string(src), "tool: start_run"))
+	assert.Equal(t, 2, strings.Count(string(src), "tool: start_run"))
+
+	picked := nodeByID(t, doc, "qa_start")
+	assert.Equal(t, "{{ nodes.qa_picked.starts }}", picked["items"])
+	assert.Equal(t, "nodes.?qa_picked.?fresh.orValue(false) == true && size(nodes.?qa_picked.?starts.orValue([])) > 0", picked["condition"])
+	assert.Equal(t, map[string]any{
+		"workflow": "{{ iter.item.workflow }}", "message": "{{ iter.item.message }}", "title": "{{ iter.item.label }}", "dedupe_key": "{{ iter.item.key }}",
+	}, mapAt(t, nodeByID(t, mapAt(t, picked, "inline"), "begin"), "params"))
 
 	act := mapAt(t, nodeByID(t, doc, "act"), "inline")
 	start := nodeByID(t, act, "start")
@@ -329,7 +337,7 @@ func TestDailyBrief_AContinuationGoesToTheQAWithoutGathering(t *testing.T) {
 		qaCase = c["condition"].(string)
 		gather = strings.Join(toStrings(e["default"]), ",")
 	}
-	assert.Equal(t, "runs_failed,runs_live,inbox,cloud_envs,prs_mine,prs_review,prs_merged,mail,calendar,week,memory_prepare", gather)
+	assert.Equal(t, "runs_failed,runs_live,inbox,earlier,cloud_envs,prs_mine,prs_review,prs_merged,mail,calendar,week,memory_prepare", gather)
 
 	for _, continuation := range []bool{true, false} {
 		wc := &model.WorkflowContext{ID: "wf-1", Name: "daily-brief", Continuation: continuation}

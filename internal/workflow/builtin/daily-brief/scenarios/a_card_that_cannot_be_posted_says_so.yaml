@@ -1,0 +1,42 @@
+name: a_card_that_cannot_be_posted_says_so
+description: >-
+  The card could not be put in the Inbox. The brief is written all the same, and says to answer in the chat.
+inputs:
+  sections: [work]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {total: 0, items: []}}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Free space on the import host"
+        top: [{item_key: "run:imp", title: "Free space"}]
+        work: [{label: "Find what fills the disk", why: "It stops failing.", message: "Find what fills the disk of the import host, and tell me."}]
+        sections: []
+  - node: ask
+    output: {status: none}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [ask_note, notify]
+  messages:
+    ask_note:
+      content_contains: ["Answer here instead"]

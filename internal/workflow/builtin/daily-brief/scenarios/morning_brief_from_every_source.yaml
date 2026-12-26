@@ -141,11 +141,10 @@ expect:
       content_contains:
         - "**Wed 16 Dec — A red check on your coupon PR and a run waiting on you**"
         - "**Do these first**"
-        - "1. 🔴 Coupon stacking PR is red — go test fails on the head commit. · acme/app#7: 1 check(s) failing (go test) · [open](https://github.com/acme/app/pull/7) · reply `fix 1`"
+        - "1. 🔴 Coupon stacking PR is red — go test fails on the head commit. · acme/app#7: 1 check(s) failing (go test) · [open](https://github.com/acme/app/pull/7)\n"
         - "2. ⏳ Migrate billing to v2 · waiting on you"
         - "**Needs you**"
         - "3. ❌ Nightly import failed"
-        - "reply `investigate 3`"
         - "**Pull requests**"
         - "4. 👀 Review the search rate limit"
         - "**Email**"
@@ -153,5 +152,5 @@ expect:
         - "**Next 24 hours**"
         - "- 10am Design review"
         - "Every source answered."
-        - "Reply with `fix 1`, `investigate 3`, `snooze 1 1w`, `dismiss 5`, or ask anything about these items."
-      content_not_contains: ["An invented item", "Last week", "Still working", "plain list"]
+        - "Reply to ask about any of this, or to tell me what to change in the next brief."
+      content_not_contains: ["reply `", "An invented item", "Last week", "Still working", "plain list"]

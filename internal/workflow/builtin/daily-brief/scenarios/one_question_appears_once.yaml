@@ -1,0 +1,60 @@
+name: one_question_appears_once
+description: >-
+  A question waits in another chat. The chief leads with it, repeats it as a decision and lists it first: the brief
+  says it once, in the main point, and does not count it as left out. The failed run the risk rests on is not left
+  out either. A decision about a question another chat asked is not asked again on the brief's own card.
+inputs:
+  sections: [work]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output:
+      tool: list_runs
+      is_error: false
+      data:
+        runs:
+          - {run_id: imp, title: "Nightly import", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+          - {run_id: exp, title: "Weekly export", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output:
+      tool: list_inbox
+      is_error: false
+      data:
+        total: 2
+        items:
+          - {item_id: "question:q1", kind: question, chat_id: c1, chat_title: "Palette", waiting_since: "2026-12-16T07:21:00Z", title: "Which palette should the new checkout pages use, now that the brand colours have changed for the spring?", options: [], task: false, blocking: false}
+          - {item_id: "question:q0", kind: question, chat_id: old-brief, chat_title: "Daily brief", waiting_since: "2026-12-15T08:02:00Z", title: "Start any of these?", options: [], task: false, blocking: false}
+  - node: earlier
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: old-brief, title: "Daily brief", state: completed}]}}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Choose the palette for checkout"
+        main: {text: "The checkout pages wait for a palette.", recommendation: "Take the spring one.", against: "It is new.", sources: ["ask:question-q1"], item_key: "ask:question-q1", status: checked}
+        top: [{item_key: "ask:question-q1", title: "Pick a palette"}]
+        notes: [{heading: risk, text: "The import may stay down.", sources: ["run:imp"], status: checked}]
+        decisions:
+          - {question: "Which palette?", recommendation: "Spring.", against: "It is new.", item_key: "ask:question-q1", options: [{label: "Spring", description: "Use it."}, {label: "Autumn", description: "Keep it."}], sources: ["ask:question-q1"], status: checked}
+        sections: [{id: needs_you, items: [{item_key: "ask:question-q1", title: "Pick a palette"}]}]
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  skipped: [old_cards, ask, ask_note]
+  node_outputs:
+    used: {said: ["ask:question-q1"], decisions: []}
+    order: {keys: [], top_n: 0}
+    card: {questions: []}
+  messages:
+    save_brief:
+      content_contains: ["The checkout pages wait for a palette.", "**Biggest risk**\nThe import may stay down.", "Left out above: 1 failed run. "]
+      content_not_contains: ["Decisions for you", "Do these first", "Pick a palette", "more question", "Start any of these"]
