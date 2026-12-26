@@ -38,6 +38,13 @@ func sourceToProto(t *core.Trigger, out *reliantv1.Trigger) error {
 		if err := unmarshalConfig(t, &cfg); err != nil {
 			return err
 		}
+		// The source is what it runs on; an activation with its own
+		// schedule says so, and says what it declares.
+		if t.OwnSchedule != nil {
+			out.OwnSchedule = ownScheduleToProto(*t.OwnSchedule)
+			out.DeclaredSchedule = scheduleConfigToProto(cfg)
+			cfg = t.OwnSchedule.Over(cfg)
+		}
 		out.Source = &reliantv1.Trigger_Schedule{Schedule: scheduleConfigToProto(cfg)}
 	case core.TriggerKindWebhook:
 		var cfg core.WebhookConfig

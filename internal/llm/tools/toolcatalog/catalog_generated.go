@@ -2930,6 +2930,7 @@ var generatedToolParams = map[string]ToolParams{
 	"create_trigger_activation": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
+			"clear_own_schedule":  {},
 			"connection_id":       {},
 			"machine_id":          {},
 			"machine_pool":        {},
@@ -2939,6 +2940,7 @@ var generatedToolParams = map[string]ToolParams{
 			"message":             {},
 			"name":                {},
 			"no_machine":          {},
+			"own_schedule":        {},
 			"params":              {},
 			"per_member":          {},
 			"placement_priority":  {},
@@ -2969,6 +2971,7 @@ var generatedToolParams = map[string]ToolParams{
 	"delete_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
+			"clear_own_schedule":  {},
 			"connection_id":       {},
 			"machine_id":          {},
 			"machine_pool":        {},
@@ -2978,6 +2981,7 @@ var generatedToolParams = map[string]ToolParams{
 			"message":             {},
 			"name":                {},
 			"no_machine":          {},
+			"own_schedule":        {},
 			"params":              {},
 			"per_member":          {},
 			"placement_priority":  {},
@@ -3035,6 +3039,7 @@ var generatedToolParams = map[string]ToolParams{
 	"enable_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
+			"clear_own_schedule":  {},
 			"connection_id":       {},
 			"machine_id":          {},
 			"machine_pool":        {},
@@ -3044,6 +3049,7 @@ var generatedToolParams = map[string]ToolParams{
 			"message":             {},
 			"name":                {},
 			"no_machine":          {},
+			"own_schedule":        {},
 			"params":              {},
 			"per_member":          {},
 			"placement_priority":  {},
@@ -5171,6 +5177,7 @@ var generatedToolParams = map[string]ToolParams{
 	"pause_trigger": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
+			"clear_own_schedule":  {},
 			"connection_id":       {},
 			"machine_id":          {},
 			"machine_pool":        {},
@@ -5180,6 +5187,7 @@ var generatedToolParams = map[string]ToolParams{
 			"message":             {},
 			"name":                {},
 			"no_machine":          {},
+			"own_schedule":        {},
 			"params":              {},
 			"per_member":          {},
 			"placement_priority":  {},
@@ -5972,6 +5980,7 @@ var generatedToolParams = map[string]ToolParams{
 	"update_trigger_activation": {
 		Bindable: map[string]struct{}{
 			"acting_identity":     {},
+			"clear_own_schedule":  {},
 			"connection_id":       {},
 			"machine_id":          {},
 			"machine_pool":        {},
@@ -5981,6 +5990,7 @@ var generatedToolParams = map[string]ToolParams{
 			"message":             {},
 			"name":                {},
 			"no_machine":          {},
+			"own_schedule":        {},
 			"params":              {},
 			"per_member":          {},
 			"placement_priority":  {},
