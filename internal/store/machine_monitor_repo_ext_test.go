@@ -155,7 +155,7 @@ func TestMachineAlerts(t *testing.T) {
 		"theirs, open or over today, but no full disk that has room again and no removed machine")
 	assert.Len(t, names(store.ListMachineAlerts(ctx, env.ORM, "cicd", now.Add(-7*24*time.Hour), 10)), 2)
 
-	// A second open alert of the same machine and kind is refused.
+	// A second open alert of the same machine, kind and volume is refused.
 	require.Error(t, store.SaveMachineAlert(ctx, env.ORM, core.MachineAlert{
 		ID: "twin", UserID: "ann", DaemonID: "cicd", Kind: core.MachineAlertDiskFull, StartedAt: now, UpdatedAt: now,
 	}))

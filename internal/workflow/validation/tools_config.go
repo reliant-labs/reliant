@@ -293,6 +293,14 @@ func validateCredentialValues(wf *reliantv1.Workflow, result *Result) {
 			check(joinPath(nodePath, "args"), run.GetCredentials())
 		}
 		shell := node.GetCallLlm().GetToolsConfig().GetTools()["shell"]
+		if v, ok := shell.GetFields()["network"]; ok {
+			_, isString := v.GetKind().(*structpb.Value_StringValue)
+			value := v.GetStringValue()
+			if _, err := daemonpolicy.ParseNetwork(value); !isString || (err != nil && !containsTemplate(value)) {
+				result.AddError(CategoryCredentials, joinPath(nodePath, "tools_config", "tools", "shell"), "network",
+					`network must be "none" or "inherit"`)
+			}
+		}
 		if v, ok := shell.GetFields()["credentials"]; ok {
 			if s, isString := v.GetKind().(*structpb.Value_StringValue); isString {
 				check(joinPath(nodePath, "tools_config", "tools", "shell"), s.StringValue)

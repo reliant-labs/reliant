@@ -103,6 +103,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/handlers/memories"
 	"github.com/reliant-labs/reliant/internal/handlers/message"
 	"github.com/reliant-labs/reliant/internal/handlers/model_endpoint"
+	"github.com/reliant-labs/reliant/internal/handlers/notification"
 	"github.com/reliant-labs/reliant/internal/handlers/org_policy_impact"
 	"github.com/reliant-labs/reliant/internal/handlers/org_provider_account"
 	"github.com/reliant-labs/reliant/internal/handlers/org_usage"
@@ -135,7 +136,9 @@ import (
 	workflowhandler "github.com/reliant-labs/reliant/internal/handlers/workflow"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree"
 	"github.com/reliant-labs/reliant/internal/handlers/worktree_reclaim"
+	"github.com/reliant-labs/reliant/internal/integrations/connauth"
 	"github.com/reliant-labs/reliant/internal/integrations/ghaccess"
+	"github.com/reliant-labs/reliant/internal/integrations/httpaction"
 	"github.com/reliant-labs/reliant/internal/integrations/inputoptions"
 	"github.com/reliant-labs/reliant/internal/integrations/linearaccess"
 	"github.com/reliant-labs/reliant/internal/integrations/webhook"
@@ -153,6 +156,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
 	"github.com/reliant-labs/reliant/internal/netguard"
+	"github.com/reliant-labs/reliant/internal/notify/slackchannel"
 	"github.com/reliant-labs/reliant/internal/orgfeatures"
 	"github.com/reliant-labs/reliant/internal/orgmove"
 	"github.com/reliant-labs/reliant/internal/orgpolicy"
@@ -1294,7 +1298,44 @@ func (g *Graph) newNotifications() (*Notifications, error) {
 		DB:     g.ORM(),
 		Inbox:  g.Inbox(),
 		Orgs:   g.OrgResolver(),
+		Slack:  g.NotifySlackchannel(),
 		Config: g.ApiServerConfig.GetNotifications(),
+	})
+}
+
+// newNotifySlackchannel constructs the Slack notification channel
+// (internal/notify/slackchannel) over people's saved connections, every message
+// recorded in the write ledger.
+func (g *Graph) newNotifySlackchannel() (slackchannel.Service, error) {
+	resolver := connections.NewResolver(connections.ResolverDeps{
+		Owners: connections.NewOwners(g.ORM()), Runs: store.NewWorkflowExtStore(g.ORM()),
+		Store: g.CredentialsConnectionvault(), Tokens: g.APIConnections().Tokens,
+	})
+	svc, err := slackchannel.New(slackchannel.Deps{
+		Connections: g.APIConnections().Service,
+		Runner:      g.IntegrationsWriteledger().Wrap(httpaction.NewRunner(netguard.New())),
+		Members: func(userID, orgID string) httpaction.CredentialSource {
+			return connauth.NewMemberSource(resolver, userID, orgID)
+		},
+		Actions: nil, // optional — no provider
+	})
+	if err != nil {
+		return nil, err
+	}
+	return slackchannel.NewServiceWithForgeMiddleware(svc), nil
+}
+
+// newNotification constructs the notification handler
+// (internal/handlers/notification).
+func (g *Graph) newNotification() (*notification.Service, error) {
+	return notification.New(notification.Deps{
+		Logger:        g.Log,
+		Config:        g.Cfg,
+		Settings:      store.NewNotificationChannelExtStore(g.ORM()),
+		Connections:   g.APIConnections().Service,
+		Slack:         g.NotifySlackchannel(),
+		Notifications: g.ApiServerConfig.GetNotifications(),
+		Now:           nil, // optional — no provider
 	})
 }
 
@@ -1368,6 +1409,7 @@ func (g *Graph) newUserRoutes() (*UserRoutes, error) {
 		EngineUsage:           g.EngineUsage(),
 		Wait:                  g.Wait(),
 		Memories:              g.Memories(),
+		Notification:          g.Notification(),
 		LightTool:             g.LightTool(),
 		Push:                  g.Push(),
 	})

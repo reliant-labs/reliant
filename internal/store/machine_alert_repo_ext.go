@@ -29,7 +29,7 @@ type MachineAlertExtra struct {
 }
 
 // SaveMachineAlert writes a, new or changed, by its id. A second open alert
-// of one machine and kind is refused by the table.
+// of one machine, kind and volume is refused by the table.
 func SaveMachineAlert(ctx context.Context, db orm.Context, a core.MachineAlert) error {
 	if a.ID == "" || a.UserID == "" || a.DaemonID == "" {
 		return errors.New("machine alert: no id, owner or machine")
