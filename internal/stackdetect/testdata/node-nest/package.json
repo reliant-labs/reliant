@@ -1,0 +1,13 @@
+{
+  "name": "api",
+  "scripts": {
+    "build": "nest build",
+    "start": "node dist/main"
+  },
+  "dependencies": {
+    "@nestjs/core": "^10"
+  },
+  "devDependencies": {
+    "typescript": "^5"
+  }
+}

@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="{{.CSP}}">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="{{.ColorScheme}}">
+{{- range .ThemeColors}}
+<meta name="theme-color" content="{{.Color}}"{{if .Media}} media="{{.Media}}"{{end}}>
+{{- end}}
+<title>{{.Doc.Page.Title}}</title>
+<meta name="description" content="{{.Description}}">
+{{- if .Doc.Page.URL}}
+<link rel="canonical" href="{{.Doc.Page.URL}}">
+{{- end}}
+{{- if .Doc.Page.LogoURL}}
+<link rel="icon" href="{{.Doc.Page.LogoURL}}">
+{{- end}}
+<link rel="alternate" type="application/atom+xml" title="{{.Doc.Page.Title}}" href="feed.atom">
+<link rel="alternate" type="application/json" title="{{.Doc.Page.Title}} (JSON)" href="status.json">
+<style>{{.CSS}}</style>
+</head>
+<body>
+<header class="wrap top">
+<h1>{{if .Doc.Page.LogoURL}}<img class="logo" src="{{.Doc.Page.LogoURL}}" alt="" height="24">{{end}}<span>{{.Doc.Page.Title}}</span></h1>
+{{- if .Doc.Page.Links}}
+<nav aria-label="Links"><ul class="links">
+{{- range .Doc.Page.Links}}
+<li><a href="{{.URL}}" rel="noopener noreferrer">{{.Label}}</a></li>
+{{- end}}
+</ul></nav>
+{{- end}}
+</header>
+<main class="wrap page">
+{{- if .Unavailable}}
+<section class="banner unavailable" aria-labelledby="overall-h">
+<span class="mark" aria-hidden="true"><span class="clock"></span></span>
+<div>
+<h2 id="overall-h">{{.Overall.Message}}</h2>
+<p class="detail">Last updated <time datetime="{{.GeneratedISO}}">{{.Generated}}</time>. Nothing newer has reached this page, so it can't say whether systems are up now.</p>
+<p class="reload"><a href="">Reload</a> to check for a newer update.</p>
+</div>
+</section>
+{{- else}}
+<section class="banner s-{{.Overall.State}}" aria-labelledby="overall-h">
+<span class="mark" aria-hidden="true">{{icon .Overall.State}}<span class="clock"></span></span>
+<div>
+<h2 id="overall-h"><span class="known">Last known: </span><span class="said">{{.Overall.Message}}</span></h2>
+{{- if .Detail}}
+<p class="detail">{{range .Detail}}{{if .Href}}<a href="{{.Href}}">{{.Text}}</a>{{else}}{{.Text}}{{end}}{{end}}</p>
+{{- end}}
+<p class="asof">As of <time datetime="{{.GeneratedISO}}">{{.Generated}}</time><span class="again"> · <a href="">Reload</a> for the latest</span></p>
+</div>
+</section>
+{{- end}}
+<section class="section" aria-labelledby="components-h">
+<h2 id="components-h" class="sr">Components</h2>
+{{- if .Unavailable}}
+<p class="empty">Each component's current state is unknown. The bars and uptime below are history up to the last update, <time datetime="{{.GeneratedISO}}">{{.Generated}}</time>.</p>
+{{- end}}
+<ul class="components">
+{{- range .Components}}
+<li class="component">
+<div class="row">
+<div><h3>{{.Name}}</h3>{{if .Description}}<p class="desc">{{.Description}}</p>{{end}}</div>
+<p class="state s-{{.State}}">{{icon .State}}<span>{{label .State}}</span>{{if .Overridden}}<span class="note" title="Our team set this status by hand; it is not a measurement by our monitors.">· Set by our team</span>{{end}}</p>
+</div>
+{{- if .Bars}}
+<ol class="bars" aria-label="{{.Name}}: daily availability, {{len .Bars}} days, oldest first">
+{{- range .Bars}}
+<li class="bar b-{{.Class}}{{if .Maintenance}} b-maint{{end}}" title="{{.Title}}"><span class="sr">{{.Title}}</span></li>
+{{- end}}
+</ol>
+<p class="summary"><span>{{.Span}}</span><span class="uptime">{{.Summary}}</span><span>{{.SpanEnd}}</span></p>
+{{- end}}
+</li>
+{{- end}}
+</ul>
+<ul class="legend" aria-label="Daily bars: availability">
+{{- range .Legend}}
+<li><span class="swatch {{.Class}}" aria-hidden="true"></span>{{.Label}}</li>
+{{- end}}
+</ul>
+</section>
+{{- if .Unavailable}}
+<p class="empty">The incidents and maintenance below are as of the last update, <time datetime="{{.GeneratedISO}}">{{.Generated}}</time>.</p>
+{{- end}}
+{{- if .InProgress}}
+<section class="section" aria-labelledby="in-progress-h">
+<h2 id="in-progress-h">Maintenance in progress{{if .Unavailable}} at the last update{{end}}</h2>
+{{- range .InProgress}}{{template "maintenance" .}}{{end}}
+</section>
+{{- end}}
+<section class="section" aria-labelledby="current-h">
+<h2 id="current-h">{{if .Unavailable}}Open incidents at the last update{{else}}Current incidents{{end}}</h2>
+{{- range .Active}}{{template "incident" .}}{{end}}
+{{- range .Measured}}
+<article class="notice measured">
+<h3>{{.Name}}: <span class="tone s-{{.State}}">{{icon .State}} {{label .State | lower}}</span></h3>
+<p class="meta">{{if .Overridden}}<span title="Our team set this status by hand; it is not a measurement by our monitors.">Status set by our team</span>{{else}}Detected automatically by our monitors{{end}}{{if .Since}} · since <time datetime="{{.SinceISO}}">{{.Since}}</time> ({{.For}}){{end}}</p>
+</article>
+{{- end}}
+{{- if not (or .Active .Measured)}}
+<p class="empty">{{if .Unavailable}}None were open.{{else}}No incidents reported.{{end}}</p>
+{{- end}}
+</section>
+{{- if .Scheduled}}
+<section class="section" aria-labelledby="scheduled-h">
+<h2 id="scheduled-h">Scheduled maintenance</h2>
+{{- range .Scheduled}}{{template "maintenance" .}}{{end}}
+</section>
+{{- end}}
+<section class="section" aria-labelledby="history-h">
+<h2 id="history-h">Past incidents</h2>
+{{- range .History}}{{template "incident" .}}{{end}}
+{{- if not .History}}
+<p class="empty">No recent incidents.</p>
+{{- end}}
+</section>
+{{- if .Completed}}
+<section class="section" aria-labelledby="completed-h">
+<h2 id="completed-h">Recent maintenance</h2>
+{{- range .Completed}}{{template "maintenance" .}}{{end}}
+</section>
+{{- end}}
+</main>
+<footer class="foot">
+<div class="wrap foot-in">
+<p><a href="feed.atom">Atom feed</a> · <a href="status.json">status.json</a></p>
+<p>Updated <time datetime="{{.GeneratedISO}}">{{.Generated}}</time></p>
+</div>
+</footer>
+</body>
+</html>
+{{define "incident" -}}
+<article class="notice" id="incident-{{.ID}}">
+<h3>{{.Title}}</h3>
+<p class="meta"><span class="i-{{.Impact}}">{{.ImpactLabel}}</span>{{if .Components}} · {{.Components}}{{end}} · {{.When}}</p>
+<ol class="updates">
+{{- range .Updates}}
+<li><div class="ustatus"><span class="uword u-{{.Status}}">{{.Label}}</span><time datetime="{{.ISO}}">{{.At}}</time></div>{{range .Paragraphs}}<p>{{range $i, $l := .}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p>{{end}}</li>
+{{- end}}
+</ol>
+</article>
+{{- end}}
+{{define "maintenance" -}}
+<article class="notice" id="maintenance-{{.ID}}">
+<h3>{{.Title}}</h3>
+<p class="meta"><span class="tone s-maintenance">{{icon "maintenance"}}{{.StatusLabel}}</span>{{if .Components}} · {{.Components}}{{end}} · {{.When}}</p>
+{{- if .Updates}}
+<ol class="updates">
+{{- range .Updates}}
+<li><div class="ustatus"><span class="uword u-{{.Status}}">{{.Label}}</span><time datetime="{{.ISO}}">{{.At}}</time></div>{{range .Paragraphs}}<p>{{range $i, $l := .}}{{if $i}}<br>{{end}}{{$l}}{{end}}</p>{{end}}</li>
+{{- end}}
+</ol>
+{{- end}}
+</article>
+{{- end}}

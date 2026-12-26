@@ -1,0 +1,15 @@
+********** Crash dump: **********
+Build fingerprint: 'google/oriole/oriole:14/AP2A.240805.005/12025142:user/release-keys'
+#00 0x000000000005e1e4 /apex/com.android.runtime/lib64/bionic/libc.so (abort+164) (BuildId: 5bd4b2a0f3a7c1e9d1e3b0a56b3f8c2e)
+#01 0x00000000000017d0 /data/app/~~4kq9VfJtS1aTzXh0bdg6Bw==/com.example.shop-Q2k5uA8w1Gq0Yd7yWfZx3g==/lib/arm64/libshop.so (BuildId: 1850b0778210b68fcbd0252072842e50e0d66b3a)
+                                                                                                                            shop::Cart::total(shop::Cart const*, int)
+                                                                                                                            /src/shop.cpp:18:25
+                                                                                                                            shop::checkout(shop::Cart const*, int)
+                                                                                                                            /src/shop.cpp:24:10
+#02 0x0000000000001818 /data/app/~~4kq9VfJtS1aTzXh0bdg6Bw==/com.example.shop-Q2k5uA8w1Gq0Yd7yWfZx3g==/lib/arm64/libshop.so (BuildId: 1850b0778210b68fcbd0252072842e50e0d66b3a)
+                                                                                                                            shop::Store::buy(int)
+                                                                                                                            /src/shop.cpp:30:12
+#03 0x00000000000017e0 /data/app/~~4kq9VfJtS1aTzXh0bdg6Bw==/com.example.shop-Q2k5uA8w1Gq0Yd7yWfZx3g==/lib/arm64/libshop.so (Java_com_example_shop_Cart_checkout+12) (BuildId: 1850b0778210b68fcbd0252072842e50e0d66b3a)
+                                                                                                                            Java_com_example_shop_Cart_checkout
+                                                                                                                            /src/shop.cpp:44:10
+#04 0x0000000000355830 /apex/com.android.art/lib64/libart.so (art_quick_generic_jni_trampoline+144) (BuildId: 2b5f5c2d7c9e1a3b4c5d6e7f8091a2b3)
