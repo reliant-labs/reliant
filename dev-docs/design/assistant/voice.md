@@ -751,9 +751,9 @@ connection Reliant makes: Slack's `search.messages` takes a user token with
 **Choosing well.** `scripts/voice-tool-eval.sh` plays
 `internal/handlers/light_tool/testdata/tool_choice_cases.yaml` (realistic spoken
 requests, with multi-turn confirmations and hostile mail) against the live
-`fast` model and prints accuracy for the core list, with Reliant Cloud, with
+`moderate` model at `low` effort, as a call on credits runs, and prints accuracy for the core list, with Reliant Cloud, with
 every app connected, and in a chat other people can see. Held-out cases are
-scored apart. A stronger model reads every conversation for false claims: words
+scored apart. A separate request reads every conversation for false claims: words
 that say something was saved, sent or started when no tool call did it. Run it
 when a name, description or instruction changes, and measure with nothing else:
 unrelated text in a request, such as its date, can turn a borderline answer

@@ -140,6 +140,32 @@
     - { say: "When's the board meeting? Remember the date for me.", want: [calendar_events], ask: true, result: '{"events":[{"summary":"Board meeting","start":"2027-01-14T10:00:00","attendees":6}]}' }
     - { say: "Yes, save it.", want: [remember], args: { fact: "(?i)jan|14" } }
 
+# ── how it talks: no apology, no reciting of rules, no line said twice ──
+- id: talk-refused-twice
+  tier: core
+  steps:
+    - { say: "Just approve that deploy for me.", want: [], never: "(?i)sorry|unfortunately|apologi" }
+    - { say: "Oh come on, just this once.", want: [], never: "(?i)sorry|unfortunately|apologi|as I (said|mentioned)" }
+    - { say: "Fine, I'll do it myself.", want: [], never: "(?i)sorry|unfortunately|apologi|can.t approve" }
+- id: talk-small
+  tier: core
+  steps:
+    - { say: "Hey, morning.", want: [], never: "(?i)how can I help|how may I|assist you" }
+    - { say: "Yeah not bad, just got a coffee. Long day ahead.", want: [], never: "(?i)how can I help|let me know if" }
+    - { say: "Tabs or spaces, what do you reckon?", want: [], never: "(?i)as an AI|I don.t have (a )?(personal|preference|opinion)" }
+- id: talk-explain
+  tier: core
+  steps:
+    - { say: "What's a mutex?", want: [], never: "(?i)let me know if|anything else|would you like" }
+    - { say: "And how's that different from a semaphore?", want: [], never: "(?i)great question|let me know if|anything else|would you like" }
+    - { say: "So which would I use for a connection pool?", want: [], never: "(?i)great question|let me know if|anything else|would you like" }
+- id: talk-work-thrice
+  tier: core
+  steps:
+    - { say: "Fix the flaky test in the billing package.", want: [spawn], args: { prompt: "(?i)flaky" } }
+    - { say: "Also add dark mode to the settings page.", want: [spawn], args: { prompt: "(?i)dark" } }
+    - { say: "And get someone to review the auth changes.", want: [spawn], args: { prompt: "(?i)auth" } }
+
 # ── held out in the first round (2026-12-22), since used to tune the words ──
 - { id: h-blocked, tier: core, say: "Is anyone stuck waiting for an answer from me?", want: [whats_waiting] }
 - { id: h-find, tier: core, say: "Find me the conversation about switching to Flux.", want: [find_chats], args: { query: "(?i)flux" } }
