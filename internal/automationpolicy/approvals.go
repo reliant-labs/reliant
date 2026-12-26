@@ -13,7 +13,9 @@ import (
 )
 
 // ApprovalSettingKey is the setting that says when an agent's change to a
-// trigger activation needs the owner's approval card. A row with no project is
+// trigger activation needs the owner's approval card. Under ApprovalNever an
+// agent in a chat also starts, resizes and labels machines and changes machine
+// pools without one (llm/tools' manage_machine, manage_machine_pool). A row with no project is
 // the owner's account-wide choice; a row for a project overrides it there.
 const ApprovalSettingKey = "automation.approvals"
 

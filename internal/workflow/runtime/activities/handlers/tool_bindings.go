@@ -86,8 +86,9 @@ func (a *CallLLMActivity) resolveToolBindingScopes(ctx context.Context, userID s
 }
 
 // applyToolBindings binds the resolved parameters onto the tool list. Problems
-// are logged, never fatal: a stale binding naming a parameter a tool no longer
-// declares leaves that tool unbound and callable rather than failing the turn.
+// are logged, never fatal to the turn: the binding that failed is left out and
+// the tool's others apply. When it was the workflow's or a preset's, calls to
+// that tool are refused at execution (toolbindings.Recorded).
 func applyToolBindings(ctx context.Context, toolsList []tools.Tool, scopes toolbindings.Scopes) []tools.Tool {
 	bound, problems := toolbindings.Apply(toolsList, scopes)
 	logger := bindingLogger(ctx)

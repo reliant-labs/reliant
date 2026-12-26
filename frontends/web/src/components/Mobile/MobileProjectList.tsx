@@ -36,7 +36,7 @@ import {
   MobileScreenHeader,
 } from "./MobileChrome";
 import { mobileChatsPath } from "@/lib/paths";
-import { useMobileChatScope } from "./mobileScope";
+import { useMobileView } from "./mobileScope";
 
 /** The scope a row stands for: a project id, or null for All projects. */
 type Scope = string | null;
@@ -44,7 +44,7 @@ type Scope = string | null;
 export function MobileProjectList() {
   const navigate = useNavigate();
   const { projects, isLoading } = useProjects();
-  const filterId = useMobileChatScope();
+  const { scope: shown } = useMobileView();
 
   // The pick is the URL's (`?projects=<id>|all`): a push, so Back undoes it,
   // and a reload or a shared link keeps it. The list scopes its own query by
@@ -55,8 +55,11 @@ export function MobileProjectList() {
     void navigate({ to: mobileChatsPath(), search: ((prev: Record<string, unknown>) => ({ ...prev, ...shown })) as never });
   };
 
+  // A group's or a tag's projects are neither one project nor all of them.
+  const isShown = (scope: Scope) =>
+    scope === null ? shown.mode === "all" : shown.mode === "one" && shown.projectId === scope;
   const trailing = (scope: Scope) =>
-    filterId === scope && <Check className="h-4 w-4 shrink-0 text-primary-ink" />;
+    isShown(scope) && <Check className="h-4 w-4 shrink-0 text-primary-ink" />;
 
   return (
     <div className="flex h-full min-h-0 flex-col">

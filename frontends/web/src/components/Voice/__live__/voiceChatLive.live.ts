@@ -23,6 +23,7 @@ import { readChatAudience } from "../chatAudience";
 import { HAND_OFF_PREFIX } from "../handOff";
 import { liveClients } from "./liveClients";
 
+// forge:lint-disable-next-line forgeconv-frontend-process-env: Node-only live test opt-in from the runner, never bundled
 const live = process.env.VOICE_E2E === "1";
 
 describe.skipIf(!live)("voice chat, live against the dev stack", () => {

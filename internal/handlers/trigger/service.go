@@ -17,7 +17,6 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/controlplane"
-	"github.com/reliant-labs/reliant/internal/featuregate"
 	"github.com/reliant-labs/reliant/internal/gitcredentialclient"
 	"github.com/reliant-labs/reliant/internal/triggers"
 	"github.com/reliant-labs/reliant/pkg/config"
@@ -178,7 +177,7 @@ type Deps struct {
 	// entitled to its feature in the activation's org. Without it no gated
 	// tool is named, exactly as if it did not exist.
 	// forge:optional-dep
-	Gate featuregate.Gate
+	Gate Gate
 
 	// NamedConnections checks, when an automation is enabled, the
 	// connections its workflow names for agents' integration tools
