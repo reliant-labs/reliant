@@ -12,6 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 	"go.temporal.io/api/enums/v1"
+	"go.temporal.io/api/workflowservice/v1"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/agentmailbox"
@@ -26,7 +27,9 @@ import (
 	"github.com/reliant-labs/reliant/internal/rowreads"
 	"github.com/reliant-labs/reliant/internal/runs"
 	"github.com/reliant-labs/reliant/internal/store"
+	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/catalogpin/catalogpintest"
+	"github.com/reliant-labs/reliant/internal/workflow/reconciliation"
 	v2 "github.com/reliant-labs/reliant/internal/workflow/runtime"
 	"github.com/reliant-labs/reliant/internal/workflow/threadwake"
 )
@@ -385,6 +388,160 @@ func TestDeliverWaitResult_RetryAfterTheResultWasReadOnlyRecordsIt(t *testing.T)
 	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
 }
 
+// The routing failed after the result was queued, and the orphaned-mailbox
+// sweep then marked the row undelivered: no turn read it, so the retry queues
+// it again and starts the run that reads it.
+func TestDeliverWaitResult_RetryAfterTheSweepQueuesTheResultAgain(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	w := f.resolvedWait(t, botRun)
+	queueWaitResultRow(t, f, w)
+	swept, err := store.MarkQueuedAgentMessagesUndeliveredForThread(f.ctx, f.repo.ORM(), f.threadID)
+	require.NoError(t, err)
+	require.EqualValues(t, 1, swept)
+
+	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+	require.NoError(t, err)
+	assert.Equal(t, WaitStartedRun, delivery)
+	assert.Len(t, f.temporal.runsStarted(), 1)
+	rows := f.mailbox(t)
+	require.Len(t, rows, 1, "the result is there for the run to read")
+	assert.Equal(t, waitResultMessageID(w.ID), rows[0].ID)
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+}
+
+// sweepingWaits marks the thread's queued mail undelivered as the wait is
+// routed: PersonTurns is read once the result is queued and before a run is
+// started for it.
+type sweepingWaits struct {
+	PersonTurns
+	sweep func()
+}
+
+func (s sweepingWaits) ChatPersonTurnAt(ctx context.Context, chatID string) (*time.Time, error) {
+	s.sweep()
+	return s.PersonTurns.ChatPersonTurnAt(ctx, chatID)
+}
+
+// The sweep takes the row between the queueing and the run: the wait is not
+// recorded delivered, and the scanner's retry delivers it.
+func TestDeliverWaitResult_SweptWhileRoutedStaysOwed(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	w := f.resolvedWait(t, botRun)
+	turns := f.svc.deps.PersonTurns
+	f.svc.deps.PersonTurns = sweepingWaits{PersonTurns: turns, sweep: func() {
+		_, err := store.MarkQueuedAgentMessagesUndeliveredForThread(f.ctx, f.repo.ORM(), f.threadID)
+		assert.NoError(t, err)
+	}}
+
+	_, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+	require.Error(t, err)
+	assert.Equal(t, core.WaitResolved, f.wait(t, w.ID).State)
+
+	f.svc.deps.PersonTurns = turns
+	_, err = f.svc.DeliverWaitResult(f.ctx, w.ID)
+	require.NoError(t, err)
+	assert.Len(t, f.mailbox(t), 1)
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+}
+
+// deliveringTemporal is the reconciler's Temporal client: it answers the
+// first question about the run, then lets deliver run before the reconciler
+// acts on the answer.
+type deliveringTemporal struct {
+	*waitTemporalClient
+	once    sync.Once
+	deliver func()
+}
+
+func (c *deliveringTemporal) DescribeWorkflowExecution(ctx context.Context, workflowID, runID string) (*workflowservice.DescribeWorkflowExecutionResponse, error) {
+	resp, err := c.waitTemporalClient.DescribeWorkflowExecution(ctx, workflowID, runID)
+	c.once.Do(c.deliver)
+	return resp, err
+}
+
+// The sweep sees the old run closed, and the whole delivery happens before it
+// marks anything. The wait is recorded delivered, so nothing would queue the
+// result again: the sweep must leave it for the run that was started.
+func TestDeliverWaitResult_SweepThatSawTheOldRunClosedLeavesTheResult(t *testing.T) {
+	t.Parallel()
+
+	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
+	now := time.Now().UTC()
+	_, err := rowreads.StatusesOf(f.repo).UpdateThreadStatus(f.ctx, f.threadID, db.ThreadStatusCompleted, &now)
+	require.NoError(t, err)
+	w := f.resolvedWait(t, botRun)
+	// The row a failed first attempt left, which is what the sweep finds.
+	queueWaitResultRow(t, f, w)
+
+	delivered := false
+	temporal := &deliveringTemporal{waitTemporalClient: f.temporal, deliver: func() {
+		delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+		assert.NoError(t, err)
+		assert.Equal(t, WaitStartedRun, delivery)
+		delivered = true
+	}}
+	orm := f.repo.ORM()
+	rec := reconciliation.New(reconciliation.Deps{
+		Store: catalogpintest.Repo(t, f.repo), Messages: messagewrite.Over(f.repo), PendingApprovals: store.NewApprovalExtStore(orm),
+		RunEvents: runevents.NewStore(orm), Chats: store.NewChatsWithActivityExtStore(orm), ToolCalls: store.NewToolCallExtStore(orm),
+		Workflows: store.NewWorkflowExtStore(orm), Daemons: store.NewDaemonExtStore(orm), Questions: store.NewQuestionExtStore(orm),
+		Temporal: temporal, Config: reconciliation.DefaultConfig(), Mailbox: agentmailbox.New(agentmailbox.Deps{Store: store.NewAgentMessageExtStore(orm), Announcer: chatupdates.Over(f.repo)}), Orphans: store.NewAgentMessageExtStore(orm),
+	})
+	rec.SetRunControlLocks(locks.NewFromORM(orm))
+
+	_, errs := rec.ReconcileRunningWorkflows(f.ctx)
+
+	require.Empty(t, errs)
+	require.True(t, delivered, "the sweep asked about the run")
+	assert.Equal(t, core.WaitDelivered, f.wait(t, w.ID).State)
+	rows := f.mailbox(t)
+	require.Len(t, rows, 1, "the result is there for the run to read")
+	assert.Equal(t, waitResultMessageID(w.ID), rows[0].ID)
+}
+
+// A completed run still open in Temporal takes the result in its end-of-run
+// window. The doorbell says whether its successor keeps the run's identity:
+// as a run started for the result does, so not for an owner's wait, nor once a
+// person has spoken.
+func TestDeliverWaitResult_DoorbellSaysWhetherTheRunKeepsItsIdentity(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name       string
+		recorded   runIdentity
+		personTurn bool
+		want       bool
+	}{
+		{name: "the bot's wait", recorded: botRun, want: true},
+		{name: "the owner's wait", recorded: runIdentity{}},
+		{name: "a person spoke since", recorded: botRun, personTurn: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+
+			f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_RUNNING)
+			w := f.resolvedWait(t, tc.recorded)
+			if tc.personTurn {
+				require.NoError(t, rowreads.Of(f.repo).RecordChatPersonTurn(f.ctx, f.chatID, "test-user"))
+			}
+
+			delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
+
+			require.NoError(t, err)
+			assert.Equal(t, WaitWokeRun, delivery)
+			wakes := f.temporal.threadWakes()
+			require.Len(t, wakes, 1)
+			assert.Equal(t, tc.want, wakes[0].KeepsRunIdentity)
+		})
+	}
+}
+
 // An archived chat is owed nothing: the wait is cancelled, keeping what
 // decided it, and nothing is queued or started.
 func TestDeliverWaitResult_ArchivedChatCancelsTheWait(t *testing.T) {
@@ -392,7 +549,8 @@ func TestDeliverWaitResult_ArchivedChatCancelsTheWait(t *testing.T) {
 
 	f := newWaitFixture(t, db.Completed(), enums.WORKFLOW_EXECUTION_STATUS_COMPLETED)
 	w := f.resolvedWait(t, botRun)
-	require.NoError(t, rowreads.WithRepo(f.repo).UpdateChatState(f.ctx, f.chatID, db.ChatStateArchived, "test"))
+	// The row alone: the archive clients use (chatwrite) cancels the wait itself.
+	require.NoError(t, store.UpdateChatState(f.ctx, f.repo.ORM(), f.chatID, core.ChatStateArchived, nil, time.Now()))
 
 	delivery, err := f.svc.DeliverWaitResult(f.ctx, w.ID)
 
@@ -485,8 +643,8 @@ func TestWaitResultBody_TimedOutSaysSoAndOffersToWaitAgain(t *testing.T) {
 }
 
 // The visible message states the outcome, the title, the conditions and the
-// note. What the checks returned is not in it, however the wait ended.
-func TestWaitResultBody_StatesTheOutcomeOnly(t *testing.T) {
+// note. Failures also keep their error visible until wait details are available.
+func TestWaitResultBody_StatesTheOutcomeAndFailureReason(t *testing.T) {
 	t.Parallel()
 
 	created := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
@@ -496,7 +654,7 @@ func TestWaitResultBody_StatesTheOutcomeOnly(t *testing.T) {
 	for outcome, want := range map[core.WaitOutcome]string{
 		core.WaitOutcomeMet:      "Wait resolved: PR #7 merged — waited 3h0m.\nMet: github.pr acme/shop#7 merged\n" + conditions,
 		core.WaitOutcomeTimedOut: "Wait timed out after 3h0m: PR #7 merged did not happen by the deadline.\n" + conditions + again,
-		core.WaitOutcomeFailed:   "Wait failed after 3h0m: PR #7 merged.\nThe owner can see the error in the wait's details.\n" + conditions + again,
+		core.WaitOutcomeFailed:   "Wait failed after 3h0m: PR #7 merged — DETAIL_REASON.\n" + conditions + again,
 	} {
 		t.Run(string(outcome), func(t *testing.T) {
 			body := waitResultBody(&core.Wait{
@@ -506,7 +664,39 @@ func TestWaitResultBody_StatesTheOutcomeOnly(t *testing.T) {
 				LastError:     "DETAIL_LAST_ERROR", Degraded: "DETAIL_DEGRADED", ResumeNote: "Rebase.",
 			}, resolved)
 			assert.Equal(t, want, body)
-			assert.NotContains(t, body, "DETAIL_")
+			assert.NotContains(t, body, "DETAIL_EVIDENCE")
+			assert.NotContains(t, body, "DETAIL_LAST_ERROR")
+			assert.NotContains(t, body, "DETAIL_DEGRADED")
+			if outcome != core.WaitOutcomeFailed {
+				assert.NotContains(t, body, "DETAIL_REASON")
+			}
+		})
+	}
+}
+
+// A missing outcome reason must not hide the last actionable error from the owner.
+func TestWaitResultBody_FailureReasonFallbacks(t *testing.T) {
+	t.Parallel()
+
+	created := time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)
+	resolved := created.Add(time.Hour)
+	for _, tc := range []struct {
+		name, detail, lastError, want string
+	}{
+		{"reason", `{"reason":"Access denied."}`, "older error", "Access denied"},
+		{"last error", `{}`, "Reconnect GitHub.", "Reconnect GitHub"},
+		{"invalid detail", `{`, "Reconnect GitHub.", "Reconnect GitHub"},
+		{"no detail", "", "Reconnect GitHub.", "Reconnect GitHub"},
+		{"nothing recorded", "", "", "its conditions could not be checked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			body := waitResultBody(&core.Wait{
+				Title: "PR #7 merged", Outcome: core.WaitOutcomeFailed,
+				CreatedAt: created, ResolvedAt: &resolved,
+				OutcomeDetail: json.RawMessage(tc.detail), LastError: tc.lastError,
+			}, resolved)
+			assert.Equal(t, "Wait failed after 1h0m: PR #7 merged — "+tc.want+".\n"+
+				"Decide whether to wait again (wait_for) or carry on without it.", body)
 		})
 	}
 }

@@ -57,6 +57,7 @@ type SecretExecServiceClient interface {
 	RequestSecretExec(context.Context, *connect.Request[v1.RequestSecretExecRequest]) (*connect.Response[v1.RequestSecretExecResponse], error)
 	// GetSecretExec reports where a card raised by RequestSecretExec stands.
 	// A card still pending past its deadline is closed as expired.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes: a card still pending past its deadline is resolved as expired here (ResolvePendingApproval), so it is not declared a read; the caller is a daemon, not a hook
 	GetSecretExec(context.Context, *connect.Request[v1.GetSecretExecRequest]) (*connect.Response[v1.GetSecretExecResponse], error)
 	// ResolveSecretExec, for an approved card, mints its one-use ticket and
 	// returns each secret sealed to recipient_public_key. The digests must be
@@ -141,6 +142,7 @@ type SecretExecServiceHandler interface {
 	RequestSecretExec(context.Context, *connect.Request[v1.RequestSecretExecRequest]) (*connect.Response[v1.RequestSecretExecResponse], error)
 	// GetSecretExec reports where a card raised by RequestSecretExec stands.
 	// A card still pending past its deadline is closed as expired.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: writes: a card still pending past its deadline is resolved as expired here (ResolvePendingApproval), so it is not declared a read; the caller is a daemon, not a hook
 	GetSecretExec(context.Context, *connect.Request[v1.GetSecretExecRequest]) (*connect.Response[v1.GetSecretExecResponse], error)
 	// ResolveSecretExec, for an approved card, mints its one-use ticket and
 	// returns each secret sealed to recipient_public_key. The digests must be

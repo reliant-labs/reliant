@@ -91,7 +91,7 @@ func TestMachineCommandsCallTheControlPlaneAsTheLogin(t *testing.T) {
 	}
 
 	out, err := run("list")
-	require.NoError(t, err)
+	require.NoError(t, err, "the list does not need the machines' load")
 	assert.Equal(t, "Bearer rlat_login", fake.bearer)
 	assert.Contains(t, out, "cicd")
 	assert.Contains(t, out, "suspended")
@@ -124,6 +124,17 @@ func TestMachineCommandsCallTheControlPlaneAsTheLogin(t *testing.T) {
 		assert.ErrorIs(t, err, errAgentCannotManageMachines, args)
 	}
 	assert.Equal(t, []string{"d-cicd"}, fake.resumed, "a refused start reached the control plane")
+}
+
+func TestPrintMachinesShowsEachMachinesLoad(t *testing.T) {
+	var out strings.Builder
+	require.NoError(t, printMachines(&out, []*controlplanev1.Daemon{{Id: "d-cicd", Name: "cicd"}, {Id: "d-off", Name: "off"}},
+		map[string]string{"d-cicd": "CPU 98% busy"}))
+	lines := strings.Split(strings.TrimSpace(out.String()), "\n")
+	require.Len(t, lines, 3)
+	assert.True(t, strings.HasSuffix(lines[0], "NOW"), lines[0])
+	assert.True(t, strings.HasSuffix(lines[1], "CPU 98% busy"), lines[1])
+	assert.True(t, strings.HasSuffix(lines[2], "-"), lines[2])
 }
 
 // fakeRegistry is the Reliant API's DaemonRegistryService: machine labels
@@ -235,9 +246,6 @@ func personGatedServer(t *testing.T, fake *fakeRegistry, p *fat.Principal, write
 				return nil
 			},
 			ListMachinePoolsForUserFunc: func(context.Context, string) ([]*core.MachinePool, error) { return nil, nil },
-			GetMachinePoolByNameFunc: func(context.Context, string, string) (*core.MachinePool, error) {
-				return nil, core.ErrMachinePoolNotFound
-			},
 			ListMachinePoolMembersFunc: func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error) {
 				return nil, nil
 			},
@@ -492,4 +500,97 @@ func TestPrintPoolWaiters(t *testing.T) {
 	b.Reset()
 	require.NoError(t, printPoolWaiters(&b, nil))
 	assert.Empty(t, b.String())
+}
+
+// memberLimitsResponseRegistry simulates an older server dropping the new
+// field, or a server acknowledging a different result than requested.
+type memberLimitsResponseRegistry struct {
+	*fakeRegistry
+	limits *reliantv1.MachinePoolMemberLimits
+}
+
+func (f memberLimitsResponseRegistry) PutMachinePool(ctx context.Context, req *connect.Request[reliantv1.PutMachinePoolRequest]) (*connect.Response[reliantv1.PutMachinePoolResponse], error) {
+	resp, err := f.fakeRegistry.PutMachinePool(ctx, req)
+	if err == nil {
+		resp.Msg.Pool.Spec.MemberLimits = f.limits
+	}
+	return resp, err
+}
+
+func TestMachinePoolMemberLimitsResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name   string
+		flag   string
+		limits *reliantv1.MachinePoolMemberLimits
+		want   string
+	}{
+		{name: "older server", flag: "d-box=2:0", want: "server does not support --member-limit"},
+		{name: "older server removal", flag: "d-box=none", want: "server does not support --member-limit"},
+		{name: "missing entry", flag: "d-box=2:0", limits: &reliantv1.MachinePoolMemberLimits{}, want: "server did not apply"},
+		{name: "wrong limit", flag: "d-box=2:0", limits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 3, ReservedSlots: proto.Uint32(0)}}}, want: "server did not apply"},
+		{name: "missing explicit reservation", flag: "d-box=2:0", limits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 2}}}, want: "server did not apply"},
+		{name: "ignored removal", flag: "d-box=none", limits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 3}}}, want: "server did not apply"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			isolateControlPlaneEnv(t)
+			fake := &fakeRegistry{pools: map[string]*reliantv1.MachinePoolSpec{"pipeline": {
+				Name: "pipeline", MaxRunsPerMember: 10,
+				MemberLimits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-box": {MaxRuns: 3}}},
+			}}}
+			mux := http.NewServeMux()
+			mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(memberLimitsResponseRegistry{fakeRegistry: fake, limits: tc.limits}))
+			srv := httptest.NewServer(mux)
+			defer srv.Close()
+			t.Setenv(envServerURL, srv.URL)
+			t.Setenv(envToken, "rlat_login")
+			t.Setenv(daemonpolicy.AgentShellEnv, "")
+
+			out, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", tc.flag)
+			assert.ErrorContains(t, err, tc.want)
+			assert.NotContains(t, out, "own limit for")
+			require.Len(t, fake.puts, 1)
+		})
+	}
+}
+
+func TestMachinePoolMemberLimits(t *testing.T) {
+	isolateControlPlaneEnv(t)
+	fake := &fakeRegistry{
+		labels: map[string]map[string]string{"d-box": {"pool": "pipeline"}},
+		pools: map[string]*reliantv1.MachinePoolSpec{"pipeline": {
+			Name: "pipeline", Selector: map[string]string{"pool": "pipeline"}, MaxRunsPerMember: 10, MemberIdleTimeout: "10m",
+			MemberLimits: &reliantv1.MachinePoolMemberLimits{ByMachine: map[string]*reliantv1.MachinePoolMemberLimit{"d-gone": {MaxRuns: 3}}},
+		}},
+	}
+	mux := http.NewServeMux()
+	mux.Handle(reliantv1connect.NewDaemonRegistryServiceHandler(fake))
+	srv := httptest.NewServer(mux)
+	defer srv.Close()
+	t.Setenv(envServerURL, srv.URL)
+	t.Setenv(envToken, "rlat_login")
+	t.Setenv(daemonpolicy.AgentShellEnv, "")
+	put := func(args ...string) (string, map[string]*reliantv1.MachinePoolMemberLimit) {
+		t.Helper()
+		out, err := executeRoot(t, append([]string{"machine", "pool", "put", "pipeline"}, args...)...)
+		require.NoError(t, err)
+		return out, fake.puts[len(fake.puts)-1].GetMemberLimits().GetByMachine()
+	}
+
+	// The machine named changes; the other entry stays.
+	out, limits := put("--member-limit", "d-box=2:0")
+	require.Len(t, limits, 2)
+	assert.True(t, proto.Equal(&reliantv1.MachinePoolMemberLimit{MaxRuns: 2, ReservedSlots: proto.Uint32(0)}, limits["d-box"]))
+	assert.Contains(t, out, "own limit for d-gone (not a member now): 3 run(s), 0 reserved")
+	_, limits = put("--max-runs-per-member", "12")
+	assert.Len(t, limits, 2)
+	// An entry whose machine is gone is taken away by its id.
+	_, limits = put("--member-limit", "d-gone=none", "--member-limit", "d-box=none")
+	assert.Empty(t, limits)
+
+	for _, bad := range []string{"d-box", "=2", "d-box=0", "d-box=2:", "d-box=2:x", "d-box=many"} {
+		_, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", bad)
+		assert.ErrorContains(t, err, "use <machine>=<runs>", bad)
+	}
+	_, err := executeRoot(t, "machine", "pool", "put", "pipeline", "--member-limit", "nope=2")
+	assert.ErrorContains(t, err, `no machine "nope"`)
 }

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -14,14 +15,20 @@ import (
 	"github.com/reliant-labs/forge/pkg/testkit"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 )
 
 // TestMain lets the credential sandbox's helper run from this test binary
 // (credsandbox.Dispatch), and turns the sandbox off on a host that does not
 // allow it, where a credentials-none terminal keeps the environment half.
+func init() { runtime.LockOSThread() } // as cmd/reliant's main does
+
 func TestMain(m *testing.M) {
 	credsandbox.DispatchForTest()
-	os.Exit(m.Run())
+	hotswap.Main(func() {
+		runImage()
+		os.Exit(m.Run())
+	})
 }
 
 // runInShell types line into a new session's shell and returns its output
@@ -38,7 +45,7 @@ func runInShell(t *testing.T, opts SessionOptions, line, want string) string {
 	if err := m.Write(s.ID, []byte(line+"\n")); err != nil {
 		t.Fatalf("write: %v", err)
 	}
-	got, err := readUntil(s.PTY, want, 20*time.Second)
+	got, err := readUntil(s.dev, want, 20*time.Second)
 	if err != nil {
 		t.Fatalf("%v; output: %q", err, got)
 	}

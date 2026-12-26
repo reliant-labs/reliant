@@ -91,6 +91,29 @@ func TestItemPage(t *testing.T) {
 	assert.Contains(t, csp, "'sha256-"+base64.StdEncoding.EncodeToString(sum[:])+"'")
 }
 
+func TestMobileTableLabels(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		md   string
+	}{
+		{"single column", "| Status |\n| --- |\n| Pending |"},
+		{"first column needs a label", "| Status | Count |\n| --- | --- |\n| Pending | 4 |"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			o := &fakeOpener{share: gtm.SharedContent{Kind: gtm.ShareTargetItem, Title: "Shared", BodyMD: tc.md}}
+			rec := serve(t, o, http.MethodGet, "share.example.com", "/s/"+token, browser)
+			require.Equal(t, http.StatusOK, rec.Code)
+			body := rec.Body.String()
+			assert.Contains(t, body, `<td role="cell" data-label="Status">Pending</td>`)
+			// When the header is hidden, every labeled cell (including the
+			// first) must display its heading, in both light and dark themes.
+			assert.Contains(t, body, `td[data-label]::before{content:attr(data-label) ": ";`)
+			assert.Contains(t, body, `td[data-label]::before{color:#a8a29e}`)
+			assert.NotContains(t, body, `td+td[data-label]::before`)
+		})
+	}
+}
+
 func TestRefusals(t *testing.T) {
 	t.Run("another host is the not-found page, with no read", func(t *testing.T) {
 		o := &fakeOpener{}

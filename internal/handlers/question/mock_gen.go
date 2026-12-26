@@ -665,3 +665,84 @@ func (m *MockUserRefetch) EmitUserRefetchCalls() []MockUserRefetchEmitUserRefetc
 
 // Compile-time check.
 var _ UserRefetch = (*MockUserRefetch)(nil)
+
+// forge:section MockReplyGate
+// forge:hash=412a7d34f394245b72ca90ebdc8fde3ce821355cd2f5f1d96f8f47d35850037b
+
+// MockReplyGate is a test mock for the ReplyGate interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockReplyGate.<Method>Func not set" error.
+type MockReplyGate struct {
+	contractkit.Recorder
+	MemberReplyRefusalFunc func(context.Context, *db.Chat, string) error
+	ReplyAuthorFunc        func(context.Context, *db.Chat, string) db.MessageAuthor
+}
+
+// MemberReplyRefusal records the call and delegates to MemberReplyRefusalFunc when set.
+func (m *MockReplyGate) MemberReplyRefusal(ctx context.Context, chat *db.Chat, sender string) error {
+	m.Recorder.Record("MemberReplyRefusal", ctx, chat, sender)
+	if m.MemberReplyRefusalFunc != nil {
+		return m.MemberReplyRefusalFunc(ctx, chat, sender)
+	}
+	return contractkit.MockNotSet("MockReplyGate", "MemberReplyRefusal")
+}
+
+// ReplyAuthor records the call and delegates to ReplyAuthorFunc when set.
+func (m *MockReplyGate) ReplyAuthor(ctx context.Context, chat *db.Chat, sender string) db.MessageAuthor {
+	m.Recorder.Record("ReplyAuthor", ctx, chat, sender)
+	if m.ReplyAuthorFunc != nil {
+		return m.ReplyAuthorFunc(ctx, chat, sender)
+	}
+	return *new(db.MessageAuthor)
+}
+
+// MockReplyGateMemberReplyRefusalCall is one recorded call of MockReplyGate.MemberReplyRefusal, one
+// field per parameter.
+type MockReplyGateMemberReplyRefusalCall struct {
+	Ctx    context.Context
+	Chat   *db.Chat
+	Sender string
+}
+
+// MemberReplyRefusalCalls returns every recorded MemberReplyRefusal call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MemberReplyRefusal").
+func (m *MockReplyGate) MemberReplyRefusalCalls() []MockReplyGateMemberReplyRefusalCall {
+	var out []MockReplyGateMemberReplyRefusalCall
+	for _, c := range m.Recorder.Calls("MemberReplyRefusal") {
+		var r MockReplyGateMemberReplyRefusalCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		r.Sender, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockReplyGateReplyAuthorCall is one recorded call of MockReplyGate.ReplyAuthor, one
+// field per parameter.
+type MockReplyGateReplyAuthorCall struct {
+	Ctx    context.Context
+	Chat   *db.Chat
+	Sender string
+}
+
+// ReplyAuthorCalls returns every recorded ReplyAuthor call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReplyAuthor").
+func (m *MockReplyGate) ReplyAuthorCalls() []MockReplyGateReplyAuthorCall {
+	var out []MockReplyGateReplyAuthorCall
+	for _, c := range m.Recorder.Calls("ReplyAuthor") {
+		var r MockReplyGateReplyAuthorCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.Chat, _ = c.Args[1].(*db.Chat)
+		r.Sender, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ ReplyGate = (*MockReplyGate)(nil)

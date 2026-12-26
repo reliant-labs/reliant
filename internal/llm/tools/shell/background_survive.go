@@ -10,7 +10,8 @@ import (
 	"sync"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/google/uuid"
+
 	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
@@ -27,8 +28,8 @@ import (
 //  1. Hand off (HandOff, inside the exec itself): this image stops reading
 //     and waiting for it, and journals the lines it read. Its pipes, pid and
 //     unterminated last lines go into the handoff. What cannot cross is
-//     stopped, as at any restart: a credentials-none command and a foreground
-//     command moved to the background.
+//     stopped, as at any restart: a credentials-none command when the next
+//     image cannot keep its sandbox alive (hotswap.CanHandOver).
 //  2. Take over (BackgroundJournal.Install, in the next image): it keeps its
 //     id, output and sequence numbers, is read on from the same pipes, reaped
 //     for its real exit status, and can be killed.
@@ -59,9 +60,7 @@ func (m *BackgroundManager) attachOutput(process *BackgroundProcess, cmd *exec.C
 	m.mu.RLock()
 	handsOver := m.handsOver
 	m.mu.RUnlock()
-	// A credentials-none command dies with the daemon image whatever its
-	// output is (credsandbox's init watches a pipe the exec closes).
-	if handsOver && !credsandbox.IsInit(cmd) {
+	if handsOver {
 		pipes, err := hotswap.Attach(cmd)
 		if err == nil {
 			return pipes
@@ -232,7 +231,7 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	for _, process := range candidates {
 		switch {
 		case process.StatusSafe() != "running":
-		case process.child != nil && canTake:
+		case process.child != nil && canTake && hotswap.CanHandOver(process.GetPID()):
 			cross = append(cross, process)
 		case process.fileOut != nil && cb != nil && cb.OnHandOff != nil:
 			legacy = append(legacy, process)
@@ -382,7 +381,7 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	if err != nil {
 		return nil, err
 	}
-	process.child, process.crosses = child, true
+	process.child, process.crosses = child, hotswap.CanHandOver(p.PID)
 	process.cmd = &exec.Cmd{Process: child.Process()}
 	process.cancelFunc = func() { _ = child.Process().Kill() }
 	process.identity = osutil.ProcessIdentity{PGID: meta.Record.PGID, Start: p.Start}
@@ -391,6 +390,81 @@ func (m *BackgroundManager) takeOver(p hotswap.Process, journaled []OutputLineWi
 	m.processes[process.ID] = process
 	m.adopted = append(m.adopted, process)
 	return process, nil
+}
+
+// AdoptChildOptions is a running foreground command to go on as a background
+// process.
+type AdoptChildOptions struct {
+	Child *hotswap.Child
+	Cmd   *exec.Cmd
+	Tree  *proctree.Tree
+	// Stdout and Stderr are the child's sinks, holding its output so far.
+	Stdout, Stderr *bytes.Buffer
+	Activity       *OutputActivity
+	StartTime      time.Time
+
+	Command, WorkingDir string
+	ChatID, ThreadID    string
+	KeepAlive           bool
+}
+
+// AdoptChild makes a foreground command that runs as a hotswap.Child a
+// background process, which crosses a self-update like one started as such. On
+// an error the command is still the caller's, and its Child as it was.
+//
+// Otherwise the caller must call record, once: it journals the process, and
+// takes as long as the disk does. So not under a lock that a drain or a handoff
+// needs. A process the journal does not take is a background process all the
+// same; only a restarted daemon will not know it.
+func (m *BackgroundManager) AdoptChild(opts AdoptChildOptions) (process *BackgroundProcess, record func(), err error) {
+	if !m.starts.admit() {
+		return nil, nil, ErrRestartingForUpdate
+	}
+	// Held until record is through: a handoff waits for it, but not for ever
+	// (startGateWait), and has the process either way.
+	if _, ok := opts.Child.Freeze(); !ok {
+		m.starts.done()
+		return nil, nil, errors.New("the command has just ended")
+	}
+	pid := opts.Child.PID()
+	process = &BackgroundProcess{
+		ID:             uuid.New().String(),
+		Command:        opts.Command,
+		Status:         "running",
+		StartTime:      opts.StartTime,
+		WorkingDir:     opts.WorkingDir,
+		ChatID:         opts.ChatID,
+		ThreadID:       opts.ThreadID,
+		KeepAlive:      opts.KeepAlive,
+		activity:       opts.Activity,
+		cmd:            opts.Cmd,
+		tree:           opts.Tree,
+		stdout:         &bytes.Buffer{},
+		stderr:         &bytes.Buffer{},
+		combinedOutput: make([]OutputLineWithSeq, 0),
+		done:           make(chan struct{}),
+		subscribers:    make(map[string]chan OutputLineWithSeq),
+		cancelFunc: func() {
+			if err := terminateProcessGroup(pid); err != nil {
+				_ = opts.Child.Process().Kill()
+			}
+		},
+		crosses: hotswap.CanHandOver(pid),
+	}
+	process.oomSnap = bgMemReader.SnapshotOOMKills()
+	process.identity, _ = osutil.IdentifyProcess(pid)
+	process.bindOutput()
+	_, _ = process.outputs[0].Write(opts.Stdout.Bytes())
+	_, _ = process.outputs[1].Write(opts.Stderr.Bytes())
+	process.child = opts.Child.Thaw(process.outputs[0], process.outputs[1])
+	process.recording.Add(1)
+	m.register(process)
+	go m.waitForProcess(process, process.child.Wait)
+	return process, func() {
+		defer m.starts.done()
+		defer process.recording.Done()
+		m.recordAdopted(process)
+	}, nil
 }
 
 // resumeAdopted starts waiting for and journaling the processes taken over
