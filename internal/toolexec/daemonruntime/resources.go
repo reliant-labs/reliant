@@ -36,5 +36,6 @@ func newResources() *machinehealth.Resources {
 		logging.Warn(logPrefix+" Resource stats will not be reported", "error", err)
 		return nil
 	}
-	return machinehealth.NewResources(s.Latest, hostslot.DetectMachine().CPUs)
+	return machinehealth.NewResources(s.Latest, hostslot.DetectMachine().CPUs).
+		WithHostPressure(machinehealth.NewHostPressure("/proc", "/sys"))
 }

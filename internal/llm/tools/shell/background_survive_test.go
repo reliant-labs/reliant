@@ -597,3 +597,32 @@ func TestBackgroundHandOffDoesNotWaitForAStartStuckInTheJournal(t *testing.T) {
 	status, _ := waitDone(t, taken)
 	require.Equal(t, "completed", status)
 }
+
+// What a handoff reserves for the processes is what it then stashes: one file
+// for each that crosses, none for one that is stopped or over.
+func TestBackgroundHandOffStashesWhatItCounts(t *testing.T) {
+	m := newTestBGManager()
+	start := func(command string) *BackgroundProcess {
+		p, err := m.StartProcess(context.Background(), StartProcessOptions{Command: command, WorkingDir: t.TempDir()})
+		require.NoError(t, err)
+		return p
+	}
+	start("sleep 300") // before EnableHandOver: it cannot cross
+	require.Zero(t, m.HandOffStashes())
+	m.EnableHandOver()
+	waitDone(t, start("true"))
+	require.Zero(t, m.HandOffStashes())
+	start("sleep 300")
+	start("sleep 300")
+	require.Equal(t, 2, m.HandOffStashes())
+
+	procs, _ := m.HandOff(true)
+	stashes := 0
+	for _, p := range procs {
+		if p.Files[fileLines] != nil {
+			stashes++
+		}
+		hotswap.Abandon(p)
+	}
+	require.Equal(t, 2, stashes)
+}

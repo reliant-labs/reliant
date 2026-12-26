@@ -82,6 +82,19 @@ func New(deps Deps) (Service, error) {
 // Name is notify.ChannelPush.
 func (s *service) Name() notify.ChannelName { return notify.ChannelPush }
 
+// Available is whether this server has a key to send with.
+func (s *service) Available() bool { return s.sender.PublicKey() != "" }
+
+// HasDevice is whether the person has a device this server can send to.
+func (s *service) HasDevice(ctx context.Context, userID string) (bool, error) {
+	key := s.sender.PublicKey()
+	if key == "" {
+		return false, nil
+	}
+	devices, err := s.devices.ListPushDevices(ctx, userID, key)
+	return len(devices) > 0, err
+}
+
 // Send sends m to each of the person's devices once. The error is
 // notify.Channel's: nil when one device's push service accepted it, NotSent
 // when certainly none did.

@@ -370,6 +370,7 @@ func (s *LateUserMessageE2ESuite) TestAWaitResultWhileTheRunFinishesKeepsTheRuns
 			input := spawnE2EWorkflowInput("chat-late-wait-result")
 			input.Inputs[InputKeyActingIdentity] = "app"
 			input.Inputs[InputKeyAutomation] = "pr-shepherd"
+			input.Inputs[InputKeyUnattended] = true
 			input.Inputs[InputKeyLaunchRun] = true
 			e.parentThread = input.ExecContext.Thread
 			env.ExecuteWorkflow(DynamicWorkflow, input)
@@ -382,6 +383,7 @@ func (s *LateUserMessageE2ESuite) TestAWaitResultWhileTheRunFinishesKeepsTheRuns
 			}
 			s.Require().Equal("app", carried.Inputs[InputKeyActingIdentity])
 			s.Require().Equal("pr-shepherd", carried.Inputs[InputKeyAutomation])
+			s.Require().True(IsUnattended(carried.Inputs))
 		})
 	}
 }

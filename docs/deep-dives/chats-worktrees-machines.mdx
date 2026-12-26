@@ -60,7 +60,7 @@ flowchart TD
     WT -- no --> PIN{"Chat already<br/>pinned?"}
     PIN -- yes --> USE["Use the pinned machine"]
     PIN -- no --> INST{"Project installed on<br/>any of your machines?"}
-    INST -- yes --> DEF["Your default machine if it has the project,<br/>else the oldest install that can be placed"]
+    INST -- yes --> DEF["Your default machine if you set one and it has the project,<br/>else the least busy machine that has it"]
     INST -- no --> PLAIN["Your default machine"]
     DEF --> WRITE["Write the pin to the chat"]
     PLAIN --> WRITE
@@ -70,11 +70,15 @@ A `daemon:` in a workflow or node sits above all of this for that workflow's ste
 
 ### Picking a chat's machine, once
 
-When you start a chat you can pick a machine on the new-chat screen, or leave it on your [default machine](/machines/overview#your-default-machine). Either way, the chat is created with a machine already written on it. If no machine is picked, Reliant decides which machine the default means for this project at that moment:
+When you start a chat you can pick a machine on the new-chat screen, or leave it to Reliant. Either way, the chat is created with a machine already written on it. If no machine is picked, Reliant decides at that moment:
 
 1. If the chat is in a workspace that a machine owns, that machine.
-2. Otherwise, among your machines where the project is installed, your default machine if it is one of them. If it isn't, the oldest install that Reliant can place, a machine that is connected, starting or asleep. Failing that, the oldest install.
-3. If the project isn't installed anywhere yet, your default machine.
+2. Otherwise, among your machines where the project is installed, your [default machine](/machines/overview#your-default-machine) if you set one and it is one of them.
+3. Otherwise the least busy of them that can take a chat now: the fewest live runs for its CPUs, with equally busy machines taking turns. [Automatic: the least busy machine](/machines/overview#automatic-the-least-busy-machine) lists what makes Reliant pass a machine over.
+4. If none can take one now, the oldest install that Reliant can place, a machine that is connected, starting or asleep. Failing that, the oldest install.
+5. If the project isn't installed anywhere yet, your default machine.
+
+Choosing **Automatic (least busy)** on the new-chat screen skips step 2.
 
 A machine that is asleep or still starting can be chosen. The run waits for it instead of going somewhere else. Only having no machine at all leaves a chat unpinned. Pinning is best effort. If writing the pin fails, the run starts anyway and the next run tries again, because a conversation always continues.
 

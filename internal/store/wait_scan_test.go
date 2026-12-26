@@ -121,6 +121,30 @@ func TestDeferOwnerWaits(t *testing.T) {
 	}
 }
 
+// A wait due at once (no next check) is one a rate limit holds back too.
+func TestDeferOwnerWaitsMovesAnUnscheduledWait(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	ctx := context.Background()
+	newWaitChat(t, env, "chat-1")
+	now := time.Now().UTC().Truncate(time.Microsecond)
+	until := now.Add(20 * time.Minute)
+	w := openWait("w_unscheduled", "chat-1", "org-1", "call-1", now)
+	w.NextCheckAt = nil
+	mustInsertWait(t, env, w)
+
+	if n, err := store.DeferOwnerWaits(ctx, env.ORM, storetest.SeedUserID, until); err != nil || n != 1 {
+		t.Fatalf("moved %d, %v; want the unscheduled wait", n, err)
+	}
+	got, err := store.GetWait(ctx, env.ORM, w.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.NextCheckAt == nil || !got.NextCheckAt.Equal(until) {
+		t.Errorf("next check = %v, want %v", got.NextCheckAt, until)
+	}
+}
+
 // CountOpenWaitsByKind counts open waits per stored condition kind, a wait
 // once under each of its kinds.
 func TestCountOpenWaitsByKind(t *testing.T) {

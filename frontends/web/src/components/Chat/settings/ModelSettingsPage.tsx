@@ -129,7 +129,7 @@ export function ModelSettingsPage({
   const [activeTab, setActiveTab] = useState<ModelTab>(initialTab);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const { models: allModels, tiers, loading, error } = useModels();
+  const { models: allModels, unavailableModels, tiers, loading, error } = useModels();
   const models = useMemo(() => withoutSandbox ? allModels.filter((model) => !model.local?.daemonId) : allModels, [allModels, withoutSandbox]);
 
   // Current overrides extracted from value
@@ -158,16 +158,18 @@ export function ModelSettingsPage({
     return result;
   }, [models, tiers]);
 
-  // Group models by provider for explicit tab
+  // Group models by provider for explicit tab. The ones that cannot be used
+  // are listed too, disabled, each with why.
   const groupedModels = useMemo(() => {
+    const listed = [...models, ...(unavailableModels ?? [])];
     const filtered = searchQuery
-      ? models.filter(
+      ? listed.filter(
           (m) =>
             m.name.toLowerCase().includes(searchQuery.toLowerCase()) ||
             m.id.toLowerCase().includes(searchQuery.toLowerCase()) ||
             m.provider.toLowerCase().includes(searchQuery.toLowerCase()),
         )
-      : models;
+      : listed;
 
     const groups: Record<string, typeof models> = {};
     for (const model of filtered) {
@@ -180,7 +182,7 @@ export function ModelSettingsPage({
       groups[provider].push(model);
     }
     return groups;
-  }, [models, searchQuery]);
+  }, [models, unavailableModels, searchQuery]);
 
   const providers = useMemo(
     () => Object.keys(groupedModels).sort(),
@@ -447,17 +449,20 @@ export function ModelSettingsPage({
                     : selectedModelId === model.id ||
                       model.id.split("@")[0] === selectedModelId;
                   const offline = !!local && !local.online;
+                  const blockedBecause = offline
+                    ? `${local?.machineName} is offline — this model is unavailable until it reconnects.`
+                    : model.unavailableReason;
                   const row = (
                     <button
                       key={`${local?.daemonId ?? ""}:${model.id}`}
-                      disabled={offline}
+                      disabled={!!blockedBecause}
                       onClick={() => handleSelectModel(model.id, local?.daemonId)}
                       className={cn(
                         "w-full flex items-center justify-between px-2.5 py-1.5 rounded text-left transition-colors touch:min-h-[44px]",
                         isSelected
                           ? "bg-primary/15"
                           : "hover:bg-muted/50",
-                        offline && "opacity-50 cursor-not-allowed hover:bg-transparent",
+                        blockedBecause && "opacity-50 cursor-not-allowed hover:bg-transparent",
                       )}
                     >
                       <div className="flex items-center gap-2">
@@ -501,10 +506,10 @@ export function ModelSettingsPage({
                       </div>
                     </button>
                   );
-                  return offline ? (
+                  return blockedBecause ? (
                     <Tooltip
-                      key={`${local?.daemonId}:${model.id}`}
-                      content={`${local?.machineName} is offline — this model is unavailable until it reconnects.`}
+                      key={`${local?.daemonId ?? ""}:${model.id}`}
+                      content={blockedBecause}
                       triggerClassName="block w-full"
                     >
                       {row}

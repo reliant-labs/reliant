@@ -175,3 +175,24 @@ func ContinuesRun(ctx context.Context) bool {
 	continues, _ := ctx.Value(continuesRunKey{}).(bool)
 	return continues
 }
+
+// continuationAfterKey carries the run that was current when the answer
+// being delivered was recorded.
+type continuationAfterKey struct{}
+
+// WithContinuationAfter records on ctx that the answer being delivered
+// (WithRunContinuation) was stored while runID was the chat's run. Sent again
+// after its message was written, it needs nothing more once a later run
+// exists: that run reads the answer. "" records nothing.
+func WithContinuationAfter(ctx context.Context, runID string) context.Context {
+	if runID == "" {
+		return ctx
+	}
+	return context.WithValue(ctx, continuationAfterKey{}, runID)
+}
+
+// ContinuationAfter is the run WithContinuationAfter recorded, "" for none.
+func ContinuationAfter(ctx context.Context) string {
+	runID, _ := ctx.Value(continuationAfterKey{}).(string)
+	return runID
+}

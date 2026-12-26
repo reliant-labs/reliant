@@ -18,7 +18,7 @@ import {
 } from "lucide-react";
 import { useNotificationStore, getNotificationSoundOptions } from "../../store/notificationStore";
 import { showTestNotification } from "../../lib/notifications";
-import { PushDevices } from "../Push/PushDevices";
+import { InboxNotifications } from "../Notifications/InboxNotifications";
 import { MobileToggleRow } from "./MobileSettingsRow";
 
 function PermissionStatus({
@@ -121,7 +121,7 @@ export function MobileNotificationsPanel() {
 
   return (
     <div className="divide-y divide-border">
-      <PushDevices className="p-4" touch />
+      <InboxNotifications touch />
 
       <div className="p-4">
         <div className="mb-1 flex items-center gap-2">

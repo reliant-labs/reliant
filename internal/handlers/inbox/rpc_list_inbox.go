@@ -85,11 +85,14 @@ func (s *Service) ListInbox(
 	inProject := func(it *reliantv1.InboxItem) bool {
 		// A machine's storage, and its worktrees, are not any project's:
 		// they show in every scope.
-		// Nor is an org's ML fleet, nor an app environment's admin action.
+		// Nor is an org's ML fleet, nor an app environment's admin action,
+		// nor its GTM work.
 		return it.ProjectId == projectID || it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_STORAGE ||
 			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_WORKTREE_RECLAIM ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_MACHINE_ALERT ||
 			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ML_REMEDIATION ||
-			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL ||
+			it.Kind == reliantv1.InboxItemKind_INBOX_ITEM_KIND_GTM_REVIEW
 	}
 	// What the Inbox lists of what is left: the categories asked for, or the
 	// person's filters. Every count below is of what is listed. Unscoped,
@@ -155,7 +158,7 @@ func (r *inboxReads) items() []*reliantv1.InboxItem {
 		// a new launch failure or paused run habitual.
 		items = append(items, inboxItemFromPending(p))
 	}
-	for _, shared := range [][]*reliantv1.InboxItem{r.failing, r.storage, r.declarations, r.recovery, r.orgKeys, r.automationNotices, r.notices, r.mlRemediations, r.adminApprovals, r.connectionGrants} {
+	for _, shared := range [][]*reliantv1.InboxItem{r.failing, r.storage, r.declarations, r.recovery, r.orgKeys, r.automationNotices, r.notices, r.machineAlerts, r.mlRemediations, r.adminApprovals, r.connectionGrants, r.gtmReviews} {
 		for _, it := range shared {
 			items = append(items, proto.CloneOf(it))
 		}
@@ -322,6 +325,15 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 		return nil
 	})
 	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.machineAlerts, err = s.machineAlertItems(gctx, userID)
+			return err
+		})
+		// Advisory: the machine's page shows them too.
+		advisory("Failed to list the alerts of the caller's machines for inbox", err)
+		return nil
+	})
+	g.Go(func() error {
 		// No pool connection: control-plane calls only.
 		out.mlRemediations = s.mlRemediationItems(gctx, userID)
 		return nil
@@ -329,6 +341,15 @@ func (s *Service) readInbox(ctx context.Context, userID string) (*inboxReads, er
 	g.Go(func() error {
 		// No pool connection: control-plane calls only.
 		out.adminApprovals = s.adminApprovalItems(gctx, userID)
+		return nil
+	})
+	g.Go(func() error {
+		err := lim.do(gctx, func() (err error) {
+			out.gtmReviews, err = s.gtmReviewItems(gctx, userID)
+			return err
+		})
+		// Advisory: GTM's own nav shows the count too.
+		advisory("Failed to list the GTM work waiting on the caller for inbox", err)
 		return nil
 	})
 	// Recoveries are durable catalog entries, NOT machine storage observations.

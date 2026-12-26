@@ -9,6 +9,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/authortag"
 )
 
 // ListQueuedAgentMessages returns the entries currently sitting in a
@@ -60,13 +61,17 @@ func (s *Service) ListQueuedAgentMessages(
 		if msg.DisplayStyle != nil && *msg.DisplayStyle == int32(reliantv1.DisplayStyle_DISPLAY_STYLE_HIDDEN) {
 			continue
 		}
-		messages = append(messages, &reliantv1.QueuedAgentMessage{
+		row := &reliantv1.QueuedAgentMessage{
 			Id:          msg.ID,
 			Body:        msg.Body,
 			CreatedAt:   msg.CreatedAt.Format(time.RFC3339),
 			SenderKind:  msg.Kind,
 			Attachments: msg.Attachments,
-		})
+		}
+		// A chat member's queued message names them, as the transcript
+		// message it becomes will (chat-collaboration.md §6.5).
+		row.AuthorUserId, row.AuthorName = authortag.Wire(msg.AuthorUserID, msg.AuthorName)
+		messages = append(messages, row)
 	}
 
 	return connect.NewResponse(&reliantv1.ListQueuedAgentMessagesResponse{

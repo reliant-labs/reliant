@@ -32,7 +32,7 @@ func Summary(stats *reliantv1.DaemonResourceStats, disk *reliantv1.DiskReport, n
 			parts = append(parts, fmt.Sprintf("memory %s of %s free", gib(m.GetMemAvailableBytes()), gib(total)))
 		}
 	}
-	if v := fullestVolume(disk); v != nil {
+	if v := leastFreeVolume(disk); v != nil {
 		parts = append(parts, fmt.Sprintf("disk %s of %s free", gib(v.GetFreeBytes()), gib(v.GetTotalBytes())))
 	}
 	if len(parts) == 0 {
@@ -46,8 +46,8 @@ func Summary(stats *reliantv1.DaemonResourceStats, disk *reliantv1.DiskReport, n
 	return strings.Join(parts, ", ")
 }
 
-// fullestVolume is the volume with the least free space; nil without one.
-func fullestVolume(disk *reliantv1.DiskReport) *reliantv1.DiskVolume {
+// leastFreeVolume is the volume with the least free space; nil without one.
+func leastFreeVolume(disk *reliantv1.DiskReport) *reliantv1.DiskVolume {
 	var out *reliantv1.DiskVolume
 	least := uint64(math.MaxUint64)
 	for _, v := range disk.GetVolumes() {

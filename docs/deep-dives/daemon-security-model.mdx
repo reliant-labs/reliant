@@ -114,6 +114,7 @@ A workflow can set `credentials: none` on a `run` node, or bind it on the `shell
 - `/tmp`, `/var/tmp` and `/dev/shm` are private to the command.
 - Directories that tools download to or install programs in (the Go, npm and pnpm caches, `~/.local/bin`) are readable, but what the command writes there is discarded when it exits. It is told when that was a program it installed.
 - Under `/run` the command sees only what name resolution, logging, lock files and devices need. `systemctl`, D-Bus and sockets such as `/run/postgresql` don't work from it.
+- `~/.forge`, where forge keeps its release ledger, is private to the command: it reads what is there, and anything it writes there is discarded when it exits.
 - The command sees only its own processes, so it can't read the daemon's environment or memory through `/proc`.
 - The command has no capabilities and can't gain any (`no_new_privs`).
 

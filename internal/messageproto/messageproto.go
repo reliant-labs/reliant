@@ -18,6 +18,7 @@ import (
 	"time"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -311,6 +312,10 @@ func FromDB(m *db.Message, blocks []*db.MessageContentBlock, attachments []*db.A
 		proto.SequenceNumber = opts.SequenceNumber
 	}
 	proto.Sender = senderToProto(m, opts.SenderTitlesByThreadID)
+	// Who wrote a human message (chat-collaboration.md §6.5). Every reader's
+	// shape carries it: it names a person by display name only, and the
+	// owner, viewers and members read the same transcript.
+	proto.AuthorUserId, proto.AuthorName = authortag.Wire(m.AuthorUserID, m.AuthorName)
 
 	// Convert content blocks
 	protoBlocks := make([]*reliantv1.ContentBlock, len(blocks))

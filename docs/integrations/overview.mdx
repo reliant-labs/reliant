@@ -65,7 +65,7 @@ Actions are also offered to agents as tools. An agent can look up what exists wi
 
 ## Errors you can act on
 
-Each integration classifies the service's errors so a workflow can tell a retry from a dead end. Rate limits and server errors are retried; a revoked token tells you to reconnect; a missing permission or a missing repository tells you what to check.
+Each integration classifies the service's errors so a workflow can tell a retry from a dead end. Rate limits and server errors are retried; a revoked token tells you to reconnect; a missing permission or a missing repository tells you what to check. In a workflow step, an action that only reads is also tried once more after a `retryable` failure that isn't a rate limit. An action that writes is not.
 
 ## Related topics
 

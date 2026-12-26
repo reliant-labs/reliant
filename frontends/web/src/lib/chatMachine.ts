@@ -26,8 +26,64 @@ export { NO_MACHINE };
  */
 export const DEFAULT_MACHINE = "";
 
-/** A picker value: DEFAULT_MACHINE, NO_MACHINE, or a daemon id. */
+/**
+ * The picker value for "Automatic": the least busy machine that has the
+ * project, even when the user has a default one. Without a default machine it
+ * is also what DEFAULT_MACHINE means (NewChatMachinePreview.automatic).
+ */
+export const LEAST_BUSY_MACHINE = "__least_busy__";
+
+/** A picker value: DEFAULT_MACHINE, LEAST_BUSY_MACHINE, NO_MACHINE, or a daemon id. */
 export type ChatMachineChoice = string;
+
+/** The machine a choice names, or undefined when it names none. */
+export function namedMachine(choice: ChatMachineChoice | null): string | undefined {
+  return choice && choice !== LEAST_BUSY_MACHINE && choice !== NO_MACHINE ? choice : undefined;
+}
+
+/** The server's answer to where a new chat would run now (hooks/useNewChatMachine). */
+export interface NewChatMachinePreview {
+  /** Where DEFAULT_MACHINE runs. */
+  daemonId?: string;
+  /** daemonId is the least busy machine, not the user's default. */
+  automatic: boolean;
+  /** Where LEAST_BUSY_MACHINE runs. */
+  leastBusyDaemonId?: string;
+  /** How many of the user's machines have the project. */
+  machineCount: number;
+}
+
+/**
+ * The Automatic choice, when there is one to make: the project is on more than
+ * one machine. `isDefault`: it is what a chat gets when nothing is picked.
+ */
+export function automaticChoice(
+  preview: NewChatMachinePreview | undefined,
+): { daemonId: string; isDefault: boolean } | undefined {
+  if (!preview?.leastBusyDaemonId || preview.machineCount < 2) return undefined;
+  return { daemonId: preview.leastBusyDaemonId, isDefault: preview.automatic };
+}
+
+/** Whether this choice is Automatic: picked, or what an unpicked default means. */
+export function isAutomatic(choice: ChatMachineChoice, automatic: { isDefault: boolean } | undefined): boolean {
+  return !!automatic && (choice === LEAST_BUSY_MACHINE || (choice === DEFAULT_MACHINE && automatic.isDefault));
+}
+
+/**
+ * The machine a chat with this choice runs on, undefined for none.
+ * `fallback` is the web's own answer (defaultMachineDaemon), for a server that
+ * gives none.
+ */
+export function machineOfChoice(
+  choice: ChatMachineChoice,
+  preview: NewChatMachinePreview | undefined,
+  fallback: string | undefined,
+): string | undefined {
+  if (choice === NO_MACHINE) return undefined;
+  if (choice === LEAST_BUSY_MACHINE) return preview?.leastBusyDaemonId ?? fallback;
+  if (choice === DEFAULT_MACHINE) return preview?.daemonId ?? fallback;
+  return choice;
+}
 
 /**
  * Whether the user has a machine at all, in any state.
@@ -88,14 +144,15 @@ export function installedDaemonIds(
 }
 
 /**
- * The machine a new chat lands on when it names none — the server pins it
- * there before its first run (daemonplacement.ProjectDefaultDaemonID, research/
+ * The machine default resolution picks for a project
+ * (daemonplacement.ProjectDefaultDaemonID, research/
  * CHAT_MACHINE_PLACEMENT.md): among the machines the project is installed on
  * (`installedOn`, when it is installed anywhere) the one default resolution
  * picks — the machine the user made their default (`isDefault`, Settings →
  * Machines), in whatever state; else a connected machine, a self-hosted one
- * first; else one starting or asleep; else any. The web uses it to NAME that
- * machine, so what the picker shows is where the chat actually runs.
+ * first; else one starting or asleep; else any. A new chat is spread over the
+ * user's machines instead (hooks/useNewChatMachine); this names its machine
+ * only until the server has answered, or when it is too old to.
  *
  * The server breaks a tie between installed machines it cannot rank by oldest
  * install; this ranks by the same default order and cannot see install age,
@@ -241,8 +298,10 @@ export function chatMachineOptions(
 export function startOptionsForMachine(choice: ChatMachineChoice): {
   daemon_id?: string;
   no_machine?: boolean;
+  least_busy_machine?: boolean;
 } {
   if (choice === NO_MACHINE) return { no_machine: true };
+  if (choice === LEAST_BUSY_MACHINE) return { least_busy_machine: true };
   if (choice === DEFAULT_MACHINE) return {};
   return { daemon_id: choice };
 }

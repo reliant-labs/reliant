@@ -65,6 +65,20 @@ func (s *Service) ResolveQuestion(
 	}
 
 	if question.Status != db.QuestionStatusPending {
+		// A node's on_answer: continue question answers for itself: the same
+		// answer again also sends it, while it is still owed (node_answer.go).
+		// An agent's async question has no debt (async_answer.go).
+		if repeatsNodeAnswer(chat, question, userID, req.Msg.GetResponseData()) {
+			return s.answerNodeAgain(ctx, chat, question)
+		}
+		// The same answer sent twice to an async question (a double click,
+		// a second device) finds it resolved with exactly that answer, which
+		// is what the sender asked for; nothing more is done.
+		if question.Async && !question.RecordAnswerOnly {
+			_, resp, err := s.finishedAsyncAnswer(question.Status, question.ResponseData, question.AnsweredBy,
+				question.WithdrawnReason, s.answeredBy(chat, userID), optionalResponse(req.Msg.GetResponseData()))
+			return resp, err
+		}
 		return nil, svcerr.FailedPrecondition("question already resolved")
 	}
 	return s.resolvePending(ctx, chat, question, userID, req.Msg.Action, req.Msg.GetResponseData())
@@ -106,9 +120,14 @@ func (s *Service) resolvePending(
 		return s.recordAsyncAnswer(ctx, chat, question, userID, response)
 	}
 
+	// A node's on_answer: continue question: the answer is recorded before
+	// the message that makes a run read it is sent (node_answer.go).
+	if isNodeQuestion(question) {
+		return s.resolveNodeContinueAnswer(ctx, chat, question, userID, response)
+	}
+
 	// Nothing waits on an async question: its answer is a message to the
-	// thread that asked, or, for a node's on_answer: continue question, to
-	// the chat, which acts on it.
+	// thread that asked.
 	if question.Async {
 		return s.resolveAsyncQuestion(ctx, chat, question, userID, response)
 	}
@@ -251,4 +270,12 @@ func stringPtrToString(s *string) string {
 		return ""
 	}
 	return *s
+}
+
+// optionalResponse is a response as the question stores it: nil for none.
+func optionalResponse(response string) *string {
+	if response == "" {
+		return nil
+	}
+	return &response
 }

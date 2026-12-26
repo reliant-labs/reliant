@@ -9,8 +9,7 @@ import "os"
 // Supported reports whether this platform can hand commands across an exec.
 const Supported = false
 
-// Stash holds data in an anonymous file a handoff can carry.
-func Stash([]byte) (*os.File, error) { return nil, ErrUnsupported }
+func newStash() (*os.File, error) { return nil, ErrUnsupported }
 
 // WaitExited blocks until pid, a child of this process, has exited, without
 // reaping it.

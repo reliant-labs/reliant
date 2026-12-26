@@ -449,24 +449,65 @@ func (r *ModelRegistry) Resolve(selector ModelSelector, availableProviders []str
 	// {tags:[fast], providers:[codex]} resolved to Claude whenever Claude was
 	// connected and led the tier.
 	for _, preferred := range selector.Providers {
-		for _, candidate := range candidates {
+		for i, candidate := range candidates {
 			servable, _ := restrictProviders(candidate.model, availableSet, avail)
 			if provider, err := r.findBestProvider(candidate.model, []string{preferred}, servable, true); err == nil {
+				if stand := r.standIn(candidates[:i], provider.Driver, availableSet, selector.RequireOutputModality); stand != nil {
+					return stand, nil
+				}
 				return resolvedWithAvailability(candidate.model, provider, candidate.thinkingLevel(), avail), nil
 			}
 		}
 	}
 
 	// The first candidate with an available provider wins, at its entry's effort.
-	for _, candidate := range candidates {
+	for i, candidate := range candidates {
 		servable, _ := restrictProviders(candidate.model, availableSet, avail)
 		provider, err := r.findBestProvider(candidate.model, nil, servable, false)
 		if err == nil {
+			if stand := r.standIn(candidates[:i], provider.Driver, availableSet, selector.RequireOutputModality); stand != nil {
+				return stand, nil
+			}
 			return resolvedWithAvailability(candidate.model, provider, candidate.thinkingLevel(), avail), nil
 		}
 	}
+	if stand := r.standIn(candidates, "", availableSet, selector.RequireOutputModality); stand != nil {
+		return stand, nil
+	}
 
 	return nil, fmt.Errorf("no available provider for models with tags: %v (tried %d candidates): %w", selector.Tags, len(candidates), drivererrors.ErrNoServableProvider)
+}
+
+// standIn answers a tag whose order passed over, on driver ("" for any), a
+// model disabled with a StandInTag: the stand-in tier's best pick on that same
+// driver, so the account is never moved to another provider by it. passed are
+// the candidates ranked above the answer. nil when none of them asks for a
+// stand-in or the stand-in tier serves nothing there.
+func (r *ModelRegistry) standIn(passed []tagCandidate, driver string, availableSet map[string]bool, modality Modality) *ResolvedModel {
+	if r.avail == nil {
+		return nil
+	}
+	for _, skipped := range passed {
+		for _, p := range skipped.model.Providers {
+			if !availableSet[p.Driver] || (driver != "" && p.Driver != driver) {
+				continue
+			}
+			a := r.avail(p.Driver, skipped.model.ID)
+			if !a.Disabled || a.StandInTag == "" {
+				continue
+			}
+			for _, candidate := range r.findCandidatesByBestMatch([]string{a.StandInTag}) {
+				if modality != "" && !candidate.model.Capabilities.CanOutput(modality) {
+					continue
+				}
+				servable, _ := restrictProviders(candidate.model, availableSet, r.avail)
+				if provider, err := r.findBestProvider(candidate.model, []string{p.Driver}, servable, true); err == nil {
+					return resolvedWithAvailability(candidate.model, provider, candidate.thinkingLevel(), r.avail)
+				}
+			}
+		}
+	}
+	return nil
 }
 
 // resolveID resolves a selector by its exact id, "model" or "model@driver".

@@ -165,6 +165,17 @@ Windows), the runtime:
    minute after a quiet moment, or `selfOverdueDrain` when overdue. Work
    still running then declines the install unless it was forced. Nothing is
    swapped, nothing is stopped, and the daemon goes back to `STAGED`.
+   As its last step the drain makes the files the handoff will need, two for
+   each running command's output, one for each background process's and one for
+   the handoff itself (`hotswap.ReserveStashes`). When it cannot, usually
+   because the daemon has no descriptor left, it declines the install too, also
+   at a quiet moment, and drains again after `selfOverdueRetry`, doubling as
+   above. The log names the reason. So a daemon that never gets the files stays
+   on its version; nothing is cut off for it, however overdue. A forced install
+   goes on with what it got, and a revert, which has no drain, makes its files
+   as it needs them. Writing into a file can still fail (no memory left; on
+   macOS, a full disk). Then the next image stops that command and reports the
+   error.
 7. **`DRAINED`**, then an upgrade exit stops the runtime. `daemon start`
    (`runSelfUpdating`) calls `ExecPending`: swap, then exec with the same
    argv, environment and pid, handing the running tool calls, background
@@ -253,8 +264,8 @@ daemon's death; both now cross it and still work in every image:
 
 What follows:
 
-- **Starting one**: every command that `credsandbox.Wrap`, `WrapSecret` or
-  `WrapTerminal` may have rewritten is started with `credsandbox.Start(cmd)`, or
+- **Starting one**: every command that `credsandbox.Wrap`, `WrapSecret`,
+  `WrapSecretOutsideDaemon` or `WrapTerminal` may have rewritten is started with `credsandbox.Start(cmd)`, or
   `proctree`'s `Tree.Start`, which calls it. The main thread is held only for
   the fork and exec.
 - **Handing one over**: an owner asks `hotswap.CanHandOver(pid)` in its

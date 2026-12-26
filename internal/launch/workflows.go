@@ -108,6 +108,36 @@ func (l *Launcher) ResolveDefaultWorkflow(ctx context.Context, userID string, re
 	return workflow.DefaultWorkflow
 }
 
+// ProvidesWorkflow reports, per machine, whether a launch of spec by an event
+// of kind would find its definitions there: a run reads its workflow, every
+// workflow and preset that one reaches, and the presets selected for the chat
+// from its own machine's synced catalog, so the launch refuses a machine that is
+// missing any of them. These are the launch's own checks (validateWorkflowTree,
+// applyPresets), for a builtin too: what a builtin reaches can be the project's.
+// nil when every machine provides them: a published version is stored with its
+// presets.
+//
+// Only a verdict on the definitions counts against a machine. A failed read says
+// nothing about it: the machine stays eligible, and the launch reads again and
+// reports what it finds.
+func (l *Launcher) ProvidesWorkflow(ctx context.Context, kind core.TriggerEventKind, spec Spec) func(ctx context.Context, daemonID string) bool {
+	if db.IsPublishedPin(spec.CatalogPin) {
+		return nil
+	}
+	userID, projectID := spec.OwnerUserID, spec.ProjectID
+	name := l.ResolveDefaultWorkflow(ctx, userID, spec.Workflow)
+	projectFirst := core.ChatOriginOf(kind) == core.ChatOriginAutomation
+	l = l.forOneLaunch() // what every machine shares is read once
+	return func(ctx context.Context, daemonID string) bool {
+		err := l.validateWorkflowTree(ctx, userID, name, projectID, daemonID, spec.CatalogPin, Event{Kind: kind}, projectFirst)
+		if err == nil {
+			_, err = l.applyPresets(ctx, userID, projectID, daemonID, spec.CatalogPin, map[string]interface{}{}, spec.Presets)
+		}
+		var refused *ValidationError
+		return !errors.As(err, &refused)
+	}
+}
+
 // BuildWorkflowInputs constructs a run's inputs from presets, the send's params
 // and the workflow's schema defaults, with no stored chat selection under the
 // send. Order: presets (base), then params (override), then schema defaults for
@@ -959,10 +989,13 @@ func validateResolvedWorkflowTree(ctx context.Context, repo WorkflowResolver, sc
 	} else {
 		verdict = analyzeRecorded(wf, opts)
 	}
-	var lookupErr *WorkflowLookupError
-	if errors.As(verdict.lookupErr, &lookupErr) {
-		// A child store outage is not a permanent verdict on the definition.
-		return lookupErr
+	if verdict.lookupErr != nil {
+		// A store outage is not a permanent verdict on the definition.
+		var lookupErr *WorkflowLookupError
+		if errors.As(verdict.lookupErr, &lookupErr) {
+			return lookupErr
+		}
+		return &WorkflowLookupError{Err: fmt.Errorf("validate workflow '%s': %w", workflowName, verdict.lookupErr)}
 	}
 	return verdict.err(workflowName)
 }

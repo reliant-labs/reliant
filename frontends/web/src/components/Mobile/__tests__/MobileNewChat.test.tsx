@@ -46,6 +46,9 @@ vi.mock("../../Projects/StaysOnMachineList", () => ({
 }));
 // The project groups the viewer sees; undefined while loading.
 const groupList = vi.hoisted(() => ({ current: [] as Array<{ id: string; name: string; memberIds: string[] }> | undefined }));
+// The server's answer to where a new chat would run; undefined from an older one.
+const preview = vi.hoisted(() => ({ current: undefined as import("@/lib/chatMachine").NewChatMachinePreview | undefined }));
+vi.mock("@/hooks/useNewChatMachine", () => ({ useNewChatMachine: () => preview.current }));
 vi.mock("@/hooks/project-group-queries", () => ({
   useProjectGroups: () => ({ groups: groupList.current, available: true }),
 }));
@@ -194,6 +197,7 @@ beforeEach(async () => {
   worktreePaging.loadMore = vi.fn()
   capabilityOverrides.current = {}
   installList.current = []
+  preview.current = undefined
   projectList.current = []
   groupList.current = []
   createProjectFromRepo.mockReset()
@@ -400,6 +404,39 @@ describe('MobileNewChat', () => {
     await waitFor(() => expect(startChat).toHaveBeenCalled())
     // No seventh argument: default resolution, exactly as before.
     expect(startChat.mock.calls[0][6]).toBeUndefined()
+  })
+
+  describe('Automatic: the least busy machine', () => {
+    beforeEach(() => {
+      daemonList.current = [
+        { daemonId: 'd-laptop', hostname: 'laptop', status: 1 },
+        { daemonId: 'd-gpu', hostname: 'gpu-box', status: 1 },
+      ]
+    })
+    const send = async () => {
+      await userEvent.type(screen.getByLabelText('Message'), 'hi')
+      await userEvent.click(screen.getByLabelText('Send'))
+      await waitFor(() => expect(startChat).toHaveBeenCalled())
+    }
+
+    it('is preselected with no default machine, and leaves the choice to the server', async () => {
+      preview.current = { daemonId: 'd-gpu', automatic: true, leastBusyDaemonId: 'd-gpu', machineCount: 2 }
+      render(<MobileNewChat />)
+      expect(screen.getByText('Automatic')).toBeInTheDocument()
+      await userEvent.click(screen.getByText('Runs on'))
+      expect(screen.getByText('Least busy · now gpu-box')).toBeInTheDocument()
+      await userEvent.click(screen.getByRole('button', { name: /^Automatic/ }))
+      await send()
+      expect(startChat.mock.calls[0][6]).toEqual({ leastBusy: true })
+    })
+
+    it("keeps the user's default machine until Automatic is picked", async () => {
+      preview.current = { daemonId: 'd-laptop', automatic: false, leastBusyDaemonId: 'd-gpu', machineCount: 2 }
+      render(<MobileNewChat />)
+      expect(screen.getByText('laptop')).toBeInTheDocument()
+      await send()
+      expect(startChat.mock.calls[0][6]).toBeUndefined()
+    })
   })
 
   it('preselects No machine when none of the machines is awake', async () => {

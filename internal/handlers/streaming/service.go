@@ -9,9 +9,11 @@ import (
 
 	"connectrpc.com/connect"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/streaming"
 	"github.com/reliant-labs/reliant/pkg/config"
 )
@@ -68,6 +70,22 @@ type Deps struct {
 	// is empty.
 	// forge:optional-dep
 	Orgs OrgFeedResolver
+	// Collaboration gates chat collaboration (chat_collaboration.enabled):
+	// only with it on does a member at reply or manage follow the chat's
+	// activity (memberActivityFrame). Nil is off.
+	// forge:optional-dep
+	Collaboration *configv1.ChatCollaborationConfig
+	// ChatActivity reads a chat's activity as it is now, for the frame a
+	// replying member's stream opens with. Without it the stream opens with
+	// none and the member follows the changes alone.
+	// forge:optional-dep
+	ChatActivity ChatActivityReader
+}
+
+// ChatActivityReader reads a chat's activity state
+// (store.ChatsWithActivityExtStore).
+type ChatActivityReader interface {
+	GetChatActivityState(ctx context.Context, chatID string) (core.ChatActivityState, error)
 }
 
 // OrgFeedResolver is what StreamOrgUpdates asks of org membership.

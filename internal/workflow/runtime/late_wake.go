@@ -98,12 +98,19 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 			"chatID", input.ChatID,
 			"thread", thread,
 		)
+		successor := answerContinuationInput(input)
 		if !tracker.rootRanAgentLoop {
 			// No agent of this workflow reads the root thread's mailbox,
-			// so whatever waits there goes into the transcript now.
-			drainRootMailbox(ctx, input.ChatID, thread)
+			// so whatever waits there goes into the transcript now. When
+			// that fails, the successor owes it: only the successor's input
+			// differs, no command, so replay needs no version.
+			if err := drainRootMailbox(ctx, input.ChatID, thread, finishingDrainRetry); err != nil {
+				workflow.GetLogger(ctx).Warn("[Workflow Runtime] Could not drain the root thread's mailbox before continuing; the next run drains it",
+					"chatID", input.ChatID, "thread", thread, "error", err)
+				successor.Resume.RootMailboxOwed = true
+			}
 		}
-		return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, answerContinuationInput(input))
+		return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, successor)
 	}
 	// A message to a stopped sub-agent that this run, ending, did not resume
 	// is its successor's to resume (subagent_resume.go) — and the successor
@@ -179,18 +186,47 @@ func answerContinuationInput(input WorkflowInput) WorkflowInput {
 	return successor
 }
 
+// owedMailboxDrainChangeID gates a successor draining the mailbox its
+// predecessor could not (ResumeInput.RootMailboxOwed). The flag alone does
+// not: a worker that predates it ignores it, and the history it records has
+// no drain.
+const owedMailboxDrainChangeID = "owed-root-mailbox-drain"
+
+var (
+	// finishingDrainRetry is the finishing run's: short, as a successor is
+	// there to drain what it could not.
+	finishingDrainRetry = &temporal.RetryPolicy{MaximumAttempts: infrastructureActivityMaxAttempts}
+	// owedDrainRetry is the successor's, the last attempts there are: about
+	// half an hour of them, to sit out a database that is away.
+	owedDrainRetry = &temporal.RetryPolicy{
+		InitialInterval:    time.Second,
+		BackoffCoefficient: 2,
+		MaximumInterval:    2 * time.Minute,
+		MaximumAttempts:    20,
+	}
+)
+
 // drainRootMailbox moves thread's queued messages into its transcript. A
 // failure leaves them queued.
-func drainRootMailbox(ctx workflow.Context, chatID, thread string) {
+func drainRootMailbox(ctx workflow.Context, chatID, thread string, retry *temporal.RetryPolicy) error {
 	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
 		StartToCloseTimeout: 30 * time.Second,
-		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: infrastructureActivityMaxAttempts},
+		RetryPolicy:         retry,
 	})
-	if err := workflow.ExecuteActivity(actCtx, "DrainAgentMessages",
-		types.DrainAgentMessagesInput{ChatID: chatID, Thread: thread}).Get(actCtx, nil); err != nil {
-		workflow.GetLogger(ctx).Warn("[Workflow Runtime] Could not drain the root thread's mailbox before continuing",
-			"chatID", chatID, "thread", thread, "error", err)
+	return workflow.ExecuteActivity(actCtx, "DrainAgentMessages",
+		types.DrainAgentMessagesInput{ChatID: chatID, Thread: thread}).Get(actCtx, nil)
+}
+
+// drainOwedRootMailbox is the successor's half: before anything else it does,
+// it reads into the transcript what its predecessor could not. When it cannot
+// either, the run fails: its nodes would act without the answer, and another
+// successor would only try the same again.
+func drainOwedRootMailbox(ctx workflow.Context, input WorkflowInput, thread string) error {
+	if input.Resume == nil || !input.Resume.RootMailboxOwed ||
+		workflow.GetVersion(ctx, owedMailboxDrainChangeID, workflow.DefaultVersion, 1) == workflow.DefaultVersion {
+		return nil
 	}
+	return drainRootMailbox(ctx, input.ChatID, thread, owedDrainRetry)
 }
 
 // subAgentLateMessageChangeID gates a sub-agent taking one more turn for a

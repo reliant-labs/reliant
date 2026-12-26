@@ -64,30 +64,38 @@ async function listAvailableModels(orgId: string | null) {
 // once per available driver, id formatted as "modelId@driverId".
 async function listCatalogModels(orgId: string | null) {
   const response = await catalog().listModels({ orgId: orgId ?? undefined });
+  const toModel = (m: (typeof response.models)[number]) => ({
+    id: m.id,
+    name: m.name,
+    provider: m.provider,
+    driverId: m.driverId,
+    canReason: m.canReason,
+    supportedThinkingLevels: m.supportedThinkingLevels,
+    supportsTemperature: m.supportsTemperature,
+    contextWindow: Number(m.contextWindow),
+    defaultCompactionThreshold: Number(m.defaultCompactionThreshold),
+    maxCompactionThreshold: Number(m.maxCompactionThreshold),
+    local: m.local
+      ? {
+          daemonId: m.local.daemonId,
+          machineName: m.local.machineName,
+          endpointId: m.local.endpointId,
+          endpointKind: m.local.endpointKind,
+          online: m.local.online,
+        }
+      : undefined,
+    capabilities: m.capabilities,
+    tags: m.tags || [],
+  });
   return {
-    models: response.models.map((m) => ({
-      id: m.id,
-      name: m.name,
-      provider: m.provider,
-      driverId: m.driverId,
-      canReason: m.canReason,
-      supportedThinkingLevels: m.supportedThinkingLevels,
-      supportsTemperature: m.supportsTemperature,
-      contextWindow: Number(m.contextWindow),
-      defaultCompactionThreshold: Number(m.defaultCompactionThreshold),
-      maxCompactionThreshold: Number(m.maxCompactionThreshold),
-      local: m.local
-        ? {
-            daemonId: m.local.daemonId,
-            machineName: m.local.machineName,
-            endpointId: m.local.endpointId,
-            endpointKind: m.local.endpointKind,
-            online: m.local.online,
-          }
-        : undefined,
-      capabilities: m.capabilities,
-      tags: m.tags || [],
+    models: response.models.map(toModel),
+    // Models the caller cannot use as things stand (the free trial's AI
+    // credit), each with why. Never part of `models`, so nothing picks one.
+    unavailableModels: (response.unavailableModels ?? []).map((m) => ({
+      ...toModel(m),
+      unavailableReason: m.unavailableReason,
     })),
+    voiceUnavailableReason: response.voiceUnavailableReason ?? "",
     total: response.total,
     // What each tag selector ({tags: [tag]}) resolves to for this user:
     // the model AND the effort the tier runs at. Authoritative — the web
@@ -187,5 +195,15 @@ export async function fetchModelList(orgId: string | null) {
   }
 
   const models = [...catalogModels, ...extras];
-  return { models, total: models.length, tiers };
+  const limits =
+    catalogResult.status === "fulfilled"
+      ? catalogResult.value
+      : { unavailableModels: [], voiceUnavailableReason: "" };
+  return {
+    models,
+    total: models.length,
+    tiers,
+    unavailableModels: limits.unavailableModels,
+    voiceUnavailableReason: limits.voiceUnavailableReason,
+  };
 }

@@ -1,4 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
+import { steadyMicrophone } from './helpers/steadyMicrophone';
 
 // The composer's buttons while someone dictates and the agent runs, in a real
 // browser on fixture data, with a fake voice socket. DICTATION_SHOTS=<dir>
@@ -64,6 +65,7 @@ for (const [name, use] of [
       const shot = async (state: string) => {
         if (SHOTS) await page.screenshot({ path: `${SHOTS}/${name}-${state}.png` });
       };
+      await page.addInitScript(steadyMicrophone);
       await open(page);
       const mic = page.getByTestId('dictate-button');
       const stop = page.getByTestId('stop-button');

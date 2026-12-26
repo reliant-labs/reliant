@@ -221,6 +221,8 @@ export interface ChatInputProps {
    * chat shows its own: its group, or its projects when it has several.
    */
   header?: ReactNode;
+  /** The workflow picked here, null for the user's default: a new chat's machine must have it. */
+  onWorkflowChange?: (workflow: string | null) => void;
 }
 
 const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
@@ -238,6 +240,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       workflowExecution,
       prefill,
       attachmentDraftId,
+      onWorkflowChange,
       onSelectThread,
       header,
     },
@@ -343,6 +346,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       chatId,
       tabId: tabId ?? undefined,
     });
+    useEffect(() => onWorkflowChange?.(selectedWorkflow), [onWorkflowChange, selectedWorkflow]);
     const latestInputRef = useRef(input);
     latestInputRef.current = input;
 

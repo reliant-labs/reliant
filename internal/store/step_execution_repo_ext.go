@@ -167,6 +167,9 @@ const reportedErrorSQL = `se.activity_name IN ('Action', 'InvokeTool') AND se.ou
 // (reportedErrorSQL), that flag and the content it reported as its error.
 // Resolved inputs and arbitrary output fields never leave Postgres.
 //
+// run_id comes with each row: the runs of a chat share a workflow id, and only
+// an attempt of the same run supersedes another (rundiagnostics.Cause).
+//
 // A save_message node is a graph node like any other — a run that ends at a
 // `outcome: failure` save_message has no other trace of where it ended — so
 // only the "<node>-save" companion rows (the message an agent/LLM step wrote,
@@ -190,7 +193,7 @@ func ListRunNodeExecutions(ctx context.Context, db orm.Context, workflowID strin
 )
 SELECT se.id, se.workflow_id, se.step_id, se.activity_name,
        se.exit_code, se.success, se.duration_ms, se.created_at,
-       se.loop_node_id, se.loop_iteration, se.attempt, se.node_path,
+       se.loop_node_id, se.loop_iteration, se.attempt, se.node_path, se.run_id,
        CASE WHEN coalesce(octet_length(se.error_message), 0) = 0 THEN se.error_message
          WHEN octet_length(se.error_message) > 16384 OR se.scan_bytes > 131072
          THEN '[error omitted: safe diagnostic limit]' ELSE se.error_message END AS error_message,

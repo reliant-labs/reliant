@@ -127,7 +127,8 @@ var (
 )
 
 // webSearchHost and sourcegraphHost are the fixed destinations of the two
-// built-in tools that do not take a URL.
+// built-in tools that do not take a URL. websearch asks Brave first when the
+// deployment has a key; its calls still share this one slot count.
 const (
 	webSearchHost   = "html.duckduckgo.com"
 	sourcegraphHost = "sourcegraph.com"

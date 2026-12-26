@@ -8,6 +8,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import { ChatAccessLevel } from "../../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../../gen/reliant/v1/common_pb";
 
 const state = vi.hoisted(() => ({
@@ -124,6 +125,16 @@ describe("ChatHeader sharing", () => {
     state.chat = { ...state.chat, orgId: undefined };
     await openMenu();
     expect(screen.queryByTestId("chat-menu-share")).not.toBeInTheDocument();
+  });
+
+  it.each([
+    [ChatAccessLevel.VIEW, "Read only"],
+    [ChatAccessLevel.REPLY, "Can reply"],
+    [ChatAccessLevel.MANAGE, "Can manage"],
+  ])("names a member's access level in the chip (%s)", async (accessLevel, label) => {
+    state.chat = { ...state.chat, viewerAccess: true, accessLevel, userId: "dana" };
+    await openMenu();
+    expect(screen.getByTestId("chat-shared-chip")).toHaveTextContent(label);
   });
 
   it("gives a viewer a read-only header: nothing that changes the chat", async () => {

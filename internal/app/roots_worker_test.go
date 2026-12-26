@@ -49,6 +49,9 @@ func TestWorkerStopsTakingWorkFirst(t *testing.T) {
 		// Run retention (internal/retention): the run event log
 		// and the run-start keys.
 		"run_retention",
+		// The machines' alerts (internal/machinemonitor): what a pass leaves,
+		// the next worker's judges again.
+		"machine_monitor",
 		// The deleted-project purge (internal/db/project_schedule.go).
 		"project_purge",
 		"project_app_deletions",

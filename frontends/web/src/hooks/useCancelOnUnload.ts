@@ -1,6 +1,7 @@
 import { useEffect } from "react";
 import { useChatStore } from "../store/chatStore";
 import { useIsChatRunning } from "../store/activityStore";
+import { getChatFromCache } from "./chat-queries";
 
 // Best-effort cancel when the browser tab/window is closed or navigated away.
 // Not on beforeunload: the person may still be asked, and stay.
@@ -11,8 +12,9 @@ export function useCancelOnUnload() {
 
   useEffect(() => {
     const handler = () => {
-      // Only act if there's active work
-      if (!isChatBusy || !chatId) return;
+      // Only act if there's active work, on a run of the person's own: a
+      // member follows someone else's chat's activity, never cancels it.
+      if (!isChatBusy || !chatId || getChatFromCache(chatId)?.viewerAccess) return;
 
       try {
         // Determine base URL - use grpcUrl

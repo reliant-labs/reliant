@@ -46,6 +46,7 @@ import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
 import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
+import { InboxItemKind, InboxService } from "@/gen/reliant/v1/inbox_pb";
 import { GTM_ANSWERS } from "../handlers/reliant/gtmAccess";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
 import { DEMO_ORG, demoNow, resetDemoNowForTests } from "../shopStory";
@@ -95,6 +96,10 @@ describe("the GTM sample pack", () => {
     const granted = createClient(GtmService, createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
     expect((await granted.getGtmAccess(org)).enabled).toBe(true);
     expect((await granted.getGtmAccess({ orgId: "org-someone-else" })).enabled).toBe(false);
+    const inbox = createClient(InboxService, createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
+    const waiting = (await inbox.listInbox({})).items.find((item) => item.kind === InboxItemKind.GTM_REVIEW);
+    const attention = await client.getGtmAttention(org);
+    expect(waiting?.payload.value).toMatchObject({ orgId: org.orgId, count: attention.inReview + attention.sendsInDoubt });
     // The rows are there either way: the gate is GetGtmAccess's alone.
     expect((await client.listStrategies(org)).strategies.length).toBeGreaterThan(0);
     expect((await rejection(client.listStrategies({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);

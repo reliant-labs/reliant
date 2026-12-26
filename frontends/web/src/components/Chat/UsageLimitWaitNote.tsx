@@ -27,11 +27,13 @@ import { useChatModelFallback } from "@/hooks/useChatAccountUsage";
 import { useProviderAccounts } from "@/hooks/provider-account-queries";
 import { earliestResettingAccount } from "@/lib/usageLimitFallback";
 import {
+  memberWaitLine,
   usageLimitHeadline,
   formatResumeTime,
   usageLimitResumeLine,
   type UsageLimitWait,
 } from "@/lib/usageLimitWait";
+import type { UsageLimitWaitReason } from "@/gen/reliant/v1/chat_pb";
 import { useRetryUsageLimitWait } from "@/hooks/chat-service-hooks_gen";
 import { FundingReviewLink } from "./PersonalFundingPrompt";
 
@@ -117,6 +119,20 @@ export function UsageLimitWaitNote({ chatId, wait, onStop }: UsageLimitWaitNoteP
           Couldn&apos;t retry — try again.
         </span>
       )}
+    </div>
+  );
+}
+
+/**
+ * The same footer for a chat member at reply or manage: the reason, said
+ * plainly, and nothing to press. Retry now, another model and Stop act on the
+ * owner's run and stay the owner's; the server sends a member no retry time.
+ */
+export function MemberWaitNote({ reason }: { reason?: UsageLimitWaitReason }) {
+  return (
+    <div role="status" aria-live="polite" data-testid="member-wait-note" className="flex items-center gap-x-2 text-sm">
+      <Status tone="neutral" pulse size="sm" />
+      <span className="text-foreground">{memberWaitLine(reason)}</span>
     </div>
   );
 }

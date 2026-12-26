@@ -585,6 +585,22 @@ type OrgPolicy struct {
 	Version int64
 	// Policy is the document; never nil, and empty when there is none.
 	Policy *controlplanev1.OrgPolicy
+	// TrialAICredit is the LLM gateway's limits on an org whose only Reliant
+	// credit is the free sandbox trial's. It is not part of the document: an
+	// admin neither sets nor lifts it. Nil when the org has no such limit,
+	// or control-plane could not read it.
+	TrialAICredit *TrialAICredit
+}
+
+// TrialAICredit is what the free sandbox trial's AI credit covers on the
+// managed Reliant key. The gateway enforces it.
+type TrialAICredit struct {
+	// IncludedModels are the gateway model ids (api_model) the key may call;
+	// every other managed model, image and video generation and voice are
+	// refused.
+	IncludedModels []string `json:"includedModels"`
+	// MaxParallelRequests is how many LLM requests may be in flight at once.
+	MaxParallelRequests int32 `json:"maxParallelRequests"`
 }
 
 // ResolveOrgPolicy asks control-plane for orgID's policy document. A control
@@ -594,6 +610,8 @@ func (c *Client) ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy,
 		// Version is an int64, which protojson writes as a string.
 		Version json.Number     `json:"version"`
 		Policy  json.RawMessage `json:"policy"`
+		// Absent for every org the limit does not apply to.
+		TrialAICredit *TrialAICredit `json:"trialAiCredit"`
 	}
 	if err := c.call(ctx, "ResolveOrgPolicy", map[string]any{"orgId": orgID}, &out); err != nil {
 		if isUnsupported(err) {
@@ -601,7 +619,7 @@ func (c *Client) ResolveOrgPolicy(ctx context.Context, orgID string) (OrgPolicy,
 		}
 		return OrgPolicy{}, err
 	}
-	p := OrgPolicy{Policy: &controlplanev1.OrgPolicy{}}
+	p := OrgPolicy{Policy: &controlplanev1.OrgPolicy{}, TrialAICredit: out.TrialAICredit}
 	if out.Version != "" {
 		v, err := out.Version.Int64()
 		if err != nil || v < 0 {

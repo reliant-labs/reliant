@@ -170,6 +170,8 @@ func (s *Service) BranchChat(
 	// answers it (chat_branch_continue.go).
 	var unanswered []string
 	var queued []*db.AgentMessage
+	// Whether the branch starts on what it holds, without the person typing.
+	var answer bool
 	leavingMachine := req.Msg.GetNoMachine() && !fromChat.NoMachine
 	// Whether the original has something newer than the branch point, which it
 	// is left to answer (a client that branched from a stale transcript).
@@ -204,6 +206,16 @@ func (s *Service) BranchChat(
 		if len(unanswered) == 0 && len(queued) > 0 {
 			unanswered = []string{branchPointMsg.ID}
 		}
+		// The branch starts by itself as the owner, so only on the owner's
+		// turn: one a chat member took after it is left for the owner to
+		// answer with a message of their own in the branch.
+		if len(unanswered) > 0 {
+			ownersTurn, err := s.ownersTurnIsLatest(ctx, fromChat.ID, queued)
+			if err != nil {
+				return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the chat's latest turn"))
+			}
+			answer = ownersTurn
+		}
 	}
 	if leavingMachine {
 		var existing string
@@ -223,7 +235,11 @@ func (s *Service) BranchChat(
 			// A message queued since that branch was made is a new request,
 			// which it does not hold.
 			if !queuedSince(queued, branch.CreatedAt) {
-				return s.finishBranch(ctx, userID, fromChat, branch, queued, !sourceKeepsAQuestion, true)
+				// A branch found by the rows it carried (nothing unanswered
+				// here any more) took them over already: it started, or was
+				// left idle for the owner on a member's turn. Either way
+				// there is nothing to start now.
+				return s.finishBranch(ctx, userID, fromChat, branch, queued, !sourceKeepsAQuestion, answer)
 			}
 		}
 	}
@@ -491,7 +507,7 @@ func (s *Service) BranchChat(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to load branch"))
 	}
-	return s.finishBranch(ctx, userID, fromChat, committed, queued, leavingMachine && !sourceKeepsAQuestion, len(unanswered) > 0)
+	return s.finishBranch(ctx, userID, fromChat, committed, queued, leavingMachine && !sourceKeepsAQuestion, answer)
 }
 
 // createBranchNoteMessage writes the hidden note every branch starts with.

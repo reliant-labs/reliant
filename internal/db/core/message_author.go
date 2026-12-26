@@ -4,6 +4,8 @@ package core
 import (
 	"context"
 	"strings"
+
+	"github.com/google/uuid"
 )
 
 // MessageAuthor is the person a human message saved or queued under a
@@ -52,6 +54,23 @@ func WithoutMessageAuthor(ctx context.Context) context.Context {
 func MessageAuthorFrom(ctx context.Context) (MessageAuthor, bool) {
 	author, ok := ctx.Value(messageAuthorKey{}).(MessageAuthor)
 	return author, ok && author != (MessageAuthor{})
+}
+
+// memberClientIDSpace scopes a chat member's client message ids
+// (MemberMessageID).
+var memberClientIDSpace = uuid.MustParse("6f1d2a3c-8b4e-4d5f-9a60-c01ab0a7e510")
+
+// MemberMessageID is the id a chat member's message is stored under: derived
+// from the author and the id their client chose, so two people in one chat
+// never share an id space, a member who learns the owner's client id cannot
+// take it, and a retry of the member's own send still finds its message
+// (control-plane docs/design/chat-collaboration.md §6.3). The owner's ids are
+// stored as sent. "" stays "".
+func MemberMessageID(sender, clientID string) string {
+	if clientID == "" {
+		return ""
+	}
+	return uuid.NewSHA1(memberClientIDSpace, []byte(sender+"\x00"+clientID)).String()
 }
 
 // AuthorColumns is the author ctx carries as the nullable author_user_id and

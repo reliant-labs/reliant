@@ -140,6 +140,7 @@
               "settings/api-keys",
               "settings/model-config",
               "settings/memories",
+              "settings/notifications",
               "features/skills",
               "settings/mcp-servers"
             ]

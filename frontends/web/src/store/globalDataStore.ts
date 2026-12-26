@@ -5,6 +5,7 @@ import { logger } from "../lib/logger";
 import { waitForConfig } from "../lib/configReady";
 import { getOrgScope, whenOrgScopeReady } from "../lib/orgScope";
 import { useActiveOrgStore } from "./activeOrgStore";
+import { useVoiceLimitStore } from "./voiceLimitStore";
 
 // Type definitions
 interface Model {
@@ -32,6 +33,8 @@ interface Model {
   };
   capabilities: string[];
   tags: string[];
+  /** Set only on unavailableModels: why the model cannot be used. */
+  unavailableReason?: string;
 }
 
 /** What a tag selector resolves to for this user: model + the tier's effort. */
@@ -43,6 +46,8 @@ export interface TierResolution {
 interface GlobalDataState {
   // Data
   models: Model[];
+  /** Models the server says cannot be used as things stand, each with why. */
+  unavailableModels: Model[];
   tiers: Record<string, TierResolution>;
   /**
    * The org the models were listed for (null: none named, the person's own
@@ -91,6 +96,7 @@ function stillCurrent(startedIn: number, orgId: string | null): boolean {
 export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
   // Initial state
   models: [],
+  unavailableModels: [],
   tiers: {},
   modelsOrgId: null,
 
@@ -150,6 +156,10 @@ export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
 
     // Update store with results
     const newState = {
+      unavailableModels:
+        modelsResult.status === "fulfilled"
+          ? modelsResult.value.unavailableModels || []
+          : [],
       models:
         modelsResult.status === "fulfilled"
           ? modelsResult.value.models || []
@@ -180,6 +190,9 @@ export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
       return;
     }
     set(newState);
+    if (modelsResult.status === "fulfilled") {
+      useVoiceLimitStore.setState({ reason: modelsResult.value.voiceUnavailableReason || "" });
+    }
     } catch (error) {
       if (startedIn !== generation) return;
       // Unexpected error during prefetch - ensure state is reset
@@ -206,10 +219,12 @@ export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
       }
       set({
         models: response.models || [],
+        unavailableModels: response.unavailableModels || [],
         tiers: response.tiers || {},
         modelsOrgId: orgId,
         modelsLoading: false,
       });
+      useVoiceLimitStore.setState({ reason: response.voiceUnavailableReason || "" });
     } catch (error) {
       const errorMessage =
         error instanceof Error ? error.message : "Failed to fetch models";
@@ -221,8 +236,10 @@ export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
 
   reset: () => {
     generation++;
+    useVoiceLimitStore.setState({ reason: "" });
     set({
       models: [],
+      unavailableModels: [],
       tiers: {},
       modelsOrgId: null,
       modelsLoading: false,
@@ -238,7 +255,7 @@ export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
     if (!loaded || (state.modelsOrgId === orgId && !state.isPrefetching && !state.modelsLoading)) return;
     // A fetch in flight was for the org being left: drop its answer.
     generation++;
-    set({ models: [], tiers: {}, modelsOrgId: orgId, modelsError: null, isPrefetching: false, isInitialized: true });
+    set({ models: [], unavailableModels: [], tiers: {}, modelsOrgId: orgId, modelsError: null, isPrefetching: false, isInitialized: true });
     void get().refetchModels();
   },
 }));
@@ -247,6 +264,15 @@ export const useGlobalDataStore = create<GlobalDataState>((set, get) => ({
 // another tab) decides which accounts the picker lists, so a change re-lists.
 useActiveOrgStore.subscribe((state, prev) => {
   if (state.effectiveId !== prev.effectiveId) useGlobalDataStore.getState().followActiveOrg(state.effectiveId);
+});
+
+// Adding credit lifts the free trial's limit somewhere this tab does not hear
+// from (a checkout in the browser, another device), so a limited list is read
+// again when the window is looked at again.
+globalThis.window?.addEventListener("focus", () => {
+  const { unavailableModels, modelsLoading, refetchModels } = useGlobalDataStore.getState();
+  const limited = unavailableModels.length > 0 || useVoiceLimitStore.getState().reason !== "";
+  if (limited && !modelsLoading) void refetchModels();
 });
 
 // React context for preloading - NOT CURRENTLY USED but keeping for future optimization
@@ -258,6 +284,7 @@ export const useModels = () => {
   const tiers = useGlobalDataStore((state) => state.tiers);
   const modelsLoading = useGlobalDataStore((state) => state.modelsLoading);
   const modelsError = useGlobalDataStore((state) => state.modelsError);
+  const unavailableModels = useGlobalDataStore((state) => state.unavailableModels);
   const isPrefetching = useGlobalDataStore((state) => state.isPrefetching);
   const refetchModels = useGlobalDataStore((state) => state.refetchModels);
 
@@ -270,7 +297,7 @@ export const useModels = () => {
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  return { models, tiers, loading: modelsLoading || isPrefetching, error: modelsError };
+  return { models, unavailableModels, tiers, loading: modelsLoading || isPrefetching, error: modelsError };
 };
 
 // Usage:

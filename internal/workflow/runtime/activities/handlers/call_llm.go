@@ -1792,6 +1792,7 @@ func (a *CallLLMActivity) streamLLMResponse(ctx context.Context, chat *db.Chat, 
 			// Latched above, before anything was assembled: the memory
 			// tools are the ambient memory's back door (D7).
 			ExcludeAmbientMemory: rtx.ExcludeAmbientMemory,
+			Withheld:             resolved.WithheldTools,
 		})
 		availableTools = toolsResult.Tools
 		caps = toolsResult.Capabilities
@@ -2894,6 +2895,9 @@ type toolRequest struct {
 	// connection id. A named integration is offered only while that
 	// connection is usable (usableIntegrations).
 	NamedConnections map[string]string
+	// Withheld are tools this turn is neither offered nor may load: the
+	// provider accounts cannot run them (resolvedLLMCall.WithheldTools).
+	Withheld []string
 }
 
 // availableToolsResult is a turn's resolved capability set and the tools
@@ -3101,6 +3105,7 @@ func (a *CallLLMActivity) getAvailableTools(ctx context.Context, chat *db.Chat, 
 		NoControlPlane: !a.toolsFactory.HasControlPlane(),
 		// A thread that excludes ambient memory gets no memory tools (D7).
 		ExcludeAmbientMemory: req.ExcludeAmbientMemory,
+		TrialWithheld:        req.Withheld,
 	})
 
 	logDebug("[CallLLM] Tool capabilities resolved",

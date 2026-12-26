@@ -25,6 +25,13 @@ type Connections interface {
 	ListOrg(ctx context.Context, userID, orgID, integrationID string) ([]*core.Connection, error)
 }
 
+// Push sends to a person's devices. pushchannel.Service is one.
+type Push interface {
+	Available() bool
+	HasDevice(ctx context.Context, userID string) (bool, error)
+	Send(ctx context.Context, to notify.Recipient, m notify.Message) error
+}
+
 // Slack finds a person in a workspace and sends to them. slackchannel.Service is
 // one.
 type Slack interface {

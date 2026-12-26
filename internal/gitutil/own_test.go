@@ -333,13 +333,22 @@ func TestRunIndexCommand_SaysWhyGitWasNotStarted(t *testing.T) {
 }
 
 func TestReadConfigByScope_ReadsWhatShowScopeWould(t *testing.T) {
-	r := newOwnRepo(t)
-	r.git(t, "config", "--global", "alias.x", "status")
-	want, err := readConfig(context.Background(), r.dir, nil, nil)
-	require.NoError(t, err)
+	for _, noSystem := range []string{"1", "true", "0", ""} {
+		t.Run("GIT_CONFIG_NOSYSTEM="+noSystem, func(t *testing.T) {
+			r := newOwnRepo(t)
+			r.git(t, "config", "--global", "alias.x", "status")
+			// A system file of the test's own: whether the host has one decides nothing.
+			system := filepath.Join(r.home, "system")
+			r.git(t, "config", "--file", system, "alias.y", "status")
+			t.Setenv("GIT_CONFIG_SYSTEM", system)
+			t.Setenv("GIT_CONFIG_NOSYSTEM", noSystem)
+			want, err := readConfig(context.Background(), r.dir, nil, nil)
+			require.NoError(t, err)
 
-	got, err := readConfigByScope(context.Background(), r.dir, nil, nil)
+			got, err := readConfigByScope(context.Background(), r.dir, nil, nil)
 
-	require.NoError(t, err)
-	assert.ElementsMatch(t, want, got)
+			require.NoError(t, err)
+			assert.ElementsMatch(t, want, got)
+		})
+	}
 }

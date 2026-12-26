@@ -31,6 +31,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/chatmarkers"
 	"github.com/reliant-labs/reliant/internal/llm"
 	"github.com/reliant-labs/reliant/internal/llm/cache"
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	openaidriver "github.com/reliant-labs/reliant/internal/llm/drivers/openai"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/llm/ratelimit"
@@ -861,6 +862,11 @@ func shouldRetryReliantAPIError(apierr *openai.Error) (bool, string) {
 
 func reliantRetryExhaustedError(apierr *openai.Error) error {
 	if apierr != nil && apierr.StatusCode == 429 {
+		// The free trial's own limit keeps its reason, so the chat can say
+		// what lifts it (drivererrors.SummarizeTrialRefusal).
+		if isTrialParallelLimit(apierr) {
+			return fmt.Errorf("maximum retry attempts reached for rate limit: %d retries (%s)", models.MaxRetries, drivererrors.ReasonTrialParallelLimit)
+		}
 		return fmt.Errorf("maximum retry attempts reached for rate limit: %d retries", models.MaxRetries)
 	}
 	statusCode := 0
@@ -868,6 +874,15 @@ func reliantRetryExhaustedError(apierr *openai.Error) error {
 		statusCode = apierr.StatusCode
 	}
 	return fmt.Errorf("maximum retry attempts reached for transient Reliant API error (status %d): %d retries", statusCode, models.MaxRetries)
+}
+
+// isTrialParallelLimit reports the gateway's limit on how many requests a
+// free trial's credit may have in flight, named as an org policy's reason is.
+func isTrialParallelLimit(apierr *openai.Error) bool {
+	if apierr.Response != nil && apierr.Response.Header.Get(svcerr.ReasonHeader) == drivererrors.ReasonTrialParallelLimit {
+		return true
+	}
+	return apierr.Code == drivererrors.ReasonTrialParallelLimit
 }
 
 func (c *ReliantClient) logReliantAPIError(attempts int, apierr *openai.Error, retry bool, reason string) {

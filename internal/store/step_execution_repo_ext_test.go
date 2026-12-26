@@ -38,11 +38,14 @@ func TestListRunNodeExecutions(t *testing.T) {
 			t.Fatalf("unwanted data: %+v", row)
 		}
 	}
+	if _, err := env.SQL.ExecContext(context.Background(), `UPDATE step_executions SET run_id='run-s' WHERE workflow_id='wf-s2'`); err != nil {
+		t.Fatal(err)
+	}
 	rows, err = store.ListRunNodeExecutions(context.Background(), env.ORM, "wf-s2", 1)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(rows) != 1 || rows[0].WorkflowID != "wf-s2" {
+	if len(rows) != 1 || rows[0].WorkflowID != "wf-s2" || fromPtr(rows[0].RunID) != "run-s" {
 		t.Fatalf("subtree and limit: %+v", rows)
 	}
 }

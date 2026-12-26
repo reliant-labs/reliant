@@ -41,6 +41,8 @@ type LightToolsDeps struct {
 	Connections     *APIConnections
 	ControlPlane    *configv1.ControlPlaneConfig
 	Network         *configv1.NetworkConfig
+	// Integrations holds websearch's Brave key.
+	Integrations *configv1.IntegrationsConfig
 }
 
 // NewLightTools builds the executor RunLightTool runs its allow-list through:
@@ -65,6 +67,7 @@ func NewLightTools(d LightToolsDeps) (*LightTools, error) {
 	factory := tools.NewToolsFactory(&tools.ToolsOptions{
 		IntegrationCredentials: creds,
 		AllowPrivateEgress:     AllowPrivateEgress(d.Network),
+		BraveSearchAPIKey:      BraveSearchAPIKey(d.Integrations),
 	})
 	// Reads leave through the api-server's own address, so they are bounded as
 	// the worker's are, per replica, at the shared defaults.

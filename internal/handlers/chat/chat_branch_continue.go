@@ -51,12 +51,21 @@ func unansweredForkPoints(history []*db.Message, forkPoint *db.Message) []string
 		if m.Role == reliantv1.MessageRole_MESSAGE_ROLE_SYSTEM || m.TranscriptOnly() {
 			continue
 		}
-		if !fromPerson(m) {
+		// A chat member's message is not the owner's to have answered: a
+		// branch the owner makes would answer it as the owner, on the owner's
+		// account (chat-collaboration.md §5.3).
+		if !fromPerson(m) || fromMember(m) {
 			return nil
 		}
 		return ids
 	}
 	return nil
+}
+
+// fromMember reports whether m was written by a chat member, someone other
+// than the chat's owner (messages.author_user_id).
+func fromMember(m *db.Message) bool {
+	return m.AuthorUserID != nil && *m.AuthorUserID != ""
 }
 
 // fromPerson reports whether m is something the person said: not a user-role
@@ -82,6 +91,14 @@ func saidAfter(history []*db.Message, forkPoint *db.Message) bool {
 //
 // The source's rows stay until the branch has started (finishBranch): if it
 // cannot, the source chat still delivers them when its machine returns.
+//
+// Only the owner's own rows are carried. A chat member's queued message is
+// never copied into the owner's branch: the copy would carry the member's
+// words as the owner's, and the branch would answer them on the owner's
+// account. The member's rows stay with the source chat, whose run delivers
+// them if it runs again; once the branch has taken the source's wait
+// (finishBranch, abandonMachineWait) that run ends, and the reconciler marks
+// them undelivered.
 func (s *Service) strandedQueuedMessages(ctx context.Context, fromChat *db.Chat, history []*db.Message, forkPoint *db.Message) ([]*db.AgentMessage, error) {
 	thread := fromChat.MainThreadID()
 	working := fromChat.RootStatus == db.Active() && !waitingForMachine(fromChat)
@@ -103,8 +120,28 @@ func (s *Service) strandedQueuedMessages(ctx context.Context, fromChat *db.Chat,
 		return nil, fmt.Errorf("list queued messages of %s: %w", thread, err)
 	}
 	return slices.DeleteFunc(rows, func(m *db.AgentMessage) bool {
-		return m.Kind != core.AgentMessageKindHumanMessage
+		return m.Kind != core.AgentMessageKindHumanMessage || (m.AuthorUserID != nil && *m.AuthorUserID != "")
 	}), nil
+}
+
+// ownersTurnIsLatest reports whether the turn a branch of chatID would answer
+// is the owner's by the funding span's rule (store.LatestHumanTurnAuthor),
+// so that starting the branch by itself, as the owner, is the owner's turn.
+// carried are the owner's queued rows the branch takes, each a turn at its
+// queue time, which is when the owner sent it. A chat member's turn recorded
+// in the chat — a message, or an answer to one of its questions — that is
+// not older than every one of them makes it false: the branch would answer
+// the member on the owner's account. On equal times the member's turn wins,
+// as it does there.
+func (s *Service) ownersTurnIsLatest(ctx context.Context, chatID string, carried []*db.AgentMessage) (bool, error) {
+	author, at, stamped, err := s.deps.Messages.LatestHumanTurn(ctx, chatID)
+	if err != nil {
+		return false, err
+	}
+	if !stamped || author == "" {
+		return true, nil
+	}
+	return slices.ContainsFunc(carried, func(m *db.AgentMessage) bool { return m.CreatedAt.After(at) }), nil
 }
 
 // carriedMessageNamespace derives the id of the first queued message a branch

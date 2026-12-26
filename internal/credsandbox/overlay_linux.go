@@ -70,7 +70,11 @@ func prepareOverlays(p Plan) (Plan, error) {
 	for _, o := range p.Overlay {
 		fi, err := os.Stat(o.Path)
 		if err != nil && o.Cache {
-			if mkErr := os.MkdirAll(o.Path, 0o755); mkErr != nil && !o.Optional {
+			mode := os.FileMode(0o755)
+			if o.Records {
+				mode = 0o700 // as forge makes it
+			}
+			if mkErr := os.MkdirAll(o.Path, mode); mkErr != nil && !o.Optional {
 				return p, fmt.Errorf("making the cache %s the command reads privately: %w", o.Path, mkErr)
 			}
 			fi, err = os.Stat(o.Path)

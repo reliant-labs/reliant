@@ -192,3 +192,29 @@ type MachinePoolMemberRow struct {
 	// is not attached or reported none.
 	CPUs float64
 }
+
+// MachineLoadRow is one of a user's machines as the placement of a new chat
+// weighs it (daemonplacement.PlaceNewChat).
+type MachineLoadRow struct {
+	DaemonID string
+	// IsDefault: the owner made it their default machine.
+	IsDefault bool
+	// Connected: its attachment lease is fresh.
+	Connected bool
+	// Verified: the project's checkout was seen on its disk since it connected.
+	Verified bool
+	// Restarting: it is draining for a restart and takes no new tool call.
+	Restarting bool
+	// Degraded: its daemon reports it cannot start processes.
+	Degraded bool
+	// StorageState is the disk report the gateway last stored for it
+	// (diskwatch.Decode); "" when it never reported one.
+	StorageState string
+	// LiveRuns is every live run on it however it got there, and CPUs the CPU
+	// count its daemon last reported (0 when unknown).
+	LiveRuns int
+	CPUs     float64
+	// LastChatAt is when the newest of the owner's recent chats on it was
+	// created; zero when none of them is on it.
+	LastChatAt time.Time
+}

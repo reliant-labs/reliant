@@ -658,6 +658,14 @@ func resolveCompactionModelForCall(ctx context.Context, preferred *reliantv1.Mod
 			return selector, "best available from tier list", nil
 		}
 	}
+	// The free trial's AI credit includes none of the list's managed models;
+	// its implementation tier has one that it does.
+	if len(availableDrivers.TrialExcluded) > 0 {
+		selector := models.ModelSelector{Tags: []string{models.TagModerate}, RequireOutputModality: models.ModalityText}
+		if _, err := registry.Resolve(selector, availableProviders); err == nil {
+			return selector, "a model the free trial's AI credit includes", nil
+		}
+	}
 	if spec.ChatProvider != "" {
 		return models.ModelSelector{}, "", providerSwitchHold(spec.ChatProvider, models.ModelSelector{Tags: spec.PresetModelTags}, fmt.Errorf("no compaction model is available on the selected provider"))
 	}

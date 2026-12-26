@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -61,8 +62,9 @@ const commandCgroupPrefix = "cmd-"
 // Only in the daemon's own command cgroup (cmd-*), which holds this command
 // line and nothing else: a wrapper started anywhere else must not move
 // whatever shares its cgroup. Where it cannot make the cgroups (cgroup v1, no
-// cpu controller enabled for C, no permission) it sets no cap, and the share
-// stays GOMAXPROCS alone.
+// cpu controller enabled for C, no permission, a process of another PID
+// namespace in C: errOutsideProcess) it sets no cap, and the share stays
+// GOMAXPROCS alone.
 type cpuCap struct {
 	// share is the CPUs to export to the command (GOMAXPROCS and
 	// UV_THREADPOOL_SIZE): the share asked for, clamped to the inherited cap.
@@ -221,6 +223,12 @@ func (c *cpuCap) split(selfCgroup, dir, rel string, share int) (err error) {
 	if sc, err := os.ReadFile(filepath.Join(dir, "cgroup.subtree_control")); err != nil || strings.TrimSpace(string(sc)) != "" {
 		return fmt.Errorf("its cgroup already has controllers for children (%q, %v)", strings.TrimSpace(string(sc)), err)
 	}
+	// Checked before anything is made or moved, so there is nothing to undo.
+	if pids, err := cgroupProcs(dir); err != nil {
+		return err
+	} else if slices.Contains(pids, outsidePID) {
+		return errOutsideProcess
+	}
 	pid := os.Getpid()
 	caller := filepath.Join(dir, fmt.Sprintf("heavy-%d-caller", pid))
 	command := filepath.Join(dir, fmt.Sprintf("heavy-%d-command", pid))
@@ -311,6 +319,9 @@ func (c *cpuCap) release() {
 
 // restore is release's work, under the lock: the cpu controller off for
 // dir's children first, since dir takes no process back while it is on.
+// The children hold only what this wrapper moved or started, so moveAll can
+// empty them: a process outside its sandbox forks into its own cgroup, never
+// into these.
 func (c *cpuCap) restore() {
 	if c.fd >= 0 {
 		_ = unix.Close(c.fd)
@@ -333,24 +344,48 @@ func (c *cpuCap) restore() {
 	c.caller, c.command = "", ""
 }
 
+// outsidePID is how cgroup.procs lists a process that is not in this
+// process's PID namespace. Written to a cgroup.procs, 0 means the writer.
+const outsidePID = "0"
+
+// errOutsideProcess is why there is no cap in a sandbox that was started
+// inside another command's cgroup: this wrapper cannot move the processes
+// outside the sandbox, and the kernel enables no cpu controller for the
+// children of a cgroup they are in.
+var errOutsideProcess = errors.New("a process outside this sandbox shares its cgroup")
+
+// cgroupProcs lists the processes in dir, as cgroup.procs names them.
+func cgroupProcs(dir string) ([]string, error) {
+	data, err := os.ReadFile(filepath.Join(dir, "cgroup.procs"))
+	return strings.Fields(string(data)), err
+}
+
 // moveAll moves every process in cgroup from into cgroup to, until from is
 // empty: a process forked while it moves lands in from, and is moved next.
+// Once only processes it cannot move are left, it is errOutsideProcess.
 func moveAll(from, to string) error {
 	for try := 0; try < 100; try++ {
-		data, err := os.ReadFile(filepath.Join(from, "cgroup.procs"))
+		pids, err := cgroupProcs(from)
 		if err != nil {
 			return err
 		}
-		pids := strings.Fields(string(data))
 		if len(pids) == 0 {
 			return nil
 		}
+		moved := false
 		for _, pid := range pids {
+			if pid == outsidePID {
+				continue
+			}
+			moved = true
 			// One pid per write: the kernel takes one at a time. A
 			// process that exited meanwhile is gone, not a failure.
 			if err := writeCgroupFile(to, "cgroup.procs", pid); err != nil && !errors.Is(err, unix.ESRCH) {
 				return err
 			}
+		}
+		if !moved {
+			return errOutsideProcess
 		}
 	}
 	return fmt.Errorf("processes kept appearing in %s", from)

@@ -288,6 +288,57 @@ func (m *MockChannel) SendToDeviceCalls() []MockChannelSendToDeviceCall {
 // Compile-time check.
 var _ Channel = (*MockChannel)(nil)
 
+// forge:section MockSettings
+// forge:hash=58d3162f544197c409bfae8d3bc557807478d333855018fa0caee18bbe5e1201
+
+// MockSettings is a test mock for the Settings interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockSettings.<Method>Func not set" error.
+type MockSettings struct {
+	contractkit.Recorder
+	WakeNotificationChannelFunc func(context.Context, string, string, time.Time) error
+}
+
+// WakeNotificationChannel records the call and delegates to WakeNotificationChannelFunc when set.
+func (m *MockSettings) WakeNotificationChannel(ctx context.Context, userID string, channel string, now time.Time) error {
+	m.Recorder.Record("WakeNotificationChannel", ctx, userID, channel, now)
+	if m.WakeNotificationChannelFunc != nil {
+		return m.WakeNotificationChannelFunc(ctx, userID, channel, now)
+	}
+	return contractkit.MockNotSet("MockSettings", "WakeNotificationChannel")
+}
+
+// MockSettingsWakeNotificationChannelCall is one recorded call of MockSettings.WakeNotificationChannel, one
+// field per parameter.
+type MockSettingsWakeNotificationChannelCall struct {
+	Ctx     context.Context
+	UserID  string
+	Channel string
+	Now     time.Time
+}
+
+// WakeNotificationChannelCalls returns every recorded WakeNotificationChannel call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WakeNotificationChannel").
+func (m *MockSettings) WakeNotificationChannelCalls() []MockSettingsWakeNotificationChannelCall {
+	var out []MockSettingsWakeNotificationChannelCall
+	for _, c := range m.Recorder.Calls("WakeNotificationChannel") {
+		var r MockSettingsWakeNotificationChannelCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.UserID, _ = c.Args[1].(string)
+		r.Channel, _ = c.Args[2].(string)
+		r.Now, _ = c.Args[3].(time.Time)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ Settings = (*MockSettings)(nil)
+
 // forge:section MockSessions
 // forge:hash=7140a901353d0ae1ffc3f3e9adcf317468e51e24640a129acf6ab797a1797bc7
 

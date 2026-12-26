@@ -15,6 +15,10 @@ import (
 )
 
 type fakeStore struct {
+	// The async answer claim's queries, which these tests never reach
+	// (the question handler's tests run them on a real database).
+	store.QuestionExtStore
+
 	inserted   []*db.Question
 	resolved   []string
 	byID       map[string]*db.Question

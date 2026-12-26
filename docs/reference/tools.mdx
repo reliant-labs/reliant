@@ -844,7 +844,7 @@ _Tools for searching code, finding files, and fetching external content._
 | [`project_analyzer`](#project_analyzer) | analysis, readonly, coding:plan | Analyzes project structure, detects languages, build systems, and test frameworks |
 | [`shell`](#shell) | execution, shell, search, coding:default, coding:core | Execute shell commands for building, testing, and system operations in a stateless shell. |
 | [`sourcegraph`](#sourcegraph) | analysis, readonly, coding:plan | Search code across public repositories using Sourcegraph's GraphQL API. |
-| [`websearch`](#websearch) | web, readonly, coding:plan, coding:default | Search the web using DuckDuckGo's HTML search. |
+| [`websearch`](#websearch) | web, readonly, coding:plan, coding:default | Search the web. |
 
 ### code_context
 
@@ -1099,7 +1099,7 @@ TIPS:
 
 **Tags:** `web`, `readonly`, `coding:plan`, `coding:default`
 
-Search the web using DuckDuckGo's HTML search.
+Search the web.
 
 WHEN TO USE THIS TOOL:
 - Finding current information not available in the assistant's training data
@@ -1119,9 +1119,9 @@ QUERY GUIDELINES:
 - Use minus (-) to exclude terms: python tutorial -django
 - Quotes work for simple exact phrases: "react hooks" tutorial
 
-IMPORTANT - UNSUPPORTED QUERY SYNTAX:
-DuckDuckGo's HTML search does NOT support these features (they will return zero results):
-- Boolean operators: OR, AND (e.g. "PUT" OR "POST" will FAIL)
+IMPORTANT - UNRELIABLE QUERY SYNTAX:
+Which search provider answers can vary, and these features may return zero results:
+- Boolean operators: OR, AND (e.g. "PUT" OR "POST")
 - Complex quoted phrase combinations (multiple quoted phrases with operators)
 - site: operator is unreliable and often returns no results
 - filetype: operator is unreliable
@@ -1133,10 +1133,10 @@ EXAMPLES OF GOOD QUERIES:
 - "Customer.io transactional API" - Product + feature
 - "react hooks tutorial 2024" - Topic + timeframe
 
-EXAMPLES OF BAD QUERIES (will return 0 results):
-- "PUT" OR "POST" OR "PATCH" email content - Boolean operators don't work
+EXAMPLES OF BAD QUERIES (may return 0 results):
+- "PUT" OR "POST" OR "PATCH" email content - Boolean operators are unreliable
 - site:customer.io/docs/api specific-page - site: is unreliable
-- "exact phrase 1" OR "exact phrase 2" - Complex boolean combos fail
+- "exact phrase 1" OR "exact phrase 2" - Complex boolean combos are unreliable
 
 RESEARCH STRATEGY:
 - Start with broad queries, then narrow based on results
@@ -1154,7 +1154,7 @@ Returns a list of search results with:
 LIMITATIONS:
 - Maximum of 20 results per query
 - May have rate limits if used excessively
-- DuckDuckGo HTML search has limited query syntax (see above)
+- Query syntax is limited (see above)
 - Results may be less comprehensive than Google for niche technical queries
 
 TIPS:

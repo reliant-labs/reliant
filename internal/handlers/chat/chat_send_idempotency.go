@@ -233,6 +233,12 @@ func (s *Service) priorSendOrReplay(ctx context.Context, chat *db.Chat, id, user
 	if prior == nil {
 		return nil, nil, nil
 	}
+	// An answer sent again, its message already in the transcript and a later
+	// run started since it was recorded: that run reads it (continuedSince).
+	// A message still queued is read by nothing yet, so it is not this case.
+	if prior.history != nil && s.continuedSince(ctx, chat) {
+		return prior, replayResponse(chat, prior), nil
+	}
 	if prior.undelivered {
 		// Never read, so it is not a message the agent has: the send starts over
 		// under the same id.

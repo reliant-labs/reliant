@@ -441,6 +441,13 @@ func extractActivityErrorSummary(activityType, errMsg string) string {
 		return summary
 	}
 
+	// The free trial's limits on the managed key: matched on the gateway's
+	// reason before the rate-limit and JSON patterns below, which would not
+	// say that adding credit lifts them.
+	if summary := drivererrors.SummarizeTrialRefusal(errMsg); summary != "" {
+		return summary
+	}
+
 	errLower := strings.ToLower(errMsg)
 
 	// Our own limit, not the provider's: matched on "timeout" below it read

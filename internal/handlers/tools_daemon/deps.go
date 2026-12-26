@@ -162,6 +162,12 @@ type Attachments interface {
 	SetDaemonAttachmentResources(ctx context.Context, daemonID, statsJSON string) error
 }
 
+// MachineSamples keeps what a machine reported in one minute.
+// store.MachineSampleExtStore satisfies it.
+type MachineSamples interface {
+	RecordMachineSample(ctx context.Context, m core.MachineSample) error
+}
+
 // LocalModels stores the model inventory a daemon publishes.
 // store.DaemonExtStore satisfies it.
 type LocalModels interface {

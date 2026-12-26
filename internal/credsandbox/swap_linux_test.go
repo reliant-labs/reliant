@@ -539,7 +539,7 @@ func TestSandbox_NoDescriptorLeaksAcrossASwap(t *testing.T) {
 // Tree.Start, which does): a bare cmd.Start makes an init that dies at a swap.
 func TestEveryWrappedCommandStartsOnTheRightThread(t *testing.T) {
 	root := filepath.Join("..", "..")
-	wraps := regexp.MustCompile(`credsandbox\.(Wrap|WrapNoNetwork|WrapSecret|WrapTerminal|Apply)\(|= credsandbox\.(Wrap|WrapNoNetwork)\b`)
+	wraps := regexp.MustCompile(`credsandbox\.(Wrap|WrapNoNetwork|WrapSecret|WrapSecretOutsideDaemon|WrapTerminal|Apply)\(|= credsandbox\.(Wrap|WrapNoNetwork)\b`)
 	starts := regexp.MustCompile(`credsandbox\.Start\(|tree\.Start\(`)
 	found := 0
 	for _, dir := range []string{"cmd", "internal"} {

@@ -5,16 +5,17 @@
  * No store subscriptions, no business logic - just pure rendering.
  */
 
-import { useRef, useState, memo, useMemo, useEffect, useCallback } from "react";
+import { useRef, useState, memo, useMemo, useEffect, useCallback, lazy, Suspense } from "react";
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { GripHorizontal, GripVertical } from "lucide-react";
 import { ChatInputWrapper } from "./ChatInputWrapper";
 import { GeneralChatComposer } from "./GeneralChatComposer";
 import { ViewerNotice } from "../Sharing/ViewerNotice";
+import { isReplyingMember } from "../../lib/chatAccess";
 import { ChatThinkingIndicator } from "./ChatThinkingIndicator";
 import { ChatMachineNoticeLine } from "./ChatMachineNotice";
 import { QueuedForMachineNote } from "./QueuedForMachineNote";
-import { UsageLimitWaitNote } from "./UsageLimitWaitNote";
+import { MemberWaitNote, UsageLimitWaitNote } from "./UsageLimitWaitNote";
 import { WaitingNote } from "./WaitingNote";
 import { PersonalFundingPrompt } from "./PersonalFundingPrompt";
 import { usageLimitWaitOf } from "@/lib/usageLimitWait";
@@ -85,6 +86,10 @@ import { useComposerOnCall } from "../Voice/ComposerCallBar";
 import { CallButtons, CallCardsAway, CallEmpty, CallQuestions, CallStage, useCallScreen } from "../Voice/CallScreen";
 import { useVoiceCallStore } from "../Voice/voiceCallStore";
 import { CallScreenContext } from "../Voice/callScreenContext";
+
+// A member's composer is loaded when a member opens a chat they may reply in,
+// never for the owner's own chats (the common case).
+const MemberComposer = lazy(() => import("./MemberComposer").then((m) => ({ default: m.MemberComposer })));
 
 interface ChatPresenterProps {
   // Message data
@@ -273,7 +278,13 @@ export const ChatPresenter = memo(function ChatPresenter({
     messages: queuedMessages,
     refresh: refreshQueuedMessages,
     forget: forgetQueuedMessage,
-  } = useQueuedAgentMessages(chatId || undefined, queueThreadId, isAgentWorking || waitingOnMachine);
+  } = useQueuedAgentMessages(
+    chatId || undefined,
+    // The mailbox is the owner's to read (ListQueuedAgentMessages): anyone
+    // else reading the chat is never asked to.
+    chatForQueue?.viewerAccess ? undefined : queueThreadId,
+    isAgentWorking || waitingOnMachine,
+  );
 
   // Workspace state store for persisting workflow viewer state
   const getWorkflowViewerOpen = useWorkspaceStateStore((state) => state.getWorkflowViewerOpen);
@@ -505,16 +516,24 @@ export const ChatPresenter = memo(function ChatPresenter({
   // machine surfaces apply, and the composer says what the chat can do.
   const currentChat = chatForQueue?.id === chatId ? chatForQueue : undefined;
   const noMachine = !!currentChat?.noMachine;
-  // A viewer of a chat another member shared: read-only. Nothing between the
-  // transcript and the composer is theirs (queued messages, background work,
-  // approvals, the machine), and the composer is replaced by ViewerNotice.
+  // Someone reading another person's chat. Nothing between the transcript and
+  // the composer is theirs (queued messages, background work, approvals, the
+  // machine). A member granted reply or manage gets the member's composer,
+  // text only (MemberComposer); anyone else, an unknown level and a server
+  // that names none included, reads it with ViewerNotice in the composer's
+  // place (lib/chatAccess).
   const isViewer = !!currentChat?.viewerAccess;
+  const isReplyingMemberHere = isReplyingMember(currentChat);
 
   // The run is parked until a provider's usage limit resets (server-side timer;
   // it retries by itself). The reset time rides on the chat, the activity says
   // whether it applies.
+  // Its note (Retry now, another model, Stop) is the owner's: a member at
+  // reply or manage reads why it waits and nothing to press (MemberWaitNote),
+  // the server sending them no retry time; a viewer at view, no note.
   const usageLimitWait =
-    chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT ? usageLimitWaitOf(currentChat) : undefined;
+    chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT && !isViewer ? usageLimitWaitOf(currentChat) : undefined;
+  const memberWait = chatActivity === ChatActivity.WAITING_FOR_USAGE_LIMIT && isReplyingMemberHere;
   // For a chat ON a machine that is unavailable, "Continue without machine"
   // branches at its latest stored main-thread message.
   const continueFromMessageId = useMemo(
@@ -567,7 +586,10 @@ export const ChatPresenter = memo(function ChatPresenter({
     }
   }, [isFocused, currentChat]);
   const sendingThisChat = !!chatId && sendingChatId === chatId;
+  // Never for someone else's chat: the machine is the owner's, and the
+  // reader's own machines say nothing about it.
   const workWaitsOnMachine =
+    !isViewer &&
     !noMachine &&
     pendingApprovals.length === 0 &&
     !hasPendingQuestion &&
@@ -621,6 +643,9 @@ export const ChatPresenter = memo(function ChatPresenter({
   // on every render would re-render the whole transcript on each pass —
   // which, during streaming, is many times per second.
   const thinkingFooter = useMemo(() => {
+    if (memberWait) {
+      return <MemberWaitNote reason={currentChat?.usageLimitWaitReason} />;
+    }
     if (machineNotice && usageLimitWait && chatId) {
       // Held on a usage limit with the machine asleep: the limit is still
       // what the run waits on (with its countdown and Retry now), and the
@@ -647,12 +672,15 @@ export const ChatPresenter = memo(function ChatPresenter({
           messageQueuedForMachine={messageQueuedForMachine}
           progressKey={progressKey}
           onShowRunStatus={canShowRunStatus ? handleShowRunStatus : undefined}
-          onStop={handleStopRun}
+          onStop={isViewer ? undefined : handleStopRun}
         />
       );
     }
     return hasQueuedForMachineFooter ? <QueuedForMachineNote /> : undefined;
   }, [
+    memberWait,
+    currentChat?.usageLimitWaitReason,
+    isViewer,
     machineNotice,
     usageLimitWait,
     hasThinkingFooter,
@@ -709,7 +737,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   // On a call "Thinking" is the call's own word, and a sub-agent's row says
   // that it works. With no project there is no such row: the chat's agent does
   // the work itself, and its line stays. So does what the run waits for.
-  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait;
+  const footerSaysTwice = call.on && !currentChat?.generalChat && hasThinkingFooter && !waitingOnMachine && !machineNotice && !usageLimitWait && !memberWait;
 
   // Catch-up overlay, for the timeline in view: the chat's (main thread) or
   // the selected side thread's (lib/timelineCatchUp). Delayed so a quick
@@ -961,7 +989,23 @@ export const ChatPresenter = memo(function ChatPresenter({
               one line (three at medium width) plus a sheet on a narrow phone
               column. Approvals are never collapsed. */}
           {isViewer && currentChat ? (
-            <ViewerNotice chat={currentChat} />
+            isReplyingMemberHere ? (
+              !(isWorkflowViewerExpanded && workflowViewerMode === 'inline') && isFocused ? (
+                <div className="flex-shrink-0">
+                  <Suspense fallback={null}>
+                    <MemberComposer
+                      key={currentChat.id}
+                      chat={currentChat}
+                      selectedThreadId={selectedThreadId}
+                      onSent={scrollToBottom}
+                      textareaRef={chatInputRef}
+                    />
+                  </Suspense>
+                </div>
+              ) : null
+            ) : (
+              <ViewerNotice chat={currentChat} />
+            )
           ) : (
           <>
           <ComposerStatusSlot

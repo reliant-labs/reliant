@@ -10,6 +10,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -172,6 +173,7 @@ func (s *service) enrichMessageUpdate(ctx context.Context, update core.ChatUpdat
 		}
 		enrichedData.Sender = core.NewMessageSenderPayload(*msg.SenderThreadID, title, *msg.SenderKind, subject)
 	}
+	enrichedData.AuthorUserID, enrichedData.AuthorName = authortag.Wire(msg.AuthorUserID, msg.AuthorName)
 
 	enrichedJSON, err := json.Marshal(enrichedData)
 	if err != nil {

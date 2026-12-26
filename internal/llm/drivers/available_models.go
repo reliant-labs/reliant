@@ -25,7 +25,13 @@ import (
 // list rather than being dropped, so one flaky provider never blanks the picker.
 func ListAvailableModels(ctx context.Context, scope Scope) ([]models.ModelInfo, error) {
 	available := GetAvailableDrivers(ctx, scope)
-	return aggregateAvailableModels(ctx, available, AccountAvailabilityClient)
+	infos, err := aggregateAvailableModels(ctx, available, AccountAvailabilityClient)
+	for i := range infos {
+		if infos[i].DriverID == string(models.ManagedDriverID) && available.TrialExcluded[infos[i].ID] {
+			infos[i].Enabled = false
+		}
+	}
+	return infos, err
 }
 
 // clientBuilder constructs a credentialed, model-less client for a driver. It is

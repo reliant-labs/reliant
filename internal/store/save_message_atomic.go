@@ -211,6 +211,11 @@ func saveMessageAtomic(ctx context.Context, db orm.Context, w AtomicMessageWrite
 	var result AtomicMessageResult
 	err := db.RunTx(ctx, orm.ReadCommitted.WithMaxAttempts(orm.DefaultTxMaxAttempts), func(txCtx context.Context) error {
 		result = AtomicMessageResult{}
+		if fence, ok := core.AnswerFenceFrom(txCtx); ok {
+			if err := holdAnswerFence(txCtx, db, fence); err != nil {
+				return err
+			}
+		}
 		err := db.QueryRow(txCtx, saveMessageAtomicSQL,
 			w.ThreadID,
 			w.ChatID,

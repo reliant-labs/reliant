@@ -107,6 +107,9 @@ func ValidateModelSelector(ctx context.Context, scope Scope, selector interface{
 		if errors.As(err, &pinned) {
 			return &unservableModelError{msg: fmt.Sprintf("model '%s' is not available: %s", ms.ID, pinned.Explain(availableDrivers.Unavailable)), cause: err}
 		}
+		if modelID, ok := TrialExcludedModel(availableDrivers, ms); ok {
+			return &unservableModelError{msg: TrialExcludedMessage(modelID), cause: err}
+		}
 		if ms.ID != "" {
 			return fmt.Errorf("model '%s' is not available: %w. Check your API key configuration in Settings", ms.ID, err)
 		}
@@ -207,6 +210,10 @@ func SubstituteUnservableModel(value interface{}, available models.AvailableDriv
 	if errors.As(err, &pinned) {
 		why = pinned.Reason(available.Unavailable)
 	}
+	_, trial := TrialExcludedModel(available, ms)
+	if trial {
+		why, pinned = baseID+" is not included in the free trial's AI credit", nil
+	}
 	// A retired model is not coming back; going back means its replacement.
 	goBackTo := baseID
 	var retired *models.RetiredModelError
@@ -216,6 +223,9 @@ func SubstituteUnservableModel(value interface{}, available models.AvailableDriv
 	goBack := fmt.Sprintf("pick %s in the composer's model picker once it is available again", goBackTo)
 	if pinned != nil {
 		goBack = fmt.Sprintf("reconnect %s in Settings → Providers, then pick %s in the composer's model picker", pinned.ProviderNames(), goBackTo)
+	}
+	if trial {
+		goBack = fmt.Sprintf("add credit, then pick %s in the composer's model picker", goBackTo)
 	}
 	notice := fmt.Sprintf("%s. So this chat continues on %s via %s, the same tier on a provider you have connected. To go back, %s.",
 		why, resolved.Definition.ID, models.ProviderDisplayName(resolved.Provider.Driver), goBack)

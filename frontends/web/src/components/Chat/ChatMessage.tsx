@@ -26,6 +26,7 @@ import { SubAgentGroup } from "./SubAgentGroup";
 import { RequestMachineCard, requestMachineReason } from "./tool-renderers/RequestMachineToolRenderer";
 import { DraftAutomationCard, isDraftAutomationTool } from "./tool-renderers/DraftAutomationToolRenderer";
 import { AskUserCard } from "./AskUserCard";
+import { MessageAuthorLine } from "./MessageAuthorLine";
 import { WaitForCard } from "./WaitForCard";
 import { isWaitForTool } from "../../lib/waits";
 import { ThoughtRow } from "./ThoughtRow";
@@ -1167,6 +1168,8 @@ function ChatMessageComponent({
   ) : (
     // A neutral bubble on the right: no border, shadow, tint or avatar.
     <div className="flex flex-col items-end gap-2">
+      {/* Whose words these are, once more than one person writes here. */}
+      <MessageAuthorLine chatId={chatId ?? undefined} message={message} />
       {spoken && !pinned && <SpokenMarker />}
       {hasAttachments && (
         <MessageAttachments attachments={message.attachments} isUser={isUser} className="justify-end" />

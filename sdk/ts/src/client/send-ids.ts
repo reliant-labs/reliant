@@ -58,12 +58,33 @@ export function createAttemptIds(newId: () => string = newClientMessageId): Atte
 // skips local-only messages skips it too — but NOT "optimistic-user-": no
 // arriving message, and no snapshot, describes it, so nothing may retire it
 // except the user.
+//
+// A chat member's send (someone else's chat, chat-collaboration.md §6.3) has a
+// prefix of its own, because "any arriving user message" is the wrong signal
+// for it: a member never sees the owner's queue strip, so a message the run
+// queued stays in the transcript, pending, while other people's messages —
+// and the member's own later ones — arrive around it. Before the send's
+// response it is "optimistic-member-<client message id>"; the response renames
+// it to "optimistic-member-<the response's message id>", the server's id for
+// it, and only something naming that id retires it: the saved message itself,
+// or the drain announcement (agent_messages_drained) listing the queued row.
 
 export const OPTIMISTIC_USER_PREFIX = "optimistic-user-";
 export const FAILED_SEND_PREFIX = "optimistic-failed-";
+export const MEMBER_SEND_PREFIX = "optimistic-member-";
 
 export function optimisticSendId(clientMessageId: string): string {
   return OPTIMISTIC_USER_PREFIX + clientMessageId;
+}
+
+/** A member's pending send: under its client id, then under the server's id once answered. */
+export function memberSendId(id: string): string {
+  return MEMBER_SEND_PREFIX + id;
+}
+
+/** The id a member's pending send is shown under (client or server id), or null. */
+export function idOfMemberSend(messageId: string): string | null {
+  return messageId.startsWith(MEMBER_SEND_PREFIX) ? messageId.slice(MEMBER_SEND_PREFIX.length) : null;
 }
 
 export function failedSendId(clientMessageId: string): string {

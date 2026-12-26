@@ -819,7 +819,9 @@ back to act on it:
   An agent reading the chat's main thread gets it in the run that is open; otherwise the run that follows does. An
   archived chat comes back into the chat list. A bare "Continue" with no pick or text only records. ` + bt + `on_answer` + bt + ` is fixed
   when the question is posted, so set it on the node that asks. A run already going when the answer arrives can still
-  ` + bt + `get` + bt + ` it.
+  ` + bt + `get` + bt + ` it. The answer is stored before its message is sent, so a run reading that message reads the question
+  ` + bt + `answered` + bt + `; a send that fails is made again by the server, and one the chat refuses leaves the question open, telling
+  whoever answered why.
 - **` + bt + `questions` + bt + `** is the posted card, in every status but ` + bt + `none` + bt + `: each ` + bt + `{question, allow_multiple, options: [{label,
   description, preview}]}` + bt + `, every key present. An option's ` + bt + `preview` + bt + ` is shown under it verbatim (not as markdown): put
   there the exact text that choosing it stands for, such as the prompt a later node will run, and read it back with

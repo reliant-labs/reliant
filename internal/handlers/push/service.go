@@ -18,6 +18,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"google.golang.org/protobuf/types/known/timestamppb"
 
+	configv1 "github.com/reliant-labs/reliant/gen/reliant/config/v1"
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
 	"github.com/reliant-labs/reliant/internal/auth"
@@ -38,11 +39,14 @@ const (
 // by type. The rpc methods on *Service are where this service's logic lives;
 // see the forge `api` / `services` skill.
 type Deps struct {
-	Logger  *slog.Logger
-	Config  *config.Config
-	Devices Devices
-	Sender  Sender
-	Channel Channel
+	Logger   *slog.Logger
+	Config   *config.Config
+	Devices  Devices
+	Sender   Sender
+	Channel  Channel
+	Settings Settings
+	// Notifications holds the switch that stops all sending, tests too.
+	Notifications *configv1.NotificationsConfig
 	// Sessions ties a device to the sign-in it was registered from. nil in a
 	// deployment that keeps no sign-in sessions: the browser then drops its
 	// subscription itself as it signs out.
@@ -72,6 +76,9 @@ func (d Deps) validateDeps() error {
 	}
 	if d.Channel == nil {
 		return fmt.Errorf("push: Deps.Channel is required")
+	}
+	if d.Settings == nil {
+		return fmt.Errorf("push: Deps.Settings is required")
 	}
 	return nil
 }

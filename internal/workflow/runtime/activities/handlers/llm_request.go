@@ -501,6 +501,11 @@ type resolvedLLMCall struct {
 	// path's question (§10).
 	plan fundingPlan
 
+	// WithheldTools are the tools not to offer this turn: the media
+	// generators nothing in the run's scope can serve under the free trial's
+	// AI credit.
+	WithheldTools []string
+
 	// TagCompactionThreshold is the tag preference's compaction threshold, 0
 	// when none applied. The caller uses it only when neither the node arg
 	// nor the model value set one.
@@ -693,6 +698,12 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 				// told to connect a provider or held on the chat's provider.
 				if refusal := drivers.OrgPolicyRefusal(ctx, spec.scope(), availableDrivers, selector, true); refusal != nil {
 					return nil, orgPolicyRefused(ctx, spec, refusal)
+				}
+				// A model the free trial's credit does not cover says so,
+				// never "connect a provider".
+				onManaged := spec.ChatProvider == "" || spec.ChatProvider == orgpolicy.ManagedDriverID
+				if modelID, ok := drivers.TrialExcludedModel(availableDrivers, selector); ok && onManaged {
+					return nil, &resolveFailure{msg: "failed to resolve model: " + drivers.TrialExcludedMessage(modelID), cause: err}
 				}
 				if spec.ChatProvider != "" {
 					return nil, providerSwitchHold(spec.ChatProvider, ownSelector, err)
@@ -933,6 +944,7 @@ func resolveLLMCallOnce(ctx context.Context, resolver drivers.DriverResolver, sp
 		OrgID:          spec.OrgID,
 		FundingNotice:  fundingNotice,
 		plan:           plan,
+		WithheldTools:  drivers.TrialWithheldTools(scopeDrivers),
 
 		TagCompactionThreshold: tagCompactionThreshold,
 	}, nil

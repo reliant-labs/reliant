@@ -471,3 +471,35 @@ func TestCapabilitiesFrom_ContextRoundTrip(t *testing.T) {
 	assert.Same(t, caps, CapabilitiesFrom(WithCapabilities(context.Background(), caps)))
 	assert.Nil(t, CapabilitiesFrom(WithCapabilities(context.Background(), nil)))
 }
+
+// A tool the free trial's credit does not cover is out of reach however the
+// node names it, and every refusal says what lifts that. The set records it on
+// the wire, so load_tool on any worker agrees.
+func TestCapabilities_TrialWithheldToolsAreOutOfReach(t *testing.T) {
+	resolve := func(withheld ...string) *Capabilities {
+		return ResolveCapabilities(CapabilityInputs{
+			Access:        ResolveToolAccess([]string{ToolView, ToolGenerateImage}, []string{LoadableWildcard}, nil),
+			Permission:    PermissionMutating,
+			Grants:        []string{ToolGenerateVideo},
+			TrialWithheld: withheld,
+		})
+	}
+	media := []string{ToolGenerateVideo, ToolGenerateImage}
+	open := resolve()
+	for _, name := range media {
+		assert.True(t, open.Offers(name), name)
+	}
+
+	caps := resolve(media...)
+	assert.True(t, caps.Offers(ToolView))
+	back := CapabilitiesFromProto(caps.Proto())
+	assert.Equal(t, caps, back)
+	for _, name := range media {
+		assert.False(t, back.Offers(name), name)
+		assert.False(t, back.CanLoad(name), name)
+		assert.False(t, back.Searchable(name), name)
+		assert.NotContains(t, back.Deferred(), name)
+		assert.Contains(t, back.LoadRefusal(name), "free trial's AI credit")
+		assert.Contains(t, back.Explain(name), "free trial's AI credit")
+	}
+}

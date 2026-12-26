@@ -42,28 +42,42 @@ func (rateLimitStore) CreateChatUpdate(context.Context, string, reliantv1.ChatUp
 }
 func (rateLimitStore) LoadWorkflow(context.Context, string) (*db.Workflow, error) { return nil, nil }
 
-// runRateLimitedAction runs a one-node workflow whose http/request action
-// calls srv, with the action registered through the runtime's own activity
-// wrapper (so its errors are classified as production classifies them). It
-// returns the workflow's outputs and the (mock-clock) time each attempt of
-// the action started.
+// actionNodeStore is what runActionNode's wrapper reads and writes.
+type actionNodeStore interface {
+	v2.ActivityStore
+	v2.WorkflowRows
+}
+
+// runRateLimitedAction runs runActionNode over an http/request action calling
+// srv.
 func runRateLimitedAction(t *testing.T, srv *httptest.Server) (map[string]interface{}, []time.Time) {
 	t.Helper()
 	guard := netguard.New()
 	guard.AllowLoopback = true
-	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: rateLimitStore{}, Workflows: rateLimitStore{}})
-	v2.RegisterActivity(registry, handlers.NewActionActivityWith(catalog.MustBuiltin(), httpaction.NewRunner(guard), nil))
+	return runActionNode(t, rateLimitStore{},
+		handlers.NewActionActivityWith(catalog.MustBuiltin(), httpaction.NewRunner(guard), nil),
+		"http/request@1", map[string]*structpb.Value{"url": structpb.NewStringValue(srv.URL + "/limited")})
+}
+
+// runActionNode runs a one-node workflow whose action is uses, with the action
+// registered through the runtime's own activity wrapper (so its errors are
+// classified and recorded as production does it). It returns the workflow's
+// outputs and the (mock-clock) time each attempt of the action started.
+func runActionNode(t *testing.T, store actionNodeStore, action *handlers.ActionActivity, uses string, with map[string]*structpb.Value) (map[string]interface{}, []time.Time) {
+	t.Helper()
+	registry := v2.NewActivityRegistry(v2.ActivityRegistryDeps{Store: store, Workflows: store})
+	v2.RegisterActivity(registry, action)
 	wrapped, err := registry.Get("Action")
 	require.NoError(t, err)
 
 	wf := &reliantv1.Workflow{
-		Name:  "action-rate-limit",
+		Name:  "one-action",
 		Entry: []string{"call"},
 		Nodes: []*reliantv1.Node{{
 			Id: "call", Type: model.NodeTypeAction,
 			Args: &reliantv1.Node_Action{Action: &reliantv1.ActionArgs{
-				Uses: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: "http/request@1"}},
-				With: map[string]*structpb.Value{"url": structpb.NewStringValue(srv.URL + "/limited")},
+				Uses: &reliantv1.CelString{Value: &reliantv1.CelString_Literal{Literal: uses}},
+				With: with,
 			}},
 		}},
 		Outputs: map[string]string{
@@ -103,10 +117,10 @@ func runRateLimitedAction(t *testing.T, srv *httptest.Server) (map[string]interf
 	}, activity.RegisterOptions{Name: "Cleanup"})
 
 	env.ExecuteWorkflow(v2.DynamicWorkflow, v2.WorkflowInput{
-		ChatID: "chat-rate-limit", WorkflowName: "action-rate-limit", Inputs: map[string]interface{}{},
+		ChatID: "chat-one-action", WorkflowName: "one-action", Inputs: map[string]interface{}{},
 		ExecContext: &v2.ExecutionContext{
-			WorkflowID: "wf-rate-limit", ChatID: "chat-rate-limit", Thread: "thread-rate-limit",
-			ThreadMode: model.ThreadModeNew, WorkflowName: "action-rate-limit",
+			WorkflowID: "wf-one-action", ChatID: "chat-one-action", Thread: "thread-one-action",
+			ThreadMode: model.ThreadModeNew, WorkflowName: "one-action",
 		},
 	})
 	require.True(t, env.IsWorkflowCompleted())

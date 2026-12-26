@@ -10,7 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { create } from "@bufbuild/protobuf";
 
-import { ChatActivity, MessageRole } from "../../../gen/reliant/v1/chat_pb";
+import { ChatAccessLevel, ChatActivity, MessageRole, UsageLimitWaitReason } from "../../../gen/reliant/v1/chat_pb";
 import { DaemonInfoSchema, DaemonStatus } from "../../../gen/reliant/v1/daemon_registry_pb";
 import { useActivityStore } from "../../../store/activityStore";
 import { renderWithQuery } from "../../../test/renderWithQuery";
@@ -86,7 +86,7 @@ function message(id: string, role: MessageRole): Message {
 
 const onStop = vi.fn(async () => {});
 
-function renderPresenter() {
+function renderPresenter({ busy = false }: { busy?: boolean } = {}) {
   return renderWithQuery(
     <SurfaceProvider surface="desktop">
       <ChatPresenter
@@ -97,7 +97,7 @@ function renderPresenter() {
         runOutputs={[]}
         chatId="chat-1"
         // WAITING_FOR_USAGE_LIMIT is not "running".
-        isChatBusy={false}
+        isChatBusy={busy}
         pendingApprovals={[]}
         connectionStatus="connected"
         projectId="project-1"
@@ -229,5 +229,61 @@ describe("ChatPresenter: a run held for a usage limit", () => {
     useActivityStore.getState().setActivity("chat-1", ChatActivity.IDLE);
     renderPresenter();
     expect(screen.queryByTestId("usage-limit-wait-note")).toBeNull();
+  });
+});
+
+// A collaborator's turn held for the org's accounts (chat-collaboration.md
+// §5.3): the owner reads it as a plain sentence, with their actions; a member
+// at reply or manage reads why, with no time and nothing to press; a viewer at
+// view reads nothing new. The server sends a member the reason code alone.
+describe("ChatPresenter: a wait in someone else's chat", () => {
+  const collab = UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS;
+  const memberChat = (accessLevel: ChatAccessLevel, reason?: UsageLimitWaitReason) => ({
+    id: "chat-1", workflowId: "chat-1", launchKind: "chat.start", viewerAccess: true, accessLevel, usageLimitWaitReason: reason,
+  });
+
+  it("tells the owner a collaborator's message waits for the org's accounts, in a sentence, with their actions", () => {
+    state.chat = { ...state.chat, usageLimitProvider: "your organization's AI accounts (waiting for the organization's accounts; collaborators' messages never use a personal account)", usageLimitProbing: true, usageLimitWaitReason: collab };
+    renderPresenter();
+    const note = screen.getByTestId("usage-limit-wait-note");
+    expect(note).toHaveTextContent("A collaborator's message is waiting for the organization's AI accounts");
+    expect(note).not.toHaveTextContent("usage limit");
+    expect(screen.getByTestId("usage-limit-resume-line")).toHaveTextContent("no reset time given");
+    expect(screen.getByRole("button", { name: "Retry now" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Stop" })).toBeInTheDocument();
+  });
+
+  it.each([ChatAccessLevel.REPLY, ChatAccessLevel.MANAGE])("tells a member (level %s) why it waits, with no time and nothing to press", (level) => {
+    state.chat = memberChat(level, collab);
+    renderPresenter();
+    expect(screen.getByTestId("member-wait-note")).toHaveTextContent(
+      "Waiting for the organization's AI accounts. Messages from collaborators never use a personal account.",
+    );
+    expect(screen.queryByTestId("usage-limit-wait-note")).toBeNull();
+    for (const name of ["Retry now", "Stop", /^Use /]) expect(screen.queryByRole("button", { name })).toBeNull();
+    expect(screen.getByTestId("member-wait-note")).not.toHaveTextContent(/resumes|trying again|in \d/);
+  });
+
+  it("says nothing it cannot know to a member when the wait has no reason code", () => {
+    state.chat = memberChat(ChatAccessLevel.REPLY);
+    renderPresenter();
+    const note = screen.getByTestId("member-wait-note");
+    expect(note).toHaveTextContent("The agent is waiting and will carry on by itself.");
+    expect(note).not.toHaveTextContent(/organization|usage limit|Anthropic/);
+  });
+
+  it("shows a viewer at view no wait note", () => {
+    state.chat = memberChat(ChatAccessLevel.VIEW, collab);
+    renderPresenter();
+    expect(screen.queryByTestId("member-wait-note")).toBeNull();
+    expect(screen.queryByTestId("usage-limit-wait-note")).toBeNull();
+  });
+
+  it("shows a member the thinking indicator during a turn", () => {
+    state.chat = memberChat(ChatAccessLevel.REPLY);
+    useActivityStore.getState().setActivity("chat-1", ChatActivity.RUNNING);
+    renderPresenter({ busy: true });
+    expect(screen.getByTestId("thinking-indicator")).toBeInTheDocument();
+    expect(screen.queryByTestId("member-wait-note")).toBeNull();
   });
 });

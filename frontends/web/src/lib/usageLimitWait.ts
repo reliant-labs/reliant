@@ -13,7 +13,7 @@
  * Pure: no React, no RPCs.
  */
 
-import type { Chat } from "@/gen/reliant/v1/chat_pb";
+import { UsageLimitWaitReason, type Chat } from "@/gen/reliant/v1/chat_pb";
 
 export interface UsageLimitWait {
   /** Who imposed the limit; empty when unknown. */
@@ -22,13 +22,17 @@ export interface UsageLimitWait {
   resumesAt: number;
   /** The provider named no reset: resumesAt is the next probe, not a promise. */
   probing: boolean;
+  /** Why it waits, when the server names it with a code (Chat.usage_limit_wait_reason). */
+  reason?: UsageLimitWaitReason;
 }
 
 /** The wait a chat carries, or undefined when it is not waiting on one. */
-export function usageLimitWaitOf(chat: Pick<Chat, "usageLimitResumesAt" | "usageLimitProvider" | "usageLimitProbing"> | undefined): UsageLimitWait | undefined {
+export function usageLimitWaitOf(
+  chat: Pick<Chat, "usageLimitResumesAt" | "usageLimitProvider" | "usageLimitProbing" | "usageLimitWaitReason"> | undefined,
+): UsageLimitWait | undefined {
   const at = chat?.usageLimitResumesAt ? Date.parse(chat.usageLimitResumesAt) : NaN;
   if (!chat || !Number.isFinite(at)) return undefined;
-  return { provider: chat.usageLimitProvider ?? "", resumesAt: at, probing: chat.usageLimitProbing };
+  return { provider: chat.usageLimitProvider ?? "", resumesAt: at, probing: chat.usageLimitProbing, reason: chat.usageLimitWaitReason };
 }
 
 /** "1h 12m", "12m 5s", "40s". Whole seconds under a minute, minutes above. */
@@ -55,7 +59,25 @@ export function formatResumeTime(at: number, now: number): string {
 
 /** The headline: who the run is waiting on. */
 export function usageLimitHeadline(wait: UsageLimitWait): string {
+  // A member's turn held for the org's accounts is said as what it is, not
+  // as a provider's limit (the provider names the hold's reason in brackets).
+  if (wait.reason === UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS) {
+    return "A collaborator's message is waiting for the organization's AI accounts";
+  }
   return wait.provider ? `Waiting for ${wait.provider} usage limit` : "Waiting for usage limit";
+}
+
+/**
+ * What a chat member at reply or manage reads while the owner's run waits
+ * (chat-collaboration.md §5.3): the reason when the server names it with a
+ * code, else a line that does not guess at it. Never a time: the server sends
+ * a member no retry time (a held member's turn only probes, and any other
+ * wait's reset is the owner's provider limit).
+ */
+export function memberWaitLine(reason: UsageLimitWaitReason | undefined): string {
+  return reason === UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS
+    ? "Waiting for the organization's AI accounts. Messages from collaborators never use a personal account."
+    : "The agent is waiting and will carry on by itself.";
 }
 
 /** The tail: when it carries on, with the live countdown. */

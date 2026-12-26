@@ -182,8 +182,11 @@ type ModelInfo struct {
 	// larger pin is capped to it, since compaction must fire before the prompt
 	// ceiling is reached. 0 = unknown, no cap.
 	MaxCompactionThreshold int64 `protobuf:"varint,19,opt,name=max_compaction_threshold,json=maxCompactionThreshold,proto3" json:"max_compaction_threshold,omitempty"`
-	unknownFields          protoimpl.UnknownFields
-	sizeCache              protoimpl.SizeCache
+	// Set only in ListModelsResponse.unavailable_models: why the caller cannot
+	// use this model, written for them.
+	UnavailableReason string `protobuf:"bytes,20,opt,name=unavailable_reason,json=unavailableReason,proto3" json:"unavailable_reason,omitempty"`
+	unknownFields     protoimpl.UnknownFields
+	sizeCache         protoimpl.SizeCache
 }
 
 func (x *ModelInfo) Reset() {
@@ -335,6 +338,13 @@ func (x *ModelInfo) GetMaxCompactionThreshold() int64 {
 	return 0
 }
 
+func (x *ModelInfo) GetUnavailableReason() string {
+	if x != nil {
+		return x.UnavailableReason
+	}
+	return ""
+}
+
 // LocalModelSource locates a local model on a specific daemon's machine.
 type LocalModelSource struct {
 	state    protoimpl.MessageState `protogen:"open.v1"`
@@ -477,9 +487,17 @@ type ListModelsResponse struct {
 	// What each declared tag selector resolves to for the calling user's
 	// configured providers, in ListAllTags order. Tags that resolve to nothing
 	// (or only to non-text models, e.g. image-gen) are omitted.
-	Tiers         []*TierResolution `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`
-	unknownFields protoimpl.UnknownFields
-	sizeCache     protoimpl.SizeCache
+	Tiers []*TierResolution `protobuf:"bytes,3,rep,name=tiers,proto3" json:"tiers,omitempty"`
+	// Models a connected provider serves that the caller cannot use as things
+	// stand, each with unavailable_reason set: today, the managed models the
+	// free sandbox trial's AI credit does not include. Kept apart from
+	// `models` so a client that does not know the field never offers one.
+	UnavailableModels []*ModelInfo `protobuf:"bytes,4,rep,name=unavailable_models,json=unavailableModels,proto3" json:"unavailable_models,omitempty"`
+	// Why voice (calls and dictation) is not offered to the caller, written
+	// for them. Empty when it is not ruled out.
+	VoiceUnavailableReason string `protobuf:"bytes,5,opt,name=voice_unavailable_reason,json=voiceUnavailableReason,proto3" json:"voice_unavailable_reason,omitempty"`
+	unknownFields          protoimpl.UnknownFields
+	sizeCache              protoimpl.SizeCache
 }
 
 func (x *ListModelsResponse) Reset() {
@@ -531,6 +549,20 @@ func (x *ListModelsResponse) GetTiers() []*TierResolution {
 		return x.Tiers
 	}
 	return nil
+}
+
+func (x *ListModelsResponse) GetUnavailableModels() []*ModelInfo {
+	if x != nil {
+		return x.UnavailableModels
+	}
+	return nil
+}
+
+func (x *ListModelsResponse) GetVoiceUnavailableReason() string {
+	if x != nil {
+		return x.VoiceUnavailableReason
+	}
+	return ""
 }
 
 // TierResolution is what a tag selector resolves to for this user right now.
@@ -3305,7 +3337,7 @@ var File_reliant_v1_catalog_proto protoreflect.FileDescriptor
 const file_reliant_v1_catalog_proto_rawDesc = "" +
 	"\n" +
 	"\x18reliant/v1/catalog.proto\x12\n" +
-	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1breliant/v1/connection.proto\x1a\x18reliant/v1/trigger.proto\"\xb8\x05\n" +
+	"reliant.v1\x1a\x1bbuf/validate/validate.proto\x1a\x1cgoogle/protobuf/struct.proto\x1a\x1breliant/v1/connection.proto\x1a\x18reliant/v1/trigger.proto\"\xe7\x05\n" +
 	"\tModelInfo\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x12\n" +
 	"\x04name\x18\x02 \x01(\tR\x04name\x12\x1a\n" +
@@ -3325,7 +3357,8 @@ const file_reliant_v1_catalog_proto_rawDesc = "" +
 	"\x14supports_temperature\x18\x10 \x01(\bR\x13supportsTemperature\x122\n" +
 	"\x05local\x18\x11 \x01(\v2\x1c.reliant.v1.LocalModelSourceR\x05local\x12@\n" +
 	"\x1cdefault_compaction_threshold\x18\x12 \x01(\x03R\x1adefaultCompactionThreshold\x128\n" +
-	"\x18max_compaction_threshold\x18\x13 \x01(\x03R\x16maxCompactionThreshold\"\xb0\x01\n" +
+	"\x18max_compaction_threshold\x18\x13 \x01(\x03R\x16maxCompactionThreshold\x12-\n" +
+	"\x12unavailable_reason\x18\x14 \x01(\tR\x11unavailableReason\"\xb0\x01\n" +
 	"\x10LocalModelSource\x12\x1b\n" +
 	"\tdaemon_id\x18\x01 \x01(\tR\bdaemonId\x12!\n" +
 	"\fmachine_name\x18\x02 \x01(\tR\vmachineName\x12\x1f\n" +
@@ -3335,11 +3368,13 @@ const file_reliant_v1_catalog_proto_rawDesc = "" +
 	"\x06online\x18\x05 \x01(\bR\x06online\":\n" +
 	"\x11ListModelsRequest\x12\x1a\n" +
 	"\x06org_id\x18\x01 \x01(\tH\x00R\x05orgId\x88\x01\x01B\t\n" +
-	"\a_org_id\"\x8b\x01\n" +
+	"\a_org_id\"\x8b\x02\n" +
 	"\x12ListModelsResponse\x12-\n" +
 	"\x06models\x18\x01 \x03(\v2\x15.reliant.v1.ModelInfoR\x06models\x12\x14\n" +
 	"\x05total\x18\x02 \x01(\x05R\x05total\x120\n" +
-	"\x05tiers\x18\x03 \x03(\v2\x1a.reliant.v1.TierResolutionR\x05tiers\"d\n" +
+	"\x05tiers\x18\x03 \x03(\v2\x1a.reliant.v1.TierResolutionR\x05tiers\x12D\n" +
+	"\x12unavailable_models\x18\x04 \x03(\v2\x15.reliant.v1.ModelInfoR\x11unavailableModels\x128\n" +
+	"\x18voice_unavailable_reason\x18\x05 \x01(\tR\x16voiceUnavailableReason\"d\n" +
 	"\x0eTierResolution\x12\x10\n" +
 	"\x03tag\x18\x01 \x01(\tR\x03tag\x12\x19\n" +
 	"\bmodel_id\x18\x02 \x01(\tR\amodelId\x12%\n" +
@@ -3665,73 +3700,74 @@ var file_reliant_v1_catalog_proto_depIdxs = []int32{
 	3,  // 0: reliant.v1.ModelInfo.local:type_name -> reliant.v1.LocalModelSource
 	2,  // 1: reliant.v1.ListModelsResponse.models:type_name -> reliant.v1.ModelInfo
 	6,  // 2: reliant.v1.ListModelsResponse.tiers:type_name -> reliant.v1.TierResolution
-	2,  // 3: reliant.v1.ListModelsByProviderResponse.models:type_name -> reliant.v1.ModelInfo
-	9,  // 4: reliant.v1.ListAvailableModelsResponse.models:type_name -> reliant.v1.AvailableModelInfo
-	12, // 5: reliant.v1.ListToolsResponse.tools:type_name -> reliant.v1.ToolInfo
-	15, // 6: reliant.v1.NodeInputField.children:type_name -> reliant.v1.NodeInputField
-	16, // 7: reliant.v1.NodeInputField.options:type_name -> reliant.v1.NodeFieldOption
-	15, // 8: reliant.v1.NodeInfo.input_fields:type_name -> reliant.v1.NodeInputField
-	15, // 9: reliant.v1.NodeInfo.output_fields:type_name -> reliant.v1.NodeInputField
-	17, // 10: reliant.v1.ListNodesResponse.nodes:type_name -> reliant.v1.NodeInfo
-	18, // 11: reliant.v1.ListNodesResponse.categories:type_name -> reliant.v1.NodeCategory
-	22, // 12: reliant.v1.CELNamespaceInfo.fields:type_name -> reliant.v1.CELFieldInfo
-	22, // 13: reliant.v1.CELNodeOutputSchema.fields:type_name -> reliant.v1.CELFieldInfo
-	22, // 14: reliant.v1.CELHelperTypeInfo.fields:type_name -> reliant.v1.CELFieldInfo
-	23, // 15: reliant.v1.GetCELCompletionsResponse.namespaces:type_name -> reliant.v1.CELNamespaceInfo
-	24, // 16: reliant.v1.GetCELCompletionsResponse.functions:type_name -> reliant.v1.CELFunctionInfo
-	25, // 17: reliant.v1.GetCELCompletionsResponse.node_output_schemas:type_name -> reliant.v1.CELNodeOutputSchema
-	26, // 18: reliant.v1.GetCELCompletionsResponse.helper_types:type_name -> reliant.v1.CELHelperTypeInfo
-	0,  // 19: reliant.v1.CatalogEntrySummary.kind:type_name -> reliant.v1.CatalogEntryKind
-	28, // 20: reliant.v1.CatalogEntrySummary.integration:type_name -> reliant.v1.CatalogIntegration
-	45, // 21: reliant.v1.CatalogEntrySummary.auth_kinds:type_name -> reliant.v1.ConnectionAuthKind
-	0,  // 22: reliant.v1.SearchCatalogRequest.kinds:type_name -> reliant.v1.CatalogEntryKind
-	29, // 23: reliant.v1.SearchCatalogResponse.entries:type_name -> reliant.v1.CatalogEntrySummary
-	30, // 24: reliant.v1.SearchCatalogResponse.category_facets:type_name -> reliant.v1.CatalogFacet
-	0,  // 25: reliant.v1.ListCatalogIntegrationsRequest.kinds:type_name -> reliant.v1.CatalogEntryKind
-	28, // 26: reliant.v1.CatalogIntegrationListing.integration:type_name -> reliant.v1.CatalogIntegration
-	34, // 27: reliant.v1.ListCatalogIntegrationsResponse.integrations:type_name -> reliant.v1.CatalogIntegrationListing
-	30, // 28: reliant.v1.ListCatalogIntegrationsResponse.category_facets:type_name -> reliant.v1.CatalogFacet
-	38, // 29: reliant.v1.GetCatalogEntryResponse.entry:type_name -> reliant.v1.CatalogEntry
-	29, // 30: reliant.v1.CatalogEntry.summary:type_name -> reliant.v1.CatalogEntrySummary
-	46, // 31: reliant.v1.CatalogEntry.params_schema:type_name -> google.protobuf.Struct
-	46, // 32: reliant.v1.CatalogEntry.output_schema:type_name -> google.protobuf.Struct
-	46, // 33: reliant.v1.CatalogEntry.payload_schema:type_name -> google.protobuf.Struct
-	39, // 34: reliant.v1.CatalogEntry.connection:type_name -> reliant.v1.CatalogConnectionRequirement
-	46, // 35: reliant.v1.CatalogEntry.value_schema:type_name -> google.protobuf.Struct
-	47, // 36: reliant.v1.CatalogConnectionRequirement.methods:type_name -> reliant.v1.IntegrationAuthMethod
-	48, // 37: reliant.v1.CatalogConnectionRequirement.connection_params:type_name -> reliant.v1.IntegrationConnectionParam
-	43, // 38: reliant.v1.ListInputOptionsRequest.scope:type_name -> reliant.v1.ListInputOptionsRequest.ScopeEntry
-	49, // 39: reliant.v1.ListInputOptionsRequest.acting_identity:type_name -> reliant.v1.ActingIdentity
-	44, // 40: reliant.v1.InputOption.annotations:type_name -> reliant.v1.InputOption.AnnotationsEntry
-	41, // 41: reliant.v1.ListInputOptionsResponse.options:type_name -> reliant.v1.InputOption
-	1,  // 42: reliant.v1.ListInputOptionsResponse.connection_state:type_name -> reliant.v1.InputOptionsConnectionState
-	50, // 43: reliant.v1.ListInputOptionsRequest.ScopeEntry.value:type_name -> google.protobuf.Value
-	50, // 44: reliant.v1.InputOption.AnnotationsEntry.value:type_name -> google.protobuf.Value
-	4,  // 45: reliant.v1.CatalogService.ListModels:input_type -> reliant.v1.ListModelsRequest
-	7,  // 46: reliant.v1.CatalogService.ListModelsByProvider:input_type -> reliant.v1.ListModelsByProviderRequest
-	10, // 47: reliant.v1.CatalogService.ListAvailableModels:input_type -> reliant.v1.ListAvailableModelsRequest
-	13, // 48: reliant.v1.CatalogService.ListTools:input_type -> reliant.v1.ListToolsRequest
-	19, // 49: reliant.v1.CatalogService.ListNodes:input_type -> reliant.v1.ListNodesRequest
-	21, // 50: reliant.v1.CatalogService.GetCELCompletions:input_type -> reliant.v1.GetCELCompletionsRequest
-	31, // 51: reliant.v1.CatalogService.SearchCatalog:input_type -> reliant.v1.SearchCatalogRequest
-	36, // 52: reliant.v1.CatalogService.GetCatalogEntry:input_type -> reliant.v1.GetCatalogEntryRequest
-	33, // 53: reliant.v1.CatalogService.ListCatalogIntegrations:input_type -> reliant.v1.ListCatalogIntegrationsRequest
-	40, // 54: reliant.v1.CatalogService.ListInputOptions:input_type -> reliant.v1.ListInputOptionsRequest
-	5,  // 55: reliant.v1.CatalogService.ListModels:output_type -> reliant.v1.ListModelsResponse
-	8,  // 56: reliant.v1.CatalogService.ListModelsByProvider:output_type -> reliant.v1.ListModelsByProviderResponse
-	11, // 57: reliant.v1.CatalogService.ListAvailableModels:output_type -> reliant.v1.ListAvailableModelsResponse
-	14, // 58: reliant.v1.CatalogService.ListTools:output_type -> reliant.v1.ListToolsResponse
-	20, // 59: reliant.v1.CatalogService.ListNodes:output_type -> reliant.v1.ListNodesResponse
-	27, // 60: reliant.v1.CatalogService.GetCELCompletions:output_type -> reliant.v1.GetCELCompletionsResponse
-	32, // 61: reliant.v1.CatalogService.SearchCatalog:output_type -> reliant.v1.SearchCatalogResponse
-	37, // 62: reliant.v1.CatalogService.GetCatalogEntry:output_type -> reliant.v1.GetCatalogEntryResponse
-	35, // 63: reliant.v1.CatalogService.ListCatalogIntegrations:output_type -> reliant.v1.ListCatalogIntegrationsResponse
-	42, // 64: reliant.v1.CatalogService.ListInputOptions:output_type -> reliant.v1.ListInputOptionsResponse
-	55, // [55:65] is the sub-list for method output_type
-	45, // [45:55] is the sub-list for method input_type
-	45, // [45:45] is the sub-list for extension type_name
-	45, // [45:45] is the sub-list for extension extendee
-	0,  // [0:45] is the sub-list for field type_name
+	2,  // 3: reliant.v1.ListModelsResponse.unavailable_models:type_name -> reliant.v1.ModelInfo
+	2,  // 4: reliant.v1.ListModelsByProviderResponse.models:type_name -> reliant.v1.ModelInfo
+	9,  // 5: reliant.v1.ListAvailableModelsResponse.models:type_name -> reliant.v1.AvailableModelInfo
+	12, // 6: reliant.v1.ListToolsResponse.tools:type_name -> reliant.v1.ToolInfo
+	15, // 7: reliant.v1.NodeInputField.children:type_name -> reliant.v1.NodeInputField
+	16, // 8: reliant.v1.NodeInputField.options:type_name -> reliant.v1.NodeFieldOption
+	15, // 9: reliant.v1.NodeInfo.input_fields:type_name -> reliant.v1.NodeInputField
+	15, // 10: reliant.v1.NodeInfo.output_fields:type_name -> reliant.v1.NodeInputField
+	17, // 11: reliant.v1.ListNodesResponse.nodes:type_name -> reliant.v1.NodeInfo
+	18, // 12: reliant.v1.ListNodesResponse.categories:type_name -> reliant.v1.NodeCategory
+	22, // 13: reliant.v1.CELNamespaceInfo.fields:type_name -> reliant.v1.CELFieldInfo
+	22, // 14: reliant.v1.CELNodeOutputSchema.fields:type_name -> reliant.v1.CELFieldInfo
+	22, // 15: reliant.v1.CELHelperTypeInfo.fields:type_name -> reliant.v1.CELFieldInfo
+	23, // 16: reliant.v1.GetCELCompletionsResponse.namespaces:type_name -> reliant.v1.CELNamespaceInfo
+	24, // 17: reliant.v1.GetCELCompletionsResponse.functions:type_name -> reliant.v1.CELFunctionInfo
+	25, // 18: reliant.v1.GetCELCompletionsResponse.node_output_schemas:type_name -> reliant.v1.CELNodeOutputSchema
+	26, // 19: reliant.v1.GetCELCompletionsResponse.helper_types:type_name -> reliant.v1.CELHelperTypeInfo
+	0,  // 20: reliant.v1.CatalogEntrySummary.kind:type_name -> reliant.v1.CatalogEntryKind
+	28, // 21: reliant.v1.CatalogEntrySummary.integration:type_name -> reliant.v1.CatalogIntegration
+	45, // 22: reliant.v1.CatalogEntrySummary.auth_kinds:type_name -> reliant.v1.ConnectionAuthKind
+	0,  // 23: reliant.v1.SearchCatalogRequest.kinds:type_name -> reliant.v1.CatalogEntryKind
+	29, // 24: reliant.v1.SearchCatalogResponse.entries:type_name -> reliant.v1.CatalogEntrySummary
+	30, // 25: reliant.v1.SearchCatalogResponse.category_facets:type_name -> reliant.v1.CatalogFacet
+	0,  // 26: reliant.v1.ListCatalogIntegrationsRequest.kinds:type_name -> reliant.v1.CatalogEntryKind
+	28, // 27: reliant.v1.CatalogIntegrationListing.integration:type_name -> reliant.v1.CatalogIntegration
+	34, // 28: reliant.v1.ListCatalogIntegrationsResponse.integrations:type_name -> reliant.v1.CatalogIntegrationListing
+	30, // 29: reliant.v1.ListCatalogIntegrationsResponse.category_facets:type_name -> reliant.v1.CatalogFacet
+	38, // 30: reliant.v1.GetCatalogEntryResponse.entry:type_name -> reliant.v1.CatalogEntry
+	29, // 31: reliant.v1.CatalogEntry.summary:type_name -> reliant.v1.CatalogEntrySummary
+	46, // 32: reliant.v1.CatalogEntry.params_schema:type_name -> google.protobuf.Struct
+	46, // 33: reliant.v1.CatalogEntry.output_schema:type_name -> google.protobuf.Struct
+	46, // 34: reliant.v1.CatalogEntry.payload_schema:type_name -> google.protobuf.Struct
+	39, // 35: reliant.v1.CatalogEntry.connection:type_name -> reliant.v1.CatalogConnectionRequirement
+	46, // 36: reliant.v1.CatalogEntry.value_schema:type_name -> google.protobuf.Struct
+	47, // 37: reliant.v1.CatalogConnectionRequirement.methods:type_name -> reliant.v1.IntegrationAuthMethod
+	48, // 38: reliant.v1.CatalogConnectionRequirement.connection_params:type_name -> reliant.v1.IntegrationConnectionParam
+	43, // 39: reliant.v1.ListInputOptionsRequest.scope:type_name -> reliant.v1.ListInputOptionsRequest.ScopeEntry
+	49, // 40: reliant.v1.ListInputOptionsRequest.acting_identity:type_name -> reliant.v1.ActingIdentity
+	44, // 41: reliant.v1.InputOption.annotations:type_name -> reliant.v1.InputOption.AnnotationsEntry
+	41, // 42: reliant.v1.ListInputOptionsResponse.options:type_name -> reliant.v1.InputOption
+	1,  // 43: reliant.v1.ListInputOptionsResponse.connection_state:type_name -> reliant.v1.InputOptionsConnectionState
+	50, // 44: reliant.v1.ListInputOptionsRequest.ScopeEntry.value:type_name -> google.protobuf.Value
+	50, // 45: reliant.v1.InputOption.AnnotationsEntry.value:type_name -> google.protobuf.Value
+	4,  // 46: reliant.v1.CatalogService.ListModels:input_type -> reliant.v1.ListModelsRequest
+	7,  // 47: reliant.v1.CatalogService.ListModelsByProvider:input_type -> reliant.v1.ListModelsByProviderRequest
+	10, // 48: reliant.v1.CatalogService.ListAvailableModels:input_type -> reliant.v1.ListAvailableModelsRequest
+	13, // 49: reliant.v1.CatalogService.ListTools:input_type -> reliant.v1.ListToolsRequest
+	19, // 50: reliant.v1.CatalogService.ListNodes:input_type -> reliant.v1.ListNodesRequest
+	21, // 51: reliant.v1.CatalogService.GetCELCompletions:input_type -> reliant.v1.GetCELCompletionsRequest
+	31, // 52: reliant.v1.CatalogService.SearchCatalog:input_type -> reliant.v1.SearchCatalogRequest
+	36, // 53: reliant.v1.CatalogService.GetCatalogEntry:input_type -> reliant.v1.GetCatalogEntryRequest
+	33, // 54: reliant.v1.CatalogService.ListCatalogIntegrations:input_type -> reliant.v1.ListCatalogIntegrationsRequest
+	40, // 55: reliant.v1.CatalogService.ListInputOptions:input_type -> reliant.v1.ListInputOptionsRequest
+	5,  // 56: reliant.v1.CatalogService.ListModels:output_type -> reliant.v1.ListModelsResponse
+	8,  // 57: reliant.v1.CatalogService.ListModelsByProvider:output_type -> reliant.v1.ListModelsByProviderResponse
+	11, // 58: reliant.v1.CatalogService.ListAvailableModels:output_type -> reliant.v1.ListAvailableModelsResponse
+	14, // 59: reliant.v1.CatalogService.ListTools:output_type -> reliant.v1.ListToolsResponse
+	20, // 60: reliant.v1.CatalogService.ListNodes:output_type -> reliant.v1.ListNodesResponse
+	27, // 61: reliant.v1.CatalogService.GetCELCompletions:output_type -> reliant.v1.GetCELCompletionsResponse
+	32, // 62: reliant.v1.CatalogService.SearchCatalog:output_type -> reliant.v1.SearchCatalogResponse
+	37, // 63: reliant.v1.CatalogService.GetCatalogEntry:output_type -> reliant.v1.GetCatalogEntryResponse
+	35, // 64: reliant.v1.CatalogService.ListCatalogIntegrations:output_type -> reliant.v1.ListCatalogIntegrationsResponse
+	42, // 65: reliant.v1.CatalogService.ListInputOptions:output_type -> reliant.v1.ListInputOptionsResponse
+	56, // [56:66] is the sub-list for method output_type
+	46, // [46:56] is the sub-list for method input_type
+	46, // [46:46] is the sub-list for extension type_name
+	46, // [46:46] is the sub-list for extension extendee
+	0,  // [0:46] is the sub-list for field type_name
 }
 
 func init() { file_reliant_v1_catalog_proto_init() }

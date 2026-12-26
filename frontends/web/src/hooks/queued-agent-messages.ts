@@ -114,6 +114,8 @@ function toQueuedRow(message: QueuedAgentMessage): QueuedAgentMessageView {
     created_at: message.createdAt,
     sender_kind: message.senderKind,
     attachments: message.attachments,
+    ...(message.authorUserId ? { author_user_id: message.authorUserId } : {}),
+    ...(message.authorName ? { author_name: message.authorName } : {}),
   };
 }
 
@@ -124,6 +126,8 @@ function fromQueuedRow(row: QueuedAgentMessageView): QueuedAgentMessage {
     createdAt: row.created_at,
     senderKind: row.sender_kind,
     attachments: row.attachments,
+    authorUserId: row.author_user_id,
+    authorName: row.author_name,
   });
 }
 

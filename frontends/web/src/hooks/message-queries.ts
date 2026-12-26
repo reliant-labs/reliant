@@ -9,6 +9,7 @@ import { keepHeldBodies } from "@reliantlabs/sdk/client";
 import { queryClient } from "../lib/query-client";
 import { isLocalOnlyMessageId } from "../lib/pendingSends";
 import { recordToolResults } from "../lib/toolResultSink";
+import { hasSeveralHumanAuthors } from "../lib/messageAuthors";
 import { chatKeys, seedChatDetail } from "./chat-queries";
 import * as chatActions from "./chat-actions";
 
@@ -485,6 +486,32 @@ export function useMessages(
     enabled: !!chatId,
     ...messageListQueryOptions,
   });
+}
+
+const selectSeveralHumanAuthors = (data: MessageListResult): boolean => hasSeveralHumanAuthors(data.messages);
+
+/**
+ * Whether more than one person wrote in a chat's loaded messages
+ * (lib/messageAuthors). The same entry useMessages reads, narrowed to a
+ * boolean, so a row asking re-renders only when the answer changes.
+ */
+export function useHasSeveralHumanAuthors(chatId?: string): boolean {
+  // An observer of the entry useMessages fills, never a fetch of its own
+  // (enabled: false still reads and follows the cache). On the app's one
+  // client, named: a transcript row renders outside any provider in places,
+  // and in its tests.
+  return (
+    useQuery(
+      {
+        queryKey: messageKeys.list(chatId ?? ""),
+        queryFn: ({ client }) => seedChatMessages(client, chatId!, DEFAULT_RECENT_MESSAGES),
+        ...messageListQueryOptions,
+        enabled: false,
+        select: selectSeveralHumanAuthors,
+      },
+      queryClient,
+    ).data ?? false
+  );
 }
 
 /**

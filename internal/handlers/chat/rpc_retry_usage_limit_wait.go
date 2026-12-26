@@ -12,6 +12,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/launch"
+	"github.com/reliant-labs/reliant/internal/llm/drivererrors"
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/models"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -44,6 +45,9 @@ func usableFallbackModel(ctx context.Context, userID string, chat *db.Chat, mode
 		if refusal, isRefusal := orgpolicy.RefusalOf(drivers.CheckOrgPolicy(ctx, scope, models.DriverID(driverID), refused.Funding, modelID, false)); isRefusal {
 			return "", svcerr.WithReason(svcerr.FailedPrecondition(refusal.Message()), refusal.Reason)
 		}
+	}
+	if excluded, ok := drivers.TrialExcludedModel(avail, models.ModelSelector{ID: modelAtDriver}); ok {
+		return "", svcerr.WithReason(svcerr.FailedPrecondition(drivers.TrialExcludedMessage(excluded)), drivererrors.ReasonTrialModelNotIncluded)
 	}
 	cfg, ok := avail.Drivers[models.DriverID(driverID)]
 	if !ok || !cfg.IsConfigured() {

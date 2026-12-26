@@ -180,6 +180,13 @@ describe("voice tools", () => {
     expect(prompt).toContain("Looking something up hands nothing over");
   });
 
+  it("the prompt asks for the answer first, each thing once, and no defending itself", () => {
+    const prompt = frontAgentPrompt({ project: "landing" });
+    expect(prompt).toContain("Start with the answer itself.");
+    expect(prompt).toContain("Say each thing once");
+    expect(prompt).toContain("without defending yourself");
+  });
+
   it("the prompt of a continued call carries its earlier turns", () => {
     const prompt = frontAgentPrompt({ project: "landing", earlier: ["You: start the deploy", "Reliant: On it."] });
     expect(prompt).toContain("Earlier in this call");

@@ -114,6 +114,7 @@ import { formatMachineSpec } from "@/components/Billing/machineSpecs";
 import { MachineCost } from "@/components/Billing/MachineCost";
 import { CardInset } from "@/components/forge-ui/card";
 import { MachineDiskCard } from "./MachineDiskCard";
+import { MachineHistoryCard } from "./MachineHistoryCard";
 import { MachineHousekeepingCard } from "./MachineHousekeepingCard";
 import { HousekeepingDot } from "@/components/inbox/InboxNavItem";
 import { useMachineHousekeepingItems } from "@/hooks/inbox-queries";
@@ -1928,6 +1929,9 @@ function EnvironmentDetail({
 
           {/* The machine's and the daemon's CPU, memory and open files. */}
           {connected && <MachineResourcesCard daemon={daemon} />}
+
+          {/* What it reported over time, and what was wrong when. */}
+          <MachineHistoryCard daemonId={daemonId} />
 
           {/* Every volume the machine reports, and what fills the full one. */}
           <MachineDiskCard

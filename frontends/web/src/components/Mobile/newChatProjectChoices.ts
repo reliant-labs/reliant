@@ -27,7 +27,7 @@
 
 import type { DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
 import type { Project } from "@/hooks/project-queries";
-import { isUsableMachineForChat } from "@/lib/chatMachine";
+import { isAwakeMachine, isUsableMachineForChat } from "@/lib/chatMachine";
 import { canChoose, canSetUpElsewhere, projectPlacement, type InstallRow } from "@/lib/projectPlacement";
 import { daemonLabel } from "../Automations/daemonChoices";
 
@@ -40,7 +40,11 @@ export interface ProjectChoice {
   kind: ProjectChoiceKind;
   /** Where it is, or what picking it does, in words ("On laptop", "Set up on laptop"). */
   description: string;
-  /** The first connected machine it is on (ready), for the row under the picker. */
+  /**
+   * The connected machine the chat is carried to. Unset when several have the
+   * project and one is awake: the chat is then placed as any other
+   * (hooks/useNewChatMachine), not on whichever is listed first.
+   */
   machineId?: string;
 }
 
@@ -62,7 +66,7 @@ function choiceFor(project: Project, { installs, daemons, setUpTarget }: Project
   const ready = connected.filter((d) => placement.stateOn(d.daemonId) === "ready");
   const landing = connected.filter((d) => canChoose(placement, d.daemonId) && placement.stateOn(d.daemonId) !== "ready");
   if (ready.length > 0) {
-    return { project, kind: "ready", description: `On ${placesOf(ready.map((d) => daemonLabel(d, d.daemonId)))}`, machineId: ready[0].daemonId };
+    return { project, kind: "ready", description: `On ${placesOf(ready.map((d) => daemonLabel(d, d.daemonId)))}`, machineId: ready.length > 1 && ready.some(isAwakeMachine) ? undefined : ready[0].daemonId };
   }
   if (landing.length > 0) {
     return { project, kind: "ready", description: `Setting up on ${daemonLabel(landing[0], landing[0].daemonId)}…`, machineId: landing[0].daemonId };

@@ -62,6 +62,8 @@ type service struct {
 	members Members
 	// mailboxes names the mailbox a send goes out from (nil: unknown).
 	mailboxes Mailboxes
+	// inbox hears of changes to what waits on a reviewer (nil: nobody told).
+	inbox InboxUpdates
 	// log is where causes withheld from the caller go.
 	log *slog.Logger
 	// sendTimeout bounds one Email.Send (EmailSendTimeout; tests shorten it).
@@ -107,6 +109,7 @@ func New(deps Deps) Service {
 		admins:       deps.Admins,
 		members:      deps.Members,
 		mailboxes:    deps.Mailboxes,
+		inbox:        deps.Inbox,
 		log:          slog.Default(),
 		sendTimeout:  EmailSendTimeout,
 	}

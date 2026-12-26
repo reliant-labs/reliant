@@ -3,7 +3,6 @@ package question
 
 import (
 	"context"
-	"errors"
 	"testing"
 	"time"
 
@@ -88,27 +87,20 @@ func TestResolveQuestion_NodeContinueAnswerIsSentToTheChat(t *testing.T) {
 	answer := `{"answers":[{"question":"Merge it?","selected":["Fix","Continue"],"freetext":"rename the flag"}]}`
 	want := "Answer to the question this workflow asked (ask_question, question_id: q-continue, key: pr-1-review):\n\nQ: Merge it?\nA: Fix — rename the flag"
 
-	f.messages.mainErr = errors.New("delivery unavailable")
-	require.Error(t, f.answer(t, "q-continue", answer))
-	assert.Equal(t, db.QuestionStatusPending, f.status(t, "q-continue").Status,
-		"an answer that was not delivered can be given again")
-
-	f.messages.mainErr = nil
 	require.NoError(t, f.answer(t, "q-continue", answer))
 
 	assert.Empty(t, f.messages.agentSends)
-	require.Len(t, f.messages.mainSends, 2)
-	sent := f.messages.mainSends[1]
+	require.Len(t, f.messages.mainSends, 1)
+	sent := f.messages.mainSends[0]
 	assert.Equal(t, f.chatID, sent.ChatId)
 	assert.Empty(t, sent.GetTargetThread(), "the main thread")
 	require.Len(t, sent.Messages, 1)
 	assert.Equal(t, reliantv1.MessageRole_MESSAGE_ROLE_USER, sent.Messages[0].Role)
 	assert.Equal(t, want, sent.Messages[0].Content)
-	assert.Equal(t, f.messages.mainSends[0].GetClientMessageId(), sent.GetClientMessageId(),
-		"a retry names the message the first attempt may have saved")
-	assert.Equal(t, []bool{true, true}, f.messages.continuesRun)
-	assert.Equal(t, []bool{false, false}, f.messages.llmOnly, "a node's question has no card to show the answer on")
-	assert.Equal(t, []bool{false, false}, f.messages.yielded)
+	assert.NotEmpty(t, sent.GetClientMessageId(), "so sending it again writes nothing twice")
+	assert.Equal(t, []bool{true}, f.messages.continuesRun)
+	assert.Equal(t, []bool{false}, f.messages.llmOnly, "a node's question has no card to show the answer on")
+	assert.Equal(t, []bool{false}, f.messages.yielded)
 
 	q := f.status(t, "q-continue")
 	assert.Equal(t, db.QuestionStatusResolved, q.Status)

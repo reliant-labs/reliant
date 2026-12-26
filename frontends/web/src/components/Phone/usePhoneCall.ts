@@ -12,6 +12,7 @@ import { create } from "zustand";
 
 import { useProjects } from "../../hooks/project-queries";
 import { phoneProjectDefault } from "../../lib/urlState/shellScope";
+import { useVoiceLimitStore } from "../../store/voiceLimitStore";
 import { useShellCurrentProject } from "../Layout/sidebar/useShellCurrentProject";
 import { useOpenCallChat } from "../Voice/callParts";
 import { prepareMicrophone } from "../Voice/microphone";
@@ -53,10 +54,13 @@ export function usePhoneCall() {
   const hasChat = useVoiceCallStore((s) => s.chatId !== null);
   const start = useVoiceCallStore((s) => s.start);
   const openCallChat = useOpenCallChat();
+  const refusal = useVoiceLimitStore((s) => s.reason);
   const ready = onCall ? hasChat : !isLoading && !unknown;
   return {
-    /** Whether this app has a voice service to call. */
-    available: voiceAvailable(),
+    /** Whether there is a voice service this person may call. */
+    available: voiceAvailable() && (onCall || !refusal),
+    /** Why the server says they may not, "" when it does not. */
+    refusal,
     onCall,
     ready,
     /** Starts a call, or goes back to the one that is on. */

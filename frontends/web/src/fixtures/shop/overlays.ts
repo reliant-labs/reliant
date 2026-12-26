@@ -40,6 +40,7 @@ import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
 import { gtmHandlers } from "./handlers/reliant/gtm";
 import { gtmAccess } from "./handlers/reliant/gtmAccess";
+import { inboxHandlers } from "./handlers/reliant/inbox";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -47,6 +48,7 @@ import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
+import { chatCollabOverlay } from "./overlays/chatCollab";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
@@ -433,6 +435,20 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx), streamUserUpdates: (_req, ctx) => userStream(ctx) }),
     });
   },
+  /** A chat two people write in, opened by URL, as its owner sees it (overlays/chatCollab.ts). */
+  "chat-collab-owner": () => chatCollabOverlay("owner"),
+  /** The same chat, someone else's, with the reader at manage, reply, view, or at no level (an older server). */
+  "chat-collab-manage": () => chatCollabOverlay("manage"),
+  "chat-collab-reply": () => chatCollabOverlay("reply"),
+  "chat-collab-view": () => chatCollabOverlay("view"),
+  "chat-collab-unset": () => chatCollabOverlay("unset"),
+  /** The reader at reply while the agent waits on a question. */
+  "chat-collab-question": () => chatCollabOverlay("reply", { question: true }),
+  /** The reader at reply on a chat its owner put on their own AI account: a send is refused by name. */
+  "chat-collab-funded": () => chatCollabOverlay("reply", { funded: true }),
+  /** The reader at reply while their message waits for the organization's AI accounts; and the owner's view of the same wait. */
+  "chat-collab-waiting": () => chatCollabOverlay("reply", { waiting: true }),
+  "chat-collab-owner-waiting": () => chatCollabOverlay("owner", { waiting: true }),
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */
   "chat-waits-degraded": () =>
     defineFixturePack({
@@ -477,7 +493,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
-  "early-access": () => defineFixturePack({ name: "early-access", scenario: serve(GtmService, { getGtmAccess: gtmAccess(true) }) }),
+  "early-access": () => defineFixturePack({ name: "early-access", scenario: { ...serve(GtmService, { getGtmAccess: gtmAccess(true) }), ...inboxHandlers({ gtm: true }) } }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */
   [PENDING_LIST_CHATS]: () =>
     defineFixturePack({ name: PENDING_LIST_CHATS, routes: (router) => router.service(ChatService, { listChats: (_req, ctx) => pending(ctx.signal) }) }),

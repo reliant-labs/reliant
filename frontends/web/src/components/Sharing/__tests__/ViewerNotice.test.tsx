@@ -58,6 +58,15 @@ describe("ViewerNotice", () => {
     expect(note).not.toHaveTextContent("a member");
   });
 
+  it("at a level a collaboration server names, says what the reader cannot do, not that only the owner can", () => {
+    // Members at reply write in it too: "Only Dana can send" would be wrong.
+    render(<ViewerNotice chat={{ ...(chat as object), accessLevel: 1 } as never} />);
+    const note = screen.getByRole("note", { name: "Read-only chat" });
+    expect(note).toHaveTextContent("Shared by Dana with Acme · Read only");
+    expect(note).toHaveTextContent("you can't send messages, approve tool calls or answer questions in it. Tool results stay on Dana's machine.");
+    expect(note).not.toHaveTextContent("Only Dana");
+  });
+
   it("lets an org admin make it private, and leaves the chat they can no longer read", async () => {
     state.role = "admin";
     render(<ViewerNotice chat={chat} />);

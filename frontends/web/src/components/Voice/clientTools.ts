@@ -18,6 +18,7 @@ import { MemoryKind, MemoryScope, MemoryStatus, type MemoryService } from "../..
 import type { ProjectService } from "../../gen/reliant/v1/project_pb";
 import type { PullRequestCheck, PullRequestRecord, PullRequestRecordService } from "../../gen/reliant/v1/pull_request_record_pb";
 import { gitHubRepoSlug } from "../Automations/oncallSetup";
+import { gtmReviewTitle } from "../inbox/gtmReview";
 import { activityOf, chatView } from "./chatView";
 import type { ClientTool } from "./lightTools";
 import { isUnsure, sendWhenHeard } from "./sendWhenHeard";
@@ -72,6 +73,8 @@ function inboxDetail(item: InboxItem): string {
       return p.value.title;
     case "automationFailing":
       return p.value.detail;
+    case "gtmReview":
+      return gtmReviewTitle(p.value.count);
     case "automationLaunchFailed":
     case "automationRunPaused":
       return p.value.reason;

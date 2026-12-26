@@ -126,6 +126,10 @@ message ModelInfo {
   // larger pin is capped to it, since compaction must fire before the prompt
   // ceiling is reached. 0 = unknown, no cap.
   int64 max_compaction_threshold = 19;
+
+  // Set only in ListModelsResponse.unavailable_models: why the caller cannot
+  // use this model, written for them.
+  string unavailable_reason = 20;
 }
 
 // LocalModelSource locates a local model on a specific daemon's machine.
@@ -162,6 +166,14 @@ message ListModelsResponse {
   // configured providers, in ListAllTags order. Tags that resolve to nothing
   // (or only to non-text models, e.g. image-gen) are omitted.
   repeated TierResolution tiers = 3;
+  // Models a connected provider serves that the caller cannot use as things
+  // stand, each with unavailable_reason set: today, the managed models the
+  // free sandbox trial's AI credit does not include. Kept apart from
+  // `models` so a client that does not know the field never offers one.
+  repeated ModelInfo unavailable_models = 4;
+  // Why voice (calls and dictation) is not offered to the caller, written
+  // for them. Empty when it is not ruled out.
+  string voice_unavailable_reason = 5;
 }
 
 // TierResolution is what a tag selector resolves to for this user right now.

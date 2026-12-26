@@ -105,6 +105,7 @@ export {
   FAILED_SEND_PREFIX,
   optimisticSendId,
   failedSendId,
+  memberSendId,
   isLocalOnlyMessageId,
   clientIdOfFailedSend,
 } from "@reliantlabs/sdk/client";

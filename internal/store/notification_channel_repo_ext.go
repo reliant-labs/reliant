@@ -127,6 +127,18 @@ WHERE user_id = ?0 AND channel = ?1 AND updated_at = ?2`, s.UserID, s.Channel, s
 	return nil
 }
 
+// WakeNotificationChannel makes the person's channel due at once if it is on and
+// waits because it had nothing to send with. It turns nothing on.
+func WakeNotificationChannel(ctx context.Context, db orm.Context, userID, channel string, now time.Time) error {
+	_, err := db.Bun().NewRaw(`
+UPDATE notification_channels SET check_at = ?2, problem = '', problem_at = NULL
+WHERE user_id = ?0 AND channel = ?1 AND enabled AND problem = 'not_connected'`, userID, channel, now).Exec(ctx)
+	if err != nil {
+		return fmt.Errorf("failed to wake a notification channel: %w", err)
+	}
+	return nil
+}
+
 func notificationChannelToCore(r *NotificationChannel) *core.NotificationChannel {
 	return &core.NotificationChannel{
 		UserID: r.UserID, Channel: r.Channel, Enabled: r.Enabled,
