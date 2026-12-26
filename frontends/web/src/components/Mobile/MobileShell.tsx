@@ -51,7 +51,8 @@
  * was deferred, and never connected at all.
  *
  * The shell also reads the Inbox counts once (`MobileInboxBadgeSync`) for the
- * badge every screen's menu button and the drawer's Inbox row show.
+ * badge every screen's menu button and the drawer's Inbox row show, and the
+ * GTM work waiting on the person (`MobileGtmWaitingSync`).
  *
  * ## 5. Navigation feedback
  *
@@ -68,6 +69,7 @@ import { MobileLayout } from "./MobileLayout";
 import { MobileNavDrawer } from "./MobileNavDrawer";
 import { MobileNavigationFeedback } from "./MobileNavigationFeedback";
 import { MobileInboxBadgeSync } from "./MobileInboxBadgeSync";
+import { MobileGtmWaitingSync } from "./MobileGtmWaitingSync";
 import { MobileScopeSync } from "./MobileScopeSync";
 import { PhoneCallRow } from "../Voice/CallRow";
 import { useCurrentUser } from "@/hooks/useOnboardingQueries";
@@ -199,6 +201,7 @@ export function MobileShell() {
       <MobileNavDrawer isOpen={isDrawerOpen} onClose={closeDrawer} />
       <MobileScopeSync />
       <MobileInboxBadgeSync />
+      <MobileGtmWaitingSync />
       <MobileNavigationFeedback />
     </MobileLayout>
   );
