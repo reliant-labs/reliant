@@ -357,7 +357,7 @@ func (m *MockMessageWriter) SaveMessageToThreadCalls() []MockMessageWriterSaveMe
 var _ MessageWriter = (*MockMessageWriter)(nil)
 
 // forge:section MockResolver
-// forge:hash=b46ec0a5cc6cbbc90a57af2737f0e70d6dfe9039279d84f18f19f66550362d5f
+// forge:hash=a0d5f9a2b532269418336449ca09d11bbd1893812c2067af922fbf478457f5ad
 
 // MockResolver is a test mock for the Resolver interface.
 //
@@ -377,6 +377,7 @@ type MockResolver struct {
 	SettleAsyncAnswerClaimFunc      func(context.Context, string, string, string, []string, bool, *string, string) (store.AsyncAnswerSettlement, error)
 	AsyncAnswerLandedIDsFunc        func(context.Context, string, []string) ([]string, error)
 	ClearUndeliveredAsyncAnswerFunc func(context.Context, string, []string) (int, error)
+	ReclaimRefusedAsyncAnswerFunc   func(context.Context, string, string, []string) (int, bool, error)
 }
 
 // ResolveQuestion records the call and delegates to ResolveQuestionFunc when set.
@@ -458,6 +459,15 @@ func (m *MockResolver) ClearUndeliveredAsyncAnswer(ctx context.Context, chatID s
 		return m.ClearUndeliveredAsyncAnswerFunc(ctx, chatID, ids)
 	}
 	return 0, contractkit.MockNotSet("MockResolver", "ClearUndeliveredAsyncAnswer")
+}
+
+// ReclaimRefusedAsyncAnswer records the call and delegates to ReclaimRefusedAsyncAnswerFunc when set.
+func (m *MockResolver) ReclaimRefusedAsyncAnswer(ctx context.Context, chatID string, thread string, ids []string) (int, bool, error) {
+	m.Recorder.Record("ReclaimRefusedAsyncAnswer", ctx, chatID, thread, ids)
+	if m.ReclaimRefusedAsyncAnswerFunc != nil {
+		return m.ReclaimRefusedAsyncAnswerFunc(ctx, chatID, thread, ids)
+	}
+	return 0, false, contractkit.MockNotSet("MockResolver", "ReclaimRefusedAsyncAnswer")
 }
 
 // MockResolverResolveQuestionCall is one recorded call of MockResolver.ResolveQuestion, one
@@ -667,6 +677,30 @@ func (m *MockResolver) ClearUndeliveredAsyncAnswerCalls() []MockResolverClearUnd
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ChatID, _ = c.Args[1].(string)
 		r.Ids, _ = c.Args[2].([]string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockResolverReclaimRefusedAsyncAnswerCall is one recorded call of MockResolver.ReclaimRefusedAsyncAnswer, one
+// field per parameter.
+type MockResolverReclaimRefusedAsyncAnswerCall struct {
+	Ctx    context.Context
+	ChatID string
+	Thread string
+	Ids    []string
+}
+
+// ReclaimRefusedAsyncAnswerCalls returns every recorded ReclaimRefusedAsyncAnswer call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ReclaimRefusedAsyncAnswer").
+func (m *MockResolver) ReclaimRefusedAsyncAnswerCalls() []MockResolverReclaimRefusedAsyncAnswerCall {
+	var out []MockResolverReclaimRefusedAsyncAnswerCall
+	for _, c := range m.Recorder.Calls("ReclaimRefusedAsyncAnswer") {
+		var r MockResolverReclaimRefusedAsyncAnswerCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ChatID, _ = c.Args[1].(string)
+		r.Thread, _ = c.Args[2].(string)
+		r.Ids, _ = c.Args[3].([]string)
 		out = append(out, r)
 	}
 	return out

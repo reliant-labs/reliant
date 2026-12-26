@@ -132,6 +132,37 @@ func TestEveryMessageWriterIsFenced(t *testing.T) {
 			t.Fatalf("%s under the held claim wrote nothing", writers[w].name)
 		}
 	}
+	// Taking an answer back from a mailbox (a refused retry, a fresh
+	// delivery's undelivered rows) is fenced too: under a lost claim it
+	// deletes nothing.
+	t.Run("reclaim", func(t *testing.T) {
+		queued := mailMsg("reclaim-queued", f.chat, f.main, f.spawn, core.AgentMessageKindHumanMessage, t0)
+		undelivered := mailMsg("reclaim-undelivered", f.chat, f.main, f.spawn, core.AgentMessageKindHumanMessage, t0)
+		for _, m := range []*core.AgentMessage{queued, undelivered} {
+			if err := store.EnqueueAgentMessage(ctx, f.env.ORM, m); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if _, err := f.env.SQL.Exec(`UPDATE agent_messages SET status = $1 WHERE id = $2`, int32(core.AgentMessageStatusUndelivered), undelivered.ID); err != nil {
+			t.Fatal(err)
+		}
+		ids := []string{queued.ID, undelivered.ID}
+		if _, _, err := store.ReclaimRefusedAsyncAnswer(lost, f.env.ORM, f.chat, f.spawn, ids); !errors.Is(err, core.ErrAnswerFenceLost) {
+			t.Fatalf("ReclaimRefusedAsyncAnswer under a lost claim = %v, want ErrAnswerFenceLost", err)
+		}
+		if _, err := store.ClearUndeliveredAsyncAnswer(lost, f.env.ORM, f.chat, ids); !errors.Is(err, core.ErrAnswerFenceLost) {
+			t.Fatalf("ClearUndeliveredAsyncAnswer under a lost claim = %v, want ErrAnswerFenceLost", err)
+		}
+		for _, id := range ids {
+			if !written(t, id, true) {
+				t.Fatalf("a delete under a lost claim took %s", id)
+			}
+		}
+		deleted, delivered, err := store.ReclaimRefusedAsyncAnswer(held, f.env.ORM, f.chat, f.spawn, ids)
+		if err != nil || deleted != 2 || delivered {
+			t.Fatalf("ReclaimRefusedAsyncAnswer under the held claim = %d, %v, %v; want both unread rows taken back", deleted, delivered, err)
+		}
+	})
 	// A claim resolved — the answer delivered — fences off a late write too.
 	if ok, err := store.ResolveAsyncAnswerClaim(ctx, f.env.ORM, q.ID, token, sp(`{"answer":"yes"}`), "", t0); err != nil || !ok {
 		t.Fatalf("ResolveAsyncAnswerClaim = %v, %v", ok, err)

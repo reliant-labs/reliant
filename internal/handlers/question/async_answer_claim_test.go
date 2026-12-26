@@ -121,7 +121,7 @@ func (m *landingMessenger) attempt(ctx context.Context, kind, thread, body, clie
 			return err
 		}
 	}
-	if kind == "agent" && refuse {
+	if kind == "agent" && (refuse || m.ended(ctx, thread)) {
 		return errAgentRefused
 	}
 	write := func(ctx context.Context) error {
@@ -152,6 +152,16 @@ func (m *landingMessenger) attempt(ctx context.Context, kind, thread, body, clie
 }
 
 var errAgentRefused = errors.New("refused")
+
+// ended reports whether thread has ended, which the chat service refuses a
+// message to (a terminal thread).
+func (m *landingMessenger) ended(ctx context.Context, thread string) bool {
+	var status int32
+	if err := m.f.repo.ORM().QueryRow(ctx, `SELECT status FROM threads WHERE id = $1`, thread).Scan(&status); err != nil {
+		return false
+	}
+	return core.ThreadStatusIsTerminal(core.ThreadStatus(status))
+}
 
 func (m *landingMessenger) SendAgentMessage(ctx context.Context, req *connect.Request[reliantv1.SendAgentMessageRequest]) (*connect.Response[reliantv1.SendAgentMessageResponse], error) {
 	err := m.attempt(ctx, "agent", req.Msg.ThreadId, req.Msg.Message, req.Msg.GetClientMessageId())
@@ -930,4 +940,127 @@ func TestAsyncAnswer_SubAgentFallback(t *testing.T) {
 	assert.True(t, svcerr.IsFailedPrecondition(f.answerAs(owner, "q", postgresAnswer)))
 	assert.Len(t, f.sends.attempts(), 2, "the owner's answer is sent nowhere")
 	assert.Equal(t, &sqlite, f.status(t, "q").ResponseData)
+}
+
+// endAgent ends the sub-agent, as its run finishing does; with status, its
+// answer row (the first message written) is left as the sweep or a drain
+// leaves it: undelivered, or delivered.
+func (f *claimFixture) endAgent(t *testing.T, row string, status *core.AgentMessageStatus) {
+	t.Helper()
+	ctx := context.Background()
+	_, err := f.repo.ORM().Exec(ctx, `UPDATE threads SET status = $1 WHERE id = $2`, int32(db.ThreadStatusCompleted), f.spawnID)
+	require.NoError(t, err)
+	if status != nil {
+		var at *time.Time
+		if *status == core.AgentMessageStatusDelivered {
+			now := time.Now()
+			at = &now
+		}
+		_, err = f.repo.ORM().Exec(ctx, `UPDATE agent_messages SET status = $1, delivered_at = $3 WHERE id = $2`,
+			int32(*status), row, at)
+		require.NoError(t, err)
+	}
+}
+
+// mailboxOf is every row in thread's mailbox.
+func (f *claimFixture) mailboxOf(t *testing.T, thread string) []string {
+	t.Helper()
+	var ids []string
+	require.NoError(t, f.repo.ORM().Bun().NewRaw(`SELECT id FROM agent_messages WHERE chat_id = ? AND to_thread_id = ?`,
+		f.chatID, thread).Scan(context.Background(), &ids))
+	return ids
+}
+
+// queuedForAgentThenRetried has dana's answer to the sub-agent queued in its
+// mailbox while its start failed, then retried; between the retry's landed
+// lookup and its send, atRetry runs (the reviewer's barrier). It returns the
+// first message's id.
+func (f *claimFixture) queuedForAgentThenRetried(t *testing.T, atRetry func(row string), retryErr *error) string {
+	t.Helper()
+	f.askAsync(t, "q", f.spawnID)
+	f.sends.startErr = startFails
+	require.Error(t, f.answerAs("dana", "q", sqliteAnswer))
+	f.sends.startErr = nil
+	written := f.written(t)
+	require.Len(t, written, 1, "queued in the sub-agent's mailbox")
+	require.NotNil(t, f.claim(t, "q").ClaimToken, "landed: the claim stays")
+	var once sync.Once
+	f.sends.setGate(func(d delivery) error {
+		if d.kind == "agent" {
+			once.Do(func() { atRetry(written[0]) })
+		}
+		return nil
+	})
+	*retryErr = f.answerAs("dana", "q", sqliteAnswer)
+	f.sends.setGate(nil)
+	return written[0]
+}
+
+// A retry to a sub-agent that has ended since its answer was queued is
+// refused. The refusal does not mean the agent read it: whether the sweep
+// marked the row undelivered or it is still queued, the unread copy is taken
+// back and the answer goes to the main thread, once.
+func TestAsyncAnswer_RetryToAnEndedAgentIsForwardedOnce(t *testing.T) {
+	undelivered := core.AgentMessageStatusUndelivered
+	for name, status := range map[string]*core.AgentMessageStatus{"undelivered": &undelivered, "still queued": nil} {
+		t.Run(name, func(t *testing.T) {
+			f := newClaimFixture(t)
+			var err error
+			first := f.queuedForAgentThenRetried(t, func(row string) { f.endAgent(t, row, status) }, &err)
+
+			require.NoError(t, err)
+			assert.Empty(t, f.mailboxOf(t, f.spawnID), "nothing left in the ended agent's mailbox")
+			main := f.mailboxOf(t, f.mainID)
+			require.Len(t, main, 1, "one message, on the main thread")
+			assert.NotEqual(t, first, main[0], "the forwarded answer")
+			assert.Len(t, f.written(t), 1)
+			q := f.status(t, "q")
+			assert.Equal(t, db.QuestionStatusResolved, q.Status)
+			assert.Equal(t, &sqlite, q.ResponseData)
+		})
+	}
+}
+
+// The agent read the queued answer before it ended (the drain won the row):
+// the refused retry finds it read, succeeds, and forwards nothing.
+func TestAsyncAnswer_RetryRefusedAfterTheAgentReadIt(t *testing.T) {
+	f := newClaimFixture(t)
+	delivered := core.AgentMessageStatusDelivered
+	var err error
+	first := f.queuedForAgentThenRetried(t, func(row string) { f.endAgent(t, row, &delivered) }, &err)
+
+	require.NoError(t, err)
+	assert.Equal(t, []string{first}, f.written(t), "the answer the agent read, and nothing more")
+	for _, d := range f.sends.attempts() {
+		assert.NotEqual(t, "main", d.kind, "nothing forwarded")
+	}
+	assert.Equal(t, db.QuestionStatusResolved, f.status(t, "q").Status)
+}
+
+// The forward after the unread copy was taken back fails: nothing of the
+// answer is written, so the claim is released and the question is
+// answerable again.
+func TestAsyncAnswer_RetryForwardFailsIsAnswerableAgain(t *testing.T) {
+	f := newClaimFixture(t)
+	var err error
+	f.queuedForAgentThenRetried(t, func(row string) {
+		f.endAgent(t, row, nil)
+		f.sends.mu.Lock()
+		f.sends.gate = func(d delivery) error {
+			if d.kind == "main" {
+				return connect.NewError(connect.CodeUnavailable, errors.New("the main thread could not be reached"))
+			}
+			return nil
+		}
+		f.sends.mu.Unlock()
+	}, &err)
+
+	require.Error(t, err)
+	assert.Empty(t, f.written(t), "nothing of the answer is left")
+	state := f.claim(t, "q")
+	assert.Equal(t, int32(db.QuestionStatusPending), state.Status)
+	assert.Nil(t, state.ClaimToken, "the claim is released")
+
+	require.NoError(t, f.answerAs(owner, "q", postgresAnswer), "answerable again")
+	assert.Len(t, f.written(t), 1)
 }
