@@ -46,6 +46,7 @@ func (s *Service) UpdateItem(
 		InThread:          m.InThread,
 		PublishPRURL:      m.PublishPrUrl,
 		UTMTagging:        optEnumIn[gtmsvc.UTMTagging](m.UtmTagging),
+		ReviewerUserID:    m.ReviewerUserId,
 	}
 	if m.GetEmailTo() != nil {
 		to := append([]string{}, m.GetEmailTo().GetAddresses()...)
