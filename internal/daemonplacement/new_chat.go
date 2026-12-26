@@ -45,9 +45,10 @@ type NewChat struct {
 	// LeastBusy: the user asked for the least busy machine, which passes over
 	// their default one.
 	LeastBusy bool
-	// Provides reports whether a machine provides the workflow the chat runs.
-	// The run reads it from its machine's own synced catalog, so a machine
-	// without it would refuse the start. nil when every machine does.
+	// Provides reports whether a machine provides the workflow the chat runs,
+	// with every workflow and preset it uses. The run reads them from its
+	// machine's own synced catalog, so a machine missing one would refuse the
+	// start. nil when every machine does.
 	Provides func(ctx context.Context, daemonID string) bool
 }
 
@@ -77,7 +78,7 @@ const (
 	PassedDegraded    = "can't start processes"
 	PassedVerifying   = "checking its checkout"
 	PassedDisk        = "low on disk"
-	PassedNoWorkflow  = "doesn't have this workflow"
+	PassedNoWorkflow  = "can't run this workflow"
 	PassedNotAttached = "doesn't have every project of this chat"
 )
 

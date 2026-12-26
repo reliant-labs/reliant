@@ -8,7 +8,8 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
-	"github.com/reliant-labs/reliant/internal/daemonplacement"
+	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/launch"
 )
 
 // GetNewChatMachine previews where StartChat would place a new chat that names
@@ -29,8 +30,8 @@ func (s *Service) GetNewChatMachine(
 		// Its chats run with no machine.
 		return connect.NewResponse(&pb.GetNewChatMachineResponse{}), nil
 	}
-	chat := daemonplacement.NewChat{UserID: userID, ProjectID: project.ID, AttachedProjectIDs: req.Msg.GetAttachedProjectIds()}
-	placed, err := s.placeNewChat(ctx, chat, req.Msg.GetWorkflow(), "")
+	spec := launch.Spec{OwnerUserID: userID, ProjectID: project.ID, Workflow: req.Msg.GetWorkflow()}
+	placed, err := s.placeNewChat(ctx, core.TriggerEventKindChatStart, spec, req.Msg.GetAttachedProjectIds(), false)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to choose a machine"))
 	}

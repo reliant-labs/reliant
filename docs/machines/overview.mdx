@@ -42,7 +42,7 @@ A branched chat is the exception to choosing freely. Its [workspace](/features/w
 
 With a project on more than one machine, the picker offers **Automatic (least busy)** and names the machine it would pick now. It is what new chats use until you set a default machine. Reliant counts what is running on each machine, whatever started it, and weighs that by the machine's CPUs, so a machine a third the size gets a third as many chats. When machines are equally busy they take turns.
 
-A machine is passed over while it is offline, restarting, low on disk or unable to start processes, while Reliant is still checking the project's checkout after the machine connected, and when it doesn't have the workflow or every project the chat needs. If none of your machines can take the chat, it goes where it would go without Automatic.
+A machine is passed over while it is offline, restarting, low on disk or unable to start processes, while Reliant is still checking the project's checkout after the machine connected, when its copy of the project can't run the chat's workflow (the workflow, or another workflow or a preset it uses, is missing or invalid there), and when it doesn't have every project the chat needs. If none of your machines can take the chat, it goes where it would go without Automatic.
 
 The machine is chosen once, when the chat starts. The chat then stays there, even if another machine becomes less busy.
 

@@ -253,7 +253,7 @@ func (s *Service) startChat(
 		if wakeChat == nil {
 			//nolint:staticcheck // SA1019: deprecated for clients only (startOnGroup sets it)
 			attached := msg.GetAttachedProjectIds()
-			spec.NewChatMachine = s.machineForNewChat(ctx, spec, attached, msg.GetLeastBusyMachine())
+			spec.NewChatMachine = s.machineForNewChat(ctx, eventKind, spec, attached, msg.GetLeastBusyMachine())
 		}
 	}
 	// A new chat has no row yet; the wake still has to target the machine the

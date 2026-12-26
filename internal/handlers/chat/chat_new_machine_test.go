@@ -174,33 +174,105 @@ func TestGetNewChatMachineHidesAnotherUsersProject(t *testing.T) {
 	assert.Equal(t, connect.CodeNotFound, svcerr.Code(err))
 }
 
+// syncCatalog stores what a machine synced of the project: its workflows and
+// presets, by name.
+func (e *startDaemonEnv) syncCatalog(t *testing.T, daemonID string, workflows, presets map[string]string) {
+	t.Helper()
+	var storedWorkflows []config.StoredWorkflow
+	for slug, yaml := range workflows {
+		storedWorkflows = append(storedWorkflows, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml", YAMLContent: yaml})
+	}
+	var storedPresets []config.StoredPreset
+	for name, yaml := range presets {
+		storedPresets = append(storedPresets, config.StoredPreset{Name: name, RelativePath: ".reliant/presets/" + name + ".yaml", YAMLContent: yaml})
+	}
+	workflowsJSON, err := config.EncodeCatalogJSON(storedWorkflows)
+	require.NoError(t, err)
+	presetsJSON, err := config.EncodeCatalogJSON(storedPresets)
+	require.NoError(t, err)
+	_, err = machinecatalog.NewFromORM(e.repo.ORM(), e.repo).SyncProjectConfigSnapshot(e.ctx, &db.ProjectConfigRecord{
+		ProjectID: e.projectID, DaemonID: daemonID, ProjectWorkflowsJSON: workflowsJSON, ProjectPresetsJSON: presetsJSON, PushedAt: time.Now().UTC(),
+	}, true, nil)
+	require.NoError(t, err)
+}
+
+func leafWorkflow(name string) string {
+	return "name: " + name + "\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"
+}
+
 // A run reads a project workflow from its own machine's synced copy, so a
 // machine without the workflow is passed over rather than refusing the start.
 func TestNewChatGoesToAMachineWithItsWorkflow(t *testing.T) {
 	e, ids := spreadEnv(t, 2)
-	catalog := func(slugs ...string) *string {
-		var workflows []config.StoredWorkflow
-		for _, slug := range slugs {
-			workflows = append(workflows, config.StoredWorkflow{Slug: slug, Name: slug, RelativePath: ".reliant/workflows/" + slug + ".yaml",
-				YAMLContent: "name: " + slug + "\napiVersion: v2\nentry: [x]\nnodes:\n  - id: x\n    type: save_message\n    args: {role: assistant, content: hi}\n"})
-		}
-		encoded, err := config.EncodeCatalogJSON(workflows)
-		require.NoError(t, err)
-		return encoded
-	}
-	for id, synced := range map[string]*string{ids[0]: catalog("other"), ids[1]: catalog("other", "deploy")} {
-		_, err := machinecatalog.NewFromORM(e.repo.ORM(), e.repo).SyncProjectConfigSnapshot(e.ctx, &db.ProjectConfigRecord{
-			ProjectID: e.projectID, DaemonID: id, ProjectWorkflowsJSON: synced, PushedAt: time.Now().UTC(),
-		}, true, nil)
-		require.NoError(t, err)
-	}
+	e.syncCatalog(t, ids[0], map[string]string{"other": leafWorkflow("other")}, nil)
+	e.syncCatalog(t, ids[1], map[string]string{"other": leafWorkflow("other"), "deploy": leafWorkflow("deploy")}, nil)
 
 	for range 2 {
 		preview := e.preview(t, "project://deploy")
 		assert.Equal(t, ids[1], preview.GetDaemonId())
-		assert.Equal(t, "doesn't have this workflow", preview.GetMachines()[0].GetPassedOver())
+		assert.Equal(t, "can't run this workflow", preview.GetMachines()[0].GetPassedOver())
 	}
 	for _, m := range e.preview(t, "project://other").GetMachines() {
 		assert.Empty(t, m.GetPassedOver())
+	}
+}
+
+// The launch admits a workflow with everything it reaches, read from the chat's
+// machine. So a machine that has the workflow but not one it runs, or whose
+// preset of a builtin's is broken, is passed over however idle it is: choosing
+// it would refuse a start another machine can take.
+func TestNewChatGoesToAMachineWithAllOfItsWorkflow(t *testing.T) {
+	deploy := "name: deploy\napiVersion: v2\nentry: [run]\nnodes:\n  - id: run\n    type: workflow\n    ref: project://smoke\n"
+	for name, tc := range map[string]struct {
+		workflow    string
+		noParams    bool // it declares no model input
+		idle, busy  map[string]string
+		idlePresets map[string]string
+	}{
+		"a child workflow is missing": {
+			workflow: "project://deploy",
+			noParams: true,
+			idle:     map[string]string{"deploy": deploy},
+			busy:     map[string]string{"deploy": deploy, "smoke": leafWorkflow("smoke")},
+		},
+		"a preset a builtin uses is broken": {
+			workflow:    "builtin://pitch-deck",
+			idlePresets: map[string]string{"researcher": "params: ["},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e, ids := spreadEnv(t, 2)
+			e.syncCatalog(t, ids[0], tc.idle, tc.idlePresets)
+			e.syncCatalog(t, ids[1], tc.busy, nil)
+			resp, err := e.start(t, func(r *reliantv1.StartChatRequest) { r.DaemonId = ptr.Of(ids[1]) })
+			require.Equal(t, ids[1], e.machineOf(t, resp, err))
+			require.Equal(t, ids[0], e.preview(t, "builtin://agent").GetDaemonId(), "the other machine is the least busy")
+
+			run := func(r *reliantv1.StartChatRequest) {
+				r.Workflow = tc.workflow
+				if tc.noParams {
+					r.WorkflowParams = nil
+				}
+			}
+			_, err = e.start(t, func(r *reliantv1.StartChatRequest) { run(r); r.DaemonId = ptr.Of(ids[0]) })
+			require.Error(t, err, "the launch refuses the least busy machine")
+
+			preview := e.preview(t, tc.workflow)
+			assert.Equal(t, ids[1], preview.GetDaemonId())
+			assert.Equal(t, "can't run this workflow", preview.GetMachines()[0].GetPassedOver())
+			resp, err = e.start(t, run)
+			assert.Equal(t, ids[1], e.machineOf(t, resp, err))
+		})
+	}
+}
+
+// A preset selected for the chat is read from its machine too.
+func TestNewChatGoesToAMachineWithItsSelectedPreset(t *testing.T) {
+	e, ids := spreadEnv(t, 2)
+	e.syncCatalog(t, ids[0], nil, map[string]string{"other": "params: {mode: plan}"})
+	e.syncCatalog(t, ids[1], nil, map[string]string{"house": "params: {mode: plan}"})
+	for range 2 {
+		resp, err := e.start(t, func(r *reliantv1.StartChatRequest) { r.SelectedPresets = map[string]string{"": "house"} })
+		assert.Equal(t, ids[1], e.machineOf(t, resp, err))
 	}
 }
