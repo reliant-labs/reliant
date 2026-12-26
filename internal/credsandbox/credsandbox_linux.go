@@ -1612,10 +1612,11 @@ func makeReadOnly(path string) error {
 	// sandbox rebuilt to hide an entry (~/.config/forge without its
 	// credentials file) is a tmpfs holding a bind mount per entry, and a bind
 	// is read-only only when it is remounted so itself. The last entry for a
-	// mount point is the one on top, which the remount reaches.
+	// mount point is the one on top, which the remount reaches. Not a covered
+	// one: no path reaches it (uncovered).
 	options := map[string]string{}
 	var points []string
-	for _, m := range mounts {
+	for _, m := range uncovered(mounts) {
 		if !under(m.mountPoint, path) {
 			continue
 		}
@@ -1689,6 +1690,49 @@ func parseMounts(raw string) []mountInfo {
 			mountPoint: unescapeMount(f[4]),
 			options:    f[5],
 		})
+	}
+	return out
+}
+
+// uncovered is mounts, in order, less the ones the table proves covered: a
+// later mount took over a directory above the mount point, or above one of the
+// mounts it is inside, on the mount that directory is on. A path lookup turns
+// off there, so the covered mount stays in the table while its mount point
+// names whatever the covering mount has, and remounting that path fails or
+// reaches something else. A sandbox started inside another sees them where the
+// outer one put an overlay over directories it had already mounted in.
+//
+// Another mount on the very same point covers nothing here: the one path names
+// both and reaches the top one. Nor does a mount on "/": lookups start below it.
+func uncovered(mounts []mountInfo) []mountInfo {
+	byID := make(map[string]mountInfo, len(mounts))
+	on := make(map[[2]string]bool, len(mounts)) // parent ID and mount point
+	for _, m := range mounts {
+		byID[m.id] = m
+		on[[2]string{m.parent, m.mountPoint}] = true
+	}
+	covered := func(m mountInfo) bool {
+		// m, then each mount it is inside; the bound is for a table that
+		// names a mount its own ancestor.
+		for range mounts {
+			for d := filepath.Dir(m.mountPoint); d != "/" && d != "."; d = filepath.Dir(d) {
+				if on[[2]string{m.parent, d}] {
+					return true
+				}
+			}
+			parent, listed := byID[m.parent]
+			if !listed {
+				return false
+			}
+			m = parent
+		}
+		return false
+	}
+	var out []mountInfo
+	for _, m := range mounts {
+		if !covered(m) {
+			out = append(out, m)
+		}
 	}
 	return out
 }
