@@ -19,6 +19,7 @@ import (
 	"github.com/reliant-labs/forge/pkg/hostslot"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/testcmd"
 )
 
 // TestMain lets this test binary stand in for the reliant binary: run with
@@ -150,7 +151,7 @@ func eventually(t *testing.T, what string, cond func() bool) {
 func holder(t *testing.T, g *Gate) (release func(), s *started) {
 	t.Helper()
 	flag := filepath.Join(t.TempDir(), "release")
-	s = start(t, g, fmt.Sprintf("echo holding; while [ ! -f %s ]; do sleep 0.02; done", flag), true)
+	s = start(t, g, "echo holding; "+testcmd.Until("[ -f "+flag+" ]"), true)
 	eventually(t, "the holder to start", func() bool { return strings.Contains(s.out.String(), "holding") })
 	return func() { _ = os.WriteFile(flag, nil, 0o644) }, s
 }
