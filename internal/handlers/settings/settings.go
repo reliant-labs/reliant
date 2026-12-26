@@ -13,11 +13,13 @@ import (
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/logging"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 
 	"github.com/reliant-labs/reliant/internal/orgfunding"
 	"github.com/reliant-labs/reliant/internal/orgs"
+	"github.com/reliant-labs/reliant/internal/triggers/triggerspec"
 )
 
 // ============================================================================
@@ -49,6 +51,24 @@ func validateSettingValue(key, value string) error {
 		default:
 			return svcerr.InvalidArgument(fmt.Sprintf("%s must be always, on_capability_change or never", key))
 		}
+	}
+	if key == triggerspec.TimezoneSettingKey && !triggerspec.KnownTimezone(value) {
+		return svcerr.InvalidArgument(fmt.Sprintf("%s must be an IANA time zone name, such as America/New_York", key))
+	}
+	return nil
+}
+
+// applyTimezone moves the person's `timezone: owner` schedules after a write of
+// key: their user-level time zone is what those run in. It runs after the row
+// is committed, so a failure says the setting is saved. The schedules then
+// converge at the next startup sync, and saving the setting again retries now.
+func (s *Service) applyTimezone(ctx context.Context, userID string, projectID *string, key string) error {
+	if key != triggerspec.TimezoneSettingKey || projectID != nil {
+		return nil
+	}
+	if err := s.deps.Timezones.Reschedule(ctx, userID); err != nil {
+		logging.WarnContext(ctx, "could not reschedule after a time zone change", "user_id", userID, "error", err)
+		return svcerr.Unavailable("your time zone is saved, but some automations have not moved to it yet: save it again to retry")
 	}
 	return nil
 }

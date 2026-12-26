@@ -18,6 +18,7 @@ import {
   type RedirectOAuthProvider,
 } from "../../../lib/oauth-providers";
 import { getEventBus } from "../../../lib/events";
+import { trackAiConnected, trackAiConnectStarted, trackAiKeyFailed } from "../../../lib/aiConnectEvents";
 import { useGlobalDataStore } from "../../../store/globalDataStore";
 import { OAuthHelperPanel } from "../../OAuthHelperPanel";
 import { CopilotDevicePanel } from "../../CopilotDevicePanel";
@@ -229,8 +230,12 @@ export function ConnectPanel({
     if (!keyFileOk()) return;
     setBusy(true);
     setFeedback(null);
+    trackAiConnectStarted(provider, "key");
+    let saved = false;
     try {
       const { created } = await addApiKey(provider, apiKey);
+      saved = true;
+      trackAiConnected(provider, "key");
       await afterConnect();
       if (!created) {
         setFeedback({ ok: true, message: "That key is already connected." });
@@ -240,6 +245,7 @@ export function ConnectPanel({
       onClose();
     } catch (error) {
       const message = error instanceof Error ? error.message : "Could not add the key";
+      if (!saved) trackAiKeyFailed(provider, message);
       setFeedback({ ok: false, message: parseErrorMessage(message, provider) });
     } finally {
       setBusy(false);

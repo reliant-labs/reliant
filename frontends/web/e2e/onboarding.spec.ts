@@ -8,7 +8,7 @@ test.setTimeout(LOADING_TEST_TIMEOUT_MS);
 // ---------------------------------------------------------------------------
 // Current onboarding model (see web/src/components/OnboardingFlow/stepConfig.ts)
 //
-//   ONBOARDING_STEPS = ['compute', 'model', 'checkout', 'brief', 'project-choice', 'github-connect', 'finish']
+//   ONBOARDING_STEPS = ['compute', 'model', 'checkout', 'project-choice', 'github-connect', 'finish']
 //
 // There is no `?step=` URL param anymore — the current step is *derived* from
 // a `plan` search-param object on `/onboarding` (see deriveStep in
@@ -101,6 +101,12 @@ async function mockGrpcRoutes(page: Page) {
       contentType: 'application/json',
       body: JSON.stringify({ projects: serverProjects(page) }),
     }),
+  );
+
+  // The machine's home folder: the server always answers a listing with the
+  // absolute path it resolved, and the default project is made under it.
+  await page.route('**/reliant.v1.FileSystemService/ListDirectory', (route: Route) =>
+    route.fulfill({ json: { path: '/Users/alice', entries: [] } }),
   );
 
   // CreateProject → success stub.
@@ -342,10 +348,10 @@ async function gotoOnboardingWithPlan(page: Page, plan: Record<string, unknown>)
 // Tests
 // ---------------------------------------------------------------------------
 
-// The Compute step leads with the free answer (#2657): "Your own computer" is
-// preselected and the hosted machines fold into one disclosure under it. Pick a
-// hosted machine the way a user does: open the disclosure, pick a size. The
-// footer then offers "Continue with <size>".
+// The Compute step leads with the free answer (#2657): "On your computer" is
+// preselected and "In the cloud" follows. Pick a hosted machine the way a user
+// does: choose the cloud, then a size. The footer then offers
+// "Continue with <size>".
 async function chooseHostedMachine(dialog: Locator) {
   await dialog.getByTestId('compute-cloud-toggle').click();
   await dialog.locator('#compute-cloud-options').getByRole('button').first().click();
@@ -368,7 +374,7 @@ test.describe('Onboarding Flow', () => {
     await expect(dialog.getByRole('heading', { name: 'Choose your machine' })).toBeVisible();
     // Both answers are on offer: the free one, preselected (#2657), and the
     // hosted machines one click away.
-    await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /^On your computer/ })).toBeVisible();
     await expect(dialog.getByTestId('compute-cloud-toggle')).toBeVisible();
   });
 
@@ -445,11 +451,11 @@ test.describe('Onboarding Flow', () => {
     await expect(page).toHaveURL(/cloud_paid/, { timeout: 10_000 });
   });
 
-  test('Compute: "Use your own computer" shows self-hosted connect instructions on the same step', async ({ page }) => {
+  test('Compute: "On your computer" shows self-hosted connect instructions on the same step', async ({ page }) => {
     await gotoOnboarding(page);
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
 
-    await dialog.getByRole('button', { name: /^Your own computer/ }).click();
+    await dialog.getByRole('button', { name: /^On your computer/ }).click();
 
     // Stays on the compute step (URL keeps no `compute` plan field) — the
     // local-daemon instructions render below the machine list rather than
@@ -503,10 +509,7 @@ test.describe('Onboarding Flow', () => {
     await dialog.getByPlaceholder('sk-ant-...').fill('sk-ant-test-key');
     await dialog.getByRole('button', { name: 'Save key and start' }).click();
 
-    // Then the daily brief offer, skipped; the cloud path lands on
-    // project-choice ("What do you want to do first?").
-    await expect(dialog.getByText('Start each day with a brief')).toBeVisible({ timeout: 10_000 });
-    await dialog.getByTestId('onboarding-brief-skip').click();
+    // Cloud path lands on project-choice ("What do you want to do first?").
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible({ timeout: 10_000 });
     await expect(page).toHaveURL(/modelProvider.*anthropic|anthropic.*modelProvider/, {
       timeout: 10_000,
@@ -527,11 +530,8 @@ test.describe('Onboarding Flow', () => {
     await dialog.getByPlaceholder('sk-ant-...').fill('sk-ant-test-key');
     await dialog.getByRole('button', { name: 'Save key and start' }).click();
 
-    // Then the daily brief offer, skipped. The local path skips
-    // project-choice/github-connect and lands directly on finish ("Setting up
-    // your project") — see deriveStep in stepConfig.ts.
-    await expect(dialog.getByText('Start each day with a brief')).toBeVisible({ timeout: 10_000 });
-    await dialog.getByTestId('onboarding-brief-skip').click();
+    // Local path skips project-choice/github-connect and lands directly on
+    // finish ("Setting up your project") — see deriveStep in stepConfig.ts.
     await expect(dialog.getByText('Setting up your project')).toBeVisible({ timeout: 10_000 });
 
     // Own key + local compute: nothing to provision, so the step exits itself.
@@ -557,7 +557,6 @@ test.describe('Onboarding Flow', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -575,7 +574,6 @@ test.describe('Onboarding Flow', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -586,7 +584,6 @@ test.describe('Onboarding Flow', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
       intent: 'existing_codebase',
     });
     await expect(dialog.getByText('Choose a repository')).toBeVisible({ timeout: 10_000 });
@@ -618,7 +615,7 @@ test.describe('Onboarding Flow', () => {
       return route.fulfill({ status: 500, contentType: 'application/json', body: '{}' });
     });
 
-    await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider: 'anthropic', brief: 'off' });
+    await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider: 'anthropic' });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('Setting up your project')).toBeVisible();
 
@@ -738,7 +735,7 @@ test.describe('Onboarding – Compute with no billing (the new-user default)', (
     await expect(dialog.getByRole('button', { name: /Have a coupon code/i })).toBeEnabled();
 
     // And the self-hosted path — which needs no billing at all — is still here.
-    await expect(dialog.getByRole('button', { name: /^Your own computer/ })).toBeEnabled();
+    await expect(dialog.getByRole('button', { name: /^On your computer/ })).toBeEnabled();
   });
 
   test('the coupon field opens in place, so redeeming never leaves onboarding', async ({
@@ -782,7 +779,6 @@ test.describe('Onboarding – Failure Scenarios', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -810,7 +806,6 @@ test.describe('Onboarding – Failure Scenarios', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await expect(dialog.getByText('What do you want to do first?')).toBeVisible();
@@ -878,7 +873,6 @@ test.describe('Onboarding – Project-choice branch selection', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
     await dialog.getByRole('button', { name: /Build an app/i }).click();
@@ -892,7 +886,6 @@ test.describe('Onboarding – Project-choice branch selection', () => {
     await gotoOnboardingWithPlan(page, {
       compute: 'cloud_free_trial',
       modelProvider: 'anthropic',
-      brief: 'off',
       intent: 'existing_codebase',
     });
     const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
@@ -918,12 +911,12 @@ test.describe('Onboarding – Project-choice branch selection', () => {
         route.fulfill({ json: { daemons: [{ daemonId: 'local_1', hostname: 'laptop', status: 'DAEMON_STATUS_ACTIVE' }] } }),
       );
 
-      await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider, brief: 'off' });
+      await gotoOnboardingWithPlan(page, { compute: 'local_daemon', modelProvider });
       const dialog = page.getByRole('dialog', { name: 'Onboarding setup' });
       await expect(dialog.getByText('Setting up your project')).toBeVisible({ timeout: 10_000 });
       await expect
         .poll(() => createProject.requests)
-        .toEqual([expect.objectContaining({ name: 'my-project' })]);
+        .toEqual([expect.objectContaining({ name: 'my-project', path: '/Users/alice/Projects/my-project' })]);
 
       createProject.release();
 
@@ -995,7 +988,7 @@ test.describe('Onboarding – Navigation Edge Cases', () => {
       timeout: 5_000,
     });
 
-    await dialog.getByRole('button', { name: /^Your own computer/ }).click();
+    await dialog.getByRole('button', { name: /^On your computer/ }).click();
     await expect(
       dialog.getByText('Download / install', { exact: true }),
     ).toBeVisible({ timeout: 5_000 });

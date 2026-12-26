@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The two ways to add a project — clone a repository, open a folder — as one
+ * The ways to add a project — new, clone a repository, open a folder — as one
  * hook, so the Add project dialog and the first-run state offer exactly the
  * same actions with the same availability rules.
  *
@@ -16,16 +16,17 @@ import { defaultMachineDaemon } from "../../lib/chatMachine";
 import { useCurrentMachineStore } from "../../store/currentMachineStore";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { Cloud, FolderOpen, GitFork } from "lucide-react";
+import { Cloud, FolderOpen, GitFork, Plus } from "lucide-react";
 
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
+import { fileSystemServiceQueries } from "../../hooks/file-system-service-hooks_gen";
 import { useListProjectDaemons } from "../../hooks/project-service-hooks_gen";
 import { invalidateDaemonList } from "../../hooks/daemon-registry-queries";
 import { useGitHubCredential } from "../../hooks/useGitHubCredential";
 import { createProjectFromRepo, createProjectWithResult, fetchProjects, type Project } from "../../hooks/project-queries";
 import { machineDisplayName } from "../../lib/machineName";
 import { markMachineGone, useGoneMachinesVersion, withoutGoneMachines } from "../../lib/goneMachines";
-import { basename } from "../../lib/pathUtils";
+import { basename, dirname, joinPath } from "../../lib/pathUtils";
 import { toast } from "../../lib/toast-manager";
 import { cloudPathForRepo, repoNameFromUrl } from "../../lib/cloudProjectPath";
 import { capabilities } from "../../services/controlPlane/capabilities";
@@ -43,7 +44,26 @@ import {
   isCloneTargetGone,
   pickCloneTarget,
 } from "./cloneTargets";
-import { CLONE_REPOSITORY_LABEL, NO_CHECKOUT_PROJECT_COPY, NO_CHECKOUT_PROJECT_LABEL, OPEN_FOLDER_LABEL } from "./projectCopy";
+import { isMissingFolderError, listedNames, newFolderName, takenNames } from "./newProjectPath";
+import { retryWhileRecovering } from "./machineFolderErrors";
+import {
+  CLONE_REPOSITORY_LABEL,
+  NEW_PROJECT_COPY,
+  NEW_PROJECT_LABEL,
+  NEW_PROJECT_NO_MACHINE_COPY,
+  NO_CHECKOUT_PROJECT_COPY,
+  NO_CHECKOUT_PROJECT_LABEL,
+  OPEN_FOLDER_LABEL,
+} from "./projectCopy";
+
+/** A new project's folder: named under `parent`, or at exactly `path`. */
+export type NewFolderRequest = { name: string; daemonId: string } & (
+  | { parent: string; avoid?: ReadonlyArray<string>; path?: undefined }
+  | { path: string; parent?: undefined; avoid?: undefined }
+);
+
+/** How many numbered names to try when the server says one is a project's already. */
+const NEW_FOLDER_ATTEMPTS = 5;
 
 // The server classifies a duplicate path as AlreadyExists; the code is the
 // signal, not the message.
@@ -74,9 +94,11 @@ interface UseAddProjectOptions {
   onChooseFolderInBrowser: () => void;
   /** Called when the user picks Start without a repo (ask for its name). */
   onChooseNew?: () => void;
+  /** Called when the user picks New project. Given, it leads the actions. */
+  onChooseCreate?: () => void;
 }
 
-export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser, onChooseNew }: UseAddProjectOptions) {
+export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser, onChooseNew, onChooseCreate }: UseAddProjectOptions) {
   const queryClient = useQueryClient();
   const { refetch: refetchProjectMachines } = useListProjectDaemons({});
   const { daemons, activeDaemon, loading: daemonLoading } = useDaemonStatus();
@@ -209,6 +231,69 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser,
     [finish, folderDaemonId, refetchProjectMachines],
   );
 
+  // New project: a folder that is not there yet. The server makes whatever
+  // path it is given, existing or not, so this reads the parent first (fresh:
+  // the preview may be old) and numbers a taken name. A typed path that exists
+  // is refused: working in an existing folder is Open a folder.
+  const createNewProject = useCallback(
+    async ({ name, daemonId, parent, path, avoid = [] }: NewFolderRequest) => {
+      const folderParent = path === undefined ? parent : dirname(path);
+      const readEntries = async (): Promise<string[]> => {
+        try {
+          const listing = await queryClient.fetchQuery(
+            fileSystemServiceQueries.listDirectory(
+              { path: folderParent, daemonId },
+              { staleTime: 0, retry: retryWhileRecovering, retryDelay: 1000 },
+            ),
+          );
+          return listedNames(listing, daemonId);
+        } catch (error) {
+          // The server creates the parent along with the folder.
+          if (isMissingFolderError(error)) return [];
+          throw error;
+        }
+      };
+      const [entries, projects, checkouts] = await Promise.all([
+        readEntries(),
+        fetchProjects({ fresh: true }),
+        refetchProjectMachines(),
+      ]);
+      const taken = takenNames(folderParent, entries, [
+        ...projects.map((p) => p.path),
+        ...(checkouts?.data?.projectDaemons ?? []).filter((row) => row.daemonId === daemonId).map((row) => row.path),
+        ...avoid,
+      ]);
+      if (path !== undefined && taken.has(basename(path).toLowerCase())) {
+        throw new Error(`${path} already exists. Choose another folder, or use Open a folder to work in it.`);
+      }
+
+      for (let attempt = 1; ; attempt += 1) {
+        const folder =
+          path === undefined ? newFolderName(name, taken, projects.map((p) => p.name)) : basename(path);
+        let created;
+        try {
+          created = await createProjectWithResult({
+            name: name.trim() || folder,
+            path: path ?? joinPath(folderParent, folder),
+            description: "",
+            default_branch: "main",
+            daemon_id: daemonId,
+          });
+        } catch (error) {
+          // A project this list does not show holds the path.
+          if (path === undefined && isAlreadyExistsError(error) && attempt < NEW_FOLDER_ATTEMPTS) {
+            taken.add(folder.toLowerCase());
+            continue;
+          }
+          throw error;
+        }
+        await finish(created.project, created.projectDaemon?.daemon_id || daemonId);
+        return;
+      }
+    },
+    [finish, queryClient, refetchProjectMachines],
+  );
+
   // A project with no checkout: the server picks its path and contacts no
   // machine, so this works with none connected.
   const createNoCheckoutProject = useCallback(
@@ -225,10 +310,23 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser,
     onChooseFolderInBrowser();
   }, [onChooseFolderInBrowser]);
 
-  // The two methods, the leading one first. Each stays visible and says why
-  // when it cannot be used, so there is never a state with no way to add a
-  // project.
+  // The methods, the leading one first. Each stays visible and says why when
+  // it cannot be used, so there is never a state with no way to add a project.
   const actions: AddProjectAction[] = [];
+  if (onChooseCreate) {
+    // Never disabled: with no machine, it leads to connecting one.
+    actions.push({
+      kind: "create",
+      label: NEW_PROJECT_LABEL,
+      description: machineReachable ? NEW_PROJECT_COPY : NEW_PROJECT_NO_MACHINE_COPY,
+      icon: Plus,
+      onClick: onChooseCreate,
+      disabled: false,
+      lead: true,
+      testId: "add-project-create",
+    });
+  }
+  // Which of the two ways to bring code in comes first.
   if (showClone) {
     actions.push({
       kind: "clone",
@@ -237,7 +335,7 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser,
       icon: GitFork,
       onClick: onChooseClone,
       disabled: cloneState.kind === "blocked",
-      lead: cloneLeads,
+      lead: !onChooseCreate && cloneLeads,
       testId: "add-project-clone",
     });
   }
@@ -245,17 +343,18 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser,
     kind: "open",
     label: OPEN_FOLDER_LABEL,
     description: !machineReachable
-      ? "Connect a machine first: a folder is opened on the machine that holds it."
+      ? "Connect the machine that holds it first."
       : "Choose a machine, then browse to a folder or type its path. Reliant works in it where it is.",
     icon: FolderOpen,
     onClick: () => void chooseFolder(),
     disabled: !machineReachable,
-    lead: !cloneLeads,
+    lead: !onChooseCreate && !cloneLeads,
     testId: "add-project-open-folder",
   });
-  if (onChooseNew) {
-    // Needs no machine, so it is never disabled: a machine-less user can always start one.
+  // With no machine, New project offers this itself, saying what it gives up.
+  if (onChooseNew && (machineReachable || !onChooseCreate)) {
     actions.push({
+      quiet: !!onChooseCreate,
       kind: "new",
       label: NO_CHECKOUT_PROJECT_LABEL,
       description: NO_CHECKOUT_PROJECT_COPY,
@@ -266,10 +365,12 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser,
       testId: "add-project-no-checkout",
     });
   }
-  actions.sort((a, b) => Number(b.lead) - Number(a.lead));
+  const rank = (a: AddProjectAction) => (a.lead ? 0 : a.kind === (cloneLeads ? "clone" : "open") ? 1 : 2);
+  actions.sort((a, b) => rank(a) - rank(b));
 
   return {
     actions,
+    daemons,
     machineReachable,
     daemonLoading,
     folderDaemonId,
@@ -278,6 +379,7 @@ export function useAddProject({ onAdded, onChooseClone, onChooseFolderInBrowser,
     setChosenCloneDaemonId,
     cloneRepo,
     openFolderPath,
+    createNewProject,
     createNoCheckoutProject,
     cloneStatus,
   };

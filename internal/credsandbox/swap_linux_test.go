@@ -341,7 +341,9 @@ func (d *standIn) output(id string) string {
 	d.t.Helper()
 	var out string
 	require.NoError(d.t, json.Unmarshal([]byte(d.ask("output %s", id)), &out))
-	return strings.TrimSuffix(out, coverageWarning)
+	// The init prints coverageWarning after the command's last line, but on
+	// stderr: a pipe of its own, whose reader can be ahead of stdout's.
+	return strings.Replace(out, coverageWarning, "", 1)
 }
 
 func (d *standIn) waitOutput(id, want string) {

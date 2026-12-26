@@ -22,7 +22,10 @@
  * first-ever one, and healing on that alone wrote onboarding_completed_at for
  * users who had never seen a single step.
  *
- * The heal therefore requires a daemon that POSTDATES the user's account: one
+ * It also requires an AI provider, which every case here has
+ * (OnboardingRoute.aiStep.test.tsx covers the machine-with-no-AI cases).
+ *
+ * The heal requires a daemon that POSTDATES the user's account: one
  * created before the account existed cannot be the product of that account's
  * onboarding. Fixtures below carry both timestamps because the rule is a
  * comparison between them.
@@ -46,6 +49,13 @@ vi.mock("@/hooks/useOnboardingQueries", () => ({
   useCurrentUser: () => mockUseCurrentUser(),
   useDaemonList: () => mockUseDaemonList(),
   useCompleteOnboarding: () => ({ mutate: mockCompleteMutate }),
+}));
+
+// Every case here has an AI connected, so the machine rules are what decide;
+// a machine with no AI is OnboardingRoute.aiStep.test.tsx.
+vi.mock("@/hooks/settings-queries", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/hooks/settings-queries")>()),
+  useProviderStatuses: () => ({ data: { providers: [{ configured: true }] }, isError: false }),
 }));
 
 // The page itself is irrelevant here; we assert on routing, not rendering.

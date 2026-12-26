@@ -12,9 +12,11 @@
 import { useEffect, useId, useState } from "react";
 
 import type { Trigger } from "@/hooks/trigger-model";
+import { useOwnerTimeZone } from "@/hooks/useOwnerTimeZone";
 import { formatZonedClock } from "@/lib/cronSchedule";
+import { isOwnerTimeZone, ownerTimeZoneLabel, resolveTimeZone } from "@/lib/timeZone";
 import { automationHref } from "@/lib/workflowsArea";
-import { timelineModel, type TimelineLane } from "./comingUp";
+import { MAX_TIMELINE_LANES, TIMELINE_WINDOW_MS, timelineModel, type TimelineLane } from "./comingUp";
 
 /** Re-render on the minute so the strip slides with time. */
 function useMinuteClock(): number {
@@ -27,8 +29,9 @@ function useMinuteClock(): number {
 }
 
 /** "Nightly triage · 09:00 Europe/London". */
-export function tickLabel(name: string, tick: number, timezone: string): string {
-  return `${name} · ${formatZonedClock(tick, timezone)} ${timezone}`;
+export function tickLabel(name: string, tick: number, timezone: string, ownerZone?: string): string {
+  const named = isOwnerTimeZone(timezone) ? ownerTimeZoneLabel(ownerZone) : timezone;
+  return `${name} · ${formatZonedClock(tick, resolveTimeZone(timezone, ownerZone))} ${named}`;
 }
 
 /** Hour marks in the viewer's own clock, every 6 hours across the window. */
@@ -54,7 +57,8 @@ export function ComingUpTimeline({ triggers, now: nowOverride }: { triggers: Tri
   const clock = useMinuteClock();
   const now = nowOverride ?? clock;
   const headingId = useId();
-  const model = timelineModel(triggers, now);
+  const ownerZone = useOwnerTimeZone();
+  const model = timelineModel(triggers, now, TIMELINE_WINDOW_MS, MAX_TIMELINE_LANES, ownerZone);
 
   if (model.lanes.length === 0) return null;
 
@@ -85,7 +89,7 @@ export function ComingUpTimeline({ triggers, now: nowOverride }: { triggers: Tri
             </div>
 
             {model.lanes.map((lane) => (
-              <Lane key={lane.trigger.id} lane={lane} position={position} marks={marks.map((m) => m.at)} />
+              <Lane key={lane.trigger.id} lane={lane} position={position} marks={marks.map((m) => m.at)} ownerZone={ownerZone} />
             ))}
           </div>
           {model.hiddenCount > 0 && (
@@ -101,7 +105,7 @@ export function ComingUpTimeline({ triggers, now: nowOverride }: { triggers: Tri
               {lane.ticks.length === 0
                 ? `${lane.trigger.name}: nothing in the next 24 hours`
                 : [
-                    ...lane.ticks.slice(0, SR_TICKS_PER_LANE).map((tick) => tickLabel(lane.trigger.name, tick, lane.timezone)),
+                    ...lane.ticks.slice(0, SR_TICKS_PER_LANE).map((tick) => tickLabel(lane.trigger.name, tick, lane.timezone, ownerZone)),
                     ...(lane.ticks.length > SR_TICKS_PER_LANE
                       ? [`and ${lane.ticks.length - SR_TICKS_PER_LANE} more`]
                       : []),
@@ -119,10 +123,12 @@ function Lane({
   lane,
   position,
   marks,
+  ownerZone,
 }: {
   lane: TimelineLane;
   position: (at: number) => string;
   marks: number[];
+  ownerZone?: string;
 }) {
   return (
     <>
@@ -139,7 +145,7 @@ function Lane({
         {lane.ticks.map((tick) => (
           <span
             key={tick}
-            title={tickLabel(lane.trigger.name, tick, lane.timezone)}
+            title={tickLabel(lane.trigger.name, tick, lane.timezone, ownerZone)}
             data-testid="coming-up-tick"
             className="absolute inset-y-0.5 w-1 -translate-x-1/2 rounded-full bg-primary"
             style={{ left: position(tick) }}

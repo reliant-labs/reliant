@@ -115,8 +115,8 @@ export function HostingBudgetEditor({ orgId, budgetCents, policyVersion, canMana
         )}
       </div>
       <p className="text-meta text-muted-foreground">
-        When this month&apos;s hosting spend reaches the budget, new deploys pause. Apps already running keep running and can add a little more before
-        enforcement catches up, so it isn&apos;t a hard cap on your bill. Stored data is never deleted.
+        When this month&apos;s hosting spend reaches the budget, new deploys pause. Apps already running keep running and keep adding charges, so
+        it isn&apos;t a hard limit on your bill. Reaching the budget never deletes stored data.
       </p>
       {unserved && canManage && (
         <p role="status" className="text-meta text-muted-foreground" data-testid="hosting-budget-unserved">
