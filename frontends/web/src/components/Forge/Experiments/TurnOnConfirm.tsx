@@ -50,7 +50,7 @@ export function TurnOnConfirm({ open, flagKey, envName, confirmLabel, version, o
         Everyone in <span className="font-medium">{envName}</span> gets{" "}
         {version && (
           <>
-            version <code className="font-mono">{version}</code> of{" "}
+            the <code className="font-mono">{version}</code> version of{" "}
           </>
         )}
         <code className="font-mono">{flagKey}</code>.

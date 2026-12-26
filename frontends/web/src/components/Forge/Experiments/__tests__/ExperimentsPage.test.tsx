@@ -600,6 +600,7 @@ describe("A flag's page", () => {
     // "On" would name the segment that is giving everyone off.
     expect(screen.getByRole("radio", { name: "Everyone" })).toHaveAttribute("aria-checked", "true");
     expect(screen.getByRole("button", { name: "Turn off for everyone" })).toBeInTheDocument();
+    expect(screen.getByText(/returning the flag to its default does the same for them/)).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Let Reliant Autopilot return this flag to its default/ })).toBeInTheDocument();
     await userEvent.click(screen.getByRole("button", { name: "Return to default" }));
     expect(await screen.findByRole("dialog")).toHaveTextContent("Return new-checkout to its default in prod?");
@@ -615,7 +616,7 @@ describe("A flag's page", () => {
     detail(flag({ declaration: copy }));
     await userEvent.click(await screen.findByRole("radio", { name: "Everyone" }));
     await userEvent.click(screen.getByRole("button", { name: "Give everyone b" }));
-    expect(await screen.findByRole("dialog")).toHaveTextContent("Everyone in prod gets version b of new-checkout.");
+    expect(await screen.findByRole("dialog")).toHaveTextContent("Everyone in prod gets the b version of new-checkout.");
   });
 
   // B4: a reason and a platform's cause are notes, not a from and a to.
