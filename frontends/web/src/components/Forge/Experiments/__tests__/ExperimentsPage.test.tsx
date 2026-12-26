@@ -539,6 +539,26 @@ describe("A flag's page", () => {
     expect(screen.getByText("Unsaved, and not part of the running comparison. Restart it to apply them.")).toBeInTheDocument();
   });
 
+  it("lets a later change replace a saved audience edit, however it was typed", async () => {
+    const audience = { attribute: "plan", in: ["pro", "team"] };
+    let writes = 0;
+    const service = detail(flag(), {
+      UpdateChangeDraft: () => ({ change: ++writes === 1 ? flag({ audience, revision: "8" }) : flag({ audience: { attribute: "plan", in: ["enterprise"] }, revision: "9" }) }),
+    });
+    await userEvent.click(await screen.findByRole("radio", { name: "Percentage" }));
+    await userEvent.selectOptions(screen.getByLabelText("Who can be included"), "attribute");
+    await userEvent.type(screen.getByLabelText("Attribute"), "plan");
+    await userEvent.type(screen.getByLabelText("Values, comma separated"), "pro,team");
+    await userEvent.click(screen.getByRole("button", { name: "Save draft" }));
+    await screen.findByText("Revision 8");
+
+    // Someone else's audience arrives with the next revision.
+    await userEvent.click(screen.getByRole("checkbox", { name: /Let Reliant Autopilot turn this flag off/ }));
+    await screen.findByText("Revision 9");
+    expect(service.of("UpdateChangeDraft")).toHaveLength(2);
+    expect(screen.getByLabelText("Values, comma separated")).toHaveValue("enterprise");
+  });
+
   // B5.
   it("ends a rollout after a confirm, naming the revision, and reads Off afterwards", async () => {
     const service = detail(rollout(), { EndChangeRun: () => ({ change: flag({ mode: "CHANGE_MODE_PREVIEW", revision: "8" }) }) });
