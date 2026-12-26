@@ -265,6 +265,18 @@ func ConvertToNative(v interface{}) interface{} {
 			result[keyStr] = ConvertToNative(item)
 		}
 		return result
+	case map[interface{}]interface{}:
+		// A map literal nested in merge()'s argument. One with a key that is
+		// no string has no JSON form and stays as it is.
+		result := make(map[string]interface{}, len(val))
+		for k, item := range val {
+			keyStr, ok := k.(string)
+			if !ok {
+				return v
+			}
+			result[keyStr] = ConvertToNative(item)
+		}
+		return result
 	default:
 		return convertTypedContainer(v)
 	}
