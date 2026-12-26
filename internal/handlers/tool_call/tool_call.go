@@ -11,6 +11,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // cancelChildWorkflowForToolCall stops the workflow a spawn tool call started.
@@ -114,6 +115,18 @@ func chatWorkflowIDLookup(repo chatReader) func(ctx context.Context, chatID stri
 	}
 }
 
+// withCallMachine names the machine the call's row says it was sent to, for a
+// signal to it. A row without one (written before the call started, or by an
+// older worker) and a row of another chat's call with the same id leave the
+// machine to the router.
+func (s *Service) withCallMachine(ctx context.Context, chatID, toolCallID string) context.Context {
+	call, err := s.deps.Repo.GetToolCall(ctx, toolCallID)
+	if err != nil || call == nil || call.ChatID != chatID || call.DaemonID == nil {
+		return ctx
+	}
+	return toolexec.WithCallMachine(ctx, *call.DaemonID)
+}
+
 // persistToolCallStatus writes the durable tool_calls row for a status change
 // driven by the user (cancel / send-to-background), complementing the
 // chat_updates event the sibling emitters send.
@@ -124,7 +137,7 @@ func chatWorkflowIDLookup(repo chatReader) func(ctx context.Context, chatID stri
 //
 // Unlike the execution paths, this handler already looked up the block and its
 // message to get here, so thread_id / message_id / input are free and worth
-// recording.
+// recording. errorMessage may be empty.
 func (s *Service) persistToolCallStatus(
 	ctx context.Context,
 	chatID, toolCallID string,
@@ -132,6 +145,7 @@ func (s *Service) persistToolCallStatus(
 	msg *db.Message,
 	status core.ToolCallStatus,
 	backgroundProcessID string,
+	errorMessage string,
 ) {
 	now := time.Now()
 	call := &core.ToolCall{
@@ -159,6 +173,9 @@ func (s *Service) persistToolCallStatus(
 	}
 	if backgroundProcessID != "" {
 		call.BackgroundProcessID = &backgroundProcessID
+	}
+	if errorMessage != "" {
+		call.ErrorMessage = &errorMessage
 	}
 
 	if err := db.UpsertToolCallStatus(ctx, s.deps.Repo, call); err != nil {

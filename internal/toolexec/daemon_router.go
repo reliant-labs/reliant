@@ -381,7 +381,8 @@ type DaemonRouter interface {
 	// matching the given selector. Falls back to SendToolRequestSync behavior if selector is nil.
 	SendToolRequestSyncWithSelector(ctx context.Context, userID string, request *ToolExecutionRequest, selector *DaemonSelector) (*ToolExecutionResponse, error)
 
-	// SendToolExecutionCancel cancels a running tool execution.
+	// SendToolExecutionCancel cancels a running tool execution. It and
+	// SendToolExecutionBackground go to the machine WithCallMachine names.
 	SendToolExecutionCancel(ctx context.Context, userID, requestID, reason string) error
 
 	// SendToolExecutionBackground detaches a running tool execution into a

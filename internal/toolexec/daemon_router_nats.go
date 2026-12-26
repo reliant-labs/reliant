@@ -205,6 +205,26 @@ func (r *NATSDaemonRouter) resolveFollowUpDaemonID(ctx context.Context, userID s
 	return r.resolveDaemonID(ctx, userID, DaemonSelectorFromContext(ctx))
 }
 
+// resolveSignalDaemonID picks the daemon for a cancel or a move to the
+// background: the machine the caller names (WithCallMachine), else
+// resolveFollowUpDaemonID's. A named machine that is not connected is
+// errDaemonNotConnected, because publishing to it would be lost without an
+// error. When its state cannot be read the signal is sent to it all the same.
+func (r *NATSDaemonRouter) resolveSignalDaemonID(ctx context.Context, userID string, requestIDs ...string) (string, error) {
+	daemonID := CallMachineFromContext(ctx)
+	if daemonID == "" {
+		return r.resolveFollowUpDaemonID(ctx, userID, requestIDs...)
+	}
+	online, err := r.IsDaemonOnline(ctx, userID, &DaemonSelector{ID: daemonID})
+	if err != nil {
+		logging.WarnContext(ctx, "[DaemonRouter] could not tell whether a tool call's machine is connected; signalling it anyway",
+			"daemon_id", daemonID, "error", err)
+	} else if !online {
+		return "", errDaemonNotConnected
+	}
+	return daemonID, nil
+}
+
 // ResolveDaemonID exposes the same default resolution SendDaemonCommand uses,
 // so callers can record which daemon an operation targeted.
 func (r *NATSDaemonRouter) ResolveDaemonID(ctx context.Context, userID string) (string, error) {
@@ -1093,7 +1113,7 @@ func (r *NATSDaemonRouter) SendToolRequest(ctx context.Context, userID string, r
 }
 
 func (r *NATSDaemonRouter) SendToolExecutionCancel(ctx context.Context, userID, requestID, reason string) error {
-	daemonID, err := r.resolveFollowUpDaemonID(ctx, userID, requestID)
+	daemonID, err := r.resolveSignalDaemonID(ctx, userID, requestID)
 	if err != nil {
 		return fmt.Errorf("resolving daemon for cancel: %w", err)
 	}
@@ -1124,7 +1144,7 @@ func (r *NATSDaemonRouter) sendCancelToDaemon(ctx context.Context, userID, daemo
 // execution is still running, and a request that arrives after the command
 // finished is simply a no-op there.
 func (r *NATSDaemonRouter) SendToolExecutionBackground(ctx context.Context, userID, requestID, toolCallID string) error {
-	daemonID, err := r.resolveFollowUpDaemonID(ctx, userID, requestID, toolCallID)
+	daemonID, err := r.resolveSignalDaemonID(ctx, userID, requestID, toolCallID)
 	if err != nil {
 		return fmt.Errorf("resolving daemon for background: %w", err)
 	}

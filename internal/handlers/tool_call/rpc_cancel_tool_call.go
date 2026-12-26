@@ -11,7 +11,12 @@ import (
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
+	"github.com/reliant-labs/reliant/internal/toolexec"
 )
+
+// machineNotConnectedMessage is what a cancel says, in its answer and on the
+// call's row, when the call's machine could not be told to stop the command.
+const machineNotConnectedMessage = "This call's machine is not connected, so the stop could not be delivered. The command may still be running there."
 
 // CancelToolCall cancels an executing tool call by setting an in-memory cancel signal and cancelling the Temporal workflow.
 func (s *Service) CancelToolCall(
@@ -64,11 +69,16 @@ func (s *Service) CancelToolCall(
 	// The daemon registers a per-execution cancel func under the tool call id,
 	// so this reaches exactly the one running tool. Best-effort by design: if
 	// the daemon is offline or the tool runs server-side, the tool runs to
-	// completion and reports its real outcome.
+	// completion and reports its real outcome. When the call's machine is not
+	// connected, the answer and the row say so.
+	message, rowError := "Tool call cancellation requested", ""
 	if s.deps.Router != nil {
-		if err := s.deps.Router.SendToolExecutionCancel(ctx, userID, toolCallID, "user cancelled tool call"); err != nil {
+		if err := s.deps.Router.SendToolExecutionCancel(s.withCallMachine(ctx, chatID, toolCallID), userID, toolCallID, "user cancelled tool call"); err != nil {
 			logging.WarnContext(ctx, "[CancelToolCall] Could not deliver cancel to daemon; relying on cancel signal",
 				"error", err, "toolCallID", toolCallID)
+			if toolexec.IsDaemonNotConnected(err) {
+				message, rowError = machineNotConnectedMessage, machineNotConnectedMessage
+			}
 		}
 	}
 
@@ -83,7 +93,7 @@ func (s *Service) CancelToolCall(
 	// Emit a tool_call cancelled status update for the UI, and record the same
 	// transition durably so it survives a reload.
 	s.emitToolCallCancelled(ctx, chatID, toolCallID, getToolName(block))
-	s.persistToolCallStatus(ctx, chatID, toolCallID, block, msg, core.ToolCallStatusCancelled, "")
+	s.persistToolCallStatus(ctx, chatID, toolCallID, block, msg, core.ToolCallStatusCancelled, "", rowError)
 
 	sessionID := ""
 	if chat.WorkflowID != nil {
@@ -92,7 +102,7 @@ func (s *Service) CancelToolCall(
 
 	return connect.NewResponse(&reliantv1.CancelToolCallResponse{
 		Success:    true,
-		Message:    "Tool call cancellation requested",
+		Message:    message,
 		ToolCallId: toolCallID,
 		SessionId:  sessionID,
 		ChatId:     chatID,

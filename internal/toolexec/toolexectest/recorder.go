@@ -14,6 +14,7 @@ import (
 // resolved to "test-daemon-id".
 type Recorder struct {
 	CancelCalls     []CancelCall
+	CancelErr       error
 	BackgroundCalls []BackgroundCall
 	BackgroundErr   error
 }
@@ -23,6 +24,8 @@ type CancelCall struct {
 	UserID    string
 	RequestID string
 	Reason    string
+	// DaemonID is the machine the caller named (toolexec.WithCallMachine).
+	DaemonID string
 }
 
 // BackgroundCall is one SendToolExecutionBackground.
@@ -30,6 +33,8 @@ type BackgroundCall struct {
 	UserID     string
 	RequestID  string
 	ToolCallID string
+	// DaemonID is the machine the caller named (toolexec.WithCallMachine).
+	DaemonID string
 }
 
 func (f *Recorder) IsDaemonOnline(_ context.Context, userID string, _ *toolexec.DaemonSelector) (bool, error) {
@@ -40,13 +45,13 @@ func (f *Recorder) SendToolRequest(ctx context.Context, userID string, request *
 	return nil
 }
 
-func (f *Recorder) SendToolExecutionCancel(_ context.Context, userID, requestID, reason string) error {
-	f.CancelCalls = append(f.CancelCalls, CancelCall{UserID: userID, RequestID: requestID, Reason: reason})
-	return nil
+func (f *Recorder) SendToolExecutionCancel(ctx context.Context, userID, requestID, reason string) error {
+	f.CancelCalls = append(f.CancelCalls, CancelCall{UserID: userID, RequestID: requestID, Reason: reason, DaemonID: toolexec.CallMachineFromContext(ctx)})
+	return f.CancelErr
 }
 
-func (f *Recorder) SendToolExecutionBackground(_ context.Context, userID, requestID, toolCallID string) error {
-	f.BackgroundCalls = append(f.BackgroundCalls, BackgroundCall{UserID: userID, RequestID: requestID, ToolCallID: toolCallID})
+func (f *Recorder) SendToolExecutionBackground(ctx context.Context, userID, requestID, toolCallID string) error {
+	f.BackgroundCalls = append(f.BackgroundCalls, BackgroundCall{UserID: userID, RequestID: requestID, ToolCallID: toolCallID, DaemonID: toolexec.CallMachineFromContext(ctx)})
 	return f.BackgroundErr
 }
 
