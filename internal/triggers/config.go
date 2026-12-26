@@ -49,9 +49,12 @@ type Schedule struct {
 	Location      *time.Location
 }
 
-// ParseScheduleConfig validates cfg and converts it to Temporal's shape.
-func ParseScheduleConfig(cfg core.ScheduleConfig) (*Schedule, error) {
-	valid, err := triggerspec.ValidateSchedule(cfg)
+// ParseScheduleConfig validates cfg and converts it to Temporal's shape, for
+// an owner whose time zone setting is ownerTimezone ("" for none). The zone is
+// read only by a schedule that asks for its owner's (triggerspec.OwnerTimezone);
+// resolveSchedule reads it for a stored trigger.
+func ParseScheduleConfig(cfg core.ScheduleConfig, ownerTimezone string) (*Schedule, error) {
+	valid, err := triggerspec.ResolveSchedule(cfg, ownerTimezone)
 	if err != nil {
 		return nil, err
 	}

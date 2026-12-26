@@ -79,7 +79,8 @@ func startMinIO(t *testing.T) string {
 		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 		err = admin.MakeBucket(ctx, minioBucket, minio.MakeBucketOptions{})
 		cancel()
-		if err == nil {
+		// Owned already: an earlier try made it and its answer came too late.
+		if err == nil || minio.ToErrorResponse(err).Code == minio.BucketAlreadyOwnedByYou {
 			return "http://" + hostPort
 		}
 		if time.Now().After(deadline) {

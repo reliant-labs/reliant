@@ -20,7 +20,7 @@ func TestSettingsService_BatchUpsertSettings_WritesAllKeysInOneCall(t *testing.T
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	resp, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{
@@ -48,7 +48,7 @@ func TestSettingsService_BatchUpsertSettings_ReplacesExistingValues(t *testing.T
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	write := func(value string) {
@@ -76,7 +76,7 @@ func TestSettingsService_BatchUpsertSettings_DefaultsValueTypeToString(t *testin
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	_, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{
@@ -100,7 +100,7 @@ func TestSettingsService_BatchUpsertSettings_RejectsEmptyKey(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	_, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{
@@ -122,7 +122,7 @@ func TestSettingsService_BatchUpsertSettings_EmptyBatchIsANoOp(t *testing.T) {
 	repo, cleanup := db.SetupTestDB(t)
 	defer cleanup()
 
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo)})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo)})
 	ctx := newSettingsServiceTestContext()
 
 	resp, err := svc.BatchUpsertSettings(ctx, connect.NewRequest(&reliantv1.BatchUpsertSettingsRequest{}))
