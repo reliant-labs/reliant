@@ -74,6 +74,23 @@ through the chat service's own send paths (no parallel implementation):
    user can retry. Delivery is idempotent: the client message id is a UUIDv5 of
    (question id, target thread, body), so a retry of the same answer never
    queues it twice. Not signalled to the workflow: nothing waits on it.
+5. **Exactly one answer is delivered: the one the question records.** Before
+   delivering, the answer claims the question (`questions.answer_claimed_by`,
+   `answer_claim_response`, `answer_claimed_at`, `answer_claim_token`: a
+   conditional update on a pending, unclaimed question), under the question's
+   answer lock (a transaction-scoped advisory lock, `async-answer:<id>`, that a
+   second answer waits for without holding a connection). The claim ends
+   resolved with the claimed answer, or released when the delivery failed with
+   nothing delivered; a delivery whose message landed but whose resume or run
+   start failed keeps it, so the same answer sent again finishes it. A second
+   answer causes nothing (no message, no mailbox row, no wake, no inbox
+   change); the same answer from the same person sent twice succeeds once
+   delivered. A withdrawal (`withdraw_question`) is refused while a claim is
+   held. A claim that outlives its request is settled by the next answer: the
+   claimant's same answer delivers again; anyone else's waits out a one-minute
+   lease, then resolves the question with the claimed answer if any of its
+   messages landed, else releases the claim. Details and the known limit:
+   `internal/handlers/question/async_answer.go`.
 
 ## Determinism
 

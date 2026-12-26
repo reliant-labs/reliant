@@ -40,8 +40,10 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"sync"
 	"time"
 
+	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/reliant-labs/forge/pkg/svcerr"
 	"github.com/uptrace/bun"
@@ -211,7 +213,9 @@ func ListAsyncQuestionsByChat(ctx context.Context, db orm.Context, chatID string
 }
 
 // ResolveQuestion marks the question answered with responseData at
-// resolvedAt. Resolving one that does not exist is a no-op.
+// resolvedAt. Resolving one that does not exist is a no-op. An async question
+// whose answer is being delivered (ClaimAsyncAnswer) is not pending to it:
+// only the claimed answer resolves that one.
 func ResolveQuestion(ctx context.Context, db orm.Context, id string, responseData *string, resolvedAt time.Time) error {
 	status := int32(core.QuestionStatusResolved)
 	result, err := db.Bun().NewUpdate().Model((*Question)(nil)).
@@ -219,7 +223,8 @@ func ResolveQuestion(ctx context.Context, db orm.Context, id string, responseDat
 		Set("response_data = ?", responseData).
 		Set("resolved_at = ?", resolvedAt).
 		Where("id = ?", id).
-		Where("status = ?", int32(core.QuestionStatusPending)).Exec(ctx)
+		Where("status = ?", int32(core.QuestionStatusPending)).
+		Where("answer_claim_token IS NULL").Exec(ctx)
 	if err != nil {
 		return fmt.Errorf("failed to resolve question: %w", err)
 	}
@@ -264,7 +269,8 @@ func GetQuestionByOwnerKey(ctx context.Context, db orm.Context, ownerID, key str
 
 // AnswerPendingQuestion records answeredBy's answer on the question if it is
 // still pending, and reports whether it was: an answer that lost a race with
-// another answer or a withdrawal changes nothing.
+// another answer or a withdrawal changes nothing, and neither does one to an
+// async question whose answer is being delivered (ClaimAsyncAnswer).
 func AnswerPendingQuestion(ctx context.Context, db orm.Context, id string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error) {
 	var answeredByCol *string
 	if answeredBy != "" {
@@ -277,6 +283,7 @@ func AnswerPendingQuestion(ctx context.Context, db orm.Context, id string, respo
 		Set("resolved_at = ?", answeredAt).
 		Where("id = ?", id).
 		Where("status = ?", int32(core.QuestionStatusPending)).
+		Where("answer_claim_token IS NULL").
 		Exec(ctx)
 	if err != nil {
 		return false, fmt.Errorf("failed to answer question: %w", err)
@@ -300,6 +307,236 @@ func WithdrawPendingAsyncQuestion(ctx context.Context, db orm.Context, id, reaso
 		return false, fmt.Errorf("failed to withdraw question %s: %w", id, err)
 	}
 	return len(closed) > 0, nil
+}
+
+// The answer to an async question is a message to the thread that asked, so
+// of two people answering one question only one answer may be delivered: the
+// one the question records. That answer CLAIMS the question before it is
+// delivered (ClaimAsyncAnswer) and resolves it with the claim after
+// (ResolveAsyncAnswerClaim); a delivery that fails with nothing delivered
+// releases it (ReleaseAsyncAnswerClaim). The whole of it runs under the
+// question's answer lock (TryLockAsyncAnswer), so while the claimant's
+// request lives no other answer reads the claim. One found under the lock
+// outlived its request. The question handler settles it
+// (internal/handlers/question/async_answer.go).
+
+// asyncAnswerLockPrefix keys a question's answer lock.
+const asyncAnswerLockPrefix = "async-answer:"
+
+// AsyncAnswerLock is a held answer lock of one question: a transaction-scoped
+// advisory lock held by a detached transaction that writes nothing, as the
+// run-control lock is (LockChatRunControl). It holds one pooled connection
+// until Release, or until the ctx it was taken with ends.
+type AsyncAnswerLock struct {
+	tx   *orm.Tx
+	once sync.Once
+}
+
+// Release lets the lock go. It is idempotent.
+func (l *AsyncAnswerLock) Release() {
+	l.once.Do(func() {
+		// Nothing was written; rolling back is how the lock is let go.
+		// ErrTxDone just means ctx ending already released it.
+		_ = l.tx.Rollback()
+	})
+}
+
+const asyncAnswerClaimHeldSQL = `
+SELECT EXISTS (
+    SELECT 1 FROM questions
+    WHERE id = $1 AND status = $2 AND answer_claim_token = $3)`
+
+// Holds reports whether the lock is still held and token is still the claim
+// on the pending question id, in one statement on the lock's own connection.
+// A lock whose connection was lost (a failover, a pooler, a server timeout)
+// fails here, though its process lives on: then another answer may have
+// taken the lock and found the claim.
+func (l *AsyncAnswerLock) Holds(ctx context.Context, id, token string) (bool, error) {
+	var held bool
+	if err := l.tx.QueryRow(ctx, asyncAnswerClaimHeldSQL, id, int32(core.QuestionStatusPending), token).Scan(&held); err != nil {
+		return false, fmt.Errorf("check the answer lock of question %s: %w", id, err)
+	}
+	return held, nil
+}
+
+// TryLockAsyncAnswer takes question id's answer lock if it is free, and
+// returns nil with no error when another request holds it: the caller waits
+// between tries holding no connection, so answers queued behind one cannot
+// drain the pool. The lock is released by Release or when ctx ends. It is
+// never held across a server idle timeout: the transaction turns
+// idle_in_transaction_session_timeout off for itself, since the delivery it
+// guards runs on other connections while it waits.
+func TryLockAsyncAnswer(ctx context.Context, db orm.Context, id string) (*AsyncAnswerLock, error) {
+	if db == nil {
+		return nil, errors.New("database connection not initialized")
+	}
+	// A detached transaction inside the caller's would run on a second
+	// connection, deadlocking against any row the caller holds.
+	if orm.InTx(ctx) {
+		return nil, errors.New("an answer lock must not be taken inside a transaction")
+	}
+	tx, err := db.BeginDetached(ctx, orm.ReadCommitted)
+	if err != nil {
+		return nil, fmt.Errorf("begin answer lock transaction: %w", err)
+	}
+	if _, err := tx.Exec(ctx, `SET LOCAL idle_in_transaction_session_timeout = 0`); err != nil {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("set answer lock idle timeout: %w", err)
+	}
+	var got bool
+	if err := tx.QueryRow(ctx, `SELECT pg_try_advisory_xact_lock(hashtextextended($1, 0))`, asyncAnswerLockPrefix+id).Scan(&got); err != nil {
+		_ = tx.Rollback()
+		return nil, fmt.Errorf("acquire answer lock: %w", err)
+	}
+	if !got {
+		_ = tx.Rollback()
+		return nil, nil
+	}
+	return &AsyncAnswerLock{tx: tx}, nil
+}
+
+// AsyncAnswerState is what an answer to an async question reads under its
+// answer lock: the question's status and recorded answer, and the claim.
+type AsyncAnswerState struct {
+	Status          int32   `bun:"status"`
+	ResponseData    *string `bun:"response_data"`
+	AnsweredBy      *string `bun:"answered_by"`
+	WithdrawnReason *string `bun:"withdrawn_reason"`
+	// ClaimedBy, ClaimResponse and ClaimToken are the claim; ClaimToken is
+	// nil when there is none. ClaimAgeSeconds is how long ago it was taken
+	// or renewed, by the database's clock.
+	ClaimedBy       *string  `bun:"answer_claimed_by"`
+	ClaimResponse   *string  `bun:"answer_claim_response"`
+	ClaimToken      *string  `bun:"answer_claim_token"`
+	ClaimAgeSeconds *float64 `bun:"claim_age_seconds"`
+}
+
+const getAsyncAnswerStateSQL = `
+SELECT status, response_data, answered_by, withdrawn_reason,
+       answer_claimed_by, answer_claim_response, answer_claim_token,
+       EXTRACT(EPOCH FROM clock_timestamp() - answer_claimed_at)::float8 AS claim_age_seconds
+FROM questions
+WHERE id = ?`
+
+// GetAsyncAnswerState reads question id's answer state, or nil with no error
+// when there is no such question.
+func GetAsyncAnswerState(ctx context.Context, db orm.Context, id string) (*AsyncAnswerState, error) {
+	var rows []AsyncAnswerState
+	if err := db.Bun().NewRaw(getAsyncAnswerStateSQL, id).Scan(ctx, &rows); err != nil {
+		return nil, fmt.Errorf("failed to read the answer state of question %s: %w", id, err)
+	}
+	if len(rows) == 0 {
+		return nil, nil
+	}
+	return &rows[0], nil
+}
+
+// ClaimAsyncAnswer claims the pending async question id for claimedBy's
+// answer response and returns the claim's token, or "" when the question is
+// no longer pending or already claimed: of two answers exactly one claims it.
+func ClaimAsyncAnswer(ctx context.Context, db orm.Context, id, claimedBy string, response *string) (string, error) {
+	token := uuid.NewString()
+	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("answer_claimed_by = ?", claimedBy).
+		Set("answer_claim_response = ?", response).
+		Set("answer_claimed_at = clock_timestamp()").
+		Set("answer_claim_token = ?", token).
+		Where("id = ?", id).
+		Where("status = ?", int32(core.QuestionStatusPending)).
+		Where("async").
+		Where("answer_claim_token IS NULL").
+		Exec(ctx)
+	if err != nil {
+		return "", fmt.Errorf("failed to claim question %s: %w", id, err)
+	}
+	if n, err := res.RowsAffected(); err != nil || n == 0 {
+		return "", err
+	}
+	return token, nil
+}
+
+// RenewAsyncAnswerClaim restarts the claim token's age on the pending
+// question id, for the claimant delivering its answer again, and reports
+// whether token is still the claim.
+func RenewAsyncAnswerClaim(ctx context.Context, db orm.Context, id, token string) (bool, error) {
+	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("answer_claimed_at = clock_timestamp()").
+		Where("id = ?", id).
+		Where("status = ?", int32(core.QuestionStatusPending)).
+		Where("answer_claim_token = ?", token).
+		Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to renew the claim on question %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ReleaseAsyncAnswerClaim clears the claim token from question id, the
+// claimed answer with it, and reports whether token was the claim.
+func ReleaseAsyncAnswerClaim(ctx context.Context, db orm.Context, id, token string) (bool, error) {
+	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("answer_claimed_by = NULL").
+		Set("answer_claim_response = NULL").
+		Set("answer_claimed_at = NULL").
+		Set("answer_claim_token = NULL").
+		Where("id = ?", id).
+		Where("answer_claim_token = ?", token).
+		Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to release the claim on question %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ResolveAsyncAnswerClaim resolves the pending question id with the claimed
+// answer — responseData, answered by answeredBy ("" for the chat's owner) —
+// if token is still its claim, and reports whether it was. The claim is
+// cleared with it, so the copy of the answer it held does not outlive it.
+func ResolveAsyncAnswerClaim(ctx context.Context, db orm.Context, id, token string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error) {
+	var answeredByCol *string
+	if answeredBy != "" {
+		answeredByCol = &answeredBy
+	}
+	res, err := db.Bun().NewUpdate().Model((*Question)(nil)).
+		Set("status = ?", int32(core.QuestionStatusResolved)).
+		Set("response_data = ?", responseData).
+		Set("answered_by = ?", answeredByCol).
+		Set("resolved_at = ?", answeredAt).
+		Set("answer_claimed_by = NULL").
+		Set("answer_claim_response = NULL").
+		Set("answer_claimed_at = NULL").
+		Set("answer_claim_token = NULL").
+		Where("id = ?", id).
+		Where("status = ?", int32(core.QuestionStatusPending)).
+		Where("answer_claim_token = ?", token).
+		Exec(ctx)
+	if err != nil {
+		return false, fmt.Errorf("failed to resolve question %s: %w", id, err)
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+const asyncAnswerLandedSQL = `
+SELECT EXISTS (SELECT 1 FROM messages WHERE id IN (?0) AND chat_id = ?1)
+    OR EXISTS (SELECT 1 FROM agent_messages WHERE id IN (?0) AND chat_id = ?1 AND status <> ?2)`
+
+// AsyncAnswerLanded reports whether a message under one of ids reached
+// chatID: saved to its transcript, or in a thread's mailbox, queued or
+// drained. A mailbox row whose thread ended before reading it
+// (undelivered) never reached the agent, and does not count.
+func AsyncAnswerLanded(ctx context.Context, db orm.Context, chatID string, ids []string) (bool, error) {
+	if len(ids) == 0 {
+		return false, nil
+	}
+	var landed bool
+	if err := db.Bun().NewRaw(asyncAnswerLandedSQL,
+		bun.List(ids), chatID, int32(core.AgentMessageStatusUndelivered)).Scan(ctx, &landed); err != nil {
+		return false, fmt.Errorf("failed to look up an answer's messages: %w", err)
+	}
+	return landed, nil
 }
 
 func questionToRow(q *core.Question) *Question {
@@ -462,8 +699,9 @@ WHERE q.id = ?2
   AND q.thread_id IN (SELECT id FROM subtree)`
 
 // withdrawAsyncQuestionSQL resolves the question with no answer and the
-// reason, guarded by status = pending and async: an answer the user sent
-// first is kept, and a blocking question is never touched.
+// reason, guarded by status = pending, async and unclaimed: an answer the
+// user sent first is kept, including one still being delivered (its claim,
+// ClaimAsyncAnswer), and a blocking question is never touched.
 const withdrawAsyncQuestionSQL = `
 UPDATE questions AS q
 SET status = ?0::int,
@@ -472,6 +710,7 @@ SET status = ?0::int,
 WHERE q.id = ?2
   AND q.status = ?3::int
   AND q.async
+  AND q.answer_claim_token IS NULL
 RETURNING q.id, q.chat_id, q.workflow_id, q.thread_id, q.step_id`
 
 // WithdrawAsyncQuestion withdraws the pending async question questionID if
@@ -498,7 +737,8 @@ func WithdrawAsyncQuestion(ctx context.Context, db orm.Context, chatID, threadID
 		return 0, nil, fmt.Errorf("failed to withdraw question %s: %w", questionID, err)
 	}
 	if len(closed) == 0 {
-		// Answered between the read and the write: the answer stands.
+		// Answered between the read and the write, or an answer to it is
+		// being delivered (its claim): the answer stands.
 		return WithdrawNotFound, nil, nil
 	}
 	return Withdrawn, &closed[0], nil

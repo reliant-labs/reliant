@@ -11,6 +11,7 @@ import (
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/store"
 )
 
 // Questions lists a chat's or a user's questions. Each takes the chat or user
@@ -47,11 +48,22 @@ type MessageWriter interface {
 }
 
 // Resolver resolves a question and announces the chat's activity; AnswerQuestion
-// also records who answered, and only a question still pending.
-// *questions.Service satisfies it.
+// also records who answered, and only a question still pending. The rest is
+// the claim an async question's answer holds while it is delivered
+// (async_answer.go): the question's answer lock, the claim's steps, and the
+// lookup of the messages a claimed answer left. *questions.Service satisfies
+// it.
 type Resolver interface {
 	ResolveQuestion(ctx context.Context, id string, responseData *string) error
 	AnswerQuestion(ctx context.Context, id string, responseData *string, answeredBy string) (bool, error)
+
+	LockAsyncAnswer(ctx context.Context, id string) (release func(), holds func(ctx context.Context, token string) (bool, error), err error)
+	AsyncAnswerState(ctx context.Context, id string) (*store.AsyncAnswerState, error)
+	ClaimAsyncAnswer(ctx context.Context, id, claimedBy string, response *string) (string, error)
+	RenewAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error)
+	ReleaseAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error)
+	ResolveAsyncAnswerClaim(ctx context.Context, id, token string, responseData *string, answeredBy string) (bool, error)
+	AsyncAnswerLanded(ctx context.Context, chatID string, ids []string) (bool, error)
 }
 
 // Signaler signals a workflow run, resetting an interrupted one so the

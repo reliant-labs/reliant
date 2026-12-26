@@ -39,6 +39,14 @@ type Store interface {
 	WithdrawPendingAsyncQuestion(ctx context.Context, id string, reason string) (bool, error)
 	ListPendingQuestionsInThreadSubtree(ctx context.Context, chatID, threadID string) ([]store.SubtreeQuestion, error)
 	WithdrawAsyncQuestion(ctx context.Context, chatID, threadID, questionID, reason string) (store.WithdrawOutcome, *store.ClosedQuestion, error)
+
+	TryLockAsyncAnswer(ctx context.Context, id string) (*store.AsyncAnswerLock, error)
+	GetAsyncAnswerState(ctx context.Context, id string) (*store.AsyncAnswerState, error)
+	ClaimAsyncAnswer(ctx context.Context, id, claimedBy string, response *string) (string, error)
+	RenewAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error)
+	ReleaseAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error)
+	ResolveAsyncAnswerClaim(ctx context.Context, id, token string, responseData *string, answeredBy string, answeredAt time.Time) (bool, error)
+	AsyncAnswerLanded(ctx context.Context, chatID string, ids []string) (bool, error)
 }
 
 // Chats reads the chat a question belongs to, for the user whose inbox a
@@ -156,6 +164,118 @@ func (s *Service) AnswerQuestion(ctx context.Context, id string, responseData *s
 		}
 	}
 	return true, nil
+}
+
+// AN ASYNC QUESTION'S ANSWER IS CLAIMED BEFORE IT IS DELIVERED.
+//
+// Its answer is a message to the thread that asked, which cannot be taken
+// back, so exactly one answer is delivered: the one that claims the question
+// (store.ClaimAsyncAnswer), under the question's answer lock. The question
+// handler runs the claim (internal/handlers/question/async_answer.go); these
+// are its steps.
+
+// ErrAsyncAnswerBusy is LockAsyncAnswer's refusal when another answer to the
+// question held its lock for all of AsyncAnswerLockWait.
+var ErrAsyncAnswerBusy = errors.New("another answer to this question is being delivered")
+
+// AsyncAnswerLockWait bounds how long LockAsyncAnswer waits for another
+// answer's delivery: a ceiling for a wedged holder, as the run-control
+// lock's timeout is. A var so tests can shorten it.
+var AsyncAnswerLockWait = 15 * time.Second
+
+// asyncAnswerLockPoll is the first and the longest wait between tries.
+const (
+	asyncAnswerLockPollMin = 20 * time.Millisecond
+	asyncAnswerLockPollMax = 250 * time.Millisecond
+)
+
+// LockAsyncAnswer takes question id's answer lock, waiting up to
+// AsyncAnswerLockWait for another answer that holds it, and returns the func
+// that releases it (idempotent) and the one that reports whether a claim
+// token is still held under it (store.AsyncAnswerLock.Holds). It waits
+// between tries holding no connection, so a burst of answers queued on one
+// question holds one connection, the holder's. ErrAsyncAnswerBusy when the
+// wait runs out.
+func (s *Service) LockAsyncAnswer(ctx context.Context, id string) (release func(), holds func(ctx context.Context, token string) (bool, error), err error) {
+	if id == "" {
+		return nil, nil, errors.New("question ID cannot be empty")
+	}
+	deadline := time.Now().Add(AsyncAnswerLockWait)
+	pause := asyncAnswerLockPollMin
+	for {
+		lock, err := s.store.TryLockAsyncAnswer(ctx, id)
+		if err != nil {
+			return nil, nil, err
+		}
+		if lock != nil {
+			return lock.Release, func(ctx context.Context, token string) (bool, error) {
+				return lock.Holds(ctx, id, token)
+			}, nil
+		}
+		if time.Now().Add(pause).After(deadline) {
+			return nil, nil, ErrAsyncAnswerBusy
+		}
+		timer := time.NewTimer(pause)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return nil, nil, ctx.Err()
+		case <-timer.C:
+		}
+		pause = min(pause*2, asyncAnswerLockPollMax)
+	}
+}
+
+// AsyncAnswerState reads question id's status, recorded answer and claim;
+// nil when there is no such question.
+func (s *Service) AsyncAnswerState(ctx context.Context, id string) (*store.AsyncAnswerState, error) {
+	return s.store.GetAsyncAnswerState(ctx, id)
+}
+
+// ClaimAsyncAnswer claims the pending async question id for claimedBy's
+// answer and returns the claim's token, "" when it is no longer pending or
+// another answer holds it (store.ClaimAsyncAnswer).
+func (s *Service) ClaimAsyncAnswer(ctx context.Context, id, claimedBy string, response *string) (string, error) {
+	return s.store.ClaimAsyncAnswer(ctx, id, claimedBy, response)
+}
+
+// RenewAsyncAnswerClaim restarts the claim's age for its claimant's retry,
+// and reports whether token is still the claim.
+func (s *Service) RenewAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error) {
+	return s.store.RenewAsyncAnswerClaim(ctx, id, token)
+}
+
+// ReleaseAsyncAnswerClaim clears the claim token, and reports whether it was
+// the claim.
+func (s *Service) ReleaseAsyncAnswerClaim(ctx context.Context, id, token string) (bool, error) {
+	return s.store.ReleaseAsyncAnswerClaim(ctx, id, token)
+}
+
+// ResolveAsyncAnswerClaim resolves the question with the claimed answer if
+// token is still its claim, and reports whether it was; then, like
+// AnswerQuestion, announces the chat's activity and puts the resolved
+// question on its feed (both best-effort).
+func (s *Service) ResolveAsyncAnswerClaim(ctx context.Context, id, token string, responseData *string, answeredBy string) (bool, error) {
+	if id == "" || token == "" {
+		return false, errors.New("question ID and claim token cannot be empty")
+	}
+	resolved, err := s.store.ResolveAsyncAnswerClaim(ctx, id, token, responseData, answeredBy, s.now())
+	if err != nil || !resolved {
+		return resolved, err
+	}
+	if q, err := s.store.GetQuestion(ctx, id); err == nil && q != nil {
+		_ = s.activity.EmitChatActivityIfChanged(ctx, q.ChatID)
+		if err := s.updates.EmitQuestionUpdate(ctx, q.ChatID, questionUpdate(q, "resolved")); err != nil {
+			logging.WarnContext(ctx, "Failed to emit an answered question update", "questionID", id, "error", err)
+		}
+	}
+	return true, nil
+}
+
+// AsyncAnswerLanded reports whether a message under one of ids reached
+// chatID (store.AsyncAnswerLanded).
+func (s *Service) AsyncAnswerLanded(ctx context.Context, chatID string, ids []string) (bool, error) {
+	return s.store.AsyncAnswerLanded(ctx, chatID, ids)
 }
 
 // WithdrawQuestion withdraws the async question id with reason if it is still
