@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/reliant-labs/reliant/internal/credsandbox"
+	"github.com/reliant-labs/reliant/internal/gitutil"
 )
 
 // newFixture's repos are built once per test binary and copied per test.
@@ -98,6 +99,7 @@ func TestMain(m *testing.M) {
 	for k, v := range map[string]string{"GIT_CONFIG_COUNT": "1", "GIT_CONFIG_KEY_0": "core.fsmonitor", "GIT_CONFIG_VALUE_0": "false"} {
 		os.Setenv(k, v)
 	}
+	gitutil.InstallRunner()
 	code := m.Run()
 	if templateRoot != "" {
 		_ = os.RemoveAll(templateRoot)

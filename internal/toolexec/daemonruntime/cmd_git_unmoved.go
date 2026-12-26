@@ -7,11 +7,12 @@ import (
 	"encoding/json"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 )
 
 func init() {
@@ -141,7 +142,7 @@ func unmovedWorkOf(ctx context.Context, root, rel string) unmovedRepo {
 
 // readGit runs a read-only git command in dir and returns its stdout.
 func readGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd := gitutil.Command(ctx, "", append([]string{"-C", dir}, args...)...)
 	// No index refresh, no prompts: this must never write to the checkout or
 	// wait on a credential.
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0") //nolint:forbidigo // passes this process environment to a child process; not configuration

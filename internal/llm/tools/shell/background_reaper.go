@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
 
@@ -176,18 +177,18 @@ func (aw activityWriter) Write(p []byte) (int, error) {
 // Unknown ids are ignored. Never call it for a poll nobody asked for — the
 // reconciler's, a UI's — or nothing would ever be idle.
 func (m *BackgroundManager) Touch(processIDs ...string) {
-	m.TouchForGrant("", processIDs...)
+	m.TouchFor("", nil, processIDs...)
 }
 
-// TouchForGrant is Touch for a caller confined to grantID: it reaches only
-// that grant's processes (see GetProcessForGrant; "" reaches all). It reads
+// TouchFor is Touch for a caller confined to grantID and scope: it reaches
+// only the processes GetProcessFor would give it. It reads
 // the registry alone — no port scan, unlike GetProcess — so touching every
 // process a listing showed stays cheap.
-func (m *BackgroundManager) TouchForGrant(grantID string, processIDs ...string) {
+func (m *BackgroundManager) TouchFor(grantID string, scope *daemonpolicy.ProcessScope, processIDs ...string) {
 	m.mu.RLock()
 	touched := make([]*BackgroundProcess, 0, len(processIDs))
 	for _, id := range processIDs {
-		if p, ok := m.processes[id]; ok && (grantID == "" || p.GrantID == grantID) {
+		if p, ok := m.processes[id]; ok && p.reachable(grantID, scope) {
 			touched = append(touched, p)
 		}
 	}

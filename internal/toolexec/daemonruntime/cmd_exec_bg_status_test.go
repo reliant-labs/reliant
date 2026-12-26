@@ -119,7 +119,7 @@ func TestHandleExecBGStatus_RecordsChatStateFromTheServerOnly(t *testing.T) {
 
 // exec.bg_touch confines a connector to its own processes: its touch leaves
 // the user's process as idle as it was. (That a touch resets idle time, with
-// a fake clock: shell.TestTouchForGrant.)
+// a fake clock: shell.TestTouchFor.)
 func TestHandleExecBGTouch_ConnectorCannotTouchTheUsersProcess(t *testing.T) {
 	t.Parallel()
 	mgr := shell.GetBackgroundManager()

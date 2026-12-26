@@ -90,6 +90,8 @@ type NotificationMessage struct {
 type NotificationHistory struct {
 	LastMessageAt time.Time
 	LastDigestDay string
+	// RefusedAt is when the org's policy last did not allow the channel.
+	RefusedAt time.Time
 }
 
 // NotificationOutcome is how a message ended.

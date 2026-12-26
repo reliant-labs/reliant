@@ -110,14 +110,12 @@ func (r pubGitResult) combined() string {
 func pubRunGit(ctx context.Context, dir string, env []string, stdin string, index bool, extra []*os.File, args ...string) (pubGitResult, error) {
 	var cmd *exec.Cmd
 	if index {
-		c, stop := gitutil.IndexCommand(ctx, dir, args...)
+		c, stop := gitutil.IndexCommandEnv(ctx, dir, env, args...)
 		defer stop()
 		cmd = c
 	} else {
-		cmd = exec.CommandContext(ctx, "git", args...)
-		cmd.Dir = dir
+		cmd = gitutil.CommandEnv(ctx, dir, env, args...)
 	}
-	cmd.Env = env
 	cmd.ExtraFiles = extra
 	if stdin != "" {
 		cmd.Stdin = strings.NewReader(stdin)

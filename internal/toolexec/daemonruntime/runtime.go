@@ -38,6 +38,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/egresslimit"
 	"github.com/reliant-labs/reliant/internal/forkwatch"
 	"github.com/reliant-labs/reliant/internal/ghshim"
+	"github.com/reliant-labs/reliant/internal/gitutil"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
 	"github.com/reliant-labs/reliant/internal/idlereclaim"
 	"github.com/reliant-labs/reliant/internal/instanceid"
@@ -409,6 +410,8 @@ func Start(ctx context.Context, opts StartOptions) error {
 		return fmt.Errorf("daemon runtime bootstrap config invalid: %w", err)
 	}
 	setOAuthHelperOrigins(opts.OAuthHelperOrigins)
+	// How worktreereclaim and provetest run git here (gitrunner).
+	gitutil.InstallRunner()
 	// The data directory holds the daemon's identity and state; a command run
 	// with `credentials: none` does not see it (see daemonpolicy.ProtectedCredentials).
 	daemonpolicy.SetDaemonDataDir(opts.BootstrapConfig.DataDir)

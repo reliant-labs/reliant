@@ -4,8 +4,9 @@ package worktreereclaim
 import (
 	"context"
 	"encoding/json"
-	"os/exec"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/gitrunner"
 )
 
 const (
@@ -22,8 +23,7 @@ const (
 func GitHubPRMerged(ctx context.Context, checkout, branch, head string) bool {
 	ctx, cancel := context.WithTimeout(ctx, prLookupTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "gh", "pr", "list", "--state", "merged", "--head", branch, "--limit", "20", "--json", "headRefOid")
-	cmd.Dir = checkout
+	cmd := gitrunner.GH(ctx, checkout, "pr", "list", "--state", "merged", "--head", branch, "--limit", "20", "--json", "headRefOid")
 	out, err := cmd.Output()
 	if err != nil {
 		return false

@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -704,4 +705,56 @@ func TestRecentGroupFolderStatementsReadsABoundedNumberOfRows(t *testing.T) {
 	measure("300 more workflows")
 	steps("wf-s1", "CallLLM", 3001, 12000)
 	measure("four times the history")
+}
+
+// An action or invoke_tool attempt that reported is_error completed its
+// activity, so its output is the only record of the failure: the read carries
+// the flag and the content it reported, and nothing else of any output.
+func TestListRunNodeExecutionsReportedErrors(t *testing.T) {
+	t.Parallel()
+	env := storetest.New(t)
+	seedSteps(t, env)
+	ctx := context.Background()
+	outputs := map[string]struct{ activity, output string }{
+		"action-error": {"Action", `{"content":"requires a trusted root trigger","is_error":true,"error_code":"permission_denied","data":{"private":"field"}}`},
+		"tool-error":   {"InvokeTool", `{"tool":"private-tool","content":"HTTP 503","is_error":true}`},
+		"action-ok":    {"Action", `{"content":"private answer","is_error":false}`},
+		"tool-ok":      {"InvokeTool", `{"content":"private answer"}`},
+		"tools":        {"ExecuteTools", `{"content":"private results","is_error":true}`},
+		"oversized":    {"Action", `{"content":"` + strings.Repeat("x", 20000) + `","is_error":true}`},
+	}
+	for id, row := range outputs {
+		if _, err := env.SQL.ExecContext(ctx, `INSERT INTO step_executions(id,workflow_id,step_id,activity_name,output_json,success,created_at)
+VALUES($1,'wf-s1',$1,$2,$3,1,now())`, id, row.activity, row.output); err != nil {
+			t.Fatal(err)
+		}
+	}
+	rows, err := store.ListRunNodeExecutions(ctx, env.ORM, "wf-s1", 20)
+	if err != nil {
+		t.Fatal(err)
+	}
+	got := map[string]map[string]any{}
+	for _, row := range rows {
+		if _, ok := outputs[row.ID]; !ok {
+			continue
+		}
+		var output map[string]any
+		if err := json.Unmarshal([]byte(fromPtr(row.OutputJSON)), &output); err != nil {
+			t.Fatalf("%s: %v", row.ID, err)
+		}
+		got[row.ID] = output
+	}
+	// The projection of an output that reported no error.
+	plain := map[string]any{"skipped": nil, "stdout": nil, "stderr": nil, "message": nil}
+	want := map[string]map[string]any{
+		"action-error": {"is_error": true, "content": "requires a trusted root trigger"},
+		"tool-error":   {"is_error": true, "content": "HTTP 503"},
+		"action-ok":    plain,
+		"tool-ok":      plain,
+		"tools":        plain,
+		"oversized":    {"_diagnostic_omitted": true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("projection:\n got %v\nwant %v", got, want)
+	}
 }

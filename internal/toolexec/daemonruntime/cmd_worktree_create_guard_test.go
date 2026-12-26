@@ -35,12 +35,11 @@ func guardWorktrees(t *testing.T, projectPath string) string {
 // checkout, its registration and the branch it made.
 func TestWorktreeCreate_FailedAddTakesBackItsCheckoutAndBranch(t *testing.T) {
 	testkit.Slow(t, "creates real git checkouts and worktrees on disk")
-	t.Parallel()
 	projectPath := diagnoseRepo(t)
 	hooks := filepath.Join(t.TempDir(), "hooks")
 	require.NoError(t, os.MkdirAll(hooks, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\nexit 1\n"), 0o755))
-	gitOutIn(t, projectPath, "config", "core.hooksPath", hooks)
+	userHooksPath(t, hooks)
 
 	workspaceID := uniqueWorkspaceID(t, "ws-failed-add")
 	resp := createFor(t, map[string]any{
@@ -301,13 +300,12 @@ func TestWorktreeCreate_RefusesAPathOutsideTheWorkspace(t *testing.T) {
 // the branch, which predates the create, is never deleted.
 func TestWorktreeCreate_ForcedFailedAddTakesNothingBack(t *testing.T) {
 	testkit.Slow(t, "creates real git checkouts and worktrees on disk")
-	t.Parallel()
 	projectPath := diagnoseRepo(t)
 	gitOutIn(t, projectPath, "branch", "feat/predates", "main")
 	hooks := filepath.Join(t.TempDir(), "hooks")
 	require.NoError(t, os.MkdirAll(hooks, 0o755))
 	require.NoError(t, os.WriteFile(filepath.Join(hooks, "post-checkout"), []byte("#!/bin/sh\nexit 1\n"), 0o755))
-	gitOutIn(t, projectPath, "config", "core.hooksPath", hooks)
+	userHooksPath(t, hooks)
 
 	workspaceID := uniqueWorkspaceID(t, "ws-forced-failed-add")
 	resp := createFor(t, map[string]any{
@@ -325,4 +323,13 @@ func TestWorktreeCreate_ForcedFailedAddTakesNothingBack(t *testing.T) {
 	_, err := os.Stat(filepath.Join(testWorktreePath(t, workspaceID), "repo", ".git"))
 	require.NoError(t, err, "a failed forced create removed the checkout git made")
 	require.Contains(t, guardRepoBranches(t, projectPath), "feat/predates", "a branch that predates the create was deleted")
+}
+
+// userHooksPath sets the hooks directory in the user's own git config for this
+// test: the daemon's git calls run the user's hooks.
+func userHooksPath(t *testing.T, dir string) {
+	t.Helper()
+	config := filepath.Join(t.TempDir(), "gitconfig")
+	require.NoError(t, os.WriteFile(config, []byte("[core]\n\thooksPath = "+dir+"\n"), 0o644))
+	t.Setenv("GIT_CONFIG_GLOBAL", config)
 }

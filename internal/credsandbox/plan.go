@@ -61,6 +61,8 @@ var readOnlyReliantRel = []string{
 	".reliant/config.yaml", ".reliant/mcp.json", ".reliant/presets", ".reliant/workflows",
 	".reliant/project-meta.yaml", ".reliant/instance.json", ".reliant/usr-local",
 	".reliant/system-packages", ".reliant/bin",
+	// The daemon's update state and the program an update can put back.
+	".reliant/upgrade",
 	".config/reliant",
 }
 
@@ -79,11 +81,55 @@ var sealedHomeRel = []string{
 // work.
 var projectTrustRel = []string{".reliant", "reliant.md"}
 
+// runtimeRoot is where the machine's and the user's services put their sockets.
+// A command sees only what it needs there. A variable for the tests.
+var runtimeRoot = "/run"
+
+// runtimeKeep is what a command sees under runtimeRoot: name resolution, the
+// system log, lock files, devices, and the directories some distributions keep
+// programs and drivers in. "systemd" is listed by its entries, for its own.
+var runtimeKeep = map[string]bool{
+	"systemd/resolve": true, "systemd/journal": true, "resolvconf": true, "NetworkManager": true,
+	"connman": true, "udev": true, "lock": true, "shm": true, "media": true,
+	"current-system": true, "booted-system": true, "wrappers": true, "opengl-driver": true,
+}
+
+// runtimeHidden is everything else under root that is there when the command
+// starts. Links are left: their targets are hidden or kept under their own
+// names.
+func runtimeHidden(root string) []string {
+	var out []string
+	var walk func(rel string)
+	walk = func(rel string) {
+		entries, err := os.ReadDir(filepath.Join(root, rel))
+		if err != nil {
+			return
+		}
+		for _, e := range entries {
+			name := filepath.Join(rel, e.Name())
+			switch {
+			case runtimeKeep[name] || e.Type()&os.ModeSymlink != 0:
+			case name == "systemd":
+				walk(name)
+			default:
+				out = append(out, filepath.Join(root, name))
+			}
+		}
+	}
+	walk("")
+	return out
+}
+
 // planEnv is what PlanFor reads about the process and the command.
 type planEnv struct {
-	home         string
-	cwd          string
-	env          []string // the command's environment
+	home string
+	cwd  string
+	env  []string // the command's environment
+	// daemonEnv is the daemon's own environment, which later commands run
+	// with. It names caches and config that a credentials-none command's
+	// filtered one does not (npm_config_cache, FORGE_STORAGE_POLICY), or that
+	// the command was given another value for.
+	daemonEnv    []string
 	executable   string
 	projectsDir  string
 	daemonBinDir string
@@ -133,8 +179,11 @@ func PlanFor(dir string, env []string, writable Writable) Plan {
 		}
 		optIn = append(optIn, w)
 	}
-	return buildPlan(DefaultPlan(), planEnv{
+	base := DefaultPlan()
+	base.Hide = cleanAbs(append(base.Hide, runtimeHidden(runtimeRoot)...))
+	return buildPlan(base, planEnv{
 		home: home, cwd: dir, env: env, executable: self,
+		daemonEnv:   os.Environ(), //nolint:forbidigo // where the caches and config later commands use are; not configuration
 		projectsDir: managedProjectsDir, daemonBinDir: daemonBinDir, optIn: optIn,
 		handOffsOnly: writable.HandOffsOnly,
 	})
@@ -195,7 +244,15 @@ func buildPlan(base Plan, in planEnv) Plan {
 			ro = append(ro, real)
 		}
 	}
-	helpersPresent, helpersAbsent, helpersAbsentPath := credentialHelpers(home, in.env)
+	envs := [][]string{in.env, in.daemonEnv}
+	var helpersPresent, helpersAbsent, helpersAbsentPath, configPaths []string
+	for _, env := range envs {
+		present, absent, absentPath := credentialHelpers(home, env)
+		helpersPresent = append(helpersPresent, present...)
+		helpersAbsent = append(helpersAbsent, absent...)
+		helpersAbsentPath = append(helpersAbsentPath, absentPath...)
+		configPaths = append(configPaths, trustedConfigPaths(home, env)...)
+	}
 	ro = append(ro, helpersPresent...)
 	// One that is absent is read-only too, should it appear before the command
 	// starts, and sealed below.
@@ -214,7 +271,7 @@ func buildPlan(base Plan, in planEnv) Plan {
 	// same lookup they use (and goEnvFile reads): GOENV, else
 	// $XDG_CONFIG_HOME/go/env; $XDG_CONFIG_HOME/git. The home's defaults are
 	// above.
-	for _, p := range trustedConfigPaths(home, in.env) {
+	for _, p := range configPaths {
 		ro = append(ro, p)
 		seal = append(seal, p)
 	}
@@ -252,15 +309,47 @@ func buildPlan(base Plan, in planEnv) Plan {
 			commons[common] = main
 		}
 	}
-	tools := cacheOverlays(home, in.env)
-	tools = append(tools, pathOverlays(in.env, home)...)
-	roots := cacheRootOverlays(home, in.env)
-	// Every root and cache by its real path, as an opt-in is classified.
-	for i := range tools {
-		tools[i].Path = canonicalDir(tools[i].Path)
+	var hidden []string
+	for _, h := range p.Hide {
+		hidden = append(hidden, canonicalDir(h))
 	}
-	for i := range roots {
-		roots[i].Path = canonicalDir(roots[i].Path)
+	var tools, roots []Overlay
+	var policies []string
+	for i, env := range envs {
+		found := cacheOverlays(home, env)
+		found = append(found, pathOverlays(env, home)...)
+		found = append(found, laterReadOverlays(home, env)...)
+		if i > 0 {
+			// Not where this command's own tools look (Overlay.Env), and one
+			// inside a hidden directory (a credentialed command's pnpm store)
+			// is out of its reach already.
+			seen := found[:0]
+			for _, o := range found {
+				if _, path := resolveLinks(o.Path); !under(path, hidden...) {
+					o.Env = ""
+					seen = append(seen, o)
+				}
+			}
+			found = seen
+		}
+		tools = append(tools, found...)
+		roots = append(roots, cacheRootOverlays(home, env)...)
+		if policy := envValue(env, "FORGE_STORAGE_POLICY"); filepath.IsAbs(policy) {
+			ro = append(ro, policy)
+			seal = append(seal, policy)
+			policies = append(policies, policy)
+		}
+	}
+	// Every root and cache by its real path, as an opt-in is classified; one
+	// reached through a link to nothing by the path the link names, which is
+	// where a command would make it. The links are kept as they are, below.
+	var toolLinks []string
+	for _, set := range [][]Overlay{tools, roots} {
+		for i := range set {
+			links, path := resolveLinks(set[i].Path)
+			toolLinks = append(toolLinks, links...)
+			set[i].Path = path
+		}
 	}
 	// The working directory is the command's own unless it is the home or
 	// above it: a command started in ~ does not own ~/.cache.
@@ -414,23 +503,46 @@ func buildPlan(base Plan, in planEnv) Plan {
 	// so a replaced link does not outlive the command. One inside a directory
 	// already read-only needs nothing; one in a declared output conflicts.
 	trusted := append([]string(nil), helpersPresent...)
-	trusted = append(trusted, trustedConfigPaths(home, in.env)...)
+	trusted = append(trusted, configPaths...)
+	trusted = append(trusted, policies...)
 	if home != "" {
 		for _, rel := range append(append([]string(nil), readOnlyReliantRel...), sealedHomeRel...) {
 			trusted = append(trusted, filepath.Join(home, rel))
 		}
 	}
 	var linkParents []string
+	keepLink := func(link string) {
+		d := filepath.Dir(link)
+		switch {
+		case protected(d):
+		case under(d, declared...):
+			conflicts = append(conflicts, link)
+		default:
+			linkParents = append(linkParents, d)
+		}
+	}
 	for _, c := range trusted {
-		for _, link := range symlinksOn(c) {
-			d := filepath.Dir(link)
-			switch {
+		links, missing := followLinks(c)
+		for _, link := range links {
+			keepLink(link)
+		}
+		// Past a link to nothing: where it leads must not come to exist either.
+		// (A missing file in a linked directory is sealed as itself.)
+		if missing != "" && missing != canonicalDir(c) {
+			switch d := filepath.Dir(missing); {
 			case protected(d):
 			case under(d, declared...):
-				conflicts = append(conflicts, link)
+				conflicts = append(conflicts, missing)
 			default:
-				linkParents = append(linkParents, d)
+				seal = append(seal, missing)
 			}
+		}
+	}
+	// The same for a link on the way to a directory kept private: its overlay
+	// is at the target. One in the command's own checkout is its own.
+	for _, link := range toolLinks {
+		if d := filepath.Dir(link); !under(d, own...) && (!cwdOwn || !under(d, cwd)) {
+			keepLink(link)
 		}
 	}
 
@@ -800,12 +912,11 @@ func credentialHelpers(home string, env []string) (present, absent, absentPath [
 	return present, absent, absentPath
 }
 
-// symlinksOn returns every symlink resolving path passes through, each named
+// followLinks returns every symlink resolving path passes through, each named
 // by the path of the link itself: a linked directory on the way, the final
-// component, and every link those point at in turn. Nothing when path does not
-// exist past a link, or resolves through none.
-func symlinksOn(path string) []string {
-	var links []string
+// component, and every link those point at in turn. missing is the path it
+// comes to when something on it does not exist, "" when all of it does.
+func followLinks(path string) (links []string, missing string) {
 	rest := strings.Split(strings.TrimPrefix(filepath.Clean(path), "/"), "/")
 	cur := "/"
 	for hops := 0; len(rest) > 0 && hops < 40; {
@@ -817,7 +928,7 @@ func symlinksOn(path string) []string {
 		next := filepath.Join(cur, comp)
 		fi, err := os.Lstat(next)
 		if err != nil {
-			return links
+			return links, filepath.Join(append([]string{next}, rest...)...)
 		}
 		if fi.Mode()&os.ModeSymlink == 0 {
 			cur = next
@@ -825,7 +936,7 @@ func symlinksOn(path string) []string {
 		}
 		target, err := os.Readlink(next)
 		if err != nil {
-			return links
+			return links, ""
 		}
 		hops++
 		links = append(links, next)
@@ -835,7 +946,17 @@ func symlinksOn(path string) []string {
 		rest = append(strings.Split(strings.TrimPrefix(filepath.Clean(target), "/"), "/"), rest...)
 		cur = "/"
 	}
-	return links
+	return links, ""
+}
+
+// resolveLinks is followLinks with the path itself in the end: its real path,
+// or the one its links name when nothing is there.
+func resolveLinks(path string) (links []string, real string) {
+	links, missing := followLinks(path)
+	if missing != "" {
+		return links, missing
+	}
+	return links, canonicalDir(path)
 }
 
 // gitBuiltinHelpers are the credential helpers git has built in (`helper =
@@ -996,6 +1117,83 @@ func cacheOverlays(home string, env []string) []Overlay {
 		}
 	}
 	return abs
+}
+
+// managedToolsDir is a shared tool cache on a Reliant cloud machine. A variable
+// for the tests.
+var managedToolsDir = "/var/cache/workspace/tools"
+
+// defaultTrustedGoCache is the trusted Go cache forge's cache program reads
+// when neither the environment nor GOCACHEPROG names one.
+var defaultTrustedGoCache = "/var/cache/workspace/go-build-trusted"
+
+// laterReadOverlays are directories, besides the build caches, that a later
+// command runs programs from or builds with: private to a credentials-none
+// command, which reads them as they are.
+func laterReadOverlays(home string, env []string) []Overlay {
+	var out []Overlay
+	// Each is created when missing, so that the command is not the one to
+	// make it. made is a cache the command itself uses, and one that cannot be
+	// created refuses the command; found is a directory later commands use,
+	// which is sealed then (Overlay.Optional).
+	made := func(path, name string) {
+		if filepath.IsAbs(path) {
+			out = append(out, Overlay{Path: filepath.Clean(path), Env: name, Cache: true})
+		}
+	}
+	found := func(path string) {
+		if filepath.IsAbs(path) {
+			out = append(out, Overlay{Path: filepath.Clean(path), Cache: true, Optional: true})
+		}
+	}
+	// installs is found for a directory programs are installed in: the command
+	// is told what it wrote there was discarded. A download cache is written by
+	// every ordinary command, so it is not reported.
+	installs := func(path string) {
+		if filepath.IsAbs(path) {
+			out = append(out, Overlay{Path: filepath.Clean(path), Cache: true, Optional: true, Tool: true})
+		}
+	}
+	npm := envValue(env, "npm_config_cache")
+	if npm == "" && home != "" {
+		npm = filepath.Join(home, ".npm")
+	}
+	made(npm, "npm_config_cache")
+	// The trusted half of a Go build cache program's two caches.
+	found(envValue(env, "FORGE_GO_TRUSTED_CACHE"))
+	prog := envValue(env, "GOCACHEPROG")
+	if prog == "" {
+		prog = goEnvFile(home, env)["GOCACHEPROG"]
+	}
+	if fields := strings.Fields(prog); len(fields) > 0 {
+		for i, f := range fields {
+			if v, ok := strings.CutPrefix(f, "--trusted="); ok {
+				found(v)
+			} else if f == "--trusted" && i+1 < len(fields) {
+				found(fields[i+1])
+			}
+		}
+	}
+	found(defaultTrustedGoCache)
+	installs(managedToolsDir)
+	if home == "" {
+		return out
+	}
+	data := envValue(env, "XDG_DATA_HOME")
+	if !filepath.IsAbs(data) {
+		data = filepath.Join(home, ".local", "share")
+	}
+	for _, p := range []string{
+		filepath.Join(home, "go", "pkg", "mod"), filepath.Join(home, ".kcl"), filepath.Join(home, ".kube", "cache"),
+		filepath.Join(home, ".docker", "buildx"), filepath.Join(home, "go", "pkg", "sumdb"),
+		filepath.Join(data, "kcl"), filepath.Join(data, "kubebuilder-envtest"),
+		filepath.Join(data, "pnpm", "package-manager-store"),
+	} {
+		found(p)
+	}
+	installs(filepath.Join(home, ".local", "bin"))
+	installs(filepath.Join(data, "pnpm", "global"))
+	return out
 }
 
 // pnpmStoreVars are the variables pnpm reads its store-dir setting from, the
@@ -1170,14 +1368,20 @@ func onlyUnderReadOnly(writable, readOnly []string) []string {
 	return out
 }
 
+// dedupeOverlays is in by path, the first of each: a Tool one stays one
+// whichever entry said so (~/.local/bin, on PATH too).
 func dedupeOverlays(in []Overlay) []Overlay {
-	seen := map[string]bool{}
+	seen := map[string]int{}
 	var out []Overlay
 	for _, o := range in {
-		if o.Path == "" || !filepath.IsAbs(o.Path) || seen[o.Path] {
+		if o.Path == "" || !filepath.IsAbs(o.Path) {
 			continue
 		}
-		seen[o.Path] = true
+		if i, ok := seen[o.Path]; ok {
+			out[i].Tool = out[i].Tool || o.Tool
+			continue
+		}
+		seen[o.Path] = len(out)
 		out = append(out, o)
 	}
 	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })

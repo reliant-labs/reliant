@@ -27,10 +27,16 @@ var errNothingClaimed = errors.New("notification message: nothing to claim")
 
 // ClaimNotificationMessage writes m, about to be sent with the settings s, and
 // claims its items, counting this mention of each. It returns the ids it
-// claimed: those another message holds or already told are left out. None means
-// the message must not be sent: nothing was free, the person changed the
-// settings since s was read, or today's summary exists.
-func ClaimNotificationMessage(ctx context.Context, db orm.Context, s *core.NotificationChannel, m *core.NotificationMessage, itemIDs []string) ([]string, error) {
+// claimed: those that changed since items was read are left out, as another
+// pass held or told of them meanwhile, and whether and when to mention them
+// again is for the next pass to decide. None means the message must not be
+// sent: nothing was free, the person changed the settings since s was read, or
+// today's summary exists.
+func ClaimNotificationMessage(ctx context.Context, db orm.Context, s *core.NotificationChannel, m *core.NotificationMessage, items []core.NotificationItem) ([]string, error) {
+	ids, mentions, stateAt := make([]string, len(items)), make([]int, len(items)), make([]time.Time, len(items))
+	for i, it := range items {
+		ids[i], mentions[i], stateAt[i] = it.ItemID, it.Mentions, it.StateAt
+	}
 	var claimed []string
 	err := db.RunTx(ctx, orm.ReadCommitted, func(ctx context.Context) error {
 		claimed = nil
@@ -43,9 +49,11 @@ WHERE user_id = ?0 AND channel = ?1 AND enabled AND updated_at = ?2 FOR UPDATE`,
 			return errNothingClaimed
 		}
 		if err := db.Bun().NewRaw(`
-UPDATE notification_items SET state = 'sending', mentions = mentions + 1, message_id = ?3, state_at = ?4
-WHERE user_id = ?0 AND channel = ?1 AND item_id = ANY(?2) AND state IN ('waiting', 'uncertain')
-RETURNING item_id`, m.UserID, m.Channel, orm.Arg(itemIDs), m.ID, m.CreatedAt).Scan(ctx, &claimed); err != nil {
+UPDATE notification_items n SET state = 'sending', mentions = n.mentions + 1, message_id = ?5, state_at = ?6
+FROM unnest(?2::text[], ?3::integer[], ?4::timestamptz[]) AS planned(item_id, mentions, state_at)
+WHERE n.user_id = ?0 AND n.channel = ?1 AND n.item_id = planned.item_id AND n.state IN ('waiting', 'uncertain')
+    AND n.mentions = planned.mentions AND n.state_at = planned.state_at
+RETURNING n.item_id`, m.UserID, m.Channel, orm.Arg(ids), orm.Arg(mentions), orm.Arg(stateAt), m.ID, m.CreatedAt).Scan(ctx, &claimed); err != nil {
 			return err
 		}
 		if len(claimed) == 0 {
@@ -116,24 +124,35 @@ WHERE state = 'sending' AND created_at < ?0 RETURNING id`, before, now).Scan(ctx
 }
 
 // NotificationHistories is, by org, what the channel last sent userID, or may
-// have sent.
+// have sent, and when the org's policy last refused it.
 func NotificationHistories(ctx context.Context, db orm.Context, userID, channel string) (map[string]core.NotificationHistory, error) {
 	var rows []struct {
-		OrgID string    `bun:"org_id"`
-		At    time.Time `bun:"at"`
-		Day   string    `bun:"day"`
+		OrgID   string     `bun:"org_id"`
+		At      *time.Time `bun:"at"`
+		Day     string     `bun:"day"`
+		Refused *time.Time `bun:"refused"`
 	}
 	err := db.Bun().NewRaw(`
-SELECT org_id, max(created_at) AS at, COALESCE(to_char(max(digest_day), 'YYYY-MM-DD'), '') AS day
+SELECT org_id,
+    max(created_at) FILTER (WHERE state <> 'not_sent') AS at,
+    COALESCE(to_char(max(digest_day) FILTER (WHERE state <> 'not_sent'), 'YYYY-MM-DD'), '') AS day,
+    max(created_at) FILTER (WHERE state = 'not_sent' AND problem = 'not_allowed') AS refused
 FROM notification_messages
-WHERE user_id = ?0 AND channel = ?1 AND state <> 'not_sent'
+WHERE user_id = ?0 AND channel = ?1
 GROUP BY org_id`, userID, channel).Scan(ctx, &rows)
 	if err != nil {
 		return nil, fmt.Errorf("failed to read a notification channel's history: %w", err)
 	}
 	out := make(map[string]core.NotificationHistory, len(rows))
 	for _, r := range rows {
-		out[r.OrgID] = core.NotificationHistory{LastMessageAt: r.At, LastDigestDay: r.Day}
+		h := core.NotificationHistory{LastDigestDay: r.Day}
+		if r.At != nil {
+			h.LastMessageAt = *r.At
+		}
+		if r.Refused != nil {
+			h.RefusedAt = *r.Refused
+		}
+		out[r.OrgID] = h
 	}
 	return out, nil
 }

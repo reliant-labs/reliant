@@ -89,10 +89,6 @@ var serverCodeAllowed = map[string]struct {
 		[]string{findExecGit, findGoGit},
 		"internal/handlers/worktree links it for the recovery-restore wire types it sends to the daemon; the git code (recovery_restore.go, gitrun.go, activity.go) runs only in the daemon's worktree reclaimer",
 	},
-	"internal/provetest": {
-		[]string{findExecGit},
-		"internal/llm/tools links it for the prove_test tool's definition; the git worktree it makes runs only on the daemon that executes the tool",
-	},
 	"internal/filetree": {
 		[]string{findGoGit},
 		"internal/mcp links it; it uses go-git's gitignore matcher only (no repository access), on the daemon's file tree",

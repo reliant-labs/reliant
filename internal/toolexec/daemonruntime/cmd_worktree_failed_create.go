@@ -8,11 +8,12 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
@@ -399,8 +400,7 @@ func removeFailedCreateCheckout(ctx context.Context, root, repo, checkout, reaso
 // failedCreateGit runs git in dir and returns its trimmed stdout, or an error
 // carrying its stderr.
 func failedCreateGit(ctx context.Context, dir string, args ...string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd := gitutil.Command(ctx, dir, args...)
 	var stderr strings.Builder
 	cmd.Stderr = &stderr
 	out, err := cmd.Output()

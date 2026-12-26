@@ -11,10 +11,11 @@ import (
 	"io"
 	"io/fs"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -122,8 +123,7 @@ type ownedBranch struct {
 // a token unique to this call, which deleteOwnedBranch checks before it takes
 // the branch back. On failure it returns git's output and a nil branch.
 func createBranch(ctx context.Context, repoPath, branch, startPoint string) (*ownedBranch, []byte, error) {
-	rev := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", startPoint+"^{commit}")
-	rev.Dir = repoPath
+	rev := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", "--quiet", startPoint+"^{commit}")
 	out, err := rev.Output()
 	if err != nil {
 		return nil, []byte(fmt.Sprintf("fatal: invalid start point '%s'\n", startPoint)), err
@@ -133,9 +133,8 @@ func createBranch(ctx context.Context, repoPath, branch, startPoint string) (*ow
 		return nil, []byte("fatal: could not generate a branch ownership token\n"), err
 	}
 	owned := &ownedBranch{name: branch, oid: strings.TrimSpace(string(out)), token: hex.EncodeToString(nonce[:])}
-	cmd := exec.CommandContext(ctx, "git", "update-ref", "--create-reflog", "-m", owned.reflogMessage(startPoint),
+	cmd := gitutil.Command(ctx, repoPath, "update-ref", "--create-reflog", "-m", owned.reflogMessage(startPoint),
 		"refs/heads/"+branch, owned.oid, "")
-	cmd.Dir = repoPath
 	if out, err := cmd.CombinedOutput(); err != nil {
 		return nil, out, err
 	}
@@ -164,8 +163,7 @@ var beforeBranchDelete func(repoPath, branch string)
 // Anything else aborts and leaves the branch.
 func deleteOwnedBranch(ctx context.Context, repoPath string, b *ownedBranch) bool {
 	ref := "refs/heads/" + b.name
-	cmd := exec.CommandContext(ctx, "git", "update-ref", "--stdin")
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "update-ref", "--stdin")
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
 		return false
@@ -210,8 +208,7 @@ func deleteOwnedBranch(ctx context.Context, repoPath string, b *ownedBranch) boo
 // ref's lock, so neither the ref nor its reflog can change under it.
 func branchStillOwned(ctx context.Context, repoPath string, b *ownedBranch) bool {
 	ref := "refs/heads/" + b.name
-	logCmd := exec.CommandContext(ctx, "git", "reflog", "show", "--format=%gs", ref, "--")
-	logCmd.Dir = repoPath
+	logCmd := gitutil.Command(ctx, repoPath, "reflog", "show", "--format=%gs", ref, "--")
 	out, err := logCmd.Output()
 	if err != nil {
 		return false
@@ -220,8 +217,7 @@ func branchStillOwned(ctx context.Context, repoPath string, b *ownedBranch) bool
 	if len(entries) != 1 || !strings.HasSuffix(entries[0], "("+reflogTokenPrefix+b.token+")") {
 		return false
 	}
-	wtCmd := exec.CommandContext(ctx, "git", "worktree", "list", "--porcelain")
-	wtCmd.Dir = repoPath
+	wtCmd := gitutil.Command(ctx, repoPath, "worktree", "list", "--porcelain")
 	out, err = wtCmd.Output()
 	if err != nil {
 		return false
@@ -249,8 +245,7 @@ func abandonCheckout(ctx context.Context, repoPath, checkout string, created *ow
 	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), worktreeAbandonTimeout)
 	defer cancel()
 	git := func(args ...string) (string, error) {
-		cmd := exec.CommandContext(ctx, "git", args...)
-		cmd.Dir = repoPath
+		cmd := gitutil.Command(ctx, repoPath, args...)
 		out, err := cmd.Output()
 		return strings.TrimSpace(string(out)), err
 	}
@@ -295,8 +290,7 @@ func registrationOf(ctx context.Context, repoPath, checkout string) string {
 			}
 		}
 	}
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--git-common-dir")
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "rev-parse", "--git-common-dir")
 	out, err := cmd.Output()
 	if err != nil {
 		return ""

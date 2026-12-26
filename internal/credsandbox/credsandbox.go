@@ -163,6 +163,8 @@ type Plan struct {
 	// SIGTTIN (WrapTerminal). The helper must have been started as the
 	// session leader with the terminal as its stdin.
 	Terminal bool `json:",omitempty"`
+	// OwnNetwork gives the command a network of its own, with loopback alone.
+	OwnNetwork bool `json:",omitempty"`
 	// DeprecatedReadable are credential stores the command can still read in
 	// this release and will not from the next minor
 	// (daemonpolicy.DeprecatedReadableCredentials). They are not hidden: the
@@ -231,6 +233,9 @@ type Overlay struct {
 	// Cache is a cache the daemon creates when it is missing, so that a
 	// command cannot be the one to create it.
 	Cache bool `json:",omitempty"`
+	// Optional is a Cache that is sealed when the daemon cannot create it,
+	// rather than the command refused: a directory only later commands use.
+	Optional bool `json:",omitempty"`
 	// Sealed is sealed when it is missing (a PATH directory under home that
 	// does not exist yet).
 	Sealed bool `json:",omitempty"`
@@ -238,6 +243,9 @@ type Overlay struct {
 	// discarded: a cache root, where a step may have meant to leave
 	// something for the next one (cacheRootOverlays).
 	Notice bool `json:",omitempty"`
+	// Tool is a directory later commands run or build from. The command is
+	// told what it wrote there was discarded.
+	Tool bool `json:",omitempty"`
 }
 
 // sandboxFiles are the descriptors Apply added to a command's ExtraFiles for
@@ -477,8 +485,38 @@ func CredScratchDir() string {
 // unless the sandbox is not in force for its credentials-none peers. A non-empty
 // refusal means the command must not run.
 func Wrap(cmd *exec.Cmd, credentials string, writable Writable) (refusal string) {
-	return wrap(cmd, credentials, writable, false)
+	return wrap(cmd, credentials, writable, wrapOptions{})
 }
+
+// WrapNoNetwork is Wrap for a command that also has no network
+// (daemonpolicy.NetworkNone). It goes with `credentials: none`, and unlike Wrap
+// it refuses where the sandbox is not in force rather than run the command
+// with a network.
+func WrapNoNetwork(cmd *exec.Cmd, credentials string, writable Writable) (refusal string) {
+	if credentials != daemonpolicy.CredentialsNone {
+		return Refusal(errors.New("network: none needs credentials: none"))
+	}
+	self, err := os.Executable()
+	if err == nil && !Enabled() {
+		err = errors.New("the sandbox is not in force in this process")
+	}
+	if err == nil {
+		err = Available(self)
+	}
+	if err != nil {
+		return Refusal(fmt.Errorf("network: none cannot be provided on this machine: %w", err))
+	}
+	return wrap(cmd, credentials, writable, wrapOptions{noNetwork: true})
+}
+
+type wrapOptions struct {
+	terminal  bool
+	noNetwork bool
+}
+
+// resolverSocket is the name resolver's socket: it looks names up on the
+// network for its callers.
+const resolverSocket = "systemd/resolve/io.systemd.Resolve"
 
 // WrapTerminal is Wrap for an interactive shell on a terminal, run with
 // `credentials: none`: an org that forces it on its machines (the run's org
@@ -489,10 +527,10 @@ func Wrap(cmd *exec.Cmd, credentials string, writable Writable) (refusal string)
 // (Plan.Terminal). It declares no writable checkout beyond its own working
 // directory.
 func WrapTerminal(cmd *exec.Cmd) (refusal string) {
-	return wrap(cmd, daemonpolicy.CredentialsNone, Writable{}, true)
+	return wrap(cmd, daemonpolicy.CredentialsNone, Writable{}, wrapOptions{terminal: true})
 }
 
-func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (refusal string) {
+func wrap(cmd *exec.Cmd, credentials string, writable Writable, opts wrapOptions) (refusal string) {
 	self, err := executable()
 	if credentials != daemonpolicy.CredentialsNone {
 		// Version 2 includes a scratch only credentialed commands can reach:
@@ -531,7 +569,11 @@ func wrap(cmd *exec.Cmd, credentials string, writable Writable, terminal bool) (
 	}
 	cmd.Env = withSignal(cmd.Env, 0)
 	plan := PlanFor(cmd.Dir, cmd.Env, writable)
-	plan.Terminal = terminal
+	plan.Terminal = opts.terminal
+	if opts.noNetwork {
+		plan.OwnNetwork = true
+		plan.Hide = append(plan.Hide, filepath.Join(runtimeRoot, resolverSocket))
+	}
 	if len(plan.Rejected)+len(plan.Conflicts) > 0 {
 		// Here, or each question below would wait for a probe of its own.
 		if err := Available(self); errors.Is(err, errProbeUnfinished) {

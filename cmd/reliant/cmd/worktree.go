@@ -18,6 +18,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
+	"github.com/reliant-labs/reliant/internal/gitutil"
 	"github.com/reliant-labs/reliant/internal/worktreereclaim"
 )
 
@@ -143,6 +144,7 @@ only after a person approves it.`,
 			if err != nil {
 				return err
 			}
+			gitutil.InstallRunner()
 			r := worktreereclaim.NewReclaimer(root)
 			trigger := "cli"
 			if capture {
@@ -341,6 +343,7 @@ is restored or deleted by hand; none expires. The captures 'reclaim scan
 never removed.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			gitutil.InstallRunner()
 			repos := map[string]bool{}
 			if repo != "" {
 				repos[repo] = true
@@ -413,6 +416,7 @@ Plain git does the same:
   git -C <dir> read-tree <ref>^2^{tree}`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			gitutil.InstallRunner()
 			ref, rrepo, err := resolveCapture(cmd.Context(), stateDir, args[0], repo)
 			if err != nil {
 				return err

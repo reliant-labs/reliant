@@ -30,6 +30,7 @@ import { InboxCategory, InboxItemKind, InboxItemSchema, type InboxMlRemediation,
 import { UserUpdateType } from "../gen/reliant/v1/streaming_pb";
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { queryClient as appQueryClient } from "../lib/query-client";
+import { useShellScopeStore } from "../lib/urlState/shellScopeStore";
 import { useProjectStore } from "../store/projectStore";
 import {
   inboxServiceKeys,
@@ -68,6 +69,16 @@ export const useInboxScopeStore = createStore<InboxScopeState>()(
 );
 
 /**
+ * What the Inbox shows: every project while the shell does (`?projects=all`,
+ * which a link to everything waiting names), else the user's last choice.
+ */
+export function useInboxScope(): InboxScope {
+  const chosen = useInboxScopeStore((state) => state.scope);
+  const shellShowsAll = useShellScopeStore((state) => state.published?.scope.mode === "all");
+  return shellShowsAll ? "all" : chosen;
+}
+
+/**
  * The project the Inbox is scoped to, or undefined for every project. With no
  * current project there is nothing to scope to, so "project" falls back to all.
  *
@@ -76,7 +87,7 @@ export const useInboxScopeStore = createStore<InboxScopeState>()(
  * omitted, it is the context project.
  */
 export function useInboxProjectId(currentProjectId?: string | null): string | undefined {
-  const scope = useInboxScopeStore((state) => state.scope);
+  const scope = useInboxScope();
   const contextProjectId = useProjectStore((state) => state.currentProject?.id);
   const projectId = currentProjectId === undefined ? contextProjectId : (currentProjectId ?? undefined);
   return scope === "project" ? projectId : undefined;

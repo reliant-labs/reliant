@@ -45,6 +45,10 @@ type ShellParams struct {
 	// (bound, so the model is never shown it); "" is the daemon's own
 	// environment.
 	Credentials string `json:"credentials,omitempty" jsonschema:"enum=none,enum=inherit"`
+	// Network is "none" to run a credentials-none command with no network. A
+	// workflow sets it with tools_config.tools.shell. A daemon older than the
+	// field refuses the call: it takes no parameter it does not know.
+	Network string `json:"network,omitempty" jsonschema:"enum=none,enum=inherit"`
 	// WritableCheckouts are the shared project checkouts a credentials-none
 	// command may write (daemon.RunCommandRequest.WritableCheckouts). Only a
 	// run node's value is used: Run ignores it in a model's call.
@@ -75,6 +79,8 @@ More for one hard to parse (pipes, obscure flags): git reset --hard origin/main 
 //nolint:gosec // G101: a parameter description that names credentials, not a credential.
 const shellCredentialsParamDoc = "'none': run with no GitHub, git, ssh or cloud credentials (on Linux, sandboxed without the daemon's credential files or the container socket, so git push, gh and kubectl fail to authenticate). The network and working directory stay usable."
 
+const shellNetworkParamDoc = "'none', with credentials 'none': no network except the command's own loopback (Linux; refused elsewhere)."
+
 // JSONSchemaExtend attaches the multi-line description doc after the reflector
 // has built the schema from the struct tags. invopop/jsonschema calls this for
 // any type implementing the hook, which is what lets the prose above keep its
@@ -88,6 +94,9 @@ func (ShellParams) JSONSchemaExtend(s *jsonschema.Schema) {
 	}
 	if prop, ok := s.Properties.Get("credentials"); ok {
 		prop.Description = shellCredentialsParamDoc
+	}
+	if prop, ok := s.Properties.Get("network"); ok {
+		prop.Description = shellNetworkParamDoc
 	}
 	if prop, ok := s.Properties.Get("heavy"); ok {
 		prop.Description = shellHeavyParamDoc
@@ -515,7 +524,15 @@ func (s *shellTool) execute(rctx *rctx.ToolContext, params ShellParams, outcome 
 	if err != nil {
 		return NewTextErrorResponse(err.Error()), nil
 	}
+	network, err := daemonpolicy.ParseNetwork(params.Network)
+	if err != nil {
+		return NewTextErrorResponse(err.Error()), nil
+	}
+	if network == daemonpolicy.NetworkNone && credentials != daemonpolicy.CredentialsNone {
+		return NewTextErrorResponse("network: none needs credentials: none; nothing ran"), nil
+	}
 	req := &daemon.RunCommandRequest{
+		NoNetwork:   network == daemonpolicy.NetworkNone,
 		Command:     params.Command,
 		WorkingDir:  workingDir,
 		Env:         withChatEnv(params.Env, rctx.ChatID, chatProjectID(rctx), rctx.Thread),

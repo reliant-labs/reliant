@@ -148,14 +148,24 @@ func ListStepExecutionRecordsForChat(ctx context.Context, db orm.Context, chatID
 	return stepExecutionsToCore(rows), nil
 }
 
+// reportedErrorSQL matches an attempt (alias se) of a node that reported
+// is_error: an action or invoke_tool node completes its activity and hands the
+// error to the graph, so nothing else on the row says it failed.
+// FirstHandledNodeFailure counts it and ListRunNodeExecutions shows it, so the
+// two must match the same rows. The activity comes first: it spares reading
+// every other attempt's output.
+const reportedErrorSQL = `se.activity_name IN ('Action', 'InvokeTool') AND se.output_json IS JSON OBJECT
+  AND (se.output_json::jsonb->>'is_error') = 'true'`
+
 // ListRunNodeExecutions reads one workflow subtree, never a different root
 // run in the same chat. Inspect octet_length before any JSON cast: complete
 // output/error values over 16 KiB, or over the 128 KiB cumulative scan budget,
 // are omitted whole. Never take an unsanitized prefix/tail (it could split a
-// secret). Only then extract streams, the safe skipped boolean and, for a
-// save_message NODE, the text it wrote (a failure-outcome node's text is the
-// run's explanation). Resolved inputs and arbitrary output fields never leave
-// Postgres.
+// secret). Only then extract streams, the safe skipped boolean, for a
+// save_message NODE the text it wrote (a failure-outcome node's text is the
+// run's explanation) and, for an attempt that reported is_error
+// (reportedErrorSQL), that flag and the content it reported as its error.
+// Resolved inputs and arbitrary output fields never leave Postgres.
 //
 // A save_message node is a graph node like any other — a run that ends at a
 // `outcome: failure` save_message has no other trace of where it ended — so
@@ -186,6 +196,8 @@ SELECT se.id, se.workflow_id, se.step_id, se.activity_name,
          THEN '[error omitted: safe diagnostic limit]' ELSE se.error_message END AS error_message,
        CASE WHEN octet_length(se.output_json) > 16384 OR se.scan_bytes > 131072
          THEN '{"_diagnostic_omitted":true}'
+         WHEN `+reportedErrorSQL+`
+         THEN json_build_object('is_error', true, 'content', se.output_json::jsonb->>'content')::text
          WHEN se.output_json IS JSON OBJECT THEN json_build_object(
            'skipped', se.output_json::jsonb->'skipped' = 'true'::jsonb,
            'stdout', CASE WHEN se.activity_name LIKE '%ExecuteRunStep' OR se.exit_code IS NOT NULL THEN se.output_json::jsonb->>'stdout' END,
@@ -248,10 +260,10 @@ func RecentGroupFolderStatements(ctx context.Context, db orm.Context, workflowID
 // HandledNodeFailure is a node of a completed run whose last attempt failed:
 // the run went on past it, so its failure was handled (core.RunOutcomeFailureHandled).
 // A node failed when its activity did (an error recorded on the attempt), or
-// when it is an action or invoke_tool node that reported is_error: those
-// complete their activity and hand the error to the graph to route on, which
-// is a failure path running. A run node's non-zero exit code is not one: a
-// command's exit status is routinely the answer it was run for.
+// when it reported is_error (reportedErrorSQL): that hands the error to the
+// graph to route on, which is a failure path running. A run node's non-zero
+// exit code is not one: a command's exit status is routinely the answer it was
+// run for.
 type HandledNodeFailure struct {
 	// Node is the node's path in the run (its step id at the top level).
 	Node string `bun:"node"`
@@ -302,8 +314,7 @@ func FirstHandledNodeFailure(ctx context.Context, db orm.Context, workflowID, ru
     SELECT DISTINCT ON (se.workflow_id, coalesce(se.node_path, se.step_id), coalesce(se.loop_node_id, ''), coalesce(se.loop_iteration, -1))
            coalesce(se.node_path, se.step_id) AS node, se.created_at, se.id,
            CASE WHEN se.success = 0 AND coalesce(se.error_message, '') <> '' THEN se.error_message
-                WHEN se.activity_name IN ('Action', 'InvokeTool') AND se.output_json IS JSON OBJECT
-                     AND (se.output_json::jsonb->>'is_error') = 'true'
+                WHEN `+reportedErrorSQL+`
                 THEN coalesce(nullif(left(se.output_json::jsonb->>'content', 2000), ''), 'the node reported is_error')
            END AS failure
     FROM step_executions se

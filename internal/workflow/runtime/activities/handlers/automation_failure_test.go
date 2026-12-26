@@ -219,3 +219,39 @@ func TestAutomationFailurePreservesAuthoredFailureMessage(t *testing.T) {
 	}
 	NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: repo, FailureMessages: writer, Triggers: &MockStatusTriggers{}, Runs: repoRuns, Workflows: repoWorkflows}).ensureAutomationFailureMessage(context.Background(), WorkflowStatusInput{ChatID: "c", WorkflowID: "root"})
 }
+
+// A message written after the node that failed the run is the author's account
+// of it, even when a handled is_error attempt is newer than the message.
+func TestAutomationFailureDatesTheMessageFromTheNodeThatFailedTheRun(t *testing.T) {
+	writer := failureWriterFunc(func(context.Context, string, string, int32, string, *string, []string, *int32, string) (*db.Message, bool, error) {
+		t.Fatal("authored failure must suppress fallback")
+		return nil, false, nil
+	})
+	end := time.Now()
+	trigger := "t"
+	text := "The build failed; see the log."
+	detail := ""
+	repo := withChatWorkflowStatus{GetChatFunc: func(context.Context, string) (*db.Chat, error) {
+		return &db.Chat{ID: "c", LaunchKind: string(core.TriggerEventKindSchedule), TriggerID: &trigger}, nil
+	}, MockWorkflowStatusStore: &MockWorkflowStatusStore{
+		GetLatestMessageInThreadFunc: func(context.Context, string) (*db.Message, error) {
+			return &db.Message{ID: "m", Role: pb.MessageRole_MESSAGE_ROLE_ASSISTANT, CreatedAt: end.Add(time.Second)}, nil
+		},
+		ListContentBlocksFunc: func(context.Context, string) ([]*db.MessageContentBlock, error) {
+			return []*db.MessageContentBlock{{BlockType: pb.ContentBlockType_CONTENT_BLOCK_TYPE_TEXT, Content: &text}}, nil
+		}}}
+	repoWorkflows := &MockWorkflowRuns{ListRunNodeExecutionsFunc: func(context.Context, string, int) ([]*db.StepExecution, error) {
+		return []*db.StepExecution{
+			{ID: "notify", StepID: "notify", ActivityName: "Action", CreatedAt: end.Add(2 * time.Second),
+				Success: ptr.Of(true), OutputJSON: ptr.Of(`{"is_error":true,"content":"channel_not_found"}`)},
+			{ID: "build", StepID: "build", ActivityName: "ExecuteRunStep", CreatedAt: end,
+				Success: ptr.Of(false), ErrorMessage: ptr.Of("boom")},
+		}, nil
+	}}
+	repoRuns := &MockRunRecords{
+		SetLaunchEventRunFailureDetailFunc: func(_ context.Context, _, s string) error { detail = s; return nil },
+	}
+	NewWorkflowStatusActivity(WorkflowStatusDeps{Repo: repo, FailureMessages: writer, Triggers: &MockStatusTriggers{}, Runs: repoRuns, Workflows: repoWorkflows}).ensureAutomationFailureMessage(context.Background(),
+		WorkflowStatusInput{ChatID: "c", WorkflowID: "root", Status: "failed"})
+	require.Equal(t, "Node build failed: boom", detail)
+}

@@ -356,7 +356,7 @@ func (m *MockItems) ListReadNotificationChatsCalls() []MockItemsListReadNotifica
 var _ Items = (*MockItems)(nil)
 
 // forge:section MockMessages
-// forge:hash=c1aab151272f6635e211f9883f377c83a29a943e5eb8c2031136c33bb7984773
+// forge:hash=ba63b30e0904b2e73305969a091518a3a690e573769251d7d191223403eb4193
 
 // MockMessages is a test mock for the Messages interface.
 //
@@ -367,7 +367,7 @@ var _ Items = (*MockItems)(nil)
 // canonical "MockMessages.<Method>Func not set" error.
 type MockMessages struct {
 	contractkit.Recorder
-	ClaimNotificationMessageFunc            func(context.Context, *core.NotificationChannel, *core.NotificationMessage, []string) ([]string, error)
+	ClaimNotificationMessageFunc            func(context.Context, *core.NotificationChannel, *core.NotificationMessage, []core.NotificationItem) ([]string, error)
 	SettleNotificationMessageFunc           func(context.Context, string, core.NotificationOutcome, string, time.Time) error
 	SettleAbandonedNotificationMessagesFunc func(context.Context, time.Time, time.Time) (int, error)
 	NotificationHistoriesFunc               func(context.Context, string, string) (map[string]core.NotificationHistory, error)
@@ -375,10 +375,10 @@ type MockMessages struct {
 }
 
 // ClaimNotificationMessage records the call and delegates to ClaimNotificationMessageFunc when set.
-func (m *MockMessages) ClaimNotificationMessage(ctx context.Context, s *core.NotificationChannel, p2 *core.NotificationMessage, itemIDs []string) ([]string, error) {
-	m.Recorder.Record("ClaimNotificationMessage", ctx, s, p2, itemIDs)
+func (m *MockMessages) ClaimNotificationMessage(ctx context.Context, s *core.NotificationChannel, p2 *core.NotificationMessage, items []core.NotificationItem) ([]string, error) {
+	m.Recorder.Record("ClaimNotificationMessage", ctx, s, p2, items)
 	if m.ClaimNotificationMessageFunc != nil {
-		return m.ClaimNotificationMessageFunc(ctx, s, p2, itemIDs)
+		return m.ClaimNotificationMessageFunc(ctx, s, p2, items)
 	}
 	return nil, contractkit.MockNotSet("MockMessages", "ClaimNotificationMessage")
 }
@@ -422,10 +422,10 @@ func (m *MockMessages) PruneNotifications(ctx context.Context, before time.Time)
 // MockMessagesClaimNotificationMessageCall is one recorded call of MockMessages.ClaimNotificationMessage, one
 // field per parameter.
 type MockMessagesClaimNotificationMessageCall struct {
-	Ctx     context.Context
-	S       *core.NotificationChannel
-	M       *core.NotificationMessage
-	ItemIDs []string
+	Ctx   context.Context
+	S     *core.NotificationChannel
+	M     *core.NotificationMessage
+	Items []core.NotificationItem
 }
 
 // ClaimNotificationMessageCalls returns every recorded ClaimNotificationMessage call, oldest first, with
@@ -437,7 +437,7 @@ func (m *MockMessages) ClaimNotificationMessageCalls() []MockMessagesClaimNotifi
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.S, _ = c.Args[1].(*core.NotificationChannel)
 		r.M, _ = c.Args[2].(*core.NotificationMessage)
-		r.ItemIDs, _ = c.Args[3].([]string)
+		r.Items, _ = c.Args[3].([]core.NotificationItem)
 		out = append(out, r)
 	}
 	return out

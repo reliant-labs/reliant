@@ -10,6 +10,8 @@ import (
 	"os/exec"
 	"path/filepath"
 	"strings"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 )
 
 func init() {
@@ -236,8 +238,7 @@ func handleGitPull(ctx context.Context, payload []byte) ([]byte, error) {
 	if req.Branch != "" {
 		args = append(args, "origin", req.Branch)
 	}
-	cmd := exec.CommandContext(ctx, "git", args...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0") //nolint:forbidigo // passes this process environment to a child process; not configuration
+	cmd := gitutil.CommandEnv(ctx, "", append(os.Environ(), "GIT_TERMINAL_PROMPT=0"), args...) //nolint:forbidigo // passes this process environment to a child process; not configuration
 
 	oomSnap := memReader.SnapshotOOMKills()
 	output, err := cmd.CombinedOutput()

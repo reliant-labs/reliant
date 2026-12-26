@@ -2,6 +2,7 @@
 package gitutil
 
 import (
+	"bytes"
 	"context"
 	"os/exec"
 
@@ -41,12 +42,21 @@ func IndexCommand(ctx context.Context, dir string, args ...string) (cmd *exec.Cm
 // indexCommand is IndexCommand with the stranded-lock holder probe as a
 // parameter; see holderProbe.
 func indexCommand(ctx context.Context, dir string, probe holderProbe, args ...string) (cmd *exec.Cmd, stop func()) {
+	return indexCommandEnv(ctx, dir, nil, probe, args...)
+}
+
+// IndexCommandEnv is IndexCommand with the environment the command runs in,
+// which decides what config git reads.
+func IndexCommandEnv(ctx context.Context, dir string, env []string, args ...string) (cmd *exec.Cmd, stop func()) {
+	return indexCommandEnv(ctx, dir, env, osutil.FileHolders, args...)
+}
+
+func indexCommandEnv(ctx context.Context, dir string, env []string, probe holderProbe, args ...string) (cmd *exec.Cmd, stop func()) {
 	// Clear a provably-stranded lock before spawning, so the command does not
 	// fail on a lock whose owner died long ago.
 	ensureIndexWritable(ctx, dir, probe)
 
-	cmd = exec.CommandContext(ctx, "git", args...)
-	cmd.Dir = dir
+	cmd = CommandEnv(ctx, dir, env, args...)
 	setCommandProcessGroup(cmd)
 	stop = osutil.ApplyGracefulCancel(cmd, osutil.DefaultGraceDelay)
 	return cmd, stop
@@ -62,6 +72,15 @@ func RunIndexCommand(ctx context.Context, dir string, args ...string) ([]byte, e
 	return runIndexCommand(ctx, dir, osutil.FileHolders, args...)
 }
 
+// FailureText is what a failed git command printed, or err's text when it
+// printed nothing, as a command that was never started does.
+func FailureText(output []byte, err error) string {
+	if len(bytes.TrimSpace(output)) == 0 && err != nil {
+		return err.Error()
+	}
+	return string(output)
+}
+
 // runIndexCommand is RunIndexCommand with the stranded-lock holder probe as a
 // parameter; see holderProbe.
 func runIndexCommand(ctx context.Context, dir string, probe holderProbe, args ...string) ([]byte, error) {
@@ -70,7 +89,7 @@ func runIndexCommand(ctx context.Context, dir string, probe holderProbe, args ..
 
 	output, err := cmd.CombinedOutput()
 	if err != nil {
-		return []byte(AnnotateIndexLockError(string(output))), err
+		return []byte(AnnotateIndexLockError(FailureText(output, err))), err
 	}
 	return output, nil
 }

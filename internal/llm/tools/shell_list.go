@@ -3,13 +3,13 @@ package tools
 
 import (
 	"fmt"
-	"path/filepath"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
 
 	"github.com/reliant-labs/reliant/internal/daemon"
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
@@ -106,7 +106,7 @@ func (b *shellListTool) Execute(rctx *rctx.ToolContext, params ShellListParams) 
 		return NewTextErrorResponse(fmt.Sprintf("Failed to list processes: %v", err)), nil
 	}
 
-	// The current workspace's processes only, as the description says. It
+	// This chat's processes and the current workspace's only. It
 	// matters beyond tidiness: listing a process is an agent using it, which
 	// resets its idle time, so an unscoped list in any chat on the machine
 	// would keep every other workspace's leftovers alive forever.
@@ -115,6 +115,9 @@ func (b *shellListTool) Execute(rctx *rctx.ToolContext, params ShellListParams) 
 	// is not under the project's checkout: its processes are this
 	// workspace's too.
 	groupFolder := rctx.GroupFolder
+	// What the daemon answers with already is, unless it is older than the
+	// scope.
+	scope := daemonpolicy.ProcessScopeFromContext(rctx.Context)
 	now := time.Now()
 	if b.clock != nil {
 		now = b.clock()
@@ -124,7 +127,13 @@ func (b *shellListTool) Execute(rctx *rctx.ToolContext, params ShellListParams) 
 	var filteredProcesses []*filteredProcess
 	runningCount := 0
 	for _, p := range processes {
-		if !inWorkspace(workspace, p.WorkingDir) && (groupFolder == "" || !inWorkspace(groupFolder, p.WorkingDir)) {
+		if !scope.Allows(p.ChatID, p.ThreadID, p.WorkingDir) {
+			continue
+		}
+		// Its own chat's wherever they run. Another's only in this workspace,
+		// so never one with no known directory.
+		mine := p.ChatID != "" && p.ChatID == rctx.ChatID
+		if !mine && !daemonpolicy.DirWithin(workspace, p.WorkingDir) && !daemonpolicy.DirWithin(groupFolder, p.WorkingDir) {
 			continue
 		}
 		if p.Status == "running" {
@@ -304,17 +313,6 @@ func autoStopLines(p *daemon.ProcessInfo, now time.Time) []string {
 		lines = append(lines, "Auto-stop: never ("+p.StopExempt+")")
 	}
 	return lines
-}
-
-// inWorkspace reports whether a process running in dir belongs to the
-// workspace rooted at root. Unknown on either side (an older daemon that does
-// not report the directory) includes it.
-func inWorkspace(root, dir string) bool {
-	if root == "" || dir == "" {
-		return true
-	}
-	rel, err := filepath.Rel(filepath.Clean(root), filepath.Clean(dir))
-	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
 // touchProcesses tells the daemon an agent used these processes, resetting

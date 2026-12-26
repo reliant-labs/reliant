@@ -1,0 +1,213 @@
+// Copyright (c) 2026 Reliant Labs. All rights reserved.
+syntax = "proto3";
+
+package reliant.v1;
+
+import "buf/validate/validate.proto";
+import "forge/v1/forge.proto";
+import "google/protobuf/timestamp.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/v1;reliantv1";
+
+// NotificationService is how a person chooses to be told, outside the app, what
+// waits in their Inbox (internal/notify): through which channel, for what, and
+// when. Every channel is off until they turn it on.
+//
+// The caller's own settings only, and only a person signed in to the app: a
+// channel sends to them, so an agent's token can neither turn one on nor send a
+// test. The caller never says where a message goes: the server works out their
+// own address in the connection they choose.
+service NotificationService {
+  // GetNotificationSettings returns the caller's settings for every channel
+  // this server has, the defaults for one they never saved, and what each can
+  // send with.
+  //
+  // forge:custom — the caller's own rows joined with the connections they may use
+  rpc GetNotificationSettings(GetNotificationSettingsRequest) returns (GetNotificationSettingsResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // UpdateNotificationSettings stores the caller's settings for one channel, all
+  // of them. Turning a channel on looks the caller up in the connection, and is
+  // FAILED_PRECONDITION when it cannot reach them, the problem its reason
+  // (not_connected, needs_reconnect, no_address, not_allowed). Turning one off
+  // always works. What was open before a channel was turned on is not sent.
+  //
+  // forge:custom — resolves the caller's own address before it stores
+  rpc UpdateNotificationSettings(UpdateNotificationSettingsRequest) returns (UpdateNotificationSettingsResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "the caller's own notification settings; they change nothing others can see"}
+    };
+  }
+
+  // SendTestNotification sends a fixed test message to the caller through a
+  // channel they turned on. FAILED_PRECONDITION when it is off;
+  // RESOURCE_EXHAUSTED when one was sent in the last few seconds. What became of
+  // it is the response's outcome, not an error.
+  //
+  // forge:custom — an outbound send, not a row
+  rpc SendTestNotification(SendTestNotificationRequest) returns (SendTestNotificationResponse) {
+    option (forge.v1.method) = {
+      activity: {none: "a message the caller sends to themselves"}
+    };
+  }
+}
+
+// NotificationChannel is a way of reaching a person outside the app.
+enum NotificationChannel {
+  NOTIFICATION_CHANNEL_UNSPECIFIED = 0;
+  // A direct message from the Reliant bot in Slack.
+  NOTIFICATION_CHANNEL_SLACK = 1;
+}
+
+// NotificationDelivery is when a group of Inbox items is sent.
+enum NotificationDelivery {
+  NOTIFICATION_DELIVERY_UNSPECIFIED = 0;
+  NOTIFICATION_DELIVERY_OFF = 1;
+  // Within a few minutes, outside quiet hours.
+  NOTIFICATION_DELIVERY_NOW = 2;
+  // In one summary a day.
+  NOTIFICATION_DELIVERY_DIGEST = 3;
+}
+
+// NotificationProblem is why a channel could not send.
+enum NotificationProblem {
+  NOTIFICATION_PROBLEM_UNSPECIFIED = 0;
+  // Nothing to send with, or the connection is gone or no longer theirs to use.
+  NOTIFICATION_PROBLEM_NOT_CONNECTED = 1;
+  // The connection must be signed in to again, or given a permission.
+  NOTIFICATION_PROBLEM_NEEDS_RECONNECT = 2;
+  // The service does not know the person.
+  NOTIFICATION_PROBLEM_NO_ADDRESS = 3;
+  // An organization's policy does not allow the integration.
+  NOTIFICATION_PROBLEM_NOT_ALLOWED = 4;
+  NOTIFICATION_PROBLEM_RATE_LIMITED = 5;
+  NOTIFICATION_PROBLEM_UNAVAILABLE = 6;
+  NOTIFICATION_PROBLEM_REJECTED = 7;
+}
+
+// NotificationSettings are what a person chose for one channel. The minutes are
+// after midnight in time_zone.
+message NotificationSettings {
+  NotificationChannel channel = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  bool enabled = 2;
+  // The saved connection to send with, for a channel that needs one. Required to
+  // turn it on.
+  string connection_id = 3 [(buf.validate.field).string.max_len = 128];
+
+  // An agent is stopped until the person acts.
+  NotificationDelivery blocked = 4 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Everything else that needs them.
+  NotificationDelivery needs_you = 5 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // Automations that fail, could not start or paused.
+  NotificationDelivery automations = 6 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+  // What their workflows sent to the Inbox.
+  NotificationDelivery notices = 7 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+
+  // An IANA name: "Europe/Berlin". Empty only in the defaults of a channel never
+  // saved, where the client fills in its own.
+  string time_zone = 8 [(buf.validate.field).string.max_len = 64];
+  // Quiet hours hold messages back until they end. They may pass midnight.
+  bool quiet_hours_enabled = 9;
+  int32 quiet_start_minute = 10 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1439
+  }];
+  int32 quiet_end_minute = 11 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1439
+  }];
+  // Lets what blocks an agent through quiet hours.
+  bool quiet_allow_blocked = 12;
+  // When the daily summary is sent.
+  int32 digest_minute = 13 [(buf.validate.field).int32 = {
+    gte: 0
+    lte: 1439
+  }];
+  // Names the chat in messages. Off by default: a title can hold the start of
+  // the person's own first message.
+  bool include_chat_titles = 14;
+}
+
+// NotificationConnection is a connection a channel can send with.
+message NotificationConnection {
+  string id = 1;
+  string name = 2;
+  // The account it is signed in to: a Slack workspace's name.
+  string account_label = 3;
+  // The organization that owns it, whose items alone it carries; empty for the
+  // caller's own.
+  string org_id = 4;
+  // Whether it must be signed in to again before it can send.
+  bool needs_reconnect = 5;
+}
+
+message NotificationChannelState {
+  NotificationSettings settings = 1;
+  // Why the last message could not be sent; unspecified while it works.
+  NotificationProblem problem = 2;
+  google.protobuf.Timestamp problem_at = 3;
+  // What it can send with: the caller's own connections, those of the
+  // organization asked for, and of the one the saved connection belongs to.
+  repeated NotificationConnection connections = 4;
+}
+
+message GetNotificationSettingsRequest {
+  // Also lists this organization's connections.
+  string org_id = 1 [(buf.validate.field).string.max_len = 128];
+}
+
+message GetNotificationSettingsResponse {
+  // Whether this server sends notifications at all now. Settings can be saved
+  // either way.
+  bool sending = 1;
+  // The channels this server has, in the order to show them.
+  repeated NotificationChannelState channels = 2;
+}
+
+message UpdateNotificationSettingsRequest {
+  NotificationSettings settings = 1 [(buf.validate.field).required = true];
+  // The organization whose connection settings.connection_id may be.
+  string org_id = 2 [(buf.validate.field).string.max_len = 128];
+}
+
+message UpdateNotificationSettingsResponse {
+  NotificationChannelState channel = 1;
+}
+
+message SendTestNotificationRequest {
+  NotificationChannel channel = 1 [(buf.validate.field).enum = {
+    defined_only: true
+    not_in: [0]
+  }];
+}
+
+// NotificationOutcome is what became of a message.
+enum NotificationOutcome {
+  NOTIFICATION_OUTCOME_UNSPECIFIED = 0;
+  NOTIFICATION_OUTCOME_SENT = 1;
+  // It may have been sent: the service did not answer.
+  NOTIFICATION_OUTCOME_UNCERTAIN = 2;
+  // Certainly not sent; problem says why.
+  NOTIFICATION_OUTCOME_NOT_SENT = 3;
+}
+
+message SendTestNotificationResponse {
+  NotificationOutcome outcome = 1;
+  NotificationProblem problem = 2;
+}

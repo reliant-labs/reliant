@@ -481,6 +481,13 @@ var procedureScopes = map[string]fat.Scope{
 	reliantv1connect.LightToolServiceListLightToolsProcedure: fat.ScopeReliantAPI,
 	reliantv1connect.LightToolServiceRunLightToolProcedure:   fat.ScopeReliantAPI,
 
+	// reliant.v1.NotificationService: how the caller is told of their Inbox
+	// outside the app. A person's only (auth.RequirePerson in the handler),
+	// whatever the token's scopes.
+	reliantv1connect.NotificationServiceGetNotificationSettingsProcedure:    fat.ScopeReliantAPI,
+	reliantv1connect.NotificationServiceUpdateNotificationSettingsProcedure: fat.ScopeReliantAPI,
+	reliantv1connect.NotificationServiceSendTestNotificationProcedure:       fat.ScopeReliantAPI,
+
 	// reliant.v1.PushService: where the caller's own notifications are sent. A
 	// person's only (auth.RequirePerson in the handler), whatever the token's
 	// scopes.
