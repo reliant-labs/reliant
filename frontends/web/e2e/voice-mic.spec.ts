@@ -292,7 +292,15 @@ test.describe('on a phone', () => {
 /** A call from the Phone page, on its own chat's page. */
 async function onCall(page: Page, overlays: string[] = []): Promise<void> {
   await open(page, { at: '/phone', overlays });
+  await call(page);
+}
+
+/** Calls from the Phone page, and the server answers: the app gives up on a call that nobody answers for 15 s. */
+async function call(page: Page): Promise<void> {
+  await page.evaluate(() => Object.assign(window, { __voice: null })); // an earlier call's
   await page.getByTestId('phone-call').click({ timeout: 30_000 });
+  await page.waitForFunction(() => (window as unknown as VoiceWindow).__voice, undefined, { timeout: 30_000 });
+  await connects(page);
   await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
   await expect(page.getByTestId('voice-hang-up')).toBeVisible();
 }
@@ -350,13 +358,11 @@ for (const [where, size] of [['desktop', { width: 1280, height: 800 }], ['phone'
     test('shows the call and, beside it, that an earlier one is not saved', async ({ page }) => {
       test.setTimeout(90_000);
       await onCall(page);
-      await connects(page);
       await page.evaluate(() => Object.assign(window, { __saveDown: true }));
       await server(page, { type: 'user_turn', turn_id: 1, text: 'Remember this.', eager: false });
       await page.getByTestId('voice-hang-up').click();
       await goTo(page, where === 'phone' ? '/m/phone' : '/phone');
-      await page.getByTestId('phone-call').click();
-      await expect(page.getByTestId('voice-hang-up')).toBeVisible({ timeout: 30_000 });
+      await call(page);
       await goTo(page, '/o/not-theirs/inbox');
       await expect(page.getByTestId('org-access-denied')).toBeVisible({ timeout: 30_000 });
       const unsaved = page.getByTestId('voice-earlier-unsaved');
@@ -388,7 +394,6 @@ test.describe('Get started, on another page than the call', () => {
       await expect.poll(() => over(testId)).toBe(true);
     };
     await onCall(page, ['setup-guide-collapsed']);
-    await connects(page);
     await page.evaluate(() => Object.assign(window, { __saveDown: true }));
     await server(page, { type: 'user_turn', turn_id: 1, text: 'Remember this.', eager: false });
     await goTo(page, '/phone');
@@ -396,8 +401,7 @@ test.describe('Get started, on another page than the call', () => {
     await page.getByTestId('voice-hang-up').click({ timeout: 5_000 }); // refused if anything lies over it
 
     // The next call, with a second row above its own: the first one's words are not saved.
-    await page.getByTestId('phone-call').click();
-    await expect(page).toHaveURL(/shop-chat-voice/, { timeout: 30_000 });
+    await call(page);
     await goTo(page, '/phone');
     await expect(page.getByTestId('voice-away-bar')).toBeVisible({ timeout: 30_000 });
     const unsaved = page.getByTestId('voice-earlier-unsaved');
@@ -414,7 +418,6 @@ test.describe('Escape during a call', () => {
   /** A call that is listening. */
   async function listening(page: Page): Promise<void> {
     await onCall(page);
-    await connects(page);
     await expect(page.getByTestId('voice-call-status')).toHaveText('Listening');
   }
   const box = (page: Page) => page.getByTestId('chat-input').first();
