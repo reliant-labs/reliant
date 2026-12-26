@@ -4,6 +4,7 @@ package provetest
 import (
 	"bytes"
 	"context"
+
 	"errors"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 	"github.com/reliant-labs/reliant/internal/gitrunner"
 )
 
@@ -167,6 +169,11 @@ func runGit(ctx context.Context, dir string, args ...string) ([]byte, error) {
 		"GIT_TERMINAL_PROMPT=0",
 	)
 	cmd := gitrunner.Git(ctx, dir, env, args...)
+	if err := credsandbox.WrapForFileScope(ctx, cmd); err != nil {
+		return nil, err
+	}
+	defer credsandbox.Release(cmd)
+	cmd.Env = append(cmd.Env, "GIT_OPTIONAL_LOCKS=0", "GIT_LITERAL_PATHSPECS=1", "GIT_TERMINAL_PROMPT=0")
 	var stdout, stderr bytes.Buffer
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

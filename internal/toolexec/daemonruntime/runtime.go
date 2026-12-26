@@ -402,6 +402,9 @@ func (g Guards) IdleReapWindow() time.Duration {
 	}
 }
 
+// startSandboxProbe is a variable for the tests.
+var startSandboxProbe = credsandbox.StartProbe
+
 func Start(ctx context.Context, opts StartOptions) error {
 	if err := opts.BootstrapConfig.Validate(); err != nil {
 		return fmt.Errorf("daemon runtime bootstrap config invalid: %w", err)
@@ -456,6 +459,10 @@ func Start(ctx context.Context, opts StartOptions) error {
 			logging.InfoContext(ctx, logPrefix+" Pruned moved-aside credentialed scratch directories", "removed", removed)
 		}
 	}()
+
+	// The first command needs to know whether this machine allows the
+	// sandbox: find out now, while none waits for it.
+	startSandboxProbe()
 
 	// Background-process records outlive the daemon: restore what the last
 	// one journaled, then journal this one's (shell/background_journal.go).

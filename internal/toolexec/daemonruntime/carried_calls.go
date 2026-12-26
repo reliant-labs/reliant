@@ -29,7 +29,7 @@ import (
 //
 // Two kinds of call cross: a foreground shell command and a shell_wait. The
 // drain waits for every other (blockingWork), and for a credentials-none
-// command, which dies with the image that started it.
+// command whose sandbox cannot cross (hotswap.CanHandOver).
 
 // toolCall is one tool request being executed.
 type toolCall struct {
@@ -171,7 +171,7 @@ func (d *daemonClient) HandOff(canTake bool) (procs []hotswap.Process, takeBack 
 			wait(c)
 		}
 	}
-	var handed []*toolCall
+	var handed, stopped []*toolCall
 	for _, c := range calls {
 		command, ok := c.carry.HandOff()
 		if !ok {
@@ -182,7 +182,8 @@ func (d *daemonClient) HandOff(canTake bool) (procs []hotswap.Process, takeBack 
 		}
 		c.cancel() // its goroutine has nothing left to do
 		handed = append(handed, c)
-		if !canTake {
+		if !canTake || command != nil && !hotswap.CanHandOver(command.PID) {
+			stopped = append(stopped, c)
 			if command != nil {
 				hotswap.Abandon(*command)
 			}
@@ -215,14 +216,12 @@ func (d *daemonClient) HandOff(canTake bool) (procs []hotswap.Process, takeBack 
 		d.upgrade.mu.Unlock()
 		d.registerTaken(hotswap.Take(hotswap.KindCall)) // owned already, and the swap holds the owners' lock
 		d.resumeCalls()
-		if !canTake {
-			// Not under the lock a swap holds: a result goes to disk first.
-			go func() {
-				for _, c := range handed {
-					d.sendToolResultFor(c.session, c.req, interruptedResult(c.req.GetRequestId()))
-				}
-			}()
-		}
+		// Not under the lock a swap holds: a result goes to disk first.
+		go func() {
+			for _, c := range stopped {
+				d.sendToolResultFor(c.session, c.req, interruptedResult(c.req.GetRequestId()))
+			}
+		}()
 	}
 }
 
