@@ -508,7 +508,14 @@ for a machine-readable event stream.`,
 		},
 	}
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Output as JSON")
+	bindDaemonSessionFlag(cmd)
 	return cmd
+}
+
+// bindDaemonSessionFlag offers --daemon-session on one verb, for a machine that
+// has a daemon session but no stored login. resolveConnection reads it.
+func bindDaemonSessionFlag(cmd *cobra.Command) {
+	cmd.Flags().Bool("daemon-session", false, "Use this server's existing signed-in daemon account without widening its permissions")
 }
 
 func runWorkflowStatus(cmd *cobra.Command, executionID string, jsonOut bool) error {
@@ -1171,6 +1178,7 @@ preserving the ability to resume.`,
 			return reportMutation(cmd, true, res.Message, "Terminated workflow "+args[0])
 		},
 	}
+	bindDaemonSessionFlag(cmd)
 	return cmd
 }
 
