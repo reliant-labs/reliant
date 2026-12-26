@@ -44,4 +44,4 @@ expect:
   messages:
     save_brief:
       content_contains: ["- **Which palette?** I would: Spring. Against it: It is new. · [source](https://app.reliantlabs.io/workflows/runs/c1)"]
-      content_not_contains: ["Answer the billing move", "Left out above", "on one card"]
+      content_not_contains: ["Answer the billing move", "left out above", "on one card"]

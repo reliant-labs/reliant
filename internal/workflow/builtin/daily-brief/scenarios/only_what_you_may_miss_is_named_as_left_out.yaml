@@ -1,0 +1,55 @@
+name: only_what_you_may_miss_is_named_as_left_out
+description: >-
+  The chief leaves out a release nobody could judge and a run that failed. The brief names the run and its state, and
+  says nothing of the release: there is nothing to do about it. A worry that rests on that release alone is no risk.
+inputs:
+  sections: [work, cloud]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: exp, title: "Weekly export", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full on host-1"}, {run_id: exq, title: "Tax report", state: failed, ended_at: "2026-12-15T21:10:00Z", last_active_at: "2026-12-15T21:10:00Z", failure: "no such file"}]}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {total: 0, items: []}}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: cloud_envs
+    output: {uses: reliant_cloud/environment.list@1, is_error: false, data: {environments: [{id: env-a, name: prod, project: shop}]}}
+  - node: cloud_issues
+    output: {uses: reliant_cloud/issue.list@1, is_error: false, data: {issues: []}}
+  - node: cloud_alerts
+    output: {uses: reliant_cloud/alert.list@1, is_error: false, data: {alerts: []}}
+  - node: cloud_users
+    output: {uses: reliant_cloud/user_activity.get@1, is_error: false, data: {envs: []}}
+  - node: cloud_env.promos
+    output: {uses: reliant_cloud/promotion.list@1, is_error: false, data: {promotions: [{id: p1, releaseVersion: v1.4.0, createdAt: "2026-12-15T20:00:00Z"}]}}
+  - node: cloud_env.health
+    output: {uses: reliant_cloud/release_health.get@1, is_error: false, data: {verdict: RELEASE_VERDICT_INCONCLUSIVE}}
+  - node: cloud_env.day
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: cloud_env.week
+    output: {uses: reliant_cloud/service.overview@1, is_error: false, data: {services: []}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "The tax report did not run"
+        main: {text: "The tax report failed last night.", recommendation: "Restore its file.", against: "It is due next week.", sources: ["run:exq"], item_key: "run:exq", status: checked}
+        top: []
+        notes: [{heading: risk, text: "Many changes went out and nobody could judge them.", sources: ["deploy:p1"], status: inferred}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  node_outputs:
+    check: {notes: []}
+  messages:
+    save_brief:
+      content_contains: ['Less urgent, so left out above: "Weekly export" (failed). Ask me about any of it.']
+      content_not_contains: ["Biggest risk", "Many changes went out", "1 release", "v1.4.0"]

@@ -177,13 +177,21 @@ chief calls it `checked` and cites a source that may lead: a bare count (`open_p
 leads, and when nothing else was written the plain list goes out. An entry must name a key the facts have. A claim
 in the main point, a note or a decision cites sources from `evidence`; one that cites
 none that exist is shown as "not verified", and one resting only on an agent's
-conclusion as "my reading, not confirmed". Links and fix prompts are built from the
-facts. Tier A items are always included even above `max_items`, with one exception: a
+conclusion as "my reading, not confirmed". A risk needs a source that may lead, or it is
+dropped: most days have none. Links and fix prompts are built from the facts; a page that lists many
+things (`open_prs`, `older_questions`) is never one, and offered work links the pull requests its
+message names or the findings it cites. Tier A items are always included even above `max_items`, with one exception: a
 question that only waits in the Inbox may be left there, and is counted in one line.
 
 `used` keeps one question in one place: a question the main point or a decision is about is not listed
-again, and an item a claim rests on is not counted under "Left out above". The titles under "Do these
+again, and an item a claim rests on is not left out. What is left out is named with its state under "Less
+urgent, so left out above"; a count, a release nobody could judge and other tier C background is not
+mentioned. The titles under "Do these
 first" are the chief's own; a source's title stands in only when it gave none, cut at a word.
+
+A question that waits in another chat reaches the chief whole (`list_inbox` gives `text` when its title
+is cut; at most 1,500 characters), because its limits and how it wants to be answered are often said last.
+A decision's `how` passes the second on, as "How to answer".
 
 ### 2c. The card and the work it starts
 

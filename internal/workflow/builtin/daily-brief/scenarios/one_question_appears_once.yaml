@@ -56,5 +56,5 @@ expect:
     card: {questions: []}
   messages:
     save_brief:
-      content_contains: ["The checkout pages wait for a palette.", "**Biggest risk**\nThe import may stay down.", "Left out above: 1 failed run. "]
+      content_contains: ["The checkout pages wait for a palette.", "**Biggest risk**\nThe import may stay down.", 'Less urgent, so left out above: "Weekly export" (failed). Ask me']
       content_not_contains: ["Decisions for you", "Do these first", "Pick a palette", "more question", "Start any of these"]

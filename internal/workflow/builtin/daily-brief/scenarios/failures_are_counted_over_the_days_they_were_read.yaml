@@ -1,0 +1,28 @@
+name: failures_are_counted_over_the_days_they_were_read
+description: >-
+  Memory cannot be read, so nobody knows when the last brief was. Two failures of one automation are said to be of the
+  last day, which is what was read, and not "since the last brief".
+inputs:
+  sections: [work]
+  investigate: false
+  synthesis: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: [{run_id: e1, trigger_id: t1, trigger_name: "Weekly export", state: failed, ended_at: "2026-12-15T22:10:00Z", last_active_at: "2026-12-15T22:10:00Z", failure: "disk full"}, {run_id: e2, trigger_id: t1, trigger_name: "Weekly export", state: failed, ended_at: "2026-12-15T21:10:00Z", last_active_at: "2026-12-15T21:10:00Z", failure: "disk full"}]}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output: {tool: list_inbox, is_error: false, data: {total: 0, items: []}}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: true, content: "memory is unavailable"}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_brief:
+      content_contains: ["failed 2 times in the last day"]
+      content_not_contains: ["since the last brief"]

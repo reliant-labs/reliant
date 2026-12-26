@@ -1,0 +1,47 @@
+name: an_email_an_agent_read_is_linked
+description: >-
+  Gmail's tools give the address of a message as a thread with the message after a bar. The brief links the thread.
+  An address of Gmail that writes an email is still never a link.
+inputs:
+  sections: [calendar]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: calendar
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: []}}
+  - node: week
+    output: {uses: google_calendar/event.list@1, is_error: false, data: {items: [{id: ev9, summary: "Acme renewal call", status: confirmed, start: {date_time: "2026-12-17T15:00:00Z"}, html_link: "https://www.google.com/calendar/event?eid=ev9", attendees: [{email: me@home.test}, {email: dana@acme.test}]}]}}
+  - node: plan.decide
+    output: {response_data: {questions: [{kind: people, title: "The Acme call", assignment: "Prepare the call.", item_keys: ["cal:ev9"]}]}}
+  - node: desks.dive
+    black_box: true
+    output:
+      completed: true
+      links: ["https://mail.google.com/mail/?authuser=me@home.test#all/thread-f:1234567890", "https://mail.google.com/mail/?authuser=me@home.test&view=cm#all/thread-f:1", "https://calendar.google.com/calendar/event?eid=ev9&ctz=Europe/Berlin"]
+      response:
+        findings:
+          - {claim: "Dana was promised a price.", source: "https://mail.google.com/mail/?authuser=me@home.test#all/thread-f:1234567890|msg-f:1234567891", status: checked}
+          - {claim: "Dana asks to write back.", source: "https://mail.google.com/mail/?authuser=me@home.test&view=cm#all/thread-f:1", status: checked}
+          - {claim: "The call is on Thursday.", source: "https://calendar.google.com/calendar/event?eid=ev9&ctz=Europe/Berlin", status: checked}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Dana was promised a price"
+        main: {text: "Dana waits for the price you promised.", recommendation: "Send it today.", against: "Finance has not confirmed it.", sources: ["d1.1"], status: checked}
+        top: []
+        notes: [{heading: money, text: "Dana asks you to write.", sources: ["d1.2"], status: checked}, {heading: progress, text: "The call stands.", sources: ["d1.3"], status: checked}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_brief:
+      content_contains: ["· [source](https://mail.google.com/mail/?authuser=me@home.test#all/thread-f:1234567890)", "· [source](https://calendar.google.com/calendar/event?eid=ev9&ctz=Europe/Berlin)"]
+      content_not_contains: ["view=cm", "msg-f"]

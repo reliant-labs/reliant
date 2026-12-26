@@ -444,6 +444,41 @@ func TestDailyBrief_SynthesisPromptQuotesTheFactsAsData(t *testing.T) {
 	}
 }
 
+// A question's limits, and how it asks to be answered, are often said last: the
+// writer gets the whole of a long one, and only the first part of anything else.
+func TestDailyBrief_TheWriterReadsAWholeQuestion(t *testing.T) {
+	t.Parallel()
+	doc := loadWorkflowYAML(t, dailyBriefFile)
+	long := "I need a map key. " + strings.Repeat("Some background. ", 50) + "Do not paste it here."
+	require.Greater(t, utf8.RuneCountInString(long), 600)
+	inbox := func(entry map[string]any) map[string]any {
+		return map[string]any{
+			"route": map[string]any{"at": "2026-12-16T08:00:00Z"},
+			"inbox": map[string]any{"is_error": false, "data": map[string]any{"items": []any{entry}}},
+		}
+	}
+	entry := map[string]any{"kind": "question", "item_id": "question:q1", "chat_id": "c-9", "waiting_since": "2026-12-16T07:00:00Z",
+		"title": long[:599] + "…", "text": long}
+	read := mapAt(t, nodeByID(t, doc, "from_inbox"), "outputs")["items"].(string)
+	v, err := wfcel.EvaluateTemplate(read, &wfcel.EdgeEvalContext{
+		Nodes: inbox(entry), Inputs: map[string]any{"app_url": "https://app.test"},
+		Workflow: &model.WorkflowContext{ID: "wf-1", Name: "daily-brief", ChatID: "c-1"},
+	})
+	require.NoError(t, err)
+	items := v.([]any)
+	require.Len(t, items, 1)
+	question := items[0].(map[string]any)
+	assert.Equal(t, long, question["snippet"])
+
+	mail := map[string]any{"key": "email:1", "section": "email", "tier": "B", "kind": "email", "title": "Hello", "detail": "", "snippet": long, "at": ""}
+	prompt := briefEval(t, mapAt(t, nodeByID(t, doc, "synth_input"), "outputs")["prompt"].(string), map[string]any{
+		"route":   map[string]any{"label": "Wed 16 Dec"},
+		"facts":   map[string]any{"items": []any{question, mail}, "calendar": []any{}},
+		"sources": map[string]any{"status": map[string]any{"work": "ok"}},
+	}).(string)
+	assert.Equal(t, 1, strings.Count(prompt, "Do not paste it here."), "the question's end, and not the email's")
+}
+
 // What the Q&A proposes is cut to one bounded line before it is shown or run,
 // and only the two kinds the brief offers reach a card.
 func TestDailyBrief_ProposedChatsAreOnePlainLineOfTheOfferedKinds(t *testing.T) {

@@ -1,0 +1,76 @@
+name: a_page_of_many_is_never_the_source
+description: >-
+  Thirty open pull requests are one line, and its page lists them all. An agent read two of them. What the brief says
+  of one links that one, never the page, also when the chief cites the count; and a chat started from the brief is
+  given the pull requests it is about, by finding or by the number its assignment names.
+inputs:
+  sections: [prs]
+  max_deep_dives: 1
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: prs_mine
+    output:
+      uses: github/issue.search@1
+      is_error: false
+      data:
+        total_count: 30
+        items:
+          - {number: 7, title: "Add coupon stacking", state: open, html_url: "https://github.com/acme/app/pull/7", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T18:00:00Z"}
+          - {number: 8, title: "Faster search", state: open, html_url: "https://github.com/acme/app/pull/8", repository_url: "https://api.github.com/repos/acme/app", is_pull_request: true, updated_at: "2026-12-15T17:00:00Z"}
+  - node: prs_review
+    output: {uses: github/issue.search@1, is_error: false, data: {items: []}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 7, mergeable_state: unstable, head: {sha: "3f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.pr
+    output: {uses: github/pr.get@1, is_error: false, data: {number: 8, mergeable_state: unstable, head: {sha: "4f2a1c0d9e8b7a6f5e4d3c2b1a0f9e8d7c6b5a49"}}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{id: 11, name: build, status: completed, conclusion: failure}]}}
+  - node: pr_checks.checks
+    output: {uses: github/check_run.list@1, is_error: false, data: {items: [{id: 21, name: build, status: completed, conclusion: failure}]}}
+  - node: prs_merged
+    output: {uses: github/issue.search@1, is_error: false, data: {total_count: 0, items: []}}
+  - node: plan.decide
+    output: {response_data: {questions: [{kind: engineering, title: "Why the builds are red", assignment: "Do the red builds share a cause?", item_keys: ["pr:open"]}]}}
+  - node: desks.dive
+    black_box: true
+    output: {completed: true, links: ["https://github.com/acme/app/pull/8"], response: {findings: [{claim: "Faster search drops results past the first page.", source: "https://github.com/acme/app/pull/8", status: checked}], items: []}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "Do not merge Faster search yet"
+        main: {text: "Faster search loses results.", recommendation: "Fix it first.", against: "It is behind a flag.", sources: ["pr:open", "d1.1"], item_key: "pr:open", status: checked}
+        top: []
+        sections: []
+        notes: [{heading: progress, text: "Two builds are red.", sources: ["pr:open"], status: checked}]
+        work:
+          - {label: "Fix the lost results", why: "Search is whole again.", message: "Search drops every result past the first page. Find the cause and propose the fix.", item_keys: ["pr:open", "d1.1"]}
+          - {label: "Fix the coupon build", why: "It can merge.", message: "The build of acme/app#7 is red. Find the cause and propose the fix. Leave the others.", item_keys: ["pr:open"]}
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  messages:
+    save_brief:
+      content_contains: ["Faster search loses results. · [source](https://github.com/acme/app/pull/8)", "Two builds are red."]
+      content_not_contains: ["https://github.com/pulls"]
+  node_outputs:
+    check:
+      work:
+        - label: "Fix the lost results"
+          why: "Search is whole again."
+          workflow: "builtin://agent"
+          workflow_title: Agent
+          keys: ["pr:open"]
+          message: "Search drops every result past the first page. Find the cause and propose the fix.\n\nIt is about:\n- https://github.com/acme/app/pull/8"
+        - label: "Fix the coupon build"
+          why: "It can merge."
+          workflow: "builtin://agent"
+          workflow_title: Agent
+          keys: ["pr:open"]
+          message: "The build of acme/app#7 is red. Find the cause and propose the fix. Leave the others.\n\nIt is about:\n- https://github.com/acme/app/pull/7"

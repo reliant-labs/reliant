@@ -1,0 +1,44 @@
+name: a_decision_says_how_to_answer_safely
+description: >-
+  A question asks for a secret and says at its end where to put it. The Inbox cuts its title, so the brief reads the
+  whole text. The decision says what is asked, and on its own how to answer it.
+inputs:
+  sections: [work]
+  investigate: false
+trigger:
+  name: daily
+  payload: {scheduled_for: "2026-12-16T08:00:00Z"}
+events:
+  - node: runs_failed
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: runs_live
+    output: {tool: list_runs, is_error: false, data: {runs: []}}
+  - node: inbox
+    output:
+      tool: list_inbox
+      is_error: false
+      data:
+        total: 1
+        items:
+          - {item_id: "question:q1", kind: question, chat_id: c1, chat_title: "Map tiles", waiting_since: "2026-12-16T07:21:00Z", title: "I need a key for the map service…", text: "I need a key for the map service to draw the delivery zones. Allow the tiles API only and at most 20 euros a month. Put the key in a file only you can read and note its path here; do not paste it.", options: [], task: true, blocking: false}
+  - node: memory_prepare
+    output: {uses: reliant/memory.prepare_consolidation@1, is_error: false, data: {batch_id: "", threads: [], routine: [{tags: ["brief:said", "brief-date:2026-12-15"], body: "main: The import is slow", created_at: "2026-12-15T08:00:00Z"}]}}
+  - node: synth.write
+    output:
+      response_data:
+        headline: "One key holds up the delivery zones"
+        top: []
+        decisions: [{question: "Make a map key for the tiles API only, at most 20 euros a month?", recommendation: "Yes, with those limits.", against: "The free tier may do.", otherwise: "The zones are not drawn.", how: "Put the key in a file only you can read and note its path in that chat; do not paste it.", item_key: "ask:question-q1", options: [{label: "Make it", description: "With those limits."}, {label: "Not now", description: "The zones wait."}], sources: [], status: checked}]
+        sections: []
+  - node: memory_note
+    output: {uses: reliant/memory.apply_consolidation@1, is_error: false, data: {routine_written: 1}}
+  - node: notify
+    output: {tool: notify, is_error: false, data: {created: true}}
+expect:
+  outcome: completed
+  completed: [synth]
+  node_outputs:
+    order: {synthesized: true}
+  messages:
+    save_brief:
+      content_contains: ["If you do nothing: The zones are not drawn. **How to answer:** Put the key in a file only you can read and note its path in that chat; do not paste it."]

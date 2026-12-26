@@ -51,7 +51,7 @@ expect:
   node_outputs:
     order:
       keys: ["run:a1", "run:a2", "run:a3", "run:a4"]
-    doc: {more: "3 reviews asked of you"}
+    doc: {more: '"Review one" (acme/app#1: your review is requested), "Review two" (acme/app#2: your review is requested), "Review three" (acme/app#3: your review is requested)'}
   messages:
     save_brief:
       content_contains: ["1. ⏳ First approval", "2. ⏳ Second approval", "3. ⏳ Third approval", "4. ⏳ Fourth approval"]
