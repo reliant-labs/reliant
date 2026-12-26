@@ -1232,7 +1232,7 @@ message ApprovalArgs {
 //
 // Output fields accessible via nodes.<id>.*:
 //   has_feedback, response; with async: true also question_id, status,
-//   answered_by, answered_at, selected, response_data, dismissed
+//   answered_by, answered_at, selected, response_data, dismissed, questions
 message AskQuestionArgs {
   option (node_meta) = {
     node_type: "ask_question"
@@ -1252,7 +1252,7 @@ message AskQuestionArgs {
   // Async posts the question to the run owner's Inbox without waiting: the
   // node completes at once with the question's current state. Unlike a
   // waiting question it is asked in an unattended (trigger-started) run too.
-  // Its answer is only recorded on the question; no thread is messaged.
+  // on_answer says what its answer does.
   CelBool async = 2 [(reliant) = {
     description: "Post the question to the run owner's Inbox and complete at once, without waiting for the answer. Works in automation (trigger-started) runs. Read the answer later by key (mode: get)"
     default_value: "false"
@@ -1293,6 +1293,16 @@ message AskQuestionArgs {
     description: "In a run an automation started: resolve (default) completes at once with no answer; wait asks the automation's owner in their Inbox and waits for the answer up to timeout (required with wait, at most 168h). Not with async, which never waits"
     enum_values: "resolve|wait"
     default_value: "resolve"
+  }];
+  // OnAnswer is what an async question's answer does: record (the default)
+  // keeps it on the question for a later mode: get; continue also delivers it
+  // to the asking chat as a message naming the question, which the open run
+  // reads or a new run (workflow.continuation true) is started to act on.
+  // Fixed when the question is posted. Requires async.
+  CelString on_answer = 8 [(reliant) = {
+    description: "With async: record (default) keeps the answer on the question for a later mode: get; continue also delivers it to the asking chat as a message, which the run reads if it is still open, or a new run (workflow.continuation true) acts on. Set when the question is posted"
+    enum_values: "record|continue"
+    default_value: "record"
   }];
 }
 
@@ -2636,6 +2646,24 @@ message AskQuestionOutput {
   repeated string selected = 7; // The option labels the person picked, first question ("Continue" left out)
   string response_data = 8; // The stored answer verbatim: the form's {"answers":[{question, selected, freetext}]} JSON, or plain text ("" unless answered)
   bool dismissed = 9; // Still pending, and the owner dismissed it from their Inbox without answering (false once it is answered or withdrawn)
+  // The questions on the card as it was posted, in order, whatever the
+  // status: what the person was shown, which a run reading by key may not
+  // have written itself. Empty when status is none.
+  repeated AskQuestionOutputQuestion questions = 10;
+}
+
+// AskQuestionOutputQuestion is one question of a posted card.
+message AskQuestionOutputQuestion {
+  string question = 1; // The question's text
+  repeated AskQuestionOutputOption options = 2; // Its options, in order
+  bool allow_multiple = 3; // Whether several options could be picked
+}
+
+// AskQuestionOutputOption is one option of a posted question.
+message AskQuestionOutputOption {
+  string label = 1; // What a picked answer names (selected)
+  string description = 2;
+  string preview = 3; // The option's preview text, exactly as posted
 }
 
 // SkippedOutput is the output for nodes skipped due to conditions.

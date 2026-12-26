@@ -14,10 +14,11 @@ import (
 const askQuestionMaxKeyLen = 256
 
 // validateAskQuestionNode checks an ask_question node's async args: mode is
-// ask, get or withdraw; get and withdraw need a key; key and withdraw_reason
-// mean something only with async; timeout and when_unattended only without
-// it (validateWhenUnattended). Only literals are judged here; a templated
-// mode or key is checked when the node runs.
+// ask, get or withdraw; on_answer is record or continue; get and withdraw
+// need a key; key, withdraw_reason and on_answer mean something only with
+// async; timeout and when_unattended only without it
+// (validateWhenUnattended). Only literals are judged here; a templated mode,
+// key or on_answer is checked when the node runs.
 func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Result) {
 	args := node.GetAskQuestion()
 	if args == nil {
@@ -58,6 +59,17 @@ func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Re
 		}
 	}
 
+	onAnswer := ""
+	if model.CelStringIsSet(args.GetOnAnswer()) && !model.CelStringIsExpr(args.GetOnAnswer()) {
+		onAnswer = strings.TrimSpace(model.CelStringValue(args.GetOnAnswer()))
+		switch onAnswer {
+		case "", "record", "continue":
+		default:
+			result.AddError(CategoryStructure, nodePath, "on_answer",
+				fmt.Sprintf("on_answer %q is not one of record, continue", onAnswer))
+		}
+	}
+
 	if asyncLiteralFalse {
 		for _, f := range []struct {
 			field string
@@ -66,6 +78,7 @@ func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Re
 			{"key", hasKey},
 			{"mode", model.CelStringIsSet(args.GetMode())},
 			{"withdraw_reason", model.CelStringIsSet(args.GetWithdrawReason())},
+			{"on_answer", model.CelStringIsSet(args.GetOnAnswer())},
 		} {
 			if f.set {
 				result.AddErrorWithSuggestion(CategoryStructure, nodePath, f.field,
@@ -86,6 +99,10 @@ func validateAskQuestionNode(node *reliantv1.Node, nodePath []string, result *Re
 			result.AddError(CategoryStructure, nodePath, "key",
 				fmt.Sprintf("key is %d characters; at most %d", len(key), askQuestionMaxKeyLen))
 		}
+	}
+	if (mode == "get" || mode == "withdraw") && model.CelStringIsSet(args.GetOnAnswer()) {
+		result.AddWarning(CategoryStructure, nodePath, "on_answer",
+			"on_answer is fixed when the question is posted (mode ask); mode "+mode+" posts none")
 	}
 	if mode != "" && mode != "withdraw" && model.CelStringIsSet(args.GetWithdrawReason()) {
 		result.AddWarning(CategoryStructure, nodePath, "withdraw_reason",

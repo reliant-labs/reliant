@@ -3,11 +3,15 @@ package runtime
 
 import (
 	"maps"
+	"time"
 
+	"go.temporal.io/sdk/temporal"
 	"go.temporal.io/sdk/workflow"
 
 	"github.com/reliant-labs/reliant/internal/db"
 	wfcel "github.com/reliant-labs/reliant/internal/workflow/cel"
+	"github.com/reliant-labs/reliant/internal/workflow/model"
+	"github.com/reliant-labs/reliant/internal/workflow/runtime/activities/types"
 )
 
 // A user message that reaches a thread while its run is finishing must never
@@ -83,6 +87,24 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 	yieldToRunnableCoroutines(ctx)
 	absorbPendingWakes(ctx, tracker)
 	rootWoken := tracker.wakeSinceLastTurn(thread)
+	// The answer to a question the workflow asked (ask_question on_answer:
+	// continue) that no turn read: the run must act on it whatever its shape,
+	// graph runs included (the graph-restart rule below is for typed
+	// messages). Checked first: the fresh run resumes stopped agents too, as
+	// the run SendMessage starts does.
+	if tracker.unreadContinuationWake(thread) &&
+		workflow.GetVersion(ctx, answerContinuesRunChangeID, workflow.DefaultVersion, 1) != workflow.DefaultVersion {
+		workflow.GetLogger(ctx).Info("[Workflow Runtime] A question's answer is waiting; continuing as a run that acts on it",
+			"chatID", input.ChatID,
+			"thread", thread,
+		)
+		if !tracker.rootRanAgentLoop {
+			// No agent of this workflow reads the root thread's mailbox,
+			// so whatever waits there goes into the transcript now.
+			drainRootMailbox(ctx, input.ChatID, thread)
+		}
+		return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, answerContinuationInput(input))
+	}
 	// A message to a stopped sub-agent that this run, ending, did not resume
 	// is its successor's to resume (subagent_resume.go) — and the successor
 	// is resumed rather than started at graph entry, so its root waits on
@@ -129,6 +151,46 @@ func continueAsNewForLateWake(ctx workflow.Context, input WorkflowInput, thread 
 		propagateActingIdentity(input.Inputs, successor.Inputs)
 	}
 	return workflow.NewContinueAsNewError(ctx, DynamicWorkflow, successor)
+}
+
+// answerContinuesRunChangeID gates continuing a run for an unread question
+// answer (continueAsNewForLateWake). A history recorded before it completed
+// there.
+const answerContinuesRunChangeID = "question-answer-continues-run"
+
+// answerContinuationInput is the run a node question's answer starts when the
+// run that was open for it ends: the run SendMessage starts for an answer that
+// arrives afterwards. It is a person's reply, so it is attended, and CEL sees
+// workflow.continuation.
+func answerContinuationInput(input WorkflowInput) WorkflowInput {
+	successor := lateWakeSuccessorInput(input)
+	delete(successor.Inputs, InputKeyUnattended)
+	successor.Resume = &ResumeInput{RecoveryOnly: true, ResumeAllStopped: true}
+	if successor.ExecContext != nil {
+		execCtx := successor.ExecContext.Clone()
+		// A run of its own, not this one carried on: without this the
+		// resume would keep this run's telemetry id, and with it the ids
+		// its invoke_tool nodes dedupe on.
+		execCtx.Telemetry = nil
+		execCtx.Continuation = true
+		execCtx.ThreadMode = model.ThreadModeNew
+		successor.ExecContext = execCtx
+	}
+	return successor
+}
+
+// drainRootMailbox moves thread's queued messages into its transcript. A
+// failure leaves them queued.
+func drainRootMailbox(ctx workflow.Context, chatID, thread string) {
+	actCtx := workflow.WithActivityOptions(ctx, workflow.ActivityOptions{
+		StartToCloseTimeout: 30 * time.Second,
+		RetryPolicy:         &temporal.RetryPolicy{MaximumAttempts: infrastructureActivityMaxAttempts},
+	})
+	if err := workflow.ExecuteActivity(actCtx, "DrainAgentMessages",
+		types.DrainAgentMessagesInput{ChatID: chatID, Thread: thread}).Get(actCtx, nil); err != nil {
+		workflow.GetLogger(ctx).Warn("[Workflow Runtime] Could not drain the root thread's mailbox before continuing",
+			"chatID", chatID, "thread", thread, "error", err)
+	}
 }
 
 // subAgentLateMessageChangeID gates a sub-agent taking one more turn for a

@@ -542,7 +542,30 @@ func (s *Service) SendMessage(
 	// Check workflow status to decide: resume paused, send to running, or start
 	// new. The transaction below only reads; what keeps the decision from going
 	// stale is the run-control lock held above, not the transaction.
-	if workflowID := chat.MainThreadID(); workflowID != "" {
+	// A node question's answer (on_answer: continue) reaches an open run by
+	// its own routing: it must be acted on whatever the run's shape
+	// (chat_run_continuation.go). A run that is not open is handled below,
+	// like any message.
+	var answerRoute runContinuation
+	if threadwake.ContinuesRun(ctx) && chat.MainThreadID() != "" {
+		answerRoute, err = s.routeRunContinuation(ctx, req, chat, prior, userID, clientID, systemMessages, userContent)
+		if err != nil {
+			return nil, err
+		}
+		if answerRoute.response != nil {
+			return answerRoute.response, nil
+		}
+		if answerRoute.startRun {
+			resumeMessagesSaved = true
+			resumePresavedMessageID = answerRoute.savedMessageID
+			lateRunThread = answerRoute.thread
+			if answerRoute.queued {
+				queuedThread = answerRoute.thread
+			}
+		}
+	}
+
+	if workflowID := chat.MainThreadID(); workflowID != "" && !answerRoute.startRun {
 		var existingWorkflow *db.Workflow
 
 		err := s.deps.Repo.RunTx(ctx, orm.Serializable.WithRetryOn(store.RetryTxAborted), func(txCtx context.Context) error {

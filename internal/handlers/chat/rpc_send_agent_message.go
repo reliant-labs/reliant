@@ -409,7 +409,9 @@ func (s *Service) notifyThreadWake(ctx context.Context, chat *db.Chat, threadID 
 		FromUser: threadwake.YieldsQuestions(ctx),
 		// A wait's result only (routeWaitResult).
 		KeepsRunIdentity: threadwake.KeepsRunIdentity(ctx),
-		UserJWT:          auth.OwnerSession(ctx, chat.UserID),
+		// A node question's answer only (routeRunContinuation).
+		ContinuesRun: threadwake.ContinuesRun(ctx),
+		UserJWT:      auth.OwnerSession(ctx, chat.UserID),
 	}); err != nil {
 		logging.WarnContext(ctx, "Could not wake thread",
 			"error", err, "chatID", chat.ID, "threadID", threadID, "workflowID", workflowID, "reason", string(reason))

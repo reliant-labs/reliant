@@ -11,6 +11,7 @@ import (
 	"go.temporal.io/sdk/activity"
 	"go.temporal.io/sdk/temporal"
 
+	"github.com/reliant-labs/reliant/internal/askuser"
 	"github.com/reliant-labs/reliant/internal/chatviews"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
@@ -22,16 +23,23 @@ import (
 // owner's Inbox and completes at once, in an unattended run too. Its key, when
 // it has one, names the question for the owner across runs and chats: a later
 // run of the same automation asks with the same key and reads the question's
-// state instead of asking again, or withdraws it. Its answer is recorded on
-// the row and messaged to no thread (record_answer_only): a message would
-// restart the automation's finished chat run. See the question service's
-// ResolveQuestion.
+// state instead of asking again, or withdraws it. With on_answer: record (the
+// default) its answer is recorded on the row and messaged to no thread
+// (record_answer_only): a message would restart the automation's finished
+// chat run. With on_answer: continue the answer is also delivered to the
+// asking chat, which acts on it. See the question service's ResolveQuestion.
 
 // Modes of QuestionAsyncInput.Mode.
 const (
 	AsyncQuestionModeAsk      = "ask"
 	AsyncQuestionModeGet      = "get"
 	AsyncQuestionModeWithdraw = "withdraw"
+)
+
+// Values of QuestionAsyncInput.OnAnswer.
+const (
+	AsyncQuestionOnAnswerRecord   = "record"
+	AsyncQuestionOnAnswerContinue = "continue"
 )
 
 // States of QuestionAsyncOutput.Status.
@@ -64,6 +72,9 @@ type QuestionAsyncInput struct {
 	Key            string `json:"key,omitempty" reliant:"-"`
 	Mode           string `json:"mode,omitempty" reliant:"-"`
 	WithdrawReason string `json:"withdraw_reason,omitempty" reliant:"-"`
+	// OnAnswer is read when the question is posted, and fixed with it: a
+	// later ask by the same key reports the question as it was posted.
+	OnAnswer string `json:"on_answer,omitempty" reliant:"-"`
 }
 
 // QuestionAsyncOutput is the question's state after the activity: Status is
@@ -78,6 +89,43 @@ type QuestionAsyncOutput struct {
 	// Inbox without answering. Never set with another status: a dismissed
 	// question can still be answered, and then reads answered.
 	Dismissed bool `json:"dismissed,omitempty"`
+	// Questions is the posted card: what the owner was shown, whatever the
+	// status.
+	Questions []AsyncQuestionCard `json:"questions,omitempty"`
+}
+
+// AsyncQuestionCard is one question of a posted card, and
+// AsyncQuestionOption one of its options. Every key is written, empty ones
+// included, so a workflow reads them without has().
+type AsyncQuestionCard struct {
+	Question      string                `json:"question"`
+	Options       []AsyncQuestionOption `json:"options"`
+	AllowMultiple bool                  `json:"allow_multiple"`
+}
+
+// AsyncQuestionOption is one option of an AsyncQuestionCard.
+type AsyncQuestionOption struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+	Preview     string `json:"preview"`
+}
+
+// AsyncQuestionCards is the questions of a card's stored metadata, nil when it
+// is not an ask_user card (which the app shows no options for).
+func AsyncQuestionCards(metadata string) []AsyncQuestionCard {
+	md, ok := askuser.ParseMetadata(metadata)
+	if !ok {
+		return nil
+	}
+	cards := make([]AsyncQuestionCard, 0, len(md.Questions))
+	for _, q := range md.Questions {
+		card := AsyncQuestionCard{Question: q.Question, AllowMultiple: q.AllowMultiple, Options: []AsyncQuestionOption{}}
+		for _, o := range q.Options {
+			card.Options = append(card.Options, AsyncQuestionOption{Label: o.Label, Description: o.Description, Preview: o.Preview})
+		}
+		cards = append(cards, card)
+	}
+	return cards
 }
 
 // QuestionAsyncDeps is what QuestionAsyncActivity uses. Store's chats are read
@@ -213,7 +261,8 @@ func (a *QuestionAsyncActivity) find(ctx context.Context, owner string, input Qu
 		return nil, fmt.Errorf("failed to find the step's question: %w", err)
 	}
 	for _, q := range qs {
-		if q.RecordAnswerOnly && q.DedupeKey == nil {
+		// A node's question: the only kind with an owner.
+		if q.Async && q.OwnerID != nil && q.DedupeKey == nil {
 			return q, nil
 		}
 	}
@@ -254,7 +303,7 @@ func (a *QuestionAsyncActivity) create(ctx context.Context, owner string, input 
 		Async:              true,
 		OwnerID:            &owner,
 		DedupeKey:          key,
-		RecordAnswerOnly:   true,
+		RecordAnswerOnly:   input.OnAnswer != AsyncQuestionOnAnswerContinue,
 		CreatedAt:          time.Now().UTC(),
 	}
 
@@ -320,6 +369,9 @@ func AsyncQuestionState(q *db.Question) QuestionAsyncOutput {
 		return QuestionAsyncOutput{Status: AsyncQuestionStatusNone}
 	}
 	out := QuestionAsyncOutput{QuestionID: q.ID, Status: AsyncQuestionStatusPending}
+	if q.Metadata != nil {
+		out.Questions = AsyncQuestionCards(*q.Metadata)
+	}
 	if q.Status == db.QuestionStatusPending {
 		return out
 	}

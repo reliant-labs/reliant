@@ -78,15 +78,17 @@ func (s *Service) resolvePending(
 	question *db.Question,
 	userID, action, response string,
 ) (*connect.Response[reliantv1.ResolveQuestionResponse], error) {
-	// An async ask_question node's question: the node reads the answer from
-	// the row on a later run, so it is recorded and messaged to nobody — a
-	// message would restart the automation's finished chat run.
+	// An async ask_question node's question with on_answer: record (the
+	// default): the node reads the answer from the row on a later run, so it
+	// is recorded and messaged to nobody — a message would restart the
+	// automation's finished chat run.
 	if question.Async && question.RecordAnswerOnly {
 		return s.recordAsyncAnswer(ctx, chat, question, userID, response)
 	}
 
 	// Nothing waits on an async question: its answer is a message to the
-	// thread that asked.
+	// thread that asked, or, for a node's on_answer: continue question, to
+	// the chat, which acts on it.
 	if question.Async {
 		return s.resolveAsyncQuestion(ctx, chat, question, response)
 	}

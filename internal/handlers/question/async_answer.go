@@ -49,6 +49,10 @@ import (
 // error is returned with the question still pending: the user can answer
 // again, and the same answer is never queued twice, because the message is
 // named by its content (asyncAnswerMessageID). See research/ASYNC_ASK_USER.md.
+//
+// An ask_question node's question with on_answer: continue is delivered the
+// same way, to the chat's main thread, under
+// threadwake.WithRunContinuation: see chat_run_continuation.go.
 
 // asyncAnswerNamespace names the client message ids of async answers.
 var asyncAnswerNamespace = uuid.MustParse("6a1f3e0c-8d4b-4c57-9a52-3f1d2b7e9c41")
@@ -101,6 +105,13 @@ func (s *Service) resolveAsyncQuestion(
 // main thread. A nil error means a send path accepted it.
 func (s *Service) deliverAsyncAnswer(ctx context.Context, chat *db.Chat, question *db.Question, answer string) error {
 	ctx = threadwake.WithoutQuestionYield(ctx)
+	// A workflow node asked (ask_question on_answer: continue): the answer
+	// goes to the chat, not to an agent, and the run must act on it. It is
+	// saved as a message the user sees: a node's question has no card in the
+	// transcript to show the answer on.
+	if isNodeQuestion(question) {
+		return s.sendToMainThread(threadwake.WithRunContinuation(ctx), chat, question.ID, nodeAnswerBody(question, answer))
+	}
 	// The agent gets the answer as a message; the user sees it on the
 	// question's card, never as a user bubble of words they did not type.
 	ctx = db.WithLLMOnlyDelivery(ctx)
@@ -196,6 +207,23 @@ func (s *Service) sendToMainThread(ctx context.Context, chat *db.Chat, questionI
 		ClientMessageId: &id,
 	}))
 	return err
+}
+
+// isNodeQuestion reports whether an ask_question node asked an async
+// question: only a node's is owned by a user (ask_user's are not).
+func isNodeQuestion(q *db.Question) bool {
+	return q.Async && q.OwnerID != nil
+}
+
+// nodeAnswerBody is the message that carries an answer to the question a
+// workflow node asked, naming the question so the run can tell it from a
+// typed message and read it back by its key.
+func nodeAnswerBody(q *db.Question, answer string) string {
+	ids := "question_id: " + q.ID
+	if q.DedupeKey != nil {
+		ids += ", key: " + *q.DedupeKey
+	}
+	return fmt.Sprintf("Answer to the question this workflow asked (ask_question, %s):\n\n%s", ids, answer)
 }
 
 // isTaskQuestion reports whether a question is a task (ask_user task: true):
