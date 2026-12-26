@@ -636,6 +636,17 @@ service ChatService {
     };
   }
 
+  // GetNewChatMachine says which machine a new chat in a project would run on
+  // if it started now, by the rule StartChat places one that names no machine
+  // with: the caller's default machine (DaemonInfo.is_default) when it has the
+  // project, else the least busy of their machines that do. A picker shows it,
+  // so what it names is what happens. It places nothing: a start decides again,
+  // on the load there is then. NOT_FOUND for a project that is not the caller's.
+  // forge:custom
+  rpc GetNewChatMachine(GetNewChatMachineRequest) returns (GetNewChatMachineResponse) {
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
   // ListChatProjects lists the projects a chat works in: its primary project
   // (Chat.project_id) first, then the projects attached to it, oldest first.
   // The chat's owner only: a viewer of a shared chat is answered as anyone
@@ -713,6 +724,43 @@ message ChatProject {
   string path = 5;
   // When the project was attached (RFC 3339); empty for the primary.
   string attached_at = 6;
+}
+
+message GetNewChatMachineRequest {
+  string project_id = 1;
+  // The other projects the chat would work in (a project group's members):
+  // the least busy machine is chosen among those that have every one of them.
+  repeated string attached_project_ids = 2;
+  // The workflow the chat would run (StartChatRequest.workflow; empty is the
+  // caller's default): a machine whose synced copy of the project does not
+  // provide it is not chosen.
+  string workflow = 3;
+}
+
+message GetNewChatMachineResponse {
+  // Where a start that names no machine runs. Empty when the caller has no
+  // machine, or none can be told.
+  string daemon_id = 1;
+  // daemon_id is the least busy machine, not the caller's default.
+  bool automatic = 2;
+  // Where a start with least_busy_machine runs: the least busy machine, or,
+  // while none can take a chat, the one default resolution picks.
+  string least_busy_daemon_id = 3;
+  // The caller's machines that have the project, oldest install first.
+  repeated NewChatMachine machines = 4;
+}
+
+// NewChatMachine is one machine a new chat was weighed on.
+message NewChatMachine {
+  string daemon_id = 1;
+  // Every live run on the machine, whatever started it.
+  uint32 live_runs = 2;
+  // The CPUs its daemon last reported; 0 when unknown. Live runs are weighed
+  // by them, so a machine a third the size takes a third as many.
+  double cpus = 3;
+  // Why it cannot be chosen as the least busy one now ("offline", "low on
+  // disk"), for a person; empty when it can.
+  string passed_over = 4;
 }
 
 message ListChatProjectsRequest {
@@ -1138,9 +1186,11 @@ message StartChatRequest {
   optional string chat_id = 17;
 
   // daemon_id picks the machine every tool call in this run executes on. It
-  // becomes the chat's active daemon. Unset leaves selection to default
-  // resolution. It must be one of the caller's daemons and, when the project
-  // is installed anywhere, one it is installed on. A chat_id start whose chat
+  // becomes the chat's active daemon. Unset, a new chat goes to the caller's
+  // default machine when they set one that has the project, else to the least
+  // busy of their machines that do (GetNewChatMachine). It must be one of the
+  // caller's daemons and, when the project is installed anywhere, one it is
+  // installed on. A chat_id start whose chat
   // is already pinned (a branch is pinned to its worktree's daemon) rejects a
   // different daemon_id: the worktree exists on exactly one machine.
   optional string daemon_id = 18;
@@ -1237,6 +1287,15 @@ message StartChatRequest {
   // The server also sets it on a start whose only message is the fixed one
   // apps released before this field send when a call begins.
   bool phone_chat = 28;
+
+  // Start the new chat on the least busy of the caller's connected machines
+  // that have the project, even when they have a default machine. Live runs are
+  // weighed by each machine's CPUs; one that is restarting, low on disk or
+  // unable to start processes is not chosen. When none can take the chat it is
+  // placed as if this were unset. The chat stays on the machine it is given.
+  // INVALID_ARGUMENT with daemon_id, no_machine or chat_id. A worktree_id that
+  // lives on one machine still decides.
+  bool least_busy_machine = 29;
 }
 
 // StartChatResponse returns the started chat and the ids of its root run.

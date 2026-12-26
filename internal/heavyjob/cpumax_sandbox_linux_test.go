@@ -182,7 +182,9 @@ func runInSandbox(t *testing.T, dir string) inSandbox {
 	// Only ends one that hangs.
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Minute)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, self, inSandboxArg)
+	// Wrap uses this test binary as the sandbox init. Execute that image
+	// through proc: its original Go build path is hidden by the private /tmp.
+	cmd := exec.CommandContext(ctx, "/proc/self/exe", inSandboxArg)
 	cmd.Dir = t.TempDir()
 	if refusal := credsandbox.Wrap(cmd, daemonpolicy.CredentialsNone, credsandbox.Writable{}); refusal != "" {
 		t.Fatal(refusal)

@@ -305,3 +305,15 @@ func (r Reads) DeleteProjectDaemon(ctx context.Context, projectID, daemonID stri
 	}
 	return r.projectDaemons.RemoveProjectDaemon(ctx, projectID, daemonID)
 }
+
+// ListMachineLoads reads what placing a new chat of projectID weighs about each
+// of daemonIDs that is userID's (store.ListMachineLoads).
+func (r Reads) ListMachineLoads(ctx context.Context, userID, projectID string, daemonIDs []string) ([]core.MachineLoadRow, error) {
+	if r.projectDaemons == nil {
+		return nil, ErrNoDatabase
+	}
+	if userID == "" || projectID == "" {
+		return nil, fmt.Errorf("machine load lookup requires user ID and project ID")
+	}
+	return r.projectDaemons.ListMachineLoads(ctx, userID, projectID, daemonIDs)
+}
