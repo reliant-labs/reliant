@@ -277,35 +277,51 @@ func (d *dispatcher) serveChannel(ctx context.Context, s *core.NotificationChann
 	if err != nil {
 		return 0, err
 	}
+	// An org whose policy refuses the channel waits by itself: the person's
+	// other orgs are still told of.
+	waiting := func(orgID string) bool {
+		at := histories[orgID].RefusedAt
+		return at.After(s.UpdatedAt) && now.Before(at.Add(brokenWait))
+	}
+	refused := false
+	for orgID := range byOrg {
+		refused = refused || waiting(orgID)
+	}
 	for orgID, items := range byOrg {
+		if waiting(orgID) {
+			continue
+		}
 		p := nextMessage(now, loc, s, items, histories[orgID])
 		if p == nil {
 			continue
 		}
-		went, working, err := d.send(ctx, s, orgID, p)
+		went, working, err := d.send(ctx, s, orgID, p, refused)
 		if went {
 			sent++
 		}
 		if err != nil || !working {
 			return sent, err
 		}
+		refused = refused || s.Problem == string(ProblemNotAllowed)
 	}
 	return sent, nil
 }
 
 // send claims p's items and hands the message to the channel. went is whether it
 // was sent or may have been, and working whether the channel can take another.
-func (d *dispatcher) send(ctx context.Context, s *core.NotificationChannel, orgID string, p *plan) (went, working bool, err error) {
+// refused is whether another org's policy refuses the channel, a problem that a
+// message to this one does not end.
+func (d *dispatcher) send(ctx context.Context, s *core.NotificationChannel, orgID string, p *plan, refused bool) (went, working bool, err error) {
 	now := d.now().UTC()
-	ids := make([]string, len(p.items))
+	planned := make([]core.NotificationItem, len(p.items))
 	for i, c := range p.items {
-		ids[i] = c.Item.GetItemId()
+		planned[i] = c.record
 	}
 	row := &core.NotificationMessage{
 		ID: uuid.NewString(), UserID: s.UserID, Channel: s.Channel, OrgID: orgID,
 		Reason: string(p.reason), DigestDay: p.day, CreatedAt: now,
 	}
-	claimed, err := d.deps.Messages.ClaimNotificationMessage(ctx, s, row, ids)
+	claimed, err := d.deps.Messages.ClaimNotificationMessage(ctx, s, row, planned)
 	if err != nil {
 		return false, false, err
 	}
@@ -342,13 +358,17 @@ func (d *dispatcher) send(ctx context.Context, s *core.NotificationChannel, orgI
 	if outcome == core.NotificationUncertain {
 		return true, true, nil
 	}
-	if problem != "" || s.Problem != "" {
+	if problem == "" && refused {
+		problem = ProblemNotAllowed
+	}
+	if string(problem) != s.Problem || outcome == core.NotificationNotSent {
 		if err := d.deps.Settings.RecordNotificationProblem(ctx, s, string(problem), now, checkAt); err != nil {
 			return outcome == core.NotificationSent, false, err
 		}
 		s.Problem = string(problem)
 	}
-	return outcome == core.NotificationSent, outcome == core.NotificationSent, nil
+	sent := outcome == core.NotificationSent
+	return sent, sent || problem == ProblemNotAllowed, nil
 }
 
 // outcomeOf reads a channel's error, and says when to look at the person again.
@@ -366,6 +386,9 @@ func outcomeOf(err error, now time.Time) (core.NotificationOutcome, Problem, tim
 		wait = min(max(notSent.RetryAfter, minRateLimitWait), maxRateLimitWait)
 	case ProblemUnavailable:
 		wait = unavailableWait
+	case ProblemNotAllowed:
+		// Its org waits, not the channel (serveChannel).
+		wait = checkInterval
 	}
 	problem := notSent.Problem
 	if problem == "" {
