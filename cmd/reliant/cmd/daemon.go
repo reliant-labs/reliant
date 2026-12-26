@@ -13,7 +13,9 @@ import (
 	"os/signal"
 	"path/filepath"
 	"runtime"
+	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"time"
 
@@ -569,6 +571,17 @@ func registerOrAwaitCredentials(ctx context.Context, cmd *cobra.Command, conn *c
 	return nil, fmt.Errorf("re-registration failed: %w", regErr)
 }
 
+// stoppedAwaitingSignIn reports whether err is a non-interactive daemon's stop
+// while it waited to be signed in. That is no failure: `daemon start` exits 0,
+// as at any stop somebody asked for (watchShutdownSignals).
+func stoppedAwaitingSignIn(err error, nonInteractive bool) bool {
+	if !nonInteractive || !errors.Is(err, context.Canceled) || !hotswap.StopAsked() {
+		return false
+	}
+	logging.Info("tools-daemon stopped while waiting for sign-in")
+	return true
+}
+
 // shareDaemonSessionWithForge makes "this daemon is signed in to Reliant" mean
 // "forge on this daemon is signed in to Reliant cloud" — without forge ever
 // seeing the daemon's credential.
@@ -888,12 +901,76 @@ func resolveDaemonGateway(cmd *cobra.Command, grpcURL, credsGatewayURL string, p
 // deadline and stop never has to escalate.
 const daemonShutdownGrace = 10 * time.Second
 
+// daemonEndCommandsAfter is when a shutdown that is still not done ends the
+// background commands beside it. It leaves them time to be killed
+// (shell.KillGraceTimeout) before daemonShutdownGrace.
+const daemonEndCommandsAfter = 6 * time.Second
+
+// shutdownWatch is what watchShutdownSignals does about a stop.
+type shutdownWatch struct {
+	cancel context.CancelFunc // starts the graceful shutdown
+	exit   func(int)
+	grace  time.Duration
+	// endCommands ends the background commands, endAfter into a shutdown;
+	// notEnded is how many are left.
+	endAfter    time.Duration
+	endCommands func()
+	notEnded    func() int
+	// clearRecord removes the runtime record, which the shutdown did not get to.
+	clearRecord func()
+	// describe, when set, explains the first signal before anything shuts
+	// down (stopcause): a clean exit nobody asked for is otherwise
+	// indistinguishable from one somebody did, and the commands in flight —
+	// often including the one that sent the signal — are gone a moment later.
+	describe func(os.Signal) string
+}
+
+// within waits for f, but no longer than limit: f takes locks and uses the disk
+// that may be what holds the shutdown up, and the exit does not wait for those.
+func within[T any](limit time.Duration, f func() T) (got T, ok bool) {
+	done := make(chan T, 1)
+	go func() { done <- f() }()
+	select {
+	case got = <-done:
+		return got, true
+	case <-time.After(limit):
+		return got, false
+	}
+}
+
+// countNotEnded is notEnded for the log line.
+func (s shutdownWatch) countNotEnded() string {
+	if n, ok := within(100*time.Millisecond, s.notEnded); ok {
+		return strconv.Itoa(n)
+	}
+	return "unknown"
+}
+
+// clearOwnRecord removes dataDir's runtime record if it is this process's.
+func clearOwnRecord(dataDir string) {
+	if state, err := daemonstate.Read(dataDir); err == nil && state.PID == os.Getpid() {
+		_ = daemonstate.Clear(dataDir)
+	}
+}
+
+// endBackgroundCommands ends them as the end of a graceful shutdown does, once
+// no update can be taking them along.
+func endBackgroundCommands() {
+	hotswap.AwaitNoSwap()
+	shell.GetBackgroundManager().KillAllRunning()
+}
+
 // watchShutdownSignals turns SIGINT/SIGTERM into cancellation and guarantees
 // the process actually exits.
 //
 //	first signal  → cancel ctx (graceful shutdown)
 //	second signal → exit 130 (the interactive escape hatch)
-//	grace elapses → exit 1
+//	endAfter      → end the background commands, beside the shutdown
+//	grace elapses → exit 0
+//
+// 0 although the shutdown did not finish: the stop was asked for, and what
+// started the daemon (systemd with Restart=on-failure, the desktop app) takes
+// any other status for a crash and starts it again.
 //
 // The deadline is the part that matters for an unattended daemon, which no one
 // is sitting at a terminal to Ctrl+C twice. Graceful shutdown walks code that
@@ -901,29 +978,35 @@ const daemonShutdownGrace = 10 * time.Second
 // on any future defer nobody audited — and a shutdown path that can hang
 // forever is exactly what makes "signal it and assume" look acceptable in the
 // tools that drive it. Bounding the whole path is cheaper and more durable than
-// proving every step inside it terminates.
-//
-// describe, when set, explains the first signal before anything shuts down
-// (stopcause): a clean exit nobody asked for is otherwise indistinguishable
-// from one somebody did, and the commands in flight — often including the one
-// that sent the signal — are gone a moment later.
-func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, cancel context.CancelFunc, grace time.Duration, exit func(int), describe func(os.Signal) string) {
+// proving every step inside it terminates. Ending the commands is bounded with
+// it: it runs on its own, and nothing waits for it.
+func watchShutdownSignals(sigCh <-chan os.Signal, w io.Writer, s shutdownWatch) {
 	sig := <-sigCh
-	if describe != nil {
-		report := describe(sig)
+	if s.describe != nil {
+		report := s.describe(sig)
 		fmt.Fprint(w, "\n"+report)
 		slog.Warn("tools-daemon received a stop signal", "signal", sig.String(), "report", report)
 	}
 	fmt.Fprintln(w, "\nShutting down — press Ctrl+C again to force-exit")
-	cancel()
+	s.cancel()
 
-	select {
-	case <-sigCh:
-		fmt.Fprintln(w, "Force-exiting")
-		exit(130)
-	case <-time.After(grace):
-		fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting\n", grace)
-		exit(1)
+	endCommands, graceOver := time.After(s.endAfter), time.After(s.grace)
+	for {
+		select {
+		case <-sigCh:
+			fmt.Fprintln(w, "Force-exiting")
+			s.exit(130)
+			return
+		case <-endCommands:
+			go s.endCommands()
+		case <-graceOver:
+			fmt.Fprintf(w, "Graceful shutdown did not finish within %s — force-exiting (background commands not ended in time: %s)\n", s.grace, s.countNotEnded())
+			if s.clearRecord != nil {
+				within(500*time.Millisecond, func() struct{} { s.clearRecord(); return struct{}{} })
+			}
+			s.exit(0)
+			return
+		}
 	}
 }
 
@@ -1059,8 +1142,19 @@ keeps running.
 			ctx, cancel := context.WithCancel(context.Background())
 			defer cancel()
 			started := time.Now()
-			go watchShutdownSignals(hotswap.StopSignals(), cmd.ErrOrStderr(), cancel, daemonShutdownGrace, os.Exit, func(sig os.Signal) string {
-				return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
+			var recordDir atomic.Pointer[string] // the data directory, once it is this daemon's
+			go watchShutdownSignals(hotswap.StopSignals(), cmd.ErrOrStderr(), shutdownWatch{
+				cancel: cancel, exit: os.Exit, grace: daemonShutdownGrace,
+				endAfter: daemonEndCommandsAfter, endCommands: endBackgroundCommands,
+				notEnded: func() int { return shell.GetBackgroundManager().NotEnded() },
+				clearRecord: func() {
+					if dir := recordDir.Load(); dir != nil {
+						clearOwnRecord(*dir)
+					}
+				},
+				describe: func(sig os.Signal) string {
+					return stopcause.Capture(sig, "/proc", os.Getpid(), started, time.Now()).String()
+				},
 			})
 			// Its owner's `reliant daemon restart` (daemon_restart.go), and
 			// what starts the daemon again after it exits for one.
@@ -1129,6 +1223,7 @@ keeps running.
 				return err
 			}
 			defer claim.Release() //nolint:errcheck // safe on a nil claim
+			recordDir.Store(&dataDir)
 
 			// Keep the foreground stdout stream used by Electron/task while also
 			// persisting an independently rotated tools-daemon log. Do not share
@@ -1227,6 +1322,9 @@ keeps running.
 				}
 			} else {
 				creds, err = resolveOrAwaitCredentials(ctx, cmd, conn, instance.account, want, dataDir, nonInteractive)
+				if stoppedAwaitingSignIn(err, nonInteractive) {
+					return nil
+				}
 				if err != nil {
 					return err
 				}
@@ -1319,6 +1417,9 @@ keeps running.
 					fmt.Fprintln(cmd.OutOrStdout(), "Credentials expired or revoked. Re-registering...")
 				}
 				newCreds, regErr := registerOrAwaitCredentials(ctx, cmd, conn, instance.account, want, dataDir, nonInteractive)
+				if stoppedAwaitingSignIn(regErr, nonInteractive) {
+					return nil
+				}
 				if regErr != nil {
 					return fmt.Errorf("re-registration failed: %w (original: %v)", regErr, err)
 				}

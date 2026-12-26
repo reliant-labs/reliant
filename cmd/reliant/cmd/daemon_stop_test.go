@@ -16,8 +16,10 @@ import (
 	"testing"
 	"time"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/testcmd"
 	"github.com/reliant-labs/reliant/internal/toolexec/daemonstate"
 )
@@ -125,6 +127,7 @@ func setDaemonStopGraces(t *testing.T, stop, kill time.Duration) {
 // gives up on SIGTERM, or a healthy daemon gets escalated to SIGKILL.
 func TestDaemonShutdownGraceBeatsStopGrace(t *testing.T) {
 	require.Less(t, daemonShutdownGrace, daemonStopGrace)
+	require.Less(t, daemonEndCommandsAfter+shell.KillGraceTimeout, daemonShutdownGrace, "a command that ignores SIGTERM is killed in time")
 	require.Positive(t, daemonKillGrace)
 }
 
@@ -317,15 +320,21 @@ func TestForceStopStillVerifiesTheProcessIsGone(t *testing.T) {
 // shutdown walks code that can block on a peer that stopped reading or a child
 // that ignores SIGTERM, so the whole path is bounded: when the deadline passes,
 // the process exits rather than lingering with its gateway registration held.
+// It exits 0, as the stop was asked for, although ending the commands hangs too.
 func TestShutdownForceExitsWhenGracefulShutdownDoesNotFinish(t *testing.T) {
 	sigCh := make(chan os.Signal, 2)
 	canceled := make(chan struct{})
 	exited := make(chan int, 1)
+	ending, hang := make(chan struct{}), make(chan struct{})
+	defer close(hang)
 	var out lockedBuffer
 
-	go watchShutdownSignals(sigCh, &out, func() { close(canceled) }, 150*time.Millisecond, func(code int) {
-		exited <- code
-	}, nil)
+	go watchShutdownSignals(sigCh, &out, shutdownWatch{
+		cancel: func() { close(canceled) }, exit: func(code int) { exited <- code },
+		grace: 150 * time.Millisecond, endAfter: 50 * time.Millisecond,
+		endCommands: func() { close(ending); <-hang },
+		notEnded:    func() int { return 2 },
+	})
 
 	sigCh <- syscall.SIGTERM
 	select {
@@ -336,11 +345,76 @@ func TestShutdownForceExitsWhenGracefulShutdownDoesNotFinish(t *testing.T) {
 
 	select {
 	case code := <-exited:
-		require.Equal(t, 1, code)
+		require.Equal(t, 0, code)
 	case <-time.After(5 * time.Second):
 		t.Fatal("a graceful shutdown that never finishes must still end the process")
 	}
 	require.Contains(t, out.String(), "did not finish within")
+	require.Contains(t, out.String(), "not ended in time: 2")
+	select {
+	case <-ending:
+	default:
+		t.Fatal("the background commands were not ended before the exit")
+	}
+}
+
+// Counting what was not ended may hang on the lock that holds the shutdown up,
+// and clearing the runtime record on the disk that does.
+func TestShutdownForceExitsWhenTheCountAndTheDiskHang(t *testing.T) {
+	sigCh := make(chan os.Signal, 2)
+	exited := make(chan int, 1)
+	hang := make(chan struct{})
+	defer close(hang)
+	var out lockedBuffer
+
+	go watchShutdownSignals(sigCh, &out, shutdownWatch{
+		cancel: func() {}, exit: func(code int) { exited <- code },
+		grace: 10 * time.Millisecond, endAfter: time.Minute,
+		notEnded: func() int { <-hang; return 0 }, clearRecord: func() { <-hang },
+	})
+	sigCh <- syscall.SIGTERM
+	select {
+	case code := <-exited:
+		require.Equal(t, 0, code)
+	case <-time.After(5 * time.Second):
+		t.Fatal("the exit waited for the count")
+	}
+	require.Contains(t, out.String(), "not ended in time: unknown")
+}
+
+// The forced exit leaves no runtime record that claims this daemon runs. One
+// that names another process is not this daemon's to remove.
+func TestShutdownForceExitClearsItsOwnRecord(t *testing.T) {
+	for name, tc := range map[string]struct {
+		pid  int
+		want error
+	}{
+		"its own":           {pid: os.Getpid(), want: os.ErrNotExist},
+		"another process's": {pid: os.Getpid() + 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := t.TempDir()
+			require.NoError(t, daemonstate.Init(dir, daemonstate.Startup{}))
+			state, err := daemonstate.Read(dir)
+			require.NoError(t, err)
+			require.Equal(t, os.Getpid(), state.PID)
+			state.PID = tc.pid
+			raw, err := json.Marshal(state)
+			require.NoError(t, err)
+			require.NoError(t, os.WriteFile(daemonstate.Path(dir), raw, 0o600))
+
+			sigCh := make(chan os.Signal, 2)
+			recordAtExit := make(chan error, 1)
+			var out lockedBuffer
+			go watchShutdownSignals(sigCh, &out, shutdownWatch{
+				cancel: func() {}, grace: 10 * time.Millisecond, endAfter: time.Minute,
+				notEnded: func() int { return 0 }, clearRecord: func() { clearOwnRecord(dir) },
+				exit: func(int) { _, err := daemonstate.Read(dir); recordAtExit <- err },
+			})
+			sigCh <- syscall.SIGTERM
+			require.ErrorIs(t, testkit.Receive(t, "the exit", recordAtExit), tc.want)
+		})
+	}
 }
 
 // The interactive escape hatch still works, and beats the deadline.
@@ -349,7 +423,10 @@ func TestSecondSignalForceExitsImmediately(t *testing.T) {
 	exited := make(chan int, 1)
 	var out lockedBuffer
 
-	go watchShutdownSignals(sigCh, &out, func() {}, time.Minute, func(code int) { exited <- code }, nil)
+	go watchShutdownSignals(sigCh, &out, shutdownWatch{
+		cancel: func() {}, exit: func(code int) { exited <- code },
+		grace: time.Minute, endAfter: time.Minute,
+	})
 
 	sigCh <- syscall.SIGINT
 	require.Eventually(t, func() bool { return strings.Contains(out.String(), "Shutting down") },
@@ -373,11 +450,15 @@ func TestShutdownDescribesTheFirstSignalBeforeCancelling(t *testing.T) {
 	var out lockedBuffer
 	var got os.Signal
 
-	go watchShutdownSignals(sigCh, &out, func() { canceled <- out.String() }, time.Minute, func(int) {},
-		func(sig os.Signal) string {
+	go watchShutdownSignals(sigCh, &out, shutdownWatch{
+		cancel: func() { canceled <- out.String() }, exit: func(int) {},
+		grace: time.Minute, endAfter: time.Minute, // reached when the package runs on for that long
+		endCommands: func() {}, notEnded: func() int { return 0 },
+		describe: func(sig os.Signal) string {
 			got = sig
 			return "Stop signal terminated after 1m0s up\n"
-		})
+		},
+	})
 
 	sigCh <- syscall.SIGTERM
 	select {

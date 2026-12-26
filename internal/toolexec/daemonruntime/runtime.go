@@ -1534,7 +1534,7 @@ func (d *daemonClient) runSession(ctx context.Context) error {
 	// Measured 2026-08-26 with the real binary against a silent gateway:
 	// SIGTERM to exit was 10.004s WITHOUT this close and 6.8ms with it. The
 	// 10s is not the teardown finishing — it is daemonShutdownGrace giving up
-	// and force-exiting (exit code 1), because against a peer that never
+	// and force-exiting (exit code 1 then), because against a peer that never
 	// speaks the receive has no upper bound at all. The dev-stack log shows
 	// both shapes: a 4.54s exit-0 when the transport eventually noticed, and
 	// a 10.005s exit-1 when it did not.

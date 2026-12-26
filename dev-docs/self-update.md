@@ -218,6 +218,14 @@ from the start of `main` (`hotswap.Receive`). In the tenth of a second between
 the exec and that, a signal kills it, which leaves what a crash leaves
 (`TestAStopDuringAnInstallIsKept`).
 
+Copying the binary cannot be interrupted, so on a slow disk such a stop can take
+longer than the ten seconds a daemon gives itself (`daemonShutdownGrace`). After
+six it ends its background commands beside the shutdown, but not while a swap
+has them (`hotswap.AwaitNoSwap`). After ten it exits with code 0, as at any stop
+somebody asked for: systemd with `Restart=on-failure` and the desktop app start
+a daemon that exits with another code again. The log line says how many commands
+were not ended in time, and the daemon's runtime record is removed.
+
 **What a swap costs**: the old stream's end to the new image's registration.
 `e2e/selfupdate` logs it as `gap:`. A tool call that arrives from the drain on
 is refused unrun, sent again by its worker, and runs once
