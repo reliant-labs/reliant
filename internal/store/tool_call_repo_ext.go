@@ -13,6 +13,7 @@ package store
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"strconv"
@@ -90,19 +91,8 @@ WHERE tool_calls.chat_id = EXCLUDED.chat_id
 // the primary key. A call without an id or chat, or completed without
 // completed_at, is refused before it reaches the database.
 func UpsertToolCall(ctx context.Context, db orm.Context, call *core.ToolCall) error {
-	if call == nil {
-		return fmt.Errorf("tool call cannot be nil")
-	}
-	if call.ID == "" {
-		return fmt.Errorf("tool call ID is required")
-	}
-	if call.ChatID == "" {
-		return fmt.Errorf("chat ID is required")
-	}
-	// The CHECK constraint rejects this at the database, but failing here
-	// names the field instead of surfacing a constraint violation.
-	if call.Status == core.ToolCallStatusCompleted && call.CompletedAt == nil {
-		return fmt.Errorf("completed tool call requires completed_at")
+	if err := validToolCall(call); err != nil {
+		return err
 	}
 	// ErrorMessage is a failed call's output (the same text its result
 	// carries), so it gets the result's protection against bytes PostgreSQL
@@ -121,7 +111,172 @@ func UpsertToolCall(ctx context.Context, db orm.Context, call *core.ToolCall) er
 	} else if n == 0 {
 		// The only way the upsert writes nothing: the id is held by another
 		// chat's call.
-		return fmt.Errorf("%w: id %q, writing for chat %q", core.ErrToolCallIDInAnotherChat, call.ID, call.ChatID)
+		return inAnotherChat(call)
+	}
+	return nil
+}
+
+// toolCallStatusSet and toolCallStatusWhere are what a status write does to the
+// row it finds. createToolCallStatusSQL and updateToolCallStatusSQL share them:
+// the second names its source row excluded for that. They read the row as it is
+// once the statement holds its lock, so an end that landed after the writer's
+// own read is seen.
+//
+// A call ends once. The first terminal write (3 completed, 4 failed, 5
+// cancelled: core.ToolCallStatus.IsTerminal) keeps its status, completed_at and
+// error_message. Every later one comes from a writer that was not there when
+// the call ended and describes it from the outside:
+//   - Cleanup's orphan sweep closing a row that was already closed, which
+//     moved completed_at on 3 rows in 15 days of the dev stack's data;
+//   - a cancel aimed at a sibling tool (every call in a turn shares one
+//     context), which used to relabel a COMPLETED call cancelled and erase a
+//     result the user had already seen;
+//   - an abandoned activity attempt finishing after Temporal re-dispatched it
+//     (runtime.shieldFromSpuriousHeartbeatCancel lets a tool outlive a failed
+//     heartbeat RPC). The re-dispatch already reported the call interrupted
+//     and closed the row; the conversation holds that answer, so the late
+//     COMPLETED must not make the durable record disagree with it.
+//
+// Such a write still brings the other columns it knows. A write that is not
+// terminal changes nothing on a closed row.
+//
+// A column the writer left NULL keeps the row's value; background_process_id
+// and daemon_id go together as in upsertToolCallSQL. Another chat's row is
+// never written.
+const toolCallStatusSet = `
+    thread_id = COALESCE(excluded.thread_id, tool_calls.thread_id),
+    message_id = COALESCE(excluded.message_id, tool_calls.message_id),
+    tool_name = COALESCE(NULLIF(excluded.tool_name, ''), tool_calls.tool_name),
+    input = COALESCE(excluded.input, tool_calls.input),
+    status = CASE WHEN tool_calls.status IN (3, 4, 5) THEN tool_calls.status ELSE excluded.status END,
+    error_message = CASE
+        WHEN tool_calls.status IN (3, 4, 5) THEN tool_calls.error_message
+        ELSE COALESCE(excluded.error_message, tool_calls.error_message)
+    END,
+    child_workflow_id = COALESCE(excluded.child_workflow_id, tool_calls.child_workflow_id),
+    background_process_id = CASE
+        WHEN excluded.background_process_id IS NOT NULL THEN excluded.background_process_id
+        WHEN excluded.daemon_id <> tool_calls.daemon_id THEN NULL
+        ELSE tool_calls.background_process_id
+    END,
+    daemon_id = COALESCE(excluded.daemon_id, tool_calls.daemon_id),
+    cpu_ms = COALESCE(excluded.cpu_ms, tool_calls.cpu_ms),
+    peak_memory_bytes = COALESCE(excluded.peak_memory_bytes, tool_calls.peak_memory_bytes),
+    written_bytes = COALESCE(excluded.written_bytes, tool_calls.written_bytes),
+    started_at = COALESCE(excluded.started_at, tool_calls.started_at),
+    completed_at = CASE
+        WHEN tool_calls.status IN (3, 4, 5) THEN tool_calls.completed_at
+        ELSE COALESCE(excluded.completed_at, tool_calls.completed_at)
+    END,
+    updated_at = excluded.updated_at
+`
+
+const toolCallStatusWhere = `tool_calls.chat_id = excluded.chat_id
+  AND (tool_calls.status NOT IN (3, 4, 5) OR excluded.status IN (3, 4, 5))
+`
+
+const createToolCallStatusSQL = `
+INSERT INTO tool_calls (
+    id, chat_id, thread_id, message_id, tool_name, input, status,
+    error_message, child_workflow_id, background_process_id,
+    requested_at, started_at, completed_at, created_at, updated_at,
+    daemon_id, cpu_ms, peak_memory_bytes, written_bytes
+) VALUES (
+    $1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19
+)
+ON CONFLICT (id) DO UPDATE SET` + toolCallStatusSet + `WHERE ` + toolCallStatusWhere
+
+const updateToolCallStatusSQL = `
+UPDATE tool_calls SET` + toolCallStatusSet + `FROM (SELECT
+    $1::text AS id, $2::text AS chat_id, $3::text AS thread_id, $4::text AS message_id,
+    $5::text AS tool_name, $6::jsonb AS input, $7::integer AS status,
+    $8::text AS error_message, $9::text AS child_workflow_id, $10::text AS background_process_id,
+    $11::timestamptz AS started_at, $12::timestamptz AS completed_at, $13::timestamptz AS updated_at,
+    $14::text AS daemon_id, $15::bigint AS cpu_ms, $16::bigint AS peak_memory_bytes, $17::bigint AS written_bytes
+) AS excluded
+WHERE tool_calls.id = excluded.id AND ` + toolCallStatusWhere
+
+// CreateToolCallStatus records the status of a call its writer found no row
+// for. A row written since is changed by the rule of toolCallStatusSet.
+func CreateToolCallStatus(ctx context.Context, db orm.Context, call *core.ToolCall) error {
+	if err := validToolCall(call); err != nil {
+		return err
+	}
+	res, err := db.Exec(ctx, createToolCallStatusSQL,
+		call.ID, call.ChatID, call.ThreadID, call.MessageID, call.ToolName, jsonbArg(call.Input), int32(call.Status),
+		validUTF8Ptr(call.ErrorMessage), call.ChildWorkflowID, call.BackgroundProcessID,
+		call.RequestedAt, call.StartedAt, call.CompletedAt, call.CreatedAt, call.UpdatedAt,
+		call.DaemonID, call.CPUMs, call.PeakMemoryBytes, call.WrittenBytes,
+	)
+	return toolCallStatusWritten(ctx, db, call, res, err)
+}
+
+// UpdateToolCallStatus records the status of a call its writer found a row
+// for, by the rule of toolCallStatusSet. A row deleted since is not made
+// again: the write fails with svcerr.NotFound.
+func UpdateToolCallStatus(ctx context.Context, db orm.Context, call *core.ToolCall) error {
+	if err := identifiedToolCall(call); err != nil {
+		return err
+	}
+	res, err := db.Exec(ctx, updateToolCallStatusSQL,
+		call.ID, call.ChatID, call.ThreadID, call.MessageID, call.ToolName, jsonbArg(call.Input), int32(call.Status),
+		validUTF8Ptr(call.ErrorMessage), call.ChildWorkflowID, call.BackgroundProcessID,
+		call.StartedAt, call.CompletedAt, call.UpdatedAt,
+		call.DaemonID, call.CPUMs, call.PeakMemoryBytes, call.WrittenBytes,
+	)
+	return toolCallStatusWritten(ctx, db, call, res, err)
+}
+
+// toolCallStatusWritten tells apart why a status write changed no row: the
+// call is over, which is no failure, its id is another chat's call's, or the
+// row is gone.
+func toolCallStatusWritten(ctx context.Context, db orm.Context, call *core.ToolCall, res sql.Result, err error) error {
+	if err != nil {
+		return err
+	}
+	if n, err := res.RowsAffected(); err != nil || n > 0 {
+		return err
+	}
+	row, err := FindToolCall(ctx, db, call.ID)
+	switch {
+	case err != nil:
+		return err
+	case row == nil:
+		return fmt.Errorf("%w: %s", svcerr.NotFound("tool call"), call.ID)
+	case row.ChatID != call.ChatID:
+		return inAnotherChat(call)
+	default:
+		return nil
+	}
+}
+
+// inAnotherChat refuses a write for an id another chat's call holds.
+func inAnotherChat(call *core.ToolCall) error {
+	return fmt.Errorf("%w: id %q, writing for chat %q", core.ErrToolCallIDInAnotherChat, call.ID, call.ChatID)
+}
+
+// identifiedToolCall refuses a call without an id or a chat.
+func identifiedToolCall(call *core.ToolCall) error {
+	switch {
+	case call == nil:
+		return fmt.Errorf("tool call cannot be nil")
+	case call.ID == "":
+		return fmt.Errorf("tool call ID is required")
+	case call.ChatID == "":
+		return fmt.Errorf("chat ID is required")
+	}
+	return nil
+}
+
+// validToolCall refuses a call no row can be made of.
+func validToolCall(call *core.ToolCall) error {
+	if err := identifiedToolCall(call); err != nil {
+		return err
+	}
+	// The CHECK constraint rejects this at the database, but failing here
+	// names the field instead of surfacing a constraint violation.
+	if call.Status == core.ToolCallStatusCompleted && call.CompletedAt == nil {
+		return fmt.Errorf("completed tool call requires completed_at")
 	}
 	return nil
 }

@@ -620,10 +620,10 @@ func (m *mockRepo) GetThread(_ context.Context, id string) (*db.Thread, error) {
 	return nil, fmt.Errorf("thread %s not found", id)
 }
 
-// GetToolCall / UpsertToolCall back db.UpsertToolCallStatus, which the repair
-// uses to move a stranded call off status 6 (backgrounded). Together they make
-// the mock's tool_calls map behave like the real upsert for the one property
-// the repair depends on: the persisted status after the write.
+// GetToolCall and the two status writes back db.UpsertToolCallStatus, which the
+// repair uses to move a stranded call off status 6 (backgrounded). Together they
+// make the mock's tool_calls map behave like the real statements for the one
+// property the repair depends on: the persisted status after the write.
 func (m *mockRepo) GetToolCall(_ context.Context, id string) (*db.ToolCall, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -633,7 +633,15 @@ func (m *mockRepo) GetToolCall(_ context.Context, id string) (*db.ToolCall, erro
 	return nil, fmt.Errorf("tool call %s not found", id)
 }
 
-func (m *mockRepo) UpsertToolCall(_ context.Context, call *db.ToolCall) error {
+func (m *mockRepo) CreateToolCallStatus(_ context.Context, call *db.ToolCall) error {
+	return m.writeToolCallStatus(call)
+}
+
+func (m *mockRepo) UpdateToolCallStatus(_ context.Context, call *db.ToolCall) error {
+	return m.writeToolCallStatus(call)
+}
+
+func (m *mockRepo) writeToolCallStatus(call *db.ToolCall) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	if m.upsertToolCallErr != nil {

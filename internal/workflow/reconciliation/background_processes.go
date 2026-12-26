@@ -371,11 +371,9 @@ func outcomeOfProcess(info *daemon.ProcessStatusInfo) (status core.ToolCallStatu
 // closeBackgroundedCall moves one call off BACKGROUNDED and tells any open
 // client. Returns whether the row was written.
 //
-// Only a row still BACKGROUNDED is closed. UpsertToolCallStatus deliberately
-// allows terminal-to-terminal corrections, so without this a user's cancel
-// landing between the list and this write would be overwritten with the
-// process's exit status. The read/write pair is not atomic, by the same
-// accepted trade-off UpsertToolCallStatus documents.
+// Only a row still BACKGROUNDED is closed: one that ended since it was listed,
+// a user's cancel for example, needs no status event. The read decides that
+// alone. If the call ends after it, UpsertToolCallStatus keeps that end.
 //
 // Through UpsertToolCallStatus, so the write inherits what earlier transitions
 // recorded (started_at, the process and daemon ids). A status event follows

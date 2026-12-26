@@ -304,9 +304,9 @@ func TestReconcile_LeavesACallWithoutAProcessIDAloneWhileItsChatRuns(t *testing.
 }
 
 // A call some other writer settled between the list and the close is never
-// overwritten. UpsertToolCallStatus allows terminal-to-terminal corrections,
-// so the sweep itself must only ever move a row OFF backgrounded: a user's
-// cancel that raced it stays a cancel.
+// overwritten. UpsertToolCallStatus keeps the first terminal outcome, and the
+// sweep itself only ever moves a row OFF backgrounded: a user's cancel that
+// raced it stays a cancel.
 func TestReconcile_BackgroundedSweepNeverOverwritesASettledCall(t *testing.T) {
 	repo := newMockRepo()
 	repo.daemons = map[string]bool{"d-1": true}

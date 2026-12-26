@@ -209,11 +209,11 @@ type preemptionBarrierStore struct {
 	beforePoll      func()
 }
 
-func (s *preemptionBarrierStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
+func (s *preemptionBarrierStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
 	if call.Status == core.ToolCallStatusExecuting && s.beforeExecuting != nil {
 		s.beforeExecuting(call)
 	}
-	return s.ExecuteToolsStore.UpsertToolCall(ctx, call)
+	return s.ExecuteToolsStore.UpdateToolCallStatus(ctx, call)
 }
 
 func (s *preemptionBarrierStore) MarkQueuedAgentMessagesPreempting(ctx context.Context, thread string, at time.Time) (int64, error) {

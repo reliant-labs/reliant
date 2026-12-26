@@ -3,7 +3,7 @@ package db
 
 import (
 	"context"
-	"fmt"
+	"errors"
 
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
@@ -16,103 +16,65 @@ type ToolCallStatusStore interface {
 	GetToolCall(ctx context.Context, id string) (*core.ToolCall, error)
 	GetContentBlockByToolCallID(ctx context.Context, toolCallID string) (*MessageContentBlock, error)
 	GetMessage(ctx context.Context, id string) (*Message, error)
-	UpsertToolCall(ctx context.Context, call *core.ToolCall) error
+	CreateToolCallStatus(ctx context.Context, call *core.ToolCall) error
+	UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error
 }
 
 // UpsertToolCallStatus records a tool call status transition without losing
 // what an earlier transition already established.
 //
-// UpsertToolCall is a full-row upsert: its ON CONFLICT clause assigns every
-// mutable column from the incoming row. That is the right primitive for a
-// writer that knows the whole call, but tool status is written from three
-// independent places -- the execute_tools activity, the EmitToolCallStatus
-// activity on the spawn path, and the CancelToolCall/ConvertToBackground
-// handlers -- and each knows only part of it. A handler cancelling a call
-// knows nothing about the started_at the activity recorded, so a plain upsert
-// from there would write NULL over it and the row would claim a call that ran
-// never started.
+// Tool status is written from three independent places -- the execute_tools
+// activity, the EmitToolCallStatus activity on the spawn path, and the
+// CancelToolCall/ConvertToBackground handlers -- and each knows only part of
+// the call. A handler cancelling a call knows nothing about the started_at the
+// activity recorded. So a column the caller leaves unset keeps the row's value,
+// and store.UpsertToolCall, which replaces the row, is not used here.
 //
-// So: read the existing row and let it fill in whatever the caller left unset.
-// The caller's values always win where it supplied one; only zero/nil fields
-// inherit. A missing or unreadable existing row is not an error -- this is the
-// first write for that call, and the caller's row stands on its own.
+// Terminal is a one-way door, and the first terminal write wins: a call that
+// has completed, failed or been cancelled keeps its outcome, whatever a writer
+// that still believes it is running says later. Such a write is not an error:
+// it is bookkeeping about a transition that has been overtaken by events.
 //
-// The read/write pair is not atomic, but status transitions for a single tool
-// call are sequential (requested, then executing, then terminal), and every
-// write here is best-effort status bookkeeping that must never fail the tool
-// call it describes. A lost update between two concurrent writers costs one
-// column of provenance, not correctness of the status itself.
+// Those rules are the statement's (store.UpdateToolCallStatus,
+// store.CreateToolCallStatus), not this function's, because two writers can
+// overlap: a stop reads a running call, the tool ends, and the stop writes. The
+// statement checks the row as it is when it writes. In a transaction whose
+// snapshot is older than the row, it fails with 40001 and the transaction runs
+// again. The read here only decides whether there is anything to write, whether
+// the row may be created and whether the message must be looked up.
 //
-// Terminal is a one-way door. A call that has completed, failed or been
-// cancelled has its outcome; a later writer that still believes the call is
-// running (a racing status emitter, a retried activity) must not walk the row
-// back to EXECUTING and strand the UI on a spinner for a call that is over.
-// The non-terminal write is dropped rather than erroring: it is bookkeeping
-// about a transition that has been overtaken by events, not a failure.
-//
-// The FIRST terminal write wins, too: see pinTerminalOutcome.
-//
-// The existing row must be THIS chat's. A tool call id is the model
-// provider's, and a provider can hand two chats the same one; inheriting from
-// another chat's row is how a call used to acquire that chat's thread and
-// message, and the terminal door above would have let another chat's finished
-// call decide this one's status. Such a write is refused with
-// core.ErrToolCallIDInAnotherChat, and UpsertToolCall refuses it again at the
-// database, where no concurrent first write can slip past the read.
+// The row must be THIS chat's. A tool call id is the model provider's, and a
+// provider can hand two chats the same one. A write for a call another chat
+// holds is refused with core.ErrToolCallIDInAnotherChat. A row deleted after
+// the read is not made again: that is svcerr.NotFound.
 func UpsertToolCallStatus(ctx context.Context, repo ToolCallStatusStore, call *core.ToolCall) error {
 	if call == nil {
 		return nil
 	}
 
-	if existing, err := repo.GetToolCall(ctx, call.ID); err == nil && existing != nil {
-		if existing.ChatID != call.ChatID {
-			logging.WarnContext(ctx, "[ToolCallStatus] Tool call id is already used by another chat's call; not recording this chat's status",
-				"tool_call_id", call.ID, "chat_id", call.ChatID, "holding_chat_id", existing.ChatID, "status", call.Status)
-			return fmt.Errorf("%w: id %q, writing for chat %q", core.ErrToolCallIDInAnotherChat, call.ID, call.ChatID)
+	// An unreadable row is written like a missing one: the statement finds it.
+	write := repo.CreateToolCallStatus
+	if existing, err := repo.GetToolCall(ctx, call.ID); err == nil && existing != nil && existing.ChatID == call.ChatID {
+		if existing.Status.IsTerminal() && !call.Status.IsTerminal() {
+			return nil // a call that is over stays so: the statement would write nothing
 		}
-		if existing.Status.IsTerminal() {
-			if !call.Status.IsTerminal() {
-				return nil
-			}
-			pinTerminalOutcome(existing, call)
+		write = repo.UpdateToolCallStatus
+		if call.MessageID == nil {
+			call.MessageID = existing.MessageID
 		}
-		inheritToolCallFields(existing, call)
+		if call.ThreadID == nil {
+			call.ThreadID = existing.ThreadID
+		}
 	}
 
 	resolveToolCallMessage(ctx, repo, call)
 
-	return repo.UpsertToolCall(ctx, call)
-}
-
-// pinTerminalOutcome keeps a terminal call's outcome -- status, completed_at
-// and error message -- as its first terminal write recorded it, while still
-// letting a later write fill in columns that write did not know (message,
-// thread, child workflow).
-//
-// A call ends once. Every later terminal write comes from a writer that was
-// not there when it ended and is describing it from the outside:
-//   - Cleanup's orphan sweep closing a row that was already closed, which
-//     moved completed_at on 3 rows in 15 days of the dev stack's data;
-//   - a cancel aimed at a sibling tool (every call in a turn shares one
-//     context), which used to relabel a COMPLETED call cancelled and erase a
-//     result the user had already seen;
-//   - an abandoned activity attempt finishing after Temporal re-dispatched it
-//     (runtime.shieldFromSpuriousHeartbeatCancel lets a tool outlive a failed
-//     heartbeat RPC). The re-dispatch already reported the call interrupted
-//     and closed the row; the conversation holds that answer, so the late
-//     COMPLETED must not make the durable record disagree with it.
-//
-// The earlier rule let one terminal status "correct" another (a cancel after a
-// failure). None of the writers above is a correction, and no writer is known
-// that is, so the rule is the simple one: first terminal write wins.
-func pinTerminalOutcome(existing, call *core.ToolCall) {
-	if call.Status != existing.Status {
-		logging.Info("[ToolCallStatus] Tool call already terminal; keeping its first outcome",
-			"tool_call_id", call.ID, "status", existing.Status, "ignored_status", call.Status)
+	err := write(ctx, call)
+	if errors.Is(err, core.ErrToolCallIDInAnotherChat) {
+		logging.WarnContext(ctx, "[ToolCallStatus] Tool call id is already used by another chat's call; not recording this chat's status",
+			"tool_call_id", call.ID, "chat_id", call.ChatID, "status", call.Status)
 	}
-	call.Status = existing.Status
-	call.CompletedAt = existing.CompletedAt
-	call.ErrorMessage = existing.ErrorMessage
+	return err
 }
 
 // resolveToolCallMessage fills in message_id (and thread_id) from the call's
@@ -169,54 +131,4 @@ func resolveToolCallMessage(ctx context.Context, repo ToolCallStatusStore, call 
 	if (call.ThreadID == nil || *call.ThreadID == "") && msg.ThreadID != "" {
 		call.ThreadID = &msg.ThreadID
 	}
-}
-
-// inheritToolCallFields copies fields from the persisted row into the incoming
-// one wherever the caller left them unset.
-func inheritToolCallFields(existing, call *core.ToolCall) {
-	// requested_at and created_at are established by the first write and are
-	// not part of the upsert's DO UPDATE set, but carrying them forward keeps
-	// the in-memory row honest for anything that reads it back.
-	if !existing.RequestedAt.IsZero() {
-		call.RequestedAt = existing.RequestedAt
-	}
-	if !existing.CreatedAt.IsZero() {
-		call.CreatedAt = existing.CreatedAt
-	}
-	if call.ToolName == "" {
-		call.ToolName = existing.ToolName
-	}
-	if call.Input == nil {
-		call.Input = existing.Input
-	}
-	if call.ThreadID == nil {
-		call.ThreadID = existing.ThreadID
-	}
-	if call.MessageID == nil {
-		call.MessageID = existing.MessageID
-	}
-	if call.StartedAt == nil {
-		call.StartedAt = existing.StartedAt
-	}
-	if call.CompletedAt == nil {
-		call.CompletedAt = existing.CompletedAt
-	}
-	if call.ErrorMessage == nil {
-		call.ErrorMessage = existing.ErrorMessage
-	}
-	if call.ChildWorkflowID == nil {
-		call.ChildWorkflowID = existing.ChildWorkflowID
-	}
-	if call.CPUMs == nil {
-		call.CPUMs = existing.CPUMs
-	}
-	if call.PeakMemoryBytes == nil {
-		call.PeakMemoryBytes = existing.PeakMemoryBytes
-	}
-	if call.WrittenBytes == nil {
-		call.WrittenBytes = existing.WrittenBytes
-	}
-	// background_process_id and daemon_id are not carried over here: the upsert
-	// keeps the row's own (store.UpsertToolCall), which may be newer than
-	// existing.
 }

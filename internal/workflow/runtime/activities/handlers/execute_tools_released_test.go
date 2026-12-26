@@ -347,17 +347,18 @@ func TestEndedBeforeStart(t *testing.T) {
 	assert.Zero(t, executor.runs.Load())
 }
 
-// failingStartStore fails the first `failures` writes of an EXECUTING row.
+// failingStartStore fails the first `failures` writes of EXECUTING, which find
+// the PENDING row.
 type failingStartStore struct {
 	ExecuteToolsStore
 	failures atomic.Int32
 }
 
-func (s *failingStartStore) UpsertToolCall(ctx context.Context, call *core.ToolCall) error {
+func (s *failingStartStore) UpdateToolCallStatus(ctx context.Context, call *core.ToolCall) error {
 	if call.Status == core.ToolCallStatusExecuting && s.failures.Add(-1) >= 0 {
 		return errors.New("connection refused")
 	}
-	return s.ExecuteToolsStore.UpsertToolCall(ctx, call)
+	return s.ExecuteToolsStore.UpdateToolCallStatus(ctx, call)
 }
 
 // No start without a row: a write that recovers starts the call, one that does
