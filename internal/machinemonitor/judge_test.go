@@ -225,3 +225,19 @@ func TestJudgeEveryDisk(t *testing.T) {
 	assert.Empty(t, judge(disks("docker", 500, 25, "docker", 500, 400), docker), "a disk of the same name with room")
 	assert.Empty(t, judge(disks("docker", 500, 400, "docker", 500, 25), docker), "in either order")
 }
+
+// An alert of a machine's previous owner is neither changed nor reused.
+func TestJudgeAnotherOwnersAlert(t *testing.T) {
+	t.Parallel()
+	theirs := openAlert(core.MachineAlertDiskSaturated, 0.3)
+	theirs.UserID = "previous owner"
+	assert.Empty(t, Judge([]core.MachineReading{healthy("m")}, []core.MachineAlert{theirs}, t0, ids()))
+
+	stalled := healthy("m")
+	stalled.IOFull = 0.5
+	out := Judge([]core.MachineReading{stalled}, []core.MachineAlert{theirs}, t0, ids())
+	require.Len(t, out, 1)
+	assert.Equal(t, "owner", out[0].Alert.UserID)
+	assert.NotEqual(t, theirs.ID, out[0].Alert.ID)
+	assert.Equal(t, t0, out[0].Alert.StartedAt)
+}
