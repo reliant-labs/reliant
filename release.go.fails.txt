@@ -1,0 +1,7 @@
+--- FAIL: TestExecuteTool_PreemptedWaitSendsItsOwnAnswer
+--- FAIL: TestSecretSnapshotTraversalAfterInstallation/heavy
+--- FAIL: TestSecretSnapshotTraversalAfterInstallation
+--- FAIL: TestCredentialsNoneTerminalCrossesASwap
+FAIL github.com/reliant-labs/reliant/internal/db
+FAIL github.com/reliant-labs/reliant/internal/toolexec/daemonruntime
+FAIL github.com/reliant-labs/reliant/e2e/selfupdate

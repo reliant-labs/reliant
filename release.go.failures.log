@@ -1,0 +1,101 @@
+### failures: every one's own output (each up to 5000 lines), from the whole of /home/workspace/.cache/main-gate/reliant/rl-gate/logs/bcd059894d23.20261226T065009Z/go.log /home/workspace/.cache/main-gate/reliant/src/.git/release-gate/run-bcd059894d23.20261226T065011Z.go.bfFKg5/test-go.log
+=== FAIL go package github.com/reliant-labs/reliant/internal/db (test-go.log)
+FAIL	github.com/reliant-labs/reliant/internal/db	303.666s
+=== FAIL go TestExecuteTool_PreemptedWaitSendsItsOwnAnswer (test-go.log)
+--- FAIL: TestExecuteTool_PreemptedWaitSendsItsOwnAnswer (0.93s)
+    preemption_test.go:92: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime/preemption_test.go:92
+        	Error:      	Should be true
+        	Test:       	TestExecuteTool_PreemptedWaitSendsItsOwnAnswer
+        	Messages:   	content: Tool execution cancelled
+    preemption_test.go:93: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime/preemption_test.go:93
+        	Error:      	Should be false
+        	Test:       	TestExecuteTool_PreemptedWaitSendsItsOwnAnswer
+        	Messages:   	content: Tool execution cancelled
+    preemption_test.go:94: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime/preemption_test.go:94
+        	Error:      	"Tool execution cancelled" does not contain "Stopped waiting"
+        	Test:       	TestExecuteTool_PreemptedWaitSendsItsOwnAnswer
+    preemption_test.go:95: 
+        	Error Trace:	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime/preemption_test.go:95
+        	Error:      	"Tool execution cancelled" does not contain "has not been killed"
+        	Test:       	TestExecuteTool_PreemptedWaitSendsItsOwnAnswer
+=== FAIL go TestSecretSnapshotTraversalAfterInstallation/heavy=true/symlink=false (test-go.log)
+--- FAIL: TestSecretSnapshotTraversalAfterInstallation/heavy=true/symlink=false (10.35s)
+    secret_path_race_linux_test.go:91: barrier: EOF: 
+=== FAIL go TestSecretSnapshotTraversalAfterInstallation (test-go.log)
+--- FAIL: TestSecretSnapshotTraversalAfterInstallation (17.46s)
+=== FAIL go package github.com/reliant-labs/reliant/internal/toolexec/daemonruntime (test-go.log)
+FAIL
+coverage: 73.6% of statements
+FAIL	github.com/reliant-labs/reliant/internal/toolexec/daemonruntime	181.529s
+=== FAIL go TestCredentialsNoneTerminalCrossesASwap (test-go.log)
+--- FAIL: TestCredentialsNoneTerminalCrossesASwap (445.26s)
+    selfupdate_test.go:612: gap: registered 43.702s and answered 44.317s after the old stream's last message
+    selfupdate_test.go:612: the terminal's end did not arrive within 30s
+    daemon_test.go:229: the end of the daemon's log:
+        time=2026-12-26T07:09:42.940Z level=INFO msg="Auto-update is on: this daemon installs new releases itself, at quiet moments" path=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/bin/reliant service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:42.941Z level=INFO msg="Daemon target resolved" server="http://127.0.0.1:38941 (from RELIANT_SERVER_URL)" gateway="http://127.0.0.1:38941 (from RELIANT_GATEWAY_URL)" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:42.941Z level=INFO msg="Starting tools-daemon" port=9190 tls_mode=h2c gateway_url=http://127.0.0.1:38941 data_dir=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/data service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:42.941Z level=INFO msg="Connecting daemon to gateway" gateway_url=http://127.0.0.1:38941 service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:46.474Z level=INFO msg="[🔧 ToolsDaemonClient] heavy commands queue for 16 (min(48 CPUs / 2, 125.7 GiB / 8)) (/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/slots)" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:46.474Z level=INFO msg="[🔧 ToolsDaemonClient] gh pr create from a chat names the chat in the pull request (gh shim /tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/.cache/reliant/gh-shim/1e51df0ac280)" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:46.474Z level=INFO msg="[🔧 ToolsDaemonClient] commands run unbounded per tree: per-command cgroups are switched off; RLIMIT_NPROC 437309 per command (the rest of the user's threads are the daemon's reserve)" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:46.475Z level=INFO msg="egress limiter configured" configured_replicas=1 effective_replicas=1 user_per_minute_fleet=600 user_burst_fleet=100 user_per_minute_this_replica=600 user_burst_this_replica=100 user_max_concurrent=32 host_max_concurrent=32 turn_max_parallel=4 service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:46.484Z level=INFO msg="[🔧 ToolsDaemonClient] Span relay off: this daemon records and sends no spans" turned_off_by="--no-trace-relay (RELIANT_DAEMON_NO_TRACE_RELAY)" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:46.485Z level=INFO msg="[🔧 ToolsDaemonClient] Workspace-root watchdog armed" home=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home dev=2307 ino=11145198 mount_point=false managed=false mounts="31 1 9:3 / / rw,relatime shared:1 - ext4 /dev/md3 rw,stripe=32" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.209Z level=INFO msg="[🔧 ToolsDaemonClient] Background process idle reaper" idle_after=4h0m0s service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.209Z level=INFO msg="[🔧 ToolsDaemonClient] Preview tunnel off (--no-preview-tunnel): preview links do not reach this machine" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.209Z level=INFO msg="[🔧 ToolsDaemonClient] Starting in-process tools daemon runtime" daemonID="" userID="" cwd=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/work service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.209Z level=INFO msg="[diskwatch] Storage reaper schedule disabled (RELIANT_STORAGE_REAPER=auto runs it on managed daemons only; on enables, off disables)" service=reliant-daemon version=90.0.1
+        @@RELIANT_STREAM connecting
+        time=2026-12-26T07:09:50.209Z level=INFO msg="[diskwatch] Reclaiming the daemon's own per-command GOTMPDIR roots on their own schedule" interval=10m0s service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.209Z level=INFO msg="[🔧 ToolsDaemonClient] Connecting to gateway" url=http://127.0.0.1:38941 service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.210Z level=INFO msg="[idlereclaim] Idle reclaim off (RELIANT_IDLE_RECLAIM=auto runs it where the storage reaper runs; on or dry-run run it anywhere)" mode=off service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.228Z level=WARN msg="[diskwatch] Disk pressure" volume=home free="149 GB" total="942 GB" service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.365Z level=INFO msg="[🔧 ToolsDaemonClient] daemon stream state" state=connected prev_state=connecting prev_state_ms=156 service=reliant-daemon version=90.0.1
+        time=2026-12-26T07:09:50.408Z level=ERROR msg=dockerengine.DiskUsage duration=14.591µs error="stat /tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/run/no-docker.sock: no such file or directory" error_class=server service=reliant-daemon version=90.0.1 code.function.name=github.com/reliant-labs/forge/pkg/observe.(*logMiddleware).WrapComponent code.file.path=github.com/reliant-labs/forge@v1.56.0/pkg/observe/component_chain.go code.line.number=356 exception.type=syscall.Errno exception.message="no such file or directory"
+        @@RELIANT_STREAM connected
+        time=2026-12-26T07:09:50.418Z level=INFO msg="[🔧 ToolsDaemonClient] Daemon identity assigned by gateway" daemonID=daemon-selfupdate-e2e service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:09:50.419Z level=INFO msg="[🔧 ToolsDaemonClient] Persisted stable daemon id for instance" daemonID=daemon-selfupdate-e2e dataDir=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/data serverURL=http://127.0.0.1:38941 service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:09:50.748Z level=INFO msg="[Terminal] Session created" session_id=68d698f3-d1d9-455d-a8ad-8cb32dae1f37 pid=4146687 credentials_none=true requested_working_dir=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/work working_dir=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/work service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:10:00.209Z level=INFO msg="[diskguard] Disk guard state changed" volume=home used=83.3% free="149 GB" from=DISK_GUARD_STATE_UNSPECIFIED to=DISK_GUARD_STATE_RECLAIMING service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:14.370Z level=INFO msg="selfupdate: staged" binary=reliant version=90.0.2 path=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/.reliant/upgrade/staged/90.0.2/reliant service=reliant-daemon daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:14.371Z level=INFO msg="Auto-update staged a release; the daemon installs it at its next quiet moment" version=90.0.2 channel=latest service=reliant-daemon daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:15.111Z level=INFO msg="selfupdate: drained" binary=reliant interrupted=0 detail="" service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:15.111Z level=INFO msg="selfupdate: swap armed; shutting down" binary=reliant from=90.0.1 to=90.0.2 urgency=routine service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:54.699Z level=INFO msg="selfupdate: swapped; restarting" binary=reliant path=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/bin/reliant to=90.0.2 mode=exec-in-place service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:54.704Z level=INFO msg="Replacing the daemon's image" path=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/bin/reliant processes_handed_over=1 credentials_none_cross=true service=reliant-daemon version=90.0.1 daemon_id=daemon-selfupdate-e2e
+        2026/12/26 07:11:56 INFO selfupdate: running a new binary; waiting for confirmation from=90.0.1 to=90.0.2 within=5m0s
+        time=2026-12-26T07:11:56.428Z level=INFO msg="Auto-update is on: this daemon installs new releases itself, at quiet moments" path=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/bin/reliant service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:56.429Z level=INFO msg="Daemon target resolved" server="http://127.0.0.1:38941 (from RELIANT_SERVER_URL)" gateway="http://127.0.0.1:38941 (from RELIANT_GATEWAY_URL)" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:56.429Z level=INFO msg="leaving the user's forge credential helper in place" env=FORGE_CREDENTIAL_HELPER service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:56.429Z level=INFO msg="Starting tools-daemon" port=9190 tls_mode=h2c gateway_url=http://127.0.0.1:38941 data_dir=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/data service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:56.430Z level=INFO msg="Connecting daemon to gateway" gateway_url=http://127.0.0.1:38941 service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.044Z level=INFO msg="[🔧 ToolsDaemonClient] heavy commands queue for 16 (min(48 CPUs / 2, 125.7 GiB / 8)) (/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/slots)" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.048Z level=INFO msg="[🔧 ToolsDaemonClient] gh pr create from a chat names the chat in the pull request (gh shim /tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/.cache/reliant/gh-shim/1e51df0ac280)" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.049Z level=INFO msg="[🔧 ToolsDaemonClient] commands run unbounded per tree: per-command cgroups are switched off; RLIMIT_NPROC 437309 per command (the rest of the user's threads are the daemon's reserve)" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.049Z level=INFO msg="egress limiter configured" configured_replicas=1 effective_replicas=1 user_per_minute_fleet=600 user_burst_fleet=100 user_per_minute_this_replica=600 user_burst_this_replica=100 user_max_concurrent=32 host_max_concurrent=32 turn_max_parallel=4 service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.051Z level=INFO msg="[Terminal] Took over a session from the previous daemon image" sessionID=68d698f3-d1d9-455d-a8ad-8cb32dae1f37 pid=4146687 service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.168Z level=INFO msg="[🔧 ToolsDaemonClient] Span relay off: this daemon records and sends no spans" turned_off_by="--no-trace-relay (RELIANT_DAEMON_NO_TRACE_RELAY)" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.170Z level=INFO msg="[🔧 ToolsDaemonClient] Workspace-root watchdog armed" home=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home dev=2307 ino=11145198 mount_point=false managed=false mounts="31 1 9:3 / / rw,relatime shared:1 - ext4 /dev/md3 rw,stripe=32" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.762Z level=INFO msg="[🔧 ToolsDaemonClient] Background process idle reaper" idle_after=4h0m0s service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.762Z level=INFO msg="[🔧 ToolsDaemonClient] Preview tunnel off (--no-preview-tunnel): preview links do not reach this machine" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.763Z level=INFO msg="[🔧 ToolsDaemonClient] Starting in-process tools daemon runtime" daemonID=daemon-selfupdate-e2e userID="" cwd=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/home/work service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.764Z level=INFO msg="[diskwatch] Storage reaper schedule disabled (RELIANT_STORAGE_REAPER=auto runs it on managed daemons only; on enables, off disables)" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.764Z level=INFO msg="[diskwatch] Reclaiming the daemon's own per-command GOTMPDIR roots on their own schedule" interval=10m0s service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.768Z level=INFO msg="[idlereclaim] Idle reclaim off (RELIANT_IDLE_RECLAIM=auto runs it where the storage reaper runs; on or dry-run run it anywhere)" mode=off service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        @@RELIANT_STREAM connecting
+        time=2026-12-26T07:11:58.772Z level=INFO msg="[🔧 ToolsDaemonClient] Connecting to gateway" url=http://127.0.0.1:38941 service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.776Z level=INFO msg="[🔧 ToolsDaemonClient] Terminal sessions that crossed the update wait for their browsers" for=3m0s service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.776Z level=WARN msg="[diskwatch] Disk pressure" volume=home free="138 GB" total="942 GB" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:58.777Z level=ERROR msg=dockerengine.DiskUsage duration=6.58µs error="stat /tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/run/no-docker.sock: no such file or directory" error_class=server service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e code.function.name=github.com/reliant-labs/forge/pkg/observe.(*logMiddleware).WrapComponent code.file.path=github.com/reliant-labs/forge@v1.56.0/pkg/observe/component_chain.go code.line.number=356 exception.type=syscall.Errno exception.message="no such file or directory"
+        time=2026-12-26T07:11:58.888Z level=WARN msg="[diskwatch] Go work dir pass could not prove any GOTMPDIR root dead: the /proc scan failed" trigger=scheduled scope=daemon_roots proof=age_only dirs=/tmp/TestCredentialsNoneTerminalCrossesASwap1900132392/001/tmp scanned=0 removed=0 freed="0 B" kept_referenced=0 kept_creator_alive=0 kept_young=0 kept_foreign=0 error="pid 21586: (systemd): reading cwd: readlink /proc/21586/cwd: permission denied" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:59.386Z level=INFO msg="INFO selfupdate: confirmed version=90.0.2" service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:59.386Z level=INFO msg="Updated daemon confirmed" from=90.0.1 to=90.0.2 service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:11:59.387Z level=INFO msg="[🔧 ToolsDaemonClient] daemon stream state" state=connected prev_state=connecting prev_state_ms=623 service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        @@RELIANT_STREAM connected
+        time=2026-12-26T07:11:59.387Z level=INFO msg="[🔧 ToolsDaemonClient] Daemon identity assigned by gateway" daemonID=daemon-selfupdate-e2e service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:12:01.430Z level=WARN msg="credsandbox: the sandbox probe is slow" step="waiting for the helper (pid 93238, state Z, in the kernel at unknown)" commands_wait_for_it=true service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
+        time=2026-12-26T07:12:08.767Z level=INFO msg="[diskguard] Disk guard state changed" volume=home used=84.5% free="138 GB" from=DISK_GUARD_STATE_UNSPECIFIED to=DISK_GUARD_STATE_RECLAIMING service=reliant-daemon version=90.0.2 daemon_id=daemon-selfupdate-e2e
