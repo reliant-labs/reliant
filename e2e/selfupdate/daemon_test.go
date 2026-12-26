@@ -249,11 +249,11 @@ func (d *daemon) cleanup() {
 	d.openRunDirs()
 }
 
-// openRunDirs makes what a killed sandbox leaves removable: the directories an
-// overlay works in have no permissions. The next daemon removes them
-// (credsandbox's sweepRunDirs); a test's daemon has none.
+// openRunDirs makes what a killed sandbox or probe leaves removable: the
+// directories an overlay works in have no permissions. The next daemon removes
+// the sandboxes' (credsandbox's sweepRunDirs); a test's daemon has none.
 func (d *daemon) openRunDirs() {
-	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-run-*"))
+	runs, err := filepath.Glob(filepath.Join(d.root, "tmp", "reliant-credsandbox-*"))
 	if err != nil {
 		d.t.Fatal(err)
 	}

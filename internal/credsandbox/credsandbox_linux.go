@@ -40,6 +40,29 @@ func Available(self string) error {
 	return p.err
 }
 
+// inForce reports whether every credentials-none command this process starts
+// runs in the sandbox: false only once the machine has refused it. It waits at
+// most signalWait for that answer. Without one, or without the helper binary
+// (selfErr), it is true all the same: Apply then starts no such command.
+func inForce(self string, selfErr error) bool {
+	if selfErr != nil {
+		return true
+	}
+	p := startProbe(self)
+	timeout := time.NewTimer(signalWait)
+	defer timeout.Stop()
+	select {
+	case <-p.answered:
+	case <-timeout.C:
+		select {
+		case <-p.answered: // both at once: the answer counts
+		default:
+			return true
+		}
+	}
+	return p.err == nil || errors.Is(p.err, errProbeUnfinished)
+}
+
 // StartProbe starts finding out, in the background, whether this machine allows
 // the sandbox, so that the first command rarely waits for it. For a program that
 // goes on to run commands, the daemon: any other leaves it to its first command.
