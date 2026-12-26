@@ -232,18 +232,10 @@ func buildPlan(base Plan, in planEnv) Plan {
 
 	// The shared ones: every checkout of the machine's projects, and the main
 	// checkout behind each of the command's own worktrees.
-	var shared, linked []string
+	var shared []string
 	if in.projectsDir != "" {
 		shared = append(shared, discoverCheckouts(in.projectsDir)...)
-		roots := projectRoots(in.projectsDir)
-		linked = linkedProjects(in.projectsDir)
-		for _, root := range linked {
-			shared = append(shared, discoverCheckouts(root)...)
-			if _, err := os.Lstat(filepath.Join(root, ".git")); err != nil && !under(root, own...) {
-				roots = append(roots, root)
-			}
-		}
-		for _, root := range roots {
+		for _, root := range projectRoots(in.projectsDir) {
 			for _, rel := range projectTrustRel {
 				ro = append(ro, filepath.Join(root, rel))
 			}
@@ -440,11 +432,6 @@ func buildPlan(base Plan, in planEnv) Plan {
 				linkParents = append(linkParents, d)
 			}
 		}
-	}
-	// So could a link in the projects directory, for a later run to find
-	// another checkout behind.
-	if d := canonicalDir(in.projectsDir); len(linked) > 0 && !protected(d) && !under(d, declared...) {
-		linkParents = append(linkParents, d)
 	}
 
 	p.ReadOnly = roAll
@@ -689,31 +676,6 @@ func discoverCheckouts(root string) []string {
 	discoverCache.hits[root] = out
 	discoverCache.Unlock()
 	return out
-}
-
-// linkedProjects are the directories that links directly in the projects
-// directory lead to, by their real paths: a project kept on another disk. No
-// link further down is followed, nor one to the projects directory or above it.
-func linkedProjects(projectsDir string) []string {
-	root := canonicalDir(projectsDir)
-	entries, err := os.ReadDir(root)
-	if err != nil {
-		return nil
-	}
-	var out []string
-	for _, e := range entries {
-		if e.Type()&fs.ModeSymlink == 0 || strings.HasPrefix(e.Name(), ".") {
-			continue
-		}
-		target, err := filepath.EvalSymlinks(filepath.Join(root, e.Name()))
-		if err != nil || under(root, target) {
-			continue
-		}
-		if fi, err := os.Stat(target); err == nil && fi.IsDir() {
-			out = append(out, target)
-		}
-	}
-	return dedupe(out)
 }
 
 // projectRoots are the directories directly under the projects directory that
