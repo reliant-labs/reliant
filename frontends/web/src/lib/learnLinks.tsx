@@ -77,7 +77,7 @@ const SECTION_NAMES: Record<LearnSection, string> = {
   "site-insights": "site insights",
   "speed-insights": "site insights",
   analytics: "analytics",
-  experiments: "experiments (Forge Changes)",
+  experiments: "feature flags and experiments",
   security: "security",
   tests: "tests",
   releases: "releases",

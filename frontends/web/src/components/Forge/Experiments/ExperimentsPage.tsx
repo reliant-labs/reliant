@@ -1,19 +1,20 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * /forge/p/:project/experiments — the project's Forge Changes: remote config,
- * gradual rollouts and A/B tests, one row per change per environment.
+ * /forge/p/:project/experiments — the project's feature flags and experiments
+ * (Forge Changes: on/off, percentage rollouts and A/B tests), one row per flag
+ * per environment.
  *
  * ONE PAGE PER PROJECT (owner decision, 2026-11-20), filtered by the
  * console's own scopes: the app switcher picks the app (in this console one
  * Reliant project declares one forge app), the top bar's environment control
  * picks the environment ("All" lists every environment's changes).
  *
- * The primary action is "New change". A row opens the change
+ * The primary action is "New flag". A row opens the flag
  * (/experiments/:changeId, ExperimentPage), where "Who gets it?" is decided.
  *
  * People and agents act on the same records through the same ChangesService,
- * with one audit trail: an agent's change shows up here like anyone's.
+ * with one audit trail: an agent's flag shows up here like anyone's.
  */
 
 import { useMemo, useState, type ReactNode } from "react";
@@ -36,7 +37,7 @@ import { ENV_ALL } from "../Console/envScope";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
 import { ChangeDetail } from "./ChangeDetail";
 import { sitesOf, type ChangeLinks } from "./changeLinks";
-import { ageOf, deliveryPhrase, MODE_LABELS } from "./changeModel";
+import { ageOf, deliveryPhrase, stateLabel } from "./changeModel";
 import { NewChangeDialog, type NewChangeEnv } from "./NewChangeDialog";
 
 function PageFrame({ children, onNew, canCreate }: { children: ReactNode; onNew?: () => void; canCreate: boolean }) {
@@ -44,12 +45,12 @@ function PageFrame({ children, onNew, canCreate }: { children: ReactNode; onNew?
     <div className="min-w-0 space-y-4" data-testid="console-experiments">
       <ConsolePageHeader
         density="compact"
-        title="Experiments"
-        subtitle="Change what your app does for some or all of your users without a deploy, and compare versions to see which works better."
+        title="Feature flags & experiments"
+        subtitle="Turn things on or off for your users without a deploy, for everyone or a percentage, and compare versions to see which works better."
         className="mb-0"
         actions={
           onNew
-            ? [{ label: "New change", onClick: onNew, variant: "primary", disabled: !canCreate, icon: <Plus className="h-4 w-4" aria-hidden="true" /> }]
+            ? [{ label: "New flag", onClick: onNew, variant: "primary", disabled: !canCreate, icon: <Plus className="h-4 w-4" aria-hidden="true" /> }]
             : undefined
         }
       />
@@ -105,17 +106,17 @@ export function ExperimentsPage() {
     );
   }
   if (!org.orgId) {
-    return frame(<p className="text-sm text-ink-muted">Experiments need an organization. Yours is still being set up; try again in a moment.</p>);
+    return frame(<p className="text-sm text-ink-muted">Feature flags need an organization. Yours is still being set up; try again in a moment.</p>);
   }
   if (list.error) {
     const kind = changeErrorKind(list.error);
     return frame(
       <EmptyState
         icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
-        title={kind === "not-available" ? "Experiments aren't available here yet" : "Couldn't load experiments"}
+        title={kind === "not-available" ? "Feature flags aren't available here yet" : "Couldn't load feature flags"}
         description={
           kind === "not-available"
-            ? "This control plane doesn't run Forge Changes yet. Once it does, your changes appear here."
+            ? "This control plane doesn't run feature flags yet. Once it does, your flags appear here."
             : describeChangeError(list.error)
         }
       />
@@ -128,13 +129,13 @@ export function ExperimentsPage() {
     return frame(
       <EmptyState
         icon={<FlaskConical className="h-7 w-7" aria-hidden="true" />}
-        title="No changes yet"
+        title="No flags yet"
         description={
           envs.length === 0
-            ? "Deploy an environment first: a change lives in one environment and reaches the apps running there."
-            : "A change lets you turn something on for everyone, for a share of your users, or compare two versions — without a deploy. Declare it in changes.yaml, then decide who gets it here."
+            ? "Deploy an environment first: a flag lives in one environment and reaches the apps running there."
+            : "A flag turns something on or off for your users without a deploy: for everyone, for a percentage, or as two versions you compare. Declare it in changes.yaml, then decide who gets it here."
         }
-        actionLabel={envs.length > 0 && !lock.readOnly ? "New change" : undefined}
+        actionLabel={envs.length > 0 && !lock.readOnly ? "New flag" : undefined}
         onAction={() => setCreating(true)}
       />
     );
@@ -145,7 +146,7 @@ export function ExperimentsPage() {
       <ChangeTable changes={changes} showEnv={!scoped} envNameById={envNameById} href={(c) => href({ kind: "experiment", changeId: c.id })} linksOf={linksOf} />
       {list.data?.truncated && (
         <p className="mt-3 text-meta text-ink-muted" data-testid="changes-truncated">
-          {`Showing the first ${changes.length} changes. Pick an environment in the top bar to narrow the list.`}
+          {`Showing the first ${changes.length} flags. Pick an environment in the top bar to narrow the list.`}
         </p>
       )}
     </>
@@ -165,7 +166,7 @@ export interface ChangeTableProps {
   app?: { tag: (c: Change) => ReactNode; key: (c: Change) => string };
 }
 
-/** The changes, by key then environment, each row opening its change. */
+/** The flags, by key then environment, each row opening its flag. */
 export function ChangeTable({ changes, showEnv, envNameById, href, linksOf, app }: ChangeTableProps) {
   const rows = [...changes].sort(
     (a, b) =>
@@ -175,13 +176,13 @@ export function ChangeTable({ changes, showEnv, envNameById, href, linksOf, app 
   );
   return (
     <Card padding="none">
-      <table className="w-full text-left text-ui" aria-label="Changes">
+      <table className="w-full text-left text-ui" aria-label="Flags">
         <thead className="whitespace-nowrap text-ui text-ink-muted">
           <tr className="border-b border-border">
             {app && <th scope="col" className="px-4 py-2.5 font-medium">App</th>}
-            <th scope="col" className="px-4 py-2.5 font-medium">Change</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">Flag</th>
             {showEnv && <th scope="col" className="px-4 py-2.5 font-medium">Environment</th>}
-            <th scope="col" className="px-4 py-2.5 font-medium">Mode</th>
+            <th scope="col" className="px-4 py-2.5 font-medium">State</th>
             <th scope="col" className="px-4 py-2.5 font-medium">Who gets it</th>
             <th scope="col" className="px-4 py-2.5 font-medium">Running for</th>
             <th scope="col" className="px-4 py-2.5 font-medium">Release</th>
@@ -221,7 +222,7 @@ export function ChangeTable({ changes, showEnv, envNameById, href, linksOf, app 
                   </td>
                 )}
                 <td className="px-4 py-3">
-                  <Tag>{MODE_LABELS[change.mode]}</Tag>
+                  <Tag>{stateLabel(change)}</Tag>
                 </td>
                 <td className="px-4 py-3 text-ink">{deliveryPhrase(change)}</td>
                 <td className="px-4 py-3 tabular-nums text-ink">{change.currentRun ? ageOf(change.currentRun.startedAt) : "—"}</td>

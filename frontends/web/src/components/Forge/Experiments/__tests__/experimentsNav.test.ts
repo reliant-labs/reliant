@@ -46,8 +46,8 @@ describe("change arithmetic", () => {
     const base = { mode: "off", percentBp: 0, unit: "user", audience: null, split: [], metric: null, preview: [], currentRun: null, description: "", revision: 1 } as unknown as Change;
     expect(changedFields(base, { ...base, revision: 2 })).toEqual(["Revision 1 → 2"]);
     expect(changedFields(base, { ...base, revision: 2, mode: "rollout", percentBp: 500, audience: { attribute: "plan", in: ["pro"] } })).toEqual([
-      "Mode: Off → Rolling out",
-      "Share: 0% → 5%",
+      "State: Off → Percentage",
+      "Percentage: 0% → 5%",
       "Eligible: everyone → plan is pro",
     ]);
   });

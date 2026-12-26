@@ -2059,14 +2059,14 @@ _Miscellaneous tools and utilities._
 | [`growth__agent_run_list`](#growth__agent_run_list) | integration | List the agent runs recorded in the tenant, newest first by default. A run holds the workflow nam... |
 | [`growth__inbox_status`](#growth__inbox_status) | integration | Read the approval inbox, redacted: counts of pending, expired, approved and rejected actions and ... |
 | [`http__request`](#http__request) | integration | Send an HTTP request to a public http(s) URL and return the status, headers and body. Private, lo... |
-| [`list_changes`](#list_changes) | readonly | List the Forge Changes of a project: remote config, gradual rollouts and A/B tests, the same list... |
+| [`list_changes`](#list_changes) | readonly | List the Forge Changes of a project, its feature flags: on/off and remote config, percentage roll... |
 | [`list_inbox`](#list_inbox) | runs, readonly | List what is waiting on the user across all their chats and automations: the pending items of the... |
 | [`list_machines`](#list_machines) | readonly | List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected)... |
 | [`list_pending_questions`](#list_pending_questions) | readonly | List the questions you and your sub-agents have asked the user (ask_user) that are still unanswered. |
 | [`list_runs`](#list_runs) | runs, readonly | List the user's recent top-level runs (chats), most recently active first, with the state of each... |
 | [`list_secrets`](#list_secrets) | readonly | List the stored secrets the user can use — by NAME, never by value — across every org, forge ... |
 | [`load_tool`](#load_tool) | coding:default, coding:core, readonly, coding:plan | Load a tool that isn't loaded yet, or search for one. Loaded tools are available on your next turn. |
-| [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout o... |
+| [`manage_change`](#manage_change) | - | Draft, preview, launch, ramp, roll out or stop one Forge Change (a feature flag: on/off or remote... |
 | [`manage_machine`](#manage_machine) | - | Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Sett... |
 | [`manage_machine_pool`](#manage_machine_pool) | - | Define or delete one of the user's machine pools: a named set of their machines (those whose labe... |
 | [`metadata_writer`](#metadata_writer) | - | Writes and updates project metadata YAML file |
@@ -4182,7 +4182,7 @@ Send an HTTP request to a public http(s) URL and return the status, headers and 
 
 **Tags:** `readonly`
 
-List the Forge Changes of a project: remote config, gradual rollouts and A/B tests, the same list as the console's Experiments page. Each change shows its key, id, environment, mode (off, preview, everyone, rollout, experiment), the share of its audience that gets it, how long its current run has been open, whether the environment's current release declares it, and its revision. Use get_change for one change's variants, audience, metric and audit trail, and manage_change to draft, preview, launch, ramp, roll out or stop one.
+List the Forge Changes of a project, its feature flags: on/off and remote config, percentage rollouts and A/B tests, the same list as the console's Feature flags & experiments page. Each change shows its key, id, environment, mode (off, preview, everyone, rollout, experiment), the share of its audience that gets it, how long its current run has been open, whether the environment's current release declares it, and its revision. Use get_change for one change's variants, audience, metric and audit trail, and manage_change to draft, preview, launch, ramp, roll out or stop one.
 
 ---
 
@@ -4268,9 +4268,9 @@ Load a tool that isn't loaded yet, or search for one. Loaded tools are available
 
 ### manage_change
 
-Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, gradual rollout or A/B test), exactly as the console's Experiments page does, as the user, with the same audit trail. The release declares what a change can be (changes.yaml: key, variants, default); this decides who gets it.
+Draft, preview, launch, ramp, roll out or stop one Forge Change (a feature flag: on/off or remote config, a percentage rollout, or an A/B test), exactly as the console's Feature flags & experiments page does, as the user, with the same audit trail. The release declares what a change can be (changes.yaml: key, variants, default); this decides who gets it.
 
-- draft: without change_id, create a change (key + environment; it starts off). With change_id, edit what the next launch freezes: description, unit, audience (or clear_audience), split, metric (or clear_metric). A running experiment keeps its frozen copy until the next launch. No card.
+- draft: without change_id, create a change (key + environment; it starts off). With change_id, edit what the next launch freezes: description, unit, audience (or clear_audience), split, metric (or clear_metric). A running experiment or rollout keeps its frozen copy. autopilot_may_stop is the exception: it applies at once and lets Reliant Autopilot stop the change on its own (off by default). No card.
 - preview: replace the preview list (teammates by unit id, each with a variant; ids are hashed server-side and never measured). activate moves an off change to preview. No card.
 - launch: start an experiment (a new run) at percent of the audience with the draft's split and metric. Launching while a run is open ends that run. Needs the user's approval card.
 - ramp: move a running experiment or rollout to percent. Raising it only adds people; it needs an approval card. Lowering it needs none.
@@ -4279,7 +4279,7 @@ Draft, preview, launch, ramp, roll out or stop one Forge Change (remote config, 
 - end_run: conclude an experiment or rollout without shipping a variant (back to preview). Never needs approval.
 - request_approval: email the user a one-time code for one launch, ramp up or roll-out in a protected environment.
 
-Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. A control plane older than v1.55.0 cannot verify either, so a protected launch, ramp up or roll-out is refused there: tell the user. Ramping down never needs approval. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down.
+Once the user approves its card, a launch, ramp up or roll-out runs. In a protected environment (prod) the card must be approved in the Reliant app (web or desktop), which is the user's own approval there; if the call is refused because the card was approved some other way, or the control plane answers approval_required, run request_approval and retry with the code the user reads to you as step_up_code. A control plane older than v1.55.0 cannot verify either, so a protected launch, ramp up or roll-out is refused there: tell the user. Ramping down never needs approval. Launching or rolling out a variant the environment's current release does not declare is refused until a release that declares it is deployed. Unattended runs may only draft, preview, stop, end_run and ramp down, and may not set autopilot_may_stop.
 
 ---
 

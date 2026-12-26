@@ -162,7 +162,7 @@ describe("ExperimentsPage", () => {
     renderPage(service);
 
     const row = await screen.findByTestId("change-row-new-checkout");
-    expect(within(row).getByText("Experiment")).toBeInTheDocument();
+    expect(within(row).getByText("Comparing")).toBeInTheDocument();
     expect(within(row).getByText("prod")).toBeInTheDocument();
     expect(within(row).getByText("20% of users are in the comparison")).toBeInTheDocument();
     expect(within(row).getByText("3h")).toBeInTheDocument();
@@ -178,10 +178,11 @@ describe("ExperimentsPage", () => {
     expect(service.of("ListChanges")[0]!.body).not.toHaveProperty("environmentId");
   });
 
-  it("titles the page Experiments, with no Beta label (it is out of beta)", async () => {
+  it("says flag: the page's title and button, with no Beta label", async () => {
     renderPage(fakeService({ ListChanges: () => ({ changes: [wireChange()] }) }));
     await screen.findByTestId("change-row-new-checkout");
-    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Experiments$/);
+    expect(screen.getByRole("heading", { level: 1 })).toHaveTextContent(/^Feature flags & experiments$/);
+    expect(screen.getByRole("button", { name: /New flag/ })).toBeInTheDocument();
     expect(screen.getByTestId("console-experiments")).not.toHaveTextContent(/\bBeta\b/);
   });
 
@@ -221,19 +222,19 @@ describe("ExperimentsPage", () => {
     state.console = { ...state.console, env: "staging" };
     const service = fakeService({ ListChanges: () => ({ changes: [] }) });
     renderPage(service);
-    await screen.findByText("No changes yet");
+    await screen.findByText("No flags yet");
     expect(service.of("ListChanges")[0]!.body).toMatchObject({ environmentId: "env-staging" });
   });
 
-  it("offers New change when there are none", async () => {
+  it("offers New flag when there are none", async () => {
     renderPage(fakeService({ ListChanges: () => ({ changes: [] }) }));
-    expect(await screen.findByText("No changes yet")).toBeInTheDocument();
-    expect(screen.getAllByRole("button", { name: /New change/ }).length).toBeGreaterThan(0);
+    expect(await screen.findByText("No flags yet")).toBeInTheDocument();
+    expect(screen.getAllByRole("button", { name: /New flag/ }).length).toBeGreaterThan(0);
   });
 
   it("says so when the control plane has no ChangesService", async () => {
     renderPage(fakeService({}));
-    expect(await screen.findByText("Experiments aren't available here yet")).toBeInTheDocument();
+    expect(await screen.findByText("Feature flags aren't available here yet")).toBeInTheDocument();
   });
 
   it("drafts a new change, noting a key no release declares yet", async () => {
@@ -243,17 +244,18 @@ describe("ExperimentsPage", () => {
     });
     renderPage(service);
     await screen.findByTestId("change-row-new-checkout");
-    await userEvent.click(screen.getByRole("button", { name: /New change/ }));
+    await userEvent.click(screen.getByRole("button", { name: /New flag/ }));
 
     await userEvent.type(screen.getByTestId("new-change-key"), "pricing-page");
     expect(screen.getByTestId("new-change-undeclared")).toHaveTextContent("Not declared yet");
     await userEvent.selectOptions(screen.getByTestId("new-change-env"), "env-staging");
-    await userEvent.click(screen.getByRole("radio", { name: "Compare versions" }));
+    // A new flag asks for no version, audience or metric.
+    expect(screen.queryByRole("radio")).not.toBeInTheDocument();
     await userEvent.click(screen.getByTestId("new-change-submit"));
 
     await waitFor(() => expect(service.of("CreateChange")).toHaveLength(1));
     expect(service.of("CreateChange")[0]!.body).toEqual({ environmentId: "env-staging", key: "pricing-page", unit: "CHANGE_UNIT_USER" });
-    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new?who=compare" }));
+    await waitFor(() => expect(state.navigate).toHaveBeenCalledWith({ href: "/forge/p/shop/experiments/chg-new" }));
   });
 });
 
@@ -278,7 +280,7 @@ describe("ChangeDetail", () => {
     await userEvent.click(within(panel).getByTestId("approval-send"));
     expect(await within(panel).findByText(/We sent a code to a\*\*\*@example.com/)).toBeInTheDocument();
     await userEvent.type(within(panel).getByTestId("approval-code"), "123456");
-    await userEvent.click(within(panel).getByRole("button", { name: "Approve and launch" }));
+    await userEvent.click(within(panel).getByRole("button", { name: "Approve and start comparing" }));
 
     await waitFor(() => expect(screen.queryByTestId("change-approval")).not.toBeInTheDocument());
     const [first, retry] = service.of("LaunchChange");
@@ -304,14 +306,27 @@ describe("ChangeDetail", () => {
 
     const notice = await screen.findByTestId("change-conflict");
     expect(notice).toHaveTextContent("Someone changed this while you were looking");
-    expect(notice).toHaveTextContent("Mode: Off → Experiment");
-    expect(notice).toHaveTextContent("Share: 10% → 30%");
+    expect(notice).toHaveTextContent("State: Off → Comparing");
+    expect(notice).toHaveTextContent("Percentage: 10% → 30%");
     expect(await screen.findByText("Revision 9")).toBeInTheDocument();
     expect(service.of("LaunchChange")).toHaveLength(1);
   });
 
   it("rolls out another version of a running rollout instead of ramping the old one", async () => {
-    const rollout = wireChange({ mode: "CHANGE_MODE_ROLLOUT", rolloutVariant: "treatment", percentBp: 2000, currentRun: { id: "r_roll", kind: "rollout" } });
+    const rollout = wireChange({
+      mode: "CHANGE_MODE_ROLLOUT",
+      rolloutVariant: "treatment",
+      percentBp: 2000,
+      currentRun: { id: "r_roll", kind: "rollout" },
+      declaration: {
+        type: "string",
+        defaultVariant: "control",
+        variants: [
+          { name: "control", valueJson: '"old"' },
+          { name: "treatment", valueJson: '"new"' },
+        ],
+      },
+    });
     const service = fakeService({
       GetChange: () => ({ change: rollout }),
       ListChangeEvents: () => ({ events: [] }),
@@ -322,24 +337,25 @@ describe("ChangeDetail", () => {
     const actions = await screen.findByTestId("who-actions");
     expect(within(actions).getByRole("button", { name: /^Change to 20%/ })).toBeInTheDocument();
     await userEvent.selectOptions(within(actions).getByTestId("who-variant"), "control");
-    await userEvent.click(within(actions).getByRole("button", { name: /^Roll out to 20%/ }));
+    await userEvent.click(within(actions).getByRole("button", { name: "Give 20% control" }));
 
     await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
     expect(service.of("RollOutChange")[0]!.body).toMatchObject({ changeId: "chg-1", variant: "control", percentBp: 2000 });
     expect(service.of("RampChange")).toHaveLength(0);
   });
 
-  it("stops with one click and a confirm, sending no revision", async () => {
+  it("turns off with one click and a confirm, sending no revision", async () => {
     const service = fakeService({
       GetChange: () => ({ change: wireChange({ mode: "CHANGE_MODE_EXPERIMENT", currentRun: { id: "r_abcdefgh", kind: "experiment" } }) }),
       ListChangeEvents: () => ({ events: [] }),
       StopChange: () => ({ change: wireChange({ mode: "CHANGE_MODE_OFF", revision: "8" }) }),
     });
     renderDetail(service);
-    await userEvent.click(await screen.findByRole("button", { name: "Stop" }));
+    await userEvent.click(await screen.findByRole("button", { name: "Turn off" }));
     const dialog = await screen.findByRole("dialog");
-    expect(dialog).toHaveTextContent("Everyone gets the default right away");
-    await userEvent.click(within(dialog).getByRole("button", { name: "Stop" }));
+    expect(dialog).toHaveTextContent("A website applies it on its next page load, a hosted backend within about two minutes.");
+    expect(dialog).not.toHaveTextContent("right away");
+    await userEvent.click(within(dialog).getByRole("button", { name: "Turn off" }));
 
     await waitFor(() => expect(service.of("StopChange")).toHaveLength(1));
     expect(service.of("StopChange")[0]!.body).toEqual({ changeId: "chg-1" });
@@ -357,7 +373,7 @@ describe("ChangeDetail", () => {
     expect(screen.getByTestId("console-experiment")).not.toHaveTextContent(/\bBeta\b/);
     const history = await screen.findByTestId("change-history");
     expect(history).toHaveTextContent("alice (an agent acting for them) edited the draft");
-    expect(history).toHaveTextContent("Share: 5% → 10%");
+    expect(history).toHaveTextContent("Percentage: 5% → 10%");
   });
 
   it("links the change to its environment, its release, its site and its docs, and lists each version's value and audience", async () => {
@@ -401,7 +417,7 @@ describe("ChangeDetail", () => {
     expect(site).toHaveAttribute("href", "https://shop.example.com");
     expect(site).toHaveAttribute("target", "_blank");
     expect(site).toHaveTextContent("Open site");
-    expect(screen.getByRole("link", { name: "All changes" })).toHaveAttribute("href", "/forge/p/shop/experiments");
+    expect(screen.getByRole("link", { name: "All flags" })).toHaveAttribute("href", "/forge/p/shop/experiments");
 
     // A string's values are its copy, unquoted and in full; who gets each one now.
     const treatment = screen.getByTestId("version-treatment");
@@ -419,5 +435,156 @@ describe("ChangeDetail", () => {
     expect(within(screen.getByTestId("change-env")).queryByRole("link")).toBeNull();
     expect(screen.queryByTestId("change-release")).toBeNull();
     expect(screen.queryByTestId(/^change-open-site-/)).toBeNull();
+  });
+});
+
+/** An on/off flag as forge declares one. */
+const BOOL_FLAG = {
+  type: "bool",
+  defaultVariant: "off",
+  variants: [
+    { name: "off", valueJson: "false" },
+    { name: "on", valueJson: "true" },
+  ],
+};
+
+function flag(overrides: Record<string, unknown> = {}) {
+  return wireChange({ declaration: BOOL_FLAG, split: [], metric: undefined, percentBp: 0, ...overrides });
+}
+
+function detail(change: Record<string, unknown>, handlers: Record<string, FakeHandler> = {}) {
+  const service = fakeService({ GetChange: () => ({ change }), ListChangeEvents: () => ({ events: [] }), ...handlers });
+  renderDetail(service);
+  return service;
+}
+
+describe("A flag's page", () => {
+  it("opens an off flag on Off, On and Percentage, asking for no success metric until versions are compared", async () => {
+    detail(flag());
+    const who = await screen.findByRole("radiogroup", { name: "Who gets it?" });
+    expect(within(who).getAllByRole("radio").map((r) => r.textContent)).toEqual(["Off", "On", "Percentage", "Compare versions"]);
+    expect(within(who).getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.queryByTestId("metric-event")).not.toBeInTheDocument();
+    expect(screen.queryByTestId("change-results")).not.toBeInTheDocument();
+    // Nothing is running, so there is nothing to turn off or end.
+    expect(screen.queryByRole("button", { name: /Turn off|End / })).not.toBeInTheDocument();
+    await userEvent.click(within(who).getByRole("radio", { name: "Compare versions" }));
+    expect(screen.getByTestId("metric-event")).toBeInTheDocument();
+  });
+
+  it("asks once before turning a flag on for everyone where approval is required, offering a percentage", async () => {
+    const service = detail(flag(), { RollOutChange: () => ({ change: flag({ mode: "CHANGE_MODE_EVERYONE", everyoneVariant: "on", revision: "8" }) }) });
+    await userEvent.click(await screen.findByRole("radio", { name: "On" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn on for everyone" }));
+    let dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Turn on for everyone in prod?");
+    expect(dialog).toHaveTextContent("Everyone in prod gets new-checkout.");
+    expect(service.of("RollOutChange")).toHaveLength(0);
+
+    await userEvent.click(within(dialog).getByRole("button", { name: "Start with a percentage" }));
+    expect(screen.getByRole("radio", { name: "Percentage" })).toHaveAttribute("aria-checked", "true");
+    expect(service.of("RollOutChange")).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole("radio", { name: "On" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn on for everyone" }));
+    dialog = await screen.findByRole("dialog");
+    await userEvent.click(within(dialog).getByTestId("turn-on-confirm"));
+    await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
+    expect(service.of("RollOutChange")[0]!.body).toEqual({ changeId: "chg-1", expectedRevision: "7", variant: "on", everyone: true });
+  });
+
+  it("turns on with one click where no approval is required", async () => {
+    const service = detail(flag({ approvalRequired: false }), { RollOutChange: () => ({ change: flag({ approvalRequired: false, mode: "CHANGE_MODE_EVERYONE", everyoneVariant: "on", revision: "8" }) }) });
+    await userEvent.click(await screen.findByRole("radio", { name: "On" }));
+    await userEvent.click(screen.getByRole("button", { name: "Turn on for everyone" }));
+    await waitFor(() => expect(service.of("RollOutChange")).toHaveLength(1));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  const rollout = () =>
+    flag({
+      mode: "CHANGE_MODE_ROLLOUT",
+      rolloutVariant: "on",
+      percentBp: 1000,
+      audience: { attribute: "plan", in: ["pro"] },
+      currentRun: { id: "r_roll", kind: "rollout", unit: "CHANGE_UNIT_USER", audience: { attribute: "plan", in: ["pro"] } },
+    });
+
+  // B2: an audience typed on a live rollout was never sent, and the ramp's new revision wiped it.
+  it("shows a running rollout's audience as fixed rather than taking an edit it would drop", async () => {
+    detail(rollout());
+    const fixed = await screen.findByTestId("who-targeting-fixed");
+    expect(fixed).toHaveTextContent("Only where plan is one of pro.");
+    expect(fixed).toHaveTextContent("To change who is included, end it and start a new one, which picks different people.");
+    expect(screen.queryByLabelText("Who can be included")).not.toBeInTheDocument();
+    expect(screen.queryByLabelText("Values, comma separated")).not.toBeInTheDocument();
+  });
+
+  it("keeps an unsaved audience edit when a ramp saves a new revision", async () => {
+    const experiment = (revision: string, percentBp: number) =>
+      wireChange({ mode: "CHANGE_MODE_EXPERIMENT", revision, percentBp, currentRun: { id: "r_exp", kind: "experiment" } });
+    const service = detail(experiment("7", 1000), { RampChange: () => ({ change: experiment("8", 2500) }) });
+    await userEvent.selectOptions(await screen.findByLabelText("Who can be included"), "attribute");
+    await userEvent.type(screen.getByLabelText("Attribute"), "plan");
+    await userEvent.type(screen.getByLabelText("Values, comma separated"), "pro");
+    const percent = screen.getByTestId("who-percent");
+    await userEvent.clear(percent);
+    await userEvent.type(percent, "25");
+    await userEvent.click(screen.getByRole("button", { name: "Change to 25%" }));
+
+    await screen.findByText("Revision 8");
+    expect(service.of("RampChange")).toHaveLength(1);
+    expect(screen.getByLabelText("Attribute")).toHaveValue("plan");
+    expect(screen.getByLabelText("Values, comma separated")).toHaveValue("pro");
+    expect(screen.getByText("Unsaved, and not part of the running comparison. Restart it to apply them.")).toBeInTheDocument();
+  });
+
+  // B5.
+  it("ends a rollout after a confirm, naming the revision, and reads Off afterwards", async () => {
+    const service = detail(rollout(), { EndChangeRun: () => ({ change: flag({ mode: "CHANGE_MODE_PREVIEW", revision: "8" }) }) });
+    await userEvent.click(await screen.findByRole("button", { name: "End rollout" }));
+    const dialog = await screen.findByRole("dialog");
+    expect(dialog).toHaveTextContent("Everyone gets the default again.");
+    await userEvent.click(within(dialog).getByRole("button", { name: "End rollout" }));
+    await waitFor(() => expect(service.of("EndChangeRun")).toHaveLength(1));
+    expect(service.of("EndChangeRun")[0]!.body).toEqual({ changeId: "chg-1", expectedRevision: "7" });
+    // Back to "preview" with nobody listed is off to the reader.
+    await screen.findByText("Revision 8");
+    expect(screen.getByRole("radio", { name: "Off" })).toHaveAttribute("aria-checked", "true");
+    expect(screen.getByTestId("change-who")).toHaveTextContent("Everyone gets the default");
+    expect(screen.getByTestId("console-experiment")).not.toHaveTextContent("Preview only");
+    expect(screen.queryByRole("button", { name: "Turn off" })).not.toBeInTheDocument();
+  });
+
+  // B3.
+  it("sets the Autopilot opt-in", async () => {
+    const service = detail(flag(), { UpdateChangeDraft: () => ({ change: flag({ autopilotMayStop: true, revision: "8" }) }) });
+    const box = await screen.findByRole("checkbox", { name: /Let Reliant Autopilot turn this flag off/ });
+    expect(box).not.toBeChecked();
+    await userEvent.click(box);
+    await waitFor(() => expect(box).toBeChecked());
+    expect(service.of("UpdateChangeDraft")[0]!.body).toEqual({ changeId: "chg-1", expectedRevision: "7", autopilotMayStop: true });
+  });
+
+  // B4: a reason and a platform's cause are notes, not a from and a to.
+  it("says why a flag was turned off", async () => {
+    const events = [
+      {
+        id: "ev-2",
+        revision: "9",
+        actorKind: "platform",
+        actorId: "promo_123",
+        action: "stop_undeclared",
+        diffJson: JSON.stringify({ mode: { from: "rollout", to: "off" }, cause: { reason: "release_undeclared", release_version: "v1.4.0", key_undeclared: true, undeclared_variants: [] } }),
+      },
+      { id: "ev-1", revision: "8", actorKind: "person", actorId: "alice", action: "stop", approvalMethod: "chat_approval", diffJson: JSON.stringify({ reason: "checkout errors went up" }) },
+    ];
+    detail(flag(), { ListChangeEvents: () => ({ events }) });
+    const history = await screen.findByTestId("change-history");
+    expect(history).toHaveTextContent("alice turned it off, approved in the Reliant app");
+    expect(history).toHaveTextContent("Reason: checkout errors went up");
+    expect(history).toHaveTextContent("Reliant, automatically, turned it off");
+    expect(history).toHaveTextContent("Why: release v1.4.0 doesn't declare this flag");
+    expect(history).not.toHaveTextContent("none → none");
   });
 });

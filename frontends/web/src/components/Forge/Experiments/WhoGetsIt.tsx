@@ -1,17 +1,22 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * "Who gets it?" — the controls that decide a change's audience, and the
- * actions that apply it: give everyone a version (remote config), roll it
- * out to a share (gradual rollout), or compare versions (an experiment with
- * one success metric).
+ * "Who gets it?" — the controls that decide who gets a flag, and the actions
+ * that apply it: off, on for everyone, on for a percentage (gradual rollout),
+ * or compare versions (an experiment with one success metric, asked for only
+ * there).
  *
  * Two kinds of state live here, and the copy keeps them apart:
- *   - the DRAFT (what stays together, who is eligible, the split, the
- *     metric) is what the next launch freezes. "Save draft" writes it, and a
- *     launch or a roll-out that starts a run saves it first when it changed;
+ *   - the DRAFT (users or accounts, who is eligible, the split, the metric)
+ *     is what the next launch freezes. "Save draft" writes it, and a launch
+ *     or a roll-out that starts a run saves it first when it changed. A new
+ *     revision never discards what the reader typed and did not save
+ *     (rebaseDraft);
  *   - the LIVE percentage moves within a run (Ramp): raising it only adds
  *     people, lowering it and raising it again returns the same people.
+ *
+ * A rollout keeps the run it started with, audience included, so while one is
+ * running the audience is shown, not offered for editing.
  *
  * Every write goes through `onWrite`, which owns the revision check, the
  * approval flow and the conflict notice (ChangeDetail).
@@ -21,22 +26,27 @@ import { useId, useMemo, useState } from "react";
 
 import Button from "@/components/forge-ui/button";
 import Card from "@/components/forge-ui/card";
+import ConfirmationDialog from "@/components/forge-ui/confirmation_dialog";
 import { NO_REFETCH, useChangeWrites, type ChangeReply } from "@/hooks/changes-queries";
-import { launchChangeRequest, rampChangeRequest, rollOutChangeRequest, updateChangeDraftRequest } from "@/services/controlPlane/changes/changesRequests";
+import { endChangeRunRequest, launchChangeRequest, rampChangeRequest, rollOutChangeRequest, updateChangeDraftRequest } from "@/services/controlPlane/changes/changesRequests";
 import type { Change, ChangeAudience, ChangeDraftEdit, ChangeMetric, ChangeSplitArm, ChangeUnit } from "@/services/controlPlane/changes/changesTypes";
 
 import { FIELD, segmentTone, SEGMENTED } from "../controlStyles";
 import { useObsReadOnly } from "../Observability/obsReadOnly";
-import { evenSplit, formatBp, parsePercent, splitTotal, UNIT_LABELS, WHO_GETS_IT, whoGetsItOf, type WhoGetsIt as Who } from "./changeModel";
+import { evenSplit, formatBp, isOff, onVariantOf, parsePercent, splitTotal, UNIT_LABELS, WHO_GETS_IT, whoGetsItOf, type WhoGetsIt as Who } from "./changeModel";
+import { TurnOnConfirm } from "./TurnOnConfirm";
 
 /** One write: a label for the approval and busy states, and the call (a step-up code when retried after approval). */
 export type ChangeWrite = (label: string, write: (stepUpCode?: string) => Promise<ChangeReply>) => Promise<Change | null>;
 
 export interface WhoGetsItProps {
   change: Change;
+  envName: string;
   initialWho?: Who;
   busy: string | null;
   onWrite: ChangeWrite;
+  /** The kill switch, behind the page's own confirmation. */
+  onTurnOff: () => void;
 }
 
 interface Draft {
@@ -93,6 +103,20 @@ function metricOf(d: Draft): ChangeMetric | null {
 }
 
 const sameAudience = (a: ChangeAudience | null, b: ChangeAudience | null) => JSON.stringify(a) === JSON.stringify(b);
+
+/** A new server draft under the reader's unsaved edits: a field they changed stays as they left it. */
+function rebaseDraft(base: Draft, mine: Draft, theirs: Draft): Draft {
+  const out = { ...theirs };
+  for (const key of Object.keys(mine) as (keyof Draft)[]) {
+    if (JSON.stringify(mine[key]) !== JSON.stringify(base[key])) Object.assign(out, { [key]: mine[key] });
+  }
+  // An edit the server now holds is saved, however it was typed ("a,b" is "a, b"): it must not outlive a later change.
+  if (sameAudience(audienceOf(out), audienceOf(theirs))) Object.assign(out, { eligible: theirs.eligible, attribute: theirs.attribute, values: theirs.values });
+  return out;
+}
+
+const percentOf = (change: Change) => (change.percentBp > 0 ? formatBp(change.percentBp) : "5");
+
 const sameMetric = (a: ChangeMetric | null, b: ChangeMetric | null) =>
   JSON.stringify(a && { ...a, controlVariant: a.controlVariant || "" }) === JSON.stringify(b && { ...b, controlVariant: b.controlVariant || "" });
 
@@ -110,7 +134,7 @@ export function draftEdit(change: Change, d: Draft, who: Who): ChangeDraftEdit |
   return Object.keys(edit).length > 0 ? edit : null;
 }
 
-export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps) {
+export function WhoGetsIt({ change, envName, initialWho, busy, onWrite, onTurnOff }: WhoGetsItProps) {
   const writes = useChangeWrites();
   const id = useId();
   // The demo console: every write is off, and the action row says why (obsReadOnly.tsx).
@@ -120,17 +144,26 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
   const newVariant = variants.find((v) => v !== defaultVariant) ?? variants[0] ?? "";
   const [who, setWho] = useState<Who>(initialWho ?? whoGetsItOf(change));
   const [variant, setVariant] = useState(change.everyoneVariant || change.rolloutVariant || newVariant);
-  const [percent, setPercent] = useState(change.percentBp > 0 ? formatBp(change.percentBp) : "5");
+  const [percent, setPercent] = useState(() => percentOf(change));
   const [draft, setDraft] = useState<Draft>(() => draftOf(change, variants));
+  const [confirming, setConfirming] = useState<"everyone" | "end" | null>(null);
 
-  // A new revision from the server (a write, a conflict refetch) resets the
-  // form to it. Keyed on the revision, not the object: a background refetch
-  // of the same revision must not wipe what the reader is typing.
-  const [seen, setSeen] = useState(`${change.id}@${change.revision}`);
-  if (seen !== `${change.id}@${change.revision}`) {
-    setSeen(`${change.id}@${change.revision}`);
-    setDraft(draftOf(change, variants));
-    if (change.percentBp > 0) setPercent(formatBp(change.percentBp));
+  // A new revision from the server (a write, a conflict refetch) updates the
+  // fields the reader has not edited and keeps the ones they have. Keyed on
+  // the revision, not the object: a background refetch of the same revision
+  // moves nothing.
+  const at = `${change.id}@${change.revision}`;
+  const seenNow = () => ({ at, id: change.id, mode: change.mode, run: change.currentRun?.id ?? "", draft: draftOf(change, variants), percent: percentOf(change) });
+  const [seen, setSeen] = useState(seenNow);
+  if (seen.at !== at) {
+    const next = seenNow();
+    const same = seen.id === change.id;
+    setSeen(next);
+    setDraft(same ? rebaseDraft(seen.draft, draft, next.draft) : next.draft);
+    if (!same || percent === seen.percent) setPercent(next.percent);
+    // What is live moved (turned on or off, a run ended): show that. A preview list being switched on moves nothing here.
+    const previewOn = seen.mode === "off" && change.mode === "preview";
+    if (!same || (!previewOn && (seen.mode !== next.mode || seen.run !== next.run))) setWho(whoGetsItOf(change));
   }
 
   const set = (patch: Partial<Draft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -138,14 +171,23 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
   const edit = draftEdit(change, draft, who);
   const declared = !!change.declaration;
   const running = !!change.currentRun;
+  // A rollout keeps the open run, audience and all, whichever run it is.
+  const targetingLocked = who === "some" && running;
   const audience = audienceOf(draft);
-  const audienceInvalid = !!audience && (!audience.attribute || audience.in.length === 0);
+  const audienceInvalid = !targetingLocked && !!audience && (!audience.attribute || audience.in.length === 0);
+  // A plain on/off flag needs no version picker, unless what is picked is not "on".
+  const onVariant = onVariantOf(change.declaration);
+  const plainSwitch = onVariant !== "" && variant === onVariant;
+  const everyoneLabel = plainSwitch ? "Turn on for everyone" : `Give everyone ${variant || "this version"}`;
   const splitInvalid = who === "compare" && splitTotal(draft.split) !== 10000;
   const metricMissing = who === "compare" && !draft.metricEvent.trim();
   const isBusy = busy !== null || lock.readOnly;
   // A running rollout's percentage moves by a ramp, which names no version;
   // another version is a new roll-out of it (and is approved as one).
   const rampsRollout = change.mode === "rollout" && running && variant === change.rolloutVariant;
+
+  const share = `${formatBp(percentBp ?? 0)}%`;
+  const shareLabel = plainSwitch ? `Turn on for ${share}` : `Give ${share} ${variant}`;
 
   /** Save the draft if it changed; the revision the next write must name. Null when the save failed. */
   const saveDraft = async (): Promise<number | null> => {
@@ -157,7 +199,7 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
   const launch = async () => {
     const revision = await saveDraft();
     if (revision === null || percentBp === null) return;
-    await onWrite(running ? "Relaunch" : "Launch", (stepUpCode) =>
+    await onWrite(running ? "Restart comparing" : "Start comparing", (stepUpCode) =>
       writes.launchChange(launchChangeRequest(change.id, percentBp, { expectedRevision: revision, stepUpCode }), NO_REFETCH)
     );
   };
@@ -168,12 +210,15 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
   const rollOut = async (everyone: boolean) => {
     const revision = everyone || running ? change.revision : await saveDraft();
     if (revision === null || (!everyone && percentBp === null)) return;
-    await onWrite(everyone ? `Give everyone ${variant}` : `Roll out to ${formatBp(percentBp ?? 0)}%`, (stepUpCode) =>
+    await onWrite(everyone ? everyoneLabel : shareLabel, (stepUpCode) =>
       writes.rollOutChange(rollOutChangeRequest(change.id, { expectedRevision: revision, stepUpCode, variant, everyone, percentBp: percentBp ?? 0 }), NO_REFETCH)
     );
   };
 
-  const variantSelect = (
+  const endLabel = change.mode === "experiment" ? "End comparison" : "End rollout";
+  const endRun = () => onWrite(endLabel, () => writes.endChangeRun(endChangeRunRequest(change.id, change.revision), NO_REFETCH));
+
+  const variantSelect = !plainSwitch && (
     <label className="flex items-center gap-2 text-ui text-ink">
       Version
       <select value={variant} onChange={(event) => setVariant(event.target.value)} className={FIELD} data-testid="who-variant" disabled={!declared}>
@@ -188,14 +233,14 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
   );
   const percentInput = (
     <label className="flex items-center gap-2 text-ui text-ink">
-      How many
+      {who === "compare" ? "Include" : "Percentage"}
       <span className="relative">
         <input
           inputMode="decimal"
           value={percent}
           onChange={(event) => setPercent(event.target.value)}
           className={`${FIELD} w-20 pr-6 tabular-nums`}
-          aria-label="How many, percent"
+          aria-label="Percentage"
           aria-invalid={percentBp === null}
           data-testid="who-percent"
         />
@@ -204,17 +249,20 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
     </label>
   );
 
-  const actionReason = !declared
-    ? "Launching waits for a release that declares this change."
-    : percentBp === null && who !== "everyone"
-      ? "Enter a percentage from 0 to 100."
-      : audienceInvalid
-        ? "Name the attribute and at least one value."
-        : splitInvalid
-          ? "The split must add up to 100%."
-          : metricMissing
-            ? "Pick a success metric to compare against."
-            : null;
+  const actionReason =
+    who === "off"
+      ? null
+      : !declared
+        ? "Turning this on waits for a release that declares the flag."
+        : percentBp === null && who !== "everyone"
+          ? "Enter a percentage from 0 to 100."
+          : audienceInvalid
+            ? "Name the attribute and at least one value."
+            : splitInvalid
+              ? "The split must add up to 100%."
+              : metricMissing
+                ? "Pick a success metric to compare against."
+                : null;
 
   return (
     <Card padding="none" aria-labelledby={`${id}-title`}>
@@ -240,11 +288,21 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
           <p className="text-ui text-ink-muted">{WHO_GETS_IT.find((option) => option.value === who)?.hint}</p>
         </div>
 
-        {who !== "everyone" && (
+        {targetingLocked && change.currentRun && (
+          <div className="space-y-1" data-testid="who-targeting-fixed">
+            <p className="text-ui text-ink">
+              {`Percentage of ${UNIT_LABELS[change.currentRun.unit].label.toLowerCase()}. `}
+              {change.currentRun.audience ? `Only where ${change.currentRun.audience.attribute} is one of ${change.currentRun.audience.in.join(", ")}.` : "Anyone can be included."}
+            </p>
+            <p className="text-ui text-ink-muted">This is fixed while the run is open. To change who is included, end it and start a new one, which picks different people.</p>
+          </div>
+        )}
+
+        {(who === "compare" || (who === "some" && !targetingLocked)) && (
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor={`${id}-unit`} className="block text-ui font-medium text-ink">
-                What stays together
+                Percentage of
               </label>
               <select id={`${id}-unit`} value={draft.unit} onChange={(event) => set({ unit: event.target.value as ChangeUnit })} className={`${FIELD} w-full`}>
                 {(Object.keys(UNIT_LABELS) as ChangeUnit[]).map((u) => (
@@ -325,18 +383,43 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
               Save draft
             </Button>
             <span className="text-ui text-ink-muted">
-              {running ? "The running version keeps its settings until you relaunch." : "Unsaved changes. Launching saves them first."}
+              {change.mode === "experiment"
+                ? "Unsaved, and not part of the running comparison. Restart it to apply them."
+                : running
+                  ? "Unsaved. What is running now keeps its own settings."
+                  : "Unsaved changes. Starting saves them first."}
             </span>
           </div>
         )}
       </div>
 
       <div className="flex flex-wrap items-center gap-3 border-t border-border px-4 py-3" data-testid="who-actions">
+        {who === "off" &&
+          (isOff(change) ? (
+            <span className="text-ui text-ink">
+              {change.declaration ? (
+                <>
+                  Off now. Everyone gets the default, <code className="font-mono">{defaultVariant}</code>.
+                </>
+              ) : (
+                "Off now. Everyone gets the default."
+              )}
+            </span>
+          ) : (
+            <Button variant="danger" onClick={onTurnOff} disabled={isBusy} loading={busy === "Turn off"}>
+              Turn off
+            </Button>
+          ))}
         {who === "everyone" && (
           <>
             {variantSelect}
-            <Button variant="primary" onClick={() => void rollOut(true)} disabled={isBusy || !declared || !variant} loading={busy?.startsWith("Give everyone")}>
-              Give everyone {variant || "this version"}
+            <Button
+              variant="primary"
+              onClick={() => (change.approvalRequired ? setConfirming("everyone") : void rollOut(true))}
+              disabled={isBusy || !declared || !variant}
+              loading={busy === everyoneLabel}
+            >
+              {everyoneLabel}
             </Button>
           </>
         )}
@@ -349,8 +432,8 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
                 Change to {formatBp(percentBp ?? 0)}%
               </Button>
             ) : (
-              <Button variant="primary" onClick={() => void rollOut(false)} disabled={isBusy || !!actionReason || !variant} loading={busy?.startsWith("Roll out")}>
-                Roll out to {formatBp(percentBp ?? 0)}%
+              <Button variant="primary" onClick={() => void rollOut(false)} disabled={isBusy || !!actionReason || !variant} loading={busy === shareLabel}>
+                {shareLabel}
               </Button>
             )}
           </>
@@ -363,13 +446,13 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
                 <Button variant="primary" onClick={() => void ramp()} disabled={isBusy || percentBp === null} loading={busy?.startsWith("Change to")}>
                   Change to {formatBp(percentBp ?? 0)}%
                 </Button>
-                <Button variant="outline" onClick={() => void launch()} disabled={isBusy || !!actionReason} loading={busy === "Relaunch"}>
-                  Relaunch with these settings
+                <Button variant="outline" onClick={() => void launch()} disabled={isBusy || !!actionReason} loading={busy === "Restart comparing"}>
+                  Restart with these settings
                 </Button>
               </>
             ) : (
-              <Button variant="primary" onClick={() => void launch()} disabled={isBusy || !!actionReason} loading={busy === "Launch"} data-testid="who-launch">
-                Launch
+              <Button variant="primary" onClick={() => void launch()} disabled={isBusy || !!actionReason} loading={busy === "Start comparing"} data-testid="who-launch">
+                Start comparing
               </Button>
             )}
           </>
@@ -379,8 +462,41 @@ export function WhoGetsIt({ change, initialWho, busy, onWrite }: WhoGetsItProps)
         ) : (
           actionReason && <span className="text-ui text-ink-muted">{actionReason}</span>
         )}
-        {change.approvalRequired && !actionReason && !lock.readOnly && <span className="text-ui text-ink-muted">This environment needs a person's approval to give this to more people.</span>}
+        {change.approvalRequired && who !== "off" && !actionReason && !lock.readOnly && <span className="text-ui text-ink-muted">This environment needs a person's approval to give this to more people.</span>}
+        {running && (
+          <Button variant="ghost" className="ml-auto" onClick={() => setConfirming("end")} disabled={isBusy} loading={busy === endLabel}>
+            {endLabel}
+          </Button>
+        )}
       </div>
+
+      <TurnOnConfirm
+        open={confirming === "everyone"}
+        flagKey={change.key}
+        envName={envName}
+        confirmLabel={everyoneLabel}
+        onCancel={() => setConfirming(null)}
+        onPercentage={() => {
+          setConfirming(null);
+          setWho("some");
+        }}
+        onConfirm={() => {
+          setConfirming(null);
+          void rollOut(true);
+        }}
+      />
+      <ConfirmationDialog
+        open={confirming === "end"}
+        title={`${endLabel} of ${change.key} in ${envName}?`}
+        description="Everyone gets the default again. Teammates on the preview list keep their version."
+        confirmLabel={endLabel}
+        variant="warning"
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          setConfirming(null);
+          void endRun();
+        }}
+      />
     </Card>
   );
 }

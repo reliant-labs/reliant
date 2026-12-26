@@ -4,7 +4,7 @@
  * The blended Experiments page (dev-docs/design/group-console.md): every
  * shown app's changes in ONE list from one ListChanges read over the apps,
  * each row tagged with its app and environment; `?only=` narrows; an app with
- * nothing deployed is named, never read; "New change" asks which app.
+ * nothing deployed is named, never read; "New flag" asks which app.
  */
 
 import { cleanup, screen, within } from "@testing-library/react";
@@ -61,7 +61,7 @@ afterEach(() => {
 describe("ExperimentsBlendedPage", () => {
   it("lists every app's changes in one table, each tagged with its app and environment, from one read of the shown apps", async () => {
     renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments");
-    const table = await screen.findByRole("table", { name: "Changes" });
+    const table = await screen.findByRole("table", { name: "Flags" });
     const shop = within(table).getByTestId("change-row-shop-new-checkout");
     const blog = within(table).getByTestId("change-row-blog-dark-mode");
     expect(within(shop).getByTestId("app-tag-shop")).toBeInTheDocument();
@@ -78,7 +78,7 @@ describe("ExperimentsBlendedPage", () => {
 
   it("narrows to one app with ?only=", async () => {
     renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments?only=blog");
-    const table = await screen.findByRole("table", { name: "Changes" });
+    const table = await screen.findByRole("table", { name: "Flags" });
     // One app shown: its rows carry no App column (the header names the app).
     expect(within(table).getByTestId("change-row-dark-mode")).toBeInTheDocument();
     expect(within(table).queryByTestId(/^app-tag-/)).toBeNull();
@@ -89,8 +89,8 @@ describe("ExperimentsBlendedPage", () => {
     answers.set("blog", { data: { changes: [], truncated: false, incomplete: true }, error: null, tooMany: false, isFetching: false, refetch: () => undefined });
     try {
       renderBlended(ExperimentsBlendedPage, { kind: "experiments" }, "/forge/p/shop/experiments?only=blog");
-      expect(await screen.findByText("Changes across apps aren't available here yet")).toBeInTheDocument();
-      expect(screen.queryByText("No changes yet")).toBeNull();
+      expect(await screen.findByText("Flags across apps aren't available here yet")).toBeInTheDocument();
+      expect(screen.queryByText("No flags yet")).toBeNull();
     } finally {
       answers.delete("blog");
     }

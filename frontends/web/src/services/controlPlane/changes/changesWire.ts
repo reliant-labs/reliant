@@ -184,6 +184,7 @@ export function changeOf(v: unknown): Change {
     declaration: declarationOf(c.declaration),
     approvalRequired: c.approvalRequired === true,
     project: str(c.project),
+    autopilotMayStop: c.autopilotMayStop === true,
   };
 }
 

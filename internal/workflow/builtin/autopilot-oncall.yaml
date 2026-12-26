@@ -1072,7 +1072,7 @@ nodes:
                    + nodes.?ai_note.?content_line.orValue('METADATA ONLY: no GenAI content was read.') + '\n'
                    + (nodes.?arm_stop.?data.?status.orValue('') == 'stopped' ? '\n**Change stopped by Autopilot:** ' + untrustedText(string(nodes.arm_stop.data.detail), 600) + '\n'
                      : nodes.?arm_stop.?data.?status.orValue('') == 'refused' ? '\n**Change not stopped:** ' + untrustedText(string(nodes.arm_stop.data.detail), 600) + '\n'
-                     : has(nodes.arm_stop) ? '\n**Could not stop the change:** ' + untrustedText(string(nodes.arm_stop.?data.?detail.orValue(nodes.arm_stop.?content.orValue('the stop step failed'))), 600) + ' A person should stop it in the Experiments page if it should stop.\n'
+                     : has(nodes.arm_stop) ? '\n**Could not stop the change:** ' + untrustedText(string(nodes.arm_stop.?data.?detail.orValue(nodes.arm_stop.?content.orValue('the stop step failed'))), 600) + ' A person should turn it off on the Feature flags & experiments page if it should stop.\n'
                      : '') }}
               {{ nodes.?runbook_pages.?status.orValue('unavailable') == 'none' ? '\n## Runbooks\nNo runbook page is bound to this alert.\n'
                  : nodes.?runbook_pages.?status.orValue('unavailable') != 'found' ? ''

@@ -48,6 +48,7 @@ function change(overrides: Partial<Change> = {}): Change {
       previewUrl: "",
     },
     approvalRequired: false,
+    autopilotMayStop: false,
     ...overrides,
   };
 }
@@ -197,8 +198,8 @@ describe("rateScale", () => {
 describe("diffValueText", () => {
   it("reads control-plane's stored shapes as words", () => {
     expect(diffValueText("percent_bp", 2500)).toBe("25%");
-    expect(diffValueText("mode", "rollout")).toBe("Rolling out");
-    expect(diffValueText("unit", "visitor")).toBe("Visitor");
+    expect(diffValueText("mode", "rollout")).toBe("Percentage");
+    expect(diffValueText("unit", "visitor")).toBe("Visitors");
     expect(diffValueText("split", [{ variant: "control", weight_bp: 5000 }, { variant: "on", weight_bp: 5000 }])).toBe("control 50% / on 50%");
     expect(diffValueText("preview", [{ unit_hash: "aa", variant: "on" }])).toBe("1 person");
     expect(diffValueText("preview", [])).toBe("none");
