@@ -116,9 +116,9 @@ describe("classifyRpcFailure", () => {
     ).toBe("report");
   });
 
-  it("treats Unimplemented from the chat's attached-projects rpcs as expected: an older server, not skew", () => {
+  it("treats Unimplemented from the chat's attached-projects and machine-preview rpcs as expected: an older server, not skew", () => {
     const unrouted = new ConnectError("HTTP 404", Code.Unimplemented);
-    for (const methodName of ["ListChatProjects", "AttachProjectToChat", "DetachProjectFromChat"]) {
+    for (const methodName of ["ListChatProjects", "AttachProjectToChat", "DetachProjectFromChat", "GetNewChatMachine"]) {
       expect(classifyRpcFailure(unrouted, { serviceTypeName: "reliant.v1.ChatService", methodName, signalAborted: false })).toBe(
         "expected",
       );

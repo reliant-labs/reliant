@@ -74,12 +74,12 @@ import {
   Table2,
   Tag,
   UserRound,
-  Workflow,
   Wrench,
 } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { ReactNode } from "react";
 
-import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
+import { connectorsPath, gtmLibraryPath, gtmPath, homePath, inboxPath, phonePath, projectChatsPath, projectPath, projectsPath, runsPath, sandboxesPath, settingsPath, usageBillingPath, withSearch, workflowLibraryPath, type GtmPage } from "@/lib/paths";
 import { changesUIEnabled } from "@/lib/changesFeature";
 import { runbooksUIEnabled } from "@/lib/runbooksFeature";
 import { isWorkflowsAreaPath, workflowsTabForPath } from "@/lib/workflowsArea";
@@ -104,7 +104,8 @@ import { isAt, isAtOrBelow } from "../navLocation";
 import { adminActions } from "./adminActions";
 import { isChatPage } from "../shellProject";
 import { BrandMark } from "../../../icons/BrandMark";
-import type { NavArea, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
+import { gtmWaitingCount } from "../../../Gtm/shared/waiting";
+import type { GtmAttentionCounts, NavArea, NavBadge, NavBadgeOf, NavCtx, NavGroup, NavHeading, NavItem, NavRow, NavSlot } from "./types";
 
 const icon = (Icon: typeof Activity): ReactNode => <Icon className="size-4" aria-hidden="true" />;
 
@@ -566,7 +567,7 @@ export const workflowsGroup: NavGroup = {
   kind: "group",
   id: "workflows",
   label: "Workflows",
-  icon: icon(Workflow),
+  icon: icon(WorkflowsIcon),
   trail: "workflows-pill",
   children: [
     { kind: "row", id: "workflows-runs", label: "Runs", flatIcon: icon(History), href: () => runsPath(), match: (ctx) => workflowsTabForPath(ctx.pathname) === "runs" },
@@ -586,25 +587,29 @@ export const sandboxes: NavRow = {
   trail: "sandboxes-housekeeping",
 };
 
+/** Settings' Integrations and Tools (MCP) URLs, which are the Connectors page. */
+function isOnConnectors(pathname: string): boolean {
+  return isAtOrBelow(pathname, settingsPath("integrations")) || isAtOrBelow(pathname, settingsPath("mcp"));
+}
 
-/** Connectors: integrations and MCP servers on one page (owner, U6d). */
+/** Connectors: the accounts and tools agents use, as one list. */
 export const connectors: NavRow = {
   kind: "row",
   id: "connectors",
   label: "Connectors",
   icon: icon(Plug),
   href: () => connectorsPath(),
-  match: (ctx) => isAtOrBelow(ctx.pathname, connectorsPath()) || isAtOrBelow(ctx.pathname, connectorsPath("mcp")),
+  match: (ctx) => isAtOrBelow(ctx.pathname, connectorsPath()) || isOnConnectors(ctx.pathname),
 };
 
-/** The routes that are Agents: the chats (home, a project's, one chat, New chat), Workflows, the sandboxes, Connectors. */
+/** The routes that are Agents: the chats (home, a project's, one chat, New chat), Phone, Workflows, the sandboxes, Connectors. */
 export const isAgentsRoute = (ctx: NavCtx): boolean =>
-  isChatPage(ctx.pathname) || isWorkflowsAreaPath(ctx.pathname) || isAtOrBelow(ctx.pathname, sandboxesPath()) || connectors.match!(ctx);
+  isChatPage(ctx.pathname) || isAtOrBelow(ctx.pathname, phonePath()) || isWorkflowsAreaPath(ctx.pathname) || isAtOrBelow(ctx.pathname, sandboxesPath()) || connectors.match!(ctx);
 
 /** Agents' rows; the chat list last, so in the drill-in it takes the rest of the column. */
 // AI providers left Agents (U6e, owner): it lives in Settings only.
 // Inbox joined it under New chat (owner, 2026-11-24); it stays at the top level too.
-const agentsChildren: readonly NavItem[] = [slot("new-chat"), agentsInbox, workflowsGroup, sandboxes, connectors, slot("chat-list")];
+const agentsChildren: readonly NavItem[] = [slot("new-chat"), agentsInbox, slot("phone"), workflowsGroup, sandboxes, connectors, slot("chat-list")];
 
 /** Agents › — one of the two drill-ins; its mark is Reliant's, to set it apart. */
 export const agentsArea: NavArea = {
@@ -622,15 +627,24 @@ export const agentsArea: NavArea = {
 // ── GTM ─────────────────────────────────────────────────────────────────────
 
 /** GTM's rows: each a page under /gtm (components/Gtm). */
-function gtmRow(page: GtmPage, label: string, Icon: typeof Activity): NavRow {
-  return { kind: "row", id: `gtm-${page}`, label, flatIcon: icon(Icon), href: () => gtmPath(page), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath(page)) };
+function gtmRow(page: GtmPage, label: string, Icon: typeof Activity, badge?: NavBadgeOf): NavRow {
+  return { kind: "row", id: `gtm-${page}`, label, flatIcon: icon(Icon), href: () => gtmPath(page), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath(page)), badge };
 }
+
+/** A number for work that stays put until a person acts. */
+const gtmWaiting = (n: number): NavBadge | undefined => (n > 0 ? { type: "count", value: n, label: "waiting for you" } : undefined);
+/** A dot for a suggestion a person may take up. */
+const gtmSuggested = (n: number, label: string): NavBadge | undefined => (n > 0 ? { type: "dot", label } : undefined);
+const gtmBadge = (of: (counts: GtmAttentionCounts) => NavBadge | undefined): NavBadgeOf => (ctx) => ctx.gtmAttention && of(ctx.gtmAttention);
+
+/** The area's badge: its rows' numbers added up, else a dot when a row has one. */
+const gtmAreaBadge = gtmBadge((c) => gtmWaiting(gtmWaitingCount(c)) ?? gtmSuggested(c.proposedStrategies + c.newSignals, "New suggestions"));
 
 /** The strategy library is Strategies' library view (`/gtm/strategy?view=library`), with a row of its own. */
 const inStrategyLibrary = (ctx: NavCtx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && ctx.search.view === "library";
 
 /**
- * GTM › — a drill-in like Agents: Overview, Needs response, Strategies, Strategy library,
+ * GTM › — a drill-in like Agents: Overview, In review, Needs response, Strategies, Strategy library,
  * Campaigns, Calendar, Events, Channels, Positioning & facts, Signals, Settings. Org-gated:
  * shown only when the server says the org may see it (`ctx.features.gtm`,
  * components/Gtm/shared/access.ts); hidden while that answer is missing.
@@ -643,18 +657,21 @@ export const gtmArea: NavArea = {
   match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath()),
   href: () => gtmPath(),
   available: (ctx) => ctx.features?.gtm === true,
+  badge: gtmAreaBadge,
   children: [
     { kind: "row", id: "gtm-overview", label: "Overview", flatIcon: icon(LayoutDashboard), href: () => gtmPath(), match: (ctx) => isAt(ctx.pathname, gtmPath()) },
-    gtmRow("inbox", "Needs response", MailWarning),
+    // The page lists both: posts and emails in review, and sends whose outcome is unknown.
+    gtmRow("review", "In review", ClipboardCheck, gtmBadge((c) => gtmWaiting(c.inReview + c.sendsInDoubt))),
+    gtmRow("inbox", "Needs response", MailWarning, gtmBadge((c) => gtmWaiting(c.needsResponse))),
     // Strategies stays dark on the library: that row is lit instead.
-    { ...gtmRow("strategy", "Strategies", Compass), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
+    { ...gtmRow("strategy", "Strategies", Compass, gtmBadge((c) => gtmSuggested(c.proposedStrategies, "Proposed strategies"))), match: (ctx) => isAtOrBelow(ctx.pathname, gtmPath("strategy")) && !inStrategyLibrary(ctx) },
     { kind: "row", id: "gtm-library", label: "Strategy library", flatIcon: icon(BookOpen), href: () => gtmLibraryPath(), match: inStrategyLibrary },
     gtmRow("campaigns", "Campaigns", SquareKanban),
     gtmRow("calendar", "Calendar", CalendarDays),
     gtmRow("events", "Events", Ticket),
     gtmRow("channels", "Channels", Radio),
     gtmRow("positioning", "Positioning & facts", BadgeCheck),
-    gtmRow("signals", "Signals", Radar),
+    gtmRow("signals", "Signals", Radar, gtmBadge((c) => gtmSuggested(c.newSignals, "New signals"))),
     gtmRow("settings", "Settings", Settings),
   ],
 };
@@ -676,7 +693,7 @@ export const usageBilling: NavRow = {
  * Keep this matcher independent of Settings' modules for the public demo.
  */
 export const isSettingsRoute = (ctx: NavCtx) =>
-  isAtOrBelow(ctx.pathname, settingsPath()) && !isAtOrBelow(ctx.pathname, sandboxesPath());
+  isAtOrBelow(ctx.pathname, settingsPath()) && !isAtOrBelow(ctx.pathname, sandboxesPath()) && !isOnConnectors(ctx.pathname);
 
 /** Settings: a plain link (U6d, owner); bare /settings opens the section last visited. */
 export const settings: NavRow = {

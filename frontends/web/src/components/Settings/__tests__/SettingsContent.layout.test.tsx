@@ -20,8 +20,7 @@ vi.mock("../AccountSettings", () => ({ AccountSettings: () => <div data-testid="
 vi.mock("../PrivacySettings", () => ({ PrivacySettings: () => <div data-testid="section">privacy</div> }));
 vi.mock("../memory/MemorySettings", () => ({ MemorySettings: () => <div data-testid="section">memory</div> }));
 vi.mock("../NotificationSettings", () => ({ NotificationSettings: () => <div data-testid="section">notifications</div> }));
-vi.mock("../DailyBriefSettings", () => ({ DailyBriefSettings: () => <div data-testid="section">daily-brief</div> }));
-vi.mock("../MCPSettings", () => ({ MCPSettings: () => <div data-testid="section">mcp</div> }));
+vi.mock("../../Connectors/ConnectorsPage", () => ({ ConnectorsView: () => <div data-testid="section">connectors</div> }));
 vi.mock("../BranchesSection", () => ({ BranchesSection: () => <div data-testid="section">branches</div> }));
 vi.mock("../BrowserSettings", () => ({ BrowserSettings: () => <div data-testid="section">browser</div> }));
 vi.mock("../TokenSettings", () => ({ TokenSettings: () => <div data-testid="section">tokens</div> }));
@@ -35,7 +34,6 @@ vi.mock("../cloud/orgUsage/OrgAIUsagePage", () => ({ OrgAIUsagePage: () => <div 
 vi.mock("../cloud/orgFeatures/OrgFeaturesPage", () => ({ OrgFeaturesPage: () => <div data-testid="section">org-features</div> }));
 vi.mock("../cloud/engineApps/EngineAppsPage", () => ({ EngineAppsPage: () => <div data-testid="section">engine-apps</div> }));
 vi.mock("../GitConnectionsSettings", () => ({ GitConnectionsSettings: () => <div data-testid="section">git-connections</div> }));
-vi.mock("../IntegrationsSettings", () => ({ IntegrationsSettings: () => <div data-testid="section">integrations</div> }));
 vi.mock("../PromptsSettings", () => ({ PromptsSettings: () => <div data-testid="section">prompts</div> }));
 vi.mock("../PresetsSettings", () => ({ PresetsSettings: () => <div data-testid="section">presets</div> }));
 vi.mock("../AutomationSettings", () => ({ AutomationSettings: () => <div data-testid="section">automations</div> }));
@@ -52,7 +50,8 @@ import { SettingsContent } from "../SettingsContent";
 describe("SettingsContent layout", () => {
   it.each(SETTINGS_SECTION_IDS.map((id) => [id]))("renders %s in the one shared layout", async (id) => {
     const { container } = render(<SettingsContent activeSection={id as SettingsSection} />);
-    expect(await screen.findByTestId("section")).toHaveTextContent(id);
+    // Integrations and Tools (MCP) are the Connectors page.
+    expect(await screen.findByTestId("section")).toHaveTextContent(id === "integrations" || id === "mcp" ? "connectors" : id);
 
     const layout = screen.getByTestId("settings-layout");
     expect(layout.className).toContain("max-w-4xl");

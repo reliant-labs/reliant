@@ -8,11 +8,13 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"sort"
 	"strings"
 
 	"github.com/reliant-labs/reliant/internal/automationpolicy"
 	"github.com/reliant-labs/reliant/internal/ctxkeys"
+	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/rctx"
 )
 
@@ -52,6 +54,9 @@ type MachineSummary struct {
 	Pools  []string          `json:"pools,omitempty"`
 	// LiveRuns is, per pool, the live runs that pool placed on this machine.
 	LiveRuns map[string]int `json:"pool_live_runs,omitempty"`
+	// Load is one line of what a connected machine's daemon last reported:
+	// CPU, load, memory, disk and the reading's age. "" when it reported none.
+	Load string `json:"load,omitempty"`
 }
 
 // MachineController reads and acts on the user's machines. internal/app
@@ -77,6 +82,9 @@ type MachineController interface {
 	// ActivationMachine is the machine the stored trigger activation that
 	// launched chatID targets, or "" when none launched it.
 	ActivationMachine(ctx context.Context, chatID string) (string, error)
+	// ApprovalMode is the owner's approvals setting for an agent's change in
+	// chat (automationpolicy.ApprovalSettingKey), raised to its org's floor.
+	ApprovalMode(ctx context.Context, chat *db.Chat) (automationpolicy.ApprovalMode, error)
 }
 
 // machineSizes are the sizes resize accepts, smallest first.
@@ -88,7 +96,7 @@ var machineSizes = []string{"s1", "s2", "m", "l", "xl", "2xl", "3xl"}
 
 type ListMachinesParams struct{}
 
-const listMachinesDescription = `List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels and the machine pools it is in; then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.`
+const listMachinesDescription = `List the user's machines (Settings -> Machines): each one's id, name, type (managed or connected), state, size, labels, the machine pools it is in and, for a connected one, how busy it is now (CPU, load, free memory and disk, as its daemon last reported them); then each machine pool: its id, selector, limits and members. The machine this run executes on is marked. Use a machine's id with manage_machine to start, stop, resize or label it, a pool's name with manage_machine_pool to define or delete it, and a pool's name or id with create/update_trigger_activation to run an activation on the pool.`
 
 type listMachinesTool struct {
 	repo       runCallerStore
@@ -135,6 +143,9 @@ func (l *listMachinesTool) Execute(ctx *rctx.ToolContext, _ ListMachinesParams) 
 			b.WriteString(" — this run executes on it")
 		}
 		b.WriteString("\n")
+		if m.Load != "" {
+			fmt.Fprintf(&b, "  now: %s\n", m.Load)
+		}
 		if len(m.Labels) > 0 || len(m.Pools) > 0 {
 			fmt.Fprintf(&b, "  labels: %s; pools: %s\n", orNone(formatLabels(m.Labels)), orNone(strings.Join(m.Pools, ", ")))
 		}
@@ -165,10 +176,10 @@ type ManageMachineParams struct {
 
 const manageMachineDescription = `Start, stop, resize or label one of the user's own machines (from list_machines), exactly as Settings -> Machines does.
 
-- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it.
+- start: wake a suspended machine. Compute is billed while it runs, so an interactive call raises an approval card and runs only once the user approves it, unless their approvals setting is never.
 - stop: suspend a running machine. No card. Never the machine this run executes on.
-- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card. To resize a running machine: stop, resize, then start.
-- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels. Use manage_machine_pool to define the pools themselves.
+- resize: change a SUSPENDED machine's size (s1, s2, m, l, xl, 2xl, 3xl); it takes effect when it next starts. Needs an approval card, like start. To resize a running machine: stop, resize, then start.
+- label: set labels (merged into the current ones) and/or remove label keys. A machine pool's members are the machines whose labels match its selector, so labelling a machine moves it into or out of pools, and so changes where pool-bound activations run: it needs an approval card showing the exact resulting labels, unless the user's approvals setting is never. Use manage_machine_pool to define the pools themselves.
 
 Unattended runs may only start the machine their trigger activation targets.`
 
@@ -280,8 +291,20 @@ func runMachineID(ctx *rctx.ToolContext, caller *runCaller, machines []MachineSu
 	return *caller.chat.ActiveDaemonID
 }
 
+// standingApproval reports whether the owner's approvals setting lets this
+// attended call run without a card. A setting that cannot be read asks for one.
+func standingApproval(ctx context.Context, controller MachineController, caller *runCaller) bool {
+	mode, err := controller.ApprovalMode(ctx, caller.chat)
+	if err != nil {
+		slog.WarnContext(ctx, "the approvals setting could not be read; asking for a card", "chat_id", caller.chat.ID, "error", err)
+		return false
+	}
+	return mode == automationpolicy.ApprovalNever
+}
+
 // PrepareAutomation implements AutomationApprovalTool. It reports whether the
-// call needs a card: start and resize do when attended; stop never does; an
+// call needs a card: start, resize and label do when attended, unless the
+// owner's approvals setting is never; stop never does; an
 // unattended start of the activation's own machine runs without one, and
 // every other unattended call is refused.
 func (t *machineTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, unattended bool) (ActivationPreview, bool, error) {
@@ -320,7 +343,8 @@ func (t *machineTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, un
 		return ActivationPreview{}, false, nil
 	}
 	if action == "label" {
-		return t.prepareLabel(ctx.Context, caller.userID, id, p)
+		preview, ask, err := t.prepareLabel(ctx.Context, caller.userID, id, p)
+		return preview, ask && !standingApproval(ctx.Context, t.controller, caller), err
 	}
 	machine, err := t.ownedMachine(ctx.Context, caller.userID, id)
 	if err != nil {
@@ -334,7 +358,7 @@ func (t *machineTool) PrepareAutomation(ctx *rctx.ToolContext, call ToolCall, un
 		}
 		title = fmt.Sprintf("Resize machine %s (%s) from %s to %s? It takes effect when the machine next starts.", machine.Name, machine.ID, from, size)
 	}
-	return ActivationPreview{Title: title, Hash: machineApprovalHash(action, id, size)}, true, nil
+	return ActivationPreview{Title: title, Hash: machineApprovalHash(action, id, size)}, !standingApproval(ctx.Context, t.controller, caller), nil
 }
 
 func sizeSuffix(size string) string {
@@ -425,10 +449,13 @@ func (t *machineTypedTool) Execute(ctx *rctx.ToolContext, p ManageMachineParams)
 		callID = call.CurrentToolCallID
 	}
 	if action == "label" {
-		return o.label(ctx, caller.userID, id, p, callID, exec.Approvals[callID]), nil
+		return o.label(ctx, caller, id, p, callID, exec.Approvals[callID]), nil
 	}
 	if exec.Approvals[callID] != machineApprovalHash(action, id, size) {
-		return NewTextErrorResponse(fmt.Sprintf("Machine %s requires the user's approval card in an interactive chat. It was not run.", action)), nil
+		if !standingApproval(ctx.Context, o.controller, caller) {
+			return NewTextErrorResponse(fmt.Sprintf("Machine %s requires the user's approval card in an interactive chat. It was not run.", action)), nil
+		}
+		slog.InfoContext(ctx.Context, "machine change without a card: the owner's approvals setting is never", "chat_id", ctx.ChatID, "tool_call_id", callID, "action", action, "machine_id", id, "size", size)
 	}
 	if action == "resize" {
 		if err := o.controller.ResizeMachine(ctx.Context, caller.userID, id, size); err != nil {

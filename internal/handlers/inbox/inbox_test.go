@@ -89,6 +89,15 @@ func (f *inboxFixture) question(t *testing.T, id, chatID string, at time.Time) {
 	}))
 }
 
+func (f *inboxFixture) asyncQuestion(t *testing.T, id, chatID string, at time.Time) {
+	t.Helper()
+	meta := `{"type":"ask_user","questions":[{"question":"Which color?"}]}`
+	require.NoError(t, questions.NewFromRepo(f.repo).CreateQuestion(f.ctx, &db.Question{
+		ID: id, ChatID: chatID, WorkflowID: chatID, ThreadID: chatID, Status: 1,
+		Metadata: &meta, Async: true, CreatedAt: at,
+	}))
+}
+
 func (f *inboxFixture) trigger(t *testing.T, id string) {
 	t.Helper()
 	cfg, _ := json.Marshal(core.ScheduleConfig{Cron: []string{"0 9 * * *"}})
@@ -727,6 +736,7 @@ func TestListInbox_ProjectScopeAndOtherProjectsCount(t *testing.T) {
 	all := f.list(t, nil)
 	assert.Len(t, all.Items, 2)
 	assert.EqualValues(t, 0, all.OtherProjectsCount)
+	assert.EqualValues(t, 0, all.OtherProjectsBlockingCount)
 
 	here := f.project()
 	resp, err := f.inbox.ListInbox(f.ctx, connect.NewRequest(&reliantv1.ListInboxRequest{ProjectId: &here}))
@@ -735,6 +745,15 @@ func TestListInbox_ProjectScopeAndOtherProjectsCount(t *testing.T) {
 	assert.Equal(t, "c-here", resp.Msg.Items[0].ChatId)
 	assert.EqualValues(t, 1, resp.Msg.BlockingCount, "counts follow the scope")
 	assert.EqualValues(t, 1, resp.Msg.OtherProjectsCount)
+	assert.EqualValues(t, 1, resp.Msg.OtherProjectsBlockingCount, "the approval there holds up its run")
+
+	// The other way round: a blocking question counts too, an async one waits
+	// there without blocking.
+	f.asyncQuestion(t, "q-async", "c-here", now)
+	resp, err = f.inbox.ListInbox(f.ctx, connect.NewRequest(&reliantv1.ListInboxRequest{ProjectId: &second}))
+	require.NoError(t, err)
+	assert.EqualValues(t, 2, resp.Msg.OtherProjectsCount)
+	assert.EqualValues(t, 1, resp.Msg.OtherProjectsBlockingCount)
 }
 
 // Every kind can be dismissed: hiding an approval or a question takes it out of

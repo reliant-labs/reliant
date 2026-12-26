@@ -37,6 +37,7 @@ function storeMock(state: () => any) {
 // (lib/chatMachine defaultMachineDaemon); these suites are not about that.
 // "Make default" in the machine picker writes through the query client;
 // these tests render no provider and never click it.
+vi.mock("@/hooks/useNewChatMachine", () => ({ useNewChatMachine: () => undefined }));
 vi.mock("@/hooks/useMakeDefaultMachine", () => ({
   useMakeDefaultMachine: () => ({ makeDefault: vi.fn(), isPending: false }),
 }));
@@ -152,6 +153,10 @@ vi.mock("../../../lib/logger", () => ({ logger: { info: vi.fn(), warn: vi.fn(), 
 vi.mock("sonner", () => ({ toast: { error: vi.fn(), success: vi.fn() } }));
 vi.mock("../../Chat/ChatContainer", () => ({ ChatContainer: () => null }));
 vi.mock("../../runs/RunRouteLoader", () => ({ useRunRoute: () => ({ status: "loading" }) }));
+
+// The "connect an AI" prompt reads provider statuses; it has its own suite
+// (OnboardingFlow/__tests__/ConnectAiPrompt.test.tsx).
+vi.mock("../../OnboardingFlow/PendingProviderBanner", () => ({ ConnectAiPrompt: () => null }));
 
 import { WorkflowEditorChatPanel, workflowReferencePrefill } from "../WorkflowEditorChatPanel";
 

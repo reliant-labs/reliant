@@ -15,6 +15,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/forge/pkg/testkit"
+
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/daemon"
 	"github.com/reliant-labs/reliant/internal/daemon/rootwatch"
@@ -91,7 +93,6 @@ func newGuardedClient(t *testing.T, home string, managed bool, spy *guardSpy) *d
 
 	d := newTestDaemonClient("daemon-guard", "user-guard")
 	d.localExecutor = localExec
-	d.backgroundByReq = make(map[string]string)
 	useTestSession(d, 8)
 
 	guard, err := newWorkspaceGuard(home, managed, rootwatch.Options{})
@@ -127,15 +128,9 @@ func shellRequest(t *testing.T, requestID, worktree string) *reliantv1.ToolReque
 
 func toolResponse(t *testing.T, d *daemonClient) *reliantv1.ToolResponse {
 	t.Helper()
-	select {
-	case msg := <-d.testSendCh():
-		resp := msg.GetToolResponse()
-		require.NotNil(t, resp, "expected a tool response")
-		return resp
-	case <-time.After(10 * time.Second):
-		t.Fatal("daemon sent no tool response")
-		return nil
-	}
+	resp := testkit.Receive(t, "the daemon's tool response", d.testSendCh()).GetToolResponse()
+	require.NotNil(t, resp, "expected a tool response")
+	return resp
 }
 
 // TestExecuteTool_LostWorkspaceVolume_SaysSo is the 2026-10-09 failure at the

@@ -221,6 +221,8 @@ export interface ChatInputProps {
    * chat shows its own: its group, or its projects when it has several.
    */
   header?: ReactNode;
+  /** The workflow picked here, null for the user's default: a new chat's machine must have it. */
+  onWorkflowChange?: (workflow: string | null) => void;
 }
 
 const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
@@ -238,6 +240,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       workflowExecution,
       prefill,
       attachmentDraftId,
+      onWorkflowChange,
       onSelectThread,
       header,
     },
@@ -333,6 +336,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       setInput,
       replaceInput,
       keepDraft,
+      followDraft,
       selectedWorkflow,
       setSelectedWorkflow,
       isPendingChat,
@@ -342,17 +346,24 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
       chatId,
       tabId: tabId ?? undefined,
     });
+    useEffect(() => onWorkflowChange?.(selectedWorkflow), [onWorkflowChange, selectedWorkflow]);
     const latestInputRef = useRef(input);
     latestInputRef.current = input;
 
     const submitRef = useRef(() => {});
-    const { dictation, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
+    const { dictation, dictating, hasWords: hasDictatedWords, submitAfter: submitAfterDictation, waiting: sendWaits } = useDictation({
       textarea: textareaRef,
       value: input,
       setValue: setInput,
       keepDraft,
       submit: useCallback(() => submitRef.current(), []),
     });
+    // Declared after useDictation: a send that waited for the last words goes
+    // out first, with what the box showed, and the refs then say it is on.
+    const boxInUse = dictating || sendWaits || sending || queueing;
+    useEffect(() => {
+      followDraft(boxInUse || sendingRef.current || queueingRef.current);
+    }, [followDraft, boxInUse]);
     /** Replaces what the box shows, words that are still being recognised included. */
     const writeBox = (text: string) => {
       if (!dictation.edit(text)) replaceInput(text);
@@ -1186,7 +1197,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
 
     const chatForStatusQuery = useChat(chatId || undefined);
     const chatForStatus = chatForStatusQuery.data;
-    // A voice call started here works in the chat's project.
+    // Calling again in a phone chat works in its project.
     const voiceProjectId = chatForStatus?.projectId ?? currentProjectFromStore?.id;
     const onCall = useComposerOnCall(chatId);
     // On a call that takes typing, a line goes to the voice agent, whatever the chat's own agent is doing.
@@ -2264,7 +2275,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                     </>}
                     action={
                       <div className="flex items-center gap-1">
-                        <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />
+                        {!dictating && <VoiceMicButton chatId={chatId} projectId={voiceProjectId} projectName={voiceProjectId === currentProjectFromStore?.id ? currentProjectFromStore?.name : undefined} />}
                         <DictateButton dictation={dictation} disabled={disabled || (mobile && sending)} />
                         <ComposerActionSlot
                           onSend={handleSend}
@@ -2275,6 +2286,7 @@ const ChatInputComponent = forwardRef<HTMLTextAreaElement, ChatInputProps>(
                           hasText={hasText || attachments.length > 0 || machineUploadsDone}
                           disabled={sendDisabled}
                           waiting={sendWaits}
+                          dictating={dictating}
                           sendKeyHint={sendKeyHint}
                         />
                       </div>

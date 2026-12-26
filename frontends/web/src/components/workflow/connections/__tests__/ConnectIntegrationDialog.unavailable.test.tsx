@@ -56,7 +56,9 @@ describe('ConnectIntegrationDialog when a method is not set up here', () => {
     state.methods = [oauthUnavailable]
     renderDialog()
 
-    expect(screen.getByRole('alert')).toHaveTextContent("Gmail can't be connected on this deployment yet.")
+    expect(screen.getByRole('alert')).toHaveTextContent("Gmail isn't available to connect yet.")
+    // The reader rarely runs this deployment: nothing sends them to whoever does.
+    expect(document.body).not.toHaveTextContent(/deployment/i)
     expect(screen.queryByRole('button', { name: /Continue to Gmail/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Save connection/ })).toBeNull()
     expect(screen.getByRole('button', { name: 'Close' })).toBeInTheDocument()
@@ -67,7 +69,7 @@ describe('ConnectIntegrationDialog when a method is not set up here', () => {
     state.methods = [oauthUnavailable, { kind: 'api_key', available: true, unavailableReason: '', fieldLabels: {} }]
     renderDialog()
 
-    expect(screen.getByText("Gmail sign-in isn't available on this deployment yet.")).toBeInTheDocument()
+    expect(screen.getByText("Gmail sign-in isn't available yet.")).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Save connection' })).toBeInTheDocument()
     expect(document.body).not.toHaveTextContent('RELIANT_OAUTH')
   })

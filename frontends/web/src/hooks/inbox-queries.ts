@@ -3,8 +3,10 @@
 /**
  * The Inbox's data layer (WORKFLOW_UI.md §8): one list of everything waiting
  * on the user, and the counts the nav badge shows. Both are scoped the same
- * way — the current project, or every project — so the badge never counts
- * what the list is not showing.
+ * way — the current project, or every project — with one exception: the badge
+ * counts the items that block an agent in EVERY project (owner, 2026-12-24;
+ * two approval cards expired unseen while their owner worked in another
+ * project), and the list says how many of those it is not showing.
  *
  * Both are one query per scope: the badge selects the counts from the list.
  * It does not poll. Approvals, questions and waiting-for-machine changes
@@ -28,6 +30,7 @@ import { InboxCategory, InboxItemKind, InboxItemSchema, type InboxMlRemediation,
 import { UserUpdateType } from "../gen/reliant/v1/streaming_pb";
 import { orgQueryEnabled, orgRequest, useOrgScope, withOrgFailure } from "../lib/orgScope";
 import { queryClient as appQueryClient } from "../lib/query-client";
+import { useShellScopeStore } from "../lib/urlState/shellScopeStore";
 import { useProjectStore } from "../store/projectStore";
 import {
   inboxServiceKeys,
@@ -66,6 +69,16 @@ export const useInboxScopeStore = createStore<InboxScopeState>()(
 );
 
 /**
+ * What the Inbox shows: every project while the shell does (`?projects=all`,
+ * which a link to everything waiting names), else the user's last choice.
+ */
+export function useInboxScope(): InboxScope {
+  const chosen = useInboxScopeStore((state) => state.scope);
+  const shellShowsAll = useShellScopeStore((state) => state.published?.scope.mode === "all");
+  return shellShowsAll ? "all" : chosen;
+}
+
+/**
  * The project the Inbox is scoped to, or undefined for every project. With no
  * current project there is nothing to scope to, so "project" falls back to all.
  *
@@ -74,7 +87,7 @@ export const useInboxScopeStore = createStore<InboxScopeState>()(
  * omitted, it is the context project.
  */
 export function useInboxProjectId(currentProjectId?: string | null): string | undefined {
-  const scope = useInboxScopeStore((state) => state.scope);
+  const scope = useInboxScope();
   const contextProjectId = useProjectStore((state) => state.currentProject?.id);
   const projectId = currentProjectId === undefined ? contextProjectId : (currentProjectId ?? undefined);
   return scope === "project" ? projectId : undefined;
@@ -111,7 +124,10 @@ function safeParse(text: string): unknown {
 }
 
 export interface InboxCounts {
-  /** Approvals + questions + waiting-for-machine: the items blocking a live run. */
+  /**
+   * Approvals + questions + waiting-for-machine: the items blocking a live
+   * run, in every project whatever the scope.
+   */
   blockingCount: number;
   /** Any automation failure is waiting (the badge's dot, not a count). */
   hasInformational: boolean;
@@ -228,7 +244,8 @@ export function useInbox(projectId?: string) {
 function countsOf(read: ListInboxResponse): InboxCounts {
   const response = withoutHiddenKinds(read);
   return {
-    blockingCount: response.blockingCount,
+    // A server from before otherProjectsBlockingCount sends 0: the scope's own.
+    blockingCount: response.blockingCount + response.otherProjectsBlockingCount,
     hasInformational: response.hasInformational,
     hasHousekeeping:
       response.housekeepingCount > 0 || response.items.some((item) => item.category === InboxCategory.HOUSEKEEPING),

@@ -120,6 +120,10 @@ type upgradeDrain struct {
 	stopRuntime func()
 	// record mirrors the status into the daemon-state record; nil skips it.
 	record func(*daemonstate.Upgrade)
+	// toRecord is the newest status record has not been given yet, and recorded
+	// closes once there is none; nil while nothing is being written.
+	toRecord *daemonstate.Upgrade
+	recorded chan struct{}
 	// exit force-exits the process when the upgrade exit's teardown does not
 	// finish (upgradeExitBackstop); nil never does.
 	exit func(int)
@@ -134,6 +138,8 @@ type upgradeDrain struct {
 	// looked rather than on elapsed time. Set before the drain starts.
 	onPoll   func()
 	onReturn func()
+	// onCallsCounted runs between reserveStashes' two counts.
+	onCallsCounted func()
 	// afterFunc arms the upgrade exit's backstop: time.AfterFunc when nil.
 	// A test replaces it to see the backstop armed, and to fire it at once.
 	afterFunc func(time.Duration, func())
@@ -146,17 +152,23 @@ type upgradeDrain struct {
 	selfWake     chan struct{}
 	lastActivity atomic.Int64
 	// terminalActivity is the last typing in a terminal: an overdue install
-	// still waits for the terminals to be idle, because an open terminal
-	// session does not survive the restart.
+	// still waits for the terminals to be idle while one is open that does
+	// not survive the restart (terminalsHoldInstall; terminalsEnd replaces
+	// its look at the sessions in tests).
 	terminalActivity atomic.Int64
+	terminalsEnd     func() bool
+	// selfExit is set when the runtime stops for a self-update.
+	selfExit atomic.Bool
 	// pendingSince is when this run first staged a release it has not
 	// installed; the install's bound (Host.AutoUpdateWithin) counts from
 	// it, or from the soak's end when that is later. overdueRetryAt is
 	// when an overdue install whose drain was declined may drain again.
 	pendingSince   time.Time
 	overdueRetryAt time.Time
-	// overdueDeclines counts the declined overdue drains since something was
-	// first pending; each doubles the wait before the next.
+	// quietRetryAt is when a quiet moment installs again after errNoStashes.
+	quietRetryAt time.Time
+	// overdueDeclines counts the declined drains with such a wait since
+	// something was first pending; each doubles the wait before the next.
 	overdueDeclines int
 	// Soak (upgrade_soak.go): when each release was first seen, the staged
 	// release's earliest install time, and the release whose time was logged.
@@ -273,14 +285,19 @@ func (u *upgradeDrain) publish(st *reliantv1.DaemonUpgradeStatus) {
 	u.publishStatus(st, false)
 }
 
+// upgradeRecordWait bounds how long a status waits to be in the daemon-state
+// record: a drain that waited on a disk that hangs would refuse new calls for as
+// long. A variable for the tests.
+var upgradeRecordWait = 5 * time.Second
+
 func (u *upgradeDrain) publishStatus(st *reliantv1.DaemonUpgradeStatus, self bool) {
 	u.mu.Lock()
-	defer u.mu.Unlock()
 	if self && (u.ownerDraining || u.exited) {
+		u.mu.Unlock()
 		return
 	}
 	u.status = st
-	record, requestID := u.record, u.ownerRequest
+	requestID := u.ownerRequest
 	if u.changed == nil {
 		u.changed = make(chan struct{}, 1)
 	}
@@ -290,20 +307,63 @@ func (u *upgradeDrain) publishStatus(st *reliantv1.DaemonUpgradeStatus, self boo
 	case changed <- struct{}{}:
 	default:
 	}
-	if record != nil {
-		var deadline time.Time
-		if ms := st.GetDeadlineUnixMs(); ms > 0 {
-			deadline = time.UnixMilli(ms).UTC()
+	if u.record == nil {
+		u.mu.Unlock()
+		return
+	}
+	var deadline time.Time
+	if ms := st.GetDeadlineUnixMs(); ms > 0 {
+		deadline = time.UnixMilli(ms).UTC()
+	}
+	written := u.recordLocked(&daemonstate.Upgrade{
+		State:         upgradeStateName(st.GetState()),
+		Deadline:      deadline,
+		TargetVersion: st.GetTargetVersion(),
+		RolloutID:     st.GetRolloutId(),
+		Detail:        st.GetDetail(),
+		RequestID:     requestID,
+		Running:       int(st.GetToolCallsRunning()),
+	})
+	u.mu.Unlock()
+	awaitRecord(written)
+}
+
+// recordLocked has up written to the daemon-state record. written closes once
+// it, or a newer one, is. Must hold u.mu, and u.record must be set.
+func (u *upgradeDrain) recordLocked(up *daemonstate.Upgrade) (written <-chan struct{}) {
+	u.toRecord = up
+	if u.recorded == nil {
+		u.recorded = make(chan struct{})
+		go u.writeRecords(u.record)
+	}
+	return u.recorded
+}
+
+func awaitRecord(written <-chan struct{}) {
+	timeout := time.NewTimer(upgradeRecordWait)
+	defer timeout.Stop()
+	select {
+	case <-written:
+	case <-timeout.C:
+		logging.Warn(logPrefix + " The upgrade state is not on disk yet; going on without waiting for it")
+	}
+}
+
+// writeRecords gives record what is to be recorded, one at a time and always
+// the newest, until nothing is left.
+func (u *upgradeDrain) writeRecords(record func(*daemonstate.Upgrade)) {
+	for {
+		u.mu.Lock()
+		up := u.toRecord
+		u.toRecord = nil
+		if up == nil {
+			close(u.recorded)
+			u.recorded = nil
+			u.mu.Unlock()
+			return
 		}
-		record(&daemonstate.Upgrade{
-			State:         upgradeStateName(st.GetState()),
-			Deadline:      deadline,
-			TargetVersion: st.GetTargetVersion(),
-			RolloutID:     st.GetRolloutId(),
-			Detail:        st.GetDetail(),
-			RequestID:     requestID,
-			Running:       int(st.GetToolCallsRunning()),
-		})
+		u.mu.Unlock()
+		record(up)
 	}
 }
 

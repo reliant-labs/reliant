@@ -250,6 +250,11 @@ func intentMatches(w *core.IntegrationWrite, echo *provenance.Echo) bool {
 	if c.Label == "" && echo.Label != "" && contains(c.Labels, echo.Label) {
 		agreed++
 	}
+	// A Linear issue's id is chosen before it is created, so the scope of the
+	// write that creates it already names the object its creation reports.
+	if w.Integration == "linear" && echo.ObjectID != "" && w.Scope == provenance.LinearScope(echo.ObjectID) {
+		agreed++
+	}
 	// An assignment echo (Linear's) names the one assignee it set; a write
 	// that assigned someone else did not cause it.
 	if len(echo.Assignees) > 0 {

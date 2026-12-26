@@ -24,6 +24,10 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | Overlay | What changes |
 |---|---|
 | `no-daemons` | Alex has no machine (the daemonless home, Agents with no sandbox) |
+| `first-run`, `first-run-computer` | Alex on day one: past the wizard with no project, app or chat, the Setup Guide open, without and with a computer connected (the welcome) |
+| `deploy-waiting` | shop's prod deploy accepted and waiting for billing (the prompt on Projects) |
+| `hosting-billing-off` | Reliant Cloud billing not turned on, with its rates and launch credit on offer (Billing › Reliant Cloud) |
+| `no-ai` | no AI connected and no model to pick (the prompt above a new chat's composer) |
 | `daemons-offline` | Alex's machines are there, but none has a working connection |
 | `tests-unimplemented` | the control plane does not serve TestsService |
 | `tests-cost` | the control plane ranks CI cost (GetTestCost answered, `test-cost` advertised) for Tests › Cost |
@@ -43,11 +47,13 @@ variant of the world names an **overlay** (`harness.overlays`), registered in
 | `new-chat-installs` | where Alex's projects are checked out, for the phone's new chat |
 | `chat-agents` | a chat opened by URL, never listed: one turn that starts twelve sub-agents (8 done, 3 running, 1 failed) |
 | `chat-waits`, `chat-waits-degraded` | a chat opened by URL (`/c/shop-chat-waits`), never listed: an agent that waits instead of polling (wait_for), one wait met, one timed out, one open; in the second, the open wait needs GitHub reconnected. The hosted preview's (`?fixtures=chat-waits`); no surface captures it yet |
+| `chat-collab-owner`, `-manage`, `-reply`, `-view`, `-unset`, `-question`, `-funded` | a chat two people write in, opened by URL (`/c/shop-chat-collab`), never listed, with every human message named: as its owner sees it (Maya replied), then Jon's chat with Alex at manage, reply, view or no level (an older server); at reply with the agent waiting on a question; and at reply on a chat Jon put on their own AI account, where a send is refused by name. No surface captures it yet |
 | `chat-voice` | a voice call to place, with writes on (`FIXTURES_READ_ONLY` "false"): its chat, made by StartChat and streamed as it grows. The voice session's WebSocket is the script's to play; no surface captures it yet |
 | `chat-image-scroll` | two long chats opened by URL, never listed: one where most turns carry an image (generated, presented, markdown) served slowly as real PNGs, and a text-only control. Used by `chat-image-scroll.measure.ts` only, not by a screenshot |
 | `chart-hover` | a dashboard opened by URL (a figure and a two-series line) for the chart hover surfaces |
 | `sandboxes-dashboard` | the platform's Sandboxes dashboard, opened by URL, every panel answered |
-| `mcp-attention` | Connectors' MCP tab with postgres, linear and zen flagged as needing attention, beside context7 and shop-docs. No surface captures it yet |
+| `connectors`, `connectors-new` | Connectors for an admin of Acme: two GitHub accounts, Slack, a Gmail that needs signing in again, their automations and three MCP servers; in the second, the same catalog with nothing connected |
+| `mcp-attention` | Connectors with postgres, linear and zen flagged as needing attention, beside context7 and shop-docs. No surface captures it yet |
 | `pending:reliant.v1.ChatService/ListChats` | the harness's own self-test: the chat list never answers |
 
 A new surface gets its data the same way: from the pack, or from a named

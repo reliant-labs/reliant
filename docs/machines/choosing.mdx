@@ -3,7 +3,7 @@ title: "Choosing a machine in workflows"
 description: "How Reliant decides which machine runs a chat or a workflow, and how to pin one with daemon:"
 ---
 
-A project can be installed on several machines, and each chat has its own machine: you pick it on the new-chat screen, or change it later with **Connect a machine**. A new chat is pinned to your [default machine](/machines/overview#your-default-machine) as it is then, and stays on it when another machine connects, until you move it or that machine is removed. A branched chat runs on the machine that holds its workspace. An automation picks its own machine when you enable it, and a `daemon:` in a workflow can send work somewhere else again.
+A project can be installed on several machines, and each chat has its own machine: you pick it on the new-chat screen, or change it later with **Connect a machine**. A new chat you pick no machine for goes to your [default machine](/machines/overview#your-default-machine) if you set one, otherwise to the [least busy](/machines/overview#automatic-the-least-busy-machine) of your machines that have the project. It stays there when another machine connects or becomes less busy, until you move it or that machine is removed. A branched chat runs on the machine that holds its workspace. An automation picks its own machine when you enable it, and a `daemon:` in a workflow can send work somewhere else again.
 
 When a workflow run has to choose, Reliant resolves it in a fixed order, from the most specific instruction to the least:
 
@@ -109,6 +109,18 @@ An automation can set its own `placement_priority`, which wins over the workflow
 A run that has waited a long time moves up one priority level for every 15 minutes it has waited, so a stream of newer, higher-priority runs never starves it. A run that is already going is never stopped to make room.
 
 A pool can also hold slots back for urgent work: with `reserved_slots: 2` and `reserved_min_priority: 10`, runs below priority 10 use at most `max_runs_per_member - 2` slots on each member, and the last 2 are kept for runs at priority 10 or above (`reliant machine pool put <name> --reserved 2 --reserved-min-priority 10`). `reliant machine pool ls` shows the reservation and the runs waiting, in order. A waiting run says where it is, for example `waiting for a machine in pool pipeline (3 runs ahead at priority ≥ 0; build-1: full (8/8 runs, 2 reserved for priority ≥ 10))`.
+
+### Give a smaller machine its own limit
+
+`max_runs_per_member` holds for every machine in the pool. When the machines differ in size, give one its own limit:
+
+```bash
+reliant machine pool put pipeline --max-runs-per-member 8 --member-limit build-2=2:0
+```
+
+`build-2` then takes at most 2 of the pool's runs at once, with none held back for urgent work, and every other machine keeps the pool's 8. The part after the colon is that machine's own `reserved_slots`; leave it out to use the pool's. At least one slot on each machine must stay open to every run, so a machine whose limit is not above the pool's `reserved_slots` needs its own.
+
+Repeat the flag for more machines. The machines you do not name keep their limits, and `--member-limit build-2=none` takes a machine's own limit away. `reliant machine pool ls` shows the limit that applies on each machine.
 
 ### Keep runs off a machine that is short of disk
 

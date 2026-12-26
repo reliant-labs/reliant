@@ -131,6 +131,7 @@ func (m *memItems) installAuto(st *gtm.MockStore) {
 		}
 		return gtm.ErrNotFound
 	}
+	st.RecordArrivalFunc = func(context.Context, string, string, string, time.Time) error { return nil }
 	st.AutoHoldItemSendFunc = func(_ context.Context, orgID, id string, revision int32, hash string, at time.Time) error {
 		m.mu.Lock()
 		defer m.mu.Unlock()
@@ -345,7 +346,7 @@ func TestAuto_SendFromReview(t *testing.T) {
 		sender := &recordingEmail{}
 		f := newFixture(t, review, sender)
 		rule := sendRule()
-		rule.SendFromReview = true
+		rule.SendFromReview, rule.UpdatedBy = true, review.ReviewerUserID
 		f.items.addRule(rule)
 		_, _, needs, err := f.approver.PrepareSend(context.Background(), agent, "item-1", 3, true, sendRun)
 		require.NoError(t, err)

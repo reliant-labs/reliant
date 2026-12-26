@@ -220,6 +220,7 @@ Pause workflow execution to ask the user a question
 | `answered_at` | string | - |
 | `selected` | array | - |
 | `response_data` | string | - |
+| `dismissed` | boolean | - |
 
 ---
 
@@ -274,6 +275,7 @@ Send a prompt to a language model and get a response
 | `trace_parent` | string | - |
 | `thinking_level` | string | - |
 | `continuation` | string | - |
+| `group_folder` | object | - |
 
 ---
 

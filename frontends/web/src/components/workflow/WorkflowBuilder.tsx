@@ -122,7 +122,7 @@ import { DeclaredTriggerPanel } from "./config/DeclaredTriggerPanel";
 import { useTriggers } from "../../hooks/trigger-queries";
 import { declaredRailLines } from "../../lib/triggerRail";
 import { describeDeclaredSource, findingsForTrigger, sourceCase, type DeclaredTrigger } from "../../lib/declaredTriggers";
-import { describeSchedule } from "../../lib/cronText";
+import { useDescribeSchedule } from "../../hooks/useOwnerTimeZone";
 import { useAddTrigger, type PersonalTriggerDraft } from "./hooks/useAddTrigger";
 import { ConnectIntegrationDialog, type ConnectIntegrationTarget } from "./connections/ConnectIntegrationDialog";
 import {
@@ -144,6 +144,7 @@ import {
   withActionParam,
 } from "../../lib/actionNodeArgs";
 import { actionParamDefaults } from "../../lib/jsonSchemaFields";
+import { holdUnsavedWork } from "@/lib/unsavedWork";
 
 // Every node type, able to show its validation problems and a test run's
 // state on the canvas.
@@ -658,7 +659,12 @@ function WorkflowBuilderInner({
       e.returnValue = "";
     };
     window.addEventListener("beforeunload", handler);
-    return () => window.removeEventListener("beforeunload", handler);
+    // Nor may a clicked push notification navigate this window away.
+    const release = holdUnsavedWork();
+    return () => {
+      window.removeEventListener("beforeunload", handler);
+      release();
+    };
   }, [hasModifications, isBuiltinWorkflow]);
 
   // Back button handler - warn about unsaved changes
@@ -1359,6 +1365,7 @@ function WorkflowBuilderInner({
   // (the agent declared them) that are saved and not on anywhere yet. The
   // agent can declare a trigger but never turn one on (report 03, P11).
   const eventNaming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
   // A snapshot, compared structurally: declared triggers can hold int64
   // fields as bigints, which JSON.stringify throws on.
   const declaredAtOpen = useRef<{ triggers: unknown } | null>(null);
@@ -1377,7 +1384,7 @@ function WorkflowBuilderInner({
           projectId: currentProject.id,
         }),
     };
-  }, [savedWorkflowName, currentProject?.id, isEditingLoop, declared, unsavedDeclared, allTriggersQuery.isSuccess, declaredActivations, eventNaming, source, workflow.title]);
+  }, [savedWorkflowName, currentProject?.id, isEditingLoop, declared, unsavedDeclared, allTriggersQuery.isSuccess, declaredActivations, eventNaming, describeSchedule, source, workflow.title]);
 
   // Apply a workflow that changed outside this canvas (an agent edited the
   // draft): replace the workflow state in one call, replace the ReactFlow

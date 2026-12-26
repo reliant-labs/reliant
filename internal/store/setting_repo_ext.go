@@ -80,11 +80,29 @@ func UpsertSetting(ctx context.Context, db orm.Context, s *core.Setting) error {
 	return err
 }
 
-// LockBriefDecision serializes a user's daily-brief decisions across replicas.
-// The detached lock owns no application writes and is released on process loss;
-// callers recheck both the choice and trigger after acquiring it.
-func LockBriefDecision(ctx context.Context, db orm.Context, userID string) (func(), error) {
-	return LockChatRunControl(ctx, db, "daily-brief:"+userID)
+// defaultTriggersKey names the per-person lock over which of the built-in
+// workflows' default triggers they have.
+func defaultTriggersKey(userID string) string { return "default-triggers:" + userID }
+
+// HoldDefaultTriggers takes the person's default-triggers lock until release,
+// across every replica: it is held while their undecided default triggers are
+// turned on. It owns no application writes, and is let go when ctx ends.
+func HoldDefaultTriggers(ctx context.Context, db orm.Context, userID string) (func(), error) {
+	return lockDetached(ctx, db, "default-triggers", defaultTriggersKey(userID))
+}
+
+// LockDefaultTriggers takes the same lock for the rest of the caller's
+// transaction: a delete of one of their default triggers records it and
+// removes the row under it, so neither happens in the middle of
+// HoldDefaultTriggers' holder deciding.
+func LockDefaultTriggers(ctx context.Context, db orm.Context, userID string) error {
+	if !orm.InTx(ctx) {
+		return errors.New("lock default triggers: must be called inside a transaction")
+	}
+	if _, err := db.Bun().NewRaw(`SELECT pg_advisory_xact_lock(hashtextextended(?, 0))`, defaultTriggersKey(userID)).Exec(ctx); err != nil {
+		return fmt.Errorf("lock default triggers: %w", err)
+	}
+	return nil
 }
 
 // ClaimSetting writes a user-level setting only when the user has none with

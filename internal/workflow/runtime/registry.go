@@ -211,6 +211,13 @@ func classifyError(err error) error {
 		return temporal.NewNonRetryableApplicationError(err.Error(), "ProviderUsageLimit", err)
 	}
 
+	// Spent Reliant credit: no retry fills the wallet, so the turn fails at
+	// once and the run pauses. Adding credit wakes it (capacity_wake.go), and
+	// with the wallet still empty that costs one refused request, not a ladder.
+	if spentReliantCredit(err) {
+		return temporal.NewNonRetryableApplicationError(err.Error(), "ProviderCreditExhaustion", err)
+	}
+
 	// An org policy's verdict (control-plane docs/design/org-policies.md
 	// §5.1): never retried. A run a person is behind pauses on it, resumable
 	// by another model or a policy change; an unattended run ends with it
@@ -608,6 +615,13 @@ type selfSchedulingRetry interface {
 	error
 	RetryAfter() (delay time.Duration, retry bool)
 	TemporalErrorType() string
+}
+
+// quietRetry is a selfSchedulingRetry the chat is told nothing about: the
+// retry follows at once, and no later attempt would clear a "Retrying" row.
+type quietRetry interface {
+	selfSchedulingRetry
+	QuietRetry()
 }
 
 // isTerminal checks if an error is terminal (non-retryable)
@@ -1075,7 +1089,7 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 		}
 		execErr = cause // Let the existing shutdown and heartbeat-RPC retry handling run.
 	} else {
-		result, execErr = w.activity(ctx, input)
+		result, execErr = w.activity(ctx, withLiveTranscript(input))
 		execErr = markTextOnlyUserError(execErr)
 	}
 
@@ -1239,7 +1253,10 @@ func (w *ActivityWrapper[I, O]) Execute(ctx context.Context, input I) (O, error)
 		}
 
 		// Best-effort: Write error event to chat_updates
-		w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, execErr, maxAttempts)
+		var quiet quietRetry
+		if !errors.As(execErr, &quiet) {
+			w.writeErrorEvent(ctx, input, activityType, activityID, attemptNumber, workflowID, execErr, maxAttempts)
+		}
 
 		// Best-effort: Write step execution record for history tracking
 		recordAttempt(nil, execErr)

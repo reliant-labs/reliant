@@ -100,7 +100,7 @@ export function OverviewView() {
   const weekStart = useMemo(() => timestampFromDate(startOfWeek(now)), [now]);
   const strategiesQ = useListStrategies({ orgId, pageSize: 200 }, { enabled: !!orgId });
   const campaignsQ = useListCampaigns({ orgId, pageSize: 200 }, { enabled: !!orgId });
-  const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, pageSize: 200 }, { enabled: !!orgId });
+  const reviewQ = useListItems({ orgId, status: GtmItemStatus.REVIEW, forMe: true, pageSize: 200 }, { enabled: !!orgId });
   const datedQ = useListItems({ orgId, scheduledFrom: weekStart, pageSize: 200 }, { enabled: !!orgId });
   // Its own read, on one page of sent items (needsResponse.ts): the Overview stays up when it fails; only its card says so.
   const needsResponse = useNeedsResponseFirstPage();
@@ -112,7 +112,9 @@ export function OverviewView() {
   const [openItemId, setOpenItemId] = useState<string | null>(null);
 
   const strategies = strategiesQ.data?.strategies ?? [];
-  const review = reviewQ.data?.items ?? [];
+  // An API server older than for_me (a rollout) lists everyone's: not the person's, so not shown.
+  const reviewUnknown = reviewQ.data?.forMe === false;
+  const review = reviewUnknown ? [] : (reviewQ.data?.items ?? []);
   const dated = datedQ.data?.items ?? [];
   const counts = overviewCounts(strategies, campaignsQ.data?.campaigns ?? [], review, dated, now);
   const proposed = strategies.filter((s) => s.status === GtmStrategyStatus.PROPOSED).sort((a, b) => tsMs(b.createdAt) - tsMs(a.createdAt));
@@ -145,7 +147,14 @@ export function OverviewView() {
               detail={`${countLabel(counts.proposed, strategiesMore)} proposed · ${countLabel(counts.done, strategiesMore)} done`}
             />
             <Stat icon={<SquareKanban />} label="Active campaigns" value={countLabel(counts.campaignsActive, more(campaignsQ))} href={gtmPath("campaigns")} />
-            <Stat icon={<Inbox />} label="In review" value={countLabel(counts.inReview, more(reviewQ))} href={gtmPath("campaigns")} detail="posts and emails" />
+            <Stat
+              icon={<Inbox />}
+              label="In review"
+              value={reviewUnknown ? "—" : countLabel(counts.inReview, more(reviewQ))}
+              href={gtmPath("review")}
+              detail={reviewUnknown ? "Couldn't load. Open the list to try again." : "posts and emails"}
+              ariaValue={reviewUnknown ? "couldn't load" : undefined}
+            />
             <Stat icon={<CalendarDays />} label="Scheduled this week" value={countLabel(counts.scheduledThisWeek, more(datedQ))} href={gtmPath("calendar")} />
             <Stat
               icon={<MailWarning />}
@@ -177,7 +186,11 @@ export function OverviewView() {
                 </Link>
               )}
               {proposed.length === 0 && review.length === 0 && replies.length === 0 ? (
-                signalsToReview > 0 ? null : <p className="px-4 py-6 text-center text-sm text-ink-muted">Nothing waits for you. Proposals, replies and posts in review show up here.</p>
+                signalsToReview > 0 ? null : (
+                  <p className="px-4 py-6 text-center text-sm text-ink-muted">
+                    {reviewUnknown || needsResponse.failed ? "Couldn't check everything that may be waiting for you." : "Nothing waits for you. Proposals, replies and posts in review show up here."}
+                  </p>
+                )
               ) : (
                 <ul className="divide-y divide-border">
                   {proposed.slice(0, LIST_LIMIT).map((s) => (

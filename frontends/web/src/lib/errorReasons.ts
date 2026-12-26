@@ -55,6 +55,16 @@ export const ERROR_REASONS = [
   "run_no_listening_agent",
   /** Input to a run with several agents running in parallel that names none of them; the message lists them (handlers/chat run_recipient.go). */
   "run_recipient_ambiguous",
+  /** A chat member's send named an attachment; only the chat's owner can attach files to it (handlers/chat, chat-collaboration §6.4). */
+  "member_attachments_unsupported",
+  /** A chat member's send to a chat its owner put on their own AI account; nothing was queued, and only the owner can send (handlers/chat, chat-collaboration §5.3). */
+  "chat_personally_funded",
+  /** A chat member's request set something only a manager may (the workflow, mode, a parameter or preset) (handlers/chat, chat-collaboration §5.2). */
+  "needs_manage",
+  /** A chat member's request did something only the chat's owner may (a system message) (handlers/chat). */
+  "needs_owner",
+  /** A chat member holds the most undelivered queued messages one person may in another's chat (handlers/chat). */
+  "reply_queue_full",
   /** A save raced a newer revision of the same definition (handlers/workflow). */
   "stale_revision",
   /** Killing a process that already exited (handlers/package_commands, background). */
@@ -216,6 +226,19 @@ export const ERROR_REASONS = [
   "owner_required",
   /** Assigning admin or owner without holding that role's whole permission set. */
   "grant_ceiling",
+  // ── control-plane: free sandbox trial (internal/sandboxtrial) ──
+  /** The trial is switched off. */
+  "sandbox_trial_off",
+  /** This person's one trial is taken. */
+  "sandbox_trial_already_used",
+  /** The account already has, or had, sandbox time. */
+  "sandbox_trial_has_compute",
+  /** Every free sandbox is in use: at the claim, or at a trial machine's create or resume. */
+  "sandbox_trial_all_in_use",
+  /** Today's claims are used up. */
+  "sandbox_trial_daily_limit",
+  /** A trial org asked for a second machine. */
+  "sandbox_trial_one_machine",
   /** The accepting person's verified email is not the invited one; the invitation stays pending. */
   "invite_email_mismatch",
   /** No verified email on the session (anonymous, or not yet verified). */

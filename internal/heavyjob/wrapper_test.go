@@ -17,14 +17,23 @@ import (
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
+
+	"github.com/reliant-labs/reliant/internal/credsandbox"
 )
 
 // TestMain lets this test binary stand in for the reliant binary: run with
 // WrapperArg first, it is the slot wrapper, exactly as cmd/reliant's main is.
+// Run as credsandbox's helper, it is that.
 func TestMain(m *testing.M) {
-	Dispatch()
+	credsandbox.Dispatch()
+	DispatchForTest()
+	dispatchHelper()
 	os.Exit(m.Run())
 }
+
+// dispatchHelper runs a test's own helper process and exits, when this
+// process was started as one.
+var dispatchHelper = func() {}
 
 // testSelf runs the wrapper as this test binary.
 func testSelf(t *testing.T) []string {

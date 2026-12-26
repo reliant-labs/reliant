@@ -77,9 +77,10 @@ func validateToolsConfigBindings(wf *reliantv1.Workflow, result *Result) {
 			// This is a real and deliberate reduction in what this layer
 			// catches, limited to the entry that opted into it. The runtime
 			// still rejects an unknown parameter when the binding is applied
-			// (ToolWrapper.WithBindings), so a bad preset key degrades to a
-			// logged, unapplied binding rather than a silent success. Every
-			// literal entry beside it is still checked in full.
+			// (ToolWrapper.WithBindings) and refuses the agent's calls to
+			// that tool (toolbindings.Recorded), so a bad preset key never
+			// runs the tool without it. Every literal entry beside it is
+			// still checked in full.
 			if toolName == wfyaml.CELExprSentinelKey {
 				continue
 			}
@@ -292,6 +293,14 @@ func validateCredentialValues(wf *reliantv1.Workflow, result *Result) {
 			check(joinPath(nodePath, "args"), run.GetCredentials())
 		}
 		shell := node.GetCallLlm().GetToolsConfig().GetTools()["shell"]
+		if v, ok := shell.GetFields()["network"]; ok {
+			_, isString := v.GetKind().(*structpb.Value_StringValue)
+			value := v.GetStringValue()
+			if _, err := daemonpolicy.ParseNetwork(value); !isString || (err != nil && !containsTemplate(value)) {
+				result.AddError(CategoryCredentials, joinPath(nodePath, "tools_config", "tools", "shell"), "network",
+					`network must be "none" or "inherit"`)
+			}
+		}
 		if v, ok := shell.GetFields()["credentials"]; ok {
 			if s, isString := v.GetKind().(*structpb.Value_StringValue); isString {
 				check(joinPath(nodePath, "tools_config", "tools", "shell"), s.StringValue)

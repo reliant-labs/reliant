@@ -8,9 +8,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { SurfaceProvider } from "../../../lib/surfaceContext";
+import { ChatAccessLevel } from "../../../gen/reliant/v1/chat_pb";
 import { ResourceVisibility } from "../../../gen/reliant/v1/common_pb";
 
-const state = vi.hoisted(() => ({ chat: {} as Record<string, unknown> }));
+const state = vi.hoisted(() => ({
+  chat: {} as Record<string, unknown>,
+  members: undefined as Record<string, unknown> | undefined,
+}));
 
 vi.mock("../../../hooks/useDaemonStatus", () => ({ useDaemonStatus: () => ({ daemons: [], activeDaemon: null, loading: false }) }));
 vi.mock("../../../services/controlPlane/config", () => ({ hasControlPlane: true }));
@@ -50,6 +54,10 @@ vi.mock("../NoMachine", () => ({ NoMachinePill: () => <span>no machine</span> })
 vi.mock("../WorkspaceRecoveryMenuItems", () => ({ WorkspaceRecoveryMenuItems: () => null }));
 vi.mock("../MoveChatToProjectDialog", () => ({ MoveChatToProjectDialog: () => null }));
 vi.mock("../ContinueInProjectDialog", () => ({ ContinueInProjectDialog: () => <div role="dialog">Choose project and sandbox</div> }));
+vi.mock("../../../hooks/chat-member-queries", () => ({ useChatMembers: () => ({ data: state.members }) }));
+vi.mock("../../Sharing/ChatMembersPanel", () => ({
+  ChatMembersPanel: ({ open }: { open: boolean }) => (open ? <div role="dialog">members panel</div> : null),
+}));
 vi.mock("../../Sharing/ShareChatDialog", () => ({
   ShareChatDialog: ({ open }: { open: boolean }) => (open ? <div role="dialog">share dialog</div> : null),
 }));
@@ -69,6 +77,7 @@ async function openMenu() {
 
 beforeEach(() => {
   state.chat = { id: "chat-1", title: "Deploy fix", orgId: "acme", visibility: ResourceVisibility.PRIVATE, worktreeId: "wt-1" };
+  state.members = undefined;
 });
 
 describe("ChatHeader machine", () => {
@@ -118,6 +127,16 @@ describe("ChatHeader sharing", () => {
     expect(screen.queryByTestId("chat-menu-share")).not.toBeInTheDocument();
   });
 
+  it.each([
+    [ChatAccessLevel.VIEW, "Read only"],
+    [ChatAccessLevel.REPLY, "Can reply"],
+    [ChatAccessLevel.MANAGE, "Can manage"],
+  ])("names a member's access level in the chip (%s)", async (accessLevel, label) => {
+    state.chat = { ...state.chat, viewerAccess: true, accessLevel, userId: "dana" };
+    await openMenu();
+    expect(screen.getByTestId("chat-shared-chip")).toHaveTextContent(label);
+  });
+
   it("gives a viewer a read-only header: nothing that changes the chat", async () => {
     state.chat = { ...state.chat, visibility: ResourceVisibility.ORG, viewerAccess: true, userId: "dana", noMachine: true };
     await openMenu();
@@ -128,5 +147,39 @@ describe("ChatHeader sharing", () => {
     expect(screen.queryByTestId("chat-menu-share")).not.toBeInTheDocument();
     expect(screen.queryByText("no machine")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Copy chat ID" })).toBeInTheDocument();
+  });
+});
+
+describe("ChatHeader members", () => {
+  it("offers who has access once the deployment allows grants", async () => {
+    state.members = { grantsEnabled: true, memberCount: 0 };
+    const user = await openMenu();
+    await user.click(screen.getByTestId("chat-menu-members"));
+    expect(screen.getByRole("dialog")).toHaveTextContent("members panel");
+  });
+
+  it("offers nothing while grants are off and no one holds one", async () => {
+    state.members = { grantsEnabled: false, memberCount: 0 };
+    await openMenu();
+    expect(screen.queryByTestId("chat-menu-members")).not.toBeInTheDocument();
+  });
+
+  it("offers nothing while the server cannot say (an older server, or no answer yet)", async () => {
+    state.members = undefined;
+    await openMenu();
+    expect(screen.queryByTestId("chat-menu-members")).not.toBeInTheDocument();
+  });
+
+  it("still offers it with grants off while someone holds one, so it can be taken back", async () => {
+    state.members = { grantsEnabled: false, memberCount: 2 };
+    await openMenu();
+    expect(screen.getByTestId("chat-menu-members")).toBeInTheDocument();
+  });
+
+  it("offers it to a viewer, who may see who else is here and leave", async () => {
+    state.chat = { ...state.chat, viewerAccess: true, userId: "dana" };
+    state.members = { grantsEnabled: true, memberCount: 1 };
+    await openMenu();
+    expect(screen.getByTestId("chat-menu-members")).toBeInTheDocument();
   });
 });

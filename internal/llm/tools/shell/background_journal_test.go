@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // TestBackgroundJournal_FinishedProcessSurvivesRestart pins the defect of
@@ -36,20 +38,14 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 	if err != nil {
 		t.Fatalf("StartProcess: %v", err)
 	}
-	if status, _ := awaitCompletion(t, before, proc.ID, 10*time.Second); status != "failed" {
-		t.Fatalf("status = %q, want failed", status)
+	// Done, not merely ended: its output and then its status are journaled.
+	select {
+	case <-proc.done:
+	case <-time.After(30 * time.Second):
+		t.Fatal("the process was not reported finished")
 	}
-	// The final output flush runs once the process is done; wait for it.
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		data, _ := os.ReadFile(filepath.Join(dir, proc.ID+".out"))
-		if strings.Contains(string(data), "second") && strings.Contains(string(data), "third") {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatalf("output never journaled; .out holds %q", data)
-		}
-		time.Sleep(10 * time.Millisecond)
+	if status := proc.StatusSafe(); status != "failed" {
+		t.Fatalf("status = %q, want failed", status)
 	}
 
 	after := newTestBGManager()
@@ -57,9 +53,16 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 	if err != nil || n != 1 {
 		t.Fatalf("Restore = %d, %v; want 1, nil", n, err)
 	}
-	got, err := after.GetProcessForGrant(proc.ID, "grant-1")
+	got, err := after.GetProcessFor(proc.ID, "grant-1", nil)
 	if err != nil {
 		t.Fatalf("restored process not found: %v", err)
+	}
+	// Its chat still reaches it after the restart, and no other chat's agent.
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-1"}); err != nil {
+		t.Errorf("restored process, for its own chat: %v", err)
+	}
+	if _, err := after.GetProcessFor(proc.ID, "", &daemonpolicy.ProcessScope{ChatID: "chat-2"}); err == nil {
+		t.Error("restored process reached by another chat")
 	}
 	if got.StatusSafe() != "failed" || got.ExitCode == nil || *got.ExitCode != 3 || got.EndTime == nil {
 		t.Fatalf("restored status=%q exit=%v end=%v; want failed, 3, set", got.StatusSafe(), got.ExitCode, got.EndTime)
@@ -68,7 +71,7 @@ func TestBackgroundJournal_FinishedProcessSurvivesRestart(t *testing.T) {
 		t.Fatalf("restored ChatID = %q", got.ChatID)
 	}
 	// Grant scoping survives the restart.
-	if _, err := after.GetProcessForGrant(proc.ID, "other-grant"); err == nil {
+	if _, err := after.GetProcessFor(proc.ID, "other-grant", nil); err == nil {
 		t.Fatal("a different grant can read the restored process")
 	}
 	// Lines of one stream keep their order; the two streams interleave as
@@ -311,5 +314,42 @@ func TestBackgroundJournal_MissingDirectoryIsNotRecreated(t *testing.T) {
 	}
 	if cb.OnStatusChange("abc-123", "completed", nil, nil) != nil || cb.OnOutput("abc-123", []OutputLineWithSeq{{Text: "x"}}) != nil {
 		t.Fatal("a journal write failure surfaced as an error")
+	}
+}
+
+// Who started a process, and with what, is recorded: after a restart an agent
+// without credentials reaches what its own thread started that way, and nothing
+// else of its chat.
+func TestBackgroundJournal_RestoredProcessKeepsItsOwner(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "journal")
+	journal := NewBackgroundJournal(dir)
+	if _, err := journal.Restore(newTestBGManager(), time.Now()); err != nil {
+		t.Fatalf("Restore (empty): %v", err)
+	}
+	ended, exitCode := time.Now(), 0
+	for id, p := range map[string]*BackgroundProcess{
+		"own":            {ThreadID: "thread-1", Credentials: daemonpolicy.CredentialsNone},
+		"earlier-run":    {ThreadID: "thread-1"},
+		"other-thread":   {ThreadID: "thread-2", Credentials: daemonpolicy.CredentialsNone},
+		"other-with":     {ThreadID: "thread-2"},
+		"without-thread": {Credentials: daemonpolicy.CredentialsNone},
+	} {
+		p.ID, p.ChatID, p.Status, p.StartTime, p.EndTime, p.ExitCode = id, "chat-1", "completed", ended, &ended, &exitCode
+		if err := journal.recordStart(p); err != nil {
+			t.Fatalf("recordStart(%s): %v", id, err)
+		}
+	}
+	after := newTestBGManager()
+	if _, err := NewBackgroundJournal(dir).Restore(after, time.Now()); err != nil {
+		t.Fatalf("Restore: %v", err)
+	}
+	limited := &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1", OwnOnly: true}
+	for _, id := range []string{"own", "earlier-run", "other-thread", "other-with", "without-thread"} {
+		if _, err := after.GetProcessFor(id, "", limited); (err == nil) != (id == "own") {
+			t.Errorf("%s, for an agent without credentials: %v", id, err)
+		}
+		if _, err := after.GetProcessFor(id, "", &daemonpolicy.ProcessScope{ChatID: "chat-1", ThreadID: "thread-1"}); err != nil {
+			t.Errorf("%s, for an agent of its chat: %v", id, err)
+		}
 	}
 }

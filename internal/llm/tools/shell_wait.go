@@ -170,12 +170,15 @@ func (b *shellWaitTool) Execute(rctx *rctx.ToolContext, params ShellWaitParams) 
 	touchProcesses(rctx, proc.ID)
 	defer touchProcesses(rctx, proc.ID)
 
-	start := time.Now()
+	// A wait the daemon was in when it updated itself goes on for what is left.
+	now := time.Now()
+	start := daemon.CallStarted(rctx.Context, now)
 	deadline := start.Add(budget)
 
-	if proc.Status != "running" {
+	if proc.Status != "running" && !start.Before(now) {
 		return b.exitedResponse(rctx, proc, tailLines, 0, true)
 	}
+	daemon.MarkWaiting(rctx.Context)
 
 	for {
 		if proc.Status != "running" {

@@ -11,7 +11,6 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	reliantv1connect "github.com/reliant-labs/reliant/gen/reliant/v1/reliantv1connect"
-	"github.com/reliant-labs/reliant/internal/chataccess"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/llm/accountlimits"
@@ -61,7 +60,7 @@ type Deps struct {
 	Refetch UserRefetch
 	// Chats reads a chat the caller may write, the owner and org checks in one
 	// call (chataccess).
-	Chats chataccess.Service
+	Chats Chats
 	// Accounts holds accounts, their limit state and thread assignments
 	// (credentials/provideraccounts).
 	Accounts Accounts

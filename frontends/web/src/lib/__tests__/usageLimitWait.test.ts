@@ -1,7 +1,9 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
+import { UsageLimitWaitReason } from "@/gen/reliant/v1/chat_pb";
 import {
   formatCountdown,
+  memberWaitLine,
   usageLimitHeadline,
   usageLimitResumeLine,
   usageLimitWaitOf,
@@ -64,5 +66,26 @@ describe("the wait line", () => {
   it("says it is resuming once the time has passed", () => {
     expect(usageLimitResumeLine(wait, wait.resumesAt + 1)).toBe("resuming now");
     expect(usageLimitResumeLine({ ...wait, probing: true }, wait.resumesAt + 1)).toBe("retrying now");
+  });
+});
+
+describe("a collaborator's turn held for the org's accounts", () => {
+  const collab = UsageLimitWaitReason.COLLABORATOR_ORG_ACCOUNTS;
+  const held = {
+    provider: "your organization's AI accounts (waiting for the organization's accounts; collaborators' messages never use a personal account)",
+    resumesAt: NOW + 5 * 60_000,
+    probing: true,
+    reason: collab,
+  };
+
+  it("tells the owner in a plain sentence, the reason not wedged into a usage limit", () => {
+    expect(usageLimitHeadline(held)).toBe("A collaborator's message is waiting for the organization's AI accounts");
+    expect(usageLimitWaitOf({ usageLimitResumesAt: new Date(held.resumesAt).toISOString(), usageLimitProvider: held.provider, usageLimitProbing: true, usageLimitWaitReason: collab })?.reason).toBe(collab);
+  });
+
+  it("tells a member why, and any other wait without guessing", () => {
+    expect(memberWaitLine(collab)).toBe("Waiting for the organization's AI accounts. Messages from collaborators never use a personal account.");
+    expect(memberWaitLine(undefined)).toBe("The agent is waiting and will carry on by itself.");
+    expect(memberWaitLine(UsageLimitWaitReason.UNSPECIFIED)).toBe("The agent is waiting and will carry on by itself.");
   });
 });

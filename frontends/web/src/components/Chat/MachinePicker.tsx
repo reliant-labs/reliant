@@ -14,15 +14,22 @@
  * be chosen as it is. Its row offers "Set up <project> on <machine>" instead,
  * which clones the project there and then chooses it. So the picker never
  * offers a project/machine pair that would fail.
+ *
+ * With the project on several machines, "Automatic" heads the list
+ * (`automatic`, lib/chatMachine.ts automaticChoice): the least busy of them,
+ * named. It is what a new chat gets unless the user has a default machine;
+ * making Automatic the default clears that one.
  */
 
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { AlertCircle, Check, ChevronDown, CloudOff, Download, Loader2, Monitor } from "lucide-react";
+import { AlertCircle, Check, ChevronDown, CloudOff, Download, Loader2, Monitor, Shuffle } from "lucide-react";
 import { DaemonStatus, type DaemonInfo } from "@/gen/reliant/v1/daemon_registry_pb";
 import { cn } from "@/lib/utils";
 import {
   chatMachineOptions,
   DEFAULT_MACHINE,
+  isAutomatic,
+  LEAST_BUSY_MACHINE,
   NO_MACHINE,
   type ChatMachineChoice,
   type ChatMachineOption,
@@ -57,7 +64,9 @@ interface MachinePickerProps {
   daemons: ReadonlyArray<Pick<DaemonInfo, "daemonId" | "hostname" | "status"> & Partial<Pick<DaemonInfo, "isDefault">>>;
   /** The machine DEFAULT_MACHINE resolves to, for its label. */
   defaultDaemon?: Pick<DaemonInfo, "daemonId" | "hostname">;
-  /** Make a machine the user's default (SetDefaultDaemon). Absent: not offered. */
+  /** Offer Automatic: the machine it would pick now, and whether it is what DEFAULT_MACHINE means. */
+  automatic?: { daemonId: string; isDefault: boolean };
+  /** Make a machine the user's default (SetDefaultDaemon), "" for Automatic. Absent: not offered. */
   onMakeDefault?: (daemonId: string) => void;
   /** Group machines by whether this project is on them. Absent, or not known anywhere: one flat list. */
   project?: MachinePickerProject;
@@ -84,6 +93,7 @@ export function MachinePicker({
   onChange,
   daemons,
   defaultDaemon,
+  automatic,
   onMakeDefault,
   project,
   disabled,
@@ -111,14 +121,20 @@ export function MachinePicker({
   // each labelled with its org.
   const machineOrgs = useMachineOrgs();
   const options = chatMachineOptions(
-    machineOrgs.inActiveOrg(daemons, [value, defaultDaemon?.daemonId]),
+    machineOrgs.inActiveOrg(daemons, [value, defaultDaemon?.daemonId, automatic?.daemonId]),
   );
   const orgName = (daemonId: string) => (machineOrgs.multiOrg ? machineOrgs.orgOf(daemonId)?.name : undefined);
   const userDefaultId = daemons.find((d) => d.isDefault)?.daemonId;
   const noMachine = value === NO_MACHINE;
+  const onAutomatic = isAutomatic(value, automatic);
+  // Automatic with nothing to choose between is the one machine there is.
+  const onDefault = !onAutomatic && (value === DEFAULT_MACHINE || value === LEAST_BUSY_MACHINE);
+  const automaticName = options.find((o) => o.value === automatic?.daemonId)?.label;
   const selectedLabel = noMachine
     ? "No sandbox"
-    : value === DEFAULT_MACHINE
+    : onAutomatic
+      ? ["Automatic", automaticName].filter(Boolean).join(" · ")
+      : onDefault
       ? (defaultDaemon ? machineDisplayName(defaultDaemon) : options[0]?.label) || "Your sandbox"
       : options.find((o) => o.value === value)?.label || "Your sandbox";
   const placement = project?.placement.known ? project.placement : undefined;
@@ -154,7 +170,7 @@ export function MachinePicker({
 
   const renderChoosable = (option: ChatMachineOption) => {
     const selected =
-      value === option.value || (value === DEFAULT_MACHINE && defaultDaemon?.daemonId === option.value);
+      value === option.value || (onDefault && defaultDaemon?.daemonId === option.value);
     const isUserDefault = option.value === userDefaultId;
     const state = placement?.stateOn(option.value);
     return (
@@ -214,6 +230,44 @@ export function MachinePicker({
       </div>
     );
   };
+
+  const renderAutomatic = () => (
+    <div className={cn("group flex items-center border-b border-border/50 hover:bg-muted", onAutomatic && "bg-muted")}>
+      <button
+        type="button"
+        role="option"
+        aria-selected={onAutomatic}
+        onClick={() => choose(LEAST_BUSY_MACHINE)}
+        data-testid="machine-option-automatic"
+        className="min-w-0 flex-1 px-3 py-2 text-left text-xs transition-colors"
+      >
+        <div className="flex items-center justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex items-center gap-1.5 font-medium">
+              <span className="truncate">Automatic (least busy)</span>
+              {automatic?.isDefault && (
+                <span className="flex-shrink-0 text-meta font-normal text-muted-foreground">Default</span>
+              )}
+            </div>
+            <div className="truncate text-xs text-muted-foreground">
+              {automaticName ? `Now: ${automaticName}` : "The least busy sandbox with this project"}
+            </div>
+          </div>
+          {onAutomatic && <Check className="w-3 h-3 text-primary-ink flex-shrink-0" />}
+        </div>
+      </button>
+      {onMakeDefault && userDefaultId && (
+        <button
+          type="button"
+          onClick={() => onMakeDefault("")}
+          aria-label="Make Automatic your default"
+          className="mr-2 flex-shrink-0 rounded px-1.5 py-0.5 text-meta text-muted-foreground opacity-0 transition-opacity hover:text-foreground focus-visible:opacity-100 group-hover:opacity-100"
+        >
+          Make default
+        </button>
+      )}
+    </div>
+  );
 
   // A machine without the project: not a choice as it is, so it is an
   // option only in name (aria-disabled), with the way to make it one.
@@ -285,7 +339,7 @@ export function MachinePicker({
           data-testid="machine-picker"
           className="flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-foreground bg-background border border-border/70 rounded-lg hover:border-border transition-colors disabled:opacity-60"
         >
-          {noMachine ? <CloudOff className="w-4 h-4" /> : <Monitor className="w-4 h-4" />}
+          {noMachine ? <CloudOff className="w-4 h-4" /> : onAutomatic ? <Shuffle className="w-4 h-4" /> : <Monitor className="w-4 h-4" />}
           <span className="max-w-[180px] truncate">{selectedLabel}</span>
           <ChevronDown className="w-3.5 h-3.5 opacity-60" />
         </button>
@@ -298,6 +352,7 @@ export function MachinePicker({
           className="absolute top-full left-0 mt-1 border border-border/50 rounded-md elevation-4 z-[1000] min-w-72 max-w-sm bg-[var(--chat-dropdown-bg)] overflow-hidden text-left"
         >
           <div className="overflow-y-auto max-h-80">
+            {automatic && renderAutomatic()}
             {placement ? (
               <>
                 {sections.ready.length > 0 && (

@@ -97,9 +97,10 @@
 #                every slow test; ./..., or this shard's packages). No -race
 #                unless RG_RACE=1, the nightly run's (ci.yml's schedule): in
 #                30 days it caught one product race, which a day's delay
-#                costs nothing, at several times the CPU of the run. A package
-#                scripts/go-test-budgets.txt gives a budget runs alone under
-#                it. A package that times out is named as a host/budget
+#                costs nothing, at several times the CPU of the run. The
+#                packages scripts/go-test-budgets.txt gives a budget run
+#                together, after the others, under the largest of them. A
+#                package that times out is named as a host/budget
 #                failure (the step's reason, the record's go_timeouts) and
 #                rerun once, alone; the step passes when timeouts were its
 #                only failures and every rerun passed (go_reruns). A package
@@ -517,6 +518,9 @@ cmd_run() {
     [ "$rc" = 3 ] && [ -s "$L/$step.unjudged" ] && res=UNJUDGED reason=$(cat "$L/$step.unjudged")
     [ "$step" = test-go ] && [ -s "$L/go-failures" ] && reason="failed: $(go_failures_text <"$L/go-failures")"
     [ "$step" = test-go ] && [ -s "$L/go-timeouts" ] && reason="${reason:+$reason; }timed out (host/budget): $(paste -sd, "$L/go-timeouts")"
+    # Still FAIL: a lint cut short proves nothing. The findings it did reach are
+    # in the log.
+    [ "$step" = lint ] && [ "$res" = FAIL ] && grep 'Timeout exceeded: try increasing it by passing --timeout' "$L/lint.log" >/dev/null && reason="golangci-lint ran out of time (run.timeout in .golangci.yml): not every package was linted"
     [ "$res" = PASS ] || fail=1
     echo "release-gate: $step $([ "$res" = PASS ] && echo PASS || echo "$res (rc $rc; $L/$step.log)")${reason:+: $reason} in $((e - s))s"
     # forge's own lane timings (`⏱  lint took ...`, on stderr even under
@@ -1086,9 +1090,9 @@ go_failures_text() {
 
 # go_test_run <attempt>: the run of forge's test record one `task test` of
 # test_go records into, always as lane unit. "" is the step's own run,
-# $FORGE_TEST_RUN; budget-<n> (the n-th package run alone under its budget)
+# $FORGE_TEST_RUN; budget-1 (the budgeted packages, run together after it)
 # and rerun-<n> (the n-th rerun) are runs of their own beside it,
-# $FORGE_TEST_RUN-budget-<n> and $FORGE_TEST_RUN-rerun-<n> (forge test begin
+# $FORGE_TEST_RUN-budget-1 and $FORGE_TEST_RUN-rerun-<n> (forge test begin
 # makes a run of a directory $FORGE_TEST_RUN names that has none yet). Lanes
 # are stable: a budgeted package is a shard of lane unit and a rerun an
 # attempt of it, never a lane of their own, since a commit's merged coverage
@@ -1120,9 +1124,11 @@ go_test_lane() {
 }
 
 # test_go <package>...: the test-go step.
-#   1. A package scripts/go-test-budgets.txt gives a budget runs alone under
-#      it; the rest run together under task test's 300s. The global budget
-#      never moves for one package.
+#   1. The packages scripts/go-test-budgets.txt gives a budget run together,
+#      in one go test after the rest, under the largest of their budgets (go
+#      test takes one -timeout). One after another they took 637s of a gate's
+#      1000s on 2 of its 48 cores (v1.82.0-rc.2, 2026-12-25). The rest run
+#      under task test's 300s. The global budget never moves for one package.
 #   2. A package that TIMED OUT is a host/budget failure, not a test failure:
 #      it is named as one, written to $L/go-timeouts (the record's
 #      go_timeouts; the coverage step is then unjudged, never a drop), and
@@ -1140,28 +1146,28 @@ go_test_lane() {
 # Without a test record (FORGE_TESTS=off) there is no event stream to tell a
 # timeout from a failure, so a failure stays a failure.
 test_go() {
-  local p s i=0 rc=0 rest=() resolved
+  local p s i=0 rc=0 max=0 rest=() resolved
   local -A budget=()
-  local -a alone=() runs=()
+  local -a budgeted=() runs=()
   while read -r p s; do budget[$p]=$s; done < <(go_budgets)
   if [ "${#budget[@]}" -gt 0 ] && resolved=$(go list "$@" 2>/dev/null); then
     for p in $resolved; do
-      if [ -n "${budget[$p]:-}" ]; then alone+=("$p"); else rest+=("$p"); fi
+      if [ -n "${budget[$p]:-}" ]; then budgeted+=("$p"); else rest+=("$p"); fi
     done
   fi
   # Nothing budgeted in this shard: the patterns exactly as given (go list
   # failing included: go test reports the error itself).
-  [ "${#alone[@]}" -gt 0 ] || rest=("$@")
+  [ "${#budgeted[@]}" -gt 0 ] || rest=("$@")
   if [ "${#rest[@]}" -gt 0 ]; then
     go_test_lane "$(go_test_run)" "" "${rest[@]}" || rc=1
     runs+=("")
   fi
-  for p in "${alone[@]}"; do
-    i=$((i + 1))
-    echo "test-go: $p runs alone under its declared ${budget[$p]}s budget (scripts/go-test-budgets.txt)"
-    go_test_lane "$(go_test_run "budget-$i")" "${budget[$p]}s" "$p" || rc=1
-    runs+=("budget-$i")
-  done
+  if [ "${#budgeted[@]}" -gt 0 ]; then
+    for p in "${budgeted[@]}"; do [ "${budget[$p]}" -le "$max" ] || max=${budget[$p]}; done
+    echo "test-go: ${#budgeted[@]} package(s) with a declared budget run together under the largest, ${max}s (scripts/go-test-budgets.txt): ${budgeted[*]}"
+    go_test_lane "$(go_test_run budget-1)" "${max}s" "${budgeted[@]}" || rc=1
+    runs+=(budget-1)
+  fi
   [ "$rc" != 0 ] || return 0
   [ -n "${FORGE_TEST_RUN:-}" ] || return 1
   local -a dirs=() timed=() lost=() budget_hit=() failed=() rerun=() unexplained=()

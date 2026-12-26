@@ -1,7 +1,7 @@
 // Copyright (c) 2025 Reliant Labs
 
 /**
- * The Connectors page's MCP tab with three installs an older catalog shipped
+ * The Connectors page with three MCP installs an older catalog shipped
  * that now need attention (MCPServer.attention): postgres (read-only bypass,
  * Replace opens setup), linear (searches hang, Replace in one click) and zen
  * (crashes at start, Remove), beside two that need none. Their text is what

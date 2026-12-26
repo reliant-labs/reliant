@@ -50,6 +50,8 @@ import ErrorBoundary, { reportCaughtError, RouteErrorFallback } from './componen
 import { lazyRoute } from './lib/lazyRoute'
 import { watchRoutedChatOpens } from './lib/routedChatOpen'
 import { listenForOpenRouteLinks } from './lib/openRouteLink'
+import { resumePushRelease } from './lib/pushDevice'
+import { listenForPushLinks } from './lib/pushLinks'
 import { AuthGuard } from './components/AuthGuard'
 import { OnboardingGate } from './components/OnboardingFlow/OnboardingGate'
 import { ModalLayer } from './components/Modals/ModalLayer'
@@ -211,6 +213,8 @@ const ReleasesPreview = lazyRoute(
   () => import('./components/Forge/Releases/__preview__/ReleasesPreview'), 'default')
 const AdminApprovalsInboxPreview = lazyRoute(
   () => import('./components/inbox/__preview__/AdminApprovalsInboxPreview'), 'default')
+const MachineMonitorPreview = lazyRoute(
+  () => import('./components/inbox/__preview__/MachineMonitorPreview'), 'default')
 const DataPreview = lazyRoute(
   () => import('./components/Forge/Data/__preview__/DataPreview'), 'default')
 const AdminActionsPreview = lazyRoute(
@@ -241,6 +245,8 @@ const WorkflowDetailPage = lazyRoute(
   () => import('./components/workflows/detail/WorkflowDetailPage'), 'WorkflowDetailPage')
 const InboxPage = lazyRoute(
   () => import('./components/inbox/InboxPage'), 'InboxPage')
+const PhonePage = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'PhonePage')
 // GTM (components/Gtm): org-gated, so its chunks load only on its pages.
 const GtmStrategyPage = lazyRoute(
   () => import('./components/Gtm/Strategy/StrategyPage'), 'StrategyPage')
@@ -260,6 +266,8 @@ const GtmSignalsPage = lazyRoute(
   () => import('./components/Gtm/Signals/SignalsPage'), 'SignalsPage')
 const GtmOverviewPage = lazyRoute(
   () => import('./components/Gtm/Overview/OverviewPage'), 'OverviewPage')
+const GtmReviewPage = lazyRoute(
+  () => import('./components/Gtm/Review/ReviewPage'), 'ReviewPage')
 const GtmInboxPage = lazyRoute(
   () => import('./components/Gtm/Inbox/InboxPage'), 'InboxPage')
 const GtmSettingsPage = lazyRoute(
@@ -304,6 +312,8 @@ const MobileWorkflowCatalog = lazyRoute(
   () => import('./components/Mobile/MobileWorkflowCatalog'), 'MobileWorkflowCatalog')
 const MobileInboxScreen = lazyRoute(
   () => import('./components/Mobile/MobileInboxScreen'), 'MobileInboxScreen')
+const MobilePhoneScreen = lazyRoute(
+  () => import('./components/Phone/PhonePage'), 'MobilePhoneScreen')
 const MobileRunsScreen = lazyRoute(
   () => import('./components/Mobile/MobileRunsScreen'), 'MobileRunsScreen')
 const MobileAutomationRedirect = lazyRoute(
@@ -925,6 +935,14 @@ const inboxAdminApprovalsPreviewRoute = createRoute({
   component: () => <DevOnlyRoute><AdminApprovalsInboxPreview /></DevOnlyRoute>,
 })
 
+// Machine alerts as Inbox rows and the machine page's History card, over the
+// shop fixture pack and a GetMachineHistory overlay: light and dark, no backend.
+const machineMonitorPreviewRoute = createRoute({
+  getParentRoute: () => rootRoute,
+  path: '/machine-monitor-preview',
+  component: () => <DevOnlyRoute><MachineMonitorPreview /></DevOnlyRoute>,
+})
+
 const forgeDataPreviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/forge-data-preview',
@@ -1127,7 +1145,11 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: InboxPage,
   })
 
-  // GTM: the Overview (`/gtm`), sent emails that need a response
+  // Voice calls: start one, and every chat a call began.
+  const phoneRoute = createRoute({ getParentRoute: authParent, path: '/phone', component: PhonePage })
+
+  // GTM: the Overview (`/gtm`), what waits for a review (`/gtm/review`),
+  // sent emails that need a response
   // (`/gtm/inbox`), strategies (with the strategy library,
   // `?view=library`), campaigns, the calendar, channels, positioning and
   // facts, and settings (with approvals,
@@ -1139,6 +1161,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     path: '/gtm',
     component: GtmOverviewPage,
   })
+  const gtmReviewRoute = createRoute({ getParentRoute: authParent, path: '/gtm/review', component: GtmReviewPage })
   const gtmInboxRoute = createRoute({ getParentRoute: authParent, path: '/gtm/inbox', component: GtmInboxPage })
   const gtmStrategyRoute = createRoute({ getParentRoute: authParent, path: '/gtm/strategy', component: GtmStrategyPage })
   const gtmChannelsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/channels', component: GtmChannelsPage })
@@ -1152,7 +1175,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
   const gtmSignalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/signals', component: GtmSignalsPage })
   const gtmApprovalsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings/approvals', component: GtmApprovalsPage })
   const gtmSettingsRoute = createRoute({ getParentRoute: authParent, path: '/gtm/settings', component: GtmSettingsPage })
-  const gtmRoutes = [gtmIndexRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
+  const gtmRoutes = [gtmIndexRoute, gtmReviewRoute, gtmInboxRoute, gtmStrategyRoute, gtmChannelsRoute, gtmIdeasRoute, gtmIdeaRoute, gtmCampaignsRoute, gtmCampaignRoute, gtmCalendarRoute, gtmEventsRoute, gtmPositioningRoute, gtmSignalsRoute, gtmSettingsRoute, gtmApprovalsRoute] as const
 
   // Usage & billing: the org's spend over time, per project, AI and sandbox
   // time, plan, credits and invoices (components/Usage/UsageBillingPage.tsx;
@@ -1163,8 +1186,8 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
     component: UsageBillingPage,
   })
 
-  // Connectors: integrations and MCP servers, a tab each (`?tab=`, read
-  // without a route id; components/Connectors/ConnectorsPage.tsx, U6d).
+  // Connectors: accounts and MCP servers as one list
+  // (components/Connectors/ConnectorsPage.tsx).
   const connectorsRoute = createRoute({
     getParentRoute: authParent,
     path: '/connectors',
@@ -1218,7 +1241,7 @@ function createOrgScopedRoutes<TApp extends AnyRoute, TAuth extends AnyRoute>(
 
   return {
     app: [indexRoute, projectRoute, chatRoute, threadRoute, newChatRoute] as const,
-    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
+    authenticated: [forgeConsoleRoutes, workflowNewRoute, workflowBuilderRoute, ...workflowsAreaRoutes, inboxRoute, phoneRoute, ...gtmRoutes, usageRoute, connectorsRoute, sandboxesAliasRoute, projectsRoute, projectHomeRoute, projectSettingsRoute, projectWorkspacesRoute, ...retiredPageRoutes] as const,
   }
 }
 
@@ -1397,6 +1420,8 @@ const mobileInboxRoute = createRoute({
   component: MobileInboxScreen,
 })
 
+const mobilePhoneRoute = createRoute({ getParentRoute: () => mobileLayoutRoute, path: '/m/phone', component: MobilePhoneScreen })
+
 // The run log, and an automation link resolved to its workflow: so a desktop
 // /workflows/runs or automation link opened on a phone lands on its target
 // (lib/mobileRedirect.ts, mobilePathFor) instead of the chat list.
@@ -1501,6 +1526,7 @@ export const routeTree = rootRoute.addChildren([
   forgeStoragePreviewRoute,
   forgeDataPreviewRoute,
   inboxAdminApprovalsPreviewRoute,
+  machineMonitorPreviewRoute,
   forgeAdminActionsPreviewRoute,
   forgeDashboardsPreviewRoute,
   forgeMetricsPreviewRoute,
@@ -1524,6 +1550,7 @@ export const routeTree = rootRoute.addChildren([
       mobileSettingsRoute,
       mobileGitHubRoute,
       mobileInboxRoute,
+      mobilePhoneRoute,
       mobileRunsRoute,
       mobileAutomationRoute,
       mobileDiagnosticsRoute,
@@ -1564,6 +1591,10 @@ watchRoutedChatOpens(router, (pathname) => {
 // The desktop app's `reliant://open?url=` links (a chat, from the web's "Open
 // in desktop") navigate this router (lib/openRouteLink).
 listenForOpenRouteLinks(router)
+// So does a clicked push notification, in a window that may be used for it.
+listenForPushLinks(router)
+// Whoever left this browser may still be getting theirs here: finish letting go.
+resumePushRelease()
 
 // Register the router on globalThis so non-React modules (e.g. projectStore)
 // can drive URL changes without importing this file. Static-importing the

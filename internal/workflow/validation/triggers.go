@@ -203,6 +203,7 @@ func validateTriggers(wf *reliantv1.Workflow, opts *ValidationOptions, integrati
 		}
 		validateTriggerDedupe(wt, src, path, shape, result)
 		validateTriggerRateLimit(wt, src, path, result)
+		validateTriggerDefault(wf, wt, opts, path, result)
 		validateTriggerInputs(wt.GetInputs(), declaredInputs, path, shape, opts.valueTypes(), result)
 		warnUnmappedRequiredInputs(wt.GetInputs(), scopeInputNames(wt), declaredInputs, path, result)
 		if err := triggerspec.CompilePrompt(wt.GetPrompt()); err != nil {

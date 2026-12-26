@@ -59,6 +59,11 @@ type Message struct {
 	// id. docs/design/chat-collaboration.md §6 (control-plane).
 	AuthorUserID *string
 	AuthorName   *string
+	// SentAt is when the human who wrote the message sent it
+	// (messages.sent_at): set exactly when the row carries an author stamp,
+	// nil otherwise. For a message queued into a running thread it is the
+	// queue time, and CreatedAt, the delivery, can be much later.
+	SentAt *time.Time
 
 	CreatedAt time.Time
 	UpdatedAt time.Time

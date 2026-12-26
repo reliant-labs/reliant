@@ -434,12 +434,12 @@ func runSecretExecChild(ctx context.Context, spec secretExecSpec, prep secretexe
 	// No interactive executable input can arrive after approval.
 	child.ExtraFiles = handles
 	defer credsandbox.Release(child)
-	if refusal := credsandbox.WrapSecret(child, spec.credentials, credsandbox.Writable{}, snapshots); refusal != "" {
+	if refusal := credsandbox.WrapSecretOutsideDaemon(child, spec.credentials, snapshots); refusal != "" {
 		return errors.New(refusal)
 	}
 	stdout, stderr := o.masker.Writer(stdio.out), o.masker.Writer(stdio.err)
 	child.Stdout, child.Stderr = stdout, stderr
-	runErr := child.Start()
+	runErr := credsandbox.Start(child)
 	credsandbox.Release(child)
 	if runErr == nil {
 		runErr = child.Wait()

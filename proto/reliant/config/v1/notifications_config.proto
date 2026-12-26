@@ -1,0 +1,27 @@
+syntax = "proto3";
+
+package reliant.config.v1;
+
+import "forge/v1/forge.proto";
+
+option go_package = "github.com/reliant-labs/reliant/gen/reliant/config/v1;configv1";
+
+// NotificationsConfig is how the API server tells people outside the app what
+// waits in their Inbox (internal/notify). The rules every config here follows
+// are in config.proto's header.
+message NotificationsConfig {
+  // Stops every message at once when false. True sends nothing by itself: each
+  // person turns a channel on for themselves, and is the only one it writes to.
+  bool enabled = 1 [(forge.v1.config) = {
+    env_var: "NOTIFICATIONS_ENABLED"
+    default_value: "true"
+    description: "Send people the Inbox notifications they turned on (default true; false sends none)"
+  }];
+
+  // The web app's origin, which the links in a message start with.
+  string app_url = 2 [(forge.v1.config) = {
+    env_var: "NOTIFICATIONS_APP_URL"
+    default_value: "https://app.reliantlabs.io"
+    description: "Origin of the web app that links in notifications open (https://<host>, no path)"
+  }];
+}

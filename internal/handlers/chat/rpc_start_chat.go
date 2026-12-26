@@ -36,7 +36,7 @@ func (s *Service) StartChat(
 	eventKind := core.TriggerEventKindChatStart
 	msg := req.Msg
 	if msg.GetGeneralChat() {
-		if msg.GetProjectId() != "" || msg.GetWorktreeId() != "" || msg.GetChatId() != "" || msg.GetDaemonId() != "" || msg.GetBuilderTest() || msg.GetCliRun() || msg.GetAppName() != "" || msg.GetProjectGroupId() != "" || len(msg.GetAttachedProjectIds()) != 0 || (msg.GetWorkflow() != "" && msg.GetWorkflow() != "builtin://conversation") {
+		if msg.GetProjectId() != "" || msg.GetWorktreeId() != "" || msg.GetChatId() != "" || msg.GetDaemonId() != "" || msg.GetLeastBusyMachine() || msg.GetBuilderTest() || msg.GetCliRun() || msg.GetAppName() != "" || msg.GetProjectGroupId() != "" || len(msg.GetAttachedProjectIds()) != 0 || (msg.GetWorkflow() != "" && msg.GetWorkflow() != "builtin://conversation") {
 			return nil, svcerr.InvalidArgument("general_chat cannot name a project, workspace, machine, workflow, app, or existing chat")
 		}
 		msg = proto.Clone(msg).(*reliantv1.StartChatRequest)
@@ -45,6 +45,13 @@ func (s *Service) StartChat(
 		msg.NoMachine = &noMachine
 	} else if msg.GetWorkflow() == "builtin://conversation" {
 		return nil, svcerr.InvalidArgument("builtin://conversation is reserved for general chats")
+	}
+	if msg.GetPhoneChat() && (msg.GetChatId() != "" || msg.GetBuilderTest() || msg.GetCliRun()) {
+		return nil, svcerr.InvalidArgument("phone_chat starts a new chat; it cannot name an existing chat, a builder test or a command-line run")
+	}
+	if !msg.GetPhoneChat() && opensPhoneChat(msg) {
+		msg = proto.Clone(msg).(*reliantv1.StartChatRequest)
+		msg.PhoneChat = true
 	}
 	switch {
 	case msg.GetBuilderTest() && msg.GetCliRun():
@@ -79,6 +86,17 @@ func (s *Service) StartWorkflow(ctx context.Context, req *connect.Request[relian
 		return nil, svcerr.InvalidArgument("workflow start requires a workflow and a new session")
 	}
 	return s.startChat(ctx, auth.MustGetUserID(ctx), msg, core.TriggerEventKindAgentStartRun, nil)
+}
+
+// opensPhoneChat reports whether msg is how an app released before phone_chat
+// starts a call's chat: a new chat whose only message is exactly the fixed one.
+// That sentence said later, or beside anything else, marks nothing.
+func opensPhoneChat(msg *reliantv1.StartChatRequest) bool {
+	if msg.GetChatId() != "" || msg.GetBuilderTest() || msg.GetCliRun() || len(msg.GetMessages()) != 1 || len(msg.GetAttachments()) > 0 {
+		return false
+	}
+	only := msg.GetMessages()[0]
+	return only.GetRole() == reliantv1.MessageRole_MESSAGE_ROLE_USER && only.GetContent() == core.PhoneChatOpening
 }
 
 // firstUserContent is the text of the first user message, or "".

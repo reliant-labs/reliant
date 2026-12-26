@@ -261,6 +261,20 @@ type ThreadMemoryRepos interface {
 	RecordThreadMemoryRepos(ctx context.Context, chatID, threadID string, repos []string) ([]string, error)
 }
 
+// ThreadCacheStore holds which of Anthropic's prompt caches a thread is on
+// (threadCacheTTL). store.ThreadExtStore satisfies it.
+type ThreadCacheStore interface {
+	GetThreadCacheState(ctx context.Context, chatID, threadID string, providers []string, since time.Time) (store.ThreadCacheState, error)
+	MarkThreadExtendedCache(ctx context.Context, chatID, threadID string, at time.Time) error
+}
+
+// GroupFolderStatements reads what the recent turns recorded under workflowID
+// stated about their chat's group folder (CallLLMOutput.group_folder, as
+// JSON), newest first. store.StepExecutionExtStore satisfies it.
+type GroupFolderStatements interface {
+	RecentGroupFolderStatements(ctx context.Context, workflowID string) ([]string, error)
+}
+
 // CallLLMStore is what CallLLMActivity reads and writes. It forwards the store
 // to the local-model directory, threads.Service, the tool bindings, the mailbox
 // drain, history loading and the tool-call status writer.
@@ -550,6 +564,12 @@ type AsyncQuestionReader interface {
 	GetQuestion(ctx context.Context, id string) (*db.Question, error)
 }
 
+// InboxDismissalReader reads which Inbox items a user dismissed.
+// store.InboxDismissalExtStore satisfies it.
+type InboxDismissalReader interface {
+	ListDismissedInboxItemIDs(ctx context.Context, userID string, itemIDs []string) (map[string]bool, error)
+}
+
 // QuestionResolveStore is what QuestionResolveActivity reads and writes.
 type QuestionResolveStore interface {
 	GetQuestionByID(ctx context.Context, id string) (*db.Question, error)
@@ -629,6 +649,7 @@ type RunRecords interface {
 	SetLaunchEventRunStatus(ctx context.Context, chatID string, status string) error
 	SetLaunchEventRunOutcome(ctx context.Context, chatID string, outcome string) error
 	SetLaunchEventRunFailureDetail(ctx context.Context, chatID string, detail string) error
+	LaunchRunMovesInbox(ctx context.Context, chatID string) (userID string, moves bool, err error)
 	SetChatRunID(ctx context.Context, chatID string, workflowID string, runID string) (bool, error)
 }
 
@@ -671,7 +692,12 @@ type WorkflowStatusDeps struct {
 	Triggers StatusTriggers
 	// Updates tells the chat's clients to re-read its workflow executions
 	// (chatupdates.Service). Nil announces nothing.
-	Updates   ChatRefetcher
+	Updates ChatRefetcher
+	// Inbox tells the owner's clients their Inbox changed when an automation
+	// starts failing or works again (chatupdates.Service). Nil tells nobody.
+	//
+	// forge:optional-dep
+	Inbox     UserRefetcher
 	Runs      RunRecords
 	Workflows WorkflowRuns
 	Attention AttentionRecorder
@@ -795,6 +821,26 @@ type ExecuteToolsDeps struct {
 	// Preemption ends a batch's waiting calls when mail arrives for the
 	// thread. Nil never preempts.
 	Preemption MailboxPreempter
+	// Releases ends a batch's waiting calls when the run needs the thread at
+	// an iteration boundary (runtime/wait_release.go). Nil never releases.
+	Releases WaitReleaseReader
+}
+
+// WaitReleaseReader reads the key of the thread's execute_tools dispatch whose
+// waits must end, "" when none was released. store.ThreadExtStore satisfies it.
+type WaitReleaseReader interface {
+	GetThreadWaitReleaseKey(ctx context.Context, chatID, threadID string) (string, error)
+}
+
+// WaitReleaseWriter records that key. store.ThreadExtStore satisfies it.
+type WaitReleaseWriter interface {
+	SetThreadWaitReleaseKey(ctx context.Context, chatID, threadID, key string) error
+}
+
+// ReleaseThreadWaitsDeps is what a ReleaseThreadWaitsActivity is built from.
+type ReleaseThreadWaitsDeps struct {
+	// Waits records the release. Nil (no database) records nothing.
+	Waits WaitReleaseWriter
 }
 
 // MailboxQueue is the drain's read and claim of a thread's queued mail.

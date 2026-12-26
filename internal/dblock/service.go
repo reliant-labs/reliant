@@ -48,6 +48,12 @@ const (
 	// ConnectionEventRetention elects the replica that prunes connection audit
 	// rows past their retention.
 	ConnectionEventRetention Key = 0x7265_6c69_616e_7405 // "reliant\x05"
+	// PhoneChatMarking elects the replica that marks the phone chats that
+	// lack chats.phone_chat.
+	PhoneChatMarking Key = 0x7265_6c69_616e_7406 // "reliant\x06"
+	// MachineMonitor elects the worker that judges the machines' alerts
+	// (internal/machinemonitor).
+	MachineMonitor Key = 0x7265_6c69_616e_7407 // "reliant\x07"
 )
 
 // Deps is what the lock service is built from.

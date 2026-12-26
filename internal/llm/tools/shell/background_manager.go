@@ -27,6 +27,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/ghshim"
 	"github.com/reliant-labs/reliant/internal/heavyjob"
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/osutil"
 	"github.com/reliant-labs/reliant/internal/proctree"
@@ -97,6 +98,9 @@ type BackgroundProcess struct {
 	ChatID         string `json:"chat_id,omitempty"`
 	// ThreadID is the agent thread of ChatID whose tool call started it.
 	ThreadID string `json:"thread_id,omitempty"`
+	// Credentials is the mode it was started with: daemonpolicy.CredentialsNone,
+	// or "" for the daemon's own.
+	Credentials string `json:"credentials,omitempty"`
 	// KeepAlive exempts the process from the idle reaper: an intentional
 	// long-lived server (background_reaper.go).
 	KeepAlive bool `json:"keep_alive,omitempty"`
@@ -120,7 +124,12 @@ type BackgroundProcess struct {
 	// prove the group id is still the command's before signalling it
 	// (osutil.GroupMember). Guarded by outputMu.
 	survivors []osutil.GroupMember
-	done      chan struct{}
+	// done closes once the process has ended and its journal is complete:
+	// all its output, then its status.
+	done chan struct{}
+	// recording is held while a start still journals the process: its end
+	// waits for that, since the journal keeps no output without a record.
+	recording sync.WaitGroup
 	// oomSnap captures the workspace cgroup's oom_kill counter at spawn so a
 	// SIGKILLed process can be attributed to the kernel OOM killer on exit.
 	oomSnap cgroupmem.OOMSnapshot
@@ -149,16 +158,23 @@ type BackgroundProcess struct {
 	subscribers   map[string]chan OutputLineWithSeq // subscriber ID -> channel
 	subscribersMu sync.RWMutex
 
-	// fileOut is a file-backed process's output, nil for a piped one;
-	// identity is its leader's at start, journaled to prove the pid later;
-	// handoff is its part in a self-update (background_survive.go).
-	fileOut  *fileOutput
+	// child is a process that can be handed to the next daemon image, with
+	// the writers its output goes to; nil when it cannot. identity is its
+	// leader's at start, journaled to prove the pid later
+	// (background_survive.go).
+	child    *hotswap.Child
+	crosses  bool // child is set and can be handed over; fixed at start, where child is replaced by a failed exec
+	outputs  [2]*outputLineWriter
 	identity osutil.ProcessIdentity
-	handoff  handoffState
+	// fileOut and handoff are the output and ownership of a process an older
+	// daemon image started, nil and unused for any other
+	// (background_legacy.go).
+	fileOut *fileOutput
+	handoff handoffState
 	// flushMu serializes journaling the output; flushedSeq is the last line
 	// journaled.
 	flushMu    sync.Mutex
-	flushedSeq int64
+	flushedSeq atomic.Int64
 }
 
 // GetPID returns the process ID (PID) of the running command, or 0 if not available
@@ -198,7 +214,7 @@ type PersistenceCallback struct {
 	OnOutput func(processID string, lines []OutputLineWithSeq) error
 	// OnHandOff records a running file-backed process handed to the next
 	// daemon image, read on from offsets (stdout, stderr); see
-	// background_survive.go. Nil: no process is handed off.
+	// background_legacy.go. Nil: no such process is handed off.
 	OnHandOff func(processID string, offsets [2]int64) error
 }
 
@@ -227,12 +243,11 @@ type BackgroundManager struct {
 	// (refreshPortsGated).
 	portScan portScanGate
 
-	// fileOutDir is where processes write their output when they are to
-	// survive a self-update, "" for pipes; adopted are processes adopted
-	// from the previous image, not yet resumed. Both guarded by mu
-	// (background_survive.go).
-	fileOutDir string
-	adopted    []*BackgroundProcess
+	// handsOver makes the processes started from now on ones a self-update
+	// can hand over; adopted are processes taken over from the previous
+	// image, not yet resumed. Both guarded by mu (background_survive.go).
+	handsOver bool
+	adopted   []*BackgroundProcess
 
 	// starts gates new processes while the daemon hands its processes to
 	// the next image (startGate, background_survive.go); beforeRegister is
@@ -340,8 +355,8 @@ func (m *BackgroundManager) persistStatusChange(processID string, status string,
 	}
 }
 
-// flushOutput periodically persists new output lines to the database.
-// It runs in a goroutine for the lifetime of the process.
+// flushOutput periodically persists new output lines while the process runs.
+// What is left when it ends, handleProcessCompletion persists.
 func (m *BackgroundManager) flushOutput(process *BackgroundProcess) {
 	ticker := time.NewTicker(500 * time.Millisecond)
 	defer ticker.Stop()
@@ -351,8 +366,6 @@ func (m *BackgroundManager) flushOutput(process *BackgroundProcess) {
 		case <-ticker.C:
 			m.flushProcessOutput(process)
 		case <-process.done:
-			// Final flush after process completes
-			m.flushProcessOutput(process)
 			return
 		}
 	}
@@ -419,6 +432,9 @@ type StartProcessOptions struct {
 	// Credentials is daemonpolicy.CredentialsNone to start the process with no
 	// GitHub, git, ssh or cloud credentials.
 	Credentials string
+	// NoNetwork gives a credentials-none process no network but its own
+	// loopback (daemonpolicy.NetworkNone).
+	NoNetwork bool
 	// Writable is what a credentials-none process declared it writes
 	// (daemon.RunCommandRequest.SandboxWritable).
 	Writable credsandbox.Writable
@@ -495,7 +511,10 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	cmd.Env = daemonpolicy.ChildEnv(ctx, env, opts.Credentials)
 	// A chat's command finds the gh shim first on PATH (internal/ghshim).
 	cmd.Env = ghshim.Default().Env(cmd.Env)
-	if _, err := opts.HeavyGate.Prepare(cmd, heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}); err != nil {
+	job := heavyjob.Job{Command: opts.Command, Argv: opts.Argv, Declared: opts.Heavy, Background: true}
+	var laneNote string
+	cmd.Env, laneNote = opts.HeavyGate.HoldLane(cmd.Env, job)
+	if _, err := opts.HeavyGate.Prepare(cmd, job); err != nil {
 		// Refused (a nearly full disk): it never starts, and says why.
 		cancel()
 		return nil, err
@@ -503,7 +522,11 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// credentials: none runs where the daemon's credential files are absent; see
 	// credsandbox. Outside the heavy-slot rewrite above, so the slot wrapper
 	// runs inside it.
-	if refusal := credsandbox.Wrap(cmd, opts.Credentials, opts.Writable); refusal != "" {
+	wrap := credsandbox.Wrap
+	if opts.NoNetwork {
+		wrap = credsandbox.WrapNoNetwork
+	}
+	if refusal := wrap(cmd, opts.Credentials, opts.Writable); refusal != "" {
 		cancel()
 		return nil, errors.New(refusal)
 	}
@@ -525,6 +548,7 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 		SessionID:      opts.SessionID,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		GrantID:        opts.GrantID,
 		activity:       NewOutputActivity(m.now),
@@ -547,9 +571,11 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// itself returns only once the output has drained (to EOF, or for
 	// BackgroundWaitDelay after the exit), so completion is never reported
 	// ahead of the output it completes. Or, where the process is to survive
-	// a self-update, files it writes and the daemon tails
-	// (background_fileoutput.go).
-	pipes, outputStarted := m.attachOutput(process, cmd)
+	// a self-update, pipes hotswap.Child reads (background_survive.go).
+	pipes := m.attachOutput(process, cmd)
+	if laneNote != "" {
+		_, _ = process.outputs[1].Write([]byte(laneNote))
+	}
 
 	// Its own process group, so a kill reaches every child (e.g. npm run dev),
 	// and — where the machine allows — its own cgroup with a process limit,
@@ -565,11 +591,15 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	// descriptors once Start returns.
 	err := process.tree.Start(cmdCtx, cmd)
 	credsandbox.Release(cmd)
-	outputStarted(err)
 	if err != nil {
+		if pipes != nil {
+			pipes.Close()
+		}
 		cancel()
 		return nil, fmt.Errorf("failed to start command: %w", err)
 	}
+	process.recording.Add(1)
+	defer process.recording.Done()
 	// Journaled with the pid, so a later daemon can tell this process from a
 	// later holder of its pid (background_survive.go).
 	process.identity, _ = osutil.IdentifyProcess(cmd.Process.Pid)
@@ -591,11 +621,11 @@ func (m *BackgroundManager) StartProcess(ctx context.Context, opts StartProcessO
 	}
 
 	// Start goroutine to wait for process completion
-	if process.fileOut != nil {
-		process.fileOut.startTailing()
-		m.watchFileProcess(process, cmd.Wait)
+	if pipes != nil {
+		process.crosses, process.child = hotswap.CanHandOver(cmd.Process.Pid), pipes.Watch(cmd, process.outputs[0], process.outputs[1], BackgroundWaitDelay)
+		go m.waitForProcess(process, process.child.Wait)
 	} else {
-		go m.waitForProcess(process, pipes...)
+		go m.waitForProcess(process, cmd.Wait)
 	}
 
 	if m.beforeRegister != nil {
@@ -719,13 +749,18 @@ func (w *outputLineWriter) emit(raw []byte) {
 }
 
 // waitForProcess waits for a process to complete and updates its status.
-// cmd.Wait returns only after the output writers have stopped being written,
-// so flushing them first puts every line in place before the status changes.
-func (m *BackgroundManager) waitForProcess(process *BackgroundProcess, outputs ...*outputLineWriter) {
-	err := process.cmd.Wait()
+// wait (cmd.Wait, or its hotswap.Child's) returns only after the output
+// writers have stopped being written, so flushing them first puts every line
+// in place before the status changes. A process handed to the next daemon
+// image has not completed: that image waits for it.
+func (m *BackgroundManager) waitForProcess(process *BackgroundProcess, wait func() error) {
+	err := wait()
+	if errors.Is(err, hotswap.ErrFrozen) {
+		return
+	}
 	process.recordSurvivors()
 	process.tree.Release()
-	for _, output := range outputs {
+	for _, output := range process.outputs {
 		output.flush()
 	}
 	if errors.Is(err, exec.ErrWaitDelay) {
@@ -755,6 +790,17 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			logging.Warn("Recovered from panic in handleProcessCompletion", "id", process.ID, "panic", r)
 		}
 	}()
+	process.recording.Wait()
+
+	// Before the lock, which a handoff needs: it looks at the disk, and a disk
+	// can hang.
+	noSpace := ""
+	if _, ok := err.(*exec.ExitError); ok {
+		process.outputMu.RLock()
+		tail := bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)
+		process.outputMu.RUnlock()
+		noSpace = diskwatch.Default().ExplainNoSpace(tail)
+	}
 
 	process.outputMu.Lock()
 
@@ -781,7 +827,7 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 				})
 				process.stderr.WriteString(msg + "\n")
 				logging.Warn("Background process OOM-killed", "id", process.ID, "exit_code", exitCode)
-			} else if note := signalExitNote(exitErr, process.stopping.Load()); note != "" {
+			} else if note := signalExitNote(exitErr, process.stopping.Load() || process.tree.Stopped()); note != "" {
 				// A signal this daemon did not send ended it: say so, or the
 				// agent sees "failed, exit code -1" and output that stops
 				// mid-run, with nothing to tell it the command was killed
@@ -798,14 +844,14 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 			}
 			// A process that failed for want of disk says which volume is full
 			// and what is using it, the same way exec.run results do.
-			if note := diskwatch.Default().ExplainNoSpace(bufferTail(process.stderr) + "\n" + bufferTail(process.stdout)); note != "" {
+			if noSpace != "" {
 				process.outputSeq++
 				process.combinedOutput = append(process.combinedOutput, OutputLineWithSeq{
 					Type:     "stderr",
-					Text:     note,
+					Text:     noSpace,
 					Sequence: process.outputSeq,
 				})
-				process.stderr.WriteString(note + "\n")
+				process.stderr.WriteString(noSpace + "\n")
 			}
 		} else {
 			// No exit status means the process never ran to completion, so
@@ -886,6 +932,10 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 
 	process.outputMu.Unlock()
 
+	// The output before the status, and both before done: whoever sees the end
+	// (a handoff, a restarted daemon) finds the output whole.
+	m.flushProcessOutput(process)
+
 	// Persist from the event captured above, not by re-reading the process.
 	// Re-reading after the unlock races a concurrent kill, and would persist a
 	// status that disagrees with the event emitted a line later.
@@ -897,35 +947,42 @@ func (m *BackgroundManager) handleProcessCompletion(process *BackgroundProcess, 
 	close(process.done)
 }
 
-// GetProcess retrieves a process by ID
-// ErrProcessNotOwned is returned when a caller asks about a process started
-// under a different grant. It is deliberately indistinguishable from
-// "not found" to the caller, so a connector cannot probe for the existence of
-// the user's own processes.
-var ErrProcessNotOwned = errors.New("process not found")
+// errProcessNotFound answers for a process that does not exist and for one the
+// caller may not reach alike, so that no caller can probe for the second.
+func errProcessNotFound(processID string) error {
+	return fmt.Errorf("process %s not found", processID)
+}
 
-// GetProcessForGrant returns a process only if grantID matches the one that
-// started it.
+// GetProcessFor returns a process only if grantID matches the one that
+// started it and it is in the calling agent's scope.
 //
 // The registry is process-global and keyed by id alone, so ownership has to be
 // checked on every read: a connector holding a guessed or enumerated id would
 // otherwise reach the output of the user's own build or test run, which
 // routinely contains secrets.
 //
-// An empty grantID is a first-party caller and may see everything, which is
-// the behavior that existed before connectors.
-func (m *BackgroundManager) GetProcessForGrant(processID, grantID string) (*BackgroundProcess, error) {
-	process, err := m.GetProcess(processID)
-	if err != nil {
-		return nil, err
+// An empty grantID is a first-party caller, and a nil scope one that is not an
+// agent's tool call (daemonpolicy.ProcessScope): with both, every process.
+func (m *BackgroundManager) GetProcessFor(processID, grantID string, scope *daemonpolicy.ProcessScope) (*BackgroundProcess, error) {
+	m.mu.RLock()
+	process, ok := m.processes[processID]
+	m.mu.RUnlock()
+	if !ok || !process.reachable(grantID, scope) {
+		return nil, errProcessNotFound(processID)
 	}
-	if grantID == "" {
-		return process, nil
-	}
-	if process.GrantID != grantID {
-		return nil, ErrProcessNotOwned
-	}
+	process.refreshPorts()
 	return process, nil
+}
+
+// reachable reports whether a caller with grantID and scope may use p. What it
+// reads is set before p is registered and never changes.
+func (p *BackgroundProcess) reachable(grantID string, scope *daemonpolicy.ProcessScope) bool {
+	return (grantID == "" || p.GrantID == grantID) && scope.Allows(p.Owner())
+}
+
+// Owner is what an agent's scope judges p by.
+func (p *BackgroundProcess) Owner() daemonpolicy.ProcessOwner {
+	return daemonpolicy.ProcessOwner{ChatID: p.ChatID, ThreadID: p.ThreadID, Credentials: p.Credentials, Dir: p.WorkingDir}
 }
 
 // StatusSafe returns the process status under the lock that guards it.
@@ -1070,18 +1127,9 @@ func refreshPortsBatch(processes []*BackgroundProcess) {
 	}
 }
 
+// GetProcess retrieves a process by ID, whoever started it.
 func (m *BackgroundManager) GetProcess(processID string) (*BackgroundProcess, error) {
-	m.mu.RLock()
-	process, exists := m.processes[processID]
-	m.mu.RUnlock()
-
-	if !exists {
-		return nil, fmt.Errorf("process %s not found", processID)
-	}
-
-	process.refreshPorts()
-
-	return process, nil
+	return m.GetProcessFor(processID, "", nil)
 }
 
 // GetProcessesBySession retrieves all processes for a session
@@ -1605,11 +1653,13 @@ type AdoptRunningProcessOptions struct {
 	SessionID  string
 	ChatID     string
 	ThreadID   string
-	KeepAlive  bool
-	StartTime  time.Time
-	StdoutBuf  *bytes.Buffer // Existing stdout buffer
-	StderrBuf  *bytes.Buffer // Existing stderr buffer
-	WaitErrCh  <-chan error  // Channel that receives cmd.Wait() result from caller (REQUIRED to avoid double-wait)
+	// Credentials: see BackgroundProcess.
+	Credentials string
+	KeepAlive   bool
+	StartTime   time.Time
+	StdoutBuf   *bytes.Buffer // Existing stdout buffer
+	StderrBuf   *bytes.Buffer // Existing stderr buffer
+	WaitErrCh   <-chan error  // Channel that receives cmd.Wait() result from caller (REQUIRED to avoid double-wait)
 	// Tree is the command's process tree (proctree), which the background
 	// manager takes over: it releases it, and a kill reaches all of it.
 	Tree *proctree.Tree
@@ -1682,6 +1732,7 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 		SessionID:      opts.SessionID,
 		ChatID:         opts.ChatID,
 		ThreadID:       opts.ThreadID,
+		Credentials:    opts.Credentials,
 		KeepAlive:      opts.KeepAlive,
 		activity:       activity,
 		cmd:            opts.Cmd,
@@ -1698,19 +1749,30 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Start goroutine to wait for process completion using the caller's wait channel.
 	// CRITICAL: We do NOT call cmd.Wait() here - the caller already has a goroutine waiting.
 	// Using the passed WaitErrCh avoids calling cmd.Wait() twice which causes panics.
+	process.recording.Add(1)
+	defer process.recording.Done()
 	go m.waitForProcessWithChannel(process, opts.WaitErrCh)
 
-	// Store process in map
+	m.register(process)
+	m.recordAdopted(process)
+	return process, nil
+}
+
+// register makes an adopted process that already runs one of the manager's.
+func (m *BackgroundManager) register(process *BackgroundProcess) {
 	m.mu.Lock()
-	m.processes[processID] = process
+	m.processes[process.ID] = process
 	m.mu.Unlock()
 
 	logging.Debug("Adopted running process to background",
-		"id", processID,
-		"workingDir", opts.WorkingDir,
-		"pid", opts.Cmd.Process.Pid,
-		"chatID", opts.ChatID)
+		"id", process.ID,
+		"workingDir", process.WorkingDir,
+		"pid", process.cmd.Process.Pid,
+		"chatID", process.ChatID)
+}
 
+// recordAdopted tells the journal and the event stream of a registered process.
+func (m *BackgroundManager) recordAdopted(process *BackgroundProcess) {
 	// Persist to database
 	m.persistCreate(process)
 
@@ -1725,18 +1787,16 @@ func (m *BackgroundManager) AdoptRunningProcess(opts AdoptRunningProcessOptions)
 	// Emit process started event (as "adopted")
 	m.emitEvent(ProcessEvent{
 		Type:       "started",
-		ProcessID:  processID,
-		ChatID:     opts.ChatID,
-		SessionID:  opts.SessionID,
-		WorktreeID: opts.WorktreeID,
-		Command:    opts.Command,
-		WorkingDir: opts.WorkingDir,
+		ProcessID:  process.ID,
+		ChatID:     process.ChatID,
+		SessionID:  process.SessionID,
+		WorktreeID: process.WorktreeID,
+		Command:    process.Command,
+		WorkingDir: process.WorkingDir,
 		Status:     "running",
 		StartTime:  process.StartTime,
 		Ports:      process.Ports,
 	})
-
-	return process, nil
 }
 
 // CleanupOldProcesses removes completed/failed processes older than the specified duration

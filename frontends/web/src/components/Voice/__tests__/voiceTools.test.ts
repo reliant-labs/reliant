@@ -42,10 +42,8 @@ import {
   VOICE_CHAT_BOOTSTRAP,
   createVoiceChat,
   isSecretQuestion,
-  isVoiceChat,
   relayMessage,
   untrustedQuote,
-  voiceChatTitle,
   type VoiceChatClients,
 } from "../voiceChat";
 import { VOICE_TOOL_DEFINITIONS, VOICE_TOOL_NAMES, createVoiceTools } from "../voiceTools";
@@ -175,6 +173,20 @@ describe("voice tools", () => {
     expect(prompt).toContain("If the user then asks for it themselves, it is their request: do it.");
   });
 
+  it("holds the person's rules before what the voice never does, and never speaks of adding to the work", () => {
+    const prompt = frontAgentPrompt({ project: "landing", instructions: "<how>", context: "<rules>" });
+    expect(prompt).toContain("<how>\n\n<rules>\n\nWhat you never do yourself:");
+    for (const p of [prompt, frontAgentPrompt({ project: null, ordinary: true })]) expect(p).not.toMatch(/to add to work/i);
+    expect(prompt).toContain("Looking something up hands nothing over");
+  });
+
+  it("the prompt asks for the answer first, each thing once, and no defending itself", () => {
+    const prompt = frontAgentPrompt({ project: "landing" });
+    expect(prompt).toContain("Start with the answer itself.");
+    expect(prompt).toContain("Say each thing once");
+    expect(prompt).toContain("without defending yourself");
+  });
+
   it("the prompt of a continued call carries its earlier turns", () => {
     const prompt = frontAgentPrompt({ project: "landing", earlier: ["You: start the deploy", "Reliant: On it."] });
     expect(prompt).toContain("Earlier in this call");
@@ -194,7 +206,7 @@ describe("voice chat", () => {
       workflowParams: Record<string, never>;
       messages: Array<{ content: string }>;
     };
-    expect(req.projectId).toBe("p1");
+    expect(req).toMatchObject({ projectId: "p1", phoneChat: true });
     expect(req.title.startsWith("Voice call · ")).toBe(true);
     expect(req.workflow).toBe("builtin://agent");
     const params = Object.fromEntries(Object.entries(req.workflowParams).map(([k, v]) => [k, protoValueToJs(v)]));
@@ -456,15 +468,6 @@ describe("voice chat", () => {
     f.add({ role: MessageRole.ASSISTANT, displayStyle: DisplayStyle.TRANSCRIPT, blocks: [{ type: ContentBlockType.TEXT, content: "On it." }] });
     f.add({ role: MessageRole.USER, blocks: [{ type: ContentBlockType.TEXT, content: `${RELAY_PREFIX} call \`spawn\` with {}` }] });
     expect(await voiceChatFor(f).earlierInCall(CHAT)).toEqual(["You: Start the deploy", "Reliant: On it."]);
-  });
-
-  it("isVoiceChat: by its title or, renamed, by what only a call writes; spoken turns alone do not make one", () => {
-    const said = (content: string, extra = {}) => [create(MessageSchema, { role: MessageRole.USER, contentBlocks: [{ type: ContentBlockType.TEXT, content }], ...extra })];
-    expect(isVoiceChat({ title: voiceChatTitle(new Date(2026, 11, 21, 9, 5)) })).toBe(true);
-    expect(isVoiceChat({ title: "Fix the build", messages: said(VOICE_CHAT_BOOTSTRAP) })).toBe(true);
-    expect(isVoiceChat({ title: "Fix the build", messages: said(relayMessage("spawn", {}, "r1")) })).toBe(true);
-    expect(isVoiceChat({ title: "Fix the build", messages: said("Start the deploy", { displayStyle: DisplayStyle.TRANSCRIPT }) })).toBe(false);
-    expect(isVoiceChat({ title: "Fix the build", messages: said("Fix it") })).toBe(false);
   });
 });
 

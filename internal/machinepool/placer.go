@@ -5,8 +5,10 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/config"
 	"github.com/reliant-labs/reliant/internal/db/core"
 )
 
@@ -269,24 +271,33 @@ func PoolFromCore(row *core.MachinePool) Pool {
 		MaxRunsPerMember: row.MaxRunsPerMember, MinMembers: row.MinMembers,
 		MaxMembers: row.MaxMembers, MemberSize: row.MemberSize,
 		ReservedSlots: row.ReservedSlots, ReservedMinPriority: row.ReservedMinPriority,
+		MemberLimits: row.MemberLimits,
 	}
 }
 
 func memberFromRow(r core.MachinePoolMemberRow) (Member, error) {
-	digest, err := CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
+	digest, err := config.CatalogDigest(r.WorkflowsJSON, r.PresetsJSON)
 	if err != nil {
 		return Member{}, fmt.Errorf("machine %s: %w", r.DaemonID, err)
 	}
-	var pushed time.Time
-	if r.CatalogPushedAt != nil {
-		pushed = *r.CatalogPushedAt
+	// Unknown (a row last written before the column): its last push, the
+	// latest the files can have changed.
+	var changed time.Time
+	switch {
+	case r.CatalogChangedAt != nil:
+		changed = *r.CatalogChangedAt
+	case r.CatalogPushedAt != nil:
+		changed = *r.CatalogPushedAt
 	}
+	// Git state that does not parse only loses this tie-break, never the member.
+	states, _ := config.ParseSyncedRepoStates(r.RepoStatesJSON)
+	dirty := slices.ContainsFunc(states, func(s config.SyncedRepoState) bool { return s.Dirty })
 	return Member{
 		DaemonID: r.DaemonID, Name: r.Name, Size: r.Size, Phase: Phase(r.Phase),
 		// The machine's runs include the pool's: never read below them.
 		LiveRuns: max(r.MachineLiveRuns, r.LiveRuns), PoolRuns: r.LiveRuns, CPUs: r.CPUs,
 		Installed: r.Installed, Verified: r.Verified, Restarting: r.Restarting,
-		CatalogDigest: digest, CatalogPushedAt: pushed,
+		CatalogDigest: digest, CatalogChangedAt: changed, CatalogDirty: dirty,
 	}, nil
 }
 

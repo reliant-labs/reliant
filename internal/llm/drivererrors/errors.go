@@ -41,6 +41,12 @@ var ErrNoServableProvider = svcerr.WithClass(errors.New("no servable provider"),
 // without bound.
 var ErrMalformedModelOutput = errors.New("the model produced a malformed response")
 
+// StreamNoOutputTimeoutText opens the text of llm.ErrStreamFirstTokenTimeout,
+// the turn Reliant itself cut because no output came in time. The workflow
+// runtime recognises that failure by this text: it sees the error only after
+// Temporal turned it into a string, and it cannot import internal/llm.
+const StreamNoOutputTimeoutText = "llm stream first-token timeout"
+
 // ErrStreamEndedEarly matches a stream that closed cleanly — no transport
 // error — before the provider sent the event that terminates a response
 // (`response.completed` / `response.incomplete` / `response.failed` on the
@@ -110,6 +116,30 @@ const (
 	// either add credits for long context, or choose a shorter-context model.
 	ProviderLongContextCreditsRequiredSummary = "AI provider credits are required for long context requests — add provider credits or choose a shorter-context model"
 )
+
+// The reasons the gateway refuses a call with for an org whose only Reliant
+// credit is the free sandbox trial's, each sent as x-forge-error-reason and as
+// the error body's code. Adding credit lifts both limits.
+const (
+	// ReasonTrialModelNotIncluded is a 400, never retried: a model, or a
+	// kind of request, the trial's credit does not cover.
+	ReasonTrialModelNotIncluded = "sandbox_trial_model_not_included"
+	// ReasonTrialParallelLimit is a 429 with a Retry-After, which the driver
+	// retries: too many requests in flight at once.
+	ReasonTrialParallelLimit = "sandbox_trial_parallel_limit"
+)
+
+// SummarizeTrialRefusal is what the chat says about a call refused under the
+// free trial's limits, "" for any other error.
+func SummarizeTrialRefusal(message string) string {
+	switch {
+	case strings.Contains(message, ReasonTrialModelNotIncluded):
+		return "The free trial's AI credit does not cover this request: it includes Claude Sonnet and cheaper models, without image or video generation. Add credit to lift the limit, or pick an included model"
+	case strings.Contains(message, ReasonTrialParallelLimit):
+		return "The free trial's AI credit runs only a few requests at once, and they were all busy. Add credit to lift the limit, or try again when the other work finishes"
+	}
+	return ""
+}
 
 // SummarizeProviderCreditExhaustion recognizes provider-side credit, quota, and
 // billing exhaustion messages that are terminal within a Temporal retry ladder.

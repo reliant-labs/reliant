@@ -30,9 +30,11 @@ import { useMemo } from "react";
 import { Link } from "@tanstack/react-router";
 
 import { InboxCategory, InboxItemKind, type InboxItem as InboxItemData } from "@/gen/reliant/v1/inbox_pb";
-import { useInbox, useInboxProjectId, useInboxScopeStore, type InboxScope } from "@/hooks/inbox-queries";
+import { useInbox, useInboxProjectId, useInboxScope, useInboxScopeStore, type InboxScope } from "@/hooks/inbox-queries";
 import { cn } from "@/lib/utils";
 import { useSurface } from "@/lib/surfaceContext";
+import { shellScopeNow } from "@/lib/urlState/shellScopeStore";
+import { navigateWithShellScope } from "../Layout/shellScopeNav";
 import { useShellCurrentProject } from "../Layout/sidebar/useShellCurrentProject";
 import Card from "../forge-ui/card";
 import PageHeader from "../forge-ui/page_header";
@@ -71,6 +73,7 @@ const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.AUTOMATION_LAUNCH_FAILED]: "Automations that could not start",
   [InboxItemKind.RUN_FINISHED]: "Finished runs",
   [InboxItemKind.STORAGE]: "Storage",
+  [InboxItemKind.MACHINE_ALERT]: "Machine problems",
   [InboxItemKind.RECOVERY]: "Saved workspace recoveries",
   [InboxItemKind.AUTOMATION_NEEDS_SETUP]: "Automations that need setup",
   [InboxItemKind.AUTOMATION_RUN_PAUSED]: "Paused automation runs",
@@ -84,6 +87,7 @@ const SECTION_TITLE: Record<InboxItemKind, string> = {
   [InboxItemKind.NOTICE]: "Notices",
   [InboxItemKind.ML_REMEDIATION]: "ML remediation proposals",
   [InboxItemKind.ADMIN_ACTION_APPROVAL]: "Admin actions waiting for your approval",
+  [InboxItemKind.GTM_REVIEW]: "GTM",
 };
 
 /** Section the items by kind, preserving category priority and each kind's server order. */
@@ -155,11 +159,18 @@ export function groupApprovalBatches(items: InboxItemData[]): InboxRow[] {
 const TOUCH_TARGET = "[@media(pointer:coarse)]:min-h-[44px]";
 
 export function InboxView({ titled = true }: { titled?: boolean } = {}) {
-  const scope = useInboxScopeStore((state) => state.scope);
-  const setScope = useInboxScopeStore((state) => state.setScope);
+  const scope = useInboxScope();
+  const chooseScope = useInboxScopeStore((state) => state.setScope);
   // The shell's project, also on a cold load, where no context project is
   // selected yet (reliant#3445).
   const currentProject = useShellCurrentProject();
+  const setScope = (next: InboxScope) => {
+    chooseScope(next);
+    // The shell shows every project: the list narrows only when it does too.
+    if (next === "project" && currentProject && shellScopeNow().mode === "all") {
+      navigateWithShellScope({ mode: "one", projectId: currentProject.id });
+    }
+  };
   const projectId = useInboxProjectId(currentProject?.id ?? null);
   const inbox = useInbox(projectId);
   const onDismiss = useDismissWithUndo();
@@ -167,6 +178,8 @@ export function InboxView({ titled = true }: { titled?: boolean } = {}) {
   const items = useMemo(() => inbox.data?.items ?? [], [inbox.data]);
   const sections = useMemo(() => sectionInboxItems(items), [items]);
   const scoped = projectId !== undefined;
+  const elsewhere = inbox.data?.otherProjectsCount ?? 0;
+  const blockingElsewhere = scoped ? (inbox.data?.otherProjectsBlockingCount ?? 0) : 0;
 
   const subtitle = scoped ? `Waiting on you in ${currentProject?.name ?? "this project"}.` : "Waiting on you, across every project.";
   const header = titled ? (
@@ -201,14 +214,13 @@ export function InboxView({ titled = true }: { titled?: boolean } = {}) {
   } else if (items.length === 0) {
     // The success state: calm, nothing to do (§8.3). When scoped, say what
     // the other projects hold so "empty" is never a false all-clear.
-    const elsewhere = inbox.data?.otherProjectsCount ?? 0;
     body = (
       <Card padding="lg">
         <p className="text-sm font-medium text-foreground">Nothing needs you{scoped ? " in this project" : ""}.</p>
         <p className="mt-1 text-sm text-muted-foreground">
           Approvals, questions and automation problems show up here.
         </p>
-        {scoped && elsewhere > 0 && (
+        {scoped && elsewhere > 0 && blockingElsewhere === 0 && (
           <Button className="mt-4" size="sm" variant="outline" onClick={() => setScope("all")}>
             {elsewhere} waiting in other projects
           </Button>
@@ -235,10 +247,10 @@ export function InboxView({ titled = true }: { titled?: boolean } = {}) {
             }
           />
         ))}
-        {(inbox.data?.truncated || (scoped && (inbox.data?.otherProjectsCount ?? 0) > 0)) && (
+        {(inbox.data?.truncated || (scoped && elsewhere > 0 && blockingElsewhere === 0)) && (
           <p className="text-xs text-muted-foreground">
             {inbox.data?.truncated && "More items are waiting than are shown. Clear some of these to see the rest. "}
-            {scoped && (inbox.data?.otherProjectsCount ?? 0) > 0 && (
+            {scoped && elsewhere > 0 && blockingElsewhere === 0 && (
               <button
                 type="button"
                 onClick={() => setScope("all")}
@@ -247,7 +259,7 @@ export function InboxView({ titled = true }: { titled?: boolean } = {}) {
                   TOUCH_TARGET,
                 )}
               >
-                {inbox.data?.otherProjectsCount} more in other projects
+                {elsewhere} more in other projects
               </button>
             )}
           </p>
@@ -262,6 +274,9 @@ export function InboxView({ titled = true }: { titled?: boolean } = {}) {
         {header}
         {toolbar}
       </div>
+      {blockingElsewhere > 0 && (
+        <BlockingElsewhereNote waiting={elsewhere} blocking={blockingElsewhere} onShowAll={() => setScope("all")} />
+      )}
       {body}
       {inbox.data && (
         <FilteredOutNotes habitualCount={inbox.data.habitualCount} housekeepingCount={inbox.data.housekeepingCount} />
@@ -274,6 +289,23 @@ const noteLinkClass = cn(
   "font-medium text-foreground underline-offset-2 hover:underline focus:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-sm",
   TOUCH_TARGET,
 );
+
+/**
+ * Why the badge's number is higher than this list: it counts what blocks an
+ * agent in every project, and the list shows one. Above the list, because an
+ * approval left unanswered expires. It replaces the quieter "more in other
+ * projects" line, which stays for when nothing elsewhere blocks an agent.
+ */
+function BlockingElsewhereNote({ waiting, blocking, onShowAll }: { waiting: number; blocking: number; onShowAll: () => void }) {
+  return (
+    <p className="px-1 text-ui text-muted-foreground" data-testid="inbox-blocking-elsewhere">
+      <button type="button" onClick={onShowAll} className={noteLinkClass}>
+        {waiting} waiting in other projects
+      </button>
+      . {blocking} {blocking === 1 ? "is" : "are"} holding up an agent, so the Inbox badge counts {blocking === 1 ? "it" : "them"} too.
+    </p>
+  );
+}
 
 /**
  * What the person's Inbox filters kept out (Settings → Notifications → Inbox),

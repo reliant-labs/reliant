@@ -37,6 +37,9 @@ const (
 const (
 	// GtmServiceGetGtmAccessProcedure is the fully-qualified name of the GtmService's GetGtmAccess RPC.
 	GtmServiceGetGtmAccessProcedure = "/reliant.v1.GtmService/GetGtmAccess"
+	// GtmServiceGetGtmAttentionProcedure is the fully-qualified name of the GtmService's
+	// GetGtmAttention RPC.
+	GtmServiceGetGtmAttentionProcedure = "/reliant.v1.GtmService/GetGtmAttention"
 	// GtmServiceGetGtmOrgEnablementProcedure is the fully-qualified name of the GtmService's
 	// GetGtmOrgEnablement RPC.
 	GtmServiceGetGtmOrgEnablementProcedure = "/reliant.v1.GtmService/GetGtmOrgEnablement"
@@ -407,6 +410,11 @@ type GtmServiceClient interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmAttention counts the org's GTM work that waits on a person
+	// (gtm_attention.proto): what the web's nav badges show. It reads counts
+	// only, never a list.
+	// forge:custom — counts over items, strategies and signals, not CRUD.
+	GetGtmAttention(context.Context, *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error)
 	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
 	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
 	// org's owners or admins turned it on (enabled, with who and when), and
@@ -511,7 +519,7 @@ type GtmServiceClient interface {
 	// (/api/gtm/assets/{id}/content), whichever the storage work (PR-13)
 	// settles on. A PENDING asset is FailedPrecondition. Not a cacheable
 	// read: every call mints a new URL, a bearer secret until it expires.
-	// forge:mutation: mints a short-lived download URL on every call
+	// forge:mutation — mints a short-lived download URL on every call
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
@@ -622,6 +630,10 @@ type GtmServiceClient interface {
 	//     in the same UpdateItem or before (FailedPrecondition otherwise).
 	//   - SENT is never set here: only the approved email path writes it, and a
 	//     SENT item is not edited.
+	//   - An email is APPROVED by its reviewer only (reviewer_user_id), already
+	//     so before this update (FailedPrecondition otherwise).
+	//   - An agent never makes the person it acts for the reviewer of an email
+	//     that was not theirs (PermissionDenied).
 	UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error)
 	// ResolveItemSend resolves a HELD email (GtmItem.approval_hash set while it
 	// is not SENT): one whose send started and whose outcome is unknown. A
@@ -675,6 +687,7 @@ type GtmServiceClient interface {
 	//     person opened in their mail app (Aborted otherwise).
 	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
 	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	//   - Only its reviewer marks it (FailedPrecondition otherwise).
 	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
@@ -794,10 +807,12 @@ type GtmServiceClient interface {
 	// workflow and its activations are untouched.
 	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
 	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults first.
+	// seeding defaults and refreshing still-seeded definitions first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
-	// GetWorkflowTemplate returns one template by key, seeding as
-	// ListWorkflowTemplates does.
+	// GetWorkflowTemplate returns one template by key, seeding and refreshing
+	// as ListWorkflowTemplates does.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
 	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
 	// A person's act: an agent is PermissionDenied. The definition must be
@@ -876,6 +891,7 @@ type GtmServiceClient interface {
 	// needs_response; anyone else gets the stored copy and refresh_note. A
 	// view by the sender also fills in the thread id of an email sent before
 	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: calls out and writes: with refresh it reads the sender's Gmail and stores the messages it has not seen, and a view backfills the thread id
 	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
 	// DismissItemResponse is a person's "no response needed" on a sent
 	// email: needs_response clears until a newer reply arrives. A person's
@@ -935,6 +951,7 @@ type GtmServiceClient interface {
 	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
 	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
 	// defaults (disabled) first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default connectors on first read
 	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
 	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
 	// revision read; the mapping is validated. Enabling one disables the
@@ -1127,6 +1144,13 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 			httpClient,
 			baseURL+GtmServiceGetGtmAccessProcedure,
 			connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
+		getGtmAttention: connect.NewClient[v1.GetGtmAttentionRequest, v1.GetGtmAttentionResponse](
+			httpClient,
+			baseURL+GtmServiceGetGtmAttentionProcedure,
+			connect.WithSchema(gtmServiceMethods.ByName("GetGtmAttention")),
 			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 			connect.WithClientOptions(opts...),
 		),
@@ -1991,6 +2015,7 @@ func NewGtmServiceClient(httpClient connect.HTTPClient, baseURL string, opts ...
 // gtmServiceClient implements GtmServiceClient.
 type gtmServiceClient struct {
 	getGtmAccess               *connect.Client[v1.GetGtmAccessRequest, v1.GetGtmAccessResponse]
+	getGtmAttention            *connect.Client[v1.GetGtmAttentionRequest, v1.GetGtmAttentionResponse]
 	getGtmOrgEnablement        *connect.Client[v1.GetGtmOrgEnablementRequest, v1.GetGtmOrgEnablementResponse]
 	setGtmOrgEnabled           *connect.Client[v1.SetGtmOrgEnabledRequest, v1.SetGtmOrgEnabledResponse]
 	listStrategies             *connect.Client[v1.ListStrategiesRequest, v1.ListStrategiesResponse]
@@ -2130,6 +2155,11 @@ type gtmServiceClient struct {
 // GetGtmAccess calls reliant.v1.GtmService.GetGtmAccess.
 func (c *gtmServiceClient) GetGtmAccess(ctx context.Context, req *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return c.getGtmAccess.CallUnary(ctx, req)
+}
+
+// GetGtmAttention calls reliant.v1.GtmService.GetGtmAttention.
+func (c *gtmServiceClient) GetGtmAttention(ctx context.Context, req *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error) {
+	return c.getGtmAttention.CallUnary(ctx, req)
 }
 
 // GetGtmOrgEnablement calls reliant.v1.GtmService.GetGtmOrgEnablement.
@@ -2820,6 +2850,11 @@ type GtmServiceHandler interface {
 	// gets {enabled: false}; an unauthenticated request is refused
 	// (Unauthenticated) by the listener before the handler runs.
 	GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error)
+	// GetGtmAttention counts the org's GTM work that waits on a person
+	// (gtm_attention.proto): what the web's nav badges show. It reads counts
+	// only, never a list.
+	// forge:custom — counts over items, strategies and signals, not CRUD.
+	GetGtmAttention(context.Context, *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error)
 	// GetGtmOrgEnablement reports GTM's self-serve switch for the org: whether
 	// this deployment offers it (self_serve: GtmConfig.all_orgs), whether the
 	// org's owners or admins turned it on (enabled, with who and when), and
@@ -2924,7 +2959,7 @@ type GtmServiceHandler interface {
 	// (/api/gtm/assets/{id}/content), whichever the storage work (PR-13)
 	// settles on. A PENDING asset is FailedPrecondition. Not a cacheable
 	// read: every call mints a new URL, a bearer secret until it expires.
-	// forge:mutation: mints a short-lived download URL on every call
+	// forge:mutation — mints a short-lived download URL on every call
 	GetAssetDownload(context.Context, *connect.Request[v1.GetAssetDownloadRequest]) (*connect.Response[v1.GetAssetDownloadResponse], error)
 	// ListStrategyLibrary lists the strategy library: the generic idea bank
 	// embedded in Reliant, read-only and the same for every allowlisted org (an
@@ -3035,6 +3070,10 @@ type GtmServiceHandler interface {
 	//     in the same UpdateItem or before (FailedPrecondition otherwise).
 	//   - SENT is never set here: only the approved email path writes it, and a
 	//     SENT item is not edited.
+	//   - An email is APPROVED by its reviewer only (reviewer_user_id), already
+	//     so before this update (FailedPrecondition otherwise).
+	//   - An agent never makes the person it acts for the reviewer of an email
+	//     that was not theirs (PermissionDenied).
 	UpdateItem(context.Context, *connect.Request[v1.UpdateItemRequest]) (*connect.Response[v1.UpdateItemResponse], error)
 	// ResolveItemSend resolves a HELD email (GtmItem.approval_hash set while it
 	// is not SENT): one whose send started and whose outcome is unknown. A
@@ -3088,6 +3127,7 @@ type GtmServiceHandler interface {
 	//     person opened in their mail app (Aborted otherwise).
 	//   - A HELD item (a Gmail send in doubt) is FailedPrecondition: resolve it
 	//     with ResolveItemSend. A SENT one is FailedPrecondition.
+	//   - Only its reviewer marks it (FailedPrecondition otherwise).
 	MarkItemEmailSent(context.Context, *connect.Request[v1.MarkItemEmailSentRequest]) (*connect.Response[v1.MarkItemEmailSentResponse], error)
 	// GetPositioning returns the org's positioning. An org that has none yet
 	// gets an empty one at revision 0.
@@ -3207,10 +3247,12 @@ type GtmServiceHandler interface {
 	// workflow and its activations are untouched.
 	UnlinkCampaignWorkflow(context.Context, *connect.Request[v1.UnlinkCampaignWorkflowRequest]) (*connect.Response[v1.UnlinkCampaignWorkflowResponse], error)
 	// ListWorkflowTemplates lists the org's workflow templates by key,
-	// seeding the defaults first.
+	// seeding defaults and refreshing still-seeded definitions first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	ListWorkflowTemplates(context.Context, *connect.Request[v1.ListWorkflowTemplatesRequest]) (*connect.Response[v1.ListWorkflowTemplatesResponse], error)
-	// GetWorkflowTemplate returns one template by key, seeding as
-	// ListWorkflowTemplates does.
+	// GetWorkflowTemplate returns one template by key, seeding and refreshing
+	// as ListWorkflowTemplates does.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: seeds persisted templates and refreshes definitions, incrementing revisions
 	GetWorkflowTemplate(context.Context, *connect.Request[v1.GetWorkflowTemplateRequest]) (*connect.Response[v1.GetWorkflowTemplateResponse], error)
 	// UpsertWorkflowTemplate creates a template (id empty) or changes one.
 	// A person's act: an agent is PermissionDenied. The definition must be
@@ -3289,6 +3331,7 @@ type GtmServiceHandler interface {
 	// needs_response; anyone else gets the stored copy and refresh_note. A
 	// view by the sender also fills in the thread id of an email sent before
 	// threads were recorded. Not idempotent: a refresh stores what it reads.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: calls out and writes: with refresh it reads the sender's Gmail and stores the messages it has not seen, and a view backfills the thread id
 	GetItemThread(context.Context, *connect.Request[v1.GetItemThreadRequest]) (*connect.Response[v1.GetItemThreadResponse], error)
 	// DismissItemResponse is a person's "no response needed" on a sent
 	// email: needs_response clears until a newer reply arrives. A person's
@@ -3348,6 +3391,7 @@ type GtmServiceHandler interface {
 	RetryCrmSync(context.Context, *connect.Request[v1.RetryCrmSyncRequest]) (*connect.Response[v1.RetryCrmSyncResponse], error)
 	// ListCrmConnectors lists the org's CRM connectors by name, seeding the
 	// defaults (disabled) first.
+	// forge:lint-disable-next-line forge-idempotency-read-undeclared: inserts the org's default connectors on first read
 	ListCrmConnectors(context.Context, *connect.Request[v1.ListCrmConnectorsRequest]) (*connect.Response[v1.ListCrmConnectorsResponse], error)
 	// UpsertCrmConnector creates a connector (id empty) or replaces one at the
 	// revision read; the mapping is validated. Enabling one disables the
@@ -3536,6 +3580,13 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		GtmServiceGetGtmAccessProcedure,
 		svc.GetGtmAccess,
 		connect.WithSchema(gtmServiceMethods.ByName("GetGtmAccess")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
+	gtmServiceGetGtmAttentionHandler := connect.NewUnaryHandler(
+		GtmServiceGetGtmAttentionProcedure,
+		svc.GetGtmAttention,
+		connect.WithSchema(gtmServiceMethods.ByName("GetGtmAttention")),
 		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
 		connect.WithHandlerOptions(opts...),
 	)
@@ -4398,6 +4449,8 @@ func NewGtmServiceHandler(svc GtmServiceHandler, opts ...connect.HandlerOption) 
 		switch r.URL.Path {
 		case GtmServiceGetGtmAccessProcedure:
 			gtmServiceGetGtmAccessHandler.ServeHTTP(w, r)
+		case GtmServiceGetGtmAttentionProcedure:
+			gtmServiceGetGtmAttentionHandler.ServeHTTP(w, r)
 		case GtmServiceGetGtmOrgEnablementProcedure:
 			gtmServiceGetGtmOrgEnablementHandler.ServeHTTP(w, r)
 		case GtmServiceSetGtmOrgEnabledProcedure:
@@ -4677,6 +4730,10 @@ type UnimplementedGtmServiceHandler struct{}
 
 func (UnimplementedGtmServiceHandler) GetGtmAccess(context.Context, *connect.Request[v1.GetGtmAccessRequest]) (*connect.Response[v1.GetGtmAccessResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmAccess is not implemented"))
+}
+
+func (UnimplementedGtmServiceHandler) GetGtmAttention(context.Context, *connect.Request[v1.GetGtmAttentionRequest]) (*connect.Response[v1.GetGtmAttentionResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.GtmService.GetGtmAttention is not implemented"))
 }
 
 func (UnimplementedGtmServiceHandler) GetGtmOrgEnablement(context.Context, *connect.Request[v1.GetGtmOrgEnablementRequest]) (*connect.Response[v1.GetGtmOrgEnablementResponse], error) {

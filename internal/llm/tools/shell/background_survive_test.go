@@ -10,23 +10,25 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
-	"sync"
+	"strings"
 	"syscall"
 	"testing"
 	"time"
 
+	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/testkit"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/osutil"
 )
 
 // A self-update execs the new binary in the daemon's own process, so in one
 // test process two managers sharing a journal directory are the image before
-// the exec and the image after it: the first hands its processes off
-// (HandOffForExec) and is never used again, the second adopts them
-// (BackgroundJournal.Install).
+// the exec and the image after it: the first hands its processes off (HandOff)
+// and is never used again, the second takes them over (nextImage). The exec
+// itself is internal/hotswap's test, and the whole daemon's its own.
 //
 // Nothing here waits on the clock. The commands signal the test through
 // FIFOs (ready: "my output is written"; gate: "go on"), completion is the
@@ -53,13 +55,31 @@ func installJournal(t *testing.T, m *BackgroundManager, dir string) int {
 	return n
 }
 
-// survivingManager is a manager journaled in dir, with file-backed output on.
+// survivingManager is a manager journaled in dir whose processes can be
+// handed to the next image.
 func survivingManager(t *testing.T, dir string) *BackgroundManager {
 	t.Helper()
 	m := newTestBGManager()
 	installJournal(t, m, dir)
-	m.EnableFileOutput(dir)
+	m.EnableHandOver()
 	return m
+}
+
+// nextImage is the image after the exec: it gets what m hands off.
+func nextImage(t *testing.T, m *BackgroundManager, dir string) *BackgroundManager {
+	t.Helper()
+	procs, _ := m.HandOff(true) // the exec follows; m is never used again
+	return imageWith(t, dir, procs)
+}
+
+// imageWith is an image started with procs handed over.
+func imageWith(t *testing.T, dir string, procs []hotswap.Process) *BackgroundManager {
+	t.Helper()
+	after := newTestBGManager()
+	_, err := newTestJournal(dir).install(after, testEpoch, procs)
+	require.NoError(t, err)
+	after.EnableHandOver()
+	return after
 }
 
 // testWaitContext ends when the test does, or at the test binary's deadline
@@ -168,45 +188,22 @@ func readJournalRecord(t *testing.T, dir, id string) journalRecord {
 	return rec
 }
 
-func requireFiles(t *testing.T, dir, id string, exist bool, why string) {
-	t.Helper()
-	for _, f := range outputFilePaths(dir, id) {
-		_, err := os.Stat(f)
-		if exist {
-			require.NoError(t, err, why)
-		} else {
-			require.ErrorIs(t, err, os.ErrNotExist, why)
-		}
-	}
-}
-
 func alive(pid int) bool {
 	id, ok := osutil.IdentifyProcess(pid)
 	return ok && !id.Exited
 }
 
-// A file-backed process outlives the image that started it: handed off, it
-// keeps running across the "exec", the next image adopts it under the same
-// id with its output and sequence numbers, reads on where the first stopped
-// (an unterminated line included), and collects its real exit status. A
-// piped process cannot survive the exec and is stopped by the handoff.
+// A process outlives the image that started it: handed off, it keeps running
+// across the "exec", the next image takes it over under the same id with its
+// output and sequence numbers, reads on where the first stopped (an
+// unterminated line included), and collects its real exit status. And again,
+// at the next update.
 func TestBackgroundProcessSurvivesSelfUpdate(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
-	before := newTestBGManager()
-	installJournal(t, before, dir)
-
-	// Started before file output was on: piped, so the handoff stops it.
-	piped, err := before.StartProcess(context.Background(), StartProcessOptions{
-		Command:    "read _ < " + string(newFIFO(t, "piped-gate")),
-		WorkingDir: t.TempDir(),
-	})
-	require.NoError(t, err)
-	require.False(t, piped.SurvivesSelfUpdate())
-	before.EnableFileOutput(dir)
-
+	first := survivingManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
-	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
-		Command: fmt.Sprintf(`echo before; echo err-before >&2; printf partial; echo > %s; read _ < %s; echo " tail"; echo after; exit 7`,
+	proc, err := first.StartProcess(context.Background(), StartProcessOptions{
+		Command: fmt.Sprintf(`echo before; printf err-partial >&2; echo > %[1]s; read _ < %[2]s; echo " tail" >&2; echo middle; echo > %[1]s; read _ < %[2]s; echo after; exit 7`,
 			ready, gate),
 		WorkingDir: t.TempDir(),
 		ChatID:     "chat-1",
@@ -214,57 +211,76 @@ func TestBackgroundProcessSurvivesSelfUpdate(t *testing.T) {
 	require.NoError(t, err)
 	require.True(t, proc.SurvivesSelfUpdate())
 	pid := proc.GetPID()
-	rec := readJournalRecord(t, dir, proc.ID)
-	require.True(t, rec.FileOutput)
-	require.Equal(t, pid, rec.PID)
-	require.NotZero(t, rec.StartTicks, "the journal records the process start time")
-	require.Equal(t, pid, rec.PGID, "the command leads its own process group")
-
 	ready.awaitSignal(t)
-	before.HandOffForExec() // the exec follows; this image is never used again
-	seen, lastSeq, err := before.GetCombinedOutputWithSeq(proc.ID, 0)
-	require.NoError(t, err)
-	require.Equal(t, []string{"before", "err-before"}, texts(t, before, proc.ID, 0), "the handoff read the output up to the last whole line")
 
-	require.True(t, alive(pid), "a handed-off process keeps running")
-	rec = readJournalRecord(t, dir, proc.ID)
-	require.True(t, rec.HandedOff)
-	require.Equal(t, int64(len("before\n")), rec.StdoutOffset, "the unterminated line is read again by the next image")
-	require.Equal(t, int64(len("err-before\n")), rec.StderrOffset)
-	require.Equal(t, "killed", piped.StatusSafe(), "a piped process cannot survive the exec and is stopped")
-
-	after := newTestBGManager()
-	require.GreaterOrEqual(t, installJournal(t, after, dir), 1)
-
-	adopted, err := after.GetProcess(proc.ID)
+	second := nextImage(t, first, dir)
+	select {
+	case <-proc.done:
+		t.Fatal("the old image completed a process it handed off")
+	default:
+	}
+	adopted, err := second.GetProcess(proc.ID)
 	require.NoError(t, err)
 	require.Equal(t, "running", adopted.StatusSafe())
 	require.Equal(t, pid, adopted.GetPID())
 	require.Equal(t, "chat-1", adopted.ChatID)
-	require.True(t, adopted.SurvivesSelfUpdate(), "an adopted process can be handed off again")
-	resumed, resumedSeq, err := after.GetCombinedOutputWithSeq(proc.ID, 0)
-	require.NoError(t, err)
-	require.Equal(t, seen, resumed, "the output so far is kept, with its sequence numbers")
-	require.Equal(t, lastSeq, resumedSeq)
-	require.False(t, readJournalRecord(t, dir, proc.ID).HandedOff, "the handoff is spent")
+	require.True(t, alive(pid))
+	require.Equal(t, "running", readJournalRecord(t, dir, proc.ID).Status)
 
+	gate.open(t)
+	ready.awaitSignal(t)
+	third := nextImage(t, second, dir)
+	adopted, err = third.GetProcess(proc.ID)
+	require.NoError(t, err)
 	gate.open(t)
 	status, exitCode := waitDone(t, adopted)
 	require.Equal(t, "failed", status)
 	require.NotNil(t, exitCode)
-	require.Equal(t, 7, *exitCode, "the exit status is collected after the adoption")
-	require.Equal(t, []string{"partial tail", "after"}, texts(t, after, proc.ID, lastSeq), "output goes on where the first image stopped")
-
-	// Status changes are journaled before done closes.
-	rec = readJournalRecord(t, dir, proc.ID)
+	require.Equal(t, 7, *exitCode)
+	stdout, stderr, err := third.GetOutput(proc.ID)
+	require.NoError(t, err)
+	require.Equal(t, "before\nmiddle\nafter\n", stdout)
+	require.Equal(t, "err-partial tail\n", stderr, "a line the exec cut in two is one line")
+	lines, _, err := third.GetCombinedOutputWithSeq(proc.ID, 0)
+	require.NoError(t, err)
+	for i, line := range lines {
+		require.EqualValues(t, i+1, line.Sequence, "a subscriber resumes by sequence number")
+	}
+	rec := readJournalRecord(t, dir, proc.ID)
 	require.Equal(t, "failed", rec.Status)
 	require.Equal(t, 7, *rec.ExitCode)
-	requireFiles(t, dir, proc.ID, false, "the image that reaped it removes its output files: the journal has its output")
 }
 
-// The defect a handoff must never have: the old image reaping a process that
-// exits between the handoff and the exec. It must leave the zombie, its exit
-// status and its output files to the next image, which collects them.
+// The journal keeps only the end of a long output; the next image has all of
+// it, as this one did.
+func TestBackgroundLongOutputCrossesWhole(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "journal")
+	before := survivingManager(t, dir)
+	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
+	const n = 40000 // well past two journal segments
+	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
+		Command:    fmt.Sprintf(`seq 1 %d; echo > %s; read _ < %s; echo end`, n, ready, gate),
+		WorkingDir: t.TempDir(),
+	})
+	require.NoError(t, err)
+	ready.awaitSignal(t)
+	after := nextImage(t, before, dir)
+	gate.open(t)
+	adopted, err := after.GetProcess(proc.ID)
+	require.NoError(t, err)
+	waitDone(t, adopted)
+	stdout, _, err := after.GetOutput(proc.ID)
+	require.NoError(t, err)
+	var want strings.Builder
+	for i := 1; i <= n; i++ {
+		fmt.Fprintln(&want, i)
+	}
+	want.WriteString("end\n")
+	require.True(t, want.String() == stdout, "output lost or repeated: %d bytes, want %d", len(stdout), want.Len())
+}
+
+// One that exits between the handoff and the exec is the next image's to
+// report, with its exit status.
 func TestBackgroundExitBetweenHandOffAndExecIsLeftToTheNextImage(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	before := survivingManager(t, dir)
@@ -274,143 +290,159 @@ func TestBackgroundExitBetweenHandOffAndExecIsLeftToTheNextImage(t *testing.T) {
 		WorkingDir: t.TempDir(),
 	})
 	require.NoError(t, err)
-	pid := proc.GetPID()
 	ready.awaitSignal(t)
-
-	before.HandOffForExec()
-	gate.open(t) // the command exits now, before the "exec"
-	await(t, proc.handoff.parkedSignal(), "the old image to see the exit and decline to reap")
-
+	procs, _ := before.HandOff(true)
+	gate.open(t)
+	awaitReturn(t, "the command to exit", func() error { return hotswap.WaitExited(proc.GetPID()) })
 	require.Equal(t, "running", proc.StatusSafe(), "the old image recorded no completion")
-	select {
-	case <-proc.done:
-		t.Fatal("the old image completed a process it handed off")
-	default:
-	}
-	id, ok := osutil.IdentifyProcess(pid)
-	require.True(t, ok, "the exited process was not reaped")
-	require.True(t, id.Exited, "it is a zombie, its exit status kept")
-	requireFiles(t, dir, proc.ID, true, "the old image never removes a handed-off process's files")
 
-	after := newTestBGManager()
-	installJournal(t, after, dir)
+	after := imageWith(t, dir, procs)
 	adopted, err := after.GetProcess(proc.ID)
 	require.NoError(t, err)
 	status, exitCode := waitDone(t, adopted)
 	require.Equal(t, "failed", status)
-	require.NotNil(t, exitCode)
-	require.Equal(t, 5, *exitCode, "the next image collects the exit status")
+	require.Equal(t, 5, *exitCode)
 	require.Equal(t, []string{"one", "two"}, texts(t, after, proc.ID, 0))
-	requireFiles(t, dir, proc.ID, false, "the image that reaped it removes the files")
 }
 
-// A handoff the exec never followed (the swap failed) is taken back: this
-// image tails and reaps the process again, whether it exited during the
-// handoff or after it.
-func TestBackgroundHandOffUndoneWhenTheExecFails(t *testing.T) {
+// A handoff the exec never followed is taken back, whether the process exited
+// meanwhile or not.
+func TestBackgroundHandOffTakenBackWhenTheExecFails(t *testing.T) {
 	for _, exitDuringHandOff := range []bool{false, true} {
 		t.Run(fmt.Sprintf("exit_during_handoff=%v", exitDuringHandOff), func(t *testing.T) {
 			dir := filepath.Join(t.TempDir(), "journal")
 			m := survivingManager(t, dir)
 			ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
 			proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-				Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 3`, ready, gate),
+				Command:    fmt.Sprintf(`printf one; echo > %s; read _ < %s; echo " two"; exit 3`, ready, gate),
 				WorkingDir: t.TempDir(),
 			})
 			require.NoError(t, err)
 			ready.awaitSignal(t)
-
-			resume := m.HandOffForExec()
+			_, takeBack := m.HandOff(true)
 			if exitDuringHandOff {
 				gate.open(t)
-				await(t, proc.handoff.parkedSignal(), "the image to decline to reap a handed-off process")
-				requireFiles(t, dir, proc.ID, true, "files are kept while handed off")
+				awaitReturn(t, "the command to exit", func() error { return hotswap.WaitExited(proc.GetPID()) })
 			}
-			resume()
+			takeBack()
 			if !exitDuringHandOff {
 				gate.open(t)
 			}
-
 			status, exitCode := waitDone(t, proc)
 			require.Equal(t, "failed", status)
-			require.NotNil(t, exitCode)
 			require.Equal(t, 3, *exitCode)
-			require.Equal(t, []string{"one", "two"}, texts(t, m, proc.ID, 0))
-			requireFiles(t, dir, proc.ID, false, "reaped here again, so removed here")
+			require.Equal(t, []string{"one two"}, texts(t, m, proc.ID, 0))
 		})
 	}
 }
 
-// A handed-off record whose pid now belongs to another process (a different
-// start time: the pid was reused) is not adopted, and that process is left
-// alone: the record is marked stale, as after any restart.
-func TestBackgroundHandOffNotAdoptedOnPidReuse(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "journal")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	other := exec.Command("sleep", "600")
-	other.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	require.NoError(t, other.Start())
-	t.Cleanup(func() { _ = other.Process.Kill(); _ = other.Wait() })
-	id, ok := osutil.IdentifyProcess(other.Process.Pid)
-	require.True(t, ok)
-
-	const recID = "reused-pid-record"
-	rec := journalRecord{
-		ID: recID, Command: "dev server", Status: "running", StartTime: testEpoch,
-		PID: other.Process.Pid, PGID: other.Process.Pid, StartTicks: id.Start + 1,
-		FileOutput: true, HandedOff: true,
+// What cannot cross is stopped and says why: every process when the next
+// image reads no handoff, and one started before the daemon handed any over.
+func TestBackgroundProcessThatCannotCrossIsStopped(t *testing.T) {
+	for name, tc := range map[string]struct{ handsOver, canTake bool }{
+		"the next image reads no handoff":       {handsOver: true},
+		"the process has no pipes to hand over": {canTake: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "journal")
+			m := newTestBGManager()
+			installJournal(t, m, dir)
+			if tc.handsOver {
+				m.EnableHandOver()
+			}
+			proc, err := m.StartProcess(context.Background(), StartProcessOptions{
+				Command: "read _ < " + string(newFIFO(t, "gate")), WorkingDir: t.TempDir(),
+			})
+			require.NoError(t, err)
+			require.Equal(t, tc.handsOver, proc.SurvivesSelfUpdate())
+			procs, _ := m.HandOff(tc.canTake)
+			require.Empty(t, procs)
+			require.Equal(t, "killed", proc.StatusSafe())
+			require.False(t, alive(proc.GetPID()))
+			require.Equal(t, []string{updateStopNote}, texts(t, m, proc.ID, 0))
+		})
 	}
-	data, err := json.Marshal(rec)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, recID+".json"), data, 0o600))
-	for _, f := range outputFilePaths(dir, recID) {
-		require.NoError(t, os.WriteFile(f, nil, 0o600))
-	}
-
-	m := newTestBGManager()
-	installJournal(t, m, dir)
-	got, err := m.GetProcess(recID)
-	require.NoError(t, err)
-	require.Equal(t, StatusStale, got.StatusSafe(), "another process holds the pid: not adopted")
-	require.True(t, alive(other.Process.Pid), "and that process is not touched")
 }
 
-// After a crash the next daemon is a new process and adopts nothing; a
-// file-backed process the crash left running would run on untracked (no
-// pipe breaks under it), so it is stopped, while it provably is the one
-// journaled.
-func TestBackgroundOrphanOfACrashIsStopped(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "journal")
-	require.NoError(t, os.MkdirAll(dir, 0o700))
-	orphan := exec.Command("sleep", "600")
-	orphan.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	require.NoError(t, orphan.Start())
-	waited := make(chan struct{})
-	go func() { _ = orphan.Wait(); close(waited) }()
-	t.Cleanup(func() { _ = orphan.Process.Kill() })
-	id, ok := osutil.IdentifyProcess(orphan.Process.Pid)
-	require.True(t, ok)
+// A process is taken over from its handoff, whatever the journal has of it:
+// nothing at all, or a record older than the journal's bound of newer ones (a
+// server among a day's short commands).
+func TestBackgroundTakeOverDoesNotDependOnTheRecord(t *testing.T) {
+	for name, spoil := range map[string]func(t *testing.T, dir, id string){
+		"the record is gone": func(t *testing.T, dir, id string) {
+			require.NoError(t, os.Remove(filepath.Join(dir, id+".json")))
+		},
+		"the journal is full of newer records": func(t *testing.T, dir, _ string) {
+			j, code := newTestJournal(dir), 0
+			for i := range journalMaxRecords + 5 {
+				at := time.Now().Add(time.Duration(i+1) * time.Second)
+				require.NoError(t, j.writeRecordLocked(journalRecord{
+					ID: uuid.NewString(), Command: "true", Status: "completed", StartTime: at, EndTime: &at, ExitCode: &code,
+				}))
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			dir := filepath.Join(t.TempDir(), "journal")
+			before := survivingManager(t, dir)
+			ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
+			proc, err := before.StartProcess(context.Background(), StartProcessOptions{
+				Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+				WorkingDir: t.TempDir(),
+			})
+			require.NoError(t, err)
+			ready.awaitSignal(t)
+			procs, _ := before.HandOff(true)
+			require.Len(t, procs, 1)
+			spoil(t, dir, proc.ID)
 
-	const recID = "crash-orphan"
-	rec := journalRecord{
-		ID: recID, Command: "dev server", Status: "running", StartTime: testEpoch,
-		PID: orphan.Process.Pid, PGID: orphan.Process.Pid, StartTicks: id.Start, FileOutput: true,
+			after := imageWith(t, dir, procs)
+			require.Equal(t, "running", readJournalRecord(t, dir, proc.ID).Status)
+			requireTakenOver(t, after, proc.ID, gate)
+			require.Equal(t, 5, *readJournalRecord(t, dir, proc.ID).ExitCode)
+		})
 	}
-	data, err := json.Marshal(rec)
-	require.NoError(t, err)
-	require.NoError(t, os.WriteFile(filepath.Join(dir, recID+".json"), data, 0o600))
-
-	m := newTestBGManager()
-	installJournal(t, m, dir)
-	got, err := m.GetProcess(recID)
-	require.NoError(t, err)
-	require.Equal(t, StatusStale, got.StatusSafe())
-	await(t, waited, "the orphan to be stopped")
 }
 
-// A normal stop is unchanged: KillAllRunning kills a file-backed process
-// too, and the journal says so.
-func TestBackgroundFileOutputProcessKilledOnNormalShutdown(t *testing.T) {
+// requireTakenOver checks m runs the process that printed "one" to its end.
+func requireTakenOver(t *testing.T, m *BackgroundManager, id string, gate fifo) {
+	t.Helper()
+	adopted, err := m.GetProcess(id)
+	require.NoError(t, err)
+	require.Equal(t, "running", adopted.StatusSafe())
+	gate.open(t)
+	status, exitCode := waitDone(t, adopted)
+	require.Equal(t, "failed", status)
+	require.Equal(t, 5, *exitCode)
+	require.Equal(t, []string{"one", "two"}, texts(t, m, id, 0))
+}
+
+// A journal the new image cannot use costs the history, not the commands: they
+// run on in it, and a revert hands them back.
+func TestBackgroundTakeOverWithoutAJournal(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "journal")
+	before := survivingManager(t, dir)
+	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
+	proc, err := before.StartProcess(context.Background(), StartProcessOptions{
+		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 5`, ready, gate),
+		WorkingDir: t.TempDir(),
+	})
+	require.NoError(t, err)
+	ready.awaitSignal(t)
+	procs, _ := before.HandOff(true)
+
+	notADir := filepath.Join(t.TempDir(), "journal")
+	require.NoError(t, os.WriteFile(notADir, nil, 0o600))
+	updated := newTestBGManager()
+	_, err = newTestJournal(notADir).install(updated, testEpoch, procs)
+	require.Error(t, err)
+	reverted := nextImage(t, updated, dir)
+	requireTakenOver(t, reverted, proc.ID, gate)
+}
+
+// A normal stop is unchanged: KillAllRunning kills a process that
+// could cross too, and the journal says so.
+func TestBackgroundProcessKilledOnNormalShutdown(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	m := survivingManager(t, dir)
 	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
@@ -428,13 +460,12 @@ func TestBackgroundFileOutputProcessKilledOnNormalShutdown(t *testing.T) {
 	require.Equal(t, "killed", proc.StatusSafe())
 	require.False(t, alive(pid), "a normal stop kills it")
 	require.Equal(t, "killed", readJournalRecord(t, dir, proc.ID).Status, "the kill is journaled before KillAllRunning returns")
-	requireFiles(t, dir, proc.ID, false, "reaped here, so its files are removed")
 }
 
-// File-backed output reads like piped output: every line, split by stream,
+// Output read by a hotswap.Child reads like os/exec's: every line, split by stream,
 // an unterminated last line kept, and complete once the process is reported
 // finished.
-func TestBackgroundFileOutputIsCompleteAtCompletion(t *testing.T) {
+func TestBackgroundOutputIsCompleteAtCompletion(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "journal")
 	m := survivingManager(t, dir)
 	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
@@ -449,95 +480,6 @@ func TestBackgroundFileOutputIsCompleteAtCompletion(t *testing.T) {
 	require.NoError(t, err)
 	require.Equal(t, "line-1\nline-2\nline-3\nno newline\n", stdout)
 	require.Equal(t, "oops\n", stderr)
-}
-
-// failHandOff makes m's journal refuse every handoff (a full disk), running
-// during first, inside the window between the handoff's output read and the
-// undo.
-func failHandOff(m *BackgroundManager, dir string, during func()) {
-	cb := newTestJournal(dir).Callback()
-	cb.OnHandOff = func(string, [2]int64) error {
-		during()
-		return errors.New("no space left on device")
-	}
-	m.SetPersistenceCallback(cb)
-}
-
-// A handoff the journal refuses is undone, and then the process is stopped,
-// as any process that cannot survive the exec is. One reaper throughout: the
-// stop only signals and waits for the process's own waiter, which reaps it
-// once and only then removes its files.
-func TestBackgroundFailedHandOffOfALiveProcessIsStoppedByItsOneReaper(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "journal")
-	m := survivingManager(t, dir)
-	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
-	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s`, ready, gate),
-		WorkingDir: t.TempDir(),
-	})
-	require.NoError(t, err)
-	pid := proc.GetPID()
-	ready.awaitSignal(t)
-	failHandOff(m, dir, func() {
-		require.True(t, alive(pid), "the process is alive when the handoff fails")
-		requireFiles(t, dir, proc.ID, true, "files are kept during a handoff")
-		require.Zero(t, proc.handoff.reapCount())
-	})
-
-	m.HandOffForExec()
-
-	status, _ := waitDone(t, proc)
-	require.Equal(t, "killed", status, "a process that cannot be handed off is stopped")
-	require.False(t, alive(pid))
-	require.Equal(t, 1, proc.handoff.reapCount(), "reaped exactly once, by its own waiter")
-	requireFiles(t, dir, proc.ID, false, "removed by the one reaper, after it reaped")
-	rec := readJournalRecord(t, dir, proc.ID)
-	require.False(t, rec.HandedOff)
-	require.Equal(t, "killed", rec.Status)
-	// Its output says the update stopped it, so the agent re-runs it.
-	require.Equal(t, []string{"one", updateStopNote}, texts(t, m, proc.ID, 0))
-}
-
-// A process that exits inside the window of a handoff the journal refuses is
-// not stopped: the undo restarts its parked waiter, which reaps it once with
-// its own exit status; its files stay until then.
-func TestBackgroundFailedHandOffOfAProcessThatExitsInTheWindowIsReapedOnce(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "journal")
-	m := survivingManager(t, dir)
-	ready, gate := newFIFO(t, "ready"), newFIFO(t, "gate")
-	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-		Command:    fmt.Sprintf(`echo one; echo > %s; read _ < %s; echo two; exit 3`, ready, gate),
-		WorkingDir: t.TempDir(),
-	})
-	require.NoError(t, err)
-	pid := proc.GetPID()
-	ready.awaitSignal(t)
-	failHandOff(m, dir, func() {
-		gate.open(t)
-		awaitReturn(t, "the child to exit", func() error { return waitExited(pid) })
-		await(t, proc.handoff.parkedSignal(), "the waiter to decline to reap during the handoff")
-		require.Zero(t, proc.handoff.reapCount(), "not reaped while handing off")
-		requireFiles(t, dir, proc.ID, true, "files are kept until the reap")
-		select {
-		case <-proc.done:
-			t.Fatal("completed while handing off")
-		default:
-		}
-	})
-
-	m.HandOffForExec()
-
-	status, exitCode := waitDone(t, proc)
-	require.Equal(t, "failed", status, "it exited by itself: not stopped, not marked killed")
-	require.NotNil(t, exitCode)
-	require.Equal(t, 3, *exitCode)
-	require.Equal(t, 1, proc.handoff.reapCount(), "reaped exactly once, by its restarted waiter")
-	requireFiles(t, dir, proc.ID, false, "removed by the one reaper, after it reaped")
-	require.Equal(t, []string{"one", "two"}, texts(t, m, proc.ID, 0))
-	rec := readJournalRecord(t, dir, proc.ID)
-	require.False(t, rec.HandedOff)
-	require.Equal(t, "failed", rec.Status)
-	require.Equal(t, 3, *rec.ExitCode)
 }
 
 // startBlockedBeforeRegistration starts a command on m whose StartProcess
@@ -574,7 +516,12 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	started := startBlockedBeforeRegistration(t, m, "read _ < "+string(newFIFO(t, "gate")), release)
 
 	resumed := make(chan func(), 1)
-	go func() { resumed <- m.HandOffForExec() }()
+	var procs []hotswap.Process
+	go func() {
+		handed, takeBack := m.HandOff(true)
+		procs = handed
+		resumed <- takeBack
+	}()
 	await(t, m.starts.closedSignal(), "the handoff to close the start gate")
 
 	m.beforeRegister = nil
@@ -600,7 +547,8 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	case <-testWaitContext(t).Done():
 		t.Fatal("the test's deadline passed waiting for the handoff")
 	}
-	require.True(t, readJournalRecord(t, dir, proc.ID).HandedOff, "the start that raced the handoff is handed off with the rest")
+	require.Len(t, procs, 1)
+	require.Equal(t, proc.ID, procs[0].ID, "the start that raced the handoff is handed off with the rest")
 	require.True(t, alive(proc.GetPID()))
 
 	// The exec failed: the gate reopens and this image owns the process again.
@@ -611,54 +559,70 @@ func TestBackgroundStartRacingTheHandOffIsIncludedOrRefused(t *testing.T) {
 	require.NoError(t, m.KillProcess(proc.ID))
 	status, _ := waitDone(t, proc)
 	require.Equal(t, "killed", status)
-	require.Equal(t, 1, proc.handoff.reapCount())
 }
 
-// A refused final write must remain retryable in the live manager: files
-// alone are not a replay mechanism. Completion follows successful persistence.
-func TestBackgroundOutputFilesStayUntilTheJournalHasEveryLine(t *testing.T) {
-	dir := filepath.Join(t.TempDir(), "journal")
-	m := survivingManager(t, dir)
-	cb := newTestJournal(dir).Callback()
-	persist := cb.OnOutput
-	attempted := make(chan struct{}, 1)
-	recovered := make(chan struct{})
-	var recoverOnce sync.Once
-	recoverJournal := func() { recoverOnce.Do(func() { close(recovered) }) }
-	defer recoverJournal()
-	cb.OnOutput = func(id string, lines []OutputLineWithSeq) error {
-		select {
-		case <-recovered:
-			return persist(id, lines)
-		default:
-			select {
-			case attempted <- struct{}{}:
-			default:
-			}
-			return errors.New("no space left on device")
-		}
-	}
-	m.SetPersistenceCallback(cb)
-	proc, err := m.StartProcess(context.Background(), StartProcessOptions{
-		Command:    `printf 'no newline'`,
-		WorkingDir: t.TempDir(),
-	})
+// A start whose record the journal never takes does not hold up the handoff:
+// its process runs already, and is handed over with the rest.
+func TestBackgroundHandOffDoesNotWaitForAStartStuckInTheJournal(t *testing.T) {
+	grace, gateWait := KillGraceTimeout, startGateWait
+	KillGraceTimeout, startGateWait = 200*time.Millisecond, 200*time.Millisecond
+	t.Cleanup(func() { KillGraceTimeout, startGateWait = grace, gateWait })
+	m, creating, release := newTestBGManager(), make(chan string, 1), make(chan struct{})
+	m.SetPersistenceCallback(&PersistenceCallback{OnCreate: func(p *BackgroundProcess) error {
+		creating <- p.ID
+		<-release
+		return nil
+	}})
+	m.EnableHandOver()
+	started, gate := make(chan struct{}), newFIFO(t, "gate")
+	go func() {
+		defer close(started)
+		_, _ = m.StartProcess(context.Background(), StartProcessOptions{Command: "read _ < " + string(gate), WorkingDir: t.TempDir()})
+	}()
+	t.Cleanup(func() { close(release); <-started })
+	id := testkit.Receive(t, "the start to reach the journal", creating)
+
+	handed := make(chan []hotswap.Process, 1)
+	go func() {
+		procs, _ := m.HandOff(true) // the exec follows
+		handed <- procs
+	}()
+	procs := testkit.Receive(t, "the handoff", handed)
+	require.Len(t, procs, 1)
+	require.Equal(t, id, procs[0].ID)
+	after := imageWith(t, filepath.Join(t.TempDir(), "journal"), procs)
+	taken, err := after.GetProcess(id)
 	require.NoError(t, err)
-	await(t, attempted, "the final journal write to fail")
-	requireFiles(t, dir, proc.ID, true, "a refused final write retains the files")
-	select {
-	case <-proc.done:
-		t.Fatal("completion reported before final output was journaled")
-	default:
-	}
-	recoverJournal()
-	status, _ := waitDone(t, proc)
+	gate.open(t)
+	status, _ := waitDone(t, taken)
 	require.Equal(t, "completed", status)
-	requireFiles(t, dir, proc.ID, false, "a successful retry removes the files")
-	journal := newTestJournal(dir)
-	journal.mu.Lock()
-	lines, _ := journal.readOutputLocked(proc.ID)
-	journal.mu.Unlock()
-	require.Len(t, lines, 1)
-	require.Equal(t, "no newline", lines[0].Text)
+}
+
+// What a handoff reserves for the processes is what it then stashes: one file
+// for each that crosses, none for one that is stopped or over.
+func TestBackgroundHandOffStashesWhatItCounts(t *testing.T) {
+	m := newTestBGManager()
+	start := func(command string) *BackgroundProcess {
+		p, err := m.StartProcess(context.Background(), StartProcessOptions{Command: command, WorkingDir: t.TempDir()})
+		require.NoError(t, err)
+		return p
+	}
+	start("sleep 300") // before EnableHandOver: it cannot cross
+	require.Zero(t, m.HandOffStashes())
+	m.EnableHandOver()
+	waitDone(t, start("true"))
+	require.Zero(t, m.HandOffStashes())
+	start("sleep 300")
+	start("sleep 300")
+	require.Equal(t, 2, m.HandOffStashes())
+
+	procs, _ := m.HandOff(true)
+	stashes := 0
+	for _, p := range procs {
+		if p.Files[fileLines] != nil {
+			stashes++
+		}
+		hotswap.Abandon(p)
+	}
+	require.Equal(t, 2, stashes)
 }

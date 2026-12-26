@@ -106,7 +106,7 @@ func FromWorkflowTrigger(wt *reliantv1.WorkflowTrigger) (*Source, error) {
 
 func fromSchedule(src *reliantv1.ScheduleSource) (*Source, error) {
 	cfg := ScheduleConfigFromProto(src)
-	if _, err := ValidateSchedule(cfg); err != nil {
+	if err := ValidateSchedule(cfg); err != nil {
 		return nil, err
 	}
 	return marshalSource(core.TriggerKindSchedule, cfg, "", false)

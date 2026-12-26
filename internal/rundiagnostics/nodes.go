@@ -8,6 +8,7 @@ package rundiagnostics
 import (
 	"encoding/json"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -30,7 +31,10 @@ const (
 )
 
 // Nodes preserves attempt and loop identities instead of collapsing a failed
-// iteration behind a later successful one. Rows arrive newest first.
+// iteration behind a later successful one. Rows arrive newest first. An action
+// or invoke_tool attempt that reported is_error is failed, with what it
+// reported as its error, though the run may have gone on past it
+// (core.RunOutcomeFailureHandled).
 func Nodes(rows []*core.StepExecution) []*pb.RunNodeExecution {
 	if len(rows) > RecordLimit {
 		rows = rows[:RecordLimit]
@@ -61,6 +65,11 @@ func Nodes(rows []*core.StepExecution) []*pb.RunNodeExecution {
 			// Message is the text a save_message node wrote. Shown only on a
 			// failed node: a failure-outcome node's text is why the run failed.
 			Message string `json:"message"`
+			// IsError and Content are what an action or invoke_tool node
+			// reported; the read carries them only for one that reported an
+			// error.
+			IsError bool   `json:"is_error"`
+			Content string `json:"content"`
 			Omitted bool   `json:"_diagnostic_omitted"`
 		}
 		outputJSON := ptr.From(row.OutputJSON)
@@ -77,7 +86,7 @@ func Nodes(rows []*core.StepExecution) []*pb.RunNodeExecution {
 		switch {
 		case row.ActivityName == "SkippedStep" || output.Skipped:
 			n.Status = "skipped"
-		case ptr.From(row.ErrorMessage) != "" || row.Success != nil && !*row.Success || row.ExitCode != nil && *row.ExitCode != 0:
+		case attemptFailed(row) || output.IsError:
 			n.Status = "failed"
 		}
 		if strings.HasSuffix(row.ActivityName, "ExecuteRunStep") || n.ExitCode != nil {
@@ -93,17 +102,28 @@ func Nodes(rows []*core.StepExecution) []*pb.RunNodeExecution {
 		} else {
 			scanBudget -= len(errorText)
 		}
-		if n.Status == "failed" && row.ActivityName == "SaveMessage" && strings.TrimSpace(output.Message) != "" &&
-			!strings.HasPrefix(errorText, "[error omitted") {
+		// What the node itself said about failing: a save_message node's
+		// text, or the content of a node that reported is_error.
+		var said string
+		switch {
+		case row.ActivityName == "SaveMessage":
+			said = output.Message
+		case output.IsError:
+			said = output.Content
+		}
+		if n.Status == "failed" && strings.TrimSpace(said) != "" && !strings.HasPrefix(errorText, "[error omitted") {
 			if errorText != "" {
 				errorText += ": "
 			}
-			errorText += output.Message
+			errorText += said
 		}
 		if errorText == "" && n.Status == "failed" {
-			if n.ExitCode != nil {
+			switch {
+			case n.ExitCode != nil:
 				errorText = fmt.Sprintf("command exited with code %d", *n.ExitCode)
-			} else {
+			case output.IsError:
+				errorText = "the node reported is_error"
+			default:
 				errorText = "node reported failure"
 			}
 			if n.StderrTail != "" {
@@ -150,19 +170,90 @@ func bounded(s string, maxBytes, lines int) string {
 	return strings.ToValidUTF8(s, "")
 }
 
-// Failure describes the newest failing attempt, using precisely the projection
-// a user sees. It is safe to persist as a fallback assistant message.
-func Failure(rows []*core.StepExecution) string {
-	for _, node := range Nodes(rows) {
+// attemptFailed reports whether the attempt's own record says it failed: an
+// error, success false, or a non-zero exit code.
+func attemptFailed(row *core.StepExecution) bool {
+	return ptr.From(row.ErrorMessage) != "" || row.Success != nil && !*row.Success || row.ExitCode != nil && *row.ExitCode != 0
+}
+
+// onlyReportedError reports whether the one thing wrong with an attempt is that
+// it reported is_error. Its activity succeeded and the graph routed on the
+// error, so it is never why a run failed.
+func onlyReportedError(row *core.StepExecution) bool {
+	if attemptFailed(row) || len(ptr.From(row.OutputJSON)) > ScanLimit {
+		return false
+	}
+	var output struct {
+		IsError bool `json:"is_error"`
+	}
+	return json.Unmarshal([]byte(ptr.From(row.OutputJSON)), &output) == nil && output.IsError
+}
+
+// nodeInstance is one execution of a node in one run, as
+// store.FirstHandledNodeFailure tells them apart. A row carries one loop level,
+// so under nested loops the same iteration of two outer ones is one instance.
+type nodeInstance struct {
+	runID, workflowID, node, loopNodeID string
+	loopIteration                       int64
+}
+
+func instanceOf(row *core.StepExecution) nodeInstance {
+	key := nodeInstance{runID: ptr.From(row.RunID), workflowID: row.WorkflowID,
+		node: ptr.From(row.NodePath), loopNodeID: ptr.From(row.LoopNodeID), loopIteration: -1}
+	if row.NodePath == nil {
+		key.node = row.StepID
+	}
+	if row.LoopIteration != nil {
+		key.loopIteration = *row.LoopIteration
+	}
+	return key
+}
+
+// lastAttempts drops each attempt that a newer one of the same node instance
+// superseded: a retry that recovered leaves its failed attempts recorded. Rows
+// arrive newest first. A skip is not an attempt, so it supersedes nothing.
+func lastAttempts(rows []*core.StepExecution) []*core.StepExecution {
+	seen := make(map[nodeInstance]bool, len(rows))
+	out := make([]*core.StepExecution, 0, len(rows))
+	for _, row := range rows {
+		key := instanceOf(row)
+		if seen[key] {
+			continue
+		}
+		seen[key] = row.ActivityName != "SkippedStep"
+		out = append(out, row)
+	}
+	return out
+}
+
+// Cause is the newest attempt that can be why a run failed, or nil. Only a node
+// instance's last attempt can be (lastAttempts). Of those it passes over one
+// that only reported is_error (onlyReportedError), so a run that failed
+// elsewhere is not blamed on an error it had already handled. What it passes
+// over takes none of the text budget from the attempt that did fail the run.
+func Cause(rows []*core.StepExecution) *pb.RunNodeExecution {
+	// In this order: a last attempt that only reported is_error still
+	// supersedes the failed one before it.
+	for _, node := range Nodes(slices.DeleteFunc(lastAttempts(rows), onlyReportedError)) {
 		if node.Status == "failed" {
-			id := node.NodePath
-			if id == "" {
-				id = node.NodeId
-			}
-			return fmt.Sprintf("Node %s failed: %s", logging.RedactText(id), node.Error)
+			return node
 		}
 	}
-	return ""
+	return nil
+}
+
+// Failure describes Cause, using precisely the projection a user sees. It is
+// safe to persist as a fallback assistant message.
+func Failure(rows []*core.StepExecution) string {
+	node := Cause(rows)
+	if node == nil {
+		return ""
+	}
+	id := node.NodePath
+	if id == "" {
+		id = node.NodeId
+	}
+	return fmt.Sprintf("Node %s failed: %s", logging.RedactText(id), node.Error)
 }
 
 // ErrorText is a bounded, log-redacted error for failures before any node ran.

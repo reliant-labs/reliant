@@ -45,6 +45,7 @@ import {
 import { reliantAIAvailable } from "@/services/controlPlane/reliantAI";
 
 import { assessCredit, type CreditStatus } from "./lowCredit";
+import { useTrialCredit } from "@/components/SandboxTrial/useSandboxTrial";
 import { useActiveOrg } from "@/hooks/useOrgs";
 
 export interface LowCreditStatus {
@@ -86,6 +87,18 @@ export function useLowCreditStatus(): LowCreditStatus {
   const spendQ = useLLMSpend({ orgId, ...window });
 
   const wallet = walletQ.data?.wallet;
+  const nanos = wallet
+    ? nanosFromFields(wallet.balanceUsdNanos, wallet.balanceUsdMicros, wallet.balanceCents)
+    : null;
+  const totalSpend = spendQ.data?.totalSpend ?? 0;
+  // The server's own day count. Zero means "cannot say", and assessCredit
+  // withholds the runway on it rather than substituting a denominator — the
+  // exact bug that made this estimate render for nobody once before.
+  const sampleDays = spendQ.data?.sampleDays ?? 0;
+  // A trial only changes what "low" means, so it is asked about only when the
+  // usual rule would warn. Until it answers, nothing is said.
+  const wouldWarn = nanos !== null && assessCredit(nanos, totalSpend, sampleDays).urgency === "low";
+  const trial = useTrialCredit({ enabled: available && wouldWarn });
 
   return useMemo(() => {
     if (!available) {
@@ -100,7 +113,7 @@ export function useLowCreditStatus(): LowCreditStatus {
     // A balance we could not read is NOT a balance of zero. Reporting "out of
     // credit" because a request failed would interrupt a user with a full
     // wallet, so a failed read reports healthy and says nothing.
-    if (walletQ.error || !wallet) {
+    if (walletQ.error || !wallet || nanos === null || trial.loading) {
       return {
         status: { urgency: "healthy" as const, runwayDays: null },
         formattedBalance: null,
@@ -109,19 +122,8 @@ export function useLowCreditStatus(): LowCreditStatus {
       };
     }
 
-    const nanos = nanosFromFields(
-      wallet.balanceUsdNanos,
-      wallet.balanceUsdMicros,
-      wallet.balanceCents,
-    );
-    const totalSpend = spendQ.data?.totalSpend ?? 0;
-    // The server's own day count. Zero means "cannot say", and assessCredit
-    // withholds the runway on it rather than substituting a denominator — the
-    // exact bug that made this estimate render for nobody once before.
-    const sampleDays = spendQ.data?.sampleDays ?? 0;
-
     return {
-      status: assessCredit(nanos, totalSpend, sampleDays),
+      status: assessCredit(nanos, totalSpend, sampleDays, trial.creditCents),
       formattedBalance: formatCurrencyFromWalletFields(
         wallet.balanceUsdNanos,
         wallet.balanceUsdMicros,
@@ -130,5 +132,5 @@ export function useLowCreditStatus(): LowCreditStatus {
       available: true,
       dailySpendUsd: sampleDays > 0 ? totalSpend / sampleDays : null,
     };
-  }, [available, wallet, walletQ.error, spendQ.data]);
+  }, [available, wallet, walletQ.error, nanos, totalSpend, sampleDays, trial.loading, trial.creditCents]);
 }

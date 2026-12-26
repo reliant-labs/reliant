@@ -64,7 +64,7 @@ func TestGetRunLeavesOutNodesThatTakeTooLong(t *testing.T) {
 			name:   "failure handled",
 			status: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonCompleted},
 			wf:     db.Workflow{RunOutcome: ptr.Of(core.RunOutcomeFailureHandled)},
-			want:   []string{"State: completed\nOutcome: failure_handled: the run completed, but a node in it failed and its failure path ran.\n"},
+			want:   []string{"State: completed\nOutcome: failure_handled: the run completed, but a node in it failed and its failure path ran. Which one is not known here, because the nodes were left out.\n"},
 		},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -78,7 +78,7 @@ func TestGetRunLeavesOutNodesThatTakeTooLong(t *testing.T) {
 				for _, want := range append(tc.want, "Last assistant message:\nthe last thing said\n", "Nodes: left out, because reading them took longer than 10s.") {
 					require.Contains(t, resp.Content, want)
 				}
-				for _, wrong := range []string{"before its first node ran", "No recorded nodes yet", "Look for the failed node below"} {
+				for _, wrong := range []string{"before its first node ran", "No recorded nodes yet", "Look for the failed node below", "No attempt listed below"} {
 					require.NotContains(t, resp.Content, wrong)
 				}
 

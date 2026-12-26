@@ -99,8 +99,11 @@
 // (FailedPrecondition, reason "status_publishing_unavailable";
 // GetStatusPage's publication.publishing_available says which). A page taken
 // down for abuse ("status_page_taken_down") or whose app moved to another org
-// ("status_page_app_moved") is never published again. Unpublishing always
-// works. A public page whose environment's release later declares no
+// ("status_page_app_moved") is never published again. While the
+// environment's app is scheduled for deletion it is refused
+// ("status_page_app_deletion_scheduled"): the schedule made the page private,
+// and a person publishes it again after cancelling the deletion. Unpublishing
+// always works. A public page whose environment's release later declares no
 // page stays public, built from the last declaration seen while it was
 // public (publication.declaration_missing). ListStatusRevisions is the
 // ledger: every publish, unpublish and written document.

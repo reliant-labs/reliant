@@ -148,14 +148,27 @@ func ListStepExecutionRecordsForChat(ctx context.Context, db orm.Context, chatID
 	return stepExecutionsToCore(rows), nil
 }
 
+// reportedErrorSQL matches an attempt (alias se) of a node that reported
+// is_error: an action or invoke_tool node completes its activity and hands the
+// error to the graph, so nothing else on the row says it failed.
+// FirstHandledNodeFailure counts it and ListRunNodeExecutions shows it, so the
+// two must match the same rows. The activity comes first: it spares reading
+// every other attempt's output.
+const reportedErrorSQL = `se.activity_name IN ('Action', 'InvokeTool') AND se.output_json IS JSON OBJECT
+  AND (se.output_json::jsonb->>'is_error') = 'true'`
+
 // ListRunNodeExecutions reads one workflow subtree, never a different root
 // run in the same chat. Inspect octet_length before any JSON cast: complete
 // output/error values over 16 KiB, or over the 128 KiB cumulative scan budget,
 // are omitted whole. Never take an unsanitized prefix/tail (it could split a
-// secret). Only then extract streams, the safe skipped boolean and, for a
-// save_message NODE, the text it wrote (a failure-outcome node's text is the
-// run's explanation). Resolved inputs and arbitrary output fields never leave
-// Postgres.
+// secret). Only then extract streams, the safe skipped boolean, for a
+// save_message NODE the text it wrote (a failure-outcome node's text is the
+// run's explanation) and, for an attempt that reported is_error
+// (reportedErrorSQL), that flag and the content it reported as its error.
+// Resolved inputs and arbitrary output fields never leave Postgres.
+//
+// run_id comes with each row: the runs of a chat share a workflow id, and only
+// an attempt of the same run supersedes another (rundiagnostics.Cause).
 //
 // A save_message node is a graph node like any other — a run that ends at a
 // `outcome: failure` save_message has no other trace of where it ended — so
@@ -180,12 +193,14 @@ func ListRunNodeExecutions(ctx context.Context, db orm.Context, workflowID strin
 )
 SELECT se.id, se.workflow_id, se.step_id, se.activity_name,
        se.exit_code, se.success, se.duration_ms, se.created_at,
-       se.loop_node_id, se.loop_iteration, se.attempt, se.node_path,
+       se.loop_node_id, se.loop_iteration, se.attempt, se.node_path, se.run_id,
        CASE WHEN coalesce(octet_length(se.error_message), 0) = 0 THEN se.error_message
          WHEN octet_length(se.error_message) > 16384 OR se.scan_bytes > 131072
          THEN '[error omitted: safe diagnostic limit]' ELSE se.error_message END AS error_message,
        CASE WHEN octet_length(se.output_json) > 16384 OR se.scan_bytes > 131072
          THEN '{"_diagnostic_omitted":true}'
+         WHEN `+reportedErrorSQL+`
+         THEN json_build_object('is_error', true, 'content', se.output_json::jsonb->>'content')::text
          WHEN se.output_json IS JSON OBJECT THEN json_build_object(
            'skipped', se.output_json::jsonb->'skipped' = 'true'::jsonb,
            'stdout', CASE WHEN se.activity_name LIKE '%ExecuteRunStep' OR se.exit_code IS NOT NULL THEN se.output_json::jsonb->>'stdout' END,
@@ -200,13 +215,58 @@ ORDER BY se.created_at DESC, se.id DESC`, workflowID, limit).Scan(ctx, &rows)
 	return stepExecutionsToCore(rows), nil
 }
 
+// GroupFolderStatementsSQL reads the group_folder of the newest CallLLM outputs
+// recorded under one workflow id (?0). It is read by a turn whose machine gave
+// no answer, so it must be quick on the largest chat with nothing cached: one
+// backward range of idx_step_executions_chat_read, cut at 400 entries whatever
+// they are, then at most 60 outputs by primary key (a subquery per output, not
+// a join, which the planner may turn into a scan; OFFSET 0 keeps the filter on
+// the statement from reading each output a second time).
+//
+// It never looks at the chat's other workflows: a spawned sub-agent runs in
+// its chat's Temporal execution, so its steps are recorded under that
+// execution's id, and none under its own workflow. Probing each of them read
+// every one to its end for a CallLLM row that is never there (prod,
+// 2026-12-24: 2 to 29 s cold).
+//
+// 60 outputs reach past the turns that stated nothing (sub-agents in
+// worktrees of their own): in 12 hours of prod's group chats, 3 of 3,307 turns
+// had their chat's last statement further back.
+const GroupFolderStatementsSQL = `SELECT s.statement FROM (
+ SELECT calls.created_at, (
+   SELECT CASE WHEN se.output_json IS JSON OBJECT THEN (se.output_json::jsonb->'group_folder')::text END
+   FROM step_executions se WHERE se.id = calls.id
+ ) AS statement
+ FROM (
+   SELECT newest.id, newest.created_at FROM (
+     SELECT id, created_at, activity_name, success FROM step_executions
+     WHERE workflow_id = ?0 ORDER BY created_at DESC LIMIT 400
+   ) newest
+   WHERE newest.activity_name = 'CallLLM' AND newest.success = 1
+   ORDER BY newest.created_at DESC LIMIT 60
+ ) calls OFFSET 0
+) s WHERE s.statement IS NOT NULL
+ORDER BY s.created_at DESC`
+
+// RecentGroupFolderStatements returns what the recent turns recorded under
+// workflowID (their Temporal execution's workflow id, sub-agents' turns
+// included) stated about their chat's group folder, newest first
+// (CallLLMOutput.group_folder, as JSON).
+func RecentGroupFolderStatements(ctx context.Context, db orm.Context, workflowID string) ([]string, error) {
+	var out []string
+	if err := db.Bun().NewRaw(GroupFolderStatementsSQL, workflowID).Scan(ctx, &out); err != nil {
+		return nil, fmt.Errorf("read the recorded group folder statements: %w", err)
+	}
+	return out, nil
+}
+
 // HandledNodeFailure is a node of a completed run whose last attempt failed:
 // the run went on past it, so its failure was handled (core.RunOutcomeFailureHandled).
 // A node failed when its activity did (an error recorded on the attempt), or
-// when it is an action or invoke_tool node that reported is_error: those
-// complete their activity and hand the error to the graph to route on, which
-// is a failure path running. A run node's non-zero exit code is not one: a
-// command's exit status is routinely the answer it was run for.
+// when it reported is_error (reportedErrorSQL): that hands the error to the
+// graph to route on, which is a failure path running. A run node's non-zero
+// exit code is not one: a command's exit status is routinely the answer it was
+// run for.
 type HandledNodeFailure struct {
 	// Node is the node's path in the run (its step id at the top level).
 	Node string `bun:"node"`
@@ -257,8 +317,7 @@ func FirstHandledNodeFailure(ctx context.Context, db orm.Context, workflowID, ru
     SELECT DISTINCT ON (se.workflow_id, coalesce(se.node_path, se.step_id), coalesce(se.loop_node_id, ''), coalesce(se.loop_iteration, -1))
            coalesce(se.node_path, se.step_id) AS node, se.created_at, se.id,
            CASE WHEN se.success = 0 AND coalesce(se.error_message, '') <> '' THEN se.error_message
-                WHEN se.activity_name IN ('Action', 'InvokeTool') AND se.output_json IS JSON OBJECT
-                     AND (se.output_json::jsonb->>'is_error') = 'true'
+                WHEN `+reportedErrorSQL+`
                 THEN coalesce(nullif(left(se.output_json::jsonb->>'content', 2000), ''), 'the node reported is_error')
            END AS failure
     FROM step_executions se

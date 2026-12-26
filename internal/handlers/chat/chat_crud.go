@@ -65,6 +65,9 @@ func (s *Service) startChat(
 		}
 		msg.ProjectId = projectID
 	}
+	if msg.GetLeastBusyMachine() && (msg.GetDaemonId() != "" || msg.GetNoMachine() || msg.GetChatId() != "") {
+		return nil, svcerr.InvalidArgument("least_busy_machine places a new chat; it cannot be combined with daemon_id, no_machine or chat_id")
+	}
 	// A start on a project group is a start on its primary with the others
 	// attached, resolved (and snapshotted) here, before anything reads
 	// project_id.
@@ -100,6 +103,9 @@ func (s *Service) startChat(
 		"message_count":    len(msg.Messages),
 		"attachment_count": len(msg.Attachments),
 	}
+	if msg.GetPhoneChat() && phoneTitlePlaceholder(msg.GetTitle()) {
+		payload[core.PayloadPhoneTitle] = msg.GetTitle()
+	}
 	for key, value := range extraPayload {
 		payload[key] = value
 	}
@@ -112,6 +118,7 @@ func (s *Service) startChat(
 
 	spec := launch.Spec{
 		GeneralChat: msg.GetGeneralChat(),
+		PhoneChat:   msg.GetPhoneChat(),
 		OwnerUserID: userID,
 		ProjectID:   msg.ProjectId,
 		WorktreeID:  msg.WorktreeId,
@@ -133,8 +140,10 @@ func (s *Service) startChat(
 		// An interactive start always had both of these, and still does. A
 		// branch is not a first turn of new work, so it skips the probe. A
 		// command-line run is always titled by StartChat (RunTitle), and a
-		// generated title would replace it with "Run X Workflow".
-		GenerateTitle:   eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
+		// generated title would replace it with "Run X Workflow". A phone
+		// chat's first message is the app's, so it is named later, by what
+		// is said (titlePhoneChat).
+		GenerateTitle:   !msg.GetPhoneChat() && eventKind != core.TriggerEventKindCLIRun && (eventKind != core.TriggerEventKindAgentStartRun || len(msg.Messages) > 0),
 		GreenfieldProbe: !msg.GetGeneralChat() && msg.GetChatId() == "",
 	}
 	if jwt, ok := auth.GetUserJWT(userID); ok {
@@ -232,14 +241,52 @@ func (s *Service) startChat(
 			return nil, err
 		}
 	}
+	// A new chat that names no machine is placed here, once, so the machine
+	// woken below is the one the launcher stores. A repeat of a named start is
+	// about the chat the first attempt created, on the machine it was given.
+	if msg.GetChatId() == "" && chosen == "" && !spec.NoMachine {
+		if clientID != "" {
+			if existing, getErr := s.getChatForUser(ctx, newChatID, userID); getErr == nil {
+				wakeChat = existing
+			}
+		}
+		if wakeChat == nil {
+			//nolint:staticcheck // SA1019: deprecated for clients only (startOnGroup sets it)
+			attached := msg.GetAttachedProjectIds()
+			spec.NewChatMachine = s.machineForNewChat(ctx, eventKind, spec, attached, msg.GetLeastBusyMachine())
+		}
+	}
 	// A new chat has no row yet; the wake still has to target the machine the
 	// launcher will pin it to, so it is asked about the chat it will be. A run
 	// with no machine skips the wake outright rather than relying on the row.
 	if !spec.NoMachine {
 		if wakeChat == nil {
 			wakeChat = &db.Chat{UserID: userID, ProjectID: msg.ProjectId, WorktreeID: msg.WorktreeId}
+			if spec.NewChatMachine != "" {
+				wakeChat.ActiveDaemonID = &spec.NewChatMachine
+			}
 		}
 		s.wakeDaemonForAttendedTurn(ctx, userID, wakeChat)
+	}
+
+	// The first send in a chat that already has a transcript (a branch, a
+	// general chat continued in a project) is recorded as its sender's, as
+	// SendMessage records every later one. A chat member's message copied into
+	// that transcript is the chat's latest human turn until then
+	// (store.LatestHumanTurnAuthor); unstamped, this send would not end it,
+	// and the owner's own turn would be funded as the member's. Only the
+	// user message is stamped, and not one an agent sent (core.AuthorColumns).
+	launchCtx := ctx
+	if id := msg.GetChatId(); id != "" {
+		existing, getErr := s.getChatForUser(ctx, id, userID)
+		switch {
+		case getErr == nil:
+			launchCtx = db.WithMessageAuthor(ctx, s.sendAuthor(ctx, existing, userID))
+		case !errors.Is(getErr, core.ErrChatNotFound):
+			// Not started unstamped: that would hold the owner's turn.
+			return nil, svcerr.WrapOr(getErr, svcerr.Internal("failed to get chat"))
+		}
+		// A chat that is not theirs is the launcher's to refuse.
 	}
 
 	if clientID != "" {
@@ -253,7 +300,7 @@ func (s *Service) startChat(
 		defer s.runs.LockRunControl(ctx, chatID)()
 	}
 
-	result, err := s.launcher().Launch(ctx, event, spec)
+	result, err := s.launcher().Launch(launchCtx, event, spec)
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to start chat"))
 	}

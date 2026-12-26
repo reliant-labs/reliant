@@ -29,6 +29,7 @@ import {
   ListCollapse,
   FolderInput,
   Users,
+  UserPlus,
   Bot,
   ChevronDown,
 } from "lucide-react";
@@ -56,12 +57,15 @@ import { chatPlacementAction } from "./chatPlacementAction";
 import { useThreadNavigation } from "./useThreadNavigation";
 import { setChatThreadMode, useChatThreadMode } from "./thread-views/useChatThreadMode";
 import { ShareChatDialog } from "../Sharing/ShareChatDialog";
+import { ChatMembersPanel } from "../Sharing/ChatMembersPanel";
+import { useChatMembers } from "../../hooks/chat-member-queries";
 import { ChatAppTag } from "../Projects/ChatAppTag";
 import { ResourceVisibility } from "../../gen/reliant/v1/common_pb";
 import { canShareChat } from "../Sharing/shareTargets";
 import { useTopBarSlot } from "../Layout/topBar";
 import { useDaemonStatus } from "../../hooks/useDaemonStatus";
 import { useTitleBarChrome } from "../../hooks/useTitleBarChrome";
+import { chatAccessChipLabel } from "@/lib/chatAccess";
 import { machineDisplayName } from "@/lib/machineName";
 import { useProjectStore } from "../../store/projectStore";
 import { useMediaQuery } from "../../hooks/useMediaQuery";
@@ -174,6 +178,12 @@ export function ChatHeader({
   const isShared = chat?.visibility === ResourceVisibility.ORG;
   // Only the owner shares, and only a chat of an org (SharingService).
   const canShare = canShareChat(chat);
+  // Who has access (chat-collaboration.md §14): offered once the deployment
+  // allows grants, and still while anyone holds one, so a grant can always
+  // be taken back. Viewers see it too: who else is here, and their own leave.
+  const [isMembersOpen, setIsMembersOpen] = useState(false);
+  const chatMembers = useChatMembers(isNewChat ? null : chatId, chat?.orgId).data;
+  const showMembers = !isNewChat && !!chatMembers && (chatMembers.grantsEnabled || chatMembers.memberCount > 0);
   const [isEditingTitle, setIsEditingTitle] = useState(false);
   const [editedTitle, setEditedTitle] = useState("");
   const menuRef = useRef<HTMLDivElement>(null);
@@ -321,14 +331,14 @@ export function ChatHeader({
       {/* The app the chat was started from (Chat.app_name, D4). */}
       {!isNewChat && showAppTag && chat?.appName && <ChatAppTag name={chat.appName} />}
 
-      {/* Shared with the org: the owner's reminder, the viewer's "read only". */}
+      {/* Shared with the org: the owner's reminder; a member's access level. */}
       {!isNewChat && (isShared || isViewer) && (
         <span
           className="inline-flex flex-shrink-0 items-center gap-1 px-1 text-meta text-muted-foreground"
           data-testid="chat-shared-chip"
         >
           <Users className="size-3.5" aria-hidden />
-          {isViewer ? "Read only" : "Shared"}
+          {chatAccessChipLabel(chat)}
         </span>
       )}
 
@@ -419,6 +429,20 @@ export function ChatHeader({
                 >
                   <Users className="size-4 text-muted-foreground" />
                   {isShared ? "Stop sharing…" : "Share…"}
+                </button>
+              )}
+
+              {showMembers && (
+                <button
+                  onClick={() => {
+                    setIsMembersOpen(true);
+                    setIsMenuOpen(false);
+                  }}
+                  className={menuItemClass}
+                  data-testid="chat-menu-members"
+                >
+                  <UserPlus className="size-4 text-muted-foreground" />
+                  People with access…
                 </button>
               )}
 
@@ -557,6 +581,15 @@ export function ChatHeader({
       )}
       {canShare && chatId && (
         <ShareChatDialog chatId={chatId} open={isShareOpen} onClose={() => setIsShareOpen(false)} />
+      )}
+      {showMembers && chatId && chat?.orgId && (
+        <ChatMembersPanel
+          chatId={chatId}
+          orgId={chat.orgId}
+          open={isMembersOpen}
+          onClose={() => setIsMembersOpen(false)}
+          sharedWithOrg={isShared}
+        />
       )}
     </>
   );

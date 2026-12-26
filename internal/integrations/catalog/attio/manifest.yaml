@@ -10,13 +10,33 @@
 # account can sync (design-repo-free-gtm.md G9). Workflows made from the v5
 # template keep reading the secret: nothing here changes them.
 #
-# A connection is ONE Attio workspace. Its credential is an access token: an
-# API key generated in Attio (Workspace settings > Developers), which Attio
-# sends as "Authorization: Bearer <token>". Attio's OAuth flow needs an
-# Attio app registered to Reliant (an unpublished one reaches at most 25
-# workspaces); it is not offered until one is. Scopes GTM's CRM sync needs:
-# record_permission:read-write, object_configuration:read-write,
-# note:read-write and user_management:read.
+# A connection is ONE Attio workspace. Its credential is an access token,
+# sent as "Authorization: Bearer <token>", from either:
+#   - Sign in (OAuth 2 authorization code with PKCE) through ONE Reliant app
+#     in Attio's developer console (build.attio.com). Its client is
+#     RELIANT_OAUTH_ATTIO_CLIENT_ID / _CLIENT_SECRET; with either unset,
+#     sign-in is listed as not available and the API key is what remains.
+#     Listed first, so the connect dialog offers it first.
+#   - An API key generated in Attio (Workspace settings > Developers).
+# Scopes GTM's CRM sync needs: record_permission:read-write,
+# object_configuration:read-write, note:read-write and user_management:read.
+#
+# The OAuth flow (docs.attio.com/docs/oauth/authorize.md, token.md and
+# revoke.md, fetched 2026-12-24):
+#   - There is no `scope` parameter: an app's scopes are set in Attio's
+#     developer console, so this method declares none. What is set there is
+#     what a signed-in connection may do.
+#   - token_level=workspace (Attio's default, pinned): the token acts as the
+#     workspace, as an API key does and as the CRM sync needs. Only a
+#     workspace admin can grant one.
+#   - The token response is access_token and token_type only: no refresh
+#     token and no expiry. It is used until Attio refuses it: a 401 on a
+#     request marks the connection for signing in again. (GET /v2/self
+#     answers 200 {"active": false} instead, which marks nothing.)
+#   - Deleting a signed-in connection revokes its token: POST
+#     /oauth/revoke with the form field `token` (204). An API key is the
+#     person's own, and is only destroyed here.
+#   - An unpublished app can be installed in at most 25 workspaces.
 #
 # FIXED BASE URL, as the growth manifest: the token is only ever sent to
 # api.attio.com. The request action takes a path relative to /v2 (what the
@@ -47,18 +67,28 @@ connection:
   default_headers:
     Accept: application/json
   auth:
+    - oauth2:
+        authorize_url: https://app.attio.com/authorize
+        token_url: https://app.attio.com/oauth/token
+        pkce: S256
+        authorize_params:
+          token_level: workspace
+        revoke:
+          method: POST
+          url: https://app.attio.com/oauth/revoke
     - api_key:
         in: header
         name: Authorization
         prefix: "Bearer "
         label: >-
-          Attio API key (Workspace settings > Developers). For GTM's CRM sync give it
-          record_permission:read-write, object_configuration:read-write,
-          note:read-write and user_management:read.
+          Attio API key (Workspace settings > Developers). Set Records, Object
+          Configuration and Notes to Read-write, and User Management to Read.
   # Identify: GET /v2/self, needs no scope. A revoked or unknown token answers
-  # 200 {"active": false} with no workspace_id, which fails the probe.
+  # 200 {"active": false} with no workspace_id, which `ok` reads as refused
+  # credentials rather than as Attio being unreachable.
   probe:
     path: /self
+    ok: response.active == true
     external_id: response.workspace_id
     label: response.?workspace_name.orValue(response.workspace_id)
 
@@ -95,12 +125,12 @@ actions:
           retryable: false
           message: >-
             Attio rejected the token ({{ type(response) == map ? response.?message.orValue('unauthorized') : 'unauthorized' }}):
-            it was revoked or mistyped. Reconnect Attio in Settings with a current API key.
+            it was revoked or mistyped. Reconnect Attio in Settings: sign in again, or use a current API key.
         - status: 403
           retryable: false
           message: >-
             Attio refused the request ({{ type(response) == map ? response.?message.orValue('forbidden') : 'forbidden' }}).
-            The API key lacks a scope this call needs: give it the scopes in Attio's developer settings.
+            The connection lacks a scope this call needs. For an API key, add it to the key in Attio; if you signed in, sign in again.
         - status: 404
           retryable: false
           message: "Attio returned not found ({{ type(response) == map ? response.?message.orValue('not found') : 'not found' }}): the record or attribute does not exist in this workspace."

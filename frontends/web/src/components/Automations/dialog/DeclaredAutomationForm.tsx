@@ -44,6 +44,7 @@ import { toast } from "sonner";
 
 import {
   triggerErrorMessage,
+  triggerSchedule,
   type ActingIdentityKey,
   type EnableWorkflowInput,
   type EnableWorkflowResult,
@@ -55,7 +56,9 @@ import { useDaemonStatus } from "@/hooks/useDaemonStatus";
 import { useEnableWorkflow, useProjectDaemonInstalls, useTriggers } from "@/hooks/trigger-queries";
 import { useCatalogEntry, useDeclaredTriggerRef, useDeclaredTriggerRefState, useIntegrationEventNaming } from "@/hooks/catalog-queries";
 import { useWorkflowLibrary } from "@/hooks/workflow-library-queries";
-import { describeSchedule } from "@/lib/cronText";
+import { useDescribeSchedule } from "@/hooks/useOwnerTimeZone";
+import { ActingIdentity } from "@/gen/reliant/v1/trigger_pb";
+import { describeSchedule as describeStoredSchedule } from "@/lib/cronText";
 import { deprecationOf, describeDeclaredSource, enabledByDefault, integrationOf, isAlertingWebhook, promptOf, type DeclaredTrigger } from "@/lib/declaredTriggers";
 import { useListRepos } from "@/hooks/repo-service-hooks_gen";
 import { DEFAULT_REPO_INPUT, singleGitHubRepo, withDefaultRepo } from "../oncallSetup";
@@ -92,6 +95,7 @@ import {
   type RunWorkflowValue,
 } from "../../workflow/run/runWorkflowValues";
 import { useWorkflowDefinition } from "../../workflow/useWorkflowDefinition";
+import { ActivationSchedule } from "../ActivationSchedule";
 import { ActingIdentityField, defaultActingIdentity, reliantBotAvailable } from "../ActingIdentityField";
 import { buildDaemonChoices, NO_MACHINE } from "../daemonChoices";
 import { uniqueName } from "./autoName";
@@ -141,6 +145,20 @@ interface FieldError {
   key: string;
   fieldId: string;
   message: string;
+}
+
+/** The identity a declared trigger asks its new activations to act as. */
+function declaredActingIdentity(trigger: DeclaredTrigger): ActingIdentityKey | undefined {
+  if (trigger.actingIdentity === ActingIdentity.OWNER) return "owner";
+  return trigger.actingIdentity === ActingIdentity.APP ? "app" : undefined;
+}
+
+/** The one identity the server gives new activations of `declared` when nobody chooses, or undefined for a mix. */
+function newActivationIdentity(declared: readonly DeclaredTrigger[]): ActingIdentityKey | undefined {
+  const identities = new Set(
+    declared.map((d) => declaredActingIdentity(d) ?? defaultActingIdentity(integrationOf(d)?.integration === "github", reliantBotAvailable())),
+  );
+  return identities.size === 1 ? [...identities][0] : undefined;
 }
 
 /** The mode the existing activations call for, when the host did not choose. */
@@ -228,6 +246,7 @@ export function DeclaredAutomationForm({
   const { projects } = useProjects();
   const currentProjectId = useProjectStore((s) => s.currentProject?.id);
   const naming = useIntegrationEventNaming();
+  const describeSchedule = useDescribeSchedule();
   const title = workflowTitle || workflowRef;
 
   const [projectId, setProjectId] = useState(defaultProjectId ?? currentProjectId ?? projects[0]?.id ?? "");
@@ -256,14 +275,12 @@ export function DeclaredAutomationForm({
   const [machineChosen, setMachineChosen] = useState(false);
   const [connections, setConnections] = useState<Record<string, string>>({});
   const [chosenIdentity, setChosenIdentity] = useState<ActingIdentityKey>();
-  const allGitHub = declared.length > 0 && declared.every((d) => integrationOf(d)?.integration === "github");
-  const anyGitHub = declared.some((d) => integrationOf(d)?.integration === "github");
   const storedIdentity = existing[0]?.actingIdentity;
   const uniformStoredIdentity = existing.length > 0 && existing.every((t) => t.actingIdentity === storedIdentity) ? storedIdentity : undefined;
-  // New activations: the bot. Without a control plane the server refuses a
-  // GitHub source's bot default and defaults others to the owner, so a mix
-  // shows no single default and asks for a choice.
-  const newDefault: ActingIdentityKey | undefined = reliantBotAvailable() || allGitHub ? defaultActingIdentity(allGitHub) : anyGitHub ? undefined : "owner";
+  // New activations: what each declares (`acting_identity`), else the bot.
+  // Without a control plane the server refuses a GitHub source's bot default
+  // and defaults others to the owner. A mix shows no single default.
+  const newDefault = newActivationIdentity(declared);
   const actingIdentity = chosenIdentity ?? (existing.length > 0 ? uniformStoredIdentity : newDefault);
   const [value, setValue] = useState<RunWorkflowValue>({ presets: {}, params: {} });
   const valueRef = useRef(value);
@@ -443,7 +460,8 @@ export function DeclaredAutomationForm({
     for (const t of declared) {
       const slug = t.name ?? "";
       if (!slug || existing.some((a) => a.workflowTrigger === slug)) continue;
-      const name = uniqueName(`${title} · ${describeDeclaredSource(t, describeSchedule, naming)}`, taken);
+      // The stored name says "Your time zone", not which: that can change.
+      const name = uniqueName(`${title} · ${describeDeclaredSource(t, (s) => describeStoredSchedule(s), naming)}`, taken);
       taken.add(name);
       names[slug] = name;
     }
@@ -654,6 +672,13 @@ export function DeclaredAutomationForm({
                 ))}
               </ul>
             )}
+            {existing.map((activation) => (
+              <ActivationSchedule
+                key={activation.id}
+                trigger={activation}
+                label={existing.filter((t) => triggerSchedule(t)).length > 1 ? activation.workflowTrigger : undefined}
+              />
+            ))}
             {onUseCustom && mode === "setup" && (
               <button
                 type="button"
@@ -733,7 +758,9 @@ export function DeclaredAutomationForm({
               onChange={setChosenIdentity}
               defaultHint={chosenIdentity ? undefined : existing.length > 0
                 ? "Each existing trigger keeps its stored identity unless you choose a shared identity here."
-                : reliantBotAvailable()
+                : declared.some((d) => declaredActingIdentity(d))
+                  ? "The workflow says who a new automation writes as. Bot writes never fall back to your account."
+                  : reliantBotAvailable()
                   ? "New automations write to GitHub as Reliant bot unless you choose yourself. Bot writes never fall back to your account."
                   : "New GitHub triggers default to Reliant bot; other triggers write as you. Bot writes never fall back to your account."}
             />

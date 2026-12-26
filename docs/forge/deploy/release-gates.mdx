@@ -144,19 +144,19 @@ Anyone who may promote may change floors, and every change carries its reason an
 
 ## What there is not: automatic rollback
 
-Forge has no rollback command and no down migration, and nothing here reverts a release for you. A rollout that fails to become healthy leaves the previous version serving, and a migration that fails stops the deploy before any workload changes. A release that rolls out fine and then regresses stays live until you act, because by then it has applied its migrations and written data in its new shape.
+Forge has no down migrations and no separate rollback command, and nothing here reverts a release for you. A rollout that fails to become healthy leaves the previous version serving, and a migration that fails stops the deploy before any workload changes. A release that rolls out fine and then regresses stays live until you act, because by then it has applied its migrations and written data in its new shape.
 
 Recovery is one of two ordinary deploys:
 
 - **Roll forward.** Cut a release with the fix and deploy it.
-- **Deploy an earlier release**, when it is above every floor. It is a normal promotion, the plan labels it `BEHIND`, and `--note "<why>"` records the reason on the ledger.
+- **Roll back: deploy an earlier release**, when every floor admits it. It is a normal promotion, the plan labels it `BEHIND`, and `--note "<why>"` records the reason on the ledger. It does not undo the newer release's migrations or data.
 
 ```bash
 forge env floor check prod v1.8.3              # is going back allowed?
 forge env deploy prod v1.8.3 --note "v1.9.0 regressed error rate"
 ```
 
-The floors are what keep "deploy an earlier release" honest: once a migration or API change cannot be undone, the floor stops anyone redeploying a release that cannot run on the data as it now is. If a bad release takes the control plane itself down, `forge env deploy <env> --offline-ledger --to previous --yes` redeploys from this machine's cached copy; [Releases and promotion](/forge/deploy/releases-and-promotion#there-is-no-rollback-command) explains it.
+The floors are what keep "deploy an earlier release" honest: once a migration or API change cannot be undone, the floor stops anyone redeploying a release that cannot run on the data as it now is. If a bad release takes the control plane itself down, `forge env deploy <env> --offline-ledger --to previous --yes` redeploys from this machine's cached copy; [Releases and promotion](/forge/deploy/releases-and-promotion#rolling-back-is-a-deploy-not-an-undo) explains it.
 
 ## Composing the gates in a pipeline
 

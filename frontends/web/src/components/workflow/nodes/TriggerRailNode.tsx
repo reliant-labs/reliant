@@ -31,12 +31,13 @@
 import Tooltip from "../../forge-ui/tooltip";
 import { memo, type MouseEvent, type ReactNode } from "react";
 import { Handle, Position, useNodeConnections } from "@xyflow/react";
-import { AlertOctagon, AlertTriangle, CalendarClock, Clock, MessageCircle, Plug, Plus, Webhook, Workflow, Zap } from "lucide-react";
+import { AlertOctagon, AlertTriangle, CalendarClock, Clock, MessageCircle, Plug, Plus, Webhook, Zap } from "lucide-react";
+import { WorkflowsIcon } from "@/components/icons/WorkflowsIcon";
 import type { NodeExecutionStatus } from "../../../lib/workflow-flow";
 import { declaredRailLines, triggerRailLines, type DeclaredRailLine, type TriggerRailLine } from "../../../lib/triggerRail";
 import { describeDeclaredSource, findingFieldLabel, integrationOf, sourceCase, type TriggerFinding } from "../../../lib/declaredTriggers";
 import { useIntegrationEventNaming } from "../../../hooks/catalog-queries";
-import { describeSchedule } from "../../../lib/cronText";
+import { useDescribeSchedule, useOwnerTimeZone } from "../../../hooks/useOwnerTimeZone";
 import { useTriggers } from "../../../hooks/trigger-queries";
 import type { Trigger } from "@/hooks/trigger-model";
 import { cn } from "../../../lib/utils";
@@ -84,7 +85,7 @@ const BUS = "w-4";
 function DeclaredIcon({ line }: { line: DeclaredRailLine }) {
   const kind = sourceCase(line.declared);
   if (kind === "integration") return <IntegrationLogo icon={integrationOf(line.declared)?.integration} size="sm" />;
-  const Icon = kind === "schedule" ? CalendarClock : kind === "webhook" ? Webhook : kind === "workflowEvent" ? Workflow : Zap;
+  const Icon = kind === "schedule" ? CalendarClock : kind === "webhook" ? Webhook : kind === "workflowEvent" ? WorkflowsIcon : Zap;
   return <Icon className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden />;
 }
 
@@ -208,6 +209,7 @@ function StateBadge({ line }: { line: DeclaredRailLine }) {
 function DeclaredCard({ rail, line, compact }: { rail: TriggerRailContextValue; line: DeclaredRailLine; compact: boolean }) {
   const name = line.declared.name ?? "";
   const findings = rail.findingsFor(line.index, name);
+  const describeSchedule = useDescribeSchedule();
   const sourceText = describeDeclaredSource(line.declared, describeSchedule, useIntegrationEventNaming());
   const unsaved = rail.unsavedDeclared.has(name);
   const selected = rail.selectedDeclared === line.index;
@@ -324,7 +326,8 @@ export const TriggerRailNode = memo(({ data, selected }: TriggerRailNodeProps) =
   const triggersQuery = useTriggers(undefined, { enabled: !!rail?.workflowRef });
   const all = triggersQuery.data ?? [];
   const eventNaming = useIntegrationEventNaming();
-  const personal = rail && triggersQuery.data ? triggerRailLines(all, rail.workflowRef, rail.projectId, eventNaming) : [];
+  const ownerZone = useOwnerTimeZone();
+  const personal = rail && triggersQuery.data ? triggerRailLines(all, rail.workflowRef, rail.projectId, eventNaming, ownerZone) : [];
   const declared = rail ? declaredRailLines(rail.declared, all, rail.workflowRef) : { lines: [], orphans: [] };
 
   const triggerCount = declared.lines.length + declared.orphans.length + personal.length;

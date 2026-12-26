@@ -88,11 +88,12 @@ func chatWritesOf(repo orm.Context, pub core.UpdatePublisher) ChatWrites {
 		Tx:          repo,
 		Chats:       store.NewChatExtStore(repo),
 		Views:       store.NewChatsWithActivityExtStore(repo),
-		Worktrees:   store.NewWorktreeExtStore(repo),
+		Worktrees:   inboxWorktreesOf(repo, pub),
 		Orgs:        locks.NewFromORM(repo),
 		Activity:    activityOver(repo, pub),
 		UserUpdates: updatesOver(repo, pub),
 		Refetch:     updatesOver(repo, pub),
+		Waits:       store.NewWaitExtStore(repo),
 	})
 	return ChatWrites{writes: writes, writesErr: err}
 }

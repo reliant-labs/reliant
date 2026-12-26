@@ -3,7 +3,6 @@ package triggers
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -171,7 +170,7 @@ func (s *Syncer) converge(ctx context.Context, t *core.Trigger) error {
 
 	var desired client.Schedule
 	if t.Kind == core.TriggerKindSchedule {
-		sched, err := ScheduleFor(t)
+		sched, err := resolveSchedule(ctx, s.repo, t)
 		if err != nil {
 			return err
 		}
@@ -427,15 +426,23 @@ func scheduleNote(t *core.Trigger) string {
 	return "reliant trigger " + t.Name + " (disabled)"
 }
 
-// ScheduleFor validates and converts a trigger's stored Config.
-func ScheduleFor(t *core.Trigger) (*Schedule, error) {
-	var cfg core.ScheduleConfig
-	if len(t.Config) > 0 {
-		if err := json.Unmarshal(t.Config, &cfg); err != nil {
-			return nil, &ConfigError{Reason: "config is not a schedule config: " + err.Error()}
-		}
+// ScheduleFor validates and converts a trigger's stored Config, for an owner
+// whose time zone setting is ownerTimezone (ParseScheduleConfig).
+func ScheduleFor(t *core.Trigger, ownerTimezone string) (*Schedule, error) {
+	cfg, err := scheduleConfig(t)
+	if err != nil {
+		return nil, err
 	}
-	return ParseScheduleConfig(cfg)
+	return ParseScheduleConfig(cfg, ownerTimezone)
+}
+
+// scheduleConfig is the schedule t runs on (core.Trigger.ScheduleConfig).
+func scheduleConfig(t *core.Trigger) (core.ScheduleConfig, error) {
+	cfg, err := t.ScheduleConfig()
+	if err != nil {
+		return cfg, &ConfigError{Reason: "config is not a schedule config: " + err.Error()}
+	}
+	return cfg, nil
 }
 
 func isNotFound(err error) bool {

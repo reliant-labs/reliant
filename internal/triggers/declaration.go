@@ -85,6 +85,9 @@ type Declaration struct {
 	// OriginFilter is the declared origin_filter, "" for the default
 	// (triggerspec.DefaultOriginFilter). It is evaluated before Filter.
 	OriginFilter string
+	// EnabledByDefault is the declared enabled_by_default: this activation is
+	// one Reliant turns on for each person, not one they set up.
+	EnabledByDefault bool
 	// WorkflowInputs are the inputs the workflow declares: the types and
 	// defaults activation.params is read through (see ActivationScope).
 	WorkflowInputs map[string]*reliantv1.Input
@@ -296,7 +299,8 @@ func DeclarationIn(wf *reliantv1.Workflow, t *core.Trigger) (*Declaration, error
 		}
 	}
 	return &Declaration{Name: name, Source: src, Filter: filter, Inputs: wt.GetInputs(), Prompt: prompt,
-		DedupeKey: dedupeKey, DedupeWindow: dedupeWindow, RateLimit: rateLimit, OriginFilter: originFilter, WorkflowInputs: wf.GetInputs()}, nil
+		DedupeKey: dedupeKey, DedupeWindow: dedupeWindow, RateLimit: rateLimit, OriginFilter: originFilter, WorkflowInputs: wf.GetInputs(),
+		EnabledByDefault: wt.GetEnabledByDefault()}, nil
 }
 
 // ActivationScope is everything a trigger expression of t reads: the event's

@@ -46,6 +46,7 @@ import { shopAppPack } from "../app";
 import { SHOP_OVERLAYS } from "../overlays";
 import { GTM_CAMPAIGN_IDS, GTM_CATEGORY_LABELS, GTM_CHANNEL_IDS } from "../data/gtm";
 import { GTM_BANK_SOURCE, GTM_BANK_SUBSET } from "../data/gtmLibrary.gen";
+import { InboxItemKind, InboxService } from "@/gen/reliant/v1/inbox_pb";
 import { GTM_ANSWERS } from "../handlers/reliant/gtmAccess";
 import { SHOP_READ_ONLY_MESSAGE } from "../index";
 import { DEMO_ORG, demoNow, resetDemoNowForTests } from "../shopStory";
@@ -95,6 +96,10 @@ describe("the GTM sample pack", () => {
     const granted = createClient(GtmService, createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
     expect((await granted.getGtmAccess(org)).enabled).toBe(true);
     expect((await granted.getGtmAccess({ orgId: "org-someone-else" })).enabled).toBe(false);
+    const inbox = createClient(InboxService, createFixtureTransport({ pack, now: demoNow, readOnly: true, readOnlyMessage: SHOP_READ_ONLY_MESSAGE }));
+    const waiting = (await inbox.listInbox({})).items.find((item) => item.kind === InboxItemKind.GTM_REVIEW);
+    const attention = await client.getGtmAttention(org);
+    expect(waiting?.payload.value).toMatchObject({ orgId: org.orgId, count: attention.inReview + attention.sendsInDoubt });
     // The rows are there either way: the gate is GetGtmAccess's alone.
     expect((await client.listStrategies(org)).strategies.length).toBeGreaterThan(0);
     expect((await rejection(client.listStrategies({ orgId: "org-someone-else" }))).code).toBe(Code.NotFound);
@@ -862,6 +867,7 @@ describe("the writes", () => {
     const client = gtmClient();
     const other = { orgId: "org-someone-else" };
     const calls: Record<string, () => Promise<unknown>> = {
+      getGtmAttention: () => client.getGtmAttention(other),
       listStrategies: () => client.listStrategies(other), getStrategy: () => client.getStrategy({ ...other, id: "x" }), listChannels: () => client.listChannels(other),
       getChannel: () => client.getChannel({ ...other, id: "x" }), listAssets: () => client.listAssets({ ...other, itemId: "x" }), getAsset: () => client.getAsset({ ...other, id: "x" }),
       getAssetDownload: () => client.getAssetDownload({ ...other, assetId: "x" }), listStrategyLibrary: () => client.listStrategyLibrary(other),
@@ -965,8 +971,8 @@ describe("the writes", () => {
     // recorded metrics their list and upsert (gtm_metrics.proto),
     // RenderDeck renders a DECK item's preview (gtm_deck.proto),
     // link tagging GetCampaignAttribution, and the work ledger ResetWorkAttempt;
-    // ads (gtm_ads.proto) add six.
-    expect(GtmService.methods.length).toBe(135);
+    // ads (gtm_ads.proto) add six, the nav's counts (gtm_attention.proto) one.
+    expect(GtmService.methods.length).toBe(136);
   });
 
   it("serves a signal inbox: best score first, a paste stored once, and a person's decisions", async () => {

@@ -107,7 +107,7 @@ printf created > "$(dirname "$0")/receipt.sha256"`)
 			// Deterministically mutate after verification and snapshotting, before
 			// any wrapper or child has started. Neither wrapper may reopen this path.
 			writeScript(t, dir, "approved.sh", `printf 'replacement:%s' "$TOKEN"`)
-			ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(context.Background(), secretRunLimit)
 			defer cancel()
 			cmd := exec.CommandContext(ctx, bound[0], bound[1:]...)
 			cmd.WaitDelay = time.Second
@@ -131,7 +131,7 @@ printf created > "$(dirname "$0")/receipt.sha256"`)
 			defer credsandbox.Release(cmd)
 			out, err := cmd.CombinedOutput()
 			if err != nil {
-				t.Fatalf("%v: %s", err, out)
+				secretRunStopped(t, ctx, "running the approved command", err, string(out), "")
 			}
 			if !strings.Contains(string(out), "approved:"+testSecretValue+":adjacent") || strings.Contains(string(out), "replacement:") {
 				t.Fatalf("unapproved bytes ran or adjacent resource lost: %s", out)
@@ -143,5 +143,24 @@ printf created > "$(dirname "$0")/receipt.sha256"`)
 				t.Fatalf("new output not published: %q, %v", got, err)
 			}
 		})
+	}
+}
+
+// A command with secrets is told the sandbox's version as every other command
+// with credentials is, and not what the daemon's own environment says.
+func TestSecretExec_KnowsTheSandboxVersion(t *testing.T) {
+	testkit.Slow(t, "starts commands in namespaces through the daemon's exec handler")
+	requireSecretContainment(t)
+	dir := filepath.Join(credHome(t), "project")
+	t.Setenv(credsandbox.SignalEnv, "7")
+	script := writeScript(t, dir, "version.sh", `echo "version=$`+credsandbox.SignalEnv+`"`)
+	for credentials, want := range map[string]string{"": "version=2\n", "none": "version=\n"} {
+		argv := []string{script}
+		prep := prepareExec(t, secretexec.PrepareRequest{Argv: argv, WorkingDir: dir, Keygen: true})
+		res := runExec(t, daemon.RunCommandRequest{Argv: argv, WorkingDir: dir, Credentials: credentials,
+			SecretEnv: sealedEnv(t, prep, testSecretVar, testSecretRef, testSecretValue)})
+		if res.ExitCode != 0 || !strings.HasPrefix(res.Stdout, want) {
+			t.Errorf("credentials %q: exit %d, %q, want %q", credentials, res.ExitCode, res.Combined, want)
+		}
 	}
 }

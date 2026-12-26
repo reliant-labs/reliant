@@ -1,16 +1,17 @@
 /**
  * The Setup Guide: a small floating pill ("Get started · 3/8") on every page
- * of the one shell, that opens into a readable panel of the app's first steps
- * (checklistItems.ts). The shell frame mounts it (Layout/shell/AppShell.tsx),
+ * of the one shell, that opens into a readable panel of the app's first steps,
+ * in two groups (checklistItems.ts). The shell frame mounts it (Layout/shell/AppShell.tsx),
  * so it is wherever the nav is: chats, Projects, an app's console, Workflows,
  * Settings. Never on the phone surface, the workflow builder or onboarding.
  *
  * WHERE IT SITS. The bottom-right corner, 16px in, lifted above whatever must
  * stay clickable under it: the composer (`[data-onboarding='chat-input']`)
- * and any bar marked `data-guide-clear` (a page's sticky action bar). It
- * measures them (useGuideClearance), so a composer that grows as you type
- * pushes the guide up instead of being covered. Toasts are top-centre, page
- * actions are in the page header: the corner holds neither.
+ * and any bar marked `data-guide-clear` (a page's sticky action bar, the
+ * shell's footer with the call's rows). It measures them (useGuideClearance),
+ * so a composer that grows as you type pushes the guide up instead of being
+ * covered. Toasts are top-centre, page actions are in the page header: the
+ * corner holds neither.
  *
  * OPEN AND CLOSED. Collapsed it is the pill; expanded, a panel above the
  * same corner, as tall as the room above the composer allows. The panel is a
@@ -18,20 +19,27 @@
  * back to the pill, so it only covers the page while the person is reading
  * it. ✕ dismisses the guide (Help › Show setup guide brings it back). Open,
  * collapsed and dismissed are the store's `panelState`, kept across reloads
- * and devices. A finished guide retires itself.
+ * and devices; a new account finds it open (the store's loadState). A finished
+ * guide retires itself.
  *
  * Reliant only: the checklist's state lives in Reliant's settings rows, so the
  * forge shell (local tour storage, no settings service) never shows it.
  */
 
-import { useCallback, useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ArrowUpRight, Calendar, CheckCircle2, ChevronDown, ChevronRight, Circle, X } from "lucide-react";
 
 import { cn } from "../../lib/utils";
 import { trackEvent } from "../../lib/analytics";
 import { BOOK_DEMO_URL } from "../../lib/bookDemoLink";
 import { isPhoneViewport } from "../../lib/mobileRedirect";
-import { homePath, sandboxesPath, settingsPath, workflowLibraryPath } from "@/lib/paths";
+import { homePath, projectsHref, sandboxesPath, settingsPath } from "@/lib/paths";
+import { getOrgScope } from "@/lib/orgScope";
+import { queryClient } from "../../lib/query-client";
+import { projectServiceKeys } from "../../hooks/project-service-hooks_gen";
+import type { ListProjectsWithAppsResponse } from "../../gen/reliant/v1/project_pb";
+import { catalogFromResponse, isScheduledForDeletion, rowApps } from "../../services/projects/catalog";
+import { consolePath } from "../Forge/Console/paths";
 import { START_APP } from "../Apps/appStart";
 import { chatSetupNeeded, chatSetupPath, type ChatSetup } from "../OnboardingFlow/onboardingGatePolicy";
 import { useChatSetup } from "../OnboardingFlow/useChatSetup";
@@ -40,11 +48,12 @@ import { useAuthStore } from "../../store/authStore";
 import { useApiKeySetupStore } from "../../store/apiKeySetupStore";
 import { openAddProject } from "../../store/addProjectDialogStore";
 import { useOnboardingChecklistStore } from "../../store/onboardingChecklistStore";
-import { activeChecklistItems } from "./checklistItems";
+import { activeChecklistItems, CHECKLIST_GROUPS } from "./checklistItems";
 import { TOP_CLEAR_PX, useGuideClearance } from "./guideClearance";
 import type { ChecklistItem, ChecklistItemId } from "./types";
 import { getTourStorage } from "./tourShell";
 import { requestChatInputFocus } from "./checklistRequests";
+import { useWelcomeOnScreen } from "./welcomeOnScreen";
 
 // ─── Action Handlers ──────────────────────────────────────────────────────────
 
@@ -55,7 +64,14 @@ interface ItemActionDeps {
   openTours: () => void;
   /** What chats need from the person (useChatSetup): with no machine, a repository has nowhere to go. */
   setup?: ChatSetup;
+  /** A deployed app of the org's, when the catalog the shell read holds one (useDeployedApp). */
+  deployedApp?: string | null;
+  /** Whether "Deploy an app" is done: there is an app, even if the catalog isn't read yet. */
+  hasDeployed?: boolean;
 }
+
+/** "Build an app" is a chat with the starter text in the composer (Apps/appStart.ts). */
+const deployStartPath = () => `${homePath()}?start=${START_APP}`;
 
 /** Where each item takes you. Doing the thing there is what completes it, never this click. */
 export function runChecklistItem(id: ChecklistItemId, deps: ItemActionDeps) {
@@ -79,12 +95,13 @@ export function runChecklistItem(id: ChecklistItemId, deps: ItemActionDeps) {
       // Add project opens over any route; clone is the GitHub path.
       openAddProject("clone");
       break;
-    case "run-workflow":
-      deps.navigate(workflowLibraryPath());
-      break;
     case "deploy-app":
-      // "Build an app" is a chat with the starter text in the composer (Apps/appStart.ts).
-      deps.navigate(`${homePath()}?start=${START_APP}`);
+      deps.navigate(deployStartPath());
+      break;
+    case "add-domain":
+      // A domain serves an app: its Domains page, or deploy one first.
+      if (deps.deployedApp) deps.navigate(consolePath(deps.deployedApp, { kind: "domains" }));
+      else deps.navigate(deps.hasDeployed ? projectsHref("apps") : deployStartPath());
       break;
     case "invite-teammate":
       deps.navigate(settingsPath("member-permissions"));
@@ -93,6 +110,32 @@ export function runChecklistItem(id: ChecklistItemId, deps: ItemActionDeps) {
       deps.openTours();
       break;
   }
+}
+
+// ─── Deployed App ─────────────────────────────────────────────────────────────
+
+/** The first deployed app in the catalogs the shell has read for the tab's org. */
+function cachedDeployedApp(): string | null {
+  const { orgId } = getOrgScope();
+  const catalogs = queryClient.getQueriesData<ListProjectsWithAppsResponse>({
+    queryKey: projectServiceKeys.listProjectsWithApps.all,
+  });
+  for (const [, response] of catalogs) {
+    if (!response?.projects || (orgId && response.orgId && response.orgId !== orgId)) continue;
+    const app = catalogFromResponse(response)
+      .rows.flatMap(rowApps)
+      .find((a) => !!a.hosted?.lastDeployedAt && !isScheduledForDeletion(a));
+    if (app) return app.name;
+  }
+  return null;
+}
+
+const subscribeToQueries = (onChange: () => void) => queryClient.getQueryCache().subscribe(onChange);
+const noDeployedApp = () => null;
+
+/** Cache only: the guide reads nothing of its own for this. Idle while closed. */
+function useDeployedApp(enabled: boolean): string | null {
+  return useSyncExternalStore(subscribeToQueries, enabled ? cachedDeployedApp : noDeployedApp);
 }
 
 // ─── Visibility ───────────────────────────────────────────────────────────────
@@ -168,12 +211,15 @@ function ChecklistItemRow({
   item,
   isComplete,
   isNext,
+  note,
   onAction,
 }: {
   item: ChecklistItem;
   isComplete: boolean;
-  /** The first item left: it carries its description; the others keep it as a tooltip. */
+  /** The first item left in its group: it carries its description; the others keep it as a tooltip. */
   isNext: boolean;
+  /** What has to happen first, shown whether or not the description is. */
+  note?: string;
   onAction: (item: ChecklistItem) => void;
 }) {
   if (isComplete) {
@@ -206,6 +252,7 @@ function ChecklistItemRow({
         <Circle className="mt-0.5 size-4 shrink-0 text-muted-foreground" aria-hidden="true" />
         <span className="min-w-0 flex-1">
           <span className={cn("block", isNext && "font-medium")}>{item.title}</span>
+          {note && <span className="mt-0.5 block text-meta text-muted-foreground">{note}</span>}
           {isNext && <span className="mt-0.5 block text-meta text-muted-foreground">{item.description}</span>}
         </span>
         <ChevronRight
@@ -235,9 +282,17 @@ export function OnboardingChecklist({
   const setPanelState = useOnboardingChecklistStore((state) => state.setPanelState);
   const bottom = useGuideClearance(visible);
   const rootRef = useRef<HTMLDivElement>(null);
-  const expanded = panelState === "expanded";
-  const collapse = useCallback(() => void setPanelState("collapsed"), [setPanelState]);
+  // Beside the first-run welcome it waits as the pill, unless the person opens it there (welcomeOnScreen.ts).
+  const welcoming = useWelcomeOnScreen((state) => state.onScreen);
+  const [openedHere, setOpenedHere] = useState(false);
+  const expanded = panelState === "expanded" && (!welcoming || openedHere);
+  const collapse = useCallback(() => {
+    setOpenedHere(false);
+    void setPanelState("collapsed");
+  }, [setPanelState]);
   const setup = useChatSetup();
+  const deployedApp = useDeployedApp(visible && expanded);
+  const hasDeployed = completedItems.has("deploy-app");
 
   // A popover: Escape, or a press outside it, puts it back to the pill.
   useEffect(() => {
@@ -262,13 +317,18 @@ export function OnboardingChecklist({
   const completed = items.filter((item) => completedItems.has(item.id)).length;
   const total = items.length;
   const percentage = total === 0 ? 100 : Math.round((completed / total) * 100);
-  const next = items.find((item) => !completedItems.has(item.id));
+  // Each group spells out its first open item, so Reliant Cloud explains itself
+  // before the setup above it is finished.
+  const groups = CHECKLIST_GROUPS.map((group) => {
+    const rows = items.filter((item) => item.group === group.id);
+    return { ...group, rows, next: rows.find((item) => !completedItems.has(item.id)) };
+  }).filter((group) => group.rows.length > 0);
 
   const onAction = (item: ChecklistItem) => {
     // The click is not the completion: the item completes on its own signal (checklistItems.ts).
     trackEvent("checklist_step_clicked", { stepId: item.id, stepName: item.title, stepsCompleted: completed, totalSteps: total });
     collapse();
-    runChecklistItem(item.id, { navigate: onNavigate, openTours: onOpenTours, setup });
+    runChecklistItem(item.id, { navigate: onNavigate, openTours: onOpenTours, setup, deployedApp, hasDeployed });
   };
 
   const dismiss = (
@@ -314,17 +374,27 @@ export function OnboardingChecklist({
             <ProgressBar value={percentage} variant="default" size="sm" ariaLabel="Setup progress" className="forge-ui" />
           </header>
           {/* Only the list scrolls, inside the room above the composer; header and footer stay. */}
-          <ul className="min-h-0 flex-1 space-y-0.5 overflow-y-auto overscroll-contain p-2" data-testid="setup-guide-items">
-            {items.map((item) => (
-              <ChecklistItemRow
-                key={item.id}
-                item={item}
-                isComplete={completedItems.has(item.id)}
-                isNext={item.id === next?.id}
-                onAction={onAction}
-              />
+          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain p-2" data-testid="setup-guide-items">
+            {groups.map((group) => (
+              <div key={group.id} data-testid={`setup-guide-group-${group.id}`} className="pt-2 first:pt-0">
+                <h3 id={`setup-guide-group-${group.id}`} className="px-2 py-1 text-meta font-medium text-muted-foreground">
+                  {group.title}
+                </h3>
+                <ul aria-labelledby={`setup-guide-group-${group.id}`} className="space-y-0.5">
+                  {group.rows.map((item) => (
+                    <ChecklistItemRow
+                      key={item.id}
+                      item={item}
+                      isComplete={completedItems.has(item.id)}
+                      isNext={item.id === group.next?.id}
+                      note={item.id === "add-domain" && !deployedApp && !hasDeployed ? "Deploy an app first." : undefined}
+                      onAction={onAction}
+                    />
+                  ))}
+                </ul>
+              </div>
             ))}
-          </ul>
+          </div>
           <footer className="shrink-0 border-t border-border-subtle px-2 py-1.5">
             <a
               href={BOOK_DEMO_URL}
@@ -345,7 +415,10 @@ export function OnboardingChecklist({
         <div className="flex h-9 items-center gap-0.5 rounded-full border border-border bg-popover pl-1 pr-1 text-popover-foreground shadow-lg">
           <button
             type="button"
-            onClick={() => void setPanelState("expanded")}
+            onClick={() => {
+              setOpenedHere(true);
+              void setPanelState("expanded");
+            }}
             aria-expanded={false}
             aria-label={`Get started, ${completed} of ${total} done`}
             data-testid="setup-guide-toggle"

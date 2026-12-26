@@ -29,7 +29,6 @@ type Repository interface {
 type Pools interface {
 	SetDaemonLabels(ctx context.Context, userID, daemonID string, labels map[string]string) (bool, error)
 	ListMachinePoolsForUser(ctx context.Context, userID string) ([]*core.MachinePool, error)
-	GetMachinePoolByName(ctx context.Context, userID, name string) (*core.MachinePool, error)
 	PutMachinePool(ctx context.Context, p *core.MachinePool, newID string, now time.Time) (*core.MachinePool, error)
 	DeleteMachinePoolByName(ctx context.Context, userID, name string) error
 	ListMachinePoolMembers(ctx context.Context, pool *core.MachinePool, projectID string) ([]core.MachinePoolMemberRow, error)
@@ -40,6 +39,19 @@ type Pools interface {
 // it.
 type PoolQueues interface {
 	ListMachinePoolWaiters(ctx context.Context, poolID string) ([]core.MachinePoolWaiter, error)
+}
+
+// MachineSamples reads what a machine reported over time. It checks no owner:
+// the caller decides whose machine it is. store.MachineSampleExtStore satisfies
+// it.
+type MachineSamples interface {
+	MachineHistory(ctx context.Context, daemonID string, from, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error)
+}
+
+// MachineAlerts reads what was wrong with a machine, on the same terms.
+// store.MachineAlertExtStore satisfies it.
+type MachineAlerts interface {
+	ListMachineAlerts(ctx context.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error)
 }
 
 // Mirror writes a renamed machine's name onto its registry row.

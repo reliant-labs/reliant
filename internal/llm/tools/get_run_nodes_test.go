@@ -17,13 +17,14 @@ import (
 
 	pb "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/db"
+	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/rundiagnostics"
 )
 
 func TestGetRunNodeOutput(t *testing.T) {
 	rows := []*db.StepExecution{{ID: "a", WorkflowID: "root", StepID: "gate", ActivityName: "ExecuteRunStep", ExitCode: ptr.Of(int64(2)), DurationMs: ptr.Of(int64(53)), OutputJSON: ptr.Of(`{"stdout":"building","stderr":"password=hidden\ncompile failed"}`)}}
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes(rows), true, false, false)
+	listRunNodes(rundiagnostics.Nodes(rows), 0, 0, false).write(&b, true, false)
 	require.Contains(t, b.String(), "gate [failed] (workflow root, attempt 0, 53 ms, exit 2)")
 	require.Contains(t, b.String(), "stdout (tail):\nbuilding")
 	require.Contains(t, b.String(), "stderr (tail):\n[REDACTED: credential-bearing diagnostic omitted]")
@@ -134,7 +135,7 @@ func TestGetRunReportsWhyARunFailedBeforeItsFirstNode(t *testing.T) {
 
 func TestRunNodesEmptyIsExplicit(t *testing.T) {
 	var b strings.Builder
-	writeRunNodes(&b, []*pb.RunNodeExecution{}, false, false, false)
+	listRunNodes([]*pb.RunNodeExecution{}, 0, 0, false).write(&b, false, false)
 	require.Contains(t, b.String(), "No recorded nodes yet")
 }
 
@@ -154,7 +155,7 @@ func TestGetRunShowsNestedNodesAndTheDeclaringNode(t *testing.T) {
 			ActivityName: "CallLLM", Success: ptr.Of(true), LoopIteration: ptr.Of(int64(3))},
 	}
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes(rows), false, false, false)
+	listRunNodes(rundiagnostics.Nodes(rows), 0, 0, false).write(&b, false, false)
 	out := b.String()
 	require.Contains(t, out, "- stopped [failed]")
 	require.Contains(t, out, "Error: declared the run's outcome: failure: Review did not finish: Bearer [REDACTED]")
@@ -174,7 +175,7 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 	retry := "- deploy [retry expected] (workflow root, attempt 2: attempt 1 was released"
 
 	var b strings.Builder
-	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, false, true)
+	listRunNodes(rundiagnostics.Nodes([]*db.StepExecution{released}), 0, 0, true).write(&b, false, false)
 	require.Contains(t, b.String(), retry)
 	require.Contains(t, b.String(), "- deploy [failed] (workflow root, attempt 1")
 	// A released row alone establishes neither attachment nor a running
@@ -185,11 +186,49 @@ func TestGetRunShowsTheRetryOfAReleasedAttempt(t *testing.T) {
 	require.NotContains(t, b.String(), ": reattached to the command")
 
 	b.Reset()
-	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{released}), false, true, false)
+	listRunNodes(rundiagnostics.Nodes([]*db.StepExecution{released}), 0, 0, false).write(&b, false, true)
 	require.NotContains(t, b.String(), "[retry expected]", "an ended run has no retry underway")
 
 	done := &db.StepExecution{ID: "d", WorkflowID: "root", StepID: "deploy", ActivityName: "RunStep", Attempt: ptr.Of(int32(2)), Success: ptr.Of(true)}
 	b.Reset()
-	writeRunNodes(&b, rundiagnostics.Nodes([]*db.StepExecution{done, released}), false, false, true)
+	listRunNodes(rundiagnostics.Nodes([]*db.StepExecution{done, released}), 0, 0, true).write(&b, false, false)
 	require.NotContains(t, b.String(), "[retry expected]", "the retry's own row is listed once it finished")
+}
+
+// A completed run whose outcome is failure_handled says to look for the failed
+// node, so the node that reported is_error is listed failed with its error. When
+// no listed attempt shows it, get_run does not point at one.
+func TestGetRunListsTheNodeBehindAHandledFailure(t *testing.T) {
+	root := "root"
+	outcome := core.RunOutcomeFailureHandled
+	repo := &MockgetRunStore{}
+	repo.GetChatFunc = func(_ context.Context, id string) (*db.Chat, error) {
+		return &db.Chat{ID: id, UserID: "owner", WorkflowID: &root,
+			RootStatus: db.WorkflowStatus{State: db.WorkflowStateStopped, StopReason: db.StopReasonCompleted}}, nil
+	}
+	repo.GetLatestContextWindowFunc = func(context.Context, string) (*db.ContextWindow, error) {
+		return nil, svcerr.NotFound("context window")
+	}
+	output := `{"is_error":true,"content":"start_run requires a trusted root trigger"}`
+	repo.ListRunNodeExecutionsFunc = func(context.Context, string, int) ([]*db.StepExecution, error) {
+		return []*db.StepExecution{{ID: "step", WorkflowID: root, StepID: "launch", ActivityName: "Action",
+			Success: ptr.Of(true), OutputJSON: ptr.Of(output)}}, nil
+	}
+	workflows := &MockRunWorkflows{LoadWorkflowFunc: func(_ context.Context, id string) (*db.Workflow, error) {
+		return &db.Workflow{ID: id, RunOutcome: &outcome}, nil
+	}}
+	get := func() string {
+		resp := callRunTool(t, NewGetRunTool(repo, workflows), callerRC("caller", "tc"), GetRunToolName, GetRunParams{RunID: "target"})
+		require.False(t, resp.IsError, resp.Content)
+		return resp.Content
+	}
+
+	content := get()
+	require.Contains(t, content, "its failure path ran. Look for the failed node below.\n")
+	require.Contains(t, content, "- launch [failed] (workflow root, attempt 0)\n  Error: start_run requires a trusted root trigger\n")
+
+	output = `{"_diagnostic_omitted":true}`
+	content = get()
+	require.Contains(t, content, "No attempt listed below shows it")
+	require.NotContains(t, content, "Look for the failed node below")
 }

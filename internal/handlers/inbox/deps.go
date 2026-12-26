@@ -10,14 +10,18 @@ import (
 	"github.com/reliant-labs/reliant/internal/controlplane"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/gtm"
 	"github.com/reliant-labs/reliant/internal/launch"
 	"github.com/reliant-labs/reliant/internal/orgs"
 	"github.com/reliant-labs/reliant/internal/worktreesweep"
 )
 
-// OrgResolver answers ListInbox's org question. *orgs.Resolver is one.
+// OrgResolver answers the Inbox's org questions. *orgs.Resolver is one.
 type OrgResolver interface {
 	ListScope(ctx context.Context, userID, requested string, stamp orgs.Backfill) (*core.OrgScope, error)
+	// Role and DefaultOrg answer for a named user, with no session of theirs.
+	Role(ctx context.Context, userID, orgID string) (role string, ok bool, err error)
+	DefaultOrg(ctx context.Context, userID string) (string, error)
 }
 
 // OrgLister lists the caller's live org memberships with their role in each, from the
@@ -81,6 +85,13 @@ type Items interface {
 // it.
 type InboxNotices interface {
 	ListInboxNotices(ctx context.Context, userID string, now time.Time, limit int) ([]*core.InboxNotice, error)
+}
+
+// MachineAlerts lists what is wrong with a person's machines: the open alerts,
+// and those that ended after endedSince. store.MachineAlertExtStore satisfies
+// it.
+type MachineAlerts interface {
+	ListInboxMachineAlerts(ctx context.Context, userID string, endedSince time.Time) ([]core.MachineAlert, error)
 }
 
 // Firings is what an automation's health is judged from. store.TriggerEventExtStore
@@ -193,4 +204,16 @@ type GrantRequests interface {
 // *secretrequests.Service satisfies it.
 type SecretRequests interface {
 	Pending(ctx context.Context, orgIDs []string) ([]*core.Approval, error)
+}
+
+// GtmOrgs names the orgs with GTM work waiting that may be userID's
+// (store.ListGtmReviewOrgIDs). store.GtmItemExtStore satisfies it.
+type GtmOrgs interface {
+	ListGtmReviewOrgIDs(ctx context.Context, userID string, orgIDs []string) ([]string, error)
+}
+
+// GtmReviews counts the GTM work of an org waiting on a person
+// (inbox_gtm_review.go). gtm.Service satisfies it.
+type GtmReviews interface {
+	GetReviewQueue(ctx context.Context, actor gtm.Actor, unowned bool) (gtm.ReviewQueue, error)
 }

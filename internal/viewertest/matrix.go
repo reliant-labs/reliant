@@ -51,6 +51,9 @@ var Matrix = map[string]Viewer{
 	// Questions as read-only cards; answering stays the owner's.
 	"reliant.v1.QuestionService/ListPendingQuestions": Answered,
 	"reliant.v1.QuestionService/ListAsyncQuestions":   Answered,
+	// A chat's waits as read-only cards, without each check's evidence and
+	// errors; cancelling stays the owner's and its members'.
+	"reliant.v1.WaitService/ListWaits": Answered,
 	// The project card, without its path.
 	"reliant.v1.ProjectService/GetProject": Answered,
 
@@ -89,11 +92,7 @@ var Matrix = map[string]Viewer{
 	// (GetToolResult), the run's live inputs
 	// (GetThreadWorkflowInputs), its updates feed (GetChatUpdates), its
 	// approvals, branches and machine, and every write.
-	"reliant.v1.SecretExecService/RequestSecretExec": AsOutsider,
-	// Refused to everyone until the WaitService handlers land; they answer
-	// a viewer the chat's waits read-only (Answered), cancel staying with
-	// the owner and reply-capable members.
-	"reliant.v1.WaitService/ListWaits":                      AsOutsider,
+	"reliant.v1.SecretExecService/RequestSecretExec":        AsOutsider,
 	"reliant.v1.LightToolService/ListLightTools":            AsOutsider,
 	"reliant.v1.LightToolService/RunLightTool":              AsOutsider,
 	"reliant.v1.ApprovalService/ListApprovalsByChat":        AsOutsider,
@@ -106,6 +105,7 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.ChatService/DeleteChat":                     AsOutsider,
 	"reliant.v1.ChatService/DismissChat":                    AsOutsider,
 	"reliant.v1.ChatService/GetChatUpdates":                 AsOutsider,
+	"reliant.v1.ChatService/GetNewChatMachine":              AsOutsider,
 	"reliant.v1.ChatService/GetThreadWorkflowInputs":        AsOutsider,
 	"reliant.v1.ChatService/GetToolResult":                  AsOutsider,
 	"reliant.v1.ChatService/GetWorkflowNodeExecutions":      AsOutsider,
@@ -256,7 +256,6 @@ var Matrix = map[string]Viewer{
 	"reliant.v1.SettingsService/UpdateSetting":                       AsOutsider,
 	"reliant.v1.TaskService/CreateTask":                              AsOutsider,
 	"reliant.v1.TaskService/ListReadyTasks":                          AsOutsider,
-	"reliant.v1.TriggerService/ChooseDailyBrief":                     AsOutsider,
 	"reliant.v1.TriggerService/DisableWorkflow":                      AsOutsider,
 	"reliant.v1.TriggerService/DraftAutomation":                      AsOutsider,
 	"reliant.v1.TriggerService/EnableWorkflow":                       AsOutsider,

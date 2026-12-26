@@ -219,8 +219,7 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 	// checks out an existing local branch as it is and needs no base.
 	reuseLocal := false
 	if req.ReuseBranch {
-		localBranch := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", "refs/heads/"+req.Branch)
-		localBranch.Dir = req.ProjectPath
+		localBranch := gitutil.Command(ctx, req.ProjectPath, "rev-parse", "--verify", "--quiet", "refs/heads/"+req.Branch)
 		reuseLocal = localBranch.Run() == nil
 	}
 	if !reuseLocal && startPoint == "" {
@@ -268,8 +267,7 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 	// wipes via -B so we don't pre-empt.
 
 	// Check if branch exists
-	branchCheckCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", req.Branch)
-	branchCheckCmd.Dir = req.ProjectPath
+	branchCheckCmd := gitutil.Command(ctx, req.ProjectPath, "rev-parse", "--verify", req.Branch)
 	branchExists := branchCheckCmd.Run() == nil
 	// The branch a failed or abandoned create may delete again: only one
 	// this call made. Absence observed earlier proves nothing (any git
@@ -296,22 +294,21 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 	case reuseLocal:
 		// No -B and no --force: git itself refuses when the branch is
 		// checked out in another worktree.
-		worktreeCmd = exec.CommandContext(ctx, "git", "worktree", "add", worktreePath, req.Branch)
+		worktreeCmd = gitutil.Command(ctx, req.ProjectPath, "worktree", "add", worktreePath, req.Branch)
 	case !req.ReuseBranch && (branchExists || req.Force):
 		forced = true
-		worktreeCmd = exec.CommandContext(ctx, "git", "worktree", "add", "--no-track", "-B", req.Branch, worktreePath, startPoint)
+		worktreeCmd = gitutil.Command(ctx, req.ProjectPath, "worktree", "add", "--no-track", "-B", req.Branch, worktreePath, startPoint)
 	default:
 		if beforeBranchCreate != nil {
 			beforeBranchCreate(req.ProjectPath, req.Branch)
 		}
 		if createdBranch, output, err = createBranch(ctx, req.ProjectPath, req.Branch, startPoint); err == nil {
-			worktreeCmd = exec.CommandContext(ctx, "git", "worktree", "add", worktreePath, req.Branch)
+			worktreeCmd = gitutil.Command(ctx, req.ProjectPath, "worktree", "add", worktreePath, req.Branch)
 		}
 	}
 
 	checkoutStart := time.Now()
 	if worktreeCmd != nil {
-		worktreeCmd.Dir = req.ProjectPath
 		output, err = worktreeCmd.CombinedOutput()
 	}
 	releaseAdd()
@@ -371,7 +368,7 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 		// The base resolved above (or was not used), so it is not the reason.
 		code, detail := diagnoseWorktreeAdd(ctx, req.ProjectPath, req.Branch, "", false)
 		return json.Marshal(worktreeCreateResponse{
-			Error:       string(output),
+			Error:       gitutil.FailureText(output, err),
 			ErrorCode:   code,
 			ErrorDetail: detail,
 		})
@@ -393,8 +390,7 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 	if req.ExpectedHead != "" {
 		// Verify the postcondition on the actual checkout as well as the
 		// immutable starting argument; never report a wrong-head success.
-		head := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "HEAD")
-		head.Dir = worktreePath
+		head := gitutil.Command(ctx, worktreePath, "rev-parse", "--verify", "HEAD")
 		out, err := head.Output()
 		if err != nil || strings.TrimSpace(string(out)) != req.ExpectedHead {
 			// A checkout on the wrong head is never handed over, and it must
@@ -454,7 +450,8 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 		"start_point", startPoint,
 		"elapsed", time.Since(checkoutStart).Round(time.Millisecond).String())
 
-	return json.Marshal(worktreeCreateResponse{Success: true, WorktreePath: worktreePath, BaseBranch: req.BaseBranch})
+	return json.Marshal(worktreeCreateResponse{Success: true, WorktreePath: worktreePath, BaseBranch: req.BaseBranch,
+		Output: strings.TrimSpace(gitutil.SkippedNote(gitutil.Skipped(ctx, worktreePath, "worktree")))})
 }
 
 // diagnoseWorktreeAdd says why a create just failed — its base resolved to
@@ -472,8 +469,7 @@ func handleWorktreeCreate(ctx context.Context, payload []byte) ([]byte, error) {
 // the caller named is theirs to fix.
 func diagnoseWorktreeAdd(ctx context.Context, repoPath, branch, base string, checkBase bool) (worktreeerr.Reason, string) {
 	git := func(args ...string) ([]byte, int) {
-		cmd := exec.CommandContext(ctx, "git", args...)
-		cmd.Dir = repoPath
+		cmd := gitutil.Command(ctx, repoPath, args...)
 		out, err := cmd.Output()
 		var exitErr *exec.ExitError
 		switch {
@@ -572,8 +568,7 @@ func resolveWorktreeStartPoint(ctx context.Context, repoPath, base string) (star
 			return remote, true
 		}
 	}
-	commit := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", base+"^{commit}")
-	commit.Dir = repoPath
+	commit := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", "--quiet", base+"^{commit}")
 	if out, err := commit.Output(); err == nil {
 		if sha := strings.TrimSpace(string(out)); sha != "" {
 			return sha, true
@@ -587,8 +582,7 @@ func resolveWorktreeStartPoint(ctx context.Context, repoPath, base string) (star
 
 // gitRefFormatValid reports whether ref is a well-formed full ref name.
 func gitRefFormatValid(ctx context.Context, repoPath, ref string) bool {
-	cmd := exec.CommandContext(ctx, "git", "check-ref-format", ref)
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "check-ref-format", ref)
 	return cmd.Run() == nil
 }
 
@@ -600,8 +594,7 @@ func gitStrictlyBehind(ctx context.Context, repoPath, ref, other string) bool {
 	// Both are full refs this file built (refs/heads/…, refs/remotes/…), so
 	// neither can be read as an option. (rev-parse echoes --end-of-options
 	// rather than consuming it, on git 2.43.)
-	revs := exec.CommandContext(ctx, "git", "rev-parse", ref+"^{commit}", other+"^{commit}")
-	revs.Dir = repoPath
+	revs := gitutil.Command(ctx, repoPath, "rev-parse", ref+"^{commit}", other+"^{commit}")
 	out, err := revs.Output()
 	if err != nil {
 		return false
@@ -609,15 +602,13 @@ func gitStrictlyBehind(ctx context.Context, repoPath, ref, other string) bool {
 	if shas := strings.Fields(string(out)); len(shas) != 2 || shas[0] == shas[1] {
 		return false
 	}
-	ancestor := exec.CommandContext(ctx, "git", "merge-base", "--is-ancestor", ref, other)
-	ancestor.Dir = repoPath
+	ancestor := gitutil.Command(ctx, repoPath, "merge-base", "--is-ancestor", ref, other)
 	return ancestor.Run() == nil
 }
 
 // gitRefExists reports whether the full ref exists.
 func gitRefExists(ctx context.Context, repoPath, ref string) bool {
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", ref)
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", "--quiet", ref)
 	return cmd.Run() == nil
 }
 
@@ -625,17 +616,15 @@ func gitRefExists(ctx context.Context, repoPath, ref string) bool {
 // bounded by worktreeBaseFetchTimeout. false when the repo has no origin or
 // the fetch fails: no such branch there, offline, or no access.
 func fetchOriginBranch(ctx context.Context, repoPath, branch string) bool {
-	hasOrigin := exec.CommandContext(ctx, "git", "config", "--get", "remote.origin.url")
-	hasOrigin.Dir = repoPath
+	hasOrigin := gitutil.Command(ctx, repoPath, "config", "--get", "remote.origin.url")
 	if hasOrigin.Run() != nil {
 		return false
 	}
 	fetchCtx, cancel := context.WithTimeout(ctx, worktreeBaseFetchTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(fetchCtx, "git", "fetch", "--quiet", "--no-tags", "origin",
+	env := gitCredentialEnv(append(os.Environ(), "GIT_TERMINAL_PROMPT=0")) //nolint:forbidigo // passes this process environment to a child process; not configuration
+	cmd := gitutil.CommandEnv(fetchCtx, repoPath, env, "fetch", "--quiet", "--no-tags", "origin",
 		"+refs/heads/"+branch+":refs/remotes/origin/"+branch)
-	cmd.Dir = repoPath
-	cmd.Env = gitCredentialEnv(append(os.Environ(), "GIT_TERMINAL_PROMPT=0")) //nolint:forbidigo // passes this process environment to a child process; not configuration
 	if out, err := cmd.CombinedOutput(); err != nil {
 		logging.InfoContext(ctx, "worktree base branch not found on origin",
 			"repo_path", repoPath, "base_branch", branch, "output", strings.TrimSpace(string(out)), "error", err)
@@ -718,7 +707,7 @@ func handleWorktreeAdoptMove(ctx context.Context, payload []byte) ([]byte, error
 	}
 	// No --force: git refuses a locked worktree or one with submodules, and
 	// that refusal is the answer.
-	out, err := exec.CommandContext(ctx, "git", "-C", req.RepoPath, "worktree", "move", req.Src, dest).CombinedOutput()
+	out, err := gitutil.Command(ctx, "", "-C", req.RepoPath, "worktree", "move", req.Src, dest).CombinedOutput()
 	if err != nil {
 		// Only the parent we may have just made, and only when empty.
 		if parent := filepath.Dir(dest); parent != filepath.Dir(filepath.Dir(dest)) {
@@ -726,7 +715,7 @@ func handleWorktreeAdoptMove(ctx context.Context, payload []byte) ([]byte, error
 				_ = os.Remove(parent)
 			}
 		}
-		return fail("%s", strings.TrimSpace(string(out)))
+		return fail("%s", strings.TrimSpace(gitutil.FailureText(out, err)))
 	}
 	if req.WorktreeID != "" {
 		if err := worktreereclaim.LockCheckout(ctx, dest, req.WorktreeID); err != nil {
@@ -777,8 +766,8 @@ func handleWorktreeAdoptRestore(ctx context.Context, payload []byte) ([]byte, er
 	}
 	// git will not move a locked worktree; the lock is Reliant's own.
 	worktreereclaim.UnlockForRemoval(ctx, req.Dest)
-	if out, err := exec.CommandContext(ctx, "git", "-C", req.RepoPath, "worktree", "move", req.Dest, req.Src).CombinedOutput(); err != nil {
-		return fail("%s", strings.TrimSpace(string(out)))
+	if out, err := gitutil.Command(ctx, "", "-C", req.RepoPath, "worktree", "move", req.Dest, req.Src).CombinedOutput(); err != nil {
+		return fail("%s", strings.TrimSpace(gitutil.FailureText(out, err)))
 	}
 	return json.Marshal(worktreeAdoptRestoreResponse{Success: true})
 }
@@ -817,7 +806,7 @@ type worktreeCopyPathsResponse struct {
 	Error string            `json:"error,omitempty"`
 }
 
-func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) {
+func handleWorktreeCopyPaths(ctx context.Context, payload []byte) ([]byte, error) {
 	var req worktreeCopyPathsRequest
 	if err := json.Unmarshal(payload, &req); err != nil {
 		return nil, fmt.Errorf("invalid payload: %w", err)
@@ -832,9 +821,11 @@ func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) 
 		return json.Marshal(worktreeCopyPathsResponse{Error: err.Error()})
 	}
 
+	paths, refused := scopedCopyPaths(ctx, req.SourceRoot, paths)
+
 	start := time.Now()
-	result := copypath.Copy(req.SourceRoot, req.DestRoot, paths)
-	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing}
+	result := copyPathsWithScope(ctx, req.SourceRoot, req.DestRoot, paths)
+	resp := worktreeCopyPathsResponse{Copied: result.Copied, Missing: result.Missing, Failed: refused}
 	for _, failure := range result.Failed {
 		if resp.Failed == nil {
 			resp.Failed = make(map[string]string, len(result.Failed))
@@ -847,7 +838,7 @@ func handleWorktreeCopyPaths(_ context.Context, payload []byte) ([]byte, error) 
 		}
 		resp.Stale[stale.Path] = stale.Reason
 	}
-	logging.Info("worktree paths copied",
+	logging.InfoContext(ctx, "worktree paths copied",
 		"dest_root", req.DestRoot,
 		"elapsed", time.Since(start).Round(time.Millisecond).String(),
 		"copied", resp.Copied, "missing", resp.Missing, "failed", resp.Failed, "stale", resp.Stale)
@@ -889,8 +880,7 @@ func handleWorktreeForceCleanup(ctx context.Context, payload []byte) ([]byte, er
 	if _, err := os.Stat(req.WorktreePath); err == nil {
 		stopProcessesInRemovedWorkspace(req.WorktreePath)
 		worktreereclaim.UnlockForRemoval(ctx, req.WorktreePath)
-		removeCmd := exec.CommandContext(ctx, "git", "worktree", "remove", req.WorktreePath, "--force")
-		removeCmd.Dir = req.ProjectPath
+		removeCmd := gitutil.Command(ctx, req.ProjectPath, "worktree", "remove", req.WorktreePath, "--force")
 		_, _ = removeCmd.CombinedOutput()
 		_ = os.RemoveAll(req.WorktreePath)
 	}
@@ -899,11 +889,9 @@ func handleWorktreeForceCleanup(ctx context.Context, payload []byte) ([]byte, er
 	_ = worktreereclaim.PruneWorktreesLocked(ctx, req.ProjectPath)
 
 	// Check if branch exists and delete it
-	branchCheckCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", req.Branch)
-	branchCheckCmd.Dir = req.ProjectPath
+	branchCheckCmd := gitutil.Command(ctx, req.ProjectPath, "rev-parse", "--verify", req.Branch)
 	if branchCheckCmd.Run() == nil {
-		delBranchCmd := exec.CommandContext(ctx, "git", "branch", "-D", req.Branch)
-		delBranchCmd.Dir = req.ProjectPath
+		delBranchCmd := gitutil.Command(ctx, req.ProjectPath, "branch", "-D", req.Branch)
 		_, _ = delBranchCmd.CombinedOutput()
 	}
 
@@ -940,8 +928,7 @@ func handleWorktreeDeleteDirectory(ctx context.Context, payload []byte) ([]byte,
 
 	stopProcessesInRemovedWorkspace(req.WorktreePath)
 	worktreereclaim.UnlockForRemoval(ctx, req.WorktreePath)
-	removeCmd := exec.CommandContext(ctx, "git", "worktree", "remove", req.WorktreePath, "--force")
-	removeCmd.Dir = req.ProjectPath
+	removeCmd := gitutil.Command(ctx, req.ProjectPath, "worktree", "remove", req.WorktreePath, "--force")
 	if _, err := removeCmd.CombinedOutput(); err != nil {
 		if err := os.RemoveAll(req.WorktreePath); err != nil {
 			return json.Marshal(worktreeDeleteDirectoryResponse{Deleted: false})
@@ -1013,8 +1000,7 @@ func handleWorktreeDeleteBranch(ctx context.Context, payload []byte) ([]byte, er
 		return nil, fmt.Errorf("invalid payload: %w", err)
 	}
 
-	delBranchCmd := exec.CommandContext(ctx, "git", "branch", "-D", req.Branch)
-	delBranchCmd.Dir = req.ProjectPath
+	delBranchCmd := gitutil.Command(ctx, req.ProjectPath, "branch", "-D", req.Branch)
 	if _, err := delBranchCmd.CombinedOutput(); err != nil {
 		return json.Marshal(worktreeDeleteBranchResponse{Deleted: false})
 	}
@@ -1065,8 +1051,7 @@ func handleWorktreeImportValidate(ctx context.Context, payload []byte) ([]byte, 
 	}
 
 	// Get current branch
-	branchCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	branchCmd.Dir = absPath
+	branchCmd := gitutil.Command(ctx, absPath, "rev-parse", "--abbrev-ref", "HEAD")
 	branchOutput, err := branchCmd.Output()
 	if err != nil {
 		resp.Error = fmt.Sprintf("failed to get current branch: %v", err)
@@ -1075,8 +1060,7 @@ func handleWorktreeImportValidate(ctx context.Context, payload []byte) ([]byte, 
 	resp.Branch = strings.TrimSpace(string(branchOutput))
 
 	// Try to determine base branch from remote tracking
-	trackingCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
-	trackingCmd.Dir = absPath
+	trackingCmd := gitutil.Command(ctx, absPath, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{u}")
 	if trackingOutput, err := trackingCmd.Output(); err == nil {
 		tracking := strings.TrimSpace(string(trackingOutput))
 		parts := strings.Split(tracking, "/")
@@ -1215,10 +1199,10 @@ func listRepoLinkedWorktrees(ctx context.Context, repo worktreeRepoRef) ([]disco
 	if _, err := os.Stat(filepath.Join(repo.Path, ".git")); err != nil {
 		return nil, nil
 	}
-	cmd := exec.CommandContext(ctx, "git", "-C", repo.Path, "worktree", "list", "--porcelain")
+	cmd := gitutil.Command(ctx, "", "-C", repo.Path, "worktree", "list", "--porcelain")
 	out, err := cmd.CombinedOutput()
 	if err != nil {
-		msg := strings.TrimSpace(string(out))
+		msg := strings.TrimSpace(gitutil.FailureText(out, err))
 		if strings.Contains(msg, "not a git repository") {
 			return nil, nil
 		}
@@ -1515,8 +1499,7 @@ func recreateWorktree(ctx context.Context, req worktreeRecreateRequest) worktree
 			worktreereclaim.UnlockForRemoval(ctx, dir)
 			// Run from the checkout's own repository: its parent directory is
 			// not a git repository.
-			rm := exec.CommandContext(ctx, "git", "worktree", "remove", "--force", dir)
-			rm.Dir = repos[i].RepoPath
+			rm := gitutil.Command(ctx, repos[i].RepoPath, "worktree", "remove", "--force", dir)
 			_, _ = rm.CombinedOutput()
 		}
 	}
@@ -1540,14 +1523,13 @@ func recreateWorktree(ctx context.Context, req worktreeRecreateRequest) worktree
 			resp.Error = fmt.Sprintf("failed to recreate worktree: %v", err)
 			return resp
 		}
-		add := exec.CommandContext(ctx, "git", "worktree", "add", dest, firstNonEmptyStr(repo.Branch, req.Branch))
-		add.Dir = repo.RepoPath
+		add := gitutil.Command(ctx, repo.RepoPath, "worktree", "add", dest, firstNonEmptyStr(repo.Branch, req.Branch))
 		output, err := add.CombinedOutput()
 		releaseAdd()
 		if err != nil {
 			rollback()
 			resp.Output = string(output)
-			resp.Error = fmt.Sprintf("failed to recreate worktree: %s", strings.TrimSpace(string(output)))
+			resp.Error = fmt.Sprintf("failed to recreate worktree: %s", strings.TrimSpace(gitutil.FailureText(output, err)))
 			return resp
 		}
 		created[i] = dest
@@ -1638,13 +1620,11 @@ func branchAvailable(ctx context.Context, repoPath, branch string) bool {
 	if branch == "" {
 		return false
 	}
-	check := exec.CommandContext(ctx, "git", "rev-parse", "--verify", "--quiet", branch)
-	check.Dir = repoPath
+	check := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", "--quiet", branch)
 	if check.Run() == nil {
 		return true
 	}
-	refs := exec.CommandContext(ctx, "git", "for-each-ref", "--format=%(refname)", "refs/remotes/*/"+branch)
-	refs.Dir = repoPath
+	refs := gitutil.Command(ctx, repoPath, "for-each-ref", "--format=%(refname)", "refs/remotes/*/"+branch)
 	out, err := refs.Output()
 	if err != nil {
 		return false
@@ -1672,8 +1652,7 @@ func dropStaleRegistration(ctx context.Context, repoPath, dest string) {
 	if registered == "" {
 		return
 	}
-	rm := exec.CommandContext(ctx, "git", "worktree", "remove", "--force", "--force", registered)
-	rm.Dir = repoPath
+	rm := gitutil.Command(ctx, repoPath, "worktree", "remove", "--force", "--force", registered)
 	if out, err := rm.CombinedOutput(); err != nil {
 		logging.WarnContext(ctx, "could not drop a stale worktree registration", "repo", repoPath, "path", registered, "error", err, "output", strings.TrimSpace(string(out)))
 	}
@@ -1684,8 +1663,7 @@ func dropStaleRegistration(ctx context.Context, repoPath, dest string) {
 // canonically, since git records the realpath (/private/var/... on macOS for
 // /var/...).
 func registeredWorktreePath(ctx context.Context, repoPath, dest string) string {
-	list := exec.CommandContext(ctx, "git", "worktree", "list", "--porcelain")
-	list.Dir = repoPath
+	list := gitutil.Command(ctx, repoPath, "worktree", "list", "--porcelain")
 	out, err := list.Output()
 	if err != nil {
 		return ""
@@ -1785,8 +1763,7 @@ func handleWorktreeGitChanges(ctx context.Context, payload []byte) ([]byte, erro
 	resp := worktreeGitChangesResponse{Branch: req.Branch}
 
 	// Get current branch
-	branchCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	branchCmd.Dir = req.WorktreePath
+	branchCmd := gitutil.Command(ctx, req.WorktreePath, "rev-parse", "--abbrev-ref", "HEAD")
 	branchOutput, err := branchCmd.Output()
 	if err == nil && len(branchOutput) > 0 {
 		resp.Branch = strings.TrimSpace(string(branchOutput))
@@ -1798,8 +1775,7 @@ func handleWorktreeGitChanges(ctx context.Context, payload []byte) ([]byte, erro
 	resp.Behind = int32(behind)
 
 	// Get git status
-	statusCmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
-	statusCmd.Dir = req.WorktreePath
+	statusCmd := gitutil.Command(ctx, req.WorktreePath, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
 	statusOutput, err := statusCmd.Output()
 	if err != nil {
 		resp.Error = fmt.Sprintf("failed to get git status: %v", err)
@@ -1860,15 +1836,13 @@ func handleWorktreeGitStatus(ctx context.Context, payload []byte) ([]byte, error
 	resp := worktreeGitStatusResponse{Branch: req.Branch, Status: "clean"}
 
 	// Get current branch
-	branchCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	branchCmd.Dir = req.WorktreePath
+	branchCmd := gitutil.Command(ctx, req.WorktreePath, "rev-parse", "--abbrev-ref", "HEAD")
 	if branchOutput, err := branchCmd.Output(); err == nil && len(branchOutput) > 0 {
 		resp.Branch = strings.TrimSpace(string(branchOutput))
 	}
 
 	// Get git status
-	statusCmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
-	statusCmd.Dir = req.WorktreePath
+	statusCmd := gitutil.Command(ctx, req.WorktreePath, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
 	statusOutput, err := statusCmd.Output()
 	if err != nil {
 		resp.Error = fmt.Sprintf("failed to get git status: %v", err)
@@ -1951,8 +1925,7 @@ func handleWorktreeGitCommits(ctx context.Context, payload []byte) ([]byte, erro
 	}
 
 	// Get current branch
-	branchCmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	branchCmd.Dir = req.WorktreePath
+	branchCmd := gitutil.Command(ctx, req.WorktreePath, "rev-parse", "--abbrev-ref", "HEAD")
 	if branchOutput, err := branchCmd.Output(); err == nil {
 		resp.CurrentBranch = strings.TrimSpace(string(branchOutput))
 	}
@@ -1966,14 +1939,12 @@ func handleWorktreeGitCommits(ctx context.Context, payload []byte) ([]byte, erro
 	comparisonRef := ""
 
 	// Check if base branch exists
-	checkRemoteCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", fmt.Sprintf("origin/%s", baseBranch))
-	checkRemoteCmd.Dir = req.WorktreePath
+	checkRemoteCmd := gitutil.Command(ctx, req.WorktreePath, "rev-parse", "--verify", fmt.Sprintf("origin/%s", baseBranch))
 	if err := checkRemoteCmd.Run(); err == nil {
 		comparisonRef = fmt.Sprintf("origin/%s", baseBranch)
 		useComparisonMode = true
 	} else {
-		checkLocalCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", baseBranch)
-		checkLocalCmd.Dir = req.WorktreePath
+		checkLocalCmd := gitutil.Command(ctx, req.WorktreePath, "rev-parse", "--verify", baseBranch)
 		if err := checkLocalCmd.Run(); err == nil {
 			comparisonRef = baseBranch
 			useComparisonMode = true
@@ -1988,11 +1959,10 @@ func handleWorktreeGitCommits(ctx context.Context, payload []byte) ([]byte, erro
 	var cmd *exec.Cmd
 	if useComparisonMode {
 		revRange := fmt.Sprintf("%s..HEAD", comparisonRef)
-		cmd = exec.CommandContext(ctx, "git", "log", revRange, fmt.Sprintf("--format=%s", formatStr), "--date=iso", fmt.Sprintf("-n%d", limit))
+		cmd = gitutil.Command(ctx, req.WorktreePath, "log", revRange, fmt.Sprintf("--format=%s", formatStr), "--date=iso", fmt.Sprintf("-n%d", limit))
 	} else {
-		cmd = exec.CommandContext(ctx, "git", "log", fmt.Sprintf("--format=%s", formatStr), "--date=iso", fmt.Sprintf("-n%d", limit))
+		cmd = gitutil.Command(ctx, req.WorktreePath, "log", fmt.Sprintf("--format=%s", formatStr), "--date=iso", fmt.Sprintf("-n%d", limit))
 	}
-	cmd.Dir = req.WorktreePath
 	output, err := cmd.Output()
 	if err != nil {
 		return json.Marshal(resp)
@@ -2132,7 +2102,7 @@ func handleWorktreeCommit(ctx context.Context, payload []byte) ([]byte, error) {
 
 	return json.Marshal(worktreeCommitResponse{
 		Success: true,
-		Output:  string(output),
+		Output:  string(output) + gitutil.SkippedNote(gitutil.Skipped(ctx, req.WorktreePath, "commit")),
 	})
 }
 
@@ -2161,20 +2131,29 @@ func handleWorktreePush(ctx context.Context, payload []byte) ([]byte, error) {
 		return json.Marshal(worktreePushResponse{Error: err.Error()})
 	}
 
-	pushCmd := exec.CommandContext(ctx, "git", "push", "--set-upstream", "origin", branch)
-	pushCmd.Dir = req.WorktreePath
-	output, err := pushCmd.CombinedOutput()
+	output, err := pushBranch(ctx, req.WorktreePath, branch)
 	if err != nil {
 		return json.Marshal(worktreePushResponse{
-			Error:  strings.TrimSpace(string(output)),
-			Output: string(output),
+			Error:  strings.TrimSpace(output),
+			Output: output,
 		})
 	}
 
 	return json.Marshal(worktreePushResponse{
 		Success: true,
-		Output:  string(output),
+		Output:  output,
 	})
+}
+
+// pushBranch pushes branch to origin from dir and returns what to show: the
+// LFS upload's output, git's, and what of the repository's config was not used.
+func pushBranch(ctx context.Context, dir, branch string) (string, error) {
+	lfs, err := gitutil.PushLFS(ctx, dir, "origin", branch)
+	if err != nil {
+		return gitutil.FailureText([]byte(lfs), err), err
+	}
+	out, err := gitutil.Command(ctx, dir, "push", "--set-upstream", "origin", branch).CombinedOutput()
+	return lfs + gitutil.FailureText(out, err) + gitutil.SkippedNote(gitutil.Skipped(ctx, dir, "push")), err
 }
 
 // =============================================================================
@@ -2202,19 +2181,19 @@ func handleWorktreePull(ctx context.Context, payload []byte) ([]byte, error) {
 		return json.Marshal(worktreePullResponse{Error: err.Error()})
 	}
 
-	pullCmd := exec.CommandContext(ctx, "git", "pull", "origin", branch)
-	pullCmd.Dir = req.WorktreePath
-	output, err := pullCmd.CombinedOutput()
+	pullCmd := gitutil.Command(ctx, req.WorktreePath, "pull", "origin", branch)
+	out, err := pullCmd.CombinedOutput()
+	output := gitutil.FailureText(out, err) + gitutil.SkippedNote(gitutil.Skipped(ctx, req.WorktreePath, "pull"))
 	if err != nil {
 		return json.Marshal(worktreePullResponse{
-			Error:  strings.TrimSpace(string(output)),
-			Output: string(output),
+			Error:  strings.TrimSpace(output),
+			Output: output,
 		})
 	}
 
 	return json.Marshal(worktreePullResponse{
 		Success: true,
-		Output:  string(output),
+		Output:  output,
 	})
 }
 
@@ -2270,8 +2249,7 @@ func lookupWorktreePR(ctx context.Context, repoPath, branch string, run func(*ex
 		}
 		return resp
 	}
-	listCmd := exec.CommandContext(ctx, "gh", "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "number")
-	listCmd.Dir = repoPath
+	listCmd := gitutil.GHCommand(ctx, repoPath, "pr", "list", "--head", branch, "--state", "all", "--limit", "1", "--json", "number")
 	output, err := run(listCmd)
 	if err != nil {
 		return fail(err)
@@ -2288,8 +2266,7 @@ func lookupWorktreePR(ctx context.Context, repoPath, branch string, run func(*ex
 	if len(candidates) == 0 {
 		return resp
 	}
-	prCmd := exec.CommandContext(ctx, "gh", "pr", "view", branch, "--json", "url,number,title,state,headRefOid")
-	prCmd.Dir = repoPath
+	prCmd := gitutil.GHCommand(ctx, repoPath, "pr", "view", branch, "--json", "url,number,title,state,headRefOid")
 	output, err = run(prCmd)
 	if err != nil {
 		return fail(err)
@@ -2317,8 +2294,7 @@ func lookupWorktreePR(ctx context.Context, repoPath, branch string, run func(*ex
 	resp.HeadRefOid = prInfo.HeadRefOid
 
 	// Get local HEAD
-	localHeadCmd := exec.CommandContext(ctx, "git", "rev-parse", "HEAD")
-	localHeadCmd.Dir = repoPath
+	localHeadCmd := gitutil.Command(ctx, repoPath, "rev-parse", "HEAD")
 	localHeadOutput, err := run(localHeadCmd)
 	if err != nil {
 		return fail(fmt.Errorf("resolve local HEAD: %w", err))
@@ -2370,8 +2346,7 @@ func handleWorktreeCreatePR(ctx context.Context, payload []byte) ([]byte, error)
 
 	// Step 1: Check for uncommitted changes and auto-commit if needed
 	hasChanges := false
-	statusCmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=false", "status", "--porcelain")
-	statusCmd.Dir = req.WorktreePath
+	statusCmd := gitutil.Command(ctx, req.WorktreePath, "-c", "core.quotePath=false", "status", "--porcelain")
 	if statusOutput, err := statusCmd.Output(); err == nil {
 		hasChanges = len(strings.TrimSpace(string(statusOutput))) > 0
 	}
@@ -2401,13 +2376,11 @@ func handleWorktreeCreatePR(ctx context.Context, payload []byte) ([]byte, error)
 	// Step 2: Check if branch needs push
 	needsPush := false
 	remoteRef := fmt.Sprintf("origin/%s", branch)
-	checkRemoteCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", remoteRef)
-	checkRemoteCmd.Dir = req.WorktreePath
+	checkRemoteCmd := gitutil.Command(ctx, req.WorktreePath, "rev-parse", "--verify", remoteRef)
 	if err := checkRemoteCmd.Run(); err != nil {
 		needsPush = true
 	} else {
-		revListCmd := exec.CommandContext(ctx, "git", "rev-list", "--count", fmt.Sprintf("%s..HEAD", remoteRef))
-		revListCmd.Dir = req.WorktreePath
+		revListCmd := gitutil.Command(ctx, req.WorktreePath, "rev-list", "--count", fmt.Sprintf("%s..HEAD", remoteRef))
 		if output, err := revListCmd.Output(); err == nil {
 			if count, err := strconv.Atoi(strings.TrimSpace(string(output))); err == nil && count > 0 {
 				needsPush = true
@@ -2416,10 +2389,8 @@ func handleWorktreeCreatePR(ctx context.Context, payload []byte) ([]byte, error)
 	}
 
 	if needsPush {
-		pushCmd := exec.CommandContext(ctx, "git", "push", "--set-upstream", "origin", branch)
-		pushCmd.Dir = req.WorktreePath
-		if output, err := pushCmd.CombinedOutput(); err != nil {
-			resp.Error = fmt.Sprintf("failed to push branch: %s", strings.TrimSpace(string(output)))
+		if output, err := pushBranch(ctx, req.WorktreePath, branch); err != nil {
+			resp.Error = fmt.Sprintf("failed to push branch: %s", strings.TrimSpace(output))
 			return json.Marshal(resp)
 		}
 		resp.AutoPushed = true
@@ -2451,11 +2422,10 @@ func handleWorktreeCreatePR(ctx context.Context, payload []byte) ([]byte, error)
 	}
 	args = append(args, "--body", body)
 
-	prCmd := exec.CommandContext(ctx, "gh", args...)
-	prCmd.Dir = req.WorktreePath
+	prCmd := gitutil.GHCommand(ctx, req.WorktreePath, args...)
 	output, err := prCmd.CombinedOutput()
 	if err != nil {
-		errorMsg := string(output)
+		errorMsg := gitutil.FailureText(output, err)
 		if idx := strings.Index(errorMsg, "\n\nUsage:"); idx > 0 {
 			errorMsg = errorMsg[:idx]
 		}
@@ -2496,8 +2466,7 @@ func handleWorktreeRevert(ctx context.Context, payload []byte) ([]byte, error) {
 	}
 
 	// Get current status
-	statusCmd := exec.CommandContext(ctx, "git", "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
-	statusCmd.Dir = req.WorktreePath
+	statusCmd := gitutil.Command(ctx, req.WorktreePath, "-c", "core.quotePath=false", "status", "--porcelain", "--untracked-files=all")
 	statusOutput, err := statusCmd.Output()
 	if err != nil {
 		return json.Marshal(worktreeRevertResponse{Error: fmt.Sprintf("failed to get git status: %v", err)})
@@ -2594,13 +2563,11 @@ func handleWorktreeGetDefaultBranch(ctx context.Context, payload []byte) ([]byte
 
 func getAheadBehind(ctx context.Context, repoPath, branch string) (ahead, behind int) {
 	// Check if remote tracking branch exists
-	checkRemoteCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", fmt.Sprintf("origin/%s", branch))
-	checkRemoteCmd.Dir = repoPath
+	checkRemoteCmd := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", fmt.Sprintf("origin/%s", branch))
 	if err := checkRemoteCmd.Run(); err != nil {
 		// Try merge-base approach
 		for _, defaultBranch := range []string{"origin/main", "origin/master"} {
-			mergeBaseCmd := exec.CommandContext(ctx, "git", "merge-base", "HEAD", defaultBranch)
-			mergeBaseCmd.Dir = repoPath
+			mergeBaseCmd := gitutil.Command(ctx, repoPath, "merge-base", "HEAD", defaultBranch)
 			mergeBaseOutput, err := mergeBaseCmd.Output()
 			if err != nil {
 				continue
@@ -2609,8 +2576,7 @@ func getAheadBehind(ctx context.Context, repoPath, branch string) (ahead, behind
 			if mergeBase == "" {
 				continue
 			}
-			countCmd := exec.CommandContext(ctx, "git", "rev-list", "--count", fmt.Sprintf("%s..HEAD", mergeBase))
-			countCmd.Dir = repoPath
+			countCmd := gitutil.Command(ctx, repoPath, "rev-list", "--count", fmt.Sprintf("%s..HEAD", mergeBase))
 			countOutput, err := countCmd.Output()
 			if err != nil {
 				continue
@@ -2623,8 +2589,7 @@ func getAheadBehind(ctx context.Context, repoPath, branch string) (ahead, behind
 		return 0, 0
 	}
 
-	revListCmd := exec.CommandContext(ctx, "git", "rev-list", "--left-right", "--count", fmt.Sprintf("HEAD...origin/%s", branch))
-	revListCmd.Dir = repoPath
+	revListCmd := gitutil.Command(ctx, repoPath, "rev-list", "--left-right", "--count", fmt.Sprintf("HEAD...origin/%s", branch))
 	output, err := revListCmd.Output()
 	if err != nil {
 		return 0, 0
@@ -2646,8 +2611,7 @@ func getAheadBehind(ctx context.Context, repoPath, branch string) (ahead, behind
 // Errors out if HEAD is detached (rev-parse returns "HEAD") — pushing,
 // pulling, or creating a PR from a detached HEAD is a footgun, not a feature.
 func resolveCurrentBranch(ctx context.Context, repoPath string) (string, error) {
-	cmd := exec.CommandContext(ctx, "git", "rev-parse", "--abbrev-ref", "HEAD")
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "rev-parse", "--abbrev-ref", "HEAD")
 	output, err := cmd.Output()
 	if err != nil {
 		return "", fmt.Errorf("failed to resolve current branch: %w", err)
@@ -2688,8 +2652,7 @@ func getRepositoryDefaultBranch(ctx context.Context, repoPath string) string {
 func resolveRepositoryDefaultBranch(ctx context.Context, repoPath string) string {
 	// LOCAL first: origin/HEAD is set on clone and answers in single-digit
 	// milliseconds. Output is "origin/<branch>" with --short.
-	symrefCmd := exec.CommandContext(ctx, "git", "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
-	symrefCmd.Dir = repoPath
+	symrefCmd := gitutil.Command(ctx, repoPath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
 	if out, err := symrefCmd.Output(); err == nil {
 		ref := strings.TrimSpace(string(out))
 		if branch := strings.TrimPrefix(ref, "origin/"); branch != "" && branch != ref {
@@ -2702,8 +2665,7 @@ func resolveRepositoryDefaultBranch(ctx context.Context, repoPath string) string
 	netCtx, cancel := context.WithTimeout(ctx, defaultBranchNetworkTimeout)
 	defer cancel()
 
-	ghCmd := exec.CommandContext(netCtx, "gh", "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name")
-	ghCmd.Dir = repoPath
+	ghCmd := gitutil.GHCommand(netCtx, repoPath, "repo", "view", "--json", "defaultBranchRef", "-q", ".defaultBranchRef.name")
 	output, err := ghCmd.Output()
 	if err == nil {
 		defaultBranch := strings.TrimSpace(string(output))
@@ -2713,8 +2675,7 @@ func resolveRepositoryDefaultBranch(ctx context.Context, repoPath string) string
 	}
 
 	// Fall back to git remote show origin
-	remoteCmd := exec.CommandContext(netCtx, "git", "remote", "show", "origin")
-	remoteCmd.Dir = repoPath
+	remoteCmd := gitutil.Command(netCtx, repoPath, "remote", "show", "origin")
 	remoteOutput, err := remoteCmd.Output()
 	if err == nil {
 		for _, line := range strings.Split(string(remoteOutput), "\n") {
@@ -2730,8 +2691,7 @@ func resolveRepositoryDefaultBranch(ctx context.Context, repoPath string) string
 
 	// Final fallback
 	for _, branch := range []string{"main", "master"} {
-		checkCmd := exec.CommandContext(ctx, "git", "rev-parse", "--verify", fmt.Sprintf("origin/%s", branch))
-		checkCmd.Dir = repoPath
+		checkCmd := gitutil.Command(ctx, repoPath, "rev-parse", "--verify", fmt.Sprintf("origin/%s", branch))
 		if err := checkCmd.Run(); err == nil {
 			return branch
 		}
@@ -2857,8 +2817,7 @@ func readFileContentForDiff(repoPath, filePath string) (string, bool) {
 }
 
 func getStagedDiffContent(ctx context.Context, repoPath, filePath string) (string, bool) {
-	cmd := exec.CommandContext(ctx, "git", "diff", "--cached", "--unified=999999", "--", filePath)
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "diff", "--cached", "--unified=999999", "--", filePath)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", false
@@ -2868,8 +2827,7 @@ func getStagedDiffContent(ctx context.Context, repoPath, filePath string) (strin
 }
 
 func getUnstagedDiffContent(ctx context.Context, repoPath, filePath string) (string, bool) {
-	cmd := exec.CommandContext(ctx, "git", "diff", "--unified=999999", "--", filePath)
-	cmd.Dir = repoPath
+	cmd := gitutil.Command(ctx, repoPath, "diff", "--unified=999999", "--", filePath)
 	output, err := cmd.Output()
 	if err != nil {
 		return "", false

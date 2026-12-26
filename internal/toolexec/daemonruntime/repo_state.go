@@ -6,12 +6,13 @@ import (
 	"context"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/reliant-labs/reliant/internal/gitutil"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 )
@@ -255,7 +256,7 @@ func repoStates(ctx context.Context, projectPath string, heads []repoHead) []*re
 func reliantDirDirty(ctx context.Context, dir string) (bool, error) {
 	ctx, cancel := context.WithTimeout(ctx, repoStateDirtyTimeout)
 	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", "-C", dir, "status", "--porcelain", "--untracked-files=all", "--", ".reliant")
+	cmd := gitutil.Command(ctx, "", "-C", dir, "status", "--porcelain", "--untracked-files=all", "--", ".reliant")
 	cmd.Env = append(os.Environ(), "GIT_OPTIONAL_LOCKS=0", "GIT_TERMINAL_PROMPT=0") //nolint:forbidigo // passes this process environment to a git child; not configuration
 	out, err := cmd.Output()
 	if err != nil {

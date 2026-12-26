@@ -28,6 +28,9 @@ vi.mock("../../../store/notificationStore", () => ({
   getNotificationSoundOptions: () => ({ enabled: true }),
 }));
 
+// Reads its settings from the server; tested in Notifications/__tests__.
+vi.mock("../../Notifications/InboxNotifications", () => ({ InboxNotifications: () => null }));
+
 const { MobileNotificationsScreen } = await import("../MobileNotificationsScreen");
 
 describe("MobileNotificationsScreen", () => {

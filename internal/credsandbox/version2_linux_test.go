@@ -834,3 +834,36 @@ echo ran`)
 	_, err = os.Lstat(absentConf)
 	assert.True(t, os.IsNotExist(err), "an absent included config outlived the credentials-none command: %v", err)
 }
+
+// A credentials-none command reads forge's records, can take the lock forge
+// reads them under, and changes none of them.
+func TestSandbox_ForgesRecordsAreReadButNotChanged(t *testing.T) {
+	testkit.Slow(t, "runs commands in real user, mount and PID namespaces")
+	requireSandbox(t)
+	home := wrapHome(t)
+	ledger := filepath.Join(home, ".forge", "ledger", "p1")
+	require.NoError(t, os.MkdirAll(ledger, 0o700))
+	record := filepath.Join(ledger, "prod.jsonl")
+	require.NoError(t, os.WriteFile(record, []byte("one\n"), 0o600))
+	work := filepath.Join(home, "work")
+	require.NoError(t, os.MkdirAll(work, 0o755))
+
+	out := runWrapped(t, "none", work, home, `cat '`+record+`' && : >> '`+ledger+`/lock' && echo read`)
+	assert.Equal(t, "one\nread\n", out, "a lock file alone is not reported")
+
+	b, err := wrapped(t, "none", work, home, `echo two >> '`+record+`'; echo x > '`+home+`/.forge/new'
+mv '`+home+`/.forge' '`+home+`/moved' 2>/dev/null; rm -rf '`+ledger+`'; echo done`).CombinedOutput()
+	require.NoError(t, err, "%s", b)
+	assert.Contains(t, string(b), "credsandbox: discarded")
+	got, err := os.ReadFile(record)
+	require.NoError(t, err)
+	assert.Equal(t, "one\n", string(got))
+	assert.NoFileExists(t, filepath.Join(home, ".forge", "new"))
+	assert.NoDirExists(t, filepath.Join(home, "moved"))
+
+	b, err = wrapped(t, "inherit", work, home, `echo two >> '`+record+`'`).CombinedOutput()
+	require.NoError(t, err, "%s", b)
+	got, err = os.ReadFile(record)
+	require.NoError(t, err)
+	assert.Equal(t, "one\ntwo\n", string(got), "a command with credentials writes them")
+}

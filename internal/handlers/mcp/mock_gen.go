@@ -172,7 +172,7 @@ func (m *MockRepository) ListProjectDaemonsForProjectCalls() []MockRepositoryLis
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockProjectConfigs
-// forge:hash=8537c37246bf94a45515cd3a342934a662ae916fc25e724d5a4876145dfa8fc1
+// forge:hash=872008df295895431f17a7eb207c1bedfb389033c664f00a9ecba5740e11a486
 
 // MockProjectConfigs is a test mock for the ProjectConfigs interface.
 //
@@ -183,9 +183,10 @@ var _ Repository = (*MockRepository)(nil)
 // canonical "MockProjectConfigs.<Method>Func not set" error.
 type MockProjectConfigs struct {
 	contractkit.Recorder
-	GetProjectConfigRecordFunc    func(context.Context, string) (*core.ProjectConfigRecord, error)
-	GetProjectMCPConfigsJSONFunc  func(context.Context, string) (*string, error)
-	UpsertProjectConfigRecordFunc func(context.Context, *core.ProjectConfigRecord) error
+	GetProjectConfigRecordFunc          func(context.Context, string) (*core.ProjectConfigRecord, error)
+	GetProjectMCPConfigsJSONFunc        func(context.Context, string) (*string, error)
+	GetProjectMachineMCPConfigsJSONFunc func(context.Context, string, string) (*string, error)
+	UpsertProjectConfigRecordFunc       func(context.Context, *core.ProjectConfigRecord) error
 }
 
 // GetProjectConfigRecord records the call and delegates to GetProjectConfigRecordFunc when set.
@@ -204,6 +205,15 @@ func (m *MockProjectConfigs) GetProjectMCPConfigsJSON(ctx context.Context, proje
 		return m.GetProjectMCPConfigsJSONFunc(ctx, projectID)
 	}
 	return nil, contractkit.MockNotSet("MockProjectConfigs", "GetProjectMCPConfigsJSON")
+}
+
+// GetProjectMachineMCPConfigsJSON records the call and delegates to GetProjectMachineMCPConfigsJSONFunc when set.
+func (m *MockProjectConfigs) GetProjectMachineMCPConfigsJSON(ctx context.Context, projectID string, daemonID string) (*string, error) {
+	m.Recorder.Record("GetProjectMachineMCPConfigsJSON", ctx, projectID, daemonID)
+	if m.GetProjectMachineMCPConfigsJSONFunc != nil {
+		return m.GetProjectMachineMCPConfigsJSONFunc(ctx, projectID, daemonID)
+	}
+	return nil, contractkit.MockNotSet("MockProjectConfigs", "GetProjectMachineMCPConfigsJSON")
 }
 
 // UpsertProjectConfigRecord records the call and delegates to UpsertProjectConfigRecordFunc when set.
@@ -250,6 +260,28 @@ func (m *MockProjectConfigs) GetProjectMCPConfigsJSONCalls() []MockProjectConfig
 		var r MockProjectConfigsGetProjectMCPConfigsJSONCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.ProjectID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockProjectConfigsGetProjectMachineMCPConfigsJSONCall is one recorded call of MockProjectConfigs.GetProjectMachineMCPConfigsJSON, one
+// field per parameter.
+type MockProjectConfigsGetProjectMachineMCPConfigsJSONCall struct {
+	Ctx       context.Context
+	ProjectID string
+	DaemonID  string
+}
+
+// GetProjectMachineMCPConfigsJSONCalls returns every recorded GetProjectMachineMCPConfigsJSON call, oldest first, with
+// its arguments typed. It reads the same log as Calls("GetProjectMachineMCPConfigsJSON").
+func (m *MockProjectConfigs) GetProjectMachineMCPConfigsJSONCalls() []MockProjectConfigsGetProjectMachineMCPConfigsJSONCall {
+	var out []MockProjectConfigsGetProjectMachineMCPConfigsJSONCall
+	for _, c := range m.Recorder.Calls("GetProjectMachineMCPConfigsJSON") {
+		var r MockProjectConfigsGetProjectMachineMCPConfigsJSONCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ProjectID, _ = c.Args[1].(string)
+		r.DaemonID, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out

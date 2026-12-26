@@ -19,7 +19,7 @@ An **integration** connects Reliant to an outside service. Once connected, a wor
 
 ## Connecting an account
 
-A **connection** is an account you have authorised, such as your GitHub login or a Slack workspace. You make one without leaving what you are doing: the workflow builder has a **Connect** dialog when you add an integration step, and the **Enable** dialog for a workflow with integration triggers asks which connection they should listen through. You can also connect from **Settings → Integrations**: choose **Connect** (or **Add another** beside an integration that already has one) and pick the integration. That is the place to go when a workflow that runs on a schedule fails with an error such as "no slack connection", because nothing in its setup asks for one. Depending on the integration you either sign in through the service's own consent screen (GitHub, Gmail, Google, Google Calendar, Google Sheets, Slack) or paste credentials (Twilio's Account SID and Auth Token, or an API key for the HTTP integration). Reliant checks the connection works before saving it and labels it with the account's name, such as the Slack workspace or Gmail address.
+A **connection** is an account you have authorised, such as your GitHub login or a Slack workspace. You make one without leaving what you are doing: the workflow builder has a **Connect** dialog when you add an integration step, and the **Enable** dialog for a workflow with integration triggers asks which connection they should listen through. You can also connect from the [**Connectors**](/integrations/connectors) page, where connections are called accounts: choose **Connect** beside the service, or open the row of one you already have and choose **Add another account**. That is the place to go when a workflow that runs on a schedule fails with an error such as "no slack connection", because nothing in its setup asks for one. Depending on the integration you either sign in through the service's own consent screen (GitHub, Gmail, Google, Google Calendar, Google Sheets, Slack) or paste credentials (Twilio's Account SID and Auth Token, or an API key for the HTTP integration). Reliant checks the connection works before saving it and labels it with the account's name, such as the Slack workspace or Gmail address.
 
 You can keep several connections to one integration, for example two Slack workspaces. A step names the one it wants with `connection:`; leave it out to use your default for that integration. An integration trigger only receives events that arrive through the connection it was enabled with.
 
@@ -65,10 +65,11 @@ Actions are also offered to agents as tools. An agent can look up what exists wi
 
 ## Errors you can act on
 
-Each integration classifies the service's errors so a workflow can tell a retry from a dead end. Rate limits and server errors are retried; a revoked token tells you to reconnect; a missing permission or a missing repository tells you what to check.
+Each integration classifies the service's errors so a workflow can tell a retry from a dead end. Rate limits and server errors are retried; a revoked token tells you to reconnect; a missing permission or a missing repository tells you what to check. In a workflow step, an action that only reads is also tried once more after a `retryable` failure that isn't a rate limit. An action that writes is not.
 
 ## Related topics
 
+- [Connectors](/integrations/connectors): the page where you manage accounts and tools
 - [Automations](/automations/overview)
 - [No-machine runs](/automations/no-machine-runs)
 - [Webhooks](/automations/webhooks)

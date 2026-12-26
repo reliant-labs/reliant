@@ -163,6 +163,69 @@ func RecordThreadMemoryRepos(ctx context.Context, db orm.Context, chatID, thread
 	return all, nil
 }
 
+// ThreadCacheState is what decides which of Anthropic's prompt caches a
+// thread's next request uses.
+type ThreadCacheState struct {
+	// ExtendedSince is when the thread moved to the 1-hour cache; nil while it
+	// is on the 5-minute one.
+	ExtendedSince *time.Time `bun:"extended_since"`
+	// PreviousStart is when the thread's previous successful chat request to
+	// one of the asked providers started. It is nil when none completed since
+	// the asked time, and is not read once ExtendedSince is set.
+	PreviousStart *time.Time `bun:"previous_start"`
+}
+
+// GetThreadCacheState reads the thread's prompt-cache state. The previous
+// request comes from the usage ledger, whose created_at is the completion: a
+// request that started since `since` also completed since, so the bound loses
+// none and keeps the read to that much of the chat on (chat_id, created_at).
+func GetThreadCacheState(ctx context.Context, db orm.Context, chatID, threadID string, providers []string, since time.Time) (ThreadCacheState, error) {
+	var state ThreadCacheState
+	err := db.Bun().NewRaw(`SELECT t.extended_cache_since AS extended_since, (
+ SELECT u.created_at - u.latency_ms * interval '1 millisecond' FROM llm_call_usage u
+ WHERE t.extended_cache_since IS NULL AND u.chat_id = ?1 AND u.created_at >= ?3
+ AND u.thread_id = ?0 AND u.purpose = ?4 AND u.outcome = ?5 AND u.provider = ANY(?2::text[])
+ ORDER BY u.created_at DESC LIMIT 1
+) AS previous_start FROM threads t WHERE t.id = ?0 AND t.chat_id = ?1`,
+		threadID, chatID, pgdialect.Array(providers), since.UTC(), LLMPurposeChat, LLMOutcomeSuccess).Scan(ctx, &state)
+	if err != nil {
+		return ThreadCacheState{}, noRows("read thread cache state", "thread", err)
+	}
+	return state, nil
+}
+
+// MarkThreadExtendedCache moves the thread to the 1-hour prompt cache. The
+// first mark stands: an overlapping or retried call changes nothing.
+func MarkThreadExtendedCache(ctx context.Context, db orm.Context, chatID, threadID string, at time.Time) error {
+	if _, err := db.Bun().NewRaw(`UPDATE threads SET extended_cache_since = ?2 WHERE id = ?0 AND chat_id = ?1 AND extended_cache_since IS NULL`,
+		threadID, chatID, at.UTC()).Exec(ctx); err != nil {
+		return fmt.Errorf("mark thread extended cache: %w", err)
+	}
+	return nil
+}
+
+// SetThreadWaitReleaseKey names the execute_tools dispatch of the thread whose
+// waiting calls must end now (runtime/wait_release.go). The latest key stands.
+func SetThreadWaitReleaseKey(ctx context.Context, db orm.Context, chatID, threadID, key string) error {
+	if _, err := db.Bun().NewRaw(`UPDATE threads SET wait_release_key = ?2 WHERE id = ?0 AND chat_id = ?1`,
+		threadID, chatID, key).Exec(ctx); err != nil {
+		return fmt.Errorf("set thread wait release key: %w", err)
+	}
+	return nil
+}
+
+// GetThreadWaitReleaseKey returns the thread's wait release key, "" when none
+// was ever set. A missing thread is a wrapped sql.ErrNoRows.
+func GetThreadWaitReleaseKey(ctx context.Context, db orm.Context, chatID, threadID string) (string, error) {
+	var key string
+	err := db.Bun().NewRaw(`SELECT COALESCE(wait_release_key, '') FROM threads WHERE id = ?0 AND chat_id = ?1`,
+		threadID, chatID).Scan(ctx, &key)
+	if err != nil {
+		return "", noRows("read thread wait release key", "thread", err)
+	}
+	return key, nil
+}
+
 // GetRootThread returns the chat's root thread (the first with no parent); a
 // miss is a wrapped sql.ErrNoRows.
 func GetRootThread(ctx context.Context, db orm.Context, chatID string) (*core.Thread, error) {

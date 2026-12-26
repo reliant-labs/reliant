@@ -22,6 +22,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/approvalkind"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
+	"github.com/reliant-labs/reliant/internal/llm/tools/names"
 	"github.com/reliant-labs/reliant/internal/store"
 	"github.com/reliant-labs/reliant/internal/triggers/runevents"
 	"github.com/reliant-labs/reliant/internal/workflow/runtime/schema"
@@ -230,6 +231,9 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		approvalType = reliantv1.ApprovalType_APPROVAL_TYPE_TOOL_CALL
 		metadata["tool_call_id"] = input.ToolCallID
 	}
+	if input.ToolName == names.ToolSendGtmEmail {
+		metadata[core.ApprovalMetadataOwnerOnly] = true
+	}
 	if input.ConnectionProposal != nil {
 		metadata[core.ApprovalMetadataConnectionProposal] = input.ConnectionProposal
 	}
@@ -371,6 +375,11 @@ func (a *ApprovalCreateActivity) Execute(ctx context.Context, input ApprovalCrea
 		// approving, without a refetch.
 		if input.ChangeApproval != nil {
 			updateData[core.ApprovalMetadataChangeApproval] = input.ChangeApproval
+		}
+		// The live card offers Connect, not an Approve the server refuses,
+		// without a refetch.
+		if input.ConnectionProposal != nil {
+			updateData[core.ApprovalMetadataConnectionProposal] = input.ConnectionProposal
 		}
 
 		updateDataJSON, err := json.Marshal(updateData)

@@ -74,8 +74,14 @@ describe("settings section routes", () => {
     expect(router.state.location.pathname).toBe("/settings/projects");
   });
   it("renders a known section", async () => {
-    renderAt("/settings/mcp");
-    expect(await page()).toMatchObject({ section: "mcp" });
+    renderAt("/settings/privacy");
+    expect(await page()).toMatchObject({ section: "privacy" });
+  });
+
+  it.each(["integrations", "mcp"])("sends /settings/%s to the Connectors page, keeping the query", async (section) => {
+    const router = renderAt(`/settings/${section}?connection=c-1`);
+    await waitFor(() => expect(router.state.location.pathname).toBe("/connectors"));
+    expect(router.state.location.searchStr).toBe("?connection=c-1");
   });
 
   it("redirects an unknown section to Settings with a not-found notice, not an error", async () => {
@@ -94,6 +100,16 @@ describe("settings section routes", () => {
     const router = renderAt(`/settings/${from}?from=connectors`);
     await waitFor(() => expect(router.state.location.pathname).toBe(`/settings/${to}`));
     expect(await page()).toMatchObject({ section: to, search: { from: "connectors" } });
+  });
+
+  // A section since removed (the daily brief became an ordinary workflow,
+  // managed in Automations): an old link or Inbox notice lands on Settings,
+  // which says the section is gone, never on an error.
+  it("lands a link to a removed section on Settings", async () => {
+    const router = renderAt("/settings/daily-brief");
+    await waitFor(() => expect(router.state.location.pathname).toBe("/settings"));
+    expect((await page()).search).toEqual({ notFound: "daily-brief" });
+    expect(screen.queryByTestId("route-error")).not.toBeInTheDocument();
   });
 
   it("opens one machine at /settings/machines/$machineId", async () => {

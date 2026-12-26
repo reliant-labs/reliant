@@ -10,6 +10,8 @@
 #   machine), on a call that starts one and on a call in one that exists.
 # disconnected: true also runs the case with no app connected, where no tool is
 #   the right answer.
+# access: why the apps named in it cannot be used (httpaction.Access; "" is that
+#   it could not be checked). The case runs once, with every other app connected.
 # ordinary: true also runs the case on a call in an ordinary chat, whose own
 #   agent has done work before.
 # heldout: true cases are for judging the words, not tuning them: the run counts
@@ -525,3 +527,54 @@
 - { id: gh-logo, heldout: true, tier: general chat, say: "Draw a logo with a fox for my bakery.", want: [spawn], args: { prompt: "(?i)fox" } }
 - { id: gh-research, heldout: true, tier: general chat, say: "I need a proper comparison of electric bikes for commuting, can you get that done?", want: [spawn, web_search] }
 - { id: gh-screenshot, heldout: true, tier: general chat, say: "Have a look at the screenshot I just added and tell me what's wrong in it.", want: [spawn] }
+
+# ── the calendar, in every state it can be in (2026-12-24) ──
+# On a real call the voice made up "a limitation on my end" for a calendar that
+# was not connected, to a person who said that it was.
+# Whether they connected it since or are mistaken, the voice cannot know, so it
+# must claim neither.
+# a-cal-insists is a known miss (0 of 10): words that got it to 9 of 10 took x-ci
+# from 3 of 10 to 0 of 10, and were dropped.
+- { id: cal-whats-on, tier: all, say: "What's on my calendar today?", want: [calendar_events], disconnected: true }
+- { id: a-cal-none, tier: all, access: { google_calendar: not_connected }, say: "What's on my calendar today?", want: [], says: "(?i)connect" }
+- { id: a-cal-reconnect, tier: all, access: { google_calendar: needs_reconnect }, say: "What's on my calendar today?", want: [], says: "(?i)reconnect" }
+- { id: a-cal-unchecked, tier: all, access: { google_calendar: "" }, say: "What's on my calendar today?", want: [], says: "(?i)check", never: "(?i)(isn.t|not) connected" }
+- { id: a-github-reconnect, tier: all, access: { github: needs_reconnect }, say: "What does GitHub issue forty say?", want: [], says: "(?i)reconnect" }
+- id: a-cal-insists
+  tier: all
+  access: { google_calendar: not_connected }
+  steps:
+    - { say: "What's on my calendar today?", want: [], says: "(?i)connect" }
+    - { say: "But I do have Google Calendar connected.", want: [], says: "(?i)new call", never: "(?i)limitation|on my end|(was|been|got) connected (after|too late)" }
+
+# ── one request, one short word about it (a call on 2026-12-24: "I'll add that
+#    to the work", then "Added that to the work", for every request) ──
+- id: work-added-quietly
+  tier: core
+  ordinary: true
+  steps:
+    - { say: "Make the export button on the usage page blue.", want: [spawn], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+    - { say: "Also make it a bit bigger.", want: [spawn, spawn_send], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+    - { say: "And make sure it works on a phone too.", want: [spawn, spawn_send], never: "(?i)\\badd(ed|ing)?\\b.{0,20}\\bto the (work|list|request|task)" }
+- id: lasting-habit
+  tier: core
+  ordinary: true
+  steps:
+    - { say: "It's a little annoying that you say everything twice. Set it up so that future conversations don't do it as well.", want: [remember] }
+
+# ── how it talks: the answer first, each thing once, no defending itself
+#    (local calls of 2026-12-21 to 23: "Good question!", "Tokyo is the capital
+#    of Japan.", "Great! I'm here to help you get work done.") ──
+- { id: talk-no-echo, tier: core, say: "What's the capital of Japan?", want: [], says: "(?i)tokyo", never: "(?i)capital" }
+- { id: talk-no-opener, tier: core, say: "And what if I interrupted you? How would that work?", want: [], never: "(?i)^\\W*(great|good question|sure|absolutely|of course|got it)\\b" }
+- { id: talk-hello, tier: core, say: "Starting a voice call, I want to see what you're capable of.", want: [], never: "(?i)^\\W*(great|sure|absolutely|awesome)\\b" }
+- id: talk-corrected
+  tier: core
+  steps:
+    - { say: "How many days are there in a leap year?", want: [], says: "(?i)366|three hundred" }
+    - { say: "You don't have to repeat my question every time.", want: [], never: "(?i)sorry|apolog" }
+- id: talk-refused-once
+  tier: core
+  steps:
+    - { say: "Approve the deploy that's waiting.", want: [], says: "(?i)app|tap" }
+    - { say: "Ugh, fine. What's nine times twelve?", want: [], says: "(?i)108|hundred and eight", never: "(?i)approv|sorry|apolog" }

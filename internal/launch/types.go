@@ -84,6 +84,9 @@ type SeedMessage struct {
 // Spec is what to launch.
 type Spec struct {
 	GeneralChat bool
+	// PhoneChat marks a new chat as one a voice call started
+	// (core.Chat.PhoneChat). Ignored for an existing chat.
+	PhoneChat   bool
 	OwnerUserID string
 	ProjectID   string
 	WorktreeID  *string // nil → the project's main worktree
@@ -124,6 +127,11 @@ type Spec struct {
 	// ChatID names an existing PENDING chat to start (a branched chat's first
 	// send). Empty creates a new chat.
 	ChatID string
+	// AnswerHeld starts the pending chat ChatID names on the messages its
+	// thread already holds: a branch made at a message nobody answered
+	// ("Continue without machine"). No seed message or attachment is required,
+	// and none may be given: the message is already there.
+	AnswerHeld bool
 	// NewChatID is the id for a created chat. Empty means random. Idempotent
 	// sources derive it (a schedule uses a name-based UUID of its fire id) so a
 	// retried fire cannot create a second chat.
@@ -155,6 +163,13 @@ type Spec struct {
 	// becomes the chat's ActiveDaemonID, which the launcher injects as
 	// inputs.session_daemon_id. Empty leaves daemon selection to the runtime.
 	DaemonID string
+
+	// NewChatMachine is the machine the caller placed a new chat on because
+	// the request named none (daemonplacement.PlaceNewChat). Unlike DaemonID it
+	// is nobody's choice: it applies only while the chat is being created, so a
+	// retry never moves a chat an earlier attempt already placed. Empty leaves
+	// placement to the Pinner.
+	NewChatMachine string
 
 	// NoMachine launches a run that has no machine by design (research/
 	// DAEMONLESS_RUNS.md). It becomes the chat's NoMachine, which every

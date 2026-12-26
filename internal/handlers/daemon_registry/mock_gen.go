@@ -221,7 +221,7 @@ func (m *MockRepository) SetDefaultDaemonCalls() []MockRepositorySetDefaultDaemo
 var _ Repository = (*MockRepository)(nil)
 
 // forge:section MockPools
-// forge:hash=9a052d1408a677077c2b64375f0f61393cde389f53cd074fc6abe5be936d4ec0
+// forge:hash=077b181377158fa97174d8fdd993586f50c17875881ca1ef086d76916a09b1e9
 
 // MockPools is a test mock for the Pools interface.
 //
@@ -234,7 +234,6 @@ type MockPools struct {
 	contractkit.Recorder
 	SetDaemonLabelsFunc         func(context.Context, string, string, map[string]string) (bool, error)
 	ListMachinePoolsForUserFunc func(context.Context, string) ([]*core.MachinePool, error)
-	GetMachinePoolByNameFunc    func(context.Context, string, string) (*core.MachinePool, error)
 	PutMachinePoolFunc          func(context.Context, *core.MachinePool, string, time.Time) (*core.MachinePool, error)
 	DeleteMachinePoolByNameFunc func(context.Context, string, string) error
 	ListMachinePoolMembersFunc  func(context.Context, *core.MachinePool, string) ([]core.MachinePoolMemberRow, error)
@@ -256,15 +255,6 @@ func (m *MockPools) ListMachinePoolsForUser(ctx context.Context, userID string) 
 		return m.ListMachinePoolsForUserFunc(ctx, userID)
 	}
 	return nil, contractkit.MockNotSet("MockPools", "ListMachinePoolsForUser")
-}
-
-// GetMachinePoolByName records the call and delegates to GetMachinePoolByNameFunc when set.
-func (m *MockPools) GetMachinePoolByName(ctx context.Context, userID string, name string) (*core.MachinePool, error) {
-	m.Recorder.Record("GetMachinePoolByName", ctx, userID, name)
-	if m.GetMachinePoolByNameFunc != nil {
-		return m.GetMachinePoolByNameFunc(ctx, userID, name)
-	}
-	return nil, contractkit.MockNotSet("MockPools", "GetMachinePoolByName")
 }
 
 // PutMachinePool records the call and delegates to PutMachinePoolFunc when set.
@@ -333,28 +323,6 @@ func (m *MockPools) ListMachinePoolsForUserCalls() []MockPoolsListMachinePoolsFo
 		var r MockPoolsListMachinePoolsForUserCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.UserID, _ = c.Args[1].(string)
-		out = append(out, r)
-	}
-	return out
-}
-
-// MockPoolsGetMachinePoolByNameCall is one recorded call of MockPools.GetMachinePoolByName, one
-// field per parameter.
-type MockPoolsGetMachinePoolByNameCall struct {
-	Ctx    context.Context
-	UserID string
-	Name   string
-}
-
-// GetMachinePoolByNameCalls returns every recorded GetMachinePoolByName call, oldest first, with
-// its arguments typed. It reads the same log as Calls("GetMachinePoolByName").
-func (m *MockPools) GetMachinePoolByNameCalls() []MockPoolsGetMachinePoolByNameCall {
-	var out []MockPoolsGetMachinePoolByNameCall
-	for _, c := range m.Recorder.Calls("GetMachinePoolByName") {
-		var r MockPoolsGetMachinePoolByNameCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.Name, _ = c.Args[2].(string)
 		out = append(out, r)
 	}
 	return out
@@ -477,6 +445,110 @@ func (m *MockPoolQueues) ListMachinePoolWaitersCalls() []MockPoolQueuesListMachi
 
 // Compile-time check.
 var _ PoolQueues = (*MockPoolQueues)(nil)
+
+// forge:section MockMachineSamples
+// forge:hash=03e15ea6603e5f029c5b533a0e6cc28b76aee69b19458dd1e7069c19089d8453
+
+// MockMachineSamples is a test mock for the MachineSamples interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineSamples.<Method>Func not set" error.
+type MockMachineSamples struct {
+	contractkit.Recorder
+	MachineHistoryFunc func(context.Context, string, time.Time, time.Time, time.Duration) ([]core.MachineHistoryPoint, error)
+}
+
+// MachineHistory records the call and delegates to MachineHistoryFunc when set.
+func (m *MockMachineSamples) MachineHistory(ctx context.Context, daemonID string, from time.Time, to time.Time, step time.Duration) ([]core.MachineHistoryPoint, error) {
+	m.Recorder.Record("MachineHistory", ctx, daemonID, from, to, step)
+	if m.MachineHistoryFunc != nil {
+		return m.MachineHistoryFunc(ctx, daemonID, from, to, step)
+	}
+	return nil, contractkit.MockNotSet("MockMachineSamples", "MachineHistory")
+}
+
+// MockMachineSamplesMachineHistoryCall is one recorded call of MockMachineSamples.MachineHistory, one
+// field per parameter.
+type MockMachineSamplesMachineHistoryCall struct {
+	Ctx      context.Context
+	DaemonID string
+	From     time.Time
+	To       time.Time
+	Step     time.Duration
+}
+
+// MachineHistoryCalls returns every recorded MachineHistory call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MachineHistory").
+func (m *MockMachineSamples) MachineHistoryCalls() []MockMachineSamplesMachineHistoryCall {
+	var out []MockMachineSamplesMachineHistoryCall
+	for _, c := range m.Recorder.Calls("MachineHistory") {
+		var r MockMachineSamplesMachineHistoryCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.From, _ = c.Args[2].(time.Time)
+		r.To, _ = c.Args[3].(time.Time)
+		r.Step, _ = c.Args[4].(time.Duration)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineSamples = (*MockMachineSamples)(nil)
+
+// forge:section MockMachineAlerts
+// forge:hash=0b4f61675d190b8c9860bbcb35977bc1cd84aff2962cc220b300acdee34c4579
+
+// MockMachineAlerts is a test mock for the MachineAlerts interface.
+//
+// The embedded contractkit.Recorder records every call so tests can
+// assert call counts and captured arguments; each method's <Method>Calls
+// returns its calls with every argument as a named, typed field. Set
+// XxxFunc fields to override per-method behaviour; unset methods return the
+// canonical "MockMachineAlerts.<Method>Func not set" error.
+type MockMachineAlerts struct {
+	contractkit.Recorder
+	ListMachineAlertsFunc func(context.Context, string, time.Time, int) ([]core.MachineAlert, error)
+}
+
+// ListMachineAlerts records the call and delegates to ListMachineAlertsFunc when set.
+func (m *MockMachineAlerts) ListMachineAlerts(ctx context.Context, daemonID string, since time.Time, limit int) ([]core.MachineAlert, error) {
+	m.Recorder.Record("ListMachineAlerts", ctx, daemonID, since, limit)
+	if m.ListMachineAlertsFunc != nil {
+		return m.ListMachineAlertsFunc(ctx, daemonID, since, limit)
+	}
+	return nil, contractkit.MockNotSet("MockMachineAlerts", "ListMachineAlerts")
+}
+
+// MockMachineAlertsListMachineAlertsCall is one recorded call of MockMachineAlerts.ListMachineAlerts, one
+// field per parameter.
+type MockMachineAlertsListMachineAlertsCall struct {
+	Ctx      context.Context
+	DaemonID string
+	Since    time.Time
+	Limit    int
+}
+
+// ListMachineAlertsCalls returns every recorded ListMachineAlerts call, oldest first, with
+// its arguments typed. It reads the same log as Calls("ListMachineAlerts").
+func (m *MockMachineAlerts) ListMachineAlertsCalls() []MockMachineAlertsListMachineAlertsCall {
+	var out []MockMachineAlertsListMachineAlertsCall
+	for _, c := range m.Recorder.Calls("ListMachineAlerts") {
+		var r MockMachineAlertsListMachineAlertsCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.DaemonID, _ = c.Args[1].(string)
+		r.Since, _ = c.Args[2].(time.Time)
+		r.Limit, _ = c.Args[3].(int)
+		out = append(out, r)
+	}
+	return out
+}
+
+// Compile-time check.
+var _ MachineAlerts = (*MockMachineAlerts)(nil)
 
 // forge:section MockMirror
 // forge:hash=bbe3b8ba5c731dd54770301b9b6383c182c34355668abb8e9756aa5f4622d4a7

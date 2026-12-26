@@ -40,6 +40,7 @@ import { accountScenarioHandlers } from "./handlers/account";
 import { chatHandlers } from "./handlers/reliant/chats";
 import { gtmHandlers } from "./handlers/reliant/gtm";
 import { gtmAccess } from "./handlers/reliant/gtmAccess";
+import { inboxHandlers } from "./handlers/reliant/inbox";
 import { serve } from "./handlers/serve";
 import { settingsHandlers } from "./handlers/reliant/settings";
 import { chatStreamEvents, untilAborted } from "./handlers/reliant/streaming";
@@ -47,16 +48,19 @@ import { DATA_ANCHOR, packJson } from "./packJson";
 import { agentsChatHandlers, agentsChatStream } from "./overlays/agents";
 import { voiceChatPack } from "./overlays/voice";
 import { waitsChatHandlers, waitsChatStream } from "./overlays/waits";
+import { chatCollabOverlay } from "./overlays/chatCollab";
 import { imageScrollChatStream, imageScrollHandlers } from "./overlays/imageScroll";
 import { orgPermissionsOverlay } from "./overlays/orgPermissions";
 import { orgSharingOverlay } from "./overlays/orgSharing";
 import { projectGroupsDefaultScopeOverlay, projectGroupsNewChatOverlay, projectGroupsOverlay } from "./overlays/projectGroups";
 import { chartHoverHandlers, sandboxesHandlers } from "./overlays/dashboards";
 import { overviewPortfolioOverlay } from "./overlays/portfolio";
+import { deployWaitingOverlay, firstRunOverlay, hostingBillingOffOverlay, noAiOverlay } from "./overlays/firstRun";
 import { appsCleanupMemberOverlay, appsCleanupOverlay } from "./overlays/appsCleanup";
 import { testsCostOverlays } from "./overlays/testsCost";
 import { chatScopeHandlers } from "./overlays/chatScope";
 import { statusPageOverlays } from "./overlays/statusPage";
+import { connectorsOverlay } from "./overlays/connectors";
 import { mcpAttentionOverlay } from "./overlays/mcpAttention";
 import { SHOP_READ_ONLY_MESSAGE } from "./index";
 import { DEMO_ORG, demoNow, MINUTE } from "./shopStory";
@@ -147,7 +151,7 @@ const pinsOverlay = (name: string) => defineFixturePack({ name, scenario: serve(
  * team, which the guide would detect and save).
  */
 function setupGuide(panel: "collapsed" | "expanded"): FixturePack {
-  const done = ["connect-machine", "add-api-key", "start-chat", "add-repo", "run-workflow", "deploy-app"];
+  const done = ["connect-machine", "add-api-key", "start-chat", "add-repo", "deploy-app", "add-domain"];
   const replace: Record<string, string> = { "onboarding.checklist.panel_state": panel, "onboarding.checklist.completed_items": JSON.stringify(done) };
   return defineFixturePack({
     name: `setup-guide-${panel}`,
@@ -322,6 +326,15 @@ export const PENDING_LIST_CHATS = "pending:reliant.v1.ChatService/ListChats";
 export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   /** Alex has no machine: the daemonless home and the no-sandbox agents page. */
   "no-daemons": () => defineFixturePack({ name: "no-daemons", scenario: serve(DaemonRegistryService, { listDaemons: () => ({ daemons: [] }) }) }),
+  /** Alex on day one, nothing made yet, without a computer and with one: the welcome (overlays/firstRun.ts). */
+  "first-run": () => firstRunOverlay(false),
+  "first-run-computer": () => firstRunOverlay(true),
+  /** shop's prod deploy waiting for billing: the prompt on Projects. */
+  "deploy-waiting": deployWaitingOverlay,
+  /** Reliant Cloud billing off, with its rates and launch credit on offer: the card that turns it on. */
+  "hosting-billing-off": hostingBillingOffOverlay,
+  /** No AI connected: the prompt above a new chat's composer. */
+  "no-ai": noAiOverlay,
   /** Alex's machines are there, but none has a working connection. */
   "daemons-offline": () =>
     defineFixturePack({
@@ -393,6 +406,8 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
   "chat-attached-projects": () => defineFixturePack({ name: "chat-attached-projects", scenario: serve(ChatService, { listChatProjects: chatProjects }) }),
   /** Project groups (Platform, Web, Mobile) and four more projects for a new chat's scope picker; the fixture chat started on Platform (overlays/chatScope.ts). */
   "chat-scope": () => defineFixturePack({ name: "chat-scope", scenario: chatScopeHandlers() }),
+  /** A repository Add project clones stays queueing: CreateProjectFromRepo never answers. */
+  "clone-queueing": () => defineFixturePack({ name: "clone-queueing", scenario: serve(ProjectService, { createProjectFromRepo: () => pending() }) }),
   /** Where Alex's projects are checked out, for the phone's new chat: shop on the cloud machine, docs on a machine that is gone. */
   "new-chat-installs": () => defineFixturePack({ name: "new-chat-installs", scenario: serve(ProjectService, { listProjectDaemons: newChatInstalls }) }),
   /** A dashboard opened by URL, never listed: a figure and a two-series line, for the chart hover surfaces (overlays/dashboards.ts). */
@@ -413,13 +428,27 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
     }),
   /** A voice call to place with writes on: its chat, made by StartChat and streamed as it grows (overlays/voice.ts). */
   "chat-voice": () => {
-    const { scenario, stream } = voiceChatPack();
+    const { scenario, stream, userStream } = voiceChatPack();
     return defineFixturePack({
       name: "chat-voice",
       scenario,
-      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx) }),
+      routes: (router) => router.service(StreamingService, { streamChatUpdates: (req: StreamChatUpdatesRequest, ctx) => stream(req, ctx), streamUserUpdates: (_req, ctx) => userStream(ctx) }),
     });
   },
+  /** A chat two people write in, opened by URL, as its owner sees it (overlays/chatCollab.ts). */
+  "chat-collab-owner": () => chatCollabOverlay("owner"),
+  /** The same chat, someone else's, with the reader at manage, reply, view, or at no level (an older server). */
+  "chat-collab-manage": () => chatCollabOverlay("manage"),
+  "chat-collab-reply": () => chatCollabOverlay("reply"),
+  "chat-collab-view": () => chatCollabOverlay("view"),
+  "chat-collab-unset": () => chatCollabOverlay("unset"),
+  /** The reader at reply while the agent waits on a question. */
+  "chat-collab-question": () => chatCollabOverlay("reply", { question: true }),
+  /** The reader at reply on a chat its owner put on their own AI account: a send is refused by name. */
+  "chat-collab-funded": () => chatCollabOverlay("reply", { funded: true }),
+  /** The reader at reply while their message waits for the organization's AI accounts; and the owner's view of the same wait. */
+  "chat-collab-waiting": () => chatCollabOverlay("reply", { waiting: true }),
+  "chat-collab-owner-waiting": () => chatCollabOverlay("owner", { waiting: true }),
   /** The same chat, its open wait degraded: GitHub needs reconnecting to keep checking. */
   "chat-waits-degraded": () =>
     defineFixturePack({
@@ -447,7 +476,11 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
       name: "gtm-first-run",
       scenario: Object.fromEntries(Object.entries(gtmHandlers({ firstRun: true })).filter(([key]) => key !== `${GtmService.typeName}/GetGtmAccess`)),
     }),
-  /** Connectors' MCP tab with three installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
+  /** Connectors with accounts, automations and MCP servers, two of them needing attention (overlays/connectors.ts). */
+  "connectors": () => connectorsOverlay(),
+  /** Connectors on a first visit: the same catalog, nothing connected. */
+  "connectors-new": () => connectorsOverlay({ empty: true }),
+  /** Connectors with three MCP installs that need attention: postgres, linear and zen (overlays/mcpAttention.ts). */
   "mcp-attention": mcpAttentionOverlay,
   /** Every read no fixture answers gets the empty response (the screenshot harness only). */
   "empty-reads": emptyReads,
@@ -460,7 +493,7 @@ export const SHOP_OVERLAYS: Readonly<Record<string, ShopOverlay>> = {
    * The world without it shows only GA surfaces (the hosted preview, the demo); the screenshot
    * harness names it on every page, so the GTM surfaces stay covered.
    */
-  "early-access": () => defineFixturePack({ name: "early-access", scenario: serve(GtmService, { getGtmAccess: gtmAccess(true) }) }),
+  "early-access": () => defineFixturePack({ name: "early-access", scenario: { ...serve(GtmService, { getGtmAccess: gtmAccess(true) }), ...inboxHandlers({ gtm: true }) } }),
   /** The sidebar's chat list never answers: the harness proves settle() fails at its deadline. */
   [PENDING_LIST_CHATS]: () =>
     defineFixturePack({ name: PENDING_LIST_CHATS, routes: (router) => router.service(ChatService, { listChats: (_req, ctx) => pending(ctx.signal) }) }),

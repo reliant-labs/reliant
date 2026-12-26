@@ -10,6 +10,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/reliant-labs/forge/pkg/orm"
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/authortag"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/store"
@@ -230,6 +231,18 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 				msg.SenderSubject = &origin.Subject
 			}
 		}
+		// A human message names its author when the send path put one on
+		// ctx (core.WithMessageAuthor): a chat member's id and name, or the
+		// owner's name alone (chat-collaboration.md §6.1).
+		// Saved by the send itself, so it was sent now (messages.sent_at),
+		// set with the stamp and only with it.
+		if reliantv1.MessageRole(role) == reliantv1.MessageRole_MESSAGE_ROLE_USER {
+			msg.AuthorUserID, msg.AuthorName = core.AuthorColumns(ctx)
+			if msg.AuthorUserID != nil || msg.AuthorName != nil {
+				sent := now
+				msg.SentAt = &sent
+			}
+		}
 
 		if once {
 			// Under SERIALIZABLE a repeat whose twin committed after this
@@ -385,6 +398,7 @@ func (s *service) saveMessageToThread(ctx context.Context, chatID, thread string
 		if attributed {
 			updateData.Sender = core.NewMessageSenderPayload(origin.ThreadID, s.senderTitle(txCtx, origin.ThreadID), origin.Kind, origin.Subject)
 		}
+		updateData.AuthorUserID, updateData.AuthorName = authortag.Wire(msg.AuthorUserID, msg.AuthorName)
 
 		updateDataJSON, err := updateData.Marshal()
 		if err != nil {

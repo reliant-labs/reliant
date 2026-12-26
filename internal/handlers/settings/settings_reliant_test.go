@@ -47,7 +47,8 @@ func TestSettingsService_SyncReliantProvider_PersistsKeyAndEmitsRefetch(t *testi
 	auth.SetUserJWT(userID, jwt)
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_abcdef0123456789abcdef0123456789"}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	wakes := &chatWakes{}
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
 
 	ctx := newSettingsServiceTestContext()
 
@@ -66,6 +67,10 @@ func TestSettingsService_SyncReliantProvider_PersistsKeyAndEmitsRefetch(t *testi
 	assert.Equal(t, 1, fake.issueCallCount)
 	assert.Equal(t, jwt, fake.lastIssueJWT)
 	assert.Equal(t, controlplane.ReliantProviderKeyName, fake.lastDevice)
+
+	// The web app syncs after a top-up, which is how the chats that paused on
+	// spent credit are woken: only the syncing user's.
+	assert.Equal(t, []string{userID}, wakes.users)
 }
 
 // TestSettingsService_SyncReliantProvider_RotationComesFromControlPlane: each
@@ -86,7 +91,7 @@ func TestSettingsService_SyncReliantProvider_RotationComesFromControlPlane(t *te
 	require.NoError(t, err)
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_next000000000000000000000000000000", issueRotated: true}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
 	resp, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.NoError(t, err)
 	assert.True(t, resp.Msg.RotatedKey)
@@ -112,7 +117,7 @@ func TestSettingsService_SyncReliantProvider_MissingJWTUnauthenticated(t *testin
 	ctx := context.WithValue(context.Background(), auth.UserIDContextKey, "user-without-jwt")
 
 	fake := &fakeControlPlaneClient{issueKey: "rlat_should_not_be_used"}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake})
 
 	_, err := svc.SyncReliantProvider(ctx, connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.Error(t, err)
@@ -128,9 +133,18 @@ func TestSettingsService_SyncReliantProvider_ControlPlaneErrorPropagates(t *test
 	auth.SetUserJWT(userID, "test-jwt")
 
 	fake := &fakeControlPlaneClient{issueErr: errors.New("boom")}
-	svc := newTestService(t, Deps{Repo: rowreads.WithRepo(repo), ControlPlane: fake})
+	wakes := &chatWakes{}
+	svc := newTestService(t, Deps{Timezones: &MockTimezones{}, Repo: rowreads.WithRepo(repo), ControlPlane: fake, ChatWaker: wakes})
 
 	_, err := svc.SyncReliantProvider(newSettingsServiceTestContext(), connect.NewRequest(&reliantv1.SyncReliantProviderRequest{}))
 	require.Error(t, err)
 	assert.Equal(t, connect.CodeInternal, svcerr.Code(err))
+	assert.Empty(t, wakes.users, "no key was minted, so nothing is woken")
+}
+
+type chatWakes struct{ users []string }
+
+func (w *chatWakes) WakeUserChats(_ context.Context, userID, _ string) int {
+	w.users = append(w.users, userID)
+	return 1
 }

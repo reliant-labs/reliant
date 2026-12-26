@@ -74,12 +74,16 @@ type API struct {
 	// ConnectionEventRetention prunes connection audit rows past their
 	// retention period.
 	ConnectionEventRetention *ConnectionEventRetention
+	// Notifications tells people outside the app what waits in their Inbox.
+	Notifications *Notifications
 	// OrgCredentials deletes stale org-account grants and purges gone orgs'
 	// credentials; nil without a control plane.
 	OrgCredentials *OrgCredentialSweep
 	// ChatUpdateHeadsBackfill brings chats' materialized snapshot heads up to
 	// their logs.
 	ChatUpdateHeadsBackfill *ChatUpdateHeadsBackfill
+	// PhoneChatMarking marks the phone chats that lack chats.phone_chat.
+	PhoneChatMarking *PhoneChatMarking
 	// GtmAssetSweep deletes GTM assets left PENDING; nil with assets off.
 	GtmAssetSweep *GtmAssetSweep
 	Router        *APIDaemonRouter

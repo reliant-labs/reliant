@@ -36,7 +36,7 @@ import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { Code, ConnectError } from "@connectrpc/connect";
-import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, MonitorPause, PauseCircle, Settings2, Shield, SquareTerminal, X } from "lucide-react";
+import { AlertTriangle, Bell, CalendarX, CheckCircle2, ChevronDown, Cpu, FolderX, HardDrive, HelpCircle, KeyRound, ListTodo, Megaphone, MonitorPause, PauseCircle, Settings2, Shield, SquareTerminal, X } from "lucide-react";
 import { toast } from "sonner";
 
 import { ApprovalType } from "@/gen/reliant/v1/approval_pb";
@@ -76,6 +76,7 @@ import { QuestionPrompt, type QuestionAnswer } from "../Chat/QuestionPrompt";
 import { askUserQuestionItems, isTaskAskUserMetadata } from "../Chat/askUserUtils";
 import { TaskPrompt } from "../Chat/TaskPrompt";
 import { formatBytes } from "@/lib/formatBytes";
+import { machineAlertDetail, machineAlertTitle } from "@/lib/machineAlerts";
 import { consumerSummary, heavyRefused, pressuredVolume, reclaimSummary, volumeUsage } from "@/lib/machineDisk";
 import { driverDisplayName } from "@/hooks/catalog-models";
 import { isUnownedStorage, keepEverythingNote, StorageAction, totalHeldBytes } from "./StorageAction";
@@ -83,9 +84,10 @@ import { reclaimDetail, WorktreeReclaimAction } from "./WorktreeReclaimAction";
 import { MarkedWorktreeAction, markedDetail, markedTitle } from "./MarkedWorktreeAction";
 import { RecoveryAction } from "./RecoveryAction";
 import { NoticeBody } from "./NoticeBody";
+import { gtmReviewTitle } from "./gtmReview";
 import { MlRemediationAction, mlRemediationDetail, mlRemediationSubject } from "./MlRemediationAction";
 import { AdminActionApprovalInbox, adminApprovalDetail, adminApprovalSubject } from "./AdminActionApprovalInbox";
-import { mobileChatPath, runPath, settingsPath } from "@/lib/paths";
+import { gtmPath, machineSettingsPath, mobileChatPath, mobileMachinePath, runPath, settingsPath } from "@/lib/paths";
 
 /** How long "Already handled" shows before the row leaves. */
 export const ALREADY_HANDLED_MS = 2000;
@@ -508,6 +510,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <HardDrive className={className} aria-label="Saved workspace recovery" />;
     case InboxItemKind.STORAGE:
       return <HardDrive className={cn(className, "text-warning-ink")} aria-label="Storage" />;
+    case InboxItemKind.MACHINE_ALERT:
+      return <AlertTriangle className={cn(className, "text-warning-ink")} aria-label="Machine problem" />;
     case InboxItemKind.WORKTREE_RECLAIM:
       return <FolderX className={cn(className, "text-warning-ink")} aria-label="Worktrees proposed for removal" />;
     case InboxItemKind.WORKTREE_MARKED:
@@ -526,6 +530,8 @@ function KindIcon({ kind, task = false }: { kind: InboxItemKind; task?: boolean 
       return <Cpu className={cn(className, "text-warning-ink")} aria-label="ML remediation proposal" />;
     case InboxItemKind.ADMIN_ACTION_APPROVAL:
       return <SquareTerminal className={cn(className, "text-warning-ink")} aria-label="Admin action waiting for your approval" />;
+    case InboxItemKind.GTM_REVIEW:
+      return <Megaphone className={cn(className, "text-warning-ink")} aria-label="GTM work waiting for you" />;
     default:
       return <CheckCircle2 className={className} aria-hidden="true" />;
   }
@@ -545,12 +551,16 @@ export function subjectName(item: InboxItemData): string {
   if (item.payload.case === "worktreeReclaim") {
     return `${machineName(item.payload.value.daemonName, item.payload.value.daemonId)} worktrees`;
   }
+  if (item.payload.case === "machineAlert") {
+    return machineName(item.payload.value.daemonName, item.payload.value.daemonId);
+  }
   if (item.payload.case === "worktreeMarked") return item.payload.value.name || "Worktree";
   if (item.payload.case === "orgProviderKeyRejected") return item.payload.value.label || "Organization AI key";
   if (item.payload.case === "automationsOnPersonalAccounts") return "Automations on your own AI accounts";
   if (item.payload.case === "notice") return item.payload.value.title || "Notice";
   if (item.payload.case === "mlRemediation") return mlRemediationSubject(item.payload.value) || "ML remediation";
   if (item.payload.case === "adminActionApproval") return adminApprovalSubject(item.payload.value);
+  if (item.payload.case === "gtmReview") return gtmReviewTitle(item.payload.value.count);
   const incidentKey = item.payload.case === "automationFailing" ? item.payload.value.incidentKey : "";
   return item.chatTitle || item.triggerName || incidentKey || "Untitled run";
 }
@@ -608,7 +618,8 @@ function SubjectLink({ item }: { item: InboxItemData }) {
     );
   }
   if (item.triggerId) return <AutomationSubjectLink triggerId={item.triggerId} name={name} />;
-  return <span className={subjectClass}>{name}</span>;
+  // With no detail after it, the name has the whole line.
+  return <span className={cn(subjectClass, !rowDetail(item) && "max-w-full")}>{name}</span>;
 }
 
 /**
@@ -732,6 +743,12 @@ function rowDetail(item: InboxItemData): { node: ReactNode; title: string } | nu
     case "storage": {
       const text = storageDetail(payload.value);
       return text ? { node: text, title: text } : null;
+    }
+    case "machineAlert": {
+      const { endedAt, kind } = payload.value;
+      const detail = machineAlertDetail(payload.value, Date.parse(item.waitingSince), endedAt ? Date.parse(endedAt) : null);
+      const text = [machineAlertTitle(kind), detail].filter(Boolean).join(" · ");
+      return { node: text, title: text };
     }
     case "worktreeReclaim": {
       const text = reclaimDetail(payload.value);
@@ -982,12 +999,27 @@ function InlineAction({ item, expanded, onToggle }: InlineActionProps) {
       return (
         <StorageAction storage={payload.value} label={machineName(payload.value.daemonName, payload.value.daemonId)} />
       );
+    case "machineAlert":
+      return (
+        <Link
+          to={mobile ? mobileMachinePath(payload.value.daemonId) : machineSettingsPath(payload.value.daemonId)}
+          className={actionButtonClass}
+        >
+          Open machine
+        </Link>
+      );
     case "worktreeReclaim":
       return (
         <WorktreeReclaimAction item={payload.value} label={machineName(payload.value.daemonName, payload.value.daemonId)} />
       );
     case "worktreeMarked":
       return <MarkedWorktreeAction item={payload.value} />;
+    case "gtmReview":
+      return (
+        <Link to={gtmPath("review", { org: payload.value.orgId })} className={actionButtonClass}>
+          Review
+        </Link>
+      );
     case "orgProviderKeyRejected":
       return (
         <a href={settingsPath("org-ai-accounts")} className={actionButtonClass}>

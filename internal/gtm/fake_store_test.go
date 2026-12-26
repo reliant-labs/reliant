@@ -61,6 +61,8 @@ type fakeStore struct {
 	utmKeyRows map[[2]string]*store.GtmCampaignUtmKey
 	// work are gtm_work_attempts, by key (fake_store_work_test.go).
 	work map[[4]string]*store.GtmWorkAttempt
+	// arrivals are gtm_review_arrivals, by (org, item, reviewer).
+	arrivals map[[3]string]arrival
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
@@ -190,8 +192,110 @@ func (f *fakeStore) ListItems(_ context.Context, flt ItemFilter) ([]*store.GtmIt
 		if flt.GmailThreadID != "" && r.GmailThreadID != flt.GmailThreadID {
 			return false
 		}
+		if flt.HeldBefore != nil && !heldSince(r, *flt.HeldBefore) {
+			return false
+		}
+		if r.ReviewerUserID != nil && slices.Contains(flt.NotReviewers, *r.ReviewerUserID) {
+			return false
+		}
 		return linkMatches(flt.EventID, r.EventID)
 	}, func(r *store.GtmItem) string { return r.ID }, flt.Limit, flt.Offset), nil
+}
+
+func (f *fakeStore) ListReviewers(_ context.Context, orgID string) ([]string, error) {
+	var ids []string
+	for _, r := range f.items {
+		if r.OrgID == orgID && r.ReviewerUserID != nil && !slices.Contains(ids, *r.ReviewerUserID) {
+			ids = append(ids, *r.ReviewerUserID)
+		}
+	}
+	return ids, nil
+}
+
+func heldSince(r *store.GtmItem, at time.Time) bool {
+	return r.Status == string(ItemApproved) && r.ApprovalHash != "" && !r.UpdatedAt.After(at)
+}
+
+func (f *fakeStore) CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error) {
+	var a Attention
+	for _, r := range f.items {
+		switch {
+		case r.OrgID != orgID:
+		case r.ReviewerUserID != nil && slices.Contains(notReviewers, *r.ReviewerUserID):
+		case r.Status == string(ItemReview):
+			a.InReview++
+		case r.Status == string(ItemSent) && r.NeedsResponse:
+			a.NeedsResponse++
+		case heldSince(r, heldBefore):
+			a.SendsInDoubt++
+		}
+	}
+	proposed, err := f.ListStrategies(ctx, StrategyFilter{OrgID: orgID, Status: StrategyProposed})
+	if err != nil {
+		return Attention{}, err
+	}
+	signals, err := f.CountSignals(ctx, orgID, SignalNew)
+	a.ProposedStrategies, a.NewSignals = len(proposed), int(signals)
+	return a, err
+}
+
+// arrival is a gtm_review_arrivals row.
+type arrival struct {
+	at    time.Time
+	taken bool
+}
+
+func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error) {
+	out := map[string]ReviewQueue{}
+	for _, r := range f.items {
+		q := ReviewQueue{Count: 1}
+		switch {
+		case r.OrgID != orgID:
+			continue
+		case r.Status == string(ItemReview):
+			if _, noted := f.arrivals[[3]string{orgID, r.ID, deref(r.ReviewerUserID)}]; !noted {
+				q.Newest = r.CreatedAt
+			}
+		case heldSince(r, now.Add(-doubtAfter)):
+			q.Newest = r.UpdatedAt.Add(doubtAfter)
+		default:
+			continue
+		}
+		out[deref(r.ReviewerUserID)] = out[deref(r.ReviewerUserID)].add(q)
+	}
+	for k, a := range f.arrivals {
+		q := ReviewQueue{Newest: a.at}
+		if a.taken {
+			q = ReviewQueue{taken: a.at}
+		}
+		if k[0] == orgID {
+			out[k[2]] = out[k[2]].add(q)
+		}
+	}
+	return out, nil
+}
+
+func (f *fakeStore) RecordArrival(_ context.Context, orgID, itemID, reviewer string, at time.Time) error {
+	k := [3]string{orgID, itemID, reviewer}
+	if at.After(f.arrivals[k].at) {
+		f.setArrival(k, arrival{at: at})
+	}
+	return nil
+}
+
+func (f *fakeStore) RecordTakeover(_ context.Context, orgID, itemID, reviewer string, at time.Time) error {
+	k := [3]string{orgID, itemID, reviewer}
+	if _, noted := f.arrivals[k]; !noted {
+		f.setArrival(k, arrival{at: at, taken: true})
+	}
+	return nil
+}
+
+func (f *fakeStore) setArrival(k [3]string, a arrival) {
+	if f.arrivals == nil {
+		f.arrivals = map[[3]string]arrival{}
+	}
+	f.arrivals[k] = a
 }
 
 func (f *fakeStore) GetItem(_ context.Context, orgID, id string) (*store.GtmItem, error) {

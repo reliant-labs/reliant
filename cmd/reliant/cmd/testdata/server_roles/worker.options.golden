@@ -78,6 +78,7 @@
       VertexLocation: "europe-west4"
       DebugOpenAIResponsesInput: true
       DebugOpenAIToolSchemas: true
+      IdleCacheUpgradeOff: true
     }
     Preview: tools.PreviewSettings {
       ProxyHost: "proxy.surface.test"

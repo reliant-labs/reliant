@@ -26,14 +26,20 @@ import { SharingService } from "../../gen/reliant/v1/sharing_pb";
 import { StreamingService } from "../../gen/reliant/v1/streaming_pb";
 import { getAuthTokenProvider } from "../../api/authProvider";
 import { trackEvent } from "../../lib/analytics";
+import { convertProtoChat } from "../../hooks/chat-model";
 import { applyApprovalUpdate } from "../../hooks/approval-queries";
+import { seedChatDetail } from "../../hooks/chat-queries";
+import { currentSessionOwner, isCurrentSessionOwner } from "../../lib/auth/sessionOwner";
 import { connectClient, controlPlaneBaseUrl } from "../../lib/connect";
+import { isElectron } from "../../lib/constants";
+import { isAppNavigation } from "../../lib/appNavigation";
 import { logger } from "../../lib/logger";
 import { getOrgScope } from "../../lib/orgScope";
 import { sendWithDaemonWait } from "../../lib/daemon-retry";
 import { pageActivity, streamPageEnvironment } from "../../lib/pageActivity";
 import { TRANSCRIPT_TOOL_BODIES } from "../../lib/toolBodies";
 import type { ChatUpdate, ToolApprovalUpdate } from "../../types/streaming";
+import { requestOrgId } from "../../api/orgInterceptor";
 import { createBrowserAudio } from "./audio";
 import { readChatAudience } from "./chatAudience";
 import { chatTranscriptSink } from "./transcriptWriter";
@@ -92,6 +98,62 @@ function keepAwake(): () => void {
   };
 }
 
+/** What is used of the Navigation API, which TypeScript's DOM types do not have yet. */
+interface NavigateEventLike extends Event {
+  navigationType: string;
+  downloadRequest: string | null;
+  destination: { sameDocument: boolean };
+  signal: AbortSignal;
+}
+
+/**
+ * The browser's own "Leave this page?", for a reload or a closed tab. Not when
+ * the app explicitly loads a page (a new build, signing in). Ownership is
+ * recorded at that call site, not inferred from `navigate`. A browser without that event is
+ * not asked to tell them apart. Nor in the desktop app, where a window that is
+ * asked may stay open without a word, or hold up an update.
+ */
+function askBeforeLeaving(): () => void {
+  const { navigation } = window as { navigation?: EventTarget };
+  if (!navigation || isElectron()) return () => undefined;
+  let ours = false;
+  let stopWatching = () => {};
+  const clear = () => {
+    ours = false;
+    stopWatching();
+    stopWatching = () => {};
+  };
+  const onNavigate = (e: Event) => {
+    clear();
+    const { destination, downloadRequest, navigationType, signal } = e as NavigateEventLike;
+    // Going back is the person's, also when it leaves the app.
+    ours = isAppNavigation() && !destination.sameDocument && downloadRequest === null && navigationType !== "traverse" && !signal.aborted;
+    if (ours) {
+      // A stopped request or a response that becomes a download need not unload.
+      signal.addEventListener("abort", clear, { once: true });
+      stopWatching = () => signal.removeEventListener("abort", clear);
+    }
+  };
+  const onLeave = (e: BeforeUnloadEvent) => {
+    if (!ours) {
+      e.preventDefault();
+      e.returnValue = true; // Chrome before 119
+    }
+    clear();
+  };
+  navigation.addEventListener("navigate", onNavigate);
+  navigation.addEventListener("navigatesuccess", clear);
+  navigation.addEventListener("navigateerror", clear);
+  window.addEventListener("beforeunload", onLeave);
+  return () => {
+    clear();
+    navigation.removeEventListener("navigate", onNavigate);
+    navigation.removeEventListener("navigatesuccess", clear);
+    navigation.removeEventListener("navigateerror", clear);
+    window.removeEventListener("beforeunload", onLeave);
+  };
+}
+
 export function browserVoiceCallDeps(): VoiceCallDeps {
   const chat = connectClient(ChatService);
   const sharing = connectClient(SharingService);
@@ -107,7 +169,13 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     clients: {
       chat: {
         // An asleep machine never holds the call up: the call talks while its chat waits for the machine.
-        startChat: (req, options) => sendWithDaemonWait({ action: () => chat.startChat(req, options) }),
+        startChat: async (req, options) => {
+          const owner = currentSessionOwner();
+          const res = await sendWithDaemonWait({ action: () => chat.startChat(req, options) });
+          // The chat's page opens next, and shows the call at once if it need not ask for the chat first.
+          if (res.chat && isCurrentSessionOwner(owner)) seedChatDetail(convertProtoChat(res.chat));
+          return res;
+        },
         sendMessage: chat.sendMessage,
         listMessages: chat.listMessages,
         getToolResult: chat.getToolResult,
@@ -129,6 +197,8 @@ export function browserVoiceCallDeps(): VoiceCallDeps {
     watchChat,
     onConnectionDoubt,
     keepAwake,
+    askBeforeLeaving,
+    orgId: requestOrgId,
     thinkTag: "fast",
     generalOrg: () => {
       const scope = getOrgScope();
