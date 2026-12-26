@@ -49,6 +49,8 @@ type MachinePoolSpec struct {
 	// placement priority >= ReservedMinPriority.
 	ReservedSlots       int `json:"reserved_slots,omitempty"`
 	ReservedMinPriority int `json:"reserved_min_priority,omitempty"`
+	// MemberLimits are the machines, by id, with limits of their own.
+	MemberLimits map[string]core.MachinePoolMemberLimit `json:"member_limits,omitempty"`
 }
 
 // MachinePoolMember is one of a pool's machines as it is now.
@@ -57,6 +59,10 @@ type MachinePoolMember struct {
 	Name     string `json:"name"`
 	State    string `json:"state,omitempty"`
 	LiveRuns int    `json:"live_runs,omitempty"`
+	// MaxRuns and ReservedSlots are the limits placement uses on this member
+	// (MaxRuns 0: none).
+	MaxRuns       int `json:"max_runs,omitempty"`
+	ReservedSlots int `json:"reserved_slots,omitempty"`
 }
 
 // MachinePoolSummary is one of the user's pools with its members.
@@ -90,8 +96,8 @@ func describeSpec(spec MachinePoolSpec) string {
 	if size == "" {
 		size = "none (never grows)"
 	}
-	return fmt.Sprintf("selector %s; max_runs_per_member %d (0 is no limit); %s; min_members %d; max_members %d; member_size %s; member_idle_timeout %s",
-		orNone(formatLabels(spec.Selector)), spec.MaxRunsPerMember, describeReservation(spec), spec.MinMembers, spec.MaxMembers, size, spec.MemberIdleTimeout)
+	return fmt.Sprintf("selector %s; max_runs_per_member %d (0 is no limit); %s; member_limits %s; min_members %d; max_members %d; member_size %s; member_idle_timeout %s",
+		orNone(formatLabels(spec.Selector)), spec.MaxRunsPerMember, describeReservation(spec), describeMemberLimits(spec.MemberLimits), spec.MinMembers, spec.MaxMembers, size, spec.MemberIdleTimeout)
 }
 
 // describeReservation is a pool's reserved slots in words.
@@ -100,6 +106,20 @@ func describeReservation(spec MachinePoolSpec) string {
 		return "reserved_slots 0 (none reserved)"
 	}
 	return fmt.Sprintf("reserved_slots %d of each member's slots for runs of placement priority >= %d (reserved_min_priority)", spec.ReservedSlots, spec.ReservedMinPriority)
+}
+
+// describeMemberLimits is the machines with limits of their own, sorted by id.
+func describeMemberLimits(limits map[string]core.MachinePoolMemberLimit) string {
+	parts := make([]string, 0, len(limits))
+	for _, id := range slices.Sorted(maps.Keys(limits)) {
+		own := limits[id]
+		part := fmt.Sprintf("machine %s: max_runs %d", id, own.MaxRuns)
+		if own.ReservedSlots != nil {
+			part += fmt.Sprintf(", reserved_slots %d", *own.ReservedSlots)
+		}
+		parts = append(parts, part)
+	}
+	return orNone(strings.Join(parts, " | "))
 }
 
 // writeMachinePools appends list_machines' pool section.
@@ -113,13 +133,22 @@ func writeMachinePools(b *strings.Builder, pools []MachinePoolSummary) {
 		fmt.Fprintf(b, "- %s (id %s): %s\n", p.Spec.Name, p.ID, describeSpec(p.Spec))
 		members := make([]string, len(p.Members))
 		for i, m := range p.Members {
-			members[i] = fmt.Sprintf("%s (id %s, %s, %d live run(s))", m.Name, m.ID, orNone(m.State), m.LiveRuns)
+			members[i] = fmt.Sprintf("%s (id %s, %s, %d live run(s)%s)", m.Name, m.ID, orNone(m.State), m.LiveRuns, ownLimits(p.Spec, m))
 		}
 		fmt.Fprintf(b, "  members: %s\n", orNone(strings.Join(members, "; ")))
 		for _, w := range p.Warnings {
 			fmt.Fprintf(b, "  warning: %s\n", w)
 		}
 	}
+}
+
+// ownLimits is a member's limits when the pool gives it some of its own, ""
+// when it has the pool's.
+func ownLimits(spec MachinePoolSpec, m MachinePoolMember) string {
+	if _, ok := spec.MemberLimits[m.ID]; !ok {
+		return ""
+	}
+	return fmt.Sprintf(", its own limit %d with %d reserved", m.MaxRuns, m.ReservedSlots)
 }
 
 // =============================================================================
@@ -268,16 +297,23 @@ func (t *machineTool) label(ctx *rctx.ToolContext, userID, id string, p ManageMa
 // =============================================================================
 
 type ManageMachinePoolParams struct {
-	Action              string            `json:"action" jsonschema:"required,enum=put,enum=delete,description=put creates the pool or changes its definition: fields you omit keep the pool's current values (a new pool takes the defaults). delete removes the pool's definition; its machines and their labels are untouched."`
-	Name                string            `json:"name" jsonschema:"required,description=The pool's name: a lowercase slug such as pipeline. Activations bind to it with machine_pool."`
-	Selector            map[string]string `json:"selector,omitempty" jsonschema:"description=put only: the labels a machine must carry to be a member (manage_machine label sets them). A new pool without one selects {\"pool\": <name>}."`
-	MinMembers          *int              `json:"min_members,omitempty" jsonschema:"description=put only: fewest members the pool should have. Advisory: warned about when unmet; nothing is created."`
-	MaxMembers          *int              `json:"max_members,omitempty" jsonschema:"description=put only: most members a scale-up may grow the pool to; 0 never grows."`
-	MemberSize          *string           `json:"member_size,omitempty" jsonschema:"description=put only: the machine size a scale-up creates (e.g. 2xl); empty never grows."`
-	MaxRunsPerMember    *int              `json:"max_runs_per_member,omitempty" jsonschema:"description=put only: at most this many live runs this pool places on each member, uniformly regardless of CPU size; unrelated runs do not consume this limit; 0 is no limit. A full member is passed over and a pool with every member full queues the run."`
-	MemberIdleTimeout   *string           `json:"member_idle_timeout,omitempty" jsonschema:"description=put only: how long a member may sit idle before it sleeps\\, between 1m and 4h (default 10m)."`
-	ReservedSlots       *int              `json:"reserved_slots,omitempty" jsonschema:"description=put only: slots of max_runs_per_member held back on every member for high-priority runs: a run whose placement priority is below reserved_min_priority may use at most max_runs_per_member - reserved_slots of a member. 0 reserves none. Needs max_runs_per_member above it and reserved_min_priority of at least 1."`
-	ReservedMinPriority *int              `json:"reserved_min_priority,omitempty" jsonschema:"description=put only: the placement priority a run needs to use the reserved slots (a workflow's placement.priority\\, or an activation's placement_priority; default 0)."`
+	Action              string                                  `json:"action" jsonschema:"required,enum=put,enum=delete,description=put creates the pool or changes its definition: fields you omit keep the pool's current values (a new pool takes the defaults). delete removes the pool's definition; its machines and their labels are untouched."`
+	Name                string                                  `json:"name" jsonschema:"required,description=The pool's name: a lowercase slug such as pipeline. Activations bind to it with machine_pool."`
+	Selector            map[string]string                       `json:"selector,omitempty" jsonschema:"description=put only: the labels a machine must carry to be a member (manage_machine label sets them). A new pool without one selects {\"pool\": <name>}."`
+	MinMembers          *int                                    `json:"min_members,omitempty" jsonschema:"description=put only: fewest members the pool should have. Advisory: warned about when unmet; nothing is created."`
+	MaxMembers          *int                                    `json:"max_members,omitempty" jsonschema:"description=put only: most members a scale-up may grow the pool to; 0 never grows."`
+	MemberSize          *string                                 `json:"member_size,omitempty" jsonschema:"description=put only: the machine size a scale-up creates (e.g. 2xl); empty never grows."`
+	MaxRunsPerMember    *int                                    `json:"max_runs_per_member,omitempty" jsonschema:"description=put only: at most this many live runs this pool places on each member, uniformly regardless of CPU size; unrelated runs do not consume this limit; 0 is no limit. A full member is passed over and a pool with every member full queues the run."`
+	MemberIdleTimeout   *string                                 `json:"member_idle_timeout,omitempty" jsonschema:"description=put only: how long a member may sit idle before it sleeps\\, between 1m and 4h (default 10m)."`
+	ReservedSlots       *int                                    `json:"reserved_slots,omitempty" jsonschema:"description=put only: slots of max_runs_per_member held back on every member for high-priority runs: a run whose placement priority is below reserved_min_priority may use at most max_runs_per_member - reserved_slots of a member. 0 reserves none. Needs max_runs_per_member above it and reserved_min_priority of at least 1."`
+	ReservedMinPriority *int                                    `json:"reserved_min_priority,omitempty" jsonschema:"description=put only: the placement priority a run needs to use the reserved slots (a workflow's placement.priority\\, or an activation's placement_priority; default 0)."`
+	MemberLimits        map[string]*MachinePoolMemberLimitParam `json:"member_limits,omitempty" jsonschema:"description=put only: limits for single machines\\, by machine id (list_machines shows ids)\\, for a member smaller or larger than the rest. Changes only the machines you name: the others keep their entries. null takes a machine's entry away\\, so the pool's limits hold there again. Needs max_runs_per_member."`
+}
+
+// MachinePoolMemberLimitParam is one machine's limits in a put.
+type MachinePoolMemberLimitParam struct {
+	MaxRuns       int  `json:"max_runs" jsonschema:"required,minimum=1,description=At most this many live runs of the pool on this machine\\, in place of max_runs_per_member."`
+	ReservedSlots *int `json:"reserved_slots,omitempty" jsonschema:"minimum=0,description=Slots of max_runs held back for high-priority runs on this machine\\, in place of the pool's reserved_slots. Omitted: the pool's own. Must be below max_runs."`
 }
 
 const manageMachinePoolDescription = `Define or delete one of the user's machine pools: a named set of their machines (those whose labels match the pool's selector) that a trigger activation can run on instead of one machine (create/update_trigger_activation machine_pool). Each run goes to the least-loaded member, so machines join or leave by their labels with no edit to the activations. list_machines shows the pools, their members and every machine's labels; manage_machine label changes a machine's labels.
@@ -340,7 +376,11 @@ func (c poolChange) noop() bool {
 func specEqual(a, b MachinePoolSpec) bool {
 	return a.Name == b.Name && maps.Equal(a.Selector, b.Selector) && a.MinMembers == b.MinMembers && a.MaxMembers == b.MaxMembers &&
 		a.MemberSize == b.MemberSize && a.MaxRunsPerMember == b.MaxRunsPerMember && a.MemberIdleTimeout == b.MemberIdleTimeout &&
-		a.ReservedSlots == b.ReservedSlots && a.ReservedMinPriority == b.ReservedMinPriority
+		a.ReservedSlots == b.ReservedSlots && a.ReservedMinPriority == b.ReservedMinPriority &&
+		maps.EqualFunc(a.MemberLimits, b.MemberLimits, func(x, y core.MachinePoolMemberLimit) bool {
+			return x.MaxRuns == y.MaxRuns && (x.ReservedSlots == nil) == (y.ReservedSlots == nil) &&
+				(x.ReservedSlots == nil || *x.ReservedSlots == *y.ReservedSlots)
+		})
 }
 
 // memberIDs are the machines the card names as the pool's members, sorted:
@@ -422,6 +462,7 @@ func specDiff(a, b MachinePoolSpec) string {
 	add("max_runs_per_member", a.MaxRunsPerMember, b.MaxRunsPerMember)
 	add("reserved_slots", a.ReservedSlots, b.ReservedSlots)
 	add("reserved_min_priority", a.ReservedMinPriority, b.ReservedMinPriority)
+	add("member_limits", describeMemberLimits(a.MemberLimits), describeMemberLimits(b.MemberLimits))
 	add("min_members", a.MinMembers, b.MinMembers)
 	add("max_members", a.MaxMembers, b.MaxMembers)
 	add("member_size", orNone(a.MemberSize), orNone(b.MemberSize))
@@ -449,7 +490,7 @@ func (t *machinePoolTool) change(ctx context.Context, userID string, p ManageMac
 	switch action {
 	case "delete":
 		if p.Selector != nil || p.MinMembers != nil || p.MaxMembers != nil || p.MemberSize != nil || p.MaxRunsPerMember != nil || p.MemberIdleTimeout != nil ||
-			p.ReservedSlots != nil || p.ReservedMinPriority != nil {
+			p.ReservedSlots != nil || p.ReservedMinPriority != nil || p.MemberLimits != nil {
 			return poolChange{}, errors.New("delete accepts only name")
 		}
 		if c.current == nil {
@@ -465,7 +506,7 @@ func (t *machinePoolTool) change(ctx context.Context, userID string, p ManageMac
 		s := c.current.Spec
 		next = core.MachinePool{Name: name, Selector: maps.Clone(s.Selector), MinMembers: s.MinMembers, MaxMembers: s.MaxMembers,
 			MemberSize: s.MemberSize, MaxRunsPerMember: s.MaxRunsPerMember, MemberIdleTimeout: s.MemberIdleTimeout,
-			ReservedSlots: s.ReservedSlots, ReservedMinPriority: s.ReservedMinPriority}
+			ReservedSlots: s.ReservedSlots, ReservedMinPriority: s.ReservedMinPriority, MemberLimits: maps.Clone(s.MemberLimits)}
 	}
 	if p.Selector != nil {
 		next.Selector = maps.Clone(p.Selector)
@@ -494,6 +535,16 @@ func (t *machinePoolTool) change(ctx context.Context, userID string, p ManageMac
 	if p.ReservedMinPriority != nil {
 		next.ReservedMinPriority = *p.ReservedMinPriority
 	}
+	for id, own := range p.MemberLimits {
+		if own == nil {
+			delete(next.MemberLimits, id)
+			continue
+		}
+		if next.MemberLimits == nil {
+			next.MemberLimits = map[string]core.MachinePoolMemberLimit{}
+		}
+		next.MemberLimits[id] = core.MachinePoolMemberLimit{MaxRuns: own.MaxRuns, ReservedSlots: own.ReservedSlots}
+	}
 	if err := machinepool.NormalizeSpec(&next); err != nil {
 		msg := err.Error()
 		if ce := svcerr.ToConnect(err); ce != nil {
@@ -503,10 +554,16 @@ func (t *machinePoolTool) change(ctx context.Context, userID string, p ManageMac
 	}
 	c.next = MachinePoolSpec{Name: next.Name, Selector: next.Selector, MinMembers: next.MinMembers, MaxMembers: next.MaxMembers,
 		MemberSize: next.MemberSize, MaxRunsPerMember: next.MaxRunsPerMember, MemberIdleTimeout: next.MemberIdleTimeout,
-		ReservedSlots: next.ReservedSlots, ReservedMinPriority: next.ReservedMinPriority}
+		ReservedSlots: next.ReservedSlots, ReservedMinPriority: next.ReservedMinPriority, MemberLimits: next.MemberLimits}
 	machines, err := t.controller.ListMachines(ctx, userID)
 	if err != nil {
 		return poolChange{}, fmt.Errorf("could not list the user's machines to show the pool's members: %w", err)
+	}
+	// A mistyped id would be stored and never match a machine.
+	for id, own := range p.MemberLimits {
+		if own != nil && !slices.ContainsFunc(machines, func(m MachineSummary) bool { return m.ID == id }) {
+			return poolChange{}, fmt.Errorf("member_limits: the user has no machine with id %q; list_machines shows the ids", id)
+		}
 	}
 	sort.SliceStable(machines, func(i, j int) bool { return machines[i].Name < machines[j].Name })
 	for _, m := range machines {

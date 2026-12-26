@@ -27,6 +27,13 @@ const stateDirName = "reliant-prove-test"
 type repo struct {
 	top     string // working tree root, symlinks resolved
 	journal journal
+	// root is top, opened: every file is reached from it (rooted.go).
+	root *os.Root
+}
+
+func (r *repo) close() {
+	_ = r.root.Close()
+	_ = r.journal.git.Close()
 }
 
 // openRepo finds the one repository that holds every file and fills in each
@@ -79,9 +86,20 @@ func openRepo(ctx context.Context, files []*resolvedFile) (*repo, []*resolvedFil
 	if err != nil {
 		return nil, nil, err
 	}
+	git := strings.TrimSpace(string(gitDir))
+	root, err := os.OpenRoot(top)
+	if err != nil {
+		return nil, nil, err
+	}
+	gitRoot, err := os.OpenRoot(git)
+	if err != nil {
+		_ = root.Close()
+		return nil, nil, err
+	}
 	return &repo{
 		top:     top,
-		journal: journal{dir: filepath.Join(strings.TrimSpace(string(gitDir)), stateDirName)},
+		root:    root,
+		journal: journal{dir: filepath.Join(git, stateDirName), git: gitRoot},
 	}, unique, nil
 }
 

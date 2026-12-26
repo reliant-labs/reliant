@@ -7,7 +7,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/reliant-labs/reliant/internal/hotswap"
 	"github.com/reliant-labs/reliant/internal/llm/tools/shell"
 	"github.com/reliant-labs/reliant/internal/logging"
 )
@@ -32,7 +31,6 @@ func installBackgroundJournal(ctx context.Context, dataDir string, restartsInPla
 	}
 	journal := shell.NewBackgroundJournal(filepath.Join(dataDir, backgroundJournalDirName))
 	mgr := shell.GetBackgroundManager()
-	hotswap.SetOwner(hotswap.KindBackground, mgr)
 	if restartsInPlace {
 		mgr.EnableHandOver() // needs no journal
 	}

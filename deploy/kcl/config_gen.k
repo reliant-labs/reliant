@@ -1856,8 +1856,17 @@ schema ServerProcessConfigGtmAssets:
     check:
         backend != "", "backend = \"\" cannot reach the process: an empty GTM_ASSETS_BACKEND counts as unset, so it would load the default \"s3\" — set a value, or change its default in the proto"
 
+# forge:section schema ServerProcessConfigWebPush
+# forge:hash=3d1fed6b12e920c246d438e46485a5faed743c88e008c97899525f5e05bef512
+# ServerProcessConfigWebPush is the web_push block (WebPushConfig) — author its values in config.k as `web_push.<field> = ...`.
+schema ServerProcessConfigWebPush:
+    # Web Push VAPID private key, base64url (unset: push notifications are unavailable)
+    vapid_private_key: ConfigSecretRef = ConfigSecretRef { name = "reliant-secrets", key = "reliant_web_push_vapid_private_key" }
+    # Web Push contact given to push services: an https: URL or a mailto: address
+    subject: str = ""
+
 # forge:section schema ServerProcessConfig
-# forge:hash=faafae8be566b68e3665fac112df004556b2c84eff31936bd43f99f537b77a79
+# forge:hash=e982c0d68fa0a3d35329486fa0a1cde01c5027720467ee5595e1308f1ac8f39a
 schema ServerProcessConfig:
     # Data directory for logs and certs
     data_dir: str = "./data"
@@ -1895,6 +1904,8 @@ schema ServerProcessConfig:
     gtm: ServerProcessConfigGtm = ServerProcessConfigGtm {}
     # gtm_assets config block (GtmAssetsConfig). Set its fields as `gtm_assets.<field> = ...`.
     gtm_assets: ServerProcessConfigGtmAssets = ServerProcessConfigGtmAssets {}
+    # web_push config block (WebPushConfig). Set its fields as `web_push.<field> = ...`.
+    web_push: ServerProcessConfigWebPush = ServerProcessConfigWebPush {}
 
     check:
         data_dir != "", "data_dir = \"\" cannot reach the process: an empty DATA_DIR counts as unset, so it would load the default \"./data\" — set a value, or pass --data-dir= in the workload's args to make it empty"
@@ -1939,6 +1950,10 @@ SERVER_PROCESS_CONFIG_SENSITIVE_ENV: [str] = [
     "GTM_ASSETS_ACCESS_KEY_ID"
     "GTM_ASSETS_SECRET_ACCESS_KEY"
 
+    # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV web_push
+    # forge:hash=f54dc55e53a699fce2f4df895d508b03e928fa36c38421299875dad2b46685dc
+    "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
+
     # forge:section SERVER_PROCESS_CONFIG_SENSITIVE_ENV (root)
     # forge:hash=fa807b1957f7aadf24512d851ee31f0a3cce8a592088aa1c8c31993baf88d46c
     "RELIANT_OAUTH_<KEY>_CLIENT_SECRET"
@@ -1982,6 +1997,10 @@ SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV: [str] = [
     # forge:hash=abb328fde80908a32fd07c053b7f092c8cc66fa7299339a1567e228bc455ba45
     "GTM_ASSETS_ACCESS_KEY_ID"
     "GTM_ASSETS_SECRET_ACCESS_KEY"
+
+    # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV web_push
+    # forge:hash=e0d504a5e6ddf215bdfc2513bafa75f13dc2eb624e0bfb77ac2e86abd17be46c
+    "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY"
 
     # forge:section SERVER_PROCESS_CONFIG_OPTIONAL_SECRET_ENV (root)
     # forge:hash=ba93ebc6a133877e7d793fafefbd1983453237ac12c4626f0f9d7b18d2613c3f
@@ -2037,6 +2056,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         # forge:hash=ffd7fb8597bd133f210554cdc98cdf46703f6f69076b5697006534d9a29275e1
         "GTM_ASSETS_ACCESS_KEY_ID" = forge.SecretRef {name = c.gtm_assets.access_key_id.name, key = c.gtm_assets.access_key_id.key, store_key = "GTM_ASSETS_ACCESS_KEY_ID", optional = True}
         "GTM_ASSETS_SECRET_ACCESS_KEY" = forge.SecretRef {name = c.gtm_assets.secret_access_key.name, key = c.gtm_assets.secret_access_key.key, store_key = "GTM_ASSETS_SECRET_ACCESS_KEY", optional = True}
+
+        # forge:section serverProcessConfigEnvMap secrets web_push
+        # forge:hash=ab59488427d238f1a7102c7c437ba716b8df6b833ab0d6c441f66fb8337a5bce
+        "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY" = forge.SecretRef {name = c.web_push.vapid_private_key.name, key = c.web_push.vapid_private_key.key, store_key = "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY", optional = True}
 
         # forge:section serverProcessConfigEnvMap secrets (end)
         # forge:hash=efede3d8161a204eb8a0d16899c8d3af3adbc86ab32cabf0dd06f8ee1f72642c
@@ -2174,6 +2197,10 @@ serverProcessConfigEnvMap = lambda c: ServerProcessConfig, config_secrets: [str]
         "GTM_ASSETS_BUCKET" = c.gtm_assets.bucket
         "GTM_ASSETS_PATH_STYLE" = "true" if c.gtm_assets.path_style else "false"
         "GTM_ASSETS_BACKEND" = c.gtm_assets.backend
+
+        # forge:section serverProcessConfigEnvMap values web_push
+        # forge:hash=6f78eac4b2d88c7b75e822994895cc5110f4b88aa26228884b4d451de083ff96
+        "RELIANT_WEB_PUSH_SUBJECT" = c.web_push.subject
 
         # forge:section serverProcessConfigEnvMap values (end)
         # forge:hash=6e40ebe66a4bd1160f079d94eae59be0c27a98446b351e00c478d59941a3fc6d
@@ -2755,6 +2782,10 @@ ROOTS: {str: Root} = {
             "GTM_ASSETS_PATH_STYLE",
             "GTM_ASSETS_BACKEND",
 
+            # forge:section root api env web_push
+            # forge:hash=94c0889a812852b806b94f6047a0775bf21ae74025340afa88f182f07fd23b69
+            "RELIANT_WEB_PUSH_SUBJECT",
+
             # forge:section root api env (end)
             # forge:hash=7cce70f80c7f09e7d6d0f6dadef2f51be26ee5e885d6331fc33ef3bad4a54a1a
         ]
@@ -2795,6 +2826,10 @@ ROOTS: {str: Root} = {
             # forge:hash=22fe72bbecf20bae01492c2ccdfb3a75139bb8a34bf0ca1d2bcc8781a87cbeed
             "GTM_ASSETS_ACCESS_KEY_ID",
             "GTM_ASSETS_SECRET_ACCESS_KEY",
+
+            # forge:section root api secrets web_push
+            # forge:hash=af96a580c233f69fb63909d342a2ad40bfda6e3a1fcb904d39005d0a0800cd1c
+            "RELIANT_WEB_PUSH_VAPID_PRIVATE_KEY",
 
             # forge:section root api secrets (end)
             # forge:hash=51508a9c3d2d78952b193ba57b93e4722f3b40806cc9fe70a9e5e1a9d74571e5

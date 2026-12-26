@@ -39,6 +39,8 @@ import (
 	"github.com/reliant-labs/reliant/internal/connections"
 	"github.com/reliant-labs/reliant/internal/connectorgrant"
 	"github.com/reliant-labs/reliant/internal/controlplane"
+	"github.com/reliant-labs/reliant/internal/credentials/orgaccounts"
+	"github.com/reliant-labs/reliant/internal/credentials/provideraccounts"
 	"github.com/reliant-labs/reliant/internal/daemonplacement"
 	"github.com/reliant-labs/reliant/internal/daemonstate"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -71,6 +73,7 @@ import (
 	"github.com/reliant-labs/reliant/internal/llm/drivers"
 	"github.com/reliant-labs/reliant/internal/llm/tools"
 	"github.com/reliant-labs/reliant/internal/llmusage"
+	"github.com/reliant-labs/reliant/internal/locks"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinepool"
 	"github.com/reliant-labs/reliant/internal/machinewake"
@@ -390,6 +393,12 @@ type HTTPRoutesDeps struct {
 	// Schedules asks a polled trigger for an early poll: control-plane's
 	// platform-event doorbell rings through it.
 	Schedules *triggers.Syncer
+	// ProviderAccounts, OrgAccounts, Recorder and Usage are what a voice
+	// call's reply is made and recorded with (voiceReplyHandler).
+	ProviderAccounts provideraccounts.Service
+	OrgAccounts      orgaccounts.Service
+	Recorder         *AccountRecorder
+	Usage            llmusage.Service
 }
 
 // NewHTTPRoutes is the API's plain-HTTP routes (grpcserver.APIHTTPRoutes):
@@ -402,7 +411,12 @@ type HTTPRoutesDeps struct {
 //forge:root-only api
 func NewHTTPRoutes(d HTTPRoutesDeps) (*grpcserver.APIHTTPRoutes, error) {
 	cp := ControlPlaneEndpoint(d.ControlPlane)
+	voiceReply, err := voiceReplyHandler(d, cp.InternalServiceSecret)
+	if err != nil {
+		return nil, err
+	}
 	return grpcserver.NewAPIHTTPRoutes(grpcserver.APIHTTPRoutesDeps{
+		VoiceReply:          voiceReply,
 		Auth:                d.Auth,
 		Repo:                rowreads.Publishing(d.DB, d.Publisher),
 		Placement:           daemonplacement.NewRecords(d.DB),
@@ -442,6 +456,24 @@ func platformEventsNotifyHandler(d HTTPRoutesDeps, secret string) http.Handler {
 	}
 	bell := reliantcloud.NewDoorbell(store.NewTriggerExtStore(d.DB), d.Schedules)
 	return grpcserver.NewPlatformEventsNotifyHandler(bell, secret)
+}
+
+// voiceReplyHandler makes a live voice call's replies for control-plane
+// (grpcserver.VoiceReplyPath), on the accounts, routing and ledger the
+// worker's model calls use. Not mounted without the internal-service secret.
+func voiceReplyHandler(d HTTPRoutesDeps, secret string) (http.Handler, error) {
+	if secret == "" || d.Recorder == nil {
+		return nil, nil
+	}
+	replier, err := workersetup.NewVoiceReplier(workersetup.VoiceReplierDeps{
+		Accounts: d.ProviderAccounts, OrgAccounts: d.OrgAccounts,
+		Settings: rowreads.Publishing(d.DB, d.Publisher), DB: d.DB,
+		Recorder: d.Recorder.Recorder, Usage: d.Usage,
+	})
+	if err != nil {
+		return nil, fmt.Errorf("voice replies: %w", err)
+	}
+	return grpcserver.NewVoiceReplyHandler(replier, httpRoutesMembership(d.Membership), secret), nil
 }
 
 // workflowHealthHandler is the status page's /health/workflows: healthy when
@@ -1787,6 +1819,9 @@ type WorkflowReconcilerDeps struct {
 	// Runs is the run lifecycle the stall watchdog's enforce mode stops a
 	// stalled execution through (TerminateExecution).
 	Runs *runs.Service
+	// Locks holds the run-control lock the orphaned-mailbox sweep marks mail
+	// under.
+	Locks locks.Service
 }
 
 // ReconcilerStallWatchdog is the reconciler's stall watchdog mode, as
@@ -1862,6 +1897,7 @@ func NewWorkflowReconciler(d WorkflowReconcilerDeps) (*WorkflowReconciler, error
 	})
 	r.SetResetGuard(d.ResetGuard)
 	r.SetApprovals(approvalSweepStore{reads: store.NewApprovalExtStore(d.DB), closer: approvalclose.Publishing(d.DB, d.Publisher)})
+	r.SetRunControlLocks(d.Locks)
 	r.SetQueuedDelivery(d.Queued)
 	r.SetBackgroundProcessDaemons(backgroundProcessDaemons{router: d.Router.NATSDaemonRouter, repo: store.NewDaemonAttachmentExtStore(d.DB)})
 	if d.Activity != nil {

@@ -3752,8 +3752,11 @@ type GtmItem struct {
 	// everyone while it has none, is refused until it is assigned to them. A
 	// reviewer who has left the org counts as none.
 	ReviewerUserId string `protobuf:"bytes,46,opt,name=reviewer_user_id,json=reviewerUserId,proto3" json:"reviewer_user_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Sticky opt-in to reviewer-only email approval and sending. False retains
+	// v1 legacy authorization; assigning (including clearing) a reviewer opts in.
+	ReviewerEnforced bool `protobuf:"varint,47,opt,name=reviewer_enforced,json=reviewerEnforced,proto3" json:"reviewer_enforced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *GtmItem) Reset() {
@@ -4065,6 +4068,13 @@ func (x *GtmItem) GetReviewerUserId() string {
 		return x.ReviewerUserId
 	}
 	return ""
+}
+
+func (x *GtmItem) GetReviewerEnforced() bool {
+	if x != nil {
+		return x.ReviewerEnforced
+	}
+	return false
 }
 
 // GtmUnfinishedMarker is one piece of template text left in an item
@@ -10468,8 +10478,12 @@ type CreateItemRequest struct {
 	// the caller, or the person the calling agent acts for; any other item has
 	// none.
 	ReviewerUserId *string `protobuf:"bytes,19,opt,name=reviewer_user_id,json=reviewerUserId,proto3,oneof" json:"reviewer_user_id,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// Reviewer-aware clients set true, including for default and follow-up
+	// reviewers. False with no reviewer_user_id retains v1 legacy authorization.
+	// Assigning a reviewer always opts in, irrespective of this flag.
+	ReviewerEnforced bool `protobuf:"varint,20,opt,name=reviewer_enforced,json=reviewerEnforced,proto3" json:"reviewer_enforced,omitempty"`
+	unknownFields    protoimpl.UnknownFields
+	sizeCache        protoimpl.SizeCache
 }
 
 func (x *CreateItemRequest) Reset() {
@@ -10634,6 +10648,13 @@ func (x *CreateItemRequest) GetReviewerUserId() string {
 		return *x.ReviewerUserId
 	}
 	return ""
+}
+
+func (x *CreateItemRequest) GetReviewerEnforced() bool {
+	if x != nil {
+		return x.ReviewerEnforced
+	}
+	return false
 }
 
 type CreateItemResponse struct {
@@ -14569,7 +14590,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatR\x06format\x12\x18\n" +
 	"\aplanned\x18\x03 \x01(\bR\aplanned\x126\n" +
 	"\x06counts\x18\x04 \x03(\v2\x1e.reliant.v1.GtmItemStatusCountR\x06counts\x12\x14\n" +
-	"\x05total\x18\x05 \x01(\x05R\x05total\"\x9b\r\n" +
+	"\x05total\x18\x05 \x01(\x05R\x05total\"\xc8\r\n" +
 	"\aGtmItem\x12\x0e\n" +
 	"\x02id\x18\x01 \x01(\tR\x02id\x12\x15\n" +
 	"\x06org_id\x18\x02 \x01(\tR\x05orgId\x12\x1f\n" +
@@ -14617,7 +14638,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\ftagged_links\x18+ \x01(\x05R\vtaggedLinks\x12\x1b\n" +
 	"\tlink_note\x18, \x01(\tR\blinkNote\x12N\n" +
 	"\x12unfinished_markers\x18- \x03(\v2\x1f.reliant.v1.GtmUnfinishedMarkerR\x11unfinishedMarkers\x12(\n" +
-	"\x10reviewer_user_id\x18. \x01(\tR\x0ereviewerUserId\"\x8c\x01\n" +
+	"\x10reviewer_user_id\x18. \x01(\tR\x0ereviewerUserId\x12+\n" +
+	"\x11reviewer_enforced\x18/ \x01(\bR\x10reviewerEnforced\"\x8c\x01\n" +
 	"\x13GtmUnfinishedMarker\x127\n" +
 	"\x04kind\x18\x01 \x01(\x0e2#.reliant.v1.GtmUnfinishedMarkerKindR\x04kind\x12\x14\n" +
 	"\x05field\x18\x02 \x01(\tR\x05field\x12\x12\n" +
@@ -15303,7 +15325,7 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\auser_id\x18\x01 \x01(\tR\x06userId\x12\x1d\n" +
 	"\n" +
 	"sends_from\x18\x02 \x01(\tR\tsendsFrom\x12,\n" +
-	"\x12sends_from_problem\x18\x03 \x01(\tR\x10sendsFromProblem\"\x9a\a\n" +
+	"\x12sends_from_problem\x18\x03 \x01(\tR\x10sendsFromProblem\"\xc7\a\n" +
 	"\x11CreateItemRequest\x12\x1d\n" +
 	"\x06org_id\x18\x01 \x01(\tB\x06\xbaH\x03\xc8\x01\x01R\x05orgId\x12=\n" +
 	"\x06format\x18\x02 \x01(\x0e2\x19.reliant.v1.GtmItemFormatB\n" +
@@ -15332,7 +15354,8 @@ const file_reliant_v1_gtm_proto_rawDesc = "" +
 	"\vutm_tagging\x18\x12 \x01(\x0e2\x19.reliant.v1.GtmUtmTaggingB\n" +
 	"\xbaH\a\x82\x01\x04\x10\x01 \x00H\x02R\n" +
 	"utmTagging\x88\x01\x01\x127\n" +
-	"\x10reviewer_user_id\x18\x13 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01H\x03R\x0ereviewerUserId\x88\x01\x01B\t\n" +
+	"\x10reviewer_user_id\x18\x13 \x01(\tB\b\xbaH\x05r\x03\x18\xc8\x01H\x03R\x0ereviewerUserId\x88\x01\x01\x12+\n" +
+	"\x11reviewer_enforced\x18\x14 \x01(\bR\x10reviewerEnforcedB\t\n" +
 	"\a_statusB\f\n" +
 	"\n" +
 	"_in_threadB\x0e\n" +

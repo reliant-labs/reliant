@@ -176,7 +176,7 @@ function LiveItemDialog({ id, seed, onClose }: { id: string; seed: GtmItem | und
   }
   return (
     <ItemSavedContext.Provider value={onSaved}>
-      <OpenItemDialog item={item} caller={q.data?.caller} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
+      <OpenItemDialog item={item} caller={q.isSuccess && !q.isFetching && q.data?.item && q.data.item.revision >= item.revision ? q.data.caller : undefined} readFailed={q.isError} onRetry={() => void q.refetch()} retrying={q.isFetching} onClose={onClose} />
     </ItemSavedContext.Provider>
   );
 }

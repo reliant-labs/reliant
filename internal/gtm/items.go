@@ -181,8 +181,9 @@ func (s *service) CreateItem(ctx context.Context, actor Actor, in CreateItemInpu
 			UtmTagging:   string(in.UTMTagging),
 			EventID:      strPtrOrNil(in.EventID),
 			// Never rewritten: an update leaves it (itemUpdateCols).
-			IdempotencyKey: in.IdempotencyKey,
-			ReviewerUserID: strPtrOrNil(reviewer),
+			IdempotencyKey:   in.IdempotencyKey,
+			ReviewerUserID:   strPtrOrNil(reviewer),
+			ReviewerEnforced: in.ReviewerEnforced || in.ReviewerUserID != nil,
 		}
 		if err := setFollowUp(row, strPtrOrNil(in.FollowUpOfItemID), &in.FollowUpAfterDays, in.InThread); err != nil {
 			return err
@@ -578,6 +579,7 @@ func (s *service) applyItemUpdate(ctx context.Context, orgID string, row *store.
 	}
 	if in.ReviewerUserID != nil {
 		row.ReviewerUserID = strPtrOrNil(*in.ReviewerUserID)
+		row.ReviewerEnforced = true
 	}
 	if in.UTMTagging != nil {
 		row.UtmTagging = string(*in.UTMTagging)

@@ -140,7 +140,19 @@ func TestRunMachineStatus_ConnectedMachineHealth(t *testing.T) {
 			name: "degraded",
 			router: &healthStatusRouter{statusRouter: statusRouter{online: true}, health: db.MachineHealth{
 				State: db.MachineHealthDegraded, Code: "process_table_full", Reason: "process table is full"}},
-			want: tools.MachineStatus{Connected: true, Degraded: true, HealthReason: "process table is full"},
+			want: tools.MachineStatus{Connected: true, Degraded: true, NoNewProcesses: true, HealthReason: "process table is full"},
+		},
+		{
+			name: "a cause this server does not know",
+			router: &healthStatusRouter{statusRouter: statusRouter{online: true}, health: db.MachineHealth{
+				State: db.MachineHealthDegraded, Code: "from_a_newer_daemon", Reason: "why"}},
+			want: tools.MachineStatus{Connected: true, Degraded: true, NoNewProcesses: true, HealthReason: "why"},
+		},
+		{
+			name: "short of memory: commands still start",
+			router: &healthStatusRouter{statusRouter: statusRouter{online: true}, health: db.MachineHealth{
+				State: db.MachineHealthDegraded, Code: "memory_thrashing", Reason: "out of memory"}},
+			want: tools.MachineStatus{Connected: true, Degraded: true, HealthReason: "out of memory"},
 		},
 		{
 			name:   "healthy",

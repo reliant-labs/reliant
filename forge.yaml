@@ -31,7 +31,7 @@
 
 name: reliant
 module_path: github.com/reliant-labs/reliant
-forge_version: v1.53.3-0.20261224062104-724e1e563d2c
+forge_version: v1.56.0
 harness: reliant
 config:
     # Every process setting is typed config (proto/reliant/config/v1, read through
@@ -94,15 +94,28 @@ lint:
         # until it lands every gate keeps skipping the test
         # (scripts/quarantine.sh). forge's own forge.yaml dials it the same.
         quarantine-overdue: warn
-        # forge v1.12.0 ends these rules' v1.11.0 warn-first grace. At that
-        # pin they report 35 findings (3 tables whose handlers scope rows by
-        # hand, 24 reads with no idempotency_level, 8 reads returning a
-        # credential). Changing an rpc's idempotency level is a buf-breaking
-        # change to a public proto, so it is not part of a pin bump. Warn
-        # until #3865 fixes them; then delete each entry so it gates.
-        crud-table-unowned: warn
-        forge-idempotency-read-undeclared: warn
-        forge-idempotency-secret-response-marked-read: warn
+        # crud-table-unowned and the idempotency rules (#3865) gate at forge's
+        # default, error: their findings are fixed. A read-named rpc declares
+        # NO_SIDE_EFFECTS, or says why not on the line above it
+        # (`forge:lint-disable-next-line <rule>: <why>`); check-compat.sh
+        # accepts that declaration as additive.
+        #
+        # These warn by default and gate here, each with no findings left: an
+        # unknown `forge:*` proto marker (a typo forge silently ignores), a
+        # Deps interface wider than the methods the package calls through it
+        # (`forge fix narrow-deps <pkg>`, or delete the unused methods from an
+        # interface the package declares), a frontend reading the process
+        # environment rather than its typed runtime config, and a package no
+        # root (api, worker, gateway) reaches, so no process constructs it.
+        forge-proto-markers: error
+        forgeconv-deps-surface: error
+        forgeconv-frontend-process-env: error
+        forge-graph-unreachable: error
+        # component-drift/orphan-entry stays a warning: each of its findings
+        # is forge misreading deploy/kcl/workloads.k (a BuildVariant's name,
+        # BuildOnly tools, the APIServerWorkload schema's serves, a
+        # root_of-bound worker), reported to forge. Gate it once forge reads
+        # them.
     tracing:
         # internal/logging's ctx-less helpers write through slog without the
         # request's context, so their lines carry no trace_id. Listing them

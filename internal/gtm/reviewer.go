@@ -94,13 +94,13 @@ func (s *service) agentLinkReviewer(ctx context.Context, actor Actor, in UpdateI
 // makes its own person the reviewer of an email that was not theirs
 // (takeOver).
 func agentReviewer(actor Actor, prev, row *store.GtmItem, linked string) error {
-	if actor.Person() {
+	if actor.Person() || !ItemFormat(row.Format).EmailType() {
 		return nil
 	}
 	if linked != "" && isActor(actor, deref(row.ReviewerUserID)) && !isActor(actor, linked) {
 		row.ReviewerUserID = &linked
 	}
-	if now := deref(row.ReviewerUserID); isActor(actor, now) && now != deref(prev.ReviewerUserID) {
+	if now := deref(row.ReviewerUserID); isActor(actor, now) && (now != deref(prev.ReviewerUserID) || !ItemFormat(prev.Format).EmailType()) {
 		return personOnly(takeOver)
 	}
 	return nil
@@ -144,7 +144,7 @@ func (e *ReviewerError) CallerDetail() string {
 // (admit), so a reviewer who is actor is one too.
 func onlyReviewer(actor Actor, row *store.GtmItem, format string) error {
 	id := deref(row.ReviewerUserID)
-	if !ItemFormat(format).EmailType() || isActor(actor, id) {
+	if !row.ReviewerEnforced || !ItemFormat(format).EmailType() || isActor(actor, id) {
 		return nil
 	}
 	return &ReviewerError{ItemID: row.ID, None: id == "", userID: id}
