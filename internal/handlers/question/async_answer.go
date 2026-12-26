@@ -251,8 +251,9 @@ func (s *Service) takeAsyncAnswerClaim(
 		switch {
 		case !settled.Held:
 			// Settled or resolved since the read, by a request that lost
-			// its lock; read again.
-			return asyncAnswerClaim{}, nil, svcerr.Unavailable("another answer to this question is being delivered; try again")
+			// its lock: the question says which.
+			resp, err := s.asyncAnswerOutcome(ctx, question.ID, answeredBy, stored)
+			return asyncAnswerClaim{}, resp, err
 		case settled.Landed:
 			// The claimed answer reached the agent: it is the answer, and
 			// the question records it. Its wake or run start may not have

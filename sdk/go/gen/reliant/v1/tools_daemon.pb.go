@@ -2259,8 +2259,29 @@ type MachineStats struct {
 	// (/proc/sys/fs/file-nr). Unset when it could not be read.
 	OpenFiles      *uint64 `protobuf:"varint,13,opt,name=open_files,json=openFiles,proto3,oneof" json:"open_files,omitempty"`
 	OpenFilesLimit *uint64 `protobuf:"varint,14,opt,name=open_files_limit,json=openFilesLimit,proto3,oneof" json:"open_files_limit,omitempty"`
-	unknownFields  protoimpl.UnknownFields
-	sizeCache      protoimpl.SizeCache
+	// The whole machine's pressure stall information (/proc/pressure): the
+	// share of the last minute, from 0 to 1, in which some task was stalled on
+	// the resource ("some") or every task was ("full"). Unlike
+	// DaemonCgroupStats, which sees only the daemon's own cgroup, it includes
+	// docker and every other process. Unset where the kernel reports none.
+	CpuSomeAvg60    *float64 `protobuf:"fixed64,15,opt,name=cpu_some_avg60,json=cpuSomeAvg60,proto3,oneof" json:"cpu_some_avg60,omitempty"`
+	MemorySomeAvg60 *float64 `protobuf:"fixed64,16,opt,name=memory_some_avg60,json=memorySomeAvg60,proto3,oneof" json:"memory_some_avg60,omitempty"`
+	MemoryFullAvg60 *float64 `protobuf:"fixed64,17,opt,name=memory_full_avg60,json=memoryFullAvg60,proto3,oneof" json:"memory_full_avg60,omitempty"`
+	IoSomeAvg60     *float64 `protobuf:"fixed64,18,opt,name=io_some_avg60,json=ioSomeAvg60,proto3,oneof" json:"io_some_avg60,omitempty"`
+	IoFullAvg60     *float64 `protobuf:"fixed64,19,opt,name=io_full_avg60,json=ioFullAvg60,proto3,oneof" json:"io_full_avg60,omitempty"`
+	// The share of the time between the daemon's previous reading and this one
+	// in which the machine's busiest disk had IO in flight, from 0 to 1
+	// (/proc/diskstats). A disk that serves requests in parallel can be busy
+	// all the time and still keep up: io_full_avg60 says whether work waits.
+	// Unset on the first reading and when it could not be read.
+	DiskBusyRatio *float64 `protobuf:"fixed64,20,opt,name=disk_busy_ratio,json=diskBusyRatio,proto3,oneof" json:"disk_busy_ratio,omitempty"`
+	// The mean time a disk request took, queueing included, between those two
+	// readings, in milliseconds: of the disk with the longest one
+	// (/proc/diskstats). Unset like disk_busy_ratio, and when no request
+	// finished.
+	DiskRequestMs *float64 `protobuf:"fixed64,21,opt,name=disk_request_ms,json=diskRequestMs,proto3,oneof" json:"disk_request_ms,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
 }
 
 func (x *MachineStats) Reset() {
@@ -2387,6 +2408,55 @@ func (x *MachineStats) GetOpenFiles() uint64 {
 func (x *MachineStats) GetOpenFilesLimit() uint64 {
 	if x != nil && x.OpenFilesLimit != nil {
 		return *x.OpenFilesLimit
+	}
+	return 0
+}
+
+func (x *MachineStats) GetCpuSomeAvg60() float64 {
+	if x != nil && x.CpuSomeAvg60 != nil {
+		return *x.CpuSomeAvg60
+	}
+	return 0
+}
+
+func (x *MachineStats) GetMemorySomeAvg60() float64 {
+	if x != nil && x.MemorySomeAvg60 != nil {
+		return *x.MemorySomeAvg60
+	}
+	return 0
+}
+
+func (x *MachineStats) GetMemoryFullAvg60() float64 {
+	if x != nil && x.MemoryFullAvg60 != nil {
+		return *x.MemoryFullAvg60
+	}
+	return 0
+}
+
+func (x *MachineStats) GetIoSomeAvg60() float64 {
+	if x != nil && x.IoSomeAvg60 != nil {
+		return *x.IoSomeAvg60
+	}
+	return 0
+}
+
+func (x *MachineStats) GetIoFullAvg60() float64 {
+	if x != nil && x.IoFullAvg60 != nil {
+		return *x.IoFullAvg60
+	}
+	return 0
+}
+
+func (x *MachineStats) GetDiskBusyRatio() float64 {
+	if x != nil && x.DiskBusyRatio != nil {
+		return *x.DiskBusyRatio
+	}
+	return 0
+}
+
+func (x *MachineStats) GetDiskRequestMs() float64 {
+	if x != nil && x.DiskRequestMs != nil {
+		return *x.DiskRequestMs
 	}
 	return 0
 }
@@ -7621,7 +7691,7 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\aupgrade\x18\v \x01(\v2\x1f.reliant.v1.DaemonUpgradeStatusR\aupgrade\x12=\n" +
 	"\rmachine_stats\x18\f \x01(\v2\x18.reliant.v1.MachineStatsR\fmachineStats\x12C\n" +
 	"\rprocess_stats\x18\r \x01(\v2\x1e.reliant.v1.DaemonProcessStatsR\fprocessStats\x12@\n" +
-	"\fcgroup_stats\x18\x0e \x01(\v2\x1d.reliant.v1.DaemonCgroupStatsR\vcgroupStats\"\xcf\x05\n" +
+	"\fcgroup_stats\x18\x0e \x01(\v2\x1d.reliant.v1.DaemonCgroupStatsR\vcgroupStats\"\x93\t\n" +
 	"\fMachineStats\x12\x19\n" +
 	"\x05load1\x18\x01 \x01(\x01H\x00R\x05load1\x88\x01\x01\x12\x19\n" +
 	"\x05load5\x18\x02 \x01(\x01H\x01R\x05load5\x88\x01\x01\x12\x1b\n" +
@@ -7638,7 +7708,15 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x0fswap_free_bytes\x18\f \x01(\x04H\aR\rswapFreeBytes\x88\x01\x01\x12\"\n" +
 	"\n" +
 	"open_files\x18\r \x01(\x04H\bR\topenFiles\x88\x01\x01\x12-\n" +
-	"\x10open_files_limit\x18\x0e \x01(\x04H\tR\x0eopenFilesLimit\x88\x01\x01B\b\n" +
+	"\x10open_files_limit\x18\x0e \x01(\x04H\tR\x0eopenFilesLimit\x88\x01\x01\x12)\n" +
+	"\x0ecpu_some_avg60\x18\x0f \x01(\x01H\n" +
+	"R\fcpuSomeAvg60\x88\x01\x01\x12/\n" +
+	"\x11memory_some_avg60\x18\x10 \x01(\x01H\vR\x0fmemorySomeAvg60\x88\x01\x01\x12/\n" +
+	"\x11memory_full_avg60\x18\x11 \x01(\x01H\fR\x0fmemoryFullAvg60\x88\x01\x01\x12'\n" +
+	"\rio_some_avg60\x18\x12 \x01(\x01H\rR\vioSomeAvg60\x88\x01\x01\x12'\n" +
+	"\rio_full_avg60\x18\x13 \x01(\x01H\x0eR\vioFullAvg60\x88\x01\x01\x12+\n" +
+	"\x0fdisk_busy_ratio\x18\x14 \x01(\x01H\x0fR\rdiskBusyRatio\x88\x01\x01\x12+\n" +
+	"\x0fdisk_request_ms\x18\x15 \x01(\x01H\x10R\rdiskRequestMs\x88\x01\x01B\b\n" +
 	"\x06_load1B\b\n" +
 	"\x06_load5B\t\n" +
 	"\a_load15B\x11\n" +
@@ -7648,7 +7726,14 @@ const file_reliant_v1_tools_daemon_proto_rawDesc = "" +
 	"\x11_swap_total_bytesB\x12\n" +
 	"\x10_swap_free_bytesB\r\n" +
 	"\v_open_filesB\x13\n" +
-	"\x11_open_files_limit\"\xe1\x02\n" +
+	"\x11_open_files_limitB\x11\n" +
+	"\x0f_cpu_some_avg60B\x14\n" +
+	"\x12_memory_some_avg60B\x14\n" +
+	"\x12_memory_full_avg60B\x10\n" +
+	"\x0e_io_some_avg60B\x10\n" +
+	"\x0e_io_full_avg60B\x12\n" +
+	"\x10_disk_busy_ratioB\x12\n" +
+	"\x10_disk_request_ms\"\xe1\x02\n" +
 	"\x12DaemonProcessStats\x12 \n" +
 	"\tcpu_cores\x18\x01 \x01(\x01H\x00R\bcpuCores\x88\x01\x01\x12 \n" +
 	"\trss_bytes\x18\x02 \x01(\x04H\x01R\brssBytes\x88\x01\x01\x12\x1e\n" +

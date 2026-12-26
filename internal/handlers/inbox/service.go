@@ -38,6 +38,10 @@ type Deps struct {
 	// store.InboxNoticeExtStore satisfies it. nil lists none.
 	// forge:optional-dep
 	InboxNotices InboxNotices
+	// MachineAlerts lists what is wrong with the caller's machines
+	// (internal/machinemonitor). nil lists none.
+	// forge:optional-dep
+	MachineAlerts MachineAlerts
 	// Items, Firings and Notices are the Inbox's own reads (deps.go).
 	Items   Items
 	Firings Firings
