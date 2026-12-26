@@ -185,8 +185,8 @@ message WorkerConfig {
     (buf.validate.field).int32 = {gte: 1}
   ];
 
-  // Ledger retention (internal/retention): every replica's
-  // hourly pass. A chat's updates older than chat_update_retention are
+  // Ledger retention (internal/retention): an hourly pass, on one worker at a
+  // time. A chat's updates older than chat_update_retention are
   // compacted to what a snapshot reads (each entity's newest update), and a
   // client reconnecting from before that gets a fresh snapshot instead of a
   // replay. The internal steps (CallLLM, ExecuteTools, SaveMessage, …) of a
@@ -231,6 +231,19 @@ message WorkerConfig {
     default_value: "0s"
     description: "Age past which a finished run's recorded node observations (observe: attributes and events) are deleted (0: never)"
   }];
+  // The most rows an hour ledger retention covers, over all its tables and
+  // workers: one worker at a time runs it (ledger_retention_turns). It also
+  // waits longer after a slow batch, so a busy database gets fewer. The first
+  // passes after turning retention on work off a backlog of millions of rows;
+  // this is what keeps them from crowding out the product.
+  int32 ledger_retention_rows_per_hour = 44 [
+    (forge.v1.config) = {
+      env_var: "RELIANT_WORKER_LEDGER_RETENTION_ROWS_PER_HOUR"
+      default_value: "500000"
+      description: "Most rows an hour ledger retention covers, over all tables and workers (0: no limit)"
+    },
+    (buf.validate.field).int32 = {gte: 0}
+  ];
   // Run retention (internal/retention): every replica's hourly
   // pass over Reliant Engine's run tables. A root run's event log
   // (run_event_log) is deleted once the run stopped for good (completed,
