@@ -212,13 +212,13 @@ func TestCompact_ThreadIsTheChatsOwn(t *testing.T) {
 	defer h.Cleanup()
 	ctx := context.Background()
 
-	chatID, _, svc := setupChatWithWorkflowAndThread(t, h.Repo())
+	chatID, _, _ := setupChatWithWorkflowAndThread(t, h.Repo())
 	otherChat, otherThread, _ := setupChatWithWorkflowAndThread(t, h.Repo())
 	_, err := messagewrite.Over(h.Repo()).SaveMessageToThread(ctx, otherChat, otherThread, roleUser, "theirs", &otherThread, nil, nil)
 	require.NoError(t, err)
 
 	driver := &countingSummaryDriver{}
-	compact := NewCompactActivity(CompactDeps{ToolResults: toolCallsOf(h.Repo()), Store: catalogpintest.Repo(t, h.Repo()), Threads: svc, DriverResolver: driver.resolver()})
+	compact := newTestCompact(t, h, driver.resolver())
 	var out CompactOutput
 	err = h.ExecuteActivity(compact.Execute, CompactInput{ChatID: chatID, Thread: otherThread}, &out)
 	require.ErrorContains(t, err, "not found in chat")
