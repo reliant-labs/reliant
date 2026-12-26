@@ -18,7 +18,7 @@ import (
 )
 
 // forge:section MockRouter
-// forge:hash=fb25c9aa10c1e5732afda539f9137a76587cdbf45cc98c03285625fd4366743c
+// forge:hash=e7020611478ed0871beff640a3012d00c020011b3e22a83d0d4d0380eff19bdb
 
 // MockRouter is a test mock for the Router interface.
 //
@@ -29,18 +29,8 @@ import (
 // canonical "MockRouter.<Method>Func not set" error.
 type MockRouter struct {
 	contractkit.Recorder
-	SendDaemonCommandFunc         func(context.Context, string, string, []byte, int32) ([]byte, error)
 	SendDaemonCommandToDaemonFunc func(context.Context, string, string, string, []byte, int32) ([]byte, error)
 	PlacementDaemonIDFunc         func(context.Context, string, string) (string, error)
-}
-
-// SendDaemonCommand records the call and delegates to SendDaemonCommandFunc when set.
-func (m *MockRouter) SendDaemonCommand(ctx context.Context, userID string, commandType string, payload []byte, timeoutMs int32) ([]byte, error) {
-	m.Recorder.Record("SendDaemonCommand", ctx, userID, commandType, payload, timeoutMs)
-	if m.SendDaemonCommandFunc != nil {
-		return m.SendDaemonCommandFunc(ctx, userID, commandType, payload, timeoutMs)
-	}
-	return nil, contractkit.MockNotSet("MockRouter", "SendDaemonCommand")
 }
 
 // SendDaemonCommandToDaemon records the call and delegates to SendDaemonCommandToDaemonFunc when set.
@@ -59,32 +49,6 @@ func (m *MockRouter) PlacementDaemonID(ctx context.Context, userID string, daemo
 		return m.PlacementDaemonIDFunc(ctx, userID, daemonID)
 	}
 	return "", contractkit.MockNotSet("MockRouter", "PlacementDaemonID")
-}
-
-// MockRouterSendDaemonCommandCall is one recorded call of MockRouter.SendDaemonCommand, one
-// field per parameter.
-type MockRouterSendDaemonCommandCall struct {
-	Ctx         context.Context
-	UserID      string
-	CommandType string
-	Payload     []byte
-	TimeoutMs   int32
-}
-
-// SendDaemonCommandCalls returns every recorded SendDaemonCommand call, oldest first, with
-// its arguments typed. It reads the same log as Calls("SendDaemonCommand").
-func (m *MockRouter) SendDaemonCommandCalls() []MockRouterSendDaemonCommandCall {
-	var out []MockRouterSendDaemonCommandCall
-	for _, c := range m.Recorder.Calls("SendDaemonCommand") {
-		var r MockRouterSendDaemonCommandCall
-		r.Ctx, _ = c.Args[0].(context.Context)
-		r.UserID, _ = c.Args[1].(string)
-		r.CommandType, _ = c.Args[2].(string)
-		r.Payload, _ = c.Args[3].([]byte)
-		r.TimeoutMs, _ = c.Args[4].(int32)
-		out = append(out, r)
-	}
-	return out
 }
 
 // MockRouterSendDaemonCommandToDaemonCall is one recorded call of MockRouter.SendDaemonCommandToDaemon, one

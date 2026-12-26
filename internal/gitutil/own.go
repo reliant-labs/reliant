@@ -3,8 +3,11 @@
 package gitutil
 
 import (
+	"bufio"
+	"bytes"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -625,18 +628,89 @@ func allowedCredentialHelper(v string) bool {
 	return ok && rest == "auth git-credential"
 }
 
+// historyNeedsLFS includes deleted files and merge resolutions, not just HEAD.
+func historyNeedsLFS(ctx context.Context, dir, branch string) (bool, error) {
+	// Attribute rules are meaningful only in attributes files, not in README
+	// examples or source strings. -m also examines content introduced by merges.
+	out, err := Command(ctx, dir, "log", "-m", "--format=%H", "-1", "--no-ext-diff", "--no-textconv",
+		"-G", `filter[[:space:]]*=[[:space:]]*lfs`, branch, "--", ".gitattributes", ":(glob)**/.gitattributes").Output()
+	if err != nil || len(out) != 0 {
+		return len(out) != 0, err
+	}
+	// Pointers need not have attributes. Enumerate reachable blobs directly so
+	// detection does not depend on git log's merge-diff or rename heuristics.
+	objects, err := Command(ctx, dir, "rev-list", "--objects", "--no-object-names", branch, "--").Output()
+	if err != nil {
+		return false, err
+	}
+	check := Command(ctx, dir, "cat-file", "--batch-check=%(objectname) %(objecttype) %(objectsize)")
+	check.Stdin = bytes.NewReader(objects)
+	out, err = check.Output()
+	if err != nil {
+		return false, err
+	}
+	var smallBlobs bytes.Buffer
+	for _, line := range strings.Split(strings.TrimSpace(string(out)), "\n") {
+		fields := strings.Fields(line)
+		if len(fields) != 3 {
+			return false, fmt.Errorf("invalid object metadata: %q", line)
+		}
+		size, err := strconv.ParseInt(fields[2], 10, 64)
+		if err != nil {
+			return false, err
+		}
+		// git-lfs accepts pointer files smaller than 1024 bytes.
+		if fields[1] == "blob" && size < 1024 {
+			fmt.Fprintln(&smallBlobs, fields[0])
+		}
+	}
+	if smallBlobs.Len() == 0 {
+		return false, nil
+	}
+	batch := Command(ctx, dir, "cat-file", "--batch")
+	batch.Stdin = &smallBlobs
+	out, err = batch.Output()
+	if err != nil {
+		return false, err
+	}
+	reader := bufio.NewReader(bytes.NewReader(out))
+	for {
+		header, err := reader.ReadString('\n')
+		if err == io.EOF {
+			return false, nil
+		}
+		if err != nil {
+			return false, err
+		}
+		fields := strings.Fields(header)
+		if len(fields) != 3 || fields[1] != "blob" {
+			return false, fmt.Errorf("invalid blob header: %q", header)
+		}
+		size, err := strconv.Atoi(fields[2])
+		if err != nil || size < 0 || size >= 1024 {
+			return false, fmt.Errorf("invalid pointer size: %q", header)
+		}
+		content := make([]byte, size+1) // batch adds a newline after each blob
+		if _, err := io.ReadFull(reader, content); err != nil {
+			return false, err
+		}
+		if lfsPointer.Match(content[:size]) {
+			return true, nil
+		}
+	}
+}
+
+var lfsPointer = regexp.MustCompile(`\Aversion https://git-lfs.github.com/spec/v1\n(?:ext-[0-9]+-[^\n]+\n)*oid sha256:[0-9a-f]{64}\nsize [0-9]+\n?\z`)
+
 // PushLFS uploads the LFS objects a push of branch needs, which the
 // repository's pre-push hook does when a person pushes. History with LFS
 // attributes or pointers must not be published if uploading is unavailable.
 func PushLFS(ctx context.Context, dir, remote, branch string) (string, error) {
-	// Look through the pushed history, not just HEAD: attributes (and even the
-	// files themselves) may have been removed since an LFS object was added.
-	out, err := Command(ctx, dir, "log", "--format=%H", "-1", "--no-ext-diff", "--no-textconv",
-		"-G", `filter[[:space:]]*=[[:space:]]*lfs|^oid sha256:[0-9a-f]{64}$`, branch, "--").Output()
+	needed, err := historyNeedsLFS(ctx, dir, branch)
 	if err != nil {
 		return "", fmt.Errorf("checking LFS history: %w", err)
 	}
-	if len(out) == 0 {
+	if !needed {
 		return "", nil
 	}
 	lfs, err := exec.LookPath("git-lfs")
@@ -661,7 +735,7 @@ func PushLFS(ctx context.Context, dir, remote, branch string) (string, error) {
 	}
 	cmd := exec.CommandContext(ctx, lfs, "push", remote, branch)
 	cmd.Dir, cmd.Env = dir, env
-	out, err = cmd.CombinedOutput()
+	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
 
