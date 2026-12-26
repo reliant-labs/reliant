@@ -8,6 +8,7 @@ package store
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"time"
@@ -35,15 +36,24 @@ func RecordMachineSample(ctx context.Context, db orm.Context, m core.MachineSamp
 	if m.DaemonID == "" || m.UserID == "" {
 		return errors.New("machine sample: no machine or owner")
 	}
+	var writers *string
+	if len(m.Writers) > 0 {
+		data, err := json.Marshal(m.Writers)
+		if err != nil {
+			return fmt.Errorf("failed to encode a machine's disk writers: %w", err)
+		}
+		text := string(data)
+		writers = &text
+	}
 	_, err := db.Exec(ctx, `
 INSERT INTO machine_samples (daemon_id, sampled_at, user_id, cpus, load1, cpu_busy, cpu_some,
     mem_total_bytes, mem_available_bytes, mem_some, io_some, io_full, disk_busy, disk_request_ms,
-    disk_total_bytes, disk_free_bytes, disk_volume)
-VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)
+    disk_total_bytes, disk_free_bytes, disk_volume, writers)
+VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18::jsonb)
 ON CONFLICT (daemon_id, sampled_at) DO NOTHING`,
 		m.DaemonID, m.SampledAt, m.UserID, m.CPUs, m.Load1, m.CPUBusy, m.CPUSome,
 		m.MemTotalBytes, m.MemAvailable, m.MemSome, m.IOSome, m.IOFull, m.DiskBusy, m.DiskRequestMs,
-		m.DiskTotalBytes, m.DiskFreeBytes, m.DiskVolume)
+		m.DiskTotalBytes, m.DiskFreeBytes, m.DiskVolume, writers)
 	if err != nil {
 		return fmt.Errorf("failed to record a machine sample: %w", err)
 	}
@@ -133,6 +143,51 @@ GROUP BY 1 ORDER BY 1`, daemonID, from, to, step.Seconds())
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("failed to read a machine's history: %w", err)
+	}
+	return out, nil
+}
+
+// MachineWriters is what wrote most to daemonID's disks in each of windows, by
+// the window's id, the largest first and at most limit each. Only samples of
+// userID's count, and only their own chats are named: a chat that is gone has
+// no id.
+func MachineWriters(ctx context.Context, db orm.Context, userID, daemonID string, windows []core.WriterWindow, limit int) (map[string][]core.DiskWriter, error) {
+	if len(windows) == 0 {
+		return nil, nil
+	}
+	arg, err := json.Marshal(windows)
+	if err != nil {
+		return nil, fmt.Errorf("failed to encode the windows of a machine's disk writers: %w", err)
+	}
+	rows, err := db.Query(ctx, `
+WITH summed AS (
+    SELECT w.id, e.kind, COALESCE(e.name, '') AS name, COALESCE(e.chat_id, '') AS chat_id, sum(e.bytes)::bigint AS bytes
+    FROM jsonb_to_recordset($3::jsonb) AS w(id text, "from" timestamptz, "to" timestamptz)
+    JOIN machine_samples s ON s.daemon_id = $2 AND s.user_id = $1 AND s.sampled_at > w."from" AND s.sampled_at <= w."to"
+    CROSS JOIN LATERAL jsonb_to_recordset(s.writers) AS e(kind text, name text, chat_id text, bytes bigint)
+    GROUP BY 1, 2, 3, 4
+), ranked AS (
+    SELECT *, row_number() OVER (PARTITION BY id ORDER BY bytes DESC, kind, name, chat_id) AS n FROM summed
+)
+SELECT r.id, r.kind, r.name, COALESCE(c.id, ''), COALESCE(c.title, ''), r.bytes
+FROM ranked r LEFT JOIN chats c ON c.id = r.chat_id AND c.user_id = $1
+WHERE r.n <= $4 ORDER BY r.id, r.n`, userID, daemonID, string(arg), limit)
+	if err != nil {
+		return nil, fmt.Errorf("failed to read a machine's disk writers: %w", err)
+	}
+	defer func() { _ = rows.Close() }()
+	out := map[string][]core.DiskWriter{}
+	for rows.Next() {
+		var id, kind string
+		var w core.DiskWriter
+		if err := rows.Scan(&id, &kind, &w.Name, &w.ChatID, &w.ChatTitle, &w.Bytes); err != nil {
+			return nil, fmt.Errorf("failed to read a machine's disk writer: %w", err)
+		}
+		w.Kind = core.DiskWriterKind(kind)
+		out[id] = append(out[id], w)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("failed to read a machine's disk writers: %w", err)
 	}
 	return out, nil
 }

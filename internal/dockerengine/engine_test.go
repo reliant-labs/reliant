@@ -107,3 +107,17 @@ func TestPruneBuildCache_SendsTheAgeFilter(t *testing.T) {
 		t.Errorf("filters = %s, want %s", got, want)
 	}
 }
+
+func TestContainerNames(t *testing.T) {
+	sock := stubEngine(t, func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Path != "/containers/json" {
+			http.NotFound(w, r)
+			return
+		}
+		_, _ = io.WriteString(w, `[{"Id":"abc","Names":["/postgres","/app/db"]},{"Id":"def","Names":[]}]`)
+	})
+	got, err := New(Deps{SocketPath: sock}).ContainerNames(context.Background())
+	if err != nil || len(got) != 1 || got["abc"] != "postgres" {
+		t.Errorf("names = %v, %v; want abc: postgres alone", got, err)
+	}
+}

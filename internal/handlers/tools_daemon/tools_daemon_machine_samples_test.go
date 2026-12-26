@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"math"
+	"strings"
 	"testing"
 	"time"
 
@@ -77,4 +78,33 @@ func TestRecordMachineSample(t *testing.T) {
 	svc.recordMachineSample(ctx, conn, beat(math.NaN(), -1), t0)
 	assert.Nil(t, got[3].CPUBusy)
 	assert.Nil(t, got[3].DiskBusy)
+}
+
+// A report comes with every heartbeat of its minute and is stored once; what a
+// daemon says of itself is bounded.
+func TestRecordMachineSampleWriters(t *testing.T) {
+	var got []core.MachineSample
+	svc := newTestService(&MockRepository{})
+	t.Cleanup(svc.Close)
+	svc.deps.Samples = &MockMachineSamples{RecordMachineSampleFunc: func(_ context.Context, m core.MachineSample) error {
+		got = append(got, m)
+		return nil
+	}}
+	conn := &daemonConnection{daemonID: "daemon-1", userID: "user-1"}
+	t0 := time.Date(2026, 12, 26, 1, 0, 0, 0, time.UTC)
+	beat := func(after time.Duration, to int64, writers ...*reliantv1.DiskWriter) {
+		svc.recordMachineSample(context.Background(), conn, &reliantv1.DaemonHeartbeat{DiskWriters: &reliantv1.DiskWriterReport{ToMs: to, Writers: writers}}, t0.Add(after))
+	}
+	chat := &reliantv1.DiskWriter{Kind: reliantv1.DiskWriterKind_DISK_WRITER_KIND_CHAT, ChatId: "c1", Bytes: 5}
+	beat(0, 1, chat)
+	beat(15*time.Second, 1, chat)
+	beat(30*time.Second, 2, &reliantv1.DiskWriter{Kind: reliantv1.DiskWriterKind_DISK_WRITER_KIND_SERVICE, Name: "a\x00b" + strings.Repeat("x", 300), Bytes: math.MaxUint64},
+		&reliantv1.DiskWriter{Kind: 99, Name: "unknown", Bytes: 1}, &reliantv1.DiskWriter{Kind: reliantv1.DiskWriterKind_DISK_WRITER_KIND_RELIANT})
+	beat(60*time.Second, 2, chat)
+	beat(120*time.Second, 2, chat)
+
+	require.Len(t, got, 3)
+	assert.Equal(t, []core.DiskWriter{{Kind: core.DiskWriterChat, ChatID: "c1", Bytes: 5}}, got[0].Writers)
+	assert.Equal(t, []core.DiskWriter{{Kind: core.DiskWriterService, Name: "ab" + strings.Repeat("x", 198), Bytes: maxDiskWriterBytes}}, got[1].Writers)
+	assert.Empty(t, got[2].Writers)
 }

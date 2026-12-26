@@ -29,6 +29,9 @@ const (
 	saturatedFull   = 0.15
 	saturatedClear  = 0.08
 	saturatedWindow = 5 * time.Minute
+	// SaturatedLead is how long before a saturated disk's alert opened what
+	// wrote to it counts: the window it was judged on.
+	SaturatedLead = saturatedWindow
 	// saturatedSamples is how many of the window's five must have a reading.
 	saturatedSamples = 4
 	// saturatedForget ends the alert of a machine that no longer reports.

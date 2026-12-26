@@ -21,6 +21,7 @@ const (
 	// shortest of historySteps that keeps to it.
 	maxHistoryPoints = 360
 	maxHistoryAlerts = 100
+	maxAlertWriters  = 5
 )
 
 var historySteps = []time.Duration{time.Minute, 5 * time.Minute, 15 * time.Minute, 30 * time.Minute, time.Hour}
@@ -69,12 +70,33 @@ func (s *Service) GetMachineHistory(
 	if err != nil {
 		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read the machine's alerts"))
 	}
+	// What wrote to the disk while it held everything up.
+	var windows []core.WriterWindow
+	for _, a := range alerts {
+		if a.Kind == core.MachineAlertDiskSaturated {
+			w := core.WriterWindow{ID: a.ID, From: a.StartedAt.Add(-machinemonitor.SaturatedLead), To: now}
+			if a.EndedAt != nil {
+				w.To = *a.EndedAt
+			}
+			windows = append(windows, w)
+		}
+	}
+	writers, err := s.deps.Samples.MachineWriters(ctx, userID, daemon.ID, windows, maxAlertWriters)
+	if err != nil {
+		return nil, svcerr.WrapOr(err, svcerr.Internal("failed to read what wrote to the machine's disk"))
+	}
 	resp := &pb.GetMachineHistoryResponse{StepSeconds: int64(step / time.Second)}
 	for _, p := range points {
 		resp.Points = append(resp.Points, historyPointToProto(p))
 	}
 	for _, a := range alerts {
-		resp.Alerts = append(resp.Alerts, machineAlertToProto(a))
+		alert := machineAlertToProto(a)
+		for _, w := range writers[a.ID] {
+			alert.Writers = append(alert.Writers, &pb.MachineAlertWriter{
+				Kind: machinemonitor.WriterKindToProto(w.Kind), Name: w.Name, ChatId: w.ChatID, ChatTitle: w.ChatTitle, Bytes: w.Bytes,
+			})
+		}
+		resp.Alerts = append(resp.Alerts, alert)
 	}
 	return connect.NewResponse(resp), nil
 }

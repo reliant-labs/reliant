@@ -3,12 +3,15 @@ package daemonruntime
 
 import (
 	"context"
+	"os"
 	"time"
 
 	"github.com/reliant-labs/forge/pkg/hostslot"
 	"github.com/reliant-labs/forge/pkg/resmetrics"
+	"github.com/reliant-labs/reliant/internal/diskwatch"
 	"github.com/reliant-labs/reliant/internal/logging"
 	"github.com/reliant-labs/reliant/internal/machinehealth"
+	"github.com/reliant-labs/reliant/internal/proctree"
 )
 
 // resourceSampleInterval is how old the daemon's resource sample may be when
@@ -38,4 +41,21 @@ func newResources() *machinehealth.Resources {
 	}
 	return machinehealth.NewResources(s.Latest, hostslot.DetectMachine().CPUs).
 		WithHostPressure(machinehealth.NewHostPressure("/proc", "/sys"))
+}
+
+// newWriters measures what writes to the machine's disks; commandsCgroup is
+// where the commands' cgroups are.
+func newWriters(commandsCgroup string) *machinehealth.Writers {
+	return machinehealth.NewWriters("/proc", "/sys", machinehealth.WriterSources{
+		Commands: func() []machinehealth.Command {
+			live := proctree.Live()
+			out := make([]machinehealth.Command, len(live))
+			for i, c := range live {
+				out[i] = machinehealth.Command{ChatID: c.Owner.ChatID, Cgroup: c.Cgroup}
+			}
+			return out
+		},
+		CommandsCgroup: commandsCgroup,
+		ContainerNames: diskwatch.ContainerNames(os.Getenv),
+	})
 }
