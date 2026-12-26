@@ -4,6 +4,7 @@ package store_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -47,6 +48,32 @@ func TestListRunNodeExecutions(t *testing.T) {
 	}
 	if len(rows) != 1 || rows[0].WorkflowID != "wf-s2" || fromPtr(rows[0].RunID) != "run-s" {
 		t.Fatalf("subtree and limit: %+v", rows)
+	}
+}
+
+// get_run answers without the attempts when their read passes its deadline, and
+// tells that by the error: the driver's must be context.DeadlineExceeded. The
+// lock keeps the read from ever finishing, on a connection that has yet to
+// prepare the statement and on one that has it prepared.
+func TestListRunNodeExecutionsReportsItsDeadline(t *testing.T) {
+	t.Parallel()
+	for name, prepared := range map[string]bool{"first read": false, "prepared": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := storetest.New(t)
+			reader := env.Probe(t).ORM // its own pool: the lock takes none of its connections
+			if prepared {
+				if _, err := store.ListRunNodeExecutions(context.Background(), reader, "wf-s1", 20); err != nil {
+					t.Fatal(err)
+				}
+			}
+			env.HoldLocks(t, `LOCK TABLE step_executions IN ACCESS EXCLUSIVE MODE`)
+			ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
+			defer cancel()
+			if _, err := store.ListRunNodeExecutions(ctx, reader, "wf-s1", 20); !errors.Is(err, context.DeadlineExceeded) {
+				t.Fatalf("got %v, want context.DeadlineExceeded", err)
+			}
+		})
 	}
 }
 
