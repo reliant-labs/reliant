@@ -951,12 +951,16 @@ type Store interface {
 	// review are not counted.
 	CountAttention(ctx context.Context, orgID string, heldBefore time.Time, notReviewers []string) (Attention, error)
 	// ReviewQueues returns, by reviewer ("" for none), what waits in
-	// orgID, with the newest arrival of each whether or not it still waits.
+	// orgID, with the newest arrival of each and their first takeover,
+	// whether or not those still wait.
 	// A send is in doubt, and so arrives, doubtAfter its hold.
 	ReviewQueues(ctx context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error)
 	// RecordArrival notes that itemID started waiting on reviewer ("" for
 	// none) at at, unless a later time is noted.
 	RecordArrival(ctx context.Context, orgID, itemID, reviewer string, at time.Time) error
+	// RecordTakeover notes that reviewer took itemID over themselves at at,
+	// which is no arrival; an arrival noted for them stays one.
+	RecordTakeover(ctx context.Context, orgID, itemID, reviewer string, at time.Time) error
 	// ListReviewers returns the ids that review any of orgID's items.
 	ListReviewers(ctx context.Context, orgID string) ([]string, error)
 	// GetItem returns orgID's item id.

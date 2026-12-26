@@ -62,7 +62,7 @@ type fakeStore struct {
 	// work are gtm_work_attempts, by key (fake_store_work_test.go).
 	work map[[4]string]*store.GtmWorkAttempt
 	// arrivals are gtm_review_arrivals, by (org, item, reviewer).
-	arrivals map[[3]string]time.Time
+	arrivals map[[3]string]arrival
 	// failUpdateItem, when set, is returned by the next UpdateItem.
 	failUpdateItem error
 	// failRelease, when set, is returned by the next ReleaseItemSend.
@@ -239,6 +239,12 @@ func (f *fakeStore) CountAttention(ctx context.Context, orgID string, heldBefore
 	return a, err
 }
 
+// arrival is a gtm_review_arrivals row.
+type arrival struct {
+	at    time.Time
+	taken bool
+}
+
 func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time, doubtAfter time.Duration) (map[string]ReviewQueue, error) {
 	out := map[string]ReviewQueue{}
 	for _, r := range f.items {
@@ -247,7 +253,9 @@ func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time,
 		case r.OrgID != orgID:
 			continue
 		case r.Status == string(ItemReview):
-			q.Newest = r.CreatedAt
+			if _, noted := f.arrivals[[3]string{orgID, r.ID, deref(r.ReviewerUserID)}]; !noted {
+				q.Newest = r.CreatedAt
+			}
 		case heldSince(r, now.Add(-doubtAfter)):
 			q.Newest = r.UpdatedAt.Add(doubtAfter)
 		default:
@@ -255,9 +263,13 @@ func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time,
 		}
 		out[deref(r.ReviewerUserID)] = out[deref(r.ReviewerUserID)].add(q)
 	}
-	for k, at := range f.arrivals {
+	for k, a := range f.arrivals {
+		q := ReviewQueue{Newest: a.at}
+		if a.taken {
+			q = ReviewQueue{taken: a.at}
+		}
 		if k[0] == orgID {
-			out[k[2]] = out[k[2]].add(ReviewQueue{Newest: at})
+			out[k[2]] = out[k[2]].add(q)
 		}
 	}
 	return out, nil
@@ -265,13 +277,25 @@ func (f *fakeStore) ReviewQueues(_ context.Context, orgID string, now time.Time,
 
 func (f *fakeStore) RecordArrival(_ context.Context, orgID, itemID, reviewer string, at time.Time) error {
 	k := [3]string{orgID, itemID, reviewer}
-	if at.After(f.arrivals[k]) {
-		if f.arrivals == nil {
-			f.arrivals = map[[3]string]time.Time{}
-		}
-		f.arrivals[k] = at
+	if at.After(f.arrivals[k].at) {
+		f.setArrival(k, arrival{at: at})
 	}
 	return nil
+}
+
+func (f *fakeStore) RecordTakeover(_ context.Context, orgID, itemID, reviewer string, at time.Time) error {
+	k := [3]string{orgID, itemID, reviewer}
+	if _, noted := f.arrivals[k]; !noted {
+		f.setArrival(k, arrival{at: at, taken: true})
+	}
+	return nil
+}
+
+func (f *fakeStore) setArrival(k [3]string, a arrival) {
+	if f.arrivals == nil {
+		f.arrivals = map[[3]string]arrival{}
+	}
+	f.arrivals[k] = a
 }
 
 func (f *fakeStore) GetItem(_ context.Context, orgID, id string) (*store.GtmItem, error) {

@@ -11,6 +11,10 @@
 -- item, or a colleague taking it, would bring back an Inbox item they had
 -- dismissed, and notify them of nothing new.
 --
+-- An item someone takes over themselves is no arrival either (taken_over): its
+-- row says so, so that its age does not read as one. It dates their Inbox item
+-- only when nothing else ever arrived.
+--
 -- One row per item and reviewer, not one per queue: items are saved in
 -- serializable transactions, and a shared row would make parallel saves for
 -- one reviewer fail each other.
@@ -34,8 +38,9 @@ CREATE TABLE gtm_review_arrivals (
     item_id TEXT NOT NULL,
     reviewer_user_id TEXT NOT NULL DEFAULT '',
     arrived_at TIMESTAMPTZ NOT NULL,
+    taken_over BOOLEAN NOT NULL DEFAULT false,
     PRIMARY KEY (org_id, item_id, reviewer_user_id),
     CONSTRAINT gtm_review_arrivals_item_same_org_fkey FOREIGN KEY (org_id, item_id)
         REFERENCES gtm_items (org_id, id) ON DELETE CASCADE
 );
-CREATE INDEX gtm_review_arrivals_org_id_reviewer_idx ON gtm_review_arrivals (org_id, reviewer_user_id, arrived_at);
+CREATE INDEX gtm_review_arrivals_org_id_reviewer_idx ON gtm_review_arrivals (org_id, reviewer_user_id, taken_over, arrived_at);
