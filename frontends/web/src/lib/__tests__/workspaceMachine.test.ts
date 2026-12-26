@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_MACHINE, NO_MACHINE } from "../chatMachine";
+import { DEFAULT_MACHINE, LEAST_BUSY_MACHINE, NO_MACHINE } from "../chatMachine";
 import {
   choiceLeavesWorkspace,
   resolveChatMachine,
@@ -81,6 +81,7 @@ describe("workspaceFilterMachine", () => {
     expect(workspaceFilterMachine(null, { value: DEFAULT_MACHINE })).toBeUndefined();
     expect(workspaceFilterMachine(DEFAULT_MACHINE, { value: DEFAULT_MACHINE })).toBeUndefined();
     expect(workspaceFilterMachine(NO_MACHINE, { value: NO_MACHINE })).toBeUndefined();
+    expect(workspaceFilterMachine(LEAST_BUSY_MACHINE, { value: LEAST_BUSY_MACHINE })).toBeUndefined();
   });
 });
 

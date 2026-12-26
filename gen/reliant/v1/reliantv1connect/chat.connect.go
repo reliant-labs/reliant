@@ -140,6 +140,9 @@ const (
 	// ChatServiceContinueChatInProjectProcedure is the fully-qualified name of the ChatService's
 	// ContinueChatInProject RPC.
 	ChatServiceContinueChatInProjectProcedure = "/reliant.v1.ChatService/ContinueChatInProject"
+	// ChatServiceGetNewChatMachineProcedure is the fully-qualified name of the ChatService's
+	// GetNewChatMachine RPC.
+	ChatServiceGetNewChatMachineProcedure = "/reliant.v1.ChatService/GetNewChatMachine"
 	// ChatServiceListChatProjectsProcedure is the fully-qualified name of the ChatService's
 	// ListChatProjects RPC.
 	ChatServiceListChatProjectsProcedure = "/reliant.v1.ChatService/ListChatProjects"
@@ -330,6 +333,14 @@ type ChatServiceClient interface {
 	// text. It does not share access, start a run, or change the original chat.
 	// forge:custom
 	ContinueChatInProject(context.Context, *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error)
+	// GetNewChatMachine says which machine a new chat in a project would run on
+	// if it started now, by the rule StartChat places one that names no machine
+	// with: the caller's default machine (DaemonInfo.is_default) when it has the
+	// project, else the least busy of their machines that do. A picker shows it,
+	// so what it names is what happens. It places nothing: a start decides again,
+	// on the load there is then. NOT_FOUND for a project that is not the caller's.
+	// forge:custom
+	GetNewChatMachine(context.Context, *connect.Request[v1.GetNewChatMachineRequest]) (*connect.Response[v1.GetNewChatMachineResponse], error)
 	// ListChatProjects lists the projects a chat works in: its primary project
 	// (Chat.project_id) first, then the projects attached to it, oldest first.
 	// The chat's owner only: a viewer of a shared chat is answered as anyone
@@ -629,6 +640,13 @@ func NewChatServiceClient(httpClient connect.HTTPClient, baseURL string, opts ..
 			connect.WithSchema(chatServiceMethods.ByName("ContinueChatInProject")),
 			connect.WithClientOptions(opts...),
 		),
+		getNewChatMachine: connect.NewClient[v1.GetNewChatMachineRequest, v1.GetNewChatMachineResponse](
+			httpClient,
+			baseURL+ChatServiceGetNewChatMachineProcedure,
+			connect.WithSchema(chatServiceMethods.ByName("GetNewChatMachine")),
+			connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+			connect.WithClientOptions(opts...),
+		),
 		listChatProjects: connect.NewClient[v1.ListChatProjectsRequest, v1.ListChatProjectsResponse](
 			httpClient,
 			baseURL+ChatServiceListChatProjectsProcedure,
@@ -693,6 +711,7 @@ type chatServiceClient struct {
 	setChatDaemon             *connect.Client[v1.SetChatDaemonRequest, v1.SetChatDaemonResponse]
 	moveChatToProject         *connect.Client[v1.MoveChatToProjectRequest, v1.MoveChatToProjectResponse]
 	continueChatInProject     *connect.Client[v1.ContinueChatInProjectRequest, v1.ContinueChatInProjectResponse]
+	getNewChatMachine         *connect.Client[v1.GetNewChatMachineRequest, v1.GetNewChatMachineResponse]
 	listChatProjects          *connect.Client[v1.ListChatProjectsRequest, v1.ListChatProjectsResponse]
 	attachProjectToChat       *connect.Client[v1.AttachProjectToChatRequest, v1.AttachProjectToChatResponse]
 	detachProjectFromChat     *connect.Client[v1.DetachProjectFromChatRequest, v1.DetachProjectFromChatResponse]
@@ -898,6 +917,11 @@ func (c *chatServiceClient) ContinueChatInProject(ctx context.Context, req *conn
 	return c.continueChatInProject.CallUnary(ctx, req)
 }
 
+// GetNewChatMachine calls reliant.v1.ChatService.GetNewChatMachine.
+func (c *chatServiceClient) GetNewChatMachine(ctx context.Context, req *connect.Request[v1.GetNewChatMachineRequest]) (*connect.Response[v1.GetNewChatMachineResponse], error) {
+	return c.getNewChatMachine.CallUnary(ctx, req)
+}
+
 // ListChatProjects calls reliant.v1.ChatService.ListChatProjects.
 func (c *chatServiceClient) ListChatProjects(ctx context.Context, req *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error) {
 	return c.listChatProjects.CallUnary(ctx, req)
@@ -1092,6 +1116,14 @@ type ChatServiceHandler interface {
 	// text. It does not share access, start a run, or change the original chat.
 	// forge:custom
 	ContinueChatInProject(context.Context, *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error)
+	// GetNewChatMachine says which machine a new chat in a project would run on
+	// if it started now, by the rule StartChat places one that names no machine
+	// with: the caller's default machine (DaemonInfo.is_default) when it has the
+	// project, else the least busy of their machines that do. A picker shows it,
+	// so what it names is what happens. It places nothing: a start decides again,
+	// on the load there is then. NOT_FOUND for a project that is not the caller's.
+	// forge:custom
+	GetNewChatMachine(context.Context, *connect.Request[v1.GetNewChatMachineRequest]) (*connect.Response[v1.GetNewChatMachineResponse], error)
 	// ListChatProjects lists the projects a chat works in: its primary project
 	// (Chat.project_id) first, then the projects attached to it, oldest first.
 	// The chat's owner only: a viewer of a shared chat is answered as anyone
@@ -1387,6 +1419,13 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 		connect.WithSchema(chatServiceMethods.ByName("ContinueChatInProject")),
 		connect.WithHandlerOptions(opts...),
 	)
+	chatServiceGetNewChatMachineHandler := connect.NewUnaryHandler(
+		ChatServiceGetNewChatMachineProcedure,
+		svc.GetNewChatMachine,
+		connect.WithSchema(chatServiceMethods.ByName("GetNewChatMachine")),
+		connect.WithIdempotency(connect.IdempotencyNoSideEffects),
+		connect.WithHandlerOptions(opts...),
+	)
 	chatServiceListChatProjectsHandler := connect.NewUnaryHandler(
 		ChatServiceListChatProjectsProcedure,
 		svc.ListChatProjects,
@@ -1488,6 +1527,8 @@ func NewChatServiceHandler(svc ChatServiceHandler, opts ...connect.HandlerOption
 			chatServiceMoveChatToProjectHandler.ServeHTTP(w, r)
 		case ChatServiceContinueChatInProjectProcedure:
 			chatServiceContinueChatInProjectHandler.ServeHTTP(w, r)
+		case ChatServiceGetNewChatMachineProcedure:
+			chatServiceGetNewChatMachineHandler.ServeHTTP(w, r)
 		case ChatServiceListChatProjectsProcedure:
 			chatServiceListChatProjectsHandler.ServeHTTP(w, r)
 		case ChatServiceAttachProjectToChatProcedure:
@@ -1661,6 +1702,10 @@ func (UnimplementedChatServiceHandler) MoveChatToProject(context.Context, *conne
 
 func (UnimplementedChatServiceHandler) ContinueChatInProject(context.Context, *connect.Request[v1.ContinueChatInProjectRequest]) (*connect.Response[v1.ContinueChatInProjectResponse], error) {
 	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.ContinueChatInProject is not implemented"))
+}
+
+func (UnimplementedChatServiceHandler) GetNewChatMachine(context.Context, *connect.Request[v1.GetNewChatMachineRequest]) (*connect.Response[v1.GetNewChatMachineResponse], error) {
+	return nil, connect.NewError(connect.CodeUnimplemented, errors.New("reliant.v1.ChatService.GetNewChatMachine is not implemented"))
 }
 
 func (UnimplementedChatServiceHandler) ListChatProjects(context.Context, *connect.Request[v1.ListChatProjectsRequest]) (*connect.Response[v1.ListChatProjectsResponse], error) {
