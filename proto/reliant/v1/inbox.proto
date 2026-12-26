@@ -259,6 +259,14 @@ enum InboxItemKind {
   // list once decided, withdrawn or expired. Category NEEDS_YOU; it blocks
   // no run of the person's, so the badge shows a dot, not a count.
   INBOX_ITEM_KIND_ADMIN_ACTION_APPROVAL = 22;
+  // Something is wrong with one of the person's machines, judged from what
+  // its daemon reports: a disk nearly full, a disk so busy that work waits on
+  // it, or a machine that is always on and stopped reporting. One item per
+  // occurrence. A busy disk or a lost machine stays listed for a day after it
+  // is over (InboxMachineAlert.ended_at), so a short one at night is still
+  // seen; a full disk leaves the list once there is room. Category ALERT.
+  // Informational: no run waits on it.
+  INBOX_ITEM_KIND_MACHINE_ALERT = 23;
 }
 
 // InboxCategory is what an item is about, and so whether the Inbox lists it
@@ -379,7 +387,8 @@ message InboxItem {
   // embeds the automation and when it was paused, so a later pause is a new
   // item. Automations on personal accounts ("automations_on_personal_accounts:")
   // embeds the org and the set of automations, so dismissing it holds until
-  // the set gains one. A notice ("notice:") is its stored id.
+  // the set gains one. A notice ("notice:") is its stored id, and so is a
+  // machine alert ("machine_alert:").
   string item_id = 2;
 
   // The chat the item belongs to. Empty for automation failure kinds that have
@@ -434,6 +443,7 @@ message InboxItem {
     InboxNotice notice = 38;
     InboxSecretRequest secret_request = 39;
     InboxAdminActionApproval admin_action_approval = 40;
+    InboxMachineAlert machine_alert = 41;
   }
   // 25 was run_finished (InboxRunFinished); see INBOX_ITEM_KIND 6.
   reserved 25;
@@ -457,6 +467,39 @@ message InboxNotice {
   string expires_at = 5;
   // The org of the run that sent it; empty for a run of no org.
   string org_id = 6;
+}
+
+// InboxMachineAlert is something wrong with one of the person's machines
+// (INBOX_ITEM_KIND_MACHINE_ALERT). The item's item_id is
+// "machine_alert:<alert id>"; waiting_since is when it began.
+message InboxMachineAlert {
+  string daemon_id = 1;
+  // What the machine is called: its name, else its hostname.
+  string daemon_name = 2;
+  MachineAlertKind kind = 3;
+  // The newest reading, and the worst one of this occurrence, from 0 to 1.
+  // DISK_FULL: the share of the volume in use. DISK_SATURATED: the share of
+  // time in which all work on the machine stood still waiting for its disk,
+  // over five minutes.
+  // 0 for DISCONNECTED.
+  double value = 4;
+  double peak = 5;
+  // DISK_FULL: what the volume holds ("build caches & docker").
+  string volume = 6;
+  // RFC 3339. When it was over; empty while it lasts.
+  string ended_at = 7;
+}
+
+// MachineAlertKind is what is wrong with a machine.
+enum MachineAlertKind {
+  MACHINE_ALERT_KIND_UNSPECIFIED = 0;
+  // A volume has less than 10% of its space, and less than 100 GiB, free.
+  MACHINE_ALERT_KIND_DISK_FULL = 1;
+  // All work on the machine stood still waiting for its disk 15% of the time
+  // or more, over five minutes.
+  MACHINE_ALERT_KIND_DISK_SATURATED = 2;
+  // A machine that had been on around the clock stopped reporting.
+  MACHINE_ALERT_KIND_DISCONNECTED = 3;
 }
 
 // InboxOrgProviderKeyRejected is one of an org's own AI provider keys that the

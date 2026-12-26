@@ -152,6 +152,15 @@ func HeartbeatLines(id Identity, hb *reliantv1.DaemonHeartbeat, now time.Time) (
 	return health, volumes
 }
 
+// FullestVolume is the reported volume with the least free share, nil when
+// none has a size.
+func FullestVolume(rep *reliantv1.DiskReport) *reliantv1.DiskVolume {
+	if _, fullest := sizedVolumes(rep); fullest != nil {
+		return fullest.v
+	}
+	return nil
+}
+
 // sizedVolume is a reported volume with a size, and its free share.
 type sizedVolume struct {
 	v         *reliantv1.DiskVolume
