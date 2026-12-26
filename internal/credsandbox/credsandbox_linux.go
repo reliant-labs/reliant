@@ -5,6 +5,7 @@ package credsandbox
 
 import (
 	"bytes"
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -21,6 +22,7 @@ import (
 	"strings"
 	"sync"
 	"syscall"
+	"time"
 
 	"golang.org/x/sys/unix"
 
@@ -28,16 +30,22 @@ import (
 )
 
 // Available reports why this machine cannot run the sandbox, or nil. The answer
-// is cached for the life of the process.
+// is cached for the life of the process. It waits for the probe that finds it
+// out, at most probeLimit; errProbeUnfinished is no answer, and a later call
+// asks again.
 func Available(self string) error {
-	probeOnce.Do(func() {
-		probeResult = runHelperProbe(self)
-		if probeResult != nil {
-			logging.Warn("credsandbox: this machine refused the sandbox, so every credentials-none command is refused "+
-				"and credentialed commands get no "+SignalEnv, "reason", probeResult.Error())
-		}
-	})
-	return probeResult
+	p := startProbe(self)
+	<-p.answered
+	return p.err
+}
+
+// StartProbe starts finding out, in the background, whether this machine allows
+// the sandbox, so that the first command rarely waits for it. For a program that
+// goes on to run commands, the daemon: any other leaves it to its first command.
+func StartProbe() {
+	if self, err := os.Executable(); err == nil && Enabled() {
+		startProbe(self)
+	}
 }
 
 // Apply rewrites cmd, which has not been started, to run inside the sandbox:
@@ -264,11 +272,187 @@ type spec struct {
 	ProbeOverlay string `json:",omitempty"`
 }
 
+// probeSlow is how long a probe takes before the log says which step it is at,
+// and probeLimit how long before the commands waiting for it are refused.
+// Variables for the tests, as are the functions.
 var (
-	probeOnce     sync.Once
-	probeResult   error
+	probeSlow      = 5 * time.Second
+	probeLimit     = 2 * time.Minute
+	helperProbe    = runHelperProbe
+	removeProbeDir = removeTree
+	probeAfterFunc = func(d time.Duration, f func()) probeTimer { return time.AfterFunc(d, f) }
+)
+
+type probeTimer interface {
+	Stop() bool
+	Reset(time.Duration) bool
+}
+
+var (
+	probeMu       sync.Mutex // guards lastProbe
+	lastProbe     *hostProbe
 	overlayResult error
 )
+
+// The steps of a probe, as the log names them.
+const (
+	probeMakesDir = "making the probe directory"
+	probeStarts   = "starting the helper"
+	probeWaits    = "waiting for the helper"
+	probeRemoves  = "removing the probe directory"
+)
+
+// hostProbe is one run of the helper to learn whether this machine allows the
+// sandbox.
+type hostProbe struct {
+	// answered is closed once err is set: the machine's answer, or
+	// errProbeUnfinished.
+	answered chan struct{}
+	err      error
+	ended    chan struct{} // closed once its helper is gone
+	removed  chan struct{} // closed once its directory is gone too
+
+	mu      sync.Mutex // guards what follows
+	step    string
+	entered time.Time
+	pid     int      // the helper's, while the probe waits for it
+	took    []string // the steps before this one, each with its duration
+}
+
+// startProbe returns the probe whose answer holds for this process: the last
+// one, or a new one when there is none or the last ran out of time. A helper
+// that outlives its kill (stuck in the kernel) is never joined by a second.
+func startProbe(self string) *hostProbe {
+	probeMu.Lock()
+	defer probeMu.Unlock()
+	if lastProbe != nil && !lastProbe.over() {
+		return lastProbe
+	}
+	lastProbe = &hostProbe{answered: make(chan struct{}), ended: make(chan struct{}), removed: make(chan struct{})}
+	go lastProbe.run(self, probeSlow, probeLimit)
+	return lastProbe
+}
+
+// over reports whether p ran out of time and its helper is gone.
+func (p *hostProbe) over() bool {
+	select {
+	case <-p.ended:
+	default:
+		return false
+	}
+	select {
+	case <-p.answered:
+		return errors.Is(p.err, errProbeUnfinished)
+	default:
+		return false
+	}
+}
+
+func (p *hostProbe) run(self string, slowAfter, limit time.Duration) {
+	began := time.Now()
+	ctx, cancel := context.WithTimeout(context.Background(), limit) // kills the helper
+	defer cancel()
+	slow := probeAfterFunc(slowAfter, p.reportSlow)
+	defer slow.Stop()
+
+	type answer struct{ overlay, err error }
+	answers := make(chan answer, 1)
+	go func() {
+		defer close(p.removed)
+		p.enter(probeMakesDir, 0)
+		dir, dirErr := os.MkdirTemp("", "reliant-credsandbox-probe-")
+		overlay, err := helperProbe(ctx, self, dir, p)
+		if dirErr != nil {
+			overlay = dirErr
+		}
+		p.enter(probeRemoves, 0)
+		answers <- answer{overlay, err}
+		close(p.ended)
+		if dirErr == nil {
+			_ = removeProbeDir(dir)
+		}
+	}()
+
+	unfinished := func(at string) error { return fmt.Errorf("%w after %s, at %s", errProbeUnfinished, limit, at) }
+	var a answer
+	select {
+	case a = <-answers:
+	case <-ctx.Done():
+		at := p.at()
+		select {
+		case a = <-answers: // both at once: the answer counts
+		default:
+			a.err = unfinished(at)
+		}
+	}
+	if a.err != nil && ctx.Err() != nil && !errors.Is(a.err, errProbeUnfinished) {
+		a.err = unfinished(probeWaits) // the kill's doing, not the machine's answer
+	}
+	p.err, overlayResult = a.err, a.overlay
+	close(p.answered)
+	switch {
+	case errors.Is(a.err, errProbeUnfinished):
+		logging.Warn("credsandbox: the sandbox probe ran out of time; credentials-none commands are refused until one finishes, "+
+			"and the next command starts another once this one's helper is gone", "reason", a.err.Error())
+	case a.err != nil:
+		logging.Warn("credsandbox: this machine refused the sandbox, so every credentials-none command is refused "+
+			"and credentialed commands get no "+SignalEnv, "reason", a.err.Error())
+	case a.overlay != nil:
+		logging.Warn("credsandbox: this kernel refused an unprivileged overlay mount, so credentials-none commands "+
+			"get private, empty Go caches (seeded from the shared module cache) and the shared tool caches read-only; "+
+			"builds in them start cold", "reason", a.overlay.Error())
+	}
+
+	// Nothing waits for the directory's removal.
+	slow.Reset(slowAfter)
+	<-p.removed
+	if total := time.Since(began); total > slowAfter {
+		p.enter("", 0)
+		logging.Info("credsandbox: the slow sandbox probe is over", "took", total.Round(time.Millisecond).String(), "steps", strings.Join(p.took, ", "))
+	}
+}
+
+// enter records that p is at step, with the helper pid if it waits for one.
+func (p *hostProbe) enter(step string, pid int) {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	now := time.Now()
+	if p.step != "" {
+		p.took = append(p.took, p.step+" "+now.Sub(p.entered).Round(time.Millisecond).String())
+	}
+	p.step, p.entered, p.pid = step, now, pid
+}
+
+// at is the step p is at. For the helper it adds what the kernel says of it: a
+// process that waits for the disk or a lock shows it there.
+func (p *hostProbe) at() string {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if p.pid == 0 {
+		return p.step
+	}
+	dir := filepath.Join("/proc", strconv.Itoa(p.pid))
+	state, wchan := "unknown", "unknown"
+	if raw, err := os.ReadFile(filepath.Join(dir, "stat")); err == nil {
+		if f := strings.Fields(string(raw[bytes.LastIndexByte(raw, ')')+1:])); len(f) > 0 {
+			state = f[0]
+		}
+	}
+	if raw, err := os.ReadFile(filepath.Join(dir, "wchan")); err == nil && len(raw) > 0 && string(raw) != "0" {
+		wchan = string(raw)
+	}
+	return fmt.Sprintf("%s (pid %d, state %s, in the kernel at %s)", p.step, p.pid, state, wchan)
+}
+
+func (p *hostProbe) reportSlow() {
+	waiting := true
+	select {
+	case <-p.answered:
+		waiting = false
+	default:
+	}
+	logging.Warn("credsandbox: the sandbox probe is slow", "step", p.at(), "commands_wait_for_it", waiting)
+}
 
 // overlayAvailable reports why the kernel refused the probe's unprivileged
 // overlay mount, or nil. Only meaningful once Available returned nil.
@@ -280,22 +464,18 @@ const overlayProbeOK = "overlay: ok"
 // runHelperProbe runs the helper once on /bin/true with an empty plan, to learn
 // whether this machine allows the namespaces at all, and whether it allows an
 // overlay mount inside them (the private caches; see withoutOverlays).
-func runHelperProbe(self string) error {
-	probeDir, err := os.MkdirTemp("", "reliant-credsandbox-probe-")
-	if err != nil {
-		overlayResult = err
-	} else {
-		defer func() { _ = removeTree(probeDir) }()
-	}
+// It returns the overlay's refusal and the machine's. The end of ctx kills the
+// helper.
+func runHelperProbe(ctx context.Context, self, probeDir string, p *hostProbe) (overlay, err error) {
 	payload, _ := json.Marshal(spec{Path: "/bin/true", Argv: []string{"true"}, Dir: "/", ProbeOverlay: probeDir})
 	r, w, err := os.Pipe()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	_, _ = w.Write(payload)
 	_ = w.Close()
 
-	cmd := exec.Command(self)
+	cmd := exec.CommandContext(ctx, self)
 	cmd.Args = []string{self, HelperArg}
 	cmd.ExtraFiles = []*os.File{r}
 	cmd.Env = []string{"PATH=/usr/bin:/bin", specFDEnv + "=3"}
@@ -308,29 +488,26 @@ func runHelperProbe(self string) error {
 	// credentials-none command's caches read-only.
 	var out, errOut bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errOut
-	err = cmd.Run()
+	p.enter(probeStarts, 0)
+	if err = cmd.Start(); err == nil {
+		p.enter(probeWaits, cmd.Process.Pid)
+		err = cmd.Wait()
+	}
 	_ = r.Close()
 	if err != nil {
 		msg := strings.TrimSpace(errOut.String() + "\n" + out.String())
 		if msg == "" {
 			msg = err.Error()
 		}
-		return errors.New(msg)
+		return nil, errors.New(msg)
 	}
-	if overlayResult == nil {
-		if got := strings.TrimSpace(out.String()); got != overlayProbeOK {
-			if got == "" {
-				got = strings.TrimSpace(errOut.String())
-			}
-			overlayResult = errors.New(strings.TrimPrefix(got, "overlay: "))
+	if got := strings.TrimSpace(out.String()); got != overlayProbeOK {
+		if got == "" {
+			got = strings.TrimSpace(errOut.String())
 		}
+		return errors.New(strings.TrimPrefix(got, "overlay: ")), nil
 	}
-	if overlayResult != nil {
-		logging.Warn("credsandbox: this kernel refused an unprivileged overlay mount, so credentials-none commands "+
-			"get private, empty Go caches (seeded from the shared module cache) and the shared tool caches read-only; "+
-			"builds in them start cold", "reason", overlayResult.Error())
-	}
-	return nil
+	return nil, nil
 }
 
 // Dispatch runs this process as the sandbox helper and exits when its first
@@ -1155,11 +1332,29 @@ func rebuildWithout(dir string, names []string) error {
 			}
 			_ = f.Close()
 			if err := unix.Mount(from, to, "", unix.MS_BIND, ""); err != nil {
-				return fmt.Errorf("binding %s: %w", to, err)
+				if !errors.Is(err, unix.ENOENT) || !deleted(from) {
+					return fmt.Errorf("binding %s: %w", to, err)
+				}
+				// Deleted since it was listed; or this sandbox runs inside
+				// another one (a PR check's tests do) whose bind still holds a
+				// file the host has replaced by rename, and the kernel binds
+				// no deleted file. The command goes without the entry.
+				if err := os.Remove(to); err != nil {
+					return fmt.Errorf("leaving out %s: %w", to, err)
+				}
 			}
 		}
 	}
 	return nil
+}
+
+// deleted reports whether the file at path is gone: nothing is there, or only a
+// mount still holds it and it has no name left on its filesystem, which a stat
+// of it does not fail on.
+func deleted(path string) bool {
+	var st unix.Stat_t
+	err := unix.Lstat(path, &st)
+	return errors.Is(err, unix.ENOENT) || (err == nil && st.Nlink == 0)
 }
 
 // makeReadOnly remounts path read-only, keeping the flags its mount already has

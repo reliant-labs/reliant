@@ -6,6 +6,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
+
+	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 )
 
 // Timeouts (milliseconds) used for different operation categories.
@@ -51,6 +54,8 @@ type CommandSender interface {
 type RemoteClient struct {
 	sender CommandSender
 	userID string
+	// files limits the file commands (WithFileScope); nil for none.
+	files *daemonpolicy.FileScope
 }
 
 // Compile-time check that RemoteClient implements Client.
@@ -73,10 +78,20 @@ func (r *RemoteClient) send(ctx context.Context, commandType string, req any, re
 	if err != nil {
 		return fmt.Errorf("remote %s: marshal request: %w", commandType, err)
 	}
+	scope := r.files
+	if !strings.HasPrefix(commandType, "fs.") {
+		scope = nil
+	}
+	if scope != nil {
+		if payload, err = daemonpolicy.WithJSONKey(payload, daemonpolicy.FileScopeKey, scope); err != nil {
+			return fmt.Errorf("remote %s: %w", commandType, err)
+		}
+	}
 	raw, err := r.sender.SendDaemonCommand(ctx, r.userID, commandType, payload, timeoutMs)
 	if err != nil {
 		return fmt.Errorf("remote %s: %w", commandType, err)
 	}
+	NoteFileScope(ctx, scope, commandType, raw)
 	if resp != nil {
 		if err := json.Unmarshal(raw, resp); err != nil {
 			return fmt.Errorf("remote %s: unmarshal response: %w", commandType, err)
