@@ -133,6 +133,11 @@ type ResumeInput struct {
 	// (ThreadWakeSignal.ContinuesRun), so the successor owes it one. Carried
 	// by continue-as-new only.
 	AnswerOwed bool `json:"answer_owed,omitempty"`
+	// RootMailboxOwed: the predecessor was continuing for a question's
+	// answer and could not move it from the root thread's mailbox into the
+	// transcript, so this run does before anything else
+	// (drainOwedRootMailbox). Carried by that continue-as-new only.
+	RootMailboxOwed bool `json:"root_mailbox_owed,omitempty"`
 	// ToolGrants are the predecessor's load_tool grants, per thread, so a tool
 	// an agent loaded before the boundary is still offered after it. Filled by
 	// a continue-as-new handoff (the in-memory record) and by the coarse
@@ -1279,6 +1284,19 @@ func DynamicWorkflow(ctx workflow.Context, input WorkflowInput) (result *Workflo
 	// while a panic unwinds is a second panic that buries the first (see
 	// capturedPanic).
 	defer caught.capture()
+
+	// An answer the predecessor could not read into the transcript. Before
+	// everything else the run does: whatever stopped the predecessor writing
+	// it (the database being away) would fail the load below, and a run that
+	// ends with it still queued leaves it unread.
+	if err := drainOwedRootMailbox(ctx, input, thread); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		notifyWorkflowError(ctx, input.ChatID, workflowID, input.WorkflowName, thread, "mailbox_delivery_error",
+			"Your answer was recorded but could not be added to the conversation, so this run stopped. Send it as a message to continue.")
+		return nil, fmt.Errorf("deliver the queued answer: %w", err)
+	}
 
 	// STEP 5: Load workflow definition (YAML and JSON)
 	rootPin := rootCatalogPin(input)
