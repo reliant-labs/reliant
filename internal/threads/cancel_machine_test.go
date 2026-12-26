@@ -35,7 +35,7 @@ func (c *machineCanceler) SendToolExecutionCancel(ctx context.Context, _, _, _ s
 }
 
 // Pause and interrupt stop a call on the machine its row names. When that
-// machine is not connected the row says that the command was not stopped, and
+// machine is not connected the row and the result say so for each call, and
 // the machine is asked about once, however many calls it runs: each question
 // can take the whole liveness timeout, and the user waits for the sum.
 func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
@@ -85,7 +85,7 @@ func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
 			assert.Equal(t, 2, result.CancelledToolCalls)
 			assert.ElementsMatch(t, away, result.UndeliverableToolCalls)
 
-			text := func(id string) string {
+			texts := func(id string) (row, result string) {
 				call, err := rowreads.Of(repo).GetToolCall(ctx, id)
 				require.NoError(t, err)
 				assert.Equal(t, core.ToolCallStatusCancelled, call.Status)
@@ -93,14 +93,17 @@ func TestCancelToolCalls_GoToTheMachineOfTheCallsRow(t *testing.T) {
 				res, err := store.FindToolCallResult(ctx, repo.ORM(), id)
 				require.NoError(t, err)
 				require.NotNil(t, res)
-				assert.Equal(t, CancelledToolResultContent, res.Content)
-				return *call.ErrorMessage
+				return *call.ErrorMessage, res.Content
 			}
 			for _, id := range away {
-				assert.Equal(t, callmachine.NotConnectedMessage, text(id))
+				row, result := texts(id)
+				assert.Equal(t, callmachine.NotConnectedMessage, row)
+				assert.Equal(t, UndeliveredStopResultContent, result)
 			}
 			for _, id := range []string{onCI, unnamed} {
-				assert.NotEqual(t, callmachine.NotConnectedMessage, text(id))
+				row, result := texts(id)
+				assert.NotEqual(t, callmachine.NotConnectedMessage, row)
+				assert.Equal(t, CancelledToolResultContent, result)
 			}
 		})
 	}
