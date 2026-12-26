@@ -1,0 +1,7 @@
+# Subflow: leave the app on its Sign in screen whatever state it started in.
+appId: ${APP_ID}
+---
+- runFlow:
+    when:
+      visible: "Signed in as.*"
+    file: sign-out.yaml

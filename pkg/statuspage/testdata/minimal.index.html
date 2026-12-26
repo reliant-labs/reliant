@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src &#39;none&#39;; style-src &#39;sha256-zClwDhwpgORaQe9BoZUchG2nL5y1uS1Pr6tpB9OanNc=&#39;; img-src https:; base-uri &#39;none&#39;; form-action &#39;none&#39;">
+<meta name="referrer" content="no-referrer">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#f7f7f8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0a0a0f" media="(prefers-color-scheme: dark)">
+<title>Status</title>
+<meta name="description" content="Status: the current state of each component, its daily availability, and incidents and maintenance.">
+<link rel="alternate" type="application/atom+xml" title="Status" href="feed.atom">
+<link rel="alternate" type="application/json" title="Status (JSON)" href="status.json">
+<style>:root{color-scheme:light;--canvas:#f7f7f8;--panel:#ffffff;--line:#e4e4e9;--fg:#18181b;--body:#3f3f46;--muted:#5f5f6b;--ok:#067647;--warn:#a04d00;--bad:#c0262d;--maint:#0b5cc8;--ok-bar:#16a34a;--warn-bar:#c97a00;--bad-bar:#dc2626;--none-bar:#d4d4dc;--line-warn:#e9c46a;--line-bad:#f1a7a7;--line-maint:#9ec1ee;--focus:#0b5cc8}
+@media (prefers-color-scheme:dark){:root{color-scheme:dark;--canvas:#0a0a0f;--panel:#111118;--line:#25262f;--fg:#f4f4f5;--body:#b9b9c1;--muted:#9d9da6;--ok:#34d399;--warn:#fcd34d;--bad:#f87171;--maint:#8ab4f8;--ok-bar:#10b981;--warn-bar:#fbbf24;--bad-bar:#ef4444;--none-bar:#34353f;--line-warn:#6f571d;--line-bad:#6a2529;--line-maint:#344b6e;--focus:#8ab4f8}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--canvas);color:var(--fg);font:16px/1.5 system-ui,-apple-system,"Segoe UI",Roboto,"Helvetica Neue",Arial,sans-serif;-webkit-font-smoothing:antialiased;overflow-wrap:break-word}
+.wrap{max-width:48rem;margin:0 auto;padding:0 1.25rem}
+@media (min-width:40rem){.wrap{padding:0 1.5rem}}
+a{color:var(--fg);text-decoration-color:var(--muted);text-underline-offset:.2em}
+a:hover{text-decoration-color:var(--fg)}
+a:focus-visible{outline:2px solid var(--focus);outline-offset:2px;border-radius:2px}
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:.75rem 1.5rem;padding-top:2.5rem;padding-bottom:2rem}
+h1{display:flex;align-items:center;gap:.625rem;margin:0;font-size:1.25rem;font-weight:600;line-height:1.3}
+.logo{display:block;height:1.5rem;width:auto}
+.links{display:flex;flex-wrap:wrap;gap:.25rem 1.25rem;list-style:none;margin:0;padding:0;font-size:.875rem}
+.links a,.foot a{color:var(--muted);text-decoration:none}
+.links a:hover,.foot a:hover{color:var(--fg);text-decoration:underline}
+.page{display:flex;flex-direction:column;gap:2.5rem;padding-bottom:4rem}
+h2{margin:0;font-size:1rem;font-weight:600;line-height:1.5}
+h3{margin:0;font-size:1rem;font-weight:600;text-wrap:balance}
+.section{display:flex;flex-direction:column;gap:.75rem}
+.s-operational{--tone:var(--ok)}.s-degraded{--tone:var(--warn)}.s-outage{--tone:var(--bad)}.s-maintenance{--tone:var(--maint)}.s-no_data{--tone:var(--muted)}
+.icon{flex:none;color:var(--tone)}
+.tone{color:var(--tone)}
+.banner{display:flex;align-items:flex-start;gap:.75rem;background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:.25rem 1.25rem 1rem;animation:aged 1ms 120s forwards}
+.banner.s-degraded{border-color:var(--line-warn)}.banner.s-outage{border-color:var(--line-bad)}.banner.s-maintenance{border-color:var(--line-maint)}
+@keyframes aged{to{border-color:var(--line)}}
+.mark{display:grid;flex:none;margin-top:1.40625rem}
+.mark .icon{grid-area:1/1;width:1.125rem;height:1.125rem;animation:gone 1ms 120s forwards}
+.clock{grid-area:1/1;position:relative;width:1.125rem;height:1.125rem;border:2px solid;border-radius:50%;color:var(--muted);visibility:hidden;animation:shown 1ms 120s forwards}
+.clock::before{content:"";position:absolute;left:calc(50% - 1px);top:2px;width:2px;height:calc(50% - 2px);background:currentColor}
+.clock::after{content:"";position:absolute;left:calc(50% - 1px);top:calc(50% - 1px);width:calc(50% - 2px);height:2px;background:currentColor}
+.banner h2{font-size:1.125rem;line-height:1.5}
+.known{display:block;font-size:.75rem;font-weight:500;line-height:1.5;color:var(--fg);visibility:hidden;animation:shown 1ms 120s forwards}
+.said,.state,.state .icon,.measured .tone,.measured .tone .icon{animation:dim 1ms 120s forwards}
+@keyframes dim{to{color:var(--muted)}}
+.detail{margin:.25rem 0 0;font-size:.875rem;color:var(--body)}
+.detail a{color:var(--body)}
+.asof{margin:.25rem 0 0;font-size:.75rem;color:var(--muted)}
+.asof a{color:var(--body)}
+@keyframes shown{to{visibility:visible}}
+.banner.unavailable{padding:1rem 1.25rem;animation:none}
+.unavailable .mark{margin-top:.28125rem}
+.unavailable .clock{visibility:visible;animation:none}
+.reload{margin:.5rem 0 0;font-size:.875rem;color:var(--fg)}
+@keyframes gone{to{visibility:hidden}}
+.components{list-style:none;margin:0;padding:0;background:var(--panel);border:1px solid var(--line);border-radius:.75rem}
+.component{display:flex;flex-direction:column;gap:.75rem;padding:1rem 1.25rem}
+.component+.component{border-top:1px solid var(--line)}
+.row{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:.25rem 1rem}
+.row>div{flex:1 1 8rem;min-width:0}
+.row h3{font-weight:500}
+.desc{margin:.125rem 0 0;font-size:.875rem;color:var(--muted)}
+.state{display:flex;flex-wrap:wrap;align-items:center;gap:0 .375rem;margin:0;font-size:.875rem;color:var(--tone)}
+.note{font-size:.75rem;color:var(--muted)}
+.bars{display:flex;gap:2px;list-style:none;margin:0;padding:0;height:2.25rem}
+@media (max-width:40rem){.bars{gap:1px}}
+.bar{flex:1;min-width:1px;border-radius:1.5px}
+.b-ok{background:var(--ok-bar)}
+.b-warn{background:var(--warn-bar);clip-path:polygon(0 0,50% 22%,100% 0,100% 100%,0 100%)}
+.b-bad{background:var(--bad-bar);clip-path:polygon(0 0,50% 45%,100% 0,100% 100%,0 100%)}
+.b-none{background:var(--none-bar)}
+.b-maint{box-shadow:inset 0 -.25rem 0 var(--maint),inset 0 -.375rem 0 var(--panel)}
+.summary{display:flex;justify-content:space-between;gap:.5rem;margin:0;font-size:.75rem;color:var(--muted)}
+.uptime{color:var(--body)}
+.legend{display:flex;flex-wrap:wrap;gap:.25rem 1rem;list-style:none;margin:0;padding:0;font-size:.75rem;color:var(--muted)}
+.legend li{display:flex;align-items:center;gap:.375rem}
+.swatch{display:block;width:.375rem;height:.875rem;border-radius:1.5px}
+.notice{display:flex;flex-direction:column;gap:.25rem;background:var(--panel);border:1px solid var(--line);border-radius:.75rem;padding:1rem 1.25rem}
+.meta{margin:0;font-size:.875rem;color:var(--muted)}
+.meta .icon{vertical-align:-2px;margin-right:.25rem}
+.i-minor{color:var(--warn)}.i-major,.i-critical{color:var(--bad)}.i-critical{font-weight:600}
+.updates{display:flex;flex-direction:column;gap:1rem;list-style:none;margin:.75rem 0 0;padding:0 0 0 1rem;border-left:1px solid var(--line)}
+.ustatus{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 .5rem;font-size:.875rem}
+.uword{font-weight:500}
+.u-investigating{color:var(--bad)}.u-identified{color:var(--warn)}.u-monitoring,.u-in_progress{color:var(--maint)}.u-resolved,.u-completed{color:var(--ok)}.u-scheduled{color:var(--fg)}
+.ustatus time{font-size:.75rem;color:var(--muted)}
+.updates p{margin:.25rem 0 0;font-size:.875rem;color:var(--body)}
+.empty{margin:0;font-size:.875rem;color:var(--muted)}
+.foot{border-top:1px solid var(--line)}
+.foot-in{display:flex;flex-wrap:wrap;justify-content:space-between;gap:.5rem 1.25rem;padding-top:1.5rem;padding-bottom:1.5rem;font-size:.875rem;color:var(--muted)}
+.foot p{margin:0}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media print{:root{color-scheme:light;--canvas:#f7f7f8;--panel:#ffffff;--line:#e4e4e9;--fg:#18181b;--body:#3f3f46;--muted:#5f5f6b;--ok:#067647;--warn:#a04d00;--bad:#c0262d;--maint:#0b5cc8;--ok-bar:#16a34a;--warn-bar:#c97a00;--bad-bar:#dc2626;--none-bar:#d4d4dc;--line-warn:#e9c46a;--line-bad:#f1a7a7;--line-maint:#9ec1ee;--focus:#0b5cc8;--canvas:#ffffff}.banner{animation:none;border-color:var(--line)}.mark .icon{animation:none;visibility:hidden}.clock,.known{animation:none;visibility:visible}.said,.state,.state .icon,.measured .tone,.measured .tone .icon{animation:none;color:var(--muted)}.again{display:none}.bar,.swatch{-webkit-print-color-adjust:exact;print-color-adjust:exact}.component,.notice{break-inside:avoid}}
+</style>
+</head>
+<body>
+<header class="wrap top">
+<h1><span>Status</span></h1>
+</header>
+<main class="wrap page">
+<section class="banner s-operational" aria-labelledby="overall-h">
+<span class="mark" aria-hidden="true"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1ZM4.2 8.3 6.9 11l4.9-4.9-1.2-1.2-3.7 3.7-1.5-1.5Z"/></svg><span class="clock"></span></span>
+<div>
+<h2 id="overall-h"><span class="known">Last known: </span><span class="said">All systems operational</span></h2>
+<p class="asof">As of <time datetime="2026-11-25T14:00:00Z">Nov 25, 2:00 PM UTC</time><span class="again"> · <a href="">Reload</a> for the latest</span></p>
+</div>
+</section>
+<section class="section" aria-labelledby="components-h">
+<h2 id="components-h" class="sr">Components</h2>
+<ul class="components">
+<li class="component">
+<div class="row">
+<div><h3>Website</h3></div>
+<p class="state s-operational"><svg class="icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true" focusable="false"><path fill="currentColor" fill-rule="evenodd" d="M8 1a7 7 0 1 1 0 14A7 7 0 0 1 8 1ZM4.2 8.3 6.9 11l4.9-4.9-1.2-1.2-3.7 3.7-1.5-1.5Z"/></svg><span>Operational</span></p>
+</div>
+<ol class="bars" aria-label="Website: daily availability, 7 days, oldest first">
+<li class="bar b-ok" title="Nov 19: 100% available"><span class="sr">Nov 19: 100% available</span></li>
+<li class="bar b-ok" title="Nov 20: 100% available"><span class="sr">Nov 20: 100% available</span></li>
+<li class="bar b-ok" title="Nov 21: 100% available"><span class="sr">Nov 21: 100% available</span></li>
+<li class="bar b-ok" title="Nov 22: 100% available"><span class="sr">Nov 22: 100% available</span></li>
+<li class="bar b-ok" title="Nov 23: 100% available"><span class="sr">Nov 23: 100% available</span></li>
+<li class="bar b-ok" title="Nov 24: 100% available"><span class="sr">Nov 24: 100% available</span></li>
+<li class="bar b-ok" title="Nov 25: 100% available"><span class="sr">Nov 25: 100% available</span></li>
+</ol>
+<p class="summary"><span>6 days ago</span><span class="uptime">100% average daily uptime</span><span>Today</span></p>
+</li>
+</ul>
+<ul class="legend" aria-label="Daily bars: availability">
+<li><span class="swatch b-ok" aria-hidden="true"></span>≥ 99.9%</li>
+<li><span class="swatch b-warn" aria-hidden="true"></span>≥ 99%</li>
+<li><span class="swatch b-bad" aria-hidden="true"></span>&lt; 99%</li>
+<li><span class="swatch b-none" aria-hidden="true"></span>No data</li>
+</ul>
+</section>
+<section class="section" aria-labelledby="current-h">
+<h2 id="current-h">Current incidents</h2>
+<p class="empty">No incidents reported.</p>
+</section>
+<section class="section" aria-labelledby="history-h">
+<h2 id="history-h">Past incidents</h2>
+<p class="empty">No recent incidents.</p>
+</section>
+</main>
+<footer class="foot">
+<div class="wrap foot-in">
+<p><a href="feed.atom">Atom feed</a> · <a href="status.json">status.json</a></p>
+<p>Updated <time datetime="2026-11-25T14:00:00Z">Nov 25, 2:00 PM UTC</time></p>
+</div>
+</footer>
+</body>
+</html>
+
+
