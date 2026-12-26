@@ -8,15 +8,11 @@ import (
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
 	"github.com/reliant-labs/reliant/internal/authz"
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
-	"github.com/reliant-labs/reliant/internal/toolexec"
 )
-
-// machineNotConnectedMessage is what a cancel says, in its answer and on the
-// call's row, when the call's machine could not be told to stop the command.
-const machineNotConnectedMessage = "This call's machine is not connected, so the stop could not be delivered. The command may still be running there."
 
 // CancelToolCall cancels an executing tool call by setting an in-memory cancel signal and cancelling the Temporal workflow.
 func (s *Service) CancelToolCall(
@@ -76,8 +72,8 @@ func (s *Service) CancelToolCall(
 		if err := s.deps.Router.SendToolExecutionCancel(s.withCallMachine(ctx, chatID, toolCallID), userID, toolCallID, "user cancelled tool call"); err != nil {
 			logging.WarnContext(ctx, "[CancelToolCall] Could not deliver cancel to daemon; relying on cancel signal",
 				"error", err, "toolCallID", toolCallID)
-			if toolexec.IsDaemonNotConnected(err) {
-				message, rowError = machineNotConnectedMessage, machineNotConnectedMessage
+			if callmachine.IsNotConnected(err) {
+				message, rowError = callmachine.NotConnectedMessage, callmachine.NotConnectedMessage
 			}
 		}
 	}

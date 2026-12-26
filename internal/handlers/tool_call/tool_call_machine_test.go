@@ -13,6 +13,7 @@ import (
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/db/dbtest"
@@ -26,8 +27,8 @@ import (
 func notConnected(t *testing.T) error {
 	t.Helper()
 	err := toolexec.NewNATSDaemonRouter(nil).
-		SendToolExecutionCancel(toolexec.WithCallMachine(context.Background(), "ci-box"), "test-user", "x", "x")
-	require.True(t, toolexec.IsDaemonNotConnected(err), "err = %v", err)
+		SendToolExecutionCancel(callmachine.With(context.Background(), "ci-box"), "test-user", "x", "x")
+	require.True(t, callmachine.IsNotConnected(err), "err = %v", err)
 	return err
 }
 

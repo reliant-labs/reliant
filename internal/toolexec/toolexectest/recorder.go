@@ -5,6 +5,7 @@ import (
 	"context"
 
 	reliantv1 "github.com/reliant-labs/reliant/gen/reliant/v1"
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
@@ -24,7 +25,7 @@ type CancelCall struct {
 	UserID    string
 	RequestID string
 	Reason    string
-	// DaemonID is the machine the caller named (toolexec.WithCallMachine).
+	// DaemonID is the machine the caller named (callmachine.With).
 	DaemonID string
 }
 
@@ -33,7 +34,7 @@ type BackgroundCall struct {
 	UserID     string
 	RequestID  string
 	ToolCallID string
-	// DaemonID is the machine the caller named (toolexec.WithCallMachine).
+	// DaemonID is the machine the caller named (callmachine.With).
 	DaemonID string
 }
 
@@ -46,12 +47,12 @@ func (f *Recorder) SendToolRequest(ctx context.Context, userID string, request *
 }
 
 func (f *Recorder) SendToolExecutionCancel(ctx context.Context, userID, requestID, reason string) error {
-	f.CancelCalls = append(f.CancelCalls, CancelCall{UserID: userID, RequestID: requestID, Reason: reason, DaemonID: toolexec.CallMachineFromContext(ctx)})
+	f.CancelCalls = append(f.CancelCalls, CancelCall{UserID: userID, RequestID: requestID, Reason: reason, DaemonID: callmachine.FromContext(ctx)})
 	return f.CancelErr
 }
 
 func (f *Recorder) SendToolExecutionBackground(ctx context.Context, userID, requestID, toolCallID string) error {
-	f.BackgroundCalls = append(f.BackgroundCalls, BackgroundCall{UserID: userID, RequestID: requestID, ToolCallID: toolCallID, DaemonID: toolexec.CallMachineFromContext(ctx)})
+	f.BackgroundCalls = append(f.BackgroundCalls, BackgroundCall{UserID: userID, RequestID: requestID, ToolCallID: toolCallID, DaemonID: callmachine.FromContext(ctx)})
 	return f.BackgroundErr
 }
 

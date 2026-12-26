@@ -10,6 +10,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db"
 )
 
@@ -48,18 +49,18 @@ func TestToolCallSignals_GoToTheMachineTheCallNames(t *testing.T) {
 				}
 			}
 
-			require.NoError(t, send(WithCallMachine(context.Background(), "ci-box")))
+			require.NoError(t, send(callmachine.With(context.Background(), "ci-box")))
 			assert.Equal(t, "tools."+signal+".u.ci-box", next())
 
-			err = send(WithCallMachine(context.Background(), "away"))
-			assert.True(t, IsDaemonNotConnected(err), "err = %v", err)
+			err = send(callmachine.With(context.Background(), "away"))
+			assert.True(t, callmachine.IsNotConnected(err), "err = %v", err)
 			assert.Empty(t, next(), "a signal for a machine that is away must reach no other machine")
 
-			err = send(WithCallMachine(context.Background(), "someone-elses"))
-			assert.True(t, IsDaemonNotConnected(err), "err = %v", err)
+			err = send(callmachine.With(context.Background(), "someone-elses"))
+			assert.True(t, callmachine.IsNotConnected(err), "err = %v", err)
 			assert.Empty(t, next())
 
-			require.NoError(t, send(WithCallMachine(context.Background(), "")))
+			require.NoError(t, send(callmachine.With(context.Background(), "")))
 			assert.Equal(t, "tools."+signal+".u.laptop", next(), "a row without a machine: the default, as before")
 		})
 	}

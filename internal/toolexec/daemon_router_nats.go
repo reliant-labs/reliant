@@ -18,6 +18,7 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 	"github.com/reliant-labs/reliant/internal/auth"
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/daemonliveness"
 	"github.com/reliant-labs/reliant/internal/daemonpolicy"
 	"github.com/reliant-labs/reliant/internal/db"
@@ -206,12 +207,12 @@ func (r *NATSDaemonRouter) resolveFollowUpDaemonID(ctx context.Context, userID s
 }
 
 // resolveSignalDaemonID picks the daemon for a cancel or a move to the
-// background: the machine the caller names (WithCallMachine), else
+// background: the machine the caller names (callmachine.With), else
 // resolveFollowUpDaemonID's. A named machine that is not connected is
 // errDaemonNotConnected, because publishing to it would be lost without an
 // error. When its state cannot be read the signal is sent to it all the same.
 func (r *NATSDaemonRouter) resolveSignalDaemonID(ctx context.Context, userID string, requestIDs ...string) (string, error) {
-	daemonID := CallMachineFromContext(ctx)
+	daemonID := callmachine.FromContext(ctx)
 	if daemonID == "" {
 		return r.resolveFollowUpDaemonID(ctx, userID, requestIDs...)
 	}

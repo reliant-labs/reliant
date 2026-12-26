@@ -7,11 +7,11 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/reliant-labs/reliant/internal/callmachine"
 	"github.com/reliant-labs/reliant/internal/db"
 	"github.com/reliant-labs/reliant/internal/db/core"
 	"github.com/reliant-labs/reliant/internal/logging"
 	rtemporal "github.com/reliant-labs/reliant/internal/temporal"
-	"github.com/reliant-labs/reliant/internal/toolexec"
 )
 
 // cancelChildWorkflowForToolCall stops the workflow a spawn tool call started.
@@ -124,7 +124,7 @@ func (s *Service) withCallMachine(ctx context.Context, chatID, toolCallID string
 	if err != nil || call == nil || call.ChatID != chatID || call.DaemonID == nil {
 		return ctx
 	}
-	return toolexec.WithCallMachine(ctx, *call.DaemonID)
+	return callmachine.With(ctx, *call.DaemonID)
 }
 
 // persistToolCallStatus writes the durable tool_calls row for a status change
