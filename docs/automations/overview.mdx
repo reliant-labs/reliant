@@ -337,7 +337,7 @@ The bot is not a way around your own permissions. Before it writes, Reliant chec
 Three things stay as they are:
 
 - **Reads** use your own access, unless an agent names the bot as its GitHub connection ([below](#agents-that-read-as-the-bot)). Otherwise only writes carry the bot's name. A write that names a saved connection (`connection:`) cannot also be made as the bot, so it fails instead of using that connection; a read may still name one.
-- **A person typing in the run's chat acts as themselves.** The bot identity belongs to the automation's own run, not to the chat.
+- **A person typing in the run's chat acts as themselves.** The bot identity belongs to the automation's own run, not to the chat. If that run ends while a wait (`wait_for`) is still open, the run started to read the result keeps the identity and stays unattended, unless a person has written in the chat since the wait began.
 - **A deployment with no control plane to provide the Reliant GitHub App** has no bot. A new GitHub trigger's default bot identity is refused when you save: configure the App or explicitly choose **You**; it never silently selects the owner. Other new automations there default to **You**. A hosted deployment whose App key is missing refuses each bot write with an error telling an administrator to configure the App, or you to set the automation to write as you.
 
 Comments the bot writes never fire a trigger on `issue_comment.created` or `pull_request_review_comment.created`, so a run that comments cannot start itself. Another bot's comments (Dependabot, a CI app) do reach your filters.
