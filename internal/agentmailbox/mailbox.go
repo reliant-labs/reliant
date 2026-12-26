@@ -9,10 +9,11 @@
 // than at each caller because a path that forgot to announce would leave the
 // pending-queue strip blind to its rows until the client's slow fallback poll.
 //
-// Leaving the mailbox needs no announcement from here. A drain already
-// publishes AGENT_MESSAGES_DRAINED in its own transaction, a user claim or
-// cancel is client-initiated and applied locally, and a thread going terminal
-// is read once on the client's running-to-idle edge.
+// Leaving the mailbox read needs no announcement from here: a drain already
+// publishes AGENT_MESSAGES_DRAINED in its own transaction, and the owner's own
+// claim or cancel is applied locally. A message that will never be read is
+// announced: the chat member who wrote it is shown that, and nothing else tells
+// their client (control-plane docs/design/chat-collaboration.md §6.3).
 //
 // Built by hand (agentmailbox.New(Deps)): never a node compose.go constructs.
 //
@@ -157,4 +158,48 @@ func (m *Mailbox) EnqueueSpawnReport(ctx context.Context, msg *db.AgentMessage) 
 		m.announce(ctx, msg.ChatID)
 	}
 	return outcome, nil
+}
+
+// MarkQueuedAgentMessagesUndeliveredForThread marks what is still queued for a
+// thread that ended as undelivered, and reports how many rows it moved.
+func (m *Mailbox) MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error) {
+	chatIDs, err := m.store.MarkThreadMailUndelivered(ctx, toThreadID)
+	if err != nil {
+		return 0, err
+	}
+	announced := map[string]bool{}
+	for _, chatID := range chatIDs {
+		if !announced[chatID] {
+			announced[chatID] = true
+			m.announce(ctx, chatID)
+		}
+	}
+	return int64(len(chatIDs)), nil
+}
+
+// WithdrawQueuedAgentMessage is the chat owner's cancel of a queued message. A
+// chat member's is kept as undelivered, and announced so the member sees it;
+// any other is deleted, as before.
+func (m *Mailbox) WithdrawQueuedAgentMessage(ctx context.Context, id, chatID string) (bool, error) {
+	withdrawn, kept, err := m.store.WithdrawQueuedAgentMessage(ctx, id, chatID)
+	if err != nil {
+		return false, err
+	}
+	if kept {
+		m.announce(ctx, chatID)
+	}
+	return withdrawn, nil
+}
+
+// RemoveUndelivered removes a chat member's own undelivered message, one they
+// dismissed or sent again, and reports whether it did.
+func (m *Mailbox) RemoveUndelivered(ctx context.Context, id, chatID, authorUserID string) (bool, error) {
+	removed, err := m.store.DeleteMemberUndeliveredAgentMessage(ctx, id, chatID, authorUserID)
+	if err != nil {
+		return false, err
+	}
+	if removed {
+		m.announce(ctx, chatID)
+	}
+	return removed, nil
 }

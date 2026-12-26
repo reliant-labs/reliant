@@ -109,10 +109,20 @@ import {
   attemptIdFor,
   endAttempt,
   memberSendId,
+  undeliveredSendId,
   newClientMessageId,
   optimisticSendId,
   type QueuedRow,
 } from "../lib/pendingSends";
+import {
+  noteDrainedRow,
+  noteQueuedRow,
+  resetMemberMailbox,
+  routeOfResend,
+  syncMemberMailbox,
+  wasDrained,
+  withMailboxWrite,
+} from "./memberMailbox";
 import { isDaemonConnectingError } from "../lib/daemon-errors";
 import { sendWithDaemonWait } from "../lib/daemon-retry";
 import { sendOnExistingChat } from "../lib/chatSendRouting";
@@ -1005,6 +1015,10 @@ interface ChatStoreState {
     content: string,
     options: { targetThread?: string | null; clientMessageId?: string; authorUserId?: string },
   ) => Promise<{ messageId: string; queued: boolean }>;
+  // A member's message the agent never read ("Not delivered"), sent again, or
+  // taken away. Both reject with the server's refusal, and the message stays.
+  resendUndelivered: (chatId: string, rowId: string) => Promise<void>;
+  dismissUndelivered: (chatId: string, rowId: string) => Promise<void>;
   // A send that will not go through: its bubble becomes "Not sent", with Retry
   // and Remove (FailedSendStatus). sendMessage and startExistingChat call it
   // for a final error; a caller that gave up retrying a machine calls it too.
@@ -1202,26 +1216,34 @@ function buildOptimisticUserMessage(
   };
 }
 
-// The queued rows drains delivered lately, newest last. A member's send can be
-// drained before its response arrives (the drain runs at the run's next turn,
-// which may beat the answer to the client), so the response looks its row up
-// here: an announcement that came first has already gone by.
-const MAX_RECENTLY_DRAINED_ROWS = 256;
-const recentlyDrainedRows = new Set<string>();
-
 function noteDrainedRows(chatId: string, updates: AgentMessagesDrainedUpdate[]): void {
   for (const update of updates) {
-    for (const id of update.message_ids ?? []) {
-      const key = `${chatId}/${id}`;
-      recentlyDrainedRows.delete(key);
-      recentlyDrainedRows.add(key);
-    }
+    for (const id of update.message_ids ?? []) noteDrainedRow(chatId, id);
   }
-  while (recentlyDrainedRows.size > MAX_RECENTLY_DRAINED_ROWS) {
-    const oldest = recentlyDrainedRows.values().next().value;
-    if (oldest === undefined) break;
-    recentlyDrainedRows.delete(oldest);
-  }
+}
+
+// A member's accepted send, shown under localId until now, takes the server's
+// id for it, derived from the member and the client id: the saved message's, or
+// the queued row's, whose drain saves it under a new id and names the row in
+// agent_messages_drained. Already there or already drained, the bubble stands
+// for nothing; otherwise it waits under that id for whichever names it
+// (mergeMessages).
+function settleMemberSend(chatId: string, localId: string, response: { messageId?: string; queued?: boolean }): void {
+  const serverId = response.messageId;
+  if (serverId && response.queued) noteQueuedRow(chatId, serverId);
+  const done = !serverId
+    ? !response.queued
+    : response.queued
+      ? wasDrained(chatId, serverId)
+      : getMessagesFromCache(chatId).some((m) => m.id === serverId);
+  if (!done && !serverId) return;
+  const answeredId = done ? null : memberSendId(serverId!);
+  patchMessagesCache(chatId, (msgs) => {
+    if (!msgs.some((m) => m.id === localId)) return msgs;
+    // Another tab's copy of the same send may already stand under the server's id.
+    if (answeredId === null || msgs.some((m) => m.id === answeredId)) return msgs.filter((m) => m.id !== localId);
+    return msgs.map((m) => (m.id === localId ? { ...m, id: answeredId, seq: BigInt(999998) } : m));
+  });
 }
 
 // What it takes to send a message again: everything the send was given. Kept
@@ -1829,10 +1851,10 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         msgs.some((m) => m.id === optimisticId) ? msgs.filter((m) => m.id !== optimisticId) : msgs,
       );
     // In the transcript at once, where it ends up. A member never sees the
-    // owner's queue strip (ListQueuedAgentMessages is the owner's), so a
-    // message the run queues stays here, pending, while other messages
-    // arrive around it, until the drain delivers it (send-ids.ts,
-    // MEMBER_SEND_PREFIX).
+    // owner's queue strip, so a message the run queues stays here, pending,
+    // while other messages arrive around it, until the drain delivers it
+    // (send-ids.ts, MEMBER_SEND_PREFIX) or a read of the member's own mailbox
+    // says what became of it (memberMailbox.ts).
     patchMessagesCache(chatId, (msgs) => [
       ...msgs.filter((m) => m.id !== optimisticId),
       {
@@ -1840,39 +1862,52 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
         ...(options.authorUserId ? { authorUserId: options.authorUserId } : {}),
       },
     ]);
-    let response: Awaited<ReturnType<typeof chatActions.sendMessage>>;
-    try {
-      response = await chatActions.sendMessage(chatId, content, undefined, {
-        ...(options.targetThread ? { target_thread: options.targetThread } : {}),
-        client_message_id: clientMessageId,
+    return withMailboxWrite(chatId, async () => {
+      let response: Awaited<ReturnType<typeof chatActions.sendMessage>>;
+      try {
+        response = await chatActions.sendMessage(chatId, content, undefined, {
+          ...(options.targetThread ? { target_thread: options.targetThread } : {}),
+          client_message_id: clientMessageId,
+        });
+      } catch (error) {
+        // Nothing was saved or queued: the bubble goes, the composer keeps the text.
+        dropOptimistic();
+        throw error;
+      }
+      settleMemberSend(chatId, optimisticId, response);
+      return { messageId: response.messageId, queued: response.queued };
+    });
+  },
+
+  resendUndelivered: async (chatId, rowId) => {
+    const localId = undeliveredSendId(rowId);
+    const message = getMessagesFromCache(chatId).find((m) => m.id === localId);
+    if (!message) return;
+    const text = message.contentBlocks.map((block) => block.content).join("");
+    const { thread } = routeOfResend(chatId, rowId, useThreadActivityStore.getState().threads[chatId] ?? []);
+    await withMailboxWrite(chatId, async () => {
+      // Named for the row it repeats, so a double click, a second tab and a
+      // retry are the one message; the server removes the row once it is
+      // accepted. A refusal throws, and the bubble stays as it was.
+      const response = await chatActions.sendMessage(chatId, text, undefined, {
+        ...(thread ? { target_thread: thread } : {}),
+        client_message_id: rowId,
       });
-    } catch (error) {
-      // Nothing was saved or queued: the bubble goes, the composer keeps the text.
-      dropOptimistic();
-      throw error;
+      settleMemberSend(chatId, localId, response);
+    });
+    void syncMemberMailbox(chatId);
+  },
+
+  dismissUndelivered: async (chatId, rowId) => {
+    try {
+      await withMailboxWrite(chatId, async () => {
+        await chatActions.cancelQueuedAgentMessage(chatId, rowId);
+        patchMessagesCache(chatId, (msgs) => msgs.filter((m) => m.id !== undeliveredSendId(rowId)));
+      });
+    } finally {
+      // Refused, it may be gone already (another tab): the list says.
+      void syncMemberMailbox(chatId);
     }
-    // The server's id for it, derived from the member and the client id: the
-    // saved message's, or the queued row's, whose drain saves it under a new
-    // id and names the row in agent_messages_drained. Already there or
-    // already drained, the bubble stands for nothing; otherwise it waits
-    // under that id for whichever names it (mergeMessages).
-    const serverId = response.messageId;
-    const done = !serverId
-      ? !response.queued
-      : response.queued
-        ? recentlyDrainedRows.has(`${chatId}/${serverId}`)
-        : getMessagesFromCache(chatId).some((m) => m.id === serverId);
-    if (done) {
-      dropOptimistic();
-    } else if (serverId) {
-      const answeredId = memberSendId(serverId);
-      patchMessagesCache(chatId, (msgs) =>
-        msgs.some((m) => m.id === optimisticId)
-          ? msgs.map((m) => (m.id === optimisticId ? { ...m, id: answeredId } : m))
-          : msgs,
-      );
-    }
-    return { messageId: response.messageId, queued: response.queued };
   },
 
   sendMessage: async (
@@ -3416,6 +3451,7 @@ export const useChatStore = create<ChatStoreState>((set, get) => ({
     olderMessagesInFlight.clear();
     chatStreamCursors.clear();
     sendPayloads.clear();
+    resetMemberMailbox();
 
     // Drop the homed Chat objects from the React Query caches (the single
     // source of truth) so a logout clears chat data everywhere.

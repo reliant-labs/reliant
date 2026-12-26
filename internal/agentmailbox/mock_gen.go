@@ -16,7 +16,7 @@ import (
 )
 
 // forge:section MockStore
-// forge:hash=304e1a0a6ceb17349bda0320c11073fcfbb6fc386d30a23169b6d42e26dfbca0
+// forge:hash=e65afd9f872a5f67d564650fd8a02835a6f3d820a55167d464dbf413ad7f4eca
 
 // MockStore is a test mock for the Store interface.
 //
@@ -27,10 +27,13 @@ import (
 // canonical "MockStore.<Method>Func not set" error.
 type MockStore struct {
 	contractkit.Recorder
-	EnqueueAgentMessageFunc         func(context.Context, *db.AgentMessage) error
-	EnqueueAgentMessageOnceFunc     func(context.Context, *db.AgentMessage) (bool, error)
-	EnqueueAgentMessageIfAbsentFunc func(context.Context, *db.AgentMessage) (bool, error)
-	EnqueueSpawnReportFunc          func(context.Context, *db.AgentMessage) (db.SpawnReportOutcome, error)
+	EnqueueAgentMessageFunc                 func(context.Context, *db.AgentMessage) error
+	EnqueueAgentMessageOnceFunc             func(context.Context, *db.AgentMessage) (bool, error)
+	EnqueueAgentMessageIfAbsentFunc         func(context.Context, *db.AgentMessage) (bool, error)
+	EnqueueSpawnReportFunc                  func(context.Context, *db.AgentMessage) (db.SpawnReportOutcome, error)
+	MarkThreadMailUndeliveredFunc           func(context.Context, string) ([]string, error)
+	WithdrawQueuedAgentMessageFunc          func(context.Context, string, string) (bool, bool, error)
+	DeleteMemberUndeliveredAgentMessageFunc func(context.Context, string, string, string) (bool, error)
 }
 
 // EnqueueAgentMessage records the call and delegates to EnqueueAgentMessageFunc when set.
@@ -67,6 +70,33 @@ func (m *MockStore) EnqueueSpawnReport(ctx context.Context, msg *db.AgentMessage
 		return m.EnqueueSpawnReportFunc(ctx, msg)
 	}
 	return *new(db.SpawnReportOutcome), contractkit.MockNotSet("MockStore", "EnqueueSpawnReport")
+}
+
+// MarkThreadMailUndelivered records the call and delegates to MarkThreadMailUndeliveredFunc when set.
+func (m *MockStore) MarkThreadMailUndelivered(ctx context.Context, toThreadID string) ([]string, error) {
+	m.Recorder.Record("MarkThreadMailUndelivered", ctx, toThreadID)
+	if m.MarkThreadMailUndeliveredFunc != nil {
+		return m.MarkThreadMailUndeliveredFunc(ctx, toThreadID)
+	}
+	return nil, contractkit.MockNotSet("MockStore", "MarkThreadMailUndelivered")
+}
+
+// WithdrawQueuedAgentMessage records the call and delegates to WithdrawQueuedAgentMessageFunc when set.
+func (m *MockStore) WithdrawQueuedAgentMessage(ctx context.Context, id string, chatID string) (bool, bool, error) {
+	m.Recorder.Record("WithdrawQueuedAgentMessage", ctx, id, chatID)
+	if m.WithdrawQueuedAgentMessageFunc != nil {
+		return m.WithdrawQueuedAgentMessageFunc(ctx, id, chatID)
+	}
+	return false, false, contractkit.MockNotSet("MockStore", "WithdrawQueuedAgentMessage")
+}
+
+// DeleteMemberUndeliveredAgentMessage records the call and delegates to DeleteMemberUndeliveredAgentMessageFunc when set.
+func (m *MockStore) DeleteMemberUndeliveredAgentMessage(ctx context.Context, id string, chatID string, authorUserID string) (bool, error) {
+	m.Recorder.Record("DeleteMemberUndeliveredAgentMessage", ctx, id, chatID, authorUserID)
+	if m.DeleteMemberUndeliveredAgentMessageFunc != nil {
+		return m.DeleteMemberUndeliveredAgentMessageFunc(ctx, id, chatID, authorUserID)
+	}
+	return false, contractkit.MockNotSet("MockStore", "DeleteMemberUndeliveredAgentMessage")
 }
 
 // MockStoreEnqueueAgentMessageCall is one recorded call of MockStore.EnqueueAgentMessage, one
@@ -144,6 +174,72 @@ func (m *MockStore) EnqueueSpawnReportCalls() []MockStoreEnqueueSpawnReportCall 
 		var r MockStoreEnqueueSpawnReportCall
 		r.Ctx, _ = c.Args[0].(context.Context)
 		r.Msg, _ = c.Args[1].(*db.AgentMessage)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreMarkThreadMailUndeliveredCall is one recorded call of MockStore.MarkThreadMailUndelivered, one
+// field per parameter.
+type MockStoreMarkThreadMailUndeliveredCall struct {
+	Ctx        context.Context
+	ToThreadID string
+}
+
+// MarkThreadMailUndeliveredCalls returns every recorded MarkThreadMailUndelivered call, oldest first, with
+// its arguments typed. It reads the same log as Calls("MarkThreadMailUndelivered").
+func (m *MockStore) MarkThreadMailUndeliveredCalls() []MockStoreMarkThreadMailUndeliveredCall {
+	var out []MockStoreMarkThreadMailUndeliveredCall
+	for _, c := range m.Recorder.Calls("MarkThreadMailUndelivered") {
+		var r MockStoreMarkThreadMailUndeliveredCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ToThreadID, _ = c.Args[1].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreWithdrawQueuedAgentMessageCall is one recorded call of MockStore.WithdrawQueuedAgentMessage, one
+// field per parameter.
+type MockStoreWithdrawQueuedAgentMessageCall struct {
+	Ctx    context.Context
+	ID     string
+	ChatID string
+}
+
+// WithdrawQueuedAgentMessageCalls returns every recorded WithdrawQueuedAgentMessage call, oldest first, with
+// its arguments typed. It reads the same log as Calls("WithdrawQueuedAgentMessage").
+func (m *MockStore) WithdrawQueuedAgentMessageCalls() []MockStoreWithdrawQueuedAgentMessageCall {
+	var out []MockStoreWithdrawQueuedAgentMessageCall
+	for _, c := range m.Recorder.Calls("WithdrawQueuedAgentMessage") {
+		var r MockStoreWithdrawQueuedAgentMessageCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[2].(string)
+		out = append(out, r)
+	}
+	return out
+}
+
+// MockStoreDeleteMemberUndeliveredAgentMessageCall is one recorded call of MockStore.DeleteMemberUndeliveredAgentMessage, one
+// field per parameter.
+type MockStoreDeleteMemberUndeliveredAgentMessageCall struct {
+	Ctx          context.Context
+	ID           string
+	ChatID       string
+	AuthorUserID string
+}
+
+// DeleteMemberUndeliveredAgentMessageCalls returns every recorded DeleteMemberUndeliveredAgentMessage call, oldest first, with
+// its arguments typed. It reads the same log as Calls("DeleteMemberUndeliveredAgentMessage").
+func (m *MockStore) DeleteMemberUndeliveredAgentMessageCalls() []MockStoreDeleteMemberUndeliveredAgentMessageCall {
+	var out []MockStoreDeleteMemberUndeliveredAgentMessageCall
+	for _, c := range m.Recorder.Calls("DeleteMemberUndeliveredAgentMessage") {
+		var r MockStoreDeleteMemberUndeliveredAgentMessageCall
+		r.Ctx, _ = c.Args[0].(context.Context)
+		r.ID, _ = c.Args[1].(string)
+		r.ChatID, _ = c.Args[2].(string)
+		r.AuthorUserID, _ = c.Args[3].(string)
 		out = append(out, r)
 	}
 	return out

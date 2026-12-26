@@ -16,6 +16,9 @@ type Store interface {
 	EnqueueAgentMessageOnce(ctx context.Context, msg *db.AgentMessage) (bool, error)
 	EnqueueAgentMessageIfAbsent(ctx context.Context, msg *db.AgentMessage) (bool, error)
 	EnqueueSpawnReport(ctx context.Context, msg *db.AgentMessage) (db.SpawnReportOutcome, error)
+	MarkThreadMailUndelivered(ctx context.Context, toThreadID string) (chatIDs []string, err error)
+	WithdrawQueuedAgentMessage(ctx context.Context, id, chatID string) (withdrawn, kept bool, err error)
+	DeleteMemberUndeliveredAgentMessage(ctx context.Context, id, chatID, authorUserID string) (bool, error)
 }
 
 // Announcer tells a chat's open clients that its mailbox changed.

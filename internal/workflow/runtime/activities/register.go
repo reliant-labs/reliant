@@ -238,13 +238,7 @@ func RegisterAll(registry *v2.ActivityRegistry, deps *Activities) {
 	var mailboxStore *agentMessageStores
 	if deps.Repo != nil {
 		stoppedAgents = store.NewToolCallExtStore(deps.Repo)
-		ams := store.NewAgentMessageExtStore(deps.Repo)
-		mailboxStore = &agentMessageStores{
-			queue:    ams,
-			resolver: ams,
-			preempt:  ams,
-			enqueue:  agentmailbox.New(agentmailbox.Deps{Store: ams, Announcer: updates}),
-		}
+		mailboxStore = newAgentMessageStores(store.NewAgentMessageExtStore(deps.Repo), updates)
 	} else {
 		mailboxStore = &agentMessageStores{}
 	}
@@ -465,14 +459,20 @@ func newPreflightConfig() *v2.PreflightConfig {
 }
 
 // agentMessageStores is the mailbox's roles over one database: the generated
-// store for the queue, the resolver and the preemption write, and the Mailbox
-// for enqueues that must be announced. All nil when there is no database, as
-// every other optional role in RegisterAll.
+// store for the queue and the preemption write, and the Mailbox for the
+// changes that must be announced: an enqueue, and mail its thread never read.
+// All nil when there is no database, as every other optional role in
+// RegisterAll.
 type agentMessageStores struct {
 	queue    handlers.MailboxQueue
 	resolver handlers.MailboxResolver
 	preempt  handlers.MailboxPreempter
 	enqueue  handlers.EnqueueAgentMessageStore
+}
+
+func newAgentMessageStores(rows store.AgentMessageExtStore, updates agentmailbox.Announcer) *agentMessageStores {
+	mailbox := agentmailbox.New(agentmailbox.Deps{Store: rows, Announcer: updates})
+	return &agentMessageStores{queue: rows, resolver: mailbox, preempt: rows, enqueue: mailbox}
 }
 
 // userRefetcher and chatRefetcher turn an absent writer into a nil role: a nil

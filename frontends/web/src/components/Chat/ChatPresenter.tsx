@@ -66,6 +66,7 @@ import { ChatActivity, MessageRole } from "../../gen/reliant/v1/chat_pb";
 import { useCapability } from "../../lib/surfaceContext";
 import { useThreadMessages } from "../../hooks/message-queries";
 import { useChat } from "../../hooks/chat-queries";
+import { useMemberMailbox } from "../../hooks/member-mailbox";
 import { useQueuedAgentMessages } from "../../hooks/queued-agent-messages";
 import { isUnadoptedAutomation } from "../../lib/sidebarChatList";
 import { unansweredMessage } from "../../lib/awaitingReply";
@@ -280,8 +281,8 @@ export const ChatPresenter = memo(function ChatPresenter({
     forget: forgetQueuedMessage,
   } = useQueuedAgentMessages(
     chatId || undefined,
-    // The mailbox is the owner's to read (ListQueuedAgentMessages): anyone
-    // else reading the chat is never asked to.
+    // This strip is the owner's. A member's own queued messages are shown in
+    // the transcript (useMemberMailbox), and anyone else has none.
     chatForQueue?.viewerAccess ? undefined : queueThreadId,
     isAgentWorking || waitingOnMachine,
   );
@@ -524,6 +525,7 @@ export const ChatPresenter = memo(function ChatPresenter({
   // place (lib/chatAccess).
   const isViewer = !!currentChat?.viewerAccess;
   const isReplyingMemberHere = isReplyingMember(currentChat);
+  useMemberMailbox(chatId, isReplyingMemberHere);
 
   // The run is parked until a provider's usage limit resets (server-side timer;
   // it retries by itself). The reset time rides on the chat, the activity says

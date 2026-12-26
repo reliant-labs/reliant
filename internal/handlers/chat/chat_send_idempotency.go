@@ -235,10 +235,9 @@ func (s *Service) priorSendOrReplay(ctx context.Context, chat *db.Chat, id, user
 	}
 	if prior.undelivered {
 		// Never read, so it is not a message the agent has: the send starts over
-		// under the same id.
-		if _, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, prior.mailbox.ID, chat.ID); err != nil {
-			return nil, nil, svcerr.WrapOr(err, svcerr.Internal("failed to retry an undelivered message"))
-		}
+		// under the same id. The write that takes the id removes the row
+		// (savedSendID, enqueueHumanMessage), so a send refused before then
+		// leaves the undelivered message where its author can see it.
 		return nil, nil, nil
 	}
 	if prior.settled {
@@ -300,7 +299,8 @@ var errSendAlreadySaved = errors.New("send already saved")
 // savedSendID is the id of the message an earlier attempt of this send saved
 // in chat, "" when there is none: the transcript row, or the mailbox row for a
 // message queued to a running thread (the thread's next turn drains that into
-// history, so it must not be saved a second time).
+// history, so it must not be saved a second time). A row that was never
+// delivered is no saved message: it is removed, and the send takes its id.
 func (s *Service) savedSendID(ctx context.Context, chatID, id string) (string, error) {
 	msg, err := s.deps.Messages.FindMessage(ctx, id)
 	if err != nil {
@@ -321,6 +321,12 @@ func (s *Service) savedSendID(ctx context.Context, chatID, id string) (string, e
 	}
 	if row.ChatID != chatID {
 		return "", launch.ErrClientMessageReused
+	}
+	if row.Status == core.AgentMessageStatusUndelivered {
+		if _, err := s.deps.AgentMessages.DeleteUndeliveredAgentMessage(ctx, row.ID, chatID); err != nil {
+			return "", fmt.Errorf("retry an undelivered message: %w", err)
+		}
+		return "", nil
 	}
 	return row.ID, nil
 }

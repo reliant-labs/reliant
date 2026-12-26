@@ -222,11 +222,20 @@ type ChatServiceClient interface {
 	// SendAgentMessage or spawn_send but not yet drained into that thread's
 	// history. This is what lets a human see what they queued instead of it
 	// being invisible until the agent happens to drain it.
+	//
+	// The chat's owner reads the whole queue. A member who may reply reads only
+	// the messages they queued themselves, and those of theirs that were never
+	// delivered, in every thread of the chat: which thread a run reads their
+	// message on is the server's choice.
 	ListQueuedAgentMessages(context.Context, *connect.Request[v1.ListQueuedAgentMessagesRequest]) (*connect.Response[v1.ListQueuedAgentMessagesResponse], error)
 	// CancelQueuedAgentMessage revokes a single queued mailbox entry before
 	// the target agent drains it. This is a race against the agent's own loop
 	// boundary -- see CancelQueuedAgentMessageResponse for the honesty
 	// contract when the message was already delivered.
+	//
+	// A member who may reply can remove only a message of their own that was
+	// never delivered (ListQueuedAgentMessagesResponse.undelivered). Any other
+	// id is NOT_FOUND to them.
 	CancelQueuedAgentMessage(context.Context, *connect.Request[v1.CancelQueuedAgentMessageRequest]) (*connect.Response[v1.CancelQueuedAgentMessageResponse], error)
 	// InterruptThread stops what a thread is doing right now so it reads its
 	// mailbox at once, instead of at the end of the work already in flight.
@@ -984,11 +993,20 @@ type ChatServiceHandler interface {
 	// SendAgentMessage or spawn_send but not yet drained into that thread's
 	// history. This is what lets a human see what they queued instead of it
 	// being invisible until the agent happens to drain it.
+	//
+	// The chat's owner reads the whole queue. A member who may reply reads only
+	// the messages they queued themselves, and those of theirs that were never
+	// delivered, in every thread of the chat: which thread a run reads their
+	// message on is the server's choice.
 	ListQueuedAgentMessages(context.Context, *connect.Request[v1.ListQueuedAgentMessagesRequest]) (*connect.Response[v1.ListQueuedAgentMessagesResponse], error)
 	// CancelQueuedAgentMessage revokes a single queued mailbox entry before
 	// the target agent drains it. This is a race against the agent's own loop
 	// boundary -- see CancelQueuedAgentMessageResponse for the honesty
 	// contract when the message was already delivered.
+	//
+	// A member who may reply can remove only a message of their own that was
+	// never delivered (ListQueuedAgentMessagesResponse.undelivered). Any other
+	// id is NOT_FOUND to them.
 	CancelQueuedAgentMessage(context.Context, *connect.Request[v1.CancelQueuedAgentMessageRequest]) (*connect.Response[v1.CancelQueuedAgentMessageResponse], error)
 	// InterruptThread stops what a thread is doing right now so it reads its
 	// mailbox at once, instead of at the end of the work already in flight.

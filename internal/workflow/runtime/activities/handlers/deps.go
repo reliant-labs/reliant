@@ -878,7 +878,8 @@ type MailboxReader interface {
 }
 
 // MailboxResolver marks a thread's stranded queued mail undelivered once its
-// loop has exited. store.AgentMessageExtStore satisfies it.
+// loop has exited, and tells the chat's clients. *agentmailbox.Mailbox
+// satisfies it.
 type MailboxResolver interface {
 	MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, toThreadID string) (int64, error)
 }

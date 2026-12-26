@@ -14,6 +14,8 @@ const (
 	CascadeTerminalStatusToThreadSubtreeSQL = cascadeTerminalStatusToThreadSubtreeSQL
 	ReapOrphanedThreadsSQL                  = reapOrphanedThreadsSQL
 	ListRunLogOrgsSQL                       = listRunLogOrgsSQL
+	ListMemberAgentMessagesSQL              = listMemberAgentMessagesSQL
+	MemberVisibleMessage                    = memberVisibleMessage
 )
 
 func MemberLiveRunsSQL(daemonExpr, poolExpr string) string {

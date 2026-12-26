@@ -3,6 +3,7 @@ package chat
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 	"time"
@@ -64,9 +65,48 @@ func (s *Service) chatForSend(ctx context.Context, chatID, sender string) (*db.C
 		return nil, err
 	}
 	if chat == nil || !authz.CanReplyChat(ctx, sender, chat) {
-		return nil, fmt.Errorf("%w: %s", core.ErrChatNotFound, chatID)
+		return nil, chatNotFound(chatID)
 	}
 	return chat, nil
+}
+
+// chatNotFound is the refusal of a chat a caller cannot reach.
+func chatNotFound(chatID string) error {
+	return fmt.Errorf("%w: %s", core.ErrChatNotFound, chatID)
+}
+
+// memberMailboxAccess decides whose mailbox rows userID may see and remove in
+// a chat: every row for its owner (member false), and with collaboration on
+// only their own for a member who may reply (member true). Anyone else is
+// refused with core.ErrChatNotFound, as chatForSend refuses a send.
+func (s *Service) memberMailboxAccess(ctx context.Context, chatID, userID string) (member bool, err error) {
+	err = s.requireChatOwner(ctx, chatID, userID)
+	if err == nil || !s.collaborationOn() || !errors.Is(err, core.ErrChatNotFound) {
+		return false, err
+	}
+	chat, err := s.chatRows().GetChatRow(ctx, chatID)
+	if err != nil {
+		return false, err
+	}
+	if authz.IsChatOwner(userID, chat) || !authz.CanReplyChat(ctx, userID, chat) {
+		return false, chatNotFound(chatID)
+	}
+	return true, nil
+}
+
+// clearResent removes the undelivered message a member's accepted send was a
+// repeat of. "Send again" names the old row as its client message id, so the
+// new message's own id is derived from it (memberMessageID) and every repeat
+// of it is the one message. Best-effort, and finished even if the client has
+// gone: a row left behind is removed by the next repeat, which writes nothing
+// else.
+func (s *Service) clearResent(ctx context.Context, chatID, sender, clientID string) {
+	if clientID == "" {
+		return
+	}
+	if _, err := s.deps.Mailbox.RemoveUndelivered(context.WithoutCancel(ctx), clientID, chatID, sender); err != nil {
+		logging.WarnContext(ctx, "Could not remove the undelivered message a member sent again", "error", err, "chatID", chatID, "messageID", clientID)
+	}
 }
 
 // refuseMemberRequest refuses what a member's send may not carry (§5.2): a

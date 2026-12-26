@@ -421,6 +421,113 @@ func CancelQueuedAgentMessage(ctx context.Context, db orm.Context, id, chatID st
 	return rowsTouched(res, err)
 }
 
+// memberVisibleMessage is the WHERE clause for a message a chat member wrote
+// and sees: a human one with an author (the owner's carry none) that is not
+// LLM-only, as a member's answer to an async question is. 5 is
+// AgentMessageKindHumanMessage, 4 DISPLAY_STYLE_HIDDEN
+// (TestMemberVisibleMessageMatchesTheEnums).
+const memberVisibleMessage = `(kind = 5 AND author_user_id IS NOT NULL AND display_style IS DISTINCT FROM 4)`
+
+// withdrawQueuedAgentMessageSQL is one statement, so the drain racing it for
+// the row still has one winner: both halves are conditioned on queued, and no
+// row satisfies both.
+const withdrawQueuedAgentMessageSQL = `
+WITH kept AS (
+    UPDATE agent_messages SET status = 3
+    WHERE id = ?0 AND chat_id = ?1 AND status = 1 AND ` + memberVisibleMessage + `
+    RETURNING id
+), gone AS (
+    DELETE FROM agent_messages
+    WHERE id = ?0 AND chat_id = ?1 AND status = 1 AND NOT ` + memberVisibleMessage + `
+    RETURNING id
+)
+SELECT (SELECT count(*) FROM kept), (SELECT count(*) FROM gone)`
+
+// WithdrawQueuedAgentMessage is the chat owner's cancel of a queued message:
+// CancelQueuedAgentMessage, except that a message a chat member wrote is
+// marked undelivered instead of deleted (kept), so the member is told their
+// words were never read. Nothing delivers an undelivered row: only the member
+// sending it again does. withdrawn is false, with the row untouched, when it
+// was already delivered, never existed, or belongs to another chat.
+func WithdrawQueuedAgentMessage(ctx context.Context, db orm.Context, id, chatID string) (withdrawn, kept bool, err error) {
+	if id == "" {
+		return false, false, fmt.Errorf("message ID cannot be empty")
+	}
+	if chatID == "" {
+		return false, false, fmt.Errorf("chat ID cannot be empty")
+	}
+	var nKept, nGone int64
+	if err := db.Bun().NewRaw(withdrawQueuedAgentMessageSQL, id, chatID).Scan(ctx, &nKept, &nGone); err != nil {
+		return false, false, err
+	}
+	return nKept+nGone > 0, nKept > 0, nil
+}
+
+// maxMemberUndelivered bounds the undelivered messages a member is shown.
+const maxMemberUndelivered = 50
+
+const listMemberAgentMessagesSQL = `SELECT ` + agentMessageColumns + ` FROM (
+	(SELECT * FROM agent_messages
+	 WHERE to_thread_id IN (SELECT id FROM threads WHERE chat_id = $1)
+	   AND chat_id = $1 AND author_user_id = $2 AND status = 1 AND ` + memberVisibleMessage + `)
+	UNION ALL
+	(SELECT * FROM agent_messages
+	 WHERE to_thread_id IN (SELECT id FROM threads WHERE chat_id = $1)
+	   AND chat_id = $1 AND author_user_id = $2 AND status = 3 AND ` + memberVisibleMessage + `
+	 ORDER BY created_at DESC LIMIT $3)
+) own ORDER BY created_at ASC, id ASC`
+
+// ListMemberAgentMessages returns what authorUserID, a member of chatID, has
+// sent there that no agent has read, in send order: every message still
+// queued, and the newest undelivered ones. Only their own: the author is in
+// the query, so no other person's row is read. One statement, so a message
+// whose status changes meanwhile is in one list or the other.
+//
+// Every thread of the chat, not one: a message to the run goes to whichever
+// of its threads an agent reads (chat/run_recipient.go), which the sender is
+// not told, and one missing from the thread they asked about would read as
+// delivered. Found through the chat's threads, by idx_agent_messages_to_thread.
+func ListMemberAgentMessages(ctx context.Context, db orm.Context, chatID, authorUserID string) (queued, undelivered []*core.AgentMessage, err error) {
+	if chatID == "" || authorUserID == "" {
+		return nil, nil, fmt.Errorf("chat ID and author cannot be empty")
+	}
+	rows, err := db.Query(ctx, listMemberAgentMessagesSQL, chatID, authorUserID, maxMemberUndelivered)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		msg, err := scanAgentMessage(rows)
+		if err != nil {
+			return nil, nil, err
+		}
+		if msg.Status == core.AgentMessageStatusQueued {
+			queued = append(queued, msg)
+		} else {
+			undelivered = append(undelivered, msg)
+		}
+	}
+	return queued, undelivered, rows.Err()
+}
+
+// DeleteMemberUndeliveredAgentMessage removes the row with this id in this
+// chat only if authorUserID wrote it and it was never delivered, and reports
+// whether it did. Anyone else's row, and one still queued or already
+// delivered, is never touched.
+func DeleteMemberUndeliveredAgentMessage(ctx context.Context, db orm.Context, id, chatID, authorUserID string) (bool, error) {
+	if id == "" || chatID == "" || authorUserID == "" {
+		return false, fmt.Errorf("message ID, chat ID and author cannot be empty")
+	}
+	res, err := db.Bun().NewDelete().Model((*AgentMessage)(nil)).
+		Where("id = ?", id).
+		Where("chat_id = ?", chatID).
+		Where("author_user_id = ?", authorUserID).
+		Where("status = ?", core.AgentMessageStatusUndelivered).
+		Where(memberVisibleMessage).
+		Exec(ctx)
+	return rowsTouched(res, err)
+}
+
 // ClaimQueuedAgentMessagesForThread atomically takes the thread's still-queued
 // HUMAN messages (one, when messageID is set) and returns exactly the rows it
 // took, oldest first: the "flush the queue back into the composer" primitive
@@ -472,19 +579,25 @@ func ClaimQueuedAgentMessagesForThread(ctx context.Context, db orm.Context, toTh
 // blocking question — UpdateThreadStatus closes them in the same write — so
 // its mail is still resolved.
 func MarkQueuedAgentMessagesUndeliveredForThread(ctx context.Context, db orm.Context, toThreadID string) (int64, error) {
+	chatIDs, err := MarkThreadMailUndelivered(ctx, db, toThreadID)
+	return int64(len(chatIDs)), err
+}
+
+// MarkThreadMailUndelivered is MarkQueuedAgentMessagesUndeliveredForThread
+// naming the chat of each row it moved, for the caller that tells that chat's
+// clients (agentmailbox.Mailbox).
+func MarkThreadMailUndelivered(ctx context.Context, db orm.Context, toThreadID string) (chatIDs []string, err error) {
 	if toThreadID == "" {
-		return 0, fmt.Errorf("to thread ID cannot be empty")
+		return nil, fmt.Errorf("to thread ID cannot be empty")
 	}
-	res, err := db.Bun().NewUpdate().Model((*AgentMessage)(nil)).
+	_, err = db.Bun().NewUpdate().Model((*AgentMessage)(nil)).
 		Set("status = ?", core.AgentMessageStatusUndelivered).
 		Where("to_thread_id = ?", toThreadID).
 		Where("status = ?", core.AgentMessageStatusQueued).
 		Where(threadHasNoPendingBlockingQuestion, toThreadID).
-		Exec(ctx)
-	if err != nil {
-		return 0, err
-	}
-	return res.RowsAffected()
+		Returning("chat_id").
+		Exec(ctx, &chatIDs)
+	return chatIDs, err
 }
 
 // markQueuedAgentMessagesUndeliveredForWorkflowSubtreeSQL resolves the

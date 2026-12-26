@@ -4,10 +4,12 @@ package agentmailbox
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"testing"
 	"time"
 
 	"github.com/google/uuid"
+	"github.com/reliant-labs/forge/pkg/orm"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -135,4 +137,112 @@ func TestMailbox_RefusesAnIncompleteMessage(t *testing.T) {
 	assert.Error(t, err, "a placeholder is a terminal kind with a tool call id")
 	_, err = mb.EnqueueSpawnReport(ctx, &db.AgentMessage{ID: "m", ChatID: "c", FromThreadID: "a", ToThreadID: "b", Kind: core.AgentMessageKindCompletion})
 	assert.Error(t, err, "a report names its tool call")
+}
+
+// statusOnAnnounce publishes chat updates by reading the row they are about,
+// on a connection of its own: what a client told to re-read would find.
+type statusOnAnnounce struct {
+	t    *testing.T
+	repo *db.TestDB
+	id   string
+	seen []string
+}
+
+func (p *statusOnAnnounce) PublishUser(*core.UserUpdate) {}
+
+func (p *statusOnAnnounce) PublishChat(string, int64, core.ChatUpdate) {
+	row, err := store.GetAgentMessage(context.Background(), p.repo.ORM(), p.id)
+	require.NoError(p.t, err)
+	switch {
+	case row == nil:
+		p.seen = append(p.seen, "gone")
+	case row.Status == core.AgentMessageStatusQueued:
+		p.seen = append(p.seen, "queued")
+	case row.Status == core.AgentMessageStatusUndelivered:
+		p.seen = append(p.seen, "undelivered")
+	}
+}
+
+// A message nothing will read is announced once, after the change committed,
+// so the read it causes finds it; a change rolled back is never announced.
+func TestMailbox_AnnouncesUnreadMessagesAfterTheCommit(t *testing.T) {
+	repo, cleanup := db.SetupTestDB(t)
+	t.Cleanup(cleanup)
+	ctx := context.Background()
+	chatID, parent, child := seedThreads(t, repo, ctx)
+	member, hidden := "member-dana", int32(4)
+
+	enqueue := func(t *testing.T, author *string, style *int32) (*Mailbox, *statusOnAnnounce) {
+		t.Helper()
+		id := uuid.NewString()
+		require.NoError(t, store.EnqueueAgentMessage(ctx, repo.ORM(), &db.AgentMessage{
+			ID: id, ChatID: chatID, FromThreadID: parent, ToThreadID: child, Kind: core.AgentMessageKindHumanMessage,
+			Body: "hello", Status: core.AgentMessageStatusQueued, CreatedAt: time.Now(), AuthorUserID: author, DisplayStyle: style,
+		}))
+		p := &statusOnAnnounce{t: t, repo: repo, id: id}
+		return New(Deps{Store: store.NewAgentMessageExtStore(repo.ORM()), Announcer: chatupdates.NewFromORM(repo.ORM(), repo, p)}), p
+	}
+
+	t.Run("a thread that ended", func(t *testing.T) {
+		m, p := enqueue(t, &member, nil)
+		n, err := m.MarkQueuedAgentMessagesUndeliveredForThread(ctx, child)
+		require.NoError(t, err)
+		assert.EqualValues(t, 1, n)
+		assert.Equal(t, []string{"undelivered"}, p.seen)
+
+		n, err = m.MarkQueuedAgentMessagesUndeliveredForThread(ctx, child)
+		require.NoError(t, err)
+		assert.Zero(t, n)
+		assert.Len(t, p.seen, 1, "nothing changed, so nothing is said")
+	})
+	t.Run("a thread that ended, inside a transaction", func(t *testing.T) {
+		m, p := enqueue(t, &member, nil)
+		require.NoError(t, repo.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+			_, err := m.MarkQueuedAgentMessagesUndeliveredForThread(tx, child)
+			assert.Empty(t, p.seen, "not before the commit")
+			return err
+		}))
+		assert.Equal(t, []string{"undelivered"}, p.seen)
+	})
+	t.Run("rolled back", func(t *testing.T) {
+		m, p := enqueue(t, &member, nil)
+		undo := errors.New("undo")
+		require.ErrorIs(t, repo.RunTx(ctx, orm.ReadCommitted, func(tx context.Context) error {
+			_, err := m.WithdrawQueuedAgentMessage(tx, p.id, chatID)
+			require.NoError(t, err)
+			return undo
+		}), undo)
+		assert.Empty(t, p.seen)
+	})
+	t.Run("the owner withdraws a member's", func(t *testing.T) {
+		m, p := enqueue(t, &member, nil)
+		withdrawn, err := m.WithdrawQueuedAgentMessage(ctx, p.id, chatID)
+		require.NoError(t, err)
+		assert.True(t, withdrawn)
+		assert.Equal(t, []string{"undelivered"}, p.seen)
+	})
+	t.Run("the owner withdraws any other: deleted, and silent as before", func(t *testing.T) {
+		for _, tc := range []struct {
+			author *string
+			style  *int32
+		}{{nil, nil}, {&member, &hidden}} {
+			m, p := enqueue(t, tc.author, tc.style)
+			withdrawn, err := m.WithdrawQueuedAgentMessage(ctx, p.id, chatID)
+			require.NoError(t, err)
+			assert.True(t, withdrawn)
+			assert.Empty(t, p.seen)
+			row, err := store.GetAgentMessage(ctx, repo.ORM(), p.id)
+			require.NoError(t, err)
+			assert.Nil(t, row)
+		}
+	})
+	t.Run("the member removes theirs", func(t *testing.T) {
+		m, p := enqueue(t, &member, nil)
+		_, err := m.WithdrawQueuedAgentMessage(ctx, p.id, chatID)
+		require.NoError(t, err)
+		removed, err := m.RemoveUndelivered(ctx, p.id, chatID, member)
+		require.NoError(t, err)
+		assert.True(t, removed)
+		assert.Equal(t, []string{"undelivered", "gone"}, p.seen)
+	})
 }
