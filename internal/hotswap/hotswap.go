@@ -260,6 +260,19 @@ func Restore() (*Handoff, error) {
 	return h, nil
 }
 
+// Stash holds data in a file a handoff can carry: a reserved one
+// (ReserveStashes) while there is one, else a new one.
+func Stash(data []byte) (*os.File, error) {
+	f := takeReserved()
+	if f == nil {
+		var err error
+		if f, err = newStash(); err != nil {
+			return nil, err
+		}
+	}
+	return fill(f, data)
+}
+
 // ReadStash reads all of a Stash and closes it.
 func ReadStash(f *os.File) ([]byte, error) {
 	defer f.Close()

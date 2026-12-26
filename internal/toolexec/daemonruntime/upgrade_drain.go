@@ -163,8 +163,10 @@ type upgradeDrain struct {
 	// when an overdue install whose drain was declined may drain again.
 	pendingSince   time.Time
 	overdueRetryAt time.Time
-	// overdueDeclines counts the declined overdue drains since something was
-	// first pending; each doubles the wait before the next.
+	// quietRetryAt is when a quiet moment installs again after errNoStashes.
+	quietRetryAt time.Time
+	// overdueDeclines counts the declined drains with such a wait since
+	// something was first pending; each doubles the wait before the next.
 	overdueDeclines int
 	// Soak (upgrade_soak.go): when each release was first seen, the staged
 	// release's earliest install time, and the release whose time was logged.

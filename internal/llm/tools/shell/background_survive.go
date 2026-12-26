@@ -292,6 +292,20 @@ func (m *BackgroundManager) HandOff(canTake bool) (procs []hotswap.Process, take
 	}
 }
 
+// HandOffStashes is how many files HandOff would stash output in now
+// (hotswap.ReserveStashes): one for each process it hands over (describe).
+func (m *BackgroundManager) HandOffStashes() int {
+	m.mu.RLock()
+	defer m.mu.RUnlock()
+	n := 0
+	for _, process := range m.processes {
+		if process.crosses && process.StatusSafe() == "running" {
+			n++
+		}
+	}
+	return n
+}
+
 // closedBy reports whether ch closes before ctx ends.
 func closedBy(ctx context.Context, ch <-chan struct{}) bool {
 	select {
