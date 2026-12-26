@@ -11,8 +11,11 @@
 
 import { create } from "zustand";
 
-/** The ways to add a project: "new" is one with no checkout (Project.no_checkout). */
-export type AddProjectMethod = "clone" | "folder" | "new";
+/**
+ * The ways to add a project: "create" is New project (a new folder), and "new"
+ * is one with no checkout (Project.no_checkout).
+ */
+export type AddProjectMethod = "create" | "clone" | "folder" | "new";
 
 export interface AddProjectOptions {
   /**
@@ -31,6 +34,9 @@ interface AddProjectDialogState {
   /** The clone form's starting URL; null leaves it empty. */
   repoUrl: string | null;
   fallbackFocus?: () => void;
+  /** A new project's name, kept while the person goes to connect a machine. */
+  draftName: string;
+  setDraftName: (name: string) => void;
   openAddProject: (method?: AddProjectMethod, options?: AddProjectOptions) => void;
   closeAddProject: () => void;
 }
@@ -39,6 +45,8 @@ export const useAddProjectDialogStore = create<AddProjectDialogState>((set) => (
   isOpen: false,
   method: null,
   repoUrl: null,
+  draftName: "",
+  setDraftName: (draftName) => set({ draftName }),
   openAddProject: (method, options) => set({ isOpen: true, method: method ?? null, repoUrl: options?.repoUrl?.trim() || null, fallbackFocus: options?.fallbackFocus }),
   closeAddProject: () => set({ isOpen: false, method: null, repoUrl: null, fallbackFocus: undefined }),
 }));

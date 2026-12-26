@@ -904,7 +904,7 @@ describe('in the forge shell (the forge journey)', () => {
     const complete = vi.fn(() => ({ orgId: 'org_1', claimPath: 'upgrade', hostnames: ['a.sites.reliantlabs.dev'], holds: [] }))
     arrive({ 'ClaimableService.CompleteClaim': complete })
 
-    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/forge/p/storefront', replace: true }))
+    await waitFor(() => expect(navigate).toHaveBeenCalledWith({ href: '/forge/p/storefront?claimed=storefront', replace: true }))
     expect(complete).toHaveBeenCalledWith(expect.objectContaining({ claimToken: TOKEN }))
     expect(navigate).not.toHaveBeenCalledWith(expect.objectContaining({ to: '/projects' }))
     expect(readPendingClaim()).toBeNull()

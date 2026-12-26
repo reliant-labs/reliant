@@ -10,6 +10,9 @@
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 
+const { trackEvent } = vi.hoisted(() => ({ trackEvent: vi.fn() }));
+vi.mock("@/lib/analytics", () => ({ trackEvent }));
+
 import { ReliantDownloadOptions } from "../ReliantDownloadOptions";
 import { HOMEBREW_CASK_INSTALL } from "@/lib/cli-commands";
 
@@ -75,7 +78,7 @@ describe("ReliantDownloadOptions — Homebrew is gated to macOS", () => {
     // One primary path: the cask is the alternative, folded with the other
     // builds rather than shown beside the download.
     expect(screen.queryByText(HOMEBREW_CASK_INSTALL)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Other platforms or Homebrew" }));
+    fireEvent.click(screen.getByRole("button", { name: "Other downloads or Homebrew" }));
     expect(screen.getByText(HOMEBREW_CASK_INSTALL)).toBeInTheDocument();
     expect(screen.getByText(/Or use Homebrew/i)).toBeInTheDocument();
   });
@@ -98,10 +101,21 @@ describe("ReliantDownloadOptions — Homebrew is gated to macOS", () => {
         screen.getByText("Download for Linux x86_64"),
       ).toBeInTheDocument();
     });
-    // The .deb builds live behind the "Other platforms" disclosure.
-    fireEvent.click(screen.getByText("Other platforms"));
+    // The .deb builds live behind the "Other downloads" disclosure.
+    fireEvent.click(screen.getByText("Other downloads"));
     expect(
       document.querySelector('a[href$="Reliant-latest-linux-amd64.deb"]'),
     ).not.toBeNull();
+  });
+});
+
+describe("ReliantDownloadOptions — a started download", () => {
+  it("is reported with the build and what it is for, and tells the caller", () => {
+    setPlatform("Win32");
+    const onDownload = vi.fn();
+    render(<ReliantDownloadOptions onDownload={onDownload} />);
+    fireEvent.click(screen.getByRole("link", { name: "Download for Windows x64" }));
+    expect(trackEvent).toHaveBeenCalledWith("machine_download_clicked", { os: "windows", purpose: "connect_computer" });
+    expect(onDownload).toHaveBeenCalledTimes(1);
   });
 });
